@@ -1,4 +1,5 @@
 import { Duration, Effect, Fiber, Option, Predicate, Ref, Schedule } from "effect";
+import { withLinkedRootSpan } from "#utils/traceContext";
 
 export const MUTEX_RENEW_INTERVAL = Duration.seconds(20);
 
@@ -38,7 +39,7 @@ export const registerRedisMutexScopedLease = Effect.fn("RedisMutex.registerScope
     const renewal = yield* Effect.sleep(MUTEX_RENEW_INTERVAL).pipe(
       Effect.andThen(
         gate
-          .withPermits(1)(renew)
+          .withPermits(1)(renew.pipe(withLinkedRootSpan("RedisMutex.renewAttempt")))
           .pipe(
             Effect.retry({
               schedule: MUTEX_RENEW_RETRY_SCHEDULE,

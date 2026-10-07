@@ -6,6 +6,7 @@ import type {
   RedisStreamTransportReader,
 } from "./transport";
 import { Array, Effect, Mailbox, Option, Schema } from "effect";
+import { withLinkedRootSpan } from "#utils/traceContext";
 
 const REDIS_STREAM_MAILBOX_READ_BLOCK_MILLIS = 1000;
 
@@ -157,7 +158,7 @@ const attachRedisStreamMailboxResult = Effect.fn("RedisClientService.stream.mail
 
     const pump = Effect.iterate(initialState, {
       while: ({ running }) => running,
-      body: Effect.fn("RedisClientService.stream.mailbox.read")(function* (state) {
+      body: Effect.fnUntraced(function* (state: ReaderState) {
         const entries = yield* readEntries(reader, options.key, state.cursor);
 
         if (entries.length === 0) {
@@ -176,7 +177,7 @@ const attachRedisStreamMailboxResult = Effect.fn("RedisClientService.stream.mail
         }
 
         return yield* processEntries(state, entries);
-      }),
+      }, withLinkedRootSpan("RedisClientService.stream.mailbox.read")),
     }).pipe(
       Effect.catchAll((error) => mailbox.fail(error)),
       Effect.asVoid,

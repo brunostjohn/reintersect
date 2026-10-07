@@ -85,6 +85,12 @@ even if the span itself ends. Constructor detachment alone does not protect agai
 creating another active span before it launches its own loop. Verify retention across repeated
 iterations with the production span processor, alongside tests for trace links and shutdown.
 
+Connect delivery polling runs each `connect.drain.poll` pass through `withLinkedRootSpan` from
+`@reintersect/effect/utils`. Discord gateway standby acquisition and lease renewal use the shared
+Redis iteration boundaries. These finite linked traces do not add completed iterations to the
+worker's startup span tree; neither `Effect.fnUntraced` nor ending the startup span provides that
+isolation on its own.
+
 Live-call audio batches, transcription results, interim publications, segment-write batches,
 and minute passes use `calls/live/eventSpan.ts` to start independent finite traces. Each carries
 an OpenTelemetry link containing its originating lifecycle span's trace and span IDs. Child

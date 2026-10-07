@@ -3399,6 +3399,13 @@ For service IO, define specific cause classes with `Schema.TaggedError`, union t
 
 ## Utilities
 
+`withLinkedRootSpan(name)(effect)` from `@reintersect/effect/utils` gives one finite operation an
+independent root trace and links it to the caller using copied trace identifiers. Apply it inside
+`repeat`, `forever`, or stream iteration so each pass ends separately. Wrapping the entire loop
+creates another unbounded lifetime tree. Redis mutex acquisition attempts, scoped lease renewals,
+and mailbox reads use this boundary to prevent completed spans from accumulating under their
+owner or attachment spans. Scope cleanup and typed failures still belong to the caller.
+
 `profileName(profile, fallback?)` joins trimmed, non-empty `firstName` and `lastName` values. Use it
 when deriving the canonical stored name from profile fields. `userDisplayName(user, fallback?)`
 returns the trimmed `user.name`, then `profileName(user)`, then `UNKNOWN_MEMBER_NAME`. Pass an

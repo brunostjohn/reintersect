@@ -253,6 +253,7 @@
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/node": "catalog:",
+    "@sentry/opentelemetry": "catalog:",
     "@standard-schema/spec": "catalog:",
     "@testcontainers/redis": "catalog:",
     "@types/pg": "catalog:",

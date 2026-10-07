@@ -1,6 +1,7 @@
 import type { LaneLeaseOptions, LaneRunner } from "#connect/types";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { withLinkedRootSpan } from "@reintersect/effect/utils";
 import { Clock, Effect, FiberMap, Layer, Metric, Option, Schedule, Schema, Stream } from "effect";
 import { drainLane } from "#connect/lane";
 import { acquireLaneLease, mintLaneOwner, releaseLaneLease, renewLaneLease } from "#connect/lease";
@@ -120,6 +121,7 @@ export const ConnectDrainLive = Layer.scopedDiscard(
       Schedule.jittered(Schedule.spaced(CONNECT_DRAIN_POLL_INTERVAL)),
     );
     const pass = startReadyLanes(runner).pipe(
+      withLinkedRootSpan("connect.drain.poll"),
       Effect.catchAllCause((cause) =>
         Effect.logError("connect drain pass failed", { cause }).pipe(
           Effect.zipRight(Effect.sleep(CONNECT_DRAIN_FAILURE_BACKOFF)),

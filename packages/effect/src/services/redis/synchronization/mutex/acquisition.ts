@@ -6,6 +6,7 @@ import type { MutexEvent, MutexTransitionOptions, MutexTransitionResult } from "
 import { createId } from "@paralleldrive/cuid2";
 import { Duration, Effect, Option, Random } from "effect";
 import { MutexLockAlreadyHeldError } from "#errors/redisSynchronization";
+import { withLinkedRootSpan } from "#utils/traceContext";
 
 /**
  * Waiters all compute the same lease deadline from the same server clock, so a crashed owner would
@@ -86,6 +87,7 @@ export const makeRedisMutexAcquisition = ({
 
     return Option.none<string>();
   }).pipe(
+    withLinkedRootSpan("RedisMutex.acquireAttempt"),
     Effect.repeat({ until: Option.isSome }),
     Effect.map(Option.getOrThrow),
     Effect.uninterruptible,
