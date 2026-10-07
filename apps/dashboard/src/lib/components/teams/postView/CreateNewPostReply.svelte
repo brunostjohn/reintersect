@@ -31,6 +31,7 @@
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import { useZeroMutation } from "$lib/components/zero";
   import { insertPickedEmoji } from "$lib/customEmoji";
+  import { insertPickedGif } from "$lib/gifs/insertPickedGif";
   import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { AgentThreadPlaceholder } from "$lib/mentions/agentThreadPlaceholder.svelte";
   import {
@@ -353,6 +354,7 @@
       onSend={handleSend}
       onAttachFile={attachFile}
       onInsertEmoji={insertEmoji}
+      onInsertGif={(gif) => insertPickedGif(tiptap.editor, gif)}
       teamId={post.teamId}
       readyToSend={canSend.current && !sendBlocked}
       sendsOnEnter={sendKeys.repliesSendOnEnter}

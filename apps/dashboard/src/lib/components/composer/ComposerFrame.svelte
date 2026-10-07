@@ -16,6 +16,7 @@
   import ComposerEmojiPicker from "$lib/components/composer/ComposerEmojiPicker.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
   import { insertPickedEmoji } from "$lib/customEmoji";
+  import { insertPickedGif } from "$lib/gifs/insertPickedGif";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -141,7 +142,11 @@
         >
           <Paperclip class="size-4" />
         </button>
-        <ComposerEmojiPicker teamId={selectedCircleId} onPick={handleEmojiSelect}>
+        <ComposerEmojiPicker
+          teamId={selectedCircleId}
+          onPick={handleEmojiSelect}
+          onPickGif={(gif) => insertPickedGif(contentEditor.editor, gif)}
+        >
           {#snippet trigger(props)}
             <button
               type="button"

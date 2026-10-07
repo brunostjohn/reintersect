@@ -179,5 +179,14 @@
   "editor_poll_deadline_pick": "Pick a date",
   "editor_poll_deadline_time": "Closing time",
   "editor_agent_block_chat_fallback": "Chat started by Reintersect",
-  "editor_provenance_resource_part_page": "Page content"
+  "editor_provenance_resource_part_page": "Page content",
+  "editor_media_picker_label": "Insert emoji or GIF",
+  "editor_media_picker_emoji": "Emoji",
+  "editor_media_picker_gifs": "GIFs",
+  "editor_gifs_search": "Search KLIPY",
+  "editor_gifs_loading": "Loading GIFs…",
+  "editor_gifs_unavailable": "GIF search is unavailable right now.",
+  "editor_gifs_empty": "No GIFs found. Try another search.",
+  "editor_gifs_error": "Couldn’t load GIFs. Try again.",
+  "editor_gifs_insert": "Insert {title}"
 }

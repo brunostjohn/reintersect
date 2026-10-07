@@ -2,6 +2,7 @@
   import type { ConnectPeerIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import type { ConnectComposerLock } from "$lib/components/connect/types";
   import type { EmojiPick } from "$lib/customEmoji";
+  import type { KlipyGif } from "$lib/gifs/types";
   import Gavel from "@lucide/svelte/icons/gavel";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
@@ -15,6 +16,7 @@
   interface Props {
     onSend: () => void;
     onAttachFile: () => void;
+    onInsertGif?: (gif: KlipyGif) => boolean;
     onInsertEmoji: (pick: EmojiPick) => void;
     teamId?: string | null;
     readyToSend: boolean;
@@ -37,6 +39,7 @@
     onSend,
     onAttachFile,
     onInsertEmoji,
+    onInsertGif,
     teamId = null,
     readyToSend,
     sendsOnEnter = false,
@@ -113,7 +116,12 @@
           event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget);
       }}
     >
-      <ComposerEmojiPicker bind:open={emojiPickerOpen} {teamId} onPick={onInsertEmoji}>
+      <ComposerEmojiPicker
+        bind:open={emojiPickerOpen}
+        {teamId}
+        onPick={onInsertEmoji}
+        onPickGif={onInsertGif}
+      >
         {#snippet trigger(props)}
           {@render emojiTrigger(props)}
         {/snippet}

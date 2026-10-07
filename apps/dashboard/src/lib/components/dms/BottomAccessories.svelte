@@ -8,6 +8,7 @@
   import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
   import SendMessageButton from "$lib/components/dms/SendMessageButton.svelte";
   import { insertPickedEmoji } from "$lib/customEmoji";
+  import { insertPickedGif } from "$lib/gifs/insertPickedGif";
 
   interface Props {
     tiptap: TiptapController;
@@ -35,7 +36,10 @@
       >
         {m.dms_composer_attach()}
       </ActionTrigger>
-      <ComposerEmojiPicker onPick={handleEmojiSelect}>
+      <ComposerEmojiPicker
+        onPick={handleEmojiSelect}
+        onPickGif={(gif) => insertPickedGif(tiptap.editor, gif)}
+      >
         {#snippet trigger(props)}
           <button
             type="button"

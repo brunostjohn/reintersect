@@ -32,6 +32,42 @@ header is a route rather than a `headers` entry because Vercel refuses `headers`
 | `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
 | `playwright.pwa.config.ts` | Chrome PWA coverage: `offline.pwa.ts` attaches to a running `preview:pwa` (manual-only); `update.pwa.ts` self-provisions two builds, drives the app-update flow (incl. hidden-tab auto-apply), and runs in CI. |
 
+## Composer GIF picker
+
+`ComposerEmojiPicker` serves post, reply, and DM composers. Its media tabs sit above
+search; the emoji categories stay below search, outside the scrolling results.
+`insertPickedGif` inserts the original GIF URL through the existing Tiptap `setImages`
+command and records `gif_inserted` after successful insertion.
+
+`PUBLIC_KLIPY_API_KEY` lives in the tracked dashboard `.env` alongside the other public
+client configuration and enables GIF search.
+It is a browser app key, included in the client bundle. Without it, the GIF tab shows
+an unavailable state while emoji selection remains usable. Use a non-ad-enabled key;
+ad rendering is not part of this picker. Configure content policy in the KLIPY Partner
+Panel; requests additionally specify `content_filter=high`.
+
+The browser calls KLIPY's native GIF search, trending, and share endpoints directly.
+Results retain provider order and original media URLs, including URL parameters.
+The picker does not proxy, download, persist, or re-host media. Query state is discarded
+when the picker unmounts. Share reporting runs once after successful editor insertion
+and cannot block that insertion. Search text is sent to KLIPY for search/share requests,
+but is not included in product analytics or HTTP tracing.
+
+The required attribution is the `Search KLIPY` placeholder. KLIPY marks the
+`Powered by KLIPY` footer as optional; the picker omits it. Previews crop to fill fixed
+tiles in virtualized rows and load the next page automatically near the end. Inserted
+GIFs retain the full original image. The virtualizer keeps a 300px buffer on either
+side of the viewport and eagerly loads those mounted previews to reduce pop-in.
+A failed page waits for an explicit retry.
+The native GIF response documented on 6 October 2026 exposes id, slug, title, file,
+tags, type, and blur preview, with no creator/source attribution fields. If the provider
+adds those fields or the API contract changes, preserve and display the supplied
+attribution as required by its terms. See [KLIPY attribution](https://docs.klipy.com/attribution)
+and the [native GIF endpoint](https://docs.klipy.com/gifs-api/gifs-trending-api).
+
+Storybook includes composer flyout/drawer stories and GIF loading, empty, populated,
+error, pagination-error, and unavailable states. Live API validation requires a configured key.
+
 ## Settings return navigation
 
 The app shell registers `useSettingsReturnNavigation` once. Entering settings from an app route

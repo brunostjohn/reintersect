@@ -13,10 +13,17 @@
     teamId?: string | null;
     surface: CustomEmojiPickSurface;
     fullWidth?: boolean;
+    anchoredHeader?: boolean;
     onPick: (pick: EmojiPick) => void;
   }
 
-  const { teamId = null, surface, fullWidth = false, onPick }: Props = $props();
+  const {
+    teamId = null,
+    surface,
+    fullWidth = false,
+    anchoredHeader = false,
+    onPick,
+  }: Props = $props();
 
   const store = useCustomEmojiStore();
 
@@ -47,6 +54,7 @@
 
 <EmojiPicker
   {fullWidth}
+  {anchoredHeader}
   customEmoji={{ sections, onSelect: handleCustomSelect, onAdd: handleAdd }}
   onSelect={(emoji) => onPick({ kind: "standard", emoji })}
 />
