@@ -58,6 +58,10 @@ const StoredAssistantTranscript = Schema.Struct({
 
 const SettledAssistantParts = Schema.Struct({ parts: Schema.Array(StoredTranscriptPart) });
 
+const PendingReplySummary = Schema.Struct({
+  pendingClientTools: Schema.Array(Schema.Struct({ toolCallId: Schema.String })),
+});
+
 interface CopiedMessageOwner {
   readonly messageId: string;
   readonly role: "user" | "assistant";
@@ -67,7 +71,13 @@ export const aiCopyServerMutators = {
   copyConversation: defineServerEffectMutator(
     CopyConversationArgsSchema,
     Effect.fn("ai.copyConversation.server")(function* ({
-      args: { sourceConversationId, newConversationId, participantId, readStateId },
+      args: {
+        sourceConversationId,
+        throughAssistantMessageId,
+        newConversationId,
+        participantId,
+        readStateId,
+      },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -90,21 +100,54 @@ export const aiCopyServerMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      if (source.eventCount > MAX_COPY_EVENTS) {
+      const cutoff = yield* Option.match(Option.fromNullable(throughAssistantMessageId), {
+        onNone: () => Effect.void,
+        onSome: (messageId) =>
+          tx
+            .run(
+              builder.memberAgentConversationEvent
+                .where("conversationId", "=", sourceConversationId)
+                .where("parentId", "IS", null)
+                .where("assistantMessageId", "=", messageId)
+                .related("assistantMessage")
+                .one(),
+            )
+            .pipe(Effect.andThen(Option.fromNullable)),
+      });
+
+      if (
+        cutoff !== undefined &&
+        (cutoff.assistantMessage?.completedAt == null ||
+          Schema.decodeUnknownOption(PendingReplySummary)(
+            cutoff.assistantMessage.transcriptSummary,
+          ).pipe(Option.exists((summary) => summary.pendingClientTools.length > 0)))
+      ) {
+        return yield* new NotAllowedException({ message: "This reply is not complete" });
+      }
+
+      if (cutoff === undefined && source.eventCount > MAX_COPY_EVENTS) {
         return yield* new NotAllowedException({
           message: "This conversation is too large to copy",
         });
       }
 
       yield* aiCopyClientMutators.copyConversation.effect({
-        args: { sourceConversationId, newConversationId, participantId, readStateId },
+        args: {
+          sourceConversationId,
+          throughAssistantMessageId,
+          newConversationId,
+          participantId,
+          readStateId,
+        },
         ctx,
       });
 
+      const history = builder.memberAgentConversationEvent
+        .where("conversationId", "=", sourceConversationId)
+        .where("parentId", "IS", null);
+
       const events = yield* tx.run(
-        builder.memberAgentConversationEvent
-          .where("conversationId", "=", sourceConversationId)
-          .where("parentId", "IS", null)
+        (cutoff === undefined ? history : history.where("sortPath", "<=", cutoff.sortPath))
           .orderBy("sortPath", "asc")
           .limit(MAX_COPY_EVENTS + 1)
           .related("userMessage", (message) =>
@@ -264,7 +307,15 @@ export const aiCopyServerMutators = {
           Option.flatMap(Schema.decodeUnknownOption(SettledAssistantParts)),
         );
 
-        if (Option.isNone(settled)) return Option.none();
+        if (Option.isNone(settled)) {
+          if (assistantMessage.id === throughAssistantMessageId) {
+            return yield* new NotAllowedException({
+              message: "This reply has no completed content",
+            });
+          }
+
+          return Option.none();
+        }
 
         const rows = transcriptRows({
           conversationId: newConversationId,
@@ -364,7 +415,26 @@ export const aiCopyServerMutators = {
           id: newConversationId,
           eventCount: copiedKinds.length,
           messageCount: Array.filter(copiedKinds, (kind) => kind === "message").length,
+          ...(cutoff?.assistantMessage == null
+            ? {}
+            : {
+                lastMessageAt:
+                  cutoff.assistantMessage.completedAt ?? cutoff.assistantMessage.createdAt,
+                lastRespondedAt: cutoff.assistantMessage.completedAt,
+                lastRespondedById: cutoff.assistantMessage.triggeredById,
+                hasMultipleParticipants:
+                  Array.dedupe([
+                    ctx.memberId,
+                    ...Array.filterMap(events, (event) =>
+                      Option.fromNullable(
+                        event.userMessage?.authorId ?? event.assistantMessage?.triggeredById,
+                      ),
+                    ),
+                  ]).length > 1,
+              }),
         });
+
+        if (cutoff !== undefined) return;
 
         const summaries = yield* tx.run(
           builder.memberAgentConversationSummary
@@ -426,6 +496,7 @@ export const aiCopyServerMutators = {
         session.capture("agent_conversation_copied", {
           conversation_id: newConversationId,
           source_conversation_id: sourceConversationId,
+          copy_scope: cutoff === undefined ? "full" : "through_message",
         }),
         scheduleConversationAssetsSync(newConversationId),
       );

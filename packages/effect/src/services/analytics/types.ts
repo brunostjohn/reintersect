@@ -260,6 +260,7 @@ export interface BackendAnalyticsEventProperties {
   agent_conversation_copied: {
     conversation_id: string;
     source_conversation_id: string;
+    copy_scope: "full" | "through_message";
   };
   agent_harness_session_reset: {
     conversation_id: string;

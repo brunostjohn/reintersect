@@ -36,6 +36,7 @@ export const UpgradeTranscriptsArgsSchema = Schema.Struct({
 
 export const CopyConversationArgsSchema = Schema.Struct({
   sourceConversationId: Cuid2Schema,
+  throughAssistantMessageId: Schema.optional(Cuid2Schema),
   newConversationId: Cuid2Schema,
   participantId: Cuid2Schema,
   readStateId: Cuid2Schema,

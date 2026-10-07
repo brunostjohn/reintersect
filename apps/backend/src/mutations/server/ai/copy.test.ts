@@ -16,6 +16,7 @@ import {
   transcriptMessageData,
 } from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
+import { PosthogTest } from "@reintersect/effect/test";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
@@ -421,6 +422,218 @@ describe("[zero.server] ai.copyConversation", () => {
   );
 
   it.effect(
+    "forks through a completed reply for a reader without copying later context or oversized attachments",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const source = yield* seedSourceConversation({
+          eventCount: 1001,
+          attachmentCount: 1,
+          connectorCall: true,
+        });
+        const laterMessageId = createId();
+        const laterFileId = createId();
+
+        yield* db.sharedMemberToMemberAgentConversation.updateMany({
+          where: { conversationId: source.conversationId },
+          data: { permission: "read" },
+        });
+        yield* seedAssistantMessage({
+          conversationId: source.conversationId,
+          eventId: source.sortPaths[3],
+          triggeredById: BRUNO_MEMBER_ID,
+          message: {
+            id: laterMessageId,
+            role: "assistant",
+            parts: [{ type: "text", text: "Later answer." }],
+          },
+          completedAt: new Date(),
+        });
+        yield* db.fileUpload.create({
+          data: {
+            id: laterFileId,
+            fileName: "later.pdf",
+            mimeType: "application/pdf",
+            fileSize: MAX_COPY_ATTACHMENT_BYTES + 1,
+            memberId: BRUNO_MEMBER_ID,
+            locationId: laterMessageId,
+            bucket: "agent-attachments-test",
+            objectUrl: `${source.conversationId}/later.pdf`,
+            status: "Uploaded",
+          },
+        });
+        yield* db.memberAgentConversationAttachment.create({
+          data: {
+            id: createId(),
+            fileUploadId: laterFileId,
+            assistantMessageId: laterMessageId,
+            position: 0,
+          },
+        });
+        yield* db.memberAgentConversation.update({
+          where: { id: source.conversationId },
+          data: {
+            lastRespondedById: BRUNO_MEMBER_ID,
+            lastRespondedAt: new Date(),
+            lastMessageAt: new Date(),
+          },
+        });
+
+        const args = {
+          ...copyArgs(source.conversationId),
+          throughAssistantMessageId: source.assistantMessage.id,
+        };
+
+        yield* runMutator(aiCopyServerMutators.copyConversation, { args, ctx: fabiaContext });
+        yield* runMutator(aiCopyServerMutators.copyConversation, { args, ctx: fabiaContext });
+
+        const copy = yield* readCopy(args.newConversationId);
+        const copiedAssistant = yield* Option.fromNullable(copy.events[1]?.assistantMessage);
+        const sourceAssistant = yield* db.memberAgentConversationAssistantMessage.findUniqueOrThrow(
+          {
+            where: { id: source.assistantMessage.id },
+          },
+        );
+
+        expect(copy.events.map(({ sortPath }) => sortPath)).toStrictEqual(
+          source.sortPaths.slice(0, 2),
+        );
+        expect(copy.eventCount).toBe(2);
+        expect(copy.messageCount).toBe(2);
+        expect(copy.lastRespondedAt).toStrictEqual(sourceAssistant.completedAt);
+        expect(copy.lastMessageAt).toStrictEqual(sourceAssistant.completedAt);
+        expect(copy.lastRespondedById).toBe(FABIA_MEMBER_ID);
+        expect(copy.hasMultipleParticipants).toBe(false);
+        expect(copy.memberId).toBe(FABIA_MEMBER_ID);
+        expect(copy.sharedWithMembers).toStrictEqual([]);
+        expect(copy.participants).toHaveLength(1);
+        expect(copy.summaries).toStrictEqual([]);
+        expect(copy.artifacts).toStrictEqual([]);
+        expect(copy.events[0]?.userMessage?.attachments).toHaveLength(1);
+        expect((yield* assembleAssistantMessageRow(copiedAssistant)).parts).toStrictEqual(
+          source.assistantMessage.parts,
+        );
+        expect(
+          yield* db.fileUpload.count({
+            where: { objectUrl: { contains: args.newConversationId } },
+          }),
+        ).toBe(1);
+        expect(
+          yield* db.memberAgentConversationEvent.count({
+            where: { conversationId: source.conversationId, parentId: null },
+          }),
+        ).toBe(4);
+
+        const captures = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "agent_conversation_copied",
+        );
+
+        expect(captures).toHaveLength(1);
+        expect(captures[0]?.properties).toMatchObject({
+          conversation_id: args.newConversationId,
+          source_conversation_id: source.conversationId,
+          copy_scope: "through_message",
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a cutoff from another conversation or a missing reply",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const source = yield* seedSourceConversation();
+        const other = yield* seedSourceConversation();
+
+        yield* Effect.forEach(
+          [other.assistantMessage.id, createId()],
+          (throughAssistantMessageId) =>
+            Effect.gen(function* () {
+              const args = { ...copyArgs(source.conversationId), throughAssistantMessageId };
+              const result = yield* runMutator(aiCopyServerMutators.copyConversation, {
+                args,
+                ctx: brunoContext,
+              }).pipe(Effect.exit);
+
+              expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+              expect(
+                yield* db.memberAgentConversation.findUnique({
+                  where: { id: args.newConversationId },
+                }),
+              ).toBeNull();
+            }),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses forks at unfinished replies and unanswered client tools",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const source = yield* seedSourceConversation({ pendingConnection: true });
+        const args = {
+          ...copyArgs(source.conversationId),
+          throughAssistantMessageId: source.assistantMessage.id,
+        };
+        const pending = yield* runMutator(aiCopyServerMutators.copyConversation, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(pending).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "This reply is not complete" })),
+        );
+
+        yield* db.memberAgentConversationAssistantMessage.update({
+          where: { id: source.assistantMessage.id },
+          data: { completedAt: null },
+        });
+
+        const unfinished = yield* runMutator(aiCopyServerMutators.copyConversation, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(unfinished).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "This reply is not complete" })),
+        );
+        expect(
+          yield* db.memberAgentConversation.findUnique({ where: { id: args.newConversationId } }),
+        ).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps forks available when analytics delivery fails",
+    Effect.fn(
+      function* () {
+        const posthog = yield* PosthogTest;
+
+        const source = yield* seedSourceConversation();
+        const args = {
+          ...copyArgs(source.conversationId),
+          throughAssistantMessageId: source.assistantMessage.id,
+        };
+
+        yield* posthog.failCaptures;
+        yield* runMutator(aiCopyServerMutators.copyConversation, { args, ctx: brunoContext });
+
+        expect((yield* readCopy(args.newConversationId)).events).toHaveLength(2);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "copies a stored tool output so the copy replays the full output",
     Effect.fn(
       function* () {
@@ -510,7 +723,10 @@ describe("[zero.server] ai.copyConversation", () => {
           where: { conversationId: source.conversationId },
         });
 
-        const args = copyArgs(source.conversationId);
+        const args = {
+          ...copyArgs(source.conversationId),
+          throughAssistantMessageId: source.assistantMessage.id,
+        };
         const result = yield* runMutator(aiCopyServerMutators.copyConversation, {
           args,
           ctx: fabiaContext,
@@ -543,6 +759,50 @@ describe("[zero.server] ai.copyConversation", () => {
         expect(result).toStrictEqual(
           Exit.fail(new NotAllowedException({ message: "This conversation is too large to copy" })),
         );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a fork whose selected history exceeds the event cap",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const source = yield* seedSourceConversation();
+        const extraMessages = Array.from({ length: 1000 }, () => ({
+          id: createId(),
+          conversationId: source.conversationId,
+          authorId: BRUNO_MEMBER_ID,
+          content: { type: "doc", content: [] },
+        }));
+
+        yield* db.memberAgentConversationUserMessage.createMany({ data: extraMessages });
+        yield* db.memberAgentConversationEvent.createMany({
+          data: extraMessages.map((message, index) => ({
+            id: createUlid(index),
+            conversationId: source.conversationId,
+            userMessageId: message.id,
+            sortPath: `00${String(index).padStart(6, "0")}`,
+          })),
+        });
+
+        const args = {
+          ...copyArgs(source.conversationId),
+          throughAssistantMessageId: source.assistantMessage.id,
+        };
+        const result = yield* runMutator(aiCopyServerMutators.copyConversation, {
+          args,
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "This conversation is too large to copy" })),
+        );
+        expect(
+          yield* db.memberAgentConversation.findUnique({ where: { id: args.newConversationId } }),
+        ).toBeNull();
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),

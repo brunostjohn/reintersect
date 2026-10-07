@@ -10,7 +10,13 @@ export const aiCopyClientMutators = {
   copyConversation: defineEffectMutator(
     CopyConversationArgsSchema,
     Effect.fn("ai.copyConversation.client")(function* ({
-      args: { sourceConversationId, newConversationId, participantId, readStateId },
+      args: {
+        sourceConversationId,
+        throughAssistantMessageId,
+        newConversationId,
+        participantId,
+        readStateId,
+      },
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
@@ -44,13 +50,14 @@ export const aiCopyClientMutators = {
         modelId: source.modelId,
         reasoningEffort: source.reasoningEffort,
         contextWindow: source.contextWindow,
-        eventCount: source.eventCount,
-        messageCount: source.messageCount,
+        eventCount: throughAssistantMessageId === undefined ? source.eventCount : 0,
+        messageCount: throughAssistantMessageId === undefined ? source.messageCount : 0,
         hasError: false,
         hasMultipleParticipants: source.hasMultipleParticipants,
-        lastRespondedAt: source.lastRespondedAt,
-        lastRespondedById: source.lastRespondedById,
-        lastMessageAt: source.lastMessageAt,
+        lastRespondedAt: throughAssistantMessageId === undefined ? source.lastRespondedAt : null,
+        lastRespondedById:
+          throughAssistantMessageId === undefined ? source.lastRespondedById : null,
+        lastMessageAt: throughAssistantMessageId === undefined ? source.lastMessageAt : now,
         copiedFromId: source.id,
         createdAt: now,
         updatedAt: now,

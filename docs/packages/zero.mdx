@@ -583,6 +583,12 @@ the shared mutator bodies, the server overrides that reuse those bodies run them
 backend adds its own rollout check on creation. `POST /chat` calls `guardAgentModel` and
 `guardCapability` directly.
 
+`ai.copyConversation` accepts optional `throughAssistantMessageId` for a private fork through
+one completed assistant reply. The backend validates the reply against the accessible source,
+applies the copy caps to that prefix, and omits unbounded summaries and artifact collections.
+Omitting the argument retains full-copy behavior. Both paths require the `copy` capability.
+See [Private copies](/architecture/agent-collaboration) for transcript and provenance rules.
+
 ### New conversation suggestions
 
 The sidebar's **New Agent** link mounts `NewConversationPrefetches` only during hover/focus intent.
