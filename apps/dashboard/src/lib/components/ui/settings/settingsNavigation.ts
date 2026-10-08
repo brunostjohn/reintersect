@@ -91,7 +91,7 @@ export const getSettingsNavigation = ({
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
     id: "personal",
-    name: m.common_labels_general(),
+    name: m.common_labels_personal(),
     subsections: [
       {
         id: "profile",
