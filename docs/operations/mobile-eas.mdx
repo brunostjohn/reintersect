@@ -56,6 +56,8 @@ A store build:
 
 The build computes the runtime fingerprint with `expo-updates fingerprint:generate` (the same value `eas update` resolves) and passes it to `xcodebuild` as the `EXPO_UPDATES_FINGERPRINT_OVERRIDE` build setting. Without the override, expo-updates fingerprints again inside the Xcode build phase, gets a different hash, and the binary never matches a published update. Pass it as a build setting, not only an environment variable: Xcode reliably exports build settings to run-script phases.
 
+The PostHog keys, Sentry DSN and Klipy key live in the tracked `apps/mobile/.env`. Expo's bundle step inside the CI archive does not pick that file up, so builds 89 (production) and 8 (staging) shipped without them, with PostHog flags and Sentry silently off. `.github/scripts/eas-profile.mjs` therefore exports the file's values into the job environment along with the profile's `env`, and the "Verify bundled app config" step fails the build when `main.jsbundle` lacks the stage's PostHog key or the Sentry DSN. EAS Update exports load `.env` correctly.
+
 Compiler caching through ccache does not work on Xcode 27: React Native's `ccache-clang.sh` reads `CCACHE_BINARY` from the environment, Xcode does not export it to compiler processes, and every compile falls back to plain `clang`.
 
 Sentry source maps and debug symbols upload during the archive when `SENTRY_AUTH_TOKEN` is available, with `SENTRY_ALLOW_FAILURE` set. Without the token the archive sets `SENTRY_DISABLE_AUTO_UPLOAD` and carries on.

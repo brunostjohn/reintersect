@@ -274,6 +274,28 @@ jobs:
           mkdir -p "$RUNNER_TEMP/build"
           tar -czf "$RUNNER_TEMP/build/Reintersect-simulator.tar.gz" \
             -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" Reintersect.app
+      - name: Verify bundled app config 🔍
+        env:
+          SIMULATOR: ${{ steps.profile.outputs.simulator }}
+        run: |
+          if [ "$SIMULATOR" = "true" ]; then
+            bundle="$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/Reintersect.app/main.jsbundle"
+          else
+            bundle="$RUNNER_TEMP/Reintersect.xcarchive/Products/Applications/Reintersect.app/main.jsbundle"
+          fi
+          if [ "$EXPO_PUBLIC_APP_STAGE" = "production" ]; then
+            posthog_key="$EXPO_PUBLIC_POSTHOG_KEY"
+          else
+            posthog_key="$EXPO_PUBLIC_POSTHOG_DEV_KEY"
+          fi
+          for name in posthog_key EXPO_PUBLIC_SENTRY_DSN; do
+            value="${!name}"
+            if [ -z "$value" ] || ! grep -aqF "$value" "$bundle"; then
+              echo "::error::The JavaScript bundle is missing $name, so PostHog or Sentry would be disabled in this build."
+              exit 1
+            fi
+          done
+          echo "Bundle carries the PostHog key and Sentry DSN."
       - uses: actions/upload-artifact@v7
         name: Upload application archive 📤
         with:
