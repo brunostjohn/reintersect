@@ -131,6 +131,9 @@ test.describe("conversation copies", () => {
     const laterPrompt = `Later turn ${shortId()}`;
 
     await sendAgentPrompt(adminPage, laterPrompt);
+    await expect(adminPage.locator("blockquote").getByText(laterPrompt)).toBeVisible({
+      timeout: 30_000,
+    });
     await waitForGenerationSettled(sourceId);
     await openSharedConversation(userPage, sourceId);
 
@@ -161,9 +164,11 @@ test.describe("conversation copies", () => {
     const continuedPrompt = `Fork continuation ${shortId()}`;
 
     await sendAgentPrompt(userPage, continuedPrompt);
+    await expect(userPage.locator("blockquote").getByText(continuedPrompt)).toBeVisible({
+      timeout: 30_000,
+    });
     await waitForGenerationSettled(forkId);
     await expect(forkRows).toHaveCount(4, { timeout: 30_000 });
-    await expect(userPage.locator("blockquote").getByText(continuedPrompt)).toBeVisible();
     await expect(messageRows(adminPage)).toHaveCount(4);
     await expect(adminPage.getByText(continuedPrompt, { exact: true })).toHaveCount(0);
   });

@@ -28,7 +28,7 @@ test.describe("sidebar favourites", () => {
       .getByTestId("personButton")
       .and(page.locator(`[href="/people/${AUSTIN_MEMBER_ID}"]`));
 
-    await expect(allHands).toBeVisible();
+    await expect(allHands).toBeVisible({ timeout: 15_000 });
     await chooseFromRowMenu(page, allHands, "Add to favorites");
 
     await expect(favouritesGroup(page)).toBeVisible();

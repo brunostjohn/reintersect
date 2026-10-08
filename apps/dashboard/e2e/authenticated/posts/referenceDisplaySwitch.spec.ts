@@ -9,12 +9,30 @@ import {
   referenceChips,
   referencePasteMenu,
   referenceTest,
+  seedWebRecord,
   stubWebResolve,
   UNDO,
-  webDetails,
 } from "$e2e/support/references";
 
-const test = referenceTest;
+const test = referenceTest.extend<{ resolvedReference: undefined }>({
+  resolvedReference: [
+    async ({ adminPage, workspaceActors }, use) => {
+      const seeded = await seedWebRecord({
+        organizationId: workspaceActors.workspace.id,
+        url: EFFECT_URL,
+        title: EFFECT_TITLE,
+      });
+
+      try {
+        await stubWebResolve(adminPage, [seeded.details]);
+        await use(undefined);
+      } finally {
+        await seeded.cleanup();
+      }
+    },
+    { auto: true },
+  ],
+});
 
 const pasteAs = async (textbox: Locator, display: "chip" | "block") => {
   const page = textbox.page();
@@ -38,10 +56,6 @@ const undo = async (textbox: Locator) => {
 };
 
 test.describe("switching how a pasted link shows", () => {
-  test.beforeEach(async ({ adminPage }) => {
-    await stubWebResolve(adminPage, [webDetails({ url: EFFECT_URL, title: EFFECT_TITLE })]);
-  });
-
   test("a chip becomes a block from its popover and one undo restores it", async ({
     adminPage,
     circle,

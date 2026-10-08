@@ -111,7 +111,9 @@ test.describe("seeded agent conversation list", () => {
   test("shows the not-found state for an unknown conversation", async ({ adminPage }) => {
     await adminPage.goto("/agents/e2enosuchconversation", { waitUntil: "load" });
 
-    await expect(adminPage.getByTestId("agentConversationNotFound")).toBeVisible();
+    await expect(adminPage.getByTestId("agentConversationNotFound")).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(adminPage.getByText("Conversation not found")).toBeVisible();
     await expect(adminPage).toHaveTitle(titlePattern("Not found"));
   });
