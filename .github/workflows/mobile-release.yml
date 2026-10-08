@@ -165,6 +165,7 @@ jobs:
           pnpm --filter @reintersect/copy codegen
       - name: Publish EAS Update 🚀
         env:
+          NODE_OPTIONS: --max-old-space-size=8192
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
