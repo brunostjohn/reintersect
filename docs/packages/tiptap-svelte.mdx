@@ -1149,6 +1149,15 @@ in the browser only; on the server the map does not exist and no effect runs.
 `MaybeStaticContent.server.test.ts` renders twice with different content and different custom
 emoji adapters and checks that neither render shows the other's.
 
+The cached HTML path uses `domOutputSpecToHTML` to omit null and undefined attributes, including
+inside nested output specs, before Tiptap serializes them. The upstream string serializer converts
+those values to literal strings, which otherwise produces link tooltips such as `title="null"`.
+Keep empty strings (especially image `alt=""`) and real titles intact.
+Ordinary links without an authored title have no native tooltip; do not fill one with the URL
+or a placeholder. Rich hover cards retain their existing resolved metadata. The regression tests
+cover posts, comments, messages, decisions, resolution notes, and both static and mixed-component
+server rendering.
+
 ## Editor extensions
 
 Reusable extensions live in `src/svelte/editor/editorExtensions` and are re-exported from the package barrel. Add them to a preset's extension list to opt in.

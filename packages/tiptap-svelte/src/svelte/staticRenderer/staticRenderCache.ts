@@ -4,12 +4,15 @@ import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
 import { getSchema } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import {
-  domOutputSpecToHTMLString,
   type NodeProps,
-  renderToHTMLString,
+  renderJSONContentToString,
+  renderToElement,
+  serializeChildrenToHTMLString,
 } from "@tiptap/static-renderer";
 import { BROWSER } from "esm-env";
 import { getReadOnlyPresetExtensions } from "#svelte/readOnlyPresets/presets.ts";
+import { domOutputSpecToHTML } from "./domOutputSpecToHTML";
+import { escapeHtml } from "./htmlSerialization";
 import { paragraphOutputSpec, pmInlineChildren } from "./jumboParagraph";
 
 const HTML_CACHE_LIMIT = 1024;
@@ -32,7 +35,7 @@ interface RenderHTMLOptions extends RendererOptions {
 const htmlRenderOptions = {
   nodeMapping: {
     paragraph: ({ node, children }: NodeProps<Node, string | string[]>) =>
-      domOutputSpecToHTMLString(paragraphOutputSpec(pmInlineChildren(node)))(children),
+      domOutputSpecToHTML(paragraphOutputSpec(pmInlineChildren(node)))(children),
   },
 };
 
@@ -54,7 +57,13 @@ const rendererFor = ({ type, config, configKey }: RendererOptions) => {
 const renderHTML = ({ content, ...options }: RenderHTMLOptions) => {
   const { extensions, schema } = rendererFor(options);
 
-  return renderToHTMLString({
+  return renderToElement<string>({
+    renderer: renderJSONContentToString,
+    domOutputSpecToElement: domOutputSpecToHTML,
+    mapDefinedTypes: {
+      doc: ({ children }) => serializeChildrenToHTMLString(children),
+      text: ({ node }) => escapeHtml(node.text ?? ""),
+    },
     content: Node.fromJSON(schema, content),
     extensions,
     options: htmlRenderOptions,

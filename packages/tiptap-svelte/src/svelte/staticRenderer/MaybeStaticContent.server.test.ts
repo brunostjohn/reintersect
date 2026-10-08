@@ -66,6 +66,36 @@ const renderBody = (content: JSONContent, context: Map<unknown, unknown>) =>
 const staticContext = () => new Map([[RICH_CONTENT_INTERACTIVE_KEY, { current: false }]]);
 
 describe("MaybeStaticContent on the server", () => {
+  it.each([false, true])("keeps link titles optional with interactive nodes: %s", (withEmoji) => {
+    const content = (title: string | null): JSONContent => ({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Release notes",
+              marks: [{ type: "link", attrs: { href: "https://example.com/releases", title } }],
+            },
+            ...(withEmoji
+              ? [{ type: "customEmoji", attrs: { id: "emoji-1", name: "shipit" } }]
+              : []),
+          ],
+        },
+      ],
+    });
+
+    const untitled = renderBody(content(null), staticContext());
+    const titled = renderBody(content('Release "notes" & fixes'), staticContext());
+
+    expect(untitled).toMatch(
+      /<a[^>]*href="https:\/\/example.com\/releases"[^>]*>Release notes<\/a>/,
+    );
+    expect(untitled).not.toMatch(/<a[^>]*title=/);
+    expect(titled).toContain('title="Release &quot;notes&quot; &amp; fixes"');
+  });
+
   it("renders each request's content even when requests share a memo key", () => {
     const first = renderBody(paragraph("First viewer's reply"), staticContext());
     const second = renderBody(paragraph("Second viewer's reply"), staticContext());
