@@ -43,6 +43,7 @@
     draft?: string;
     editorRows?: number;
     expanded?: boolean;
+    maximized?: boolean;
     showNavigation?: boolean;
     unreadCount?: number;
     unreadDirection?: "above" | "below" | null;
@@ -146,6 +147,7 @@
           targetError={options.targetError}
           targetHint={options.targetHint}
           expanded={options.expanded ?? options.draft !== undefined}
+          maximized={options.maximized ?? false}
           onClearTarget={noop}
           onNavigateTarget={noop}
         >
@@ -677,4 +679,25 @@
     showTyping: true,
     draft: "The mobile composer keeps the reply context visible above the editor.",
   })}
+</Story>
+
+<Story asChild name="Overflowing draft (desktop)">
+  {@render shell({
+    bounds: DESKTOP_BOUNDS,
+    targetLabel: "Replying to post",
+    hasTarget: false,
+    draft: Array.from({ length: 30 }, (_, index) => `Reply context ${index + 1}`).join("\n"),
+    editorRows: 30,
+  }, "Expand the overflowing draft to write in a larger space")}
+</Story>
+
+<Story asChild name="Expanded writing space (desktop)">
+  {@render shell({
+    bounds: DESKTOP_BOUNDS,
+    targetLabel: "Replying to post",
+    hasTarget: false,
+    maximized: true,
+    draft: Array.from({ length: 30 }, (_, index) => `Reply context ${index + 1}`).join("\n"),
+    editorRows: 30,
+  }, "Collapse with the control, Escape, or by clicking the conversation")}
 </Story>

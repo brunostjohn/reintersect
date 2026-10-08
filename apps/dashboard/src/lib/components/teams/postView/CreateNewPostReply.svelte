@@ -42,6 +42,7 @@
   import { useSendKeyPreferences } from "$lib/preferences";
   import FloatingReplyComposer from "./FloatingReplyComposer.svelte";
   import { POST_FLOATING_SURFACE_CLASS } from "./postFloatingSurface";
+  import { expandedReplyEscape } from "./replyComposerExpansion";
   import { useThreadComposerState } from "./threadComposerState.svelte";
 
   interface Props {
@@ -93,6 +94,7 @@
   const videoMoments = usePostVideoMoments();
 
   let actionActive = $state(false);
+  let maximized = $state(false);
 
   const threadPlaceholder = new AgentThreadPlaceholder({
     targetId: () => targetId,
@@ -106,8 +108,16 @@
     editorLabel: m.circles_reply_editor_label(),
     editorClass: "px-5",
     onSend: () => handleSend(),
+    extensions: [
+      expandedReplyEscape({
+        isExpanded: () => maximized,
+        collapse: () => {
+          maximized = false;
+        },
+      }),
+    ],
     onEmptyEscape: () => {
-      if (!targetId) return false;
+      if (maximized || !targetId) return false;
       composer.replyToPost();
       return true;
     },
@@ -221,6 +231,7 @@
     onSuccess: (args, context) => {
       if (!tiptap.isAttached) return;
       if (context?.document.eq(tiptap.editor.state.doc)) {
+        maximized = false;
         tiptap.clear();
         typingState.stopTyping();
         choices.resetInternal();
@@ -304,6 +315,12 @@
 </script>
 
 <FloatingReplyComposer
+  bind:maximized
+  onExpand={() => analytics.capture("post_reply_composer_expanded", { post_id: post.id })}
+  onFocusEditor={() => {
+    tiptap.focus(undefined, { scrollIntoView: false });
+    tiptap.editor.commands.scrollIntoView();
+  }}
   {expanded}
   {navigation}
   bounds={pane.bounds}

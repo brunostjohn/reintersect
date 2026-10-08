@@ -265,6 +265,9 @@ export interface FrontendAnalyticsEventProperties {
     target: "post" | "thread";
     has_draft: boolean;
   };
+  post_reply_composer_expanded: {
+    post_id: string;
+  };
   post_reply_edit_requested: {
     post_id: string;
   };

@@ -162,6 +162,86 @@ const leaveAndReturnToPost = async (page: Page) => {
 test.describe("floating reply composer", () => {
   test.describe.configure({ timeout: 120_000 });
 
+  test("expands an overflowing desktop draft and collapses without losing it", async ({
+    adminPage,
+    post,
+  }, testInfo) => {
+    await adminPage.setViewportSize({ width: 1280, height: 900 });
+    await adminPage.emulateMedia({ reducedMotion: "no-preference" });
+    await post.navigateTo({ page: adminPage });
+    const composer = floatingComposer(adminPage);
+    const editor = floatingEditor(adminPage);
+    const expand = composer.getByRole("button", { name: "Expand composer", exact: true });
+    const collapse = composer.getByRole("button", { name: "Collapse composer", exact: true });
+    await expect(expand).toBeHidden();
+    const content = Array.from(
+      { length: 40 },
+      (_, index) => `Detailed draft line ${index + 1}`,
+    ).join("\n");
+    await editor.fill(content);
+    await expect(expand).toBeVisible();
+    const compact = await composer.boundingBox();
+    await expand.click();
+    await expect(collapse).toBeVisible();
+    await expect(composer.locator(".composer-scroll-area")).toHaveCSS(
+      "transition-duration",
+      "0.2s",
+    );
+    await expect(editor).toBeFocused();
+    await expect
+      .poll(async () => (await composer.boundingBox())?.height ?? 0)
+      .toBeGreaterThan((compact?.height ?? 0) + 150);
+    await expect(editor).toHaveText(content, { useInnerText: true });
+    await attachScreenshot(adminPage, testInfo, "expanded-desktop-composer");
+
+    await composer.getByRole("button", { name: "Insert emoji", exact: true }).click();
+    const picker = adminPage.locator("[data-popover-content]");
+    await expect(picker).toBeVisible();
+    await picker.getByRole("textbox").fill("smile");
+    await expect(collapse).toBeVisible();
+    await picker.getByRole("textbox").press("Escape");
+    await expect(picker).toBeHidden();
+    await expect(collapse).toBeVisible();
+
+    await editor.click();
+    await editor.press("ControlOrMeta+A");
+    await editor.press("Escape");
+    await expect(collapse).toBeVisible();
+    await editor.press("Escape");
+    await expect(expand).toBeVisible();
+    await expect(editor).toBeFocused();
+    await expect
+      .poll(async () =>
+        Math.abs(((await composer.boundingBox())?.height ?? 0) - (compact?.height ?? 0)),
+      )
+      .toBeLessThan(1);
+    await expect(editor.locator("p").last()).toBeInViewport({ ratio: 0.99 });
+    await expand.click();
+    await adminPage.getByTestId("postTitle").getByText(post.title, { exact: true }).click();
+    await expect(expand).toBeVisible();
+    await expect(editor).toHaveText(content, { useInnerText: true });
+
+    await expand.click();
+    await collapse.click();
+    await expect(editor).toBeFocused();
+    await editor.fill("A shorter draft");
+    await expect(expand).toBeHidden();
+    await adminPage.emulateMedia({ reducedMotion: "reduce" });
+    await expect(composer.locator(".composer-scroll-area")).toHaveCSS(
+      "transition-property",
+      "none",
+    );
+    await editor.fill(content);
+    await expand.click();
+    await adminPage.setViewportSize({ width: 767, height: 844 });
+    await expect(collapse).toBeHidden();
+    await expect(expand).toBeHidden();
+    await adminPage.setViewportSize({ width: 390, height: 844 });
+    await expect(collapse).toBeHidden();
+    await expect(expand).toBeHidden();
+    await expect(editor).toHaveText(content, { useInnerText: true });
+  });
+
   test("next beyond the last thread reaches the end without a reactive crash", async ({
     adminPage,
     post,
@@ -694,6 +774,30 @@ const phoneTest = test.extend({
     await context.close();
   },
 });
+
+phoneTest(
+  "keeps composer expansion hidden on portrait and landscape phones",
+  async ({ adminPage, post }) => {
+    await post.navigateTo({ page: adminPage });
+    const composer = floatingComposer(adminPage);
+    const content = Array.from({ length: 40 }, (_, index) => `Phone draft line ${index + 1}`).join(
+      "\n",
+    );
+    await floatingEditor(adminPage).fill(content);
+    await expect(
+      composer.getByRole("button", { name: "Expand composer", exact: true }),
+    ).toBeHidden();
+    await adminPage.setViewportSize({ width: 844, height: 390 });
+    await expect(
+      composer.getByRole("button", { name: "Expand composer", exact: true }),
+    ).toBeHidden();
+    await expect(
+      composer.getByRole("button", { name: "Collapse composer", exact: true }),
+    ).toBeHidden();
+    await expect(composer.locator(".composer-scroll-area")).toHaveCSS("transition-duration", "0s");
+    await expect(floatingEditor(adminPage)).toHaveText(content, { useInnerText: true });
+  },
+);
 
 phoneTest("attachment touch preserves the existing editor focus", async ({ adminPage, post }) => {
   await post.navigateTo({ page: adminPage });

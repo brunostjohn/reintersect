@@ -106,6 +106,17 @@ The app's static mobile top bar allows taps and pinch zoom but does not start on
 preventing drags on its empty area from moving the visual viewport while the keyboard is open.
 Its opaque surface stays above the floating composer's full-height dock in the stacking order.
 
+On desktop, an overflowing draft exposes an expand control above Send. `ReplyComposerEditor`
+keeps the same editor mounted and expands the dock to 80% of its available pane height, preserving
+its width and bottom controls. Height limits transition for 200ms when expanding and 160ms when
+collapsing, with no spatial transition under reduced motion. Collapse restores editor focus and
+the selection; clicking or focusing outside collapses without reclaiming focus. Portaled editor menus and dialogs are excluded
+from outside dismissal, and Escape reaches collapse only after editor menus have handled it.
+Shortening a draft while expanded keeps the collapse control available. A successful send that
+clears the draft also collapses the editor. Phone-width and coarse-pointer layouts retain their
+existing height limits and show no expansion controls, including landscape phones.
+The browser-owned `post_reply_composer_expanded` event records adoption without draft content.
+
 The editor owns one post-scoped local draft. Selecting a thread changes the send destination
 without replacing text, attachments, or selection. Sending retains the target; scrolling and
 blur do not clear it. Escape returns an empty composer to the post after editor menus have

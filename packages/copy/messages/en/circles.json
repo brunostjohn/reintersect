@@ -242,6 +242,8 @@
   "circles_reply_target_name_thread": "{name}’s thread",
   "circles_reply_target_clear": "Reply to post instead",
   "circles_reply_target_post": "Replying to post",
+  "circles_reply_expand_composer": "Expand composer",
+  "circles_reply_collapse_composer": "Collapse composer",
   "circles_reply_composer_label": "Reply composer",
   "circles_unread_thread_load_failed": "Could not load that thread. Try again.",
   "circles_unread_navigation_label": "Post navigation",

@@ -4,11 +4,12 @@
   import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { cn, ScrollArea } from "@reintersect/ui";
+  import { cn } from "@reintersect/ui";
   import { on } from "svelte/events";
   import { prefersReducedMotion } from "svelte/motion";
   import { dismissComposerOnSwipe } from "./composerTouchGesture";
   import { POST_FLOATING_SURFACE_CLASS } from "./postFloatingSurface";
+  import ReplyComposerEditor from "./ReplyComposerEditor.svelte";
 
   interface Props {
     bounds: ReturnType<typeof floatingReplyPane>["bounds"];
@@ -19,6 +20,9 @@
     targetPending?: boolean;
     targetError?: boolean;
     expanded?: boolean;
+    maximized?: boolean;
+    onExpand?: () => void;
+    onFocusEditor?: () => void;
     onClearTarget: () => void;
     onTargetPressStart?: (event: MouseEvent) => void;
     onNavigateTarget: () => void;
@@ -40,6 +44,9 @@
     targetPending = false,
     targetError = false,
     expanded = true,
+    maximized = $bindable(false),
+    onExpand,
+    onFocusEditor,
     onClearTarget,
     onTargetPressStart,
     onNavigateTarget,
@@ -55,8 +62,6 @@
   let editorScrollArea = $state<HTMLDivElement | null>(null);
   let chromeHeight = $state(0);
   const availableHeight = $derived(Math.max(0, (bounds?.bottom ?? 0) - (bounds?.top ?? 0)));
-  const editorMaxHeight = $derived(Math.max(48, availableHeight - 224));
-  const mobileEditorMaxHeight = $derived(Math.max(0, availableHeight - chromeHeight));
   const status = $derived(
     [hasTarget ? targetLabel : m.circles_reply_target_post(), targetHint].filter(Boolean).join(" "),
   );
@@ -204,23 +209,17 @@
           aria-hidden="true"
           class={cn(POST_FLOATING_SURFACE_CLASS, "pointer-events-none absolute inset-0 rounded-[inherit] border-0")}
         ></div>
-        <div
-          data-post-reply-editor
-          class="composer-editor relative min-w-0 flex-1"
-          style:--composer-available-height="{editorMaxHeight}px"
-          style:--composer-mobile-available-height="{mobileEditorMaxHeight}px"
+        <ReplyComposerEditor
+          {availableHeight}
+          {chromeHeight}
+          canExpand={(bounds?.width ?? 0) >= 448}
+          bind:maximized
+          bind:scrollArea={editorScrollArea}
+          {onExpand}
+          {onFocusEditor}
         >
-          <ScrollArea.Root
-            bind:ref={editorScrollArea}
-            type="auto"
-            class="overflow-visible max-h-[min(var(--composer-mobile-max-height),var(--composer-mobile-available-height))] @md:max-h-[min(312.5px,var(--composer-available-height))] [&_[data-scroll-area-viewport]]:overscroll-contain [&_[data-scroll-area-viewport]]:[touch-action:pan-y_pinch-zoom]"
-            scrollbarYClasses="mt-4 mr-1 h-[calc(100%-0.75rem)] w-1.5 border-0 p-0 [&_[data-scroll-area-thumb]]:bg-muted-foreground/40"
-          >
-            <div class="composer-editor-content pt-3">
-              {@render editor()}
-            </div>
-          </ScrollArea.Root>
-        </div>
+          {@render editor()}
+        </ReplyComposerEditor>
         <div class="composer-toolbar-space" aria-hidden="true">
           <div class="overflow-hidden"><div class="h-10"></div></div>
         </div>
@@ -257,7 +256,7 @@
     .composer-content {
       --composer-bottom-gap: 8px;
     }
-    .composer-content:has(.composer-editor:focus-within) {
+    .composer-content:has(:global(.composer-editor:focus-within)) {
       --composer-bottom-gap: 0px;
     }
   }
@@ -268,13 +267,6 @@
   }
   .composer-expanded {
     --composer-resize-duration: 180ms;
-  }
-  .composer-editor {
-    --composer-mobile-max-height: 176px;
-    padding: 0 32px;
-  }
-  .composer-expanded .composer-editor {
-    padding: 0;
   }
   .composer-toolbar-space {
     display: grid;
@@ -296,9 +288,6 @@
     .composer-box:not(.composer-expanded) {
       padding-bottom: 8px;
     }
-    .composer-box:not(.composer-expanded) .composer-editor-content {
-      padding-top: 8px;
-    }
     .composer-box:not(.composer-expanded) .composer-actions :global(.composer-send) {
       display: none;
     }
@@ -308,15 +297,7 @@
       transform: translateY(-50%);
     }
   }
-  @media (display-mode: standalone) {
-    .composer-editor {
-      --composer-mobile-max-height: 224px;
-    }
-  }
   @container (min-width: 28rem) {
-    .composer-editor {
-      padding: 0;
-    }
     .composer-toolbar-space {
       grid-template-rows: 1fr;
       transition: none;
@@ -438,8 +419,5 @@
     .composer-context:not(:has(.composer-target)) .composer-typing {
       grid-column: 3;
     }
-  }
-  .composer-editor :global(.tiptap) {
-    min-height: 1.5rem;
   }
 </style>
