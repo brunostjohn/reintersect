@@ -317,6 +317,24 @@ with `NotAllowedException`. The client effect returns `{ changed }`, and the bac
 captures `workspace_calls_settings_changed { setting, enabled }` after commit only when the value
 changed.
 
+### Workspace agent chat sharing
+
+`mutators.org.setAgentChatAutoShare({ teamId })` (`SetAgentChatAutoShareArgsSchema`) sets or
+clears `Organization.agentChatAutoShareTeamId`. Only an active admin or owner passes
+(`NotAllowedException` otherwise), and a non-null `teamId` must be a public circle in the caller's
+workspace that is neither `external` nor connected (`InvalidArgumentException` otherwise).
+`publicWorkspaceCircle` in `src/helpers/team.ts` filters visibility and `external` and relates
+`connectPeer`; `isUnconnectedCircle` checks the row, because Zero rejects `not(exists())` on the
+client. The backend override captures `workspace_agent_chat_auto_share_changed { enabled,
+target_circle_id }` only when the value changed. `queries.orgs.agentChatAutoShare()` gives any
+member the stored column and the target circle, and `queries.orgs.agentChatAutoShareCircles()`
+lists the public circles an admin can choose from. `ai.startGeneration` takes an optional
+`autoShare` (`AutoShareChoiceSchema`: `{ _tag: "share", shareId }` or `{ _tag: "keepPrivate" }`,
+left out of `SteerGenerationArgsSchema`); when it creates the conversation,
+`applyWorkspaceAutoShare` (`src/mutations/ai/share.ts`) inserts a `readWrite` circle share with
+`shareId` if the workspace has a valid target. See
+[Agent collaboration](/architecture/agent-collaboration#resolved-sharing-decisions).
+
 ### Conversation mention visibility
 
 Event pages, cursor queries, and event lookups share `withVisibleEventKinds`. Replies and resolution events remain

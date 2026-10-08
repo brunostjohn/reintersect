@@ -49,6 +49,10 @@ export const agentComposerInput = (page: Page) =>
 export const modelSelectorTrigger = (page: Page) =>
   page.locator("svelte=BottomAccessories").getByRole("button", { name: /^Model: / });
 
+export const runSettingsTrigger = (page: Page) => page.getByTestId("runSettingsTrigger");
+
+const FIXTURE_LABEL_PREFIX = "Fixture: ";
+
 export const agentPickerTrigger = (page: Page) =>
   page.locator("svelte=BottomAccessories").getByRole("button", { name: /^Agent: / });
 
@@ -147,15 +151,37 @@ export const openAgentComposer = async (page: Page) => {
   return input;
 };
 
+const modelSheetRow = (page: Page, displayName: string) =>
+  page.locator("label").filter({ has: page.getByRole("radio", { name: displayName }) });
+
+const pickPhoneAgentModel = async (page: Page, displayName: string) => {
+  const trigger = runSettingsTrigger(page);
+  await trigger.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Model\b/ })
+    .click();
+
+  const row = modelSheetRow(page, displayName).first();
+  const fixturesBranch = page.getByRole("dialog").getByRole("button", { name: "Fixtures" });
+  await expect(row.or(fixturesBranch).first()).toBeVisible();
+  if (await fixturesBranch.isVisible()) await fixturesBranch.click();
+  await row.click();
+
+  await expect(trigger).toContainText(displayName.replace(FIXTURE_LABEL_PREFIX, ""));
+};
+
 export const pickAgentModel = async (page: Page, displayName: string) => {
+  if (isPhoneViewport(page)) {
+    await pickPhoneAgentModel(page, displayName);
+    return;
+  }
+
   const trigger = modelSelectorTrigger(page);
   await trigger.click();
 
   const menuItem = page.getByRole("menuitemradio", { name: displayName });
-  const sheetRow = page
-    .locator("label")
-    .filter({ has: page.getByRole("radio", { name: displayName }) });
-  await menuItem.or(sheetRow).first().click();
+  await menuItem.or(modelSheetRow(page, displayName)).first().click();
   await expect(trigger).toContainText(displayName);
 };
 

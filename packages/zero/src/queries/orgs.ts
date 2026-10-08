@@ -2,7 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasName, isAdminOrOwner, isMember, isUser } from "#helpers/index";
+import { hasName, isAdminOrOwner, isMember, isUser, publicWorkspaceCircle } from "#helpers/index";
 
 export const orgQueries = {
   current: defineQuery(Schema.Undefined, ({ ctx }) =>
@@ -97,6 +97,21 @@ export const orgQueries = {
       .whereExists("members", isMember(ctx), { scalar: true })
       .related("circleAgentModels")
       .one(),
+  ),
+  agentChatAutoShare: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.organization
+      .where("id", "=", ctx.orgId)
+      .whereExists("members", isMember(ctx), { scalar: true })
+      .related("agentChatAutoShareTeam", publicWorkspaceCircle)
+      .one(),
+  ),
+  agentChatAutoShareCircles: defineQuery(Schema.Undefined, ({ ctx }) =>
+    publicWorkspaceCircle(builder.team)
+      .where("orgId", "=", ctx.orgId)
+      .whereExists("org", (org) => org.whereExists("members", isMember(ctx), { scalar: true }), {
+        scalar: true,
+      })
+      .orderBy("createdAt", "asc"),
   ),
   thisOrg: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.organization

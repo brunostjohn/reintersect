@@ -7,7 +7,7 @@ import {
   ReasoningEffort,
   UlidSchema,
 } from "@reintersect/effect/schema";
-import { Schema } from "effect";
+import { Schema, Struct } from "effect";
 
 export const AddMessageReactionArgsSchema = Schema.Struct({
   conversationId: Cuid2Schema,
@@ -48,6 +48,13 @@ export const PosthogSessionIdSchema = Schema.String.pipe(
   Schema.maxLength(POSTHOG_SESSION_ID_MAX_LENGTH),
 );
 
+export const AutoShareChoiceSchema = Schema.Union(
+  Schema.TaggedStruct("share", { shareId: Cuid2Schema }),
+  Schema.TaggedStruct("keepPrivate", {}),
+);
+
+export type AutoShareChoice = typeof AutoShareChoiceSchema.Type;
+
 export const StartGenerationArgsSchema = Schema.Struct({
   conversationId: Cuid2Schema,
   streamId: Cuid2Schema,
@@ -66,6 +73,7 @@ export const StartGenerationArgsSchema = Schema.Struct({
     content: Schema.Any,
   }),
   attachmentIds: Schema.optional(Schema.Array(Cuid2Schema)),
+  autoShare: Schema.optional(AutoShareChoiceSchema),
 });
 
 export const ContinueGenerationArgsSchema = Schema.Struct({
@@ -102,7 +110,7 @@ export const ReorderQueuedMessageArgsSchema = Schema.Struct({
 });
 
 export const SteerGenerationArgsSchema = Schema.Struct({
-  ...StartGenerationArgsSchema.fields,
+  ...Struct.omit(StartGenerationArgsSchema.fields, "autoShare"),
   queueRowId: Cuid2Schema,
 });
 

@@ -19,6 +19,7 @@ import { writableAgentConversationById } from "@reintersect/zero/helpers";
 import {
   AGENT_MESSAGE_SCHEMA_VERSION,
   aiClientMutators,
+  applyWorkspaceAutoShare,
   bumpSharedParticipants,
   ContinueGenerationArgsSchema,
   guardAgentLock,
@@ -163,12 +164,16 @@ export const aiGenerationServerMutators = {
         posthogSessionId,
         userMessage,
         attachmentIds = [],
+        autoShare,
       },
-      ctx: { memberId, orgId, userId },
+      ctx,
     }) {
       const tx = yield* TransactionService;
       const scheduleJob = yield* BackgroundJobs;
+      const analytics = yield* AnalyticsService;
       const now = yield* Clock.currentTimeMillis;
+
+      const { memberId, orgId, userId } = ctx;
 
       yield* Effect.annotateCurrentSpan({
         "chat.stream_id": streamId,
@@ -229,7 +234,7 @@ export const aiGenerationServerMutators = {
       yield* guardAgentLock({ conversationType, requested: requestedType });
       yield* guardAgentModel({ conversationType, modelProvider });
 
-      yield* Option.match(conversation, {
+      const autoShareOutcome = yield* Option.match(conversation, {
         onNone: () =>
           Effect.gen(function* () {
             yield* guardAgentRollout({ conversationType, orgId, userId });
@@ -253,6 +258,13 @@ export const aiGenerationServerMutators = {
               lastMessageAt: now,
               createdAt: now,
               updatedAt: now,
+            });
+
+            return yield* applyWorkspaceAutoShare({
+              conversationId,
+              choice: autoShare,
+              ctx,
+              now,
             });
           }),
         onSome: (current) =>
@@ -278,6 +290,8 @@ export const aiGenerationServerMutators = {
               lastMessageAt: now,
               updatedAt: now,
             });
+
+            return Option.none();
           }),
       });
 
@@ -450,6 +464,23 @@ export const aiGenerationServerMutators = {
           { conversationId, unlockId },
         ),
       );
+
+      yield* Option.match(autoShareOutcome, {
+        onNone: () => Effect.void,
+        onSome: ({ circleId, shared }) => {
+          const session = analytics.sessionFromCtx(ctx, { circleId });
+          const properties = { conversation_id: conversationId, target_circle_id: circleId };
+
+          return Effect.if(shared, {
+            onTrue: () =>
+              session.capture("agent_conversation_shared_with_circle", {
+                ...properties,
+                origin: "auto_share",
+              }),
+            onFalse: () => session.capture("agent_conversation_kept_private", properties),
+          }).pipe(defer);
+        },
+      });
     }),
   ),
 

@@ -251,3 +251,62 @@ describe("[zero.server] org.setCallSetting", () => {
     ),
   );
 });
+
+describe("[zero.server] org.setAgentChatAutoShare", () => {
+  const adminCtx = {
+    memberId: AUSTIN_MEMBER_ID,
+    orgId: REINTERSECT_ORG_ID,
+    userId: AUSTIN_USER_ID,
+  };
+
+  const autoShareEvents = Effect.gen(function* () {
+    const posthog = yield* PosthogTest;
+
+    const captured = yield* posthog.getCapturedEvents;
+
+    return captured.filter(({ event }) => event === "workspace_agent_chat_auto_share_changed");
+  });
+
+  it.effect(
+    "captures turning sharing on and off, and nothing for a repeated choice",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamId = createId();
+
+        yield* db.team.create({
+          data: {
+            id: teamId,
+            name: "Everyone",
+            emoji: "🌍",
+            slug: `everyone-${teamId}`,
+            orgId: REINTERSECT_ORG_ID,
+            visibility: "public",
+          },
+        });
+
+        yield* runMutator(orgServerMutators.setAgentChatAutoShare, {
+          args: { teamId },
+          ctx: adminCtx,
+        });
+        yield* runMutator(orgServerMutators.setAgentChatAutoShare, {
+          args: { teamId },
+          ctx: adminCtx,
+        });
+        yield* runMutator(orgServerMutators.setAgentChatAutoShare, {
+          args: { teamId: null },
+          ctx: adminCtx,
+        });
+
+        const events = yield* autoShareEvents;
+
+        expect(events.map(({ properties }) => properties)).toMatchObject([
+          { enabled: true, target_circle_id: teamId },
+          { enabled: false, target_circle_id: null },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});

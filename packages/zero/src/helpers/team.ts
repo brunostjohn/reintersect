@@ -1,5 +1,6 @@
 import type { LiveSchema, Query } from "@reintersect/database/zero";
 import type { SessionCtx, WithMemberId, WithOrgId } from "./types";
+import { Option } from "effect";
 import {
   isActiveTeamMemberBySession,
   isTeamMember,
@@ -30,6 +31,12 @@ export const bySlug =
   (ctx: WithOrgId, slug: string) =>
   <T extends Query<"team", BuilderSchema>>(q: T) =>
     q.where("slug", "=", slug).where("orgId", "=", ctx.orgId);
+
+export const publicWorkspaceCircle = <TReturn>(q: Query<"team", BuilderSchema, TReturn>) =>
+  q.where("visibility", "=", "public").where("external", "=", false).related("connectPeer");
+
+export const isUnconnectedCircle = ({ connectPeer }: { readonly connectPeer?: unknown }) =>
+  Option.isNone(Option.fromNullable(connectPeer));
 
 export const hasActiveTeamMemberBySession =
   ({ memberId, userId, orgId }: SessionCtx) =>

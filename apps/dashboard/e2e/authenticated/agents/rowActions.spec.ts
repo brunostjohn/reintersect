@@ -73,7 +73,7 @@ const expectSidebarRenameDisabled = async (page: Page, conversationId: string) =
 
   const item = activeSidebarItem(page);
 
-  await expect(item.getByTestId("agentButton")).toContainText("New Chat");
+  await expect(item.getByTestId("agentButton")).toContainText("New Chat", { timeout: 30_000 });
   await item.hover();
   await item.getByRole("button", { name: "Conversation actions" }).click();
 

@@ -1,5 +1,6 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
+import type { AutoShareIntent } from "$lib/components/agents/conversation/draftSharing.svelte";
 import type { AgentChat } from "$lib/components/agents/live";
 import type { TurnPhase } from "$lib/components/agents/model";
 import type { ConversationEventRow } from "$lib/components/agents/model/eventsToChatMessages";
@@ -41,6 +42,7 @@ interface ComposerSendInputs {
   modelVendor: (typeof ModelProviderSchema)["Type"] | null | undefined;
   modelReasoningEffort: ReasoningEffort | undefined;
   lastQueuedPosition: string | null;
+  autoShare: AutoShareIntent | undefined;
   onConversationCreated: (id: string) => void;
   onConversationCreateFailed: () => void;
   onGenerationQueued: () => void;
@@ -171,6 +173,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
       modelVendor,
       modelReasoningEffort,
       lastQueuedPosition,
+      autoShare,
       onConversationCreated,
       onScrollToEnd,
     } = inputs();
@@ -187,6 +190,7 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
       now: Date.now(),
       posthogSessionId: currentAnalyticsSessionId(),
       messageId: attachments?.userMessageId,
+      autoShare: chatId === undefined ? autoShare : undefined,
     });
     const messageId = startReceipt.id;
     const position = nextQueuePosition(lastQueuedPosition);

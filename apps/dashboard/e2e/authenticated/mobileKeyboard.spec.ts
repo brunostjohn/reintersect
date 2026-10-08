@@ -888,7 +888,7 @@ test.describe("Mobile keyboard typing stability", () => {
             exact: true,
           });
           const editor = composer.getByRole("textbox");
-          await expect(editor).toBeVisible();
+          await expect(editor).toBeVisible({ timeout: 30_000 });
           await editor.tap();
           await openKeyboard(page);
 

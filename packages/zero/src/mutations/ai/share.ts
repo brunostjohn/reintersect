@@ -1,13 +1,69 @@
+import type { WithMemberId, WithOrgId } from "#helpers/types";
+import type { AutoShareChoice } from "./schemas.ts";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Match, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NoActionsOnYourselfException, NotAllowedException } from "#effect/errors";
-import { accessibleAgentConversationById, hasAccessToTeam } from "#helpers/index";
+import {
+  accessibleAgentConversationById,
+  hasAccessToTeam,
+  isUnconnectedCircle,
+  publicWorkspaceCircle,
+} from "#helpers/index";
 import { ownedConversationGuard } from "./helpers.ts";
 
 const DEFAULT_SHARE_PERMISSION = "readWrite" as const;
+
+interface WorkspaceAutoShareOptions {
+  readonly conversationId: string;
+  readonly choice: AutoShareChoice | undefined;
+  readonly ctx: WithMemberId & WithOrgId;
+  readonly now: number;
+}
+
+export const applyWorkspaceAutoShare = Effect.fn("ai.applyWorkspaceAutoShare")(function* ({
+  conversationId,
+  choice,
+  ctx,
+  now,
+}: WorkspaceAutoShareOptions) {
+  const tx = yield* TransactionService;
+
+  if (choice === undefined) return Option.none();
+
+  const circle = yield* tx
+    .run(
+      publicWorkspaceCircle(builder.team)
+        .where("orgId", "=", ctx.orgId)
+        .whereExists("agentChatAutoShareOrgs", (org) => org.where("id", "=", ctx.orgId))
+        .one(),
+    )
+    .pipe(Effect.map((row) => Option.fromNullable(row).pipe(Option.filter(isUnconnectedCircle))));
+
+  yield* Option.match(circle, {
+    onNone: () => Effect.void,
+    onSome: ({ id: teamId }) =>
+      Match.value(choice).pipe(
+        Match.tag("share", ({ shareId }) =>
+          tx.mutate.sharedCircleToMemberAgentConversation.insert({
+            id: shareId,
+            teamId,
+            conversationId,
+            permission: DEFAULT_SHARE_PERMISSION,
+            grantedById: ctx.memberId,
+            createdAt: now,
+            updatedAt: now,
+          }),
+        ),
+        Match.tag("keepPrivate", () => Effect.void),
+        Match.exhaustive,
+      ),
+  });
+
+  return Option.map(circle, ({ id }) => ({ circleId: id, shared: choice._tag === "share" }));
+});
 
 export const aiShareClientMutators = {
   addMemberShare: defineEffectMutator(

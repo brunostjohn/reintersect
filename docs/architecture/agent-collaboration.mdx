@@ -165,6 +165,21 @@ non-matching identity next to the widened filter.
   The hidden brief is rendered with the owner's access on every turn; a copy keeps `purpose` and
   the execute event, so a copier without access to the post fails their next run with
   `ExecuteBriefUnavailableError` rather than seeing content they cannot read.
+- **Workspace auto-share.** `Organization.agentChatAutoShareTeamId` names one public circle that
+  is neither a Slack shared channel (`external`) nor connected through Connect (`connectPeer`).
+  Admins set it through `org.setAgentChatAutoShare`, and deleting the circle clears it. Zero has
+  no client `not(exists())`, so the Connect check runs on the fetched row (`isUnconnectedCircle`)
+  in the setter, in `applyWorkspaceAutoShare`, and in the dashboard. `ai.startGeneration` takes
+  an optional `autoShare` choice, `share` with the share row id or `keepPrivate`; only when it
+  creates the chat and the workspace has a valid target does `applyWorkspaceAutoShare` insert an
+  ordinary `readWrite` circle share, so no access path learns a new grant type. The composer sends
+  a choice only once its chip has shown the target circle, Cmd+K asks send `share`, and copies,
+  call-recap follow-ups, execute runs, and agent-initiated chats send nothing, because each would
+  expose content the owner did not choose to publish. Turning the setting off stops new shares
+  and leaves existing ones; a target that stops qualifying pauses sharing and the settings row
+  says so until an admin picks another circle or turns it off. The server records
+  `agent_conversation_shared_with_circle` with `origin: "auto_share"` or
+  `agent_conversation_kept_private`, and nothing for chats that sent no choice.
 - **Muting.** `MemberAgentConversationMute` is per-(member, conversation), created by
   `ai.muteConversation` for anyone with access. Muting filters recipients in all three agent
   notification definitions (attention, shared attention, share notification) and therefore Web

@@ -116,6 +116,7 @@ test.describe("seeded mentions", () => {
       { exact: true },
     );
 
+    await expect(circleMention).toBeVisible({ timeout: 30_000 });
     await expect(circleMention).not.toHaveAttribute("role", "button");
     await expect(postMention).not.toHaveAttribute("role", "button");
     await expect(circleMention.getByLabel("Circle mention unavailable")).toBeVisible();

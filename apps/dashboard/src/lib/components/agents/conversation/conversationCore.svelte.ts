@@ -18,6 +18,7 @@ import { ConversationReconnect } from "./conversationReconnect.svelte";
 import { ConversationRecord } from "./conversationRecord.svelte";
 import { ConversationSession, type ConversationSessionDeps } from "./conversationSession.svelte";
 import { ConversationTransportState } from "./conversationTransportState.svelte";
+import { DraftSharing } from "./draftSharing.svelte";
 import { latestResumeTarget, resumeTargets } from "./rootEvents";
 import { useTranscriptUpgrade } from "./transcriptUpgrade.svelte";
 
@@ -59,6 +60,7 @@ export class ConversationCore {
   readonly #turnSettled;
   readonly #isCompactionPending;
   readonly #turnRewrite;
+  readonly #draftSharing;
   #composerFiller: ((text: string) => void) | null = null;
 
   constructor(inputs: ConversationCoreInputs) {
@@ -128,6 +130,11 @@ export class ConversationCore {
       modelReasoningEffort: this.#record.modelReasoningEffort,
     }));
 
+    this.#draftSharing = new DraftSharing({
+      conversationId: () => this.#conversationId,
+      draftId: () => this.#session.chat.id,
+    });
+
     this.#composerSend = createComposerSend(() => ({
       chat: this.#session.chat,
       chatId: this.#conversationId,
@@ -140,6 +147,7 @@ export class ConversationCore {
       modelVendor: this.#record.modelVendor,
       modelReasoningEffort: this.#record.modelReasoningEffort,
       lastQueuedPosition: this.#queue.lastPosition,
+      autoShare: this.#draftSharing.intent,
       onConversationCreated: this.#session.handleConversationCreated,
       onConversationCreateFailed: this.#session.handleConversationCreateFailed,
       onGenerationQueued: this.#session.handleGenerationQueued,
@@ -323,6 +331,10 @@ export class ConversationCore {
 
   get canWrite() {
     return this.#record.canWrite;
+  }
+
+  get draftSharing() {
+    return this.#draftSharing;
   }
 
   get selfAuthor() {

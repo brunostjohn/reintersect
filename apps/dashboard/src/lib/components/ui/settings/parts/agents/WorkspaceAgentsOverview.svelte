@@ -10,6 +10,7 @@
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useFeatureFlag, useMemoryExtrasFeature } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
+  import WorkspaceAgentChatSharing from "./WorkspaceAgentChatSharing.svelte";
   import WorkspaceCircleAgentModels from "./WorkspaceCircleAgentModels.svelte";
 
   const CONNECTORS_HREF = "/settings/workspace/agents/connectors";
@@ -125,6 +126,10 @@
       </a>
     {/if}
   </nav>
+
+  {#if agentsFlag.flagValue}
+    <WorkspaceAgentChatSharing />
+  {/if}
 
   {#if circleAgentFlag.flagValue}
     <WorkspaceCircleAgentModels />

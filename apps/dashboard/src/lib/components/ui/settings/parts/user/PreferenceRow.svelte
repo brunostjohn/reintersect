@@ -6,6 +6,7 @@
     value: T;
     label: string;
     icon?: Component;
+    emoji?: string;
   }
 
   interface Props {
@@ -42,6 +43,8 @@
         <div class="flex items-center gap-2 overflow-hidden">
           {#if selectedOption?.icon}
             <selectedOption.icon class="size-3.5 text-muted-foreground" strokeWidth={1.75} />
+          {:else if selectedOption?.emoji}
+            <span aria-hidden="true">{selectedOption.emoji}</span>
           {/if}
           <span>{selectedOption?.label}</span>
         </div>
@@ -52,6 +55,8 @@
             <div class="flex items-center gap-2">
               {#if option.icon}
                 <option.icon strokeWidth={1.75} />
+              {:else if option.emoji}
+                <span aria-hidden="true">{option.emoji}</span>
               {/if}
               <span>{option.label}</span>
             </div>

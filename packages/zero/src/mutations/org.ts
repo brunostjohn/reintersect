@@ -10,6 +10,7 @@ import {
   NotAllowedException,
 } from "#effect/errors";
 import { isAdminOrOwner } from "#helpers/member";
+import { isUnconnectedCircle, publicWorkspaceCircle } from "#helpers/team";
 import { hasName } from "#helpers/user";
 import { lockMemberRow, lockTeamRow } from "#mutations/locking";
 
@@ -20,6 +21,10 @@ export type WorkspaceCallSetting = typeof WorkspaceCallSettingSchema.Type;
 export const SetWorkspaceCallSettingArgsSchema = Schema.Struct({
   setting: WorkspaceCallSettingSchema,
   enabled: Schema.Boolean,
+});
+
+export const SetAgentChatAutoShareArgsSchema = Schema.Struct({
+  teamId: Schema.NullOr(Schema.String),
 });
 
 export const CircleAgentModelArgsSchema = Schema.Struct({
@@ -301,6 +306,58 @@ export const orgClientMutators = {
         circleAgentProvider: provider,
         updatedAt: now,
       });
+    }),
+  ),
+  setAgentChatAutoShare: defineEffectMutator(
+    SetAgentChatAutoShareArgsSchema,
+    Effect.fn("org.setAgentChatAutoShare.client")(function* ({ args: { teamId }, ctx }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      const organization = yield* requireWorkspaceAdmin(ctx).pipe(
+        Effect.catchTag(
+          "NoSuchElementException",
+          () =>
+            new NotAllowedException({
+              message: "Only workspace admins and owners can change agent chat sharing.",
+            }),
+        ),
+      );
+
+      yield* Option.fromNullable(teamId).pipe(
+        Option.match({
+          onNone: () => Effect.void,
+          onSome: (id) =>
+            tx
+              .run(
+                publicWorkspaceCircle(builder.team)
+                  .where("id", "=", id)
+                  .where("orgId", "=", ctx.orgId)
+                  .one(),
+              )
+              .pipe(
+                Effect.andThen((circle) =>
+                  Option.fromNullable(circle).pipe(Option.filter(isUnconnectedCircle)),
+                ),
+                Effect.catchTag(
+                  "NoSuchElementException",
+                  () =>
+                    new InvalidArgumentException({
+                      message: "Agent chats can only be shared with a public circle.",
+                      argumentName: "teamId",
+                    }),
+                ),
+              ),
+        }),
+      );
+
+      yield* tx.mutate.organization.update({
+        id: ctx.orgId,
+        agentChatAutoShareTeamId: teamId,
+        updatedAt: now,
+      });
+
+      return { changed: organization.agentChatAutoShareTeamId !== teamId };
     }),
   ),
 };

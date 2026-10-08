@@ -21,6 +21,8 @@ import {
 
 const CIRCLE_NAME = "Launch partners";
 
+const GRACE_DISCORD_ID = "1290442937658187856";
+
 const InteractionsTestLayer = Layer.mergeAll(
   DiscordConnectTestLayer,
   RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
@@ -44,7 +46,8 @@ const seedConnectedLaunch = Effect.gen(function* () {
     name: "Moderators",
     permissions: DiscordApi.PermissionFlagsBits.ManageGuild,
   });
-  const grace = yield* emulator.seedMember({ guildId: scenario.guild.id, username: "grace" });
+  const graceUser = yield* emulator.seedUser({ username: "grace", id: GRACE_DISCORD_ID });
+  const grace = yield* emulator.seedMember({ guildId: scenario.guild.id, userId: graceUser.id });
   const linus = yield* emulator.seedMember({
     guildId: scenario.guild.id,
     username: "linus",

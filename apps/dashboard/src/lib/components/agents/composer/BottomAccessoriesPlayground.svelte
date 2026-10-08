@@ -18,6 +18,8 @@
     staleProviders?: readonly ModelProvider[];
     models?: readonly ModelDetails[] | "error";
     width?: "wide" | "narrow";
+    autoShareCircleName?: string;
+    keepPrivate?: boolean;
   }
 
   const {
@@ -28,6 +30,8 @@
     staleProviders,
     models,
     width = "wide",
+    autoShareCircleName,
+    keepPrivate = false,
   }: Props = $props();
 
   const LOCKED_MODELS: Record<ConversationType, StoryConversation> = {
@@ -53,6 +57,7 @@
 
   let agentOverride = $state<ConversationType>(untrack(() => agent));
   let modelVendorOverride = $state<ModelProvider>();
+  let keepsPrivate = $state(untrack(() => keepPrivate));
 
   const conversation = $derived(locked ? LOCKED_MODELS[agent] : undefined);
   const conversationType = $derived(conversation?.conversationType ?? agentOverride);
@@ -95,6 +100,19 @@
     isCompacting: false,
     generation: { isGenerating: false, isStopping: false, stop: () => undefined },
     composerSend: { canSteer: false },
+    draftSharing: {
+      get circle() {
+        return autoShareCircleName === undefined
+          ? undefined
+          : { name: autoShareCircleName, emoji: "🌍" };
+      },
+      get keepsPrivate() {
+        return keepsPrivate;
+      },
+      toggle: () => {
+        keepsPrivate = !keepsPrivate;
+      },
+    },
     session,
   } as unknown as ConversationCore;
 

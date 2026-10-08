@@ -160,7 +160,10 @@ export const selectionRecordOf = (result: SearchResult) =>
   );
 
 export const useSelectResult = () => {
-  const agent = useStartAgentConversation({ enabled: () => paletteState.everOpened });
+  const agent = useStartAgentConversation({
+    enabled: () => paletteState.everOpened,
+    autoShare: "share",
+  });
   const recordSearch = useZeroMutation(() => ({ mutator: mutators.searches.create }));
 
   const record = async (result: SearchResult, query: string) => {

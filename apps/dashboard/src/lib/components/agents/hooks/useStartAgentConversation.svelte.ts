@@ -1,3 +1,4 @@
+import type { AutoShareIntent } from "$lib/components/agents/conversation/draftSharing.svelte";
 import type { SearchMode } from "$lib/search/types";
 import { createId } from "@paralleldrive/cuid2";
 import { mutators } from "@reintersect/zero";
@@ -20,10 +21,12 @@ export type StartAgentConversationOutcome = "started" | "no_model" | "rejected" 
 
 export interface StartAgentConversationOptions {
   enabled?: () => boolean;
+  autoShare?: AutoShareIntent;
 }
 
 export const useStartAgentConversation = ({
   enabled = () => true,
+  autoShare,
 }: StartAgentConversationOptions = {}) => {
   const auth = useAuthContext();
   const queryClient = useQueryClient();
@@ -90,6 +93,7 @@ export const useStartAgentConversation = ({
       attachmentIds: [],
       now: Date.now(),
       posthogSessionId: currentAnalyticsSessionId(),
+      autoShare,
     });
 
     pending.set(receipt.id, receipt);

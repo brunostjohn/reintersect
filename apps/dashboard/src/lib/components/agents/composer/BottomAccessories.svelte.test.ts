@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   mountClientTools: vi.fn(),
   mountPicker: vi.fn(),
   mountLabel: vi.fn(),
+  mountModelSelector: vi.fn(),
+  mountRunSettings: vi.fn(),
   gateInputs: vi.fn(),
   refresh: vi.fn().mockResolvedValue(undefined),
 }));
@@ -16,6 +18,7 @@ const gate = $state({ loading: true, blockedBy: undefined as "none" | undefined 
 const models = $state({ isFetchedAfterMount: false, isError: false });
 const clientTools = $state({ promptBlocked: false });
 const flag = $state({ flagValue: false });
+const phone = $state({ current: false });
 
 vi.mock("@reintersect/tiptap-svelte", () => ({ Tiptap: () => mocks.mountEditor() }));
 vi.mock("@tanstack/svelte-query", () => ({
@@ -43,7 +46,24 @@ vi.mock("./modelQueries", () => ({
   availableModelsQueryOptions: () => ({}),
   refreshAvailableModels: mocks.refresh,
 }));
-vi.mock("./ModelSelector.svelte", () => ({ default: () => {} }));
+vi.mock("@reintersect/ui", async (importOriginal) => {
+  class FakeIsPhone {
+    get current() {
+      return phone.current;
+    }
+  }
+
+  return {
+    ...(await importOriginal<typeof import("@reintersect/ui")>()),
+    IsPhone: FakeIsPhone,
+  };
+});
+vi.mock("./ModelSelector.svelte", () => ({
+  default: (_anchor: unknown, props: unknown) => mocks.mountModelSelector(props),
+}));
+vi.mock("./RunSettingsMenu.svelte", () => ({
+  default: (_anchor: unknown, props: unknown) => mocks.mountRunSettings(props),
+}));
 vi.mock("./NoModelProvider.svelte", () => ({ default: () => {} }));
 vi.mock("./AttachmentMenu.svelte", () => ({ default: () => {} }));
 vi.mock("./AttachmentRail.svelte", () => ({ default: () => {} }));
@@ -60,6 +80,7 @@ beforeEach(() => {
   models.isError = false;
   clientTools.promptBlocked = false;
   flag.flagValue = false;
+  phone.current = false;
 });
 
 it("does not mount the prefilled editor until provider and model checks finish", async () => {
@@ -68,6 +89,7 @@ it("does not mount the prefilled editor until provider and model checks finish",
       session: { setModelOverrides: vi.fn(), chat: {} },
       generation: { isGenerating: false },
       composerSend: { canSteer: false },
+      draftSharing: { circle: undefined, keepsPrivate: false, toggle: vi.fn() },
     },
     attachments: { items: [], hasAttachments: false },
     tiptap: { isAttached: false, isBlank: false },
@@ -112,6 +134,7 @@ it.each(["loading", "error"])(
         session: { setModelOverrides: vi.fn(), chat: {} },
         generation: { isGenerating: true, stop },
         composerSend: { canSteer: false },
+        draftSharing: { circle: undefined, keepsPrivate: false, toggle: vi.fn() },
       },
       attachments: { items: [], hasAttachments: false },
       tiptap: { isAttached: false, isBlank: true },
@@ -138,6 +161,7 @@ it("does not bypass model errors for a read-only conversation", () => {
       session: { setModelOverrides: vi.fn(), chat: {} },
       generation: { isGenerating: true },
       composerSend: { canSteer: false },
+      draftSharing: { circle: undefined, keepsPrivate: false, toggle: vi.fn() },
     },
     attachments: { items: [], hasAttachments: false },
     tiptap: { isAttached: false, isBlank: true },
@@ -167,6 +191,7 @@ const renderBar = ({ conversationId, agentLocked, conversationType }: AgentCoreO
       session: { setModelOverrides: vi.fn(), setAgentOverride: vi.fn(), chat: {} },
       generation: { isGenerating: false },
       composerSend: { canSteer: false },
+      draftSharing: { circle: undefined, keepsPrivate: false, toggle: vi.fn() },
     },
     attachments: { items: [], hasAttachments: false },
     tiptap: { isAttached: false, isBlank: true },
@@ -220,4 +245,28 @@ it("renders no agent control while an existing conversation's row is still loadi
 
   expect(mocks.mountPicker).not.toHaveBeenCalled();
   expect(mocks.mountLabel).not.toHaveBeenCalled();
+});
+
+it("folds agent, model and effort into one run settings menu on a phone", () => {
+  phone.current = true;
+  flag.flagValue = true;
+  renderBar({ agentLocked: false, conversationType: "reintersect" });
+
+  expect(mocks.mountPicker.mock.calls[0]?.[0]).toMatchObject({
+    selected: "reintersect",
+    menu: expect.any(Function),
+  });
+  expect(mocks.mountModelSelector).not.toHaveBeenCalled();
+  cleanup();
+  vi.clearAllMocks();
+
+  renderBar({ conversationId: "chat-1", agentLocked: true, conversationType: "codex" });
+
+  expect(mocks.mountRunSettings.mock.calls[0]?.[0]).toMatchObject({
+    agent: "codex",
+    chatId: "chat-1",
+  });
+  expect(mocks.mountPicker).not.toHaveBeenCalled();
+  expect(mocks.mountLabel).not.toHaveBeenCalled();
+  expect(mocks.mountModelSelector).not.toHaveBeenCalled();
 });

@@ -134,6 +134,8 @@ model Organization {
   circleAgentCheckBacks     CircleAgentCheckBack[]
   circleAgentModels         CircleAgentWorkspaceModel[]
   circleAgentProvider       ModelProvider?
+  agentChatAutoShareTeamId  String?
+  agentChatAutoShareTeam    Team?                                  @relation("OrganizationAgentChatAutoShare", fields: [agentChatAutoShareTeamId], references: [id], onDelete: SetNull)
   connectPeers              TeamConnectionPeer[]                   @relation("TeamConnectionPeerOrganization")
   connectChatInstallations  ConnectChatInstallation[]              @relation("ConnectChatInstallationOrganization")
   callMirrors               ConnectCallMirror[]                    @relation("ConnectCallMirrorOrganization")

@@ -1,11 +1,20 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ConversationType } from "@reintersect/database/browser";
+import type { AutoShareIntent } from "$lib/components/agents/conversation/draftSharing.svelte";
 import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
 import type { AgentUserContent } from "./optimisticTurn";
 import type { PendingSend } from "./pendingSendTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { createUlid } from "@reintersect/database/ulid";
+import { Match, Option } from "effect";
 import { markSendReveal } from "$lib/components/agents/model";
+
+const autoShareChoice = (intent: AutoShareIntent) =>
+  Match.value(intent).pipe(
+    Match.when("share", () => ({ _tag: "share" as const, shareId: createId() })),
+    Match.when("keepPrivate", () => ({ _tag: "keepPrivate" as const })),
+    Match.exhaustive,
+  );
 
 export interface BuildStartGenerationArgsOptions {
   conversationId: string;
@@ -16,6 +25,7 @@ export interface BuildStartGenerationArgsOptions {
   now: number;
   posthogSessionId: string | undefined;
   messageId?: string;
+  autoShare?: AutoShareIntent;
 }
 
 export const buildStartGenerationArgs = ({
@@ -27,6 +37,7 @@ export const buildStartGenerationArgs = ({
   now,
   posthogSessionId,
   messageId = createId(),
+  autoShare,
 }: BuildStartGenerationArgsOptions) => {
   const assistantMessageId = createId();
   const streamId = createId();
@@ -51,6 +62,7 @@ export const buildStartGenerationArgs = ({
     userMessage: { id: messageId, content },
     queueRowId,
     attachmentIds: [...attachmentIds],
+    autoShare: Option.getOrUndefined(Option.map(Option.fromNullable(autoShare), autoShareChoice)),
   };
   const message: AgentUIMessage = {
     id: messageId,

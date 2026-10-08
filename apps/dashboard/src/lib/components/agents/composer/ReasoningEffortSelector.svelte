@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { ReasoningEffort } from "@reintersect/effect/schema";
-  import CheckIcon from "@lucide/svelte/icons/check";
   import { m } from "@reintersect/copy/messages";
-  import { Button, cn, DropdownContextMenu, Separator } from "@reintersect/ui";
-  import { Match } from "effect";
+  import { Button, DropdownContextMenu, Separator } from "@reintersect/ui";
+  import ReasoningEffortItems from "./ReasoningEffortItems.svelte";
+  import { reasoningEffortLabel } from "./reasoningEffortLabel";
 
   interface Props {
     efforts: readonly ReasoningEffort[] | undefined;
@@ -15,33 +15,24 @@
   const { efforts, selectedEffort, disabled, onChange }: Props = $props();
 
   let dropdownOpen = $state(false);
-
-  const reasoningEffortToLabel = Match.type<ReasoningEffort>().pipe(
-    Match.when(Match.is("low"), () => m.agents_reasoning_effort_low()),
-    Match.when(Match.is("medium"), () => m.agents_reasoning_effort_medium()),
-    Match.when(Match.is("high"), () => m.agents_reasoning_effort_high()),
-    Match.when(Match.is("xhigh"), () => m.agents_reasoning_effort_xhigh()),
-    Match.when(Match.is("max"), () => m.agents_reasoning_effort_max()),
-    Match.exhaustive,
-  );
 </script>
 
 {#if efforts?.length}
-  <Separator orientation="vertical" class="h-4 shrink-0" />
+  <Separator orientation="vertical" class="hidden h-4 shrink-0 @xl:block" />
   <DropdownContextMenu.Root bind:dropdownOpen>
-    <DropdownContextMenu.Area class="flex min-w-0" {disabled} shouldOpen={() => false}>
+    <DropdownContextMenu.Area class="flex shrink-0" {disabled} shouldOpen={() => false}>
       <DropdownContextMenu.Button>
         {#snippet child({ props })}
           <Button
             {...props}
             {disabled}
             variant="ghost"
-            class="shrink-0 rounded-full bg-transparent"
+            class="shrink-0 rounded-full bg-transparent px-2.5 @xl:px-4"
             aria-haspopup="menu"
             aria-expanded={dropdownOpen}
           >
             {#if selectedEffort}
-              {reasoningEffortToLabel(selectedEffort)}
+              {reasoningEffortLabel(selectedEffort)}
             {/if}
           </Button>
         {/snippet}
@@ -51,23 +42,7 @@
       mobileAccessibleLabel={m.agents_reasoning_effort_label()}
       dropdownSideOffset={4}
     >
-      <DropdownContextMenu.RadioGroup value={selectedEffort ?? ""}>
-        <DropdownContextMenu.GroupHeading>
-          {m.agents_reasoning_effort_label()}
-        </DropdownContextMenu.GroupHeading>
-        {#each efforts as reasoningEffort (reasoningEffort)}
-          <DropdownContextMenu.RadioItem
-            value={reasoningEffort}
-            class="gap-2"
-            onSelect={() => onChange(reasoningEffort)}
-          >
-            {#snippet children({ checked })}
-              <span class="min-w-0 flex-1 truncate">{reasoningEffortToLabel(reasoningEffort)}</span>
-              <CheckIcon class={cn("shrink-0", !checked && "text-transparent")} />
-            {/snippet}
-          </DropdownContextMenu.RadioItem>
-        {/each}
-      </DropdownContextMenu.RadioGroup>
+      <ReasoningEffortItems {efforts} {selectedEffort} {onChange} />
     </DropdownContextMenu.Content>
   </DropdownContextMenu.Root>
 {/if}

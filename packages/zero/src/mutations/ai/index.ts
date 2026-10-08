@@ -85,6 +85,7 @@ export { aiReactionClientMutators } from "./reactions.ts";
 export { aiReadStateClientMutators } from "./readState.ts";
 export {
   AddMessageReactionArgsSchema,
+  type AutoShareChoice,
   CompactConversationArgsSchema,
   ContinueGenerationArgsSchema,
   CopyConversationArgsSchema,
@@ -102,6 +103,6 @@ export {
   SteerGenerationArgsSchema,
   UpgradeTranscriptsArgsSchema,
 } from "./schemas.ts";
-export { aiShareClientMutators } from "./share.ts";
+export { aiShareClientMutators, applyWorkspaceAutoShare } from "./share.ts";
 export { assistantMessageColumns, upsertTranscriptRows } from "./transcript.ts";
 export { aiTranscriptUpgradeClientMutators, MAX_TRANSCRIPT_UPGRADES } from "./transcriptUpgrade.ts";

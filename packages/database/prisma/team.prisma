@@ -52,6 +52,7 @@ model Team {
   chatImportGroups         ChatImportGroup[]
   chatArchiveMessages      ChatArchiveMessage[]
   connectPeer              TeamConnectionPeer?
+  agentChatAutoShareOrgs   Organization[]                          @relation("OrganizationAgentChatAutoShare")
 
   @@index([slug, orgId])
   @@index([orgId, visibility])

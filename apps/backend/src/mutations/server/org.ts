@@ -10,6 +10,7 @@ import { hasName } from "@reintersect/zero/helpers";
 import {
   CircleAgentModelArgsSchema,
   orgClientMutators,
+  SetAgentChatAutoShareArgsSchema,
   SetWorkspaceCallSettingArgsSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
@@ -180,6 +181,29 @@ export const orgServerMutators = {
         defer,
         Effect.when(() => changed),
       );
+    }),
+  ),
+  setAgentChatAutoShare: defineServerEffectMutator(
+    SetAgentChatAutoShareArgsSchema,
+    Effect.fn("org.setAgentChatAutoShare.server")(function* ({ args: { teamId }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { changed } = yield* orgClientMutators.setAgentChatAutoShare.effect({
+        args: { teamId },
+        ctx,
+      });
+
+      const session = analytics.sessionFromCtx(ctx);
+
+      yield* session
+        .capture("workspace_agent_chat_auto_share_changed", {
+          enabled: teamId !== null,
+          target_circle_id: teamId,
+        })
+        .pipe(
+          defer,
+          Effect.when(() => changed),
+        );
     }),
   ),
   setCircleAgentModel: defineServerEffectMutator(

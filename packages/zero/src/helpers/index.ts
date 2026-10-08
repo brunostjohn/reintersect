@@ -80,6 +80,8 @@ export {
   hasAccessFull,
   hasAccessToTeam,
   hasActiveTeamMemberBySession,
+  isUnconnectedCircle,
+  publicWorkspaceCircle,
 } from "./team";
 export {
   hasTeamAccessBySession,

@@ -1,4 +1,5 @@
 import type { ConversationType } from "@reintersect/database/browser";
+import type { AutoShareIntent } from "$lib/components/agents/conversation/draftSharing.svelte";
 import type { PendingSend } from "./pendingSendTypes";
 import type { GenerationControlState } from "./useGenerationControl.svelte";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -109,6 +110,7 @@ const createInputs = (
     modelVendor: "OpenAICodex" as const,
     modelReasoningEffort: undefined,
     lastQueuedPosition: null,
+    autoShare: "share" as AutoShareIntent | undefined,
     onConversationCreated: mocks.onConversationCreated,
     onConversationCreateFailed: mocks.onConversationCreateFailed,
     onGenerationQueued: mocks.onGenerationQueued,
@@ -124,6 +126,24 @@ beforeEach(() => {
   mocks.pending.clear();
   mocks.destroy.splice(0);
   mocks.server = () => Promise.resolve();
+});
+
+test("sends the owner's sharing choice only with a new chat", async () => {
+  const autoShareFor = async (overrides: { chatId?: string; autoShare?: AutoShareIntent }) => {
+    const inputs = { ...createInputs(), chatId: undefined, ...overrides };
+
+    await createComposerSend(() => inputs).send(content);
+
+    return lastMutation().args.autoShare;
+  };
+
+  expect(await autoShareFor({ autoShare: "share" })).toStrictEqual({
+    _tag: "share",
+    shareId: expect.any(String),
+  });
+  expect(await autoShareFor({ autoShare: "keepPrivate" })).toStrictEqual({ _tag: "keepPrivate" });
+  expect(await autoShareFor({ autoShare: undefined })).toBeUndefined();
+  expect(await autoShareFor({ chatId: "conversation-one", autoShare: "share" })).toBeUndefined();
 });
 
 test("immediately mutates all attachments while server copying is stalled", async () => {

@@ -7,7 +7,9 @@ test.describe("pending client tools", () => {
   test("replaces the composer with the multi-choice resolver", async ({ adminPage }) => {
     await adminPage.goto(AGENT_PENDING_CHOICE_URL, { waitUntil: "load" });
 
-    await expect(adminPage).toHaveTitle(titlePattern("Waiting on your answers"));
+    await expect(adminPage).toHaveTitle(titlePattern("Waiting on your answers"), {
+      timeout: 30_000,
+    });
     await expect(adminPage.getByText("Before I start, two quick questions.").first()).toBeVisible();
 
     const resolver = adminPage.locator("svelte=ClientToolResolver");

@@ -198,3 +198,6 @@ export const resolveSelectedModel = (
     ),
     Option.getOrUndefined,
   );
+
+export const shortModelLabel = (model: ModelDetails) =>
+  isFixtureModel(model) ? stripPrefix(model.displayName, FIXTURE_LABEL_PREFIX) : leafLabel(model);

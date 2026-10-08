@@ -235,6 +235,11 @@ export interface BackendAnalyticsEventProperties {
   agent_conversation_shared_with_circle: {
     conversation_id: string;
     target_circle_id: string;
+    origin?: "auto_share";
+  };
+  agent_conversation_kept_private: {
+    conversation_id: string;
+    target_circle_id: string;
   };
   agent_execute_started: {
     conversation_id: string;
@@ -613,6 +618,10 @@ export interface BackendAnalyticsEventProperties {
   };
   agent_initiations_toggled: {
     enabled: boolean;
+  };
+  workspace_agent_chat_auto_share_changed: {
+    enabled: boolean;
+    target_circle_id: string | null;
   };
   circle_agent_model_setting_changed: {
     scope: "workspace" | "member";

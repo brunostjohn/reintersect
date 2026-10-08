@@ -8,7 +8,7 @@
   import SquareIcon from "@lucide/svelte/icons/square";
   import { m } from "@reintersect/copy/messages";
   import { Tiptap } from "@reintersect/tiptap-svelte";
-  import { Button, Separator } from "@reintersect/ui";
+  import { Button, IsPhone, Separator } from "@reintersect/ui";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import ClientToolResolver from "$lib/components/agents/clientTools/ClientToolResolver.svelte";
   import { useClientTools, useModelProviderGate } from "$lib/components/agents/hooks";
@@ -21,11 +21,13 @@
   import AgentPicker from "./AgentPicker.svelte";
   import AttachmentMenu from "./AttachmentMenu.svelte";
   import AttachmentRail from "./AttachmentRail.svelte";
+  import AutoShareToggle from "./AutoShareToggle.svelte";
   import { agentControl } from "./agentKind";
   import { getComposerAction } from "./composerAction";
   import ModelSelector from "./ModelSelector.svelte";
   import { availableModelsQueryOptions, refreshAvailableModels } from "./modelQueries";
   import NoModelProvider from "./NoModelProvider.svelte";
+  import RunSettingsMenu from "./RunSettingsMenu.svelte";
 
   const SEND_ACTION_LABELS = {
     send: m.common_actions_send_message(),
@@ -74,6 +76,7 @@
     isGenerating: core.generation.isGenerating,
   }));
 
+  const isPhone = new IsPhone();
   const auth = useAuthContext();
   const queryClient = useQueryClient();
   const availableModels = createQuery(() => ({
@@ -224,17 +227,37 @@
         </div>
       {/if}
       <div class="@container mt-5 flex w-full items-center justify-between gap-2 px-3 pb-3">
-        <AttachmentMenu {attachments} />
-        <div class="ml-auto flex min-w-0 items-center gap-2">
-          {#if agentControlMode === "picker"}
-            <AgentPicker selected={agent} onChange={core.session.setAgentOverride} />
-          {:else if agentControlMode === "label"}
-            <AgentLabel {agent} />
+        <div class="flex shrink-0 items-center gap-1">
+          <AttachmentMenu {attachments} />
+          {#if core.draftSharing.circle}
+            <AutoShareToggle
+              circleName={core.draftSharing.circle.name}
+              circleEmoji={core.draftSharing.circle.emoji}
+              shared={!core.draftSharing.keepsPrivate}
+              onToggle={core.draftSharing.toggle}
+            />
           {/if}
-          {#if agentControlMode !== "none"}
-            <Separator orientation="vertical" class="h-4 shrink-0" />
+        </div>
+        <div class="ml-auto flex min-w-0 items-center gap-1 @xl:gap-2">
+          {#if isPhone.current && agentControlMode === "picker"}
+            <AgentPicker selected={agent} onChange={core.session.setAgentOverride}>
+              {#snippet menu(agents)}
+                <RunSettingsMenu {agent} {agents} {chatId} {onModelChange} />
+              {/snippet}
+            </AgentPicker>
+          {:else if isPhone.current}
+            <RunSettingsMenu {agent} {chatId} {onModelChange} />
+          {:else}
+            {#if agentControlMode === "picker"}
+              <AgentPicker selected={agent} onChange={core.session.setAgentOverride} />
+            {:else if agentControlMode === "label"}
+              <AgentLabel {agent} />
+            {/if}
+            {#if agentControlMode !== "none"}
+              <Separator orientation="vertical" class="hidden h-4 shrink-0 @xl:block" />
+            {/if}
+            <ModelSelector {onModelChange} {chatId} {agent} />
           {/if}
-          <ModelSelector {onModelChange} {chatId} {agent} />
 
           <Button
             size="icon"

@@ -16,6 +16,7 @@ import { writableAgentConversationById } from "#helpers/index";
 import { guardAgentLock, guardAgentModel, guardCapability } from "./agentLock.ts";
 import { upsertMessageAttachments } from "./attachments.ts";
 import { ContinueGenerationArgsSchema, StartGenerationArgsSchema } from "./schemas.ts";
+import { applyWorkspaceAutoShare } from "./share.ts";
 import {
   assistantMessageColumns,
   deleteTurnTranscript,
@@ -274,6 +275,7 @@ export const aiGenerationClientMutators = {
         reasoningEffort,
         userMessage,
         attachmentIds = [],
+        autoShare,
       },
       ctx: { memberId, orgId },
     }) {
@@ -320,26 +322,37 @@ export const aiGenerationClientMutators = {
 
       yield* Option.match(conversation, {
         onNone: () =>
-          tx.mutate.memberAgentConversation.insert({
-            id: conversationId,
-            memberId,
-            organizationId: orgId,
-            purpose: "chat",
-            conversationType,
-            title: "New Chat",
-            modelProvider,
-            modelId,
-            reasoningEffort,
-            generationRequestedAt: now,
-            generationRequestedById: memberId,
-            hasError: false,
-            hasMultipleParticipants: false,
-            eventCount: 2,
-            messageCount: 2,
-            lastMessageAt: now,
-            createdAt: now,
-            updatedAt: now,
-          }),
+          tx.mutate.memberAgentConversation
+            .insert({
+              id: conversationId,
+              memberId,
+              organizationId: orgId,
+              purpose: "chat",
+              conversationType,
+              title: "New Chat",
+              modelProvider,
+              modelId,
+              reasoningEffort,
+              generationRequestedAt: now,
+              generationRequestedById: memberId,
+              hasError: false,
+              hasMultipleParticipants: false,
+              eventCount: 2,
+              messageCount: 2,
+              lastMessageAt: now,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .pipe(
+              Effect.andThen(
+                applyWorkspaceAutoShare({
+                  conversationId,
+                  choice: autoShare,
+                  ctx: { memberId, orgId },
+                  now,
+                }),
+              ),
+            ),
         onSome: (current) =>
           Effect.if(isGenerationActive(current, now), {
             onTrue: () =>
