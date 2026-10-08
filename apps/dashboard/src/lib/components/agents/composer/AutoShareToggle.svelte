@@ -25,7 +25,7 @@
   );
 </script>
 
-<Tooltip.Root>
+<Tooltip.Root delayDuration={700}>
   <Tooltip.Trigger>
     {#snippet child({ props })}
       <button
