@@ -14,6 +14,9 @@ notifications, or logout cleanup.
   unsubscribe result as failure.
 - Reconcile with the existing service-worker registration. Do not await a readiness promise that
   can leave settings pending indefinitely.
+- Subscribe requires an active worker. Request permission first, while the user gesture is still
+  fresh, then wait a bounded time for an installing or waiting worker to activate and fail with the
+  not-ready error on timeout. Fail immediately when no registration exists.
 - Bound register/unregister operations so UI state reaches an actionable error or retry result.
 
 ## Provider ownership

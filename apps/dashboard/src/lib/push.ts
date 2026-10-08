@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Duration, Effect, Option } from "effect";
 import { localRuntime } from "$lib/constants";
 import { PushRPCClient, ReintersectClientRuntime } from "$lib/effect";
 import {
@@ -8,6 +8,8 @@ import {
 } from "$env/static/public";
 
 export type PushCapability = "checking" | "supported" | "unsupported";
+
+const SERVICE_WORKER_ACTIVATION_TIMEOUT = Duration.seconds(10);
 
 export class PushNotificationsError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -47,21 +49,33 @@ export const isPushSupported = () =>
   "serviceWorker" in navigator &&
   "PushManager" in window;
 
-const getPushManager = async () => {
+const serviceWorkerNotReady = () =>
+  new PushNotificationsError("The service worker is not ready; reload and try again");
+
+const getServiceWorkerRegistration = async () => {
   if (!isPushSupported()) {
     throw new PushNotificationsError("Push notifications are not supported on this device");
   }
 
   const registration = await navigator.serviceWorker.getRegistration();
-  if (!registration) {
-    throw new PushNotificationsError("The service worker is not ready; reload and try again");
-  }
+  if (!registration) throw serviceWorkerNotReady();
 
-  return registration.pushManager;
+  return registration;
+};
+
+const getActivePushManager = async (registration: ServiceWorkerRegistration) => {
+  if (registration.active) return registration.pushManager;
+
+  const readyRegistration = await Effect.promise(() => navigator.serviceWorker.ready).pipe(
+    Effect.timeoutOption(SERVICE_WORKER_ACTIVATION_TIMEOUT),
+    Effect.runPromise,
+  );
+
+  return Option.getOrThrowWith(readyRegistration, serviceWorkerNotReady).pushManager;
 };
 
 export const getBrowserPushState = async () => {
-  const pushManager = await getPushManager();
+  const { pushManager } = await getServiceWorkerRegistration();
 
   return {
     permission: Notification.permission,
@@ -70,7 +84,7 @@ export const getBrowserPushState = async () => {
 };
 
 export const subscribeToPush = async () => {
-  const pushManager = await getPushManager();
+  const registration = await getServiceWorkerRegistration();
   const permission = await Notification.requestPermission();
 
   if (permission !== "granted") {
@@ -81,6 +95,7 @@ export const subscribeToPush = async () => {
     );
   }
 
+  const pushManager = await getActivePushManager(registration);
   const existingSubscription = await pushManager.getSubscription();
   if (existingSubscription) return existingSubscription;
 

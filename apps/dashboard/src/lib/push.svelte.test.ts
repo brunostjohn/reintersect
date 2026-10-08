@@ -1,16 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getBrowserPushState, unsubscribePushSubscription } from "$lib/push";
+import { getBrowserPushState, subscribeToPush, unsubscribePushSubscription } from "$lib/push";
 
 const getRegistration = vi.fn();
+const requestPermission = vi.fn();
+
+const stubServiceWorker = (ready: Promise<unknown>) => {
+  vi.stubGlobal("navigator", { serviceWorker: { getRegistration, ready } });
+};
 
 beforeEach(() => {
   getRegistration.mockReset();
-  vi.stubGlobal("Notification", { permission: "default" });
+  requestPermission.mockReset();
+  vi.stubGlobal("Notification", { permission: "default", requestPermission });
   vi.stubGlobal("PushManager", {});
-  vi.stubGlobal("navigator", { serviceWorker: { getRegistration } });
+  stubServiceWorker(new Promise(() => undefined));
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -32,6 +39,39 @@ describe("browser push state", () => {
       subscription: undefined,
     });
     expect(getSubscription).toHaveBeenCalledOnce();
+  });
+});
+
+describe("subscribeToPush", () => {
+  it("waits for the service worker to activate before it reads the subscription", async () => {
+    const subscription = { endpoint: "https://push.example.test/device" };
+    const getSubscription = vi.fn().mockResolvedValue(subscription);
+    const installingGetSubscription = vi.fn();
+    getRegistration.mockResolvedValue({
+      active: null,
+      pushManager: { getSubscription: installingGetSubscription },
+    });
+    requestPermission.mockResolvedValue("granted");
+    stubServiceWorker(Promise.resolve({ active: {}, pushManager: { getSubscription } }));
+
+    await expect(subscribeToPush()).resolves.toBe(subscription);
+    expect(getSubscription).toHaveBeenCalledOnce();
+    expect(installingGetSubscription).not.toHaveBeenCalled();
+  });
+
+  it("fails as not ready when the service worker does not activate in time", async () => {
+    vi.useFakeTimers();
+    const getSubscription = vi.fn();
+    getRegistration.mockResolvedValue({ active: null, pushManager: { getSubscription } });
+    requestPermission.mockResolvedValue("granted");
+
+    const result = expect(subscribeToPush()).rejects.toThrow(
+      "The service worker is not ready; reload and try again",
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await result;
+    expect(getSubscription).not.toHaveBeenCalled();
   });
 });
 
