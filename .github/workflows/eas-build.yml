@@ -176,8 +176,25 @@ jobs:
           key: ${{ runner.os }}-pods-${{ hashFiles('pnpm-lock.yaml', 'patches/**', 'apps/mobile/app.json', 'apps/mobile/app.config.ts', 'apps/mobile/plugins/**') }}
           restore-keys: |
             ${{ runner.os }}-pods-
+      - name: Install ccache 🗄️
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          command -v ccache >/dev/null || brew install ccache
+          echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
+      - uses: actions/cache@v5
+        name: Setup ccache 💾
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ runner.os }}-ccache-${{ steps.profile.outputs.simulator == 'true' && 'simulator' || 'device' }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-${{ steps.profile.outputs.simulator == 'true' && 'simulator' || 'device' }}-
       - name: Install pods 🫛
         working-directory: apps/mobile/ios
+        env:
+          USE_CCACHE: "1"
         run: pod install
       - name: Archive iOS app 📦
         if: steps.profile.outputs.simulator != 'true'
@@ -257,6 +274,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/build"
           tar -czf "$RUNNER_TEMP/build/Reintersect-simulator.tar.gz" \
             -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" Reintersect.app
+      - name: Show ccache stats 📊
+        if: always()
+        run: ccache --show-stats || true
       - uses: actions/upload-artifact@v7
         name: Upload application archive 📤
         with:
