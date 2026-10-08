@@ -12,6 +12,7 @@ import {
   snapRangeToWords,
 } from "./anchorTextWalker";
 import InteractiveContent from "./InteractiveContent.svelte";
+import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
 import { renderStaticHTML } from "./staticRenderCache";
 
 const uiStubs = vi.hoisted(() => {
@@ -210,6 +211,135 @@ describe("buildAnchorTextIndex", () => {
     ].join("\n");
 
     expect(buildAnchorTextIndex(container).text).toBe("Keep this\ntail\n");
+  });
+});
+
+const WIDGET_FIXTURE: JSONContent = {
+  type: "doc",
+  content: [
+    paragraph(text("Before the card")),
+    {
+      type: "referenceBlock",
+      attrs: {
+        provider: "github",
+        identifier: "acme/api#12",
+        url: "https://github.com/acme/api/pull/12",
+        title: "Retry uploads",
+      },
+    },
+    { type: "image", attrs: { id: "upload-1", title: "photo.png", src: null } },
+    paragraph(
+      text("Ping "),
+      {
+        type: "mention",
+        attrs: { id: "member-ada", text: "Ada Lovelace", itemType: "person" },
+      },
+      text(" and "),
+      { type: "customEmoji", attrs: { id: "emoji-shipit", name: "shipit" } },
+      text(" done"),
+    ),
+    { type: "codeBlock", attrs: { language: null }, content: [text("const a = 1;")] },
+    paragraph(text("After the card")),
+  ],
+};
+
+const wrapper = (type: string, inline: boolean, html: string) =>
+  `<${inline ? "span" : "div"} data-node-view-wrapper="" data-node-type="${type}">${html}</${inline ? "span" : "div"}>`;
+
+const widgetContainer = () => {
+  const container = document.createElement("div");
+
+  container.innerHTML = [
+    "<p>Before the card</p>",
+    wrapper(
+      "referenceBlock",
+      false,
+      "<div><p>Retry uploads</p><ul><li>build</li><li>test</li></ul><blockquote><p>Looks good</p></blockquote></div>",
+    ),
+    wrapper("image", false, "<figure><p>Image failed to load</p></figure>"),
+    [
+      "<p>Ping ",
+      wrapper(
+        "mention",
+        true,
+        '<span data-type="mention" data-id="member-ada" data-text="Ada Lovelace" data-mention-type="person">@Ada</span>',
+      ),
+      " and ",
+      wrapper(
+        "customEmoji",
+        true,
+        '<span data-type="customEmoji" data-id="emoji-shipit" data-name="shipit">:shipit:</span>',
+      ),
+      " done</p>",
+    ].join(""),
+    wrapper("codeBlock", false, "<pre><code><span>const</span> a = <span>1</span>;</code></pre>"),
+    "<p>After the card</p>",
+  ].join("");
+  document.body.append(container);
+  return container;
+};
+
+describe("opaque node view wrappers", () => {
+  it("ignores widget text and matches the JSON projection", () => {
+    const projected = buildAnchorTextIndex(widgetContainer()).text;
+
+    expect(projected).toBe(projectAnchorText(WIDGET_FIXTURE));
+    expect(projected).toBe(
+      "Before the card\nPing @Ada Lovelace and  done\nconst a = 1;\nAfter the card\n",
+    );
+  });
+
+  it("ignores a loaded custom emoji the same way as a missing one", () => {
+    const container = widgetContainer();
+    const emoji = container.querySelector('[data-type="customEmoji"]');
+
+    emoji?.replaceChildren(Object.assign(document.createElement("img"), { alt: "shipit" }));
+
+    expect(buildAnchorTextIndex(container).text).toBe(projectAnchorText(WIDGET_FIXTURE));
+  });
+
+  it("ends a selection that reaches into a card at the following block", () => {
+    const container = widgetContainer();
+    const before = textNodeContaining(container, "Before the card");
+    const inside = textNodeContaining(container, "Retry uploads");
+    const index = buildAnchorTextIndex(container);
+
+    expect(index.offsetsFromRange(rangeBetween([before, 7], [inside, 5]))).toEqual({
+      start: 7,
+      end: 16,
+    });
+    expect(index.text.slice(7, 16)).toBe("the card\n");
+  });
+
+  it("produces no anchor for a selection wholly inside a card", () => {
+    const container = widgetContainer();
+    const inside = textNodeContaining(container, "Retry uploads");
+
+    expect(
+      anchorFromRange({ container, range: rangeBetween([inside, 0], [inside, 5]) }),
+    ).toBeNull();
+  });
+
+  it.each(Object.keys(interactiveNodeRenderers))(
+    "either walks into %s or that node type projects no text of its own",
+    (type) => {
+      const container = document.createElement("div");
+
+      container.innerHTML = wrapper(type, false, "<p>probe</p>");
+
+      const walked = buildAnchorTextIndex(container).text.includes("probe");
+      const projectsText = projectAnchorText({ type: "doc", content: [{ type }] }) !== "";
+
+      expect(walked || !projectsText).toBe(true);
+    },
+  );
+
+  it("still walks into editor node views that carry no node type", () => {
+    const container = document.createElement("div");
+
+    container.innerHTML = '<p>Keep <span data-node-view-wrapper="">this</span></p>';
+
+    expect(buildAnchorTextIndex(container).text).toBe("Keep this\n");
   });
 });
 

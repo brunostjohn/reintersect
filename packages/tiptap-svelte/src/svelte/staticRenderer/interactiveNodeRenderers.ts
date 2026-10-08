@@ -28,9 +28,10 @@ interface NodeOptions {
 
 const createNodeViewRenderer =
   (render: (options: NodeOptions) => ComponentRenderConfig) => (options: NodeOptions) =>
-    createRender(StaticNodeViewWrapper, { as: options.node.isInline ? "span" : "div" }).slot(
-      render(options),
-    );
+    createRender(StaticNodeViewWrapper, {
+      as: options.node.isInline ? "span" : "div",
+      nodeType: options.node.type.name,
+    }).slot(render(options));
 
 export const interactiveNodeRenderers: Record<
   string,

@@ -8,7 +8,7 @@ import {
   type TextAnchor,
   type TextRange,
 } from "@reintersect/tiptap/isomorphic";
-import { Array, Match, Option, pipe } from "effect";
+import { Array, HashSet, Match, Option, pipe } from "effect";
 import { isElementNode, isTextNode } from "./dom";
 import { TEXT_BLOCK_SELECTOR } from "./selectionNormalizer";
 
@@ -18,6 +18,12 @@ const SKIPPED_SELECTOR =
 const MENTION_SELECTOR = '[data-type="mention"]';
 const EXTERNAL_REFERENCE_SELECTOR = '[data-type="externalReference"]';
 const EMOJI_SELECTOR = '[data-type="emoji"]';
+const NODE_TYPE_ATTRIBUTE = "data-node-type";
+const WALKED_NODE_VIEW_TYPES = HashSet.fromIterable<string>([
+  "mention",
+  "externalReference",
+  "codeBlock",
+]);
 
 interface TextPiece {
   readonly kind: "text";
@@ -99,6 +105,12 @@ const tokenText = (element: Element) =>
     Match.orElse(() => Option.none<string>()),
   );
 
+const isOpaqueNodeView = (element: Element) =>
+  pipe(
+    Option.fromNullable(element.getAttribute(NODE_TYPE_ATTRIBUTE)),
+    Option.exists((type) => !HashSet.has(WALKED_NODE_VIEW_TYPES, type)),
+  );
+
 const isInterBlockWhitespace = (node: Text) =>
   node.data.trim() === "" && node.parentElement?.matches(CONTAINER_BLOCK_SELECTOR) === true;
 
@@ -115,6 +127,7 @@ const collectPieces = (node: Node, insideBlock: boolean): readonly Piece[] => {
     return insideBlock ? [{ kind: "token", element: node, text: token.value }] : [];
   }
   if (node.matches(SKIPPED_SELECTOR)) return [];
+  if (isOpaqueNodeView(node)) return [];
 
   const isBlock = node.matches(TEXT_BLOCK_SELECTOR);
   const children = Array.flatMap(Array.fromIterable(node.childNodes), (child) =>

@@ -144,7 +144,7 @@ describe("interactiveNodeRenderers", () => {
     });
 
     expect(config.component).toBe(StaticNodeViewWrapper);
-    expect(config.props).toEqual({ as });
+    expect(config.props).toEqual({ as, nodeType: name });
     expect(config.children).toHaveLength(1);
   });
 
@@ -258,7 +258,7 @@ describe("interactiveNodeRenderers", () => {
 
   it.each(["span", "div"] as const)("renders the %s node-view contract", (as) => {
     const component = mount(StaticNodeViewWrapper, {
-      props: { as },
+      props: { as, nodeType: "referenceBlock" },
       target: document.body,
     });
     mounted.push(component);
@@ -269,6 +269,7 @@ describe("interactiveNodeRenderers", () => {
     expect(wrapper?.tagName).toBe(as.toUpperCase());
     expect(wrapper?.getAttribute("contenteditable")).toBe("false");
     expect(wrapper?.hasAttribute("data-node-view-wrapper")).toBe(true);
+    expect(wrapper?.getAttribute("data-node-type")).toBe("referenceBlock");
     expect(wrapper?.getAttribute("style")).toContain("white-space: normal");
   });
 
@@ -289,7 +290,7 @@ describe("interactiveNodeRenderers", () => {
     document.body.append(target);
 
     const component = mount(StaticNodeViewWrapper, {
-      props: { as: "span" },
+      props: { as: "span", nodeType: "mention" },
       target,
     });
     mounted.push(component);
