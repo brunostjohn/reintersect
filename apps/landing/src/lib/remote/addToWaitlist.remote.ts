@@ -1,6 +1,7 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { Resend } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { getWaitlistCount } from "$lib/remote/getWaitlistCount.remote";
 import { effectForm } from "$lib/remote/lib";
@@ -22,15 +23,27 @@ export const addToWaitlist = effectForm(
     const existingWaitlist = yield* db.waitlist
       .findFirst({
         where: { email },
+        select: { id: true },
       })
       .pipe(Effect.map(Option.fromNullable));
 
     if (Option.isNone(existingWaitlist)) {
-      yield* db.waitlist.create({
+      const waitlist = yield* db.waitlist.create({
         data: {
           email,
         },
+        select: { id: true },
       });
+
+      yield* schedule("post-waitlist-stream-event", {
+        payload: { waitlistId: waitlist.id, event: { _tag: "joined", via: "landing" } },
+        idempotencyKey: `waitlist:${waitlist.id}:joined:1`,
+      }).pipe(
+        logAndIgnoreFailure({
+          label: "Failed to schedule a waitlist stream event",
+          context: { waitlistId: waitlist.id, event: "joined" },
+        }),
+      );
     }
 
     yield* schedule("add-waitlist-contact-to-attio-and-loops", {

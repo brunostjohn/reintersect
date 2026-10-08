@@ -6,6 +6,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import LogOut from "@lucide/svelte/icons/log-out";
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
+  import Ticket from "@lucide/svelte/icons/ticket";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
@@ -13,6 +14,9 @@
   import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
   import { IdentityName } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -24,6 +28,7 @@
   import { usePushNotifications } from "$lib/pushNotifications";
 
   const isDesktop = useIsDesktop();
+  const sidebar = Sidebar.useSidebar();
   const pushNotifications = usePushNotifications();
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
   const logoutMutation = createLogoutMutation({
@@ -41,6 +46,14 @@
   const handleChangelog = () => {
     openChangelogPopup();
     accountMenuOpen = false;
+  };
+
+  const openReferrals = () => {
+    if (sidebar.isMobile) sidebar.setOpenMobile(false);
+
+    void goto(resolve("/settings/workspace/referrals"), {
+      state: { settingsReturnMeToUrl: page.url.pathname },
+    });
   };
 
   let intercomOpen = $state(false);
@@ -121,6 +134,10 @@
         </div>
       </Dropdown.Label>
       <Dropdown.Separator />
+      <Dropdown.Item class="gap-2" onSelect={openReferrals}>
+        <Ticket />
+        {m.sidebar_account_invite_another_team()}
+      </Dropdown.Item>
       <Dropdown.Item class="gap-2" onSelect={intercomToggle}>
         <HeartHandshake />
         {m.sidebar_account_support()}

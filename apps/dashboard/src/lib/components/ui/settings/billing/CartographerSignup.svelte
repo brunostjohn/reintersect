@@ -123,7 +123,7 @@
     <Card.Content>
       <p>
         <sup class="text-2xl font-semibold">$</sup
-        ><span class="text-5xl font-bold">{annual ? 100 : 10}</span
+        ><span class="text-5xl font-bold">{annual ? 288 : 30}</span
         ><span class="text-sm">{m.billing_plan_per_seat()}</span>
       </p>
     </Card.Content>

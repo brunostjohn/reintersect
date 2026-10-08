@@ -162,6 +162,9 @@ export class WorkspaceRPC extends RpcGroup.make(
     success: InviteSchema,
     error: Schema.Union(DbError, InviteError),
   }).middleware(AuthRpcMiddleware),
+  Rpc.make("WorkspaceEnsureReferralCode", {
+    error: DbError,
+  }).middleware(OrgRpcMiddleware),
 ) {}
 
 export class InviteRPC extends RpcGroup.make(
@@ -1225,8 +1228,6 @@ export const DiscordJoinPreviewSchema = Schema.Union(
   Schema.TaggedStruct("memberNoDiscord", DiscordJoinWorkspaceFields),
 );
 
-export const StartDiscordJoinSuccess = Schema.Struct({ intent: Schema.String });
-
 export const ClaimDiscordJoinSuccess = Schema.Struct({
   organizationId: Schema.String,
   slug: Schema.NullOr(Schema.String),
@@ -1240,8 +1241,8 @@ export class ChatImportJoinRPC extends RpcGroup.make(
   }),
   Rpc.make("StartDiscordJoin", {
     payload: DiscordJoinTokenPayload,
-    success: StartDiscordJoinSuccess,
-    error: Schema.Union(DiscordJoinNotFoundError, DiscordJoinLinkOffError, GenericError, DbError),
+    success: Schema.Void,
+    error: Schema.Union(DiscordJoinNotFoundError, DiscordJoinLinkOffError, DbError),
   }),
   Rpc.make("GetDiscordJoinPreview", {
     payload: DiscordJoinTokenPayload,

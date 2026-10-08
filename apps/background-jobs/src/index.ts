@@ -46,16 +46,24 @@ import { NotificationsLive as NotificationsLiveHandler } from "#notificationHand
 import { NotificationRelevanceSchedulerLive } from "#notifications/relevanceScheduler";
 import { RetoolRPCService } from "#retoolRpc/index";
 import {
-  AcceptFromWaitlist,
-  AddToWaitlist,
+  ApproveDomain,
   ControlBackfillRun,
+  CreateInviteCode,
   GetBackfillRun,
-  GetWaitlist,
+  LetSomeoneIn,
+  ListApprovedDomains,
   ListBackfillRunItems,
   ListBackfillRuns,
   ListBackfills,
   ListBackfillWorkspaces,
+  ListInviteCodes,
+  ListWaitlist,
+  RemoveApprovedDomain,
+  RevokeAccess,
+  RevokeInviteCode,
+  SendYoureInEmail,
   StartBackfillRun,
+  UpdateInviteCode,
 } from "#rpcs/index";
 import { AgentReferenceSchedulerLive } from "#services/agentReferenceScheduler";
 import { AgentTurnResumeSchedulerLive } from "#services/agentTurnResumeScheduler";
@@ -78,6 +86,7 @@ import { PageRenderLive } from "#services/pageRender";
 import { PageRenderBackfillSchedulerLive } from "#services/pageRenderBackfillScheduler";
 import { QueuedMessageSchedulerLive } from "#services/queuedMessageScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
+import { WaitlistStreamSchedulerLive } from "#services/waitlistStreamScheduler";
 import { WebPageSummarySchedulerLive } from "#services/webPageSummaryScheduler";
 import { runWorkerMain } from "#shutdown";
 import { VideoSchedulerLive } from "#videos/videoScheduler";
@@ -147,6 +156,7 @@ const JobSchedulingLive = Layer.mergeAll(
   CircleAgentCheckBackSchedulerLive,
   ConnectChatRosterSchedulerLive,
   WarmupSchedulerLive,
+  WaitlistStreamSchedulerLive,
 ).pipe(
   Layer.provide(
     Layer.mergeAll(BackgroundJobs.Default, Notifications.Default, RedisClientService.Default),
@@ -210,9 +220,17 @@ const ConnectWorkerLive = ConnectLive.pipe(
 
 const RetoolRpcLive = Layer.mergeAll(
   RetoolRPCService.layer,
-  AddToWaitlist.layer,
-  GetWaitlist.layer,
-  AcceptFromWaitlist.layer,
+  ListWaitlist.layer,
+  LetSomeoneIn.layer,
+  SendYoureInEmail.layer,
+  RevokeAccess.layer,
+  ListInviteCodes.layer,
+  CreateInviteCode.layer,
+  UpdateInviteCode.layer,
+  RevokeInviteCode.layer,
+  ListApprovedDomains.layer,
+  ApproveDomain.layer,
+  RemoveApprovedDomain.layer,
   ListBackfills.layer,
   ListBackfillWorkspaces.layer,
   StartBackfillRun.layer,

@@ -32,6 +32,7 @@ model User {
   userWebPushSubscriptions UserWebPushSubscription[]
   domainJoinDismissals     WorkspaceDomainJoinDismissal[]
   chatImportMatches        ChatImportPerson[]
+  waitlist                 Waitlist?
 
   @@unique([email])
   @@unique([normalizedEmail])
@@ -139,6 +140,7 @@ model Organization {
   connectPeers              TeamConnectionPeer[]                   @relation("TeamConnectionPeerOrganization")
   connectChatInstallations  ConnectChatInstallation[]              @relation("ConnectChatInstallationOrganization")
   callMirrors               ConnectCallMirror[]                    @relation("ConnectCallMirrorOrganization")
+  referralCode              InviteCode?
 
   @@unique([slug])
   @@map("organization")

@@ -2,7 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 import { claimChatImportPerson } from "#chatImport/claim";
 import { DbError, InviteError } from "#errors/index";
 import { scheduleInviteAcceptedMarketing } from "#marketing/scheduling";
@@ -103,7 +103,6 @@ export const completeMemberJoin = Effect.fn("workspaceDomains.completeMemberJoin
   teamIds,
   publicCircles = "join",
 }: CompleteMemberJoinOptions) {
-  const db = yield* PrismaService;
   const schedule = yield* BackgroundJobs;
 
   yield* scheduleInviteAcceptedMarketing(userId, organizationId);
@@ -126,18 +125,4 @@ export const completeMemberJoin = Effect.fn("workspaceDomains.completeMemberJoin
   }).pipe(Effect.mapError(() => new InviteError({ message: "Failed to schedule seat update" })));
 
   yield* scheduleUserMembersSync(userId);
-
-  const waitlist = yield* db.waitlist.findFirst({ where: { email: userEmail } }).pipe(
-    Effect.map(Option.fromNullable),
-    Effect.mapError(() => new DbError({ message: "Failed to get waitlist" })),
-  );
-
-  if (Option.isSome(waitlist)) {
-    yield* db.waitlist
-      .update({
-        where: { id: waitlist.value.id },
-        data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
-      })
-      .pipe(Effect.mapError(() => new DbError({ message: "Failed to update waitlist" })));
-  }
 });

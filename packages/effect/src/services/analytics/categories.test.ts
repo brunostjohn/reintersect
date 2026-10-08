@@ -165,3 +165,20 @@ it("keeps the window warm-up result to a provider, a closed outcome and a delay"
     send_delay_seconds: number;
   }>();
 });
+
+it("keeps workspace access to closed categories, a domain and a boolean", () => {
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["workspace_created"]["access_via"]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["invite_code_rejected"]>().toEqualTypeOf<{
+    reason: "not_found" | "used_up" | "expired" | "own_workspace";
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["invite_code_redeemed"]>().toEqualTypeOf<{
+    code_kind: "admin" | "referral";
+    referring_workspace_id?: string;
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["waitlist_joined"]>().toEqualTypeOf<{
+    email_domain?: string;
+    has_landing_signup: boolean;
+  }>();
+});

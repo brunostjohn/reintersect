@@ -1,6 +1,7 @@
 import { HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platform";
 import { GenericError } from "@reintersect/effect/errors";
 import { buildScopedKey, Drizzle, RedisClientService } from "@reintersect/effect/services";
+import { usesPublicEmailDomain } from "@reintersect/effect/workspaceAccess";
 import { Duration, Effect, Option, Schema } from "effect";
 import { parse, stringify } from "superjson";
 import { Api, FullAuthData, PartialAuthData } from "#api";
@@ -19,7 +20,7 @@ import {
   selectUsableSubscription,
 } from "#schema/index";
 import { BetterAuth } from "#services/index";
-import { usesPublicEmailDomain } from "#workspaceDomains/domain";
+import { workspaceAccess } from "#workspaceAccess/index";
 import { findDismissedDomainJoinOffer, findDomainJoinOffer } from "#workspaceDomains/joinOffer";
 
 const SubsCachedSchema = Schema.Struct({
@@ -39,7 +40,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
   handlers.handle(
     "getAuthData",
     Effect.fn("user.getAuthData")(
-      function* () {
+      function* ({ request }) {
         const auth = yield* BetterAuth;
         const db = yield* Drizzle;
         const redis = yield* RedisClientService;
@@ -91,9 +92,22 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
           ),
           Effect.orElseSucceed(() => null),
         );
+        const workspaceAccessEffect = workspaceAccess({
+          userId: sessionUser.user.id,
+          email: sessionUser.user.email,
+          cookieHeader: request.headers.cookie,
+        }).pipe(
+          Effect.map(Option.isSome),
+          Effect.catchAll((cause) =>
+            Effect.logWarning("Failed to check workspace access", { cause }).pipe(Effect.as(false)),
+          ),
+          Effect.catchAllDefect((cause) =>
+            Effect.logError("Checking workspace access died", { cause }).pipe(Effect.as(false)),
+          ),
+        );
 
-        const [domainJoinOffer, dismissedDomainJoinOffer] = yield* Effect.all(
-          [joinOfferEffect, dismissedJoinOfferEffect],
+        const [domainJoinOffer, dismissedDomainJoinOffer, hasWorkspaceAccess] = yield* Effect.all(
+          [joinOfferEffect, dismissedJoinOfferEffect, workspaceAccessEffect],
           { concurrency: "unbounded" },
         );
 
@@ -122,6 +136,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
               domainJoinOffer,
               dismissedDomainJoinOffer,
               usesPublicEmailDomain: publicEmailDomain,
+              workspaceAccess: hasWorkspaceAccess,
               session: sessionUser.session,
               user: sessionUser.user,
             }),
@@ -228,6 +243,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             domainJoinOffer,
             dismissedDomainJoinOffer,
             usesPublicEmailDomain: publicEmailDomain,
+            workspaceAccess: hasWorkspaceAccess,
             featurebase,
             intercom,
             meilisearch,

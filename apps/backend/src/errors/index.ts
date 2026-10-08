@@ -9,4 +9,5 @@ export * from "./invite";
 export * from "./model";
 export * from "./push";
 export * from "./unpaid";
+export * from "./workspaceAccess";
 export * from "./zero";

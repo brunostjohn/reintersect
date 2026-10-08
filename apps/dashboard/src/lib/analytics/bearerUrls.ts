@@ -4,13 +4,15 @@ export const CONNECT_INVITE_PARAM = "connectInvite";
 
 export const CHAT_INSTALL_PARAM = "install";
 
-const BEARER_PARAMS = [CONNECT_INVITE_PARAM, CHAT_INSTALL_PARAM];
+export const INVITE_CODE_PARAM = "code";
+
+const BEARER_PARAMS = [CONNECT_INVITE_PARAM, CHAT_INSTALL_PARAM, INVITE_CODE_PARAM];
 
 const SEGMENT = String.raw`[^/?#\s"'<>()[\]{},;]+`;
 
 const SEGMENT_END = String.raw`(?:[/?#\s"'<>()[\]{},;]|$)`;
 
-const MAY_CARRY_SECRET = /\/connect|\/auth\/join\/|[?&](?:connectInvite|install)=/;
+const MAY_CARRY_SECRET = /\/connect|\/auth\/join\/|[?&](?:connectInvite|install|code)=/;
 
 const QUERY = /\?[^#\s"'<>]*/g;
 

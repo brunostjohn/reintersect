@@ -177,6 +177,7 @@ describe("AnalyticsService", () => {
       yield* session.capture("workspace_created", {
         target_workspace_id: "workspace_1",
         workspace_slug: "workspace-1",
+        access_via: "invite_code",
       });
       yield* session.identify({ email: "user@example.com" });
       yield* session.groupIdentify("organization", "workspace_1", { name: "Reintersect" });

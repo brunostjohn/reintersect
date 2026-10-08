@@ -1,17 +1,47 @@
+<script module lang="ts">
+  import { InviteCodeInvalidError, WorkspaceAccessRequiredError } from "@reintersect/backend/client";
+  import { m } from "@reintersect/copy/messages";
+  import { Option, Schema } from "effect";
+
+  type InviteCodeProblem = InviteCodeInvalidError["reason"] | "required";
+
+  const InviteCodeFailure = Schema.TaggedStruct("EffectQueryFailure", {
+    failure: Schema.Union(
+      Schema.Struct(InviteCodeInvalidError.fields),
+      Schema.Struct(WorkspaceAccessRequiredError.fields),
+    ),
+  });
+
+  const INVITE_CODE_PROBLEM_COPY: Record<InviteCodeProblem, () => string> = {
+    not_found: m.onboarding_workspace_invite_code_not_found,
+    used_up: m.onboarding_workspace_invite_code_used_up,
+    expired: m.onboarding_workspace_invite_code_expired,
+    own_workspace: m.onboarding_workspace_invite_code_own_workspace,
+    required: m.onboarding_workspace_invite_code_required,
+  };
+
+  const inviteCodeProblem = (error: unknown) =>
+    Schema.decodeUnknownOption(InviteCodeFailure)(error).pipe(
+      Option.map(({ failure }): InviteCodeProblem =>
+        failure._tag === "InviteCodeInvalidError" ? failure.reason : "required",
+      ),
+    );
+</script>
+
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { m } from "@reintersect/copy/messages";
   import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { Effect, Schema } from "effect";
+  import { Effect } from "effect";
   import { toast } from "svelte-sonner";
   import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
-  import { defaults, superForm } from "sveltekit-superforms/client";
+  import { defaults, setError, superForm } from "sveltekit-superforms/client";
   import { auth } from "$lib/authClient";
   import { BrandHeader } from "$lib/components";
+  import { forgetInviteCode, storedInviteCode } from "$lib/components/auth/inviteCode";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { APIClient, eq } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
@@ -40,10 +70,15 @@
   const authQuery = createAuthQuery();
   const logoutMutation = createLogoutMutation();
 
+  let inviteCodeAsked = $state(false);
+  const showInviteCode = $derived(
+    inviteCodeAsked || (!connectInvite && authQuery.data?.workspaceAccess === false),
+  );
+
   const createOrgMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["createOrg"],
-      mutationFn: Effect.fnUntraced(function* ({ name, logo }: OrganisationForm) {
+      mutationFn: Effect.fnUntraced(function* ({ name, logo, inviteCode }: OrganisationForm) {
         const client = yield* APIClient;
 
         if (connectInvite) {
@@ -62,6 +97,7 @@
         const payload = new FormData();
         if (name) payload.append("name", name);
         if (logo) payload.append("logo", logo);
+        if (inviteCode.trim()) payload.append("inviteCode", inviteCode);
 
         const [org] = yield* client.Workspaces.createWorkspace({
           payload,
@@ -84,31 +120,54 @@
         return org;
       }),
       onError: (e) => {
+        if (Option.isSome(inviteCodeProblem(e))) return;
+
         captureException(e);
         toast.error(m.onboarding_workspace_create_failed());
       },
     }),
   );
-  const form = superForm(defaults(effectAdapter(OrganisationFormSchema.pipe(Schema.mutable))), {
-    SPA: true,
-    validators: effectClient(OrganisationFormSchema.pipe(Schema.mutable)),
-    onUpdate: async ({ form: { data }, result: { type } }) => {
-      if (type !== "success") return;
+  const form = superForm(
+    defaults(
+      { inviteCode: storedInviteCode() },
+      effectAdapter(OrganisationFormSchema.pipe(Schema.mutable)),
+    ),
+    {
+      SPA: true,
+      validators: effectClient(OrganisationFormSchema.pipe(Schema.mutable)),
+      onUpdate: async ({ form: submitted, result: { type } }) => {
+        if (type !== "success") return;
 
-      const org = await createOrgMutation.mutateAsync({
-        name: data.name,
-        logo: data.logo,
-      });
+        const { name, logo, inviteCode } = submitted.data;
+        const org = await createOrgMutation
+          .mutateAsync({ name, logo, inviteCode: showInviteCode ? inviteCode : "" })
+          .catch((error: unknown) => {
+            const problem = inviteCodeProblem(error);
 
-      await qc.invalidateQueries({ queryKey: ["authContext"] });
-      await authQuery.refetch();
-      window.localStorage.removeItem("reintersect::pendingInviteId");
+            if (Option.isNone(problem)) throw error;
 
-      await onCreated?.(org);
+            inviteCodeAsked = true;
+            setError(submitted, "inviteCode", INVITE_CODE_PROBLEM_COPY[problem.value]());
+            return undefined;
+          });
+
+        if (!org) return;
+
+        await qc.invalidateQueries({ queryKey: ["authContext"] });
+        await authQuery.refetch();
+        window.localStorage.removeItem("reintersect::pendingInviteId");
+        forgetInviteCode();
+
+        await onCreated?.(org);
+      },
     },
-  });
+  );
 
   const { form: formData, enhance, submitting } = form;
+  const missingInviteCode = $derived(showInviteCode && !$formData.inviteCode.trim());
+  const createFailed = $derived(
+    createOrgMutation.isError && Option.isNone(inviteCodeProblem(createOrgMutation.error)),
+  );
 
   const handleCropped = (blob: Blob) => {
     $formData.logo = new File([blob], "profile.png", { type: blob.type });
@@ -131,7 +190,7 @@
         <BrandHeader class="mb-8" description={m.onboarding_workspace_form_description()} />
       {/if}
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
-        {#key createOrgMutation.isError}
+        {#key createFailed}
           <ImageCropper.Root onCropped={handleCropped} maxOutputSize={512} disabled={$submitting}>
             <ImageCropper.UploadTrigger> <ImageCropper.Preview /> </ImageCropper.UploadTrigger>
             <ImageCropper.Dialog>
@@ -166,9 +225,33 @@
         <Form.FieldErrors />
       </Form.Field>
 
+      {#if showInviteCode}
+        <Form.Field {form} name="inviteCode" class="mt-2 mb-2">
+          <Form.Control>
+            {#snippet children({ props })}
+              <Form.Label>{m.onboarding_workspace_invite_code_label()}</Form.Label>
+              <Input
+                {...props}
+                bind:value={$formData.inviteCode}
+                disabled={$submitting || createOrgMutation.isPending}
+                autocapitalize="characters"
+                autocomplete="off"
+                spellcheck="false"
+                class="font-mono uppercase"
+              />
+            {/snippet}
+          </Form.Control>
+          <Form.Description>{m.onboarding_workspace_invite_code_description()}</Form.Description>
+          <Form.FieldErrors />
+        </Form.Field>
+      {/if}
+
       <Form.Button
         class="mt-4 w-full bg-brand-600 text-white hover:bg-brand-700"
-        disabled={$submitting || createOrgMutation.isPending || !$formData.name?.trim()}
+        disabled={$submitting ||
+          createOrgMutation.isPending ||
+          !$formData.name?.trim() ||
+          missingInviteCode}
         type="submit"
       >
         {#if $submitting || createOrgMutation.isPending}

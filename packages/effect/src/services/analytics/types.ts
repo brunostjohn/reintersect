@@ -280,11 +280,29 @@ export interface BackendAnalyticsEventProperties {
   workspace_created: {
     target_workspace_id: string;
     workspace_slug: string;
+    access_via:
+      | "waitlist_disabled"
+      | "approved_email"
+      | "approved_domain"
+      | "connect"
+      | "invite_code"
+      | "referral";
   };
   workspace_image_updated: Record<never, never>;
   user_onboarded: {
     onboarding_flow_id?: string;
     has_profile_image: boolean;
+  };
+  waitlist_joined: {
+    email_domain?: string;
+    has_landing_signup: boolean;
+  };
+  invite_code_redeemed: {
+    code_kind: "admin" | "referral";
+    referring_workspace_id?: string;
+  };
+  invite_code_rejected: {
+    reason: "not_found" | "used_up" | "expired" | "own_workspace";
   };
   circle_created: {
     target_circle_id: string;

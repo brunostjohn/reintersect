@@ -511,13 +511,14 @@ test.describe("Mobile keyboard typing stability", () => {
           await expect(resolve).toHaveAttribute("aria-pressed", "false");
           await expect(editor).toBeFocused();
           await emoji.tap();
-          const emojiDrawer = page.getByRole("dialog", { name: "Insert emoji", exact: true });
+          const emojiDrawer = page.getByRole("dialog", {
+            name: "Insert emoji or GIF",
+            exact: true,
+          });
           const emojiSearch = emojiDrawer.getByPlaceholder("Search for an emoji...");
           await expect(emojiDrawer).toBeVisible();
           await expect(emojiSearch).not.toBeFocused();
-          await expect(
-            emojiDrawer.getByRole("button", { name: "Custom", exact: true }),
-          ).toBeFocused();
+          await expect(emojiDrawer.getByRole("tab", { name: "Emoji", exact: true })).toBeFocused();
           await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
           await page.screenshot({ path: testInfo.outputPath("mobile-reply-emoji-drawer.png") });
           await page.keyboard.press("Escape");
@@ -539,9 +540,7 @@ test.describe("Mobile keyboard typing stability", () => {
           await expect(editor).toContainText("🎉");
           await emoji.tap();
           await expect(emojiDrawer).toBeVisible();
-          await expect(
-            emojiDrawer.getByRole("button", { name: "Custom", exact: true }),
-          ).toBeFocused();
+          await expect(emojiDrawer.getByRole("tab", { name: "Emoji", exact: true })).toBeFocused();
           await page.keyboard.press("Escape");
           await expect(emojiDrawer).toBeHidden();
           await expect(editor).toBeFocused();

@@ -8,11 +8,7 @@ export const GOOGLE_CONTINUE_TO_STORAGE_KEY = "reintersect::googleContinueTo";
 
 export const GOOGLE_CONNECT_INVITE_STORAGE_KEY = "reintersect::googleConnectInvite";
 
-export type GoogleCallbackOutcome =
-  | "proceed"
-  | "waitlist_required"
-  | "unverified_google_email"
-  | "failed";
+export type GoogleCallbackOutcome = "proceed" | "unverified_google_email" | "failed";
 
 export const GOOGLE_SIGN_IN_ERROR_COPY = {
   unverified_google_email: m.auth_google_unverified_email(),
@@ -48,7 +44,6 @@ export const resolveGoogleCallbackOutcome = (code: string | null) =>
   Match.value(code).pipe(
     Match.withReturnType<GoogleCallbackOutcome>(),
     Match.when(null, () => "proceed"),
-    Match.when("waitlist_required", () => "waitlist_required"),
     Match.when("unverified_google_email", () => "unverified_google_email"),
     Match.orElse(() => "failed"),
   );

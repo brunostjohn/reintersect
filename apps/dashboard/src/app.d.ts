@@ -60,9 +60,6 @@ declare global {
     // interface Locals {}
     // interface PageData {}
     interface PageState {
-      alreadyOnWaitlist?: boolean;
-      fromGoogle?: boolean;
-      invitationExists?: boolean;
       email?: string;
       inviteId?: string;
       continueTo?: string;

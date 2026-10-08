@@ -9,13 +9,9 @@ import {
 } from "@reintersect/effect/errors";
 import { PosthogTest } from "@reintersect/effect/test";
 import { hashSecret } from "@reintersect/effect/utils/hashSecret";
-import { Array, Duration, Effect, Exit, Layer, TestClock } from "effect";
+import { Array, Duration, Effect, Exit, Layer, Option, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
-import {
-  CONNECT_INVITE_COOKIE,
-  claimConnectInvite,
-  hasUsableConnectInviteClaim,
-} from "./inviteClaim";
+import { claimConnectInvite, readConnectInviteClaim } from "./inviteClaim";
 import { joinAsReintersectPeer } from "./join";
 import { rotateLink } from "./link";
 import { createHostConnection } from "./peers";
@@ -75,7 +71,7 @@ describe("startViewConversion", () => {
 
       const nonce = yield* claimConnectInvite(inviteToken);
 
-      expect(yield* hasUsableConnectInviteClaim(`${CONNECT_INVITE_COOKIE}=${nonce}`)).toBe(true);
+      expect(yield* readConnectInviteClaim(nonce)).toStrictEqual(Option.some(inviteToken));
 
       const paid = yield* sandboxBrunoPaid;
       const joined = yield* joinAsReintersectPeer({ token: inviteToken, paid, via: "conversion" });

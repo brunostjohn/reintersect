@@ -1,6 +1,4 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { getCurrentAuthContextAsyncLocalStorage } from "@better-auth/core/context";
-import { createId } from "@paralleldrive/cuid2";
 import {
   and,
   count,
@@ -11,19 +9,15 @@ import {
   Organization,
   or,
   Subscription,
-  Waitlist,
 } from "@reintersect/database/drizzle";
+import { isPublicEmailDomain, normalizeEmailDomain } from "@reintersect/effect/workspaceAccess";
 import { captureException, startSpan } from "@sentry/bun";
 import { APIError, createAuthEndpoint } from "better-auth/api";
-import { Effect, Option } from "effect";
+import { Option } from "effect";
 import { z } from "zod";
-import { hasUsableConnectInviteClaim } from "#connect/inviteClaim";
 import { drizzle } from "#db";
-import { ReintersectRuntime } from "#effects";
-import { env } from "#env";
 import { log } from "#log";
 import { BILLABLE_SUBSCRIPTION_STATUSES } from "#schema/index";
-import { isPublicEmailDomain, normalizeEmailDomain } from "#workspaceDomains/domain";
 
 export interface AutoJoinWorkspace {
   id: string;
@@ -87,59 +81,6 @@ export const findAutoJoinWorkspaceForEmail = async (
   return { ...workspace, memberCount: members?.total ?? 0 };
 };
 
-const connectInviteClaimCheckFailed = (error: { readonly _tag: string }) =>
-  Effect.logWarning("Failed to check a connect invite claim", { causeTag: error._tag }).pipe(
-    Effect.as(false),
-  );
-
-export const hasConnectInviteClaim = (cookieHeader: string | null | undefined) =>
-  hasUsableConnectInviteClaim(cookieHeader).pipe(
-    Effect.catchTags({
-      DbError: connectInviteClaimCheckFailed,
-      RedisError: connectInviteClaimCheckFailed,
-    }),
-    ReintersectRuntime.runPromise,
-  );
-
-const currentAuthCookieHeader = async () =>
-  (await getCurrentAuthContextAsyncLocalStorage()).getStore()?.getHeader?.("cookie");
-
-const openSignupAction = async (cookieHeader: string | null | undefined) => {
-  if (env.DISABLE_WAITLIST) return Option.some("allowed_waitlist_disabled");
-  if (await hasConnectInviteClaim(cookieHeader)) return Option.some("allowed_connect_invite");
-
-  return Option.none<string>();
-};
-
-export const canCreateUserWithEmail = async (email: string) => {
-  if (env.DISABLE_WAITLIST) return true;
-
-  const [waitlist] = await drizzle
-    .select({ accepted: Waitlist.accepted })
-    .from(Waitlist)
-    .where(eq(Waitlist.email, email.toLowerCase()))
-    .limit(1);
-  if (waitlist?.accepted) return true;
-
-  const invitation = await drizzle.query.Invitation.findFirst({
-    where: { email: email.toLowerCase(), status: "pending", expiresAt: { gt: new Date() } },
-  });
-  if (invitation) return true;
-
-  if ((await findAutoJoinWorkspaceForEmail(email)) !== null) return true;
-
-  return hasConnectInviteClaim(await currentAuthCookieHeader());
-};
-
-export const addPendingWaitlistEmail = async (email: string) => {
-  const now = new Date();
-
-  await drizzle
-    .insert(Waitlist)
-    .values({ id: createId(), email: email.toLowerCase(), createdAt: now, updatedAt: now })
-    .onConflictDoNothing({ target: Waitlist.email });
-};
-
 export const waitlistPlugin = () =>
   ({
     id: "waitlistPlugin",
@@ -160,16 +101,12 @@ export const waitlistPlugin = () =>
           await startSpan({ op: "auth.waitlist.add", name: "addToWaitlist" }, async (span) => {
             const normalizedEmail = ctx.body.email.toLowerCase();
 
-            span.setAttribute("waitlist.disabled", env.DISABLE_WAITLIST);
-
             try {
               const existingInvitation = await drizzle.query.Invitation.findFirst({
                 where: {
                   email: normalizedEmail,
                 },
               });
-
-              const invitationExists = !!existingInvitation;
 
               const existingUser = await drizzle.query.User.findFirst({
                 where: { email: normalizedEmail },
@@ -180,78 +117,12 @@ export const waitlistPlugin = () =>
                 onSome: () => Promise.resolve(null),
               });
 
-              const openSignup = await openSignupAction(ctx.headers?.get("cookie"));
-
-              if (Option.isSome(openSignup)) {
-                span.setAttribute("action", openSignup.value);
-
-                return {
-                  success: true,
-                  allowedAccess: true,
-                  invitationExists,
-                  alreadyOnWaitlist: false,
-                  domainWorkspace,
-                };
-              }
-
-              if (existingUser) {
-                span.setAttribute("action", "user_exists");
-                return {
-                  success: true,
-                  allowedAccess: true,
-                  invitationExists,
-                  alreadyOnWaitlist: false,
-                  domainWorkspace,
-                };
-              }
-
-              const [existingWaitlist] = await drizzle
-                .select()
-                .from(Waitlist)
-                .where(eq(Waitlist.email, normalizedEmail))
-                .limit(1);
-
-              if (existingWaitlist) {
-                span.setAttribute("action", "already_in_waitlist");
-
-                return {
-                  success: true,
-                  allowedAccess: existingWaitlist.accepted,
-                  invitationExists,
-                  alreadyOnWaitlist: true,
-                  domainWorkspace,
-                };
-              }
-
-              if (domainWorkspace) {
-                span.setAttribute("action", "allowed_domain_workspace");
-
-                return {
-                  success: true,
-                  allowedAccess: true,
-                  invitationExists,
-                  alreadyOnWaitlist: false,
-                  domainWorkspace,
-                };
-              }
-
-              const [waitlist] = await drizzle
-                .insert(Waitlist)
-                .values({
-                  id: createId(),
-                  email: normalizedEmail,
-                  updatedAt: new Date(),
-                  createdAt: new Date(),
-                })
-                .returning();
-
-              span.setAttribute("waitlist.id", waitlist.id);
-              span.setAttribute("action", "created");
+              span.setAttribute("user.exists", existingUser !== undefined);
 
               return {
                 success: true,
-                allowedAccess: false,
-                invitationExists,
+                allowedAccess: true,
+                invitationExists: existingInvitation !== undefined,
                 alreadyOnWaitlist: false,
                 domainWorkspace,
               };

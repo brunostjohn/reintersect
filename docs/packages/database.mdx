@@ -99,6 +99,80 @@ existing creation timestamp when inserting the row.
 Apply the migration before the worker rollout. See [Backfill Central](/reference/backfill-central)
 for APIs, recovery, definition authoring, and deployment order.
 
+## Waitlist and workspace access
+
+`waitlist.prisma` holds the ledger the workspace gate reads. The rules that use it are in
+[Auth: Waitlist and workspace access](/architecture/auth#waitlist-and-workspace-access).
+
+| Model | Table | Purpose |
+| --- | --- | --- |
+| `Waitlist` | `waitlist` | One row per email: a person's place in line and, once `accepted`, their workspace access. |
+| `InviteCode` | `invite_code` | Admin invite codes made in Retool, and one referral code per workspace. |
+| `ApprovedEmailDomain` | `approved_email_domain` | Email domains whose people have workspace access. |
+
+`Waitlist` columns:
+
+| Column | Meaning |
+| --- | --- |
+| `email` | Unique and always lowercase. |
+| `createdAt` | The place in line. Upserts never reset it. |
+| `accepted`, `acceptedAt` | `accepted` is the person's workspace access; `acceptedAt` is when they got it. |
+| `approvedVia` | `WorkspaceAccessVia`, null while waiting. |
+| `approvedBy` | The Retool caller's email, for `retool` approvals only. |
+| `source` | `WaitlistSource` where the row was first created: `landing` (the website form, and the default), `app` (the name step, a redeemed code, or a recorded approval), or `retool` (Retool's "Let someone in"). |
+| `name` | The name given in Retool's "Let someone in", or the user's name from the name step. |
+| `userId` | Unique link to the account (`User.waitlist`); set null when the user is deleted. |
+| `inviteCodeId` | The code that approved the person; set null when the code is deleted. Indexed. |
+| `youreInSentAt` | When the "You're in" email was sent. |
+
+`createdAt` keeps its descending index.
+
+`InviteCode` columns: `code` is unique and stored normalized (`normalizeInviteCode` in
+`@reintersect/effect/workspaceAccess`). `organizationId` is unique and nullable; when set, the row is
+that workspace's referral code (`Organization.referralCode`) and is deleted with the workspace.
+`maxUses` null means unlimited, and `useCount` counts redemptions. `expiresAt`, `revokedAt`, and
+`note` are optional. `createdBy` is the Retool caller's email, null for referral codes. `waitlist`
+is the back-relation to the people the code approved.
+
+`ApprovedEmailDomain` columns: `domain` is unique, lowercase, and never a public email domain;
+`note`, `createdBy` (the Retool caller), and `createdAt`.
+
+| Enum | Values |
+| --- | --- |
+| `WaitlistSource` | `landing`, `app`, `retool` |
+| `WorkspaceAccessVia` | `retool` (let in from Retool), `invite_code`, `referral`, `connect` (created a workspace with Connect access), `email_domain` (created a workspace through an approved domain), `open_signup` (created a workspace while `DISABLE_WAITLIST` was on), `grandfathered` (a workspace owner at ship time), `legacy` (accepted under the old waitlist) |
+
+`Waitlist` and `ApprovedEmailDomain` are in the Zero generator's `excludeTables`, so they never
+reach a client. `InviteCode` is synced: the Referrals settings page reads its workspace's row through
+the registered `workspaceReferralCode` query, which filters on the caller's workspace.
+
+Migration `20261110120000_workspace_access_invite_codes` adds the enums, the new `waitlist` columns,
+and both tables, then runs five one-off data steps in order:
+
+1. Gives every existing workspace a referral code with 3 uses: 8 characters drawn at random from
+   the same alphabet as `generateInviteCode` (`23456789ABCDEFGHJKMNPQRSTUVWXYZ`). A workspace whose
+   drawn code collides is skipped (`ON CONFLICT DO NOTHING`) and gets its code from
+   `WorkspaceEnsureReferralCode` the first time someone opens its Referrals page.
+2. Links each waitlist row to the user whose lowercased email matches it.
+3. Grandfathers every workspace owner (any `member.role` containing `owner`): their waitlist row
+   becomes accepted with `approvedVia = 'grandfathered'`, linked to the user, with the user's name.
+   A missing row is created with `source = 'app'`; an existing row keeps its source, and keeps its
+   `acceptedAt` when it had one.
+4. Takes approval back from people who joined a workspace but own none. The old member join
+   accepted their row automatically, so accepted rows whose user is a member somewhere and owns
+   nothing become waiting again, with `acceptedAt` cleared.
+5. Marks the remaining accepted rows that have no `approvedVia` as `legacy`.
+
+The steps only matter where data exists, which is production and staging. Dev and e2e databases are
+built from the schema, so these steps never run there. Apply the migration before the backend and
+worker rollout.
+
+`apps/backend/src/workspaceAccess/migrationBackfill.test.ts` covers them: it seeds owners, a joiner,
+a solo user, and landing rows on a PGlite database, runs everything after the first `-- Backfill`
+marker in `migration.sql`, checks each step's result (including the referral code shape), and runs
+the steps a second time to prove they change nothing. Keep the `-- Backfill` markers when editing
+the migration.
+
 ## Coding cache preference
 
 `MemberAgentConversationCodingRepository.cacheBypassed` persists the model-selected cache bypass for
@@ -759,7 +833,8 @@ Important domains:
 - `fileUploads.prisma`: file uploads and their image transform state.
 - `video.prisma`: Mux video sidecars, their transcript cues, and moment reactions.
 - `postDraft.prisma`: member-owned server post drafts and their optional circle association.
-- `waitlist.prisma`: waitlist entries.
+- `waitlist.prisma`: waitlist entries, invite codes, and approved email domains (see
+  [Waitlist and workspace access](#waitlist-and-workspace-access)).
 - `agentMemory.prisma`: agent memory facts, their provenance, and the scope profiles.
 - `calls.prisma`: video calls on a conversation, their participants, sessions, invites, guest credentials, chat, listen sessions, and transcript segments.
 - `appStreams.prisma`: actors, app streams, their signing nonces, and per-member stream subscriptions.
@@ -1523,8 +1598,12 @@ predicate and optional column overrides per exported table), `EXCLUDED_TABLES`, 
 and `ASSET_SOURCES`. Whole groups stay behind:
 
 - Auth and credentials: `account`, `apikey`, `twoFactor`, `passkey`, `jwks`, `verification`,
-  `ssoProvider`, `waitlist`. Restored members still sign in, because local sign-in accepts the dev
-  OTP `111111`.
+  `ssoProvider`. Restored members still sign in, because local sign-in accepts the dev OTP
+  `111111`.
+- Workspace access: `waitlist`, `invite_code`, and `approved_email_domain`, because they decide who
+  may create a workspace. Restored workspaces have no referral code, and a restored user who wants
+  another workspace locally needs `DISABLE_WAITLIST=true` on the backend (see
+  [Waitlist and workspace access](#waitlist-and-workspace-access)).
 - Integration connections and their auth: `IntegrationConnection`, `WorkspaceIntegration`, and the
   GitHub, Linear, and Granola auth tables. Circle and workspace links, imports, connector records,
   bindings, and write-backs are kept, and none of them has a foreign key to the dropped rows.

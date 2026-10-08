@@ -57,18 +57,6 @@ export const readConnectInviteClaim = Effect.fn("connect.inviteClaim.read")(func
   );
 });
 
-export const hasUsableConnectInviteClaim = Effect.fn("connect.inviteClaim.allowsSignup")(function* (
-  cookieHeader: string | null | undefined,
-) {
-  const nonce = connectInviteClaimNonce(cookieHeader);
-
-  if (Option.isNone(nonce)) return false;
-
-  const token = yield* readConnectInviteClaim(nonce.value);
-
-  return Option.isSome(token);
-});
-
 export const dropConnectInviteClaim = Effect.fn("connect.inviteClaim.drop")(function* (
   nonce: string,
 ) {

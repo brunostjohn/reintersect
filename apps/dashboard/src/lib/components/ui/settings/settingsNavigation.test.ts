@@ -69,12 +69,29 @@ describe("settings navigation", () => {
     expect(workspace?.subsections.map(({ id }) => id)).toEqual([
       "workspace-profile",
       "workspace-emoji",
+      "workspace-referrals",
     ]);
     expect(workspace?.subsections).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "Emoji", href: "/settings/workspace/emoji" }),
       ]),
     );
+  });
+
+  it("offers Referrals to every member, after Invites for admins", () => {
+    const workspaceIds = (isAdminOrOwner: boolean) =>
+      getSettingsNavigation({
+        isAdminOrOwner,
+        isDesktop: false,
+        pendingInvitesCount: 0,
+        agentsLabel: "Agents",
+      })
+        .find(({ id }) => id === "workspace")
+        ?.subsections.map(({ id }) => id) ?? [];
+    const adminIds = workspaceIds(true);
+
+    expect(workspaceIds(false)).toContain("workspace-referrals");
+    expect(adminIds.indexOf("workspace-referrals")).toBe(adminIds.indexOf("invites") + 1);
   });
 
   it("offers the Imports section to admins while Slack import is on", () => {
@@ -137,6 +154,7 @@ describe("settings navigation", () => {
       "workspace-profile",
       "workspace-emoji",
       "workspace-calls",
+      "workspace-referrals",
     ]);
     expect(workspaceIds(true)).toEqual(expect.arrayContaining(["workspace-calls"]));
   });

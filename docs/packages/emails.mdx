@@ -13,6 +13,7 @@ description: "React Email templates and shared email components."
 | `OTP.tsx` | Sign-in code (`createLoginCodeEmail`), shown large with `OneTimeCode`. No person. |
 | `OrgInvite.tsx` | Workspace invite (`createOrgInviteEmail`): the inviter's face beside the dots, and the workspace's name with its logo in a rounded square (`Workspace`). Without a logo the share app draws an initials tile. |
 | `NewOrgAdmin.tsx` | "You're now an admin" (`createNewOrgAdminEmail`). No sender today; nothing sends it yet. |
+| `YoureIn.tsx` | "You're in" (`createYoureInEmail`): tells a person let in from the waitlist that they can create a workspace, greets them by first name when `name` is given, and has one button to `url` (`signInLink(email)`). The face beside the dots is the Retool caller when their email matches a user. Sent by `send-youre-in-email`. |
 | `CallInvite.tsx` | Call invite (`createCallInviteEmail`) and cancellation (`createCallCancelledEmail`), from the inviter, and the move (`createCallMovedEmail`), from whoever moved the call. |
 | `CallReminder.tsx` | Reminder ten minutes before a scheduled call (`createCallReminderEmail`), from the call's creator. |
 | `CallRecap.tsx` | Guest recap once the summary is ready (`createCallRecapEmail`), from the call's creator: headline, overview, then the summary's spine sections in the order the call's purposes give them, with the reader's own next steps marked "You". On a call with a company (`counterpart`) the next steps group under the company, the workspace and "Unassigned". Guests get the summary only: the email links to the share page and never mentions a transcript or chat. |
@@ -64,7 +65,7 @@ The shell loads everything from the share app at `assetOrigin`:
 
 ## Development
 
-Run the preview server through the stack so images load from its share app: `pnpm stack exec -- pnpm --filter @reintersect/emails dev`, then open `http://localhost:4100`. `src/previews` holds one preview per email state with realistic fixtures (`fixtures.ts`): `MagicLink`, `LoginCode`, `OrgInvite` (with a logo), `OrgInviteWithoutLogo`, `NewOrgAdmin`, `CallInvite` (a saved timezone), `CallInviteLive`, `CallMoved`, `CallCancelled`, `CallReminder` (the UTC fallback) and `CallRecap`, for example `http://localhost:4100/preview/previews/CallInvite`. Templates have no default export, so only the previews are listed.
+Run the preview server through the stack so images load from its share app: `pnpm stack exec -- pnpm --filter @reintersect/emails dev`, then open `http://localhost:4100`. `src/previews` holds one preview per email state with realistic fixtures (`fixtures.ts`): `MagicLink`, `LoginCode`, `OrgInvite` (with a logo), `OrgInviteWithoutLogo`, `YoureIn`, `NewOrgAdmin`, `CallInvite` (a saved timezone), `CallInviteLive`, `CallMoved`, `CallCancelled`, `CallReminder` (the UTC fallback) and `CallRecap`, for example `http://localhost:4100/preview/previews/CallInvite`. Templates have no default export, so only the previews are listed.
 
 To see them in real inboxes, `pnpm stack exec -- pnpm --filter @reintersect/background-jobs email:test <address>` sends every preview (subjects prefixed `[Test]`) through the dev Resend key; `--only=<name>` sends one. Images are attached inline from the running share app (`--asset-origin=<origin>` points it elsewhere); the web font only loads where that origin is reachable.
 

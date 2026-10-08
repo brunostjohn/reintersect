@@ -69,7 +69,7 @@ Validation that never touches Zero can instead use the `PRISMA_ONLY_TRANSACTION`
 
 ## Google sign-in
 
-Better Auth uses its default verified-email account linking, so Google and email OTP can sign in to the same user. New Google users pass the same waitlist, invitation, and claimed-domain gate as email OTP. Google ID-token sign-in is disabled so account creation always runs through the gated OAuth callbacks. The browser callback is `/auth/google/complete` on the dashboard.
+Better Auth uses its default verified-email account linking, so Google and email OTP can sign in to the same user. Account creation is open, as with email OTP: a new Google user only needs a verified Google email, which `enforceGoogleSignup` checks in the OAuth callback, and the waitlist gate sits at workspace creation (see [Auth: Waitlist and workspace access](/architecture/auth#waitlist-and-workspace-access)). Google ID-token sign-in is disabled so account creation always runs through that callback. The browser callback is `/auth/google/complete` on the dashboard.
 
 Register a Google Web application client for the deployed dev backend with redirect URI `https://dev.api-internal.corp.reintersect.com/auth/callback/google`, and a separate production client with `https://api.reintersect.com/auth/callback/google`. This server-side flow does not need Google Authorized JavaScript origins. Local stacks proxy through the deployed dev backend; Infisical `dev` (local), Infisical `staging`, and the deployed dev backend must use the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Infisical `dev` and `staging` also share a dedicated `GOOGLE_OAUTH_PROXY_SECRET`, which is bound to the staging Railway Backend service. A local or `APP_STAGE=dev` backend refuses to boot without that secret. The proxy plugin is given `currentURL` from `backendUrl` because Better Auth sees the raw Bun request, whose URL is `http://` plus the Host header behind Portless and the Railway edge; without it the proxy would advertise an unreachable plain-HTTP callback and the deployed dev backend would proxy to itself. Production Google sign-in is direct and does not use the proxy.
 
@@ -122,9 +122,10 @@ reach it through redirects, and the share app's server redeems handoffs).
 
 Outside `src/connect/`:
 
-- `src/auth/waitlist.ts` lets a request carrying a usable invite claim cookie past the waitlist
-  (`hasConnectInviteClaim`), and `routes/workspace.ts` calls `joinConvertedWorkspace` after
-  `createWorkspace`.
+- `src/workspaceAccess/` grants workspace access to a request carrying an invite claim cookie whose
+  invite passes `connectAllowsNewWorkspace` (one workspace per chat peer), and `routes/workspace.ts`
+  calls `joinConvertedWorkspace` after `createWorkspace`, then
+  `markApproved({ userId, email, via: "connect" })` for a workspace created with Connect access.
 - `src/billing/connectLapse.ts` (`scheduleConnectSubscriptionLifecycle`) runs from the Better Auth
   subscription hooks and schedules `connect-pause-organization` when the workspace has no billable
   subscription, `connect-resume-organization` when it has one.
@@ -1437,6 +1438,17 @@ reminder for the new start (`scheduleCallReminder`, deduplicated per start time)
 notification, `call_rescheduled` and the public page invalidation. See
 [Calls: Moving a call](/architecture/calls#moving-a-call).
 
+## Workspace RPC
+
+`WorkspaceRPC` (`src/rpc.ts`, handled in `src/routes/workspaceRpc.ts`) is served at
+`/rpc/workspace`.
+
+| Procedure | Middleware | Payload | Success | Errors | Behavior |
+| --- | --- | --- | --- | --- | --- |
+| `WorkspaceCheckInvite` | `AuthRpcMiddleware` | `{ id }` | `{ matches }` | `DbError` | Whether a pending, unexpired invitation was sent to the caller's email. |
+| `WorkspaceGetInvite` | `AuthRpcMiddleware` | `{ id }` | `InviteSchema` | `DbError`, `InviteError` | The pending invitation with its workspace and inviter. |
+| `WorkspaceEnsureReferralCode` | `OrgRpcMiddleware` | none | void | `DbError` | Creates the current workspace's referral code when it has none, through the idempotent `ensureReferralCode`. Any member may call it; the Referrals settings page does when its Zero query finds no code. See [Auth: Invite codes](/architecture/auth#invite-codes). |
+
 ## Realtime activity RPC
 
 `src/rpc.ts` exposes `RealtimeActivityRPC` over `/wsrpc/activity`. The dashboard uses this WebSocket RPC for ephemeral typing, post viewing, focused-dashboard presence, and focused DM-viewing presence. The protocol uses shared schemas from `@reintersect/effect/schema` for desired state and streamed snapshots.
@@ -1654,7 +1666,7 @@ The Circles step's confirm is a Zero server mutator (`src/mutations/server/chatI
 | `src/chatImport/jobOptions.ts` | `CHAT_IMPORT_JOB_ATTEMPTS` (3) and `CHAT_IMPORT_JOB_BACKOFF` (exponential from 5 seconds, jittered), the same values the worker's scheduler uses |
 | `src/chatImport/slack/` | The Slack OAuth start and handoff (`oauth.ts`, `oauthSession.ts`), the reconnect that adds the app's bot token at Announce (`oauthReconnect.ts`), and the Slack announcement (`announce.ts`) |
 | `src/chatImport/discord/` | The bot install (`install.ts`, `installSession.ts`, `connect.ts`), the bot's tracks and leave (`bot.ts`), people and email invites, the join link, the announcement, and the Discord errors |
-| `src/chatImport/join/` | Join with Discord: the public link info, the sign-in intent, the preview, the claim, and the Better Auth `discord` provider and its sign-up rule (`discordSignup.ts`) |
+| `src/chatImport/join/` | Join with Discord: the public link info, the link check before sign-in, the preview, the claim, and the Better Auth `discord` provider and its sign-up rule (`discordSignup.ts`) |
 
 ### Access and flags
 
@@ -1837,28 +1849,22 @@ owns their imported history.
 | RPC | Access | Returns | Errors |
 | --- | --- | --- | --- |
 | `GetDiscordJoin({ token })` | Public | `active` (the link is on and the import is active or completed), the workspace name and logo, the server name and icon, and the admin's name and image | `DiscordJoinNotFoundError`, `DbError` |
-| `StartDiscordJoin({ token })` | Public | `{ intent }` | `DiscordJoinNotFoundError`, `DiscordJoinLinkOffError`, `GenericError`, `DbError` |
+| `StartDiscordJoin({ token })` | Public | nothing (it only checks that the link exists and is on) | `DiscordJoinNotFoundError`, `DiscordJoinLinkOffError`, `DbError` |
 | `GetDiscordJoinPreview({ token })` | Session | `match` (the person, their message count, and their circles), `alreadyMember`, `notOnList` (with the admin's name), `noDiscordAccount`, or `linkOff`; for a member, `memberMatch` (same fields as `match`), `memberNoDiscord` (`organizationId`, `slug`), or `alreadyMember` | `DiscordJoinNotFoundError`, `DbError` |
 | `ClaimDiscordJoin({ token })` | Session | `{ organizationId, slug }` | `DiscordJoinNotFoundError`, `DiscordJoinLinkOffError`, `DiscordJoinNoDiscordAccountError`, `DiscordJoinNotOnListError`, `UnpaidError`, `BetterAuthError`, `InviteError`, `GenericError`, `DbError` |
 
-1. **Intent.** `StartDiscordJoin` stores a random 32-byte nonce in Redis
-   (`reintersect::discord-join::intent::…`, 15 minutes) that names the import. The page passes it
-   to Better Auth's social sign-in as `additionalData.discordJoinIntent`, with the join page as the
-   callback and error callback. An intent is single use: the sign-up check reads the key and deletes
-   it, and only the check whose delete removed it can pass. Every check that carries a well-formed
-   intent spends it, whether it allows the sign-up or not, so each attempt starts with a fresh
-   `StartDiscordJoin`.
+1. **Link check.** `StartDiscordJoin` (`join/start.ts`) confirms the link exists and is on before
+   the page starts Better Auth's social sign-in with the join page as the callback and error
+   callback. It stores nothing; a verified Discord email is enough to create the account (step 3).
 2. **Provider.** `discordSocialProvider` (`join/discordSignup.ts`) adds a `discord` social provider
    to Better Auth when `DISCORD_IMPORT_CLIENT_ID` and `DISCORD_IMPORT_CLIENT_SECRET` are both set.
    It uses the import's Discord application, asks only for `identify` and `email`, and maps the
    Discord user id onto the user. Its callback is `{backendUrl}/auth/callback/discord`. The login
    page offers only Google and email codes; the provider exists for the join link.
 3. **Sign-up rule.** `enforceDiscordSignup` runs before Better Auth creates a user through the
-   Discord callback. An unverified Discord email fails with `unverified_discord_email`. An email that
-   could sign up anyway (the waitlist is off, the email was accepted from the waitlist, it holds a
-   pending invitation, or its domain auto-joins a workspace) passes. Otherwise the intent must name
-   an import whose allowed, non-bot person has this Discord id, on an active or completed import
-   with the link on. Anyone else is added to the waitlist and fails with `waitlist_required`.
+   Discord callback. An unverified Discord email fails with `unverified_discord_email`; a verified
+   one creates the user, since account creation is open (the waitlist gate sits at workspace
+   creation, see [Auth: Waitlist and workspace access](/architecture/auth#waitlist-and-workspace-access)).
    Existing users sign in as usual: Better Auth links Discord to a user whose verified email matches
    a verified Discord email, and returns `account_not_linked` otherwise.
 4. **Preview.** The person is the import's allowed, non-bot person whose `sourceUserId` is the

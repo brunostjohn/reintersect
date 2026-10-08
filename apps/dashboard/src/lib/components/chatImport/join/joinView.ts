@@ -34,7 +34,6 @@ export const callbackProblemOf = (code: string | null) =>
     Option.map((value) =>
       Match.value(value).pipe(
         Match.withReturnType<DiscordJoinSignInProblem>(),
-        Match.when("waitlist_required", () => "waitlistRequired"),
         Match.when("unverified_discord_email", () => "unverifiedEmail"),
         Match.when("account_not_linked", () => "accountNotLinked"),
         Match.when("email_doesn't_match", () => "emailMismatch"),

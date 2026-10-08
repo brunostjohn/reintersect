@@ -1,7 +1,12 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
-import { createTestBareUser, formatInviteUrl, getTestInviteByEmail } from "$e2e/fixtures/db";
+import {
+  approveTestEmail,
+  createTestBareUser,
+  formatInviteUrl,
+  getTestInviteByEmail,
+} from "$e2e/fixtures/db";
 import { shortId } from "$e2e/fixtures/shortId";
 import { getCurrentWorkspaceName } from "$e2e/fixtures/workspace";
 
@@ -24,11 +29,12 @@ const inviteEntryState = async (page: Page) => {
   return "login";
 };
 
-/** Creates a bare user, opens a fresh browser context, logs in via OTP,
- *  and asserts we land on /onboarding/you. Returns page + context for the test.
+/** Creates a bare user approved to create a workspace, opens a fresh browser context, logs in
+ *  via OTP, and asserts we land on /onboarding/you. Returns page + context for the test.
  *  Pass an email to control the domain the new account signs up with. */
 export const loginAsBareUser = async (browser: Browser, email?: string) => {
   const bareUser = await createTestBareUser(email);
+  await approveTestEmail(bareUser.email);
   const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
   const page = await context.newPage();
 
@@ -40,9 +46,9 @@ export const loginAsBareUser = async (browser: Browser, email?: string) => {
 };
 
 /** Opens a fresh browser context on /auth and requests a sign-in code for an email that has
- *  no user row yet. Nothing is written first, so a workspace that claimed the email's domain
- *  is what admits it past the waitlist. Stops on /auth/otp so callers can assert the join
- *  badge before entering the code. */
+ *  no user row yet. Nothing is written first, so the email arrives with no account and no
+ *  workspace access. Stops on /auth/otp so callers can assert the join badge before entering
+ *  the code. */
 export const requestOTPForNewEmail = async (browser: Browser, email: string) => {
   const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
   const page = await context.newPage();

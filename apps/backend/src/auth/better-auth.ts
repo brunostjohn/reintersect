@@ -34,11 +34,11 @@ import {
   userDisplayName,
 } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
-import { APIError, betterAuth } from "better-auth";
+import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
-import { Cause, Duration, Effect, Option } from "effect";
+import { Cause, Duration, Effect, Either, Option } from "effect";
 import { parse, stringify } from "superjson";
 import {
   captureApiKeyLifecycle,
@@ -58,7 +58,7 @@ import { forcedConsentPrompt, MCP_AUTHORIZE_PATH } from "#auth/mcpHooks";
 import { ensureMemberActor } from "#auth/memberActor";
 import { secondaryStorage } from "#auth/redisStorage";
 import { resolveSignInMethod } from "#auth/signInMethod";
-import { canCreateUserWithEmail, waitlistPlugin } from "#auth/waitlist";
+import { waitlistPlugin } from "#auth/waitlist";
 import { invalidateWorkspacePublicRecaps } from "#auth/workspaceRecaps";
 import { scheduleConnectSubscriptionLifecycle } from "#billing/connectLapse";
 import { discordSocialProvider, enforceDiscordSignup } from "#chatImport/join/discordSignup";
@@ -76,6 +76,11 @@ import {
 import { scheduleCircleSync, scheduleUserMembersSync } from "#meilisearchSync";
 import { AUTO_TRIAL_DAYS } from "#schema/index";
 import { stripe } from "#stripe";
+import {
+  ensureReferralCode,
+  WORKSPACE_CREATE_PATH,
+  workspaceCreationGate,
+} from "#workspaceAccess/index";
 
 const MCP_REFRESH_TOKEN_LIFETIME_SECONDS = Duration.toSeconds(Duration.days(90));
 const googleOAuthProxyPlugin = resolveGoogleOAuthProxyPlugin({
@@ -323,6 +328,16 @@ export const auth = betterAuth({
               ReintersectRuntime.runPromise,
             );
 
+            await runAndIgnoreFailure(
+              ensureReferralCode(organization.id),
+              {
+                label: "Failed to create the workspace referral code",
+                context: { organizationId: organization.id },
+                onFailure: (cause) => Effect.sync(() => captureException(Cause.squash(cause))),
+              },
+              ReintersectRuntime.runPromise,
+            );
+
             // Workspace-creation marketing + delayed trial-lifecycle signals.
             // Covers new trials only (no backfill).
             await scheduleWorkspaceCreatedJobs({
@@ -410,12 +425,12 @@ export const auth = betterAuth({
             name: "cartographer",
             priceId:
               env.APP_STAGE === "production"
-                ? "price_1Sr1nCAYM9d9XeY1pLN9e0Ft"
-                : "price_1Sr1mHPLC7mIb9M0uwYXhvyu",
+                ? "price_1UO8grAYM9d9XeY1VD43Iv6c"
+                : "price_1UO8eePLC7mIb9M0veuPIQ2s",
             annualDiscountPriceId:
               env.APP_STAGE === "production"
-                ? "price_1Sr1nCAYM9d9XeY19IbM7jP0"
-                : "price_1Sr1mHPLC7mIb9M0jirTun9w",
+                ? "price_1UO8hMAYM9d9XeY1bwlzY6sj"
+                : "price_1UO8fAPLC7mIb9M0FSy9tKRU",
           },
         ],
         authorizeReference: async ({ user, referenceId, action }) =>
@@ -520,19 +535,6 @@ export const auth = betterAuth({
           data: { type },
         });
 
-        const existingUser = await drizzle.query.User.findFirst({
-          where: { email },
-        });
-
-        if (!(existingUser || (await canCreateUserWithEmail(email)))) {
-          log.debug("Rejecting user who doesn't already exist, and is not accepted or invited", {
-            type,
-          });
-          throw new APIError("FORBIDDEN", {
-            message: "You are not allowed to sign in",
-          });
-        }
-
         await Effect.gen(function* () {
           if (dev) {
             yield* Effect.log("Skipping verification OTP delivery in development", { type });
@@ -583,6 +585,7 @@ export const auth = betterAuth({
   },
   basePath: "/auth",
   baseURL: `${backendUrl}`,
+  disabledPaths: [WORKSPACE_CREATE_PATH],
   trustedOrigins: !dev
     ? [
         "https://app.reintersect.com",
@@ -643,9 +646,11 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        before: async (user, ctx) => {
-          await enforceDiscordSignup(user, ctx);
-          await enforceGoogleSignup(user, ctx);
+        before: (user, ctx) => {
+          enforceDiscordSignup(user, ctx);
+          enforceGoogleSignup(user, ctx);
+
+          return Promise.resolve();
         },
         after: async (user, ctx) =>
           startSpan({ op: "auth.hooks.user", name: "create" }, async (span) => {
@@ -751,6 +756,15 @@ export const auth = betterAuth({
             query: { ...ctx.query, prompt: forcedConsentPrompt(ctx.query?.prompt) },
           },
         };
+      }
+
+      if (ctx.path === WORKSPACE_CREATE_PATH) {
+        const gate = await workspaceCreationGate({
+          authSession: await getSessionFromCtx(ctx),
+          cookieHeader: ctx.headers?.get("cookie"),
+        }).pipe(Effect.either, ReintersectRuntime.runPromise);
+
+        if (Either.isLeft(gate)) throw gate.left;
       }
 
       return await ReintersectAuthBeforeHook(ctx);

@@ -10,8 +10,8 @@ import { allowDiscordPeople, confirmDiscordPeople } from "#chatImport/discord/pe
 import { completeChatImportExportPart, reserveChatImportExportPart } from "#chatImport/exportParts";
 import { claimDiscordJoin } from "#chatImport/join/claim";
 import { getDiscordJoin } from "#chatImport/join/info";
-import { startDiscordJoin } from "#chatImport/join/intent";
 import { getDiscordJoinPreview } from "#chatImport/join/preview";
+import { startDiscordJoin } from "#chatImport/join/start";
 import {
   cancelChatImport,
   confirmChatImportOptions,

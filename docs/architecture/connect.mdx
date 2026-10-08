@@ -2338,7 +2338,7 @@ product.
 ## Conversion
 
 A person without an account who holds an invite can get a workspace whose circle is already
-connected, skipping the waitlist.
+connected without an invite code: a usable claim gives them workspace access, once per chat peer.
 
 The read-only viewer holds no invite, so it mints one with
 `POST /connect/view/:connectionId/:key/start` (`startViewConversion` in `viewStart.ts`, part of the
@@ -2386,14 +2386,16 @@ are consumed.
    `takeGoogleSignInContext`. The claim is refreshed right before each OTP request and resend and
    before Google sign-in starts (`refreshConnectInviteClaim` in `connectInviteClaim.ts`, which
    ignores an invalid invite, a rate limit and an outage), so a slow sign-in never outlives the
-   ten-minute claim. `canCreateUserWithEmail` (`apps/backend/src/auth/waitlist.ts`) passes
-   when the waitlist is off, the email is accepted on the waitlist, has a pending workspace
-   invitation, matches an auto-join domain, or, last, when the current Better Auth request carries
-   a claim cookie whose invite is still usable (`hasUsableConnectInviteClaim`). The request is read
-   from Better Auth's endpoint context, so the OTP send and the Google callback
-   (`enforceGoogleSignup`) both see it. `/auth/waitlist/add` answers `allowedAccess: true` for the
-   same cookie without adding a waitlist row. A Redis or database failure while checking the claim
-   refuses the pass.
+   ten-minute claim. Account creation is open, so the claim does not decide whether the account is
+   created; it matters at workspace creation. `workspaceAccess` (`apps/backend/src/workspaceAccess/`)
+   grants `connect` access when the request carries a claim cookie whose invite passes
+   `connectAllowsNewWorkspace`: the invite is still usable (`loadUsableInvite`), and when it carries
+   a `conversionSourcePeerId` (a viewer-minted invite), no `TeamConnectionPeer` has converted from
+   that chat peer yet, so one chat peer yields at most one workspace. `GET /user/auth-data` reports
+   the result as `workspaceAccess`, so `OrganisationForm` hides the invite code field for a Connect
+   arrival, and `POST /workspace` and its `workspaceCreationGate` read the same cookie. A Redis or
+   database failure while reading the claim counts as no Connect access. See
+   [Auth: Waitlist and workspace access](/architecture/auth#waitlist-and-workspace-access).
 4. After sign-in, `connectInviteDestination` picks the next step: `sign_in` (no session yet),
    `profile` (`/onboarding/you`), `workspace` (`/onboarding/workspace`), `pick_org`
    (`/auth/pick-org`) or `join` (`/connect/join/<token>/reintersect` for someone who already has
@@ -2406,9 +2408,11 @@ are consumed.
    welcome post and its logo exist. With a usable claim it builds the owner's `Paid` from the new
    member row, runs `joinAsReintersectPeer` with `via: "conversion"` (host circle name and emoji,
    the connection's backfill), and captures `connect_workspace_created_from_invite`. It then
-   deletes the Redis claim and expires the cookie (`dropConnectInviteClaim`). Any failure of the
-   join is logged and swallowed: the workspace is still created and the invite stays unconsumed,
-   so it can be accepted later through `AcceptConnectInvite`.
+   deletes the Redis claim and expires the cookie (`dropConnectInviteClaim`). Because the workspace
+   was created with `connect` access, `createWorkspace` then calls
+   `markApproved({ userId, email, via: "connect" })`, which accepts the person's waitlist row unless
+   it is already accepted, so later workspaces need no code. Any failure of the join is logged and swallowed: the workspace is still created and the invite
+   stays unconsumed, so it can be accepted later through `AcceptConnectInvite`.
 6. The trial starts in the organization-creation hook in `apps/backend/src/auth/better-auth.ts`
    (a 30-day `trialing` subscription), so invite onboarding skips every step after the workspace
    step. When the workspace is created with a pending invite, the workspace step captures

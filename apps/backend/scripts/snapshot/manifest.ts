@@ -105,6 +105,8 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "verification",
   "ssoProvider",
   "waitlist",
+  "invite_code",
+  "approved_email_domain",
   "SearchQuery",
   "UserWebPushSubscription",
   "OAuthApplication",

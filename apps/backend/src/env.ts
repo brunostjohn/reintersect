@@ -57,7 +57,6 @@ export const env = createValidatedEnv(
     APOLLO_BUCKET_NAME: Schema.String,
     APHRODITE_BUCKET_NAME: Schema.String,
     APP_STAGE: Schema.String,
-    DISABLE_WAITLIST: Schema.BooleanFromString.pipe(Schema.optionalWith({ default: () => false })),
     TRUST_CF_CONNECTING_IP: Schema.BooleanFromString.pipe(
       Schema.optionalWith({ default: () => false }),
     ),

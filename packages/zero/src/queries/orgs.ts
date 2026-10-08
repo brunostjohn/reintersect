@@ -119,6 +119,16 @@ export const orgQueries = {
       .whereExists("members", isAdminOrOwner(ctx), { scalar: true })
       .one(),
   ),
+  workspaceReferralCode: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.inviteCode
+      .where("organizationId", "=", ctx.orgId)
+      .whereExists(
+        "organization",
+        (org) => org.whereExists("members", isMember(ctx), { scalar: true }),
+        { scalar: true },
+      )
+      .one(),
+  ),
   subscriptions: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.subscription
       .where("referenceId", "=", ctx.orgId)

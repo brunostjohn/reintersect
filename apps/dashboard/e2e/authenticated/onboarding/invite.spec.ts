@@ -4,6 +4,7 @@ import {
   acceptOrgInvite,
   completeJoinerOnboarding,
   completeOTP,
+  completeProfileSetup,
   createTestInvite,
   createTestUser,
   createTestUserWithoutWorkspace,
@@ -72,7 +73,7 @@ test.describe("invite flows", () => {
     await expect(page.getByText("Invalid invitation link")).toBeVisible();
   });
 
-  test("mismatched email gets sent to waitlist", async ({ browser }) => {
+  test("mismatched email signs in as a new account without joining", async ({ browser }) => {
     const invitedEmail = `e2e-${createId()}@reintersect.com`;
     const wrongEmail = `e2e-${createId()}@reintersect.com`;
     const invite = await createTestInvite({ email: invitedEmail });
@@ -88,9 +89,12 @@ test.describe("invite flows", () => {
     // Clear and enter a different email
     await page.getByLabel("Email").fill(wrongEmail);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.waitForURL("/auth/otp");
+    await completeOTP(page);
 
-    // The wrong email has no invite and no access — should land on waitlist
-    await expect(page).toHaveURL(/\/auth\/waitlist/);
+    await completeProfileSetup({ page });
+    await expect(page).toHaveURL(/\/onboarding\/workspace/, { timeout: 30_000 });
+    await expect(page.getByLabel("Invite code")).toBeVisible();
 
     await context.close();
   });

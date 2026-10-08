@@ -94,15 +94,14 @@ export class DiscordJoinState {
       mutationFn: ({ token, callbackURL }: StartOptions) =>
         Effect.gen(function* () {
           const client = yield* ChatImportJoinRPCClient;
-          const { intent } = yield* client.StartDiscordJoin({ token });
 
+          yield* client.StartDiscordJoin({ token });
           yield* Effect.tryPromise({
             try: () =>
               auth.signIn.social({
                 provider: "discord",
                 callbackURL,
                 errorCallbackURL: callbackURL,
-                additionalData: { discordJoinIntent: intent },
                 fetchOptions: { throw: true },
               }),
             catch: (cause) =>

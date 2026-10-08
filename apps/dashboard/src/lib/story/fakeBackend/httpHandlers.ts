@@ -40,6 +40,7 @@ const authData = (world: FlowWorld): typeof AuthData.Type => {
     domainJoinOffer: offer,
     dismissedDomainJoinOffer: null,
     usesPublicEmailDomain: false,
+    workspaceAccess: true,
     session,
     user: { ...user, image: null },
   };

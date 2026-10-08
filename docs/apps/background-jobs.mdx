@@ -43,7 +43,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/services/videoMedia.ts` | `VideoMedia`, the capped frame and rendition downloader over `Mux`. |
 | `src/jobs/videoCleanup.ts` | `deleteVideoResources` for the file cleanup jobs. It is reference-aware: when another `Uploaded` video row plays the same playback id (a Connect copy in another workspace), the asset passes to that row instead of being deleted from Mux. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
-| `src/rpcs` | Waitlist RPCs and the seven generic Backfill Central RPCs. |
+| `src/rpcs` | The eleven waitlist RPCs (`rpcs/waitlist.ts`, logic in `src/waitlist/`) and the seven generic Backfill Central RPCs. |
 | `src/exports/index.ts` | Package export surface. |
 | `src/exports/boundary.test.ts` | Guards the export surface against reaching entrypoint-private modules. |
 
@@ -140,6 +140,34 @@ minutes. `maxStalledCount: 1` stays on that class because a stalled generation i
 reaper's job rather than BullMQ's, and because replaying a model turn costs more than failing it
 once. The notification worker in `src/services/notificationWorker.ts` still runs on BullMQ's
 defaults.
+
+## Waitlist RPCs
+
+`rpcs/waitlist.ts` registers the Retool RPCs behind the internal Waitlist app; the logic lives in
+`src/waitlist/`. The transport matches Backfill Central: one required JSON argument `request`,
+decoded with `onExcessProperty: "error"`, and the envelope `{ success: true, data }` or
+`{ success: false, error: { code, message } }`. Changes require a non-empty Retool caller email from RPC
+context (`context.userEmail`), stored as `approvedBy` or `createdBy`. `waitlistRpcResult` maps the
+tagged errors in `src/waitlist/errors.ts` to snake-case codes, a decode failure to `invalid_request`,
+and anything else to `unavailable`.
+
+| RPC | Does |
+| --- | --- |
+| `ListWaitlist` | Pages waitlist rows by `status` (`waiting` oldest first, `approved`, `all`) and `search`. |
+| `LetSomeoneIn` | Upserts an accepted row (`approvedVia: "retool"`; a new row gets `source: "retool"`), queues the stream event `approved`, and queues `send-youre-in-email` unless `sendEmail` is false. |
+| `SendYoureInEmail` | Queues `send-youre-in-email`; fails `not_approved` for a row that is not accepted. |
+| `RevokeAccess` | Sets `accepted = false` and clears the approval fields; workspaces are untouched. |
+| `ListInviteCodes` | Pages admin, referral, or all codes, with uses, the referring workspace, and who used each code. |
+| `CreateInviteCode` | Creates an admin code (generated or custom); fails `code_taken` or `invalid_code`. |
+| `UpdateInviteCode` | Changes `maxUses`, `expiresAt`, or `note`. Referral codes accept limit and expiry changes but fail `referral_note_not_allowed` for a note. |
+| `RevokeInviteCode` | Sets `revokedAt`. |
+| `ListApprovedDomains` | Lists approved domains with the number of people still waiting on each. |
+| `ApproveDomain` | Adds a domain; fails `public_domain`, `invalid_domain`, or `already_approved`. |
+| `RemoveApprovedDomain` | Deletes an approved domain. |
+
+The old `AddToWaitlist`, `AcceptFromWaitlist`, and `GetWaitlist` RPCs are gone. Request and
+response shapes are in the [Waitlist Retool handoff](/handovers/waitlist-retool-prompt); the access
+rules are in [Auth: Waitlist and workspace access](/architecture/auth#waitlist-and-workspace-access).
 
 ## Backfill Central
 
@@ -308,6 +336,19 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `OnboardUserInMarketing`
 - `OpenAgentInitiatedConversation`
 - `PendingFileCleanup`
+- `PostWaitlistStreamEvent` (`post-waitlist-stream-event`, payload `WaitlistStreamEvent` from
+  `@reintersect/effect/workspaceAccess`): reloads the `waitlist` row (and the organization for
+  `workspace_created`) and posts one Markdown line to `WAITLIST_STREAM_URL` with `thread_key`
+  `waitlist:<waitlistId>`, the persona name `Waitlist`, a title on every event (the person's name
+  or email, with " joined the waitlist" on `joined`; the server uses it only to name a new thread), and
+  `idempotency_key` `waitlist:<waitlistId>:<tag>:<discriminator>` (`1` for `joined` and
+  `account_created`, the row's `acceptedAt` or `youreInSentAt` in milliseconds for `approved` and
+  `youre_in_sent`, the organization id for `workspace_created`). Exits at debug when the URL is
+  unset or the row is gone. A 4xx answer is logged and not retried; a 429, a 5xx or a network
+  failure retries through `withExternalServiceResilience`. The HTTP request runs untraced because
+  the URL carries the stream token. Queued by the landing waitlist form (`joined`), the backend, the
+  Retool waitlist RPCs and `send-youre-in-email` (`youre_in_sent`, through
+  `WaitlistStreamScheduling`).
 - `QueuePushNotificationDismissals`
 - `RecomputeTopCommenters`
 - `ReconcileCalls` (`reconcile-calls`, payload `{}`): the two-minute safety net for lost LiveKit
@@ -422,7 +463,12 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `SendMagicLinkEmail`
 - `SendOrgInviteEmail`
 - `SendVerificationOTP`
-- `SendWaitlistEmail`
+- `SendYoureInEmail` (`send-youre-in-email`, payload `{ email, senderEmail? }`): emails the
+  "You're in" letter to a person whose `waitlist` row is accepted, with one button to
+  `signInLink(email)`. The header face is the user whose email matches `senderEmail`, when there is
+  one. After sending it sets `youreInSentAt` and queues `post-waitlist-stream-event` with
+  `youre_in_sent` (key `waitlist:<waitlistId>:youre_in_sent:<sentAt ms>`). Skips everything in local
+  development, and logs and exits when the row is missing or not accepted.
 - `StopCodingSandbox`
 - `SummarizeCall` (`summarize-call`, payload `{ callId }`, concurrency 2): exits unless the call is
   still `summarizing`, reads the persisted live transcript (`loadPersistedTranscript` in

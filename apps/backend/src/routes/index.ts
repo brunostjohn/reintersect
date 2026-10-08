@@ -34,4 +34,5 @@ export * from "./user";
 export * from "./videos";
 export * from "./workspace";
 export * from "./workspaceDomain";
+export * from "./workspaceRpc";
 export * from "./zero";

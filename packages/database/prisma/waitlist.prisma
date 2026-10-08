@@ -1,11 +1,66 @@
+enum WaitlistSource {
+  landing
+  app
+  retool
+}
+
+enum WorkspaceAccessVia {
+  retool
+  invite_code
+  referral
+  connect
+  email_domain
+  open_signup
+  grandfathered
+  legacy
+}
+
 model Waitlist {
-  id         String    @id @default(cuid())
-  email      String    @unique
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  accepted   Boolean   @default(false)
-  acceptedAt DateTime?
+  id            String              @id @default(cuid())
+  email         String              @unique
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  accepted      Boolean             @default(false)
+  acceptedAt    DateTime?
+  approvedVia   WorkspaceAccessVia?
+  approvedBy    String?
+  source        WaitlistSource      @default(landing)
+  name          String?
+  userId        String?             @unique
+  user          User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  inviteCodeId  String?
+  inviteCode    InviteCode?         @relation(fields: [inviteCodeId], references: [id], onDelete: SetNull)
+  youreInSentAt DateTime?
 
   @@index([createdAt(sort: Desc)])
+  @@index([inviteCodeId])
   @@map("waitlist")
+}
+
+model InviteCode {
+  id             String        @id @default(cuid())
+  code           String        @unique
+  organizationId String?       @unique
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  maxUses        Int?
+  useCount       Int           @default(0)
+  expiresAt      DateTime?
+  revokedAt      DateTime?
+  note           String?
+  createdBy      String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  waitlist       Waitlist[]
+
+  @@map("invite_code")
+}
+
+model ApprovedEmailDomain {
+  id        String   @id @default(cuid())
+  domain    String   @unique
+  note      String?
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@map("approved_email_domain")
 }

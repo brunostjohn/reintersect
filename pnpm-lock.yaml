@@ -1864,9 +1864,6 @@ importers:
       '@types/turndown':
         specifier: ^5.0.5
         version: 5.0.6
-      '@visulima/free-email-domains':
-        specifier: 'catalog:'
-        version: 1.0.1
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 4.1.0(@vitest/browser@4.1.0(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(vitest@4.1.0))(vitest@4.1.0)
@@ -2023,9 +2020,6 @@ importers:
       '@reintersect/tiptap':
         specifier: workspace:*
         version: link:../../packages/tiptap
-      '@visulima/free-email-domains':
-        specifier: 'catalog:'
-        version: 1.0.1
       blurhash:
         specifier: ^2.0.5
         version: 2.0.5
@@ -4626,6 +4620,9 @@ importers:
       '@vercel/sandbox':
         specifier: 2.8.0
         version: 2.8.0
+      '@visulima/free-email-domains':
+        specifier: 'catalog:'
+        version: 1.0.1
       ai:
         specifier: catalog:ai
         version: 7.0.123(patch_hash=657434696e8eccba76136678a58cc88dffec4ff558e4fc5b7cfb24cd7ea3fd4b)(zod@4.4.3)

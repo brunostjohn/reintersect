@@ -28,6 +28,46 @@ Billing is configured through the Better Auth Stripe plugin in `apps/backend/src
 | Invite adjustment | `apps/backend/src/routes/invite.ts` schedules seat syncing after invite acceptance/reactivation. Local trials update local seat counts and skip Stripe seat sync until checkout creates a Stripe subscription. |
 | Promotion codes | Checkout sessions are created with `allow_promotion_codes: true`, so customers can redeem Stripe promotion codes at checkout. |
 
+## Cartographer price
+
+Cartographer costs **\$30 per seat per month** or **\$288 per seat per year** (20% off monthly). The
+prices were created in Stripe on 2026-10-07:
+
+| Stripe account | Used when | Monthly (`priceId`) | Yearly (`annualDiscountPriceId`) |
+| --- | --- | --- | --- |
+| Test | `APP_STAGE` is not `production` (local, staging) | `price_1UO8eePLC7mIb9M0veuPIQ2s` | `price_1UO8fAPLC7mIb9M0FSy9tKRU` |
+| Live | `APP_STAGE` is `production` | `price_1UO8grAYM9d9XeY1VD43Iv6c` | `price_1UO8hMAYM9d9XeY1bwlzY6sj` |
+
+The ids live in two places:
+
+| Place | Holds |
+| --- | --- |
+| `apps/backend/src/auth/better-auth.ts` | The `cartographer` entry in the Stripe plugin's `subscription.plans`: `priceId` and `annualDiscountPriceId`, each choosing the live id when `env.APP_STAGE === "production"` and the test id otherwise. Checkout uses these. |
+| `apps/dashboard/.env` | `PUBLIC_CARTOGRAPHER_PRICE_ID` and `PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID`, the test ids. `Plan.svelte` compares a subscription's `priceId` with the annual id, falling back to `billingInterval === "year"`, to show the yearly plan. |
+
+The amounts on screen are hardcoded: `{annual ? 288 : 30}` in
+`apps/dashboard/src/lib/components/ui/settings/billing/CartographerSignup.svelte` and
+`const price = $derived(isAnnual ? 288 : 30)` in
+`apps/dashboard/src/lib/components/ui/settings/billing/planCards/Cartographer.svelte`. The billing copy in
+`packages/copy/messages/en/billing.json` holds no amounts. `cartographer_partner` has its own price ids and is unaffected.
+
+### Changing the price
+
+1. Create a monthly and a yearly recurring per-seat price in the **test** Stripe account, then the
+   same two in the **live** account.
+2. Swap the four ids in the `cartographer` plan in `apps/backend/src/auth/better-auth.ts`: live ids
+   in the `production` branch, test ids in the other.
+3. Swap `PUBLIC_CARTOGRAPHER_PRICE_ID` and `PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID` in
+   `apps/dashboard/.env` for the new test ids. Check the dashboard's Vercel project for
+   `PUBLIC_CARTOGRAPHER_*` overrides and update any it has.
+4. Update the two hardcoded display amounts in `CartographerSignup.svelte` and
+   `planCards/Cartographer.svelte`.
+5. Update the table above.
+
+A new price applies only to new checkouts. Existing Stripe subscriptions keep the price they were
+created with until someone moves them in Stripe. Nobody paid the old \$10 and \$100 prices, so the
+2026-10-07 change moved no subscribers.
+
 ## Workspace trials
 
 Workspace trials are represented as Better Auth-compatible subscription rows with `status: "trialing"`, `plan: "cartographer"`, `trialStart`, and `trialEnd`. They do not have a `stripeSubscriptionId` until an admin or owner starts a paid subscription from billing settings.
@@ -76,7 +116,8 @@ Promotion codes only apply at the moment of checkout. To discount an existing su
 
 - Use `pnpm dev:stripe` for local webhook forwarding. It resolves the current worktree's API URL
   through the stack controller rather than assuming a fixed port.
-- Never hardcode prices or secrets in UI code.
+- Never hardcode price ids or secrets in UI code. The two Cartographer display amounts are the one
+  exception; keep them in step with Stripe (see [Changing the price](#changing-the-price)).
 - Treat webhook handlers as idempotent; Stripe can retry deliveries.
 - Update `/operations/release-runbook` if billing release steps change.
 

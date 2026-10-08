@@ -21,7 +21,6 @@ export type DiscordJoinRemote<A> =
 export type DiscordJoinSession = "pending" | "signedOut" | "signedIn";
 
 export type DiscordJoinSignInProblem =
-  | "waitlistRequired"
   | "unverifiedEmail"
   | "linkUnverified"
   | "accountNotLinked"

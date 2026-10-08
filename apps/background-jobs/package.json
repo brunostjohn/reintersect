@@ -212,7 +212,6 @@
     "@reintersect/sandbox-image": "workspace:*",
     "@reintersect/slack-export": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
-    "@visulima/free-email-domains": "catalog:",
     "blurhash": "^2.0.5",
     "fflate": "catalog:",
     "ioredis": "catalog:",

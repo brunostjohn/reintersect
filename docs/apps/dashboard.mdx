@@ -805,6 +805,16 @@ see
   change them. The server override enforces the same rule and captures
   `workspace_calls_settings_changed`. `CallSettingsList` is the presentational half, with stories
   for each state.
+- `/settings/workspace/referrals` (`ReferralsSettings` in `settings/parts/organisation/referrals`)
+  shows every member the workspace's referral code from the Zero query
+  `orgs.workspaceReferralCode()`: the `/auth?code=` link (built by `referralView.ts` from
+  `DASHBOARD_URL`) and the code, each with a copy button, the rules sentence, and how many uses are
+  left. When the query completes without a row, the page calls `WorkspaceEnsureReferralCode` on
+  `WorkspaceRPC` once, then gives Zero a three-second grace to sync the new row; a failure shows the
+  error line with a retry that refetches or calls it again. A used-up, revoked, or expired code dims
+  and says why. Copying captures `referral_link_copied` with `copied` (`link` or `code`). The nav
+  entry closes the Workspace group, and the user menu's "Invite another team" opens the page. See
+  [Auth: Invite codes](/architecture/auth#invite-codes).
 - `/settings/circle/[slug]` (`CircleSettingsOverview`) is open to every circle member, and the
   settings sidebar's "Your circles" group lists every circle the viewer belongs to (sorted by name,
   from `useManagedCircles`). The `[slug]` layout lets role `member` reach the overview, `/emoji`,
@@ -1029,6 +1039,10 @@ see
   the workspace avatar, "You'll join `<name>` once you're in", and a member count, so a new signup on
   a claimed email domain knows where they are about to land before they type the code. The field is
   `null` for an address that already has an account, so the badge never appears for a returning user.
+  The `/auth` page's load stores a `?code=` invite code in `localStorage` under
+  `reintersect::inviteCode` (`$lib/components/auth/inviteCode.ts`) for the workspace step, and a
+  `?email=` value prefills the email field, which is where the "You're in" email's button lands.
+  There is no waitlist page: signing up is open.
   `/auth/join/[token]` is the Join with Discord page for people invited by a Discord import's
   announcement (see [Chat import](#chat-import)); the auth guard lets every `/auth/join/` path
   through without a session, like invite acceptance.
@@ -1046,6 +1060,14 @@ see
   `(steps)` route group, whose layout mounts `ZeroInit` and `OnboardingRoleSync`; `you` and
   `workspace` render outside it, so a fresh account never opens a Zero connection before its
   workspace exists and the workspace form is not remounted mid-submit by a member appearing.
+
+  The workspace step's `OrganisationForm` (shared with `NewOrgDialog`) adds a required "Invite code"
+  field under the name, with the waitlist line as its hint, when auth data reports
+  `workspaceAccess: false` or the server answers `WorkspaceAccessRequiredError`. It prefills from
+  `reintersect::inviteCode`, sends the code as `inviteCode` on `POST /workspace`, maps each
+  `InviteCodeInvalidError` reason to an inline error under the field, and clears the stored code
+  after a successful create. With access the form has no field. See
+  [Auth: Waitlist and workspace access](/architecture/auth#waitlist-and-workspace-access).
 
   `$lib/components/onboarding/steps.ts` is the single registry. Two flows read from it: the owner
   flow puts Plan before Tools, as does `JOINER_STEPS` (`you`, `plan`, `tools`). Repository setup
@@ -1698,10 +1720,9 @@ suggestion looks and behaves like an admin's "Already on Reintersect" pick. The 
 loading state for them.
 
 `/auth/join/[token]` renders `DiscordJoinPage`. It reads the public `GetDiscordJoin`, then on
-"Continue with Discord" calls `StartDiscordJoin` and signs in with the `discord` Better Auth
-provider, passing the intent as `additionalData`. Sign-in errors come back as `?error=`, and
-`joinView.ts` maps `waitlist_required`, `unverified_discord_email`, and `account_not_linked` to
-their own screens; any other code is a generic failure. Signed in, the page shows
+"Continue with Discord" calls `StartDiscordJoin` (which only checks the link) and signs in with
+the `discord` Better Auth provider. Sign-in errors come back as `?error=`, and
+`joinView.ts` maps `unverified_discord_email` and `account_not_linked` to their own screens; any other code is a generic failure. Signed in, the page shows
 `GetDiscordJoinPreview` (the person, their message count, and the circles they will land in, or
 why they cannot join) and claims with `ClaimDiscordJoin`, then sets the active workspace and sends
 the new member on to the joiner onboarding at `/onboarding/plan`

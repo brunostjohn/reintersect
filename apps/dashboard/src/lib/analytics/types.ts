@@ -1010,6 +1010,9 @@ export interface FrontendAnalyticsEventProperties {
     provider: ConnectChatProvider;
     target_peer_id: string;
   };
+  referral_link_copied: {
+    copied: "link" | "code";
+  };
 }
 
 export type ConnectJoinSurface = "picker";

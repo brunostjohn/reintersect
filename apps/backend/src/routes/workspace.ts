@@ -1,11 +1,13 @@
-import { HttpApiBuilder, HttpServerRequest, KeyValueStore } from "@effect/platform";
+import type { RecordedApprovalVia, WorkspaceAccessReason } from "#workspaceAccess/index";
+import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
 import { invalidateWorkspacePublicPages } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, Drizzle } from "@reintersect/effect/services";
-import { Effect, Layer, Option, Schema } from "effect";
+import { AnalyticsService } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
+import { Effect, Layer, Match, Option } from "effect";
 import { Api } from "#api";
 import { joinConvertedWorkspace } from "#connect/conversion";
-import { DbError, InviteError } from "#errors/index";
+import { DbError, WorkspaceAccessRequiredError } from "#errors/index";
 import { previousOrganizationLogo, scheduleImageTransform } from "#imageTransforms";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import {
@@ -15,22 +17,58 @@ import {
   OrgMiddlewareLive,
   PaidMiddlewareLive,
 } from "#middleware/index";
-import { WorkspaceRPC } from "#rpc";
 import { BetterAuth } from "#services/index";
 import { genOrgSlug, uploadOrgImage } from "#utils";
 import { seedWelcomePost } from "#workspace/seedWelcomePost";
+import {
+  markApproved,
+  redeemInviteCode,
+  scheduleWaitlistStreamEvent,
+  workspaceAccess,
+} from "#workspaceAccess/index";
+
+const recordedApprovalVia = (accessVia: WorkspaceAccessReason | "invite_code" | "referral") =>
+  Match.value(accessVia).pipe(
+    Match.withReturnType<Option.Option<RecordedApprovalVia>>(),
+    Match.when("connect", () => Option.some("connect" as const)),
+    Match.when("approved_domain", () => Option.some("email_domain" as const)),
+    Match.when("waitlist_disabled", () => Option.some("open_signup" as const)),
+    Match.orElse(() => Option.none()),
+  );
 
 export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handlers) =>
   handlers
     .handle(
       "createWorkspace",
       Effect.fn("workspace.createWorkspace")(
-        function* ({ payload: { name, logo } }) {
+        function* ({ payload: { name, logo, inviteCode } }) {
           const auth = yield* BetterAuth;
           const analytics = yield* AnalyticsService;
           const { user } = yield* CurrentSessionAndUser;
           const db = yield* PrismaService;
           const request = yield* HttpServerRequest.HttpServerRequest;
+
+          const access = yield* workspaceAccess({
+            userId: user.id,
+            email: user.email,
+            cookieHeader: request.headers.cookie,
+          });
+          const accessVia = yield* Option.match(access, {
+            onSome: (reason) => Effect.succeed(reason),
+            onNone: () =>
+              inviteCode.pipe(
+                Effect.mapError(() => new WorkspaceAccessRequiredError()),
+                Effect.flatMap((rawCode) =>
+                  redeemInviteCode({ userId: user.id, email: user.email, rawCode }),
+                ),
+                Effect.tapErrorTag("InviteCodeInvalidError", ({ reason }) =>
+                  analytics.forSubject({ userId: user.id }).capture("invite_code_rejected", {
+                    reason,
+                  }),
+                ),
+                Effect.map(({ via }) => via),
+              ),
+          });
 
           const slug = yield* genOrgSlug(name).pipe(
             Effect.withSpan("utils.genOrgSlug"),
@@ -55,6 +93,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           yield* session.capture("workspace_created", {
             target_workspace_id: org.id,
             workspace_slug: org.slug,
+            access_via: accessVia,
             $set_once: { first_workspace_created_at: new Date() },
           });
 
@@ -92,6 +131,32 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
               }),
             ),
           );
+
+          yield* Effect.transposeMapOption(recordedApprovalVia(accessVia), (via) =>
+            markApproved({ userId: user.id, email: user.email, via }),
+          ).pipe(
+            logAndIgnoreFailure({
+              label: "Failed to record the workspace owner's approval",
+              context: { organizationId: org.id },
+            }),
+          );
+
+          yield* db.waitlist
+            .findUnique({ where: { email: user.email.toLowerCase() }, select: { id: true } })
+            .pipe(
+              Effect.flatMap((waitlist) =>
+                Effect.transposeMapOption(Option.fromNullable(waitlist), ({ id }) =>
+                  scheduleWaitlistStreamEvent({
+                    waitlistId: id,
+                    event: { _tag: "workspace_created", organizationId: org.id },
+                  }),
+                ),
+              ),
+              logAndIgnoreFailure({
+                label: "Failed to post the new workspace to the waitlist stream",
+                context: { organizationId: org.id },
+              }),
+            );
 
           return org;
         },
@@ -223,175 +288,3 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
       ),
     ),
 ).pipe(Layer.provide(Layer.mergeAll(AuthMiddlewareLive, OrgMiddlewareLive, PaidMiddlewareLive)));
-
-export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
-  Effect.gen(function* () {
-    yield* Effect.logTrace("Initializing WorkspaceRPC");
-
-    return {
-      WorkspaceCheckInvite: Effect.fn("workspace.checkInvite")(
-        function* ({ id }) {
-          const db = yield* Drizzle;
-          const { user } = yield* CurrentSessionAndUser;
-
-          const invite = yield* db.query.Invitation.findFirst({
-            where: {
-              id,
-              status: "pending",
-              expiresAt: { gt: new Date() },
-            },
-            columns: { email: true },
-          }).pipe(
-            Effect.mapError(
-              () =>
-                new DbError({
-                  message: "Failed to check invitation",
-                }),
-            ),
-            Effect.map(Option.fromNullable),
-          );
-
-          if (Option.isNone(invite)) return { matches: false };
-
-          return { matches: invite.value.email.toLowerCase() === user.email.toLowerCase() };
-        },
-        Effect.onError((e) =>
-          Effect.logError("Failed to handle workspace.checkInvite", { cause: e }),
-        ),
-      ),
-      WorkspaceGetInvite: Effect.fn("workspace.getInvite")(
-        function* ({ id }) {
-          const db = yield* Drizzle;
-          const { user } = yield* CurrentSessionAndUser;
-          const kv = yield* KeyValueStore.KeyValueStore;
-
-          const inviteMaybe = yield* db.query.Invitation.findFirst({
-            where: {
-              id,
-              status: "pending",
-              expiresAt: { gt: new Date() },
-            },
-            with: {
-              organization: true,
-              user: true,
-            },
-          }).pipe(
-            Effect.mapError(
-              () =>
-                new DbError({
-                  message: "Failed to get invitation",
-                }),
-            ),
-            Effect.map(Option.fromNullable),
-          );
-
-          if (Option.isSome(inviteMaybe)) {
-            const invite = inviteMaybe.value;
-            const inviteUser = yield* Option.fromNullable(invite.user).pipe(
-              Effect.mapError(
-                () =>
-                  new InviteError({
-                    message: "Failed to find inviting user",
-                  }),
-              ),
-            );
-            const inviteOrganization = yield* Option.fromNullable(invite.organization).pipe(
-              Effect.mapError(
-                () =>
-                  new InviteError({
-                    message: "Failed to find inviting organization",
-                  }),
-              ),
-            );
-
-            if (invite.email.toLowerCase() !== user.email.toLowerCase()) {
-              return yield* new InviteError({
-                message: "Invite belongs to a different user",
-              });
-            }
-
-            const inviterFirstName =
-              inviteUser.firstName?.trim() || inviteUser.name?.split(" ")[0]?.trim() || "Someone";
-
-            return {
-              inviterProfile: Option.fromNullable(inviteUser.image),
-              orgProfile: Option.fromNullable(inviteOrganization.logo),
-              orgImageTransformedAt: inviteOrganization.imageTransformedAt?.getTime() ?? null,
-              inviterFirstName,
-              inviterLastName: inviteUser.lastName ?? "",
-              orgName: inviteOrganization.name,
-              orgId: inviteOrganization.id,
-              inviteId: invite.id,
-            };
-          }
-
-          if (!id.endsWith("rein"))
-            return yield* new InviteError({
-              message: "Invalid invite ID",
-            });
-
-          const redisInvites = kv.forSchema(
-            Schema.Struct({
-              inviterId: Schema.String,
-            }),
-          );
-          const { inviterId } = yield* redisInvites.get(id).pipe(
-            Effect.flatten,
-            Effect.mapError(
-              () =>
-                new InviteError({
-                  message: "Failed to get invitation",
-                }),
-            ),
-          );
-
-          const memberInviter = yield* db.query.Member.findFirst({
-            where: { id: inviterId },
-            with: {
-              user: true,
-            },
-          }).pipe(
-            Effect.andThen(Option.fromNullable),
-            Effect.mapError(
-              () =>
-                new InviteError({
-                  message: "Failed to find inviting member",
-                }),
-            ),
-          );
-
-          const orgInviter = yield* db.query.Organization.findFirst({
-            where: { id: memberInviter.organizationId },
-          }).pipe(
-            Effect.andThen(Option.fromNullable),
-            Effect.mapError(
-              () =>
-                new InviteError({
-                  message: "Failed to find inviting organization",
-                }),
-            ),
-          );
-
-          const inviterFirstName =
-            memberInviter.user?.firstName?.trim() ||
-            memberInviter.user?.name?.split(" ")[0]?.trim() ||
-            "Someone";
-
-          return {
-            inviterProfile: Option.fromNullable(memberInviter.user?.image),
-            orgProfile: Option.fromNullable(orgInviter.logo),
-            orgImageTransformedAt: orgInviter.imageTransformedAt?.getTime() ?? null,
-            inviterFirstName,
-            inviterLastName: memberInviter.user?.lastName ?? "",
-            orgName: orgInviter.name,
-            orgId: orgInviter.id,
-            inviteId: id,
-          };
-        },
-        Effect.onError((e) =>
-          Effect.logError("Failed to handle workspace.getInvite", { cause: e }),
-        ),
-      ),
-    };
-  }),
-);

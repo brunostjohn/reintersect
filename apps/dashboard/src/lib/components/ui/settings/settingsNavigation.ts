@@ -14,6 +14,7 @@ import Plug from "@lucide/svelte/icons/plug";
 import Settings from "@lucide/svelte/icons/settings";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import SmilePlus from "@lucide/svelte/icons/smile-plus";
+import Ticket from "@lucide/svelte/icons/ticket";
 import User from "@lucide/svelte/icons/user";
 import Users from "@lucide/svelte/icons/users";
 import { m } from "@reintersect/copy/messages";
@@ -217,6 +218,12 @@ export const getSettingsNavigation = ({
             },
           ]
         : []),
+      {
+        id: "workspace-referrals",
+        name: m.settings_workspace_referrals_nav(),
+        icon: Ticket,
+        href: "/settings/workspace/referrals",
+      },
     ],
   },
   ...(memberCircles.length > 0

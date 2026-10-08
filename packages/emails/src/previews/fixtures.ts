@@ -8,6 +8,7 @@ import type {
   MagicLinkEmail,
   NewOrgAdminEmail,
   OrgInviteEmail,
+  YoureInEmail,
 } from "#index";
 
 type Fixture<Email extends (props: never) => unknown> = Omit<Parameters<Email>[0], "assetOrigin">;
@@ -15,6 +16,8 @@ type Fixture<Email extends (props: never) => unknown> = Omit<Parameters<Email>[0
 const ADA = { name: "Ada Lovelace", seed: "cm8ada0lovelace01" };
 
 const ACME = { name: "Acme", seed: "cm8acme0workspace1" };
+
+const GRACE = { name: "Grace Hopper", seed: "cm8grace0hopper01" };
 
 export const WORKSPACE_LOGO_PATH = "/apple-touch-icon-180x180.png";
 
@@ -39,6 +42,12 @@ export const ORG_INVITE_WITHOUT_LOGO: Fixture<typeof OrgInviteEmail> = {
 export const NEW_ORG_ADMIN: Fixture<typeof NewOrgAdminEmail> = {
   url: "https://app.reintersect.com",
   workspaceName: "Northwind",
+};
+
+export const YOURE_IN: Fixture<typeof YoureInEmail> = {
+  url: "https://app.reintersect.com/auth?email=ada%40acme.com",
+  name: "Ada Lovelace",
+  sender: GRACE,
 };
 
 export const CALL_INVITE: Fixture<typeof CallInviteEmail> = {

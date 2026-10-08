@@ -54,19 +54,6 @@ const readInviteKey = (page: Page) =>
   page.evaluate((key) => sessionStorage.getItem(key), INVITE_ID_KEY);
 
 test.describe("Google sign-in", () => {
-  test("waitlist error lands on the waitlist page", async ({ browser }) => {
-    const { context, page } = await openSignedOutPage(browser);
-
-    try {
-      await page.goto(`${GOOGLE_COMPLETE_PATH}?error=waitlist_required`);
-
-      await expect(page).toHaveURL(/\/auth\/waitlist$/u);
-      await expect(page.getByRole("heading", { name: "You're on the waitlist!" })).toBeVisible();
-    } finally {
-      await context.close();
-    }
-  });
-
   test("generic OAuth error returns to sign-in with a toast", async ({ browser }) => {
     const { context, page } = await openSignedOutPage(browser);
 

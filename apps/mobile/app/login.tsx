@@ -34,22 +34,6 @@ export default function Login() {
   const signInMutation = useMutation({
     mutationKey: ["signIn"],
     mutationFn: async (email: string) => {
-      const { error: waitlistError, data: waitlistData } = await auth.waitlist.add({
-        email,
-      });
-
-      if (waitlistError) {
-        throw waitlistError;
-      }
-
-      if (!(waitlistData.allowedAccess || waitlistData.invitationExists)) {
-        router.push({
-          pathname: "/waitlist",
-          params: { alreadyOnWaitlist: waitlistData.alreadyOnWaitlist.toString() },
-        });
-        return;
-      }
-
       await auth.emailOtp.sendVerificationOtp({
         email: email as string,
         type: "sign-in",

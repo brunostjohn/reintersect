@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
+import { isPublicEmailDomain, normalizeEmailDomain } from "@reintersect/effect/workspaceAccess";
 import { DateTime, Effect, Either, Match, Option, pipe, String } from "effect";
 import { DbError } from "#errors/index";
-import { isPublicEmailDomain, normalizeEmailDomain } from "#workspaceDomains/domain";
 import { DomainAlreadyClaimed, DomainMismatch, DomainNotClaimable } from "#workspaceDomains/errors";
 
 const INVALID_MESSAGE = "That does not look like an email domain.";

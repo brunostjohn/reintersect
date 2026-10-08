@@ -5,7 +5,7 @@ import {
   normalizeEmailDomain,
   PUBLIC_EMAIL_DOMAINS,
   usesPublicEmailDomain,
-} from "#workspaceDomains/domain";
+} from "#workspaceAccess/emailDomains";
 
 describe("normalizeEmailDomain", () => {
   it("takes the domain from an email address", () => {

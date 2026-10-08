@@ -5,7 +5,6 @@ import { Option } from "effect";
 export const REDACTED_JOB_IDS: ReadonlySet<string> = new Set([
   "send-magic-link-email",
   "send-verification-otp",
-  "send-waitlist-invite-email",
 ]);
 
 interface RedactJobDataOptions {

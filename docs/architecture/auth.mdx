@@ -52,7 +52,7 @@ The main auth configuration lives in `apps/backend/src/auth/better-auth.ts` and 
 | `organization(...)` | Workspace membership, roles, invitations, and org-scoped auth. |
 | `stripePlugin(...)` | Organization subscription and Stripe customer integration. |
 | `emailOTP(...)` | OTP login flow. Dev and Playwright use `111111`; the static demo OTP is `235678`. |
-| `waitlistPlugin()` | `POST /auth/waitlist/add` for waitlist access checks. Bypassed when `DISABLE_WAITLIST=true`. |
+| `waitlistPlugin()` | `POST /auth/waitlist/add`, kept for the dashboard login form's `domainWorkspace` preview and released mobile and desktop builds. It writes nothing and always allows access; see [Waitlist and workspace access](#waitlist-and-workspace-access). |
 | `customSession(...)` | Adds workspace/member/session context used by clients and middleware. |
 
 The backend also serves OAuth metadata routes:
@@ -80,45 +80,241 @@ Sessions last `365` days and update every `3` hours. Better Auth secondary stora
 
 Zero queries and mutators should rely on shared helpers from `apps/backend/src/zero/helpers`. Prefer `hasAccess(ctx)`, `isMember(ctx)`, and entity-specific helpers over inline auth chains.
 
-## Waitlist and invitations
+## Waitlist and workspace access
 
-New users that do not yet exist need one of three things before email OTP sign-in succeeds: an accepted waitlist row, a non-expired invitation, or an email domain that a billable workspace has claimed and opened for joining. Existing users are unaffected.
+Account creation is open. Email OTP, Google, and Discord create users without a waitlist check:
+`sendVerificationOTP` sends a code to any address, `enforceGoogleSignup` only refuses an unverified
+Google email, and `enforceDiscordSignup` only requires a verified Discord email. The gate sits at
+workspace creation instead. Joining an existing workspace (a team invitation, a claimed-domain
+join, a Discord import join, or Connect as a guest) never needs workspace access.
 
 A `discord` social provider exists only for Join with Discord, the link a Discord import's
-announcement carries; the login page does not offer it. A new user signing up through Discord needs
-a verified Discord email and passes the same three checks, or else a join intent naming an import
-that allows their Discord id. Anyone else lands on the waitlist (`waitlist_required`). See
+announcement carries; the login page does not offer it. See
 [Join with Discord](/apps/backend#join-with-discord).
 
-Set `DISABLE_WAITLIST=true` to open sign-ups to anyone with a valid OTP. When enabled:
+1. **Name step.** `POST /onboarding/you` adds the person to the waitlist when the onboarding source
+   is `selfOnboarded` and the user has no `member` rows, that is, when there is no team to join.
+   `joinWaitlist` upserts the `waitlist` row by lowercase email and sets `userId` and `name`. A row
+   that already exists (from the landing form or Retool) keeps its `createdAt`, which is the place
+   in line, and its `source`; a new row gets `source = 'app'`. A new row schedules the stream event
+   `joined` with `via: "app"`, and an existing row not yet linked to an account schedules
+   `account_created`; a row already linked schedules nothing. `waitlist_joined` (`email_domain` for
+   a non-public domain, `has_landing_signup`) is captured unless the row was already linked or was
+   created in Retool.
+2. **Workspace step.** `GET /user/auth-data` returns `workspaceAccess: boolean` on both
+   `PartialAuthData` and `FullAuthData`, computed with the request's cookie. `OrganisationForm`
+   (used by `/onboarding/workspace` and `NewOrgDialog`) shows a required invite code field and the
+   waitlist line when it is `false`, or once the server answers `WorkspaceAccessRequiredError`, and
+   sends the code as `inviteCode` on `POST /workspace`. With access, the form is unchanged.
 
-- `POST /auth/waitlist/add` short-circuits and returns `{ success: true, allowedAccess: true }` without writing to the waitlist.
-- Email OTP sign-in skips the waitlist and pending-invitation lookups for new users.
+The access core lives in `apps/backend/src/workspaceAccess/`. Shared pieces (code normalization and
+generation, links, email domain helpers, the stream event schema) live in
+[`@reintersect/effect/workspaceAccess`](/packages/effect#workspace-access). The tables are
+described in [Database: Waitlist and workspace access](/packages/database#waitlist-and-workspace-access).
 
-Use this flag for local development, internal staging stages, or any environment that should not gate access. Keep it unset (or `false`) in production so the waitlist and invitation flows stay enforced. See [Environment variables](/reference/env-vars) for the variable reference.
+### Access rules
 
-### Claimed-domain bypass
+`workspaceAccess({ userId, email, cookieHeader })` answers `Option<WorkspaceAccessReason>`. The
+checks run in this order and the first match wins:
+
+| Order | Reason | Holds when |
+| --- | --- | --- |
+| 1 | `waitlist_disabled` | `DISABLE_WAITLIST` is `true`. |
+| 2 | `approved_email` | The `waitlist` row for the lowercase email is `accepted`. |
+| 3 | `approved_domain` | The email's domain is in `approved_email_domain` and is not a public email domain. |
+| 4 | `connect` | The request carries a Connect invite claim cookie and `connectAllowsNewWorkspace` passes for it. |
+
+An `accepted` row is the person's approval, and it holds for good: one approval covers every
+workspace they create later. `approvedVia` records how they got it:
+
+| `approvedVia` | Set by |
+| --- | --- |
+| `retool` | Retool's `LetSomeoneIn`, with the Retool caller's email in `approvedBy`. |
+| `invite_code` | Redeeming an admin invite code. |
+| `referral` | Redeeming another workspace's referral code. |
+| `connect` | `markApproved` when a workspace was created with `connect` access. |
+| `email_domain` | `markApproved` when a workspace was created with `approved_domain` access. |
+| `open_signup` | `markApproved` when a workspace was created with `waitlist_disabled` access. |
+| `grandfathered` | The migration, for every workspace owner at ship time. |
+| `legacy` | The migration, for rows accepted under the old waitlist. |
+
+An approved domain or `DISABLE_WAITLIST` changes no row while it only grants access: removing the
+domain or unsetting the flag takes access back from anyone who has not created a workspace yet.
+Creating a workspace through any of these reasons records it, so the person keeps their approval
+afterwards. Retool's `RevokeAccess` sets `accepted = false` and clears the approval fields
+without touching existing workspaces or memberships.
+
+### Creating a workspace
+
+`POST /workspace` (`routes/workspace.ts`) takes an optional `inviteCode`
+(`Schema.OptionFromUndefinedOr(Schema.String)`). The handler:
+
+1. Computes `workspaceAccess`.
+2. Without access and with a code, calls `redeemInviteCode`. The redemption commits before the
+   workspace is created, so a later failure leaves the person approved and the next attempt needs
+   no code.
+3. Without access and without a code, fails `WorkspaceAccessRequiredError` (403).
+4. Creates the workspace with `auth.api.createOrganization`, where the `/organization/create` gate
+   checks again.
+5. Captures `workspace_created` with `access_via` (`waitlist_disabled`, `approved_email`,
+   `approved_domain`, `connect`, `invite_code`, or `referral`).
+6. Runs `joinConvertedWorkspace` for a Connect claim.
+7. Records the approval with `markApproved({ userId, email, via })` when the access reason left no
+   accepted row: `connect` records `connect`, `approved_domain` records `email_domain`, and
+   `waitlist_disabled` records `open_signup`. `approved_email` and redeemed codes are already
+   recorded. `markApproved` leaves an accepted row alone, creates a missing row with
+   `source = 'app'`, and schedules the stream event `approved`; a failure is logged and ignored.
+8. Schedules the stream event `workspace_created` when the user has a waitlist row.
+
+`InviteCodeInvalidError` (400) carries `reason`: `not_found`, `used_up`, `expired`, or
+`own_workspace`. A revoked code answers `not_found`. The form maps each reason, and
+`WorkspaceAccessRequiredError`, to an inline error under the code field. A refused code captures
+`invite_code_rejected` with the `reason`.
+
+### The organization create gate
+
+Better Auth's HTTP route `/organization/create` is turned off: `better-auth.ts` lists
+`WORKSPACE_CREATE_PATH` in `disabledPaths`, so `POST /auth/organization/create` answers 404 even
+with a session. `disabledPaths` only affects the router, so `auth.api.createOrganization`, which
+`POST /workspace` calls, still works. `workspaceAccess/disabledPath.test.ts` pins both halves.
+
+`workspaceCreationGate` (`workspaceAccess/gate.ts`) stays as defence in depth: a `hooks.before` for
+the same path, wired next to `ReintersectAuthBeforeHook`, repeats the access check for every API
+call that carries a user session. Server-side calls that pass `body.userId` without a session
+(seeds and tests) are trusted. Without access it throws
+`APIError("FORBIDDEN", { message: "workspace_access_required" })`. The gate never redeems a code;
+codes only go through `POST /workspace`.
+
+### Invite codes
+
+An `InviteCode` row is either an admin code or a workspace's referral code.
+
+- **Admin codes** are created in Retool (`CreateInviteCode`, `createdBy` is the Retool caller): one
+  time (`maxUses = 1`, the default), a number of uses, or unlimited (`maxUses = null`), with an
+  optional `expiresAt` and `note`.
+- **Referral codes** have `organizationId` set, one per workspace, with
+  `maxUses = REFERRAL_CODE_MAX_USES` (3) and no `createdBy`. `ensureReferralCode(organizationId)`
+  creates it from `afterCreateOrganization` (a failure is logged and ignored) and retries once on a
+  `code` collision; the migration backfilled one for every existing workspace. When the Referrals
+  page finds no code, it calls `WorkspaceEnsureReferralCode` on `WorkspaceRPC`, which runs the same
+  idempotent `ensureReferralCode` for the current workspace. The 3 uses belong to the workspace, not to each
+  member. A member of the referring workspace can never redeem its code (`own_workspace`); members
+  of other workspaces can, which is how a joiner gets their own workspace. Retool can raise the
+  limit with `UpdateInviteCode`.
+
+Every member sees the referral code under **Settings → Workspace → Referrals**
+(`/settings/workspace/referrals`), read through the Zero query `workspaceReferralCode`; the user
+menu item "Invite another team" links there. Copying the link captures `referral_link_copied`.
+
+`normalizeInviteCode` uppercases a code and strips everything outside `[A-Z0-9]`, so people can type
+it in any case and with spaces or dashes; it answers `None` outside 4 to 32 characters. Generated
+codes are 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`. A link is
+`inviteCodeLink(code)`, the dashboard's `/auth?code=CODE`. The auth page's load stores the code as
+typed (trimmed) in `localStorage` under `reintersect::inviteCode`
+(`$lib/components/auth/inviteCode.ts`), so it survives Google sign-in, prefills the workspace form,
+and is cleared after a successful create; the backend normalizes it on redeem.
+
+`redeemInviteCode({ userId, email, rawCode })` runs one transaction:
+
+1. Finds the code by its normalized value. Missing or revoked fails `not_found`.
+2. An expired code fails `expired`.
+3. A referral code whose workspace has a member with this `userId` fails `own_workspace`.
+4. Increments `useCount` with a conditional `UPDATE` that also requires `maxUses` to be null or
+   above `useCount`, the code to be unexpired, and `revokedAt` to be null. Zero updated rows fails
+   `used_up`, so two people racing for the last use can't both get it.
+5. Upserts the waitlist row for the email: `accepted = true`, `acceptedAt`, `approvedVia`
+   (`invite_code` or `referral`), `inviteCodeId`, `userId`, and `source = 'app'` with the user's
+   name when it creates the row.
+
+After the commit it schedules the stream event `approved` and captures `invite_code_redeemed`
+(`code_kind` `admin` or `referral`, and `referring_workspace_id` for a referral). One use approves
+one person.
+
+### Pre-approved emails and domains
+
+Retool's `LetSomeoneIn` approves an email before or after the person signs up (a row it creates has
+`source = 'retool'`), and can queue the "You're in" email through the worker job
+`send-youre-in-email`. The email's one button opens
+`signInLink(email)`, the dashboard's `/auth?email=...`, which prefills the email field. After
+Resend accepts the email the job sets `youreInSentAt` and schedules the stream event
+`youre_in_sent`. When `dev` is true (`APP_ENV` is not `production`) the job logs and skips the send,
+like `sendOrgInviteEmail`.
+
+`approved_email_domain` rows hold lowercase domains that are never public email domains. Anyone whose
+email has an approved domain has workspace access, and creating a workspace that way records
+`email_domain` on their row. Retool lists, approves, and removes the domains.
+
+### Connect: one workspace per peer
+
+A Connect invite claim grants access only when `connectAllowsNewWorkspace(token)` passes: the invite
+is still usable (`loadUsableInvite`), and either it has no `conversionSourcePeerId` (a direct invite,
+which is single-use already) or no `TeamConnectionPeer` has `convertedFromPeerId` equal to it yet.
+So each chat peer converts into at most one workspace through view links. A Redis or database
+failure while reading the claim is logged and counts as no Connect access. When a workspace is
+created with `connect` access, `markApproved` with `via: "connect"` accepts the person's row unless
+it is already accepted, and schedules the stream event `approved`. See
+[Connect: Conversion](/architecture/connect#conversion).
+
+### Waitlist stream
+
+Each waitlist person has one thread in an [app stream](/architecture/app-streams) in the
+Reintersect workspace, and each event below appends a reply. The worker job
+`post-waitlist-stream-event` takes a `WaitlistStreamEvent` (`joined`, `account_created`,
+`approved`, `youre_in_sent`, `workspace_created`), reloads the row, and posts
+[Reintersect JSON](/architecture/app-streams#reintersect-payload) to `WAITLIST_STREAM_URL` with
+`thread_key` `waitlist:<waitlistId>` and an idempotency key per event. The variable is optional and
+redacted; without it the job logs at debug and succeeds. The backend schedules `joined` from the
+app, `account_created`, approvals by code, referral or Connect, and `workspace_created`; the worker
+schedules Retool approvals and `youre_in_sent`; the landing app schedules `joined` for a new website
+signup.
+
+Retool manages approvals, codes, and domains through 11 worker RPCs. The
+[Waitlist Retool handoff](/handovers/waitlist-retool-prompt) documents each one.
+
+### Ship-time approvals
+
+The migration grandfathers every current workspace owner, keeps old accepted rows for people who are
+in no workspace (as `legacy`), and takes approval back from people the old `completeMemberJoin`
+auto-accepted when they joined someone else's workspace. Those joiners now need a code to create
+their own workspace. See the migration steps in
+[Database: Waitlist and workspace access](/packages/database#waitlist-and-workspace-access).
+
+### `DISABLE_WAITLIST`
+
+`DISABLE_WAITLIST=true` on the backend means no access check at workspace creation:
+`workspaceAccess` answers `waitlist_disabled` for everyone, auth data reports
+`workspaceAccess: true`, the form hides the code field, and the `/organization/create` gate passes.
+A workspace created while the flag is on records `open_signup` on the owner's row, so they keep
+their approval after the flag goes off. Sign-up and the name step behave the same either way.
+
+The variable is the kill switch. The gate is live in an environment exactly when the backend
+service has `DISABLE_WAITLIST` unset or `false`; setting it to `true` and restarting the backend
+turns the gate off without a code change. Check the service's variables before assuming either state.
+Use it for local development and any environment that should not gate workspaces. See
+[Environment variables](/reference/env-vars).
+
+`POST /auth/waitlist/add` (`waitlistPlugin()`) still exists because the dashboard login form calls it
+for the `domainWorkspace` preview and released mobile and desktop builds still call it. It writes
+nothing and always answers
+`{ success: true, allowedAccess: true, invitationExists, alreadyOnWaitlist: false, domainWorkspace }`.
+
+### Claimed-domain lookup
 
 `findAutoJoinWorkspaceForEmail` (`apps/backend/src/auth/waitlist.ts`) resolves the workspace a new address may walk straight into. It normalizes the email domain, drops public domains, then looks for one organization where `emailDomain` matches, `letUsersJoinByDomain` is `true`, and a subscription is either in `BILLABLE_SUBSCRIPTION_STATUSES` or still `trialing` with a future `trialEnd`. A workspace with no slug is ignored. The result carries `id`, `name`, `slug`, `logo`, and a count of members that are not deactivated.
 
-Two callers use it:
-
-| Caller | Behavior |
-| --- | --- |
-| `POST /auth/waitlist/add` | Returns the match as `domainWorkspace` on every branch of the response, next to `allowedAccess`, `invitationExists`, and `alreadyOnWaitlist`. It stays `null` for an address that already has a user, so the login form previews a workspace only for a genuinely new account. |
-| `sendVerificationOTP` (`apps/backend/src/auth/better-auth.ts`) | For an address with no user, the OTP is sent only when the waitlist row is accepted, a pending invitation exists, or this lookup returns a workspace. Anything else throws `FORBIDDEN`. |
+`POST /auth/waitlist/add` returns the match as `domainWorkspace`. It stays `null` for an address that already has a user, so the login form previews a workspace only for a genuinely new account.
 
 The lookup exists twice on purpose. Better Auth plugin code runs on Drizzle outside the Effect runtime, so `waitlist.ts` keeps a Promise-based copy, while the Effect paths use the sibling `findAutoJoinWorkspaceForEmail` in `apps/backend/src/workspaceDomains/claims.ts`. The Effect copy does not filter on billing; its callers assert the subscription separately through `assertCurrentBillableSubscriptionRow`.
 
 ### Auto-join on profile completion
 
-Passing the OTP gate does not create a membership. The join happens in `autoJoinByEmail` (`apps/backend/src/workspaceDomains/autoJoin.ts`), called from the `onboardingYou` handler in `apps/backend/src/routes/onboarding.ts` once the user's name and image are saved. It joins nothing when a pending, non-expired invitation exists for the address (the invite flow stays in charge), when no claimed workspace matches, or when the matched workspace has no current billable subscription.
+Signing up does not create a membership. The join happens in `autoJoinByEmail` (`apps/backend/src/workspaceDomains/autoJoin.ts`), called from the `onboardingYou` handler in `apps/backend/src/routes/onboarding.ts` once the user's name and image are saved. It joins nothing when a pending, non-expired invitation exists for the address (the invite flow stays in charge), when no claimed workspace matches, or when the matched workspace has no current billable subscription.
 
-Otherwise it adds the user with role `member`, runs `completeMemberJoin` (public-circle membership, Meilisearch token invalidation, seat sync, member search sync, invite-accepted marketing, and waitlist acceptance), sets the workspace active, writes the `lastOrg` Redis key, clears the `orgForUser` cache entry, and captures `workspace_member_auto_joined` with `join_kind: "signup"`. The onboarding handler then reports the marketing source as `autoJoined`. See [Marketing and lifecycle emails](/architecture/marketing).
+Otherwise it adds the user with role `member`, runs `completeMemberJoin` (public-circle membership, Meilisearch token invalidation, seat sync, member search sync, and invite-accepted marketing; it leaves the joiner's waitlist row alone), sets the workspace active, writes the `lastOrg` Redis key, clears the `orgForUser` cache entry, and captures `workspace_member_auto_joined` with `join_kind: "signup"`. The onboarding handler then reports the marketing source as `autoJoined`. See [Marketing and lifecycle emails](/architecture/marketing).
 
 ### Join offer for existing accounts
 
-An account that already exists never passes through the signup bypass, so the same workspace is offered later instead. `findDomainJoinOffer` (`apps/backend/src/workspaceDomains/joinOffer.ts`) runs on `GET /user/auth-data`, and its result rides along as `domainJoinOffer` on both `PartialAuthData` and `FullAuthData` (`apps/backend/src/api.ts`). The offer is withheld when the user is already a member that is not deactivated, when a `WorkspaceDomainJoinDismissal` row exists for the pair, or when the workspace is not billable. A failed lookup logs a warning and degrades to `null` instead of breaking the session response.
+An account that already exists never passes through the signup auto-join, so the same workspace is offered later instead. `findDomainJoinOffer` (`apps/backend/src/workspaceDomains/joinOffer.ts`) runs on `GET /user/auth-data`, and its result rides along as `domainJoinOffer` on both `PartialAuthData` and `FullAuthData` (`apps/backend/src/api.ts`). The offer is withheld when the user is already a member that is not deactivated, when a `WorkspaceDomainJoinDismissal` row exists for the pair, or when the workspace is not billable. A failed lookup logs a warning and degrades to `null` instead of breaking the session response.
 
 `DomainJoinRPC` (`/rpc/domain-join`, `AuthRpcMiddleware`) acts on it:
 
@@ -140,7 +336,7 @@ The dashboard routes to `/onboarding/join-offer` while `domainJoinOffer` is set.
 | `ReleaseWorkspaceDomain` | Clears all three columns and returns the domain that was released, or `null` when none was claimed. |
 | `SetWorkspaceDomainAutoJoin` | Flips `letUsersJoinByDomain` on its own, and fails `DomainNotClaimable` with reason `unclaimed` when the workspace has no domain. |
 
-Validation lives in `apps/backend/src/workspaceDomains/domain.ts`. `normalizeEmailDomain` trims, lowercases, takes the segment after the last `@`, and requires a dotted string of at most 253 characters with no whitespace, no `/`, `:`, or `@`, and no leading or trailing `.` or `-`. `PUBLIC_EMAIL_DOMAINS` is built from the catalog-pinned `@visulima/free-email-domains` JSON dataset, which is embedded in the backend build and updated only through reviewed dependency changes; validation performs no DNS or runtime network lookup. A listed domain is never claimable and never resolves an auto-join workspace. `getAuthData` exposes the same classification as `usesPublicEmailDomain` so onboarding can omit the claim step without shipping the dataset to the browser. A claim must also match the owner's own email domain, or it fails `DomainMismatch`.
+Validation lives in `@reintersect/effect/workspaceAccess` (`packages/effect/src/workspaceAccess/emailDomains.ts`), shared by the backend and the worker. `normalizeEmailDomain` answers an `Option`: it trims, lowercases, takes the segment after the last `@`, and requires a dotted string of at most 253 characters with no whitespace, no `/`, `:`, or `@`, and no leading or trailing `.` or `-`. `PUBLIC_EMAIL_DOMAINS` is built from the catalog-pinned `@visulima/free-email-domains` JSON dataset, which is embedded in every server build that imports the module and updated only through reviewed dependency changes; validation performs no DNS or runtime network lookup. A listed domain is never claimable, never resolves an auto-join workspace, and can never be an approved email domain. `getAuthData` exposes the same classification as `usesPublicEmailDomain` so onboarding can omit the claim step without shipping the dataset to the browser. A claim must also match the owner's own email domain, or it fails `DomainMismatch`.
 
 `Organization.emailDomain` is `@unique` in Prisma, so a domain belongs to exactly one workspace. The handler checks for an existing holder first and fails `DomainAlreadyClaimed`; a race that slips past that check surfaces as `PrismaUniqueConstraintError` on the update and maps to the same error, so both paths give the owner the same message.
 

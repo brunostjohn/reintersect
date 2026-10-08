@@ -2,7 +2,7 @@ import { HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platf
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { AnalyticsService, buildScopedKey } from "@reintersect/effect/services";
-import { profileName } from "@reintersect/effect/utils";
+import { logAndIgnoreFailure, profileName } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
 import { Api } from "#api";
 import { UnauthorizedError } from "#errors/index";
@@ -16,6 +16,7 @@ import { scheduleUserMembersSync } from "#meilisearchSync";
 import { UserSchema } from "#middleware/index";
 import { BetterAuth } from "#services/index";
 import { uploadUserImage } from "#utils";
+import { joinWaitlist } from "#workspaceAccess/index";
 import { autoJoinByEmail } from "#workspaceDomains/autoJoin";
 
 const JOIN_FAILURE_MESSAGE = "Failed to join the workspace for this email domain";
@@ -171,6 +172,19 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
               onNone: () => "selfOnboarded" as const,
             }),
         });
+
+        yield* db.member.count({ where: { userId: updatedUser.id } }).pipe(
+          Effect.flatMap((memberships) =>
+            joinWaitlist({
+              user: { id: updatedUser.id, email: updatedUser.email, name },
+            }).pipe(Effect.when(() => memberships === 0)),
+          ),
+          Effect.when(() => source === "selfOnboarded"),
+          logAndIgnoreFailure({
+            label: "Failed to add the onboarded user to the waitlist",
+            context: { userId: updatedUser.id },
+          }),
+        );
 
         yield* scheduleOnboardingMarketing(updatedUser.id, source);
 

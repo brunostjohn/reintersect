@@ -29,7 +29,6 @@ describe("resolveGoogleCallbackOutcome", () => {
   });
 
   it("passes known error codes through", () => {
-    expect(resolveGoogleCallbackOutcome("waitlist_required")).toBe("waitlist_required");
     expect(resolveGoogleCallbackOutcome("unverified_google_email")).toBe("unverified_google_email");
   });
 

@@ -72,14 +72,6 @@
 </Story>
 
 <Story
-  name="Not on the list yet after Discord"
-  asChild
-  parameters={storyJoinPage("waitlist_required")}
->
-  <DiscordJoinStory handlers={signedOut} />
-</Story>
-
-<Story
   name="Unverified Discord email"
   asChild
   parameters={storyJoinPage("unverified_discord_email")}

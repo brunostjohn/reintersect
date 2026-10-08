@@ -1,70 +1,73 @@
-import { runWithEndpointContext } from "@better-auth/core/context";
-import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
-import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { canCreateUserWithEmail } from "#auth/waitlist";
+import { waitlistPlugin } from "#auth/waitlist";
 
-const claims = vi.hoisted(() => ({ hasUsableConnectInviteClaim: vi.fn() }));
-
-vi.mock("#connect/inviteClaim", () => claims);
+const database = vi.hoisted(() => ({
+  invitation: vi.fn(),
+  user: vi.fn(),
+  insert: vi.fn(),
+  update: vi.fn(),
+}));
 
 vi.mock("#db", () => ({
   drizzle: {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
-    query: { Invitation: { findFirst: async () => undefined } },
+    query: {
+      Invitation: { findFirst: database.invitation },
+      User: { findFirst: database.user },
+    },
+    insert: database.insert,
+    update: database.update,
   },
 }));
 
-vi.mock("#effects", async () => {
-  const { Effect: RuntimeEffect } = await import("effect");
-
-  return { ReintersectRuntime: { runPromise: RuntimeEffect.runPromise } };
-});
-
 vi.mock("#log", () => ({ log: { error: vi.fn(), debug: vi.fn() } }));
 
-vi.mock("@sentry/bun", () => ({ captureException: vi.fn(), startSpan: vi.fn() }));
+vi.mock("@sentry/bun", () => ({
+  captureException: vi.fn(),
+  startSpan: (_options: unknown, run: (span: { setAttribute: () => void }) => unknown) =>
+    run({ setAttribute: () => undefined }),
+}));
 
-const EMAIL = "new-person@gmail.com";
-
-const COOKIE = "other=1; reintersect_connect_invite=claim-nonce";
-
-const withCookie = <A>(cookie: string, run: () => Promise<A>) =>
-  runWithEndpointContext(
-    { context: {}, getHeader: (key: string) => (key === "cookie" ? cookie : null) } as never,
-    run,
-  );
+const addToWaitlist = (email: string) => waitlistPlugin().endpoints.add({ body: { email } });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  database.invitation.mockResolvedValue(undefined);
+  database.user.mockResolvedValue(undefined);
 });
 
-describe("canCreateUserWithEmail with a connect invite", () => {
-  it("lets a sign-up through when the request carries a usable invite claim", async () => {
-    claims.hasUsableConnectInviteClaim.mockReturnValue(Effect.succeed(true));
-
-    await expect(withCookie(COOKIE, () => canCreateUserWithEmail(EMAIL))).resolves.toBe(true);
-    expect(claims.hasUsableConnectInviteClaim).toHaveBeenCalledWith(COOKIE);
+describe("/waitlist/add with open sign-up", () => {
+  it("lets a new address straight in without writing a waitlist row", async () => {
+    await expect(addToWaitlist("New-Person@Gmail.com")).resolves.toStrictEqual({
+      success: true,
+      allowedAccess: true,
+      invitationExists: false,
+      alreadyOnWaitlist: false,
+      domainWorkspace: null,
+    });
+    expect(database.invitation).toHaveBeenCalledWith({
+      where: { email: "new-person@gmail.com" },
+    });
+    expect(database.insert).not.toHaveBeenCalled();
+    expect(database.update).not.toHaveBeenCalled();
   });
 
-  it("refuses when the claimed invite expired or was consumed", async () => {
-    claims.hasUsableConnectInviteClaim.mockReturnValue(Effect.succeed(false));
+  it("reports a pending workspace invitation", async () => {
+    database.invitation.mockResolvedValue({ id: "invitation-1" });
 
-    await expect(withCookie(COOKIE, () => canCreateUserWithEmail(EMAIL))).resolves.toBe(false);
+    await expect(addToWaitlist("invited@gmail.com")).resolves.toMatchObject({
+      allowedAccess: true,
+      invitationExists: true,
+      alreadyOnWaitlist: false,
+    });
   });
 
-  it("refuses outside an auth request", async () => {
-    claims.hasUsableConnectInviteClaim.mockReturnValue(Effect.succeed(false));
+  it("skips the domain workspace lookup for an existing account", async () => {
+    database.user.mockResolvedValue({ id: "user-1" });
 
-    await expect(canCreateUserWithEmail(EMAIL)).resolves.toBe(false);
-    expect(claims.hasUsableConnectInviteClaim).toHaveBeenCalledWith(undefined);
-  });
-
-  it("refuses when the claim cannot be read", async () => {
-    claims.hasUsableConnectInviteClaim.mockReturnValue(
-      Effect.fail(new RedisError({ cause: new RedisGenericCause({ message: "Redis is down" }) })),
-    );
-
-    await expect(withCookie(COOKIE, () => canCreateUserWithEmail(EMAIL))).resolves.toBe(false);
+    await expect(addToWaitlist("ana@acme.com")).resolves.toMatchObject({
+      allowedAccess: true,
+      domainWorkspace: null,
+    });
+    expect(database.insert).not.toHaveBeenCalled();
   });
 });

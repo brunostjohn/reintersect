@@ -44,6 +44,7 @@ export const createAuthQuery = () =>
             dismissedDomainJoinOffer: authData.dismissedDomainJoinOffer,
             usesPublicEmailDomain: authData.usesPublicEmailDomain,
             hasOrganizations: authData.hasOrganizations,
+            workspaceAccess: authData.workspaceAccess,
             session: authData.session,
             user: authData.user,
           };
@@ -55,6 +56,7 @@ export const createAuthQuery = () =>
             domainJoinOffer: authData.domainJoinOffer,
             dismissedDomainJoinOffer: authData.dismissedDomainJoinOffer,
             usesPublicEmailDomain: authData.usesPublicEmailDomain,
+            workspaceAccess: authData.workspaceAccess,
             session: authData.session,
             user: authData.user,
             member: authData.member,

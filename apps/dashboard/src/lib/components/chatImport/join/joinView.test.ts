@@ -54,7 +54,6 @@ const signedIn = (preview: DiscordJoinPreview, overrides: Partial<DiscordJoinVie
 describe("callbackProblemOf", () => {
   it("reads the Discord sign-in error codes", () => {
     expect(callbackProblemOf(null)).toEqual(Option.none());
-    expect(callbackProblemOf("waitlist_required")).toEqual(Option.some("waitlistRequired"));
     expect(callbackProblemOf("unverified_discord_email")).toEqual(Option.some("unverifiedEmail"));
     expect(callbackProblemOf("account_not_linked")).toEqual(Option.some("accountNotLinked"));
     expect(callbackProblemOf("email_doesn't_match")).toEqual(Option.some("emailMismatch"));
@@ -116,10 +115,10 @@ describe("discordJoinView before sign-in", () => {
   });
 
   it("asks a signed-out visitor to continue with Discord", () => {
-    expect(discordJoinView(input({ callbackProblem: Option.some("waitlistRequired") }))).toEqual({
+    expect(discordJoinView(input({ callbackProblem: Option.some("signInFailed") }))).toEqual({
       kind: "signIn",
       invite: INVITE,
-      problem: Option.some("waitlistRequired"),
+      problem: Option.some("signInFailed"),
       remedy: "discord",
       starting: false,
       signedIn: false,

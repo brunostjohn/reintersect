@@ -55,7 +55,7 @@ const seedJoiningWorkspace = Effect.fn("test.seedJoiningWorkspace")(function* ()
 
 describe("completeMemberJoin", () => {
   it.effect(
-    "adds the member to public circles only and accepts their waitlist row",
+    "adds the member to public circles only and leaves their waitlist row waiting",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -91,8 +91,7 @@ describe("completeMemberJoin", () => {
             notificationMode: "all",
           },
         ]);
-        expect(waitlist.accepted).toBe(true);
-        expect(waitlist.acceptedAt).toBeInstanceOf(Date);
+        expect(waitlist).toStrictEqual({ accepted: false, acceptedAt: null });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),

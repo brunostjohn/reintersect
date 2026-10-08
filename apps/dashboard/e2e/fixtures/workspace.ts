@@ -14,16 +14,19 @@ export const openOrgPicker = async (page: Page) => {
 interface CreateWorkspaceFromPickerOptions {
   page: Page;
   name?: string;
+  inviteCode?: string;
 }
 
 /**
  * Creates a new workspace via the OrgPickerHeader "Create new workspace" dialog.
- * Opens the org picker, clicks "Create new workspace", fills the name, and submits.
+ * Opens the org picker, clicks "Create new workspace", fills the name (and the invite code
+ * when one is given, for a user without workspace access), and submits.
  * After submission, the user is redirected to the new trial workspace.
  */
 export const createWorkspaceFromPicker = async ({
   page,
   name = `E2E Workspace ${shortId()}`,
+  inviteCode,
 }: CreateWorkspaceFromPickerOptions) => {
   await openOrgPicker(page);
 
@@ -38,11 +41,15 @@ export const createWorkspaceFromPicker = async ({
   await expect(nameInput).toBeVisible();
   await nameInput.fill(name);
 
+  if (inviteCode) {
+    await dialog.getByLabel("Invite code").fill(inviteCode);
+  }
+
   const continueButton = dialog.getByRole("button", { name: "Continue" });
   await expect(continueButton).toBeEnabled();
   await continueButton.click();
 
-  return { name };
+  return { dialog, name };
 };
 
 /**

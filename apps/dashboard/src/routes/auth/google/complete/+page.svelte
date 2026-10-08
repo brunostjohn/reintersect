@@ -26,9 +26,6 @@
     const { inviteId, continueTo, connectInvite } = takeGoogleSignInContext();
 
     return await Match.value(resolveGoogleCallbackOutcome(page.url.searchParams.get("error"))).pipe(
-      Match.when("waitlist_required", () =>
-        goto(resolve("/auth/waitlist"), { state: { fromGoogle: true } }),
-      ),
       Match.when("unverified_google_email", failSignIn),
       Match.when("failed", failSignIn),
       Match.when("proceed", () =>

@@ -29,6 +29,7 @@ import {
   snapshotOfReferenceDetails,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
+import { generateInviteCode } from "@reintersect/effect/workspaceAccess";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import {
   Cause,
@@ -40,6 +41,7 @@ import {
   Match,
   Option,
   Schedule,
+  Schema,
 } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
@@ -213,6 +215,45 @@ const addMemberToOrganizationEffect = Effect.fn("AddMemberToOrganization")(funct
 export const addMemberToOrganization = async (info: AddMemberToOrganizationOptions) =>
   addMemberToOrganizationEffect(info).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
 
+const approveTestEmailEffect = Effect.fn("approveTestEmail")(function* (email: string) {
+  const db = yield* PrismaService;
+  const normalizedEmail = email.toLowerCase();
+  const approval = { accepted: true, acceptedAt: new Date(), approvedVia: "retool" as const };
+
+  yield* db.waitlist
+    .upsert({
+      where: { email: normalizedEmail },
+      create: { ...approval, email: normalizedEmail },
+      update: approval,
+    })
+    .pipe(retryOnDeadlock);
+
+  return { email: normalizedEmail };
+});
+
+const BetterAuthSessionUser = Schema.Struct({ user: Schema.Struct({ email: Schema.String }) });
+
+const approveSessionUser = async (requestContext: APIRequestContext) => {
+  const response = await requestContext.get("/auth/get-session");
+  await expect(response).toBeOK();
+  const { user } = Schema.decodeUnknownSync(BetterAuthSessionUser)(await response.json());
+
+  await approveTestEmailEffect(user.email).pipe(TestRuntime.runPromise);
+};
+
+const CreatedWorkspace = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+const workspaceSlug = async (organizationId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const organization = yield* db.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { slug: true },
+    });
+
+    return organization.slug;
+  }).pipe(TestRuntime.runPromise);
+
 interface TestWorkspaceInfo {
   name?: string;
   provisioning?: BetterAuthWorkspaceProvisioning;
@@ -235,32 +276,25 @@ export const createTestWorkspace = async ({
   trialDays = DEFAULT_TRIAL_DAYS,
 }: TestWorkspaceInfo = {}) => {
   if (provisioning?.type === "better-auth") {
-    const response = await provisioning.session.requestContext.post("/auth/organization/create", {
-      data: { name, slug },
+    await approveSessionUser(provisioning.session.requestContext);
+
+    const response = await provisioning.session.requestContext.post("/workspace", {
+      multipart: { name },
     });
     await expect(response).toBeOK();
-    const workspace: unknown = await response.json();
-    if (
-      typeof workspace !== "object" ||
-      workspace === null ||
-      !("id" in workspace) ||
-      typeof workspace.id !== "string"
-    ) {
-      throw new Error("Better Auth organization creation returned an invalid workspace");
-    }
-    const workspaceId = workspace.id;
+    const workspace = Schema.decodeUnknownSync(CreatedWorkspace)(await response.json());
 
     try {
-      await provisioning.session.setActiveOrganization(workspaceId);
-      await setWorkspaceTrialDaysRemaining(workspaceId, trialDays);
+      await provisioning.session.setActiveOrganization(workspace.id);
+      await setWorkspaceTrialDaysRemaining(workspace.id, trialDays);
       return {
-        id: workspaceId,
-        name,
-        slug,
-        deleteWorkspace: () => deleteTestWorkspaceById(workspaceId),
+        id: workspace.id,
+        name: workspace.name,
+        slug: await workspaceSlug(workspace.id),
+        deleteWorkspace: () => deleteTestWorkspaceById(workspace.id),
       };
     } catch (error: unknown) {
-      await deleteTestWorkspaceById(workspaceId);
+      await deleteTestWorkspaceById(workspace.id);
       throw error;
     }
   }
@@ -1104,6 +1138,7 @@ interface TestUserInfo {
  *
  * Each call generates a unique email so parallel tests never share state.
  * The user has emailVerified=true so OTP login with magic code 111111 works.
+ * An owner is approved to create workspaces, like every real workspace owner.
  */
 export const createTestUser = async ({
   email = `e2e-${shortId()}@reintersect.com`,
@@ -1121,6 +1156,7 @@ export const createTestUser = async ({
       role,
       subtitle,
     });
+    yield* approveTestEmailEffect(user.email).pipe(Effect.when(() => role === "owner"));
     return {
       email: user.email,
       firstName,
@@ -1543,22 +1579,111 @@ export const expireTestInvite = async (id: string) =>
     return { id };
   }).pipe(TestRuntime.runPromise);
 
-/**
- * Accepts a waitlist entry by email (sets accepted=true).
- * The email must already be on the waitlist (created by auth.waitlist.add()).
- */
-export const acceptTestWaitlist = async (email: string) =>
+export const approveTestEmail = async (email: string) =>
+  approveTestEmailEffect(email).pipe(TestRuntime.runPromise);
+
+export const approveTestDomain = async (domain: string) =>
   Effect.gen(function* () {
-    const normalizedEmail = email.toLowerCase();
     const db = yield* PrismaService;
-    const waitlist = yield* db.waitlist
-      .findFirst({ where: { email: normalizedEmail } })
-      .pipe(Effect.andThen(Option.fromNullable));
-    yield* db.waitlist.update({
-      where: { id: waitlist.id },
-      data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
+    const normalizedDomain = domain.trim().toLowerCase();
+
+    yield* db.approvedEmailDomain.upsert({
+      where: { domain: normalizedDomain },
+      create: { domain: normalizedDomain },
+      update: {},
     });
-    return { email };
+
+    return { domain: normalizedDomain };
+  }).pipe(TestRuntime.runPromise);
+
+interface CreateTestInviteCodeInfo {
+  code?: string;
+  expiresAt?: Date;
+  maxUses?: number | null;
+  organizationId?: string;
+}
+
+export const createTestInviteCode = async ({
+  code,
+  expiresAt,
+  maxUses = 1,
+  organizationId,
+}: CreateTestInviteCodeInfo = {}) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const inviteCode = code ?? (yield* generateInviteCode);
+    const settings = {
+      code: inviteCode,
+      expiresAt: expiresAt ?? null,
+      maxUses,
+      revokedAt: null,
+      useCount: 0,
+    };
+
+    yield* Option.match(Option.fromNullable(organizationId), {
+      onNone: () => db.inviteCode.create({ data: settings }),
+      onSome: (id) =>
+        db.inviteCode.upsert({
+          where: { organizationId: id },
+          create: { ...settings, organizationId: id },
+          update: settings,
+        }),
+    });
+
+    return inviteCode;
+  }).pipe(TestRuntime.runPromise);
+
+export const revokeTestInviteCode = async (code: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.inviteCode.update({ where: { code }, data: { revokedAt: new Date() } });
+  }).pipe(TestRuntime.runPromise);
+
+export const getTestReferralCode = async (organizationId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const referral = yield* db.inviteCode
+      .findUnique({ where: { organizationId }, select: { code: true } })
+      .pipe(Effect.andThen(Option.fromNullable));
+
+    return referral.code;
+  }).pipe(TestRuntime.runPromise);
+
+interface RedeemTestInviteCodeInfo {
+  code: string;
+  email: string;
+}
+
+export const redeemTestInviteCode = async ({ code, email }: RedeemTestInviteCodeInfo) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const normalizedEmail = email.toLowerCase();
+
+    yield* db.$transaction(
+      Effect.gen(function* () {
+        const inviteCode = yield* db.inviteCode.update({
+          where: { code },
+          data: { useCount: { increment: 1 } },
+          select: { id: true, organizationId: true },
+        });
+        const approval = {
+          accepted: true,
+          acceptedAt: new Date(),
+          approvedVia:
+            inviteCode.organizationId === null ? ("invite_code" as const) : ("referral" as const),
+          inviteCodeId: inviteCode.id,
+        };
+
+        yield* db.waitlist.upsert({
+          where: { email: normalizedEmail },
+          create: { ...approval, email: normalizedEmail, source: "app" },
+          update: approval,
+        });
+      }),
+    );
+
+    return { email: normalizedEmail };
   }).pipe(TestRuntime.runPromise);
 
 /**

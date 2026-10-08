@@ -136,7 +136,6 @@ function RootLayout() {
           <Stack>
             <Stack.Protected guard={!isLoggedIn}>
               <Stack.Screen name="login" options={{ headerShown: false }} />
-              <Stack.Screen name="waitlist" options={{ headerShown: false }} />
               <Stack.Screen name="otp" options={{ headerShown: false }} />
             </Stack.Protected>
 

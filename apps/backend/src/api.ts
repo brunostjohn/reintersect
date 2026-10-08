@@ -128,8 +128,10 @@ import {
   DbError,
   HashError,
   IntegrationError,
+  InviteCodeInvalidError,
   MemberHasNoAccessToAssetError,
   UnauthorizedError,
+  WorkspaceAccessRequiredError,
 } from "#errors/index";
 import {
   AuthMiddleware,
@@ -260,6 +262,7 @@ export const WorkspaceApi = HttpApiGroup.make("Workspaces")
           Schema.Struct({
             name: Schema.String,
             logo: Schema.OptionFromUndefinedOr(Multipart.FilesSchema),
+            inviteCode: Schema.OptionFromUndefinedOr(Schema.String),
           }),
           partsWithFilenamesAreFiles,
         ),
@@ -276,6 +279,8 @@ export const WorkspaceApi = HttpApiGroup.make("Workspaces")
       .addError(S3Error)
       .addError(GenericError)
       .addError(BadRequestError)
+      .addError(InviteCodeInvalidError)
+      .addError(WorkspaceAccessRequiredError)
       .addError(HttpApiError.HttpApiDecodeError)
       .middleware(AuthMiddleware),
   )
@@ -680,6 +685,7 @@ export const PartialAuthData = Schema.TaggedStruct("Partial", {
   domainJoinOffer: DomainJoinOfferSchema,
   dismissedDomainJoinOffer: DomainJoinOfferSchema,
   usesPublicEmailDomain: Schema.Boolean,
+  workspaceAccess: Schema.Boolean,
   session: SessionSchema,
   user: UserSchema,
 });
@@ -692,6 +698,7 @@ export const FullAuthData = Schema.TaggedStruct("Full", {
   domainJoinOffer: DomainJoinOfferSchema,
   dismissedDomainJoinOffer: DomainJoinOfferSchema,
   usesPublicEmailDomain: Schema.Boolean,
+  workspaceAccess: Schema.Boolean,
   featurebase: TokenHashSchema,
   intercom: TokenHashSchema,
   meilisearch: TokenSchema,

@@ -10,6 +10,7 @@ import { MagicLinkPreview } from "./MagicLink";
 import { NewOrgAdminPreview } from "./NewOrgAdmin";
 import { OrgInvitePreview } from "./OrgInvite";
 import { OrgInviteWithoutLogoPreview } from "./OrgInviteWithoutLogo";
+import { YoureInPreview } from "./YoureIn";
 
 export interface EmailPreview {
   readonly name: string;
@@ -37,6 +38,11 @@ export const EMAIL_PREVIEWS: readonly EmailPreview[] = [
     name: "OrgInviteWithoutLogo",
     subject: "Ada Lovelace has invited you to join Northwind on Reintersect.",
     render: (assetOrigin) => <OrgInviteWithoutLogoPreview assetOrigin={assetOrigin} />,
+  },
+  {
+    name: "YoureIn",
+    subject: "You're in on Reintersect",
+    render: (assetOrigin) => <YoureInPreview assetOrigin={assetOrigin} />,
   },
   {
     name: "NewOrgAdmin",

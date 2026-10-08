@@ -12,7 +12,7 @@
 
   const { isAnnual, sub }: Props = $props();
 
-  const price = $derived(isAnnual ? 100 : 10);
+  const price = $derived(isAnnual ? 288 : 30);
 
   const cancelled = $derived(!!sub.cancelAt);
   const nextBillingDate = $derived(

@@ -57,6 +57,7 @@ describe("redactBearerText", () => {
       "/connect/join/:token/discord",
     );
     expect(redactBearerText("/auth?connectInvite=token-1#top")).toBe("/auth#top");
+    expect(redactBearerText("/auth?code=K7QF2MXP&preview=1")).toBe("/auth?preview=1");
   });
 
   it("redacts every occurrence inside free text", () => {
@@ -80,6 +81,8 @@ describe("carriesBearerSecret", () => {
     expect(carriesBearerSecret("https://app.test/auth/join/join-token-1")).toBe(true);
     expect(carriesBearerSecret("https://app.test/auth/join")).toBe(false);
     expect(carriesBearerSecret("https://app.test/auth?connectInvite=token-1")).toBe(true);
+    expect(carriesBearerSecret("https://app.test/auth?code=K7QF2MXP")).toBe(true);
+    expect(carriesBearerSecret("https://app.test/auth?email=ana%40acme.com")).toBe(false);
     expect(carriesBearerSecret("https://app.test/circles/design?tab=activity")).toBe(false);
   });
 });

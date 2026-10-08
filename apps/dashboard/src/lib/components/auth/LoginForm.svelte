@@ -95,21 +95,14 @@
     googlePending = await startGoogleSignIn({ inviteId, continueTo, connectInvite });
   };
 
-  const checkWaitlistAccess = async (emailAddress: string) => {
-    const { error: waitlistError, data: waitlistData } = await auth.waitlist.add({
-      email: emailAddress,
-    });
+  const findDomainWorkspace = async (emailAddress: string) => {
+    const { error, data } = await auth.waitlist.add({ email: emailAddress });
 
-    if (waitlistError) {
-      throw waitlistError;
+    if (error) {
+      throw error;
     }
 
-    return {
-      allowedAccess: waitlistData.allowedAccess,
-      alreadyOnWaitlist: waitlistData.alreadyOnWaitlist ?? false,
-      invitationExists: waitlistData.invitationExists ?? false,
-      domainWorkspace: waitlistData.domainWorkspace ?? undefined,
-    };
+    return data.domainWorkspace ?? undefined;
   };
 
   const sendOtp = async (emailAddress: string) => {
@@ -128,17 +121,7 @@
 
     if (connectInvite) await refreshConnectInviteClaim(connectInvite);
 
-    const { allowedAccess, alreadyOnWaitlist, invitationExists, domainWorkspace } =
-      await checkWaitlistAccess(trimmedEmail);
-
-    const hasVerifiedInvite = !!inviteId && invitationExists;
-
-    if (!(allowedAccess || hasVerifiedInvite)) {
-      await goto(resolve("/auth/waitlist"), {
-        state: { email: trimmedEmail, alreadyOnWaitlist, invitationExists },
-      });
-      return;
-    }
+    const domainWorkspace = await findDomainWorkspace(trimmedEmail);
 
     await sendOtp(trimmedEmail);
 

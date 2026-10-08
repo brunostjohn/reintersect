@@ -8,6 +8,7 @@ const FileSchema = Schema.instanceOf(File).annotations({
 export const OrganisationFormSchema = Schema.Struct({
   name: TrimmedNonEmpty.annotations({ default: "" }),
   logo: Schema.UndefinedOr(FileSchema).annotations({ default: undefined }),
+  inviteCode: Schema.String.annotations({ default: "" }),
 });
 
 export type OrganisationForm = Schema.Schema.Type<typeof OrganisationFormSchema>;

@@ -120,6 +120,7 @@
   "sidebar_account_roadmap": "Roadmap",
   "sidebar_account_changelog": "Changelog",
   "sidebar_account_show_setup": "Show setup",
+  "sidebar_account_invite_another_team": "Invite another team",
   "sidebar_agents_shared_chat": "Shared chat",
   "sidebar_agents_shared_with_you": "Shared with you",
   "sidebar_agents_loading": "Loading {nounPlural}",

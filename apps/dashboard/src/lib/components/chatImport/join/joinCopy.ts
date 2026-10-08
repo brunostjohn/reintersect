@@ -34,11 +34,8 @@ export const waitingHeadline = (invite: DiscordJoinInfo, match: DiscordJoinWaiti
     Match.orElse(() => m.chat_import_join_waiting_workspace({ workspace: invite.workspace.name })),
   );
 
-export const signInProblemLine = (problem: DiscordJoinSignInProblem, { admin }: DiscordJoinInfo) =>
+export const signInProblemLine = (problem: DiscordJoinSignInProblem) =>
   Match.value(problem).pipe(
-    Match.when("waitlistRequired", () =>
-      m.chat_import_join_problem_waitlist({ admin: admin.name }),
-    ),
     Match.when("unverifiedEmail", () => m.chat_import_join_problem_unverified_email()),
     Match.when("linkUnverified", () => m.chat_import_join_problem_link_unverified()),
     Match.when("accountNotLinked", () => m.chat_import_join_problem_account_not_linked()),
@@ -112,9 +109,6 @@ const signInDescription = (view: DiscordJoinSignInView) => {
   if (view.remedy === "emailCode") return m.chat_import_join_description_email_code({ workspace });
   if (view.remedy === "differentAccount") {
     return m.chat_import_join_description_different_account({ workspace });
-  }
-  if (Option.contains(view.problem, "waitlistRequired")) {
-    return m.chat_import_join_description_waitlist({ admin: view.invite.admin.name, workspace });
   }
 
   return m.chat_import_join_description({ workspace });

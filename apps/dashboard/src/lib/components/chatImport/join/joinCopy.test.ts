@@ -55,17 +55,11 @@ describe("waitingHeadline", () => {
 });
 
 describe("problem lines", () => {
-  it("tells a waitlisted visitor who to ask", () => {
-    expect(signInProblemLine("waitlistRequired", INVITE)).toBe(
-      "You're not on Maya's list yet. Ask Maya to add you.",
-    );
-  });
-
   it("explains why Discord could not be attached to the signed-in account", () => {
-    expect(signInProblemLine("emailMismatch", INVITE)).toBe(
+    expect(signInProblemLine("emailMismatch")).toBe(
       "Your Discord email doesn't match the account you're signed in with. Use a different account to continue with Discord.",
     );
-    expect(signInProblemLine("discordTaken", INVITE)).toBe(
+    expect(signInProblemLine("discordTaken")).toBe(
       "This Discord account is already linked to another Reintersect account. Use a different account to sign in with it.",
     );
   });
@@ -120,13 +114,10 @@ describe("matchCopy", () => {
 });
 
 describe("signInCopy", () => {
-  const signIn = (
-    remedy: "discord" | "emailCode" | "differentAccount",
-    problem: Option.Option<DiscordJoinSignInProblem> = Option.none(),
-  ) => ({
+  const signIn = (remedy: "discord" | "emailCode" | "differentAccount") => ({
     kind: "signIn" as const,
     invite: INVITE,
-    problem,
+    problem: Option.none<DiscordJoinSignInProblem>(),
     remedy,
     starting: false,
     signedIn: false,
@@ -141,9 +132,6 @@ describe("signInCopy", () => {
     );
     expect(signInCopy(signIn("differentAccount")).description).toBe(
       "Switch to the account that uses this Discord to find your messages and circles in Acme.",
-    );
-    expect(signInCopy(signIn("discord", Option.some("waitlistRequired"))).description).toBe(
-      "Once Maya adds you, continue with Discord to find your messages and circles in Acme.",
     );
   });
 

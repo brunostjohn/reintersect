@@ -151,7 +151,6 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/turndown": "^5.0.5",
-    "@visulima/free-email-domains": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "ai": "catalog:ai",
     "ai-sdk-provider-codex-cli": "catalog:ai",

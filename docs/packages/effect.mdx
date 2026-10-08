@@ -21,6 +21,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/links`
 - `@reintersect/effect/referenceLines`
 - `@reintersect/effect/videos`
+- `@reintersect/effect/workspaceAccess` (server-only; see [Workspace access](#workspace-access))
 - `@reintersect/effect/schema`
 - `@reintersect/effect/schema/externalReferences`
 - `@reintersect/effect/schema/referenceUrls`
@@ -219,6 +220,34 @@ parameters (`utm_*`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `msclkid`, `dclid`, 
 `WEB_PAGE_STALE_AFTER` (7 days), `WEB_PAGE_RETRY_FAILED_AFTER` (1 hour), `WEB_PAGE_MAX_ATTEMPTS` (4),
 and `WEB_PAGE_TERMINAL_FAILURES` (`blocked`, `invalid`); `WEB_FAVICON_STALE_AFTER` is 30 days. See
 [Web and Reintersect references](/architecture/references) for how the crawl uses them.
+
+## Workspace access
+
+`@reintersect/effect/workspaceAccess` holds the pieces of the workspace gate that the backend and the
+worker share: invite code rules, the dashboard links that carry a code or an email, the email domain
+classification, and the waitlist stream payload. The access checks themselves live in the backend
+(`apps/backend/src/workspaceAccess/`); see
+[Auth: Waitlist and workspace access](/architecture/auth#waitlist-and-workspace-access).
+
+The entrypoint is server-only. `links.ts` imports `appUrl` from `#utils/appUrl`, which reads
+`process.env` (`APP_STAGE`, `DASHBOARD_URL`, `IN_PLAYWRIGHT`) when the module loads, and
+`emailDomains.ts` imports the `@visulima/free-email-domains` JSON dataset. The dashboard must not
+import it: it reads `usesPublicEmailDomain` and `workspaceAccess` from `GET /user/auth-data`
+instead.
+
+| Export | Use |
+| --- | --- |
+| `REFERRAL_CODE_MAX_USES` | 3, the uses a workspace's referral code starts with. |
+| `normalizeInviteCode(raw)` | Uppercases, strips everything outside `[A-Z0-9]`, and answers `Option<string>`: `None` when the result is shorter than 4 or longer than 32 characters. Codes are stored and looked up in this form. |
+| `generateInviteCode` | `Effect<string>`: 8 characters drawn with Effect `Random` from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, which leaves out the look-alikes `0`, `O`, `1`, `I`, and `L`. Provide a fixed or seeded `Random` (`Effect.withRandom`) for deterministic tests. |
+| `inviteCodeLink(code)` | `${appUrl}/auth?code=CODE` with the code URL-encoded: the `link` the Retool RPCs return. |
+| `signInLink(email)` | `${appUrl}/auth?email=EMAIL` with the email URL-encoded: the button of the "You're in" email, which prefills the sign-in form. |
+| `PUBLIC_EMAIL_DOMAINS`, `isPublicEmailDomain`, `normalizeEmailDomain`, `usesPublicEmailDomain` | Email domain classification, moved here from the backend's `workspaceDomains/domain.ts`. `normalizeEmailDomain` answers `Option<string>` for the domain after the last `@`; see [Owner-only domain claim](/architecture/auth#owner-only-domain-claim) for its rules. |
+| `WorkspaceAccessVia` | The schema of the Prisma enum of the same name: `retool`, `invite_code`, `referral`, `connect`, `email_domain`, `open_signup`, `grandfathered`, `legacy`. |
+| `WaitlistEvent`, `WaitlistStreamEvent` | The payload of the worker job `post-waitlist-stream-event`: `{ waitlistId, event }`, where `event` is a tagged union of `joined` (`via` `landing` or `app`), `account_created`, `approved` (`via`, optional `code`, `referringWorkspaceName`, and `approvedBy`), `youre_in_sent`, and `workspace_created` (`organizationId`). |
+
+Run its service-free checks with
+`pnpm --filter @reintersect/effect exec vitest run src/workspaceAccess`.
 
 ## Coding publication analytics
 
@@ -1871,6 +1900,12 @@ removed); `custom_emoji_alias_added` and `custom_emoji_alias_removed` carry `cus
 `scope`, optional `target_circle_id`, and the resulting `alias_count`. Circle bookmark events are
 `circle_bookmark_added`, `circle_bookmark_updated`, `circle_bookmark_moved`, and
 `circle_bookmark_removed`, keyed by `target_circle_id` and `bookmark_id`. The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
+
+The workspace gate adds `waitlist_joined` (optional `email_domain`, `has_landing_signup`) when the
+name step creates a waitlist row, `invite_code_redeemed` (`code_kind` `admin` or `referral`,
+optional `referring_workspace_id`), and `invite_code_rejected` (`reason`, the
+`InviteCodeInvalidError` reason). `workspace_created` carries `access_via`: `waitlist_disabled`,
+`approved_email`, `approved_domain`, `connect`, `invite_code`, or `referral`.
 
 Reintersect's turns in circle conversations add `circle_agent_turn_completed` (`outcome` is a
 `CircleAgentTurnOutcome`, `failure_reason` a `CircleAgentTurnFailureReason`, plus step, tool,

@@ -56,7 +56,7 @@
   </div>
 
   {#if currentProblem}
-    <JoinProblem problem={currentProblem} {invite} />
+    <JoinProblem problem={currentProblem} />
   {/if}
 
   <div class="flex flex-col gap-3">

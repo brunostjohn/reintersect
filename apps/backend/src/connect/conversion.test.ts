@@ -5,11 +5,7 @@ import { PosthogTest } from "@reintersect/effect/test";
 import { Effect, Option, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { joinConvertedWorkspace } from "./conversion";
-import {
-  CONNECT_INVITE_COOKIE,
-  claimConnectInvite,
-  hasUsableConnectInviteClaim,
-} from "./inviteClaim";
+import { CONNECT_INVITE_COOKIE, claimConnectInvite, readConnectInviteClaim } from "./inviteClaim";
 import { createHostConnection } from "./peers";
 import { BRUNO_OWNER_FABIA_MEMBER, BRUNO_PAID, seedHostCircle } from "./testFixtures";
 
@@ -30,6 +26,7 @@ const seedClaim = Effect.gen(function* () {
   return {
     connectionId: created.connection.id,
     token: created.invite.token,
+    nonce,
     cookieHeader: `${CONNECT_INVITE_COOKIE}=${nonce}`,
   };
 });
@@ -40,7 +37,7 @@ describe("joinConvertedWorkspace", () => {
       const db = yield* PrismaService;
       const posthog = yield* PosthogTest;
 
-      const { connectionId, token, cookieHeader } = yield* seedClaim;
+      const { connectionId, token, nonce, cookieHeader } = yield* seedClaim;
 
       const joined = yield* joinConvertedWorkspace({
         cookieHeader,
@@ -64,7 +61,7 @@ describe("joinConvertedWorkspace", () => {
       expect(yield* db.connectInvite.findUniqueOrThrow({ where: { id: token } })).toMatchObject({
         consumedByPeerId: peer.id,
       });
-      expect(yield* hasUsableConnectInviteClaim(cookieHeader)).toBe(false);
+      expect(yield* readConnectInviteClaim(nonce)).toStrictEqual(Option.none());
 
       const captures = yield* posthog.getCapturedEvents;
 

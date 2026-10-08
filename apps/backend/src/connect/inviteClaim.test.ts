@@ -8,7 +8,7 @@ import {
   claimConnectInvite,
   connectInviteClaimNonce,
   dropConnectInviteClaim,
-  hasUsableConnectInviteClaim,
+  readConnectInviteClaim,
 } from "./inviteClaim";
 import { joinAsReintersectPeer } from "./join";
 import { createHostConnection } from "./peers";
@@ -42,19 +42,18 @@ describe("connect invite claims", () => {
     expect(connectInviteClaimNonce(undefined)).toStrictEqual(Option.none());
   });
 
-  it.effect("lets a sign-up through with a claimed, usable invite", () =>
+  it.effect("reads the invite token back from a claimed, usable invite", () =>
     Effect.gen(function* () {
       const token = yield* seedInvite;
 
       const nonce = yield* claimConnectInvite(token);
 
-      expect(yield* hasUsableConnectInviteClaim(cookieFor(nonce))).toBe(true);
-      expect(yield* hasUsableConnectInviteClaim(cookieFor("unknown-nonce"))).toBe(false);
-      expect(yield* hasUsableConnectInviteClaim(undefined)).toBe(false);
+      expect(yield* readConnectInviteClaim(nonce)).toStrictEqual(Option.some(token));
+      expect(yield* readConnectInviteClaim("unknown-nonce")).toStrictEqual(Option.none());
 
       yield* dropConnectInviteClaim(nonce);
 
-      expect(yield* hasUsableConnectInviteClaim(cookieFor(nonce))).toBe(false);
+      expect(yield* readConnectInviteClaim(nonce)).toStrictEqual(Option.none());
     }).pipe(Effect.provide(TestLayer)),
   );
 
@@ -68,7 +67,7 @@ describe("connect invite claims", () => {
 
       yield* TestClock.adjust(Duration.minutes(2));
 
-      expect(yield* hasUsableConnectInviteClaim(cookieFor(nonce))).toBe(false);
+      expect(yield* readConnectInviteClaim(nonce)).toStrictEqual(Option.none());
     }).pipe(Effect.provide(TestLayer)),
   );
 
@@ -81,7 +80,7 @@ describe("connect invite claims", () => {
 
       yield* joinAsReintersectPeer({ token, paid });
 
-      expect(yield* hasUsableConnectInviteClaim(cookieFor(nonce))).toBe(false);
+      expect(yield* readConnectInviteClaim(nonce)).toStrictEqual(Option.none());
       expect(yield* Effect.exit(claimConnectInvite(token))).toStrictEqual(
         Exit.fail(new ConnectInviteInvalidError({ reason: "consumed" })),
       );

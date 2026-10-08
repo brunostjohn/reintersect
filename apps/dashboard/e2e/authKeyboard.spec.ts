@@ -26,7 +26,15 @@ for (const hasTouch of [false, true]) {
       page,
     }) => {
       await page.route("**/auth/waitlist/add", (route) =>
-        route.fulfill({ json: { allowedAccess: true } }),
+        route.fulfill({
+          json: {
+            success: true,
+            allowedAccess: true,
+            invitationExists: false,
+            alreadyOnWaitlist: false,
+            domainWorkspace: null,
+          },
+        }),
       );
       await page.route("**/auth/email-otp/send-verification-otp", (route) =>
         route.fulfill({ json: { success: true } }),

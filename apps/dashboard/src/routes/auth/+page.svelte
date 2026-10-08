@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PageProps } from "./$types";
   import { m } from "@reintersect/copy/messages";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
   import { Effect, Option } from "effect";
@@ -12,6 +13,8 @@
   import { connectInviteFromUrl } from "$lib/components/auth/connectInvite";
   import { inviteInvalidReason } from "$lib/components/connect/join/joinErrors";
   import { APIClient, eq } from "$lib/effect";
+
+  const { data }: PageProps = $props();
 
   const continueTo = $derived(previewContinuation(page.url.searchParams.get("preview"), page.url));
   const connectInvite = $derived(Option.getOrUndefined(connectInviteFromUrl(page.url)));
@@ -66,7 +69,7 @@
   });
 </script>
 
-<LoginForm {continueTo} {connectInvite} />
+<LoginForm {continueTo} {connectInvite} email={data.email} />
 
 {#if connectInvite && connectInviteQuery.data?._tag === "open"}
   <p class="mt-6 text-center text-sm text-muted-foreground" data-testid="auth-connect-invite-line">
