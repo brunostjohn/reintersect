@@ -58,12 +58,16 @@ export const LinkHoverPreview = Extension.create<LinkHoverPreviewOptions>({
 
           return {
             update(next) {
-              const controller = host.renderer?.component.controller;
-              const anchor = controller?.anchor;
+              queueMicrotask(() => {
+                if (host.destroyed) return;
 
-              if (!(controller && anchor)) return;
-              if (!anchor.isConnected || (controller.hover.open && suppressed(next, anchor)))
-                controller.close();
+                const controller = host.renderer?.component.controller;
+                const anchor = controller?.anchor;
+
+                if (!(controller && anchor)) return;
+                if (!anchor.isConnected || (controller.hover.open && suppressed(next, anchor)))
+                  controller.close();
+              });
             },
             destroy() {
               host.destroyed = true;

@@ -5,8 +5,9 @@ import type { ConnectorReferenceStatus } from "#svelte/nodes/externalReference/u
 import { EditorIdExtension } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
-import { flushSync } from "svelte";
+import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import BlockEffectHarness from "./BlockEffectHarness.test.svelte";
 import { LinkHoverPreview } from "./linkHoverPreview";
 import { useSuggestionState } from "./suggestionState.svelte";
 
@@ -124,7 +125,7 @@ describe("LinkHoverPreview", () => {
     expect(isOpen(editor)).toBe(true);
 
     editor.commands.setContent("<p>See the ready page now</p>");
-    flushSync();
+    await mounted();
 
     expect(document.querySelector("[data-reference-link]")).toBeNull();
     expect(anchorOf(editor)).toBeNull();
@@ -155,7 +156,7 @@ describe("LinkHoverPreview", () => {
     hoverLink(editor);
     useSuggestionState().attachSuggestion(`${EDITOR_ID}-slashmenu`, true);
     editor.commands.setTextSelection(1);
-    flushSync();
+    await mounted();
 
     expect(isOpen(editor)).toBe(false);
   });
@@ -174,7 +175,29 @@ describe("LinkHoverPreview", () => {
     await mounted();
     hoverLink(editor);
     editor.commands.setTextSelection(10);
-    flushSync();
+    await mounted();
+
+    expect(isOpen(editor)).toBe(false);
+  });
+
+  it("closes an open card when the editor blurs inside a Svelte block effect", async () => {
+    const editor = createEditor();
+    await mounted();
+    hoverLink(editor);
+    editor.view.focus();
+    useSuggestionState().attachSuggestion(`${EDITOR_ID}-slashmenu`, true);
+
+    const harness = mount(BlockEffectHarness, {
+      target: document.body,
+      props: {
+        run: () => {
+          editor.view.dom.blur();
+          return true;
+        },
+      },
+    });
+    await mounted();
+    unmount(harness);
 
     expect(isOpen(editor)).toBe(false);
   });
