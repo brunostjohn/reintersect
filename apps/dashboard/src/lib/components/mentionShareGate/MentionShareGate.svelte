@@ -11,7 +11,6 @@
 
 <MentionShareGateDialog
   open={gate.open}
-  audienceName={gate.audienceName}
   canShare={gate.canShare}
   conversations={gate.conversations}
   failed={gate.failed}

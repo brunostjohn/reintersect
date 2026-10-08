@@ -56,7 +56,6 @@
   "agents_composer_auto_share_private": "Only you",
   "agents_composer_auto_share_shared_hint": "Everyone in {circle} can read and reply. Select to keep this chat private.",
   "agents_composer_auto_share_private_hint": "Only you can see this chat. Select to share it with {circle}.",
-  "agents_composer_mention_audience_everyone": "everyone in this conversation",
   "agents_model_menu_loading": "Loading models…",
   "agents_copy_conversation_pending": "Copying chat…",
   "agents_fork_created": "Branch created",

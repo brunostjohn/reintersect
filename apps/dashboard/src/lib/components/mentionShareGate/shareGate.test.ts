@@ -1,38 +1,44 @@
-import type { MentionedConversationAccess } from "./types";
+import type { MentionedConversationAccess, ShareGateCircle } from "./types";
 import { describe, expect, it } from "vitest";
-import { gatedConversations, shareableConversations } from "./shareGate";
+import { gatedConversations, memberRecipient, shareableConversations } from "./shareGate";
+
+const owner = memberRecipient("member-1", { name: "Austin Powers" });
+const fabia = memberRecipient("member-2", { name: "Fabia Becaus", image: "/fabia.png" });
+const bruno = memberRecipient("member-3", { name: "Bruno St John" });
+const product: ShareGateCircle = { kind: "circle", id: "circle-1", name: "Product", emoji: "🎨" };
+const engineering: ShareGateCircle = {
+  kind: "circle",
+  id: "circle-9",
+  name: "Engineering",
+  emoji: "🛠️",
+};
 
 const conversation = (
   overrides: Partial<MentionedConversationAccess>,
 ): MentionedConversationAccess => ({
   id: "conversation-1",
   title: "Pricing rethink",
-  ownerMemberId: "member-1",
+  ownerMemberId: owner.id,
   sharedMemberIds: [],
   sharedCircleIds: [],
   ...overrides,
 });
 
 describe("gatedConversations", () => {
-  it("gates a circle the conversation audience can reach but the mention is not shared with", () => {
+  it("preserves the missing circle's name and emoji when posting into another chat", () => {
     expect(
       gatedConversations({
-        audience: {
-          kind: "conversation",
-          memberIds: ["member-1"],
-          teamIds: ["circle-9"],
-          name: "this conversation",
-        },
-        conversations: [conversation({ sharedCircleIds: ["circle-1"] })],
-        viewerMemberId: "member-1",
+        audience: { kind: "conversation", members: [owner], circles: [engineering] },
+        conversations: [conversation({ sharedCircleIds: [product.id] })],
+        viewerMemberId: owner.id,
       }),
     ).toStrictEqual([
       {
         id: "conversation-1",
         title: "Pricing rethink",
         canShare: true,
-        missingMemberIds: [],
-        missingTeamIds: ["circle-9"],
+        missingMembers: [],
+        missingCircles: [engineering],
       },
     ]);
   });
@@ -40,9 +46,9 @@ describe("gatedConversations", () => {
   it("passes a conversation the circle already sees", () => {
     expect(
       gatedConversations({
-        audience: { kind: "circle", teamId: "circle-1", name: "Product" },
-        conversations: [conversation({ sharedCircleIds: ["circle-1"] })],
-        viewerMemberId: "member-1",
+        audience: product,
+        conversations: [conversation({ sharedCircleIds: [product.id] })],
+        viewerMemberId: owner.id,
       }),
     ).toStrictEqual([]);
   });
@@ -50,26 +56,26 @@ describe("gatedConversations", () => {
   it("gates a conversation the circle cannot see and marks the owner as able to share", () => {
     expect(
       gatedConversations({
-        audience: { kind: "circle", teamId: "circle-1", name: "Product" },
-        conversations: [conversation({ sharedCircleIds: ["circle-2"] })],
-        viewerMemberId: "member-1",
+        audience: product,
+        conversations: [conversation({ sharedCircleIds: [engineering.id] })],
+        viewerMemberId: owner.id,
       }),
     ).toStrictEqual([
       {
         id: "conversation-1",
         title: "Pricing rethink",
         canShare: true,
-        missingMemberIds: [],
-        missingTeamIds: ["circle-1"],
+        missingMembers: [],
+        missingCircles: [product],
       },
     ]);
   });
 
   it("refuses to offer sharing for a conversation someone else owns", () => {
     const gated = gatedConversations({
-      audience: { kind: "circle", teamId: "circle-1", name: "Product" },
-      conversations: [conversation({ ownerMemberId: "member-2" })],
-      viewerMemberId: "member-1",
+      audience: product,
+      conversations: [conversation({ ownerMemberId: fabia.id })],
+      viewerMemberId: owner.id,
     });
 
     expect(gated).toStrictEqual([
@@ -77,32 +83,27 @@ describe("gatedConversations", () => {
         id: "conversation-1",
         title: "Pricing rethink",
         canShare: false,
-        missingMemberIds: [],
-        missingTeamIds: ["circle-1"],
+        missingMembers: [],
+        missingCircles: [product],
       },
     ]);
     expect(shareableConversations(gated)).toStrictEqual([]);
   });
 
-  it("reports only the audience members who cannot already read it", () => {
+  it("only includes the people needing access", () => {
     expect(
       gatedConversations({
-        audience: {
-          kind: "conversation",
-          memberIds: ["member-1", "member-2", "member-3"],
-          teamIds: [],
-          name: "this thread",
-        },
-        conversations: [conversation({ sharedMemberIds: ["member-2"] })],
-        viewerMemberId: "member-1",
+        audience: { kind: "conversation", members: [owner, fabia, bruno], circles: [] },
+        conversations: [conversation({ sharedMemberIds: [fabia.id] })],
+        viewerMemberId: owner.id,
       }),
     ).toStrictEqual([
       {
         id: "conversation-1",
         title: "Pricing rethink",
         canShare: true,
-        missingMemberIds: ["member-3"],
-        missingTeamIds: [],
+        missingMembers: [bruno],
+        missingCircles: [],
       },
     ]);
   });
@@ -110,15 +111,45 @@ describe("gatedConversations", () => {
   it("passes when every audience member already reads it", () => {
     expect(
       gatedConversations({
-        audience: {
-          kind: "conversation",
-          memberIds: ["member-1", "member-2"],
-          teamIds: [],
-          name: "this thread",
-        },
-        conversations: [conversation({ sharedMemberIds: ["member-2"] })],
-        viewerMemberId: "member-1",
+        audience: { kind: "conversation", members: [owner, fabia], circles: [] },
+        conversations: [conversation({ sharedMemberIds: [fabia.id] })],
+        viewerMemberId: owner.id,
       }),
     ).toStrictEqual([]);
+  });
+
+  it("still requests a circle grant when its current members have individual shares", () => {
+    const [gated] = gatedConversations({
+      audience: product,
+      conversations: [conversation({ sharedMemberIds: [fabia.id, bruno.id] })],
+      viewerMemberId: owner.id,
+    });
+
+    expect(gated).toMatchObject({
+      missingMembers: [],
+      missingCircles: [product],
+    });
+  });
+
+  it("compares people by identity, even when their display names match", () => {
+    const otherFabia = { ...fabia, id: "member-4" };
+    const [gated] = gatedConversations({
+      audience: { kind: "conversation", members: [fabia, otherFabia], circles: [] },
+      conversations: [conversation({ sharedMemberIds: [fabia.id] })],
+      viewerMemberId: owner.id,
+    });
+
+    expect(gated?.missingMembers).toStrictEqual([otherFabia]);
+  });
+});
+
+describe("memberRecipient", () => {
+  it("retains an unresolved member's identity without inventing a name", () => {
+    expect(memberRecipient("member-unavailable", undefined)).toStrictEqual({
+      kind: "member",
+      id: "member-unavailable",
+      name: "Person unavailable",
+      user: null,
+    });
   });
 });

@@ -1,3 +1,17 @@
+import type { AvatarStackEntry } from "$lib/components/agents/rows/shareEntries";
+import type { ShareUser } from "$lib/components/agents/sharing/types";
+
+export interface ShareGateMember {
+  readonly kind: "member";
+  readonly id: string;
+  readonly name: string;
+  readonly user: ShareUser | null;
+}
+
+export type ShareGateCircle = Extract<AvatarStackEntry, { kind: "circle" }>;
+
+export type ShareGateRecipient = ShareGateMember | ShareGateCircle;
+
 export interface MentionedConversationAccess {
   readonly id: string;
   readonly title: string;
@@ -6,25 +20,18 @@ export interface MentionedConversationAccess {
   readonly sharedCircleIds: ReadonlyArray<string>;
 }
 
-export interface CircleAudience {
-  readonly kind: "circle";
-  readonly teamId: string;
-  readonly name: string;
-}
-
 export interface ConversationAudience {
   readonly kind: "conversation";
-  readonly memberIds: ReadonlyArray<string>;
-  readonly teamIds: ReadonlyArray<string>;
-  readonly name: string;
+  readonly members: ReadonlyArray<ShareGateMember>;
+  readonly circles: ReadonlyArray<ShareGateCircle>;
 }
 
-export type MentionShareAudience = CircleAudience | ConversationAudience;
+export type MentionShareAudience = ShareGateCircle | ConversationAudience;
 
 export interface GatedConversation {
   readonly id: string;
   readonly title: string;
   readonly canShare: boolean;
-  readonly missingMemberIds: ReadonlyArray<string>;
-  readonly missingTeamIds: ReadonlyArray<string>;
+  readonly missingMembers: ReadonlyArray<ShareGateMember>;
+  readonly missingCircles: ReadonlyArray<ShareGateCircle>;
 }

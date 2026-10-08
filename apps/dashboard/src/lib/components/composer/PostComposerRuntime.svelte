@@ -123,7 +123,12 @@
   const shareGate = useMentionShareGate({
     audience: () =>
       selectedCircle
-        ? { kind: "circle", teamId: selectedCircle.id, name: selectedCircle.name }
+        ? {
+            kind: "circle",
+            id: selectedCircle.id,
+            name: selectedCircle.name,
+            emoji: selectedCircle.emoji,
+          }
         : undefined,
     surface: "post",
   });

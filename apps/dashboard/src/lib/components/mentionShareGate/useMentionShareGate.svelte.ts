@@ -60,12 +60,12 @@ export const useMentionShareGate = ({ audience, surface }: GateInputs) => {
     if (!zero) return false;
 
     const grants = [
-      ...conversation.missingMemberIds.map((memberId) =>
+      ...conversation.missingMembers.map(({ id: memberId }) =>
         zero.mutate(
           mutators.ai.addMemberShare({ id: createId(), conversationId: conversation.id, memberId }),
         ),
       ),
-      ...conversation.missingTeamIds.map((teamId) =>
+      ...conversation.missingCircles.map(({ id: teamId }) =>
         zero.mutate(
           mutators.ai.addCircleShare({ id: createId(), conversationId: conversation.id, teamId }),
         ),
@@ -112,9 +112,6 @@ export const useMentionShareGate = ({ audience, surface }: GateInputs) => {
     },
     get conversations() {
       return gated;
-    },
-    get audienceName() {
-      return audience()?.name ?? "";
     },
     get canShare() {
       return shareableConversations(gated).length > 0;

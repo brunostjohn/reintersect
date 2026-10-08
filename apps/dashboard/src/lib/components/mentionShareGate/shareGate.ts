@@ -1,10 +1,28 @@
-import type { GatedConversation, MentionedConversationAccess, MentionShareAudience } from "./types";
+import type {
+  GatedConversation,
+  MentionedConversationAccess,
+  MentionShareAudience,
+  ShareGateCircle,
+  ShareGateMember,
+} from "./types";
+import { m } from "@reintersect/copy/messages";
+import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { Array, HashSet, Match, Option, pipe } from "effect";
 
 interface MissingReaders {
-  readonly missingMemberIds: ReadonlyArray<string>;
-  readonly missingTeamIds: ReadonlyArray<string>;
+  readonly missingMembers: ReadonlyArray<ShareGateMember>;
+  readonly missingCircles: ReadonlyArray<ShareGateCircle>;
 }
+
+export const memberRecipient = (
+  id: string,
+  user: ShareGateMember["user"] | undefined,
+): ShareGateMember => ({
+  kind: "member",
+  id,
+  name: userDisplayName(user, m.sidebar_chrome_share_gate_person_unavailable()),
+  user: user ?? null,
+});
 
 const readerMemberIds = (conversation: MentionedConversationAccess) =>
   HashSet.fromIterable([conversation.ownerMemberId, ...conversation.sharedMemberIds]);
@@ -14,20 +32,20 @@ const missingReaders = (
   audience: MentionShareAudience,
 ): MissingReaders =>
   Match.value(audience).pipe(
-    Match.when({ kind: "circle" }, ({ teamId }) => ({
-      missingMemberIds: Array.empty<string>(),
-      missingTeamIds: Array.contains(conversation.sharedCircleIds, teamId)
-        ? Array.empty<string>()
-        : Array.of(teamId),
+    Match.when({ kind: "circle" }, (circle) => ({
+      missingMembers: Array.empty<ShareGateMember>(),
+      missingCircles: Array.contains(conversation.sharedCircleIds, circle.id)
+        ? Array.empty<ShareGateCircle>()
+        : Array.of(circle),
     })),
-    Match.when({ kind: "conversation" }, ({ memberIds, teamIds }) => {
+    Match.when({ kind: "conversation" }, ({ members, circles }) => {
       const readers = readerMemberIds(conversation);
 
       return {
-        missingMemberIds: Array.filter(memberIds, (memberId) => !HashSet.has(readers, memberId)),
-        missingTeamIds: Array.filter(
-          teamIds,
-          (teamId) => !Array.contains(conversation.sharedCircleIds, teamId),
+        missingMembers: Array.filter(members, ({ id }) => !HashSet.has(readers, id)),
+        missingCircles: Array.filter(
+          circles,
+          ({ id }) => !Array.contains(conversation.sharedCircleIds, id),
         ),
       };
     }),
@@ -51,15 +69,14 @@ export const gatedConversations = ({
       pipe(
         missingReaders(conversation, audience),
         Option.liftPredicate(
-          ({ missingMemberIds, missingTeamIds }) =>
-            missingMemberIds.length + missingTeamIds.length > 0,
+          ({ missingMembers, missingCircles }) => missingMembers.length + missingCircles.length > 0,
         ),
-        Option.map(({ missingMemberIds, missingTeamIds }) => ({
+        Option.map(({ missingMembers, missingCircles }) => ({
           id: conversation.id,
           title: conversation.title,
           canShare: conversation.ownerMemberId === viewerMemberId,
-          missingMemberIds,
-          missingTeamIds,
+          missingMembers,
+          missingCircles,
         })),
       ),
     ),

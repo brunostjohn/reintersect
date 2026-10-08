@@ -288,7 +288,9 @@
 
   const shareGate = useMentionShareGate({
     audience: () =>
-      post.team ? { kind: "circle", teamId: post.team.id, name: post.team.name } : undefined,
+      post.team
+        ? { kind: "circle", id: post.team.id, name: post.team.name, emoji: post.team.emoji }
+        : undefined,
     surface: "reply",
   });
 

@@ -9,7 +9,11 @@
   import { useReviewComments, withReviewComments } from "$lib/components/agents/panel/review";
   import QueuePanel from "$lib/components/agents/queue/QueuePanel.svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
+  import {
+    MentionShareGate,
+    memberRecipient,
+    useMentionShareGate,
+  } from "$lib/components/mentionShareGate";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { stashLocalEditorDraft, useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { pastedTextFileName } from "./attachmentNames";
@@ -189,12 +193,18 @@
 
       return {
         kind: "conversation",
-        memberIds: [
-          conversation.memberId,
-          ...(conversation.sharedWithMembers ?? []).map(({ memberId }) => memberId),
+        members: [
+          memberRecipient(conversation.memberId, conversation.member?.user),
+          ...(conversation.sharedWithMembers ?? []).map(({ memberId, member }) =>
+            memberRecipient(memberId, member?.user),
+          ),
         ],
-        teamIds: (conversation.sharedWithCircles ?? []).map(({ teamId }) => teamId),
-        name: m.agents_composer_mention_audience_everyone(),
+        circles: (conversation.sharedWithCircles ?? []).map(({ teamId, team }) => ({
+          kind: "circle" as const,
+          id: teamId,
+          name: team?.name ?? m.sidebar_chrome_share_gate_circle_unavailable(),
+          emoji: team?.emoji ?? null,
+        })),
       };
     },
     surface: "agent",
