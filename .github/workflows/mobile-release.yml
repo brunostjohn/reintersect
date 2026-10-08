@@ -37,7 +37,7 @@ jobs:
   changes:
     name: Classify mobile changes 🚦
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       actions: read
       contents: read
@@ -45,8 +45,7 @@ jobs:
       run:
         shell: bash
     outputs:
-      native: ${{ steps.released.outputs.sha == '' || steps.filter.outputs.native == 'true' }}
-      bundle: ${{ steps.filter.outputs.bundle == 'true' }}
+      native: ${{ steps.released.outputs.sha == '' || steps.compare.outputs.native == 'true' }}
       profile: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     steps:
       - uses: actions/checkout@v6
@@ -65,36 +64,50 @@ jobs:
           fi
           echo "Last successful mobile release on $GITHUB_REF_NAME: ${sha:-none}"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: Check for native and bundled changes 🔍
-        id: filter
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
         if: steps.released.outputs.sha != ''
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
         with:
-          base: ${{ steps.released.outputs.sha }}
-          filters: |
-            native:
-              - 'apps/mobile/**'
-              - 'patches/**'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - '.github/workflows/eas-build.yml'
-              - '.github/workflows/mobile-release.yml'
-              - '.github/scripts/eas-profile.mjs'
-            bundle:
-              - 'apps/backend/src/**'
-              - 'apps/background-jobs/src/**'
-              - 'packages/agent-memory/**'
-              - 'packages/calls/**'
-              - 'packages/connect-svelte/**'
-              - 'packages/copy/**'
-              - 'packages/database/**'
-              - 'packages/decisions/**'
-              - 'packages/effect/**'
-              - 'packages/facehash/**'
-              - 'packages/tiptap/**'
-              - 'packages/ui/**'
-              - 'packages/ui-react-native/**'
-              - 'packages/zero/**'
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm 🧳
+        if: steps.released.outputs.sha != ''
+        run: corepack enable
+      - name: Get pnpm store directory 📁
+        if: steps.released.outputs.sha != ''
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v5
+        name: Setup pnpm cache 💾
+        if: steps.released.outputs.sha != ''
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Compare native fingerprints 🔏
+        id: compare
+        if: steps.released.outputs.sha != ''
+        env:
+          RELEASED_SHA: ${{ steps.released.outputs.sha }}
+          APP_VARIANT: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+        run: |
+          fingerprint() {
+            pnpm install --frozen-lockfile >&2
+            pnpm --filter @reintersect/mobile exec expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/$1.json"
+            node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).hash' "$RUNNER_TEMP/$1.json"
+          }
+          head_sha="$(git rev-parse HEAD)"
+          git checkout --quiet "$RELEASED_SHA"
+          released="$(fingerprint released)"
+          git checkout --quiet "$head_sha"
+          current="$(fingerprint current)"
+          echo "$APP_VARIANT fingerprint: released $released, current $current"
+          if [ "$released" = "$current" ]; then
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            pnpm --filter @reintersect/mobile exec fingerprint fingerprint:diff "$RUNNER_TEMP/released.json" "$RUNNER_TEMP/current.json" || true
+          fi
 
   testflight:
     name: TestFlight ${{ needs.changes.outputs.profile }} build 🛫
@@ -113,7 +126,7 @@ jobs:
   update:
     name: EAS Update to ${{ needs.changes.outputs.profile }} 📦
     needs: changes
-    if: needs.changes.outputs.native != 'true' && needs.changes.outputs.bundle == 'true'
+    if: needs.changes.outputs.native != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
