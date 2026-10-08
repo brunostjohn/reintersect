@@ -390,7 +390,10 @@ Workbox generations share a precache. Activating an older waiting worker while a
 installs can delete a hashed chunk that the installer has already reused. The update controller
 therefore waits for the current installer and re-reads the registration before activation. A
 bounded install wait produces a deferred result; it never permits activation while an installer
-remains. The worker independently rejects `SKIP_WAITING` during an install. Failed installs and
+remains. The worker independently rejects `SKIP_WAITING` during an install. Activation completes on
+`controllerchange` or when the waiting worker reaches `activated`. The worker does not call
+`clients.claim()`, so a page that no worker controls (for example, after a hard reload) gets no
+`controllerchange` and depends on the state change. Failed installs and
 activation timeouts leave the current page intact with a retryable toast. Background update checks
 are suppressed during an apply attempt.
 

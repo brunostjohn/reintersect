@@ -23,6 +23,7 @@ export type InstallOutcome = "ready" | "installing" | "install-failed";
 
 export type ActivationOutcome =
   | "controller-changed"
+  | "activated"
   | "timeout"
   | "no-waiting-worker"
   | "installing";

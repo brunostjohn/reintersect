@@ -206,6 +206,29 @@ describe("AppUpdateStore applyUpdate", () => {
     cleanup();
   });
 
+  it("navigates an uncontrolled page once the waiting worker activates", async () => {
+    installServiceWorkerContainer({ controlled: false });
+    const { store, cleanup } = createStore();
+    const registration = new FakeRegistration();
+    const waiting = new FakeWorker();
+    registration.waiting = waiting;
+    store.adoptRegistration(asRegistration(registration));
+
+    const applied = store.applyUpdate("click", "https://app.test/circles/general");
+    await vi.waitFor(() =>
+      expect(waiting.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" }),
+    );
+
+    waiting.setState("activated");
+    await applied;
+
+    expect(navigateMock.hardNavigate).toHaveBeenCalledExactlyOnceWith(
+      "https://app.test/circles/general",
+    );
+    expect(store.problem).toBeNull();
+    cleanup();
+  });
+
   it("falls back to a plain navigation when no worker is waiting", async () => {
     installServiceWorkerContainer();
     const { store, cleanup } = createStore();

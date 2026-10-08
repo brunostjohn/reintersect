@@ -177,6 +177,18 @@ describe("activateWaitingWorker", () => {
     await expect(activation).resolves.toBe("controller-changed");
   });
 
+  it("resolves activated when the worker activates without a controller change", async () => {
+    vi.stubGlobal("navigator", { serviceWorker: new EventTarget() });
+    const registration = new FakeRegistration();
+    const worker = new FakeWorker();
+    registration.waiting = worker;
+
+    const activation = activateWaitingWorker(asRegistration(registration));
+    worker.setState("activated");
+
+    await expect(activation).resolves.toBe("activated");
+  });
+
   it("defers when the waiting worker reports an installing replacement", async () => {
     const container = new EventTarget();
     vi.stubGlobal("navigator", { serviceWorker: container });

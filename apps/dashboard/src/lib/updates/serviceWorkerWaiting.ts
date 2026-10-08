@@ -90,9 +90,13 @@ export const activateWaitingWorker = (registration: ServiceWorkerRegistration) =
       clearTimeout(timer);
       container.removeEventListener("controllerchange", handleControllerChange);
       container.removeEventListener("message", handleMessage);
+      waiting.removeEventListener("statechange", handleStateChange);
       resolve(outcome);
     };
     const handleControllerChange = () => finish("controller-changed");
+    const handleStateChange = () => {
+      if (waiting.state === "activated") finish("activated");
+    };
     const handleMessage = (event: MessageEvent) => {
       if (event.source === waiting && event.data?.type === "UPDATE_DEFERRED") finish("installing");
     };
@@ -100,5 +104,6 @@ export const activateWaitingWorker = (registration: ServiceWorkerRegistration) =
 
     container.addEventListener("controllerchange", handleControllerChange);
     container.addEventListener("message", handleMessage);
+    waiting.addEventListener("statechange", handleStateChange);
     waiting.postMessage({ type: "SKIP_WAITING" });
   });
