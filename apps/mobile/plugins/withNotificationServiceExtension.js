@@ -159,6 +159,7 @@ function alignExtensionBuildSettings(xcodeProject, modConfig, iosDeploymentTarge
     buildSettings.CODE_SIGN_STYLE = "Automatic";
     buildSettings.MARKETING_VERSION = modConfig.version ?? "1.0.0";
     buildSettings.CURRENT_PROJECT_VERSION = modConfig.ios?.buildNumber ?? "1";
+    buildSettings.PODS_ROOT = `"$(SRCROOT)/Pods"`;
   }
 }
 
