@@ -34,15 +34,21 @@ interface UseTurnRewriteInputs {
 interface ResendEditedMessageOptions {
   content: JSONContent;
   userMessageId: string;
+  onApplied: () => void;
 }
 
 const plainContent = (content: unknown) =>
   Schema.decodeUnknownOption(JsonContentSchema)($state.snapshot(content));
 
+const rejectEdit = (error: unknown) => {
+  captureException(error);
+  toast.error(m.agents_errors_edit_failed());
+};
+
 export class TurnRewriteState {
   readonly #inputs: () => UseTurnRewriteInputs;
   readonly #z = useZero();
-  #inFlight = false;
+  #inFlight = $state(false);
 
   constructor(inputs: () => UseTurnRewriteInputs) {
     this.#inputs = inputs;
@@ -177,7 +183,11 @@ export class TurnRewriteState {
     onGenerationQueued();
   };
 
-  resendEditedMessage = async ({ content, userMessageId }: ResendEditedMessageOptions) => {
+  resendEditedMessage = async ({
+    content,
+    userMessageId,
+    onApplied,
+  }: ResendEditedMessageOptions) => {
     const { chat, conversationId, rootEvents } = this.#inputs();
 
     if (!this.canRewrite || conversationId === undefined) return false;
@@ -192,13 +202,22 @@ export class TurnRewriteState {
     try {
       chat.messages = chatSkeletons(rootEvents);
 
-      const { server } = this.#z.mutate(
+      const { client, server } = this.#z.mutate(
         mutators.ai.editUserMessage({ conversationId, userMessageId, content }),
       );
+      const applied = await client.catch((error: unknown) => ({ type: "error" as const, error }));
+
+      if (applied.type === "error") {
+        rejectEdit(applied.error);
+        return false;
+      }
+
+      onApplied();
+
       const edited = await server.catch((error: unknown) => ({ type: "error" as const, error }));
 
       if (edited.type === "error") {
-        captureException(edited.error);
+        rejectEdit(edited.error);
         return false;
       }
 

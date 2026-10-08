@@ -87,6 +87,7 @@
     "@rn-primitives/toggle-group": "catalog:react-native",
     "@rn-primitives/tooltip": "catalog:react-native",
     "@rn-primitives/types": "catalog:react-native",
+    "expo-image": "catalog:react-native",
     "lucide-react-native": "catalog:react-native",
     "nativewind": "catalog:react-native",
     "react-native-reanimated": "catalog:react-native",

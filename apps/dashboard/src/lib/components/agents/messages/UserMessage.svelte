@@ -33,8 +33,6 @@
   const auth = useAuthContext();
 
   const isLastUserMessage = $derived(message.id === core.turns.lastUserMessageId);
-  const turnSettled = $derived(core.turnSettled);
-  const latestTurnCompacted = $derived(core.latestTurnCompacted);
   const showAuthor = $derived(core.hasMultipleParticipants);
   const selfAuthor = $derived(core.selfAuthor);
   const onResendEdit = $derived(core.turnRewrite.resendEditedMessage);
@@ -65,10 +63,9 @@
   const canEdit = $derived(
     core.capabilities.edit &&
       isLastUserMessage &&
-      turnSettled &&
+      core.turnRewrite.canRewrite &&
       content !== undefined &&
-      isOwnMessage &&
-      !latestTurnCompacted,
+      isOwnMessage,
   );
 
   const handleEdit = () => {

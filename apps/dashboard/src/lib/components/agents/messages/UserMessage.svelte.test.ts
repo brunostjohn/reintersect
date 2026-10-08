@@ -79,7 +79,7 @@ const core = {
   latestTurnCompacted: false,
   hasMultipleParticipants: true,
   selfAuthor: undefined,
-  turnRewrite: { resendEditedMessage: vi.fn() },
+  turnRewrite: { canRewrite: true, resendEditedMessage: vi.fn() },
   composerSend: { pendingMessage: () => undefined },
   conversationId: "convo-1",
   reactionsEnabled: true,
@@ -191,5 +191,23 @@ describe("UserMessage edit", () => {
     });
 
     expect(screen.queryByRole("button", { name: "Edit" }) !== null).toBe(offered);
+  });
+
+  it("holds edit back while a saved edit is still being resent", () => {
+    render(UserMessageTestHost, {
+      props: {
+        core: { ...core, turnRewrite: { ...core.turnRewrite, canRewrite: false } },
+        message: promptMessage([BUBBLE_TEXT]),
+        meta: {
+          createdAt: 0,
+          eventId: "event-1",
+          sortPath: "event-1",
+          author: { ...author, memberId: "member-1" },
+        } as unknown as ConversationMessageMeta,
+      } as unknown as ComponentProps<typeof UserMessageTestHost>,
+    });
+
+    expect(screen.getByText(BUBBLE_TEXT)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 });

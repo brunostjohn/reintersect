@@ -8,7 +8,10 @@ import { assert, describe, expect, it, vi } from "vitest";
 import { useTurnRewrite } from "./useTurnRewrite.svelte";
 
 const mocks = vi.hoisted(() => ({
-  mutate: vi.fn((_request: unknown) => ({ server: Promise.resolve({ type: "success" }) })),
+  mutate: vi.fn((_request: unknown) => ({
+    client: Promise.resolve({ type: "success" }),
+    server: Promise.resolve({ type: "success" }),
+  })),
   resetAgentSession: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -144,10 +147,13 @@ describe("useTurnRewrite", () => {
       { id: "user-event-0", userMessage: { id: "user-0", content: PROMPT } },
       { id: "assistant-event-0", assistantMessage: { id: "assistant-0" } },
     ]);
+    const onApplied = vi.fn();
 
-    expect(await rewrite.resendEditedMessage({ content: edited, userMessageId: "user-0" })).toBe(
-      true,
-    );
+    expect(
+      await rewrite.resendEditedMessage({ content: edited, userMessageId: "user-0", onApplied }),
+    ).toBe(true);
+
+    expect(onApplied).toHaveBeenCalledOnce();
 
     expect(calls[0]?.messages).toStrictEqual([
       { id: "user-0", role: "user", parts: [] },
@@ -167,6 +173,85 @@ describe("useTurnRewrite", () => {
     const [[sent]] = chat.sendMessage.mock.calls as unknown as [[AgentUIMessage]];
 
     expect(() => structuredClone(sent)).not.toThrow();
+
+    cleanup();
+  });
+
+  it("hands the edit back as applied while the reply it asked for is still streaming", async () => {
+    const { chat, cleanup, rewrite } = createRewrite([
+      { id: "user-event-0", userMessage: { id: "user-0", content: PROMPT } },
+      { id: "assistant-event-0", assistantMessage: { id: "assistant-0" } },
+    ]);
+    const stream = Promise.withResolvers<void>();
+    const applied = Promise.withResolvers<void>();
+
+    chat.sendMessage.mockImplementationOnce(() => stream.promise);
+
+    const resent = rewrite.resendEditedMessage({
+      content: EDITED,
+      userMessageId: "user-0",
+      onApplied: applied.resolve,
+    });
+
+    await applied.promise;
+    await vi.waitFor(() => expect(chat.sendMessage).toHaveBeenCalledOnce());
+
+    expect(rewrite.canRewrite).toBe(false);
+
+    stream.resolve();
+
+    expect(await resent).toBe(true);
+    expect(rewrite.canRewrite).toBe(true);
+
+    cleanup();
+  });
+
+  it("leaves the edit unapplied and says so when it is rejected locally", async () => {
+    const { chat, cleanup, rewrite } = createRewrite([
+      { id: "user-event-0", userMessage: { id: "user-0", content: PROMPT } },
+    ]);
+    const onApplied = vi.fn();
+
+    mocks.mutate.mockImplementationOnce(() => ({
+      client: Promise.resolve({ type: "error", error: new Error("generation running") }),
+      server: Promise.resolve({ type: "error", error: new Error("generation running") }),
+    }));
+
+    expect(
+      await rewrite.resendEditedMessage({ content: EDITED, userMessageId: "user-0", onApplied }),
+    ).toBe(false);
+
+    expect(onApplied).not.toHaveBeenCalled();
+    expect(chat.sendMessage).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Couldn't save your edit. Try again in a moment.",
+    );
+    expect(rewrite.canRewrite).toBe(true);
+
+    cleanup();
+  });
+
+  it("sends nothing and says so when the server rejects an edit that already applied", async () => {
+    const { chat, cleanup, rewrite } = createRewrite([
+      { id: "user-event-0", userMessage: { id: "user-0", content: PROMPT } },
+    ]);
+    const onApplied = vi.fn();
+
+    mocks.mutate.mockImplementationOnce(() => ({
+      client: Promise.resolve({ type: "success" }),
+      server: Promise.reject(new Error("offline")),
+    }));
+
+    expect(
+      await rewrite.resendEditedMessage({ content: EDITED, userMessageId: "user-0", onApplied }),
+    ).toBe(false);
+
+    expect(onApplied).toHaveBeenCalledOnce();
+    expect(chat.sendMessage).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Couldn't save your edit. Try again in a moment.",
+    );
+    expect(rewrite.canRewrite).toBe(true);
 
     cleanup();
   });
@@ -207,7 +292,10 @@ describe("useTurnRewrite", () => {
     mocks.mutate.mockImplementationOnce((mutation) => {
       order.push((mutation as { name: string }).name);
 
-      return { server: Promise.resolve({ type: "success" }) };
+      return {
+        client: Promise.resolve({ type: "success" }),
+        server: Promise.resolve({ type: "success" }),
+      };
     });
 
     await rewrite.retryReply(

@@ -43,7 +43,7 @@ export interface ConversationListCore {
   readonly feedbackApi: MessageFeedbackApi | undefined;
   readonly turnRewrite: Pick<
     ConversationCore["turnRewrite"],
-    "retryReply" | "resendEditedMessage" | "regenerate"
+    "canRewrite" | "retryReply" | "resendEditedMessage" | "regenerate"
   >;
   readonly composerSend: Pick<ConversationCore["composerSend"], "retry" | "pendingMessage">;
 }

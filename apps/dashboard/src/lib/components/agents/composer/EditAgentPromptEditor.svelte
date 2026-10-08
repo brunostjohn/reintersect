@@ -10,7 +10,11 @@
   interface Props {
     editKey: string;
     userMessageId: string;
-    onResendEdit: (options: { content: JSONContent; userMessageId: string }) => Promise<boolean>;
+    onResendEdit: (options: {
+      content: JSONContent;
+      userMessageId: string;
+      onApplied: () => void;
+    }) => Promise<boolean>;
     class?: string;
   }
 
@@ -37,13 +41,15 @@
 
     isSaving = true;
 
-    const resent = await onResendEdit({ content: trimmed, userMessageId }).finally(() => {
+    const resent = await onResendEdit({
+      content: trimmed,
+      userMessageId,
+      onApplied: () => editDrafts.confirm(editKey),
+    }).finally(() => {
       isSaving = false;
     });
 
-    if (!resent) return;
-
-    editDrafts.confirm(editKey);
+    if (!(resent || editDrafts.has(editKey))) editDrafts.start(editKey, trimmed);
   };
 
   const handleCancel = () => {

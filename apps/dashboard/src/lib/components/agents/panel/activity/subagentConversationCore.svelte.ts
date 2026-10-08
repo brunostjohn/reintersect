@@ -38,6 +38,7 @@ export class SubagentConversationCore implements ConversationListCore {
   readonly selfAuthor = undefined;
   readonly feedbackApi = undefined;
   readonly turnRewrite: ConversationListCore["turnRewrite"] = {
+    canRewrite: false,
     retryReply: () => Promise.resolve(),
     resendEditedMessage: () => Promise.resolve(false),
     regenerate: () => Promise.resolve(),

@@ -1,6 +1,7 @@
 {
   "agents_errors_start_fresh_session": "Start fresh session",
   "agents_errors_fresh_session_failed": "Couldn't start a fresh session. Try again in a moment.",
+  "agents_errors_edit_failed": "Couldn't save your edit. Try again in a moment.",
   "agents_errors_overloaded_title": "{vendor} is overloaded",
   "agents_errors_overloaded_detail": "{vendor} is turning requests away because its servers are at capacity. Nothing is wrong with your account.",
   "agents_errors_unavailable_title": "{vendor} couldn't complete the request",
