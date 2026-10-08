@@ -52,7 +52,9 @@ A store build:
 4. Uploads the `.ipa` as the `application-archive` artifact for 14 days.
 5. When called from `mobile-release.yml`, runs `asc publish testflight --wait --submit --confirm` with the submit profile's `groups` and the head commit subject as What to Test. For an uploaded build `asc` skips internal groups that distribute automatically (Apple rejects adding builds to them, and both apps' Reintersect group does), and it submits for Beta App Review only when an external group was added, so only production's External Ppl goes to review. Uploads and processing may take up to 45 minutes (`ASC_TIMEOUT`).
 
-Every build logs its runtime fingerprint, so the first run can be checked against the runtime version `eas update` reports.
+The build computes the runtime fingerprint with `expo-updates fingerprint:generate` (the same value `eas update` resolves) and passes it to `xcodebuild` as the `EXPO_UPDATES_FINGERPRINT_OVERRIDE` build setting. Without the override, expo-updates fingerprints again inside the Xcode build phase, gets a different hash, and the binary never matches a published update. Pass it as a build setting, not only an environment variable: Xcode reliably exports build settings to run-script phases.
+
+Compiler caching through ccache does not work on Xcode 27: React Native's `ccache-clang.sh` reads `CCACHE_BINARY` from the environment, Xcode does not export it to compiler processes, and every compile falls back to plain `clang`.
 
 Sentry source maps and debug symbols upload during the archive when `SENTRY_AUTH_TOKEN` is available, with `SENTRY_ALLOW_FAILURE` set. Without the token the archive sets `SENTRY_DISABLE_AUTO_UPLOAD` and carries on.
 
@@ -68,7 +70,7 @@ GitHub holds only `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICA
 
 ## Over-the-air updates
 
-`runtimeVersion` uses the `fingerprint` policy, so an update reaches only binaries whose native fingerprint matches. Each variant sends `expo-channel-name` with its channel. `apps/mobile/fingerprint.config.js` skips `version` and `ios.buildNumber`, so the per-build number does not change the runtime. Anything else in the app config, `eas.json`, config plugins, patches and native dependencies does: those changes need a TestFlight build, and the path rules above already make one.
+`runtimeVersion` uses the `fingerprint` policy, so an update reaches only binaries whose native fingerprint matches. Each variant sends `expo-channel-name` with its channel. `apps/mobile/fingerprint.config.js` skips `version` and `ios.buildNumber`, so the per-build number does not change the runtime. Anything else in the app config, `eas.json`, config plugins, patches and native dependencies does: those changes need a TestFlight build, and the path rules above already make one. EAS needs a channel per variant (`staging`, `production`) before the first update; `eas channel:create staging` made the staging one.
 
 A Release build without a variant keeps today's behaviour: no channel header, and the Detox build turns updates off with `EXUpdatesEnabled false`.
 

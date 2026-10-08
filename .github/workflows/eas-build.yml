@@ -161,11 +161,13 @@ jobs:
           build_number="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).nextBuildNumber' "$RUNNER_TEMP/next-build-number.json")"
           echo "Building $EAS_PROFILE build $build_number"
           echo "IOS_BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
-      - name: Log runtime fingerprint 🔏
+      - name: Pin runtime fingerprint 🔏
         working-directory: apps/mobile
         run: |
           pnpm exec expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/fingerprint.json"
-          echo "Runtime fingerprint: $(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).hash' "$RUNNER_TEMP/fingerprint.json")"
+          fingerprint="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).hash' "$RUNNER_TEMP/fingerprint.json")"
+          echo "Runtime fingerprint: $fingerprint"
+          echo "EXPO_UPDATES_FINGERPRINT_OVERRIDE=$fingerprint" >> "$GITHUB_ENV"
       - name: Prebuild iOS project 🧱
         working-directory: apps/mobile
         run: pnpm exec expo prebuild --platform ios --no-install
@@ -176,24 +178,8 @@ jobs:
           key: ${{ runner.os }}-pods-${{ hashFiles('pnpm-lock.yaml', 'patches/**', 'apps/mobile/app.json', 'apps/mobile/app.config.ts', 'apps/mobile/plugins/**') }}
           restore-keys: |
             ${{ runner.os }}-pods-
-      - name: Install ccache 🗄️
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: |
-          command -v ccache >/dev/null || brew install ccache
-          ccache --show-config | grep cache_dir
-      - uses: actions/cache@v5
-        name: Setup ccache 💾
-        with:
-          path: ~/Library/Caches/ccache
-          key: ${{ runner.os }}-ccache-${{ steps.profile.outputs.simulator == 'true' && 'simulator' || 'device' }}-${{ github.run_id }}
-          restore-keys: |
-            ${{ runner.os }}-ccache-${{ steps.profile.outputs.simulator == 'true' && 'simulator' || 'device' }}-
       - name: Install pods 🫛
         working-directory: apps/mobile/ios
-        env:
-          USE_CCACHE: "1"
         run: pod install
       - name: Archive iOS app 📦
         if: steps.profile.outputs.simulator != 'true'
@@ -219,6 +205,7 @@ jobs:
             -quiet \
             DEVELOPMENT_TEAM=D4V6TYW959 \
             CODE_SIGN_STYLE=Automatic \
+            EXPO_UPDATES_FINGERPRINT_OVERRIDE="$EXPO_UPDATES_FINGERPRINT_OVERRIDE" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
       - name: Export IPA 📤
         if: steps.profile.outputs.simulator != 'true'
@@ -269,16 +256,11 @@ jobs:
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/derived" \
             -quiet \
+            EXPO_UPDATES_FINGERPRINT_OVERRIDE="$EXPO_UPDATES_FINGERPRINT_OVERRIDE" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
           mkdir -p "$RUNNER_TEMP/build"
           tar -czf "$RUNNER_TEMP/build/Reintersect-simulator.tar.gz" \
             -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" Reintersect.app
-      - name: Show ccache stats 📊
-        if: always()
-        run: |
-          ccache --max-size=2G >/dev/null || true
-          ccache --cleanup >/dev/null || true
-          ccache --show-stats || true
       - uses: actions/upload-artifact@v7
         name: Upload application archive 📤
         with:
