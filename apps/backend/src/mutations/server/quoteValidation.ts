@@ -2,26 +2,28 @@ import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
 import type { PostedCallQuote } from "#mutations/server/callQuoteValidation";
 import { isDeepStrictEqual } from "node:util";
-import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { hasAccessToFile } from "@reintersect/effect/services";
 import {
   decodeQuoteAttrs,
   getQuoteNodes,
   hasQuotedMediaNodes,
+  mapQuoteNodes,
   projectAnchorText,
   type QuoteConversationSource,
-  type QuoteVideoSource,
-  resolveTextAnchor,
+  type QuoteSource,
   type TextAnchor,
+  textAnchorEquivalence,
 } from "@reintersect/tiptap/isomorphic";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
-import { Array, Effect, HashSet, Match, Option, Schema } from "effect";
+import { Array, Effect, Match, Option, pipe } from "effect";
+import { canonicalizeAnchor } from "#mutations/server/anchorCanonicalization";
 import { loadCallMessageQuoteContent } from "#mutations/server/callMessageQuoteValidation";
 import { normalizeQuotedText, validateCallQuote } from "#mutations/server/callQuoteValidation";
 import { validateCallSummaryQuote } from "#mutations/server/callSummaryQuoteValidation";
+import { embedsOnlySourceNodes } from "#mutations/server/quoteEmbeds";
+import { validateVideoQuote } from "#mutations/server/videoQuoteValidation";
 
 interface ValidateQuotesOptions {
   readonly content: JSONContent;
@@ -34,110 +36,30 @@ interface QuoteSourceOptions {
   readonly ctx: SessionCtx;
 }
 
-interface VideoQuoteOptions {
-  readonly quote: JSONContent;
-  readonly source: QuoteVideoSource;
-  readonly ctx: SessionCtx;
-}
-
 interface AnchoredQuoteOptions {
   readonly quote: JSONContent;
   readonly anchor: TextAnchor;
   readonly sourceContent: JSONContent;
+  readonly kind: QuoteSource["kind"];
 }
 
-const TRANSCRIPT_CUE_TOLERANCE_MS = 1000;
-
-const TRANSCRIPT_EMBEDS: JSONContent = { type: "doc" };
+interface RewriteAnchorOptions {
+  readonly quote: JSONContent;
+  readonly current: TextAnchor;
+  readonly canonical: TextAnchor;
+}
 
 const invalidContent = (message: string) =>
   new InvalidArgumentException({ argumentName: "content", message });
 
 const unreadableQuote = () => invalidContent("Quotes must reference a conversation you can read");
 
-const MentionIdentitySchema = Schema.Struct({ id: Schema.String, itemType: Schema.String });
-const ReferenceIdentitySchema = Schema.Struct({ url: Schema.String });
-
-const mentionIdentities = (node: JSONContent): readonly string[] => [
-  ...(node.type === "mention"
-    ? Array.fromOption(
-        Schema.decodeUnknownOption(MentionIdentitySchema)(node.attrs).pipe(
-          Option.map(({ id, itemType }) => `${itemType}:${id}`),
-        ),
-      )
-    : []),
-  ...Array.flatMap(node.content ?? [], mentionIdentities),
-];
-
-const referenceIdentities = (node: JSONContent): readonly string[] => [
-  ...(node.type === "externalReference"
-    ? Array.fromOption(
-        Schema.decodeUnknownOption(ReferenceIdentitySchema)(node.attrs).pipe(
-          Option.map(({ url }) => url),
-        ),
-      )
-    : []),
-  ...Array.flatMap(node.content ?? [], referenceIdentities),
-];
-
-const embedsOnlySourceNodes = (quote: JSONContent, sourceContent: JSONContent) => {
-  const sourceMentions = HashSet.fromIterable(mentionIdentities(sourceContent));
-  const sourceReferences = HashSet.fromIterable(referenceIdentities(sourceContent));
-
-  return (
-    Array.every(mentionIdentities(quote), (key) => HashSet.has(sourceMentions, key)) &&
-    Array.every(referenceIdentities(quote), (key) => HashSet.has(sourceReferences, key))
-  );
-};
-
 const changedQuote = () => invalidContent("The quoted text has changed. Select it again.");
 
-const unreadableVideoQuote = () =>
-  invalidContent("Quotes must reference a moment in a video you can read");
-
-const unmatchedTranscript = () =>
-  invalidContent("Quoted text must match the transcript at that moment");
-
-const validateVideoQuote = Effect.fn("quoteValidation.validateVideoQuote")(function* ({
-  quote,
-  source,
-  ctx,
-}: VideoQuoteOptions) {
-  const db = yield* PrismaService;
-
-  yield* hasAccessToFile({ fileId: source.id, memberId: ctx.memberId }).pipe(
-    Effect.catchTags({
-      NotAllowedError: () => Effect.fail(unreadableVideoQuote()),
-      NotFoundError: () => Effect.fail(unreadableVideoQuote()),
-    }),
-  );
-
-  const asset = yield* db.videoAsset.findUnique({
-    where: { fileUploadId: source.id },
-    select: {
-      cues: {
-        where: {
-          startMs: { lte: source.timeMs + TRANSCRIPT_CUE_TOLERANCE_MS },
-          endMs: { gte: source.timeMs - TRANSCRIPT_CUE_TOLERANCE_MS },
-        },
-        select: { text: true },
-      },
-    },
-  });
-  const cues = yield* Option.fromNullable(asset).pipe(
-    Option.map((row) => row.cues),
-    Effect.mapError(unreadableVideoQuote),
-  );
-  const quotedText = normalizeQuotedText(
-    projectAnchorText({ type: "doc", content: quote.content ?? [] }),
-  );
-
-  const matchesTranscript =
-    Array.some(cues, ({ text }) => normalizeQuotedText(text) === quotedText) &&
-    embedsOnlySourceNodes(quote, TRANSCRIPT_EMBEDS);
-
-  if (!matchesTranscript) return yield* unmatchedTranscript();
-});
+const withAnchor = ({ quote, current, canonical }: RewriteAnchorOptions) =>
+  textAnchorEquivalence(current, canonical)
+    ? quote
+    : { ...quote, attrs: { ...quote.attrs, anchor: canonical } };
 
 const loadQuoteSourceContent = Effect.fn("quoteValidation.loadSourceContent")(function* ({
   source,
@@ -174,20 +96,23 @@ const matchAnchoredQuote = Effect.fn("quoteValidation.matchAnchoredQuote")(funct
   quote,
   anchor,
   sourceContent,
+  kind,
 }: AnchoredQuoteOptions) {
   const sourceText = projectAnchorText(sourceContent);
-  const range = yield* Option.fromNullable(resolveTextAnchor({ text: sourceText, anchor })).pipe(
-    Effect.mapError(changedQuote),
-  );
+  const resolution = yield* canonicalizeAnchor({ text: sourceText, anchor, kind });
+  if (resolution._tag !== "canonical") return yield* changedQuote();
+
+  const { start } = resolution.anchor;
   const quotedText = projectAnchorText({ type: "doc", content: quote.content ?? [] });
 
   if (
-    range.start !== anchor.start ||
     normalizeQuotedText(quotedText) !==
-      normalizeQuotedText(sourceText.slice(range.start, range.end)) ||
+      normalizeQuotedText(sourceText.slice(start, start + anchor.exact.length)) ||
     !embedsOnlySourceNodes(quote, sourceContent)
   )
     return yield* changedQuote();
+
+  return resolution.anchor;
 });
 
 const validateQuote = Effect.fn("quoteValidation.validateQuote")(function* (
@@ -202,29 +127,41 @@ const validateQuote = Effect.fn("quoteValidation.validateQuote")(function* (
     return yield* invalidContent("Quotes cannot contain files or images");
 
   if (source.kind === "video") {
-    return yield* validateVideoQuote({ quote, source, ctx }).pipe(Effect.as(Option.none()));
+    yield* validateVideoQuote({ quote, source, ctx });
+    return { quote, callQuote: Option.none<PostedCallQuote>() };
   }
   if (source.kind === "call") {
-    return yield* validateCallQuote({ quote, source, ctx }).pipe(
-      Effect.map((posted) => Option.some<PostedCallQuote>(posted)),
-    );
+    const posted = yield* validateCallQuote({ quote, source, ctx });
+    return { quote, callQuote: Option.some<PostedCallQuote>(posted) };
   }
   if (source.kind === "callSummary") {
-    return yield* validateCallSummaryQuote({ quote, source, anchor, ctx }).pipe(
-      Effect.as(Option.some<PostedCallQuote>({ source: "summary", callId: source.id })),
-    );
+    yield* validateCallSummaryQuote({ quote, source, anchor, ctx });
+    return {
+      quote,
+      callQuote: Option.some<PostedCallQuote>({ source: "summary", callId: source.id }),
+    };
   }
   if (source.kind === "callMessage") {
-    return yield* loadCallMessageQuoteContent({ source, ctx }).pipe(
-      Effect.flatMap((sourceContent) => matchAnchoredQuote({ quote, anchor, sourceContent })),
-      Effect.as(Option.some<PostedCallQuote>({ source: "chat", callId: source.callId })),
-    );
+    const sourceContent = yield* loadCallMessageQuoteContent({ source, ctx });
+    const canonical = yield* matchAnchoredQuote({
+      quote,
+      anchor,
+      sourceContent,
+      kind: source.kind,
+    });
+    return {
+      quote: withAnchor({ quote, current: anchor, canonical }),
+      callQuote: Option.some<PostedCallQuote>({ source: "chat", callId: source.callId }),
+    };
   }
 
-  return yield* loadQuoteSourceContent({ source, ctx }).pipe(
-    Effect.flatMap((sourceContent) => matchAnchoredQuote({ quote, anchor, sourceContent })),
-    Effect.as(Option.none()),
-  );
+  const sourceContent = yield* loadQuoteSourceContent({ source, ctx });
+  const canonical = yield* matchAnchoredQuote({ quote, anchor, sourceContent, kind: source.kind });
+
+  return {
+    quote: withAnchor({ quote, current: anchor, canonical }),
+    callQuote: Option.none<PostedCallQuote>(),
+  };
 });
 
 export const validateQuotes = Effect.fn("quoteValidation.validate")(function* ({
@@ -239,7 +176,18 @@ export const validateQuotes = Effect.fn("quoteValidation.validate")(function* ({
     (quote) => !Array.some(storedQuotes, (stored) => isDeepStrictEqual(stored, quote)),
   );
 
-  const callQuotes = yield* Effect.forEach(changedQuotes, (quote) => validateQuote(quote, ctx));
+  const validated = yield* Effect.forEach(changedQuotes, (quote) => validateQuote(quote, ctx));
+  const rewritten = Array.zip(changedQuotes, validated);
+  const canonicalContent = mapQuoteNodes(content, (quote) =>
+    pipe(
+      Array.findFirst(rewritten, ([original]) => original === quote),
+      Option.match({ onNone: () => quote, onSome: ([, result]) => result.quote }),
+    ),
+  );
 
-  return { count: quotes.length, callQuotes: Array.getSomes(callQuotes) };
+  return {
+    count: quotes.length,
+    callQuotes: Array.getSomes(Array.map(validated, (result) => result.callQuote)),
+    content: canonicalContent,
+  };
 });

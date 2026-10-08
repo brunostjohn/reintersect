@@ -3,17 +3,13 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
-import {
-  projectAnchorText,
-  resolveTextAnchor,
-  TextAnchorSchema,
-} from "@reintersect/tiptap/isomorphic";
+import { projectAnchorText, TextAnchorSchema } from "@reintersect/tiptap/isomorphic";
 import { builder } from "@reintersect/zero";
-import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { commentReactionClientMutators, findLockedCommentPost } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { engageAppConversation } from "#appStreams/engagement";
 import { scheduleActivation } from "#marketing/scheduling";
+import { requireCanonicalAnchor } from "#mutations/server/anchorCanonicalization";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { captureCommentReactionAdded } from "#mutations/server/reactionAnalytics";
 import { requireWorkspaceReactionKey } from "#mutations/server/reactionKey";
@@ -38,22 +34,22 @@ export const commentReactionServerMutators = {
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
       const { kind } = yield* requireWorkspaceReactionKey({ emoji, ctx });
 
-      if (anchor) {
-        const { comment } = yield* findLockedCommentPost({ commentId, ctx });
-        const range = resolveTextAnchor({
-          text: projectAnchorText(comment.content as JSONContent),
-          anchor,
-        });
-
-        if (range === null || range.start !== anchor.start)
-          return yield* new InvalidArgumentException({
-            argumentName: "anchor",
-            message: "The selected text no longer exists in this content",
-          });
-      }
+      const canonicalAnchor = yield* Effect.transposeMapOption(
+        Option.fromNullable(anchor),
+        (requested) =>
+          findLockedCommentPost({ commentId, ctx }).pipe(
+            Effect.flatMap((locked) =>
+              requireCanonicalAnchor({
+                text: projectAnchorText(locked.comment.content as JSONContent),
+                anchor: requested,
+                kind: "reply",
+              }),
+            ),
+          ),
+      );
 
       yield* commentReactionClientMutators.create.effect({
-        args: { emoji, commentId, id, createdAt, anchor },
+        args: { emoji, commentId, id, createdAt, anchor: Option.getOrUndefined(canonicalAnchor) },
         ctx,
       });
 

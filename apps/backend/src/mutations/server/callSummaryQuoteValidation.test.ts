@@ -149,9 +149,10 @@ const invalidContent = (message: string) =>
 const unreadable = invalidContent("Quotes must reference a call summary you can read");
 const unmatched = invalidContent("Quoted words must match the call summary");
 
-const accepted = ({ callId }: SummaryLocation) => ({
+const accepted = ({ source, lines }: ValidateLinesOptions) => ({
   count: 1,
-  callQuotes: [{ source: "summary", callId }],
+  callQuotes: [{ source: "summary", callId: source.id }],
+  content: quoteDocument(makeCallSummaryQuoteNode({ source, lines })),
 });
 
 describe("validateQuotes with call summary quotes", () => {
@@ -161,12 +162,13 @@ describe("validateQuotes with call summary quotes", () => {
       function* () {
         const location = yield* seedSummary();
 
-        const result = yield* validateLines({
+        const quote: ValidateLinesOptions = {
           source: summarySource(location),
           lines: ["Northwind is SOC 2 Type II certified."],
-        });
+        };
+        const result = yield* validateLines(quote);
 
-        expect(result).toEqual(accepted(location));
+        expect(result).toEqual(accepted(quote));
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -179,7 +181,7 @@ describe("validateQuotes with call summary quotes", () => {
       function* () {
         const location = yield* seedSummary();
 
-        const result = yield* validateLines({
+        const quote: ValidateLinesOptions = {
           source: summarySource(location, { _tag: "item", topic: 0, item: 0 }),
           lines: [
             "Seat price",
@@ -188,9 +190,10 @@ describe("validateQuotes with call summary quotes", () => {
             "Share the pilot pricing by Friday.",
             "Northwind is SOC 2 Type II certified.",
           ],
-        });
+        };
+        const result = yield* validateLines(quote);
 
-        expect(result).toEqual(accepted(location));
+        expect(result).toEqual(accepted(quote));
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -203,12 +206,13 @@ describe("validateQuotes with call summary quotes", () => {
       function* () {
         const location = yield* seedSummary();
 
-        const result = yield* validateLines({
+        const quote: ValidateLinesOptions = {
           source: summarySource(location, { _tag: "overview" }),
           lines: ["pricing and the SOC 2 timeline"],
-        });
+        };
+        const result = yield* validateLines(quote);
 
-        expect(result).toEqual(accepted(location));
+        expect(result).toEqual(accepted(quote));
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -221,12 +225,13 @@ describe("validateQuotes with call summary quotes", () => {
       function* () {
         const location = yield* seedSummary();
 
-        const result = yield* validateLines({
+        const quote: ValidateLinesOptions = {
           source: summarySource(location, { _tag: "debriefCarried", memoryId: "pilotpricing" }),
           lines: ["Share the pilot pricing by Friday"],
-        });
+        };
+        const result = yield* validateLines(quote);
 
-        expect(result).toEqual(accepted(location));
+        expect(result).toEqual(accepted(quote));
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

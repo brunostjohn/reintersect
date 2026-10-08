@@ -12,11 +12,13 @@ import {
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
   createTextAnchor,
+  getQuoteNodes,
   makeVideoQuoteNode,
   projectAnchorText,
   type QuoteSource,
   quoteContentBlocks,
   quoteNode,
+  type TextAnchor,
 } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { type Context, Effect, Equal, Exit } from "effect";
@@ -52,19 +54,40 @@ const BRUNO_CTX = {
   userId: BRUNO_USER_ID,
 };
 
-const BROWN_FOX_ANCHOR = { exact: "brown fox", prefix: "The quick ", suffix: " jumps", start: 10 };
+const BROWN_FOX_ANCHOR = {
+  exact: "brown fox",
+  prefix: "The quick ",
+  suffix: " jumps\n",
+  start: 10,
+};
 
-const quotingDocument = (source: QuoteSource, quotedText: string) => ({
+const quotingDocument = (
+  source: QuoteSource,
+  quotedText: string,
+  anchor: TextAnchor = BROWN_FOX_ANCHOR,
+) => ({
   type: "doc",
   content: [
     quoteNode({
       source,
-      anchor: BROWN_FOX_ANCHOR,
+      anchor,
       content: [{ type: "paragraph", content: [{ type: "text", text: quotedText }] }],
     }),
     { type: "paragraph", content: [{ type: "text", text: "Agreed" }] },
   ],
 });
+
+const DRIFTED_BROWN_FOX_ANCHOR = {
+  exact: "brown fox",
+  prefix: "Retry uploads build The quick ",
+  suffix: " jumps",
+  start: 38,
+};
+
+const REPEATED_SOURCE_BODY = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "brown fox, or brown fox" }] }],
+};
 
 const CUE_TEXT = "We lose most people on the second screen.";
 
@@ -188,6 +211,72 @@ describe("quoteValidation.validate", () => {
         });
 
         expect(count).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "accepts a drifted client start and rewrites the anchor from the source projection",
+    Effect.fn(
+      function* () {
+        yield* seedSourceBody();
+
+        const input = quotingDocument(
+          { kind: "post", id: testPostId(0) },
+          "brown fox",
+          DRIFTED_BROWN_FOX_ANCHOR,
+        );
+        const { count, content } = yield* validateWithPrisma({ content: input, ctx: BRUNO_CTX });
+
+        expect(count).toBe(1);
+        expect(getQuoteNodes(content)[0]?.attrs?.anchor).toEqual(BROWN_FOX_ANCHOR);
+        expect(content.content?.[1]).toBe(input.content[1]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "returns the same content when the client anchor is already canonical",
+    Effect.fn(
+      function* () {
+        yield* seedSourceBody();
+
+        const input = quotingDocument({ kind: "post", id: testPostId(0) }, "brown fox");
+        const { content } = yield* validateWithPrisma({ content: input, ctx: BRUNO_CTX });
+
+        expect(content).toBe(input);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a repeated phrase whose hint is equidistant from two occurrences",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamMessageBoardPost.update({
+          where: { id: testPostId(0) },
+          data: { content: REPEATED_SOURCE_BODY },
+        });
+
+        const result = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "post", id: testPostId(0) }, "brown fox", {
+            exact: "brown fox",
+            prefix: "zz",
+            suffix: "zz",
+            start: 7,
+          }),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(changedQuote))).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

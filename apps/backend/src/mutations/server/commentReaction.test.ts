@@ -13,7 +13,7 @@ import {
 } from "@reintersect/database";
 import { customReactionKey } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
-import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { AlreadyExistsException, InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit } from "effect";
 import {
   appStreamActorId,
@@ -224,7 +224,12 @@ describe("[zero.server] commentReaction.create on an unpromoted app conversation
   );
 });
 
-const BROWN_FOX_ANCHOR = { exact: "brown fox", prefix: "The quick ", suffix: " jumps", start: 10 };
+const BROWN_FOX_ANCHOR = {
+  exact: "brown fox",
+  prefix: "The quick ",
+  suffix: " jumps\n",
+  start: 10,
+};
 
 const BRUNO_CTX = {
   memberId: BRUNO_MEMBER_ID,
@@ -282,6 +287,101 @@ describe("[zero.server] commentReaction.create — anchors", () => {
         expect(events.find((event) => event.event === "comment_reaction_added")).toMatchObject({
           properties: { anchored: true, comment_id: comment.id, emoji: "👍" },
         });
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "stores the canonical anchor when the client start drifted",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const id = createId();
+
+        const comment = yield* createAnchorComment();
+
+        yield* runMutator(commentReactionServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id,
+            commentId: comment.id,
+            emoji: "👍",
+            anchor: {
+              exact: "brown fox",
+              prefix: "Retry uploads build The quick ",
+              suffix: " jumps",
+              start: 38,
+            },
+          },
+          ctx: BRUNO_CTX,
+        });
+
+        const reaction = yield* db.teamMessageBoardPostCommentReaction.findUnique({
+          where: { id },
+        });
+
+        expect(reaction?.anchor).toEqual(BROWN_FOX_ANCHOR);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects a second reaction on the same words even when the stored context is not canonical",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const id = createId();
+
+        const comment = yield* createAnchorComment();
+
+        yield* runMutator(commentReactionServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id,
+            commentId: comment.id,
+            emoji: "👍",
+            anchor: BROWN_FOX_ANCHOR,
+          },
+          ctx: BRUNO_CTX,
+        });
+        yield* db.teamMessageBoardPostCommentReaction.update({
+          where: { id },
+          data: { anchor: { ...BROWN_FOX_ANCHOR, suffix: " jumps" } },
+        });
+
+        const result = yield* runMutator(commentReactionServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: createId(),
+            commentId: comment.id,
+            emoji: "👍",
+            anchor: BROWN_FOX_ANCHOR,
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new AlreadyExistsException({
+                message: "Reaction already exists",
+                entityName: "commentReaction",
+              }),
+            ),
+          ),
+        ).toBe(true);
+        expect(
+          yield* db.teamMessageBoardPostCommentReaction.count({
+            where: { commentId: comment.id, emoji: "👍" },
+          }),
+        ).toBe(1);
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),

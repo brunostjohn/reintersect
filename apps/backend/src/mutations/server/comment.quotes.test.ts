@@ -24,7 +24,12 @@ const SOURCE_BODY = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "The quick brown fox jumps" }] }],
 };
 
-const BROWN_FOX_ANCHOR = { exact: "brown fox", prefix: "The quick ", suffix: " jumps", start: 10 };
+const BROWN_FOX_ANCHOR = {
+  exact: "brown fox",
+  prefix: "The quick ",
+  suffix: " jumps\n",
+  start: 10,
+};
 
 const BRUNO_CTX = {
   memberId: BRUNO_MEMBER_ID,

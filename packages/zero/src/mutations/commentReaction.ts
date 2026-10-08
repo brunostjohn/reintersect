@@ -1,9 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import {
-  decodeTextAnchor,
-  TextAnchorSchema,
-  textAnchorEquivalence,
-} from "@reintersect/tiptap/isomorphic";
+import { decodeTextAnchor, TextAnchorSchema, textAnchorKey } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Either, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -62,7 +58,7 @@ export const commentReactionClientMutators = {
           onSome: (requested) =>
             Either.match(decodeTextAnchor(reaction.anchor), {
               onLeft: () => false,
-              onRight: (stored) => textAnchorEquivalence(stored, requested),
+              onRight: (stored) => textAnchorKey(stored) === textAnchorKey(requested),
             }),
         }),
       );

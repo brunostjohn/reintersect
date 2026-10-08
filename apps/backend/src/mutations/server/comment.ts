@@ -173,7 +173,7 @@ export const commentServerMutators = {
       args: {
         id,
         postId,
-        content,
+        content: submittedContent,
         repliesToId,
         createdAt: rawCreatedAt,
         eventId: rawEventId,
@@ -189,12 +189,12 @@ export const commentServerMutators = {
       const schedule = yield* BackgroundJobs;
       const activity = yield* RecentActivity;
 
-      yield* rejectAgentBlock(content);
-      yield* rejectInvalidTables(content);
+      yield* rejectAgentBlock(submittedContent);
+      yield* rejectInvalidTables(submittedContent);
 
       yield* lockPostMentionParticipants({
         sourcePostId: postId,
-        content,
+        content: submittedContent,
         ctx: { memberId, userId, orgId },
       });
 
@@ -203,7 +203,11 @@ export const commentServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
-      const quotes = yield* validateQuotes({ content, ctx: { memberId, userId, orgId } });
+      const quotes = yield* validateQuotes({
+        content: submittedContent,
+        ctx: { memberId, userId, orgId },
+      });
+      const { content } = quotes;
 
       const tailEvent = yield* tx
         .run(
@@ -421,21 +425,21 @@ export const commentServerMutators = {
       confirmedRemovedPollIds: Schema.optional(Schema.Array(Schema.String)),
     }),
     Effect.fn("comment.edit.server")(function* ({
-      args: { id, content, confirmedRemovedPollIds },
+      args: { id, content: submittedContent, confirmedRemovedPollIds },
       ctx: { memberId, ...restCtx },
     }) {
       const activity = yield* RecentActivity;
 
-      yield* rejectAgentBlock(content);
-      yield* rejectInvalidTables(content);
+      yield* rejectAgentBlock(submittedContent);
+      yield* rejectInvalidTables(submittedContent);
 
       const { comment } = yield* findLockedCommentPost({
         commentId: id,
         ctx: { memberId, ...restCtx },
       });
 
-      yield* validateQuotes({
-        content,
+      const { content } = yield* validateQuotes({
+        content: submittedContent,
         ctx: { memberId, ...restCtx },
         storedContent: comment.content as JSONContent,
       });

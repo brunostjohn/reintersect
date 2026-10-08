@@ -338,6 +338,7 @@ describe("validateQuotes with call quotes", () => {
         expect(result).toEqual({
           count: 1,
           callQuotes: [{ source: "transcript", callId: source.id, turnCount: 2 }],
+          content: quoteDocument(quote),
         });
       },
       Effect.provide(createServerTestLayer({ seed: true })),

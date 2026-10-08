@@ -178,7 +178,15 @@ export const postServerMutators = {
       draftId: Schema.optional(Cuid2Schema),
     }),
     Effect.fn("post.create.server")(function* ({
-      args: { title, content, teamSlug, id, createdAt: rawCreatedAt, eventId: rawEventId, draftId },
+      args: {
+        title,
+        content: submittedContent,
+        teamSlug,
+        id,
+        createdAt: rawCreatedAt,
+        eventId: rawEventId,
+        draftId,
+      },
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -186,8 +194,8 @@ export const postServerMutators = {
       const schedule = yield* BackgroundJobs;
       const activity = yield* RecentActivity;
 
-      yield* rejectAgentBlock(content);
-      yield* rejectInvalidTables(content);
+      yield* rejectAgentBlock(submittedContent);
+      yield* rejectInvalidTables(submittedContent);
 
       const postTitle = yield* slugifyPostTitle(title);
 
@@ -199,7 +207,11 @@ export const postServerMutators = {
         access: "member",
       });
 
-      const quotes = yield* validateQuotes({ content, ctx: { memberId, userId, orgId } });
+      const quotes = yield* validateQuotes({
+        content: submittedContent,
+        ctx: { memberId, userId, orgId },
+      });
+      const { content } = quotes;
 
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
@@ -391,24 +403,24 @@ export const postServerMutators = {
       confirmedRemovedPollIds: Schema.optional(Schema.Array(Schema.String)),
     }),
     Effect.fn("post.edit.server")(function* ({
-      args: { id, title, content, confirmedRemovedPollIds },
+      args: { id, title, content: submittedContent, confirmedRemovedPollIds },
       ctx: { memberId, ...restCtx },
     }) {
       const activity = yield* RecentActivity;
 
-      yield* rejectAgentBlock(content);
-      yield* rejectInvalidTables(content);
+      yield* rejectAgentBlock(submittedContent);
+      yield* rejectInvalidTables(submittedContent);
 
       yield* lockPostMentionParticipants({
         sourcePostId: id,
-        content,
+        content: submittedContent,
         ctx: { memberId, ...restCtx },
       });
 
       const stored = yield* findLockedAccessiblePost({ postId: id, ctx: { memberId, ...restCtx } });
 
-      yield* validateQuotes({
-        content,
+      const { content } = yield* validateQuotes({
+        content: submittedContent,
         ctx: { memberId, ...restCtx },
         storedContent: stored.content as JSONContent,
       });

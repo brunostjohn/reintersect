@@ -124,6 +124,19 @@ describe("validateQuotes with call message quotes", () => {
         expect(result).toEqual({
           count: 1,
           callQuotes: [{ source: "chat", callId: source.callId }],
+          content: {
+            type: "doc",
+            content: [
+              quoteNode({
+                source,
+                anchor: { ...NO_LAUNCH_ANCHOR, suffix: " yet\n" },
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "  NO   launch " }] },
+                ],
+              }),
+              { type: "paragraph", content: [{ type: "text", text: "Agreed" }] },
+            ],
+          },
         });
       },
       Effect.provide(createServerTestLayer({ seed: true })),

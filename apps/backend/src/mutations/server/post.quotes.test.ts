@@ -10,7 +10,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { PosthogTest } from "@reintersect/effect/test";
-import { quoteNode } from "@reintersect/tiptap/isomorphic";
+import { getQuoteNodes, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
@@ -35,7 +35,12 @@ const ALTERED_SOURCE_BODY = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "The slow red fox jumps" }] }],
 };
 
-const BROWN_FOX_ANCHOR = { exact: "brown fox", prefix: "The quick ", suffix: " jumps", start: 10 };
+const BROWN_FOX_ANCHOR = {
+  exact: "brown fox",
+  prefix: "The quick ",
+  suffix: " jumps\n",
+  start: 10,
+};
 
 const BRUNO_CTX = {
   memberId: BRUNO_MEMBER_ID,
@@ -51,10 +56,10 @@ const changedQuote = new InvalidArgumentException({
 const sourceQuote = (quoted: readonly JSONContent[], anchor = BROWN_FOX_ANCHOR) =>
   quoteNode({ source: { kind: "post", id: testPostId(0) }, anchor, content: quoted });
 
-const quotingDocument = (quoted: readonly JSONContent[]) => ({
+const quotingDocument = (quoted: readonly JSONContent[], anchor = BROWN_FOX_ANCHOR) => ({
   type: "doc",
   content: [
-    sourceQuote(quoted),
+    sourceQuote(quoted, anchor),
     { type: "paragraph", content: [{ type: "text", text: "Agreed" }] },
   ],
 });
@@ -114,6 +119,31 @@ describe("[zero.server] post quotes", () => {
         expect(events.find((event) => event.event === "message_board_post_created")).toMatchObject({
           properties: { post_id: TEST_POST_ID, quote_count: 1 },
         });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "persists the canonical anchor when the client start drifted",
+    Effect.fn(
+      function* () {
+        yield* seedSourceBody();
+        yield* createPost(
+          quotingDocument([quotedParagraph("brown fox")], {
+            exact: "brown fox",
+            prefix: "Retry uploads build The quick ",
+            suffix: " jumps",
+            start: 38,
+          }),
+        );
+
+        const post = yield* findCreatedPost;
+
+        expect(getQuoteNodes(post?.content as JSONContent)[0]?.attrs?.anchor).toEqual(
+          BROWN_FOX_ANCHOR,
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
