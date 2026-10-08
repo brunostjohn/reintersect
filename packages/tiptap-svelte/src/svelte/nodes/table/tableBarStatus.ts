@@ -21,6 +21,8 @@ export const tableBarStatus = (editor: Editor) =>
 export type TableBarStatus = Option.Option.Value<ReturnType<typeof tableBarStatus>>;
 
 export const tableElementAt = (editor: Editor, pos: number) =>
-  Option.fromNullable(editor.view.nodeDOM(pos)).pipe(
+  Option.some(editor).pipe(
+    Option.filter(({ isDestroyed }) => !isDestroyed),
+    Option.flatMapNullable(({ view }) => view.nodeDOM(pos)),
     Option.filter((node): node is HTMLElement => node instanceof HTMLElement),
   );
