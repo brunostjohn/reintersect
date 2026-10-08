@@ -1174,7 +1174,7 @@ for rosters).
   from the package; `joinErrors.ts` only unwraps the dashboard's `EffectQueryFailure` envelope
   (`inviteInvalidReason`, `isSlackSessionExpired`, `isDiscordSessionExpired`, `joinFailureLine`).
   The Slack and Discord picker routes share `useJoinPicker` (`connect/join/joinPicker.svelte.ts`):
-  the invite query, the closed-invite copy, the "{their workspace} joins {circle}" context line,
+  the invite query, the closed-invite copy, the `{their workspace} joins {circle}` context line,
   the provider's timed-out copy and session-expiry check, its failure lines, the page title and
   the one `connect_join_opened` capture. Each route keeps only its channels query, its choose
   mutation and its picker.
