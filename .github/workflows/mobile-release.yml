@@ -31,7 +31,7 @@ on:
 
 concurrency:
   group: mobile-release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   changes:

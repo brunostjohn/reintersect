@@ -40,6 +40,8 @@ Bundled workspace sources are the paths whose modules land in the Metro bundle: 
 
 `mobile-release.yml` classifies a push against the head commit of the last successful `mobile-release.yml` run on that branch, not against the previous push, so a cancelled or failed native build is retried by the next run instead of being followed by an update no binary can take. With no successful run on the branch it builds natively. A newer push to the same branch cancels an older in-flight release run. Store builds of one variant run one at a time across branches, so a manual build and a push build never reserve the same build number; simulator builds are grouped per ref. Native iOS jobs run on GitHub's `xcode-27` runner label and fail unless `xcodebuild -version` reports Xcode 27, because `patches/react-native-screens@4.26.2.patch` compiles its iOS 27 code only with the iOS 27 SDK. Linux jobs use `ubuntu-latest`. No mobile job runs on Blacksmith.
 
+Releases on a branch queue instead of cancelling: a native build takes about half an hour and dev moves faster than that, so cancelling would rarely let one finish. GitHub keeps the running release and only the newest waiting one, so the latest commit is always built next.
+
 ## Build and delivery
 
 `eas-build.yml` is rnd's workflow file, rewritten for this monorepo. It keeps rnd's `workflow_dispatch` inputs and `run-name`, so `rnd build`, `rnd build:list` and `rnd build:download` work, and adds a `workflow_call` trigger with a `submit` input for `mobile-release.yml`. It reads the profile's `env`, App Store Connect app ID and TestFlight groups from `apps/mobile/eas.json` at the built commit, through `.github/scripts/eas-profile.mjs`. It ignores rnd's `runner` input and builds iOS only.
