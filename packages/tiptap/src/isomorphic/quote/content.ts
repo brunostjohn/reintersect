@@ -86,6 +86,22 @@ export const getQuoteNodes = (content: JSONContent | null | undefined): readonly
   return Array.flatMap(content.content ?? [], getQuoteNodes);
 };
 
+export const mapQuoteNodes = (
+  content: JSONContent,
+  map: (quote: JSONContent) => JSONContent,
+): JSONContent => {
+  if (isQuoteNode(content)) return map(content);
+  if (!content.content) return content;
+
+  const children = Array.map(content.content, (child) => mapQuoteNodes(child, map));
+  const unchanged = Array.every(
+    Array.zip(content.content, children),
+    ([before, after]) => before === after,
+  );
+
+  return unchanged ? content : { ...content, content: children };
+};
+
 const decodeQuoteSource = Schema.decodeUnknownOption(QuoteSourceSchema);
 
 export const getQuoteSources = (

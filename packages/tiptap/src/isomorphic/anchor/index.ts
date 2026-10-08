@@ -1,3 +1,4 @@
+export * from "./canonicalizeTextAnchor";
 export * from "./projectAnchorText";
 export * from "./remapTextAnchor";
 export * from "./resolveTextAnchor";

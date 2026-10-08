@@ -8,6 +8,7 @@ import {
   getQuoteSources,
   hasQuotedMediaNodes,
   makeVideoQuoteNode,
+  mapQuoteNodes,
   quoteContentBlocks,
 } from "./content";
 
@@ -184,5 +185,37 @@ describe("makeVideoQuoteNode", () => {
         content: [textParagraphNode("The second screen loses people.")],
       }),
     );
+  });
+});
+
+describe("mapQuoteNodes", () => {
+  const quote = quoteNode({ source, anchor, content: [textParagraphNode("Ship it")] });
+  const nested = { type: "blockquote", content: [quote] };
+  const document = documentNode([textParagraphNode("Intro"), nested, textParagraphNode("Outro")]);
+
+  it("replaces quote nodes at any depth and rebuilds only the changed ancestors", () => {
+    const rewritten = { ...quote, attrs: { ...quote.attrs, anchor: { ...anchor, start: 7 } } };
+    const mapped = mapQuoteNodes(document, () => rewritten);
+
+    expect(mapped).not.toBe(document);
+    expect(mapped.content?.[0]).toBe(document.content?.[0]);
+    expect(mapped.content?.[2]).toBe(document.content?.[2]);
+    expect(mapped.content?.[1]).not.toBe(nested);
+    expect(mapped.content?.[1]?.content?.[0]).toBe(rewritten);
+  });
+
+  it("returns the same document when every quote maps to itself", () => {
+    expect(mapQuoteNodes(document, (node) => node)).toBe(document);
+  });
+
+  it("does not descend into a quote's own content", () => {
+    const seen: JSONContent[] = [];
+
+    mapQuoteNodes(document, (node) => {
+      seen.push(node);
+      return node;
+    });
+
+    expect(seen).toEqual([quote]);
   });
 });
