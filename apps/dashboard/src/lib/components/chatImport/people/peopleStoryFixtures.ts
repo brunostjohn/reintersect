@@ -89,6 +89,7 @@ export const storyMember = ({ id, name, email }: StoryMemberOptions) => ({
     normalizedEmail: email,
     firstName: null,
     lastName: null,
+    productsUsed: [],
   },
 });
 

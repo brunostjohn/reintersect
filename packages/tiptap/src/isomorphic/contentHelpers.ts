@@ -366,3 +366,15 @@ export const getContentStatus = (content: JSONContent | null | undefined) => {
 
   return { isEmpty, hasPlaceholder, hasInteractive, ready };
 };
+
+export const buildDocFromText = (text: string): JSONContent => ({
+  type: "doc",
+  content: text
+    .split("\n")
+    .map(
+      (line): JSONContent =>
+        line.length
+          ? { content: [{ text: line, type: "text" }], type: "paragraph" }
+          : { type: "paragraph" },
+    ),
+});

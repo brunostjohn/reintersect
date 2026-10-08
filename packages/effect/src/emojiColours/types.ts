@@ -1,4 +1,8 @@
+import type { EmojiColourMap } from "./schema";
+
 export type PaletteColour = readonly [number, number, number];
+
+export type EmojiColourMaps = Readonly<Record<string, EmojiColourMap>>;
 
 export interface RgbaSample {
   readonly pixels: Uint8Array;

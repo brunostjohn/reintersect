@@ -42,6 +42,53 @@
       "project": ["src/**"],
       "entry": ["src/index.ts"]
     },
+    "apps/mobile": {
+      "entry": [
+        "entry.js",
+        "app/**/*.ts",
+        "app/**/*.tsx",
+        ".detoxrc.js",
+        "e2e/**/*.js",
+        "metro.config.js",
+        "babel.config.js",
+        "plugins/*.js"
+      ],
+      "metro": false,
+      "ignore": ["lib/rivet.ts"],
+      "ignoreDependencies": [
+        "@effect/language-service",
+        "@expo-google-fonts/geist",
+        "@expo/vector-icons",
+        "@jest/types",
+        "@react-navigation/bottom-tabs",
+        "@react-navigation/elements",
+        "@rivetkit/framework-base",
+        "@rivetkit/react",
+        "@standard-schema/spec",
+        "@tiptap/extension-bubble-menu",
+        "@tiptap/extension-code-block-lowlight",
+        "@tiptap/extension-placeholder",
+        "@tiptap/extension-typography",
+        "@tiptap/extension-underline",
+        "@tiptap/html",
+        "@tiptap/static-renderer",
+        "babel-plugin-module-resolver",
+        "babel-plugin-react-compiler",
+        "babel-preset-expo",
+        "class-variance-authority",
+        "clsx",
+        "eas-cli",
+        "expo-dev-client",
+        "expo-insights",
+        "expo-symbols",
+        "expo-widgets",
+        "pretty-format",
+        "react-native-css-interop",
+        "readable-stream",
+        "tailwind-merge",
+        "tailwindcss-animate"
+      ]
+    },
     // PACKAGES //
     "packages/agent-memory": {},
     "packages/database": {},
@@ -91,7 +138,6 @@
     "packages/rivetkit-effect",
     "packages/rivetkit-svelte",
     "apps/motion-videos",
-    "apps/mobile",
     "config/*"
   ]
 }

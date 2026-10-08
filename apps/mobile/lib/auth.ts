@@ -5,9 +5,9 @@
 /// <reference types="@better-auth/stripe" />
 
 import type { Auth } from "@reintersect/backend/auth";
+import { apiKeyClient } from "@better-auth/api-key/client";
 import { expoClient } from "@better-auth/expo/client";
 import { stripeClient } from "@better-auth/stripe/client";
-import { API_URL } from "@lib/constants";
 import { ac, adminRole, memberRole, ownerRole } from "@reintersect/backend/acl";
 import { waitlistClient } from "@reintersect/backend/auth/clientPlugins";
 import {
@@ -18,6 +18,7 @@ import {
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import * as SecureStore from "expo-secure-store";
+import { API_URL, AUTH_COOKIE_PREFIX } from "@/lib/constants";
 import { AUTH_FETCH_OPTIONS } from "./authFetchOptions";
 
 export const auth = createAuthClient({
@@ -25,6 +26,7 @@ export const auth = createAuthClient({
   plugins: [
     expoClient({
       scheme: "com.reintersect.mobile",
+      cookiePrefix: AUTH_COOKIE_PREFIX,
       storagePrefix: "reintersect",
       storage: SecureStore,
     }),
@@ -40,6 +42,7 @@ export const auth = createAuthClient({
     stripeClient({
       subscription: true,
     }),
+    apiKeyClient(),
     waitlistClient(),
     inferAdditionalFields<Auth>(),
     customSessionClient<Auth>(),

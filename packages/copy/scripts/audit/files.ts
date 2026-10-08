@@ -5,14 +5,24 @@ interface ScanRoot {
 
 const TESTS = [
   "**/*.test.ts",
+  "**/*.test.tsx",
   "**/*.spec.ts",
+  "**/*.spec.tsx",
   "**/*.test.svelte.ts",
   "**/*.test-state.svelte.ts",
   "**/*.test.svelte",
   "**/*.d.ts",
 ];
 
-const STORIES = ["**/*.stories.svelte", "**/*.stories.ts", "**/*Story*.svelte", "**/story*.ts"];
+const STORIES = [
+  "**/*.stories.svelte",
+  "**/*.stories.ts",
+  "**/*.stories.tsx",
+  "**/*Story*.svelte",
+  "**/*Story*.tsx",
+  "**/story*.ts",
+  "**/story*.tsx",
+];
 
 export const globToRegExp = (glob: string) =>
   new RegExp(
@@ -35,6 +45,11 @@ const scanRoot = (root: string, globs: ReadonlyArray<string>): ScanRoot => ({
 });
 
 export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
+  scanRoot("apps/mobile/app", []),
+  scanRoot("apps/mobile/components", ["**/*Fixtures.ts", "**/*Fixtures.tsx"]),
+  scanRoot("apps/mobile/hooks", []),
+  scanRoot("apps/mobile/lib", ["emoji/data.ts", "**/*Fixtures.ts"]),
+  scanRoot("apps/mobile/widgets", []),
   scanRoot("apps/dashboard/src", [
     "lib/devtools/**",
     "**/*Playground*.svelte",
@@ -43,6 +58,11 @@ export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
     "**/.storybook/**",
   ]),
   scanRoot("packages/tiptap-svelte/src", ["stories/**", "**/harness*/**", "**/*Fixtures.ts"]),
+  scanRoot("packages/tiptap/src/react-native", ["**/*Fixtures.ts"]),
+  scanRoot("packages/ui-react-native/components", []),
+  scanRoot("packages/ui-react-native/constants", []),
+  scanRoot("packages/ui-react-native/hooks", []),
+  scanRoot("packages/ui-react-native/lib", []),
   scanRoot("packages/ui/src/lib", [
     "components/prompt-kit-blocks/**",
     "components/prompt-kit-primitives/**",
@@ -64,6 +84,7 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/notifications/connectCallStarted.ts",
   "apps/background-jobs/src/notifications/connectCallSummaryReady.ts",
   "apps/background-jobs/src/notifications/workspaceIntegrationNeedsReconnect.ts",
+  "apps/background-jobs/src/notifications/newDirectMessage.ts",
   "apps/background-jobs/src/ai/agentError.ts",
   "apps/background-jobs/src/ai/agentErrorCards.ts",
   "apps/background-jobs/src/ai/harness/harnessAccountLabel.ts",
@@ -84,7 +105,7 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
 ];
 
 export const isScanned = (root: ScanRoot, relative: string) =>
-  (relative.endsWith(".svelte") || relative.endsWith(".ts")) &&
+  (relative.endsWith(".svelte") || relative.endsWith(".ts") || relative.endsWith(".tsx")) &&
   !root.exclude.some((pattern) => pattern.test(relative));
 
 export const isWithin = (file: string, prefixes: ReadonlyArray<string>) =>

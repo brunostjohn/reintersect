@@ -9,7 +9,11 @@ import {
   ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
   filterCircleNotificationAlertRecipients,
 } from "#notifications/notificationRecipientEligibility";
-import { loadMentionPeople, personMentionSubject } from "#notifications/personMentioned.shared";
+import {
+  loadMentionPeople,
+  personMentionSubject,
+  pushActorOf,
+} from "#notifications/personMentioned.shared";
 import { summarizePersonMention } from "#notifications/personMentioned.utils";
 import { scheduleNotificationRelevance } from "#notifications/relevance";
 import { NotificationKeys } from "#notifications/utils";
@@ -98,6 +102,7 @@ export const PersonMentionedInPostNotification = createNotification({
         postId: post.id,
         workflow: "person-mentioned",
         tags,
+        actor: pushActorOf(post.author),
       },
       redirectUrl: getConversationPermalink({
         origin: appUrl,

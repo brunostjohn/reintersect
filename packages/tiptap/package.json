@@ -9,7 +9,7 @@
   "description": "",
   "scripts": {
     "clean:dist": "rm -rf dist temp-dist",
-    "build:ts": "tsdown",
+    "build:ts": "NODE_OPTIONS=--max-old-space-size=6144 tsdown",
     "remove-excess-files": "node scripts/remove-excess-files.mjs",
     "build:outputs": "pnpm run remove-excess-files && pnpm run build:ts && pnpm run remove-excess-files",
     "build": "pnpm run clean:dist && pnpm run build:outputs",
@@ -69,6 +69,10 @@
       "types": "./src/lib/index.ts",
       "default": "./src/lib/index.ts"
     },
+    "./enriched": {
+      "types": "./src/enriched/index.ts",
+      "default": "./src/enriched/index.ts"
+    },
     "./react-native": {
       "types": "./src/react-native/index.ts",
       "default": "./src/react-native/index.ts"
@@ -93,8 +97,12 @@
     "@tiptap/extension-image": "catalog:",
     "@tiptap/pm": "catalog:",
     "@tiptap/starter-kit": "catalog:",
+    "@tiptap/static-renderer": "catalog:",
     "@tiptap/suggestion": "catalog:",
     "effect": "catalog:effect",
+    "expo-image": "catalog:react-native",
+    "lucide-react-native": "catalog:react-native",
+    "react-native-enriched-html": "catalog:react-native",
     "slugify": "catalog:",
     "@reintersect/ui-react-native": "workspace:*",
     "nativewind": "catalog:react-native",
@@ -122,6 +130,7 @@
     "@expo/vector-icons": "catalog:react-native",
     "@hookform/resolvers": "catalog:react-native",
     "@react-native/metro-config": "catalog:react-native",
+    "@react-native/jest-preset": "catalog:react-native",
     "@react-navigation/bottom-tabs": "catalog:react-native",
     "@react-navigation/elements": "catalog:react-native",
     "@react-navigation/native": "catalog:react-native",
@@ -182,6 +191,7 @@
     "@tiptap/pm": "catalog:",
     "@tiptap/react": "catalog:",
     "@tiptap/starter-kit": "catalog:",
+    "@tiptap/static-renderer": "catalog:",
     "@tiptap/suggestion": "catalog:",
     "@types/jest": "catalog:react-native",
     "@types/react": "catalog:react-native",
@@ -225,11 +235,13 @@
     "metro-cache": "catalog:react-native",
     "mime-db": "1.54.0",
     "nativewind": "catalog:react-native",
-    "react": "catalog:",
+    "playwright": "catalog:react-native",
+    "react": "catalog:react-native",
     "react-dom": "catalog:react-native",
     "react-hook-form": "catalog:react-native",
     "react-native": "catalog:react-native",
     "react-native-css-interop": "catalog:react-native",
+    "react-native-enriched-html": "catalog:react-native",
     "react-native-gesture-handler": "catalog:react-native",
     "react-native-reanimated": "catalog:react-native",
     "react-native-safe-area-context": "catalog:react-native",
@@ -237,6 +249,7 @@
     "react-native-svg": "catalog:react-native",
     "react-native-web": "catalog:react-native",
     "react-native-worklets": "catalog:react-native",
+    "react-test-renderer": "catalog:react-native",
     "rivetkit": "catalog:",
     "slugify": "catalog:",
     "storybook": "catalog:react-native",
@@ -251,6 +264,7 @@
   },
   "dependencies": {
     "@reintersect/api": "workspace:*",
+    "@reintersect/copy": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/extension-details": "catalog:",
@@ -265,6 +279,9 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "moduleNameMapper": {
+      "^react$": "<rootDir>/node_modules/react"
+    },
     "testPathIgnorePatterns": [
       "/dist/"
     ]

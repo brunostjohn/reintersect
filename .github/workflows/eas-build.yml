@@ -1,0 +1,298 @@
+name: EAS Build
+
+run-name: >-
+  ${{ inputs.platform }} ${{ inputs.profile }} build
+  [eas:dispatch_id=${{ inputs.dispatch_id }};platform=${{ inputs.platform }};profile=${{ inputs.profile }};distribution=${{ fromJSON(inputs.config_json).distribution }};simulator=${{ fromJSON(inputs.config_json).simulator }}]
+
+on:
+  workflow_dispatch:
+    inputs:
+      dispatch_id:
+        description: Correlation id stamped into run-name so the CLI can find this run
+        required: true
+      platform:
+        description: ios | android
+        required: true
+      profile:
+        description: Build profile name from eas.json
+        required: true
+        default: production
+      runner:
+        description: Runner label
+        required: true
+        default: macos-26
+      config_json:
+        description: The resolved build plan, as JSON
+        required: true
+  workflow_call:
+    inputs:
+      dispatch_id:
+        type: string
+        default: ""
+      platform:
+        type: string
+        required: true
+      profile:
+        type: string
+        required: true
+      runner:
+        type: string
+        default: xcode-27
+      config_json:
+        type: string
+        default: "{}"
+      submit:
+        description: Upload the IPA to TestFlight and add the submit profile's groups
+        type: boolean
+        default: false
+
+concurrency:
+  group: eas-build-${{ inputs.platform }}-${{ inputs.profile }}${{ inputs.profile == 'simulator' && format('-{0}', github.ref) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ inputs.platform }} ${{ inputs.profile }} build 📱
+    runs-on: xcode-27
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      EAS_PROFILE: ${{ inputs.profile }}
+      EAS_PLATFORM: ${{ inputs.platform }}
+      ASC_BYPASS_KEYCHAIN: "1"
+      ASC_NO_UPDATE: "1"
+    steps:
+      - name: Check build platform 🚦
+        run: |
+          if [ "$EAS_PLATFORM" != "ios" ]; then
+            echo "::error::Only iOS builds run on this workflow."
+            exit 1
+          fi
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Check Xcode version 🛠️
+        run: |
+          xcodebuild -version
+          major="$(xcodebuild -version | awk 'NR == 1 { split($2, version, "."); print version[1] }')"
+          if [ "$major" != "27" ]; then
+            echo "::error::iOS builds need Xcode 27, found $(xcodebuild -version | head -n 1)."
+            exit 1
+          fi
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Load build profile 📋
+        id: profile
+        run: node .github/scripts/eas-profile.mjs "$EAS_PROFILE"
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Get pnpm store directory 📁
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v5
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install --frozen-lockfile
+      - name: Generate source clients and messages 🧬
+        run: |
+          pnpm --filter @reintersect/database db:generate
+          pnpm --filter @reintersect/copy codegen
+      - uses: rudrankriyam/setup-asc@5358c70a27a3f0d1517604b0f1fdc43e70c1cc4d
+        name: Install asc 🍏
+        if: steps.profile.outputs.simulator != 'true'
+        with:
+          version: "5.13.0"
+      - name: Load signing credentials 🔑
+        id: credentials
+        if: steps.profile.outputs.simulator != 'true'
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_ENVIRONMENT: ${{ inputs.profile == 'production' && 'prod' || 'staging' }}
+        run: |
+          token="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          test -n "$token"
+          secret() {
+            pnpm infisical secrets get "$1" --env="$INFISICAL_ENVIRONMENT" --projectId="$INFISICAL_PROJECT_ID" --token="$token" --silent --plain
+          }
+          key_id="$(secret ASC_KEY_ID)"
+          issuer_id="$(secret ASC_ISSUER_ID)"
+          private_key="$(secret ASC_PRIVATE_KEY_B64 | tr -d '\r\n ')"
+          sentry_auth_token="$(secret SENTRY_AUTH_TOKEN || true)"
+          for value in "$key_id" "$issuer_id" "$private_key"; do
+            test -n "$value"
+            echo "::add-mask::$value"
+          done
+          umask 077
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$private_key" | base64 --decode > "$RUNNER_TEMP/asc/AuthKey.p8"
+          {
+            echo "key_id=$key_id"
+            echo "issuer_id=$issuer_id"
+            echo "key_path=$RUNNER_TEMP/asc/AuthKey.p8"
+          } >> "$GITHUB_OUTPUT"
+          if [ -n "$sentry_auth_token" ]; then
+            echo "::add-mask::$sentry_auth_token"
+            echo "sentry_auth_token=$sentry_auth_token" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::SENTRY_AUTH_TOKEN is missing from Infisical $INFISICAL_ENVIRONMENT, so this build skips the Sentry upload."
+          fi
+      - name: Reserve build number 🔢
+        if: steps.profile.outputs.simulator != 'true'
+        env:
+          ASC_APP_ID: ${{ steps.profile.outputs.asc_app_id }}
+          ASC_KEY_ID: ${{ steps.credentials.outputs.key_id }}
+          ASC_ISSUER_ID: ${{ steps.credentials.outputs.issuer_id }}
+          ASC_PRIVATE_KEY_PATH: ${{ steps.credentials.outputs.key_path }}
+        run: |
+          test -n "$ASC_APP_ID"
+          asc builds next-build-number --app "$ASC_APP_ID" --platform IOS --output json > "$RUNNER_TEMP/next-build-number.json"
+          build_number="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).nextBuildNumber' "$RUNNER_TEMP/next-build-number.json")"
+          echo "Building $EAS_PROFILE build $build_number"
+          echo "IOS_BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
+      - name: Log runtime fingerprint 🔏
+        working-directory: apps/mobile
+        run: |
+          pnpm exec expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/fingerprint.json"
+          echo "Runtime fingerprint: $(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).hash' "$RUNNER_TEMP/fingerprint.json")"
+      - name: Prebuild iOS project 🧱
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform ios --no-install
+      - uses: actions/cache@v5
+        name: Setup pods cache 💾
+        with:
+          path: apps/mobile/ios/Pods
+          key: ${{ runner.os }}-pods-${{ hashFiles('pnpm-lock.yaml', 'patches/**', 'apps/mobile/app.json', 'apps/mobile/app.config.ts', 'apps/mobile/plugins/**') }}
+          restore-keys: |
+            ${{ runner.os }}-pods-
+      - name: Install pods 🫛
+        working-directory: apps/mobile/ios
+        run: pod install
+      - name: Archive iOS app 📦
+        if: steps.profile.outputs.simulator != 'true'
+        working-directory: apps/mobile
+        env:
+          ASC_KEY_ID: ${{ steps.credentials.outputs.key_id }}
+          ASC_ISSUER_ID: ${{ steps.credentials.outputs.issuer_id }}
+          ASC_KEY_PATH: ${{ steps.credentials.outputs.key_path }}
+          SENTRY_AUTH_TOKEN: ${{ steps.credentials.outputs.sentry_auth_token }}
+          SENTRY_ALLOW_FAILURE: "true"
+          SENTRY_DISABLE_AUTO_UPLOAD: ${{ steps.credentials.outputs.sentry_auth_token == '' && 'true' || 'false' }}
+        run: |
+          xcodebuild archive \
+            -workspace ios/Reintersect.xcworkspace \
+            -scheme Reintersect \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Reintersect.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            -quiet \
+            DEVELOPMENT_TEAM=D4V6TYW959 \
+            CODE_SIGN_STYLE=Automatic \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+      - name: Export IPA 📤
+        if: steps.profile.outputs.simulator != 'true'
+        env:
+          ASC_KEY_ID: ${{ steps.credentials.outputs.key_id }}
+          ASC_ISSUER_ID: ${{ steps.credentials.outputs.issuer_id }}
+          ASC_KEY_PATH: ${{ steps.credentials.outputs.key_path }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>export</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>teamID</key>
+            <string>D4V6TYW959</string>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Reintersect.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          mkdir -p "$RUNNER_TEMP/build"
+          cp "$RUNNER_TEMP"/export/*.ipa "$RUNNER_TEMP/build/"
+      - name: Build iOS Simulator release 🔨
+        if: steps.profile.outputs.simulator == 'true'
+        working-directory: apps/mobile
+        env:
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+        run: |
+          xcodebuild build \
+            -workspace ios/Reintersect.xcworkspace \
+            -scheme Reintersect \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            -quiet \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+          mkdir -p "$RUNNER_TEMP/build"
+          tar -czf "$RUNNER_TEMP/build/Reintersect-simulator.tar.gz" \
+            -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" Reintersect.app
+      - uses: actions/upload-artifact@v7
+        name: Upload application archive 📤
+        with:
+          name: application-archive
+          path: ${{ runner.temp }}/build/*
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        name: Upload Xcode logs 📤
+        if: failure()
+        with:
+          name: xcode-logs
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Publish to TestFlight 🛫
+        if: inputs.submit && steps.profile.outputs.simulator != 'true'
+        env:
+          ASC_APP_ID: ${{ steps.profile.outputs.asc_app_id }}
+          ASC_KEY_ID: ${{ steps.credentials.outputs.key_id }}
+          ASC_ISSUER_ID: ${{ steps.credentials.outputs.issuer_id }}
+          ASC_PRIVATE_KEY_PATH: ${{ steps.credentials.outputs.key_path }}
+          ASC_TIMEOUT: 45m
+          TESTFLIGHT_GROUPS: ${{ steps.profile.outputs.groups }}
+        run: |
+          ipa="$(find "$RUNNER_TEMP/build" -maxdepth 1 -name '*.ipa' | head -n 1)"
+          asc publish testflight \
+            --app "$ASC_APP_ID" \
+            --ipa "$ipa" \
+            --group "$TESTFLIGHT_GROUPS" \
+            --wait \
+            --test-notes "$(git log -1 --format=%s)" \
+            --locale en-US \
+            --submit \
+            --confirm \
+            --output json
+      - name: Remove signing key 🧹
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

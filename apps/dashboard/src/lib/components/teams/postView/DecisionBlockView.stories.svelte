@@ -44,6 +44,7 @@
     normalizedEmail: null,
     firstName,
     lastName,
+    productsUsed: [],
   });
 
   const member = (id: string, firstName: string, lastName: string) => ({

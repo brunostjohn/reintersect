@@ -1,0 +1,129 @@
+name: Mobile checks 📱
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+      - converted_to_draft
+    paths:
+      - "apps/mobile/**"
+      - "patches/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/eas-build.yml"
+      - ".github/workflows/mobile-pr.yml"
+      - ".github/scripts/eas-profile.mjs"
+      - "apps/backend/src/**"
+      - "apps/background-jobs/src/**"
+      - "packages/agent-memory/**"
+      - "packages/calls/**"
+      - "packages/connect-svelte/**"
+      - "packages/copy/**"
+      - "packages/database/**"
+      - "packages/decisions/**"
+      - "packages/effect/**"
+      - "packages/facehash/**"
+      - "packages/tiptap/**"
+      - "packages/ui/**"
+      - "packages/ui-react-native/**"
+      - "packages/zero/**"
+
+concurrency:
+  group: mobile-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fingerprint:
+    name: Fingerprint and JS export 🔍
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout full history 🔍
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Get pnpm store directory 📁
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v5
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Compare native fingerprints 🔏
+        id: compare
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          fingerprint() {
+            pnpm install --frozen-lockfile
+            mkdir -p "$RUNNER_TEMP/fingerprint/$1"
+            for variant in local staging production; do
+              if [ "$variant" = "local" ]; then
+                pnpm --filter @reintersect/mobile exec expo-updates fingerprint:generate --platform ios
+              else
+                APP_VARIANT="$variant" pnpm --filter @reintersect/mobile exec expo-updates fingerprint:generate --platform ios
+              fi > "$RUNNER_TEMP/fingerprint/$1/$variant.json"
+            done
+          }
+          hash() {
+            node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).hash' "$1"
+          }
+          head_sha="$(git rev-parse HEAD)"
+          git checkout --quiet "$BASE_SHA"
+          fingerprint base
+          git checkout --quiet "$head_sha"
+          fingerprint head
+          changed=false
+          for variant in local staging production; do
+            base="$RUNNER_TEMP/fingerprint/base/$variant.json"
+            head="$RUNNER_TEMP/fingerprint/head/$variant.json"
+            echo "$variant fingerprint: base $(hash "$base"), head $(hash "$head")"
+            if [ "$(hash "$base")" != "$(hash "$head")" ]; then
+              changed=true
+              pnpm --filter @reintersect/mobile exec fingerprint fingerprint:diff "$base" "$head" || true
+            fi
+          done
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      - name: Generate source clients and messages 🧬
+        run: |
+          pnpm --filter @reintersect/database db:generate
+          pnpm --filter @reintersect/copy codegen
+      - name: Export iOS bundle 📦
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_APP_STAGE: production
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
+        run: pnpm exec expo export --platform ios --output-dir "$RUNNER_TEMP/expo-export"
+
+  native:
+    name: iOS Simulator release compile 🔨
+    needs: fingerprint
+    if: needs.fingerprint.outputs.changed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/eas-build.yml
+    with:
+      platform: ios
+      profile: simulator
+      config_json: '{"distribution":"internal","simulator":"true"}'

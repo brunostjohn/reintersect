@@ -56,6 +56,11 @@ export const AddedToCircleNotification = createNotification({
         circleEmoji: team.emoji,
         workflow: "added-to-circle",
         tags: ["circles"],
+        actor: {
+          id: addedBy.id,
+          firstName: addedBy.user.firstName,
+          lastName: addedBy.user.lastName,
+        },
       },
       redirectUrl: `${appUrl}/circles/${team.slug}`,
     };

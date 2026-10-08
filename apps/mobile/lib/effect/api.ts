@@ -1,11 +1,11 @@
 import { FetchHttpClient, HttpApiClient } from "@effect/platform";
-import { API_URL } from "@lib/constants";
 import { ClientApi } from "@reintersect/backend/client";
 import { Effect, Layer } from "effect";
+import { API_URL } from "@/lib/constants";
 import { transformClient } from "@/lib/effect/transformClient";
 
 export class APIClient extends Effect.Service<APIClient>()(
-  "@reintersect/dashboard/lib/effect/api/APIClient",
+  "@reintersect/mobile/lib/effect/api/APIClient",
   {
     dependencies: [
       FetchHttpClient.layer.pipe(

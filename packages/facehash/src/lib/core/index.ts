@@ -7,4 +7,5 @@ export {
   type FaceType,
   type Variant,
 } from "./facehash-data";
+export { FACE_SVG_DATA } from "./faces-svg";
 export { stringHash } from "./hash";

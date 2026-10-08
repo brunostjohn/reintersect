@@ -1,4 +1,9 @@
 {
+  "agents_native_message_failed": "Couldn't send the message. Try again.",
+  "agents_native_load_failed": "Couldn't load the conversation. Try again.",
+  "agents_native_stream_failed": "The reply stopped. Tap to reconnect.",
+  "agents_native_share": "Share conversation",
+  "agents_native_response_in_progress": "Responding…",
   "agents_list_empty_running_title": "No conversations are running",
   "agents_list_empty_running_body": "{nounTitlePlural} that are currently responding will show up here.",
   "agents_list_empty_failed_title": "No failed conversations",

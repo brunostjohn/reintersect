@@ -1,0 +1,20 @@
+{
+  "Simulator Target Bundle": "com.reintersect.mobile",
+  "aps": {
+    "alert": {
+      "title": "Fabia replied to \"Mobile push notifications\".",
+      "body": "Looks great — let's ship it."
+    },
+    "mutable-content": 1,
+    "sound": "default"
+  },
+  "body": {
+    "_richContent": {
+      "image": "https://picsum.photos/seed/reintersect/600/600.jpg"
+    },
+    "notificationId": "example-notification-id",
+    "redirectUrl": "https://app.reintersect.com/circles/general"
+  },
+  "experienceId": "@reintersect/reintersect",
+  "scopeKey": "@reintersect/reintersect"
+}

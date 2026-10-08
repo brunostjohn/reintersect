@@ -1737,6 +1737,8 @@ Known limits:
 - Migrations are part of the product contract. Do not edit applied migrations casually.
 - Zero and Drizzle generated files must be kept in sync with Prisma schema changes.
 - E2E uses Docker Postgres. Unit tests use PGlite snapshots.
+- The seeded subscription's `periodStart` and `periodEnd` are relative to the seed time. A hardcoded
+  period goes stale and trips the subscription gate in every environment seeded after its end.
 - `comment.markManyAsRead` advances watermarks and inserts subscriber rows without taking the
   post row lock the rest of the comment family serializes on. Two accepted consequences to
   recognize in incident reports: an AB-BA deadlock is possible against `comment.delete`'s

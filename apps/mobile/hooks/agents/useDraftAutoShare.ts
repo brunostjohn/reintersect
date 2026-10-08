@@ -1,0 +1,18 @@
+import { useQuery } from "@reintersect/database/zero/react";
+import { queries } from "@reintersect/zero";
+import { isUnconnectedCircle } from "@reintersect/zero/helpers";
+import { useState } from "react";
+
+export const useDraftAutoShare = () => {
+  const [organization] = useQuery(queries.orgs.agentChatAutoShare());
+  const [keepsPrivate, setKeepsPrivate] = useState(false);
+  const target = organization?.agentChatAutoShareTeam;
+  const circle = target && isUnconnectedCircle(target) ? target : undefined;
+
+  return {
+    circle,
+    keepsPrivate,
+    intent: circle && (keepsPrivate ? ("keepPrivate" as const) : ("share" as const)),
+    toggle: () => setKeepsPrivate((current) => !current),
+  };
+};

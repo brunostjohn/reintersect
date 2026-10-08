@@ -10,15 +10,15 @@ import {
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Either, Layer, Match, Option } from "effect";
+import { Effect, Either, Match, Option } from "effect";
 import { Api } from "#api";
-import { OrgMiddlewareLive } from "#middleware/index";
-import { CurrentOrgAndMember } from "#middleware/org/definition";
 import { callbackReasonFor, providerFromSlug, toolkitSlugForProvider } from "./integrations.utils";
+import { resolveIntegrationCallbackIdentity } from "./mobileIntegrationState";
 
 const CONNECTIONS_PATH = "/settings/agents/connectors";
 const WORKSPACE_INTEGRATIONS_PATH = "/settings/workspace/integrations";
 const GITHUB_SLUG = toolkitSlugForProvider("Github");
+const MOBILE_SCHEME = "com.reintersect.mobile:///";
 
 const withSearch = (path: string, search: Record<string, string>) => {
   const url = new URL(path, appUrl);
@@ -32,6 +32,21 @@ const landing = (search: Record<string, string>) => withSearch(CONNECTIONS_PATH,
 
 const workspaceLanding = (search: Record<string, string>) =>
   withSearch(WORKSPACE_INTEGRATIONS_PATH, search);
+
+const mobileLanding = (
+  scope: "member" | "workspace",
+  provider: IntegrationProviderValue,
+  failureReason: string | null,
+) => {
+  const url = new URL(
+    scope === "workspace"
+      ? `settings/integrations/${toolkitSlugForProvider(provider)}`
+      : "settings/agents/connectors",
+    MOBILE_SCHEME,
+  );
+  if (failureReason) url.searchParams.set("reason", failureReason);
+  return url.toString();
+};
 
 const sameOriginReturnTo = (returnTo: string | null) =>
   Option.fromNullable(returnTo).pipe(
@@ -90,16 +105,19 @@ const completeAuthorization = Effect.fn("integrations.callback.authorize")(funct
 
       return session
         .capture("connection_failed", { toolkit_slug: slug, scope: "member", reason })
-        .pipe(Effect.as(landing({ reason, provider: slug })));
+        .pipe(
+          Effect.as({ destination: landing({ reason, provider: slug }), failureReason: reason }),
+        );
     },
     onRight: ({ returnTo }) =>
-      session
-        .capture("connection_created", { toolkit_slug: slug, scope: "member" })
-        .pipe(
-          Effect.as(
-            Option.getOrElse(sameOriginReturnTo(returnTo), () => landing({ connected: slug })),
+      session.capture("connection_created", { toolkit_slug: slug, scope: "member" }).pipe(
+        Effect.as({
+          destination: Option.getOrElse(sameOriginReturnTo(returnTo), () =>
+            landing({ connected: slug }),
           ),
-        ),
+          failureReason: null,
+        }),
+      ),
   });
 });
 
@@ -119,7 +137,12 @@ const completeGithubInstall = Effect.fn("integrations.callback.githubInstall")(f
   const installFailed = (reason: BackendAnalyticsEventProperties["connection_failed"]["reason"]) =>
     session
       .capture("connection_failed", { toolkit_slug: GITHUB_SLUG, scope: "workspace", reason })
-      .pipe(Effect.as(landing({ reason, provider: GITHUB_SLUG })));
+      .pipe(
+        Effect.as({
+          destination: landing({ reason, provider: GITHUB_SLUG }),
+          failureReason: reason,
+        }),
+      );
 
   const reconciled = yield* integrations
     .reconcileGithubInstallation({ memberId, requested: setupAction === "request" })
@@ -138,7 +161,7 @@ const completeGithubInstall = Effect.fn("integrations.callback.githubInstall")(f
     Match.when("installed", () =>
       session
         .capture("connection_created", { toolkit_slug: GITHUB_SLUG, scope: "workspace" })
-        .pipe(Effect.as(landing({ connected: GITHUB_SLUG }))),
+        .pipe(Effect.as({ destination: landing({ connected: GITHUB_SLUG }), failureReason: null })),
     ),
     Match.when("requested", () => installFailed("github-install-requested")),
     Match.orElse(() => installFailed("github-install-unverified")),
@@ -195,18 +218,22 @@ const completeWorkspace = Effect.fn("integrations.callback.workspace")(function*
 
       return session
         .capture("connection_failed", { toolkit_slug: slug, scope: "workspace", reason })
-        .pipe(Effect.as(workspaceLanding({ reason, provider: slug })));
+        .pipe(
+          Effect.as({
+            destination: workspaceLanding({ reason, provider: slug }),
+            failureReason: reason,
+          }),
+        );
     },
     onRight: ({ returnTo }) =>
-      session
-        .capture("connection_created", { toolkit_slug: slug, scope: "workspace" })
-        .pipe(
-          Effect.as(
-            Option.getOrElse(sameOriginReturnTo(returnTo), () =>
-              workspaceLanding({ connected: slug }),
-            ),
+      session.capture("connection_created", { toolkit_slug: slug, scope: "workspace" }).pipe(
+        Effect.as({
+          destination: Option.getOrElse(sameOriginReturnTo(returnTo), () =>
+            workspaceLanding({ connected: slug }),
           ),
-        ),
+          failureReason: null,
+        }),
+      ),
   });
 });
 
@@ -215,10 +242,7 @@ export const IntegrationApiLive = HttpApiBuilder.group(Api, "Integrations", (han
     "integrationOAuthCallback",
     Effect.fn("integrations.oauthCallback")(
       function* ({ path: { provider: providerSlug }, urlParams }) {
-        const { member, org, user } = yield* CurrentOrgAndMember;
         const analytics = yield* AnalyticsService;
-
-        const session = analytics.sessionFromAuth({ user, member, org });
 
         const provider = providerFromSlug(providerSlug);
 
@@ -228,37 +252,80 @@ export const IntegrationApiLive = HttpApiBuilder.group(Api, "Integrations", (han
           });
         }
 
+        const identity = yield* resolveIntegrationCallbackIdentity(urlParams.state, provider.value);
+        const session = analytics.forSubject({
+          userId: identity.user.id,
+          memberId: identity.member.id,
+          orgId: identity.orgId,
+          product: Option.isSome(identity.mobileScope) ? "mobile" : undefined,
+        });
+
         const workspaceIntegrations = yield* WorkspaceIntegrations;
 
         const workspaceMatch = yield* Effect.transposeMapOption(urlParams.state, (state) =>
-          workspaceIntegrations.findSetup(state).pipe(Effect.map(Option.as(state)), Effect.orDie),
+          workspaceIntegrations
+            .findSetup(state)
+            .pipe(Effect.map(Option.map((setup) => ({ ...setup, state }))), Effect.orDie),
         ).pipe(Effect.map(Option.flatten));
 
         if (Option.isSome(workspaceMatch)) {
-          const destination = yield* completeWorkspace({
+          if (
+            workspaceMatch.value.orgId !== identity.orgId ||
+            workspaceMatch.value.provider !== provider.value ||
+            (Option.isSome(identity.mobileScope) && identity.mobileScope.value !== "workspace")
+          ) {
+            return HttpServerResponse.redirect(
+              Option.isSome(identity.mobileScope)
+                ? mobileLanding("workspace", provider.value, "integration-state-mismatch")
+                : workspaceLanding({
+                    reason: "integration-state-mismatch",
+                    provider: providerSlug,
+                  }),
+              { status: 302 },
+            );
+          }
+
+          const outcome = yield* completeWorkspace({
             provider: provider.value,
             session,
-            state: workspaceMatch.value,
+            state: workspaceMatch.value.state,
             installationId: urlParams.installation_id,
             code: urlParams.code,
             error: urlParams.error,
             errorDescription: urlParams.error_description,
           });
 
-          return HttpServerResponse.redirect(destination, { status: 302 });
+          return HttpServerResponse.redirect(
+            Option.isSome(identity.mobileScope)
+              ? mobileLanding(identity.mobileScope.value, provider.value, outcome.failureReason)
+              : outcome.destination,
+            { status: 302 },
+          );
+        }
+
+        if (Option.isSome(identity.mobileScope) && identity.mobileScope.value === "workspace") {
+          yield* session.capture("connection_failed", {
+            toolkit_slug: toolkitSlugForProvider(provider.value),
+            scope: "workspace",
+            reason: "integration-session-expired",
+          });
+          return HttpServerResponse.redirect(
+            mobileLanding("workspace", provider.value, "integration-session-expired"),
+            { status: 302 },
+          );
         }
 
         const githubSetup =
           provider.value === "Github" ? urlParams.setup_action : Option.none<string>();
 
-        const destination = Option.isSome(githubSetup)
+        const outcome = Option.isSome(githubSetup)
           ? yield* completeGithubInstall({
-              memberId: member.id,
+              memberId: identity.member.id,
               session,
               setupAction: githubSetup.value,
             })
           : yield* completeAuthorization({
-              memberId: member.id,
+              memberId: identity.member.id,
               provider: provider.value,
               session,
               code: urlParams.code,
@@ -267,11 +334,16 @@ export const IntegrationApiLive = HttpApiBuilder.group(Api, "Integrations", (han
               errorDescription: urlParams.error_description,
             });
 
-        return HttpServerResponse.redirect(destination, { status: 302 });
+        return HttpServerResponse.redirect(
+          Option.isSome(identity.mobileScope)
+            ? mobileLanding(identity.mobileScope.value, provider.value, outcome.failureReason)
+            : outcome.destination,
+          { status: 302 },
+        );
       },
       Effect.onError((e) =>
         Effect.logError("Failed to handle integrations.oauthCallback", { cause: e }),
       ),
     ),
   ),
-).pipe(Layer.provide(OrgMiddlewareLive));
+);

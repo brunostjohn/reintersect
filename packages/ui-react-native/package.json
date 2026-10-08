@@ -28,6 +28,10 @@
       "types": "./exports.ts",
       "default": "./exports.ts"
     },
+    "./theme": {
+      "types": "./lib/themeTokens.ts",
+      "default": "./lib/themeTokens.ts"
+    },
     "./globals.css": {
       "import": "./globals.css",
       "require": "./globals.css",
@@ -41,7 +45,7 @@
   },
   "dependencies": {
     "@babel/core": "catalog:react-native",
-    "@gorhom/bottom-sheet": "catalog:react-native",
+    "@reintersect/copy": "workspace:*",
     "@react-native-async-storage/async-storage": "catalog:react-native",
     "@react-native-community/datetimepicker": "catalog:react-native",
     "@react-native-community/slider": "catalog:react-native",
@@ -57,6 +61,7 @@
     "storybook": "catalog:react-native"
   },
   "peerDependencies": {
+    "@react-navigation/native": "catalog:react-native",
     "@rn-primitives/accordion": "catalog:react-native",
     "@rn-primitives/alert-dialog": "catalog:react-native",
     "@rn-primitives/aspect-ratio": "catalog:react-native",
@@ -108,6 +113,7 @@
     "@expo/vector-icons": "catalog:react-native",
     "@hookform/resolvers": "catalog:react-native",
     "@react-native/metro-config": "catalog:react-native",
+    "@react-native/jest-preset": "catalog:react-native",
     "@react-native/virtualized-lists": "^0.85.2",
     "@react-navigation/bottom-tabs": "catalog:react-native",
     "@react-navigation/elements": "catalog:react-native",

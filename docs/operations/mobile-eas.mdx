@@ -1,35 +1,99 @@
 ---
-title: "Mobile EAS"
-description: "Expo and EAS build, submit, updates, and TestFlight details for the mobile app."
+title: "Mobile release"
+description: "How the iOS app reaches TestFlight and how JavaScript-only changes ship as EAS Updates."
 ---
 
-The mobile app is `apps/mobile`, Expo project `db64070f-5257-4375-bff9-8463cc431832`, app full name `@reintersect/reintersect`.
+The mobile app is `apps/mobile`. Native builds run on GitHub-hosted runners through [react-native-deploy](https://react-native-deploy.pages.dev/deploy/docs/) (`rnd`), are signed with an App Store Connect API key, and reach TestFlight through the [`asc`](https://github.com/rorkai/App-Store-Connect-CLI) CLI. JavaScript-only changes ship as EAS Updates to Expo project `db64070f-5257-4375-bff9-8463cc431832`.
 
-## Build profiles
+## Variants
 
-| Profile | Channel | Distribution | Notes |
-| --- | --- | --- | --- |
-| `production` | `production` | store | Auto-increments build numbers. |
-| `preview` | `preview` | internal | Extends production. |
-| `development` | `development` | internal | Development client. |
+`apps/mobile/app.config.ts` layers a variant on `app.json` when `APP_VARIANT` is set. The `eas.json` build profile of the same name sets it.
 
-## Submit profile
+| | Staging | Production |
+| --- | --- | --- |
+| `APP_VARIANT` / profile / update channel | `staging` | `production` |
+| Bundle ID and URL scheme | `com.reintersect.mobile.staging` | `com.reintersect.mobile` |
+| Extensions | `com.reintersect.mobile.staging.NotificationService`, `com.reintersect.mobile.staging.ExpoWidgetsTarget` | `com.reintersect.mobile.NotificationService`, `com.reintersect.mobile.ExpoWidgetsTarget` |
+| App group | `group.com.reintersect.mobile.staging` | `group.com.reintersect.mobile` |
+| Home-screen name and icon | Staging, with the yellow staging band (`assets/images/icon-staging.png`) | Reintersect (`assets/app.icon`) |
+| `EXPO_PUBLIC_APP_STAGE` | `dev` (`dev.*-internal.corp.reintersect.com`) | `production` |
+| Associated domain | `applinks:dev.dashboard-internal.corp.reintersect.com` | `applinks:app.reintersect.com` |
+| App Store Connect app | 6820364435 (Reintersect Staging) | 6759608225 |
+| TestFlight groups | Reintersect | Reintersect, Mobile App People, External Ppl |
+| Built from | `dev` | `main` |
 
-Production iOS submit uses App Store Connect app ID `6759608225`. Android production submit targets the internal track.
+Without `APP_VARIANT` (local dev clients, the Detox Release build, local review simulators), the config is `app.json` unchanged: production identifiers, the `preview.` and `development.` associated domains, and no update channel header. The extension IDs and app group derive from `ios.bundleIdentifier`, so they follow the variant without extra config. Apple team `D4V6TYW959` owns both apps.
 
-## Workflows
+The `simulator` profile builds an unsigned Release `.app` for the iOS Simulator with no variant. PR checks use it.
 
-EAS workflow files are in `apps/mobile/.eas/workflows`.
+## Triggers
 
-- `publish-production.yaml` builds Android and iOS on pushes to `main`, then submits iOS to TestFlight.
-- `build-dev-client.yaml` builds iOS and Android development clients on pushes to `dev`.
+| Event | Workflow | Result |
+| --- | --- | --- |
+| Push to `dev` or `main` touching `apps/mobile/**`, `patches/**`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` or the release workflows | `mobile-release.yml` | Native TestFlight build: `dev` builds staging, `main` builds production. |
+| Push to `dev` or `main` touching only bundled workspace sources | `mobile-release.yml` | EAS Update to that variant's channel, iOS only, with the head commit subject as its message. |
+| Manual run of `mobile-release.yml` | `mobile-release.yml` | Native TestFlight build for the branch's variant. |
+| Pull request touching the same paths | `mobile-pr.yml` | Linux job: Expo fingerprints of the base and of the merge commit, with no variant, staging and production, then `expo export --platform ios`. A changed fingerprint adds the iOS Simulator Release compile on `xcode-27`. Detox never runs in CI. |
+| `rnd build` | `eas-build.yml` | One build of the named profile, uploaded as the `application-archive` artifact. No TestFlight upload. |
 
-## Sentry
+Bundled workspace sources are the paths whose modules land in the Metro bundle: `apps/backend/src`, `apps/background-jobs/src` (the app imports runtime values from both, not only types), and `packages/` `agent-memory`, `calls`, `connect-svelte`, `copy`, `database`, `decisions`, `effect`, `facehash`, `tiptap`, `ui`, `ui-react-native` and `zero`. Keep this list in `mobile-release.yml` and `mobile-pr.yml` in step with the bundle when the app starts importing another workspace package.
 
-`@sentry/react-native/expo` is configured in `app.json` for project `mobile` and organization `reintersect`. Runtime options read `EXPO_SENTRY_DSN` from `apps/mobile/lib/sentry.ts`. Metro is wrapped by Sentry config for symbolication.
+`mobile-release.yml` classifies a push against the head commit of the last successful `mobile-release.yml` run on that branch, not against the previous push, so a cancelled or failed native build is retried by the next run instead of being followed by an update no binary can take. With no successful run on the branch it builds natively. A newer push to the same branch cancels an older in-flight release run. Store builds of one variant run one at a time across branches, so a manual build and a push build never reserve the same build number; simulator builds are grouped per ref. Native iOS jobs run on GitHub's `xcode-27` runner label and fail unless `xcodebuild -version` reports Xcode 27, because `patches/react-native-screens@4.26.2.patch` compiles its iOS 27 code only with the iOS 27 SDK. Linux jobs use `ubuntu-latest`. No mobile job runs on Blacksmith.
 
-## Gotchas
+## Build and delivery
 
-- EAS owns build number source through `appVersionSource: "remote"`.
-- Runtime version policy is `appVersion`.
-- Use Expo MCP tools for build and workflow inspection when available instead of guessing EAS state.
+`eas-build.yml` is rnd's workflow file, rewritten for this monorepo. It keeps rnd's `workflow_dispatch` inputs and `run-name`, so `rnd build`, `rnd build:list` and `rnd build:download` work, and adds a `workflow_call` trigger with a `submit` input for `mobile-release.yml`. It reads the profile's `env`, App Store Connect app ID and TestFlight groups from `apps/mobile/eas.json` at the built commit, through `.github/scripts/eas-profile.mjs`. It ignores rnd's `runner` input and builds iOS only.
+
+A store build:
+
+1. Reserves the next build number with `asc builds next-build-number` and passes it to the app config as `IOS_BUILD_NUMBER` before prebuild.
+2. Runs `expo prebuild`, restores the Pods cache and runs `pod install`.
+3. Archives and exports with automatic signing (`-allowProvisioningUpdates` with the App Store Connect API key, `DEVELOPMENT_TEAM=D4V6TYW959`, `CODE_SIGN_STYLE=Automatic`). There are no certificate or profile secrets.
+4. Uploads the `.ipa` as the `application-archive` artifact for 14 days.
+5. When called from `mobile-release.yml`, runs `asc publish testflight --wait --submit --confirm` with the submit profile's `groups` and the head commit subject as What to Test. For an uploaded build `asc` skips internal groups that distribute automatically (Apple rejects adding builds to them, and both apps' Reintersect group does), and it submits for Beta App Review only when an external group was added, so only production's External Ppl goes to review. Uploads and processing may take up to 45 minutes (`ASC_TIMEOUT`).
+
+Every build logs its runtime fingerprint, so the first run can be checked against the runtime version `eas update` reports.
+
+Sentry source maps and debug symbols upload during the archive when `SENTRY_AUTH_TOKEN` is available, with `SENTRY_ALLOW_FAILURE` set. Without the token the archive sets `SENTRY_DISABLE_AUTO_UPLOAD` and carries on.
+
+## Secrets
+
+GitHub holds only `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID`. Workflows read the rest from Infisical: the `staging` environment for staging builds and `dev` updates, `prod` for production builds and `main` updates. Each value is masked before use. Signing values never enter the job environment: the private key is written to a mode 600 file under the runner's temp directory, removed at the end of the job, and the key ID, issuer ID and key path reach only the steps that call `asc` or `xcodebuild`. `asc` is installed before the credentials are fetched, and third-party actions are pinned to commit SHAs.
+
+| Name | Used by |
+| --- | --- |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_B64` | Signing, build numbers and TestFlight delivery. The key needs a role that can create signing certificates and profiles. |
+| `EXPO_TOKEN` | EAS Update publishing. |
+| `SENTRY_AUTH_TOKEN` | Optional Sentry upload during native builds. |
+
+## Over-the-air updates
+
+`runtimeVersion` uses the `fingerprint` policy, so an update reaches only binaries whose native fingerprint matches. Each variant sends `expo-channel-name` with its channel. `apps/mobile/fingerprint.config.js` skips `version` and `ios.buildNumber`, so the per-build number does not change the runtime. Anything else in the app config, `eas.json`, config plugins, patches and native dependencies does: those changes need a TestFlight build, and the path rules above already make one.
+
+A Release build without a variant keeps today's behaviour: no channel header, and the Detox build turns updates off with `EXUpdatesEnabled false`.
+
+## Manual builds with rnd
+
+`rnd` dispatches `eas-build.yml` on the branch you have checked out, so push the branch first. Run it from `apps/mobile`, where `eas.json` lives.
+
+```bash
+npx @react-native-feel/deploy login
+npx @react-native-feel/deploy build --platform ios --profile staging
+npx @react-native-feel/deploy build:list
+npx @react-native-feel/deploy build:download --build-id BUILD_ID
+```
+
+`build:list` shows dispatched runs only. Release runs from `mobile-release.yml` appear under that workflow in GitHub Actions. To send a manual build to TestFlight, upload the downloaded `.ipa` with `asc builds upload`, or rerun `mobile-release.yml` on the branch.
+
+## Rolling out
+
+1. Merge to `dev`. Native changes reach the staging app in TestFlight's Reintersect group. JavaScript-only changes reach installed staging builds with the same fingerprint as an EAS Update.
+2. Check the staging build or update on a device.
+3. Deploy `dev` to `main` through the usual release flow. Production builds reach Reintersect and Mobile App People straight away and External Ppl after Beta App Review.
+4. Release to the App Store from App Store Connect when the TestFlight build is good.
+
+Roll back a bad update with `eas update:rollback` or by republishing an earlier group with `eas update:republish`. A bad binary is expired in App Store Connect and replaced by the next build.
+
+## Universal links
+
+The dashboard serves `/.well-known/apple-app-site-association` for `D4V6TYW959.com.reintersect.mobile` and `D4V6TYW959.com.reintersect.mobile.staging`. `apps/dashboard/vercel.json` sets its `Content-Type` to `application/json`, because Vercel ignores `static/_headers`. The staging domain sits behind Vercel Authentication, so staging links open Safari until that host serves the file publicly. `lib/routes.ts` maps every listed path to a native route. Referral links (`/auth?code=`) open the app too: `app/+native-intent.tsx` keeps the code, and the workspace step prefills its Invite code field with it.

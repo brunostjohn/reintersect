@@ -32,6 +32,8 @@
   "notifications_push_thread_count": "{count, plural, one {{count} thread} other {{count} threads}}",
   "notifications_push_activity_count_line": "{replies} in {threads}",
   "notifications_push_first_reply": "{authorName}: \"{line}\"",
+  "notifications_push_sent_image": "Sent an image",
+  "notifications_push_sent_attachment": "Sent an attachment",
   "notifications_push_sync_failed": "Push notification synchronization failed",
   "notifications_desktop_menu_history": "History",
   "notifications_desktop_menu_forward": "Forward",

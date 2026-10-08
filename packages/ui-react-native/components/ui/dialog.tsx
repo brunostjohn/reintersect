@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import * as DialogPrimitive from "@rn-primitives/dialog";
 import { X } from "lucide-react-native";
 import * as React from "react";
@@ -78,7 +79,7 @@ function Content({
               as={X}
               className={cn("text-accent-foreground web:pointer-events-none size-4 shrink-0")}
             />
-            <Text className="sr-only">Close</Text>
+            <Text className="sr-only">{m.common_actions_close()}</Text>
           </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </Overlay>

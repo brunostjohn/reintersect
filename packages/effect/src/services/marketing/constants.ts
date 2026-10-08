@@ -69,4 +69,7 @@ export const USER_PROPERTY_KEYS = [
   "isWorkspaceOwner",
   "isPaying",
   "plan",
+  "usesWeb",
+  "usesDesktop",
+  "usesMobile",
 ] as const satisfies readonly (keyof UserProperties)[];

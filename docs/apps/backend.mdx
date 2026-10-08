@@ -2010,6 +2010,49 @@ upstream 404 or 410, or no allowed video) or a missing poster is `ScreenStudioSh
 `Cache` of up to 1024 shares keeps a resolved share for 60 minutes and a failure for 1 minute, so
 the video and poster of one share cost one page fetch.
 
+## Facehash avatars
+
+`GET /facehash/<id>.png?initials=AB` (`src/routes/facehash.ts`, renderer in `src/facehash/facehash.ts`)
+returns a 256x256 PNG of the same deterministic avatar as `@reintersect/facehash` and the mobile
+port. Hash, palette and face artwork all come from `@reintersect/facehash/core`, so an id maps to
+the same face and colour on every surface. The worker uses it as the push image fallback (see
+[Mobile push delivery](/apps/background-jobs#mobile-push-delivery)).
+
+- The route is deliberately unauthenticated, because the iOS notification service extension
+  downloads push images without cookies. It leaks nothing: the id only selects a colour and a face,
+  and the initials echo back what the caller sent.
+- Output is deterministic per id and initials, so the response is cached as
+  `public, max-age=31536000, immutable`.
+- `sanitizeInitials` is the SVG-injection guard. It keeps ASCII letters and digits only, uppercases
+  them and caps them at two characters, and its result is the only request-controlled text embedded
+  in the SVG. Anything new the SVG embeds from the request needs the same treatment.
+- The layout mirrors the component ports: the face is 60% of the width, the initials are bold
+  monospace at 26% of the width (`26cqw` in Svelte) 8% below the face with the baseline at 80% of
+  the em box, the face block is centred vertically, and a white radial overlay fades from 15% at the
+  centre to 0 at 60%. The ports' ±10° 3D tilt is skipped: it is barely visible at 40 to 256px and
+  SVG has no perspective transform.
+- The backend ships no monospace font, so resvg loads system fonts at raster time. On a host with no
+  matching font, such as a minimal container, resvg drops the `<text>` node with a warning and only
+  the initials disappear.
+
+## Product usage
+
+`ProductUsage` (`src/services/productUsage.ts`) records which products (`web`, `desktop`, `mobile`,
+`pwa`) a user has used, from the `x-reintersect-product` header every client sends. The auth
+middleware forks `recordFromHeaders` as a daemon after authentication, so tracking adds no latency,
+and `record` logs and swallows every failure, so it never affects the request. The header comes from
+the RPC middleware's explicit headers or the ambient `HttpServerRequest`.
+
+- Dedup has three tiers. An in-process `Cache` of up to 10,000 user and product pairs answers
+  steady-state requests with no I/O, a Redis flag (`reintersect::{productsUsed}::<userId>::<product>`,
+  30 days) covers other instances, and the database write is a conditional `array_append` on
+  `user.productsUsed` that returns a row only when the product is new, so concurrent requests record
+  it once.
+- A failed lookup is cached with a zero TTL, so a transient Redis or database error retries on the
+  next request instead of being remembered.
+- On first sight the new set goes to PostHog (the `products_used` person property) and Loops
+  (`usesWeb`, `usesDesktop`, `usesMobile`; `pwa` sets `usesWeb`). A Loops failure is logged only.
+
 ## Deployment
 
 The push workflow builds backend binaries, uploads Sentry sourcemaps to the `backend` Sentry project, builds a multi-arch GHCR image `ghcr.io/reintersect/server`, and triggers Railway deployment through GraphQL.
@@ -2019,3 +2062,8 @@ The push workflow builds backend binaries, uploads Sentry sourcemaps to the `bac
 - Keep instrumentation import ordering intact.
 - Use route/API definitions and route implementation modules together; do not define ad hoc Hono-style routes for domain APIs unless they are explicitly custom routes like proxies or Better Auth.
 - Backend exports used by dashboard come through package exports; keep those boundaries stable.
+- `extractHeaders` (`src/utils/headers.ts`) bridges cookie-less clients. The mobile Zero client
+  cannot send cookies, so it forwards the raw Better Auth cookie string as its Zero auth token, and
+  zero-cache delivers it as `Authorization: Bearer <cookie>`. The value is mirrored into `Cookie`
+  only when it carries the `Bearer ` prefix and no `Cookie` header is present; an incoming `Cookie`
+  header is never overwritten.

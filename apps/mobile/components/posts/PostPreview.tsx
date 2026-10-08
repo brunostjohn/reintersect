@@ -1,0 +1,140 @@
+import type { QueryResultType } from "@reintersect/database/zero";
+import type { queries } from "@reintersect/zero";
+import type { JSONContent } from "@tiptap/core";
+import { m } from "@reintersect/copy/messages";
+import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
+import { cn, Text } from "@reintersect/ui-react-native";
+import { useRouter } from "expo-router";
+import { Bell, BellOff, Gavel } from "lucide-react-native";
+import { Pressable, View } from "react-native";
+import { AvatarWrapper } from "@/components/AvatarWrapper";
+import { useCircle } from "@/components/circles/circleContext";
+import { Icon } from "@/components/native/Icon";
+import { NativeContextMenu } from "@/components/native/NativeContextMenu";
+import { AuthorAvatar, AuthorChip, hasAuthorQualifier } from "@/components/posts/AuthorIdentity";
+import { ClampedContent, FeedRowHeader, FeedRowTitle } from "@/components/posts/FeedRowParts";
+import { usePostMenu } from "@/components/posts/PostBlock";
+import { PostReactions } from "@/components/posts/PostReactions";
+import { useMyMemberId } from "@/lib/member";
+import { memberDisplayName } from "@/lib/people";
+
+export type FeedPost = NonNullable<
+  QueryResultType<typeof queries.events.circleFeed>[number]["post"]
+>;
+
+export interface PostPreviewProps {
+  post: FeedPost;
+  currentActivityId: string | null;
+}
+
+const Replies = ({ post }: { post: FeedPost }) => (
+  <View className="flex-row items-center gap-1.5">
+    {post.topCommenters.length > 0 ? (
+      <View className="flex-row items-center">
+        {post.topCommenters.map((commenter, index) => (
+          <View
+            key={commenter.memberId}
+            className="rounded-full border-[1.5px] border-background"
+            style={{ marginLeft: index === 0 ? 0 : -6 }}
+          >
+            <AvatarWrapper memberId={commenter.memberId} className="size-[18px]" />
+          </View>
+        ))}
+      </View>
+    ) : null}
+    <Text className="text-muted-foreground text-sm tabular-nums">
+      {post.commentCount} {m.circles_high_commenters_replies({ count: post.commentCount })}
+    </Text>
+  </View>
+);
+
+const Indicators = ({ post }: { post: FeedPost }) => {
+  const resolved = post.currentDecision != null;
+  const preference = post.subscribers?.notificationPreference;
+  const explicit = preference === "following" || preference === "muted";
+
+  if (!(resolved || explicit)) return null;
+
+  return (
+    <View className="flex-row items-center gap-1 self-start">
+      {resolved ? (
+        <View
+          accessible
+          accessibilityLabel={m.circles_post_preview_resolved()}
+          className="flex-row items-center rounded-full bg-muted px-2 py-1"
+        >
+          <Icon icon={Gavel} size={12} />
+        </View>
+      ) : null}
+      {explicit ? (
+        <View className="size-6 items-center justify-center">
+          <Icon icon={preference === "following" ? Bell : BellOff} size={16} />
+        </View>
+      ) : null}
+    </View>
+  );
+};
+
+export const PostPreview = ({ post, currentActivityId }: PostPreviewProps) => {
+  const router = useRouter();
+  const { slug } = useCircle();
+  const myMemberId = useMyMemberId();
+  const isSubscribed = post.subscribers?.notificationPreference === "following";
+  const isUnread = post.subscribers?.hasUnreadActivity === true;
+  const postMenu = usePostMenu({
+    currentActivityId,
+    isMine: post.authorId === myMemberId,
+    isSubscribed,
+    isUnread,
+    postId: post.id,
+    teamSlug: slug,
+    title: post.title as JSONContent,
+  });
+  const titleText = plainTextFromContent(post.title as JSONContent);
+  const authorName = post.author?.displayName ?? memberDisplayName(post.author?.member?.user);
+  const accessibilityLabel = [
+    authorName,
+    titleText || m.palette_answer_source_conversation(),
+    ...(isUnread ? [m.notifications_filter_unread()] : []),
+  ].join(", ");
+
+  return (
+    <Pressable
+      onPress={() => router.push(`/conversation/${post.id}`)}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      className="pb-2 active:bg-accent"
+    >
+      <NativeContextMenu items={postMenu.items} title={titleText || undefined}>
+        <View className="px-4 pt-5 pb-3">
+          <FeedRowHeader
+            avatar={<AuthorAvatar author={post.author} size="feed" />}
+            name={authorName}
+            chip={hasAuthorQualifier(post.author) ? <AuthorChip author={post.author} /> : undefined}
+            subtitle={post.author?.member?.subtitle}
+            timestamp={post.createdAt}
+            trailing={<Indicators post={post} />}
+          />
+          <FeedRowTitle title={titleText} unread={isUnread} />
+          <ClampedContent
+            id={post.id}
+            content={post.content as JSONContent}
+            decision={post.currentDecision}
+          />
+        </View>
+      </NativeContextMenu>
+      <View
+        className={cn(
+          "mx-4 min-h-11 flex-row flex-wrap items-center gap-x-2.5",
+          post.content || post.currentDecision ? "mt-3" : "-mt-2",
+        )}
+      >
+        {post.commentCount > 0 ? <Replies post={post} /> : null}
+        {post.commentCount > 0 && post.reactions.length > 0 ? (
+          <View className="h-4 w-px bg-border" />
+        ) : null}
+        <PostReactions postId={post.id} teamId={post.teamId} reactions={post.reactions} />
+      </View>
+    </Pressable>
+  );
+};

@@ -44,6 +44,9 @@ export type UserProperties = {
   isWorkspaceOwner?: boolean;
   isPaying?: boolean;
   plan?: string;
+  usesWeb?: boolean;
+  usesDesktop?: boolean;
+  usesMobile?: boolean;
 };
 
 export type UpdateUserPropertiesOptions = UserProperties & UserOrUserId;

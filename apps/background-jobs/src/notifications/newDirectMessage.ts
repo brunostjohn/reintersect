@@ -1,3 +1,5 @@
+import type { JSONContent } from "@tiptap/core";
+import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { messageViewingRedisKey, REALTIME_ACTIVITY_VIEWING_TTL } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
@@ -23,6 +25,17 @@ const isRecipientViewingConversation = Effect.fn(
 
   return instances.some((instance) => instance.split(":", 1)[0] === recipientId);
 });
+
+const docContainsNodeType = (node: JSONContent, type: string): boolean =>
+  node.type === type || (node.content ?? []).some((child) => docContainsNodeType(child, type));
+
+export const directMessagePushBody = (text: string, content: JSONContent): string => {
+  const trimmed = text.trim();
+  if (trimmed.length > 0) return trimmed;
+  return docContainsNodeType(content, "image")
+    ? m.notifications_push_sent_image()
+    : m.notifications_push_sent_attachment();
+};
 
 export const NewDirectMessageNotification = createNotification({
   id: "new-direct-message",
@@ -92,6 +105,7 @@ export const NewDirectMessageNotification = createNotification({
             user: {
               select: {
                 firstName: true,
+                lastName: true,
                 image: true,
                 imageTransformedAt: true,
               },
@@ -105,6 +119,7 @@ export const NewDirectMessageNotification = createNotification({
       type: "comments",
       maxLength: NOTIFICATION_EXCERPT_MAX_LENGTH,
     });
+    const content = message.content as JSONContent;
 
     return {
       ephemeralId: messageId,
@@ -112,13 +127,18 @@ export const NewDirectMessageNotification = createNotification({
       deleteKeys: [],
       readKeys: [NotificationKeys.conversation(message.fromMember.id)],
       subject: `${message.fromMember.user.firstName} sent you a direct message.`,
-      body: body.plain,
+      body: directMessagePushBody(body.plain, content),
       richBody: body.rich,
       avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(message.fromMember.user) }),
       data: {
         messageId,
         workflow: "new-direct-message",
         tags,
+        actor: {
+          id: message.fromMember.id,
+          firstName: message.fromMember.user.firstName,
+          lastName: message.fromMember.user.lastName,
+        },
       },
       redirectUrl: `${appUrl}/people/${message.fromMember.id}`,
     };

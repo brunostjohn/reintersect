@@ -20,6 +20,7 @@ import {
   DecisionSourceMaterial,
   DrizzleClientLive,
   DrizzleLive,
+  Expo,
   Firecrawl,
   GithubReferences,
   GranolaClient,
@@ -74,6 +75,7 @@ import { GithubCoding } from "#services/githubCoding";
 import { HarnessSessionBackup } from "#services/harnessSessionBackup";
 import { HarnessSessions } from "#services/harnessSessions";
 import { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
+import { PushReceiptsQueue } from "#services/pushReceiptsQueue";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { VideoMedia } from "#services/videoMedia";
 import { WebPageCrawlSchedulerLive } from "#services/webPageCrawlScheduler";
@@ -288,6 +290,8 @@ export const MainLive = Layer.mergeAll(
   OpenRouterLive,
   Mux.Default,
   VideoMedia.Default.pipe(Layer.provide(Mux.Default)),
+  Expo.Default,
+  PushReceiptsQueue.Default,
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

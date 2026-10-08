@@ -1,0 +1,5 @@
+# Workspace domain settings shape
+
+The Workspace screen keeps name and logo first, then an Email domain card. While membership and workspace queries settle, the card shows a compact skeleton. An admin can read a claimed domain and whether it permits automatic joining, but only the owner sees claim, auto-join, and release controls. The backend remains the authority for every domain and role check.
+
+When no domain is claimed, prefill the owner's email domain and preview it after a brief typing pause. Show the preview's exact reason or a retry action when checking fails. Disable Claim until the preview matches the current input and explicitly says it is claimable. The owner chooses auto-join before claiming. Once claimed, show the current domain, a switch for auto-join, and a release action with a destructive confirmation that explains existing members remain. Mutation failures stay visible beside the relevant control and leave the user's input or server state intact. Buttons and switches have 44-point touch targets, support larger text, and use existing catalog copy in both themes.

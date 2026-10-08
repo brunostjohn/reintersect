@@ -1,4 +1,5 @@
 import type { EmojiColourMap } from "@reintersect/effect/emojiColours";
+import { loadEmojiColourMaps } from "@reintersect/effect/emojiColours/maps";
 
 type EmojiColourMaps = Readonly<Record<string, EmojiColourMap>>;
 
@@ -15,7 +16,7 @@ class EmojiColourMapStore {
   #loading: Promise<void> | null = null;
 
   load() {
-    this.#loading ??= import("#lib/emojiColourMaps.json").then(({ default: maps }) => {
+    this.#loading ??= loadEmojiColourMaps().then((maps) => {
       this.#maps = maps;
     });
 

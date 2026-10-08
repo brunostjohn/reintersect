@@ -10,6 +10,8 @@ const NATIVE_DEV_ORIGINS = [
   "app://-",
   "exp://",
   "exp://**",
+  "exp+reintersect://",
+  "exp+reintersect://**",
 ] as const;
 
 const STACK_DASHBOARD_HOST = /^dashboard\.([a-z0-9]+(?:-[a-z0-9]+)*\.reintersect\.local)$/u;

@@ -105,10 +105,10 @@ describe("poll closure worker", () => {
           where: { id: "poll-1" },
           data: { notifiedClosureVersion: 1 },
         });
-        expect(delivery.send).toHaveBeenCalledWith(
-          [{ id: "notification", memberId: "voter" }],
-          ["voter"],
-        );
+        expect(delivery.send).toHaveBeenCalledWith({
+          notifications: [{ id: "notification", memberId: "voter" }],
+          alertMemberIds: ["voter"],
+        });
         expect(capture).toHaveBeenCalledWith(
           expect.objectContaining({
             event: "poll_closed",

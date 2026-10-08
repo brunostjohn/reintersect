@@ -195,7 +195,7 @@
   "settings_workspace_profile_description": "Manage your workspace details.",
   "settings_workspace_profile_update_failed": "Failed to update workspace",
   "settings_workspace_profile_picture_label": "Your workspace's picture",
-  "settings_workspace_profile_name_label": "Workspace Name",
+  "settings_workspace_profile_name_label": "Workspace name",
   "settings_workspace_profile_image_save_failed": "There was an error while saving your workspace. Please try again.",
   "settings_workspace_invite_chip_add_to_circle": "Add to circle",
   "settings_workspace_invite_chip_remove_invalid": "Remove invalid {email}",

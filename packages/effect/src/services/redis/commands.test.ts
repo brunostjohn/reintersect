@@ -7,6 +7,17 @@ describe("RedisClientService commands", () => {
   beforeEach(resetRedisTest);
   afterEach(restoreRedisTest);
 
+  it.effect("takes a value with one atomic read and delete", () =>
+    redisTest(
+      Effect.fn("redis.test.getAndDelete")(function* (redis) {
+        const value = yield* redis.getAndDelete("oauth-state");
+
+        expect(value).toBe("cached-value");
+        expect(getRedis()?.getdel).toHaveBeenCalledExactlyOnceWith("oauth-state");
+      }),
+    ),
+  );
+
   it.effect("publishes all messages through the named publisher", () =>
     redisTest(
       Effect.fn("redis.test.publishAll")(function* (redis) {

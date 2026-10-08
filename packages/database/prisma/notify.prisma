@@ -42,3 +42,21 @@ model Notification {
   @@index([deleteKeys], type: Gin)
   @@index([readKeys], type: Gin)
 }
+
+/// Expo push tokens registered by mobile devices. Tokens are scoped to the
+/// user (not the member) so a single device receives pushes for every
+/// organisation the user belongs to without re-registering on org switch.
+model UserPushToken {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expoPushToken    String   @unique
+  sessionTokenHash String
+  platform         String
+  deviceName       String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  lastRegisteredAt DateTime @default(now())
+
+  @@index([userId])
+}

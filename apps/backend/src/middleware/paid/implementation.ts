@@ -13,7 +13,7 @@ import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
 import { makeOrgAndMemberCache, OrgMiddlewareImpl } from "#middleware/org/implementation";
 import { Paid, PaidMiddleware, PaidRpcMiddleware } from "#middleware/paid/definition";
 import { BILLABLE_SUBSCRIPTION_STATUSES, getTrialAwareCacheExpiry } from "#schema/index";
-import { BetterAuth } from "#services/index";
+import { BetterAuth, ProductUsage } from "#services/index";
 
 const cachedPaidSchema = Schema.Struct({
   paid: Schema.Literal(true),
@@ -167,10 +167,13 @@ export const PaidMiddlewareLive = Layer.effect(
     const auth = yield* BetterAuth;
     const orgCache = yield* makeOrgAndMemberCache;
     const paidCache = yield* makePaidCache;
+    const productUsage = yield* ProductUsage;
 
     const middleware = PaidMiddlewareImpl({
       isPaid: (orgId) => paidCache.getEither(orgId),
-      orgMiddleware: OrgMiddlewareImpl(AuthMiddlewareImpl(auth), (key) => orgCache.get(key)),
+      orgMiddleware: OrgMiddlewareImpl(AuthMiddlewareImpl(auth, productUsage), (key) =>
+        orgCache.get(key),
+      ),
     });
 
     yield* Effect.logTrace("Creating OrgMiddleware");
@@ -185,10 +188,13 @@ export const PaidRpcMiddlewareLive = Layer.effect(
     const auth = yield* BetterAuth;
     const orgCache = yield* makeOrgAndMemberCache;
     const paidCache = yield* makePaidCache;
+    const productUsage = yield* ProductUsage;
 
     const middleware = PaidMiddlewareImpl({
       isPaid: (orgId) => paidCache.getEither(orgId),
-      orgMiddleware: OrgMiddlewareImpl(AuthMiddlewareImpl(auth), (key) => orgCache.get(key)),
+      orgMiddleware: OrgMiddlewareImpl(AuthMiddlewareImpl(auth, productUsage), (key) =>
+        orgCache.get(key),
+      ),
     });
 
     return PaidRpcMiddleware.of(middleware);

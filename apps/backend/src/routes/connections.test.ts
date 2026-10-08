@@ -1,4 +1,4 @@
-import { KeyValueStore } from "@effect/platform";
+import { HttpServerRequest, KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
@@ -10,10 +10,16 @@ import {
 import { Composio, Integrations, RedisClientService } from "@reintersect/effect/services";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Option, Schema } from "effect";
+import { vi } from "vitest";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { ConnectionsRPCLive } from "#routes/connections";
 import { ConnectionsRPC } from "#rpc";
 import { agentConversationWritableBy } from "#services/realtimeActivityAccess";
+
+vi.mock("#services/index", async () => {
+  const { Context } = await import("effect");
+  return { BetterAuth: Context.GenericTag("ConnectionsTestBetterAuth") };
+});
 
 class PrismaRecordNotFoundTestError extends Schema.TaggedError<PrismaRecordNotFoundTestError>()(
   "PrismaRecordNotFoundError",
@@ -82,7 +88,7 @@ interface ComposioStubOptions {
   toolkitPageAt?: (index: number) => UpstreamToolkitPage;
   onListRaw?: (cursor: string | undefined) => void;
   onDelete?: (id: string) => void;
-  onAuthorize?: (toolkit: string) => void;
+  onAuthorize?: (toolkit: string, callbackUrl: string | undefined) => void;
   authorizeStatusCode?: number;
   authorizeFails?: boolean;
 }
@@ -146,8 +152,8 @@ const composioStub = ({
       onCreate?.(userId);
 
       return Effect.succeed({
-        authorize: ({ toolkit }: { toolkit: string }) => {
-          onAuthorize?.(toolkit);
+        authorize: ({ toolkit, callbackUrl }: { toolkit: string; callbackUrl?: string }) => {
+          onAuthorize?.(toolkit, callbackUrl);
 
           return authorizeFails
             ? Effect.fail(authorizeFailure(authorizeStatusCode))
@@ -427,6 +433,45 @@ describe("ConnectionsRPC BeginConnection", () => {
         status: "INITIATED",
         ownedProvider: null,
       });
+    }),
+  );
+
+  it.effect(
+    "uses a fixed native callback for the authenticated mobile scope and leaves web unchanged",
+    Effect.fn(function* () {
+      const callbacks: Array<string | undefined> = [];
+      const stub = composioStub({
+        onAuthorize: (_toolkit, callbackUrl) => callbacks.push(callbackUrl),
+      });
+      const begin = (scope: "member" | "workspace", mobile: boolean) =>
+        runHandler("BeginConnection", stub, (handler) =>
+          (
+            handler as unknown as (payload: {
+              toolkitSlug: string;
+              scope: string;
+            }) => Effect.Effect<unknown>
+          )({ toolkitSlug: "notion", scope }),
+        ).pipe(
+          Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "admin")),
+          Effect.provideService(
+            HttpServerRequest.HttpServerRequest,
+            HttpServerRequest.fromWeb(
+              new Request("http://localhost/rpc", {
+                headers: mobile ? { "x-reintersect-product": "mobile" } : undefined,
+              }),
+            ),
+          ),
+        );
+
+      yield* begin("member", true);
+      yield* begin("workspace", true);
+      yield* begin("member", false);
+
+      expect(callbacks).toEqual([
+        "com.reintersect.mobile:///settings/agents/connectors",
+        "com.reintersect.mobile:///settings/agents/workspace/connectors",
+        undefined,
+      ]);
     }),
   );
 

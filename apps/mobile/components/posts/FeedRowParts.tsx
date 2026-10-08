@@ -1,0 +1,166 @@
+import type { JSONContent } from "@tiptap/core";
+import type { ReactNode } from "react";
+import { m } from "@reintersect/copy/messages";
+import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
+import { TiptapContent } from "@reintersect/tiptap/react-native";
+import { Text } from "@reintersect/ui-react-native";
+import { Option, Schema } from "effect";
+import { LinearGradient } from "expo-linear-gradient";
+import { Gavel } from "lucide-react-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { Icon } from "@/components/native/Icon";
+import { useContextMenuLifted } from "@/components/native/NativeContextMenu";
+import { Timestamp } from "@/components/Timestamp";
+import { useTheme } from "@/hooks/useTheme";
+import { hslWithAlpha } from "@/lib/theme";
+
+const PREVIEW_MAX_HEIGHT = 150;
+const PREVIEW_FADE_HEIGHT = 100;
+
+export interface FeedRowHeaderProps {
+  avatar: ReactNode;
+  name: string;
+  chip?: ReactNode;
+  subtitle?: string | null;
+  timestamp: number;
+  trailing?: ReactNode;
+}
+
+export const FeedRowHeader = ({
+  avatar,
+  name,
+  chip,
+  subtitle,
+  timestamp,
+  trailing,
+}: FeedRowHeaderProps) => (
+  <View className="flex-row items-center gap-3">
+    {avatar}
+    <View className="min-w-0 flex-1">
+      <View className="flex-row items-baseline">
+        <Text className="shrink font-medium text-sm" numberOfLines={1}>
+          {name}
+        </Text>
+        {chip ? <View className="ml-1.5 self-center">{chip}</View> : null}
+        <Text className="text-muted-foreground text-sm"> · </Text>
+        <Timestamp timestamp={timestamp} variant="compact" className="text-sm tabular-nums" />
+      </View>
+      {subtitle ? (
+        <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </View>
+    {trailing}
+  </View>
+);
+
+export interface FeedRowTitleProps {
+  title: string;
+  unread?: boolean;
+}
+
+export const FeedRowTitle = ({ title, unread = false }: FeedRowTitleProps) =>
+  title === "" ? null : (
+    <View className="mt-2.5">
+      {unread ? (
+        <View
+          testID="feedRowUnreadDot"
+          className="absolute top-[10px] -left-3 size-2 rounded-full bg-brand-500"
+        />
+      ) : null}
+      <Text className="font-semibold text-xl tracking-tight" numberOfLines={2}>
+        {title}
+      </Text>
+    </View>
+  );
+
+export interface FeedDecision {
+  titleText: string;
+  document: unknown;
+}
+
+const decisionSummary = (document: unknown) =>
+  Option.match(Schema.decodeUnknownOption(JsonContentSchema)(document), {
+    onNone: () => undefined,
+    onSome: (doc): JSONContent | undefined => {
+      const first = doc.content?.[0] as JSONContent | undefined;
+      return first?.type === "paragraph" ? { content: [first], type: "doc" } : undefined;
+    },
+  });
+
+const DecisionPreview = ({ decision }: { decision: FeedDecision }) => {
+  const summary = decisionSummary(decision.document);
+
+  return (
+    <View testID="feedDecisionPreview" className="pt-3">
+      <View className="flex-row items-center gap-2">
+        <Icon icon={Gavel} size={14} tone="secondary" />
+        <Text className="font-semibold text-[11px] text-muted-foreground uppercase tracking-[0.88px]">
+          {m.common_labels_decision()}
+        </Text>
+      </View>
+      <Text className="mt-1.5 font-semibold text-[14px] text-foreground leading-[19px]">
+        {decision.titleText}
+      </Text>
+      {summary ? (
+        <TiptapContent
+          content={summary}
+          className="mt-1"
+          textClassName="text-[13px] text-muted-foreground leading-[21px]"
+        />
+      ) : null}
+    </View>
+  );
+};
+
+export interface ClampedContentProps {
+  id: string;
+  content: JSONContent | null | undefined;
+  decision?: FeedDecision | null;
+}
+
+export const ClampedContent = ({ id, content, decision }: ClampedContentProps) => {
+  const theme = useTheme();
+  const fadeSurface = useContextMenuLifted() ? theme.elevated : theme.background;
+  const [measured, setMeasured] = useState<{ id: string; overflows: boolean } | null>(null);
+  const overflows = measured?.id === id && measured.overflows;
+
+  if (!(content || decision)) return null;
+
+  return (
+    <View
+      pointerEvents="none"
+      className="mt-1"
+      style={{ maxHeight: PREVIEW_MAX_HEIGHT, overflow: "hidden" }}
+    >
+      <View
+        onLayout={({ nativeEvent }) => {
+          const next = nativeEvent.layout.height > PREVIEW_MAX_HEIGHT;
+          if (measured?.id !== id || measured.overflows !== next)
+            setMeasured({ id, overflows: next });
+        }}
+      >
+        {decision ? (
+          <DecisionPreview decision={decision} />
+        ) : (
+          <TiptapContent content={content} textClassName="text-base text-foreground" />
+        )}
+      </View>
+      {overflows ? (
+        <LinearGradient
+          colors={[hslWithAlpha(fadeSurface, 0), hslWithAlpha(fadeSurface, 1)]}
+          style={{
+            bottom: 0,
+            height: PREVIEW_FADE_HEIGHT,
+            left: 0,
+            position: "absolute",
+            right: 0,
+          }}
+          pointerEvents="none"
+        />
+      ) : null}
+    </View>
+  );
+};

@@ -38,6 +38,7 @@
       normalizedEmail: null,
       firstName: "Ada",
       lastName: "Lovelace",
+      productsUsed: [],
     },
   };
 </script>

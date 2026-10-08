@@ -1380,10 +1380,12 @@ export const IntegrationApi = HttpApiGroup.make("Integrations").add(
       }),
     )
     .addError(BetterAuthError)
+    .addError(UnauthorizedError)
+    .addError(DbError)
+    .addError(RedisError)
     .addError(HttpApiError.HttpApiDecodeError)
     .addError(IntegrationError)
-    .addError(GenericError)
-    .middleware(OrgMiddleware),
+    .addError(GenericError),
 );
 
 export const SlackOAuthCallbackApi = HttpApiGroup.make("SlackOAuthCallback").add(
@@ -1961,6 +1963,33 @@ export const MuxWebhookApi = HttpApiGroup.make("MuxWebhook").add(
     .addError(HttpApiError.ServiceUnavailable),
 );
 
+export const PushTokenApi = HttpApiGroup.make("PushTokens")
+  .add(
+    HttpApiEndpoint.post("registerPushToken", "/push-tokens/register")
+      .setPayload(
+        Schema.Struct({
+          expoPushToken: Schema.String.pipe(
+            Schema.pattern(/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$/),
+          ),
+          platform: Schema.Literal("ios", "android"),
+          deviceName: Schema.OptionFromUndefinedOr(Schema.String.pipe(Schema.maxLength(255))),
+        }),
+      )
+      .addSuccess(Schema.Struct({ id: Schema.String }))
+      .addError(DbError)
+      .addError(BetterAuthError)
+      .addError(UnauthorizedError)
+      .addError(HttpApiError.HttpApiDecodeError),
+  )
+  .add(
+    HttpApiEndpoint.post("unregisterPushToken", "/push-tokens/unregister")
+      .setPayload(Schema.Struct({ expoPushToken: Schema.String }))
+      .addSuccess(Schema.Struct({ removed: Schema.Boolean }))
+      .addError(DbError)
+      .addError(HttpApiError.HttpApiDecodeError),
+  )
+  .middleware(AuthMiddleware);
+
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
   .add(LinkAssetsApi)
@@ -2000,7 +2029,8 @@ export const Api = HttpApi.make("Api")
   .add(VideosApi)
   .add(MuxWebhookApi)
   .add(SlackOAuthCallbackApi)
-  .add(DiscordInstallCallbackApi);
+  .add(DiscordInstallCallbackApi)
+  .add(PushTokenApi);
 
 export const ClientApi = HttpApi.make("Api")
   .add(AssetApi)
@@ -2026,4 +2056,5 @@ export const ClientApi = HttpApi.make("Api")
   .add(IntegrationApi)
   .add(CallApi)
   .add(VideoUploadsApi)
-  .add(VideosApi);
+  .add(VideosApi)
+  .add(PushTokenApi);

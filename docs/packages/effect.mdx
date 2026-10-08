@@ -18,11 +18,13 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/errors`
 - `@reintersect/effect/imageVariants`
 - `@reintersect/effect/emojiColours`
+- `@reintersect/effect/emojiColours/maps`
 - `@reintersect/effect/links`
 - `@reintersect/effect/referenceLines`
 - `@reintersect/effect/videos`
 - `@reintersect/effect/workspaceAccess` (server-only; see [Workspace access](#workspace-access))
 - `@reintersect/effect/schema`
+- `@reintersect/effect/schema/realtimeActivity`
 - `@reintersect/effect/schema/externalReferences`
 - `@reintersect/effect/schema/referenceUrls`
 - `@reintersect/effect/schema/embeds`
@@ -99,6 +101,9 @@ Slack renderer print. `embedFamily` (`video`, `audio`,
 `social`), `embedFixedHeight`, `embedAspectRatio`, `isIframeEmbed` (everything but Screen Studio),
 `embedIframeOrigin`, and `embedPlayerUrl(target, { theme, autoplay })` describe the player, and
 `ScreenStudioShareIdSchema` is the share id the backend route accepts.
+
+`schema/realtimeActivity` exposes presence scopes, snapshots, and keys without loading the wider
+schema barrel, so native presence tests can import only their protocol contract.
 `@reintersect/effect/schema/videoMoments` is a browser-safe leaf shared by tiptap, ui, tiptap-svelte,
 the dashboard, and the worker: `MAX_VIDEO_UPLOAD_BYTES` (2 GB), `formatVideoTimestamp` (`m:ss` or
 `h:mm:ss`, floored to seconds), and the `?video=<fileUploadId>&t=<seconds>` helpers
@@ -204,6 +209,8 @@ browser-safe and imports no services.
 | `EMOJI_COLOUR_SAMPLE_SIZE` | 200, the square an emoji is drawn or decoded into before it is sampled. |
 | `emojiColourMapFromPalette(palette)` | The map for a quantized palette: the first three colours darkened by 20% (sorted for the background, in palette order for the reacted border), the colour three quarters through the sorted palette lightened by 90% for text, and the first three at `a0` alpha for the unreacted border. |
 | `rgbHex`, `colourLuminance` | The `#rrggbb` formatting and luminance shift behind the map. |
+| `EmojiColourMaps` | The standard emoji maps keyed by the emoji character. |
+| `loadEmojiColourMaps()` (`@reintersect/effect/emojiColours/maps`) | Lazily imports the committed standard emoji maps (`src/emojiColours/emojiMaps.json`, about 440 KB) so the dashboard and the mobile app tint reaction chips from one copy and only evaluate it once a chip needs it. Keep it a separate subpath so the barrel never pulls the map in. |
 
 The derivation reproduces the original build script byte for byte, so changing its maths also
 changes every committed standard emoji map. `derive.test.ts` keeps a verbatim copy of the original
@@ -1080,6 +1087,24 @@ stores the bytes under `<prefix>/<cuid>.<ext>` in the `apollo` bucket, and `uplo
 is that with the `orgProfiles/<orgId>` prefix. The backend's user and workspace logo uploads, the
 domain logo fetch, and the chat import's workspace or server icon and re-hosted profile pictures all go
 through these helpers, so the key layout lives in one place.
+
+### Expo push
+
+`Expo` (`services/expo.ts`) wraps `expo-server-sdk` and re-exports its message, ticket and receipt
+types, so the worker types pushes without depending on the SDK directly. The worker's use is under
+[Mobile push delivery](/apps/background-jobs#mobile-push-delivery).
+
+- `EXPO_ACCESS_TOKEN` is optional. The push API works without it, and requiring it would crash
+  environments that do not configure one, such as tests and Playwright.
+- `sendPushNotifications(messages, { onDeviceNotRegistered })` sends in the SDK's chunks. Expo
+  returns one ticket per recipient in message order, so `expandPushMessageRecipients` flattens
+  `to` arrays to line tickets up with tokens. Tokens reported as `DeviceNotRegistered` go to the
+  callback for pruning, and accepted tickets come back as `PendingPushReceipt` (receipt id plus
+  token), so a receipt-stage error can still be traced to a prunable token.
+- `checkPushNotificationReceipts(pendingReceipts, { onDeviceNotRegistered })` fetches receipts in
+  chunks, meant for about 15 minutes after the send, and reports `DeviceNotRegistered` the same way.
+- In the test layer, `ExpoTest.setNextTickets` queues tickets for the next send, one per recipient in
+  order; unmatched recipients get `ok` tickets. `setReceipt` scripts a receipt.
 
 ### Image transform
 

@@ -109,6 +109,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "approved_email_domain",
   "SearchQuery",
   "UserWebPushSubscription",
+  "UserPushToken",
   "OAuthApplication",
   "OAuthAccessToken",
   "OAuthConsent",

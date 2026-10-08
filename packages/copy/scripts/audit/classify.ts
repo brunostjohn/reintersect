@@ -1,12 +1,20 @@
 import type { CopyCategory, RootContext } from "#audit/types";
 import ts from "typescript";
-import { collapseWhitespace, isCopyCandidate, isSentence, PLACEHOLDER } from "#audit/text";
+import {
+  collapseWhitespace,
+  hasLetter,
+  isCopyCandidate,
+  isSentence,
+  isUrlOrPath,
+  PLACEHOLDER,
+} from "#audit/text";
 import {
   ANALYTICS_CALLEE,
   COPY_ATTRIBUTES,
   DIALOG_CALLEE,
   EVENT_PROPERTIES,
   FIELD_NAMES,
+  isSkippedAttribute,
   MATCHING_CALLEE,
   SKIPPED_CALLEES,
   VARIANT_OBJECTS,
@@ -104,6 +112,7 @@ const skippedBy = (child: ts.Node, parent: ts.Node) =>
   isNamedBy(parent, child) ||
   (ts.isElementAccessExpression(parent) && parent.argumentExpression === child) ||
   (ts.isCaseClause(parent) && parent.expression === child) ||
+  (ts.isJsxAttribute(parent) && isSkippedAttribute(parent.name.getText())) ||
   (ts.isBinaryExpression(parent) && EQUALITY_OPERATORS.has(parent.operatorToken.kind)) ||
   ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && isSkippedCall(parent, child)) ||
   (ts.isPropertyAssignment(parent) && isSkippedProperty(parent, child));
@@ -175,6 +184,32 @@ const rootVerdict = (root: RootContext): Verdict =>
     ? { category: "attribute", context: `${root.name}={...}` }
     : { category: "text", context: `<${root.element}>` };
 
+const jsxAttributeOf = (parent: ts.Node) => {
+  if (ts.isJsxAttribute(parent)) return parent;
+  if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent)) return parent.parent;
+  return undefined;
+};
+
+const jsxElementName = (parent: ts.Node) => {
+  if (ts.isJsxElement(parent)) return parent.openingElement.tagName.getText();
+  if (ts.isJsxFragment(parent)) return "fragment";
+  return "component";
+};
+
+const jsxVerdict = (node: ts.Node, parent: ts.Node): Verdict | undefined => {
+  const attribute = jsxAttributeOf(parent);
+  if (attribute) {
+    const name = attribute.name.getText();
+    return COPY_ATTRIBUTES.has(name) && !isSkippedAttribute(name)
+      ? { category: "attribute", context: `${name}={...}` }
+      : undefined;
+  }
+  if (ts.isJsxExpression(parent) && parent.expression === node) {
+    return { category: "text", context: `<${jsxElementName(parent.parent)}>` };
+  }
+  return undefined;
+};
+
 const directVerdict = (child: ts.Node, parent: ts.Node, root: RootContext | undefined) => {
   if ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && isArgumentOf(parent, child)) {
     const callee = calleeOf(parent);
@@ -216,6 +251,10 @@ export const judge = (node: StringNode, root: RootContext | undefined): Verdict 
 
   const text = analysisText(node);
   const site = valueSite(node);
+  const jsx = jsxVerdict(site.child, site.parent);
+
+  if (jsx !== undefined) return hasLetter(text) && !isUrlOrPath(text) ? jsx : undefined;
+
   const direct = directVerdict(site.child, site.parent, root);
 
   if (direct !== undefined) return isCopyCandidate(text) ? direct : undefined;

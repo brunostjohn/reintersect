@@ -16,6 +16,7 @@ model User {
   normalizedEmail          String?
   firstName                String?
   lastName                 String?
+  productsUsed             String[]                  @default([])
   accounts                 Account[]
   members                  Member[]
   invitations              Invitation[]
@@ -33,6 +34,7 @@ model User {
   domainJoinDismissals     WorkspaceDomainJoinDismissal[]
   chatImportMatches        ChatImportPerson[]
   waitlist                 Waitlist?
+  pushTokens               UserPushToken[]
 
   @@unique([email])
   @@unique([normalizedEmail])

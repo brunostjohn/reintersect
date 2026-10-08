@@ -1,0 +1,902 @@
+diff --git a/ios/RNSScreen.mm b/ios/RNSScreen.mm
+index 9b66012..e9695ef 100644
+--- a/ios/RNSScreen.mm
++++ b/ios/RNSScreen.mm
+@@ -1793,6 +1793,12 @@ - (UIViewController *)findChildVCForConfigAndTrait:(RNSWindowTrait)trait includi
+     // For more information, see https://github.com/software-mansion/react-native-screens/pull/2008.
+   }
+ 
++  if ([lastViewController isKindOfClass:[RNSTabBarController class]]) {
++    UIViewController *selectedTabViewController =
++        [(RNSTabBarController *)lastViewController effectiveSelectedViewController];
++    lastViewController = [[selectedTabViewController childViewControllers] lastObject];
++  }
++
+   UIViewController *selfOrNil = [self hasTraitSet:trait] ? self : nil;
+   if (lastViewController == nil) {
+     return selfOrNil;
+diff --git a/ios/tabs/RNSTabBarAppearanceCoordinator.mm b/ios/tabs/RNSTabBarAppearanceCoordinator.mm
+index fee81a8..ee6366f 100644
+--- a/ios/tabs/RNSTabBarAppearanceCoordinator.mm
++++ b/ios/tabs/RNSTabBarAppearanceCoordinator.mm
+@@ -53,6 +53,7 @@ - (void)configureTabBarItemForTabScreenController:(nonnull RNSTabsScreenViewCont
+   [self setIconsForTabBarItem:tabBarItem
+                fromScreenView:tabScreenCtrl.tabScreenComponentView
+               withImageLoader:imageLoader];
++  [tabScreenCtrl syncInstalledTabWithTabBarItem];
+ }
+ 
+ - (void)setIconsForTabBarItem:(UITabBarItem *)tabBarItem
+@@ -154,6 +155,7 @@ - (void)updateTabBarItem:(nullable UITabBarItem *)tabBarItem
+   } else {
+     tabBarItem.image = image;
+   }
++  [screenView.controller syncInstalledTabWithTabBarItem];
+ 
+   // A layout pass is required because the image might be loaded asynchronously,
+   // after the tab bar has already been attached to the window.
+diff --git a/ios/tabs/host/RNSTabBarController.h b/ios/tabs/host/RNSTabBarController.h
+index bf46bcb..58624bc 100644
+--- a/ios/tabs/host/RNSTabBarController.h
++++ b/ios/tabs/host/RNSTabBarController.h
+@@ -170,6 +170,8 @@ NS_ASSUME_NONNULL_BEGIN
+  */
+ - (void)tearDown;
+ 
++- (nullable UIViewController *)effectiveSelectedViewController;
++
+ #pragma mark Individual flush methods (internal)
+ 
+ /**
+diff --git a/ios/tabs/host/RNSTabBarController.mm b/ios/tabs/host/RNSTabBarController.mm
+index 481a9e6..8b226e7 100644
+--- a/ios/tabs/host/RNSTabBarController.mm
++++ b/ios/tabs/host/RNSTabBarController.mm
+@@ -5,6 +5,7 @@
+ #import <objc/runtime.h>
+ #import <limits>
+ #import "NSString+RNSUtility.h"
++#import "RNSDefines.h"
+ #import "RNSLog.h"
+ #import "RNSParentContainerItemRegistry.h"
+ #import "RNSScreenWindowTraits.h"
+@@ -70,6 +71,10 @@ static void rns_pushViewController(__unsafe_unretained id self,
+ @implementation RNSTabBarController {
+   NSArray<RNSTabsScreenViewController *> *_Nullable _tabScreenControllers;
+ 
++  /// UITab path only. `UITabBarController.viewControllers` is empty once `tabs` is set, so the installed
++  /// set is tracked here; on the legacy path UIKit itself is the source of truth.
++  NSArray<RNSTabsScreenViewController *> *_Nullable _installedScreenControllers;
++
+   /// This property is nullable until first container update. Later it MUST NOT be nil.
+   RNSTabsNavigationState *_Nullable _navigationState;
+ 
+@@ -86,6 +91,14 @@ @implementation RNSTabBarController {
+   /// delegate handling). Setter overrides skip reconciliation while this flag is set.
+   BOOL _isHandlingExplicitSelectionUpdate;
+ 
++  /// UITab path only. Set when `shouldSelectTab:` admits a user selection, consumed by `didSelectTab:`,
++  /// which also fires for programmatic selection.
++  BOOL _isHandlingUserTabSelection;
++
++  /// UITab path only. Set in `tabBar:didSelectItem:` when the user enters the More tab; resolved in
++  /// `willShowViewController:` (More list root -> `onMoreTabSelected`, retained hosted screen -> state update).
++  BOOL _pendingMoreTabSelectedEmit;
++
+   RNSTabsNavigationStateObserverRegistry *_observerRegistry;
+ 
+   RNSParentContainerItemRegistry *_Nonnull _parentContainerRegistry;
+@@ -95,11 +108,14 @@ - (instancetype)init
+ {
+   if (self = [super init]) {
+     _tabScreenControllers = nil;
++    _installedScreenControllers = nil;
+     _tabBarAppearanceCoordinator = [RNSTabBarAppearanceCoordinator new];
+     _tabsHostComponentView = nil;
+     _navigationState = nil;
+     _pendingStateUpdate = nil;
+     _shouldProgressStateOnMoreNavigationControllerPush = NO;
++    _isHandlingUserTabSelection = NO;
++    _pendingMoreTabSelectedEmit = NO;
+     _observerRegistry = [RNSTabsNavigationStateObserverRegistry new];
+     _parentContainerRegistry = [RNSParentContainerItemRegistry new];
+ 
+@@ -158,7 +174,7 @@ - (nullable UIScrollView *)resolveCurrentContentScrollView
+ {
+   // `selectedViewController` may be the `moreNavigationController` (a `UINavigationController`) -
+   // we only resolve for our own tab screens.
+-  UIViewController *selectedController = self.selectedViewController;
++  UIViewController *selectedController = [self effectiveSelectedViewController];
+   if (![selectedController isKindOfClass:RNSTabsScreenViewController.class]) {
+     return nil;
+   }
+@@ -192,6 +208,27 @@ - (void)didMoveToParentViewController:(UIViewController *)parent
+ - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item
+ {
+   RNSLog(@"TabBar: %@ didSelectItem: %@", tabBar, item);
++
++#if RNS_MORE_NAVIGATION_CONTROLLER_AVAILABLE && RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    // No UITab delegate callback covers More; mirrors the More branch of `shouldSelectViewController:`.
++    if ([self isMoreNavigationControllerPresentInTabBar] && item == self.moreNavigationController.tabBarItem) {
++      [self prepareForMoreNavigationControllerHandlingIfNeeded];
++      [self disableNavigationBarInMoreNavigationController];
++      UIViewController *_Nullable poppedViewController =
++          [self popToRootInMoreNavigationControllerRespectSelectionPrevention:YES animated:NO];
++      if (poppedViewController != nil) {
++        [self
++            onDidPreventUserFromSelectingViewControllerWithKey:[self screenKeyForViewController:poppedViewController]];
++      }
++
++      // `selectedViewController` still points at the previous tab here.
++      if (![self isSelectedViewControllerTheMoreNavigationController]) {
++        _pendingMoreTabSelectedEmit = YES;
++      }
++    }
++  }
++#endif // RNS_MORE_NAVIGATION_CONTROLLER_AVAILABLE && RNS_UITAB_API_SDK_AVAILABLE
+ }
+ 
+ - (void)setSelectedIndex:(NSUInteger)selectedIndex
+@@ -210,18 +247,37 @@ - (void)setSelectedViewController:(__kindof UIViewController *)selectedViewContr
+   }
+ }
+ 
++#if RNS_UITAB_API_SDK_AVAILABLE
++- (void)setSelectedTab:(UITab *)selectedTab API_AVAILABLE(ios(18.0))
++{
++  [super setSelectedTab:selectedTab];
++  if ([self usesUITabAPI] && !_isHandlingExplicitSelectionUpdate) {
++    [self reconcileNavigationStateWithUIKitState];
++  }
++}
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++
+ - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection
+ {
+   [super traitCollectionDidChange:previousTraitCollection];
+ 
+-  if (previousTraitCollection == nil || self.selectedViewController == nil) {
++  UIViewController *_Nullable selectedController = [self effectiveSelectedViewController];
++  if (previousTraitCollection == nil || selectedController == nil) {
+     return;
+   }
+ 
+   if (self.traitCollection.horizontalSizeClass != previousTraitCollection.horizontalSizeClass &&
+-      [self isViewControllerHostedByMoreNavigationController:self.selectedViewController]) {
++      [self isViewControllerHostedByMoreNavigationController:selectedController]) {
+     [self disableNavigationBarInMoreNavigationController];
+   }
++
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) {
++      [self repromoteProminentSearchTabOnNextRunLoop];
++    }
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
+ }
+ 
+ #pragma mark - Signals
+@@ -274,6 +330,7 @@ - (void)reactMountingTransactionDidMount
+ 
+ - (void)performContainerUpdate
+ {
++  _isHandlingUserTabSelection = NO;
+   _isHandlingExplicitSelectionUpdate = YES;
+   [self updateChildViewControllersIfNeeded];
+   [self updateSelectedViewControllerIfNeeded];
+@@ -302,18 +359,18 @@ - (BOOL)updateSelectedViewControllerTo:(nullable UIViewController *)nextSelected
+     return NO;
+   }
+ 
+-  UIViewController *currSelectedViewController = self.selectedViewController;
++  BOOL isAlreadySelected = [self isScreenControllerCurrentlySelected:nextSelectedViewController];
+ 
+   RCTAssert(![NSString rnscreens_isBlankOrNull:screenKey],
+             @"[RNScreens] The screenKey MUST NOT be null if the view controller is not null");
+ 
+   [self progressNavigationState:screenKey withOrigin:actionOrigin];
+ 
+-  if (currSelectedViewController == nextSelectedViewController) {
++  if (isAlreadySelected) {
+     return YES;
+   }
+ 
+-  [self setSelectedViewController:nextSelectedViewController];
++  [self applySelectedScreenController:nextSelectedViewController];
+   return YES;
+ }
+ 
+@@ -325,23 +382,25 @@ - (BOOL)updateSelectedViewControllerTo:(nullable UIViewController *)nextSelected
+  */
+ - (void)updateNavigationStateOnModelUpdate
+ {
+-  [self progressNavigationState:[self screenKeyForSelectedViewController] withOrigin:RNSTabsActionOriginUser];
++  [self progressNavigationState:[self screenKeyForViewController:[self effectiveSelectedViewController]]
++                     withOrigin:RNSTabsActionOriginUser];
+ }
+ 
+ - (void)userDidRepeatViewControllerSelection:(nonnull UIViewController *)viewController
+ {
+-  RCTAssert(self.selectedViewController == viewController,
++  RCTAssert([self isScreenControllerCurrentlySelected:viewController],
+             @"[RNScreens] Expected UIKit to update selectedViewController");
+ 
+-  if ([self isSelectedViewControllerTheMoreNavigationController]) {
++  if ([self isViewControllerTheMoreNavigationController:viewController]) {
+     // We don't want to run neither state update nor side effects.
+     return;
+   }
+ 
+-  [self updateNavigationStateOnModelUpdate];
++  [self progressNavigationState:[self screenKeyForViewController:viewController] withOrigin:RNSTabsActionOriginUser];
+ 
+   // After state progression we trigger the special effect.
+-  BOOL repeatedSelectionHandledBySpecialEffect = [[self selectedScreenViewController] tabScreenSelectedRepeatedly];
++  BOOL repeatedSelectionHandledBySpecialEffect =
++      [static_cast<RNSTabsScreenViewController *>(viewController) tabScreenSelectedRepeatedly];
+ 
+   auto *updateContext =
+       [[RNSTabsNavigationStateUpdateContext alloc] initWithNavState:_navigationState
+@@ -354,10 +413,10 @@ - (void)userDidRepeatViewControllerSelection:(nonnull UIViewController *)viewCon
+ - (void)userDidSelectViewController:(nonnull UIViewController *)viewController
+ {
+   // At this moment the `UITabBarController` model is already updated.
+-  RCTAssert(self.selectedViewController == viewController,
++  RCTAssert([self usesUITabAPI] || self.selectedViewController == viewController,
+             @"[RNScreens] Expected UIKit to update selectedViewController");
+ 
+-  if ([self isSelectedViewControllerTheMoreNavigationController]) {
++  if (![self usesUITabAPI] && [self isSelectedViewControllerTheMoreNavigationController]) {
+     [self disableNavigationBarInMoreNavigationController];
+     [self prepareForMoreNavigationControllerHandlingIfNeeded];
+ 
+@@ -410,6 +469,12 @@ - (BOOL)tabBarController:(UITabBarController *)tabBarController
+ 
+   // Detect repeated selection and inform tabScreenController
+   BOOL repeatedSelection = self.selectedViewController == viewController;
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    repeatedSelection = self.selectedTab != nil && self.selectedTab.viewController == viewController &&
++        ![self isMoreNavigationControllerTabBarItemSelected];
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
+ 
+   if (repeatedSelection) {
+     // On repeated selection we return false to prevent native *pop to root* effect that works only starting from iOS 26
+@@ -435,7 +500,8 @@ - (BOOL)tabBarController:(UITabBarController *)tabBarController
+   // In such case, we want to pop to root.
+   // We do it here, because in `tabBarController:didSelectViewController:` we won't receive
+   // `moreNavigationController` in case there is already a tab pushed on the stack.
+-  if ([self isViewControllerTheMoreNavigationController:viewController]) {
++  // Legacy path only - on the UITab path More never arrives here; `tabBar:didSelectItem:` covers it.
++  if (![self usesUITabAPI] && [self isViewControllerTheMoreNavigationController:viewController]) {
+     auto *poppedViewController = [self popToRootInMoreNavigationControllerRespectSelectionPrevention:YES animated:NO];
+     if (poppedViewController != nil) {
+       // We actually popped something -> let's notify JS realm of this fact.
+@@ -462,6 +528,228 @@ - (void)tabBarController:(UITabBarController *)tabBarController
+   _isHandlingExplicitSelectionUpdate = NO;
+ }
+ 
++#if RNS_UITAB_API_SDK_AVAILABLE
++
++#pragma mark UITabBarControllerDelegate (UITab API)
++
++- (BOOL)respondsToSelector:(SEL)aSelector
++{
++  // Below iOS 26.1 expose only the stock 4.26.2 delegate surface (view-controller callbacks).
++  if ((aSelector == @selector(tabBarController:shouldSelectTab:) ||
++       aSelector == @selector(tabBarController:didSelectTab:previousTab:)) &&
++      ![self usesUITabAPI]) {
++    return NO;
++  }
++  return [super respondsToSelector:aSelector];
++}
++
++- (BOOL)tabBarController:(UITabBarController *)tabBarController shouldSelectTab:(UITab *)tab API_AVAILABLE(ios(18.0))
++{
++  BOOL shouldSelect = [self tabBarController:tabBarController shouldSelectViewController:tab.viewController];
++  _isHandlingUserTabSelection = shouldSelect;
++  return shouldSelect;
++}
++
++- (void)tabBarController:(UITabBarController *)tabBarController
++            didSelectTab:(UITab *)selectedTab
++             previousTab:(nullable UITab *)previousTab API_AVAILABLE(ios(18.0))
++{
++  if (!_isHandlingUserTabSelection) {
++    return;
++  }
++  _isHandlingUserTabSelection = NO;
++
++  RCTAssert(self.selectedTab == selectedTab, @"[RNScreens] Expected UIKit to update selectedTab");
++  [self tabBarController:tabBarController didSelectViewController:selectedTab.viewController];
++}
++
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++
++#pragma mark - UIKit configuration boundary
++
++// Child installation & selection reads/writes that differ between the legacy `viewControllers` API
++// and the UITab API (iOS 26.1+) go through the methods below. The legacy branches keep 4.26.2 semantics.
++
++- (BOOL)usesUITabAPI
++{
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    return YES;
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++  return NO;
++}
++
++- (void)installScreenControllers:(nonnull NSArray<RNSTabsScreenViewController *> *)screenControllers
++                        animated:(BOOL)animated
++{
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    UITab *_Nullable previouslySelectedTab = self.selectedTab;
++    // Restoring the stale `selectedTab` while More is active would yank the selection away.
++    BOOL shouldRestoreSelectedTab =
++        previouslySelectedTab != nil && ![self isMoreNavigationControllerTabBarItemSelected];
++
++    _installedScreenControllers = screenControllers;
++
++    NSMutableArray<UITab *> *tabs = [NSMutableArray arrayWithCapacity:screenControllers.count];
++    for (RNSTabsScreenViewController *screenController in screenControllers) {
++      [tabs addObject:[self tabForTabScreenController:screenController]];
++    }
++    [self setTabs:tabs animated:animated];
++    [self updateProminentSearchTabIn:tabs animated:animated];
++
++    if (shouldRestoreSelectedTab && [tabs containsObject:previouslySelectedTab]) {
++      self.selectedTab = previouslySelectedTab;
++    }
++    return;
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++
++  [self setViewControllers:screenControllers animated:animated];
++}
++
++/// Controllers currently installed in UIKit, not including the More controller.
++- (nonnull NSArray<RNSTabsScreenViewController *> *)installedScreenControllers
++{
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    return _installedScreenControllers ?: @[];
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++  return self.viewControllers ?: @[];
++}
++
++- (void)applySelectedScreenController:(nonnull UIViewController *)screenController
++{
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    if (![self isMoreNavigationControllerTabBarItemSelected] &&
++        [screenController isKindOfClass:RNSTabsScreenViewController.class]) {
++      UITab *_Nullable tab = static_cast<RNSTabsScreenViewController *>(screenController).installedTab;
++      RCTAssert(tab != nil,
++                @"[RNScreens] No installed UITab for screenKey: %@",
++                [self screenKeyForViewController:screenController]);
++      if (tab != nil) {
++        self.selectedTab = tab;
++      }
++      return;
++    }
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++
++  // Goes through our own setter override, so that reconciliation of implicit UIKit-driven
++  // updates keeps working.
++  [self setSelectedViewController:screenController];
++}
++
++/// Whether `viewController` is already the effective current selection.
++- (BOOL)isScreenControllerCurrentlySelected:(nonnull UIViewController *)viewController
++{
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    if ([self isMoreNavigationControllerTabBarItemSelected]) {
++      return viewController == [self resolveMoreNavigationController].topViewController;
++    }
++    return viewController == self.selectedTab.viewController;
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++  return viewController == self.selectedViewController;
++}
++
++/// Effective current selection for reads. On the UITab path `selectedTab` lags behind while More is
++/// active, so More is resolved explicitly: the hosted screen when displayed, the More controller otherwise.
++- (nullable UIViewController *)effectiveSelectedViewController
++{
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    if ([self isMoreNavigationControllerTabBarItemSelected]) {
++      UINavigationController *moreNavigationController = [self resolveMoreNavigationController];
++      UIViewController *_Nullable topViewController = moreNavigationController.topViewController;
++      if ([topViewController isKindOfClass:RNSTabsScreenViewController.class]) {
++        return topViewController;
++      }
++      return moreNavigationController;
++    }
++    return self.selectedTab.viewController;
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++  return self.selectedViewController;
++}
++
++#if RNS_UITAB_API_SDK_AVAILABLE
++
++- (UITab *)tabForTabScreenController:(RNSTabsScreenViewController *)screenController API_AVAILABLE(ios(18.0))
++{
++  UITab *_Nullable tab = screenController.installedTab;
++  if (tab == nil) {
++    tab = [self makeTabForTabScreenController:screenController];
++    screenController.installedTab = tab;
++  }
++  [screenController syncInstalledTabWithTabBarItem];
++  return tab;
++}
++
++- (UITab *)makeTabForTabScreenController:(RNSTabsScreenViewController *)screenController API_AVAILABLE(ios(18.0))
++{
++  __weak RNSTabsScreenViewController *weakScreenController = screenController;
++  UIViewController * (^viewControllerProvider)(UITab *) = ^UIViewController *(UITab *) {
++    return weakScreenController;
++  };
++
++  if (screenController.tabScreenComponentView.systemItem == RNSTabsScreenSystemItemSearch) {
++    // Rendered by iOS 26+ as the detached search button. Its identifier is system-assigned, so this
++    // controller maps selection by object identity (`installedTab`, `selectedTab.viewController`).
++    return [[UISearchTab alloc] initWithViewControllerProvider:viewControllerProvider];
++  }
++
++  return [[UITab alloc] initWithTitle:screenController.tabBarItem.title ?: @""
++                                image:screenController.tabBarItem.image
++                           identifier:[screenController getScreenKeyOrNull]
++               viewControllerProvider:viewControllerProvider];
++}
++
++// iOS 27 detaches a UISearchTab only when it is the prominent tab (or activates search automatically),
++// so the search tab is promoted explicitly to keep the iOS 26 detached search button.
++- (void)updateProminentSearchTabIn:(NSArray<UITab *> *)tabs animated:(BOOL)animated API_AVAILABLE(ios(18.0))
++{
++#if RNS_IPHONE_OS_VERSION_AVAILABLE(27_0)
++  if (@available(iOS 27.0, *)) {
++    NSString *_Nullable prominentIdentifier = nil;
++    for (UITab *tab in tabs) {
++      if ([tab isKindOfClass:UISearchTab.class]) {
++        prominentIdentifier = tab.identifier;
++        break;
++      }
++    }
++    if (self.prominentTabIdentifier != prominentIdentifier &&
++        ![self.prominentTabIdentifier isEqualToString:prominentIdentifier]) {
++      [self setProminentTabIdentifier:prominentIdentifier animated:animated];
++    }
++  }
++#endif // RNS_IPHONE_OS_VERSION_AVAILABLE(27_0)
++}
++
++- (void)repromoteProminentSearchTabOnNextRunLoop API_AVAILABLE(ios(18.0))
++{
++#if RNS_IPHONE_OS_VERSION_AVAILABLE(27_0)
++  if (@available(iOS 27.0, *)) {
++    __weak RNSTabBarController *weakSelf = self;
++    dispatch_async(dispatch_get_main_queue(), ^{
++      RNSTabBarController *strongSelf = weakSelf;
++      NSString *_Nullable prominentIdentifier = strongSelf.prominentTabIdentifier;
++      if (prominentIdentifier == nil) {
++        return;
++      }
++      [strongSelf setProminentTabIdentifier:nil animated:NO];
++      [strongSelf setProminentTabIdentifier:prominentIdentifier animated:NO];
++    });
++  }
++#endif // RNS_IPHONE_OS_VERSION_AVAILABLE(27_0)
++}
++
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++
+ #pragma mark - UINavigationControllerDelegate
+ 
+ - (void)navigationController:(UINavigationController *)navigationController
+@@ -478,10 +766,56 @@ - (void)navigationController:(UINavigationController *)navigationController
+       [self shouldProgressStateOnMoreNavigationControllerPush]) {
+     [self userDidSelectViewController:viewController];
+     [self setShouldProgressStateOnMoreNavigationControllerPush:NO];
++    return;
++  }
++
++  if ([self usesUITabAPI]) {
++    [self handleMoreNavigationControllerTransitionToViewController:viewController];
+   }
+ #endif // RNS_MORE_NAVIGATION_CONTROLLER_AVAILABLE
+ }
+ 
++/// UITab path only.
++- (void)handleMoreNavigationControllerTransitionToViewController:(nonnull UIViewController *)viewController
++{
++  if ([viewController isKindOfClass:RNSTabsScreenViewController.class]) {
++    // A screen retained on the More stack is being re-displayed - not a More list entry.
++    _pendingMoreTabSelectedEmit = NO;
++    [self progressStateOnMoreHostedScreenRedisplayIfNeeded:viewController];
++    return;
++  }
++
++  if (_pendingMoreTabSelectedEmit) {
++    _pendingMoreTabSelectedEmit = NO;
++    [_observerRegistry emitDidSelectMoreTabWithCurrentState:_navigationState sender:self];
++  }
++}
++
++- (void)progressStateOnMoreHostedScreenRedisplayIfNeeded:(nonnull UIViewController *)viewController
++{
++  if (_navigationState == nil || _isHandlingExplicitSelectionUpdate ||
++      ![viewController isKindOfClass:RNSTabsScreenViewController.class]) {
++    return;
++  }
++
++  // Also skips the stale willShow fired for the outgoing hosted screen when selection leaves More.
++  if (![self isMoreNavigationControllerTabBarItemSelected]) {
++    return;
++  }
++
++  NSString *screenKey = [self screenKeyForViewController:viewController];
++  if ([_navigationState.selectedScreenKey isEqualToString:screenKey]) {
++    return;
++  }
++
++  [self progressNavigationState:screenKey withOrigin:RNSTabsActionOriginUser];
++  auto *updateContext = [[RNSTabsNavigationStateUpdateContext alloc] initWithNavState:_navigationState
++                                                                           isRepeated:NO
++                                                            hasTriggeredSpecialEffect:NO
++                                                                         actionOrigin:RNSTabsActionOriginUser];
++  [_observerRegistry emitDidUpdateStateTo:_navigationState withContext:updateContext sender:self];
++}
++
+ #pragma mark - Signals related
+ 
+ - (void)updateChildViewControllersIfNeeded
+@@ -501,7 +835,7 @@ - (void)updateReactChildrenControllers
+     return;
+   }
+ 
+-  [self setViewControllers:_tabScreenControllers animated:[[self viewControllers] count] != 0];
++  [self installScreenControllers:_tabScreenControllers animated:[self installedScreenControllers].count != 0];
+ }
+ 
+ - (void)updateSelectedViewControllerIfNeeded
+@@ -513,7 +847,7 @@ - (void)updateSelectedViewControllerIfNeeded
+ 
+ - (void)updateSelectedViewController
+ {
+-  if (_pendingStateUpdate == nil || self.viewControllers.count == 0) {
++  if (_pendingStateUpdate == nil || [self installedScreenControllers].count == 0) {
+     return;
+   }
+ 
+@@ -531,8 +865,6 @@ - (void)updateSelectedViewControllerInner
+ {
+   RCTAssert(_pendingStateUpdate != nil, @"[RNScreens] Pending update MUST NOT be nil");
+ 
+-  UIViewController *_Nonnull currSelectedViewController = self.selectedViewController;
+-
+   NSString *_Nonnull nextSelectedViewControllerKey = _pendingStateUpdate.selectedScreenKey;
+   UIViewController *nextSelectedViewController = [self findChildViewControllerForKey:nextSelectedViewControllerKey];
+ 
+@@ -553,7 +885,8 @@ - (void)updateSelectedViewControllerInner
+     return;
+   }
+ 
+-  if (currSelectedViewController == nextSelectedViewController && _navigationState != nil) {
++  if (nextSelectedViewController != nil && [self isScreenControllerCurrentlySelected:nextSelectedViewController] &&
++      _navigationState != nil) {
+     // Nothing to do, we don't allow for programmatic repeat selection, unless
+     // we're during first render.
+     [_observerRegistry emitRejectedStateUpdate:_pendingStateUpdate
+@@ -614,7 +947,7 @@ - (void)updateTabBarAppearance
+ 
+ - (void)updateTabBarA11yIfNeeded
+ {
+-  for (UIViewController *tabViewController in self.viewControllers) {
++  for (UIViewController *tabViewController in [self installedScreenControllers]) {
+     auto screenView = static_cast<RNSTabsScreenViewController *>(tabViewController).tabScreenComponentView;
+     if (!screenView.tabBarItemNeedsA11yUpdate) {
+       continue;
+@@ -633,7 +966,7 @@ - (nullable RNSTabsScreenViewController *)findChildViewControllerForKey:(nullabl
+   if (screenKey == nil) {
+     return nil;
+   }
+-  for (UIViewController *viewController in self.viewControllers) {
++  for (UIViewController *viewController in [self installedScreenControllers]) {
+     RCTAssert([viewController isKindOfClass:RNSTabsScreenViewController.class],
+               @"[RNScreens] Unexpected type of controller: %@",
+               viewController.class);
+@@ -662,18 +995,6 @@ - (void)progressNavigationState:(nonnull NSString *)newSelectedScreenKey withOri
+   }
+ }
+ 
+-/**
+- * Be sure to call this method IF AND ONLY IF you know that the `self.selectedViewController`
+- * is not the `moreNavigationController`.
+- */
+-- (RNSTabsScreenViewController *)selectedScreenViewController
+-{
+-  RCTAssert([self.selectedViewController isKindOfClass:RNSTabsScreenViewController.class],
+-            @"[RNScreens] Unexpected type of selectedViewController: %@",
+-            self.selectedViewController.class);
+-  return static_cast<RNSTabsScreenViewController *>(self.selectedViewController);
+-}
+-
+ - (nonnull NSString *)screenKeyForViewController:(nonnull UIViewController *)viewController
+ {
+   RCTAssert([viewController isKindOfClass:RNSTabsScreenViewController.class],
+@@ -686,11 +1007,6 @@ - (nonnull NSString *)screenKeyForViewController:(nonnull UIViewController *)vie
+   return screenKey;
+ }
+ 
+-- (nonnull NSString *)screenKeyForSelectedViewController
+-{
+-  return [self screenKeyForViewController:self.selectedViewController];
+-}
+-
+ /**
+  * Detect and fix any mismatch between `_navigationState` and UIKit's actual selected view controller.
+  *
+@@ -709,7 +1025,7 @@ - (void)reconcileNavigationStateWithUIKitState
+     return;
+   }
+ 
+-  if ([self isSelectedViewControllerTheMoreNavigationController]) {
++  if (![self usesUITabAPI] && [self isSelectedViewControllerTheMoreNavigationController]) {
+     // We don't want to progress the state in case of more navigation controller.
+     // If we're reconciling here, it means that it won't be handled correctly.
+     // I'm not aware of any flow where this could happen, hence assertion.
+@@ -717,14 +1033,18 @@ - (void)reconcileNavigationStateWithUIKitState
+     return;
+   }
+ 
+-  if (![self.selectedViewController isKindOfClass:RNSTabsScreenViewController.class]) {
+-    RCTAssert(NO,
+-              @"[RNScreens] Unexpected controller type during state reconciliation: %@",
+-              self.selectedViewController.class);
++  UIViewController *_Nullable selectedController = [self effectiveSelectedViewController];
++  if (selectedController == nil || [self isViewControllerTheMoreNavigationController:selectedController]) {
++    // UITab path: More list shown, or no selection yet. More list entries are handled via `willShowViewController:`.
++    return;
++  }
++
++  if (![selectedController isKindOfClass:RNSTabsScreenViewController.class]) {
++    RCTAssert(NO, @"[RNScreens] Unexpected controller type during state reconciliation: %@", selectedController.class);
+     return;
+   }
+ 
+-  NSString *selectedScreenKey = [self screenKeyForSelectedViewController];
++  NSString *selectedScreenKey = [self screenKeyForViewController:selectedController];
+   if ([_navigationState.selectedScreenKey isEqualToString:selectedScreenKey]) {
+     return;
+   }
+@@ -734,7 +1054,7 @@ - (void)reconcileNavigationStateWithUIKitState
+          selectedScreenKey);
+   [self progressNavigationState:selectedScreenKey withOrigin:RNSTabsActionOriginImplicit];
+ 
+-  if ([self isViewControllerHostedByMoreNavigationController:self.selectedViewController]) {
++  if ([self isViewControllerHostedByMoreNavigationController:selectedController]) {
+     [self disableNavigationBarInMoreNavigationController];
+   }
+ 
+@@ -769,7 +1089,7 @@ - (BOOL)canHaveMoreNavigationController
+   // https://developer.apple.com/documentation/uikit/uitabbarcontroller?language=objc#The-More-navigation-controller
+   // The count is documented. Size class check is empirical, to tighten the condition and have less
+   // false positives. If we ever find it not correct, we can safely remove it.
+-  return self.viewControllers.count >= kMinCountOfVCsForMoreVCPresence &&
++  return [self installedScreenControllers].count >= kMinCountOfVCsForMoreVCPresence &&
+       self.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassCompact;
+ #else
+   return NO;
+@@ -783,7 +1103,8 @@ - (BOOL)isViewControllerHostedByMoreNavigationController:(nonnull UIViewControll
+   }
+ 
+   // Guard: VC must be one we manage (excludes arbitrary external VCs).
+-  if ([self.viewControllers indexOfObject:viewController] == NSNotFound) {
++  if ([[self installedScreenControllers] indexOfObject:static_cast<RNSTabsScreenViewController *>(viewController)] ==
++      NSNotFound) {
+     return NO;
+   }
+ 
+@@ -1054,8 +1375,9 @@ - (void)updateLayoutDirectionBelowIOS17
+ 
+ - (RNSOrientation)evaluateOrientation
+ {
+-  if ([self.selectedViewController respondsToSelector:@selector(evaluateOrientation)]) {
+-    id<RNSOrientationProviding> selected = static_cast<id<RNSOrientationProviding>>(self.selectedViewController);
++  UIViewController *_Nullable selectedController = [self effectiveSelectedViewController];
++  if ([selectedController respondsToSelector:@selector(evaluateOrientation)]) {
++    id<RNSOrientationProviding> selected = static_cast<id<RNSOrientationProviding>>(selectedController);
+     return [selected evaluateOrientation];
+   }
+ 
+diff --git a/ios/tabs/screen/RNSTabsScreenComponentView.mm b/ios/tabs/screen/RNSTabsScreenComponentView.mm
+index 1cdecb2..027473a 100644
+--- a/ios/tabs/screen/RNSTabsScreenComponentView.mm
++++ b/ios/tabs/screen/RNSTabsScreenComponentView.mm
+@@ -175,6 +175,13 @@ - (void)createTabBarItem
+     tabBarItem = [[UITabBarItem alloc] init];
+   }
+ 
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    // Upstream workaround: with UITab-managed children a first system item paints with a missing icon
++    // and wrong title unless a throwaway item is assigned first.
++    _controller.tabBarItem = [[UITabBarItem alloc] init];
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
+   _controller.tabBarItem = tabBarItem;
+ }
+ 
+@@ -194,6 +201,8 @@ - (void)updateTabBarItem
+   if (![tabBarItem.badgeValue isEqualToString:_badgeValue]) {
+     tabBarItem.badgeValue = _badgeValue;
+   }
++
++  [_controller syncInstalledTabWithTabBarItem];
+ }
+ 
+ - (void)updateTabBarItemTitle:(NSString *)newTitle
+diff --git a/ios/tabs/screen/RNSTabsScreenViewController.h b/ios/tabs/screen/RNSTabsScreenViewController.h
+index eb156b9..6f14e92 100644
+--- a/ios/tabs/screen/RNSTabsScreenViewController.h
++++ b/ios/tabs/screen/RNSTabsScreenViewController.h
+@@ -2,6 +2,7 @@
+ 
+ #import <UIKit/UIKit.h>
+ #import "RNSContainerItem.h"
++#import "RNSDefines.h"
+ #import "RNSTabsScreenComponentView.h"
+ #import "RNSTabsSpecialEffectsSupporting.h"
+ 
+@@ -49,6 +50,19 @@ NS_ASSUME_NONNULL_BEGIN
+  */
+ - (void)clearTabsSpecialEffectsDelegateIfNeeded:(nonnull id<RNSTabsSpecialEffectsSupporting>)delegate;
+ 
++#if RNS_UITAB_API_SDK_AVAILABLE
++/**
++ * UITab path only: the tab created for this controller by `RNSTabBarController` (a `UISearchTab` for the
++ * search system item). Held strongly by the tab bar controller's `tabs`.
++ */
++@property (nonatomic, weak, nullable) UITab *installedTab API_AVAILABLE(ios(18.0));
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++
++/**
++ * UITab path only (no-op otherwise): mirror the tab bar item's title, images and badge onto `installedTab`.
++ */
++- (void)syncInstalledTabWithTabBarItem;
++
+ @end
+ 
+ @interface RNSTabsScreenViewController (TabsScreenPropsForwarding)
+diff --git a/ios/tabs/screen/RNSTabsScreenViewController.mm b/ios/tabs/screen/RNSTabsScreenViewController.mm
+index 24bb71e..0c56a04 100644
+--- a/ios/tabs/screen/RNSTabsScreenViewController.mm
++++ b/ios/tabs/screen/RNSTabsScreenViewController.mm
+@@ -2,6 +2,7 @@
+ #import "RNSContainer.h"
+ #import "RNSContainerItemSupport.h"
+ #import "RNSLog.h"
++#import "RNSScreenWindowTraits.h"
+ #import "RNSTabBarController.h"
+ #import "UIScrollView+RNScreens.h"
+ 
+@@ -19,9 +20,58 @@ - (instancetype)init
+ 
+ - (nullable RNSTabBarController *)findTabBarController
+ {
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    // UIKit may resolve UITab-managed controllers lazily, so an unvisited tab can lack a parent.
++    if (self.tabBarController == nil) {
++      return static_cast<RNSTabBarController *_Nullable>(self.installedTab.tabBarController);
++    }
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
+   return static_cast<RNSTabBarController *_Nullable>(self.tabBarController);
+ }
+ 
++- (void)syncInstalledTabWithTabBarItem
++{
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    UITab *tab = self.installedTab;
++    if (tab == nil) {
++      return;
++    }
++
++    UITabBarItem *item = self.tabBarItem;
++    RNSTabsScreenComponentView *screenView = self.tabScreenComponentView;
++
++    // A UISearchTab keeps its system title & image unless JS provides its own.
++    BOOL isSearchTab = [tab isKindOfClass:UISearchTab.class];
++    BOOL hasCustomIcon = screenView.iconResourceName != nil || screenView.iconImageSource != nil;
++    BOOL hasCustomSelectedIcon =
++        screenView.selectedIconResourceName != nil || screenView.selectedIconImageSource != nil;
++
++    if (!isSearchTab || screenView.title != nil) {
++      NSString *title = item.title ?: @"";
++      if (![tab.title isEqualToString:title]) {
++        tab.title = title;
++      }
++    }
++
++    if (!isSearchTab || (hasCustomIcon && item.image != nil)) {
++      tab.image = item.image;
++    }
++
++    if (!isSearchTab || (hasCustomSelectedIcon && item.selectedImage != nil)) {
++      tab.selectedImage = item.selectedImage;
++    }
++
++    NSString *badgeValue = item.badgeValue;
++    if (tab.badgeValue != badgeValue && ![tab.badgeValue isEqualToString:badgeValue]) {
++      tab.badgeValue = badgeValue;
++    }
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++}
++
+ - (nullable RNSTabsScreenComponentView *)tabScreenComponentView
+ {
+   return static_cast<RNSTabsScreenComponentView *>(self.view);
+@@ -47,6 +97,8 @@ - (void)viewDidAppear:(BOOL)animated
+ {
+   [super viewDidAppear:animated];
+   [self.tabScreenComponentView.reactEventEmitter emitOnDidAppear];
++  [RNSScreenWindowTraits updateStatusBarAppearance];
++  [RNSScreenWindowTraits updateHomeIndicatorAutoHidden];
+ }
+ 
+ - (void)viewWillDisappear:(BOOL)animated
+@@ -70,9 +122,15 @@ - (void)didMoveToParentViewController:(UIViewController *)parent
+   }
+ 
+   // Can be UINavigationController in case of MoreNavigationController
+-  RCTAssert([parent isKindOfClass:RNSTabBarController.class] || [parent isKindOfClass:UINavigationController.class],
+-            @"[RNScreens] TabScreenViewController added to parent of unexpected type: %@",
+-            parent.class);
++  [[maybe_unused]] BOOL isExpectedParent =
++      [parent isKindOfClass:RNSTabBarController.class] || [parent isKindOfClass:UINavigationController.class];
++#if RNS_UITAB_API_SDK_AVAILABLE
++  if (RNS_UITAB_API_ENABLED) {
++    // UIKit may host UITab-managed content (e.g. a UISearchTab) in a private container.
++    isExpectedParent = isExpectedParent || parent.tabBarController != nil;
++  }
++#endif // RNS_UITAB_API_SDK_AVAILABLE
++  RCTAssert(isExpectedParent, @"[RNScreens] TabScreenViewController added to parent of unexpected type: %@", parent.class);
+ 
+   if ([parent isKindOfClass:UINavigationController.class]) {
+     // Hide the navigation bar for the more controller
+diff --git a/ios/utils/RNSDefines.h b/ios/utils/RNSDefines.h
+index c7fb149..737b0c5 100644
+--- a/ios/utils/RNSDefines.h
++++ b/ios/utils/RNSDefines.h
+@@ -1,5 +1,8 @@
+ #pragma once
+ 
++#import <Availability.h>
++#import <TargetConditionals.h>
++
+ #pragma mark - Compiler utility
+ 
+ #define RNS_IGNORE_SUPER_CALL_BEGIN \
+@@ -18,3 +21,8 @@
+ 
+ #define RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE \
+   RNS_IPHONE_OS_VERSION_AVAILABLE(26_0) && !TARGET_OS_TV && !TARGET_OS_VISION
++
++// UITab-based UITabBarController children (backported from 4.29 nightly). Required for UISearchTab,
++// which iOS 26+ renders as a detached search button. Runtime gate matches upstream (iOS 26.1).
++#define RNS_UITAB_API_SDK_AVAILABLE (RNS_IPHONE_OS_VERSION_AVAILABLE(26_1) && !TARGET_OS_TV && !TARGET_OS_VISION)
++#define RNS_UITAB_API_ENABLED @available(iOS 26.1, *)

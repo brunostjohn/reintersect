@@ -193,7 +193,7 @@ Backend-style apps initialize Sentry and OTel before other imports. They skip or
 | `SENTRY_PROJECT_ID` | Sentry project id metadata used by PostHog/Sentry integration. |
 | `SENTRY_AUTH_TOKEN` | Build-time source map or debug ID upload token. |
 | `PUBLIC_SENTRY_DSN` | Dashboard browser Sentry DSN. |
-| `EXPO_SENTRY_DSN` | Mobile Sentry DSN. |
+| `EXPO_PUBLIC_SENTRY_DSN` | Mobile Sentry DSN (public; tracked in `apps/mobile/.env`). |
 | `AXIOM_TOKEN` | Axiom trace/log ingestion token. |
 | `AXIOM_DATASET` | Dataset selected by the app script or environment. Receives structured logs, and traces when `AXIOM_TRACES_DATASET` is unset. |
 | `AXIOM_TRACES_DATASET` | Optional shared traces dataset so spans from every service land together. |

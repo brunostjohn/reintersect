@@ -95,7 +95,7 @@ test.describe("Settings — Workspace Members", () => {
     await expect(page).toHaveURL("/settings");
 
     await expect(page.getByRole("link", { name: "Profile", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Workspace Profile", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Workspace profile", exact: true })).toBeVisible();
 
     await expect(page.getByRole("link", { name: "General", exact: true })).not.toBeVisible();
     await expect(page.getByRole("link", { name: "Members", exact: true })).not.toBeVisible();

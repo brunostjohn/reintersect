@@ -23,10 +23,10 @@ const EMOJI_COLOUR_MAPS_PATH = join(
   "..",
   "..",
   "packages",
-  "ui",
+  "effect",
   "src",
-  "lib",
-  "emojiColourMaps.json",
+  "emojiColours",
+  "emojiMaps.json",
 );
 
 const processOneEmoji = async (emojiText: string): Promise<Option.Option<EmojiColourMap>> => {

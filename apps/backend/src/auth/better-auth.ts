@@ -607,6 +607,8 @@ export const auth = betterAuth({
         "exp://", // Trust all Expo URLs (prefix matching)
         "exp://**", // Trust all Expo URLs (wildcard matching)
         "exp://192.168.*.*:*/**",
+        "exp+reintersect://",
+        "exp+reintersect://**",
       ]),
   user: {
     additionalFields: {

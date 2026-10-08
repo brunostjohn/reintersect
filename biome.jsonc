@@ -296,6 +296,35 @@
       }
     },
     {
+      // Detox suites run under detox's jest environment: describe/it/beforeAll
+      // arrive as injected globals and the files are plain CJS by design.
+      "includes": ["apps/mobile/e2e/**", "apps/mobile/.detoxrc.js"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUndeclaredVariables": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/mobile/**/*.test.{js,ts,tsx}"],
+      "javascript": {
+        "globals": [
+          "Bun",
+          "jest",
+          "describe",
+          "it",
+          "test",
+          "expect",
+          "beforeAll",
+          "afterAll",
+          "beforeEach",
+          "afterEach"
+        ]
+      }
+    },
+    {
       // Biome 2.5.5's Svelte formatter is non-idempotent on these two files
       // (it duplicates commented-out markup on every pass). Formatter stays
       // off for them until the upstream bug is fixed.

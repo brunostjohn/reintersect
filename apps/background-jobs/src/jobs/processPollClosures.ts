@@ -58,10 +58,10 @@ const processPoll = Effect.fn("ProcessPollClosuresJob.processPoll")(function* (p
     select: { id: true },
   });
 
-  yield* deliverCreatedNotifications(
-    result.notifications,
-    result.notifications.map(({ memberId }) => memberId),
-  ).pipe(Effect.when(() => current !== null));
+  yield* deliverCreatedNotifications({
+    notifications: result.notifications,
+    alertMemberIds: result.notifications.map(({ memberId }) => memberId),
+  }).pipe(Effect.when(() => current !== null));
 
   yield* analytics
     .capture({

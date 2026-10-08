@@ -25,7 +25,7 @@ import {
 import { DbError, UnauthorizedError } from "#errors/index";
 import { AuthMiddlewareImpl } from "#middleware/auth/implementation";
 import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "#middleware/org/definition";
-import { BetterAuth } from "#services/index";
+import { BetterAuth, ProductUsage } from "#services/index";
 
 const ORG_CACHE_EXPIRY = Duration.hours(3);
 const ORG_MEMORY_CACHE_CAPACITY = 2048;
@@ -182,8 +182,11 @@ export const OrgMiddlewareLive = Layer.effect(
   Effect.gen(function* () {
     const auth = yield* BetterAuth;
     const cache = yield* makeOrgAndMemberCache;
+    const productUsage = yield* ProductUsage;
 
-    const middleware = OrgMiddlewareImpl(AuthMiddlewareImpl(auth), (key) => cache.get(key));
+    const middleware = OrgMiddlewareImpl(AuthMiddlewareImpl(auth, productUsage), (key) =>
+      cache.get(key),
+    );
 
     yield* Effect.logTrace("Creating OrgMiddleware");
 
@@ -196,8 +199,11 @@ export const OrgRpcMiddlewareLive = Layer.effect(
   Effect.gen(function* () {
     const auth = yield* BetterAuth;
     const cache = yield* makeOrgAndMemberCache;
+    const productUsage = yield* ProductUsage;
 
-    const middleware = OrgMiddlewareImpl(AuthMiddlewareImpl(auth), (key) => cache.get(key));
+    const middleware = OrgMiddlewareImpl(AuthMiddlewareImpl(auth, productUsage), (key) =>
+      cache.get(key),
+    );
 
     return OrgRpcMiddleware.of(middleware);
   }),

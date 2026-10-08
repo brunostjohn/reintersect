@@ -6,5 +6,6 @@ export * from "./codingWorkspaceConfiguration";
 export * from "./codingWorkspaceSetup";
 export * from "./notificationsOnWorker";
 export * from "./notificationWorker";
+export * from "./pushReceiptsQueue";
 export * from "./revokePersonalCommandEnvironments";
 export * from "./sandboxStorageAuth";

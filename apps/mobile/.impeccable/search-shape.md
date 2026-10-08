@@ -1,0 +1,9 @@
+# Native Search
+
+Members search one workspace for people, circles, posts, replies, decisions, files and their cited pages or video moments, links, and agent chats. Results use one readable vertical list grouped by the selected scope; a row pairs a clear type cue with the matched title and a short context line. The native search field remains in the navigation bar, scope chips stay reachable below it, and an Ask Agent action starts a new conversation with the query as its first message. Loading, empty, unavailable token, and failed search each have a distinct state with retry where appropriate.
+
+The shipped web references are `apps/dashboard/src/lib/search/types.ts`, `categories.ts`, `meiliQueries.ts`, `hitAdapters.ts`, and `assetDestination.ts`, plus `apps/dashboard/src/lib/components/palette/PaletteResults.svelte`, `PaletteResultRow.svelte`, `AskAgentRow.svelte`, and `answer/SearchAnswerCard.svelte`. Native source is `apps/mobile/app/(app)/(tabs)/(search)/index.tsx`, `apps/mobile/components/search/`, and `apps/mobile/lib/meilisearch/`.
+
+Acceptance outcomes: each result opens its exact authorized native destination, including reply and parent reply, decision, file page, and video time; external links open safely. No result from the prior account, workspace, or scope remains visible during a switch. Search uses the current workspace token and preserves federated ranking. Recents and selection analytics represent the item actually opened; Ask Agent preserves the typed query. Rows and scope controls have 44 pt targets, text expands without clipping, and the narrow phone layout needs no horizontal result content scroll.
+
+Ask Agent checks the selected model's live provider connection before sending. A stale or missing connection explains the block and offers the existing provider settings path; returning to Search retains the typed query.

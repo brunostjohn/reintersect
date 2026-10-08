@@ -28,6 +28,8 @@ const FILTER_EXPRESSION = /^[A-Za-z_][\w.]*\s*(!=|=|<=|>=|<|>)\s/;
 
 const RELATIVE_PATH = /(^|\s)~?\.{0,2}\/[\w.*-]+\//;
 
+const IMAGE_FILE_NAME = /^[^\s/\\]+\.(?:png|jpe?g|gif|webp|avif)$/i;
+
 export const isCode = (text: string) =>
   CSS_FUNCTION.test(text) ||
   CSS_DECLARATION.test(text) ||
@@ -37,7 +39,8 @@ export const isCode = (text: string) =>
   SVG_PATH.test(text.trim()) ||
   IDENTIFIER.test(text.trim()) ||
   FILTER_EXPRESSION.test(text.trim()) ||
-  RELATIVE_PATH.test(text);
+  RELATIVE_PATH.test(text) ||
+  IMAGE_FILE_NAME.test(text.trim());
 
 export const hasLetter = (text: string) => LETTER.test(text);
 

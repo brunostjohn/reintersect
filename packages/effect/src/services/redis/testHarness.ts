@@ -13,6 +13,7 @@ vi.mock("ioredis", () => {
     duplicate = vi.fn(() => this);
     exists = vi.fn().mockResolvedValue(1);
     get = vi.fn().mockResolvedValue("cached-value");
+    getdel = vi.fn().mockResolvedValue("cached-value");
     getBuffer = vi.fn().mockResolvedValue(Buffer.from([0, 255, 128, 42]));
     off = vi.fn();
     on = vi.fn().mockReturnThis();
@@ -39,6 +40,7 @@ vi.mock("bun", () => {
     duplicate = vi.fn(() => this);
     exists = vi.fn().mockResolvedValue(true);
     get = vi.fn().mockResolvedValue("cached-value");
+    getdel = vi.fn().mockResolvedValue("cached-value");
     getBuffer = vi.fn().mockResolvedValue(Buffer.from([0, 255, 128, 42]));
     off = vi.fn();
     on = vi.fn().mockReturnThis();

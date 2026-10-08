@@ -25,9 +25,15 @@ import {
 } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { type Context, Duration, Effect, Layer, Option, Redacted, TestClock } from "effect";
+import { vi } from "vitest";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { IntegrationsRPCLive } from "#routes/integrations";
 import { IntegrationsRPC } from "#rpc";
+
+vi.mock("#services/index", async () => {
+  const { Context: EffectContext } = await import("effect");
+  return { BetterAuth: EffectContext.GenericTag("IntegrationsGranolaTestBetterAuth") };
+});
 
 const API_KEY = "grn_workspace_key";
 

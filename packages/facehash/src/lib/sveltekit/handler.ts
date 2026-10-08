@@ -1,8 +1,7 @@
 import type { RequestHandler } from "@sveltejs/kit";
-import { computeFacehash, getColor, type Variant } from "../core";
+import { computeFacehash, FACE_SVG_DATA, getColor, type Variant } from "../core";
 // biome-ignore lint: ignore this file bc its a vendored lib
 import { DEFAULT_COLORS } from "../core/colors";
-import { FACE_SVG_DATA } from "./faces-svg";
 
 export type FacehashHandlerOptions = {
   /**

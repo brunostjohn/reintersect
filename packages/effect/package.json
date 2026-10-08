@@ -40,6 +40,14 @@
       "types": "./src/emojiColours/index.ts",
       "default": "./src/emojiColours/index.ts"
     },
+    "./emojiColours/maps": {
+      "types": "./src/emojiColours/maps.ts",
+      "default": "./src/emojiColours/maps.ts"
+    },
+    "./emojiColours/emojiMaps.json": {
+      "types": "./src/emojiColours/emojiMaps.json",
+      "default": "./src/emojiColours/emojiMaps.json"
+    },
     "./videos": {
       "types": "./src/videos/index.ts",
       "default": "./src/videos/index.ts"
@@ -127,6 +135,10 @@
     "./schema": {
       "types": "./src/schema/index.ts",
       "default": "./src/schema/index.ts"
+    },
+    "./schema/realtimeActivity": {
+      "types": "./src/schema/realtimeActivity.ts",
+      "default": "./src/schema/realtimeActivity.ts"
     },
     "./schema/externalReferences": {
       "types": "./src/schema/externalReferences/index.ts",

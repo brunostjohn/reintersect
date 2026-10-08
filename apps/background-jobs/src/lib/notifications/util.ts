@@ -1,4 +1,9 @@
-import type { CreatedNotificationRow, Notification as NotificationContent } from "./types";
+import type { PushBadgeDefinition } from "./badge";
+import type {
+  CreatedNotificationRow,
+  NotificationActor,
+  Notification as NotificationContent,
+} from "./types";
 import { createHash } from "node:crypto";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -11,6 +16,8 @@ import { currentTraceContext } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
+import { sendExpoNotificationPushes } from "./expoPush";
+import { resolveFocusedMembers } from "./focusedMembers";
 import { captureCreatedNotifications } from "./notificationAnalytics";
 import { notificationContentFields } from "./notificationContent";
 import { tryPipeline } from "./redis";
@@ -163,7 +170,11 @@ interface CreateNotificationsOptions {
 
 export const createNotifications = Effect.fn("notifications.createNotifications")(function* (
   memberIds: string[],
-  { notificationType, ...content }: NotificationContent & { notificationType: string },
+  {
+    notificationType,
+    badge,
+    ...content
+  }: NotificationContent & { notificationType: string; badge?: PushBadgeDefinition },
   { alertMemberIds = memberIds, deferDelivery = false }: CreateNotificationsOptions = {},
 ) {
   const db = yield* PrismaService;
@@ -187,18 +198,25 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     ...(content.deduplicationKey === undefined ? {} : { skipDuplicates: true }),
   });
 
-  yield* deliverCreatedNotifications(notifications, alertMemberIds).pipe(
-    Effect.unless(() => deferDelivery),
-  );
+  yield* deliverCreatedNotifications({
+    notifications,
+    alertMemberIds,
+    badge,
+    actor: content.data.actor,
+  }).pipe(Effect.unless(() => deferDelivery));
 
   return notifications;
 });
 
+interface DeliverCreatedNotificationsOptions {
+  readonly notifications: ReadonlyArray<NotificationEncoded>;
+  readonly alertMemberIds: ReadonlyArray<string>;
+  readonly badge?: PushBadgeDefinition | undefined;
+  readonly actor?: NotificationActor | undefined;
+}
+
 export const deliverCreatedNotifications = Effect.fn("notifications.deliverCreatedNotifications")(
-  function* (
-    notifications: ReadonlyArray<NotificationEncoded>,
-    alertMemberIds: ReadonlyArray<string>,
-  ) {
+  function* ({ notifications, alertMemberIds, badge, actor }: DeliverCreatedNotificationsOptions) {
     yield* captureCreatedNotifications(notifications);
 
     const alertMemberIdSet = HashSet.fromIterable(alertMemberIds);
@@ -213,5 +231,10 @@ export const deliverCreatedNotifications = Effect.fn("notifications.deliverCreat
 
     yield* publishNotifications(alertDeliveries);
     yield* sendNewNotificationPushes(alertDeliveries);
+    const suppressedMemberIds = yield* resolveFocusedMembers(alertDeliveries);
+    yield* sendExpoNotificationPushes(
+      alertDeliveries.map((delivery) => ({ ...delivery, actor })),
+      { badge, suppressedMemberIds },
+    );
   },
 );

@@ -302,10 +302,6 @@
       "svelte": "./src/lib/serverFaces.ts",
       "default": "./src/lib/serverFaces.ts"
     },
-    "./emojiColourMaps.json": {
-      "types": "./src/lib/emojiColourMaps.json",
-      "default": "./src/lib/emojiColourMaps.json"
-    },
     "./usePrefetchIntent": {
       "types": "./src/lib/hooks/usePrefetchIntent.svelte.ts",
       "svelte": "./src/lib/hooks/usePrefetchIntent.svelte.ts",

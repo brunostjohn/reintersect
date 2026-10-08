@@ -1,6 +1,9 @@
 import type { Notification as NotificationRow } from "@reintersect/effect/schema";
+import type { PushBadgeDefinition } from "./badge";
 import type { Notification } from "./types";
 import { Array, Clock, Effect, pipe } from "effect";
+import { sendExpoNotificationPushes } from "./expoPush";
+import { resolveFocusedMembers } from "./focusedMembers";
 import { createNotificationDeliveries, publishNotifications } from "./util";
 import { sendNewNotificationPushes } from "./webPush";
 
@@ -22,7 +25,12 @@ export const createEphemeralNotifications = Effect.fn("notifications.createEphem
       tags,
       deleteKeys,
       readKeys,
-    }: Notification & { ephemeralId: string; notificationType: string },
+      badge,
+    }: Notification & {
+      ephemeralId: string;
+      notificationType: string;
+      badge?: PushBadgeDefinition | undefined;
+    },
   ) {
     const now = new Date(yield* Clock.currentTimeMillis);
     const notifications = pipe(
@@ -66,5 +74,10 @@ export const createEphemeralNotifications = Effect.fn("notifications.createEphem
 
     yield* publishNotifications(deliveries);
     yield* sendNewNotificationPushes(deliveries);
+    const suppressedMemberIds = yield* resolveFocusedMembers(deliveries);
+    yield* sendExpoNotificationPushes(
+      deliveries.map((delivery) => ({ ...delivery, actor: data.actor })),
+      { badge, suppressedMemberIds },
+    );
   },
 );

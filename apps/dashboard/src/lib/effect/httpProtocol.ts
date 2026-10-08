@@ -1,10 +1,10 @@
 import { FetchHttpClient } from "@effect/platform";
 import { RpcClient, RpcSerialization } from "@effect/rpc";
 import { Layer } from "effect";
-import { productHeaders } from "$lib/product";
+import { productHeaders, withProductHeader } from "$lib/product";
 
 export const httpProtocol = (url: string) =>
-  RpcClient.layerProtocolHttp({ url }).pipe(
+  RpcClient.layerProtocolHttp({ url, transformClient: withProductHeader }).pipe(
     Layer.provide([
       FetchHttpClient.layer.pipe(
         Layer.provide(

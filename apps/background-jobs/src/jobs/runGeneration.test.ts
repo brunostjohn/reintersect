@@ -74,6 +74,7 @@ import { HarnessSessionBackup } from "#services/harnessSessionBackup";
 import { HarnessSessions } from "#services/harnessSessions";
 import { MarketingScheduling } from "#services/marketingScheduling";
 import { PageRender } from "#services/pageRender";
+import { PushReceiptsQueue } from "#services/pushReceiptsQueue";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { SearchSyncScheduler } from "#services/searchSync";
@@ -208,6 +209,7 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(PageRender),
   unreached(PublicRecapQueries),
   unreached(PublicRsvpQueries),
+  unreached(PushReceiptsQueue),
   unreached(ReintersectSearch),
   unreached(Resource.Resource),
   unreached(ResumableStreams),

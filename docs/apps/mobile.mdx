@@ -1,9 +1,51 @@
 ---
 title: "Mobile app"
-description: "Reference for apps/mobile: Expo Router, auth, Zero, Sentry, EAS, and runtime behavior."
+description: "Reference for apps/mobile: Expo Router, auth, Zero, the enriched editor, Sentry, EAS, Detox, and runtime behavior."
 ---
 
-`apps/mobile` is the Expo React Native app. It uses Expo Router, NativeWind, Better Auth, Zero, Sentry React Native, React Query, FlashList, and RivetKit client bindings.
+`apps/mobile` is the Expo React Native app. It uses Expo Router (NativeTabs), NativeWind, Better Auth, Zero, react-native-enriched-html for authoring, the `@reintersect/tiptap` React Native static renderer for display, Sentry React Native, React Query, FlashList, and RivetKit client bindings.
+
+## Consolidation and acceptance
+
+The mobile rebuild consolidates the 27 commits ending at
+`bruno/rei-mobile/ci-detox` (`a84712d58`) onto current `dev` in one PR. The old
+branches preserve the original implementation. The acceptance target is iPhone;
+shared code must remain compatible with Android.
+
+Home opens to one scrolling view of the setup checklist, upcoming calls, Favourites,
+drafts, Circles and People, under a toolbar that carries the workspace switcher. Inbox
+and Agents are native tabs; Search is the detached Liquid Glass search tab
+(`role="search"`). Inbox carries the unread badge and requests notification permission
+only when first shown after onboarding. Lists has no active web workflow
+and is excluded until that feature ships. Advanced documents that
+cannot round-trip through the native editor remain readable and offer an explicit
+web editing handoff; their stored content must never be replaced with a lossy
+conversion.
+
+Within a circle, Conversations and Apps are local reading choices. Apps retains
+stream subscriptions and visit-based unread counts; viewing one stream updates
+only that stream's visit watermark. Circle bookmarks appear in both choices.
+Members can open links and folders, while circle admins can add, edit, reorder,
+and remove them. Home circle and person rows offer favourite actions through
+their context menus; favourite rows can be reordered there as well.
+
+The recovered implementation is not evidence of current web parity. Verification
+must cover these workflows against the current dashboard and backend:
+
+| Area | Required acceptance |
+| --- | --- |
+| Account | Sign-in, onboarding, workspace switching, sign-out and cached-data isolation. |
+| Inbox and navigation | Read/unread state, favourites, notification targets, search and native back navigation. |
+| Conversations | Circles, posts, replies, DMs, attachments, mentions, reactions, permissions and live updates. |
+| Authoring | Native keyboard, drafts, recovery after relaunch, lossless saves and blocked unsupported edits. |
+| Agents | Conversation history, streaming output, activity, tool approvals, cancellation and shared conversation permissions. |
+| Decisions | Current decision actions and reference navigation. |
+| Administration | Profile, preferences, circle/workspace membership and access, notifications, integrations and agent settings. |
+| Content | Current Tiptap node and mark types remain readable; unsupported editing fails closed. |
+| Runtime | Real iOS build, persistent SQLite, cold launch, offline cached reading and durable drafts. |
+
+Unit tests and in-memory Detox runs do not prove the runtime acceptance above.
+Record simulator and service-backed results separately from static checks.
 
 ## Identity
 
@@ -13,32 +55,334 @@ description: "Reference for apps/mobile: Expo Router, auth, Zero, Sentry, EAS, a
 | Expo slug | `reintersect` |
 | App full name | `@reintersect/reintersect` |
 | EAS project ID | `db64070f-5257-4375-bff9-8463cc431832` |
-| Bundle/package ID | `com.reintersect.mobile` |
+| Bundle/package ID | `com.reintersect.mobile` (staging iOS app: `com.reintersect.mobile.staging`) |
 | Updates URL | `https://u.expo.dev/db64070f-5257-4375-bff9-8463cc431832` |
+
+## Connected-app authorization
+
+Native settings initiate owned provider authorization through the authenticated
+Connections or Integrations RPC, then open the provider URL in an iOS auth
+session. The provider-registered backend callback URI remains the same.
+For a mobile initiation, the backend stores the generated OAuth state for ten
+minutes with the exact initiating session-token cookie, provider, member,
+workspace, and user. Callback handling atomically consumes that state,
+revalidates the session without Better Auth's cookie cache, and checks current
+membership and workspace admin access before completing the grant. A verified
+mobile callback returns to the fixed `com.reintersect.mobile:///settings/...`
+route with a safe failure reason when applicable; the app refreshes connection
+state before presenting it as connected. Web callbacks continue to require
+their browser session and return to the dashboard. Composio sessions use a
+fixed native callback URL for the same auth-session return.
 
 ## Key files
 
 | Path | Purpose |
 | --- | --- |
 | `entry.js` | Package main entry. |
-| `app/_layout.tsx` | Root app layout, Sentry init, fonts, auth/org/subscription guards. |
-| `lib/auth.ts` | Better Auth client setup. |
-| `lib/constants.ts` | Environment-dependent URLs and constants. |
-| `lib/rivet.ts` | Rivet client setup. |
-| `lib/sentry.ts` | Sentry React Native options. |
-| `components/zero/ZeroList.tsx` | Mobile Zero list helper. |
-| `app.json` | Expo config, plugins, Sentry, bundle IDs. |
-| `eas.json` | EAS build and submit profiles. |
-| `.eas/workflows` | EAS workflow YAML files. |
+| `app/_layout.tsx` | Root layout: Sentry init and `Stack.Protected` guards driven by `lib/authStage.ts`. |
+| `components/native/` | Native primitives: `Icon` (lucide in content), `ListRow`, `ListSection`, `InsetGroup`, `NativeContextMenu`, `NativeSheet`, `scrollEdge` (`SCROLL_EDGE_CLEARANCE`). |
+| `lib/nativeIcons.generated.ts` | Generated `NATIVE_ICONS` registry and `NativeIconName` type: lucide template images for native chrome. Never edited by hand. |
+| `scripts/generateNativeIcons.mts` | Renders the lucide names in `scripts/nativeIconNames.json` to PNGs in `assets/native-icons/` and rewrites the registry (`pnpm --filter @reintersect/mobile icons:native`). |
+| `hooks/useNativeHeaderOptions.ts` | Shared native stack header options (transparent Liquid Glass bar, minimal back button, tint). |
+| `components/posts/PostBlock.tsx` | The post view's web-parity header block: author row, title, decision card, body, calls, action row and Activity header. `PostToolbar` puts the circle name in the native header title and the bell and post menu in its `Stack.Toolbar`. |
+| `components/settings/SettingsScaffold.tsx` | Settings page scaffold (in-content heading, native title after scroll) plus the web-style cards, rows and labels. |
+| `components/Blobatar.tsx` | Agent faces through `@blobatar/react-native`, seeded with the web palette so a conversation looks the same on both. |
+| `components/calls/stage/` | Native live call: doorway, LiveKit room adapter, stage grid and spotlight, control bar. |
+| `components/slackArchive/` | Read-only Slack archive viewer for imported circles. |
+| `components/textReactions/` | Text selection sheet, anchored reactions and quote-in-reply. |
+| `components/agents/starters/` | Port of the web new-conversation engine (continuity rows and dealt starters). |
+| `lib/authStage.ts` | Pure, jest-tested derivation of the root navigation stage (loggedOut → onboarding → pickOrg → subscription → app). |
+| `lib/zero.tsx` | Zero client: stable props, cookie auth token, product headers and persistent SQLite. |
+| `lib/auth.ts` | Better Auth client setup (SecureStore, product header). |
+| `lib/constants.ts` | Service URLs supplied by the worktree stack or build environment. |
+| `hooks/usePushNotifications.ts` | Push token lifecycle, foreground suppression, badge policy and tap routing. |
+| `lib/routes.ts` | `redirectUrlToRoute`: the single web-URL → native-route mapping. |
+| `hooks/editor/useEnrichedComposer.ts` | Shared state layer for every EnrichedTextInput surface. |
+| `components/editor/EnrichedEditor.tsx` | Full editing assembly: mention strip, themed input, toolbar, link sheet. |
+| `components/EditContentSheet.tsx` | Shared edit sheet with the mobile-editability gate. |
+| `components/zero/ZeroList.tsx` | Offline-aware Zero list with grow-the-limit pagination. |
+| `app.json` | Expo config, plugins (build properties, pod target, scene lifecycle, notification service extension), universal links. |
+| `app.config.ts` | Staging and production variants layered on `app.json` when `APP_VARIANT` is set (see [Mobile release](/operations/mobile-eas)). |
+| `eas.json` | Build and submit profiles read by `rnd` and the release workflows. |
+| `.detoxrc.js` / `e2e/` | Detox iOS e2e suite (see Testing). |
+
+## Native design system
+
+The phone app mirrors the web app's mobile layout (`apps/dashboard` at phone width) under native Liquid Glass chrome. Below the header a surface matches the web: the same structure, components, Tailwind sizes, lucide icons and copy keys, so a divergence from the web is a bug. `apps/mobile/DESIGN.md` holds the full system and records which surfaces are rebuilt to web parity. The post view (`app/(app)/conversation/[id].tsx`, `components/posts/`) and settings (`components/settings/`) are rebuilt; Home, the circle feed, Inbox, Agents, DMs and the remaining screens still use the earlier native-styled layouts with lucide and Geist applied.
+
+- Chrome is native: expo-router stack headers with the Liquid Glass back button and `Stack.Toolbar` items and menus, `NativeTabs` with the detached search circle, native search bars, `NativeSheet` and zeego `UIMenu` menus, and a strong progressive blur under every transparent header. The PWA's own top bar is never reproduced, and screens never draw their own header. Rebuilt screens show an in-content heading instead of a native large title; `SettingsScaffold` sets the native title only once that heading scrolls under the bar.
+- Never use `Stack.Title`: it resets `headerTitleStyle` and `headerLargeTitleStyle`, which drops the label colour so titles render in the tint. Set titles through `Stack.Screen` options.
+- Type is Geist. The `expo-font` config plugin in `app.json` embeds weights 400 to 700 with italics, NativeWind's `font-sans` resolves to Geist in `packages/ui-react-native/preset.js`, and the shared `Text` and `Input` apply it, so a raw React Native `Text` or `TextInput` needs `font-sans` in its `className`. Rebuilt surfaces use the web's sizes (`text-xs` through `text-3xl`). Screens not yet rebuilt still use the iOS ladder (`text-largetitle` through `text-caption2`), which `cn` in `@reintersect/ui-react-native` registers with tailwind-merge so colour classes survive merging. Header titles, tab labels and menus stay in the system font because UIKit draws them.
+- Icons are lucide, the same icon the web uses for the same action. Content uses `components/native/Icon.tsx` with a `lucide-react-native` component; native chrome uses the generated `NATIVE_ICONS` images (see [Icons](#icons) under Native constraints). SF Symbols and `SymbolIcon` are gone; `expo-symbols` stays installed only because expo-router depends on it natively.
+- Colours are the web's zinc tokens from `config/tailwind-config/styles.css`, mirrored in `packages/ui-react-native/globals.css` and `lib/themeTokens.ts`, including the web's near-black `primary`; the violet accent is `brand` (`theme.brand`, `bg-brand-500/600`). `grouped` and `cell` remain for the earlier layouts and now equal `background` and `card`; `tertiary` is a zinc mid-tone. `elevated` (`bg-elevated`, `theme.elevated`) is the phone's one extra surface: white in light, zinc 900 in dark, for sheets, popovers, toasts and lifted context-menu previews, and dark `popover` carries the same value. Native APIs that parse only rgb or hex strings (react-native-ios-context-menu's `previewConfig`) take `hslToRgb(token)` from `@reintersect/ui-react-native`. A new Tailwind colour in `preset.js` only compiles after Metro restarts, because Metro caches the Tailwind config.
+- Settings look like the web's settings: an in-content title and description, uppercase group labels on the index only, outlined `rounded-xl border` cards with full-width row dividers, lucide icons with chevrons, and bordered inputs with a label and helper text.
+- People are round facehash avatars, workspaces are rounded squares, circle emoji render bare, and agent conversations use their Blobatar. Lists render still blobs; only the conversation header animates while a reply generates.
+- Brand marks come from the codebase, never stand-ins: `@/components/brand/BrandLogo` (Google, Microsoft, GitHub, Linear, Granola, Slack, Claude, OpenAI, Claude Code, copied from the dashboard's SVGs and following the foreground) and `@/components/brand/ToolkitLogo` (Composio connectors, loaded from the backend's `toolkit-logo` proxy like the web).
+
+### Review rules
+
+Bruno's screen-by-screen review (2026-10-03) found the same defects on every surface. Each is a rule now, with the shared primitive that enforces it:
+
+- **Purple only for the single primary action.** Allowed: the one filled `Button` on a screen or sheet, the prominent confirm in a sheet header, the composer send button, the native selected tab, the caret and focus ring, and unread markers. `Button` variants `outline`, `secondary`, `ghost` and `link` are neutral on native. Text actions ("Skip for now") are `ghost`, row actions use `tone="label"` icons and foreground labels, counts are muted, and filter chips use `Chip` (the web's `bg-muted` + `border-foreground/20` selected state). Check every remaining `text-primary`, `bg-primary` and `tone="tint"` against this list.
+- **Text in a field is vertically centred.** iOS applies a `TextInput`'s line height as paragraph spacing above the glyphs, so a single-line field with `text-base` sits about 1.8pt low. `Input`, `Textarea` and `components/native/TextField.tsx` use `font-sans text-[16px]` with no line height; Geist's metrics centre cap height in its natural line box. Raw `TextInput`s use the same classes, a fixed `h-11 py-0` for one line, and never `text-base`, `text-sm`, `text-body` or `leading-*`.
+- **Multi-line boxes never collapse.** `Textarea` and `TextField multiline` set `minHeight` (`TEXTAREA_MIN_HEIGHT`, 96pt) as an inline style on the input and its wrapper; a `min-h-*` class alone once rendered as a zero-height line after a theme change.
+- **Empty states are quiet.** `EmptyState` uses a regular 15pt muted message, a 24pt tertiary icon and an outline action, never bold. Where emptiness is obvious (settings lists, emoji, members), render nothing or one muted line.
+- **Bars blur what scrolls under them with the native iOS 26 scroll edge effect, never a drawn blur or fade, and nothing is blurred at rest.** See the scroll edge bullets under Glass and motion.
+- **Sheets and forms are iOS 26.** Centred title, glass `x` close on the leading side, prominent glass `check` confirm on the trailing side, labels above fields (`FormField`), helper and error under their field, no card inside a card.
+- **Menu icons follow the label colour and destructive icons are red, in both themes.** See Menus.
+- **Separators are visible.** `ListRow` dividers are 1pt `border` lines; hairlines read as missing.
+- **Match the PWA, then make the chrome glass.** Capture the web screen first and copy its structure, hierarchy, copy and states.
+
+### Detached search tab
+
+iOS 26 shows a `UISearchTab` as a separate Liquid Glass circle; iOS 27 does so only when the tab is the controller's `prominentTabIdentifier` or activates search automatically. `react-native-screens` 4.26 installs tabs through the legacy `viewControllers` API, so `patches/react-native-screens@4.26.2.patch` backports the UITab install path from the 4.29 line, creates a `UISearchTab` for the search system item, and promotes it with `setProminentTabIdentifier:animated:` on iOS 27. Drop the patch once a released `react-native-screens` creates and promotes the search tab itself.
+
+On iOS 27 a light or dark appearance change can leave the detached search button without its glass circle (a bare magnifier) while a tab bottom accessory is attached, such as the circle compose bar. The UIKit model is unchanged (same views, same `_UIViewGlass` background, same `prominentTabIdentifier`); only the rendering drops, and it lasts until the next tab selection. The patch's `RNSTabBarController` therefore promotes the search tab again (`prominentTabIdentifier` to `nil` and back, unanimated) on the next main-queue turn after any trait change that alters the colour appearance. The theme-driven re-render of the tabs layout (the brand tint follows the theme) makes the drop more frequent, but the layout without it reproduces it too. Reproduce by opening a circle and toggling `xcrun simctl ui <udid> appearance` a few times on the Home tab; keep the re-promotion until iOS or a released `react-native-screens` keeps the search platter's glass.
+
+The patched UITab path can drop `onTabSelected` for a user tap: `performContainerUpdate` clears `_isHandlingUserTabSelection` on every mounting transaction, so a commit landing between `shouldSelectTab:` and `didSelectTab:` turns the tap into a silent selection and expo-router never dispatches `JUMP_TO`. `app/(app)/(tabs)/_layout.tsx` resyncs from each tab screen's native `onDidAppear` (`unstable_nativeProps`) by dispatching `TabActions.jumpTo` when JS disagrees with the native tab. Keep that until the patch emits whenever the selected key differs from `_navigationState.selectedScreenKey`; tab-dependent UI (the circle compose accessory, focus effects, cross-tab deep links) reads JS navigation state and relies on it.
+
+### Live calls
+
+`joinCall` opens `call/[callId]/live` with the entry point's `source` (`CallJoinSource`, the web's values), which `call_join_requested` reports; the route falls back to `direct` when a link or a call switch arrives without one. The doorway previews the camera and asks for camera and microphone access when needed, then the stage joins the LiveKit room through `components/calls/stage/liveCallRoom.ts`, the only Promise-based adapter. `entry.js` and the route load LiveKit only when the native WebRTC module exists, so a binary built before LiveKit shows an update prompt instead of crashing. Call chat, live notes, captions, CallKit, picture in picture and phone screen sharing are not in the phone app yet.
+
+## Editing architecture
+
+Documents are stored as Tiptap JSON everywhere. Mobile does not mount the web editor:
+
+- **Display** uses `TiptapContent` from `@reintersect/tiptap/react-native`. Current schema coverage must be verified separately from the native editor's supported subset.
+- **Authoring** uses react-native-enriched-html's `EnrichedTextInput` (native, uncontrolled, HTML in/out). `@reintersect/tiptap/enriched` converts between stored JSON and the input's HTML dialect with a fail-closed parser; `buildEnrichedInputTheme` derives the input's `htmlStyle` from the same theme tokens the renderer's classes resolve against, so composing looks like reading.
+- **Editing existing content** is gated by `analyzeMobileEditability`: documents that round-trip losslessly open in the editor (trailing image/file attachments split into the attachment strip, code-block languages reconciled by index on save); anything else shows the blocked-edit sheet with an "Edit on web" handoff. Mobile never saves a lossy document.
+- Titles are plain text (`buildDocFromText`). Emoji are typed through the system keyboard and round-trip as emoji atoms; the emoji picker sheet is reactions-only (the input has no insert-at-caret API).
 
 ## Route groups
 
-- `app/login.tsx`, `otp.tsx`, `onboarding.tsx`, `pick-org.tsx`, `subscription.tsx` for auth and setup. Signing up is open, so login sends the code straight away; there is no waitlist screen.
-- `app/(app)/index.tsx`, messages, notifications, search, circle, and conversation routes for authenticated app screens.
+- `app/login.tsx`, `otp.tsx`, `onboarding.tsx`, `pick-org.tsx`, `subscription.tsx` for auth and setup. Signing up is open, so login sends the code straight away; there is no waitlist screen. Creating a workspace (the onboarding workspace step and the create row in `pick-org`) shows the Invite code field when `getAuthData` reports no `workspaceAccess`, or after the backend rejects a code.
+- `app/(app)/(tabs)` uses NativeTabs: Home, Inbox, Agents and the detached Search tab. Home is the initial tab; circle routes remain shared by Home and Search.
+- `app/(app)/call/[callId]/live` is the full-screen live call (doorway, then stage); `call/schedule`, `call/[callId]/invite` and `summary` cover scheduling and recaps; naming a call is an `Alert.prompt` from the call card menu, like renaming an agent chat.
+- `app/(app)/(tabs)/(home,search)/circle/[slug]/slack` is the Slack archive for an imported circle, linked from the circle hero.
+- `app/(app)/conversation/[id]` and `person/[id]` sit outside the tabs and cover the tab bar.
+- `app/(app)/composer` presents as a native iOS modal (deliberately not a formSheet).
+- `app/(app)/settings/agents`, `settings/integrations`, `settings/mcp`, and `settings/developer/api-keys` provide native agent, connected-app, MCP, and API-key management. API-key secrets appear only at creation; creation and revocation analytics are emitted by the backend Better Auth lifecycle hook.
+- `app/(app)/settings/preferences` persists appearance and agent terminology locally. Terminology is keyed by the signed-in user and feeds the catalog's parameterized agent labels; keyboard shortcuts remain hidden on phone.
+- `app/(app)/(tabs)/(home,search)/circle/[slug]/settings/integrations` manages each circle's linked repositories, Linear teams, Granola folders, import history, and comment-back settings through the existing Zero mutators and integration RPCs.
+- Agent chat keeps readable command output, files, diffs, tasks and previews. Interactive terminals are excluded from the phone app.
+
+## Testing
+
+- Unit: `jest` (jest-expo preset); e2e lives outside its match (`testPathIgnorePatterns`).
+- E2E: Detox, iOS Simulator only. Inspect `pnpm stack status --json`, start or reuse `pnpm stack start --profile mobile`, and run native service-backed commands through `pnpm stack exec --`. Select the intended Simulator explicitly before build, install, launch, or test; never target a paired physical device. Use the scripts in `apps/mobile/package.json`; never reset a reusable stack as test setup. The composer suite drives the enriched input positionally via `by.type("EnrichedInputTextView")`, because the Fabric host owns the testID and the inner UITextView carries no accessibility id.
+- PR CI (`mobile-pr.yml`) compares the Expo fingerprint of the PR with its base and runs `expo export --platform ios`; only a changed fingerprint adds the iOS Simulator Release compile. It does not start backend services or run Detox. The complete Detox suite remains a local, stack-backed simulator check.
+- Deliberately not registered as a turbo `e2e` task: root `pnpm e2e` stays Playwright-only.
+- expo-router `Stack.Toolbar` buttons, menus and menu actions take no `testID`; Detox matches them by `accessibilityLabel`. Native menu items and alerts are matched by their text.
+- Liquid Glass bar buttons and React Native views hosted inside native chrome (the tab bottom accessory, glass composers) fail Detox's pixel visibility check. `tapNative` in `e2e/helpers.js` then taps the element's screen point through a containing view that has a window (its `UINavigationBar`, an open menu's container, the React root view or a presented sheet), and UIKit hit-testing delivers the touch to the real control. Never tap a `UIWindow` element: its `window` is nil and `DTXTouchInjector` crashes the app. There is no XCUITest (`device.tap`) fallback, because that runner hangs or fails intermittently on the iOS 27 beta.
+- Detox's synthetic touches differ from real ones around menus: a long-press that opens a context menu is not cancelled, so a pressable row also runs its own press, and the tap that dismisses a menu also reaches the view under it. `dismissMenu` taps the leading end of the navigation bar, and suites return to their list when a long-press opened the row.
+- Some testID'd Views, such as `postTitle` and `replyCard`, exist natively as empty views with their children mounted beside them, so `withAncestor`/`withDescendant` against those testIDs finds nothing. Anchor on a native container (a list's scroll view, `RNIContextMenuView` for reply cards) or match by accessibility label instead.
+- Enriched editors are filled with `replaceText`: `typeText` sends synthetic hardware-keyboard events that can post a keyboard-hide notification while the software keyboard stays up, which drops `KeyboardBar` behind the keyboard.
+- Native back navigation goes through `goBack`: UIKit's `BackButton` id, then the "Back" label, then a left-edge swipe.
+- Suite order is fixed by `e2e/testSequencer.js`. `auth` establishes the session every later suite reuses, `circles` runs before `composer` because the composer's new posts push the seeded "Test Post 200" down the Frens feed, and the read-mostly suites (notifications, search, settings) run after the write-heavy ones. `e2e/jest.config.js` allows 180 seconds per test for Zero hydration and OTP round trips.
+- `ensureLoggedIn` launches without clearing app state, so suites reuse the session (the Detox counterpart of the web suite's `auth.setup.ts` storage state) and run the email OTP steps only when the login screen shows. `ensureHome` relaunches the same way, so a test stranded mid-navigation by an earlier failure does not cascade.
+- `becomesVisible` and `becomesPresent` always match `atIndex(0)`. When a matcher hits several elements, a bare `element()` throws "Multiple elements found" on every poll, which the helper would swallow into `false` after burning its whole timeout with the element on screen.
+- `tapNative` tries its point layers in order. A layer whose point is covered (the React root view under a sheet) fails Detox's hittability check without touching anything, so the next layer takes the tap. `dismissMenu` aims at the leading end of the navigation bar because bar-button menus open from trailing items and context-menu previews sit below the bar, so neither covers that point.
+- `openContextMenu` retries the long-press up to three times, because FlashList's bottom-anchor corrections right after a thread opens can take a press as a scroll. Each press holds 1500 ms (`LONG_PRESS_MS`) to stay past Pressable's long-press threshold.
+- `typeInComposer` matches the first `EnrichedInputTextView`, so a flow mounts one enriched editor at a time; its first argument only labels the call site. If positional matching turns flaky, forward `testID` to the inner view with a `patchedDependencies` patch, never a nightly pin. `replaceText` also discards any draft an earlier run left behind.
+- A filled enriched input (the DM edit sheet) exposes its content as text with no accessibility label (the label equals the placeholder only while empty), and on Fabric `EnrichedInputTextView` no longer inherits `RCTUITextView`. Match `by.type("EnrichedInputTextView").and(by.text(...))`; the text also tells it apart from the DM composer behind the sheet. Tap past the end of the first line so the caret lands at the end of the text, because a centre tap splices typed text into the middle.
+- Saving the DM edit sheet hands focus back to the DM composer, and the raised keyboard leaves the edited row under the composer, where a long-press lands on the keyboard. The delete test reopens the thread and deletes whichever variant, edited or original, exists.
+- The DM thread list asserts with `toExist`: the header and composer blur overlays cover more of the list than Detox's 75% visibility threshold allows, so `toBeVisible` fails a plainly rendered screen.
+- The circle settings scroll view runs under the translucent tab bar, so scrolls to its danger-zone rows pass an explicit start point (`scroll(250, "down", Number.NaN, 0.3)`); Detox's default start lands on the covered strip.
+- Alert buttons are matched by short text ("Delete", "Leave", "Sign out") that never collides with the longer menu rows behind the alert ("Delete message", "Delete reply").
+- The search tab's `Stack.SearchBar` has no React testID; match the UIKit field with `by.type("UISearchTextField")`.
+- The search suite cannot assert hits locally: the local Meilisearch rejects every `documentAdditionOrUpdate` task because its `*-openai` embedders cannot authenticate, so every index stays empty. It asserts the settled no-results state instead, which still covers native search-bar input, the backend-minted tenant token and the multi-search round trip, since a transport or token failure renders the error state.
+- Hydrating the roughly 1000 seeded notifications keeps the main dispatch queue busy ("2 work items pending") for 50 to 100 seconds, which stalls Detox's idle synchronization: every `waitFor` sits unevaluated until its wall-clock timeout while the rows are already on screen. The notifications suite calls `device.disableSynchronization()` and polls, then re-enables it in `afterAll`, because synchronization is device state that outlives a relaunch. If the composer suite's waits wedge on the body editor, apply the same fix there: react-native-enriched-html does its HTML work off the main queue, where Detox's synchronization cannot see it.
+- Each inbox filter is its own query and the first cold-cache hydration is the slowest wait, so the notifications `beforeAll` warms the Unread filter once and the tests assert on warm toggles. FlashList keeps a screenful of rows rendered above the viewport, so the first row by index is off screen; the suite picks a row that is visible and re-matches it by accessibility label (subject, body and time, with an optional `unread, ` prefix).
+- The suites depend on seed data: the Frens circle with "Test Post 1" to "Test Post 200" (newest first, so suites scroll to "Test Post 200" once the composer suite has posted above it), the DM partner Austin Powers in Home's People section, and the seeded notifications. The seeded admin owns the workspace, so admin-only rows (new circle, invite, workspace settings) must render, but the role query resolves after first paint, so suites wait for them. Home rows hydrate through Zero after launch, and the first sync after a fresh launch rehydrates the whole cache.
+- Data left by earlier runs is expected: fresh seeds archive nothing, but inbox filters accept rows or the filtered empty state because earlier runs may have archived or read everything. Created data carries a per-run `uniqueSuffix`, and circle names auto-slug deterministically, so the circle suite knows the `circleRow-\<slug>` testID up front and deletes the circle it made (the web `makeCircle`/`deleteCircle` pattern).
 
 ## Gotchas
 
-- `postinstall` runs a workspace Turbo build on Darwin/Linux unless `EXPO_IN_EAS` is set.
-- `lib/constants.ts` switches local/E2E URLs with `EXPO_IN_E2E`; production URLs use `EXPO_APP_STAGE`.
-- Root layout currently has custom session fields that require TypeScript suppression.
+- `postinstall` runs the mobile workspace Turbo build on Darwin/Linux when `EXPO_IN_EAS` is set.
+- `lib/constants.ts` switches local/E2E URLs with `EXPO_PUBLIC_IN_E2E`; production URLs use `EXPO_PUBLIC_APP_STAGE` (inlined into release bundles) with `EXPO_APP_STAGE` as the dev/EAS fallback.
+- GIF search reads the public KLIPY key from `EXPO_PUBLIC_KLIPY_API_KEY` in the tracked `apps/mobile/.env` (the dashboard's `PUBLIC_KLIPY_API_KEY`). Without it the post, reply and DM GIF sheets show the unavailable state. Picked GIFs are image nodes with the KLIPY URL as `src` and no `id`, because the server treats every image `id` as an upload id.
+- Metro blocklists `ios/`/`android/`, because prebuild output crashes the nativewind/css-interop watcher.
+- Babel rewrites non-literal dynamic `import()` into rejected promises; Hermes AOT rejects them in release builds.
+- A NativeWind class that sets CSS variables (transforms such as `rotate-90`, animations, containers) must be present on the first render. Adding one later makes css-interop "upgrade" the component and, in dev, stringify its props through React fibers, which throws "Couldn't find a navigation context". Toggle transforms with an inline `style` instead.
 - `ZeroList` uses an increasing-limit pagination pattern rather than cursor continuation.
+- Detox uses the same persistent SQLite store as the app. Release-build tests must exercise cold launches and cached reads.
+
+## Native constraints
+
+The app source carries no prose comments, so constraints that names and types cannot express live here, grouped by topic. Each entry names the file or component it applies to.
+
+### Glass and motion
+
+- Reanimated opacity animation on a parent breaks Liquid Glass in its descendants (expo/expo#41024), so the `EnrichedEditor` toolbar, `MentionSuggestions` and `TypingIndicator` mount and unmount without entering or exiting fades.
+- `EnrichedEditor`'s `inputContainerStyle` carries layout values such as `minHeight` and never animates opacity, for the same reason.
+- `MessageGroup` rows contain no glass and `entering` fires only at mount, so their own fade is safe, and `ENTERING_ANIMATION_MAX_AGE_MS` keeps initial hydration and back-pagination static.
+- `Toaster` uses a solid `accent` fill instead of glass, which keeps its opacity fades safe and stays visible on white screens, and its overlay uses `pointerEvents="box-none"` so it never swallows touches around the toasts.
+- `CircleComposeAccessory` renders content only because the native tab bottom accessory supplies the glass, and both placements render at once, so it derives everything from router hooks.
+- Bars use the native iOS 26 scroll edge effect (`UIScrollEdgeEffect`, soft style), never a drawn blur, scrim or fade. `useNativeHeaderOptions` sets `scrollEdgeEffects` to soft on the top and bottom. react-native-screens applies that only to the first scroll view in the screen's first-descendant chain, and only when the screen is pushed, but UIKit still draws the effect under the navigation bar and tab bar for whichever scroll view it picks as the content scroll view. The effect shows only while content is under a bar.
+- Floating React Native views over a list's bottom edge wrap their content in `ScrollEdgeEffect` from `modules/scroll-edge-effect` (a local Expo module): the reply composer input, the DM composer, `AgentFloatingFooter`, the emoji category bar and the onboarding footer. With `edge`, it attaches `UIScrollEdgeElementContainerInteraction` to the largest scroll view among its nearest ancestor's other children (re-checked every 0.5 s while that list is off-window), so that scroll view's soft edge renders behind the wrapped elements and follows them up with the keyboard, and it sets both edges of that scroll view to soft: once a bottom container exists, UIKit resolves an automatic top edge to the hard style with a divider. `effect="hidden"` hides its edge (`CircleScreenChrome` while the circle banner sits under the bar). Without the native module (Android, Jest or an older binary) it renders a plain `View`.
+- UIKit only blurs under a bar or container that holds a label, image or control; one holding only glass buttons or a React Native custom title gets a plain fade. `floating` adds an invisible `UILabel` so the container counts: the DM and agent chat custom titles and every bottom container pass it. Screens that hide the native title at rest (Home, the Settings index, call recaps) keep a real title and make it transparent with `useScrollEdgeTitle`, never `title: ""`.
+- Native `Stack.SearchBar` fields at the bottom need nothing extra, because UIKit registers them and moves the bottom effect with the keyboard. Never hide an edge with `scrollEdgeEffects` in order to draw a custom one.
+- `GlassSurface` wraps the glass in an outer view that owns layout (`style`) and, in light mode only, a `boxShadow` ring and soft shadow; the glass fills it. The shadow lives on the wrapper because the glass view clips to its radius.
+- `SCROLL_EDGE_CLEARANCE` (48pt, in `components/native/scrollEdge.ts`) is how far below the header a programmatic scroll target lands. The native top edge reaches about 20pt below the navigation bar, so the target stays clear of it.
+- `KeyboardAccessoryBar` measures its window offset so the formatting bar spans the full window width whatever the composer's padding, then draws it as a `GlassSurface` capsule inset 8pt from each edge to line up with the iOS 26 keyboard.
+- `RootNavigator` sets the native root view background to the theme background because it shows through on over-scroll.
+
+### Status bar
+
+- The status bar is view-controller based (`UIViewControllerBasedStatusBarAppearance` in `app.json`). Screens set it with the `statusBarStyle`, `statusBarHidden` and `statusBarAnimation` options of their `Stack.Screen`, as `CircleScreenChrome`, `LiveCallScreen` and `FileViewer` do. Screens without these options get the system default, which follows light and dark mode, so `RootNavigator` sets nothing.
+- Never render `expo-status-bar` or React Native's `StatusBar`. Under the scene lifecycle `RCTStatusBarManager` calls deprecated `UIApplication` setters that do nothing on iOS 27, and in view-controller-based mode it logs an error that red-boxes in development.
+- In development builds the Expo dev menu's floating button lives in its own full-screen `DevMenuFABWindow` at window level 999, and its root controller decides the status bar, so screen styles only show once that button is hidden (or in release builds). Check status bar work there, not against the dev client with the button showing.
+- An RN `Modal`, such as the one `ImageLightbox` presents, keeps the presenting screen's status bar, because React Native's modal host controller does not capture status bar appearance.
+- `react-native-screens` resolves these options only through its own stacks, so `patches/react-native-screens@4.26.2.patch` also lets `findChildVCForConfigAndTrait:` descend through `RNSTabBarController` into the selected tab's stack, and a tab screen re-evaluates the status bar and home indicator when it appears. Screens inside `NativeTabs`, such as the circle routes, depend on it, so carry those hunks forward until a released `react-native-screens` resolves window traits through tabs.
+
+### Keyboard and sheets
+
+- Bottom sheets portal to the nearest `BottomSheetModalProvider`, so `ComposerForm` mounts its own, without which sheets open behind the iOS modal.
+- `ComposerForm` has no outer `ScrollView` because the enriched body scrolls internally and plain flex keeps the floating toolbar pinned.
+- `KeyboardAvoidingView` padding never displaces absolutely positioned children, so `KeyboardBar` tracks the keyboard frame itself.
+- `KeyboardBar` caps Reanimated's `useAnimatedKeyboard` height with `useKeyboardCeiling`, built from React Native `Keyboard` frame events, because Reanimated can stay latched at the open height when iOS skips a hide notification it observes, for example after a modal held a native first responder.
+- `KeyboardAvoidingView` receives the keyboard frame in window coordinates but measures itself against its parent, so `useModalKeyboardOffset` feeds a pageSheet modal's top gap into `keyboardVerticalOffset` and re-measures on keyboard show in case the first layout caught the sheet mid-presentation.
+- `EditContentSheet` disables content panning so drags belong to the editor, and the sheet stays movable by its handle.
+- `LinkSheet` keeps its `BottomSheetView` child non-empty and always rendered, because dynamic sizing measures only `BottomSheetView` children.
+- Sheets with a title or actions use `components/native/NativeSheet.tsx`: an RN `Modal` page sheet whose header (`SheetHeader`) is drawn in React Native with `expo-glass-effect` `GlassView` buttons (`x` close, prominent `check` confirm, or a plain check with `variant: "plain"` for a confirm that only closes; disabled is always plain glass with a tertiary glyph) and a centred title that wraps to two lines, plus an optional rounded search `TextField`. The body paints `bg-elevated`. It must not nest a `react-native-screens` `ScreenStack`: `RNSScreenView.didMoveToWindow` attaches its own `RCTSurfaceTouchHandler` when it is not under an `RCTRootComponentView`, which is true inside an RN `Modal`, so the subtree gets two touch streams and every RN `Pressable` press cancels. Page sheets have no detents. Picker-style sheets without a header stay on `@gorhom/bottom-sheet`.
+- Route modals (`call/schedule`, invite) get the same x and check glass actions from `components/native/SheetToolbar.tsx`, which renders `Stack.Toolbar` buttons with template icons from the same `NativeSheetAction` objects (`variant` and the plain tertiary disabled state included).
+- `NativeContextMenu` passes `previewConfig` (`DEFAULT` preview, `elevated` background, 16pt radius) through zeego's `__unsafeIosProps`, because zeego's own `ContextMenu.Preview` forces a `CUSTOM` preview. The colour is read when the menu opens, so a theme switch while a menu is open keeps the old backing. A row with its own opaque background covers the backing.
+- The emoji picker's SwiftUI `BottomSheet` uses a medium and a `{ fraction: 0.9 }` detent, never `large`, and paints its own glass: `presentationBackground("transparent")` with a full-bleed `GlassSurface` inside the `RNHostView`. On iOS 26 the system sheet turns opaque once it reaches its tallest detent, which focusing the search field forces (the keyboard lifts the sheet), and `presentationBackground` with a material renders a flat colour. Its `Host` sets no `colorScheme`. The system drag indicator is hidden and an RN pill is drawn instead, because the system grabber renders near-black in dark mode over a transparent sheet background. The content ignores the bottom container safe area (`ignoreSafeArea({ regions: "container", edges: "bottom" })`, keyboard avoidance stays) so the glass runs behind the home indicator; `EmojiPicker` lifts the category bar and the grid's bottom inset by `useSafeAreaInsets().bottom` only while the keyboard is hidden, since the keyboard already ends the content above the home indicator.
+- An iOS keyboard that is already open never re-themes when the appearance flips: React Native applies `keyboardAppearance` only on the next focus (`RCTTextInputComponentView` reloads input views only for accessory changes). Shared inputs (`Input`, `Textarea`, `TextField`, the emoji search) set `keyboardAppearance` from the resolved scheme so the next focus is right; a light/dark capture taken with the keyboard up shows the previous theme's keyboard.
+- The editor's imperative handle is not a host instance and `findNodeHandle` on it crashes RN 0.86's `findHostInstance`, so `EditSheetBody` wraps the editor in a `collapsable={false}` view whose handle the bridge uses.
+
+### Editor
+
+- RN's `TextInputState` never learns about the enriched editor's native first responder, so `Keyboard.dismiss()` cannot reach it and overlays call `blurActiveEnrichedEditor` from `lib/activeEditor.ts` instead.
+- An editor that unmounted without blurring leaves a dead handle whose `blur()` throws, so `blurActiveEnrichedEditor` clears the handle on failure and `EnrichedEditor` drops it on unmount, because sheets unmount editors without `onBlur`.
+- The enriched input is uncontrolled: content enters only through `defaultValue` at mount, and the only sanctioned `setValue` calls are `clear` in `useEnrichedComposer` and the restore returned by `useRestorableDraft.capture`, which runs only while the composer has no text and no attachments after a rejected send and brings back text, photos and files together.
+- `ComposerScreen` mounts the form only after `useEnrichedDraft` reports `hydrated`, because a restored draft can only enter through `defaultValue`.
+- `EditContentSheet` remounts the editor for every session key, splitting trailing attachment blocks off the body and re-appending them verbatim on save.
+- The input fires `onChangeHtml` on mount and on first focus (react-native-enriched-html #459 and #261), so `useEnrichedComposer` dedupes against `lastReportedHtmlRef` and drafts persist only real changes.
+- Presenting the link sheet blurs the editor, so `EnrichedEditor` snapshots the selection before presenting it.
+- `MentionSuggestions` renders in flow and not as a sheet, because iOS hit-testing never leaves the parent's bounds and presenting a sheet would blur the editor and end the mention session.
+- `MentionSuggestions` stays visible with zero candidates while a type filter is selected, so the user can always get back to All.
+
+### Menus
+
+- `NativeDropdown` renders a real UIMenu through zeego, so its `Content` children stay inline zeego elements, never custom components, and its child never owns the press, because the menu opens natively from the trigger.
+- zeego's web-facing `Root` type omits `style`, but the native root view (`ContextMenuButton`) needs it for flex layout, so `NativeDropdown` passes it through a cast.
+- `ContextMenuItem`, `NativeDropdownItem` and `NativeContextMenuItem` all take `icon` as a `NativeIconName`, so one item list can feed any native menu.
+- `react-native-ios-utilities`' `RNIImageItem.imageWithTint` applies `renderingMode` only when a `tint` is set; without one it returns the original image, so a PNG with only `renderingMode: "alwaysTemplate"` still draws black in dark mode. `patches/zeego@3.0.6.patch` forwards the `ios.style` image options for required images, and `menuIconStyle(destructive)` (`components/menus/menuIconStyle.ts`) always sends a tint: `label` (dynamic, white in dark) or `systemRed` (the colour UIKit uses for destructive titles). The tint string goes through `UIColor.parseColor`, which accepts UIKit colour names. Every zeego `ItemImage` uses `menuIconStyle`. `Stack.Toolbar.MenuAction destructive` is native and already red.
+- `patches/react-native-ios-context-menu@3.2.1.patch` returns no targeted preview when the menu's view has left the window. Without it, UIKit throws `NSInternalInconsistencyException` while dismissing a menu whose row a live list re-laid out or recycled while it was open, for example a feed row after its own action. Drop the patch once the library checks the window itself.
+
+### Icons
+
+- Native chrome takes images, not React components, so `scripts/generateNativeIcons.mts` renders every name in `scripts/nativeIconNames.json` from `lucide-static` to black 24pt PNGs at 1x, 2x and 3x in `assets/native-icons/`, deletes the files of names no longer listed, and rewrites `lib/nativeIcons.generated.ts` (`NATIVE_ICONS`, `NativeIconName`). To add a chrome icon, add its name to the JSON array and run `pnpm --filter @reintersect/mobile icons:native`; never edit the registry or the PNGs by hand. Until the generator runs, a new key fails the typecheck.
+- Keys are lucide kebab-case names that must exist in `node_modules/lucide-static/icons/`. `lucide-static` and `lucide-react-native` share one catalog version (0.563) so a chrome glyph matches the same icon in content; bump them together and regenerate. The web's `@lucide/svelte` is on an older line, so confirm a web icon's name exists in `lucide-static` before adding it.
+- The PNGs are black and take the tint only as template images: `Stack.Toolbar` buttons, menus and menu actions need `iconRenderingMode="template"`, `NativeTabs.Trigger.Icon` needs `renderingMode="template"`, zeego `ItemImage` needs `ios={{ style: menuIconStyle(destructive) }}` (see Menus), and `SheetHeader` tints its header icons through the `Image` `tintColor`. Without template rendering the glyph draws black and ignores the tint and dark mode.
+- Lucide has no filled variants, so tab icons keep one glyph and the tint alone marks the selected tab.
+- In content, `Icon` resolves its `tone` from the theme and defaults to a stroke width of 2, the web default, so sizes follow the web's classes (`size-4` is 16, `size-5` is 20).
+
+### Hermes and build
+
+- Hermes lacks the ES2023 change-by-copy array methods and Zero's ClientGC calls `toSorted`, so `entry.js` polyfills it before anything else loads.
+- `babel-preset-expo` re-adds `transform-parameters` on Hermes, which breaks `Effect.fn` generators with `Not a valid effect: {}`, so `babel.config.js` first rewrites destructured generator parameters into body-level destructuring.
+- The same `transform-parameters` pass compiles rest parameters to `new Array(n)`, which resolves to effect's `Array` module in any file that imports it and throws `Array is not a constructor`. `babel.config.js` therefore renames module imports that shadow a JavaScript built-in (`Array`, `Object`, `Symbol` and similar) before any other transform runs.
+- pnpm peer-variant hashing can fork stateful libraries into several instances (a second css-interop swallows every `className`), so `metro.config.js` resolves `SINGLETON_PACKAGES` from `entry.js` and bundles exactly one copy.
+- `metro.config.js` keeps hierarchical lookup enabled because expo-router and `@expo/metro-runtime` require packages they do not declare.
+- The symlinks resolver in `metro.config.js` throws when it cannot resolve a request, and Metro then falls back to Expo's resolver chain.
+- `tailwind.config.js` content globs include `.tsx` because source-first workspace packages resolve to their `src` roots.
+- `tailwind.config.js` scopes the ui-react-native glob to its source directories, because the package root holds a nested `node_modules` whose css-interop test fixtures carry class strings such as `w-[this-is\]` that break NativeWind's compiled CSS inside the Hermes bundle.
+- `loadOptionalModule` probes the native module before requiring the JS entrypoint, because some entrypoints call `requireNativeModule` eagerly, and callers render fallbacks until the next native build includes the pod.
+
+### Native plugins
+
+- `withNotificationServiceExtension` adds an iOS Notification Service Extension adapted from expo/expo#36202, because the upstream extension never shipped and Android handles `_richContent` natively.
+- Expo's push service encodes a message's `richContent.image` as `body._richContent.image` and sets `mutable-content: 1`, which wakes the extension, and the extension also reads a bare `_richContent` key for `simctl push` payloads.
+- The extension derives the attachment's file extension from the response MIME type because presigned URLs often have none, and it delivers the text-only content when the download fails or time runs out.
+- Validate the extension on a simulator with `xcrun simctl push booted com.reintersect.mobile plugins/withNotificationServiceExtension.example.apns`.
+- The `xcode` package's `addTarget` defaults `INFOPLIST_FILE` to `<target>/<target>-Info.plist` and assumes the `PBXTargetDependency` and `PBXContainerItemProxy` sections exist, so `withNotificationServiceExtension` writes the plist under that name and creates the sections first.
+- `withNotificationServiceExtension` skips target creation when the target already exists, so repeated prebuilds without `--clean` stay idempotent.
+- expo-build-properties `ios.enableSceneSupport` adopts the UIScene lifecycle because UIKit asserts without a scene manifest in apps built against the iOS 27 SDK (TN3187).
+- The manifest names Expo's `ExpoAppSceneDelegate`, which forwards scene URLs, user activities and lifecycle events to the `ExpoAppDelegate` subscribers.
+- expo-router reads a cold-start link from expo-linking's subscriber registry, so a scene delegate that calls `RCTLinkingManager` directly drops it and the app opens on Home.
+- Enabling scene support needs `expo prebuild --clean`, because the option throws when Info.plist already declares a scene manifest.
+- Remove `enableSceneSupport` at SDK 58, whose template adopts the scene lifecycle.
+- `withPodDeploymentTarget` raises every Pod target to `APP_IOS_DEPLOYMENT_TARGET`, because expo-build-properties raises only the app target and older pods fail once app code links 16.4-only frameworks.
+
+### Widgets
+
+- The widget runs in a separate process, so `WidgetBridge` pushes `UnreadWidget.updateSnapshot` and snapshots are the only channel.
+- `withWidgetDeploymentTarget` raises the expo-widgets extension target from its hardcoded 16.2 to 16.4, because the ExpoWidgets pod builds at 16.4 and Swift refuses to import a module with a newer minimum.
+- The widget extension links Expo's static libraries (folly, jsi) but not the C++ runtime, so `withWidgetDeploymentTarget` sets `LINK_CXX_RUNTIME_FLAGS`.
+
+### Lists
+
+- `FlashList` is not registered with NativeWind's `cssInterop`, so `EmojiPicker` passes its content container style as an object, not a `className`.
+- Emoji glyphs render about 1.3 times their font size on iOS, so `EmojiPicker` cells use generous line height or the top rows clip.
+- `ZeroList` keeps a stable wrapper view so toggling the offline banner never remounts the list and loses its scroll position.
+- Screens inside `NativeTabs` have `react-native-screens` rewrite `contentInsetAdjustmentBehavior="never"` to `automatic` on the first scroll view in the screen's first-descendant chain when the screen is pushed, which would push the circle banner below the navigation bar. The circle routes render `ScrollInsetOverrideBarrier` as their first child: an empty non-collapsable view that ends that search, so their own `never` holds. The same search applies `scrollEdgeEffects`, so those routes control their top edge through `ScrollEdgeEffect` in `CircleScreenChrome` instead. Setting `disableAutomaticContentInsets` on the Home and Search tab triggers would also stop it, but every circle settings screen relies on the rewrite.
+- `ZeroList` shows the footer spinner only while growing, because `unknown` alone is the steady state for live queries.
+- `useZeroPreloads` uses `ZERO_LIST_PAGE_SIZE` and `DM_BASE_PAGE_SIZE` so the circle and DM screens answer their first query from the preload cache.
+- `useZeroPreloads` joins ids with a NUL separator so effects depend on list contents rather than array identity, and NUL never appears in cuids or slugs.
+- `useHomeData` sorts people in the web sidebar order, most recently messaged first and then alphabetically.
+
+### Zero and offline
+
+- Sends apply optimistically through `lib/optimisticMutation.ts`: the composer clears as soon as the client write applies, and a server rejection shows a toast and restores the draft with its attachments, quote, thread target and video moment. A rejected new conversation captures `post_create_failed`, is saved to Drafts, and if that conversation is still on screen the app goes back or replaces it with the circle.
+- Zero starts `connecting` on every launch, so `useZeroConnection` waits `OFFLINE_GRACE_MS` before reporting offline and cold starts don't flash offline UI.
+- Offline with a cold cache, a query's `unknown` state never resolves, so `ZeroList`, `usePaginatedMessages` and `useHomeData` show the offline state after the grace period instead of skeletons.
+- `useHomeData` lets an errored section show its error card instead of sitting behind the skeleton.
+- Home keeps its sections mounted but hidden until `useHomeReady` sees every query that decides an above-the-fold section (warnings, Slack import, setup checklist, upcoming calls, favourites and drafts) either `complete` or holding local rows, so late cards never push the circle list under a tap. Zero only reports `complete` after the first poke of a connection, so empty sections wait for the server; the hold latches once released and gives up after `HOME_HOLD_MAX_MS`, which matches the offline grace.
+- `complete` settles a grow in `useGrowPagination` but never arrives offline, so going offline also stops the spinner and keeps the bumped limit, which is safe because Zero streams the rows on reconnect.
+- `useUnreadCounts` counts from the full `notifications.list` query, because the paginated query under-counts past its limit.
+- Notification producers set `data.circleId` to the team id, not the team member row id, and `useUnreadCounts` keys circle counts by it.
+- `queries.notifications.list` treats `isRead: true` as no read-state filter, so `WidgetBridge` and `useUnreadCounts` pass `isRead: false` for unread rows.
+- `useFirstUnreadMessageId` captures the first nonzero unread count, because zero is either Zero's stale cache or the optimistic clear from marking the DM read.
+- `useFirstUnreadMessageId` resolves to `undefined` while pending, `null` when the divider is suppressed and a message id otherwise, and a negative index while the window is incomplete means messages are still streaming in.
+- `useFirstUnreadMessageId` runs the suppression check after committing the candidate, so a failed check cannot move the anchor onto newer messages.
+- `DMContextValue` leaves out rapidly changing values such as the unread count so the memoized context value doesn't churn.
+- `useSearchResults` keeps previous results only within the same member, scope and gates, so hits never carry across a workspace switch or filter change.
+
+### Push notifications
+
+- Foreground pushes show a banner unless they target the current screen, and `usePushNotifications` mirrors the focused pathname in module state because the foreground handler runs outside React and expo-router has no `getCurrentRoute`.
+- Every push carries an absolute, server-computed unread count, so the app never sets the badge and only clears it to 0 on foreground.
+- Simulators cannot mint push tokens but can display local pushes through `xcrun simctl push`, so only token registration checks `Device.isDevice`.
+- `usePushNotifications` handles the cold-start notification response once per JS session, even if the authenticated shell remounts.
+- `signOutEverywhere` unregisters the push token before signing out because the request needs the still-valid session cookie, and `unregisterPushToken` reports its own failures so cleanup never blocks sign-out.
+
+### Realtime presence
+
+- `RealtimeActivityStore` ports the dashboard store with the same protocol and timing, replacing web focus, visibility and idle listeners with AppState and notifying a plain listener set for `useSyncExternalStore`.
+- Unlike the dashboard, foreground focus alone does not hold the realtime connection, so the idle close can release the socket on screens with no presence surface.
+- Backgrounding closes the socket outright and disposes the runtime, because server cleanup and TTLs drop presence and snapshots are stale on return.
+- A user types in one composer at a time, so `pulseTyping` on a new scope stops the old one.
+- A just-emptied typing indicator stays visible for `MIN_TYPING_DISPLAY` to avoid flicker.
+- `isRecoverableSocketFailure` also treats `Open` and `OpenTimeout` as recoverable, unlike the dashboard, because unreachable servers are routine on mobile networks.
+- `RealtimeActivityProvider` creates the store in an effect, so `useRealtimeActivityStore` returns null on the first render, after auth changes and outside the provider, and callers degrade to no-ops.
+
+### Auth
+
+- A user-defined `app/+not-found.tsx` becomes a real root `Stack` screen, so it must stay inside a `Stack.Protected` guard keyed on the settled auth stage in `components/RootNavigator.tsx`; outside the guard, cold starts land on it before the stage settles.
+- `redirectSystemPath` in `app/+native-intent.tsx` receives full URLs. For `com.reintersect.mobile://a/b` the first segment parses as the URL host, so the path is rebuilt from host plus pathname. Rewrite only when a web mapping exists (`redirectUrlToRoute`); otherwise return the original path.
+- Pending invites are a reactive store read with `usePendingInviteId`.
+
+- Better Auth's organization list doesn't reliably refetch after sign-in, so `resolveAuthStage` routes to onboarding only on an explicit empty list.
+- `resolveAuthStage` treats a `null` and an `undefined` `activeOrganizationId` alike as not picked.
+- `useAuthStage` in `RootNavigator` returns the last settled stage so background refetches never flap the `Stack.Protected` guards.
+- `auth.getCookie()` is a synchronous keychain read and not reactive, so `useAuthHeaders` re-reads it only when session or member state changes.
+- Agent previews open in `SFSafariViewController` (`components/agents/browser/openPreview.ts`), not an in-app WebView. The preview Worker seals its grant cookie to a hash of the Better Auth session cookie and checks it on every request, and the app keeps that cookie in SecureStore with `credentials: "omit"`, so a WebView would need a native cookie module and would put the session token within reach of the previewed app's scripts. Safari asks for a one-time dashboard sign-in, then returns to the preview.
+
+### Media and uploads
+
+- `sanitizeFileName` transliterates names because multipasta accepts only characters up to U+00FF in quoted `Content-Disposition` strings, and macOS screenshot names contain U+202F.
+- The image manipulator cannot read `ph://` URIs, so `PhotoDrawer` resolves each library asset to its local file first.
+- Simulators and camera-less devices reject `launchCameraAsync`, so `PhotoDrawer` shows an alert without reporting to Sentry.
+- `useImageAttachments` resizes by the longest side only, because `manipulateAsync` preserves the aspect ratio given one dimension.
+- `ImageAttachmentsController` lets a caller-owned picker, such as the DM photo drawer, feed the same attachment strip.
+- `createImagePickerUpload`'s `field` names the multipart field, which avatar and logo routes read as `image` and the team banner route reads as `banner`.
+
+### Conversations and dates
+
+- The post screen's single bottom composer replies into the thread of the comment in `ThreadTarget`, Discord style.
+- `PostContextValue.getLastSeenSnapshot` latches per visit so "New" pills don't vanish as mark-as-read mutations update the live rows.
+- `useResolvedScheme` treats an unreported system scheme as light, matching iOS.
+- `haptics` wrappers are fire-and-forget so haptic latency never gates UI work, and `showToast` fires the haptic matching its kind so callers never wire both.

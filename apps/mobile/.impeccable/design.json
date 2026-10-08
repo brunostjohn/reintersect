@@ -1,0 +1,813 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-02T18:54:48.631Z",
+  "title": "Design System: Reintersect Mobile",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Reintersect Violet",
+        "canonical": "hsl(260 83% 58%) as --primary",
+        "tonalRamp": [
+          "#2c1065",
+          "#491d95",
+          "#6828d9",
+          "#773aed",
+          "#9068f7",
+          "#a48bfa",
+          "#c2b5fd",
+          "#ece9fe"
+        ]
+      },
+      "primary-dark": {
+        "role": "primary",
+        "displayName": "Reintersect Violet (dark)",
+        "canonical": "hsl(257 90% 69%) as --primary in .dark",
+        "tonalRamp": [
+          "#2c1065",
+          "#491d95",
+          "#6828d9",
+          "#773aed",
+          "#9068f7",
+          "#a48bfa",
+          "#c2b5fd",
+          "#ece9fe"
+        ]
+      },
+      "primary-foreground": {
+        "role": "primary",
+        "displayName": "On Tint",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#424242",
+          "#636363",
+          "#868686",
+          "#ababab",
+          "#cecece",
+          "#eeeeee"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Label",
+        "canonical": "hsl(0 0% 0%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "foreground-dark": {
+        "role": "neutral",
+        "displayName": "Label (dark)",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Secondary Label",
+        "canonical": "hsl(240 2% 55%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "muted-foreground-dark": {
+        "role": "neutral",
+        "displayName": "Secondary Label (dark)",
+        "canonical": "hsl(240 2% 57%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "tertiary": {
+        "role": "neutral",
+        "displayName": "Tertiary Label",
+        "canonical": "hsl(240 2% 77%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "tertiary-dark": {
+        "role": "neutral",
+        "displayName": "Tertiary Label (dark)",
+        "canonical": "hsl(240 2% 28%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "System Background",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "background-dark": {
+        "role": "neutral",
+        "displayName": "System Background (dark)",
+        "canonical": "hsl(0 0% 0%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "grouped": {
+        "role": "neutral",
+        "displayName": "Grouped Background",
+        "canonical": "hsl(240 24% 96%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "grouped-dark": {
+        "role": "neutral",
+        "displayName": "Grouped Background (dark)",
+        "canonical": "hsl(0 0% 0%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "cell": {
+        "role": "neutral",
+        "displayName": "Grouped Cell",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "cell-dark": {
+        "role": "neutral",
+        "displayName": "Grouped Cell (dark)",
+        "canonical": "hsl(240 3% 11%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Fill",
+        "canonical": "hsl(240 24% 96%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Fill (dark)",
+        "canonical": "hsl(240 3% 11%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "accent": {
+        "role": "neutral",
+        "displayName": "Pressed Fill",
+        "canonical": "hsl(240 11% 91%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "accent-dark": {
+        "role": "neutral",
+        "displayName": "Pressed Fill (dark)",
+        "canonical": "hsl(240 2% 18%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Separator",
+        "canonical": "hsl(240 2% 78%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "border-dark": {
+        "role": "neutral",
+        "displayName": "Separator (dark)",
+        "canonical": "hsl(240 2% 22%)",
+        "tonalRamp": [
+          "#000000",
+          "#1c1c1e",
+          "#2c2c2e",
+          "#3a3a3c",
+          "#8e8e93",
+          "#c7c7cc",
+          "#e5e5ea",
+          "#f2f2f7"
+        ]
+      },
+      "destructive": {
+        "role": "tertiary",
+        "displayName": "System Red",
+        "canonical": "hsl(3 100% 59%)",
+        "tonalRamp": [
+          "#1f0000",
+          "#4b0001",
+          "#810203",
+          "#bc0206",
+          "#f32922",
+          "#ff7f70",
+          "#ffbaaf",
+          "#fee9e5"
+        ]
+      },
+      "destructive-dark": {
+        "role": "tertiary",
+        "displayName": "System Red (dark)",
+        "canonical": "hsl(3 100% 61%)",
+        "tonalRamp": [
+          "#1f0000",
+          "#4b0001",
+          "#810205",
+          "#bc010a",
+          "#f0312a",
+          "#ff7f71",
+          "#febab1",
+          "#fee9e6"
+        ]
+      },
+      "face-pink": {
+        "role": "tertiary",
+        "displayName": "Identity Pink",
+        "canonical": "#ec4899",
+        "tonalRamp": [
+          "#1d000d",
+          "#470127",
+          "#7a0147",
+          "#b2046a",
+          "#df3b8e",
+          "#ff73b2",
+          "#feb5d1",
+          "#ffe7f0"
+        ]
+      },
+      "face-amber": {
+        "role": "tertiary",
+        "displayName": "Identity Amber",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "#140800",
+          "#351f01",
+          "#5d3902",
+          "#895704",
+          "#b87606",
+          "#e99609",
+          "#ffc076",
+          "#ffebd5"
+        ]
+      },
+      "face-blue": {
+        "role": "tertiary",
+        "displayName": "Identity Blue",
+        "canonical": "#3b82f6",
+        "tonalRamp": [
+          "#000924",
+          "#002055",
+          "#013b91",
+          "#115bcc",
+          "#3a81f5",
+          "#77abff",
+          "#b2cfff",
+          "#e6effe"
+        ]
+      },
+      "face-orange": {
+        "role": "tertiary",
+        "displayName": "Identity Orange",
+        "canonical": "#f97316",
+        "tonalRamp": [
+          "#180500",
+          "#3e1700",
+          "#6c2d02",
+          "#9f4501",
+          "#d45e04",
+          "#ff843d",
+          "#ffbd9c",
+          "#ffeadf"
+        ]
+      },
+      "face-emerald": {
+        "role": "tertiary",
+        "displayName": "Identity Emerald",
+        "canonical": "#10b981",
+        "tonalRamp": [
+          "#010f07",
+          "#012c1c",
+          "#034f35",
+          "#067651",
+          "#0b9e6e",
+          "#2fc78e",
+          "#5fecb1",
+          "#c1ffe0"
+        ]
+      },
+      "tile-blue": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Blue",
+        "canonical": "#007AFF",
+        "tonalRamp": [
+          "#000a21",
+          "#002250",
+          "#013f88",
+          "#015ec6",
+          "#1f81fe",
+          "#73acfe",
+          "#b0d0fe",
+          "#e5efff"
+        ]
+      },
+      "tile-gray": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Gray",
+        "canonical": "#8E8E93",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#242427",
+          "#424246",
+          "#636367",
+          "#86868a",
+          "#aaaaaf",
+          "#cdcdd2",
+          "#eeeef3"
+        ]
+      },
+      "tile-green": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Green",
+        "canonical": "#34C759",
+        "tonalRamp": [
+          "#001002",
+          "#002d0b",
+          "#02511b",
+          "#01782b",
+          "#07a23e",
+          "#39ca5c",
+          "#65ef7f",
+          "#c8ffce"
+        ]
+      },
+      "tile-indigo": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Indigo",
+        "canonical": "#5856D6",
+        "tonalRamp": [
+          "#080030",
+          "#1d006d",
+          "#3524a3",
+          "#514dcc",
+          "#7073f5",
+          "#98a1ff",
+          "#c2caff",
+          "#eaedfe"
+        ]
+      },
+      "tile-orange": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Orange",
+        "canonical": "#FF9500",
+        "tonalRamp": [
+          "#150800",
+          "#381c00",
+          "#623603",
+          "#905203",
+          "#c06f03",
+          "#f48e01",
+          "#febf86",
+          "#feeada"
+        ]
+      },
+      "tile-purple": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Purple",
+        "canonical": "#AF52DE",
+        "tonalRamp": [
+          "#150021",
+          "#38014f",
+          "#630188",
+          "#8b29b7",
+          "#b154e0",
+          "#d382ff",
+          "#e5baff",
+          "#f6e9ff"
+        ]
+      },
+      "tile-red": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Red",
+        "canonical": "#FF3B30",
+        "tonalRamp": [
+          "#1f0000",
+          "#4b0001",
+          "#810203",
+          "#bc0206",
+          "#f22b23",
+          "#ff7f70",
+          "#ffbaaf",
+          "#fee9e5"
+        ]
+      },
+      "tile-teal": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Teal",
+        "canonical": "#30B0C7",
+        "tonalRamp": [
+          "#010e11",
+          "#012931",
+          "#044b57",
+          "#027080",
+          "#0a96ac",
+          "#42bdd4",
+          "#6be1f9",
+          "#d0f6ff"
+        ]
+      },
+      "tile-yellow": {
+        "role": "tertiary",
+        "displayName": "Settings Tile Yellow",
+        "canonical": "#FFCC00",
+        "tonalRamp": [
+          "#100a00",
+          "#2e2300",
+          "#524001",
+          "#796004",
+          "#a38208",
+          "#cfa503",
+          "#f9c707",
+          "#ffeebd"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "largetitle": {
+        "displayName": "Large Title",
+        "purpose": "Onboarding step titles; native large titles come from the header."
+      },
+      "title1": {
+        "displayName": "Title 1",
+        "purpose": "Circle name under the banner, large workspace initials."
+      },
+      "title2": {
+        "displayName": "Title 2",
+        "purpose": "Conversation titles and settings hero names."
+      },
+      "title3": {
+        "displayName": "Title 3",
+        "purpose": "Home list section headers, empty-state messages, recap headlines."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Sheet titles, feed titles, button labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Row titles, inputs, settings labels and values, plain actions."
+      },
+      "callout": {
+        "displayName": "Callout",
+        "purpose": "Secondary paragraphs and monospace settings values."
+      },
+      "subhead": {
+        "displayName": "Subhead",
+        "purpose": "Row subtitles, feed author lines, chips."
+      },
+      "footnote": {
+        "displayName": "Footnote",
+        "purpose": "Grouped section headers and footers, timestamps, meta."
+      },
+      "caption1": {
+        "displayName": "Caption 1",
+        "purpose": "Badge numbers and small meta."
+      },
+      "caption2": {
+        "displayName": "Caption 2",
+        "purpose": "The 11pt floor."
+      }
+    },
+    "shadows": [
+      {
+        "name": "segment-selected",
+        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "purpose": "Selected segment of the fallback segmented control only, imitating the system control."
+      }
+    ],
+    "motion": [
+      {
+        "name": "content-enter",
+        "value": "Reanimated FadeInDown, 200ms",
+        "purpose": "A freshly arrived message or a toast entering."
+      },
+      {
+        "name": "content-exit",
+        "value": "Reanimated FadeOut / FadeOutUp, 150ms",
+        "purpose": "Toasts and transient content leaving."
+      },
+      {
+        "name": "pressed",
+        "value": "opacity 0.7 or accent fill, immediate",
+        "purpose": "Pressed state for buttons and rows."
+      },
+      {
+        "name": "haptic-select",
+        "value": "Haptics.selectionAsync",
+        "purpose": "Toggles, chips, checks, collapsible sections."
+      },
+      {
+        "name": "haptic-press",
+        "value": "ImpactFeedbackStyle.Medium",
+        "purpose": "Context menu and UIMenu open."
+      },
+      {
+        "name": "haptic-tap",
+        "value": "ImpactFeedbackStyle.Light",
+        "purpose": "Light taps."
+      },
+      {
+        "name": "haptic-outcome",
+        "value": "NotificationFeedbackType.Success / Warning / Error",
+        "purpose": "Outcomes, fired by toasts."
+      },
+      {
+        "name": "glass-constraint",
+        "value": "no opacity animation on a glass parent",
+        "purpose": "Opacity animation breaks Liquid Glass in descendants (expo/expo#41024)."
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "List Row",
+      "kind": "custom",
+      "refersTo": "list-row-regular",
+      "description": "The full-bleed feed and Home row: avatar column, body title (semibold when unread), one-line subtitle, unread badge. No card, no separator.",
+      "html": "<div class=\"ds-row\" tabindex=\"0\"><span class=\"ds-row-avatar\"><svg width=\"40\" height=\"40\" viewBox=\"0 0 40 40\" aria-hidden=\"true\"><rect width=\"40\" height=\"40\" fill=\"#3b82f6\"/><circle cx=\"15\" cy=\"17\" r=\"2.6\" fill=\"#000\"/><circle cx=\"25\" cy=\"17\" r=\"2.6\" fill=\"#000\"/><path d=\"M14 25c3.5 3 8.5 3 12 0\" fill=\"none\" stroke=\"#000\" stroke-width=\"2.2\" stroke-linecap=\"round\"/></svg></span><span class=\"ds-row-text\"><span class=\"ds-row-title\">Grace Hopper</span><span class=\"ds-row-sub\">The compiler notes are in the circle</span></span><span class=\"ds-row-badge\">3</span></div>",
+      "css": ".ds-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; background: hsl(0 0% 100%); color: hsl(0 0% 0%); font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; cursor: pointer; transition: background-color 120ms; } .ds-row:hover, .ds-row:focus-visible, .ds-row:active { background: hsl(240 11% 91%); outline: none; } .ds-row-avatar { width: 40px; height: 40px; border-radius: 9999px; overflow: hidden; flex: none; } .ds-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; } .ds-row-title { font-size: 17px; line-height: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-row-sub { font-size: 15px; line-height: 20px; color: hsl(240 2% 55%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-row-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 9999px; background: #773aed; color: #fff; font-size: 12px; line-height: 20px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; box-sizing: border-box; }"
+    },
+    {
+      "name": "Section Header",
+      "kind": "custom",
+      "refersTo": "section-header",
+      "description": "Home's collapsible list section: bold Title 3 on the gutter with a tinted disclosure chevron.",
+      "html": "<button class=\"ds-section\" aria-expanded=\"true\"><span>Circles</span><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" aria-hidden=\"true\"><path d=\"M2.5 5l4.5 4.5L11.5 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button>",
+      "css": ".ds-section { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px; margin-top: 20px; border: none; background: transparent; color: hsl(0 0% 0%); font-family: -apple-system, 'SF Pro Display', system-ui, sans-serif; font-size: 20px; line-height: 25px; font-weight: 700; text-align: left; cursor: pointer; } .ds-section span { flex: 1; } .ds-section svg { color: #773aed; transition: transform 120ms; } .ds-section:hover svg, .ds-section:focus-visible svg { transform: translateY(1px); } .ds-section:focus-visible { outline: none; background: hsl(240 11% 91%); }"
+    },
+    {
+      "name": "Inset Group",
+      "kind": "card",
+      "refersTo": "inset-group",
+      "description": "Settings card on the grouped canvas: uppercase footnote header, 26pt continuous-radius cell, colored 30pt tiles, values in secondary label, hairlines inset past the tile.",
+      "html": "<div class=\"ds-grouped\"><div class=\"ds-group-header\">Workspace</div><div class=\"ds-group\"><div class=\"ds-setting\" tabindex=\"0\"><span class=\"ds-tile\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm8.6 4.9l1.9 1.5-2 3.4-2.3-.8a7.9 7.9 0 01-2 1.2l-.4 2.4h-4l-.4-2.4a7.9 7.9 0 01-2-1.2l-2.3.8-2-3.4 1.9-1.5a8 8 0 010-2.4L3.1 9.4l2-3.4 2.3.8a7.9 7.9 0 012-1.2l.4-2.4h4l.4 2.4a7.9 7.9 0 012 1.2l2.3-.8 2 3.4-1.9 1.5a8 8 0 010 2.4z\" fill=\"#fff\"/></svg></span><span class=\"ds-setting-label\">General</span><svg class=\"ds-chevron\" width=\"8\" height=\"13\" viewBox=\"0 0 8 13\" aria-hidden=\"true\"><path d=\"M1.5 1.5l5 5-5 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></div><div class=\"ds-divider\"></div><div class=\"ds-setting\" tabindex=\"0\"><span class=\"ds-tile ds-tile-green\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"6\" width=\"18\" height=\"12\" rx=\"2.5\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2\"/><path d=\"M3 10.5h18\" stroke=\"#fff\" stroke-width=\"2\"/></svg></span><span class=\"ds-setting-label\">Billing</span><span class=\"ds-setting-value\">Team</span><svg class=\"ds-chevron\" width=\"8\" height=\"13\" viewBox=\"0 0 8 13\" aria-hidden=\"true\"><path d=\"M1.5 1.5l5 5-5 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></div></div><div class=\"ds-group-footer\">Admins and owners see these settings.</div></div>",
+      "css": ".ds-grouped { background: hsl(240 24% 96%); padding: 24px 16px; font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; } .ds-group-header { padding: 0 16px 8px; font-size: 13px; line-height: 18px; text-transform: uppercase; color: hsl(240 2% 55%); } .ds-group { background: hsl(0 0% 100%); border-radius: 26px; overflow: hidden; } .ds-setting { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 16px; box-sizing: border-box; cursor: pointer; color: hsl(0 0% 0%); transition: background-color 120ms; } .ds-setting:hover, .ds-setting:focus-visible, .ds-setting:active { background: hsl(240 11% 91%); outline: none; } .ds-tile { width: 30px; height: 30px; border-radius: 8px; background: #007AFF; display: inline-flex; align-items: center; justify-content: center; flex: none; } .ds-tile-green { background: #34C759; } .ds-setting-label { flex: 1; font-size: 17px; line-height: 22px; } .ds-setting-value { font-size: 17px; line-height: 22px; color: hsl(240 2% 55%); } .ds-chevron { color: hsl(240 2% 77%); flex: none; } .ds-divider { height: 0.5px; margin-left: 58px; background: hsl(240 2% 78%); } .ds-group-footer { padding: 8px 16px 0; font-size: 13px; line-height: 18px; color: hsl(240 2% 55%); }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The capsule call to action: tint fill, white semibold label, 50pt tall, pressed at 70% opacity.",
+      "html": "<button class=\"ds-btn-primary\">Continue</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 20px; border: none; border-radius: 9999px; background: #773aed; color: #fff; font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; font-size: 17px; line-height: 22px; font-weight: 600; cursor: pointer; transition: opacity 120ms; } .ds-btn-primary:hover, .ds-btn-primary:focus-visible { opacity: 0.85; outline: none; } .ds-btn-primary:active { opacity: 0.7; } .ds-btn-primary:disabled { opacity: 0.4; cursor: default; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Capsule on the fill tone with a tinted label, for the second action beside a primary.",
+      "html": "<button class=\"ds-btn-secondary\">Resolve</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 20px; border: none; border-radius: 9999px; background: hsl(240 24% 96%); color: #773aed; font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; font-size: 17px; line-height: 22px; font-weight: 600; cursor: pointer; transition: opacity 120ms, background-color 120ms; } .ds-btn-secondary:hover, .ds-btn-secondary:focus-visible { background: hsl(240 11% 91%); outline: none; } .ds-btn-secondary:active { opacity: 0.7; } .ds-btn-secondary:disabled { opacity: 0.4; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "44pt borderless field on the fill tone at a 12pt radius; the tinted caret is the only focus signal.",
+      "html": "<input class=\"ds-input\" placeholder=\"Circle name\" />",
+      "css": ".ds-input { height: 44px; width: 100%; box-sizing: border-box; padding: 0 14px; border: none; border-radius: 12px; background: hsl(240 24% 96%); color: hsl(0 0% 0%); caret-color: #773aed; font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; font-size: 17px; line-height: 22px; outline: none; transition: background-color 120ms; } .ds-input::placeholder { color: hsl(240 2% 55%); } .ds-input:hover { background: hsl(240 11% 91%); } .ds-input:focus-visible { background: hsl(240 24% 96%); }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "In-list search on the pressed fill at a 10pt radius. Screens with a native header use Stack.SearchBar instead.",
+      "html": "<label class=\"ds-search\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/><path d=\"M11 11l3.5 3.5\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg><input placeholder=\"Search people\" /></label>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px; border-radius: 10px; background: hsl(240 11% 91%); color: hsl(240 2% 55%); font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; } .ds-search input { flex: 1; min-width: 0; border: none; background: transparent; color: hsl(0 0% 0%); caret-color: #773aed; font: inherit; font-size: 17px; outline: none; } .ds-search input::placeholder { color: hsl(240 2% 55%); } .ds-search:focus-within { background: hsl(240 11% 88%); }"
+    },
+    {
+      "name": "Scope Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Search scopes and stream filters: 32pt capsules on the fill tone, the selected one filled with the tint.",
+      "html": "<div class=\"ds-chips\" role=\"radiogroup\"><button class=\"ds-chip\" aria-checked=\"true\">Everything</button><button class=\"ds-chip\" aria-checked=\"false\">Conversations</button><button class=\"ds-chip\" aria-checked=\"false\">People</button></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; padding: 8px 16px 4px; font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; } .ds-chip { height: 32px; padding: 0 14px; border: none; border-radius: 9999px; background: hsl(240 24% 96%); color: hsl(0 0% 0%); font: inherit; font-size: 15px; line-height: 20px; font-weight: 600; cursor: pointer; transition: opacity 120ms, background-color 120ms; } .ds-chip:hover, .ds-chip:focus-visible { background: hsl(240 11% 91%); outline: none; } .ds-chip:active { opacity: 0.7; } .ds-chip[aria-checked=\"true\"] { background: #773aed; color: #fff; }"
+    },
+    {
+      "name": "Workspace Switcher",
+      "kind": "nav",
+      "refersTo": "logo-workspace",
+      "description": "Home's left toolbar item and its identity: a 28pt rounded-square workspace logo, the name in semibold body and an up-down chevron that opens a UIMenu.",
+      "html": "<button class=\"ds-switcher\"><span class=\"ds-logo\">AC</span><span class=\"ds-switcher-name\">Acme Product</span><span class=\"ds-switcher-chevron\"><svg width=\"9\" height=\"13\" viewBox=\"0 0 9 13\" aria-hidden=\"true\"><path d=\"M1.5 4.5l3-3 3 3M1.5 8.5l3 3 3-3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span></button>",
+      "css": ".ds-switcher { display: inline-flex; align-items: center; gap: 8px; height: 36px; max-width: 224px; padding: 0 8px 0 4px; border: none; border-radius: 9999px; background: transparent; color: hsl(0 0% 0%); font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; cursor: pointer; transition: background-color 120ms; } .ds-switcher:hover, .ds-switcher:focus-visible { background: hsl(240 11% 91%); outline: none; } .ds-logo { width: 28px; height: 28px; border-radius: 7px; background: #10b981; color: #fff; font-size: 12px; line-height: 16px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: none; } .ds-switcher-name { font-size: 17px; line-height: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-switcher-chevron { color: hsl(240 2% 55%); display: inline-flex; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Apple-Built Client",
+    "overview": "The phone app should read as if Apple had written a client for a team's conversations, decisions and agents. The operating system supplies the frame: native stack headers with Liquid Glass toolbar items, UIMenus, native search bars, the system tab bar with its detached search circle, inset-grouped settings, SF Symbols and SF Pro with Dynamic Type. Reintersect owns only what the platform leaves open: one violet tint, the team's faces, bare circle emoji, and the content itself. Linear's iOS app is the reference for density, chrome and navigation.\n\nDensity is compact and direct. Feeds are full-bleed rows on a 16pt gutter with no separators between them, so a list reads as one continuous column of people and conversations. Structure comes from SF Pro weight and size, the grouped/cell tonal pair, and white space, never from borders or shadows. Settings are the one place hairlines appear, inside inset-grouped cards.\n\nThis world rejects the web-port arrangement: hand-drawn headers, bordered cards around list rows, floating custom pills, web type sizes and web icon sets. It is a separate design world from the dashboard, not a phone-sized copy of it: the dashboard is zinc and Geist, the phone is iOS semantic colors and SF Pro.",
+    "keyCharacteristics": [
+      "Native chrome everywhere: `Stack.Toolbar` items and menus, native large titles (except Home), `Stack.SearchBar`, `NativeTabs`",
+      "iOS semantic neutrals in light and dark; one violet tint for affordance, selection and unread",
+      "Edge-to-edge rows with no hairlines in plain lists; hairlines only inside inset-grouped cards",
+      "SF Pro on the eleven iOS text styles, scaled by Dynamic Type",
+      "Round people, rounded-square workspaces, bare circle emoji, still Blobatars for agents"
+    ],
+    "rules": [
+      {
+        "name": "The One Tint Rule",
+        "body": "Reintersect Violet marks exactly three things: what can be touched, what is selected, and what is unread. A leading glyph that only labels a row, a status icon, a call tile, a progress decoration or a rule down a quote stays neutral. If removing the tint would not change what the user can do or knows is selected or unread, the tint does not belong there.",
+        "section": "colors"
+      },
+      {
+        "name": "The System Color Rule",
+        "body": "Neutrals come from the semantic tokens so light, dark and increased contrast stay correct for free. Raw hex appears only in the identity palette, the settings tile palette and the `BRAND` literals; never `brand-600` classes in components, since they ignore dark mode.",
+        "section": "colors"
+      },
+      {
+        "name": "The Text Style Rule",
+        "body": "Every string uses one of the eleven classes `text-largetitle` through `text-caption2`. Web sizes (`text-xs`, `text-sm`, `text-base`, `text-lg`, `text-xl`, `text-2xl`) and arbitrary pixel sizes are not part of this system; the only arbitrary sizes allowed are emoji glyphs (21pt in rows, 44pt in the circle hero, 56pt in the new-circle picker). `cn` in `@reintersect/ui-react-native` registers the iOS styles with tailwind-merge so a size class and a color class never cancel each other.",
+        "section": "typography"
+      },
+      {
+        "name": "The Dynamic Type Rule",
+        "body": "Text scales with the user's reading size. Never set `allowFontScaling={false}`; cap with `maxFontSizeMultiplier` only inside fixed geometry such as avatar collages. Containers around text use minimum heights (`min-h-11`), not fixed heights, and nothing goes below 11pt.",
+        "section": "typography"
+      },
+      {
+        "name": "The Edge-to-Edge Rule",
+        "body": "Plain lists and feeds run full bleed on the 16pt gutter with no card around a row and no hairline between rows. Grouping comes from section headers and space.",
+        "section": "layout"
+      },
+      {
+        "name": "The Grouped Hairline Rule",
+        "body": "Hairlines (`StyleSheet.hairlineWidth`, `bg-border`) appear only inside inset-grouped cards, inset to the start of the text column: 16pt with no leading content, 56pt after a settings tile, 64pt after an avatar.",
+        "section": "layout"
+      },
+      {
+        "name": "The System Glass Rule",
+        "body": "Glass is never hand-rolled with blur and borders when a native bar, toolbar or `GlassView` can supply it, and a Reanimated opacity animation never wraps a glass view (it breaks the material in every descendant).",
+        "section": "elevation"
+      },
+      {
+        "name": "The Flat Rest Rule",
+        "body": "No shadows on resting surfaces. A shadow appears only on the fallback segmented control's selected segment, where it imitates the system control.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Shape Identity Rule",
+        "body": "Round means a person, a rounded square means a workspace or an app, a bare emoji means a circle. Never box a circle emoji and never round off a workspace.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** take all chrome from the platform: `useNativeHeaderOptions`, `Stack.Screen` titles, `Stack.Toolbar` buttons and menus, `Stack.SearchBar`, `NativeTabs`, zeego UIMenus.",
+      "**Do** keep feeds edge to edge on the 16pt gutter with 44pt or 52pt rows and the `accent` pressed fill (The Edge-to-Edge Rule).",
+      "**Do** put settings in `InsetGroup` cards on the grouped canvas, with hairlines inset to the text column (The Grouped Hairline Rule).",
+      "**Do** reserve Reintersect Violet for affordances, selection and unread (The One Tint Rule), using `primary` tokens or the `BRAND` literals.",
+      "**Do** use SF Symbols through `SymbolIcon` with a Material fallback, in the secondary tone unless the glyph is itself an action.",
+      "**Do** set every string on an iOS text style so Dynamic Type works, with `tabular-nums` for counts and times.",
+      "**Do** use the continuous corner curve on every rounded rectangle.",
+      "**Do** hide an option the current agent, plan or platform does not support."
+    ],
+    "donts": [
+      "**Don't** draw a header, back button or title bar inside a screen, and never use `Stack.Title`.",
+      "**Don't** put a hairline between rows in a plain list or a card around a feed row.",
+      "**Don't** add a large title to Home; the workspace switcher is its identity.",
+      "**Don't** use web type sizes (`text-xs` through `text-xl`), Geist, or arbitrary pixel sizes for text.",
+      "**Don't** use Lucide or any web icon set where an SF Symbol exists.",
+      "**Don't** tint decorative glyphs, status tiles, progress rules or quote rules violet, and never use `bg-brand-*` or `text-brand-*` classes in components.",
+      "**Don't** box a circle emoji, round a workspace logo or square a person.",
+      "**Don't** show a skeleton for a list that might be empty, a \"Saving…\" label or spinner for an optimistic write, or a disabled control for an unsupported option.",
+      "**Don't** add shadows to resting surfaces or hand-roll glass where a native bar or `GlassView` exists."
+    ]
+  }
+}

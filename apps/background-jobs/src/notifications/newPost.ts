@@ -102,6 +102,11 @@ export const NewPostNotification = createNotification({
         reason,
         workflow: "new-circle-post",
         tags: ["circles", "posts"],
+        actor: {
+          id: post.author.id,
+          firstName: author.firstName,
+          lastName: post.author.member?.user.lastName ?? null,
+        },
       },
       redirectUrl: getConversationPermalink({
         origin: appUrl,

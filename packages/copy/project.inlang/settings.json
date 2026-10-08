@@ -26,6 +26,7 @@
       "./messages/{locale}/sidebar.json",
       "./messages/{locale}/palette.json",
       "./messages/{locale}/home.json",
+      "./messages/{locale}/mobile.json",
       "./messages/{locale}/circles.json",
       "./messages/{locale}/circles-apps.json",
       "./messages/{locale}/dms.json",

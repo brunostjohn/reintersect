@@ -3,25 +3,20 @@ import { captureException, withScope } from "@sentry/react-native";
 
 export const AUTH_FETCH_OPTIONS = {
   headers: { "x-reintersect-product": "mobile" },
-  onError: ({ error, request, response }) => {
+  onError: ({ error, request }) => {
     if (error.status === 0) return;
+
+    const path = new URL(request.url).pathname;
 
     withScope((scope) => {
       scope.setContext("authRequest", {
-        requestUrl: request.url,
+        method: request.method,
+        path,
+        status: error.status,
       });
 
-      scope.setFingerprint([request.url.toString(), request.method, error.status.toString()]);
-
-      const msg = error.statusText ?? error.message ?? "Unknown error";
-
-      if (!msg.includes("No error message"))
-        captureException(new Error(msg, { cause: error }), {
-          extra: {
-            request,
-            response,
-          },
-        });
+      scope.setFingerprint([path, request.method, error.status.toString()]);
+      captureException(new Error("Auth request failed"));
     });
   },
 } satisfies NonNullable<BetterAuthClientOptions["fetchOptions"]>;

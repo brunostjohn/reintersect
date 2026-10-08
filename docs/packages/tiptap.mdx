@@ -43,6 +43,8 @@ keeps module evaluation cheap for pages that only decode JSON. The `isomorphic` 
 the editable `Emoji` lives in the `isomorphic/emojiExtension` leaf (see
 [Standard emoji](#standard-emoji)).
 
+The `react-native` export leaves `expo-image`, `expo-symbols`, `nativewind`, and `react-native-enriched-html` to its consumer and keeps them available locally for development.
+
 ## JSON content helpers
 
 `@reintersect/tiptap/isomorphic` exports builders for the document shapes shared by fixtures,
@@ -592,9 +594,13 @@ the collapsed code block's 20 lines) instead of its byte size.
 
 The Svelte image node view still computes container-bounded layout concerns locally because available editor width is DOM-dependent.
 
+The helpers live in `isomorphic/nodes/imageSizing.ts`, which `image.ts` re-exports, so the React Native renderer imports them without pulling the editor extension and its `@tiptap/pm` dependency.
+
 ## Plain-text and Markdown extraction
 
 `@reintersect/tiptap/isomorphic` exports `htmlToPlainText(html)`, which strips tags from serialized Tiptap HTML, decodes the entities the serializer produced (`&amp;`, `&lt;`, `&gt;`, `&quot;`), and normalizes non-breaking spaces. The canonical browser pipeline, `contentToPlainText(content, type, options?)`, lives in `@reintersect/tiptap-svelte` because it renders through the Svelte extension set.
+
+`plainTextFromContent(content)`, also in `isomorphic`, flattens Tiptap JSON into single-line text without a renderer, for mobile previews, context-menu titles and recent-search labels. Adjacent inline runs (text, hard breaks, emoji, mentions) join without a separator so marked spans do not split words; blocks join with single spaces.
 
 `@reintersect/tiptap/server` exports the two canonical server conversions: `convertToPlainText(type, content)` derives plain text in one pass with Tiptap's `generateText` over the server extension set (mentions render as `@Label` through `renderText`, nested wrapper blocks such as decision details collapse to single blank-line separators), and `convertToMarkdown(type, content)` produces real Markdown by serializing server HTML through `node-html-markdown`. Use these for search indexing, notification text, AI prompt input, and decision `documentText`; do not hand-walk Tiptap JSON.
 
@@ -751,6 +757,48 @@ The labels and the "not shared here" lines are plain English constants (`NEUTRAL
 
 Images, files, videos, video moments and custom emoji keep their nodes; the viewer resolves them by id from the page's `resources` (see the effect package's `connectView.ts`).
 
+## Enriched HTML dialect (mobile authoring)
+
+`@reintersect/tiptap/enriched` bridges stored Tiptap JSON and the HTML dialect spoken by react-native-enriched-html's `EnrichedTextInput` — the mobile app's only editor:
+
+| Export | Purpose |
+| --- | --- |
+| `contentToEnrichedHtml(content, options?)` | Serializes the mobile-supported vocabulary into the dialect; returns `Either`, refusing unsupported nodes rather than degrading. |
+| `enrichedHtmlToContent(html)` | Fail-closed tokenizer + parser over the closed grammar; unknown tags/entities/attributes surface as `EnrichedHtmlParseError` instead of corrupting documents. Unicode emoji re-atomize into emoji nodes (ZWJ/skin-tone aware); link marks reconstruct the web extension's defaults. |
+| `analyzeMobileEditability(content)` | The lossless-or-blocked gate: editable documents come back split into `body` + `trailingAttachments`; blocked ones carry exhaustive, deduplicated reasons for the blocked-edit sheet. |
+| `reconcileCodeBlockLanguages({previous, next})` | Restores code-block languages by document index — the dialect's `<codeblock>` carries no language attribute. |
+| `MENTION_ATTR_*`, `MOBILE_SUPPORTED_*` | The dialect's attribute names (matching the web mention extension's `data-*` serialization) and the supported node/mark sets. |
+
+`dialectParity.test.ts` locks the supported+blocked node sets against the server schema list: growing the web vocabulary breaks this package's tests until mobile decides support-or-block. Checkbox lists exist in the library but the schema has no taskList — they are never enabled, styled, or parsed.
+
+Dialect rules the code relies on:
+
+- The parser fails closed because mobile HTML only ever comes from our own `EnrichedTextInput`: an unknown construct means dialect drift after a library upgrade and must surface as an error, never as silent document corruption. Every tag and attribute lives in `enriched/constants.ts`.
+- The tokenizer accepts double-quoted attribute values only, which is all the native serializer emits, and fails on any `<` that does not form a well-formed tag. Bare boolean attributes decode to the empty string. Named entities are limited to `amp`, `lt`, `gt`, `quot`, `apos` and `nbsp`, plus numeric references.
+- The library reserves the mention attributes `text` (the display text, without the indicator) and `indicator`. The parser reads the display text from `text` and discards the element's children, which are presentational. Custom mention attributes must be `data-*` prefixed because the library's web sanitizer strips anything else; their names match the web mention extension's HTML serialization (`isomorphic/mention/extension.ts`).
+- Link marks get `target="_blank"` and `rel="noopener noreferrer nofollow"` back on parse, because the web link extension persists them on every link.
+- Mark tags nest in `CANONICAL_MARK_ORDER`, outermost first. `roundTrip.test.ts` requires every canonical document to survive a JSON to HTML to JSON round trip byte-identically, across every supported node and mark.
+- Parsed code blocks take `DEFAULT_CODE_BLOCK_LANGUAGE` (`typescript`). Index pairing in `reconcileCodeBlockLanguages` survives content edits; when the block count changes mid-edit, the surplus blocks keep the default.
+- `splitTrailingAttachments` extracts only the maximal suffix of top-level image and file blocks. The composer edits `body` and re-appends the kept attachments on save, so an attachment in the middle of a document blocks editing instead.
+
+## React Native surface
+
+`@reintersect/tiptap/react-native` exports the read path and theming:
+
+- `TiptapContent` / `TiptapContentProvider` — the read-only static renderer (built on `@tiptap/static-renderer`) maps every current schema node and mark to RN elements, styled with the iOS text styles (`text-body` paragraphs, `text-title2`/`text-title3`/`text-headline` headings, tinted links and mentions, a 3pt rail for blockquotes and quotes, Menlo code). The provider accepts link, image, file, mention, video, video-moment, quote-source, and provenance press handlers. It also accepts `resolveCustomEmoji(id)`; the mobile app resolves the ID from its workspace-scoped Zero query to a CDN URI. Missing or failed images fall back to the stored shortcode.
+- Render slots keep the package free of Zero: `renderPoll(attrs)`, `renderAgentBlock(attrs)`, and `renderCallQuoteSource(source)` replace the poll, agent block, and call-quote source line with the app's live components. Without a slot the renderer shows a read-only poll (`PollFallback`), the agent block's fallback card (`AgentBlockFallback`), and a call source line built from the quote attributes alone. `onPressQuoteSource` only fires for `post`, `reply`, and `video` sources; call sources have no press handler until the app has a call recap route.
+- Tables render as a horizontally scrollable grid in a hairline-bordered rounded frame. Stored column widths are clamped to 64–320pt, other columns are sized from their longest single-column cell (64–220pt), merged cells are placed once with `tableGrid`, and every column grows proportionally when the table is narrower than the screen. Cells get an explicit `width` (the column width times the fill scale measured from the frame's `onLayout`), never `flexBasis`/`flexGrow`, because Yoga let each row size its cells from their content and the dividers stopped lining up.
+- Block spacing follows the web's post rhythm through `blockGapClass` (`staticRenderer/blockSpacing.ts`): consecutive paragraphs are 12pt apart, a list and the block after it 16pt (two adjacent lists never read as one), and blocks inside a list item 6pt. Inline code pads itself with narrow no-break spaces (U+202F) so a wrap never leaves an empty grey chip at the line end.
+- Code blocks highlight through `staticRenderer/codeHighlight.ts` with the same lowlight `common` grammar set as the web editor (`src/svelte/nodes/codeBlock/lowlight.ts`). Its classes mirror the dashboard hljs palette in `src/svelte/staticRenderer/tiptap.css`, so change the two together; `this` and `self` (`hljs-variable language_`) colour as keywords, as on the dashboard. An absent or unregistered language renders plain.
+- Images and image placeholders clamp in a wrapper (`width: "100%"`, `maxWidth: preferredWidth`) and set `aspectRatio` on an inner box at `width: "100%"`. Putting `aspectRatio` and `maxWidth` on the same view made Yoga derive the height from the unclamped preferred width, so wide images rendered almost square and cropped.
+- `ContentCard`, `ContentIcon`, `QuoteSourceLine`, and `callQuoteSourceLine(source, title?)` are the shared pieces the slots reuse so live cards match the renderer: `ContentCard` is the `rounded-2xl bg-muted` row card (leading glyph, title, subtitle, chevron when pressable) and `ContentIcon` a lucide icon (the web's icon for the same element), tinted from the ui-react-native theme for the current colour scheme. `QuoteSourceLine` takes a lucide `icon`.
+- `resolveImageSource({ src, title, assetBaseUrl, assetHeaders })` — resolves internal image assets and attaches credentials only when the result has the exact configured API origin. External URLs and local `blob:`, `file:`, and `data:` sources never receive authentication headers. The image lightbox uses the same resolver so opening an external image cannot leak the session cookie.
+- `buildEnrichedInputTheme({scheme})` — derives the `EnrichedTextInput` `htmlStyle`/`style` from the ui-react-native theme tokens the renderer's classes resolve against (heading sizes lock to the renderer's 22/20/17pt headings, links and mentions to the scheme tint, blockquotes to the separator rail and secondary text).
+- Text reactions: `markTextReactions({ content, targets })` resolves each anchor against `projectAnchorText` and splits the covered text into `textReaction` marks (`{ key, badge }`, the badge only on the last covered piece). The renderer paints them as a tinted span plus an inline emoji badge, and both call the provider's `onPressTextReaction(key)`. Quotes and polls stay out of the anchor text, so they are never marked.
+- `selectionAnchor({ content, selection, existing })` turns a native text-view selection (`{ text, start }`, UTF-16 offsets that may drift from the anchor text where block breaks differ) into a server-valid `TextAnchor`: nearest exact match, then the whitespace-normalised match, then word snapping, and it joins an existing anchor that covers nearly the same words (`snap: "existing"`). `quoteFromAnchor({ source, anchor })` builds the matching `quote` node with one plain paragraph per selected line, which satisfies the backend's normalised quote check.
+
+react-native-enriched-html is a **type-only devDependency** here; the runtime dependency lives in `apps/mobile`. Its vendored `@tiptap/*` 3.27.1 tree stays isolated from the workspace's 3.23.1 — a workspace override pins the prosemirror line so the two trees cannot fork nominal types.
+
 ## Workflows
 
 `build` cleans `dist`, removes excess files, runs `tsdown`, and removes generated source type files.
@@ -760,6 +808,7 @@ Images, files, videos, video moments and custom emoji keep their nodes; the view
 - Backend and worker code should import only `isomorphic` or `server` entrypoints.
 - Dashboard editor UI should import from `@reintersect/tiptap-svelte`.
 - Public entrypoint changes require updates to `package.json`, `tsdown.config.ts`, and this page.
+- JSON helpers such as `trimJsonContent` must clone before touching nested nodes: Zero query rows are deep-frozen and React Native dev mode freezes props. `contentHelpers.test.ts` feeds them a deep-frozen document.
 
 The `resolutionNote` content type accepts rich text, mentions, links, and external references.
 It excludes images, files, and pending media/upload nodes. Decision and execution note mutations

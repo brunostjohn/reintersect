@@ -93,7 +93,7 @@ interface SetSubtitleOptions {
 }
 
 export const setSubTitle = async ({ memberId, page, subtitle }: SetSubtitleOptions) => {
-  const { closeSettings } = await openSettings(page, "Workspace Profile");
+  const { closeSettings } = await openSettings(page, "Workspace profile");
   const subtitleInput = page.getByLabel("Subtitle");
   const previousSubtitle = await subtitleInput.inputValue();
   await subtitleInput.fill(subtitle);

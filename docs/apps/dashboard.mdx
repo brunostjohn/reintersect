@@ -242,9 +242,11 @@ stories simulate pending and invalid-code responses without contacting the app's
 
 ## Emoji colour maps
 
-Reaction chips tint themselves from `packages/ui/src/lib/emojiColourMaps.json`, which
-`useEmojiColour` (`@reintersect/ui/useEmojiColour`, wrapped here by `useReactionColour`) loads
-lazily, so the Connect viewer in the share app tints its chips from the same map.
+Reaction chips tint themselves from the standard emoji map at
+`packages/effect/src/emojiColours/emojiMaps.json`, one copy shared by the dashboard, the Connect
+viewer and the mobile app. `useEmojiColour` (`@reintersect/ui/useEmojiColour`, wrapped here by
+`useReactionColour`) loads it lazily through `loadEmojiColourMaps` from
+`@reintersect/effect/emojiColours/maps`, and the Connect viewer in the share app reads the same file.
 `vite.config.ts` runs `scripts/generateEmojiColourMaps.ts` when the file is missing: it draws each
 standard emoji with the bundled Apple Color Emoji font, quantizes a palette with colorthief, and
 derives the map with `emojiColourMapFromPalette` from `@reintersect/effect/emojiColours`, the same

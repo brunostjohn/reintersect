@@ -5,6 +5,7 @@ export interface RedisMock {
   readonly duplicate: ReturnType<typeof vi.fn>;
   readonly exists: ReturnType<typeof vi.fn>;
   readonly get: ReturnType<typeof vi.fn>;
+  readonly getdel: ReturnType<typeof vi.fn>;
   readonly getBuffer: ReturnType<typeof vi.fn>;
   readonly off: ReturnType<typeof vi.fn>;
   readonly on: ReturnType<typeof vi.fn>;

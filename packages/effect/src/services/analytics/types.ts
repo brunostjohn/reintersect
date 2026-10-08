@@ -1432,7 +1432,7 @@ export interface BackendAnalyticsEventProperties {
     notification_id: string;
     notification_type: NotificationAnalyticsType;
     ephemeral: boolean;
-    channel: "web_push";
+    channel: "web_push" | "expo_push";
   };
   notification_relevance_scored: {
     notification_type: string;

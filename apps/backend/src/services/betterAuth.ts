@@ -199,6 +199,24 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
               user: user ? { ...user, firstName, lastName } : null,
             };
           }),
+          getForCookie: Effect.fn("betterAuth.session.getForCookie")(function* (
+            sessionCookie: string,
+          ) {
+            const result = yield* Effect.tryPromise({
+              try: async () =>
+                await auth.api.getSession({
+                  headers: new Headers({ cookie: sessionCookie }),
+                  query: { disableCookieCache: true },
+                }),
+              catch: (error) =>
+                new BetterAuthError({
+                  message: "Failed to verify integration session",
+                  originalError: error,
+                }),
+            });
+
+            return result ?? { session: null, user: null };
+          }),
           getAsResponse: Effect.fn("betterAuth.session.getAsResponse")(function* (
             headersMaybe?: EffectHeaders.Headers,
           ) {

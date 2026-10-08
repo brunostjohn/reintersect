@@ -52,10 +52,16 @@ import {
   Option,
   TestClock,
 } from "effect";
+import { vi } from "vitest";
 import { CurrentOrgAndMember, OrgAndMember } from "#middleware/org/definition";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { IntegrationsRPCLive } from "#routes/integrations";
 import { IntegrationsRPC } from "#rpc";
+
+vi.mock("#services/index", async () => {
+  const { Context: EffectContext } = await import("effect");
+  return { BetterAuth: EffectContext.GenericTag("IntegrationsTestBetterAuth") };
+});
 
 const identityFor = (role: string) => ({
   org: { id: "org_1", name: "Reintersect" },

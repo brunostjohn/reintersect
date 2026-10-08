@@ -21,7 +21,7 @@ import { readAvailableModels, refreshAvailableModels } from "#availableModelsCac
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { ModelRPCLive } from "#routes/model";
 import { ModelRPC } from "#rpc";
-import { BetterAuth } from "#services/index";
+import { BetterAuth, ProductUsage } from "#services/index";
 
 vi.mock("#middleware/index", async () => {
   const { Layer: TestLayer } = await import("effect");
@@ -34,6 +34,7 @@ vi.mock("#services/index", async () => {
 
   return {
     BetterAuth: Context.GenericTag("@reintersect/backend/services/betterAuth/BetterAuth"),
+    ProductUsage: Context.GenericTag("@reintersect/backend/services/ProductUsage"),
   };
 });
 
@@ -86,6 +87,7 @@ const dependencies = Layer.mergeAll(
   } as never),
   Layer.succeed(BackgroundJobs, {} as never),
   Layer.succeed(BetterAuth, {} as never),
+  Layer.succeed(ProductUsage, { recordFromHeaders: () => Effect.void } as never),
   Layer.succeed(Composio, {} as never),
   Layer.succeed(Drizzle, {} as never),
 );

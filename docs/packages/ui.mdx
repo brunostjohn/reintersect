@@ -85,7 +85,7 @@ page like that is far more script than it renders. `./isMobile` (`setIsPhoneCont
 `useIsPhone`, `IsPhone`, `IsMobile`), `./useTimestamp` (`useTimestamp`, the store behind
 `Timestamp`), `./useActionFeedback`, `./useEmojiColour` (`useEmojiColour`,
 `colourMapBackgroundStyle`, `colourMapEdgeColour`: the reaction chip tint for a unicode emoji from
-`src/lib/emojiColourMaps.json`, which loads as its own chunk the first time a tint mounts in the
+`packages/effect/src/emojiColours/emojiMaps.json` (through `loadEmojiColourMaps`), which loads as its own chunk the first time a tint mounts in the
 browser, so a server render and its hydration frame are both untinted; the dashboard regenerates
 the map with `apps/dashboard/scripts/generateEmojiColourMaps.ts`), `./useClipboard` (`UseClipboard`), `./clipboard`
 (`copyTextToClipboard`), `./attachments` (`syncShimmerPhase`, `startShimmerSweep`),

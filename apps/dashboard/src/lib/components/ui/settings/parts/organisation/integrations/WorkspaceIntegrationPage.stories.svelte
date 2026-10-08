@@ -40,6 +40,7 @@
     normalizedEmail: null,
     firstName: "Bruno",
     lastName: "St John",
+    productsUsed: [],
   };
 
   const MEMBER = {

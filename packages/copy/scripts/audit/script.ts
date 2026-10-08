@@ -2,6 +2,7 @@ import type { RawFinding, ScriptSegment } from "#audit/types";
 import { Array, Option } from "effect";
 import ts from "typescript";
 import { displayText, isStringNode, judge, type StringNode } from "#audit/classify";
+import { collapseWhitespace, hasLetter } from "#audit/text";
 
 interface PlacedSegment {
   readonly segment: ScriptSegment;
@@ -44,14 +45,14 @@ const isPruned = (node: ts.Node) =>
   ts.isTypeAliasDeclaration(node) ||
   ts.isRegularExpressionLiteral(node);
 
-export const walkScript = (segments: ReadonlyArray<ScriptSegment>) => {
+export const walkScript = (segments: ReadonlyArray<ScriptSegment>, jsx = false) => {
   const { text, placed } = place(segments);
   const sourceFile = ts.createSourceFile(
-    "audit.ts",
+    jsx ? "audit.tsx" : "audit.ts",
     text,
     ts.ScriptTarget.Latest,
     true,
-    ts.ScriptKind.TS,
+    jsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
   const findings: RawFinding[] = [];
 
@@ -72,6 +73,24 @@ export const walkScript = (segments: ReadonlyArray<ScriptSegment>) => {
 
   const visit = (node: ts.Node): void => {
     if (isPruned(node)) return;
+    if (ts.isJsxText(node)) {
+      const raw = node.getText(sourceFile);
+      const value = collapseWhitespace(raw);
+      if (hasLetter(value)) {
+        const position = node.getStart(sourceFile) + raw.length - raw.trimStart().length;
+        const { segment, synthetic } = owningSegment(placed, position);
+        const element = ts.isJsxElement(node.parent)
+          ? node.parent.openingElement.tagName.getText(sourceFile)
+          : "fragment";
+        findings.push({
+          offset: segment.start + position - synthetic,
+          text: value,
+          category: "text",
+          context: `<${element}>`,
+        });
+      }
+      return;
+    }
     if (!isStringNode(node)) {
       ts.forEachChild(node, visit);
       return;

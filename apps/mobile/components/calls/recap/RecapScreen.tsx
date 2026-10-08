@@ -1,0 +1,210 @@
+import type { CallSummaryOpenSource, RecapPane } from "@/components/calls/types";
+import { m } from "@reintersect/copy/messages";
+import { Stack } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
+import { retryCallProcessing } from "@/components/calls/callApi";
+import { joinedParticipants } from "@/components/calls/callCardState";
+import { toCallPerson } from "@/components/calls/callPeople";
+import { RecapChatPane } from "@/components/calls/recap/RecapChatPane";
+import { RecapHeader } from "@/components/calls/recap/RecapHeader";
+import { RecapSummaryPane } from "@/components/calls/recap/RecapSummaryPane";
+import { RecapTranscriptPane } from "@/components/calls/recap/RecapTranscriptPane";
+import { useRecapCall } from "@/components/calls/recap/useRecapCall";
+import { useRecapDebrief } from "@/components/calls/recap/useRecapDebrief";
+import { useRecapMenu } from "@/components/calls/recap/useRecapMenu";
+import { useRecapScrollTitle } from "@/components/calls/recap/useRecapScrollTitle";
+import { NotFoundState } from "@/components/NotFoundState";
+import { useNavTitleFit } from "@/hooks/useNavTitleFit";
+import { useScrollEdgeTitle } from "@/hooks/useScrollEdgeTitle";
+import { captureMobileEvent } from "@/lib/analytics";
+import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
+import { ScrollEdgeEffect } from "@/modules/scroll-edge-effect";
+
+const ALL_PANES: readonly RecapPane[] = ["summary", "transcript", "chat"];
+const SUMMARY_ONLY: readonly RecapPane[] = ["summary"];
+
+export interface RecapScreenProps {
+  callId: string;
+  initialPane: RecapPane;
+  focusSeq: number | undefined;
+  focusMessageId: string | undefined;
+  source: CallSummaryOpenSource | undefined;
+}
+
+export const RecapScreen = ({
+  callId,
+  initialPane,
+  focusSeq: initialFocusSeq,
+  focusMessageId,
+  source,
+}: RecapScreenProps) => {
+  const recap = useRecapCall(callId);
+  const { call } = recap;
+  const [pane, setPane] = useState(initialPane);
+  const [focusSeq, setFocusSeq] = useState(initialFocusSeq);
+  const [search, setSearch] = useState("");
+  const [retrying, setRetrying] = useState(false);
+  const opened = useRef(false);
+  const scrollTitle = useRecapScrollTitle();
+  const debriefSeen = useRef(false);
+  const debrief = useRecapDebrief({
+    callId,
+    teamId: call?.teamId ?? "",
+    summaryAt: call?.summaryAt ?? null,
+    enabled: recap.status === "ready",
+  });
+  const panes = call?.status === "ended" && recap.status !== "deleted" ? ALL_PANES : SUMMARY_ONLY;
+  const activePane = panes.includes(pane) ? pane : "summary";
+
+  const retry = async () => {
+    setRetrying(true);
+    await retryCallProcessing(callId);
+    setRetrying(false);
+  };
+
+  const menu = useRecapMenu({
+    recap,
+    onRetry: () => void retry(),
+    onDeleted: () => setPane("summary"),
+  });
+  const navTitle = useNavTitleFit(recap.title, menu.length > 0 ? 1 : 0);
+  const headerTitle = useScrollEdgeTitle(navTitle.title, scrollTitle.pastHeading);
+
+  useEffect(() => {
+    if (call === undefined || opened.current) return;
+    opened.current = true;
+    if (source !== undefined) {
+      captureMobileEvent("call_summary_opened", {
+        call_id: callId,
+        post_id: call.postId,
+        target_circle_id: call.teamId,
+        source,
+      });
+    }
+    if (initialPane !== "summary") {
+      captureMobileEvent("call_recap_panel_opened", {
+        call_id: callId,
+        view: initialPane,
+        via: "permalink",
+        recap_surface: "member",
+      });
+    }
+  }, [call, callId, initialPane, source]);
+
+  useEffect(() => {
+    if (debrief === null || debriefSeen.current) return;
+    debriefSeen.current = true;
+    captureMobileEvent("call_debrief_viewed", { call_id: callId });
+  }, [debrief, callId]);
+
+  if (!recap.enabled || recap.missing) return <NotFoundState message={m.calls_recap_missing()} />;
+  if (call === undefined) return <View className="flex-1 bg-background" />;
+
+  const changePane = (next: RecapPane, via: "button" | "timestamp") => {
+    setPane(next);
+    setSearch("");
+    scrollTitle.reset();
+    if (next !== "summary") {
+      captureMobileEvent("call_recap_panel_opened", {
+        call_id: callId,
+        view: next,
+        via,
+        recap_surface: "member",
+      });
+    }
+  };
+
+  const header = (
+    <RecapHeader
+      facts={{
+        startedAt: call.startedAt,
+        durationSeconds: call.durationSeconds,
+        degradedGapMinutes: call.degraded ? call.degradedGapMinutes : null,
+        people: joinedParticipants(call.participants).map(toCallPerson),
+      }}
+      title={recap.title}
+      status={recap.status}
+      circle={recap.circle}
+      panes={panes}
+      pane={activePane}
+      onPaneChange={(next) => {
+        if (next === "transcript") setFocusSeq(undefined);
+        changePane(next, "button");
+      }}
+      onHeadingLayout={scrollTitle.onHeadingLayout}
+    />
+  );
+
+  return (
+    <>
+      <Stack.Screen options={headerTitle} />
+      {menu.length > 0 ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Menu
+            icon={NATIVE_ICONS.ellipsis}
+            iconRenderingMode="template"
+            accessibilityLabel={m.calls_recap_menu_actions_label()}
+          >
+            {menu.map((item) => (
+              <Stack.Toolbar.MenuAction
+                key={item.key}
+                icon={NATIVE_ICONS[item.icon]}
+                iconRenderingMode="template"
+                destructive={item.destructive}
+                onPress={item.onPress}
+              >
+                {item.label}
+              </Stack.Toolbar.MenuAction>
+            ))}
+          </Stack.Toolbar.Menu>
+        </Stack.Toolbar>
+      ) : null}
+      {activePane === "summary" ? (
+        <RecapSummaryPane
+          recap={recap}
+          header={header}
+          debrief={debrief}
+          retrying={retrying}
+          onRetry={() => void retry()}
+          onScroll={scrollTitle.onScroll}
+          onCite={(seq) => {
+            setFocusSeq(seq);
+            changePane("transcript", "timestamp");
+          }}
+        />
+      ) : null}
+      {activePane === "transcript" ? (
+        <RecapTranscriptPane
+          callId={callId}
+          teamId={call.teamId}
+          transcriptVersion={recap.transcriptVersion}
+          transcribing={recap.status === "transcribing" || recap.status === "open"}
+          people={recap.people}
+          header={header}
+          search={search}
+          onSearchChange={setSearch}
+          focusSeq={focusSeq}
+          onScroll={scrollTitle.onScroll}
+        />
+      ) : null}
+      {activePane === "chat" ? (
+        <RecapChatPane
+          callId={callId}
+          teamId={call.teamId}
+          people={recap.people}
+          header={header}
+          focusMessageId={focusMessageId}
+          onScroll={scrollTitle.onScroll}
+        />
+      ) : null}
+      <ScrollEdgeEffect
+        edge="top"
+        effect="hard"
+        pointerEvents="none"
+        style={{ position: "absolute" }}
+      />
+      {navTitle.probe}
+    </>
+  );
+};

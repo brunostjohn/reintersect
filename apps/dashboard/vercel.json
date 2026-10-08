@@ -12,6 +12,11 @@
       "headers": { "X-Robots-Tag": "noindex, nofollow, noarchive" },
       "continue": true
     },
+    {
+      "src": "/\\.well-known/apple-app-site-association",
+      "headers": { "Content-Type": "application/json" },
+      "continue": true
+    },
     { "src": "/download/[^/]+/.*", "dest": "/", "status": 200 },
     { "src": "/[^.]+", "dest": "/", "status": 200 }
   ]

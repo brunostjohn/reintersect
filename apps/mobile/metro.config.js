@@ -10,6 +10,30 @@ const workspaceRoot = resolve(projectDir, "../..");
 
 const symlinksResolver = MetroSymlinksResolver();
 
+const SINGLETON_PACKAGES = new Set([
+  "@rn-primitives/portal",
+  "@rocicorp/zero",
+  "expo-image",
+  "nativewind",
+  "react",
+  "react-dom",
+  "react-native",
+  "react-native-css-interop",
+  "react-native-enriched-html",
+  "react-native-gesture-handler",
+  "react-native-reanimated",
+  "react-native-safe-area-context",
+  "react-native-svg",
+  "react-native-worklets",
+]);
+
+const packageNameOf = (moduleName) => {
+  if (moduleName.startsWith("@")) {
+    return moduleName.split("/").slice(0, 2).join("/");
+  }
+  return moduleName.split("/")[0];
+};
+
 /** @type {import('expo/metro-config').MetroConfig} */
 const expoConfig = getSentryExpoConfig(projectDir);
 
@@ -18,28 +42,38 @@ const moduleResolutionConfig = makeMetroConfig({
   ...expoConfig,
   resolver: {
     ...expoConfig.resolver,
+    blockList: [
+      ...(Array.isArray(expoConfig.resolver?.blockList)
+        ? expoConfig.resolver.blockList
+        : [expoConfig.resolver?.blockList]
+      ).filter(Boolean),
+      /apps\/mobile\/ios\/.*/,
+      /apps\/mobile\/android\/.*/,
+    ],
     unstable_enablePackageExports: true,
-    disableHierarchicalLookup: true,
     extraNodeModules: {
       stream: require.resolve("readable-stream"),
     },
     resolveRequest: (context, moduleName, platform) => {
+      if (SINGLETON_PACKAGES.has(packageNameOf(moduleName))) {
+        return context.resolveRequest(
+          { ...context, originModulePath: join(projectDir, "entry.js") },
+          moduleName,
+          platform,
+        );
+      }
       try {
-        // Symlinks resolver throws when it can't find what we're looking for.
         const res = symlinksResolver(context, moduleName, platform);
 
         if (res) {
           return res;
         }
       } catch {
-        // If we have an error, we pass it on to the next resolver in the chain,
-        // which should be one of expos.
-        // https://github.com/expo/expo/blob/9c025ce7c10b23546ca889f3905f4a46d65608a4/packages/%40expo/cli/src/start/server/metro/withMetroResolvers.ts#L47
         return context.resolveRequest(context, moduleName, platform);
       }
     },
   },
-  watchFolders: [workspaceRoot],
+  watchFolders: [workspaceRoot, join(workspaceRoot, "apps", "mobile")],
   cacheStores: [
     new FileStore({
       root: join(projectDir, "node_modules", ".cache", "metro"),

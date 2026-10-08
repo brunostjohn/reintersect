@@ -2,6 +2,13 @@ import type { NotificationKey } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { Effect, Schema } from "effect";
 import type { LayersProvidedByMainLive } from "#layers";
+import type { PushBadgeDefinition } from "./badge";
+
+export interface NotificationActor {
+  id: string;
+  firstName?: string | null;
+  lastName?: string | null;
+}
 
 export interface Notification {
   /** Required at runtime when an ordinary definition sets `ephemeral: true`. */
@@ -27,7 +34,7 @@ export interface Notification {
   readonly richSubject?: JSONContent | null;
   readonly richBody?: JSONContent | null;
   redirectUrl?: string;
-  data: Record<string, unknown>;
+  data: Record<string, unknown> & { actor?: NotificationActor };
   avatar?: string;
 }
 
@@ -86,6 +93,7 @@ export interface CreateNotificationJobOptions<
   ) => Effect.Effect<void, unknown, AfterCreateDependencies>;
   /** Fan out through the realtime stream and Web Push without persisting an inbox row. */
   ephemeral?: boolean;
+  badge?: PushBadgeDefinition;
   /** Optional last-moment recipient gate for realtime and Web Push delivery. */
   filterAlertRecipients?: (
     memberIds: string[],

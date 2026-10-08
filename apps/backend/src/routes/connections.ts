@@ -1,3 +1,4 @@
+import { HttpServerRequest } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
@@ -13,7 +14,7 @@ import {
   Integrations,
   RedisClientService,
 } from "@reintersect/effect/services";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, Match, Option, Schema } from "effect";
 import { ConnectionError, ConnectionNotConnectableCause, UnauthorizedError } from "#errors/index";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { ConnectionsRPC } from "#rpc";
@@ -27,6 +28,7 @@ import {
   upstreamFailure,
 } from "./connections.utils";
 import { mapIntegrationFailure, providerFromSlug, requireAdminOrOwner } from "./integrations.utils";
+import { rememberMobileIntegration } from "./mobileIntegrationState";
 
 const UPSTREAM_REASON_MAX_LENGTH = 200;
 
@@ -133,6 +135,24 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
             .begin({ memberId: member.id, provider: owned.value, returnTo: null })
             .pipe(mapIntegrationFailure({ provider: owned.value, operation: "begin" }));
 
+          yield* rememberMobileIntegration({
+            authorizeUrl,
+            provider: owned.value,
+            scope: "member",
+            memberId: member.id,
+            orgId: org.id,
+            userId: user.id,
+          }).pipe(
+            Effect.catchTag("RedisError", () =>
+              Effect.fail(
+                upstreamFailure(
+                  "integration.mobile.begin",
+                  "Failed to begin mobile integration authorization",
+                ),
+              ),
+            ),
+          );
+
           return {
             connectedAccountId: null,
             redirectUrl: authorizeUrl,
@@ -143,8 +163,21 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
 
         const sessionUserId = scope === "workspace" ? composioWorkspaceUserId(org.id) : member.id;
 
+        const inbound = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
+        const mobileCallbackUrl = Match.value(scope).pipe(
+          Match.when(
+            "workspace",
+            () => "com.reintersect.mobile:///settings/agents/workspace/connectors",
+          ),
+          Match.orElse(() => "com.reintersect.mobile:///settings/agents/connectors"),
+        );
+        const callbackUrl =
+          Option.isSome(inbound) && inbound.value.headers["x-reintersect-product"] === "mobile"
+            ? mobileCallbackUrl
+            : undefined;
+
         const request = yield* composio.create(sessionUserId, { manageConnections: false }).pipe(
-          Effect.andThen((session) => session.authorize({ toolkit: toolkitSlug })),
+          Effect.andThen((session) => session.authorize({ toolkit: toolkitSlug, callbackUrl })),
           Effect.tapError((error) =>
             Effect.logError("Composio refused to start a connection", { toolkitSlug, error }),
           ),

@@ -1,4 +1,7 @@
+import { HttpClient, HttpClientRequest } from "@effect/platform";
 import { useIsDesktop } from "$lib/hooks/useIsDesktop.svelte";
+
+export const PRODUCT_HEADER = "x-reintersect-product";
 
 const isStandaloneDisplay = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(display-mode: standalone)").matches;
@@ -16,4 +19,11 @@ export const getProduct = () => {
 
 export const isStandaloneIos = () => isStandaloneDisplay() && isIosDevice();
 
-export const productHeaders = () => ({ "x-reintersect-product": getProduct() });
+export const productHeaders = () => ({ [PRODUCT_HEADER]: getProduct() });
+
+export const withProductHeader = <E, R>(client: HttpClient.HttpClient.With<E, R>) =>
+  client.pipe(
+    HttpClient.mapRequest((request) =>
+      request.pipe(HttpClientRequest.setHeader(PRODUCT_HEADER, getProduct())),
+    ),
+  );

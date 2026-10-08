@@ -11,4 +11,6 @@ export const copyVitePlugin = () =>
     outdir: OUTDIR_PATH,
     strategy: ["baseLocale"],
     emitTsDeclarations: false,
+    cleanOutdir: false,
+    outputStructure: "message-modules",
   });

@@ -11,18 +11,21 @@ interface CaptureSentNotificationOptions {
     "id" | "memberId" | "organizationId" | "notificationType" | "data"
   >;
   userId: string;
+  channel?: "web_push" | "expo_push";
 }
 
 export const captureSentNotification = Effect.fn("notifications.captureSent")(function* ({
   delivery,
   userId,
+  channel = "web_push",
 }: CaptureSentNotificationOptions) {
   const db = yield* PrismaService;
   const analytics = yield* AnalyticsService;
 
   yield* Effect.gen(function* () {
     const acceptedAt = new Date(yield* Clock.currentTimeMillis);
-    if (Schema.is(Schema.Struct({ ephemeral: Schema.Literal(true) }))(delivery.data)) {
+    const ephemeral = Schema.is(Schema.Struct({ ephemeral: Schema.Literal(true) }))(delivery.data);
+    if (ephemeral || channel === "expo_push") {
       yield* analytics.capture({
         event: "notification_sent",
         timestamp: acceptedAt,
@@ -30,8 +33,9 @@ export const captureSentNotification = Effect.fn("notifications.captureSent")(fu
         properties: {
           notification_id: delivery.id,
           notification_type: normalizeNotificationType(delivery.notificationType),
-          channel: "web_push",
-          ephemeral: true,
+          channel,
+          ephemeral,
+          ...(!ephemeral && { $insert_id: `notification_sent:${delivery.id}:${channel}` }),
         },
       });
       return;
@@ -57,7 +61,7 @@ export const captureSentNotification = Effect.fn("notifications.captureSent")(fu
       properties: {
         notification_id: delivery.id,
         notification_type: normalizeNotificationType(delivery.notificationType),
-        channel: "web_push",
+        channel,
         ephemeral: false,
         $insert_id: `notification_sent:${delivery.id}:web_push`,
       },

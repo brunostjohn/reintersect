@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
 export default defineConfig({
@@ -7,6 +7,7 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
+    exclude: [...configDefaults.exclude, "**/*.jest.{test,spec}.{js,jsx,ts,tsx}"],
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI
       ? {

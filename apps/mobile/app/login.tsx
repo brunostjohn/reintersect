@@ -1,104 +1,126 @@
 import { effectTsResolver } from "@hookform/resolvers/effect-ts";
-import { Button, Input, Label, Text } from "@reintersect/ui-react-native";
+import { m } from "@reintersect/copy/messages";
+import { Button, Text } from "@reintersect/ui-react-native";
 import { captureException } from "@sentry/react-native";
 import { useMutation } from "@tanstack/react-query";
 import { Schema } from "effect";
 import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
-import { View } from "react-native";
-import { Logo } from "@/components/icons";
-import { auth } from "@/lib";
+import { ActivityIndicator, Alert } from "react-native";
+import { AuthScaffold } from "@/components/auth/AuthScaffold";
+import { OrDivider } from "@/components/auth/OrDivider";
+import { usePendingInviteInfo } from "@/components/auth/usePendingInviteInfo";
+import { BrandLogo } from "@/components/brand/BrandLogo";
+import { FormField } from "@/components/native/FormField";
+import { TextField } from "@/components/native/TextField";
+import { useTheme } from "@/hooks/useTheme";
+import { auth } from "@/lib/auth";
+
+const LoginSchema = Schema.Struct({
+  email: Schema.String.pipe(
+    Schema.minLength(1, { message: () => m.mobile_login_email_required() }),
+    Schema.maxLength(254, { message: () => m.mobile_login_email_too_long() }),
+    Schema.nonEmptyString({ message: () => m.mobile_login_email_required() }),
+  ),
+});
 
 export default function Login() {
   const router = useRouter();
+  const theme = useTheme();
 
   const {
     control,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm({
-    defaultValues: {
-      email: "",
-    },
-    resolver: effectTsResolver(
-      Schema.Struct({
-        email: Schema.String.pipe(
-          Schema.minLength(1, { message: () => "Email must be at least 1 characters long." }),
-          Schema.maxLength(254, { message: () => "Email must be at most 254 characters long." }),
-          Schema.nonEmptyString({ message: () => "Email is required" }),
-        ),
-      }),
-    ),
+    defaultValues: { email: "" },
+    resolver: effectTsResolver(LoginSchema),
   });
 
   const signInMutation = useMutation({
     mutationKey: ["signIn"],
     mutationFn: async (email: string) => {
       await auth.emailOtp.sendVerificationOtp({
-        email: email as string,
+        email,
         type: "sign-in",
-        fetchOptions: {
-          throw: true,
-        },
+        fetchOptions: { throw: true },
       });
 
       router.push({ pathname: "/otp", params: { email } });
     },
-    onError: (e) => {
-      captureException(e);
-      console.error(e);
+    onError: (cause) => captureException(cause),
+  });
+
+  const googleMutation = useMutation({
+    mutationFn: async () => {
+      const { error } = await auth.signIn.social({ provider: "google", callbackURL: "/" });
+      if (error) throw error;
+    },
+    onError: (cause) => {
+      captureException(cause);
+      Alert.alert(m.auth_login_google_start_failed());
     },
   });
 
-  const onSubmit = ({ email }: { email: string }) => {
-    signInMutation.mutate(email);
+  const { data: invite } = usePendingInviteInfo();
+
+  const inviteLine = () => {
+    if (!invite) return undefined;
+    if (invite.expiresAt < Date.now()) return m.auth_invite_expired();
+    return m.auth_login_invited_description({
+      inviterName: invite.inviterName,
+      workspaceName: invite.orgName,
+    });
   };
 
+  const submit = handleSubmit(({ email }) => signInMutation.mutate(email.trim()));
+  const busy = signInMutation.isPending || googleMutation.isPending;
+  const emailError =
+    errors.email?.message ?? (signInMutation.isError ? m.auth_login_request_failed() : undefined);
+
   return (
-    <View className="flex-1 items-center justify-center gap-6 p-8">
-      <View className="flex flex-col items-center justify-center gap-2">
-        <Logo height={50} width={50} />
-        <View className="flex flex-col items-center justify-center gap-0">
-          <Text variant="h3" className="font-sans text-center">
-            Reintersect
-          </Text>
-          <Text variant="muted" className="text-center">
-            It's good to see you.
-          </Text>
-        </View>
-      </View>
-      <View className="flex flex-col items-start justify-center gap-2 w-full">
-        <Label>Email</Label>
+    <AuthScaffold subtitle={inviteLine()}>
+      <FormField label={m.common_forms_email()} className="mx-0 mt-0" error={emailError}>
         <Controller
           name="email"
           control={control}
           render={({ field: { onChange, onBlur, value } }) => (
-            <Input
+            <TextField
+              testID="loginEmailInput"
+              autoFocus
+              accessibilityLabel={m.common_forms_email()}
+              placeholder={m.mobile_login_email_placeholder()}
               keyboardType="email-address"
               textContentType="emailAddress"
-              autoCapitalize="none"
               autoComplete="email"
-              placeholder="you@company.com"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="go"
+              onSubmitEditing={() => void submit()}
               onChangeText={onChange}
               onBlur={onBlur}
               value={value}
-              editable={!signInMutation.isPending}
+              editable={!busy}
+              invalid={emailError !== undefined}
             />
           )}
         />
-        {errors.email && (
-          <Text variant="muted" className="text-destructive">
-            {errors.email?.message}
-          </Text>
-        )}
-      </View>
+      </FormField>
       <Button
-        className="w-full bg-brand-700 active:bg-brand-800"
-        onPress={handleSubmit(onSubmit)}
-        disabled={signInMutation.isPending}
+        testID="loginContinueButton"
+        variant="brand"
+        disabled={busy || watch("email").trim() === ""}
+        onPress={() => void submit()}
       >
-        <Text className="text-white">Continue</Text>
+        {signInMutation.isPending ? <ActivityIndicator color={theme.brandForeground} /> : null}
+        <Text>{m.common_actions_continue()}</Text>
       </Button>
-    </View>
+      <OrDivider />
+      <Button variant="outline" disabled={busy} onPress={() => googleMutation.mutate()}>
+        {googleMutation.isPending ? <ActivityIndicator /> : <BrandLogo name="google" size={16} />}
+        <Text>{m.auth_login_continue_with_google()}</Text>
+      </Button>
+    </AuthScaffold>
   );
 }

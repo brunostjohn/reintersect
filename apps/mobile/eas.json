@@ -2,36 +2,49 @@
   "$schema": "https://raw.githubusercontent.com/expo/eas-cli/main/packages/eas-json/schema/eas.schema.json",
   "cli": {
     "version": ">=18.0.3",
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
-  "submit": {
+  "build": {
+    "staging": {
+      "node": "24.21.0",
+      "pnpm": "11.15.1",
+      "env": {
+        "APP_VARIANT": "staging",
+        "EXPO_PUBLIC_APP_STAGE": "dev"
+      }
+    },
     "production": {
+      "node": "24.21.0",
+      "pnpm": "11.15.1",
+      "env": {
+        "APP_VARIANT": "production",
+        "EXPO_PUBLIC_APP_STAGE": "production"
+      }
+    },
+    "simulator": {
+      "node": "24.21.0",
+      "pnpm": "11.15.1",
+      "distribution": "internal",
       "ios": {
-        "ascAppId": "6759608225"
+        "simulator": true
       },
-      "android": {
-        "track": "internal"
+      "env": {
+        "EXPO_PUBLIC_APP_STAGE": "production"
       }
     }
   },
-  "build": {
+  "submit": {
+    "staging": {
+      "ios": {
+        "ascAppId": "6820364435",
+        "groups": ["Reintersect"]
+      }
+    },
     "production": {
-      "environment": "production",
-      "channel": "production",
-      "autoIncrement": true
-    },
-    "preview": {
-      "extends": "production",
-      "environment": "preview",
-      "channel": "preview",
-      "distribution": "internal"
-    },
-    "development": {
-      "extends": "production",
-      "environment": "development",
-      "channel": "development",
-      "developmentClient": true,
-      "distribution": "internal"
+      "ios": {
+        "ascAppId": "6759608225",
+        "groups": ["Reintersect", "Mobile App People", "External Ppl"]
+      }
     }
   }
 }

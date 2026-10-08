@@ -3,7 +3,7 @@ title: "Copy package"
 description: "Reference notes for the app copy catalog and audit in the @reintersect/copy package."
 ---
 
-`packages/copy` is the single home for user-visible copy in `apps/dashboard`, `packages/tiptap-svelte` and `packages/ui`. It owns an inlang project (`project.inlang/settings.json`), the ICU MessageFormat catalog under `messages/en/`, the Paraglide output it compiles into `src/paraglide/`, and the audit that keeps hardcoded strings out of the code.
+`packages/copy` is the single home for user-visible copy in the dashboard, mobile app, and shared UI packages. It owns an inlang project (`project.inlang/settings.json`), the ICU MessageFormat catalog under `messages/en/`, the Paraglide output it compiles into `src/paraglide/`, and the audit that keeps hardcoded strings out of the code.
 
 ## Catalog
 
@@ -13,9 +13,11 @@ The catalog uses `@inlang/plugin-icu1`, loaded from the package's own `node_modu
 
 ## Compiled output
 
-`pnpm codegen` runs `@reintersect/copy#codegen`, which compiles the catalog with `paraglide-js compile` into `src/paraglide/` (`message-modules` layout, JSDoc types, no `.d.ts`). Every Vite consumer also mounts `copyVitePlugin()` from `@reintersect/copy/vite`, so `vite dev`, `vite build`, Vitest and Storybook regenerate the output on start and on every message change; dev builds use the `locale-modules` layout for fewer modules, production builds use `message-modules` so unused messages tree-shake out of bundles such as the landing site.
+`pnpm codegen` runs `@reintersect/copy#codegen`, which compiles the catalog with `paraglide-js compile` into `src/paraglide/` (`message-modules` layout, JSDoc types, no `.d.ts`). Every Vite consumer also mounts `copyVitePlugin()` from `@reintersect/copy/vite`, so `vite dev`, `vite build`, Vitest and Storybook regenerate the output on start and on every message change. The plugin pins the `message-modules` layout in every mode, matching the CLI, so unused messages tree-shake out of bundles such as the landing site and the files Metro reads never change shape.
 
-Consumers import `m` from `@reintersect/copy/messages`:
+Both the CLI codegen and `copyVitePlugin()` compile with `cleanOutdir` off and the `message-modules` layout. Paraglide's default deletes `src/paraglide/` and rewrites every file on the first compile of each process, and its Vite plugin defaults to `locale-modules` outside production, so a dev server start or a catalog edit used to replace the CLI's per-message files under Metro. The mobile app's Metro file map cannot follow a deleted and recreated directory and fails with `None of these files exist`. With cleaning off, files are rewritten in place; a removed message leaves a stale, unreferenced module in the gitignored output until the directory is deleted by hand.
+
+Svelte and React Native consumers import the same generated `m` functions from `@reintersect/copy/messages`. Mobile uses the compiled output directly; it does not need a separate catalog or provider:
 
 ```ts
 import { m } from "@reintersect/copy/messages";
@@ -27,9 +29,11 @@ m.agents_continue_with_noun({ noun: agentNoun.lower });
 
 Generated inputs are typed `NonNullable<unknown>`; the output is gitignored, and the package emits its own `.gitignore` inside `src/paraglide`.
 
+The generated ICU plural functions use `Intl.PluralRules`. Hermes does not provide that constructor, so `apps/mobile/entry.js` loads the FormatJS React Native `polyfill-force` and English locale data before loading Expo Router. Keep this boot order when changing the mobile entry point; the catalog currently compiles only the English base locale.
+
 ## Audit
 
-`pnpm lint:copy` (root) runs `node scripts/audit.ts` in this package. It parses Svelte markup with `svelte/compiler` and script code with the TypeScript API, flags text nodes, accessibility and label attributes, toast and dialog calls, copy-like object fields and sentences, and validates the catalog (key format, prefix, duplicates, `#`, exact matches, unused keys). It exits non-zero on any unsuppressed finding; CI runs it in the `copy-audit` job. Suppress genuine technical strings with `i18n-ignore` comments that carry a reason. `--frequency` lists repeated literals, `--json` writes the machine-readable report, `--root` narrows the scan.
+`pnpm lint:copy` (root) runs `node scripts/audit.ts` in this package. It parses Svelte markup with `svelte/compiler` and TS/TSX with the TypeScript API. Native source roots cover `apps/mobile` app, components, hooks, lib and widgets, plus the native Tiptap renderer and shared native UI. The audit flags JSX text, labels, placeholders, `accessibilityLabel`, `accessibilityHint`, native `Alert.alert` calls, copy-like object fields and sentences. Technical props and test or Storybook fixtures are excluded. It also validates the catalog (key format, prefix, duplicates, `#`, exact matches, unused keys). It exits non-zero on any unsuppressed finding; CI runs it in the `copy-audit` job. Suppress genuine technical strings with `i18n-ignore` comments that carry a reason. `--frequency` lists repeated literals, `--json` writes the machine-readable report, `--root` narrows the scan.
 
 ## Tests
 

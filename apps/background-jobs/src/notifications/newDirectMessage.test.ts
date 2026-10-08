@@ -24,7 +24,10 @@ import { Clock, Duration, Effect, Layer, Schema } from "effect";
 import { parse } from "superjson";
 import { vi } from "vitest";
 import { notificationKey } from "#lib/notifications/util";
-import { NewDirectMessageNotification } from "#notifications/newDirectMessage";
+import {
+  directMessagePushBody,
+  NewDirectMessageNotification,
+} from "#notifications/newDirectMessage";
 
 const SENDER_ID = "sender-1";
 const RECIPIENT_ID = "recipient-1";
@@ -72,6 +75,7 @@ const makePrismaLayer = ({
             id: SENDER_ID,
             user: {
               firstName: "Ada",
+              lastName: "Lovelace",
               image: "avatar-key",
               imageTransformedAt: new Date("2026-09-24T12:00:00.000Z"),
             },
@@ -196,6 +200,11 @@ describe("NewDirectMessageNotification transient delivery", () => {
           deleteKeys: [],
           readKeys: [NotificationKeys.conversation(SENDER_ID)],
           data: {
+            actor: {
+              id: SENDER_ID,
+              firstName: "Ada",
+              lastName: "Lovelace",
+            },
             ephemeral: true,
             messageId: MESSAGE_ID,
             workflow: "new-direct-message",
@@ -367,5 +376,43 @@ describe("messageViewingRedisKey", () => {
     expect(messageViewingRedisKey(SENDER_ID, RECIPIENT_ID)).toBe(
       messageViewingRedisKey(RECIPIENT_ID, SENDER_ID),
     );
+  });
+});
+
+describe("directMessagePushBody", () => {
+  const attachmentDoc = (nodeType: string): JSONContent => ({
+    type: "doc",
+    content: [{ type: nodeType, attrs: { src: "file-key" } }],
+  });
+
+  it("uses the message text when there is any", () => {
+    expect(directMessagePushBody("  hello  ", attachmentDoc("image"))).toBe("hello");
+  });
+
+  it("falls back to 'Sent an image' for image-only messages", () => {
+    expect(directMessagePushBody("", attachmentDoc("image"))).toBe("Sent an image");
+    expect(directMessagePushBody("   ", attachmentDoc("image"))).toBe("Sent an image");
+  });
+
+  it("falls back to 'Sent an attachment' for other attachment-only messages", () => {
+    expect(directMessagePushBody("", attachmentDoc("file"))).toBe("Sent an attachment");
+  });
+
+  it.effect("publishes the attachment placeholder for an attachment-only DM", () => {
+    const prismaLayer = makePrismaLayer({
+      content: { type: "doc", content: [{ type: "image", attrs: { src: "file-key" } }] },
+    });
+
+    return Effect.gen(function* () {
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID }),
+      });
+
+      expect(publications).toHaveLength(1);
+      const envelope = yield* Schema.decodeUnknown(NotificationDeliverySchema)(
+        parse(publications[0]?.message ?? ""),
+      );
+      expect(envelope.body).toBe("Sent an image");
+    }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
 });

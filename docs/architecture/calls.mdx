@@ -1104,6 +1104,14 @@ the avatar falls back to the original. Guests and agents never carry an image. T
 guest state and recap payloads send the stored image key and the stamp in epoch milliseconds for
 members and `null` for guests.
 
+### Phone app
+
+The iOS app joins calls natively through `@livekit/react-native`. Members open a full-screen
+doorway and then a stage with the same join API, failure kinds, end rules and client analytics as the
+dashboard; the backend keeps capturing `call_joined`, `call_started` and `call_ended`. Call chat,
+live notes, captions and the Context tab stay on the web for now. See
+[Mobile app: Live calls](/apps/mobile#live-calls).
+
 ## The room hears
 
 Behind the `callsLive` flag, one listener per live call joins the room, hears every microphone,

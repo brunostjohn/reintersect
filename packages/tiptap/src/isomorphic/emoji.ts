@@ -1,4 +1,4 @@
-import { Array, HashMap, Option, Predicate, pipe } from "effect";
+import { Array, HashMap, Option, Order, Predicate, pipe } from "effect";
 import {
   STANDARD_EMOJI_FALLBACK_IMAGE_BASE,
   StandardEmojiCatalog,
@@ -111,3 +111,98 @@ export const emojiNodeCharacter = (name: unknown) =>
   Option.map(emojiNodePresentation(name), ({ character }) => character);
 
 export const emojiVersionSample = (version: number) => HashMap.get(emojiVersionSamples(), version);
+
+export const emojiNameToNative = (name: string | null | undefined) =>
+  pipe(
+    Option.fromNullable(name),
+    Option.filter((value) => value.length > 0),
+    Option.match({
+      onNone: () => "",
+      onSome: (value) => Option.getOrElse(standardEmojiCharacter(value), () => `:${value}:`),
+    }),
+  );
+
+export const emojiNameToNativeStrict = (name: string) =>
+  Option.getOrUndefined(standardEmojiCharacter(name));
+
+const emojiNamesByCharacter = lazily(() =>
+  pipe(
+    StandardEmojiCatalog,
+    Array.map(([name, character]) => [character, name] as const),
+    Array.reverse,
+    HashMap.fromIterable,
+  ),
+);
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const LONGEST_FIRST = Order.reverse(Order.mapInput(Order.number, (value: string) => value.length));
+
+const emojiAlternation = lazily(() =>
+  pipe(
+    StandardEmojiCatalog,
+    Array.map(([, character]) => character),
+    Array.dedupe,
+    Array.sort(LONGEST_FIRST),
+    Array.map(escapeRegExp),
+    (alternatives) => new RegExp(alternatives.join("|"), "gu"),
+  ),
+);
+
+export const emojiCharToName = (character: string) =>
+  Option.getOrUndefined(HashMap.get(emojiNamesByCharacter(), character));
+
+const SEQUENCE_CODE_POINTS = new Set([0x20_0d, 0xfe_0e, 0xfe_0f, 0x20_e3]);
+
+const isSequenceCodePoint = (codePoint: number | undefined) =>
+  codePoint !== undefined &&
+  (SEQUENCE_CODE_POINTS.has(codePoint) || (codePoint >= 0x1_f3_fb && codePoint <= 0x1_f3_ff));
+
+const isMidSequence = (text: string, start: number, end: number) => {
+  if (isSequenceCodePoint(text.codePointAt(end))) return true;
+  if (start === 0) return false;
+  const beforeLow = text.codePointAt(start - 1);
+  const beforeHigh = start >= 2 ? text.codePointAt(start - 2) : undefined;
+
+  return (
+    isSequenceCodePoint(beforeLow) ||
+    (beforeHigh !== undefined && beforeHigh > 0xff_ff && isSequenceCodePoint(beforeHigh))
+  );
+};
+
+export type EmojiTextSegment =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "emoji"; readonly name: string };
+
+interface SplitState {
+  readonly segments: readonly EmojiTextSegment[];
+  readonly consumedUpTo: number;
+}
+
+const textSegment = (text: string): readonly EmojiTextSegment[] =>
+  text.length > 0 ? [{ kind: "text", text }] : [];
+
+export const splitTextByEmoji = (text: string): EmojiTextSegment[] => {
+  const { segments, consumedUpTo } = [...text.matchAll(emojiAlternation())].reduce<SplitState>(
+    (state, match) => {
+      const name = emojiCharToName(match[0]);
+      const index = match.index ?? 0;
+      const end = index + match[0].length;
+      if (name === undefined || index < state.consumedUpTo || isMidSequence(text, index, end)) {
+        return state;
+      }
+
+      return {
+        segments: [
+          ...state.segments,
+          ...textSegment(text.slice(state.consumedUpTo, index)),
+          { kind: "emoji", name },
+        ],
+        consumedUpTo: end,
+      };
+    },
+    { segments: [], consumedUpTo: 0 },
+  );
+
+  return [...segments, ...textSegment(text.slice(consumedUpTo))];
+};

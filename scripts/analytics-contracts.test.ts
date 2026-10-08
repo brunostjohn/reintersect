@@ -7,6 +7,7 @@ import ts from "typescript";
 const ROOT = resolve(import.meta.dirname, "..");
 const REGISTRIES = [
   "apps/dashboard/src/lib/analytics/types.ts",
+  "apps/mobile/lib/analytics.ts",
   "packages/effect/src/services/analytics/types.ts",
 ];
 const RESERVED = new Set([
@@ -30,7 +31,7 @@ const registries = REGISTRIES.map((file) => {
   const declaration = source.statements.find(
     (node) =>
       ts.isInterfaceDeclaration(node) &&
-      /^(Frontend|Backend)AnalyticsEventProperties$/.test(node.name.text),
+      /^(?:(Frontend|Backend)AnalyticsEventProperties|MobileAnalyticsEvents)$/.test(node.name.text),
   );
   assert.ok(declaration);
   return { file, events: checker.getTypeAtLocation(declaration).getProperties() };
@@ -41,7 +42,7 @@ const sourceFiles = (directory: string): string[] =>
     if (/^(node_modules|dist|build|generated.*|\..*)$/.test(entry.name)) return [];
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    if (!/\.(ts|svelte)$/.test(path) || /\.(test|spec|stories)\./.test(path)) return [];
+    if (!/\.(tsx?|svelte)$/.test(path) || /\.(test|spec|stories)\./.test(path)) return [];
     if (REGISTRIES.some((file) => path === join(ROOT, file))) return [];
     return [path];
   });
@@ -74,6 +75,20 @@ test("Svelte ownership scanning retains module and instance scripts", () => {
   assert.ok(source.text.includes('"instance-event"'));
 });
 
+test("native ownership scanning preserves calls inside JSX", () => {
+  const source = parseSource(
+    "Component.tsx",
+    `const Component = () => <Button onPress={() => captureMobileEvent("native-event", {})} />;`,
+  );
+  const calls: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node)) calls.push(node.expression.getText(source));
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.deepEqual(calls, ["captureMobileEvent"]);
+});
+
 const captureReferences = sources.flatMap(({ path, source }) => {
   const names = [...readFileSync(path, "utf8").matchAll(/\.capture\(\s*["']([^"']+)["']/g)].map(
     (match) => match[1],
@@ -84,7 +99,10 @@ const captureReferences = sources.flatMap(({ path, source }) => {
       /capture|record.*Event/i.test(node.expression.getText(source))
     ) {
       for (const argument of node.arguments) {
-        if (ts.isStringLiteral(argument)) names.push(argument.text);
+        const alternatives = ts.isConditionalExpression(argument)
+          ? [argument.whenTrue, argument.whenFalse]
+          : [argument];
+        names.push(...alternatives.filter(ts.isStringLiteral).map((name) => name.text));
         if (ts.isObjectLiteralExpression(argument)) {
           for (const property of argument.properties) {
             if (
@@ -145,7 +163,15 @@ for (const { file, events } of registries) {
   test(`${file}: every event has a concrete capture owner`, () => {
     const missing = events
       .filter((event) => {
-        if (captureReferences.some(({ name }) => name === event.name)) return false;
+        if (
+          captureReferences.some(
+            ({ name, path }) =>
+              name === event.name &&
+              (file !== "apps/mobile/lib/analytics.ts" ||
+                path.startsWith(join(ROOT, "apps/mobile"))),
+          )
+        )
+          return false;
         const owner = dynamicOwners[event.name];
         if (!owner) return true;
         const source = readFileSync(join(ROOT, owner.path), "utf8");

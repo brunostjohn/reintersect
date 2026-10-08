@@ -1,0 +1,9 @@
+# Netlify/Cloudflare-style headers file (https://developers.cloudflare.com/pages/configuration/headers/).
+# The AASA file is prerendered (extensionless) by
+# src/routes/.well-known/apple-app-site-association/+server.ts — Apple requires
+# it to be served as application/json, which static hosts won't infer.
+# NOTE: the dashboard currently deploys on Vercel, which ignores this file;
+# the equivalent header must be configured in vercel.json (or verified against
+# Vercel's content-type inference) before Universal Links ship.
+/.well-known/apple-app-site-association
+  Content-Type: application/json

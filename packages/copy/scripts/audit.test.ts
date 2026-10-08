@@ -195,6 +195,68 @@ describe("script walker", () => {
   });
 });
 
+describe("React Native JSX walker", () => {
+  const findings = scan(
+    "apps/mobile/components/Example.tsx",
+    `import { Alert, Text, View } from "react-native";
+const title = "Welcome back";
+const content = <View className="Big Title Here" testID="Action Row">
+  <Text>Hello {person.name}</Text>
+  <Button title="Save" accessibilityLabel={open ? "Close menu" : "Open menu"}
+    accessibilityHint="Shows the options" variant="secondary" />
+  <Icon name="More options" />
+  <Text>{"Try again"}</Text>
+</View>;
+Alert.alert("Download failed", "Please try again.");`,
+  );
+
+  it("flags JSX text, copy props, accessibility text and native alerts", () => {
+    expect(flagged(findings)).toEqual([
+      ["sentence", "Welcome back"],
+      ["text", "Hello"],
+      ["attribute", "Save"],
+      ["attribute", "Close menu"],
+      ["attribute", "Open menu"],
+      ["attribute", "Shows the options"],
+      ["text", "Try again"],
+      ["call", "Download failed"],
+      ["call", "Please try again."],
+    ]);
+  });
+
+  it("finds both TSX and TS files in the mobile root and skips fixtures", () => {
+    const components = SCAN_ROOTS.find(({ root }) => root === "apps/mobile/components");
+    const lib = SCAN_ROOTS.find(({ root }) => root === "apps/mobile/lib");
+    if (!(components && lib)) throw new Error("mobile audit roots missing");
+
+    expect(isScanned(components, "Example.tsx")).toBe(true);
+    expect(isScanned(lib, "routes.ts")).toBe(true);
+    expect(isScanned(components, "Example.test.tsx")).toBe(false);
+    expect(isScanned(components, "Example.stories.tsx")).toBe(false);
+  });
+
+  it("does not mistake visible words for utility classes or date tokens", () => {
+    const source = `<View className="grow" testID="Add">
+  <Text>Add</Text>
+  <Text>(edited)</Text>
+  <Text>{count} here</Text>
+  <Text>{count === 1 ? "reply" : "replies"}</Text>
+  <Button accessibilityLabel="add" />
+</View>;
+confirmDestructive({ confirmLabel: "Delete" });`;
+
+    expect(flagged(scan("Example.tsx", source))).toEqual([
+      ["text", "Add"],
+      ["text", "(edited)"],
+      ["text", "here"],
+      ["text", "reply"],
+      ["text", "replies"],
+      ["attribute", "add"],
+      ["field", "Delete"],
+    ]);
+  });
+});
+
 describe("technical strings", () => {
   it("recognises class lists without hiding capitalised or lowercase copy", () => {
     expect(isClassLike("flex items-center gap-2")).toBe(true);
@@ -211,6 +273,9 @@ describe("technical strings", () => {
     expect(isCode("M3.5 7.5 5.5 9.5")).toBe(true);
     expect(isCode("pasteImageLinks")).toBe(true);
     expect(isTechnical("mailto:team@example.com")).toBe(true);
+    expect(isTechnical("⟨⟩.png")).toBe(true);
+    expect(isTechnical("name.jpg")).toBe(true);
+    expect(isTechnical("Choose a photo.png")).toBe(false);
     expect(isTechnical("Add a reaction")).toBe(false);
   });
 });
@@ -340,7 +405,9 @@ describe("cli and file selection", () => {
   });
 
   it("excludes stories, tests, fixtures and devtools", () => {
-    const [dashboard, , ui] = SCAN_ROOTS;
+    const dashboard = SCAN_ROOTS.find(({ root }) => root === "apps/dashboard/src");
+    const ui = SCAN_ROOTS.find(({ root }) => root === "packages/ui/src/lib");
+    if (!(dashboard && ui)) throw new Error("audit roots missing");
 
     expect(isScanned(dashboard, "lib/components/Thing.svelte")).toBe(true);
     expect(isScanned(dashboard, "lib/devtools/Panel.svelte")).toBe(false);

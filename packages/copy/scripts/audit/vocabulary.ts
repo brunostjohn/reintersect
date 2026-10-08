@@ -13,6 +13,10 @@ export const COPY_ATTRIBUTES: ReadonlySet<string> = new Set([
   "subtitle",
   "emptyText",
   "tooltip",
+  "accessibilityLabel",
+  "accessibilityHint",
+  "headerTitle",
+  "confirmLabel",
 ]);
 
 export const SKIPPED_ATTRIBUTES: ReadonlySet<string> = new Set([
@@ -41,6 +45,9 @@ export const SKIPPED_ATTRIBUTES: ReadonlySet<string> = new Set([
   "d",
   "transform",
   "points",
+  "testID",
+  "nativeID",
+  "accessibilityRole",
 ]);
 
 export const FIELD_NAMES: ReadonlySet<string> = new Set([
@@ -58,6 +65,10 @@ export const FIELD_NAMES: ReadonlySet<string> = new Set([
   "shortName",
   "short_name",
   "ariaLabel",
+  "accessibilityLabel",
+  "accessibilityHint",
+  "headerTitle",
+  "confirmLabel",
 ]);
 
 export const isSkippedAttribute = (name: string) =>
@@ -80,7 +91,7 @@ export const ANALYTICS_CALLEE = /(^|\.)(capture|track)$/;
 
 export const MATCHING_CALLEE = /\.(includes|startsWith|endsWith)$/;
 
-export const DIALOG_CALLEE = /^(toast(\.\w+)?|(window\.)?(confirm|alert))$/;
+export const DIALOG_CALLEE = /^(toast(\.\w+)?|Alert\.alert|(window\.)?(confirm|alert))$/;
 
 export const VARIANT_OBJECTS: ReadonlySet<string> = new Set([
   "variants",

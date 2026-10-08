@@ -1,4 +1,5 @@
-import { decodeHtmlEntities } from "@tiptap/core";
+import { decodeHtmlEntities, type JSONContent } from "@tiptap/core";
+import { emojiNameToNative } from "./emoji";
 
 /**
  * Strips tags from serialized Tiptap HTML and decodes entities so the result is true plain text.
@@ -11,3 +12,27 @@ import { decodeHtmlEntities } from "@tiptap/core";
  */
 export const htmlToPlainText = (html: string) =>
   decodeHtmlEntities(html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ")).replace(/\u00A0/g, " ");
+
+const INLINE_LEAF_TYPES = new Set(["text", "hardBreak", "emoji", "mention"]);
+
+const collectPlainText = (node: JSONContent): string => {
+  if (node.type === "text") return node.text ?? "";
+  if (node.type === "hardBreak") return " ";
+  if (node.type === "emoji") {
+    const name = node.attrs?.name;
+    return typeof name === "string" ? emojiNameToNative(name) : "";
+  }
+  if (node.type === "mention") {
+    const label = node.attrs?.text ?? node.attrs?.id;
+    return typeof label === "string" ? `@${label}` : "";
+  }
+
+  const children = node.content ?? [];
+  const separator = children.some((child) => !INLINE_LEAF_TYPES.has(child.type ?? "")) ? " " : "";
+  return children.map(collectPlainText).join(separator);
+};
+
+export const plainTextFromContent = (content: JSONContent | null | undefined): string => {
+  if (!content) return "";
+  return collectPlainText(content).replace(/\s+/g, " ").trim();
+};

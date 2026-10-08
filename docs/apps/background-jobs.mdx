@@ -242,6 +242,9 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `CaptureCodingReviewSnapshot` (`capture-coding-review-snapshot`, payload `{ conversationId }`):
   keeps the branch diff of each repository in a running coding sandbox. Described under
   [Review snapshots](#review-snapshots).
+- `CheckPushReceipts` (`check-push-receipts`, payload `{ receipts }`): verifies Expo receipts 15
+  minutes after a send and sweeps stale push tokens. Described under
+  [Receipts and token pruning](#receipts-and-token-pruning).
 - `CircleAgentTurn`
 - `BindAgentMessageReferences`
 - `CompactConversation`
@@ -4519,6 +4522,62 @@ The first attempt of an actual scheduled run sends an in-progress Sentry check-i
 - `CounterpartPromiseOverdueNotification`
 - `NewPostNotification`
 - `PostActivityNotification`
+
+## Mobile push delivery
+
+`src/lib/notifications/expoPush.ts` sends an Expo push for every row `createNotifications` writes and
+every envelope `createEphemeralNotifications` sends, so undigested, digest-first, digest-summary and
+ephemeral kinds all push without per-notification work.
+
+- Delivery is best effort. `sendExpoNotificationPushes` logs and swallows every failure, so a push
+  never fails the notification creation that triggered it. Under `VITEST` or `IN_PLAYWRIGHT` it
+  returns before acquiring any service, so test layers never need Expo wired.
+- A focused dashboard suppresses both transports, Web Push and Expo (`resolveFocusedMembers` in
+  `focusedMembers.ts`, read once per send). There is no mobile presence signal yet, so a phone push
+  is skipped while the user sits at their desk; a per-surface mobile foreground heartbeat is the
+  follow-up. A presence read failure fails open: a duplicate alert beats a lost one.
+- Push tokens are user-scoped. A token receives the push only while its `sessionTokenHash` matches
+  a live Better Auth session in Redis.
+- Title and body pass through `toPushSnippet` (whitespace collapsed, at most
+  `PUSH_BODY_MAX_LENGTH`, 178 characters) so no notification kind can exceed Expo's payload limit;
+  the rows keep their full text for the in-app list. `data` carries `notificationId`,
+  `organizationId` and `redirectUrl` for tap routing.
+- The image rides as `richContent.image` with `mutableContent`, so the iOS notification service
+  extension downloads and attaches it: the uploaded avatar, otherwise the actor's facehash PNG
+  (`facehashAvatarUrl`, the backend's [facehash avatar route](/apps/backend#facehash-avatars), with
+  `initials` omitted when no name is known). Only actor-less notifications go imageless.
+- An attachment-only DM has no text, so its alert falls back to "Sent an image" when the document
+  holds an image node and "Sent an attachment" otherwise (`directMessagePushBody` in
+  `src/notifications/newDirectMessage.ts`).
+
+### App-icon badge
+
+The send's `badge` option is a number used verbatim, or `"unread-count"` (the default), which
+`resolveBadgeCounts` in `badge.ts` computes at send time so the badge includes the row that
+triggered the push. It is resolved only for members with a deliverable token.
+
+- Tokens are user-scoped, so the badge is the user's total across every workspace: a DM in one
+  workspace must not hide 12 unread notifications in another. Each notified member expands to all
+  of the user's member rows, and unread notifications (`isRead: false`, not archived, the
+  dashboard unread list's filter) plus `MemberChatConversation.unreadCount` are summed. The result
+  stays keyed by the notified member id.
+- Deactivated memberships are excluded: their unread is unreachable from the app and would pin the
+  badge with counts the user can never clear.
+- Every notified member gets an entry, 0 when nothing is unread, so a stale device badge is
+  corrected rather than skipped.
+
+### Receipts and token pruning
+
+- `DeviceNotRegistered` ticket errors prune their tokens during the send (`prunePushTokens`).
+- Accepted tickets schedule `check-push-receipts` 15 minutes later, per Expo's guidance, through
+  `PushReceiptsQueue` (`src/services/pushReceiptsQueue.ts`). The queue is its own service rather than
+  `BackgroundJobs` because `#lib/notifications` importing `#jobsList` would be circular.
+- The job prunes tokens whose receipts report `DeviceNotRegistered`, then runs
+  `pruneStalePushTokens`, which deletes tokens whose `lastRegisteredAt` is older than 60 days. The
+  app re-registers its token on every signed-in start, so such a token belongs to a device that
+  stopped opening the app, usually a sign-out whose best-effort unregister never landed. The sweep
+  lives in this job to stay off the send path, and it only runs while pushes are being sent, which
+  is when stale tokens matter.
 
 ## Connector history import
 

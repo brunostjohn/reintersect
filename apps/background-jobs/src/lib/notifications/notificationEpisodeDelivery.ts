@@ -4,6 +4,8 @@ import type { ScheduledNotificationEpisodeWindow } from "./notificationEpisodeWi
 import { createId } from "@paralleldrive/cuid2";
 import { Array, Clock, type Duration, Effect, HashSet, Option, pipe } from "effect";
 import { type NotificationQueueData, NotificationsOnWorker } from "#services/index";
+import { sendExpoNotificationPushes } from "./expoPush";
+import { resolveFocusedMembers } from "./focusedMembers";
 import { completeNotificationEpisodeWindow } from "./notificationEpisodeWindow";
 import { createNotificationDeliveries, publishNotifications } from "./util";
 import { sendNewNotificationPushes } from "./webPush";
@@ -56,6 +58,8 @@ export const deliverNotificationEpisodes = Effect.fn("notifications.deliverEpiso
     const deliveries = yield* createNotificationDeliveries(alertNotifications);
     yield* publishNotifications(deliveries);
     yield* sendNewNotificationPushes(deliveries);
+    const suppressedMemberIds = yield* resolveFocusedMembers(deliveries);
+    yield* sendExpoNotificationPushes(deliveries, { suppressedMemberIds });
   },
 );
 

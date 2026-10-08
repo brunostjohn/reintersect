@@ -4,6 +4,7 @@ import { makeExternalReferenceNode } from "#isomorphic/externalReference/attrs.t
 import { makeReferenceBlockNode } from "#isomorphic/externalReference/referenceBlock.ts";
 import { documentNode, paragraphNode, textNode, textParagraphNode } from "./contentBuilders";
 import {
+  buildDocFromText,
   getContentStatus,
   getCustomEmojiAttrs,
   getExternalReferenceAttrs,
@@ -605,6 +606,37 @@ describe("contentHelpers", () => {
       expect(input).toStrictEqual(
         documentNode([textParagraphNode("  Keep me  "), textParagraphNode("  Trailing  ")]),
       );
+    });
+
+    it("accepts deep-frozen documents without mutating them", () => {
+      const deepFreeze = (node: JSONContent): JSONContent => {
+        node.content?.forEach(deepFreeze);
+        return Object.freeze(node);
+      };
+      const frozen = deepFreeze(
+        documentNode([textParagraphNode("  Keep me  "), textParagraphNode("   ")]),
+      );
+
+      expect(trimJsonContent(frozen)).toStrictEqual(documentNode([textParagraphNode("Keep me")]));
+      expect(frozen).toStrictEqual(
+        documentNode([textParagraphNode("  Keep me  "), textParagraphNode("   ")]),
+      );
+    });
+  });
+
+  describe("buildDocFromText", () => {
+    it("splits lines into paragraphs and keeps blank lines as empty paragraphs", () => {
+      expect(buildDocFromText("First\n\nLast")).toStrictEqual(
+        documentNode([
+          textParagraphNode("First"),
+          { type: "paragraph" },
+          textParagraphNode("Last"),
+        ]),
+      );
+    });
+
+    it("builds a single empty paragraph from empty text", () => {
+      expect(buildDocFromText("")).toStrictEqual(documentNode([{ type: "paragraph" }]));
     });
   });
 });

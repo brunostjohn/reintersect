@@ -34,9 +34,9 @@ const componentScan = ({ file, source }: SourceFile) => {
   return { ...markup, findings: [...markup.findings, ...walkScript(segments)] };
 };
 
-const moduleScan = ({ source }: SourceFile): MarkupScan => ({
+const moduleScan = ({ file, source }: SourceFile): MarkupScan => ({
   ...EMPTY_MARKUP,
-  findings: walkScript([{ start: 0, text: source, kind: "statements" }]),
+  findings: walkScript([{ start: 0, text: source, kind: "statements" }], file.endsWith(".tsx")),
 });
 
 export const scanSource = (input: SourceFile): FileScan => {

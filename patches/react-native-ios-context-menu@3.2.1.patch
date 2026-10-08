@@ -1,0 +1,19 @@
+diff --git a/ios/RNIContextMenuView/RNIContextMenuViewContent.swift b/ios/RNIContextMenuView/RNIContextMenuViewContent.swift
+index c01e1ef8449defcc35b8513991de85c8e8acc07f..8ac9bc5b72e1eb783bf711c6a20b4d03f871180c 100644
+--- a/ios/RNIContextMenuView/RNIContextMenuViewContent.swift
++++ b/ios/RNIContextMenuView/RNIContextMenuViewContent.swift
+@@ -245,8 +245,12 @@ public final class RNIContextMenuViewContent: UIView, RNIContentView {
+     self.customMenuPreviewTargetView ?? self;
+   };
+   
+-  var menuTargetedPreview: UITargetedPreview {
+-    .init(
++  var menuTargetedPreview: UITargetedPreview? {
++    guard self.menuPreviewTargetView.window != nil else {
++      return nil;
++    };
++
++    return .init(
+       view: self.menuPreviewTargetView,
+       parameters: self.menuPreviewParameters
+     );

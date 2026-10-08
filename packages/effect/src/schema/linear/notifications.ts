@@ -1,4 +1,4 @@
-import { OtherNotificationType } from "@linear/sdk";
+import type { OtherNotificationType } from "@linear/sdk";
 import { Schema } from "effect";
 import {
   CommentChild,
@@ -8,6 +8,7 @@ import {
   ProjectUpdateChild,
   UserChild,
 } from "./children";
+import { OtherNotificationTypeValues } from "./otherNotificationTypes";
 
 export const IssueAssignedToYouNotification = Schema.Struct({
   actor: Schema.optional(Schema.NullOr(UserChild)),
@@ -155,7 +156,7 @@ export const OtherNotification = Schema.Struct({
   projectUpdate: Schema.optional(Schema.NullOr(ProjectUpdateChild)),
   projectUpdateId: Schema.optional(Schema.NullOr(Schema.String)),
   reactionEmoji: Schema.optional(Schema.NullOr(Schema.String)),
-  type: Schema.Enums(OtherNotificationType),
+  type: Schema.Enums(OtherNotificationTypeValues) as Schema.Schema<OtherNotificationType>,
   updatedAt: Schema.String,
   userId: Schema.String,
 });

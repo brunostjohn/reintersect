@@ -1,0 +1,64 @@
+diff --git a/lib/commonjs/menu/create-ios-menu/index.ios.js b/lib/commonjs/menu/create-ios-menu/index.ios.js
+index ad14282..214d102 100644
+--- a/lib/commonjs/menu/create-ios-menu/index.ios.js
++++ b/lib/commonjs/menu/create-ios-menu/index.ios.js
+@@ -297,7 +297,8 @@ If you want to use a custom component as your <Content />, you can use the creat
+ 
+                 icon = {
+                   type: 'IMAGE_REQUIRE',
+-                  imageValue
++                  imageValue,
++                  imageOptions: style
+                 };
+               }
+             }
+@@ -413,6 +414,7 @@ If you want to use a custom component as your <Content />, you can use the creat
+ 
+                 const menuConfig = {
+                   menuTitle: triggerItem === null || triggerItem === void 0 ? void 0 : triggerItem.title,
++                  menuSubtitle: triggerItem === null || triggerItem === void 0 ? void 0 : triggerItem.subtitle,
+                   icon: triggerItem === null || triggerItem === void 0 ? void 0 : triggerItem.icon,
+                   menuItems: nestedItems,
+                   menuOptions,
+diff --git a/lib/module/menu/create-ios-menu/index.ios.js b/lib/module/menu/create-ios-menu/index.ios.js
+index 8b733bb..275b59c 100644
+--- a/lib/module/menu/create-ios-menu/index.ios.js
++++ b/lib/module/menu/create-ios-menu/index.ios.js
+@@ -280,7 +280,8 @@ If you want to use a custom component as your <Content />, you can use the creat
+                 } : imageChild.props.source);
+                 icon = {
+                   type: 'IMAGE_REQUIRE',
+-                  imageValue
++                  imageValue,
++                  imageOptions: style
+                 };
+               }
+             }
+@@ -396,6 +397,7 @@ If you want to use a custom component as your <Content />, you can use the creat
+ 
+                 const menuConfig = {
+                   menuTitle: triggerItem === null || triggerItem === void 0 ? void 0 : triggerItem.title,
++                  menuSubtitle: triggerItem === null || triggerItem === void 0 ? void 0 : triggerItem.subtitle,
+                   icon: triggerItem === null || triggerItem === void 0 ? void 0 : triggerItem.icon,
+                   menuItems: nestedItems,
+                   menuOptions,
+diff --git a/src/menu/create-ios-menu/index.ios.tsx b/src/menu/create-ios-menu/index.ios.tsx
+index ad14f47..298bf78 100644
+--- a/src/menu/create-ios-menu/index.ios.tsx
++++ b/src/menu/create-ios-menu/index.ios.tsx
+@@ -317,6 +317,7 @@ If you want to use a custom component as your <Content />, you can use the creat
+                 icon = {
+                   type: 'IMAGE_REQUIRE',
+                   imageValue,
++                  imageOptions: style,
+                 }
+               }
+             }
+@@ -432,6 +433,7 @@ If you want to use a custom component as your <Content />, you can use the creat
+                 }
+                 const menuConfig: MenuConfig = {
+                   menuTitle: triggerItem?.title,
++                  menuSubtitle: triggerItem?.subtitle,
+                   icon: triggerItem?.icon,
+                   menuItems: nestedItems,
+                   menuOptions,

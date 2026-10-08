@@ -20,6 +20,7 @@ export const createNotification = <
   create,
   afterCreate,
   ephemeral = false,
+  badge,
   filterAlertRecipients,
 }: CreateNotificationJobOptions<
   Id,
@@ -64,13 +65,15 @@ export const createNotification = <
         yield* createEphemeralNotifications(alertMemberIds, {
           ...notificationWithType,
           ephemeralId: notificationWithType.ephemeralId,
+          badge,
         });
         return;
       }
-      const created = yield* createNotifications(members, notificationWithType, {
-        alertMemberIds,
-        deferDelivery: context.deferDelivery,
-      });
+      const created = yield* createNotifications(
+        members,
+        { ...notificationWithType, badge },
+        { alertMemberIds, deferDelivery: context.deferDelivery },
+      );
 
       yield* runNotificationFollowUp({
         afterCreate,

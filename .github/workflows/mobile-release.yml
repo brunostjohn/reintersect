@@ -1,0 +1,172 @@
+name: Mobile release 📱
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+    paths:
+      - "apps/mobile/**"
+      - "patches/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/eas-build.yml"
+      - ".github/workflows/mobile-release.yml"
+      - ".github/scripts/eas-profile.mjs"
+      - "apps/backend/src/**"
+      - "apps/background-jobs/src/**"
+      - "packages/agent-memory/**"
+      - "packages/calls/**"
+      - "packages/connect-svelte/**"
+      - "packages/copy/**"
+      - "packages/database/**"
+      - "packages/decisions/**"
+      - "packages/effect/**"
+      - "packages/facehash/**"
+      - "packages/tiptap/**"
+      - "packages/ui/**"
+      - "packages/ui-react-native/**"
+      - "packages/zero/**"
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Classify mobile changes 🚦
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      native: ${{ steps.released.outputs.sha == '' || steps.filter.outputs.native == 'true' }}
+      bundle: ${{ steps.filter.outputs.bundle == 'true' }}
+      profile: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout full history 🔍
+        with:
+          fetch-depth: 0
+      - name: Find the last released commit 🔍
+        id: released
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(gh run list --workflow mobile-release.yml --branch "$GITHUB_REF_NAME" --status success --json headSha -q '.[0].headSha // ""')"
+          if [ -n "$sha" ] && ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
+            git fetch --quiet origin "$sha" || sha=""
+          fi
+          echo "Last successful mobile release on $GITHUB_REF_NAME: ${sha:-none}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check for native and bundled changes 🔍
+        id: filter
+        if: steps.released.outputs.sha != ''
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
+        with:
+          base: ${{ steps.released.outputs.sha }}
+          filters: |
+            native:
+              - 'apps/mobile/**'
+              - 'patches/**'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.github/workflows/eas-build.yml'
+              - '.github/workflows/mobile-release.yml'
+              - '.github/scripts/eas-profile.mjs'
+            bundle:
+              - 'apps/backend/src/**'
+              - 'apps/background-jobs/src/**'
+              - 'packages/agent-memory/**'
+              - 'packages/calls/**'
+              - 'packages/connect-svelte/**'
+              - 'packages/copy/**'
+              - 'packages/database/**'
+              - 'packages/decisions/**'
+              - 'packages/effect/**'
+              - 'packages/facehash/**'
+              - 'packages/tiptap/**'
+              - 'packages/ui/**'
+              - 'packages/ui-react-native/**'
+              - 'packages/zero/**'
+
+  testflight:
+    name: TestFlight ${{ needs.changes.outputs.profile }} build 🛫
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/eas-build.yml
+    with:
+      platform: ios
+      profile: ${{ needs.changes.outputs.profile }}
+      config_json: '{"distribution":"store","simulator":"false"}'
+      submit: true
+    secrets: inherit
+
+  update:
+    name: EAS Update to ${{ needs.changes.outputs.profile }} 📦
+    needs: changes
+    if: needs.changes.outputs.native != 'true' && needs.changes.outputs.bundle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      EAS_PROFILE: ${{ needs.changes.outputs.profile }}
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Load build profile 📋
+        run: node .github/scripts/eas-profile.mjs "$EAS_PROFILE"
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Get pnpm store directory 📁
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v5
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install --frozen-lockfile
+      - name: Generate source clients and messages 🧬
+        run: |
+          pnpm --filter @reintersect/database db:generate
+          pnpm --filter @reintersect/copy codegen
+      - name: Publish EAS Update 🚀
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_ENVIRONMENT: ${{ github.ref_name == 'main' && 'prod' || 'staging' }}
+        run: |
+          token="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          test -n "$token"
+          EXPO_TOKEN="$(pnpm infisical secrets get EXPO_TOKEN --env="$INFISICAL_ENVIRONMENT" --projectId="$INFISICAL_PROJECT_ID" --token="$token" --silent --plain)"
+          test -n "$EXPO_TOKEN"
+          echo "::add-mask::$EXPO_TOKEN"
+          export EXPO_TOKEN
+          message="$(git log -1 --format=%s)"
+          cd apps/mobile
+          npx --yes eas-cli@18.0.3 update \
+            --channel "$EAS_PROFILE" \
+            --platform ios \
+            --message "$message" \
+            --non-interactive

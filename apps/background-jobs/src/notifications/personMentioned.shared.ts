@@ -1,5 +1,6 @@
 import type { ActorIdentityRow } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
+import type { NotificationActor } from "#lib/notifications/types";
 import { PrismaService } from "@reintersect/database";
 import { resolveActorAvatarUrl } from "@reintersect/effect/services";
 import { actorIdentity, profileName } from "@reintersect/effect/utils";
@@ -48,6 +49,19 @@ export const loadMentionPeople = Effect.fn("PersonMentioned.loadPeople")(functio
     recipient,
   };
 });
+
+export const pushActorOf = (author: ActorIdentityRow) =>
+  pipe(
+    Option.fromNullable(author.member),
+    Option.map(
+      ({ id, user }): NotificationActor => ({
+        id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      }),
+    ),
+    Option.getOrUndefined,
+  );
 
 export const personMentionSubject = (lead: string, postTitle: JSONContent) =>
   notificationText([text(`${lead} “`), inline(postTitle), text("”")], { type: "title" });

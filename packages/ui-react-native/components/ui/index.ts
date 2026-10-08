@@ -12,7 +12,7 @@ import * as Dialog from "#components/ui/dialog.tsx";
 import * as DropdownMenu from "#components/ui/dropdown-menu.tsx";
 import * as HoverCard from "#components/ui/hover-card.tsx";
 import { Icon } from "#components/ui/icon.tsx";
-import { Input } from "#components/ui/input.tsx";
+import { Input, NATIVE_FIELD_TEXT } from "#components/ui/input.tsx";
 import * as Menubar from "#components/ui/menubar.tsx";
 import { NativeOnlyAnimatedView } from "#components/ui/native-only-animated-view.tsx";
 import * as Popover from "#components/ui/popover.tsx";
@@ -23,12 +23,13 @@ import { Separator } from "#components/ui/separator.tsx";
 import { Skeleton } from "#components/ui/skeleton.tsx";
 import { Switch } from "#components/ui/switch.tsx";
 import * as Tabs from "#components/ui/tabs.tsx";
-import { Textarea } from "#components/ui/textarea.tsx";
+import { TEXTAREA_MIN_HEIGHT, Textarea } from "#components/ui/textarea.tsx";
 import * as Toggle from "#components/ui/toggle.tsx";
 import * as ToggleGroup from "#components/ui/toggle-group.tsx";
 import * as Tooltip from "#components/ui/tooltip.tsx";
 
 export * from "#components/ui/button.tsx";
+export * from "#components/ui/emoji.tsx";
 export * from "#components/ui/label.tsx";
 export * from "#components/ui/text.tsx";
 export {
@@ -48,6 +49,7 @@ export {
   Icon,
   Input,
   Menubar,
+  NATIVE_FIELD_TEXT,
   NativeOnlyAnimatedView,
   Popover,
   Progress,
@@ -57,6 +59,7 @@ export {
   Skeleton,
   Switch,
   Tabs,
+  TEXTAREA_MIN_HEIGHT,
   Textarea,
   Toggle,
   ToggleGroup,

@@ -1,0 +1,168 @@
+import type { LucideIcon } from "lucide-react-native";
+import { m } from "@reintersect/copy/messages";
+import { Schema } from "effect";
+import {
+  Ban,
+  CircleCheck,
+  FileCode,
+  GitCommitHorizontal,
+  GitPullRequest,
+  Hammer,
+  ListTodo,
+  MessageCircleQuestionMark,
+  Pencil,
+  PlugZap,
+  Search,
+  SquareTerminal,
+  TriangleAlert,
+  Upload,
+} from "lucide-react-native";
+import { decoded } from "@/components/agents/AgentToolOutputSchemas";
+
+const SearchToolsInput = Schema.Struct({
+  queries: Schema.optional(
+    Schema.Array(Schema.Struct({ use_case: Schema.optional(Schema.String) })),
+  ),
+});
+
+const searchSubject = (input: unknown) => {
+  const queries = decoded(SearchToolsInput, input)?.queries ?? [];
+  if (queries.length === 0) return m.agents_activity_tool_search_tools();
+  if (queries.length > 1)
+    return m.agents_activity_tool_search_counted_tools({ count: queries.length });
+  const useCase = queries[0]?.use_case?.trim();
+  return useCase
+    ? m.agents_activity_tool_search_tool_that_can({ useCase })
+    : m.agents_activity_tool_search_a_tool();
+};
+
+export const searchToolsTitle = (input: unknown, state: string) => {
+  if (state === "output-error") return m.agents_activity_tool_search_failed();
+  if (state === "output-denied") return m.agents_activity_tool_search_declined();
+  const subject = searchSubject(input);
+  return state === "output-available"
+    ? m.agents_activity_tool_search_searched({ subject })
+    : m.agents_activity_tool_search_searching({ subject });
+};
+
+interface ActivityMeta {
+  title: string;
+  icon: LucideIcon;
+}
+
+export const activityMeta = (name: string): ActivityMeta => {
+  switch (name) {
+    case "ViewAsset":
+      return { title: m.agents_activity_view_asset_viewing(), icon: FileCode };
+    case "SearchConnectorTools":
+      return {
+        title: m.agents_activity_tool_search_searched({
+          subject: m.agents_activity_tool_search_tools(),
+        }),
+        icon: Search,
+      };
+    case "FindInAsset":
+    case "SearchReintersect":
+      return { title: m.agents_activity_coding_searching_files(), icon: Search };
+    case "GitDiff":
+      return { title: m.agents_activity_coding_reviewed_changes(), icon: GitCommitHorizontal };
+    case "EditFile":
+      return { title: m.agents_activity_coding_action_edit_file(), icon: Pencil };
+    case "CreateFile":
+      return { title: m.agents_activity_coding_action_create_file(), icon: FileCode };
+    case "DeleteFile":
+      return { title: m.agents_activity_coding_action_delete_file(), icon: FileCode };
+    case "PublishFiles":
+      return { title: m.agents_activity_coding_publishing_files(), icon: Upload };
+    case "CommitChanges":
+      return { title: m.agents_activity_coding_committing_changes(), icon: GitCommitHorizontal };
+    case "SubmitDraftPullRequest":
+      return {
+        title: m.agents_activity_coding_opened_a_draft_pull_request(),
+        icon: GitPullRequest,
+      };
+    case "CheckPullRequest":
+      return { title: m.agents_activity_coding_checking_pull_request(), icon: GitPullRequest };
+    case "StartPreview":
+      return { title: m.agents_activity_coding_publishing_previews(), icon: CircleCheck };
+    case "ListPreviews":
+      return { title: m.agents_activity_coding_checking_the_previews(), icon: CircleCheck };
+    case "SetTodos":
+      return { title: m.agents_activity_todo_updating_todos(), icon: ListTodo };
+    case "RunCommand":
+    case "StartCommand":
+    case "RunCode":
+      return { title: m.agents_activity_coding_running_command(), icon: SquareTerminal };
+    case "multiChoice":
+      return { title: m.agents_activity_questions_asking(), icon: MessageCircleQuestionMark };
+    case "createConnection":
+      return { title: m.agents_activity_connection_requesting_access(), icon: PlugZap };
+    case "ExecuteConnectorTools":
+      return { title: m.mobile_agent_activity(), icon: PlugZap };
+    default:
+      return { title: m.mobile_agent_activity(), icon: Hammer };
+  }
+};
+
+const INERT_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "GetConnectorToolSchemas",
+  "ManageConnections",
+  "ListRepositories",
+  "CheckCommand",
+  "CheckTasks",
+  "ReadCommandOutput",
+  "SendCommandInput",
+  "StopCommand",
+]);
+
+interface ToolPartLike {
+  type: string;
+  toolName?: string;
+}
+
+export const toolPartName = (part: ToolPartLike) =>
+  part.type === "dynamic-tool" ? (part.toolName ?? "") : part.type.slice("tool-".length);
+
+export const isInertToolPart = (part: ToolPartLike) =>
+  (part.type.startsWith("tool-") || part.type === "dynamic-tool") &&
+  INERT_TOOL_NAMES.has(toolPartName(part));
+
+const connectedAppsTitle = (state: string) => {
+  const names = m.agents_activity_apps_the_connected_apps();
+  if (state === "output-error") return m.agents_activity_apps_failed({ names });
+  if (state === "output-denied") return m.agents_activity_apps_declined({ names });
+  return state === "output-available"
+    ? m.agents_activity_apps_used_connected_apps()
+    : m.agents_activity_apps_using_connected_apps();
+};
+
+interface ActivityTitleOptions {
+  name: string;
+  input: unknown;
+  state: string;
+}
+
+const ownTitle = ({ name, input, state }: ActivityTitleOptions) => {
+  if (name === "SearchConnectorTools") return searchToolsTitle(input, state);
+  if (name === "ExecuteConnectorTools") return connectedAppsTitle(state);
+  if (name === "multiChoice" && state === "output-error")
+    return m.agents_activity_questions_failed();
+  if (name === "multiChoice" && state === "output-denied")
+    return m.agents_activity_questions_declined();
+  return undefined;
+};
+
+export const activityTitle = (options: ActivityTitleOptions) => {
+  const own = ownTitle(options);
+  if (own !== undefined) return own;
+  const { title } = activityMeta(options.name);
+  if (options.state === "output-error") return `${title} · ${m.common_status_failed()}`;
+  if (options.state === "output-denied") return `${title} · ${m.mobile_agent_approval_denied()}`;
+  return title;
+};
+
+export const activityIcon = (name: string, state: string) => {
+  if (state === "output-error") return TriangleAlert;
+  if (state === "output-denied") return Ban;
+  return activityMeta(name).icon;
+};

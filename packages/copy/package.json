@@ -8,7 +8,7 @@
   },
   "scripts": {
     "copy:audit": "node scripts/audit.ts",
-    "codegen": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --output-structure message-modules --no-emit-ts-declarations",
+    "codegen": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --output-structure message-modules --no-emit-ts-declarations --no-clean-outdir",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "typecheck": "tsgo --noEmit",

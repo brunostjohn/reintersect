@@ -57,7 +57,7 @@ There is no root barrel. Every entry point is a leaf, so a page evaluates only w
 Inside the package, files reach other workspace packages only through leaves:
 `@reintersect/ui/components/*` (including `PostPreviewSkeleton`), `@reintersect/facehash`,
 `@reintersect/ui/utils`, `./isMobile`, `./useTimestamp`, `./useEmojiColour` and `./customEmojiImage`
-(and `./emojiColourMaps.json`, only from the server-side tint);
+(and `@reintersect/effect/emojiColours/emojiMaps.json`, only from the server-side tint);
 `@reintersect/tiptap-svelte/components/MaybeStaticContent`, `/components/DecisionMentionCard`,
 `/components/TextReactionMarker`, `/adapters`, `/readOnlyConfigs`, `/anchorHighlights`,
 `/textReactionMarkers`, `/imageColumns` and `/customEmojiAdapter`;
@@ -223,7 +223,7 @@ sends, or "N people" when it sends none. On an index card (`interactive={false}`
 `role="img"` chip under the card's link, so the title stays the card's one tab stop. The tint comes
 from `ViewerReactionTint`, which the `#ViewerReactionTint.svelte` condition swaps per bundle:
 `ViewerReactionTintStatic` (server) reads the full colour map from
-`@reintersect/ui/emojiColourMaps.json` (`reactionColourMaps.ts`) and writes `--emoji-edge` and the
+`@reintersect/effect/emojiColours/emojiMaps.json` (`reactionColourMaps.ts`) and writes `--emoji-edge` and the
 tint's `background` into the HTML; `ViewerReactionTint` (browser) has no style in its template, so
 hydration adopts the server's styles untouched, and its attachments write the same values once
 `useEmojiColour` has lazily loaded the map after mount (a chip mounted later, on a new page, gets

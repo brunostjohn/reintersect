@@ -1,0 +1,227 @@
+/// <reference types="jest" />
+
+import { fireEvent, render } from "@testing-library/react-native";
+import { AgentMarkdown } from "./AgentMarkdown";
+
+const mockOpenImage = jest.fn();
+const mockPush = jest.fn();
+const mockOpenBrowser = jest.fn();
+const mockCopy = jest.fn();
+
+jest.mock("@sentry/react-native", () => ({ captureException: jest.fn() }));
+jest.mock("@reintersect/ui-react-native", () => {
+  const { createContext } = jest.requireActual<typeof import("react")>("react");
+  const { Pressable, Text, View } = require("react-native");
+  return {
+    Badge: { Root: View },
+    Button: Pressable,
+    cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+    Text,
+    TextClassContext: createContext<string | undefined>(undefined),
+  };
+});
+jest.mock("marked", () => require("../../node_modules/marked/lib/marked.umd.js"));
+jest.mock("react-native-svg", () => {
+  const { createElement } = jest.requireActual<typeof import("react")>("react");
+  const { Text, View } = require("react-native");
+  const Group = ({ children }: { children?: import("react").ReactNode }) =>
+    createElement(View, null, children);
+  return {
+    __esModule: true,
+    default: Group,
+    Circle: Group,
+    G: Group,
+    Line: Group,
+    Path: Group,
+    Text: ({ children }: { children?: import("react").ReactNode }) =>
+      createElement(Text, null, children),
+  };
+});
+jest.mock("@reintersect/tiptap/react-native", () => {
+  const { createElement } = jest.requireActual<typeof import("react")>("react");
+  const { Text } = require("react-native");
+  return {
+    ContentCard: ({ title }: { title: string }) => createElement(Text, null, title),
+    LineStrut: () => null,
+    useInlineBoxAlignment: () => ({ style: undefined, onStrutLayout: () => undefined }),
+    MentionNode: ({ node }: { node: { attrs: { itemType: string; text: string } } }) =>
+      createElement(Text, null, `${node.attrs.itemType}:${node.attrs.text}`),
+    resolveImageSource: ({ src }: { src: string | null }) => (src ? { uri: src } : undefined),
+    TiptapContent: ({
+      content,
+    }: {
+      content: { content: { attrs: { language: string }; content: { text: string }[] }[] };
+    }) => {
+      const [block] = content.content;
+      return createElement(Text, null, `${block?.attrs.language}|${block?.content[0]?.text}`);
+    },
+    useTiptapContentOptions: () => ({}),
+    highlightCode: (code: string, language: string | null) =>
+      language === "typescript" ? [{ className: "keyword", text: `${language}|${code}` }] : null,
+    MONO_FONT_CLASS: "font-mono",
+  };
+});
+jest.mock("@reintersect/tiptap/isomorphic", () => ({
+  getPreferredImageDimensions: ({ width, height }: { width: number; height: number }) => ({
+    aspectRatio: width / height,
+    preferredWidth: 600,
+  }),
+  MAX_IMAGE_HEIGHT: 400,
+  MAX_IMAGE_WIDTH: 600,
+  plainTextFromContent: () => "",
+  TABLE_CELL_MIN_WIDTH: 64,
+  toMentionable: (type: string) =>
+    ({ circle: "circle", conversation: "post", person: "person" })[type],
+  videoMomentText: () => "",
+}));
+jest.mock("@reintersect/tiptap/isomorphic/codeBlock", () => ({
+  formatLanguageLabel: (language: string | null) => language ?? "Plaintext",
+}));
+jest.mock("@reintersect/database/zero/react", () => ({
+  useQuery: (query: { result: unknown } | false) => [query ? query.result : undefined],
+}));
+jest.mock("@reintersect/zero", () => ({
+  queries: {
+    circles: {
+      byId: () => ({ result: { id: "circle-1", name: "Frens", emoji: "🎉" } }),
+      findBySlug: () => ({ result: undefined }),
+    },
+    people: { person: () => ({ result: { user: { name: "Bruno St John" } } }) },
+    posts: { thisPost: () => ({ result: undefined }) },
+  },
+}));
+jest.mock("expo-image", () => ({ Image: require("react-native").Image }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: mockOpenBrowser }));
+jest.mock("@/components/agents/AgentMessageActions", () => ({
+  copyAgentText: (text: string) => mockCopy(text),
+}));
+jest.mock("@/components/native/Icon", () => ({ Icon: () => null }));
+jest.mock("@/hooks/useTheme", () => ({
+  useResolvedScheme: () => "light",
+  useTheme: () => ({ border: "#e4e4e7", mutedForeground: "#71717a" }),
+}));
+jest.mock("@/lib/haptics", () => ({ haptics: { tap: jest.fn() } }));
+jest.mock("@/components/ImageLightbox", () => ({
+  useImageLightbox: () => ({ open: mockOpenImage }),
+}));
+jest.mock("@/hooks/useAuthHeaders", () => ({ useAuthHeaders: () => ({ Cookie: "private" }) }));
+jest.mock("@/lib/constants", () => ({
+  API_URL: "https://api.example.com",
+  DASHBOARD_URL: "https://app.example.com",
+}));
+jest.mock("@/lib/routes", () => ({ redirectUrlToRoute: () => null }));
+
+const layoutWidth = { nativeEvent: { layout: { width: 320, height: 200 } } };
+
+it("renders parsed formatting, tasks, tables, and opens a safe image", () => {
+  mockOpenImage.mockReset();
+  const screen = render(
+    <AgentMarkdown
+      content={
+        "# Summary\n\n- [x] Ship\n- [ ] Review\n\n| Item | State |\n| --- | --- |\n| App | Done |\n\n![Chart](https://images.example.com/chart.png)\n\n`code`"
+      }
+    />,
+  );
+  expect(screen.getByText("Summary")).toBeTruthy();
+  expect(screen.getByText("Ship")).toBeTruthy();
+  expect(screen.getByText("Done")).toBeTruthy();
+  expect(screen.getByText(/code/)).toBeTruthy();
+  expect(screen.queryByText("☑")).toBeNull();
+  fireEvent.press(screen.getByRole("imagebutton"));
+  expect(mockOpenImage).toHaveBeenCalledWith({
+    alt: "Chart",
+    uri: "https://images.example.com/chart.png",
+  });
+});
+
+it("numbers an ordered list from its start", () => {
+  const screen = render(<AgentMarkdown content={"1. First\n2. Second\n\n3. Third"} />);
+  expect(screen.getByText("1.")).toBeTruthy();
+  expect(screen.getByText("2.")).toBeTruthy();
+});
+
+it("highlights code with the shared highlighter inside one frame and copies it", () => {
+  mockCopy.mockReset();
+  const screen = render(<AgentMarkdown content={"```ts\nconst a = 1;\n```"} />);
+  expect(screen.getByText("typescript|const a = 1;")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "Copy code" }));
+  expect(mockCopy).toHaveBeenCalledWith("const a = 1;");
+});
+
+it("renders math as a readable labelled expression and copies the source", () => {
+  mockCopy.mockReset();
+  const screen = render(
+    <AgentMarkdown
+      content={
+        "Holds while $\\lvert h_i - \\hat{h} \\rvert < \\epsilon$ for $5 and $10.\n\n$$\n\\operatorname{pitch}(n) = \\sum_{i=0}^{n} \\frac{h_i}{1 + e^{-\\gamma i}}\n$$"
+      }
+    />,
+  );
+  expect(screen.getByText("Math")).toBeTruthy();
+  expect(screen.getByText("pitch(n) = Σᵢ₌₀ⁿ hᵢ/(1 + e^(−γ i))")).toBeTruthy();
+  expect(screen.getByText(/\| hᵢ − h\u0302 \| < ε/)).toBeTruthy();
+  expect(screen.getByText(/for \$5 and \$10/)).toBeTruthy();
+  expect(screen.queryByText(/\$\$/)).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "Copy" }));
+  expect(mockCopy).toHaveBeenCalledWith(
+    "\\operatorname{pitch}(n) = \\sum_{i=0}^{n} \\frac{h_i}{1 + e^{-\\gamma i}}",
+  );
+});
+
+it("draws a chart from Point children instead of raw MDX", () => {
+  const screen = render(
+    <AgentMarkdown
+      content={
+        'Latency:\n\n<Chart kind="line" title="p95 response time" unit="ms">\n<Point label="Mon" value={182} />\n<Point label="Tue" value={174} />\n</Chart>'
+      }
+    />,
+  );
+  const chart = screen.getByRole("image");
+  expect(chart.props.accessibilityLabel).toBe("p95 response time, ms, Mon: 182, Tue: 174");
+  fireEvent(chart, "layout", layoutWidth);
+  expect(screen.getByText("Mon")).toBeTruthy();
+  expect(screen.queryByText(/<Point/)).toBeNull();
+  expect(screen.queryByText(/<Chart/)).toBeNull();
+});
+
+it("keeps Details collapsed until its title is pressed", () => {
+  const screen = render(
+    <AgentMarkdown
+      content={
+        '<Details title="The full backoff math">\n- attempt 1: 1s\n- attempt 2: 2s\n</Details>'
+      }
+    />,
+  );
+  expect(screen.queryByText(/<Details/)).toBeNull();
+  expect(screen.queryByText("attempt 1: 1s")).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "The full backoff math" }));
+  expect(screen.getByText("attempt 1: 1s")).toBeTruthy();
+});
+
+it("resolves inline mentions into chips", () => {
+  const screen = render(
+    <AgentMarkdown
+      content={
+        'Looping in <Mention type="person" id="member-1" label="Old name" /> from <Mention type="circle" id="circle-1" />.'
+      }
+    />,
+  );
+  expect(screen.getByText("person:Bruno St John")).toBeTruthy();
+  expect(screen.getByText("circle:Frens")).toBeTruthy();
+  expect(screen.queryByText(/<Mention/)).toBeNull();
+});
+
+it("renders badges, keys and unclosed tags without raw markup", () => {
+  const screen = render(
+    <AgentMarkdown
+      content={
+        'Deploys are <Badge label="paused" variant="destructive" />, press <Kbd keys="mod+K" />.\n\n<Callout title="Heads up">\nStill streaming'
+      }
+    />,
+  );
+  expect(screen.getByText("paused")).toBeTruthy();
+  expect(screen.getByText("⌘ K")).toBeTruthy();
+  expect(screen.getByText("Still streaming")).toBeTruthy();
+  expect(screen.queryByText(/<Callout|<Badge|<Kbd/)).toBeNull();
+});

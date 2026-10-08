@@ -103,7 +103,7 @@
   "settings_agents_sharing_off": "Off",
   "settings_agents_sharing_load_failed": "Couldn't load sharing settings.",
   "settings_agents_coding_totals_empty": "No one has contributed to this workspace's memory yet.",
-  "settings_agents_coding_totals_no_runs": "{count, plural, one {{count} member has contributed. No coding agent has run here yet.} other {{count} members have contributed. No coding agent has run here yet.}}",
+  "settings_agents_coding_totals_no_runs": "{count, plural, one {{count} member has added to this workspace's memory. No coding agent has run here yet.} other {{count} members have added to this workspace's memory. No coding agent has run here yet.}}",
   "settings_agents_coding_totals_across": "{count, plural, one {{count} member has contributed, across {repositories}.} other {{count} members have contributed, across {repositories}.}}",
   "settings_agents_coding_heading": "Coding agents",
   "settings_agents_coding_load_failed": "Couldn't read the workspace counts.",

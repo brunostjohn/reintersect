@@ -1,5 +1,6 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { htmlToPlainText } from "./plainText";
+import { htmlToPlainText, plainTextFromContent } from "./plainText";
 
 describe("htmlToPlainText", () => {
   it("strips tags", () => {
@@ -27,5 +28,81 @@ describe("htmlToPlainText", () => {
     // The typed text "&amp;" serializes as "&amp;amp;" and must decode back to "&amp;".
     expect(htmlToPlainText("&amp;amp;")).toBe("&amp;");
     expect(htmlToPlainText("&amp;lt;")).toBe("&lt;");
+  });
+});
+
+describe("plainTextFromContent", () => {
+  const doc = (content: JSONContent[]): JSONContent => ({ content, type: "doc" });
+
+  it("returns empty text for missing content", () => {
+    expect(plainTextFromContent(null)).toBe("");
+    expect(plainTextFromContent(undefined)).toBe("");
+  });
+
+  it("concatenates marked inline runs without splitting words", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          {
+            content: [
+              { text: "bo", type: "text", marks: [{ type: "bold" }] },
+              { text: "ld", type: "text" },
+            ],
+            type: "paragraph",
+          },
+        ]),
+      ),
+    ).toBe("bold");
+  });
+
+  it("joins blocks with single spaces and collapses whitespace", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          { content: [{ text: "First", type: "text" }], type: "paragraph" },
+          { type: "paragraph" },
+          { content: [{ text: "  Last  ", type: "text" }], type: "paragraph" },
+        ]),
+      ),
+    ).toBe("First Last");
+  });
+
+  it("renders mentions as @labels and emoji as native characters", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          {
+            content: [
+              { attrs: { id: "member-1", text: "Ada" }, type: "mention" },
+              { text: " shipped ", type: "text" },
+              { attrs: { name: "rocket" }, type: "emoji" },
+            ],
+            type: "paragraph",
+          },
+        ]),
+      ),
+    ).toBe("@Ada shipped 🚀");
+  });
+
+  it("flattens nested list structure", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          {
+            content: [
+              {
+                content: [{ content: [{ text: "One", type: "text" }], type: "paragraph" }],
+                type: "listItem",
+              },
+              {
+                content: [{ content: [{ text: "Two", type: "text" }], type: "paragraph" }],
+                type: "listItem",
+              },
+            ],
+            type: "bulletList",
+          },
+        ]),
+      ),
+    ).toBe("One Two");
   });
 });

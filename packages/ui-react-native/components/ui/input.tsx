@@ -1,11 +1,24 @@
+import { useColorScheme } from "nativewind";
 import { Platform, TextInput, type TextInputProps } from "react-native";
 import { cn } from "#lib/utils.ts";
 
+const NATIVE_FIELD_TEXT = "font-sans text-[16px] text-foreground";
+
 function Input({ className, ...props }: TextInputProps & React.RefAttributes<TextInput>) {
+  const { colorScheme } = useColorScheme();
+
   return (
     <TextInput
+      keyboardAppearance={colorScheme ?? "default"}
       className={cn(
-        "dark:bg-input/30 border-input bg-background text-foreground flex h-10 w-full min-w-0 flex-row items-center rounded-md border px-3 py-1 text-base leading-5 shadow-sm shadow-black/5 sm:h-9",
+        "font-sans text-foreground flex w-full min-w-0 flex-row items-center",
+        Platform.select({
+          native: cn(
+            NATIVE_FIELD_TEXT,
+            "h-11 rounded-md border border-input bg-transparent px-3 py-0",
+          ),
+          web: "dark:bg-input/30 border-input bg-background h-10 rounded-md border px-3 py-1 text-base leading-5 shadow-sm shadow-black/5 sm:h-9",
+        }),
         props.editable === false &&
           cn(
             "opacity-50",
@@ -17,7 +30,7 @@ function Input({ className, ...props }: TextInputProps & React.RefAttributes<Tex
             "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
             "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
           ),
-          native: "placeholder:text-muted-foreground/50",
+          native: "placeholder:text-muted-foreground",
         }),
         className,
       )}
@@ -26,4 +39,4 @@ function Input({ className, ...props }: TextInputProps & React.RefAttributes<Tex
   );
 }
 
-export { Input };
+export { Input, NATIVE_FIELD_TEXT };

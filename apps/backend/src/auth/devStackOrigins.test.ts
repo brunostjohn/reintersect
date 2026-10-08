@@ -17,6 +17,8 @@ describe("development stack origins", () => {
       "app://-",
       "exp://",
       "exp://**",
+      "exp+reintersect://",
+      "exp+reintersect://**",
     ]);
   });
 

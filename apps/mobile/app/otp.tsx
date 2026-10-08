@@ -1,63 +1,57 @@
-import { effectTsResolver } from "@hookform/resolvers/effect-ts";
-import { Button, Input, Label, Text } from "@reintersect/ui-react-native";
+import { m } from "@reintersect/copy/messages";
+import { Button, Text } from "@reintersect/ui-react-native";
 import { captureException } from "@sentry/react-native";
 import { useMutation } from "@tanstack/react-query";
-import { Schema } from "effect";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { ArrowLeft } from "lucide-react-native";
 import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { View } from "react-native";
-import { Logo } from "@/components/icons";
-import { auth } from "@/lib";
+import { ActivityIndicator, View } from "react-native";
+import { AuthScaffold } from "@/components/auth/AuthScaffold";
+import { AuthTextAction } from "@/components/auth/AuthTextAction";
+import { OTP_LENGTH, OtpCodeField } from "@/components/auth/OtpCodeField";
+import { useResendCode } from "@/components/auth/useResendCode";
+import { useTheme } from "@/hooks/useTheme";
+import { auth } from "@/lib/auth";
+import { haptics } from "@/lib/haptics";
+
+const resolveOrgDestination = (
+  orgs: readonly unknown[] | null | undefined,
+  activeOrganizationId: string | null | undefined,
+): "/" | "/onboarding" | "/pick-org" => {
+  if (orgs?.length === 0) return "/onboarding";
+  if (orgs?.length && !activeOrganizationId) return "/pick-org";
+  return "/";
+};
 
 export default function OTP() {
-  const { email } = useLocalSearchParams<{ email: string }>();
+  const { email = "" } = useLocalSearchParams<{ email: string }>();
   const router = useRouter();
-  const [invalidOTP, setInvalidOTP] = useState(false);
-
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-  } = useForm({
-    defaultValues: {
-      otp: "",
-    },
-    resolver: effectTsResolver(
-      Schema.Struct({
-        otp: Schema.String.pipe(
-          Schema.minLength(1, { message: () => "OTP must be at least 1 characters long." }),
-          Schema.maxLength(6, { message: () => "OTP must be at most 6 characters long." }),
-          Schema.nonEmptyString({ message: () => "OTP is required" }),
-          Schema.filter((s) => /^\d+$/.test(s), { message: () => "OTP must be a number" }),
-        ),
-      }),
-    ),
+  const theme = useTheme();
+  const [code, setCode] = useState("");
+  const [invalidCode, setInvalidCode] = useState(false);
+  const resend = useResendCode(email, () => {
+    setInvalidCode(false);
+    setCode("");
   });
 
   const otpMutation = useMutation({
     mutationKey: ["otp"],
     mutationFn: async (otp: string) => {
-      setInvalidOTP(false);
+      setInvalidCode(false);
 
-      const { error } = await auth.signIn.emailOtp({
-        email,
-        otp,
-      });
+      const { error } = await auth.signIn.emailOtp({ email, otp });
 
       if (error && "code" in error && error.code === "INVALID_OTP") {
-        setInvalidOTP(true);
+        haptics.error();
+        setCode("");
+        setInvalidCode(true);
         return;
       }
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       const { data: sessionData, error: sessionError } = await auth.getSession();
-      if (sessionError) {
-        throw sessionError;
-      }
+      if (sessionError) throw sessionError;
 
       if (!(sessionData?.user.firstName && sessionData?.user.lastName)) {
         router.push("/onboarding");
@@ -65,96 +59,77 @@ export default function OTP() {
       }
 
       const { data: orgs, error: orgsError } = await auth.organization.list();
+      if (orgsError) throw orgsError;
 
-      if (orgsError) {
-        throw orgsError;
-      }
-
-      if (orgs?.length === 0 && !(sessionData?.user.firstName && sessionData?.user.lastName)) {
-        router.push("/onboarding");
-      }
-
-      if (orgs?.length === 0 && sessionData?.user.firstName && sessionData?.user.lastName) {
-        router.push("/onboarding");
-        return;
-      }
-
-      if (orgs?.length && !sessionData?.session?.activeOrganizationId) {
-        router.push("/pick-org");
-        return;
-      }
-
-      router.push("/");
+      router.push(resolveOrgDestination(orgs, sessionData?.session?.activeOrganizationId));
     },
-    onError: (e) => {
-      captureException(e);
-      console.error(e);
-    },
+    onError: (cause) => captureException(cause),
   });
 
-  const onSubmit = ({ otp }: { otp: string }) => {
+  const verify = (otp: string) => {
+    if (otp.length !== OTP_LENGTH || otpMutation.isPending) return;
     otpMutation.mutate(otp);
   };
 
-  if (!email) {
-    router.push("/login");
-    return;
-  }
+  const changeCode = (next: string) => {
+    if (otpMutation.isPending) return;
+    setCode(next);
+    if (invalidCode) setInvalidCode(false);
+    if (next.length === OTP_LENGTH && next !== code) verify(next);
+  };
+
+  if (!email) return <Redirect href="/login" />;
 
   return (
-    <View className="flex-1 items-center justify-center gap-6 p-8">
-      <View className="flex flex-col items-center justify-center gap-2">
-        <Logo height={50} width={50} />
-        <View className="flex flex-col items-center justify-center gap-0">
-          <Text variant="h3" className="font-sans text-center">
-            Reintersect
+    <AuthScaffold subtitle={m.auth_otp_description({ email })}>
+      <View className="gap-3">
+        <OtpCodeField
+          testID="otpInput"
+          value={code}
+          onChangeText={changeCode}
+          invalid={invalidCode}
+        />
+        {invalidCode ? (
+          <Text accessibilityLiveRegion="polite" className="text-center text-destructive text-sm">
+            {m.mobile_app_otp_invalid()}
           </Text>
-          <Text variant="muted" className="text-center">
-            Enter the One Time Passcode sent to {email}.
+        ) : null}
+        {otpMutation.isError ? (
+          <Text className="text-center text-destructive text-sm">
+            {m.mobile_app_otp_failed_to_sign_in_please()}
           </Text>
+        ) : null}
+      </View>
+      <View className="gap-3">
+        <Button
+          testID="otpContinueButton"
+          variant="brand"
+          disabled={code.length !== OTP_LENGTH || otpMutation.isPending}
+          onPress={() => verify(code)}
+        >
+          {otpMutation.isPending ? <ActivityIndicator color={theme.brandForeground} /> : null}
+          <Text>{m.common_actions_sign_in()}</Text>
+        </Button>
+        <View>
+          <AuthTextAction
+            testID="otpResendButton"
+            label={resend.label}
+            accessibilityLabel={m.mobile_app_otp_resend_code()}
+            disabled={resend.disabled}
+            onPress={resend.resend}
+          />
+          {resend.failed ? (
+            <Text className="text-center text-destructive text-sm">
+              {m.auth_otp_resend_failed()}
+            </Text>
+          ) : null}
+          <AuthTextAction
+            icon={ArrowLeft}
+            label={m.common_actions_go_back()}
+            onPress={() => router.back()}
+          />
         </View>
       </View>
-      <View className="flex flex-col items-start justify-center gap-2 w-full">
-        <Label>One Time Passcode</Label>
-        <Controller
-          name="otp"
-          control={control}
-          render={({ field: { onChange, onBlur, value } }) => (
-            <Input
-              textContentType="oneTimeCode"
-              autoComplete="one-time-code"
-              keyboardType="numeric"
-              placeholder="000000"
-              onChangeText={onChange}
-              onBlur={onBlur}
-              value={value}
-              editable={!otpMutation.isPending}
-            />
-          )}
-        />
-        {errors.otp && (
-          <Text variant="muted" className="text-destructive">
-            {errors.otp?.message}
-          </Text>
-        )}
-        {invalidOTP && (
-          <Text variant="muted" className="text-destructive">
-            Invalid OTP. Please try again.
-          </Text>
-        )}
-        {otpMutation.isError && (
-          <Text variant="muted" className="text-destructive">
-            Failed to sign in. Please try again.
-          </Text>
-        )}
-      </View>
-      <Button
-        className="w-full bg-brand-700 active:bg-brand-800"
-        onPress={handleSubmit(onSubmit)}
-        disabled={otpMutation.isPending}
-      >
-        <Text className="text-white">Continue</Text>
-      </Button>
-    </View>
+    </AuthScaffold>
   );
 }

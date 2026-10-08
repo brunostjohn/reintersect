@@ -22,7 +22,11 @@ import { listInstallationRepositories } from "@reintersect/effect/services/githu
 import { Array, Clock, Effect, Match, Option } from "effect";
 import { observeExternalReferenceRequest } from "#analytics/externalReferences";
 import { scheduleConnectorResourceSync } from "#connectorMemorySync";
-import { IntegrationError, IntegrationNotConfiguredCause } from "#errors/index";
+import {
+  IntegrationError,
+  IntegrationNotConfiguredCause,
+  IntegrationUpstreamCause,
+} from "#errors/index";
 import { CurrentOrgAndMember, type OrgAndMember } from "#middleware/org/definition";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { IntegrationsRPC } from "#rpc";
@@ -36,6 +40,7 @@ import {
   resolveAndPersist,
 } from "./integrationsReferences";
 import { resolveCallShareLink } from "./integrationsShareLinks";
+import { rememberMobileIntegration } from "./mobileIntegrationState";
 
 const LIST_GITHUB_REPOSITORIES_OPERATION = "listWorkspaceGithubRepositories";
 
@@ -276,9 +281,29 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
           scope: "workspace",
         });
 
-        return yield* workspaceIntegrations
+        const started = yield* workspaceIntegrations
           .begin({ orgId: org.id, memberId: member.id, provider, returnTo: returnTo ?? null })
           .pipe(mapIntegrationFailure({ provider, operation: "beginWorkspace" }));
+
+        yield* rememberMobileIntegration({
+          authorizeUrl: started.authorizeUrl,
+          provider,
+          scope: "workspace",
+          memberId: member.id,
+          orgId: org.id,
+          userId: user.id,
+        }).pipe(
+          Effect.catchTag("RedisError", () =>
+            Effect.fail(
+              new IntegrationError({
+                message: "Failed to begin mobile integration authorization",
+                cause: new IntegrationUpstreamCause({ provider, operation: "beginWorkspace" }),
+              }),
+            ),
+          ),
+        );
+
+        return started;
       }),
 
       ListWorkspaceGithubRepositories: Effect.fn("integrations.listWorkspaceGithubRepositories")(

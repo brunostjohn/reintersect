@@ -34,6 +34,13 @@ export const makeRedisReadCommands = ({ bun, io }: RedisConnections) => {
     });
   });
 
+  const getAndDelete = Effect.fn("RedisClientService.getAndDelete")((key: string) =>
+    Effect.tryPromise({
+      try: () => io.getdel(key),
+      catch: (error) => redisGetError("Failed to take a Redis value.", error),
+    }),
+  );
+
   const getBytes = Effect.fn("RedisClientService.getBytes")(function* (key: string) {
     const value = yield* Effect.tryPromise({
       try: () => io.getBuffer(key),
@@ -48,5 +55,5 @@ export const makeRedisReadCommands = ({ bun, io }: RedisConnections) => {
     );
   });
 
-  return { get, getBytes, has };
+  return { get, getAndDelete, getBytes, has };
 };

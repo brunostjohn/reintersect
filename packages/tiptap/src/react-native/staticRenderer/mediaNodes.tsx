@@ -1,0 +1,112 @@
+import type { ReactNode } from "react";
+import type { FileNodeAttrs, ImageNodeAttrs, NodeRendererProps } from "./types";
+import { m } from "@reintersect/copy/messages";
+import { Image } from "expo-image";
+import { FileText } from "lucide-react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
+import {
+  getPreferredImageDimensions,
+  MAX_IMAGE_HEIGHT,
+  MAX_IMAGE_WIDTH,
+} from "#isomorphic/nodes/imageSizing.ts";
+import { formatFileSize } from "#isomorphic/nodes/utils.ts";
+import { ContentCard } from "./card";
+import { useTiptapContentOptions } from "./context";
+import { resolveImageSource } from "./imageSource";
+import { ContentIcon } from "./symbol";
+
+const FALLBACK_IMAGE_DIMENSIONS = { height: MAX_IMAGE_HEIGHT, width: MAX_IMAGE_WIDTH };
+
+export const ImageNode = ({ node }: NodeRendererProps) => {
+  const attrs = node.attrs as unknown as ImageNodeAttrs;
+  const { assetBaseUrl, assetHeaders, onPressImage } = useTiptapContentOptions();
+  const { src, title, width, height, blurhash } = attrs;
+
+  const source = resolveImageSource({ src, title, assetBaseUrl, assetHeaders });
+
+  const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
+    width && height ? { height, width } : FALLBACK_IMAGE_DIMENSIONS,
+  );
+
+  if (!source) return null;
+
+  return (
+    <View className="my-2 self-start" style={{ maxWidth: preferredWidth, width: "100%" }}>
+      <Pressable
+        className="overflow-hidden rounded-xl"
+        style={{ aspectRatio, width: "100%" }}
+        onPress={onPressImage ? () => onPressImage(attrs) : undefined}
+        disabled={!onPressImage}
+        accessibilityRole={onPressImage ? "imagebutton" : "image"}
+        accessibilityLabel={attrs.alt ?? title ?? undefined}
+      >
+        <Image
+          source={source}
+          placeholder={blurhash ? { blurhash } : undefined}
+          alt={attrs.alt ?? title ?? undefined}
+          recyclingKey={attrs.id ?? src ?? undefined}
+          contentFit="cover"
+          transition={150}
+          style={{ flex: 1 }}
+        />
+      </Pressable>
+    </View>
+  );
+};
+
+interface FileCardProps {
+  title: string | null;
+  size: number | null;
+  trailing?: ReactNode;
+  onPress?: () => void;
+}
+
+const FileCard = ({ title, size, trailing, onPress }: FileCardProps) => (
+  <ContentCard
+    title={title ?? m.common_labels_file()}
+    subtitle={formatFileSize(size ?? 0)}
+    leading={<ContentIcon icon={FileText} size={20} tone="secondary" />}
+    trailing={trailing}
+    onPress={onPress}
+  />
+);
+
+export const FileNode = ({ node }: NodeRendererProps) => {
+  const attrs = node.attrs as unknown as FileNodeAttrs;
+  const { onPressFile } = useTiptapContentOptions();
+
+  return (
+    <FileCard
+      title={attrs.title}
+      size={attrs.size}
+      onPress={onPressFile ? () => onPressFile(attrs) : undefined}
+    />
+  );
+};
+
+export const ImagePlaceholderNode = ({ node }: NodeRendererProps) => {
+  const width = typeof node.attrs?.width === "number" ? node.attrs.width : null;
+  const height = typeof node.attrs?.height === "number" ? node.attrs.height : null;
+  const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
+    width && height ? { height, width } : FALLBACK_IMAGE_DIMENSIONS,
+  );
+
+  return (
+    <View className="my-2 self-start" style={{ maxWidth: preferredWidth, width: "100%" }}>
+      <View
+        className="items-center justify-center overflow-hidden rounded-xl bg-muted"
+        style={{ aspectRatio, width: "100%" }}
+      >
+        <ActivityIndicator />
+      </View>
+    </View>
+  );
+};
+
+export const FilePlaceholderNode = ({ node }: NodeRendererProps) => (
+  <FileCard
+    title={typeof node.attrs?.title === "string" ? node.attrs.title : null}
+    size={typeof node.attrs?.size === "number" ? node.attrs.size : null}
+    trailing={<ActivityIndicator size="small" />}
+  />
+);

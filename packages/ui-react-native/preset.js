@@ -7,7 +7,20 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", "sans-serif"],
+        sans: ["Geist"],
+      },
+      fontSize: {
+        largetitle: ["34px", { lineHeight: "41px" }],
+        title1: ["28px", { lineHeight: "34px" }],
+        title2: ["22px", { lineHeight: "28px" }],
+        title3: ["20px", { lineHeight: "25px" }],
+        headline: ["17px", { lineHeight: "23px", fontWeight: "600" }],
+        body: ["17px", { lineHeight: "23px" }],
+        callout: ["16px", { lineHeight: "22px" }],
+        subhead: ["15px", { lineHeight: "20px" }],
+        footnote: ["13px", { lineHeight: "18px" }],
+        caption1: ["12px", { lineHeight: "16px" }],
+        caption2: ["11px", { lineHeight: "13px" }],
       },
       colors: {
         brand: {
@@ -56,6 +69,10 @@ module.exports = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        elevated: "hsl(var(--elevated))",
+        grouped: "hsl(var(--grouped))",
+        cell: "hsl(var(--cell))",
+        tertiary: "hsl(var(--tertiary))",
       },
       borderRadius: {
         lg: "var(--radius)",

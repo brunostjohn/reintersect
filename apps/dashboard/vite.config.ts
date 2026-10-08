@@ -26,10 +26,10 @@ const EMOJI_COLOUR_MAPS_PATH = join(
   "..",
   "..",
   "packages",
-  "ui",
+  "effect",
   "src",
-  "lib",
-  "emojiColourMaps.json",
+  "emojiColours",
+  "emojiMaps.json",
 );
 
 if (!existsSync(EMOJI_COLOUR_MAPS_PATH)) {

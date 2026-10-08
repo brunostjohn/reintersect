@@ -111,6 +111,7 @@ import {
   DevPostsApiLive,
   DevQueuesApiLive,
   DomainJoinRPCLive,
+  FacehashAvatar,
   FileApiLive,
   Health,
   IntegrationApiLive,
@@ -131,6 +132,7 @@ import {
   OrganisationRPCLive,
   PosthogProxy,
   PushRPCLive,
+  PushTokenApiLive,
   RealtimeActivityRPCLive,
   ReintersectApiHandlersLive,
   Rivet,
@@ -156,7 +158,12 @@ import { ShareViewerApiLive } from "#routes/shareViewer";
 import { SlackOAuthCallbackApiLive } from "#routes/slackOAuthCallback";
 import { AllRPCs } from "#rpc";
 import { effectOpenTelemetry } from "#sentry";
-import { AgentAttachments, BetterAuth as BetterAuthService, Zero } from "#services/index";
+import {
+  AgentAttachments,
+  BetterAuth as BetterAuthService,
+  ProductUsage,
+  Zero,
+} from "#services/index";
 import { RateLimiterRedisLayer } from "#services/rateLimiter";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
@@ -239,6 +246,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       ConnectDiscordPublicApiLive,
       ConnectSlackEventsApiLive,
       ConnectDiscordInteractionsApiLive,
+      PushTokenApiLive,
     ),
   ),
 );
@@ -269,6 +277,7 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   Rivet,
   RivetRoot,
   Health,
+  FacehashAvatar,
   PosthogProxy,
   SentryProxy,
   ToolkitLogoProxy,
@@ -331,6 +340,15 @@ const AllRoutes = Layer.mergeAll(InternalRoutes, ReintersectApiRoutes).pipe(
   Layer.provide(CorsMiddleware),
 );
 
+const AnalyticsLive = AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default));
+
+const ProductUsageLive = ProductUsage.Default.pipe(
+  Layer.provide(AnalyticsLive),
+  Layer.provide(MarketingLayer),
+  Layer.provide(DrizzleLayer),
+  Layer.provide(RedisClientService.Default),
+);
+
 const LayersLive = Layer.mergeAll(
   BunHttpServer.layer({
     port: Number(
@@ -382,7 +400,7 @@ const LayersLive = Layer.mergeAll(
   DrizzleLayer,
   PublicRecapQueries.Default.pipe(Layer.provide(DrizzleLayer)),
   PublicRsvpQueries.Default.pipe(Layer.provide(DrizzleLayer)),
-  AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),
+  AnalyticsLive,
   LoopsLayer,
   AttioService.Default,
   MarketingLayer,
@@ -430,6 +448,7 @@ const LayersLive = Layer.mergeAll(
       ),
     ),
   ),
+  ProductUsageLive,
 );
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(

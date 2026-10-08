@@ -320,9 +320,9 @@ zero-cache is configured by Rocicorp and does not read these.
 | Variable | Use |
 | --- | --- |
 | `EXPO_APP_STAGE` | Mobile runtime stage selector. |
-| `EXPO_IN_E2E` | Enables E2E URL routing. |
+| `EXPO_PUBLIC_IN_E2E` | Enables E2E URL routing (EXPO_PUBLIC_ so release bundles inline it). |
 | `EXPO_IN_EAS` | Build/runtime flag for EAS execution contexts. |
-| `EXPO_SENTRY_DSN` | Mobile Sentry DSN. |
+| `EXPO_PUBLIC_SENTRY_DSN` | Mobile Sentry DSN (public; tracked in `apps/mobile/.env`). |
 | `SENTRY_AUTH_TOKEN` | Build-time source map upload token. |
 
 ## Continuous integration
