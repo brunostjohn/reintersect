@@ -463,6 +463,9 @@ export interface FrontendAnalyticsEventProperties {
     source: ExecuteSource;
     call_id?: string;
   };
+  conversation_text_copied: {
+    source: "post" | "reply";
+  };
   post_resources_shown: {
     post_id: string;
     linked_count: number;

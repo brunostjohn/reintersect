@@ -439,7 +439,6 @@ describe("SelectionAnchorState targets", () => {
     const target: SelectionAnchorTarget = {
       kind: "surface",
       id: "seg:4",
-      copySource: null,
       actions: ACTIONS,
     };
 

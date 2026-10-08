@@ -1,4 +1,6 @@
 {
+  "circles_copy_text": "Copy text",
+  "circles_copy_text_failed": "Failed to copy text",
   "circles_former_member": "a former member",
   "circles_add_members_failed": "Failed to add members",
   "circles_add_members_title": "Add people to {circleName}.",

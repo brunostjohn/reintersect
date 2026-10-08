@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { JSONContent } from "@tiptap/core";
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
@@ -14,6 +15,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
+  import CopyTextMenuItem from "$lib/components/teams/CopyTextMenuItem.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import { usePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
@@ -109,6 +111,7 @@
     </DropdownContextMenu.Item>
   {/if}
 
+  <CopyTextMenuItem content={reply.content as JSONContent} source="reply" />
   <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
     <LinkIcon class="mr-2 size-4" />
     {m.common_actions_copy_link()}

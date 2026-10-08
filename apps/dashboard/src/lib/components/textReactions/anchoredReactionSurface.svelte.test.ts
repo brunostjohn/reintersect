@@ -112,7 +112,6 @@ test("the container registers its selection target and reacted ranges", async ()
   const target: SelectionAnchorTarget = {
     kind: "surface",
     id: "segment-4",
-    copySource: null,
     actions: { teamId: "circle-1", canReact: () => false, react: () => undefined },
   };
 

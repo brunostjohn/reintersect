@@ -27,6 +27,7 @@
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
+  import CopyTextMenuItem from "$lib/components/teams/CopyTextMenuItem.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
@@ -210,6 +211,7 @@
     <DropdownContextMenu.Separator />
   {/if}
 
+  <CopyTextMenuItem content={post.content as JSONContent} source="post" />
   <DropdownContextMenu.Item closeOnSelect onSelect={() => void handleCopyLink()}>
     <LinkIcon class="mr-2 size-4" />
     {m.common_actions_copy_link()}

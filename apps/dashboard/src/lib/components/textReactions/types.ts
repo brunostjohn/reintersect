@@ -1,4 +1,4 @@
-import type { QuoteSource, TextAnchor } from "@reintersect/tiptap/isomorphic";
+import type { TextAnchor } from "@reintersect/tiptap/isomorphic";
 import type { TextReactionSnap } from "$lib/analytics/types";
 import type {
   ReactionActor,
@@ -60,7 +60,6 @@ export interface ConversationAnchorTarget extends TextReactionTarget {
 export interface SurfaceAnchorTarget {
   readonly kind: "surface";
   readonly id: string;
-  readonly copySource: QuoteSource | null;
   readonly copyHtml?: (current: CurrentSelectionAnchor) => string | undefined;
   readonly actions: AnchorSurfaceActions;
 }

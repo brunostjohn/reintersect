@@ -18,7 +18,7 @@
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
-  import { anchorTargetCopyHtml, anchorTargetQuoteSource } from "./anchorTargets.ts";
+  import { anchorTargetCopyHtml } from "./anchorTargets.ts";
   import { useSelectionAnchor } from "./selectionAnchor.svelte";
 
   const selectionAnchor = useSelectionAnchor();
@@ -79,7 +79,6 @@
     const copying = current;
     if (!copying) return;
 
-    const source = anchorTargetQuoteSource(copying.target);
     const clipHtml = anchorTargetCopyHtml(copying);
     const payload =
       clipHtml === undefined
@@ -87,7 +86,6 @@
             ranges: [copying.range],
             container: copying.container,
             plainText: copying.text,
-            provenance: source && { source, anchor: copying.anchor },
           })
         : { html: clipHtml, text: copying.text };
     try {

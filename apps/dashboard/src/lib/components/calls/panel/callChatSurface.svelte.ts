@@ -108,7 +108,6 @@ export const callMessageTarget = (
   return {
     kind: "surface",
     id: `chat-${message.id}`,
-    copySource: source,
     copyHtml: (current) => callMessageClipHtml(message, conversation, current),
     actions: {
       teamId: conversation.teamId,

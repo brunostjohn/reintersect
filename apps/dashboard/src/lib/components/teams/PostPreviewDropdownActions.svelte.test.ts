@@ -4,6 +4,31 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import PostPreviewDropdownActionsTest from "./PostPreviewDropdownActions.test.svelte";
 
+const clipboard = vi.hoisted(() => ({ write: vi.fn(), capture: vi.fn(), error: vi.fn() }));
+
+vi.mock("@reintersect/tiptap-svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/tiptap-svelte")>()),
+  writeClipboardPayload: clipboard.write,
+}));
+vi.mock("$lib/analytics", () => ({ analytics: { capture: clipboard.capture } }));
+vi.mock("$lib/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/utils")>()),
+  standardErrorHandlerFactory: () => clipboard.error,
+}));
+
+const COPY_CONTENT = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Hello ", marks: [{ type: "bold" }] },
+        { type: "mention", attrs: { id: "member-ada", text: "Ada", itemType: "person" } },
+      ],
+    },
+  ],
+};
+
 const VIEWER = "member-me";
 const OTHER = "member-other";
 
@@ -87,6 +112,7 @@ const AUTH_CONTEXT = new Map([[AUTH_CTX_KEY, { memberId: VIEWER, orgId: "org-1",
 
 const post = (authorId: string, overrides: Partial<CirclePost> = {}) =>
   ({
+    content: { type: "doc", content: [] },
     id: "post-1",
     authorId,
     teamId: "team-1",
@@ -107,6 +133,9 @@ const menuItem = (name: string) => screen.queryByRole("menuitem", { name });
 
 beforeEach(() => {
   cleanup();
+  clipboard.write.mockReset().mockResolvedValue(undefined);
+  clipboard.capture.mockClear();
+  clipboard.error.mockClear();
   mocks.engage.mockClear();
   mocks.writeText.mockClear();
   Object.defineProperty(navigator, "clipboard", {
@@ -244,4 +273,27 @@ describe("PostPreviewDropdownActions", () => {
     );
     expect(mocks.share).toHaveBeenCalledOnce();
   });
+});
+
+it("copies editable rich content without adding quote attributes", async () => {
+  renderMenu(VIEWER, { content: COPY_CONTENT });
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Copy text" }));
+  await waitFor(() => expect(clipboard.write).toHaveBeenCalledOnce());
+  const [payload] = clipboard.write.mock.calls[0];
+  expect(payload.html).toContain("<strong>Hello </strong>");
+  expect(payload.html).toContain('data-id="member-ada"');
+  expect(payload.html).toContain('data-mention-type="person"');
+  expect(payload.html).not.toContain("data-quote-source");
+  expect(payload.html).not.toContain("data-quote-anchor");
+  expect(payload.text).toContain("Ada");
+  expect(clipboard.capture).toHaveBeenCalledWith("conversation_text_copied", { source: "post" });
+});
+
+it("reports clipboard failure without recording success", async () => {
+  const failure = new Error("Clipboard denied");
+  clipboard.write.mockRejectedValue(failure);
+  renderMenu(VIEWER, { content: COPY_CONTENT });
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Copy text" }));
+  await waitFor(() => expect(clipboard.error).toHaveBeenCalledWith(failure));
+  expect(clipboard.capture).not.toHaveBeenCalled();
 });
