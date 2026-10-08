@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { Image as ImageNode } from "@reintersect/tiptap/isomorphic";
+import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterEach, expect, it, vi } from "vitest";
@@ -42,6 +43,14 @@ it("inserts the original URL at the retained selection and captures one outcome"
   expect(analytics.capture).toHaveBeenCalledExactlyOnceWith("gif_inserted", { provider: "klipy" });
   editor.commands.undo();
   expect(editor.getText()).toBe("beforeafter");
+});
+
+it("inserts the GIF as an external image the server does not treat as an upload", () => {
+  const editor = new Editor({ extensions: [StarterKit, ImageNode] });
+  editors.push(editor);
+
+  expect(insertPickedGif(editor, gif)).toBe(true);
+  expect(getUploadAssetIds(editor.getJSON())).toEqual([]);
 });
 
 it("does not insert or report success in a read-only editor", () => {

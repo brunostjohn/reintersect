@@ -274,7 +274,7 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
                 return {
                   type: this.type.name,
                   attrs: {
-                    id: randomId(),
+                    id: null,
                     src: image.src,
                     alt: image.alt,
                     title: image.title,
