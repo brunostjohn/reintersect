@@ -15,7 +15,10 @@ const makeApiKey = (id: string, overrides: Partial<ApiKeyTableSource> = {}): Api
   ...overrides,
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("ApiKeysTable", () => {
   it("renders loading, error/retry, and empty states", async () => {
@@ -72,7 +75,7 @@ describe("ApiKeysTable", () => {
       },
     });
 
-    await fireEvent.click(screen.getByRole("button", { name: /Last used/i }));
+    await fireEvent.click(screen.getAllByRole("button", { name: /Last used/i })[0]);
 
     const rows = screen.getAllByRole("row").slice(1);
     expect(within(rows[0]).getByText("Never used")).toBeDefined();
@@ -87,10 +90,13 @@ describe("ApiKeysTable", () => {
       },
     });
 
-    await fireEvent.pointerDown(screen.getByRole("button", { name: "Filter API keys" }), {
-      button: 0,
-      ctrlKey: false,
-    });
+    expect(screen.getAllByRole("button", { name: "Filter API keys", hidden: true })).toHaveLength(
+      1,
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Filter API keys" }));
+    expect(screen.getAllByRole("button", { name: "Filter API keys", hidden: true })).toHaveLength(
+      1,
+    );
     await fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Read and write" }));
 
     expect(screen.getByText("No matching API keys")).toBeDefined();
@@ -110,10 +116,7 @@ describe("ApiKeysTable", () => {
       },
     });
 
-    await fireEvent.pointerDown(screen.getByRole("button", { name: "Filter API keys" }), {
-      button: 0,
-      ctrlKey: false,
-    });
+    await fireEvent.click(screen.getByRole("button", { name: "Filter API keys" }));
     await fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Revoked" }));
 
     expect(screen.getByText("Revoked key")).toBeDefined();
@@ -198,5 +201,49 @@ describe("ApiKeysTable", () => {
       "The key could not be revoked. Please try again.",
     );
     expect(screen.getByRole("alertdialog", { name: "Revoke API key?" })).toBeDefined();
+  });
+  it("uses phone drawers for filtering and failed revoke confirmation", async () => {
+    const mediaQuery = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...mediaQuery,
+      media: query,
+      matches: query.includes("max-width: 767px"),
+    }));
+    const onRevoke = vi.fn().mockRejectedValue(new Error("offline"));
+    const view = render(ApiKeysTable, {
+      props: { apiKeys: [makeApiKey("active", { name: "Deployments" })], onRevoke },
+    });
+
+    expect(screen.getAllByRole("button", { name: "Filter API keys", hidden: true })).toHaveLength(
+      1,
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Filter API keys" }));
+    expect(screen.getAllByRole("button", { name: "Filter API keys", hidden: true })).toHaveLength(
+      1,
+    );
+    const filters = await screen.findByRole("dialog", { name: "Filter API keys" });
+    await fireEvent.click(
+      within(filters).getByRole("menuitemcheckbox", { name: "Read and write" }),
+    );
+    expect(
+      within(filters)
+        .getByRole("menuitemcheckbox", { name: "Read and write" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    await fireEvent.click(within(filters).getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText("Deployments")).toBeDefined();
+    view.unmount();
+
+    render(ApiKeysTable, {
+      props: { apiKeys: [makeApiKey("active", { name: "Deployments" })], onRevoke },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Revoke Deployments" }));
+    const confirmation = await screen.findByRole("dialog", { name: "Revoke API key?" });
+    await fireEvent.click(within(confirmation).getByRole("button", { name: "Revoke key" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The key could not be revoked.",
+    );
+    expect(onRevoke).toHaveBeenCalledWith("active");
+    expect(screen.getByRole("dialog", { name: "Revoke API key?" })).toBeDefined();
   });
 });

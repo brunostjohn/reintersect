@@ -82,7 +82,6 @@
   "settings_user_api_keys_previous_page": "Previous page",
   "settings_user_api_keys_next_page": "Next page",
   "settings_user_api_keys_revoke_title": "Revoke API key?",
-  "settings_user_api_keys_revoke_this_key": "This key",
   "settings_user_api_keys_revoke_description": "{name} will stop working immediately. Existing audit history will be retained.",
   "settings_user_api_keys_revoke_error": "The key could not be revoked. Please try again.",
   "settings_user_api_keys_keep_key": "Keep key",

@@ -49,3 +49,9 @@ export interface ApiKeysTableProps {
   readonly onRetry?: () => void;
   readonly onRevoke?: (keyId: string) => void | Promise<void>;
 }
+
+export interface ApiKeyFilterOptions {
+  readonly columnId: "access" | "status";
+  readonly value: ApiKeyAccess | ApiKeyStatus;
+  readonly checked: boolean;
+}

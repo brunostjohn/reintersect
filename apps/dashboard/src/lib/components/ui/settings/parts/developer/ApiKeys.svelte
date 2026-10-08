@@ -26,6 +26,7 @@
 </script>
 
 <SettingPartContainer
+  wide
   title={m.settings_user_nav_api_keys()}
   description={m.settings_user_api_keys_description()}
 >
