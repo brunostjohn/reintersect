@@ -1,7 +1,10 @@
 import { PostHog } from "posthog-react-native";
 import { API_URL, dev } from "@/lib/constants";
 
-const apiKey = process.env.EXPO_PUBLIC_POSTHOG_KEY;
+const apiKey =
+  process.env.EXPO_PUBLIC_APP_STAGE === "production"
+    ? process.env.EXPO_PUBLIC_POSTHOG_KEY
+    : process.env.EXPO_PUBLIC_POSTHOG_DEV_KEY;
 export const posthogConfigured = !dev && !!apiKey;
 
 export const posthog = new PostHog(apiKey ?? "disabled", {
