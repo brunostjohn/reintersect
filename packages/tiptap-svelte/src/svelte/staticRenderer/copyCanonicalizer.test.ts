@@ -26,6 +26,34 @@ const rangeOverNodeContents = (node: Node) => {
 };
 
 describe("buildClipboardPayload", () => {
+  it.each([true, false])("preserves selected images with gallery controls: %s", (interactive) => {
+    const { container, editor } = setup();
+    const image =
+      '<img src="https://example.com/image.png" id="upload-1" width="640" height="480">';
+    const rendered = interactive
+      ? `<button class="image-gallery-trigger"><picture>${image}</picture></button>`
+      : `<div><picture>${image}</picture></div>`;
+    editor.innerHTML = `<p>before</p><div class="tiptap-image">${rendered}</div><p>after</p><button>Remove</button>`;
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "before\nafter",
+    });
+
+    expect(payload?.html).not.toContain("<button");
+    const content: JSONContent = generateJSON(
+      payload?.html ?? "",
+      getBaseExtensions({ type: "posts" }),
+    );
+    expect(content.content?.map((node) => node.type)).toEqual(["paragraph", "image", "paragraph"]);
+    expect(content.content?.[1]?.attrs).toMatchObject({
+      id: "upload-1",
+      src: "https://example.com/image.png",
+      width: 640,
+      height: 480,
+    });
+  });
+
   it("copies a partial issue selection as one canonical reference with its URL", () => {
     const { container, editor } = setup();
     editor.innerHTML =

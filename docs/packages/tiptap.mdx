@@ -5,6 +5,11 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, sha
 
 `packages/tiptap` is the platform-neutral Tiptap package: shared types, schemas, validators, content helpers, server conversion, and the React Native editor. It is split into explicit runtime entrypoints so backend code, mobile code, and server rendering do not import the wrong dependencies. The Svelte editor lives in [`@reintersect/tiptap-svelte`](/packages/tiptap-svelte), which depends on this package.
 
+Image HTML preserves its source in `data-rei-image-src`. Browsers can resolve a bare upload ID
+in `src` against the current page during clipboard transfer; the image parser restores the
+preserved source so pasted and optimistic content keeps displaying the original upload until
+the server commits an independent copy and replaces the image ID and source.
+
 ## Export surface
 
 - `@reintersect/tiptap`

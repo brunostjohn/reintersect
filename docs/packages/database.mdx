@@ -180,6 +180,14 @@ one conversation/repository. The additive migration defaults existing rows to `f
 before the direct-storage worker rollout. Reopening can update the setting, and background saves
 read it from the database.
 
+## Upload copy provenance
+
+`FileUpload.copiedFromId` is a nullable source upload ID used to recognize an existing destination
+copy when an editor resubmits its original pasted ID. It deliberately has no foreign key: completed
+copies survive deletion of the source upload. Lookup is scoped to the destination location and
+uses the existing `(uploadLocation, locationId, status)` index. Apply the additive
+`20261111120200_file_upload_copies` migration before deploying the backend copy path.
+
 ## Image transform columns
 
 `fileUploads.prisma` adds the `FileTransformStatus` enum (`Pending`, `Completed`, `Skipped`,

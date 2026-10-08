@@ -1,31 +1,29 @@
-import type { BackgroundJobs } from "@reintersect/background-jobs";
-import type { TransactionService } from "@reintersect/effect/clientServices";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
-import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
+import { BadRequestError, NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
+import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Exit, Layer } from "effect";
 import {
   createAllDbsLayer,
   createContentWithFile,
   createContentWithFileAndImage,
   createFileUpload,
-  runTransaction,
   validParagraphContent,
 } from "#__test__/index";
+import { runInServerTransaction } from "#__test__/serverTransaction";
 import {
   associateUploads,
   deleteAssociatedUploads,
   publishDraftUploads,
 } from "#zero/helpers/files";
 
-const testLayer = Layer.merge(createAllDbsLayer({ seed: true }), BackgroundJobsTestLayer);
-
-const runWithJobs = <A, E>(effect: Effect.Effect<A, E, TransactionService | BackgroundJobs>) =>
-  Effect.flatMap(Effect.context<BackgroundJobs>(), (context) =>
-    runTransaction(Effect.provide(effect, context)),
-  );
+const testLayer = Layer.mergeAll(
+  createAllDbsLayer({ seed: true }),
+  BackgroundJobsTestLayer,
+  S3TestLayer,
+);
 
 const assetSyncJob = (fileUploadId: string) =>
   expect.objectContaining({
@@ -49,7 +47,7 @@ describe("associateUploads", () => {
   it.effect(
     "should do nothing when content has no file or image nodes",
     Effect.fn(function* () {
-      const result = yield* runWithJobs(
+      const result = yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", validParagraphContent),
       ).pipe(Effect.exit);
 
@@ -64,7 +62,7 @@ describe("associateUploads", () => {
       const file = yield* createFileUpload();
       const postId = `test-post-${createId()}`;
 
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Post", postId, createContentWithFile(file.id)),
       );
 
@@ -81,10 +79,10 @@ describe("associateUploads", () => {
       const postFile = yield* createFileUpload();
       const commentFile = yield* createFileUpload();
 
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Post", createId(), createContentWithFile(postFile.id)),
       );
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(
           BRUNO_MEMBER_ID,
           "Comment",
@@ -105,7 +103,7 @@ describe("associateUploads", () => {
       const draftFile = yield* createFileUpload();
       const messageFile = yield* createFileUpload();
 
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(
           BRUNO_MEMBER_ID,
           "PostDraft",
@@ -113,7 +111,7 @@ describe("associateUploads", () => {
           createContentWithFile(draftFile.id),
         ),
       );
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(
           BRUNO_MEMBER_ID,
           "Message",
@@ -134,7 +132,7 @@ describe("associateUploads", () => {
       const image = yield* createFileUpload({ mimeType: "image/png", fileName: "photo.png" });
       const postId = `test-post-${createId()}`;
 
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(
           BRUNO_MEMBER_ID,
           "Post",
@@ -160,7 +158,7 @@ describe("associateUploads", () => {
       const postId = `test-post-${createId()}`;
       const content = createContentWithFile(file.id).content ?? [];
 
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Post", postId, {
           type: "doc",
           content: [...content, ...content],
@@ -176,7 +174,7 @@ describe("associateUploads", () => {
   it.effect(
     "should fail with BadRequestError when content references nonexistent file IDs",
     Effect.fn(function* () {
-      const result = yield* runWithJobs(
+      const result = yield* runInServerTransaction(
         associateUploads(
           BRUNO_MEMBER_ID,
           "Post",
@@ -196,7 +194,7 @@ describe("associateUploads", () => {
     Effect.fn(function* () {
       const file = yield* createFileUpload({ memberId: FABIA_MEMBER_ID });
 
-      const result = yield* runWithJobs(
+      const result = yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", createContentWithFile(file.id)),
       ).pipe(Effect.exit);
 
@@ -207,21 +205,19 @@ describe("associateUploads", () => {
   );
 
   it.effect(
-    "should fail with NotAllowedError when upload is already associated",
+    "should reject an associated upload whose source no longer exists",
     Effect.fn(function* () {
       const file = yield* createFileUpload({
         uploadLocation: "Post",
         locationId: "existing-post",
       });
 
-      const result = yield* runWithJobs(
+      const result = yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Post", "new-post", createContentWithFile(file.id)),
       ).pipe(Effect.exit);
 
       expect(result).toStrictEqual(
-        Exit.fail(
-          new NotAllowedError({ message: "Upload is already associated with another location" }),
-        ),
+        Exit.fail(new NotFoundError({ message: "Post not found, or you don't have access to it" })),
       );
     }, Effect.provide(testLayer)),
   );
@@ -231,7 +227,7 @@ describe("associateUploads", () => {
     Effect.fn(function* () {
       const file = yield* createFileUpload({ status: "Pending" });
 
-      const result = yield* runWithJobs(
+      const result = yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", createContentWithFile(file.id)),
       ).pipe(Effect.exit);
 
@@ -248,7 +244,7 @@ describe("associateUploads", () => {
       const video = yield* createFileUpload({ mimeType: "video/mp4", fileName: "clip.mp4" });
       const postId = `test-post-${createId()}`;
 
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Post", postId, {
           type: "doc",
           content: [
@@ -285,7 +281,7 @@ describe("associateUploads", () => {
         locationId: sourcePostId,
       });
 
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         associateUploads(BRUNO_MEMBER_ID, "Comment", createId(), {
           type: "doc",
           content: [
@@ -316,7 +312,7 @@ describe("deleteAssociatedUploads", () => {
       const file1 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
       const file2 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
 
-      yield* runWithJobs(deleteAssociatedUploads("Post", postId));
+      yield* runInServerTransaction(deleteAssociatedUploads("Post", postId));
 
       const updated1 = yield* db.fileUpload.findUnique({ where: { id: file1.id } });
       const updated2 = yield* db.fileUpload.findUnique({ where: { id: file2.id } });
@@ -332,7 +328,7 @@ describe("deleteAssociatedUploads", () => {
       const file1 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
       const file2 = yield* createFileUpload({ uploadLocation: "Post", locationId: postId });
 
-      yield* runWithJobs(deleteAssociatedUploads("Post", postId));
+      yield* runInServerTransaction(deleteAssociatedUploads("Post", postId));
 
       const backgroundJobs = yield* BackgroundJobsTest;
       const jobs = yield* backgroundJobs.getScheduledJobs;
@@ -350,7 +346,7 @@ describe("deleteAssociatedUploads", () => {
       const fileA = yield* createFileUpload({ uploadLocation: "Post", locationId: postA });
       const fileB = yield* createFileUpload({ uploadLocation: "Post", locationId: postB });
 
-      yield* runWithJobs(deleteAssociatedUploads("Post", postA));
+      yield* runInServerTransaction(deleteAssociatedUploads("Post", postA));
 
       const updatedA = yield* db.fileUpload.findUnique({ where: { id: fileA.id } });
       const updatedB = yield* db.fileUpload.findUnique({ where: { id: fileB.id } });
@@ -375,7 +371,7 @@ describe("deleteAssociatedUploads", () => {
         status: "Pruned",
       });
 
-      yield* runWithJobs(deleteAssociatedUploads("Post", postId));
+      yield* runInServerTransaction(deleteAssociatedUploads("Post", postId));
 
       const updatedDeleted = yield* db.fileUpload.findUnique({ where: { id: deletedFile.id } });
       const updatedPruned = yield* db.fileUpload.findUnique({ where: { id: prunedFile.id } });
@@ -387,9 +383,9 @@ describe("deleteAssociatedUploads", () => {
   it.effect(
     "should succeed with no matching files",
     Effect.fn(function* () {
-      const result = yield* runWithJobs(deleteAssociatedUploads("Post", "nonexistent-post")).pipe(
-        Effect.exit,
-      );
+      const result = yield* runInServerTransaction(
+        deleteAssociatedUploads("Post", "nonexistent-post"),
+      ).pipe(Effect.exit);
 
       expect(Exit.isSuccess(result)).toBe(true);
     }, Effect.provide(testLayer)),
@@ -409,7 +405,7 @@ describe("publishDraftUploads", () => {
         locationId: draftId,
       });
 
-      yield* runWithJobs(
+      yield* runInServerTransaction(
         publishDraftUploads({
           memberId: BRUNO_MEMBER_ID,
           draftId,

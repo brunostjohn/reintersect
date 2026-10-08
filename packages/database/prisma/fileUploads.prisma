@@ -4,6 +4,7 @@ model FileUpload {
   mimeType                    String
   fileSize                    Int
   memberId                    String
+  copiedFromId                String?
   member                      Member                             @relation(fields: [memberId], references: [id], onDelete: Cascade)
   uploadLocation              UploadLocation?
   locationId                  String?

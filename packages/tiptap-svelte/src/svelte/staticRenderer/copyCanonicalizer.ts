@@ -189,6 +189,10 @@ export const buildClipboardPayload = ({
   const hasAtomicNodes = canonicalizeAtomicNodes(root);
   canonicalizeTables(root);
 
+  for (const image of root.querySelectorAll("button.image-gallery-trigger img")) {
+    image.closest("button")?.replaceWith(image);
+  }
+
   // cloneContents ignores user-select/pointer-events, so interactive-node UI
   // chrome must be scrubbed explicitly: buttons, aria-hidden decorations, and
   // anything opting out via data-rei-copy-ignore (code-block toolbars, file

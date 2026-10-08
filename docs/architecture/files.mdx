@@ -23,6 +23,29 @@ Every multipart payload declares `fieldMimeTypes: []` on `HttpApiSchema.Multipar
 
 Upload, download, and link creation are paid-gated; link resolution independently asserts a billable subscription on the file's workspace. Workspaces without an `active` or `past_due` subscription receive `UnpaidError`. In the upload handler, resolve the workspace and member from `CurrentPaid` rather than `CurrentOrgAndMember` so the request runs through the paid check.
 
+## Pasted attachments
+
+Post, reply, direct-message, and draft mutations resolve pasted upload IDs in
+`apps/backend/src/zero/helpers/files.ts`. A completed upload already attached elsewhere is copied
+only after `hasAccessToFile` verifies the caller's current source access. The backend creates a new
+upload owned by the caller and copies the stored object to `aphrodite` under
+`{orgId}/files/{newUploadId}`. It rewrites upload node IDs and image `src` IDs in the saved document.
+New unattached uploads still require ownership and are associated without copying. Upload remapping
+reads the current document from the transaction, preserving changes already made by the shared
+mutator, including published poll attributes.
+
+The server mutator awaits `S3Service.copyFile` before its transaction can commit. Only image
+transforms and search indexing run after commit, so Zero never publishes a copied upload before its
+original bytes exist. S3 failures reject the mutation. S3 does not participate in the database
+transaction: a later database rollback can leave an unreferenced copied object, but cannot change
+the source or leave a committed document referencing that failed transaction's upload.
+
+`FileUpload.copiedFromId` records the original pasted ID without a foreign key. Draft autosave and
+edits use that ID to reuse copies already attached to their destination, even when the editor still
+sends the original snapshot. Publishing transfers the draft's copies to the post. Deleting the
+source does not delete or invalidate a completed copy. The copy path accepts the `aphrodite` and
+`apollo` storage buckets; it does not clone Mux video assets.
+
 ## Download links
 
 `POST /files/link/:id` creates a shareable URL: `https://app.reintersect.com/download/[shareId]/[encoded-fileName]`. The opaque ID maps to `reintersect::{downloadLink}::${shareId}` in Redis, storing only `{ fileId }` with a `6`-day TTL (`DOWNLOAD_LINK_EXPIRY` in `apps/backend/src/utils/downloadLinks.ts`) — the link lifetime. Workspace ownership is always derived from the canonical file record during resolution instead of being duplicated in Redis. The real filename remains a separate readable path segment instead of being altered to carry link entropy. Presigned URLs are never stored; `POST /files/link/:shareId/resolve` mints them fresh with a `5`-minute expiry (`DOWNLOAD_URL_EXPIRY`), so a link can never outlive its signature.

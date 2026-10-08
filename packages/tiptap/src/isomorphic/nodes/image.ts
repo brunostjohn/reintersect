@@ -186,6 +186,12 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
     return {
       src: {
         default: null,
+        parseHTML: (element) =>
+          element.getAttribute("data-rei-image-src") ?? element.getAttribute("src"),
+        renderHTML: (attributes) => ({
+          src: attributes.src,
+          "data-rei-image-src": attributes.src,
+        }),
       },
       alt: {
         default: null,

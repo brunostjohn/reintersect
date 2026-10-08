@@ -10,6 +10,27 @@ import { describe, expect, it } from "vitest";
 import { contentToClipboardPayload } from "./contentToClipboardPayload";
 
 describe("contentToClipboardPayload", () => {
+  it.each(["posts", "comments", "messages"] as const)(
+    "preserves the source upload when the browser resolves clipboard image URLs for %s",
+    (type) => {
+      const uploadId = "z30jtlvge2qxx6rei6h6ao5w";
+      const payload = contentToClipboardPayload(
+        {
+          type: "doc",
+          content: [{ type: "image", attrs: { id: uploadId, src: uploadId } }],
+        },
+        type,
+      );
+      const clipboard = new DOMParser().parseFromString(payload.html, "text/html");
+      const image = clipboard.querySelector("img");
+      if (!image) throw new Error("Missing copied image");
+      image.setAttribute("src", `https://app.example/circles/test/conversation/${uploadId}`);
+
+      const parsed = generateJSON(clipboard.body.innerHTML, getBaseExtensions({ type }));
+      expect(parsed.content?.[0]?.attrs).toMatchObject({ id: uploadId, src: uploadId });
+    },
+  );
+
   it.each(TiptapContentTypeSchema.literals)("separates blocks for %s content", (type) => {
     const content: JSONContent = {
       type: "doc",

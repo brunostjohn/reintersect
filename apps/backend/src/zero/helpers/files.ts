@@ -5,8 +5,13 @@ import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
 import { defer } from "@reintersect/effect/utils";
 import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { builder } from "@reintersect/zero";
-import { Array, Effect, HashSet, Match, pipe } from "effect";
+import { Array, Effect, HashSet, pipe } from "effect";
 import { scheduleAssetSync } from "#meilisearchSync";
+import {
+  copyUpload,
+  existingUploadCopies,
+  updateCopiedUploadContent,
+} from "#zero/helpers/copiedUploads";
 
 const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploadIds")(function* (
   memberId: string,
@@ -31,44 +36,31 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
     return yield* new BadRequestError({ message: "File uploads not found" });
   }
 
-  yield* pipe(
+  const copies = yield* Effect.forEach(
     uploads,
-    Array.map((upload) =>
-      Match.value(upload).pipe(
-        Match.when(
-          ({ memberId: mid }) => mid !== memberId,
-          () =>
-            Effect.fail(new NotAllowedError({ message: "Upload does not belong to this member" })),
-        ),
-        Match.when(
-          ({ uploadLocation, locationId: lid }) => uploadLocation !== null || lid !== null,
-          () =>
-            Effect.fail(
-              new NotAllowedError({
-                message: "Upload is already associated with another location",
-              }),
-            ),
-        ),
-        Match.when(
-          ({ status }) => status !== "Uploaded",
-          () =>
-            Effect.fail(new BadRequestError({ message: "Upload has not completed successfully" })),
-        ),
-        Match.orElse(() => Effect.void),
-      ),
-    ),
-    Effect.all,
+    Effect.fn(function* (upload) {
+      if (upload.status !== "Uploaded") {
+        return yield* new BadRequestError({ message: "Upload has not completed successfully" });
+      }
+
+      if (upload.uploadLocation !== null || upload.locationId !== null) {
+        const id = yield* copyUpload({ memberId, sourceId: upload.id, location, locationId });
+        return [upload.id, id] as const;
+      }
+
+      if (upload.memberId !== memberId) {
+        return yield* new NotAllowedError({ message: "Upload does not belong to this member" });
+      }
+
+      yield* tx.mutate.fileUpload.update({ id: upload.id, uploadLocation: location, locationId });
+      yield* defer(scheduleAssetSync(upload.id)).pipe(
+        Effect.when(() => location === "Post" || location === "Comment"),
+      );
+      return [upload.id, upload.id] as const;
+    }),
   );
 
-  yield* pipe(
-    uniqueUploadIds,
-    Array.map((id) => tx.mutate.fileUpload.update({ id, uploadLocation: location, locationId })),
-    Effect.all,
-  );
-
-  yield* defer(...Array.map(uniqueUploadIds, scheduleAssetSync)).pipe(
-    Effect.when(() => location === "Post" || location === "Comment"),
-  );
+  return new Map(copies.filter(([source, target]) => source !== target));
 });
 
 const queryUploadedFiles = Effect.fn("utils.queryUploadedFiles")(function* (
@@ -111,7 +103,13 @@ export const associateUploads = Effect.fn("utils.associateUploads")(function* (
   content: JSONContent,
 ) {
   if (!content) return;
-  yield* validateAndAssociateUploadIds(memberId, location, locationId, getUploadAssetIds(content));
+  const copies = yield* validateAndAssociateUploadIds(
+    memberId,
+    location,
+    locationId,
+    getUploadAssetIds(content),
+  );
+  if (copies) yield* updateCopiedUploadContent({ location, locationId, copies });
 });
 
 interface AssociateAddedUploadsOptions {
@@ -127,10 +125,12 @@ export const associateAddedUploads = Effect.fn("utils.associateAddedUploads")(fu
   locationId,
   content,
 }: AssociateAddedUploadsOptions) {
-  const referencedIds = HashSet.fromIterable(getUploadAssetIds(content));
-  if (HashSet.size(referencedIds) === 0) return;
-
   const currentUploads = yield* queryUploadedFiles(location, locationId);
+  const existingCopies = existingUploadCopies(currentUploads, content);
+  const referencedIds = HashSet.fromIterable(
+    getUploadAssetIds(content).map((id) => existingCopies.get(id) ?? id),
+  );
+  if (HashSet.size(referencedIds) === 0) return;
   const currentIds = pipe(
     currentUploads,
     Array.map(({ id }) => id),
@@ -138,7 +138,12 @@ export const associateAddedUploads = Effect.fn("utils.associateAddedUploads")(fu
   );
   const addedIds = pipe(referencedIds, HashSet.difference(currentIds), HashSet.toValues);
 
-  yield* validateAndAssociateUploadIds(memberId, location, locationId, addedIds);
+  const copies = yield* validateAndAssociateUploadIds(memberId, location, locationId, addedIds);
+  yield* updateCopiedUploadContent({
+    location,
+    locationId,
+    copies: new Map([...existingCopies, ...(copies ?? [])]),
+  });
 });
 
 interface PublishDraftUploadsOptions {
@@ -153,7 +158,13 @@ const transferReferencedDraftUploadsToPost = Effect.fn(
 )(function* ({ memberId, draftId, postId, content }: PublishDraftUploadsOptions) {
   const tx = yield* TransactionService;
 
-  const referencedIds = pipe(getUploadAssetIds(content), HashSet.fromIterable, HashSet.toValues);
+  const draftUploads = yield* queryUploadedFiles("PostDraft", draftId);
+  const existingCopies = existingUploadCopies(draftUploads, content);
+  const referencedIds = pipe(
+    getUploadAssetIds(content).map((id) => existingCopies.get(id) ?? id),
+    HashSet.fromIterable,
+    HashSet.toValues,
+  );
   if (referencedIds.length === 0) return;
 
   yield* Effect.annotateCurrentSpan({ uploads: referencedIds });
@@ -164,48 +175,35 @@ const transferReferencedDraftUploadsToPost = Effect.fn(
     return yield* new BadRequestError({ message: "File uploads not found" });
   }
 
-  yield* pipe(
-    uploads,
-    Array.map((upload) =>
-      Match.value(upload).pipe(
-        Match.when(
-          ({ memberId: mid }) => mid !== memberId,
-          () =>
-            Effect.fail(new NotAllowedError({ message: "Upload does not belong to this member" })),
-        ),
-        Match.when(
-          ({ uploadLocation, locationId }) =>
-            !(
-              (uploadLocation === null && locationId === null) ||
-              (uploadLocation === "PostDraft" && locationId === draftId)
-            ),
-          () =>
-            Effect.fail(
-              new NotAllowedError({
-                message: "Upload is already associated with another location",
-              }),
-            ),
-        ),
-        Match.when(
-          ({ status }) => status !== "Uploaded",
-          () =>
-            Effect.fail(new BadRequestError({ message: "Upload has not completed successfully" })),
-        ),
-        Match.orElse(() => Effect.void),
-      ),
+  const transferable = uploads.filter(
+    (upload) =>
+      upload.memberId === memberId &&
+      ((upload.uploadLocation === null && upload.locationId === null) ||
+        (upload.uploadLocation === "PostDraft" && upload.locationId === draftId)),
+  );
+  const copiedIds = uploads.filter((upload) => !transferable.includes(upload)).map(({ id }) => id);
+  const copies = yield* validateAndAssociateUploadIds(memberId, "Post", postId, copiedIds);
+  yield* updateCopiedUploadContent({
+    location: "Post",
+    locationId: postId,
+    copies: new Map([...existingCopies, ...(copies ?? [])]),
+  });
+
+  yield* Effect.forEach(transferable, (upload) =>
+    Effect.fail(new BadRequestError({ message: "Upload has not completed successfully" })).pipe(
+      Effect.unless(() => upload.status === "Uploaded"),
     ),
-    Effect.all,
   );
 
   yield* pipe(
-    referencedIds,
+    transferable.map(({ id }) => id),
     Array.map((id) =>
       tx.mutate.fileUpload.update({ id, uploadLocation: "Post", locationId: postId }),
     ),
     Effect.all,
   );
 
-  yield* defer(...Array.map(referencedIds, scheduleAssetSync));
+  yield* defer(...Array.map(transferable, ({ id }) => scheduleAssetSync(id)));
 });
 
 export const reassociateUploads = Effect.fn("utils.reassociateUploads")(function* (
@@ -216,17 +214,23 @@ export const reassociateUploads = Effect.fn("utils.reassociateUploads")(function
 ) {
   if (!content) return;
 
-  const newUploadIds = new Set(getUploadAssetIds(content));
   const currentUploads = yield* queryUploadedFiles(location, locationId);
+  const existingCopies = existingUploadCopies(currentUploads, content);
+  const newUploadIds = new Set(
+    getUploadAssetIds(content).map((id) => existingCopies.get(id) ?? id),
+  );
   const currentIds = new Set(currentUploads.map((u) => u.id));
 
   const removedUploads = currentUploads.filter((u) => !newUploadIds.has(u.id));
   const addedIds = [...newUploadIds].filter((id) => !currentIds.has(id));
 
-  if (removedUploads.length === 0 && addedIds.length === 0) return;
-
   yield* markFilesForDeletion(removedUploads);
-  yield* validateAndAssociateUploadIds(memberId, location, locationId, addedIds);
+  const copies = yield* validateAndAssociateUploadIds(memberId, location, locationId, addedIds);
+  yield* updateCopiedUploadContent({
+    location,
+    locationId,
+    copies: new Map([...existingCopies, ...(copies ?? [])]),
+  });
 });
 
 export const deleteAssociatedUploads = Effect.fn("utils.deleteAssociatedUploads")(function* (
