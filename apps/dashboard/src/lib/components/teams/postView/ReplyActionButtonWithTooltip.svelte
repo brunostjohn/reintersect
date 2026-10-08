@@ -29,11 +29,15 @@
     variant="ghost"
     size="sm"
     class={mobile
-      ? "size-11 p-0 text-muted-foreground hover:text-primary lg:size-6 [@container_reply_(max-width:479px)]:size-7 [@container_reply_(max-width:479px)]:rounded-full"
-      : "size-8 p-1 text-muted-foreground hover:text-primary md:size-6 [@container_reply_(max-width:479px)]:size-7 [@container_reply_(max-width:479px)]:rounded-full"}
+      ? "group/reply-action size-11 rounded-full p-0 text-muted-foreground hover:bg-transparent hover:text-primary lg:size-6 [@container_reply_(max-width:479px)]:size-7"
+      : "group/reply-action size-8 rounded-full p-0 text-muted-foreground hover:bg-transparent hover:text-primary md:size-6 [@container_reply_(max-width:479px)]:size-7"}
     aria-label={tooltip}
   >
-    <Icon class="!h-4 !w-4" />
+    <span
+      class="pointer-events-none flex size-full max-h-7 max-w-7 items-center justify-center rounded-full transition-colors group-hover/reply-action:bg-accent"
+    >
+      <Icon class="!h-4 !w-4" />
+    </span>
   </Button>
 {/snippet}
 
