@@ -182,14 +182,11 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           command -v ccache >/dev/null || brew install ccache
-          mkdir -p "$RUNNER_TEMP/ccache"
-          printf 'cache_dir = %s\nmax_size = 2G\n' "$RUNNER_TEMP/ccache" > "$(brew --prefix)/etc/ccache.conf"
-          echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
-          env -u CCACHE_DIR CCACHE_CONFIGPATH=/dev/null ccache --show-config | grep -E 'cache_dir|max_size'
+          ccache --show-config | grep cache_dir
       - uses: actions/cache@v5
         name: Setup ccache 💾
         with:
-          path: ${{ runner.temp }}/ccache
+          path: ~/Library/Caches/ccache
           key: ${{ runner.os }}-ccache-${{ steps.profile.outputs.simulator == 'true' && 'simulator' || 'device' }}-${{ github.run_id }}
           restore-keys: |
             ${{ runner.os }}-ccache-${{ steps.profile.outputs.simulator == 'true' && 'simulator' || 'device' }}-
@@ -278,7 +275,10 @@ jobs:
             -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" Reintersect.app
       - name: Show ccache stats 📊
         if: always()
-        run: ccache --show-stats || true
+        run: |
+          ccache --max-size=2G >/dev/null || true
+          ccache --cleanup >/dev/null || true
+          ccache --show-stats || true
       - uses: actions/upload-artifact@v7
         name: Upload application archive 📤
         with:
