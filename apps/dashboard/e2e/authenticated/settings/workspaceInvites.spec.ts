@@ -7,7 +7,8 @@ const test = isolatedTest;
 const cancelInvite = async (page: Page, email: string) => {
   const row = findInviteRow(page, email);
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Cancel invite", exact: true }).click();
+  await row.getByRole("button", { name: `Actions for ${email}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Cancel invite", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toContainText("Cancel invite?");
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel invite" }).click();
   await expect(row).not.toBeVisible();

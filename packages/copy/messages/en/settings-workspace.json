@@ -179,7 +179,6 @@
   "settings_workspace_invite_resent": "Invite resent",
   "settings_workspace_invite_resent_toast": "Invitation resent",
   "settings_workspace_invite_resend_failed": "Failed to resend invitation",
-  "settings_workspace_invite_cancelling": "Cancelling invite",
   "settings_workspace_invite_cancel": "Cancel invite",
   "settings_workspace_invite_cancel_failed": "Failed to cancel invitation",
   "settings_workspace_invite_cancel_title": "Cancel invite?",
