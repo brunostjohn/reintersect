@@ -6,12 +6,13 @@ import { useOrgMemberCounts } from "@/components/auth/useOrgMemberCounts";
 import { Icon } from "@/components/native/Icon";
 import { ListRow } from "@/components/native/ListRow";
 import { OrgLogo } from "@/components/OrgLogo";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { AVATAR_RUNG, entityImageUri } from "@/lib/apolloCdn";
 
 export interface PickableWorkspace {
   id: string;
   name: string;
   logo?: string | null;
+  imageTransformedAt?: Date | number | null;
 }
 
 export interface WorkspacePickerListProps {
@@ -55,7 +56,12 @@ export const WorkspacePickerList = ({
               <OrgLogo
                 id={workspace.id}
                 name={workspace.name}
-                uri={wrapApollo(workspace.logo)}
+                uri={entityImageUri({
+                  image: workspace.logo,
+                  imageTransformedAt: workspace.imageTransformedAt,
+                  context: "avatar",
+                  width: AVATAR_RUNG,
+                })}
                 size="md"
               />
             }

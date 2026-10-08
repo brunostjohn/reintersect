@@ -10,7 +10,7 @@ import { OrgLogo } from "@/components/OrgLogo";
 import { useSignOut } from "@/hooks/useSignOut";
 import { useTheme } from "@/hooks/useTheme";
 import { captureMobileEvent } from "@/lib/analytics";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { entityImageUri, LARGE_AVATAR_RUNG } from "@/lib/apolloCdn";
 import { auth } from "@/lib/auth";
 import { domainJoinOfferQueryOptions } from "@/lib/domainJoinOffer";
 
@@ -63,7 +63,12 @@ export default function DomainJoin() {
         <OrgLogo
           id={offer.organizationId}
           name={offer.name}
-          uri={wrapApollo(offer.logo)}
+          uri={entityImageUri({
+            image: offer.logo,
+            imageTransformedAt: offer.imageTransformedAt,
+            context: "avatar",
+            width: LARGE_AVATAR_RUNG,
+          })}
           size="lg"
         />
       }

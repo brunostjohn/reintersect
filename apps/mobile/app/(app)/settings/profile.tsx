@@ -13,6 +13,7 @@ import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { useDraftField } from "@/hooks/useDraftField";
 import { useMe } from "@/hooks/useMe";
 import { useTheme } from "@/hooks/useTheme";
+import { LARGE_AVATAR_RUNG } from "@/lib/apolloCdn";
 import { APIClient } from "@/lib/effect/api";
 import { eq } from "@/lib/effect/client";
 import { createImagePickerUpload } from "@/lib/imagePickerUpload";
@@ -97,7 +98,7 @@ export default function ProfileSettingsScreen() {
         }}
         disabled={imageMutation.isPending}
         pending={imageMutation.isPending}
-        preview={<UserAvatar className="size-20" />}
+        preview={<UserAvatar className="size-20" imageWidth={LARGE_AVATAR_RUNG} />}
       >
         <Text className="font-medium text-sm">{m.common_forms_profile_picture()}</Text>
         {me?.user?.email ? (

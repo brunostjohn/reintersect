@@ -8,6 +8,7 @@ import type { FileNodeAttrs, ImageNodeAttrs } from "@reintersect/tiptap/react-na
 import type { ReactNode } from "react";
 import { m } from "@reintersect/copy/messages";
 import { useZero, useQuery as useZeroQuery } from "@reintersect/database/zero/react";
+import { ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
 import { resolveImageSource, TiptapContentProvider } from "@reintersect/tiptap/react-native";
 import { queries } from "@reintersect/zero";
 import * as Sentry from "@sentry/react-native";
@@ -31,7 +32,7 @@ import { useAppearancePreference } from "@/hooks/useAppearancePreference";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { ZeroPreloads } from "@/hooks/useZeroPreloads";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { EMOJI_RUNG, entityImageUri } from "@/lib/apolloCdn";
 import { API_URL } from "@/lib/constants";
 import { useMyMemberId } from "@/lib/member";
 import { MemberTimeZoneBridge } from "@/lib/memberTimeZone";
@@ -54,13 +55,19 @@ const TiptapBridge = ({ children }: { children: ReactNode }) => {
 
   const resolveCustomEmoji = (id: string) => {
     const row = customEmoji.find((emoji) => emoji.id === id && emoji.deletedAt === null);
-    return wrapApollo(row?.image);
+    return entityImageUri({
+      image: row?.image,
+      imageTransformedAt: row?.imageTransformedAt,
+      context: "emoji",
+      width: EMOJI_RUNG,
+    });
   };
 
   const onPressImage = (attrs: ImageNodeAttrs) => {
     const source = resolveImageSource({
       src: attrs.src,
       title: attrs.title,
+      width: ATTACHMENT_MAX_WIDTH,
       assetBaseUrl: API_URL,
       assetHeaders,
     });

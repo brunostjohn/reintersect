@@ -1,6 +1,5 @@
 import { m } from "@reintersect/copy/messages";
-import { Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronRight } from "lucide-react-native";
 import { useMemo } from "react";
@@ -103,7 +102,12 @@ export const CircleHero = ({ scrollY, onPressMembers, section, onPressName }: Ci
 
   if (!circle) return null;
 
-  const source = circleBannerSource({ headers: authHeaders, image: circle.image, slug });
+  const source = circleBannerSource({
+    headers: authHeaders,
+    image: circle.image,
+    imageTransformedAt: circle.imageTransformedAt,
+    slug,
+  });
   const heading = circleHeaderTitle({
     connection: connection.identity,
     external: circle.external,
@@ -120,7 +124,7 @@ export const CircleHero = ({ scrollY, onPressMembers, section, onPressName }: Ci
   return (
     <View testID="circleHero">
       <Animated.View style={[{ height: bannerHeight }, stretch]}>
-        <Image
+        <RemoteImage
           source={source}
           contentFit="cover"
           transition={150}

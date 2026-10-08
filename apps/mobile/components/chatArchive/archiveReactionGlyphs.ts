@@ -1,7 +1,7 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import { Array, Option, pipe, Schema } from "effect";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { EMOJI_RUNG, entityImageUri } from "@/lib/apolloCdn";
 
 type CustomEmojiRow = QueryResultType<typeof queries.customEmoji.workspace>[number];
 
@@ -47,11 +47,19 @@ export const customEmojiImagesByName = (rows: ReadonlyArray<CustomEmojiRow>) =>
   new Map(
     rows
       .filter((row) => row.deletedAt === null)
-      .flatMap((row) =>
-        [row.name, ...row.aliases.map((alias) => alias.name)].map(
-          (name) => [name, row.image] as const,
-        ),
-      ),
+      .flatMap((row) => {
+        const uri = entityImageUri({
+          image: row.image,
+          imageTransformedAt: row.imageTransformedAt,
+          context: "emoji",
+          width: EMOJI_RUNG,
+        });
+        if (uri === undefined) return [];
+
+        return [row.name, ...row.aliases.map((alias) => alias.name)].map(
+          (name) => [name, uri] as const,
+        );
+      }),
   );
 
 export const archiveReactionGlyph = (
@@ -64,7 +72,7 @@ export const archiveReactionGlyph = (
     Option.orElse(() =>
       pipe(
         normalizeSlackEmojiName(reaction.name),
-        Option.flatMapNullable((name) => wrapApollo(customImages.get(name))),
+        Option.flatMapNullable((name) => customImages.get(name)),
         Option.map((uri): ArchiveReactionGlyph => ({ kind: "image", uri, name: reaction.name })),
       ),
     ),

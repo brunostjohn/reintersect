@@ -1,9 +1,8 @@
 import type { TextReactionMarkerStack } from "#react-native/textReactions/markTextReactions.ts";
 import { m } from "@reintersect/copy/messages";
 import { ReactionKeyFromString } from "@reintersect/effect/schema/reactionKey";
-import { cn, EmojiText, Text } from "@reintersect/ui-react-native";
+import { cn, EmojiText, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Match, Option, Schema } from "effect";
-import { Image } from "expo-image";
 import { Pressable, View } from "react-native";
 import { LineStrut, useInlineBoxAlignment } from "./chip";
 import { useTiptapContentOptions } from "./context";
@@ -29,7 +28,12 @@ const MarkerGlyph = ({ emoji }: { emoji: string }) => {
       const uri = resolveCustomEmoji?.(customEmojiId);
 
       return uri ? (
-        <Image source={{ uri }} className="size-[13px]" contentFit="contain" />
+        <RemoteImage
+          source={{ uri }}
+          recyclingKey={uri}
+          className="size-[13px]"
+          contentFit="contain"
+        />
       ) : (
         <Text className="font-mono text-[9px] text-muted-foreground leading-[12px]">:?:</Text>
       );

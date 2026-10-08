@@ -1,11 +1,12 @@
 import type { ImageDimensions } from "@reintersect/tiptap/isomorphic";
+import { ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
 import {
   getPreferredImageDimensions,
   MAX_IMAGE_HEIGHT,
   MAX_IMAGE_WIDTH,
 } from "@reintersect/tiptap/isomorphic";
-import { resolveImageSource } from "@reintersect/tiptap/react-native";
-import { Image } from "expo-image";
+import { INLINE_IMAGE_WIDTH, resolveImageSource } from "@reintersect/tiptap/react-native";
+import { RemoteImage } from "@reintersect/ui-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { safeAgentLink } from "@/components/agents/AgentLink";
@@ -23,12 +24,16 @@ export interface MarkdownImageProps {
   dimensions?: ImageDimensions;
 }
 
-export const useAgentImageSource = ({ src, assetId, title, alt }: MarkdownImageProps) => {
+export const useAgentImageSource = (
+  { src, assetId, title, alt }: MarkdownImageProps,
+  width = INLINE_IMAGE_WIDTH,
+) => {
   const headers = useAuthHeaders();
 
   return resolveImageSource({
     src: assetId ?? (src.length > 0 ? safeAgentLink(src) : null),
     title: title ?? alt,
+    width,
     assetBaseUrl: API_URL,
     assetHeaders: headers,
   });
@@ -37,22 +42,23 @@ export const useAgentImageSource = ({ src, assetId, title, alt }: MarkdownImageP
 export const MarkdownImage = (props: MarkdownImageProps) => {
   const lightbox = useImageLightbox();
   const source = useAgentImageSource(props);
+  const viewerSource = useAgentImageSource(props, ATTACHMENT_MAX_WIDTH);
   const [loaded, setLoaded] = useState<ImageDimensions>();
   const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
     props.dimensions ?? loaded ?? FALLBACK_DIMENSIONS,
   );
-  if (!source) return null;
+  if (source === undefined || viewerSource === undefined) return null;
 
   return (
     <View className="self-start" style={{ maxWidth: preferredWidth, width: "100%" }}>
       <Pressable
         accessibilityRole="imagebutton"
         accessibilityLabel={props.alt}
-        onPress={() => lightbox.open({ ...source, alt: props.alt })}
+        onPress={() => lightbox.open({ ...viewerSource, alt: props.alt })}
         className="overflow-hidden rounded-xl bg-muted active:opacity-80"
         style={{ aspectRatio, width: "100%" }}
       >
-        <Image
+        <RemoteImage
           source={source}
           alt={props.alt}
           contentFit="cover"

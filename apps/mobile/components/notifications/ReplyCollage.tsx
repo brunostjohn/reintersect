@@ -1,7 +1,6 @@
 import type { NotificationPerson } from "@/components/notifications/notificationVisual";
 import { m } from "@reintersect/copy/messages";
-import { cn, Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { cn, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Blocks, MessageCircleReply } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { ExternalPersonAvatar } from "@/components/connect/ExternalPersonAvatar";
@@ -28,7 +27,14 @@ const CollageCell = ({ author }: { author: NotificationPerson }) => {
   }
 
   if (author.avatar !== undefined) {
-    return <Image contentFit="cover" source={{ uri: author.avatar }} style={styles.cell} />;
+    return (
+      <RemoteImage
+        contentFit="cover"
+        source={{ uri: author.avatar }}
+        recyclingKey={author.avatar}
+        style={styles.cell}
+      />
+    );
   }
 
   if (author.kind === "external") {

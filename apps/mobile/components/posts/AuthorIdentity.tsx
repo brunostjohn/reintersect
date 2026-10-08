@@ -5,9 +5,8 @@ import {
   actorIdentity,
   hasActorIdentitySource,
 } from "@reintersect/effect/clientUtils";
-import { cn, Text } from "@reintersect/ui-react-native";
+import { cn, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Option, pipe } from "effect";
-import { Image } from "expo-image";
 import { Blocks } from "lucide-react-native";
 import { View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
@@ -108,9 +107,10 @@ const IdentityAvatar = ({ identity, size }: IdentityAvatarProps) => {
 
   if (uri !== undefined) {
     return (
-      <Image
+      <RemoteImage
         accessibilityLabel={identity.name}
         source={{ uri }}
+        recyclingKey={uri}
         contentFit="cover"
         style={{ borderRadius: points / 2, height: points, width: points }}
       />

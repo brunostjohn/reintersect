@@ -1,7 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { DEFAULT_COLORS, getColor, stringHash } from "@reintersect/facehash/core";
-import { cn, Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { cn, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -38,8 +37,9 @@ export const OrgLogo = ({ id, name, uri, size = "sm" }: OrgLogoProps) => {
         {name?.slice(0, 2).toUpperCase() ?? ""}
       </Text>
       {showImage ? (
-        <Image
+        <RemoteImage
           source={{ uri }}
+          recyclingKey={uri}
           contentFit="cover"
           onError={() => setFailedUri(uri)}
           style={StyleSheet.absoluteFill}

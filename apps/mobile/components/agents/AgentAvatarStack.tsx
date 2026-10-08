@@ -2,10 +2,11 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
-import { Avatar, EmojiText, Text } from "@reintersect/ui-react-native";
+import { EmojiText, Text } from "@reintersect/ui-react-native";
 import { View } from "react-native";
+import { AvatarImage } from "@/components/AvatarImage";
 import { Facehash, facehashInitials } from "@/components/Facehash";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { AVATAR_RUNG, entityImageUri } from "@/lib/apolloCdn";
 
 type Conversation = QueryResultType<typeof queries.ai.conversations>[number];
 
@@ -13,6 +14,7 @@ interface StackUser {
   firstName?: string | null;
   lastName?: string | null;
   image?: string | null;
+  imageTransformedAt?: number | null;
 }
 
 type StackEntry =
@@ -57,15 +59,19 @@ const shareEntries = (conversation: Conversation): StackEntry[] => [
 
 const MemberDisc = ({ id, user }: { id: string; user: StackUser | null }) => {
   const name = userDisplayName(user ?? undefined, "");
-  const image = wrapApollo(user?.image);
 
   return (
-    <Avatar.Root alt={name} className={DISC}>
-      {image === undefined ? null : <Avatar.Image source={{ uri: image }} />}
-      <Avatar.Fallback className="bg-transparent">
-        <Facehash id={id} initials={facehashInitials(name)} />
-      </Avatar.Fallback>
-    </Avatar.Root>
+    <AvatarImage
+      uri={entityImageUri({
+        image: user?.image,
+        imageTransformedAt: user?.imageTransformedAt,
+        context: "avatar",
+        width: AVATAR_RUNG,
+      })}
+      label={name}
+      fallback={<Facehash id={id} initials={facehashInitials(name)} />}
+      className={DISC}
+    />
   );
 };
 

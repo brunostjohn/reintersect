@@ -1,7 +1,6 @@
 import type { ImageAttachment } from "@/hooks/useImageAttachments";
 import { m } from "@reintersect/copy/messages";
-import { cn } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { cn, RemoteImage } from "@reintersect/ui-react-native";
 import { RotateCw, TriangleAlert } from "lucide-react-native";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
@@ -43,7 +42,7 @@ export const AttachmentStrip = ({
             className="size-20 overflow-hidden rounded-[12px] bg-muted active:opacity-80"
             style={{ borderCurve: "continuous" }}
           >
-            <Image
+            <RemoteImage
               source={{ uri: attachment.uri }}
               contentFit="cover"
               style={{ height: "100%", width: "100%" }}

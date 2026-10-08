@@ -46,7 +46,7 @@ Draft attachments follow the draft's lifecycle: authoritative draft saves associ
 Raster uploads are transcoded in the background into a deterministic ladder of widths and formats, so
 surfaces can request an image sized for where it renders instead of the original bytes. The ladder,
 the key layout, and rung selection live in `@reintersect/effect/imageVariants`, which the backend,
-the worker, and the dashboard all share; the worker's `transform-image` job renders it (see
+the worker, the dashboard, and the mobile app all share; the worker's `transform-image` job renders it (see
 [Background jobs](/apps/background-jobs#image-transforms)).
 
 | Context | Formats and widths |
@@ -231,6 +231,12 @@ the backend clamp:
   `apps/dashboard/src/lib/attachments/imageSources.ts`, only when the row carries `imageTransformedAt`.
   `CircleBanner` renders a `<picture>` on `/asset/banner/*` and falls back to the plain banner URL on
   error.
+- The mobile app has no `srcset`, so it picks one rung per surface. Avatars, logos, and custom emoji
+  use `entityImageUri` in `apps/mobile/lib/apolloCdn.ts` (128 or 256 for avatars and logos, 64 or 128
+  for emoji), gated on `imageTransformedAt` like the dashboard. Banners ask `/asset/banner/*` for
+  `?w=2048&f=webp` once `Team.imageTransformedAt` is set. Attachments pass a `width` to
+  `resolveImageSource` in `@reintersect/tiptap/react-native`: 1536 inline, 768 for thumbnails, 2560
+  in the lightbox. See [Mobile images](/apps/mobile#images).
 
 ## Video
 

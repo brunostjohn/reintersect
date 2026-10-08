@@ -1,7 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { DEFAULT_COLORS, getColor, stringHash } from "@reintersect/facehash/core";
-import { Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { externalInitials } from "@/components/connect/externalAuthor";
@@ -49,8 +48,9 @@ export const ExternalPersonAvatar = ({
         {externalInitials(name)}
       </Text>
       {visibleUrl === undefined ? null : (
-        <Image
+        <RemoteImage
           source={{ uri: visibleUrl }}
+          recyclingKey={visibleUrl}
           contentFit="cover"
           onError={() => setFailedUrl(visibleUrl)}
           style={StyleSheet.absoluteFill}

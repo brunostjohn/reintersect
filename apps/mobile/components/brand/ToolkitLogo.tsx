@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import type { ToolkitLogoBounds } from "@/components/brand/ToolkitLogoProfiler";
 import MaskedView from "@react-native-masked-view/masked-view";
-import { Image } from "expo-image";
+import { RemoteImage } from "@reintersect/ui-react-native";
 import { Blocks } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -24,16 +24,16 @@ const FILL = { height: "100%", width: "100%" } as const;
 
 interface LogoImageProps {
   slug: string;
-  style: ComponentProps<typeof Image>["style"];
+  style: ComponentProps<typeof RemoteImage>["style"];
   onError?: () => void;
 }
 
 const LogoImage = ({ slug, style, onError }: LogoImageProps) => (
-  <Image
+  <RemoteImage
     source={{ uri: toolkitLogoUrl(slug) }}
+    recyclingKey={slug}
     style={style}
     contentFit="contain"
-    cachePolicy="disk"
     onError={onError}
   />
 );

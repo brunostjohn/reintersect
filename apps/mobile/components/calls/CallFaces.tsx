@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { Blobatar } from "@/components/Blobatar";
 import { Facehash, facehashInitials } from "@/components/Facehash";
+import { avatarRung } from "@/lib/apolloCdn";
 
 const FACE_LIMIT = 3;
 const FACE_SIZE = 22;
@@ -26,7 +27,9 @@ const Face = ({ person, size }: Required<Pick<CallFaceProps, "person" | "size">>
   if (person.memberId === null) {
     return <Facehash id={person.id} initials={facehashInitials(person.name)} size={size} />;
   }
-  return <AvatarWrapper memberId={person.memberId} className="size-full" />;
+  return (
+    <AvatarWrapper memberId={person.memberId} className="size-full" imageWidth={avatarRung(size)} />
+  );
 };
 
 export const CallFace = ({ person, size = FACE_SIZE, dimmed = false }: CallFaceProps) => (

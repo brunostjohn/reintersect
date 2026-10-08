@@ -5,15 +5,14 @@ import { m } from "@reintersect/copy/messages";
 import { useQuery as useZeroQuery } from "@reintersect/database/zero/react";
 import { EmojiColourMapSchema } from "@reintersect/effect/emojiColours";
 import { ReactionKeyFromString } from "@reintersect/effect/schema/reactionKey";
-import { cn, EmojiText, Text } from "@reintersect/ui-react-native";
+import { cn, EmojiText, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
 import { Option, Schema } from "effect";
-import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, View } from "react-native";
 import { reactionChipColours } from "@/components/reactions/reactionColours";
 import { useResolvedScheme, useTheme } from "@/hooks/useTheme";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { EMOJI_RUNG, entityImageUri } from "@/lib/apolloCdn";
 import { useEmojiColourMap } from "@/lib/emoji/colourMaps";
 import { haptics } from "@/lib/haptics";
 import { hslWithAlpha } from "@/lib/theme";
@@ -175,6 +174,12 @@ const CustomReactionChip = ({ customEmojiId, ...props }: CustomReactionChipProps
   const [customEmoji] = useZeroQuery(queries.customEmoji.workspace({}));
   const record = customEmoji.find((emoji) => emoji.id === customEmojiId);
   const glyphSize = props.size === "compact" ? 14 : 16;
+  const uri = entityImageUri({
+    image: record?.image,
+    imageTransformedAt: record?.imageTransformedAt,
+    context: "emoji",
+    width: EMOJI_RUNG,
+  });
 
   return (
     <ReactionChipFrame
@@ -183,8 +188,9 @@ const CustomReactionChip = ({ customEmojiId, ...props }: CustomReactionChipProps
       colourMap={Option.getOrUndefined(decodeColourMap(record?.colourMap))}
       glyph={
         record ? (
-          <Image
-            source={{ uri: wrapApollo(record.image) }}
+          <RemoteImage
+            source={{ uri }}
+            recyclingKey={uri}
             contentFit="contain"
             style={{
               height: glyphSize,

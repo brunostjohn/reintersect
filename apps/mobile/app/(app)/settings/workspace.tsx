@@ -11,7 +11,7 @@ import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { WorkspaceDomain } from "@/components/settings/WorkspaceDomain";
 import { useDraftField } from "@/hooks/useDraftField";
 import { useMe } from "@/hooks/useMe";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { entityImageUri, LARGE_AVATAR_RUNG } from "@/lib/apolloCdn";
 import { APIClient } from "@/lib/effect/api";
 import { eq } from "@/lib/effect/client";
 import { createImagePickerUpload } from "@/lib/imagePickerUpload";
@@ -72,7 +72,19 @@ export default function WorkspaceSettingsScreen() {
         disabled={!logoEditable}
         pending={logoMutation.isPending}
         showBadge={isAdminOrOwner}
-        preview={<OrgLogo id={org?.id} size="lg" name={org?.name} uri={wrapApollo(org?.logo)} />}
+        preview={
+          <OrgLogo
+            id={org?.id}
+            size="lg"
+            name={org?.name}
+            uri={entityImageUri({
+              image: org?.logo,
+              imageTransformedAt: org?.imageTransformedAt,
+              context: "avatar",
+              width: LARGE_AVATAR_RUNG,
+            })}
+          />
+        }
       >
         <Text className="font-medium text-sm">{m.settings_workspace_profile_picture_label()}</Text>
       </ImageUploadRow>

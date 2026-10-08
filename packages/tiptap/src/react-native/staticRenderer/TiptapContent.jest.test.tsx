@@ -20,6 +20,7 @@ jest.mock("@reintersect/ui-react-native", () => {
   return {
     cn: (...values: string[]) => values.filter(Boolean).join(" "),
     Icon: () => null,
+    RemoteImage: require("expo-image").Image,
     Text: NativeText,
     TextClassContext: createContext(undefined),
   };

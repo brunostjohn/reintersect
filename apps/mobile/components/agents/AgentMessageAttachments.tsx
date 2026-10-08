@@ -1,6 +1,5 @@
 import { m } from "@reintersect/copy/messages";
-import { Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { useRouter } from "expo-router";
 import { FileIcon, Video } from "lucide-react-native";
 import { Pressable, View } from "react-native";
@@ -41,9 +40,9 @@ export const AgentMessageAttachments = ({ attachments }: AgentMessageAttachments
             className="min-h-11 flex-row items-center gap-3 overflow-hidden rounded-2xl bg-muted p-2 active:opacity-70"
           >
             {isImage ? (
-              <Image
+              <RemoteImage
                 source={{
-                  uri: `${API_URL}/asset/image/${encodeURIComponent(file.id)}?w=160&f=jpeg`,
+                  uri: `${API_URL}/asset/image/${encodeURIComponent(file.id)}?w=160&f=webp`,
                   headers,
                 }}
                 alt={file.fileName}

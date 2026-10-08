@@ -4,8 +4,7 @@ import type { ReactNode } from "react";
 import type { FileAttachment } from "@/hooks/useFileAttachments";
 import type { ImageAttachment } from "@/hooks/useImageAttachments";
 import { m } from "@reintersect/copy/messages";
-import { Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { FileIcon, Paperclip, RotateCw } from "lucide-react-native";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { Icon } from "@/components/native/Icon";
@@ -97,7 +96,7 @@ const ImageTile = ({ attachment, onRetry }: ImageTileProps) => (
     onRetry={onRetry}
     className="size-16 overflow-hidden rounded-xl bg-muted active:opacity-80"
   >
-    <Image
+    <RemoteImage
       source={{ uri: attachment.uri }}
       contentFit="cover"
       style={{ height: "100%", width: "100%" }}

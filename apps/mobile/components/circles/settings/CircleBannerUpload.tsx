@@ -1,6 +1,5 @@
 import { m } from "@reintersect/copy/messages";
-import { Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Pencil } from "lucide-react-native";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { GlassSurface } from "@/components/GlassButton";
@@ -41,7 +40,7 @@ export const CircleBannerUpload = ({
         className="w-full overflow-hidden rounded-xl border border-border bg-muted active:opacity-80"
         style={{ aspectRatio: BANNER_ASPECT, borderCurve: "continuous" }}
       >
-        <Image
+        <RemoteImage
           source={bannerSource}
           contentFit="cover"
           transition={150}

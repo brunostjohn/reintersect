@@ -5,10 +5,10 @@ import type {
   NotificationVisual,
 } from "@/components/notifications/notificationVisual";
 import { m } from "@reintersect/copy/messages";
-import { Avatar } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { RemoteImage } from "@reintersect/ui-react-native";
 import { Blocks, UserRound } from "lucide-react-native";
 import { View } from "react-native";
+import { AvatarImage } from "@/components/AvatarImage";
 import { ExternalPersonAvatar } from "@/components/connect/ExternalPersonAvatar";
 import { Facehash } from "@/components/Facehash";
 import { Logo } from "@/components/icons";
@@ -67,9 +67,10 @@ const AgentMark = ({ label }: { label: string }) => (
 );
 
 const RoundImage = ({ uri }: { uri: string }) => (
-  <Image
+  <RemoteImage
     contentFit="cover"
     source={{ uri }}
+    recyclingKey={uri}
     style={{ borderRadius: AVATAR_SIZE / 2, height: AVATAR_SIZE, width: AVATAR_SIZE }}
   />
 );
@@ -80,31 +81,29 @@ interface PersonAvatarProps {
 }
 
 const PersonAvatar = ({ person, imageUrl }: PersonAvatarProps) => (
-  <Avatar.Root
-    alt={
+  <AvatarImage
+    uri={imageUrl}
+    label={
       person.name.length > 0
         ? m.mobile_avatar_named({ name: person.name })
         : m.mobile_notifications_notificationavatar_notification_avatar()
     }
-    className="size-10 overflow-hidden rounded-full"
-  >
-    {imageUrl === undefined ? null : <Avatar.Image source={{ uri: imageUrl }} />}
-    <Avatar.Fallback className="bg-transparent">
-      <Facehash id={person.id} initials={person.initials} />
-    </Avatar.Fallback>
-  </Avatar.Root>
+    fallback={<Facehash id={person.id} initials={person.initials} />}
+    className="size-10"
+  />
 );
 
 const ImageAvatar = ({ uri }: { uri: string }) => (
-  <Avatar.Root
-    alt={m.mobile_notifications_notificationavatar_notification_avatar()}
-    className="size-10 overflow-hidden rounded-full"
-  >
-    <Avatar.Image source={{ uri }} />
-    <Avatar.Fallback className="bg-muted">
-      <Icon icon={UserRound} size={20} tone="secondary" />
-    </Avatar.Fallback>
-  </Avatar.Root>
+  <AvatarImage
+    uri={uri}
+    label={m.mobile_notifications_notificationavatar_notification_avatar()}
+    fallback={
+      <View className="size-full items-center justify-center bg-muted">
+        <Icon icon={UserRound} size={20} tone="secondary" />
+      </View>
+    }
+    className="size-10"
+  />
 );
 
 interface PrimaryAvatarProps {

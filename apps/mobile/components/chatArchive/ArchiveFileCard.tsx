@@ -1,8 +1,12 @@
 import type { ArchiveFile } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { ContentCard, resolveImageSource } from "@reintersect/tiptap/react-native";
+import {
+  ContentCard,
+  resolveImageSource,
+  THUMBNAIL_IMAGE_WIDTH,
+} from "@reintersect/tiptap/react-native";
+import { RemoteImage } from "@reintersect/ui-react-native";
 import { captureException } from "@sentry/react-native";
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { ExternalLink, File } from "lucide-react-native";
@@ -39,6 +43,7 @@ const HostedImage = ({ file, fileUploadId, onPress }: HostedImageProps) => {
   const source = resolveImageSource({
     src: fileUploadId,
     title: file.name,
+    width: THUMBNAIL_IMAGE_WIDTH,
     assetBaseUrl: API_URL,
     assetHeaders,
   });
@@ -56,7 +61,7 @@ const HostedImage = ({ file, fileUploadId, onPress }: HostedImageProps) => {
         width: IMAGE_WIDTH,
       }}
     >
-      <Image
+      <RemoteImage
         source={source}
         alt={file.name}
         recyclingKey={fileUploadId}

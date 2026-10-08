@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { FileNodeAttrs, ImageNodeAttrs, NodeRendererProps } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { Image } from "expo-image";
+import { RemoteImage } from "@reintersect/ui-react-native";
 import { FileText } from "lucide-react-native";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import {
@@ -12,7 +12,7 @@ import {
 import { formatFileSize } from "#isomorphic/nodes/utils.ts";
 import { ContentCard } from "./card";
 import { useTiptapContentOptions } from "./context";
-import { resolveImageSource } from "./imageSource";
+import { INLINE_IMAGE_WIDTH, resolveImageSource } from "./imageSource";
 import { ContentIcon } from "./symbol";
 
 const FALLBACK_IMAGE_DIMENSIONS = { height: MAX_IMAGE_HEIGHT, width: MAX_IMAGE_WIDTH };
@@ -22,7 +22,13 @@ export const ImageNode = ({ node }: NodeRendererProps) => {
   const { assetBaseUrl, assetHeaders, onPressImage } = useTiptapContentOptions();
   const { src, title, width, height, blurhash } = attrs;
 
-  const source = resolveImageSource({ src, title, assetBaseUrl, assetHeaders });
+  const source = resolveImageSource({
+    src,
+    title,
+    width: INLINE_IMAGE_WIDTH,
+    assetBaseUrl,
+    assetHeaders,
+  });
 
   const { aspectRatio, preferredWidth } = getPreferredImageDimensions(
     width && height ? { height, width } : FALLBACK_IMAGE_DIMENSIONS,
@@ -40,7 +46,7 @@ export const ImageNode = ({ node }: NodeRendererProps) => {
         accessibilityRole={onPressImage ? "imagebutton" : "image"}
         accessibilityLabel={attrs.alt ?? title ?? undefined}
       >
-        <Image
+        <RemoteImage
           source={source}
           placeholder={blurhash ? { blurhash } : undefined}
           alt={attrs.alt ?? title ?? undefined}

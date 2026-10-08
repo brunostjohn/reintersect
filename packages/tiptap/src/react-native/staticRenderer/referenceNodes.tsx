@@ -1,9 +1,8 @@
 import type { NodeRendererProps } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { linkHostname } from "@reintersect/effect/links";
-import { Text } from "@reintersect/ui-react-native";
+import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Option, Schema } from "effect";
-import { Image } from "expo-image";
 import { Globe } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
@@ -70,7 +69,7 @@ const ReferenceCardCover = ({ image }: { image: ReferenceCardImage }) => {
   if (!source || failed) return null;
 
   return (
-    <Image
+    <RemoteImage
       source={source}
       recyclingKey={image.key}
       contentFit="cover"

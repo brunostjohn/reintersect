@@ -1,7 +1,7 @@
 import type { AppStream } from "@/components/circles/types";
 import { ActorAvatar, appStreamAvatar } from "@reintersect/effect/clientUtils";
+import { RemoteImage } from "@reintersect/ui-react-native";
 import { Option } from "effect";
-import { Image } from "expo-image";
 import { Blocks } from "lucide-react-native";
 import { View } from "react-native";
 import { ToolkitLogo } from "@/components/brand/ToolkitLogo";
@@ -26,7 +26,9 @@ export const AppStreamAvatar = ({ stream, size }: AppStreamAvatarProps) => {
   const uri = avatar === undefined ? undefined : imageUri(avatar);
 
   if (avatar?._tag === "Toolkit") return <ToolkitLogo slug={avatar.slug} size={size} />;
-  if (uri !== undefined) return <Image source={{ uri }} contentFit="cover" style={frame} />;
+  if (uri !== undefined) {
+    return <RemoteImage source={{ uri }} recyclingKey={uri} contentFit="cover" style={frame} />;
+  }
 
   return (
     <View className="items-center justify-center bg-muted" style={frame}>

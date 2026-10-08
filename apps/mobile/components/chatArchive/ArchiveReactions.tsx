@@ -1,7 +1,6 @@
 import type { ArchiveReactionGlyph } from "./archiveReactionGlyphs";
 import { m } from "@reintersect/copy/messages";
-import { EmojiText, Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { EmojiText, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { View } from "react-native";
 import { useArchive } from "./archiveContext";
 import { archiveReactionGlyph, archiveReactions } from "./archiveReactionGlyphs";
@@ -37,8 +36,9 @@ export const ArchiveReactions = ({ reactions }: ArchiveReactionsProps) => {
             className="min-h-6 flex-row items-center gap-1"
           >
             {glyph.kind === "image" ? (
-              <Image
+              <RemoteImage
                 source={{ uri: glyph.uri }}
+                recyclingKey={glyph.uri}
                 contentFit="contain"
                 style={{ height: CUSTOM_EMOJI_SIZE, width: CUSTOM_EMOJI_SIZE }}
               />

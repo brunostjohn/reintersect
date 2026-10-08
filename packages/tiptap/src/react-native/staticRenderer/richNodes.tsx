@@ -1,8 +1,7 @@
 import type { NodeRendererProps } from "./types";
 import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
-import { cn, Text } from "@reintersect/ui-react-native";
+import { cn, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Option, Schema } from "effect";
-import { Image } from "expo-image";
 import { Film, Play, SquarePlay } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -35,8 +34,9 @@ export const CustomEmojiNode = ({ node }: NodeRendererProps) => {
   return (
     <View className="flex-row items-center" style={alignment.style}>
       <LineStrut onTextLayout={alignment.onStrutLayout} />
-      <Image
+      <RemoteImage
         source={{ uri }}
+        recyclingKey={uri}
         className="size-5"
         contentFit="contain"
         alt={shortcode}

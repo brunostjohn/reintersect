@@ -2,6 +2,7 @@ import { m } from "@reintersect/copy/messages";
 import { useMutation } from "@tanstack/react-query";
 import { Effect } from "effect";
 import { useLocalSearchParams } from "expo-router";
+import { circleBannerSource } from "@/components/circles/circleBanner";
 import { CircleBannerUpload } from "@/components/circles/settings/CircleBannerUpload";
 import { CircleDescriptionField } from "@/components/circles/settings/CircleDescriptionField";
 import {
@@ -11,7 +12,6 @@ import {
 import { NotFoundState } from "@/components/NotFoundState";
 import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
-import { API_URL } from "@/lib/constants";
 import { APIClient } from "@/lib/effect/api";
 import { eq } from "@/lib/effect/client";
 import { createImagePickerUpload } from "@/lib/imagePickerUpload";
@@ -45,9 +45,12 @@ export default function CircleGeneralSettingsScreen() {
     upload: bannerMutation.mutateAsync,
   });
 
-  const bannerSource = circle?.image
-    ? { headers: authHeaders, uri: `${API_URL}/asset/banner/${circle.image}` }
-    : { uri: `https://avatar.vercel.sh/${slug}` };
+  const bannerSource = circleBannerSource({
+    headers: authHeaders,
+    image: circle?.image ?? null,
+    imageTransformedAt: circle?.imageTransformedAt,
+    slug,
+  });
 
   return (
     <SettingsScaffold testID="circleSettingsGeneralScreen" title={m.common_labels_general()}>

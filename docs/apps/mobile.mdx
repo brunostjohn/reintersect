@@ -95,6 +95,7 @@ fixed native callback URL for the same auth-session return.
 | `lib/zero.tsx` | Zero client: stable props, cookie auth token, product headers and persistent SQLite. |
 | `lib/auth.ts` | Better Auth client setup (SecureStore, product header). |
 | `lib/constants.ts` | Service URLs supplied by the worktree stack or build environment. |
+| `lib/apolloCdn.ts` | `wrapApollo` and `entityImageUri`: apollo CDN URLs and the avatar, logo and emoji rungs (see [Images](#images)). |
 | `hooks/usePushNotifications.ts` | Push token lifecycle, foreground suppression, badge policy and tap routing. |
 | `lib/routes.ts` | `redirectUrlToRoute`: the single web-URL → native-route mapping. |
 | `hooks/editor/useEnrichedComposer.ts` | Shared state layer for every EnrichedTextInput surface. |
@@ -380,6 +381,16 @@ The app source carries no prose comments, so constraints that names and types ca
 - `useImageAttachments` resizes by the longest side only, because `manipulateAsync` preserves the aspect ratio given one dimension.
 - `ImageAttachmentsController` lets a caller-owned picker, such as the DM photo drawer, feed the same attachment strip.
 - `createImagePickerUpload`'s `field` names the multipart field, which avatar and logo routes read as `image` and the team banner route reads as `banner`.
+
+### Images
+
+- Every remote image renders through `RemoteImage` from `@reintersect/ui-react-native`, which is expo-image with `cachePolicy="memory-disk"`. expo-image on iOS otherwise defaults to `disk`, which skips SDWebImage's memory cache, so each remount re-decoded from disk and replayed its `transition`. Local previews of picked assets (`ph://`, `file://`) stay on plain expo-image.
+- Rows that recycle (avatars, org and toolkit logos, custom emoji, reaction chips) pass a `recyclingKey`, so a reused cell never flashes the previous row's image.
+- Member avatars use `AvatarImage`: the Facehash fallback sits underneath, the image on top, and `onError` hides the image, the same layering as `OrgLogo` and `ExternalPersonAvatar`. People are round, workspaces and org logos rounded-square, custom emoji bare. React Native's `Image` (and `@rn-primitives/avatar`, which wraps it) has no SDWebImage cache and starts blank on every mount, so avatars never use it.
+- `wrapApollo` passes absolute URLs through, so a stored CDN URL or an OAuth avatar is never prefixed twice. The local stages `development` and `undeployed` map to the `local-dev` apollo host.
+- Avatars, workspace logos and custom emoji go through `entityImageUri({ image, imageTransformedAt, context, width })`, which serves the `webp` rung from `@reintersect/effect/imageVariants` once the row's `imageTransformedAt` is set and the original until then. `AVATAR_RUNG` (128) covers avatars and logos up to about 42pt and `LARGE_AVATAR_RUNG` (256) larger ones (`avatarRung(points)` picks between them); inline emoji use `EMOJI_RUNG` (64) and picker and settings emoji `LARGE_EMOJI_RUNG` (128). External images and actor `StorageKey` avatars stay on `wrapApollo`.
+- Circle banners go through `circleBannerSource`, which appends `?w=2048&f=webp` once `Team.imageTransformedAt` is set; the hero, banner settings and the `useZeroPreloads` prefetch share it, so the prefetched URL is the one the hero renders.
+- Attachments pass `width` to `resolveImageSource`, which appends `?w=&f=webp` to upload ids only and leaves external URLs such as KLIPY GIFs alone; the backend clamps to the rungs that exist. Inline images (`ImageNode`, `MarkdownImage`) use 1536 (`INLINE_IMAGE_WIDTH`), MDX gallery tiles and archive image cards 768 (`THUMBNAIL_IMAGE_WIDTH`), and the lightbox 2560 (`ATTACHMENT_MAX_WIDTH`). Agent attachment rows ask for a `webp` thumbnail.
 
 ### Conversations and dates
 

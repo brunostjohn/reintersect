@@ -7,6 +7,9 @@ const mockOpenImage = jest.fn();
 const mockPush = jest.fn();
 const mockOpenBrowser = jest.fn();
 const mockCopy = jest.fn();
+const mockResolveImageSource = jest.fn(({ src, width }: { src: string | null; width?: number }) =>
+  src ? { uri: `${src}?w=${width}` } : undefined,
+);
 
 jest.mock("@sentry/react-native", () => ({ captureException: jest.fn() }));
 jest.mock("@reintersect/ui-react-native", () => {
@@ -16,6 +19,7 @@ jest.mock("@reintersect/ui-react-native", () => {
     Badge: { Root: View },
     Button: Pressable,
     cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
+    RemoteImage: require("react-native").Image,
     Text,
     TextClassContext: createContext<string | undefined>(undefined),
   };
@@ -46,7 +50,10 @@ jest.mock("@reintersect/tiptap/react-native", () => {
     useInlineBoxAlignment: () => ({ style: undefined, onStrutLayout: () => undefined }),
     MentionNode: ({ node }: { node: { attrs: { itemType: string; text: string } } }) =>
       createElement(Text, null, `${node.attrs.itemType}:${node.attrs.text}`),
-    resolveImageSource: ({ src }: { src: string | null }) => (src ? { uri: src } : undefined),
+    INLINE_IMAGE_WIDTH: 1536,
+    THUMBNAIL_IMAGE_WIDTH: 768,
+    resolveImageSource: (options: { src: string | null; width?: number }) =>
+      mockResolveImageSource(options),
     TiptapContent: ({
       content,
     }: {
@@ -90,7 +97,6 @@ jest.mock("@reintersect/zero", () => ({
     posts: { thisPost: () => ({ result: undefined }) },
   },
 }));
-jest.mock("expo-image", () => ({ Image: require("react-native").Image }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: mockOpenBrowser }));
 jest.mock("@/components/agents/AgentMessageActions", () => ({
@@ -116,6 +122,7 @@ const layoutWidth = { nativeEvent: { layout: { width: 320, height: 200 } } };
 
 it("renders parsed formatting, tasks, tables, and opens a safe image", () => {
   mockOpenImage.mockReset();
+  mockResolveImageSource.mockClear();
   const screen = render(
     <AgentMarkdown
       content={
@@ -129,9 +136,12 @@ it("renders parsed formatting, tasks, tables, and opens a safe image", () => {
   expect(screen.getByText(/code/)).toBeTruthy();
   expect(screen.queryByText("☑")).toBeNull();
   fireEvent.press(screen.getByRole("imagebutton"));
+  expect(mockResolveImageSource).toHaveBeenCalledWith(
+    expect.objectContaining({ src: "https://images.example.com/chart.png", width: 1536 }),
+  );
   expect(mockOpenImage).toHaveBeenCalledWith({
     alt: "Chart",
-    uri: "https://images.example.com/chart.png",
+    uri: "https://images.example.com/chart.png?w=2560",
   });
 });
 

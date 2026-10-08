@@ -1,14 +1,27 @@
 import type { BookmarkCustomEmoji } from "@/components/circles/bookmarkTypes";
 import { m } from "@reintersect/copy/messages";
-import { cn, Text } from "@reintersect/ui-react-native";
+import { cn, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { SmilePlus } from "lucide-react-native";
-import { Image, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useEmojiPicker } from "@/components/emoji/EmojiPickerProvider";
 import { FormField } from "@/components/native/FormField";
 import { Icon } from "@/components/native/Icon";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { entityImageUri, LARGE_EMOJI_RUNG } from "@/lib/apolloCdn";
 
 const EMOJI_SIZE = { height: 22, width: 22 };
+
+const CustomEmojiImage = ({ emoji }: { emoji: BookmarkCustomEmoji }) => {
+  const uri = entityImageUri({
+    image: emoji.image,
+    imageTransformedAt: emoji.imageTransformedAt,
+    context: "emoji",
+    width: LARGE_EMOJI_RUNG,
+  });
+
+  return (
+    <RemoteImage source={{ uri }} recyclingKey={uri} contentFit="contain" style={EMOJI_SIZE} />
+  );
+};
 
 interface EmojiGlyphProps {
   emoji: string | null;
@@ -16,7 +29,7 @@ interface EmojiGlyphProps {
 }
 
 const EmojiGlyph = ({ emoji, custom }: EmojiGlyphProps) => {
-  if (custom) return <Image source={{ uri: wrapApollo(custom.image) }} style={EMOJI_SIZE} />;
+  if (custom) return <CustomEmojiImage emoji={custom} />;
   if (emoji && !emoji.startsWith("custom:")) {
     return <Text className="text-[22px] leading-7">{emoji}</Text>;
   }
@@ -81,7 +94,7 @@ export const BookmarkEmojiField = ({
                 )}
                 style={{ borderCurve: "continuous" }}
               >
-                <Image source={{ uri: wrapApollo(item.image) }} style={EMOJI_SIZE} />
+                <CustomEmojiImage emoji={item} />
               </Pressable>
             ))}
           </ScrollView>

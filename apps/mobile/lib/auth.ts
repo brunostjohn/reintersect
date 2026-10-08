@@ -14,6 +14,7 @@ import {
   customSessionClient,
   emailOTPClient,
   inferAdditionalFields,
+  inferOrgAdditionalFields,
   organizationClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
@@ -33,6 +34,13 @@ export const auth = createAuthClient({
     emailOTPClient(),
     organizationClient({
       ac,
+      schema: inferOrgAdditionalFields({
+        organization: {
+          additionalFields: {
+            imageTransformedAt: { type: "date", required: false, input: false },
+          },
+        },
+      }),
       roles: {
         admin: adminRole,
         member: memberRole,

@@ -1,7 +1,12 @@
 import type { MdxAttributes, MdxBlockProps } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { ContentCard, useTiptapContentOptions } from "@reintersect/tiptap/react-native";
-import { Image } from "expo-image";
+import { ATTACHMENT_MAX_WIDTH } from "@reintersect/effect/imageVariants";
+import {
+  ContentCard,
+  THUMBNAIL_IMAGE_WIDTH,
+  useTiptapContentOptions,
+} from "@reintersect/tiptap/react-native";
+import { RemoteImage } from "@reintersect/ui-react-native";
 import { FileText, Play } from "lucide-react-native";
 import { Pressable, ScrollView } from "react-native";
 import { useImageLightbox } from "@/components/ImageLightbox";
@@ -10,6 +15,8 @@ import { mdxChildren, numberAttr, stringAttr } from "./attrs";
 import { MarkdownImage, useAgentImageSource } from "./MarkdownImage";
 
 const THUMBNAIL = { width: 200, height: 150 };
+
+const EMPTY_IMAGE = { src: "", alt: "" };
 
 const imageProps = (attributes: MdxAttributes) => {
   const src = stringAttr(attributes.src);
@@ -34,18 +41,19 @@ export const MdxImage = ({ token }: MdxBlockProps) => {
 const GalleryThumbnail = ({ attributes }: { attributes: MdxAttributes }) => {
   const lightbox = useImageLightbox();
   const props = imageProps(attributes);
-  const source = useAgentImageSource(props ?? { src: "", alt: "" });
-  if (props === undefined || source === undefined) return null;
+  const source = useAgentImageSource(props ?? EMPTY_IMAGE, THUMBNAIL_IMAGE_WIDTH);
+  const viewerSource = useAgentImageSource(props ?? EMPTY_IMAGE, ATTACHMENT_MAX_WIDTH);
+  if (props === undefined || source === undefined || viewerSource === undefined) return null;
 
   return (
     <Pressable
       accessibilityRole="imagebutton"
       accessibilityLabel={props.alt}
-      onPress={() => lightbox.open({ ...source, alt: props.alt })}
+      onPress={() => lightbox.open({ ...viewerSource, alt: props.alt })}
       className="overflow-hidden rounded-xl bg-muted active:opacity-80"
       style={THUMBNAIL}
     >
-      <Image
+      <RemoteImage
         source={source}
         alt={props.alt}
         contentFit="cover"

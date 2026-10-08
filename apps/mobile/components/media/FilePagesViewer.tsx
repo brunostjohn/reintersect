@@ -129,7 +129,6 @@ export const FilePagesViewer = ({
                 uri={renderUri(id, paged ? page : null)}
                 headers={headers}
                 container={container}
-                cachePolicy="none"
                 alt={paged ? m.mobile_file_page({ page }) : undefined}
                 onLoad={() => pageLoaded(page)}
                 onError={() => pageFailed(page)}

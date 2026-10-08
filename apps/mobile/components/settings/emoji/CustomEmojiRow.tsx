@@ -6,9 +6,8 @@ import type {
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { CUSTOM_EMOJI_MEANING_MAX_LENGTH } from "@reintersect/effect/schema";
-import { Text } from "@reintersect/ui-react-native";
+import { RemoteImage, Text } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
-import { Image } from "expo-image";
 import { View } from "react-native";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { CustomEmojiInlineField } from "@/components/settings/emoji/CustomEmojiInlineField";
@@ -16,7 +15,7 @@ import { customEmojiMenuItems } from "@/components/settings/emoji/customEmojiMen
 import { normalizedEmojiName } from "@/components/settings/emoji/customEmojiName";
 import { useCustomEmojiActions } from "@/components/settings/emoji/useCustomEmojiActions";
 import { GroupedSeparator } from "@/components/settings/GroupedRows";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { entityImageUri, LARGE_EMOJI_RUNG } from "@/lib/apolloCdn";
 import { memberFullName } from "@/lib/people";
 
 const IMAGE_SIZE = 28;
@@ -53,6 +52,12 @@ export const CustomEmojiRow = ({
   const actions = useCustomEmojiActions(emoji);
   const subtitle = useSubtitle(emoji);
   const shortcode = `:${emoji.name}:`;
+  const imageUri = entityImageUri({
+    image: emoji.image,
+    imageTransformedAt: emoji.imageTransformedAt,
+    context: "emoji",
+    width: LARGE_EMOJI_RUNG,
+  });
 
   const saveName = (value: string) => {
     const next = normalizedEmojiName(value);
@@ -78,8 +83,9 @@ export const CustomEmojiRow = ({
       accessibilityLabel={subtitle ? `${shortcode}, ${subtitle}` : shortcode}
       className="min-h-14 flex-row items-center gap-3 px-4"
     >
-      <Image
-        source={{ uri: wrapApollo(emoji.image) }}
+      <RemoteImage
+        source={{ uri: imageUri }}
+        recyclingKey={imageUri}
         contentFit="contain"
         style={{ height: IMAGE_SIZE, width: IMAGE_SIZE }}
       />

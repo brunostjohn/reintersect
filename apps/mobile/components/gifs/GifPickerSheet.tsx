@@ -1,7 +1,6 @@
 import type { KlipyGif } from "@/lib/gifs/types";
 import { m } from "@reintersect/copy/messages";
-import { cn, NATIVE_FIELD_TEXT, Skeleton, Text } from "@reintersect/ui-react-native";
-import { Image } from "expo-image";
+import { cn, NATIVE_FIELD_TEXT, RemoteImage, Skeleton, Text } from "@reintersect/ui-react-native";
 import { Search } from "lucide-react-native";
 import { FlatList, Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,7 +38,7 @@ const GifTile = ({ gif, onPick }: GifTileProps) => (
     className="flex-1 overflow-hidden rounded-lg bg-muted active:opacity-80"
     style={TILE_STYLE}
   >
-    <Image
+    <RemoteImage
       source={{ uri: gif.file.sm.gif.url }}
       recyclingKey={String(gif.id)}
       contentFit="cover"

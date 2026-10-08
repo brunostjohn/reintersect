@@ -1,9 +1,9 @@
 import type { BookmarkCustomEmoji, BookmarkRow } from "@/components/circles/bookmarkTypes";
-import { EmojiText, Text } from "@reintersect/ui-react-native";
+import { EmojiText, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { ChevronDown, Folder, Link } from "lucide-react-native";
-import { Image, View } from "react-native";
+import { View } from "react-native";
 import { Icon } from "@/components/native/Icon";
-import { wrapApollo } from "@/lib/apolloCdn";
+import { EMOJI_RUNG, entityImageUri } from "@/lib/apolloCdn";
 
 export const BOOKMARK_CHIP_HEIGHT = 34;
 
@@ -17,7 +17,21 @@ const BookmarkGlyph = ({ row, customEmoji }: BookmarkGlyphProps) => {
   const custom = customEmoji.find((item) => item.id === customId && item.deletedAt === null);
 
   if (custom) {
-    return <Image source={{ uri: wrapApollo(custom.image) }} style={{ height: 17, width: 17 }} />;
+    const uri = entityImageUri({
+      image: custom.image,
+      imageTransformedAt: custom.imageTransformedAt,
+      context: "emoji",
+      width: EMOJI_RUNG,
+    });
+
+    return (
+      <RemoteImage
+        source={{ uri }}
+        recyclingKey={uri}
+        contentFit="contain"
+        style={{ height: 17, width: 17 }}
+      />
+    );
   }
   if (row.emoji && customId === null) {
     return <EmojiText size={15}>{row.emoji}</EmojiText>;

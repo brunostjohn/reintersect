@@ -31,6 +31,7 @@ import * as Tooltip from "#components/ui/tooltip.tsx";
 export * from "#components/ui/button.tsx";
 export * from "#components/ui/emoji.tsx";
 export * from "#components/ui/label.tsx";
+export * from "#components/ui/remote-image.tsx";
 export * from "#components/ui/text.tsx";
 export {
   Accordion,

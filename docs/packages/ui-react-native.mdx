@@ -9,6 +9,8 @@ The root entrypoint augments React Native types for `className` and exports comp
 
 `Text` has no size variants. It renders Geist (`font-sans`, embedded in the app by the `expo-font` config plugin) in the label colour at the body size. Screens rebuilt to web parity pass the web's Tailwind sizes (`text-xs` through `text-3xl`); screens still on the earlier native layouts use the iOS ladder classes (`text-largetitle` through `text-caption2`), as `apps/mobile/DESIGN.md` describes. `Input` renders the web's bordered field in Geist at 16pt with no line height (`NATIVE_FIELD_TEXT`), because iOS applies a single-line `UITextField`'s line height as spacing above the glyphs and the text sat low; with Geist's metrics a field without a line height is optically centred. `Textarea` keeps a `TEXTAREA_MIN_HEIGHT` (96pt) inline minimum height so it never collapses, scrolls with its parent and starts text top-left. Both constants are exported for raw `TextInput`s in the app.
 
+`RemoteImage` is expo-image's `Image` with `cachePolicy="memory-disk"` as the default and every other prop passed through. Use it for every remote image: expo-image on iOS defaults to `disk`, which skips the memory cache, so a remounted image re-decodes and replays its `transition`.
+
 `Button` keeps the violet fill for `default` only. On native, `outline` is bordered on the background, `secondary` is the muted fill, and `ghost` and `link` are a plain foreground label, so text actions stay neutral as on the web.
 
 The root entrypoint also exports `NAV_THEME`, a React Navigation theme derived from the shared color tokens. Consumers provide `@react-navigation/native`; the package declares it as a peer dependency and keeps it available locally for development.

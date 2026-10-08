@@ -39,7 +39,14 @@ const useZeroPreloads = () => {
   const [publicBanners, privateBanners] = Array.partition(
     (circles ?? []).flatMap(({ team }) =>
       team
-        ? [circleBannerSource({ headers: authHeaders, image: team.image, slug: team.slug })]
+        ? [
+            circleBannerSource({
+              headers: authHeaders,
+              image: team.image,
+              imageTransformedAt: team.imageTransformedAt,
+              slug: team.slug,
+            }),
+          ]
         : [],
     ),
     ({ headers }) => headers !== undefined,
