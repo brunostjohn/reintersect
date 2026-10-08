@@ -182,8 +182,10 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           command -v ccache >/dev/null || brew install ccache
+          mkdir -p "$RUNNER_TEMP/ccache"
+          printf 'cache_dir = %s\nmax_size = 2G\n' "$RUNNER_TEMP/ccache" > "$(brew --prefix)/etc/ccache.conf"
           echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
-          echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
+          env -u CCACHE_DIR CCACHE_CONFIGPATH=/dev/null ccache --show-config | grep -E 'cache_dir|max_size'
       - uses: actions/cache@v5
         name: Setup ccache 💾
         with:
