@@ -2168,15 +2168,15 @@ mention unavailable to that audience, and cancel abandons the submit. Both termi
 ## Workspace domain settings
 
 `WorkspaceDomainSettings` (`$lib/components/ui/settings/parts/organisation/domain`) renders under
-Workspace Profile, on `/settings/workspace/profile` and the matching settings dialog tab.
+Workspace General, on `/settings/workspace` and the matching settings dialog tab.
 `useWorkspaceDomain.svelte.ts` reads the claimed domain from the Zero `orgs.current` query and the
-caller's role from `useOrgPermissions`, so the card is role-shaped: admins see a read-only line
+caller's role from `useOrgPermissions`, so the section is role-shaped: admins see a read-only line
 stating the claimed domain and whether joining by domain is on, and owners get the controls. Anyone
 below admin sees nothing.
 
 For an unclaimed workspace the owner gets a domain input, an auto-join switch, and a claim button.
 Typing debounces into `PreviewWorkspaceDomain` so the reason line (invalid, public, mismatch, or
-already claimed) appears before the claim is attempted. For a claimed workspace the card states the
+already claimed) appears before the claim is attempted. For a claimed workspace the section states the
 domain, offers the auto-join switch, and puts release behind an `AlertDialog` confirmation. Failures
 are matched by tag and rendered as copy from `domainCopy.ts`; `NotWorkspaceOwner` has its own line
 because the server check in `requireOwner` is authoritative even when the UI thinks the caller is an

@@ -121,11 +121,11 @@ describe("usePaletteActions", () => {
       "New agent chat",
       "All agent chats",
       "Settings",
-      "Settings → General → Profile",
-      "Settings → General → Notifications",
-      "Settings → General → Preferences",
-      "Settings → General → Agents",
-      "Settings → General → MCP",
+      "Settings → Personal → Profile",
+      "Settings → Personal → Notifications",
+      "Settings → Personal → Preferences",
+      "Settings → Personal → Agents",
+      "Settings → Personal → MCP",
       "Settings → Workspace → Workspace profile",
       "Settings → Workspace → Emoji",
       "Settings → Workspace → Calls",
@@ -137,9 +137,9 @@ describe("usePaletteActions", () => {
     ]);
     expect(find(actions, "Home").aliases).toEqual(["notifications", "inbox"]);
     expect(find(actions, "Home").path).toEqual(["Home"]);
-    expect(find(actions, "Settings → General → Notifications").path).toEqual([
+    expect(find(actions, "Settings → Personal → Notifications").path).toEqual([
       "Settings",
-      "General",
+      "Personal",
       "Notifications",
     ]);
     expect(actions.current.every(({ context }) => context === "Page" || context === "Create")).toBe(
@@ -209,7 +209,7 @@ describe("usePaletteActions", () => {
 
     expect(mocks.goto).toHaveBeenLastCalledWith("/base/drafts");
 
-    find(actions, "Settings → General → Preferences").run();
+    find(actions, "Settings → Personal → Preferences").run();
 
     expect(mocks.goto).toHaveBeenLastCalledWith("/settings/preferences", {
       state: { settingsReturnMeToUrl: "/circles/design" },

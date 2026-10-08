@@ -94,67 +94,74 @@
   const debouncedInput = useDebounce(() => form.submit(), 500);
 </script>
 
-<div class="flex flex-row items-center justify-start gap-4 pb-4 align-middle">
-  {#key hasError}
-    <div class="relative" {...testIdProps("profile-image-preview")}>
-      <ImageCropper.Root
-        src={wrapApollo(query?.user?.image)}
-        onCropped={handleCropped}
-        maxOutputSize={512}
-        disabled={imageUpdateMutation.isPending && !hasError}
-      >
-        <ImageCropper.UploadTrigger>
-          <ImageCropper.Preview />
-          {#if query?.user?.image}
-            <div class="absolute -bottom-2 -right-2 flex items-center rounded-full bg-muted p-2">
-              <UploadIcon class="size-4" />
-            </div>
-          {/if}
-        </ImageCropper.UploadTrigger>
-        <ImageCropper.Dialog>
-          <ImageCropper.Cropper />
-          <ImageCropper.Controls>
-            <ImageCropper.Crop />
-            <ImageCropper.Cancel />
-          </ImageCropper.Controls>
-        </ImageCropper.Dialog>
-      </ImageCropper.Root>
-    </div>
-  {/key}
-  <p class="text-sm font-medium">{m.common_forms_profile_picture()}</p>
+<div class="space-y-6">
+  <div class="flex items-center gap-4 py-1">
+    {#key hasError}
+      <div class="relative" {...testIdProps("profile-image-preview")}>
+        <ImageCropper.Root
+          src={wrapApollo(query?.user?.image)}
+          onCropped={handleCropped}
+          maxOutputSize={512}
+          disabled={imageUpdateMutation.isPending && !hasError}
+        >
+          <ImageCropper.UploadTrigger
+            role="button"
+            tabindex={imageUpdateMutation.isPending && !hasError ? -1 : 0}
+            aria-disabled={imageUpdateMutation.isPending && !hasError}
+            aria-label={m.common_forms_profile_picture()}
+            class="relative block rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <ImageCropper.Preview class="size-16" />
+            {#if query?.user?.image}
+              <div class="absolute -bottom-2 -right-2 flex items-center rounded-full bg-muted p-2">
+                <UploadIcon class="size-4" />
+              </div>
+            {/if}
+          </ImageCropper.UploadTrigger>
+          <ImageCropper.Dialog>
+            <ImageCropper.Cropper />
+            <ImageCropper.Controls>
+              <ImageCropper.Crop />
+              <ImageCropper.Cancel />
+            </ImageCropper.Controls>
+          </ImageCropper.Dialog>
+        </ImageCropper.Root>
+      </div>
+    {/key}
+    <p class="text-sm font-medium">{m.common_forms_profile_picture()}</p>
+  </div>
+  <form use:enhance method="POST" class="space-y-5">
+    <Form.Field {form} name="firstName">
+      <Form.Control>
+        {#snippet children({ props })}
+          <Form.Label>{m.settings_user_profile_first_name()}</Form.Label>
+          <Input
+            {...props}
+            bind:value={$formData.firstName}
+            oninput={debouncedInput}
+            disabled={$delayed && !hasError}
+          />
+        {/snippet}
+      </Form.Control>
+      <Form.FieldErrors />
+    </Form.Field>
+    <Form.Field {form} name="lastName">
+      <Form.Control>
+        {#snippet children({ props })}
+          <Form.Label>{m.settings_user_profile_last_name()}</Form.Label>
+          <Input
+            {...props}
+            bind:value={$formData.lastName}
+            oninput={debouncedInput}
+            disabled={$delayed && !hasError}
+          />
+        {/snippet}
+      </Form.Control>
+      <Form.Description>{m.settings_user_profile_display_name_description()}</Form.Description>
+      <Form.FieldErrors />
+    </Form.Field>
+  </form>
 </div>
-<form use:enhance method="POST" class="max-w-sm space-y-4">
-  <Form.Field {form} name="firstName">
-    <Form.Control>
-      {#snippet children({ props })}
-        <Form.Label>{m.settings_user_profile_first_name()}</Form.Label>
-        <Input
-          {...props}
-          bind:value={$formData.firstName}
-          oninput={debouncedInput}
-          disabled={$delayed && !hasError}
-        />
-      {/snippet}
-    </Form.Control>
-    <Form.Description>{m.settings_user_profile_display_name_description()}</Form.Description>
-    <Form.FieldErrors />
-  </Form.Field>
-  <Form.Field {form} name="lastName">
-    <Form.Control>
-      {#snippet children({ props })}
-        <Form.Label>{m.settings_user_profile_last_name()}</Form.Label>
-        <Input
-          {...props}
-          bind:value={$formData.lastName}
-          oninput={debouncedInput}
-          disabled={$delayed && !hasError}
-        />
-      {/snippet}
-    </Form.Control>
-    <Form.Description>{m.settings_user_profile_display_name_description()}</Form.Description>
-    <Form.FieldErrors />
-  </Form.Field>
-</form>
 
 {#if $delayed && !hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>

@@ -46,7 +46,7 @@ const resetDomainRow = async (organizationId: string) => {
 };
 
 const domainHeading = (page: Page) =>
-  page.getByRole("heading", { level: 3, name: "Email domain", exact: true });
+  page.getByRole("heading", { level: 2, name: "Email domain", exact: true });
 
 const domainInput = (page: Page) => page.getByLabel("Domain", { exact: true });
 
@@ -68,7 +68,7 @@ test.describe("workspace email domain settings", () => {
 
     const organizationId = await organizationIdByName(name);
 
-    await page.goto("/settings/workspace/profile");
+    await page.goto("/settings/workspace");
 
     await expect(domainHeading(page)).toBeVisible({ timeout: 30_000 });
     await expect(domainInput(page)).toHaveAttribute("id", "workspace-email-domain");
@@ -125,7 +125,7 @@ test.describe("workspace email domain settings", () => {
     const page = await context.newPage();
 
     try {
-      await page.goto("/settings/workspace/profile");
+      await page.goto("/settings/workspace");
 
       await expect(domainHeading(page)).toBeVisible({ timeout: 30_000 });
       await expect(

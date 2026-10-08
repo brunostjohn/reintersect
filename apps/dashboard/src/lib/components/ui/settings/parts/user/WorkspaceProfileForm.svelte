@@ -60,7 +60,7 @@
   const debouncedInput = useDebounce(() => form.submit(), 1000);
 </script>
 
-<form use:enhance method="POST" class="max-w-sm space-y-4">
+<form use:enhance method="POST" class="space-y-4">
   <Form.Field {form} name="subtitle">
     <Form.Control>
       {#snippet children({ props })}

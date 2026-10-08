@@ -1,20 +1,28 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import { cn } from "@reintersect/ui";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
 
   interface Props {
-    title: string;
+    title?: string;
     description?: string;
     back?: { href: string; label: string };
     heading?: Snippet;
+    actions?: Snippet;
+    wide?: boolean;
     children: Snippet;
   }
 
-  const { title, description, back, heading, children }: Props = $props();
+  const { title, description, back, heading, actions, wide = false, children }: Props = $props();
 </script>
 
-<section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
+<section
+  class={cn(
+    "@container/settings mx-auto w-full min-w-0 px-4 pb-12 pt-6 sm:px-10 lg:pt-11",
+    wide ? "max-w-screen-lg" : "max-w-[704px]",
+  )}
+>
   {#if back}
     <a
       href={back.href}
@@ -26,16 +34,27 @@
     </a>
   {/if}
 
-  <header class="mb-8">
-    {#if heading}
-      {@render heading()}
-    {:else}
-      <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">{title}</h1>
-      {#if description}
-        <p class="mt-1 text-[13px] text-muted-foreground sm:text-[13.5px]">{description}</p>
+  {#if heading || title || description || actions}
+    <header
+      class="mb-6 flex flex-col gap-4 @sm/settings:flex-row @sm/settings:items-start @sm/settings:justify-between"
+    >
+      <div class="min-w-0">
+        {#if heading}
+          {@render heading()}
+        {:else}
+          {#if title}
+            <h1 class="text-xl font-semibold tracking-[-0.02em]">{title}</h1>
+          {/if}
+          {#if description}
+            <p class="mt-1.5 text-[13px] text-muted-foreground sm:text-[13.5px]">{description}</p>
+          {/if}
+        {/if}
+      </div>
+      {#if actions}
+        <div class="shrink-0 self-start">{@render actions()}</div>
       {/if}
-    {/if}
-  </header>
+    </header>
+  {/if}
 
   {@render children()}
 </section>

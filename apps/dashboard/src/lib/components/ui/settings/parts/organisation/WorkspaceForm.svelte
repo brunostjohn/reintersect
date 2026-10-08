@@ -78,50 +78,58 @@
   const debouncedInput = useDebounce(() => form.submit(), 100);
 </script>
 
-<div class="flex flex-row items-center justify-start gap-4 pb-4 align-middle">
-  {#key imageMutation.isError}
-    <div class="relative">
-      <ImageCropper.Root
-        src={wrapApollo(thisOrg?.logo)}
-        onCropped={handleCropped}
-        maxOutputSize={512}
-        disabled={$delayed}
-      >
-        <ImageCropper.UploadTrigger>
-          <ImageCropper.Preview />
-          {#if thisOrg?.logo}
-            <div class="absolute -bottom-2 -right-2 flex items-center rounded-full bg-muted p-2">
-              <UploadIcon class="size-4" />
-            </div>
-          {/if}
-        </ImageCropper.UploadTrigger>
-        <ImageCropper.Dialog>
-          <ImageCropper.Cropper />
-          <ImageCropper.Controls>
-            <ImageCropper.Crop />
-            <ImageCropper.Cancel />
-          </ImageCropper.Controls>
-        </ImageCropper.Dialog>
-      </ImageCropper.Root>
-    </div>
-  {/key}
-  <p class="text-sm font-medium">{m.settings_workspace_profile_picture_label()}</p>
-</div>
-<form use:enhance method="POST" class="max-w-sm space-y-4">
-  <Form.Field {form} name="name">
-    <Form.Control>
-      {#snippet children({ props })}
-        <Form.Label>{m.settings_workspace_profile_name_label()}</Form.Label>
-        <Input
-          {...props}
-          bind:value={$formData.name}
-          oninput={debouncedInput}
+<div class="space-y-6">
+  <div class="flex items-center gap-4 py-1">
+    {#key imageMutation.isError}
+      <div class="relative">
+        <ImageCropper.Root
+          src={wrapApollo(thisOrg?.logo)}
+          onCropped={handleCropped}
+          maxOutputSize={512}
           disabled={$delayed}
-        />
-      {/snippet}
-    </Form.Control>
-  </Form.Field>
-</form>
+        >
+          <ImageCropper.UploadTrigger
+            role="button"
+            tabindex={$delayed ? -1 : 0}
+            aria-disabled={$delayed}
+            aria-label={m.settings_workspace_profile_picture_label()}
+            class="relative block rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <ImageCropper.Preview class="size-16" />
+            {#if thisOrg?.logo}
+              <div class="absolute -bottom-2 -right-2 flex items-center rounded-full bg-muted p-2">
+                <UploadIcon class="size-4" />
+              </div>
+            {/if}
+          </ImageCropper.UploadTrigger>
+          <ImageCropper.Dialog>
+            <ImageCropper.Cropper />
+            <ImageCropper.Controls>
+              <ImageCropper.Crop />
+              <ImageCropper.Cancel />
+            </ImageCropper.Controls>
+          </ImageCropper.Dialog>
+        </ImageCropper.Root>
+      </div>
+    {/key}
+    <p class="text-sm font-medium">{m.settings_workspace_profile_picture_label()}</p>
+  </div>
+  <form use:enhance method="POST" class="space-y-5">
+    <Form.Field {form} name="name">
+      <Form.Control>
+        {#snippet children({ props })}
+          <Form.Label>{m.settings_workspace_profile_name_label()}</Form.Label>
+          <Input
+            {...props}
+            bind:value={$formData.name}
+            oninput={debouncedInput}
+            disabled={$delayed}
+          />
+        {/snippet}
+      </Form.Control>
+    </Form.Field>
+  </form>
+</div>
 {#if $delayed}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <LoaderCircle class="animate-spin" />

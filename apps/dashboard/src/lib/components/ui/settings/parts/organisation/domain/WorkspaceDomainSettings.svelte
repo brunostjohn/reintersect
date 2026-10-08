@@ -2,7 +2,6 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { AlertDialog, Button, buttonVariants, Input, Skeleton, Switch } from "@reintersect/ui";
-  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
   import {
     ADMIN_NO_DOMAIN_LINE,
     adminDomainLine,
@@ -25,31 +24,36 @@
 </script>
 
 {#if !domain.ready}
-  <SettingPartContainer>
-    <div class="max-w-sm space-y-3">
+  <div class="border-t border-border/70 pt-6" role="status" aria-label={m.common_status_loading()}>
+    <div class="space-y-3">
       <Skeleton class="h-5 w-32" />
       <Skeleton class="h-4 w-64" />
       <Skeleton class="h-10 w-full" />
     </div>
-  </SettingPartContainer>
+  </div>
 {:else if domain.isAdmin}
-  <SettingPartContainer
-    title={DOMAIN_HEADING}
-    description={domainDescription(domain.workspaceName)}
+  <section
+    class="space-y-2 border-t border-border/70 pt-6"
+    aria-labelledby="workspace-domain-heading"
   >
+    <h2 id="workspace-domain-heading" class="text-sm font-medium">{DOMAIN_HEADING}</h2>
     <p class="text-sm text-muted-foreground">
       {domain.claimedDomain === null
         ? ADMIN_NO_DOMAIN_LINE
         : adminDomainLine({ domain: domain.claimedDomain, autoJoin: domain.autoJoinEnabled })}
     </p>
-  </SettingPartContainer>
+  </section>
 {:else if domain.isOwner}
-  <SettingPartContainer
-    title={DOMAIN_HEADING}
-    description={domainDescription(domain.workspaceName)}
+  <section
+    class="space-y-5 border-t border-border/70 pt-6"
+    aria-labelledby="workspace-domain-heading"
   >
+    <div class="space-y-1.5">
+      <h2 id="workspace-domain-heading" class="text-sm font-medium">{DOMAIN_HEADING}</h2>
+      <p class="text-sm text-muted-foreground">{domainDescription(domain.workspaceName)}</p>
+    </div>
     {#if domain.claimedDomain === null}
-      <div class="max-w-sm space-y-5">
+      <div class="space-y-5">
         <div class="space-y-2">
           <label class="block text-sm font-medium" for="workspace-email-domain">
             {m.settings_workspace_domain_field_label()}
@@ -105,7 +109,7 @@
         {/if}
       </div>
     {:else}
-      <div class="max-w-sm space-y-5">
+      <div class="space-y-5">
         <p class="text-sm">
           {claimedDomainLine({
             domain: domain.claimedDomain,
@@ -166,5 +170,5 @@
         {/if}
       </div>
     {/if}
-  </SettingPartContainer>
+  </section>
 {/if}

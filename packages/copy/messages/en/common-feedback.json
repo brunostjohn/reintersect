@@ -7,6 +7,8 @@
   "common_feedback_something_went_wrong": "Something went wrong.",
   "common_feedback_error": "Error",
   "common_feedback_check_connection_then_try_again": "Check your connection, then try again.",
+  "common_feedback_settings_load_failed": "Couldn't load these settings.",
+  "common_feedback_settings_unavailable": "These settings are unavailable.",
   "common_feedback_keep_typing_or_try_again": "Keep typing or try again in a moment.",
   "common_feedback_copy_failed_try_again": "Copy failed. Try again.",
   "common_feedback_failed_to_copy": "Failed to copy",
