@@ -13,6 +13,10 @@ reactivating existing rows. See [circle membership defaults](/architecture/notif
 Notification mutations write canonical post preferences and thread mutes directly. Legacy subscription
 action aliases and nullable-preference resolver exports have been removed.
 
+Workspace `org.removeMember` rejects self-removal and removal of an owner before changing any
+memberships. Backend replay runs the same guard before cache invalidation or deferred jobs.
+`org.setMemberRole` similarly rejects self-edits and owner demotion; admins may manage other admins.
+
 ## Export surface
 
 | Entrypoint | Contents |

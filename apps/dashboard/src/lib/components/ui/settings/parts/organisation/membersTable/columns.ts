@@ -1,15 +1,16 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import type { ColumnDef } from "@tanstack/table-core";
+import type { WorkspaceMemberDetails } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { renderComponent } from "@reintersect/ui";
 import DataTableActions from "$lib/components/ui/settings/parts/organisation/membersTable/dataTableActions.svelte";
 import RoleSelect from "$lib/components/ui/settings/parts/organisation/membersTable/roleSelect.svelte";
 import UserRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.svelte";
 
-export const membersTableColumns: () => ColumnDef<
-  QueryResultType<typeof queries.orgs.orgMembers>[number]
->[] = () => [
+export const membersTableColumns = (
+  onRemove: (member: WorkspaceMemberDetails) => void,
+): ColumnDef<QueryResultType<typeof queries.orgs.orgMembers>[number]>[] => [
   {
     accessorKey: "user",
     header: m.common_labels_user(),
@@ -37,10 +38,6 @@ export const membersTableColumns: () => ColumnDef<
   },
   {
     id: "actions",
-    cell: ({
-      row: {
-        original: { id },
-      },
-    }) => renderComponent(DataTableActions, { id }),
+    cell: ({ row }) => renderComponent(DataTableActions, { member: row.original, onRemove }),
   },
 ];

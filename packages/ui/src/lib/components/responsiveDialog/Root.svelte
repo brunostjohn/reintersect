@@ -13,6 +13,7 @@
     surface?: ResponsiveSurface;
     variant?: ResponsiveVariant;
     drawerShouldScaleBackground?: boolean;
+    drawerDismissible?: boolean;
     drawerFixed?: boolean;
     drawerRepositionInputs?: boolean;
     drawerDirection?: "top" | "bottom" | "left" | "right";
@@ -26,6 +27,7 @@
     surface: forcedSurface,
     variant = "dialog",
     drawerShouldScaleBackground = true,
+    drawerDismissible,
     drawerFixed,
     drawerRepositionInputs,
     drawerDirection,
@@ -58,6 +60,7 @@
     bind:activeSnapPoint={drawerActiveSnapPoint}
     {onOpenChange}
     shouldScaleBackground={drawerShouldScaleBackground}
+    dismissible={drawerDismissible}
     fixed={drawerFixed}
     repositionInputs={drawerRepositionInputs}
     direction={drawerDirection}

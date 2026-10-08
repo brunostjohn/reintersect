@@ -87,7 +87,7 @@ test.describe("Settings — Workspace Members", () => {
     await expect(ownRow).toBeVisible();
 
     const actionsButton = ownRow.getByRole("button", { name: "Open menu" });
-    await expect(actionsButton).toBeDisabled();
+    await expect(actionsButton).toBeHidden();
   });
 
   test("non-admin cannot access workspace admin settings", async ({ userPage: page }) => {

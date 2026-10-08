@@ -1,42 +1,41 @@
 <script lang="ts">
+  import type { WorkspaceMemberDetails } from "./types";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { m } from "@reintersect/copy/messages";
-  import { Button, cn, Dropdown } from "@reintersect/ui";
+  import { Button, DropdownContextMenu } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import DeleteMemberDialog from "$lib/components/ui/settings/parts/organisation/membersTable/deleteMemberDialog.svelte";
 
   interface Props {
-    id: string;
+    member: WorkspaceMemberDetails;
+    onRemove: (member: WorkspaceMemberDetails) => void;
   }
 
-  const { id }: Props = $props();
-
-  let openDeleteAlert = $state(false);
+  const { member, onRemove }: Props = $props();
 
   const auth = useAuthContext();
-  const isMe = $derived(auth.memberId === id);
+  const isMe = $derived(auth.memberId === member.id);
 </script>
 
-<Dropdown.Root bind:open={openDeleteAlert}>
-  <Dropdown.Trigger>
-    {#snippet child({ props })}
-      <Button
-        {...props}
-        variant="ghost"
-        size="icon"
-        class={cn("relative size-8 p-0", { "opacity-0": isMe })}
-        disabled={isMe}
+{#if !isMe && member.role !== "owner"}
+  <DropdownContextMenu.Root>
+    <DropdownContextMenu.Area>
+      <DropdownContextMenu.Button>
+        {#snippet child({ props })}
+          <Button {...props} variant="ghost" size="icon" class="size-11 @2xl:size-9">
+            <span class="sr-only">{m.settings_workspace_members_open_menu()}</span>
+            <Ellipsis />
+          </Button>
+        {/snippet}
+      </DropdownContextMenu.Button>
+    </DropdownContextMenu.Area>
+    <DropdownContextMenu.Content mobileAccessibleLabel={m.settings_workspace_members_open_menu()}>
+      <DropdownContextMenu.Item
+        destructive
+        deferSelectUntilClosed
+        onSelect={() => onRemove(member)}
       >
-        <span class="sr-only">{m.settings_workspace_members_open_menu()}</span>
-        <Ellipsis />
-      </Button>
-    {/snippet}
-  </Dropdown.Trigger>
-  <Dropdown.Content>
-    <DeleteMemberDialog
-      {id}
-      bind:open={openDeleteAlert}
-      onSuccess={() => (openDeleteAlert = false)}
-    />
-  </Dropdown.Content>
-</Dropdown.Root>
+        {m.common_actions_remove_member()}
+      </DropdownContextMenu.Item>
+    </DropdownContextMenu.Content>
+  </DropdownContextMenu.Root>
+{/if}

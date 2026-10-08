@@ -6,57 +6,53 @@
   import { cn, Select } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import { useZero } from "$lib/components/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { useZeroMutation } from "$lib/components/zero";
 
   interface Props {
     value: QueryResultType<typeof queries.orgs.orgMembers>[number]["role"];
     id: string;
-    onSuccess?: () => void;
+    class?: string;
+    "aria-describedby"?: string;
   }
 
-  const { value, id, onSuccess }: Props = $props();
-
-  const handleValueChange = (value: string) => {
-    mutate(value as "admin" | "member");
-  };
+  const { value, id, class: className, "aria-describedby": describedBy }: Props = $props();
 
   const auth = useAuthContext();
   const isMe = $derived(auth.memberId === id);
-  const z = useZero();
-  let isUpdating = $state(false);
+  const errorId = $props.id();
+  let failed = $state(false);
 
-  const mutate = async (role: "admin" | "member") => {
-    const { client, server } = z.mutate(
-      mutators.org.setMemberRole({
-        memberId: id,
-        role,
-      }),
-    );
+  const updateRole = useZeroMutation(() => ({
+    mutator: mutators.org.setMemberRole,
+    settlement: "authoritative",
+    errorMessage: m.common_feedback_update_role_failed(),
+    onMutate: () => {
+      failed = false;
+    },
+    onError: () => {
+      failed = true;
+    },
+  }));
 
-    isUpdating = true;
+  const handleValueChange = (nextRole: string) => {
+    if (value === "owner" || isMe || updateRole.isPending || nextRole === value) return;
+    if (nextRole !== "admin" && nextRole !== "member") return;
 
-    try {
-      await client;
-    } catch (error) {
-      standardErrorHandler(m.common_feedback_update_role_failed(), error);
-    } finally {
-      isUpdating = false;
-      onSuccess?.();
-    }
-
-    server.catch(standardErrorHandlerFactory(m.common_feedback_update_role_failed()));
+    void updateRole.mutate({ memberId: id, role: nextRole });
   };
 </script>
 
 <Select.Root
   onValueChange={handleValueChange}
-  disabled={value === "owner" || isMe || isUpdating}
+  disabled={value === "owner" || isMe || updateRole.isPending}
   {value}
   type="single"
 >
   <Select.Trigger
-    class="w-full max-w-48 justify-between overflow-hidden !text-primary transition-all"
+    aria-label={m.common_labels_role()}
+    aria-describedby={[describedBy, failed ? errorId : undefined].filter(Boolean).join(" ") || undefined}
+    aria-invalid={failed || undefined}
+    class={cn("w-full max-w-48 justify-between overflow-hidden !text-primary transition-all", className)}
   >
     <div class="flex items-center justify-between overflow-hidden">
       <p class="w-32 max-w-32 overflow-hidden text-ellipsis whitespace-nowrap text-left">
@@ -64,7 +60,7 @@
       </p>
       <LoaderCircle
         class={cn("ml-2 size-4 animate-spin transition-opacity", {
-          "opacity-0": !isUpdating,
+          "opacity-0": !updateRole.isPending,
         })}
       />
     </div>
@@ -88,3 +84,9 @@
     </Select.Item>
   </Select.Content>
 </Select.Root>
+
+{#if failed}
+  <p id={errorId} role="alert" class="mt-2 text-sm text-destructive">
+    {m.settings_workspace_members_role_update_failed()}
+  </p>
+{/if}

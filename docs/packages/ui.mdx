@@ -360,6 +360,11 @@ alert variant.
 agrees and each dialog registers one media-query listener rather than one per part. Using a part
 outside a `Root` throws with a message naming the fix.
 
+Set `drawerDismissible={false}` during an authoritative destructive mutation to prevent swipe and
+outside-click dismissal on phones. Guard the open binding and desktop escape handling as well.
+Use a regular `Button` for an asynchronous confirmation that must stay open on failure; the alert
+`Action` closes the desktop dialog immediately.
+
 Every part accepts three snippets. `children` renders on **both** surfaces and is what you want
 almost always; `mobile` and `desktop` override it when the two surfaces genuinely need different
 markup.

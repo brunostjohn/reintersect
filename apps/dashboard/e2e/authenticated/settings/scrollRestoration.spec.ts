@@ -3,6 +3,7 @@ import { createCircle, test } from "$e2e/fixtures";
 
 test("mobile settings restore scroll position after browser back and forward", async ({
   adminPage: page,
+  workspaceActors,
 }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/settings");
@@ -15,7 +16,12 @@ test("mobile settings restore scroll position after browser back and forward", a
 
   await members.click();
   await expect(page).toHaveURL("/settings/workspace/members");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: `View member details for ${workspaceActors.admin.name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(main).toHaveJSProperty("scrollTop", 0);
 
   await page.goBack();
@@ -25,7 +31,12 @@ test("mobile settings restore scroll position after browser back and forward", a
 
   await page.goForward();
   await expect(page).toHaveURL("/settings/workspace/members");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: `View member details for ${workspaceActors.admin.name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(main).toHaveJSProperty("scrollTop", 0);
 
   await page.goBack();

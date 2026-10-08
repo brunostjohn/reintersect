@@ -5,6 +5,7 @@
 </script>
 
 <SettingPartContainer
+  wide
   title={m.common_labels_members()}
   description={m.settings_workspace_members_description()}
 >

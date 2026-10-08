@@ -102,6 +102,43 @@ describe("[zero.client] org.update", () => {
 });
 
 describe("[zero.client] org.removeMember", () => {
+  for (const actorRole of ["admin", "owner"] as const) {
+    it.effect(
+      `rejects ${actorRole} removing a workspace owner`,
+      Effect.fn(
+        function* () {
+          const db = yield* PrismaService;
+
+          yield* db.member.update({
+            where: { id: FABIA_MEMBER_ID },
+            data: { role: actorRole },
+          });
+
+          const result = yield* runMutator(orgClientMutators.removeMember, {
+            args: { memberId: BRUNO_MEMBER_ID },
+            ctx: {
+              memberId: FABIA_MEMBER_ID,
+              orgId: REINTERSECT_ORG_ID,
+              userId: FABIA_USER_ID,
+            },
+          }).pipe(Effect.exit);
+
+          expect(result).toStrictEqual(
+            Exit.fail(new NotAllowedException({ message: "Cannot remove the workspace owner" })),
+          );
+
+          const owner = yield* db.member.findUniqueOrThrow({
+            where: { id: BRUNO_MEMBER_ID },
+          });
+
+          expect(owner.role).toBe("owner");
+          expect(owner.deactivated).toBe(false);
+        },
+        Effect.provide(createAllDbsLayer({ seed: true })),
+      ),
+    );
+  }
+
   it.effect(
     "should remove a member when user is admin",
     Effect.fn(

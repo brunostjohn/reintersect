@@ -121,6 +121,20 @@ export const orgClientMutators = {
 
       yield* tx.run(removalQuery).pipe(Effect.andThen(Option.fromNullable));
 
+      const removedMember = yield* tx
+        .run(
+          builder.member
+            .where("id", "=", removedMemberId)
+            .where("organizationId", "=", orgId)
+            .where("deactivated", "=", false)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (removedMember.role === "owner") {
+        return yield* new NotAllowedException({ message: "Cannot remove the workspace owner" });
+      }
+
       const initialTeamMemberships = yield* tx.run(
         builder.teamMember.where("memberId", "=", removedMemberId).where("disabled", "=", false),
       );
