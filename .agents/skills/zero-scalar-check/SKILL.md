@@ -106,6 +106,8 @@ Authorization survives the rewrite: when the caller is not a member, the inner s
 
 The same rules apply to `exists(...)` inside expression builders.
 
+Every level means every branch. A scalar subquery whose predicate contains an `or(...)` with a non-scalar `exists` over a many relationship is not pinned, even when its row id is. The agent conversation grant (`accessibleAgentConversationById`) is such a predicate: its `sharedWithCircles` branch walks circle shares and team members. Wrapping it in an outer `{ scalar: true }` (as `publicLinks.forSource` did, 2026-10-08) left the query unresolved on zero-cache for every chat shared with a circle, so the share popover never got a result. A plain correlated `whereExists` fixed it. ZQL tests over PGlite do not run zero-cache's scalar pre-resolution, so they cannot catch this; verify against a running zero-cache.
+
 ## Audit workflow
 
 Find every declaration and inspect its callback, including helpers:

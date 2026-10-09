@@ -76,9 +76,7 @@ export const publicLinkQueries = {
       if (kind === "agentChat")
         return links
           .where("agentConversationId", "=", sourceId)
-          .whereExists("agentConversation", accessibleAgentConversationById(ctx, sourceId), {
-            scalar: true,
-          })
+          .whereExists("agentConversation", accessibleAgentConversationById(ctx, sourceId))
           .one();
 
       return links.where("postId", "=", sourceId).whereExists("team", hasAccess(ctx)).one();
