@@ -1,5 +1,4 @@
 import type { SessionCtx } from "#helpers/index";
-import { PublicLinkKindSchema } from "@reintersect/effect/types";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -65,24 +64,31 @@ const myRecaps = (ctx: SessionCtx) =>
 
 export const publicLinkQueries = {
   forSource: defineQuery(
-    Schema.Struct({ kind: PublicLinkKindSchema, sourceId: Schema.String }),
-    ({ args: { kind, sourceId }, ctx }) => {
-      const links = builder.publicLink
+    Schema.Struct({ kind: Schema.Literal("post", "decision"), sourceId: Schema.String }),
+    ({ args: { kind, sourceId }, ctx }) =>
+      builder.publicLink
         .where("organizationId", "=", ctx.orgId)
         .where("kind", "=", kind)
+        .where("postId", "=", sourceId)
+        .whereExists("team", hasAccess(ctx))
         .related("createdBy", (member) => member.related("user"))
-        .related("team", (team) => team.whereExists("teamMembers", isTeamMember(ctx)));
-
-      if (kind === "agentChat")
-        return links
-          .where("agentConversationId", "=", sourceId)
-          .whereExists("agentConversation", accessibleAgentConversationById(ctx, sourceId), {
-            scalar: true,
-          })
-          .one();
-
-      return links.where("postId", "=", sourceId).whereExists("team", hasAccess(ctx)).one();
-    },
+        .related("team", (team) => team.whereExists("teamMembers", isTeamMember(ctx)))
+        .one(),
+  ),
+  forChat: defineQuery(
+    Schema.Struct({ conversationId: Schema.String }),
+    ({ args: { conversationId }, ctx }) =>
+      accessibleAgentConversationById(
+        ctx,
+        conversationId,
+      )(builder.memberAgentConversation)
+        .where("parentId", "IS", null)
+        .related("publicLink", (link) =>
+          link
+            .where("organizationId", "=", ctx.orgId)
+            .related("createdBy", (member) => member.related("user")),
+        )
+        .one(),
   ),
   myLinks: defineQuery(LinkPageArgs, ({ args: { limit, dir, start }, ctx }) =>
     paginate(myLinks(ctx), { limit, dir, start, orderBy: "snapshotAt" }),

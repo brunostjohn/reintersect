@@ -68,7 +68,9 @@
   };
 
   const viewFor = (queryName: string | undefined) => {
-    if (queryName === "publicLinks.forSource") return { current: link, details: COMPLETE };
+    if (queryName === "publicLinks.forChat") {
+      return { current: { ...conversation, publicLink: link }, details: COMPLETE };
+    }
     if (queryName === "orgs.current") {
       return {
         current: { id: "organization-story", publicLinksEnabled: publicLink !== "workspaceOff" },

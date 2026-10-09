@@ -8,7 +8,7 @@ import { queries } from "@reintersect/zero";
 import { act, renderHook } from "@testing-library/react-native";
 import { usePublicLink } from "./usePublicLink";
 
-type QueryName = "org" | "circle" | "link";
+type QueryName = "org" | "circle" | "link" | "chatLink";
 
 type Details = { type: "complete" } | { type: "unknown" } | { type: "error"; retry: () => void };
 
@@ -50,7 +50,7 @@ jest.mock("@reintersect/zero", () => ({
   queries: {
     orgs: { current: () => "org" },
     circles: { byId: () => "circle" },
-    publicLinks: { forSource: jest.fn(() => "link") },
+    publicLinks: { forSource: jest.fn(() => "link"), forChat: jest.fn(() => "chatLink") },
   },
   mutators: {
     publicLinks: {
@@ -161,6 +161,7 @@ beforeEach(() => {
     org: [{ publicLinksEnabled: true }, COMPLETE],
     circle: [{ external: false }, COMPLETE],
     link: [undefined, COMPLETE],
+    chatLink: [undefined, COMPLETE],
   };
   mockMutate.mockReset();
   mockMutate.mockImplementation(() => ({
@@ -169,6 +170,7 @@ beforeEach(() => {
   }));
   mockToast.mockReset();
   jest.mocked(queries.publicLinks.forSource).mockClear();
+  jest.mocked(queries.publicLinks.forChat).mockClear();
 });
 
 describe("usePublicLink readiness", () => {
@@ -213,6 +215,7 @@ describe("usePublicLink readiness", () => {
     expect(result.current.shareable).toBe(false);
     expect(result.current.link).toBeUndefined();
     expect(queries.publicLinks.forSource).not.toHaveBeenCalled();
+    expect(queries.publicLinks.forChat).not.toHaveBeenCalled();
   });
 
   it("reports a failed link load and retries that query", () => {
@@ -294,11 +297,42 @@ describe("usePublicLink gate", () => {
 
     expect(owner.ready).toBe(true);
     expect(owner.shareable).toBe(true);
-    expect(queries.publicLinks.forSource).toHaveBeenCalledWith({
-      kind: "agentChat",
-      sourceId: "conversation-1",
-    });
+    expect(queries.publicLinks.forChat).toHaveBeenCalledWith({ conversationId: "conversation-1" });
+    expect(queries.publicLinks.forSource).not.toHaveBeenCalled();
     expect(mount(chat("member-2")).result.current.shareable).toBe(false);
+  });
+
+  it("reads a chat's link from its conversation once that query has it", () => {
+    mockLive.results.chatLink = [{ id: "conversation-1" }, { type: "unknown" }];
+
+    const { result, rerender } = mount(chat(VIEWER));
+
+    expect(result.current.link).toBeUndefined();
+    expect(result.current.ready).toBe(false);
+
+    mockLive.results.chatLink = [
+      { id: "conversation-1", publicLink: linkRow({ kind: "agentChat" }) },
+      { type: "unknown" },
+    ];
+    rerender(undefined);
+    expect(result.current.link).toMatchObject({ id: "link-1" });
+    expect(result.current.ready).toBe(true);
+    expect(result.current.url).toBe(
+      getPublicLinkPermalink({ origin: ORIGIN, kind: "agentChat", token: TOKEN }),
+    );
+  });
+
+  it("reports a failed chat link load and retries that query", () => {
+    const retryChatLink = jest.fn();
+
+    mockLive.results.chatLink = [undefined, { type: "error", retry: retryChatLink }];
+
+    const { result } = mount(chat(VIEWER));
+
+    expect(result.current.loadFailed).toBe(true);
+
+    act(() => result.current.retry());
+    expect(retryChatLink).toHaveBeenCalledTimes(1);
   });
 });
 

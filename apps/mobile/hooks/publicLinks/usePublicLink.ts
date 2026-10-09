@@ -26,9 +26,19 @@ const pendingOf = ({ creating, updating }: PendingOptions) => {
 export const usePublicLink = (source: PublicLinkSource | undefined) => {
   const target = source && { kind: source.kind, sourceId: sourceIdOf(source) };
   const gate = usePublicLinkGate(source);
-  const [link, linkDetails] = useQuery(
-    target !== undefined && queries.publicLinks.forSource(target),
+  const [sourceLink, sourceLinkDetails] = useQuery(
+    source !== undefined &&
+      source.kind !== "agentChat" &&
+      queries.publicLinks.forSource({ kind: source.kind, sourceId: source.postId }),
   );
+  const [chat, chatDetails] = useQuery(
+    source?.kind === "agentChat" &&
+      queries.publicLinks.forChat({ conversationId: source.conversationId }),
+  );
+  const { link, linkDetails } =
+    source?.kind === "agentChat"
+      ? { link: chat?.publicLink, linkDetails: chatDetails }
+      : { link: sourceLink, linkDetails: sourceLinkDetails };
   const { shown, inFlight, create, update, setIncludeReplies, stop } = usePublicLinkWrites({
     target,
     link,

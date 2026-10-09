@@ -53,7 +53,10 @@ vi.mock("@reintersect/zero", () => ({
   queries: {
     orgs: { current: () => ({ name: "org" }) },
     circles: { byId: vi.fn(() => ({ name: "circle" })) },
-    publicLinks: { forSource: vi.fn(() => ({ name: "link" })) },
+    publicLinks: {
+      forSource: vi.fn(() => ({ name: "link" })),
+      forChat: vi.fn(() => ({ name: "chatLink" })),
+    },
   },
   mutators: { publicLinks: { create: "create", rotate: "rotate", stop: "stop" } },
 }));
@@ -183,11 +186,13 @@ beforeEach(() => {
     org: { current: { publicLinksEnabled: true }, complete: true },
     circle: { current: { external: false }, complete: true },
     link: { current: undefined, complete: true },
+    chatLink: { current: undefined, complete: true },
   };
 
   for (const mutate of Object.values(mutations.mutate)) mutate.mockClear();
   refetch.mockClear();
   vi.mocked(queries.publicLinks.forSource).mockClear();
+  vi.mocked(queries.publicLinks.forChat).mockClear();
 });
 
 describe("usePublicLink readiness", () => {
@@ -304,11 +309,40 @@ describe("usePublicLink gate", () => {
 
     expect(owner.ready).toBe(true);
     expect(owner.shareable).toBe(true);
-    expect(queries.publicLinks.forSource).toHaveBeenCalledWith({
-      kind: "agentChat",
-      sourceId: "conversation-1",
-    });
+    expect(queries.publicLinks.forChat).toHaveBeenCalledWith({ conversationId: "conversation-1" });
+    expect(queries.publicLinks.forSource).not.toHaveBeenCalled();
     expect(mount(chat("member-2")).shareable).toBe(false);
+  });
+
+  it("reads a chat's link from its conversation once that query has it", () => {
+    live.results.chatLink = { current: { id: "conversation-1" }, complete: false };
+
+    const store = mount(chat(VIEWER));
+
+    expect(store.link).toBeUndefined();
+    expect(store.ready).toBe(false);
+
+    live.results.chatLink = {
+      current: { id: "conversation-1", publicLink: linkRow({ kind: "agentChat" }) },
+      complete: false,
+    };
+    expect(store.link).toMatchObject({ id: "link-1" });
+    expect(store.ready).toBe(true);
+    expect(store.url).toBe(
+      getPublicLinkPermalink({ origin: SHARE_URL, kind: "agentChat", token: TOKEN }),
+    );
+  });
+
+  it("reports a failed chat link load and retries that query", () => {
+    live.results.chatLink = { complete: false, error: { message: "boom" } };
+
+    const store = mount(chat(VIEWER));
+
+    expect(store.loadFailed).toBe(true);
+
+    store.retry();
+
+    expect(refetch.mock.calls).toEqual([["chatLink"]]);
   });
 });
 

@@ -37,12 +37,19 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
 
     return circleId === undefined ? undefined : queries.circles.byId({ circleId });
   });
-  const linkQuery = useZeroQuery(() => {
+  const sourceLinkQuery = useZeroQuery(() => {
     const current = source();
 
-    return current === undefined
+    return current === undefined || current.kind === "agentChat"
       ? undefined
-      : queries.publicLinks.forSource({ kind: current.kind, sourceId: sourceIdOf(current) });
+      : queries.publicLinks.forSource({ kind: current.kind, sourceId: current.postId });
+  });
+  const chatLinkQuery = useZeroQuery(() => {
+    const current = source();
+
+    return current?.kind === "agentChat"
+      ? queries.publicLinks.forChat({ conversationId: current.conversationId })
+      : undefined;
   });
 
   const createLink = useZeroMutation(() => ({
@@ -62,7 +69,10 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
 
   let rotation = $state<Rotation | null>(null);
 
-  const link = $derived(linkQuery.current);
+  const chatSource = $derived(source()?.kind === "agentChat");
+  const linkComplete = $derived(chatSource ? chatLinkQuery.complete : sourceLinkQuery.complete);
+  const linkError = $derived(chatSource ? chatLinkQuery.error : sourceLinkQuery.error);
+  const link = $derived(chatSource ? chatLinkQuery.current?.publicLink : sourceLinkQuery.current);
   const visible = $derived(flag.flagValue);
   const workspaceEnabled = $derived(orgQuery.current?.publicLinksEnabled === true);
   const circleReady = $derived(
@@ -71,11 +81,9 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
   const gateReady = $derived(
     source() !== undefined && flag.flagResolved && orgQuery.complete && circleReady,
   );
-  const ready = $derived(gateReady && (linkQuery.complete || link !== undefined));
+  const ready = $derived(gateReady && (linkComplete || link !== undefined));
   const loadFailed = $derived(
-    linkQuery.error !== undefined ||
-      orgQuery.error !== undefined ||
-      circleQuery.error !== undefined,
+    linkError !== undefined || orgQuery.error !== undefined || circleQuery.error !== undefined,
   );
 
   const shareable = $derived.by(() => {
@@ -171,9 +179,10 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
   };
 
   const retry = () => {
-    for (const query of [linkQuery, orgQuery, circleQuery]) {
-      if (query.error !== undefined) query.refetch();
-    }
+    if (sourceLinkQuery.error !== undefined) sourceLinkQuery.refetch();
+    if (chatLinkQuery.error !== undefined) chatLinkQuery.refetch();
+    if (orgQuery.error !== undefined) orgQuery.refetch();
+    if (circleQuery.error !== undefined) circleQuery.refetch();
   };
 
   return {

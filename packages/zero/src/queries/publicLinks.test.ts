@@ -137,7 +137,7 @@ describe("publicLinks.forSource", () => {
         });
         const sandbox = yield* sandboxContext();
 
-        const forPost = (kind: PublicLinkKind, ctx: typeof BRUNO_CTX) =>
+        const forPost = (kind: Exclude<PublicLinkKind, "agentChat">, ctx: typeof BRUNO_CTX) =>
           runZQL(
             publicLinkQueries.forSource.fn({
               args: { kind, sourceId: ALL_HANDS_DISCUSSION_POST_ID },
@@ -177,18 +177,25 @@ describe("publicLinks.forSource", () => {
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
+});
 
+describe("publicLinks.forChat", () => {
   it.effect(
-    "returns an agent chat link to the owner and members it is shared with",
+    "returns the chat's link to the owner and to members and circles it is shared with",
     Effect.fn(
       function* () {
+        const db = yield* PrismaService;
         const conversationId = yield* seedConversation({
           memberId: BRUNO_MEMBER_ID,
           lastMessageAt: at(1),
         });
-        const otherConversationId = yield* seedConversation({
+        const circleSharedId = yield* seedConversation({
           memberId: BRUNO_MEMBER_ID,
           lastMessageAt: at(2),
+        });
+        const unlinkedId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(3),
         });
         const linkId = yield* seedLink({
           kind: "agentChat",
@@ -196,30 +203,39 @@ describe("publicLinks.forSource", () => {
           createdAt: at(1),
           agentConversationId: conversationId,
         });
-        yield* seedLink({
+        const circleLinkId = yield* seedLink({
           kind: "agentChat",
           createdById: BRUNO_MEMBER_ID,
           createdAt: at(2),
-          agentConversationId: otherConversationId,
+          agentConversationId: circleSharedId,
+        });
+        yield* db.sharedCircleToMemberAgentConversation.create({
+          data: {
+            id: createId(),
+            conversationId: circleSharedId,
+            teamId: ALL_HANDS_TEAM_ID,
+            permission: "read",
+            grantedById: BRUNO_MEMBER_ID,
+          },
         });
 
-        const forChat = (ctx: typeof BRUNO_CTX) =>
-          runZQL(
-            publicLinkQueries.forSource.fn({
-              args: { kind: "agentChat", sourceId: conversationId },
-              ctx,
-            }),
-          );
-        const owner = yield* forChat(BRUNO_CTX);
-        const unshared = yield* forChat(FABIA_CTX);
+        const forChat = (id: string, ctx: typeof BRUNO_CTX) =>
+          runZQL(publicLinkQueries.forChat.fn({ args: { conversationId: id }, ctx }));
+        const owner = yield* forChat(conversationId, BRUNO_CTX);
+        const unlinked = yield* forChat(unlinkedId, BRUNO_CTX);
+        const unshared = yield* forChat(conversationId, FABIA_CTX);
+        const circleReader = yield* forChat(circleSharedId, FABIA_CTX);
         yield* grantMemberShare({ conversationId, memberId: FABIA_MEMBER_ID, permission: "read" });
-        const reader = yield* forChat(FABIA_CTX);
+        const reader = yield* forChat(conversationId, FABIA_CTX);
 
-        expect(owner?.id).toBe(linkId);
-        expect(owner?.team ?? null).toBeNull();
+        expect(owner?.id).toBe(conversationId);
+        expect(owner?.publicLink?.id).toBe(linkId);
+        expect(unlinked?.id).toBe(unlinkedId);
+        expect(unlinked?.publicLink ?? null).toBeNull();
         expect(unshared).toBeUndefined();
-        expect(reader?.id).toBe(linkId);
-        expect(reader?.createdBy?.user?.id).toBe(BRUNO_USER_ID);
+        expect(circleReader?.publicLink?.id).toBe(circleLinkId);
+        expect(reader?.publicLink?.id).toBe(linkId);
+        expect(reader?.publicLink?.createdBy?.user?.id).toBe(BRUNO_USER_ID);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

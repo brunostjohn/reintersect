@@ -2178,7 +2178,8 @@ and the copy in `public-links.json`.
   `{ kind: "decision", postId, teamId, currentDecisionId, unsupported }` or
   `{ kind: "agentChat", conversationId, ownerMemberId, eventCount }`; `unsupported` is true for an
   app-stream thread or a post authored by an app or agent, which the server refuses. The store
-  reads `publicLinks.forSource`, `orgs.current` (`publicLinksEnabled`), the circle and its Connect
+  reads `publicLinks.forSource` for a post or decision or `publicLinks.forChat` (the chat's
+  `publicLink`) for a chat, `orgs.current` (`publicLinksEnabled`), the circle and its Connect
   state, and answers `ready`, `shareable` (`canSharePublicly` from `@reintersect/effect/publicLinks`: flag on,
   workspace on, the owner for a chat, otherwise not an external, connected or unsupported source),
   the link and its URL (`getPublicLinkPermalink` on `SHARE_URL`), the embed code

@@ -346,8 +346,10 @@ stays a plain link. See [External references](/architecture/external-references#
 ## Dashboard
 
 - **Store.** `usePublicLink(source)` (`components/publicLinks/usePublicLink.svelte.ts`) reads
-  `publicLinks.forSource`, the workspace switch and the circle's Connect state, decides whether the
-  viewer may share (`canSharePublicly` from `@reintersect/effect/publicLinks`: flag on, workspace on, owner for a
+  `publicLinks.forSource` for a post or decision, or the chat's `publicLink` from
+  `publicLinks.forChat` (rooted at the conversation, like `ai.conversation`, rather than at the
+  link), the workspace switch and the circle's Connect state, decides whether the viewer may share
+  (`canSharePublicly` from `@reintersect/effect/publicLinks`: flag on, workspace on, owner for a
   chat, otherwise not an external, connected or unsupported source), and runs create, update and
   stop with authoritative settlement. A row whose token fails `isPublicLinkTokenShape` is the
   client placeholder: it reads as pending with no URL, so it is never shown or copied.

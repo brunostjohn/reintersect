@@ -168,15 +168,18 @@
 
   const complete = (current: unknown) => ({ current, details: COMPLETE });
 
-  const linkView = () => {
+  const linkView = (current: unknown) => {
     if (status === "loading") return { current: undefined, details: UNKNOWN };
     if (status === "error") return { current: undefined, details: ERRORED };
 
-    return complete(row);
+    return complete(current);
   };
 
   const viewFor = (queryName: string | undefined) => {
-    if (queryName === "publicLinks.forSource") return linkView();
+    if (queryName === "publicLinks.forSource") return linkView(row);
+    if (queryName === "publicLinks.forChat") {
+      return linkView({ id: "conversation-story", publicLink: row });
+    }
     if (queryName === "orgs.current") {
       return complete({ id: "organization-story", publicLinksEnabled: status !== "disabled" });
     }

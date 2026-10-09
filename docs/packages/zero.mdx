@@ -1499,7 +1499,8 @@ asserts. See [Public links](/architecture/public-links) for the whole flow.
 
 | Query | Returns |
 | --- | --- |
-| `publicLinks.forSource({ kind, sourceId })` | The one link of a source in the caller's workspace: `sourceId` is the `postId` for `post` and `decision`, the conversation id for `agentChat`. A post or decision link needs `hasAccess` on its circle; a chat link needs `accessibleAgentConversationById` (scalar, one conversation). |
+| `publicLinks.forSource({ kind, sourceId })` | The one `post` or `decision` link of a post in the caller's workspace (`sourceId` is the `postId`), with `createdBy.user` and `team`. Needs `hasAccess` on its circle. |
+| `publicLinks.forChat({ conversationId })` | The root agent conversation the caller can read (`accessibleAgentConversationById`, `parentId IS NULL`), with its `publicLink` in the caller's workspace and that link's `createdBy.user`. It is rooted at the conversation, like `ai.conversation`, rather than at the link: a link-rooted lookup through the conversation grant took 20 to 30 seconds to complete on large chats. `publicLink` is `undefined` when the chat has none. |
 | `publicLinks.myLinks({ limit, dir, start })` | A page of the caller's own links (`createdById = ctx.memberId`), newest snapshot first: chat links, and post or decision links in circles the caller can still read (`hasAccess`). `start` is `{ id, snapshotAt }` or `null`. |
 | `publicLinks.myLink({ id })` | One row of `myLinks`, by id. |
 | `publicLinks.workspaceLinks({ limit, dir, start })` | A page of every link in the workspace, newest snapshot first, only for an owner or admin (`isAdminOrOwner`, scalar). `start` is `{ id, snapshotAt }` or `null`. |
