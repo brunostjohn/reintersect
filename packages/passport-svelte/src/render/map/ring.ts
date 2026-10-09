@@ -48,6 +48,23 @@ interface RingDraw {
 
 export const ringArcWidth = (share: number) => ARC_BASE_PX + ARC_SHARE_PX * share;
 
+const RING_REACH_PX = ARC_BASE_PX + ARC_SHARE_PX + 39;
+
+export const ringOnScreen = ({ sx, sy, scale, viewport, frame }: MapPaint) => {
+  const cx = sx(0);
+  const cy = sy(0);
+  const radius = RING_RADIUS * scale;
+  const reach = RING_REACH_PX * Math.max(1, frame.view.z);
+  const { width, height } = viewport;
+  const near = Math.hypot(
+    Math.min(width, Math.max(0, cx)) - cx,
+    Math.min(height, Math.max(0, cy)) - cy,
+  );
+  const far = Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy));
+
+  return near <= radius + reach && far >= radius - reach;
+};
+
 export const ringCounts = (scene: PassportScene, introMs: number) => {
   const { territories, mine, landAtMs } = scene.world;
   const slots = new Map(territories.map((territory, slot) => [territory.id, slot]));

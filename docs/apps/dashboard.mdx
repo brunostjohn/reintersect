@@ -2325,19 +2325,24 @@ and overlays all read these numbers.
 
 ### Terrain
 
-`terrain/buildTerrain.ts` builds the density contours from `scene.world`. It splats Gaussian fields
-on a 170-cell grid (`field.ts`; your nodes weigh `0.4 + √salience`, everything else 1). It traces
-marching-squares contour segments into `Float32Array`s (`contour.ts`) and names the peaks
+`terrain/buildTerrain.ts` builds the density contours from `scene.world`. `splatField`
+(`field.ts`) bins every node onto a 170-cell grid with bilinear weights (your nodes weigh
+`0.4 + √salience`, everything else 1), then blurs the bins with a separable Gaussian (σ 0.075,
+cut at three σ). Binning makes the cost depend on the grid rather than on the node count. It
+traces marching-squares contour segments into `Float32Array`s (`contour.ts`) and names the peaks
 (`peaks.ts`). It also builds the eight growth snapshots that the entry crossfades through
-(`growth.ts`).
+(`growth.ts`): each snapshot adds only the nodes that landed since the previous one, and the last
+is a full splat of your nodes.
 
-The build is pure and theme-free, and it takes about 80 to 200 ms, so `toScene` leaves it out. The
-painter memoises it in `prepare()` and caches the segments as `Path2D`s (`createTerrainPaths` in
-`render/map/terrainPass.ts`). `renderer.prepareMap()` schedules `prepare()` with
-`requestIdleCallback`, or a 200 ms timeout where idle callbacks are missing. The stage calls it when
-the canvas mounts, so the terrain is usually ready before Explore. Otherwise the first map frame
-builds it synchronously. If the build takes more than 250 ms on large passports, move it to a Web
-Worker.
+The build is pure and theme-free, so `toScene` leaves it out. It takes about 70 ms for the `large`
+fixture and 100 ms for 30,000 nodes. The painter memoises it in `prepare()`, together with the node
+clusters (see [Level of detail](#level-of-detail)), and caches the segments as `Path2D`s
+(`createTerrainPaths` in `render/map/terrainPass.ts`). `renderer.prepareMap()` schedules
+`prepare()` with `requestIdleCallback`, or a 200 ms timeout where idle callbacks are missing. The
+stage calls it when the canvas mounts. Once the fonts load, the stage calls
+`renderer.prepareMapNow()` before it starts the story clock or enters the map, so a build that
+idle time has not reached runs before the first frame instead of inside the entry. If the build
+passes 250 ms on real passports, move it to a Web Worker.
 
 ### Controller and painter
 
@@ -2361,21 +2366,22 @@ zoom fade from the frame and draws in a fixed pass order:
 1. Ground.
 2. Summary ring: the depth layers once the blur passes 0.01 after the entry and the sprites exist,
    otherwise drawn live.
-3. Connections from you.
-4. Terrain.
-5. Nodes, which register label anchors and node hits.
-6. Label selection.
-7. Label update and draw.
-8. Focus links.
-9. Focus ring.
-10. Story overlays from `look.overlays`.
-11. Face and name.
-12. Ring labels, which become the territory hit boxes.
-13. Readout.
-14. One ring sprite level, built if any are missing.
+3. Level of detail: which nodes and links stand on their own at this zoom.
+4. Connections from you.
+5. Terrain.
+6. Nodes, which become the node hits and the label anchors.
+7. Label selection.
+8. Label update and draw.
+9. Focus links.
+10. Focus ring.
+11. Story overlays from `look.overlays`.
+12. Face and name.
+13. Ring labels, which become the territory hit boxes.
+14. Readout.
+15. One ring sprite level, built if any are missing.
 
-The painter keeps only caches (terrain, sprites, the label store, the face) and the last frame's
-hits. The controller reads those `MapHits` through `renderer.mapHits()` for taps, the hover cursor,
+The painter keeps only caches (terrain, clusters, sprites, the label store, the face) and the last
+frame's hits. The controller reads those `MapHits` through `renderer.mapHits()` for taps, the hover cursor,
 and arrow-key focus moves. A tap on a ring label flies to that territory, a tap within
 `max(r + 6, 10)` px of a node focuses it, and a tap on empty space clears the focus. The painter's
 `busy()` keeps the frame loop running while labels or focus links settle, while a sprite level is
@@ -2393,16 +2399,28 @@ pending, and until 1400 ms after the entry ends at 4900 ms.
   width off the surface and sets `shadowOffsetX` and `shadowOffsetY` to pull the `shadowBlur`
   shadow back on, so only the blurred copy lands. It builds one level per frame after the entry. The
   on-screen blur is `16·blurP` px, drawn by crossfading the two nearest levels.
+- **Ring off screen.** `ringOnScreen` (`render/map/ring.ts`) skips the ring, live or layered, once
+  its annulus, padded by the widest arc and the blur, misses the viewport, which is most of any zoom
+  past about 3× on your face.
 - **Ring depth of field.** Past 1.22× the ring is composited from two masked layers, each in a
-  reusable viewport-sized off-screen canvas. The soft layer holds the blurred sprites. The sharp
-  layer holds live vector arcs, with thickness capped at 2.2× zoom, and fades out between 7× and
-  11×. A radial gradient at the frame centre (inner 0.16, outer 0.5 of the short side) cuts each
-  layer with `destination-in`: sharp inside, soft outside. Panning toward the ring's edge brings the
-  nearby arc into focus. The layers are recreated when the backing size changes.
-- **Batched circles.** `morphPath` (`render/map/morph.ts`) traces circles with four `arcTo` calls,
-  and `render/map/nodesPass.ts` fills or strokes each run of equal band and alpha as one path.
-  During the port, a single path of `arc` circles measured far slower. Settled connections batch
-  too, with one path per 0.05 px width bucket (`render/map/connections.ts`).
+  reusable viewport-sized off-screen canvas. The soft layer holds the blurred sprites at half the
+  backing resolution. The sharp layer holds live vector arcs, with thickness capped at 2.2× zoom,
+  and fades out between 7× and 11×. A radial gradient at the frame centre (inner 0.16, outer 0.5 of
+  the short side) cuts each layer with `destination-in`: sharp inside, soft outside. The sharp
+  layer is skipped while the ring sits wholly outside that outer circle, since the mask would clear
+  it anyway. Panning toward the ring's edge brings the nearby arc into focus. The layers are
+  recreated when the backing size changes.
+- **No `closePath` in batched paths.** Chrome's `closePath` measures the whole path's bounds, so
+  calling it once per shape in a shared path is quadratic in the shape count: 3,000 circles took
+  137 ms to trace instead of 0.9 ms. `morphPath` (`render/map/morph.ts`) traces circles with four
+  `arcTo` calls that end where they start, and closes polygons with a `lineTo` back to the start.
+- **Batched runs.** `render/map/keyedRuns.ts` sorts drawn items by a numeric key and hands back one
+  run per key. `render/map/nodesPass.ts` keys nodes by band and alpha, quantised to 64 steps
+  (`alphaStep` never rounds a visible alpha to nothing), and fills or strokes each run as one path,
+  further out first and yours last. Connections key on the same alpha steps and a 0.05 px width
+  bucket, ripples on their alpha, and all travelling heads share one fill, so the entry never
+  strokes one landing at a time. Only the focused connection draws on its own. Curves whose control
+  hull lies more than 24 px off screen are skipped (`render/map/linkCurves.ts`).
 - **Pixel ratio.** Sprite caches are keyed by the real device pixel ratio (`MapPaint.dpr`, capped at
   2), not the canvas's backing ratio (`backingDpr`). The renderer lowers the backing ratio to 1.25
   when frames average more than 22 ms and restores it 300 ms after drawing stops. Keying caches on
@@ -2410,12 +2428,47 @@ pending, and until 1400 ms after the entry ends at 4900 ms.
   `theme|fit|dpr` and label sprites on `ground|dpr|font|color|text` (cleared past 1500 entries). A
   change of theme, viewport or ratio clears the label store and both sprite caches.
 
+### Level of detail
+
+A passport holds every node the member can read, so a large workspace can put tens of thousands of
+nodes on the map. The painter keeps the drawn count near what the screen can show, independent of
+the graph size.
+
+- **Clusters.** `buildClusters` (`model/clusters.ts`) walks `world.priority` once and gives each
+  node a `parent`, the nearest node of the same band that comes before it (more salient), and the
+  `gap` to it, through a uniform grid. Nothing further than 0.25 apart is a parent, so isolated
+  nodes always stand alone. It takes about 20 ms for 30,000 nodes.
+- **Folding.** Every frame, `createLod` (`render/map/lod.ts`) measures each node's resting radius at
+  the zoom and shows it on its own by `smoothstep(0.6·need, need, gap·scale)`, where `need` is
+  `max(4.5 px, 1.15 × the two radii)`. A node that would overlap its parent folds into it as you
+  zoom out and separates again as you zoom in, so nothing pops. A node folds only as far as its
+  parent has landed, so during the entry a node that lands first stays on its own until the node
+  it folds into arrives. The focused node and the nodes its focus keeps stand on their own by at
+  least the focus amount, so they ease out with the focus.
+- **Weight.** Walking `priority` backwards, each node passes its unfolded share of weight to its
+  parent. A drawn node grows by `1 + 0.16·log2(weight)` (at most 1.9×) and its alpha by
+  `1 + 0.18·log2(weight)` (at most 2×), so dense ground still reads as dense. Your nodes weigh their
+  arrival during the entry, so a cluster fills in as its nodes land.
+- **Links.** Connections fold the same way with a 16 px gap, and never stand where their node has
+  folded. A link to a node off screen needs `16·(1 + d / 120)` px, where `d` is how far outside the
+  viewport the node sits, so a deep zoom on your face keeps a few bundled strands toward each
+  cluster instead of every connection. A drawn link widens by `1 + 0.3·log2(link weight)`, at most
+  2.6×.
+- **What reads the result.** Only drawn nodes become hits, label anchors and label candidates. The
+  label store resolves `n<index>` anchors through the painter's drawn nodes (`nodeAnchor`), so the
+  nodes pass registers nothing per node.
+
+At 1280 × 800 the 12,000-node `huge` fixture draws about 4,200 nodes at the overview, 6,000 at 2×
+and 500 at 4×, with 250 to 700 links. The same fixture grown to 30,000 nodes draws the same
+counts. Profile with the `Dashboard/Passport/Screen` stories `Huge story` and
+`Huge map, frame time`.
+
 ### Labels
 
 `render/map/labelStore.ts` keeps labels across frames. `render/map/terrainLabels.ts`
 (`selectTerrainLabels`) supplies the candidates and blockers:
 
-- **Candidates:** peak names until 2.4×, then visible nodes in `priority` order. Further-out nodes
+- **Candidates:** peak names until 2.4×, then drawn nodes in `priority` order. Further-out nodes
   only qualify past 2.2×.
 - **Blockers:** the face and name, the previous frame's ring labels, and nodes with a radius above
   4.5 px.

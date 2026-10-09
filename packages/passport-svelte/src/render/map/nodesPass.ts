@@ -1,37 +1,29 @@
+import type { Point } from "#geometry/types.ts";
 import type { MapFocusFrame } from "#render/frame.ts";
-import type { LabelStore, MapPaint, MapVisibleNode } from "./types";
-import { BAND_CIRCLES, BAND_MINE, NODE_TYPES, PERSON_TYPE_INDEX } from "#model/constants.ts";
+import type { KeyedRun } from "./keyedRuns";
+import type { LodFrame, MapPaint, MapVisibleNode } from "./types";
+import {
+  BAND_CIRCLES,
+  BAND_MINE,
+  BAND_UNEXPLORED,
+  NODE_TYPES,
+  PERSON_TYPE_INDEX,
+} from "#model/constants.ts";
 import { arrival } from "#model/intro.ts";
 import { EASE_OUT, lerp } from "./curves";
-import { dotRadius, morphPath, morphProgress, nodeRadius, shapeOf } from "./morph";
-
-interface InnerDot {
-  readonly x: number;
-  readonly y: number;
-  readonly r: number;
-}
-
-interface NodeBatch {
-  band: number;
-  alpha: number;
-  size: number;
-  readonly c: number;
-  readonly dots: InnerDot[];
-}
-
-interface AddToBatchOptions {
-  readonly paint: MapPaint;
-  readonly batch: NodeBatch;
-  readonly band: number;
-  readonly alpha: number;
-  readonly type: number;
-  readonly x: number;
-  readonly y: number;
-  readonly r: number;
-}
+import { ALPHA_STEPS, alphaStep, type createKeyedRuns, runItem } from "./keyedRuns";
+import { clusterDensity, clusterScale } from "./lod";
+import { morphPath, morphProgress, shapeOf } from "./morph";
 
 interface DrawNodesOptions {
-  readonly labels: LabelStore;
+  readonly lod: LodFrame;
+  readonly runs: ReturnType<typeof createKeyedRuns>;
+}
+
+interface RunPaint {
+  readonly paint: MapPaint;
+  readonly visible: readonly MapVisibleNode[];
+  readonly c: number;
 }
 
 const TYPE_SHAPES = NODE_TYPES.map(shapeOf);
@@ -39,6 +31,8 @@ const TYPE_SHAPES = NODE_TYPES.map(shapeOf);
 const ON_SCREEN_PAD_PX = 40;
 
 const MIN_NODE_ALPHA = 0.02;
+
+const MIN_SHOW = 0.01;
 
 const DIMMED_ALPHA = 0.28;
 
@@ -52,6 +46,11 @@ const INNER_DOT_MIN_RADIUS_PX = 3.5;
 
 const INNER_DOT_MIN_C = 0.01;
 
+const BAND_KEYS = ALPHA_STEPS + 1;
+
+const runKeyOf = (band: number, alpha: number) =>
+  (BAND_UNEXPLORED - band) * BAND_KEYS + alphaStep(alpha);
+
 const arrivalOf = ({ scene, frame }: MapPaint, index: number) =>
   scene.band[index] === BAND_MINE ? arrival(scene.world.landAtMs[index], frame.introMs) : 1;
 
@@ -60,98 +59,112 @@ const focusAlphaOf = ({ shown, keep, amount }: MapFocusFrame, index: number) =>
     ? 1
     : lerp({ from: 1, to: DIMMED_ALPHA, t: amount });
 
-const flush = ({ ctx, theme }: MapPaint, batch: NodeBatch) => {
-  if (batch.size === 0) return;
+const hasInnerDot = ({ paint, c }: RunPaint, { index, r }: MapVisibleNode) =>
+  paint.scene.band[index] === BAND_MINE &&
+  paint.scene.type[index] === PERSON_TYPE_INDEX &&
+  r > INNER_DOT_MIN_RADIUS_PX &&
+  c > INNER_DOT_MIN_C;
 
-  ctx.globalAlpha = batch.alpha;
+const paintRun = (run: RunPaint, { key, items }: KeyedRun) => {
+  const { ctx, theme, scene } = run.paint;
+  const band = BAND_UNEXPLORED - Math.floor(key / BAND_KEYS);
+  const alpha = (key % BAND_KEYS) / ALPHA_STEPS;
+  const nodes = Array.from(items, (item) => run.visible[runItem(item)]);
+  const dotted = nodes.filter((node) => hasInnerDot(run, node));
 
-  if (batch.band === BAND_CIRCLES) {
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+
+  for (const { index, x, y, r } of nodes) {
+    morphPath(ctx, { shape: TYPE_SHAPES[scene.type[index]], x, y, r, c: run.c });
+  }
+
+  if (band === BAND_CIRCLES) {
     ctx.strokeStyle = theme.grey;
     ctx.lineWidth = CIRCLES_STROKE_PX;
     ctx.stroke();
   } else {
-    ctx.fillStyle = batch.band === BAND_MINE ? theme.yours : theme.faint;
+    ctx.fillStyle = band === BAND_MINE ? theme.yours : theme.faint;
     ctx.fill();
   }
 
-  batch.size = 0;
+  if (dotted.length === 0) return;
 
-  if (batch.dots.length === 0) return;
-
-  ctx.globalAlpha = batch.alpha * batch.c;
+  ctx.globalAlpha = alpha * run.c;
   ctx.fillStyle = theme.ground;
   ctx.beginPath();
 
-  for (const dot of batch.dots.splice(0)) {
-    morphPath(ctx, { shape: "circle", ...dot, c: 0 });
+  for (const { x, y, r } of dotted) {
+    morphPath(ctx, { shape: "circle", x, y, r: r * INNER_DOT_SCALE, c: 0 });
   }
 
   ctx.fill();
 };
 
-const addToBatch = ({ paint, batch, band, alpha, type, x, y, r }: AddToBatchOptions) => {
-  if (batch.band !== band || batch.alpha !== alpha) flush(paint, batch);
+interface NodeLook {
+  readonly lod: LodFrame;
+  readonly mineAlpha: number;
+  readonly nodesAlpha: number;
+}
 
-  if (batch.size === 0) {
-    batch.band = band;
-    batch.alpha = alpha;
-    paint.ctx.beginPath();
-  }
+const onScreen = ({ viewport }: MapPaint, { x, y }: Point) =>
+  x > -ON_SCREEN_PAD_PX &&
+  x < viewport.width + ON_SCREEN_PAD_PX &&
+  y > -ON_SCREEN_PAD_PX &&
+  y < viewport.height + ON_SCREEN_PAD_PX;
 
-  morphPath(paint.ctx, { shape: TYPE_SHAPES[type], x, y, r, c: batch.c });
-  batch.size += 1;
+interface NodeDraw {
+  readonly paint: MapPaint;
+  readonly look: NodeLook;
+  readonly index: number;
+}
 
-  if (band !== BAND_MINE || type !== PERSON_TYPE_INDEX) return;
-  if (r <= INNER_DOT_MIN_RADIUS_PX || batch.c <= INNER_DOT_MIN_C) return;
+const drawnAs = ({ paint, look, index }: NodeDraw) => {
+  const { lod } = look;
+  const arrived = arrivalOf(paint, index);
 
-  batch.dots.push({ x, y, r: r * INNER_DOT_SCALE });
+  if (lod.show[index] < MIN_SHOW || arrived <= 0) return null;
+
+  const entry = EASE_OUT(arrived);
+  const weight = lod.weight[index];
+  const bandAlpha = paint.scene.band[index] === BAND_MINE ? look.mineAlpha : look.nodesAlpha;
+  const alpha =
+    bandAlpha *
+    entry *
+    lod.show[index] *
+    clusterDensity(weight) *
+    focusAlphaOf(paint.frame.focus, index);
+
+  if (alpha < MIN_NODE_ALPHA) return null;
+
+  return {
+    alpha,
+    r: lod.radius[index] * clusterScale(weight) * lerp({ from: ARRIVING_SCALE, to: 1, t: entry }),
+  };
 };
 
-export const drawNodes = (paint: MapPaint, { labels }: DrawNodesOptions) => {
-  const { ctx, scene, frame, viewport } = paint;
+export const drawNodes = (paint: MapPaint, { lod, runs }: DrawNodesOptions) => {
+  const { ctx, scene, frame } = paint;
   const { world } = scene;
-  const { z } = frame.view;
-  const { m, c, nodesAlpha } = morphProgress(z);
-  const mineAlpha = lerp({ from: 0.9, to: 1, t: m });
-  const batch: NodeBatch = { band: -1, alpha: 0, size: 0, c, dots: [] };
+  const { m, c, nodesAlpha } = morphProgress(frame.view.z);
+  const look = { lod, mineAlpha: lerp({ from: 0.9, to: 1, t: m }), nodesAlpha };
   const visible: MapVisibleNode[] = [];
   const last = world.priority.length - 1;
 
   for (const position of world.priority.keys()) {
     const index = world.priority[last - position];
-    const band = scene.band[index];
     const x = paint.sx(world.x[index]);
     const y = paint.sy(world.y[index]);
+    const drawn = onScreen(paint, { x, y }) ? drawnAs({ paint, look, index }) : null;
 
-    if (x <= -ON_SCREEN_PAD_PX || x >= viewport.width + ON_SCREEN_PAD_PX) continue;
-    if (y <= -ON_SCREEN_PAD_PX || y >= viewport.height + ON_SCREEN_PAD_PX) continue;
+    if (drawn === null) continue;
 
-    const arrived = arrivalOf(paint, index);
-
-    if (arrived <= 0) continue;
-
-    const entry = EASE_OUT(arrived);
-    const bandAlpha = band === BAND_MINE ? mineAlpha : nodesAlpha;
-    const alpha = bandAlpha * entry * focusAlphaOf(frame.focus, index);
-
-    if (alpha < MIN_NODE_ALPHA) continue;
-
-    const salience = scene.salience[index];
-    const type = scene.type[index];
-    const person = type === PERSON_TYPE_INDEX;
-    const rest = lerp({
-      from: dotRadius(band, salience),
-      to: nodeRadius({ band, person, salience, z }),
-      t: m,
-    });
-    const r = rest * lerp({ from: ARRIVING_SCALE, to: 1, t: entry });
-
-    addToBatch({ paint, batch, band, alpha, type, x, y, r });
-    labels.anchor(`n${index}`, { x, y, r: rest });
-    visible.push({ index, x, y, r });
+    runs.add(runKeyOf(scene.band[index], drawn.alpha), visible.length);
+    visible.push({ index, x, y, r: drawn.r });
   }
 
-  flush(paint, batch);
+  for (const run of runs.drain()) paintRun({ paint, visible, c }, run);
+
   ctx.globalAlpha = 1;
 
   return visible;

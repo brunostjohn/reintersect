@@ -405,6 +405,26 @@ describe("createPassportRenderer", () => {
     idled.destroy();
   });
 
+  it("builds the map terrain at once when asked, dropping the pending idle build", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    stubDom();
+    stubPaths();
+
+    const { renderer } = rendererWith(
+      canvasWith({ ctx: recordingContext().ctx, fontsReady: Promise.resolve() }),
+    );
+
+    renderer.prepareMap();
+    renderer.prepareMapNow();
+
+    expect(lastPainter().prepare).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(200);
+
+    expect(lastPainter().prepare).toHaveBeenCalledOnce();
+    renderer.destroy();
+  });
+
   it("repaints the ground in the new theme when the theme flips", () => {
     stubDom();
     stubPaths();

@@ -1,15 +1,12 @@
 import type { Point } from "#geometry/types.ts";
-import type { MapPaint } from "./types";
-import { Array, Option } from "effect";
-import { TAU } from "#model/constants.ts";
+import type { KeyedRun } from "./keyedRuns";
+import type { Curve, Disc } from "./linkCurves";
+import type { LodFrame, MapPaint } from "./types";
 import { GROW_MS } from "#model/intro.ts";
 import { easeOutCubic, lerp, smoothstep } from "./curves";
-
-const FACE_GAP_PX = 3;
-
-const MIN_REACH_PX = 2;
-
-const BEND = 0.2;
+import { ALPHA_STEPS, alphaStep, type createKeyedRuns, runItem } from "./keyedRuns";
+import { curveOf, offScreen, traceCurve, traceDisc } from "./linkCurves";
+import { bundleWidth } from "./lod";
 
 const FLASH_MS = 1100;
 
@@ -45,75 +42,15 @@ const RIPPLE_GROWTH_PX = 16;
 
 const WIDTH_BUCKET_PX = 0.05;
 
-const MIN_DISC_PX = 0.1;
+const WIDTH_BUCKETS = 1024;
+
+const MIN_LINK_SHOW = 0.01;
 
 interface ConnectionsDraw {
   readonly target: (index: number) => Point;
+  readonly lod: LodFrame;
+  readonly runs: ReturnType<typeof createKeyedRuns>;
 }
-
-interface CurveOptions {
-  readonly origin: Point;
-  readonly end: Point;
-  readonly faceR: number;
-  readonly progress: number;
-}
-
-interface Curve {
-  readonly x0: number;
-  readonly y0: number;
-  readonly cx: number;
-  readonly cy: number;
-  readonly x1: number;
-  readonly y1: number;
-}
-
-interface Disc {
-  readonly x: number;
-  readonly y: number;
-  readonly r: number;
-}
-
-const curveOf = ({ origin, end, faceR, progress }: CurveOptions) => {
-  const dx = end.x - origin.x;
-  const dy = end.y - origin.y;
-  const length = Math.hypot(dx, dy);
-
-  if (length < faceR + MIN_REACH_PX) return null;
-
-  const ux = dx / length;
-  const uy = dy / length;
-  const x0 = origin.x + ux * (faceR + FACE_GAP_PX);
-  const y0 = origin.y + uy * (faceR + FACE_GAP_PX);
-  const bend = BEND * length;
-  const mx = (x0 + end.x) / 2 - uy * bend;
-  const my = (y0 + end.y) / 2 + ux * bend;
-  const cx = lerp({ from: x0, to: mx, t: progress });
-  const cy = lerp({ from: y0, to: my, t: progress });
-
-  return {
-    x0,
-    y0,
-    cx,
-    cy,
-    x1: lerp({ from: cx, to: lerp({ from: mx, to: end.x, t: progress }), t: progress }),
-    y1: lerp({ from: cy, to: lerp({ from: my, to: end.y, t: progress }), t: progress }),
-  };
-};
-
-const traceCurve = (ctx: CanvasRenderingContext2D, { x0, y0, cx, cy, x1, y1 }: Curve) => {
-  ctx.moveTo(x0, y0);
-  ctx.quadraticCurveTo(cx, cy, x1, y1);
-};
-
-const traceDisc = (ctx: CanvasRenderingContext2D, { x, y, r }: Disc) => {
-  ctx.beginPath();
-  ctx.arc(x, y, Math.max(MIN_DISC_PX, r), 0, TAU);
-};
-
-const salienceWidth = (salience: number) => 0.7 + 0.6 * Math.sqrt(salience);
-
-const widthBucket = (salience: number) =>
-  Math.round((REST_WIDTH * salienceWidth(salience)) / WIDTH_BUCKET_PX);
 
 interface ConnectionStyle {
   readonly origin: Point;
@@ -121,55 +58,129 @@ interface ConnectionStyle {
   readonly dimmed: number;
 }
 
-interface LandingStroke {
+interface Link {
+  readonly curve: Curve;
+  readonly alpha: number;
+  readonly width: number;
+  readonly head: Disc | null;
+  readonly ripple: (Disc & { readonly alpha: number }) | null;
+}
+
+interface LinkOptions {
   readonly style: ConnectionStyle;
   readonly index: number;
   readonly since: number;
   readonly end: Point;
+  readonly lod: LodFrame;
 }
 
-const strokeLanding = (paint: MapPaint, { style, index, since, end }: LandingStroke) => {
-  const { ctx, scene, frame, faceR } = paint;
+const salienceWidth = (salience: number) => 0.7 + 0.6 * Math.sqrt(salience);
+
+const linkOf = (paint: MapPaint, { style, index, since, end, lod }: LinkOptions) => {
+  const { scene, frame, faceR } = paint;
   const { shown, amount } = frame.focus;
   const progress = easeOutCubic(since / GROW_MS);
   const curve = curveOf({ origin: style.origin, end, faceR, progress });
 
-  if (curve === null) return;
+  if (curve === null || offScreen(paint, curve)) return null;
 
+  const show = lod.linkShow[index];
   const flash = 1 - smoothstep({ from: GROW_MS, to: SETTLED_MS, x: since });
   const glow = lerp({ from: style.restAlpha, to: FLASH_ALPHA, t: flash });
   const focused = index === shown;
-  const focusWidth = focused ? lerp({ from: 1, to: FOCUS_WIDTH, t: amount }) : 1;
+  const ripple = (since - GROW_MS) / RIPPLE_MS;
 
-  ctx.globalAlpha = focused
-    ? lerp({ from: glow, to: FOCUS_ALPHA, t: amount })
-    : glow * style.dimmed;
-  ctx.lineWidth =
-    focusWidth *
-    lerp({ from: REST_WIDTH, to: FLASH_WIDTH, t: flash }) *
-    salienceWidth(scene.salience[index]);
+  return {
+    curve,
+    alpha:
+      show * (focused ? lerp({ from: glow, to: FOCUS_ALPHA, t: amount }) : glow * style.dimmed),
+    width:
+      (focused ? lerp({ from: 1, to: FOCUS_WIDTH, t: amount }) : 1) *
+      lerp({ from: REST_WIDTH, to: FLASH_WIDTH, t: flash }) *
+      salienceWidth(scene.salience[index]) *
+      bundleWidth(lod.linkWeight[index]),
+    head: progress < 1 ? { x: curve.x1, y: curve.y1, r: HEAD_PX } : null,
+    ripple:
+      ripple > 0 && ripple < 1
+        ? {
+            ...end,
+            r: RIPPLE_FROM_PX + RIPPLE_GROWTH_PX * easeOutCubic(ripple),
+            alpha: show * RIPPLE_ALPHA * (1 - ripple),
+          }
+        : null,
+  };
+};
+
+const strokeKey = ({ alpha, width }: Link) =>
+  alphaStep(alpha) * WIDTH_BUCKETS +
+  Math.min(WIDTH_BUCKETS - 1, Math.round(width / WIDTH_BUCKET_PX));
+
+interface RunStroke {
+  readonly ctx: CanvasRenderingContext2D;
+  readonly links: readonly Link[];
+  readonly run: KeyedRun;
+}
+
+const strokeRun = ({ ctx, links, run }: RunStroke) => {
+  ctx.globalAlpha = Math.floor(run.key / WIDTH_BUCKETS) / ALPHA_STEPS;
+  ctx.lineWidth = (run.key % WIDTH_BUCKETS) * WIDTH_BUCKET_PX;
+  ctx.beginPath();
+
+  for (const item of run.items) traceCurve(ctx, links[runItem(item)].curve);
+
+  ctx.stroke();
+};
+
+const strokeLink = (ctx: CanvasRenderingContext2D, { curve, alpha, width }: Link) => {
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = width;
   ctx.beginPath();
   traceCurve(ctx, curve);
   ctx.stroke();
+};
 
-  if (progress < 1) {
-    ctx.globalAlpha = 1;
-    traceDisc(ctx, { x: curve.x1, y: curve.y1, r: HEAD_PX });
-    ctx.fill();
+interface RipplesStroke {
+  readonly ctx: CanvasRenderingContext2D;
+  readonly links: readonly Link[];
+  readonly runs: ConnectionsDraw["runs"];
+}
+
+const strokeRipples = ({ ctx, links, runs }: RipplesStroke) => {
+  for (const [at, { ripple }] of links.entries()) {
+    if (ripple !== null && ripple.alpha > 0) runs.add(alphaStep(ripple.alpha), at);
   }
 
-  const ripple = (since - GROW_MS) / RIPPLE_MS;
+  ctx.lineWidth = RIPPLE_LINE_PX;
 
-  if (ripple > 0 && ripple < 1) {
-    ctx.globalAlpha = RIPPLE_ALPHA * (1 - ripple);
-    ctx.lineWidth = RIPPLE_LINE_PX;
-    traceDisc(ctx, { ...end, r: RIPPLE_FROM_PX + RIPPLE_GROWTH_PX * easeOutCubic(ripple) });
+  for (const { key, items } of runs.drain()) {
+    ctx.globalAlpha = key / ALPHA_STEPS;
+    ctx.beginPath();
+
+    for (const item of items) {
+      const { ripple } = links[runItem(item)];
+
+      if (ripple !== null) traceDisc(ctx, ripple);
+    }
+
     ctx.stroke();
   }
 };
 
-export const drawConnections = (paint: MapPaint, { target }: ConnectionsDraw) => {
-  const { ctx, scene, theme, frame, faceR } = paint;
+const fillHeads = (paint: MapPaint, links: readonly Link[]) => {
+  const heads = links.flatMap(({ head }) => (head === null ? [] : [head]));
+
+  if (heads.length === 0) return;
+
+  paint.ctx.globalAlpha = 1;
+  paint.ctx.beginPath();
+
+  for (const head of heads) traceDisc(paint.ctx, head);
+
+  paint.ctx.fill();
+};
+
+export const drawConnections = (paint: MapPaint, { target, lod, runs }: ConnectionsDraw) => {
+  const { ctx, scene, theme, frame } = paint;
   const { mine, landAtMs } = scene.world;
   const { shown, amount } = frame.focus;
   const zoomFade = 1 - ZOOM_FADE * smoothstep({ from: 2, to: 6, x: frame.view.z });
@@ -178,37 +189,36 @@ export const drawConnections = (paint: MapPaint, { target }: ConnectionsDraw) =>
     restAlpha: REST_ALPHA[paint.dark ? "dark" : "light"] * zoomFade,
     dimmed: shown === null ? 1 : lerp({ from: 1, to: DIM_ALPHA, t: amount }),
   };
-  const sinceOf = (index: number) => frame.introMs - landAtMs[index];
-  const settled = (index: number) => sinceOf(index) >= SETTLED_MS && index !== shown;
+  const links: Link[] = [];
+  const focused: Link[] = [];
 
-  const resting = Array.filterMap(mine, (index) =>
-    Option.fromNullable(
-      settled(index)
-        ? curveOf({ origin: style.origin, end: target(index), faceR, progress: 1 })
-        : null,
-    ).pipe(Option.map((curve) => ({ curve, bucket: widthBucket(scene.salience[index]) }))),
-  );
+  for (const index of mine) {
+    const since = frame.introMs - landAtMs[index];
+
+    if (since <= 0 || lod.linkShow[index] < MIN_LINK_SHOW) continue;
+
+    const link = linkOf(paint, { style, index, since, end: target(index), lod });
+
+    if (link === null || link.alpha <= 0) continue;
+    if (index === shown) {
+      focused.push(link);
+      continue;
+    }
+
+    runs.add(strokeKey(link), links.length);
+    links.push(link);
+  }
 
   ctx.lineCap = "round";
   ctx.strokeStyle = theme.yours;
   ctx.fillStyle = theme.yours;
-  ctx.globalAlpha = style.restAlpha * style.dimmed;
 
-  for (const group of Object.values(Array.groupBy(resting, ({ bucket }) => String(bucket)))) {
-    ctx.lineWidth = group[0].bucket * WIDTH_BUCKET_PX;
-    ctx.beginPath();
+  for (const run of runs.drain()) strokeRun({ ctx, links, run });
+  for (const link of focused) strokeLink(ctx, link);
 
-    for (const { curve } of group) traceCurve(ctx, curve);
+  const drawn = [...links, ...focused];
 
-    ctx.stroke();
-  }
-
-  for (const index of mine) {
-    const since = sinceOf(index);
-
-    if (since > 0 && !settled(index))
-      strokeLanding(paint, { style, index, since, end: target(index) });
-  }
-
+  strokeRipples({ ctx, links: drawn, runs });
+  fillHeads(paint, drawn);
   ctx.globalAlpha = 1;
 };

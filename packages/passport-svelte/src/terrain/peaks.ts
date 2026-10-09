@@ -70,18 +70,16 @@ const findPeaks = ({ field, min }: FindPeaksOptions) =>
 interface NamePeakOptions {
   readonly scene: PassportScene;
   readonly peak: Pick<TerrainPeak, "x" | "y">;
-  readonly band: number;
+  readonly members: Uint32Array;
 }
 
-const namePeak = ({ scene, peak, band }: NamePeakOptions) => {
-  const { x, y, others } = scene.world;
+const namePeak = ({ scene, peak, members }: NamePeakOptions) => {
+  const { x, y } = scene.world;
   const bySalience = Order.reverse(
     Order.mapInput(Order.number, (node: number) => scene.salience[node]),
   );
-  const near = others.filter(
-    (node) =>
-      scene.band[node] === band &&
-      Math.hypot(x[node] - peak.x, y[node] - peak.y) < PEAK_NAME_RADIUS,
+  const near = members.filter(
+    (node) => Math.hypot(x[node] - peak.x, y[node] - peak.y) < PEAK_NAME_RADIUS,
   );
 
   return pipe(near, Array.sort(bySalience), Array.head);
@@ -95,12 +93,15 @@ export interface BandPeaksOptions {
 
 export const bandPeaks = ({ scene, field, band }: BandPeaksOptions) => {
   const { min, names, fromMs } = PEAK_RULES[band];
+  const membersOf = names.map((name) =>
+    scene.world.others.filter((node) => scene.band[node] === name),
+  );
 
   return pipe(
     findPeaks({ field, min }),
     Array.filterMap((peak) =>
       pipe(
-        Array.findFirst(names, (candidate) => namePeak({ scene, peak, band: candidate })),
+        Array.findFirst(membersOf, (members) => namePeak({ scene, peak, members })),
         Option.map((node) => ({ ...peak, node })),
       ),
     ),

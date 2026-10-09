@@ -146,6 +146,8 @@ const builtSprites = (levels = 4) => {
 
 const ZOOMED = { view: { x: 0, y: 0, z: 2 } };
 
+const ON_RING = { view: { x: RING_RADIUS, y: 0, z: 2 } };
+
 const softImages = (surfaces: readonly Surface[], levels: number) =>
   surfaces[levels].recording.callsOf("drawImage").map((call) => ({
     level: surfaces.findIndex((surface) => surface.canvas === call.args[0]),
@@ -290,14 +292,15 @@ describe("draw", () => {
 
   it("masks the soft layer outside and the sharp layer inside with destination-in", () => {
     const { surfaces, sprites } = builtSprites();
-    const { paint, recording } = paintOf({ frame: ZOOMED });
+    const { paint, recording } = paintOf({ frame: ON_RING });
     const reach = Math.min(VIEWPORT.width, VIEWPORT.height);
 
     sprites.draw(paint, { softAlpha: 0.6, sharpAlpha: 0.4, blurPx: 6 });
 
     const [soft, sharp] = [surfaces[4], surfaces[5]];
 
-    expect([soft.width, soft.height]).toEqual([1500, 1000]);
+    expect([soft.width, soft.height]).toEqual([750, 500]);
+    expect([sharp.width, sharp.height]).toEqual([1500, 1000]);
     for (const [layer, stops] of [
       [
         soft,
@@ -338,7 +341,7 @@ describe("draw", () => {
 
   it("centres both masks on the offset frame centre", () => {
     const { surfaces, sprites } = builtSprites();
-    const { paint } = paintOf({ frame: ZOOMED, look: { offsetX: 180, offsetY: -30 } });
+    const { paint } = paintOf({ frame: ON_RING, look: { offsetX: 180, offsetY: -30 } });
     const reach = Math.min(VIEWPORT.width, VIEWPORT.height);
 
     sprites.draw(paint, { softAlpha: 1, sharpAlpha: 1, blurPx: 6 });
@@ -353,7 +356,10 @@ describe("draw", () => {
         reach * 0.5,
       ]);
     }
-    expect(softImages(surfaces, 4)[0].args.slice(0, 2)).toEqual([780 - HALF * 2, 370 - HALF * 2]);
+    expect(softImages(surfaces, 4)[0].args.slice(0, 2)).toEqual([
+      780 - RING_RADIUS * FIT * 2 - HALF * 2,
+      370 - HALF * 2,
+    ]);
   });
 
   it("fades the sharp arcs by emphasis and leaves the soft sprites whole", () => {
@@ -361,7 +367,7 @@ describe("draw", () => {
     const ringEmphasis = Float32Array.from(SCENE.world.territories, (_, slot) =>
       slot === 0 ? 1 : 0.2,
     );
-    const { paint } = paintOf({ frame: ZOOMED, look: { ringEmphasis } });
+    const { paint } = paintOf({ frame: ON_RING, look: { ringEmphasis } });
 
     sprites.draw(paint, { softAlpha: 1, sharpAlpha: 1, blurPx: 6 });
 
@@ -377,7 +383,7 @@ describe("draw", () => {
 
   it("caps the sharp violet width at 2.2x zoom", () => {
     const { surfaces, sprites } = builtSprites();
-    const { paint } = paintOf({ frame: { view: { x: 0, y: 0, z: 4 } } });
+    const { paint } = paintOf({ frame: { view: { x: RING_RADIUS, y: 0, z: 4 } } });
 
     sprites.draw(paint, { softAlpha: 0, sharpAlpha: 1, blurPx: 16 });
 
@@ -398,6 +404,18 @@ describe("draw", () => {
         .filter((call) => call.state.strokeStyle === PASSPORT_THEMES.dark.hairline)
         .every((call) => call.state.lineWidth === 1.5),
     ).toBe(true);
+  });
+
+  it("skips the sharp layer while the ring sits outside the sharp focus", () => {
+    const { surfaces, sprites } = builtSprites();
+    const { paint, recording } = paintOf({ frame: ZOOMED });
+
+    sprites.draw(paint, { softAlpha: 0.6, sharpAlpha: 1, blurPx: 6 });
+
+    expect(recording.callsOf("drawImage").map((call) => call.args[0])).toEqual([
+      surfaces[4].canvas,
+    ]);
+    expect(surfaces[5].recording.callsOf("stroke")).toHaveLength(0);
   });
 
   it("reuses the layers until the backing size changes", () => {

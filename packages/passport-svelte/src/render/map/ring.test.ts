@@ -16,7 +16,7 @@ import { mapMono, PASSPORT_THEMES } from "#render/theme.ts";
 import { passportVoice } from "#voice.ts";
 import { drawHud, hudProgress } from "./hud";
 import { restingLook } from "./look";
-import { drawRing, RING_RADIUS, ringCounts, settledCounts } from "./ring";
+import { drawRing, RING_RADIUS, ringCounts, ringOnScreen, settledCounts } from "./ring";
 import { drawRingLabels } from "./ringLabels";
 
 const VIEWPORT = { width: 1440, height: 900 };
@@ -102,6 +102,20 @@ const arcStrokes = (recording: ReturnType<typeof recordingContext>) =>
 
     return stroke === undefined ? [] : [{ args: call.args.map(Number), state: stroke.state }];
   });
+
+describe("ringOnScreen", () => {
+  it("keeps the ring while any of its arcs can reach the viewport", () => {
+    expect(ringOnScreen(paintOf().paint)).toBe(true);
+    expect(ringOnScreen(paintOf({ frame: { view: { x: 0, y: 0, z: 2 } } }).paint)).toBe(true);
+    expect(ringOnScreen(paintOf({ frame: { view: { x: 1.08, y: 0, z: 6 } } }).paint)).toBe(true);
+  });
+
+  it("drops the ring once you zoom inside it or pan away from it", () => {
+    expect(ringOnScreen(paintOf({ frame: { view: { x: 0, y: 0, z: 6 } } }).paint)).toBe(false);
+    expect(ringOnScreen(paintOf({ frame: { view: { x: 0.4, y: 0.1, z: 8 } } }).paint)).toBe(false);
+    expect(ringOnScreen(paintOf({ frame: { view: { x: 9, y: 0, z: 4 } } }).paint)).toBe(false);
+  });
+});
 
 describe("ringCounts", () => {
   it("counts nothing before anything lands", () => {

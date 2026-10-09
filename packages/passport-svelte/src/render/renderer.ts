@@ -26,6 +26,7 @@ const NOOP_RENDERER: PassportRendererHandle = {
   viewport: () => ({ width: 0, height: 0 }),
   mapHits: () => NO_MAP_HITS,
   prepareMap: () => undefined,
+  prepareMapNow: () => undefined,
 };
 
 interface RendererSlot {
@@ -169,6 +170,14 @@ export const createPassportRenderer = (
     slot.cancelPrepare = () => defaultView.cancelIdleCallback(handle);
   };
 
+  const prepareMapNow = () => {
+    if (slot.destroyed) return;
+
+    slot.cancelPrepare();
+    slot.cancelPrepare = () => undefined;
+    painter().prepare();
+  };
+
   const loop = createFrameLoop({
     frame: render,
     isAnimating: () => options.isAnimating() || slot.painter?.busy() === true,
@@ -222,6 +231,7 @@ export const createPassportRenderer = (
     viewport: () => slot.viewport,
     mapHits: () => slot.painter?.hits() ?? NO_MAP_HITS,
     prepareMap,
+    prepareMapNow,
     destroy: () => {
       slot.destroyed = true;
       loop.destroy();

@@ -159,6 +159,7 @@ export class PassportStageController {
   #ready = () => {
     const slot = this.#slot;
 
+    slot.renderer?.prepareMapNow();
     this.story.start();
 
     if (!slot.introPending) return;

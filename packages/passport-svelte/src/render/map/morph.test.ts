@@ -128,7 +128,7 @@ describe("morphPath", () => {
     expect(cornersOf(pathOf("circle", 1))).toEqual(cornersOf(pathOf("circle", 0)));
   });
 
-  it("opens each shape with a moveTo and closes it, so many shapes batch into one path", () => {
+  it("opens each shape with a moveTo and never calls closePath, so many shapes batch into one path", () => {
     const recording = recordingContext();
 
     morphPath(recording.ctx, { shape: "square", x: 0, y: 0, r: R, c: 0.5 });
@@ -140,14 +140,15 @@ describe("morphPath", () => {
       "arcTo",
       "arcTo",
       "arcTo",
-      "closePath",
+      "lineTo",
       "moveTo",
       "arcTo",
       "arcTo",
       "arcTo",
       "arcTo",
-      "closePath",
     ]);
+    expect(recording.callsOf("lineTo")[0].args).toEqual(recording.callsOf("moveTo")[0].args);
     expect(recording.callsOf("moveTo")[1].args).toEqual([30, 0]);
+    expect(recording.callsOf("arcTo").at(-1)?.args.slice(2, 4)).toEqual([30, 0]);
   });
 });

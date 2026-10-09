@@ -28,4 +28,5 @@ export interface PassportRendererHandle extends PassportRenderer {
   readonly viewport: () => Viewport;
   readonly mapHits: () => MapHits;
   readonly prepareMap: () => void;
+  readonly prepareMapNow: () => void;
 }

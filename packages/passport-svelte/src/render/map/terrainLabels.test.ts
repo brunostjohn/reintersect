@@ -97,13 +97,15 @@ const paintOf = ({ z, introMs = SETTLED_MS, centre, scene = SCENE }: PaintOption
 };
 
 const visibleOf = (paint: MapPaint, radius = (_node: number) => 3): MapVisibleNode[] =>
-  Array.from(paint.scene.world.others).flatMap((index) => {
-    const x = paint.sx(paint.scene.world.x[index]);
-    const y = paint.sy(paint.scene.world.y[index]);
-    const inside = x > -40 && y > -40 && x < VIEWPORT.width + 40 && y < VIEWPORT.height + 40;
+  Array.from(paint.scene.world.priority)
+    .reverse()
+    .flatMap((index) => {
+      const x = paint.sx(paint.scene.world.x[index]);
+      const y = paint.sy(paint.scene.world.y[index]);
+      const inside = x > -40 && y > -40 && x < VIEWPORT.width + 40 && y < VIEWPORT.height + 40;
 
-    return inside ? [{ index, x, y, r: radius(index) }] : [];
-  });
+      return inside ? [{ index, x, y, r: radius(index) }] : [];
+    });
 
 const recordingStore = () => {
   const anchors = new Map<string, LabelAnchor>();

@@ -1,5 +1,3 @@
-import { Number } from "effect";
-
 export const LAND_FROM_MS = 800;
 
 export const LAND_SPAN_MS = 3000;
@@ -20,7 +18,7 @@ export const GROWTH_STEPS = 8;
 
 export const REDUCED_INTRO_MS = 1_000_000_000;
 
-const clampUnit = Number.clamp({ minimum: 0, maximum: 1 });
+const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
 
 export const arrival = (landAtMs: number, introMs: number) =>
   clampUnit((introMs - landAtMs - GROW_MS) / ARRIVE_MS);

@@ -544,6 +544,26 @@ describe("anchors and dimming", () => {
     expect(after.drawn[0].x0).toBeCloseTo((before?.drawn[0].x0 ?? 0) - CHAR_PX, 6);
   });
 
+  it("follows node labels through the drawn nodes without registering them", () => {
+    const drawn = new Map<number, LabelAnchor>([[42, ANCHOR]]);
+    const labels = createLabelStore({
+      depth: true,
+      fadeInMs: 260,
+      fadeOutMs: 120,
+      sprites: SPRITES,
+      nodeAnchor: (index) => drawn.get(index),
+    });
+    const selection = { candidates: [candidate("n42"), candidate("n7")] };
+    const shown = settle(labels, { anchors: {}, selection });
+
+    drawn.set(42, { ...ANCHOR, x: ANCHOR.x - 30 });
+
+    const moved = step(labels, { anchors: {} });
+
+    expect(shown?.drawn.map(({ text }) => text)).toEqual(["Label n42"]);
+    expect(moved.drawn[0].x0).toBeCloseTo((shown?.drawn[0].x0 ?? 0) - 30 * 1.035, 6);
+  });
+
   it("keeps the heaviest anchor registered under one key", () => {
     const labels = store();
     const recording = recordingContext();

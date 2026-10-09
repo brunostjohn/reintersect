@@ -168,16 +168,26 @@ interface LabelStoreOptions {
   readonly fadeInMs: number;
   readonly fadeOutMs: number;
   readonly sprites: LabelSprites;
+  readonly nodeAnchor?: (index: number) => LabelAnchor | undefined;
 }
+
+const NODE_KEY = /^n(\d+)$/;
 
 export const createLabelStore = ({
   depth,
   fadeInMs,
   fadeOutMs,
   sprites,
+  nodeAnchor = () => undefined,
 }: LabelStoreOptions): LabelStore => {
   const items = new Map<string, LabelItem>();
   const anchors = new Map<string, LabelAnchor>();
+  const anchorOf = (key: string) => {
+    const registered = anchors.get(key);
+    const node = registered === undefined ? NODE_KEY.exec(key) : null;
+
+    return node === null ? registered : nodeAnchor(Number(node[1]));
+  };
   const project = (paint: MapPaint, anchor: LabelAnchor) =>
     depth ? withParallax(paint, anchor) : anchor;
   const fadeOf = (item: LabelItem, z: number) => (depth ? zoomFade(item.bornZ, z) : 1);
@@ -186,7 +196,7 @@ export const createLabelStore = ({
 
   const scoreCandidates = (paint: MapPaint, candidates: readonly LabelCandidate[]) =>
     Array.filterMap(candidates, (candidate, order) => {
-      const anchor = anchors.get(candidate.anchor);
+      const anchor = anchorOf(candidate.anchor);
 
       if (anchor === undefined) return Option.none();
 
@@ -265,7 +275,7 @@ export const createLabelStore = ({
   };
 
   const follow = (paint: MapPaint, item: LabelItem) => {
-    const anchor = anchors.get(item.anchor);
+    const anchor = anchorOf(item.anchor);
 
     if (anchor === undefined) {
       item.on = false;

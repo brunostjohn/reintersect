@@ -43,6 +43,7 @@ vi.mock("#render/renderer.ts", () => ({
         territories: [],
       }),
       prepareMap: () => undefined,
+      prepareMapNow: () => undefined,
     };
   },
 }));

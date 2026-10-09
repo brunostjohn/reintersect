@@ -105,6 +105,11 @@ export interface SceneEdges {
   readonly firstSeenMs: Float64Array;
 }
 
+export interface SceneClusters {
+  readonly parent: Int32Array;
+  readonly gap: Float32Array;
+}
+
 export interface SceneAdjacency {
   readonly offsets: Uint32Array;
   readonly neighbours: Uint32Array;

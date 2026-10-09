@@ -1,7 +1,14 @@
 import type { MapFrame, MapHits, MapTerritoryHit } from "#render/frame.ts";
 import type { Terrain } from "#terrain/types.ts";
 import type { PassportCountLine, PassportScene, PassportTheme } from "#types.ts";
-import type { FaceSource, MapPaint, MapPaintEnv, PaintSurfaceFactory, TerrainPaths } from "./types";
+import type {
+  FaceSource,
+  MapPaint,
+  MapPaintEnv,
+  MapVisibleNode,
+  PaintSurfaceFactory,
+  TerrainPaths,
+} from "./types";
 import { INTRO_END_MS, INTRO_TAIL_MS } from "#model/intro.ts";
 import { buildTerrain } from "#terrain/buildTerrain.ts";
 import { drawConnections } from "./connections";
@@ -9,11 +16,13 @@ import { EASE_OUT, easeOutCubic, smoothstep } from "./curves";
 import { createFaceSource, drawFace } from "./face";
 import { drawFocusLinks, drawFocusRing, focusLabelDim } from "./focusPass";
 import { drawHud, hudProgress } from "./hud";
+import { createKeyedRuns } from "./keyedRuns";
 import { createLabelSprites } from "./labelSprites";
 import { createLabelStore } from "./labelStore";
+import { createLod } from "./lod";
 import { drawNodes } from "./nodesPass";
 import { cachedTextWidth, createLabelCadence, documentSurfaces, mapPaintOf } from "./paintContext";
-import { drawRing, RING_RADIUS, ringCounts } from "./ring";
+import { drawRing, RING_RADIUS, ringCounts, ringOnScreen } from "./ring";
 import { drawRingLabels } from "./ringLabels";
 import { createRingSprites } from "./ringSprites";
 import { createStoryOverlays } from "./storyOverlays";
@@ -46,6 +55,7 @@ interface ThemedFace {
 
 interface PainterSlot {
   prepared: PreparedTerrain | null;
+  visible: readonly MapVisibleNode[];
   face: ThemedFace | null;
   envKey: string;
   territories: readonly MapTerritoryHit[];
@@ -71,6 +81,9 @@ export const createMapPainter = ({
   createSurface = documentSurfaces(ctx),
 }: MapPainterOptions) => {
   const textWidth = cachedTextWidth(measure);
+  const lod = createLod(scene);
+  const runs = createKeyedRuns();
+  const visibleAt = new Int32Array(scene.count).fill(-1);
   const ringSprites = createRingSprites({ createSurface });
   const labelSprites = createLabelSprites({ createSurface });
   const labels = createLabelStore({
@@ -78,11 +91,13 @@ export const createMapPainter = ({
     fadeInMs: LABEL_FADE_IN_MS,
     fadeOutMs: LABEL_FADE_OUT_MS,
     sprites: labelSprites,
+    nodeAnchor: (index) => (visibleAt[index] < 0 ? undefined : slot.visible[visibleAt[index]]),
   });
   const cadence = createLabelCadence();
   const overlays = createStoryOverlays({ scene, sprites: labelSprites, onReady, createSurface });
   const slot: PainterSlot = {
     prepared: null,
+    visible: [],
     face: null,
     envKey: "",
     territories: [],
@@ -95,6 +110,7 @@ export const createMapPainter = ({
 
     const terrain = buildTerrain(scene);
 
+    lod.prepare();
     slot.prepared = { terrain, paths: createTerrainPaths(terrain) };
 
     return slot.prepared;
@@ -152,7 +168,9 @@ export const createMapPainter = ({
     ctx.fillStyle = paint.theme.ground;
     ctx.fillRect(0, 0, env.viewport.width, env.viewport.height);
 
+    const ringShown = ringOnScreen(paint);
     const depth =
+      ringShown &&
       blur > MIN_BLUR &&
       t >= INTRO_END_MS &&
       ringSprites.draw(paint, {
@@ -161,7 +179,9 @@ export const createMapPainter = ({
         blurPx: BLUR_PX * blur,
       });
 
-    if (!depth) drawRing(paint, { counts, alpha: ringAlpha, sweep: EASE_OUT((t - 200) / 900) });
+    if (ringShown && !depth) {
+      drawRing(paint, { counts, alpha: ringAlpha, sweep: EASE_OUT((t - 200) / 900) });
+    }
 
     const guarded = 1 - smoothstep({ from: 1.1, to: 1.35, x: z }) > MIN_GUARD;
     const guard = guarded
@@ -172,11 +192,22 @@ export const createMapPainter = ({
         }
       : null;
     const { x, y } = scene.world;
+    const lodFrame = lod.step(paint);
 
-    drawConnections(paint, { target: (node) => ({ x: paint.sx(x[node]), y: paint.sy(y[node]) }) });
+    drawConnections(paint, {
+      target: (node) => ({ x: paint.sx(x[node]), y: paint.sy(y[node]) }),
+      lod: lodFrame,
+      runs,
+    });
     drawTerrain(paint, paths);
 
-    const visible = drawNodes(paint, { labels });
+    for (const { index } of slot.visible) visibleAt[index] = -1;
+
+    const visible = drawNodes(paint, { lod: lodFrame, runs });
+
+    for (const [at, { index }] of visible.entries()) visibleAt[index] = at;
+
+    slot.visible = visible;
 
     selectTerrainLabels(paint, {
       store: labels,

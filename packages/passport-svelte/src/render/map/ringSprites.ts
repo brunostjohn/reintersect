@@ -8,7 +8,7 @@ import type {
 import { Array, Option } from "effect";
 import { INTRO_END_MS } from "#model/intro.ts";
 import { clampUnit } from "./curves";
-import { RING_HAIRLINE_PX, RING_RADIUS, settledCounts, strokeRing } from "./ring";
+import { RING_HAIRLINE_PX, RING_RADIUS, ringArcWidth, settledCounts, strokeRing } from "./ring";
 
 const RING_BLURS = [0, 2, 4, 7] as const;
 
@@ -30,6 +30,8 @@ const MASK_STOPS: Readonly<Record<LayerKind, readonly [string, string]>> = {
   soft: ["rgba(0,0,0,0)", "rgba(0,0,0,1)"],
   sharp: ["rgba(0,0,0,1)", "rgba(0,0,0,0)"],
 };
+
+const LAYER_RESOLUTION: Readonly<Record<LayerKind, number>> = { soft: 0.5, sharp: 1 };
 
 interface RingLevel {
   readonly blur: number;
@@ -78,16 +80,27 @@ const pickLevels = (levels: readonly RingLevel[], need: number) => {
   return { near, far, mix };
 };
 
+const ringMeetsFocus = (paint: MapPaint) => {
+  const { width, height } = paint.viewport;
+  const apart = Math.hypot(paint.sx(0) - paint.cx, paint.sy(0) - paint.cy);
+  const halfArc = (ringArcWidth(1) * SHARP_ARC_ZOOM_CAP) / 2 + RING_HAIRLINE_PX;
+
+  return (
+    Math.abs(apart - RING_RADIUS * paint.scale) <= Math.min(width, height) * FOCUS_OUTER + halfArc
+  );
+};
+
 const paintLayer = ({ paint, layers, kind, alpha, draw }: LayerPaint) => {
   const { ctx: g, canvas } = layers[kind];
   const { cx, cy } = paint;
   const { width, height } = paint.viewport;
   const reach = Math.min(width, height);
   const [inner, outer] = MASK_STOPS[kind];
+  const scale = paint.backingDpr * LAYER_RESOLUTION[kind];
 
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, layers.width, layers.height);
-  g.setTransform(paint.backingDpr, 0, 0, paint.backingDpr, 0, 0);
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  g.setTransform(scale, 0, 0, scale, 0, 0);
   draw(g);
 
   const mask = g.createRadialGradient(cx, cy, reach * FOCUS_INNER, cx, cy, reach * FOCUS_OUTER);
@@ -150,7 +163,10 @@ export const createRingSprites = ({ createSurface }: RingSpritesOptions): RingSp
 
     if (slot.layers?.width === width && slot.layers.height === height) return slot.layers;
 
-    const soft = createSurface(width, height);
+    const soft = createSurface(
+      Math.max(1, Math.round(width * LAYER_RESOLUTION.soft)),
+      Math.max(1, Math.round(height * LAYER_RESOLUTION.soft)),
+    );
     const sharp = createSurface(width, height);
 
     slot.layers = soft === null || sharp === null ? null : { width, height, soft, sharp };
@@ -215,7 +231,7 @@ export const createRingSprites = ({ createSurface }: RingSpritesOptions): RingSp
       });
     }
 
-    if (sharpAlpha > MIN_ALPHA) {
+    if (sharpAlpha > MIN_ALPHA && ringMeetsFocus(paint)) {
       paintLayer({
         paint,
         layers,

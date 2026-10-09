@@ -130,14 +130,12 @@ const peakCandidates = (paint: MapPaint, terrain: Terrain | null) =>
 
 const nodeCandidates = (paint: MapPaint, visible: readonly MapVisibleNode[]) => {
   const { scene, theme, frame } = paint;
-  const shown = new Uint8Array(scene.count);
+  const shown = visible.map(({ index }) => index).reverse();
 
-  for (const node of visible) shown[node.index] = 1;
-
-  return Array.filterMap(scene.world.priority, (node): Option.Option<LabelCandidate> => {
+  return Array.filterMap(shown, (node): Option.Option<LabelCandidate> => {
     const band = scene.band[node];
 
-    if (shown[node] === 0 || scene.names[node].length === 0) return Option.none();
+    if (scene.names[node].length === 0) return Option.none();
     if (band === BAND_MINE && arrival(scene.world.landAtMs[node], frame.introMs) < 1) {
       return Option.none();
     }

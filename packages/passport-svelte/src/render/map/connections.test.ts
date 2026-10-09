@@ -1,11 +1,13 @@
 import type { MapFocusFrame, MapView } from "#render/frame.ts";
-import type { MapPaint } from "./types";
+import type { LodFrame, MapPaint } from "./types";
 import { describe, expect, it } from "vitest";
 import { makePassportFixture, PASSPORT_FIXTURES } from "#fixtures/passportFixtures.ts";
 import { toScene } from "#model/scene.ts";
 import { recordingContext } from "#render/recordingContext.ts";
 import { PASSPORT_THEMES } from "#render/theme.ts";
 import { drawConnections } from "./connections";
+import { ALPHA_STEPS, alphaStep, createKeyedRuns } from "./keyedRuns";
+import { bundleWidth } from "./lod";
 import { restingLook } from "./look";
 
 const VIEWPORT = { width: 1440, height: 900 };
@@ -29,11 +31,27 @@ const SCENE = {
 
 const NO_FOCUS: MapFocusFrame = { shown: null, amount: 0, keep: null, sinceMs: 0 };
 
+const quantized = (alpha: number) => alphaStep(alpha) / ALPHA_STEPS;
+
+const lodOf = (overrides: Partial<Record<"show" | "weight", Record<number, number>>> = {}) => {
+  const filled = (value: number, at: Record<number, number> = {}) =>
+    Float32Array.from({ length: SCENE.count }, (_, index) => at[index] ?? value);
+
+  return {
+    radius: filled(1),
+    show: filled(1),
+    weight: filled(1),
+    linkShow: filled(1, overrides.show),
+    linkWeight: filled(1, overrides.weight),
+  } satisfies LodFrame;
+};
+
 interface PaintSetup {
   readonly introMs: number;
   readonly view?: MapView;
   readonly focus?: MapFocusFrame;
   readonly dark?: boolean;
+  readonly lod?: LodFrame;
 }
 
 const paintOf = ({
@@ -41,6 +59,7 @@ const paintOf = ({
   view = { x: 0, y: 0, z: 1 },
   focus = NO_FOCUS,
   dark = true,
+  lod = lodOf(),
 }: PaintSetup) => {
   const recording = recordingContext();
   const scale = FIT * view.z;
@@ -76,65 +95,67 @@ const paintOf = ({
     createSurface: () => null,
   };
   const target = (index: number) => ({ x: sx(SCENE.world.x[index]), y: sy(SCENE.world.y[index]) });
+  const draw = (at: (index: number) => { x: number; y: number } = target) =>
+    drawConnections(paint, { target: at, lod, runs: createKeyedRuns() });
 
-  return { paint, recording, target };
+  return { paint, recording, target, draw };
 };
 
 const salienceWidth = (index: number) => 0.7 + 0.6 * Math.sqrt(SCENE.salience[index]);
 
-const precededBy = (recording: ReturnType<typeof recordingContext>, method: string) =>
-  recording.calls.flatMap((call, at) =>
-    call.method === method ? [{ call, before: recording.calls[at - 1] }] : [],
-  );
-
 describe("drawConnections", () => {
   it("draws nothing before a connection lands", () => {
-    const { paint, recording, target } = paintOf({ introMs: LAND_MS });
+    const { recording, draw } = paintOf({ introMs: LAND_MS });
 
-    drawConnections(paint, { target });
+    draw();
 
     expect(recording.callsOf("stroke")).toHaveLength(0);
     expect(recording.callsOf("fill")).toHaveLength(0);
   });
 
-  it("pops each connection out with a travelling head at full flash", () => {
-    const { paint, recording, target } = paintOf({ introMs: LAND_MS + 160 });
+  it("pops each connection out with a travelling head at full flash, heads in one fill", () => {
+    const { recording, target, draw } = paintOf({ introMs: LAND_MS + 160 });
 
-    drawConnections(paint, { target });
+    draw();
 
     const curves = recording.callsOf("quadraticCurveTo");
-    const heads = precededBy(recording, "fill");
+    const heads = recording.callsOf("arc");
     const strokes = recording.callsOf("stroke");
+    const fills = recording.callsOf("fill");
 
-    expect(strokes.map((call) => call.state.globalAlpha)).toEqual([0.65, 0.65]);
-    expect(strokes[0].state.lineWidth).toBeCloseTo(1.4 * salienceWidth(FIRST), 6);
+    expect(curves).toHaveLength(2);
+    expect(strokes.every((call) => call.state.globalAlpha === quantized(0.65))).toBe(true);
+    expect(
+      strokes.some((call) => Math.abs(call.state.lineWidth - 1.4 * salienceWidth(FIRST)) <= 0.025),
+    ).toBe(true);
+    expect(fills).toHaveLength(1);
+    expect(fills[0].state.globalAlpha).toBe(1);
     expect(heads).toHaveLength(2);
-    heads.forEach(({ call, before }, at) => {
+    heads.forEach((head, at) => {
       const end = target([FIRST, SECOND][at]);
+      const tip = curves.find(({ args }) => args[2] === head.args[0] && args[3] === head.args[1]);
 
-      expect(call.state.globalAlpha).toBe(1);
-      expect(before.method).toBe("arc");
-      expect(before.args.slice(0, 3)).toEqual([...curves[at].args.slice(2), 2.4]);
+      expect(tip).toBeDefined();
+      expect(head.args[2]).toBe(2.4);
       expect(
-        Math.hypot(Number(before.args[0]) - end.x, Number(before.args[1]) - end.y),
+        Math.hypot(Number(head.args[0]) - end.x, Number(head.args[1]) - end.y),
       ).toBeGreaterThan(1);
     });
   });
 
   it("lands with a ripple that fades as it grows", () => {
-    const { paint, recording, target } = paintOf({ introMs: LAND_MS + 320 + 260 });
+    const { recording, target, draw } = paintOf({ introMs: LAND_MS + 320 + 260 });
 
-    drawConnections(paint, { target });
+    draw();
 
-    const ripples = precededBy(recording, "stroke").filter(
-      ({ call }) => call.state.lineWidth === 1.2,
-    );
+    const ripples = recording.callsOf("arc");
     const end = target(FIRST);
+    const rippleStroke = recording.callsOf("stroke").find((call) => call.state.lineWidth === 1.2);
 
     expect(recording.callsOf("fill")).toHaveLength(0);
     expect(ripples).toHaveLength(2);
-    expect(ripples[0].call.state.globalAlpha).toBeCloseTo(0.25, 6);
-    expect(ripples[0].before.args.slice(0, 3)).toEqual([end.x, end.y, 4 + 16 * 0.875]);
+    expect(rippleStroke?.state.globalAlpha).toBe(quantized(0.25));
+    expect(ripples[0].args.slice(0, 3)).toEqual([end.x, end.y, 4 + 16 * 0.875]);
   });
 
   it.each([
@@ -142,16 +163,16 @@ describe("drawConnections", () => {
     [false, 1, 0.14],
     [true, 6, 0.2 * 0.35],
   ])("rests at a faint alpha (dark %s, zoom %s)", (dark, z, alpha) => {
-    const { paint, recording, target } = paintOf({ introMs: 1e9, dark, view: { x: 0, y: 0, z } });
+    const { recording, draw } = paintOf({ introMs: 1e9, dark, view: { x: 0, y: 0, z } });
 
-    drawConnections(paint, { target });
+    draw();
 
     const strokes = recording.callsOf("stroke");
 
     expect(strokes.length).toBeGreaterThan(0);
     expect(strokes.length).toBeLessThanOrEqual(2);
     expect(recording.callsOf("moveTo")).toHaveLength(2);
-    expect(strokes.every((call) => Math.abs(call.state.globalAlpha - alpha) < 1e-6)).toBe(true);
+    expect(strokes.every((call) => call.state.globalAlpha === quantized(alpha))).toBe(true);
     for (const call of strokes) {
       const offsets = [FIRST, SECOND].map((index) =>
         Math.abs(call.state.lineWidth - 0.8 * salienceWidth(index)),
@@ -168,9 +189,9 @@ describe("drawConnections", () => {
     "lifts the focused connection and dims the rest (focus %s)",
     (amount, lifted, widen, dimmed) => {
       const focus = { shown: FIRST, amount, keep: null, sinceMs: 0 };
-      const { paint, recording, target } = paintOf({ introMs: 1e9, focus });
+      const { recording, draw } = paintOf({ introMs: 1e9, focus });
 
-      drawConnections(paint, { target });
+      draw();
 
       const strokes = recording.callsOf("stroke");
       const focused = strokes[strokes.length - 1];
@@ -178,27 +199,48 @@ describe("drawConnections", () => {
       expect(strokes).toHaveLength(2);
       expect(focused.state.globalAlpha).toBeCloseTo(lifted, 6);
       expect(focused.state.lineWidth).toBeCloseTo(widen * 0.8 * salienceWidth(FIRST), 6);
-      expect(strokes[0].state.globalAlpha).toBeCloseTo(dimmed, 6);
+      expect(strokes[0].state.globalAlpha).toBe(quantized(dimmed));
     },
   );
 
   it("dims every connection when the focus is not one of yours", () => {
     const focus = { shown: SCENE.selfIndex, amount: 1, keep: null, sinceMs: 0 };
-    const { paint, recording, target } = paintOf({ introMs: 1e9, focus });
+    const { recording, draw } = paintOf({ introMs: 1e9, focus });
 
-    drawConnections(paint, { target });
+    draw();
 
     expect(
-      recording.callsOf("stroke").every((call) => Math.abs(call.state.globalAlpha - 0.07) < 1e-6),
+      recording.callsOf("stroke").every((call) => call.state.globalAlpha === quantized(0.07)),
     ).toBe(true);
   });
 
   it("skips targets inside the face", () => {
-    const { paint, recording } = paintOf({ introMs: LAND_MS + 160 });
+    const { recording, draw } = paintOf({ introMs: LAND_MS + 160 });
 
-    drawConnections(paint, {
-      target: () => ({ x: VIEWPORT.width / 2 + 10, y: VIEWPORT.height / 2 }),
-    });
+    draw(() => ({ x: VIEWPORT.width / 2 + 10, y: VIEWPORT.height / 2 }));
+
+    expect(recording.callsOf("stroke")).toHaveLength(0);
+  });
+
+  it("fades a folding link and thickens it by what folds into it", () => {
+    const lod = lodOf({ show: { [FIRST]: 0.5, [SECOND]: 0 }, weight: { [FIRST]: 4 } });
+    const { recording, draw } = paintOf({ introMs: 1e9, lod });
+
+    draw();
+
+    const [stroke] = recording.callsOf("stroke");
+
+    expect(recording.callsOf("moveTo")).toHaveLength(1);
+    expect(stroke.state.globalAlpha).toBe(quantized(0.2 * 0.5));
+    expect(
+      Math.abs(stroke.state.lineWidth - 0.8 * salienceWidth(FIRST) * bundleWidth(4)),
+    ).toBeLessThanOrEqual(0.025);
+  });
+
+  it("skips curves that never cross the screen", () => {
+    const { recording, draw } = paintOf({ introMs: 1e9, view: { x: 3, y: 3, z: 6 } });
+
+    draw();
 
     expect(recording.callsOf("stroke")).toHaveLength(0);
   });

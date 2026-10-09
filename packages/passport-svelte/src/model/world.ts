@@ -32,11 +32,15 @@ interface PlacementOptions {
 
 const placeNodes = ({ nodes, band, rotation }: PlacementOptions) => {
   const radius = Float64Array.from(nodes, (node) => node.radius);
-  const ranges = BAND_SPANS.map((_, slot) => {
-    const radii = radius.filter((_value, index) => band[index] === slot + 1);
-
-    return { lo: Math.min(...radii), hi: Math.max(...radii) };
-  });
+  const ranges = BAND_SPANS.map((_, slot) =>
+    radius.reduce(
+      (range, value, index) =>
+        band[index] === slot + 1
+          ? { lo: Math.min(range.lo, value), hi: Math.max(range.hi, value) }
+          : range,
+      { lo: Infinity, hi: -Infinity },
+    ),
+  );
   const x = new Float32Array(nodes.length);
   const y = new Float32Array(nodes.length);
 

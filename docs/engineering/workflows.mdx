@@ -39,7 +39,11 @@ Jest uses `--findRelatedTests` for local package changes and runs the affected p
 cross-package changes. API, JSX, and SDK keep their full affected-package commands because their
 manifest changes are SDK release inputs. Tiptap keeps its combined Vitest/Jest command. SDK Playground runs fully
 when affected because its imports cross the built SDK bundle boundary. Tiptap Svelte runs fully
-for cross-package changes because its global video mock imports computed source paths.
+for cross-package changes because its global video mock imports computed source paths. The
+dashboard and background jobs have no `test:changed` scripts, so they always run fully when
+affected: Vitest's `related` builds their whole import graph in one process before filtering, which
+ran past CI's 4 GB heap on every shard that selected them (background jobs peaked near 12 GB
+locally for a single unrelated file).
 Tests that directly read source files are included on every code change; import graphs cannot
 see those reads. The root analytics and CI project-cohort contract tests always run through `pnpm test:contracts`.
 

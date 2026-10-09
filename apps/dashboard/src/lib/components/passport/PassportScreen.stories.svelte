@@ -98,6 +98,14 @@
   <PassportStagePlayground scene={toScene(makePassportFixture(PASSPORT_FIXTURES.large))} />
 </Story>
 
+<Story asChild name="Huge map, frame time">
+  <PassportStagePlayground scene={toScene(makePassportFixture(PASSPORT_FIXTURES.huge))} />
+</Story>
+
+<Story asChild name="Huge story">
+  {@render screen({ state: ready(toScene(makePassportFixture(PASSPORT_FIXTURES.huge))) })}
+</Story>
+
 <Story asChild name="Light story" parameters={LIGHT}>
   {@render screen({ state: ready(TYPICAL), theme: "light" })}
 </Story>

@@ -18,14 +18,14 @@ imports `$lib` or anything else app-specific. Internal imports use the `#*` subp
 | Export | Source | Contents |
 | --- | --- | --- |
 | `.` | `src/index.ts` | `PassportStage`, `PassportCover`, `PassportChrome`; `toScene`; the types `PassportScene`, `PassportTheme`, `PassportVariant`, `StoryMode`, `PassportBand`, `PassportNodeType`, `SceneAvatar`, `SceneAvatarResolver`, `PassportCapture`, `PassportCaptureArgs`, `PassportAnalyticsEvents`, `PassportStorySource`, `PassportStorySegment`, `PassportGraphSize` |
-| `./fixtures` | `src/fixtures/passportFixtures.ts` | `makePassportFixture` and `PASSPORT_FIXTURES` (`thin`, `small`, `typical`, `large`, `noPhoto` and `longNames`): seeded, deterministic `Passport` payloads for tests and stories. `makePublicPassportFixture(options, showPeople)` runs the real `scrubPassport` from `@reintersect/effect/publicLinks` over one of them, with a fixed salt, to give the payload a public link snapshot holds. Kept out of the root export so production code never loads them |
+| `./fixtures` | `src/fixtures/passportFixtures.ts` | `makePassportFixture` and `PASSPORT_FIXTURES` (`thin`, `small`, `typical`, `large`, `huge` with 12,000 nodes, `noPhoto` and `longNames`): seeded, deterministic `Passport` payloads for tests and stories. `makePublicPassportFixture(options, showPeople)` runs the real `scrubPassport` from `@reintersect/effect/publicLinks` over one of them, with a fixed salt, to give the payload a public link snapshot holds. Kept out of the root export so production code never loads them |
 | `./stories` | `src/stories.ts` | `PassportStoryFrame` (the tooltip provider plus the 390 by 844 phone frame) and `PassportStagePlayground` (the map with a frame-time readout), for app stories |
 
 ## Source layout
 
 | Directory | Contents |
 | --- | --- |
-| `model/` | `toScene`, `hidePeople`, `publicScene` and the typed-array scene: constants, graph adjacency, weekly series, the world layout and the intro timings |
+| `model/` | `toScene`, `hidePeople`, `publicScene` and the typed-array scene: constants, graph adjacency, weekly series, the world layout, the node clusters and the intro timings |
 | `render/` | The renderer, the frame loop, themes and fonts; `render/map/` is the map painter and its passes (terrain, ring, nodes, people, labels, focus, overlays) |
 | `terrain/` | The height field, contours, peaks and growth |
 | `geometry/` | Viewport types and spatial keyboard navigation |

@@ -1,7 +1,7 @@
 import type { Viewport } from "#geometry/types.ts";
 import type { MapFocusFrame } from "#render/frame.ts";
 import type { PassportScene } from "#types.ts";
-import type { LabelAnchor, LabelStore, MapPaint } from "./types";
+import type { MapPaint } from "./types";
 import { describe, expect, it } from "vitest";
 import { makePassportFixture, PASSPORT_FIXTURES } from "#fixtures/passportFixtures.ts";
 import { NODE_TYPES, PERSON_TYPE_INDEX } from "#model/constants.ts";
@@ -10,6 +10,8 @@ import { toScene } from "#model/scene.ts";
 import { recordingContext } from "#render/recordingContext.ts";
 import { PASSPORT_THEMES } from "#render/theme.ts";
 import { EASE_OUT, lerp } from "./curves";
+import { ALPHA_STEPS, alphaStep, createKeyedRuns } from "./keyedRuns";
+import { clusterDensity, clusterScale, createLod } from "./lod";
 import { restingLook } from "./look";
 import { dotRadius, morphProgress, nodeRadius } from "./morph";
 import { drawNodes } from "./nodesPass";
@@ -84,17 +86,6 @@ const paintOf = ({
 }: PaintOptions) => {
   const recording = recordingContext();
   const scale = FIT * z;
-  const anchors = new Map<string, LabelAnchor>();
-  const labels: LabelStore = {
-    clear: () => undefined,
-    beginFrame: () => undefined,
-    anchor: (key, anchor) => {
-      anchors.set(key, anchor);
-    },
-    select: () => undefined,
-    update: () => false,
-    draw: () => undefined,
-  };
   const paint: MapPaint = {
     ctx: recording.ctx,
     scene,
@@ -125,8 +116,12 @@ const paintOf = ({
     createSurface: () => null,
   };
 
-  return { paint, recording, anchors, visible: drawNodes(paint, { labels }) };
+  const lod = createLod(scene).step(paint);
+
+  return { paint, recording, lod, visible: drawNodes(paint, { lod, runs: createKeyedRuns() }) };
 };
+
+const quantized = (alpha: number) => alphaStep(alpha) / ALPHA_STEPS;
 
 const paintsOf = (recording: ReturnType<typeof recordingContext>) =>
   recording.calls
@@ -158,7 +153,7 @@ describe("drawNodes", () => {
     expect(paintsOf(recording)).toEqual([
       { method: "fill", colour: THEME.faint, alpha: expect.closeTo(0.25, 9) },
       { method: "stroke", colour: THEME.grey, alpha: expect.closeTo(0.25, 9) },
-      { method: "fill", colour: THEME.yours, alpha: expect.closeTo(0.9, 9) },
+      { method: "fill", colour: THEME.yours, alpha: expect.closeTo(quantized(0.9), 9) },
     ]);
     expect(recording.callsOf("stroke")[0].state.lineWidth).toBe(1.1);
   });
@@ -166,16 +161,15 @@ describe("drawNodes", () => {
   it("skips your nodes until they arrive, then grows them in from 0.6 scale", () => {
     expect(paintOf({ introMs: 1320 }).visible.map(({ index }) => index)).toEqual([3, 2]);
 
-    const { visible, recording, anchors } = paintOf({ introMs: 1500 });
+    const { visible, recording } = paintOf({ introMs: 1500 });
     const entry = EASE_OUT((1500 - 1000 - 320) / 260);
 
     expect(visible.map(({ index }) => index)).toEqual([3, 2, 1]);
     expect(visible[2].r).toBeCloseTo(dotRadius(1, SALIENCE) * lerp({ from: 0.6, to: 1, t: entry }));
-    expect(anchors.get("n1")?.r).toBeCloseTo(dotRadius(1, SALIENCE));
     expect(paintsOf(recording).at(-1)).toEqual({
       method: "fill",
       colour: THEME.yours,
-      alpha: expect.closeTo(0.9 * entry, 9),
+      alpha: expect.closeTo(quantized(0.9 * entry), 9),
     });
   });
 
@@ -184,17 +178,17 @@ describe("drawNodes", () => {
     const dim = lerp({ from: 1, to: 0.28, t: 0.5 });
 
     expect(paintsOf(paintOf({ focus }).recording)).toEqual([
-      { method: "fill", colour: THEME.faint, alpha: expect.closeTo(0.25 * dim, 9) },
+      { method: "fill", colour: THEME.faint, alpha: expect.closeTo(quantized(0.25 * dim), 9) },
       { method: "stroke", colour: THEME.grey, alpha: expect.closeTo(0.25, 9) },
-      { method: "fill", colour: THEME.yours, alpha: expect.closeTo(0.9 * dim, 9) },
-      { method: "fill", colour: THEME.yours, alpha: expect.closeTo(0.9, 9) },
+      { method: "fill", colour: THEME.yours, alpha: expect.closeTo(quantized(0.9 * dim), 9) },
+      { method: "fill", colour: THEME.yours, alpha: expect.closeTo(quantized(0.9), 9) },
     ]);
   });
 
-  it("anchors labels at the resting radius and reports the drawn radius", () => {
+  it("reports the drawn radius between the dot and the icon while the map morphs", () => {
     const z = 3;
     const { m } = morphProgress(z);
-    const { anchors, visible } = paintOf({ z });
+    const { visible } = paintOf({ z });
     const rest = (band: number, person: boolean) =>
       lerp({
         from: dotRadius(band, SALIENCE),
@@ -202,13 +196,13 @@ describe("drawNodes", () => {
         t: m,
       });
 
-    expect([...anchors.keys()]).toEqual(["n3", "n2", "n4", "n1"]);
-    expect(anchors.get("n1")).toEqual({
+    expect(visible.map(({ index }) => index)).toEqual([3, 2, 4, 1]);
+    expect(visible[3]).toEqual({
+      index: 1,
       x: expect.closeTo(680, 4),
       y: 400,
-      r: expect.closeTo(rest(1, true), 6),
+      r: expect.any(Number),
     });
-    expect(anchors.get("n2")?.r).toBeCloseTo(rest(2, false), 6);
     expect(visible.map(({ r }) => r)).toEqual(
       [rest(3, false), rest(2, false), rest(1, false), rest(1, true)].map((r) =>
         expect.closeTo(r, 6),
@@ -226,25 +220,31 @@ describe("drawNodes", () => {
     );
   });
 
-  it("batches the resting state into one path per band and paint style", () => {
+  it("batches the resting state into one path per band and alpha step, faint to yours", () => {
     const flat = paintOf({ scene: LARGE });
     const icons = paintOf({ scene: LARGE, z: 3.5, viewport: { width: 4000, height: 4000 } });
+    const bandOrder = [THEME.faint, THEME.grey, THEME.yours, THEME.ground];
+    const ordered = (colours: readonly string[]) =>
+      colours.every(
+        (colour, at) => at === 0 || bandOrder.indexOf(colour) >= bandOrder.indexOf(colours[at - 1]),
+      );
+    const steps = new Set(
+      flat.visible.map(({ index }) => {
+        const band = LARGE.band[index];
+        const base = band === 1 ? 0.9 : 0.25;
 
-    expect(flat.visible.length).toBeGreaterThan(3000);
+        return `${band}|${quantized(Math.min(1, base * flat.lod.show[index] * clusterDensity(flat.lod.weight[index])))}`;
+      }),
+    );
+
+    expect(flat.visible.length).toBeGreaterThan(2000);
     expect(flat.recording.callsOf("moveTo")).toHaveLength(flat.visible.length);
-    expect(flat.recording.callsOf("beginPath")).toHaveLength(3);
+    expect(flat.recording.callsOf("beginPath")).toHaveLength(steps.size);
+    expect(flat.recording.callsOf("closePath")).toHaveLength(0);
     expect(flat.recording.callsOf("arc")).toHaveLength(0);
-    expect(paintsOf(flat.recording).map(({ colour }) => colour)).toEqual([
-      THEME.faint,
-      THEME.grey,
-      THEME.yours,
-    ]);
-    expect(paintsOf(icons.recording).map(({ colour }) => colour)).toEqual([
-      THEME.faint,
-      THEME.grey,
-      THEME.yours,
-      THEME.ground,
-    ]);
+    expect(ordered(paintsOf(flat.recording).map(({ colour }) => colour))).toBe(true);
+    expect(ordered(paintsOf(icons.recording).map(({ colour }) => colour))).toBe(false);
+    expect(paintsOf(icons.recording).map(({ colour }) => colour)).toContain(THEME.ground);
   });
 
   it("keeps batching while a focus dims the map", () => {
@@ -252,6 +252,51 @@ describe("drawNodes", () => {
     const focus = { shown: 400, amount: 0.4, keep, sinceMs: 0 };
     const { recording } = paintOf({ scene: LARGE, focus });
 
-    expect(paintsOf(recording).length).toBeLessThanOrEqual(2 * keep.filter(Boolean).length + 3);
+    expect(paintsOf(recording).length).toBeLessThanOrEqual(3 * (ALPHA_STEPS + 1));
+  });
+});
+
+describe("drawNodes level of detail", () => {
+  const CLUSTERED: PassportScene = {
+    ...SCENE,
+    salience: Float32Array.of(1, 0.25, 0.25, 0.25, 0.1, 0.25),
+    world: {
+      ...SCENE.world,
+      x: Float32Array.of(0, 0.2, 0, -0.3, 0.21, 3),
+      y: Float32Array.of(0, 0, 0.25, 0, 0, 0),
+      mine: Uint32Array.of(1, 4),
+      priority: Uint32Array.of(1, 4, 2, 3, 5),
+    },
+  };
+
+  it("folds a node into the more salient neighbour it would overlap, growing that neighbour", () => {
+    const { visible, lod, recording } = paintOf({ scene: CLUSTERED });
+    const yours = visible.find(({ index }) => index === 1);
+
+    expect(visible.map(({ index }) => index)).toEqual([3, 2, 1]);
+    expect(lod.weight[1]).toBeCloseTo(2, 6);
+    expect(yours?.r).toBeCloseTo(dotRadius(1, SALIENCE) * clusterScale(2), 6);
+    expect(paintsOf(recording).at(-1)?.alpha).toEqual(
+      expect.closeTo(quantized(Math.min(1, 0.9 * clusterDensity(2))), 9),
+    );
+  });
+
+  it("lets the folded node out again once the zoom separates the two", () => {
+    const { visible, lod } = paintOf({
+      scene: CLUSTERED,
+      z: 16,
+      viewport: { width: 8000, height: 8000 },
+    });
+
+    expect(visible.map(({ index }) => index)).toContain(4);
+    expect(lod.weight[1]).toBeCloseTo(1, 6);
+  });
+
+  it("keeps a focused node and the nodes it keeps on their own", () => {
+    const focus = { shown: 4, amount: 1, keep: Uint8Array.of(0, 0, 0, 0, 1, 0), sinceMs: 0 };
+    const { visible, lod } = paintOf({ scene: CLUSTERED, focus });
+
+    expect(visible.map(({ index }) => index)).toContain(4);
+    expect(lod.weight[1]).toBeCloseTo(1, 6);
   });
 });

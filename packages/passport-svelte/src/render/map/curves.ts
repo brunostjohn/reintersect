@@ -1,4 +1,3 @@
-import { Number } from "effect";
 import { makeEaseSampler } from "./easeSampler";
 
 export interface LerpOptions {
@@ -13,7 +12,7 @@ export interface SmoothstepOptions {
   readonly x: number;
 }
 
-export const clampUnit = Number.clamp({ minimum: 0, maximum: 1 });
+export const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
 
 export const lerp = ({ from, to, t }: LerpOptions) => from + (to - from) * t;
 

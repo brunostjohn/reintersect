@@ -134,7 +134,6 @@ export const morphPath = (path: CanvasPath, { shape, x, y, r, c }: MorphPathOpti
     path.arcTo(x + radius, y - radius, x + radius, y, radius);
     path.arcTo(x + radius, y + radius, x, y + radius, radius);
     path.arcTo(x - radius, y + radius, x - radius, y, radius);
-    path.closePath();
 
     return;
   }
@@ -145,8 +144,10 @@ export const morphPath = (path: CanvasPath, { shape, x, y, r, c }: MorphPathOpti
   const radius = Math.min(reach * CORNER_CEILING, lerp({ from: reach, to: corner * r, t: c }));
   const [lastX, lastY] = points[points.length - 1];
   const [firstX, firstY] = points[0];
+  const startX = x + ((lastX + firstX) / 2) * scale;
+  const startY = y + ((lastY + firstY) / 2) * scale;
 
-  path.moveTo(x + ((lastX + firstX) / 2) * scale, y + ((lastY + firstY) / 2) * scale);
+  path.moveTo(startX, startY);
 
   for (const [index, [px, py]] of points.entries()) {
     const [qx, qy] = points[(index + 1) % points.length];
@@ -154,5 +155,5 @@ export const morphPath = (path: CanvasPath, { shape, x, y, r, c }: MorphPathOpti
     path.arcTo(x + px * scale, y + py * scale, x + qx * scale, y + qy * scale, radius);
   }
 
-  path.closePath();
+  path.lineTo(startX, startY);
 };

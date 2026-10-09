@@ -57,6 +57,16 @@ export const PASSPORT_FIXTURES = {
     weeks: 156,
     circles: 14,
   },
+  huge: {
+    ...TYPICAL,
+    seed: 53,
+    nodes: 12_000,
+    edges: 6000,
+    people: 1200,
+    territories: 14,
+    weeks: 208,
+    circles: 20,
+  },
   noPhoto: { ...TYPICAL, seed: 67, photos: false },
   longNames: { ...TYPICAL, seed: 79, nodes: 240, edges: 900, people: 40, longNames: true },
 } satisfies Record<string, PassportFixtureOptions>;

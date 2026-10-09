@@ -466,6 +466,22 @@ describe("createMapPainter", () => {
     );
   });
 
+  it("resolves node label anchors to this frame's drawn nodes only", () => {
+    const { paint } = setup();
+
+    paint();
+
+    const [options] = vi.mocked(createLabelStore).mock.calls.at(-1) ?? [];
+    const [first] = lastResult(vi.mocked(drawNodes).mock.results);
+
+    expect(options?.nodeAnchor?.(first.index)).toEqual(first);
+
+    paint({ view: { x: 40, y: 40, z: 1 }, moved: true });
+
+    expect(lastResult(vi.mocked(drawNodes).mock.results)).toEqual([]);
+    expect(options?.nodeAnchor?.(first.index)).toBeUndefined();
+  });
+
   it("offsets every screen position by the look's frame offset", () => {
     const { paint } = setup();
 

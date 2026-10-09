@@ -40,6 +40,14 @@ export interface MapPaint {
   readonly createSurface: PaintSurfaceFactory;
 }
 
+export interface LodFrame {
+  readonly radius: Float32Array;
+  readonly show: Float32Array;
+  readonly weight: Float32Array;
+  readonly linkShow: Float32Array;
+  readonly linkWeight: Float32Array;
+}
+
 export interface MapVisibleNode {
   readonly index: number;
   readonly x: number;
