@@ -18,13 +18,14 @@
     lost: boolean;
     status: number;
     retryHref: string;
+    copy?: ReturnType<typeof sharedErrorCopy>;
   }
 
-  const { view, processing, lost, status, retryHref }: Props = $props();
+  const { view, processing, lost, status, retryHref, copy }: Props = $props();
 
   let aligned = $state(false);
 
-  const copy = $derived(sharedErrorCopy(view));
+  const text = $derived(copy ?? sharedErrorCopy(view));
   const writing = $derived(view === "notReady");
   const showsRetry = $derived(RETRY_VIEWS.has(view) || (writing && lost));
 
@@ -44,12 +45,12 @@
         id="shared-error-title"
         class="mt-10 text-[2rem] font-semibold leading-[1.08] tracking-[-0.03em] text-foreground [text-wrap:balance] sm:mt-12 sm:text-5xl sm:leading-[1.04]"
       >
-        {copy.title}
+        {text.title}
       </h1>
       <p
         class="mt-4 max-w-[46ch] text-base leading-relaxed text-muted-foreground [text-wrap:pretty] sm:mt-5 sm:text-lg"
       >
-        {copy.hint}
+        {text.hint}
       </p>
 
       {#if writing}

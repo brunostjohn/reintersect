@@ -628,3 +628,96 @@ describe("call links in a composer with chips only", () => {
     expect(content()?.[0]).toMatchObject({ type: "text", marks: [{ type: "link" }] });
   });
 });
+
+describe("public links in a composer with chips only", () => {
+  const token = "N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+  const postLink = `https://shared.reintersect.com/post/${token}`;
+  const conversation = "https://app.reintersect.com/circles/eng/conversation/post_1";
+  const fullPost = {
+    provider: "reintersect" as const,
+    kind: "post" as const,
+    access: "full" as const,
+    identifier: "post_1",
+    url: conversation,
+    title: "Pricing review",
+    description: null,
+    circleId: "circle_1",
+    circleName: "Eng",
+    circleSlug: "eng",
+    circleEmoji: null,
+    authorMemberId: null,
+    authorName: null,
+    replyCount: 0,
+    createdAt: "2026-10-01T00:00:00.000Z",
+    lastActivityAt: null,
+    decision: null,
+  };
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  const publicLinkAdapter = () => {
+    const shared = Promise.withResolvers<typeof fullPost>();
+    const adapter: ExternalReferenceAdapter = {
+      onReferenceInserted: vi.fn(),
+      resolve: vi.fn(() => Promise.reject(new Error("Unexpected lookup"))),
+      resolvePublicLinkShare: vi.fn(() => shared.promise),
+      scopeKey: vi.fn(() => "workspace-1"),
+      settingsHref: () => undefined,
+      accountSettingsHref: () => undefined,
+    };
+
+    return { adapter, shared };
+  };
+
+  it("turns a public post link into the chip of the post it names in this workspace", async () => {
+    const { adapter, shared } = publicLinkAdapter();
+    const { paste, content } = setup(adapter);
+
+    expect(paste(postLink)).toBe(true);
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      marks: [{ type: "link", attrs: { href: postLink } }],
+    });
+
+    shared.resolve(fullPost);
+    await settle();
+
+    expect(adapter.resolvePublicLinkShare).toHaveBeenCalledExactlyOnceWith(postLink);
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { identifier: "post:post_1", url: conversation, title: "Pricing review" },
+    });
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "reintersect",
+      source: "paste_url",
+      display: "chip",
+      url: conversation,
+    });
+  });
+
+  it("leaves a public link as a link when it is not one the member can open", async () => {
+    const { adapter, shared } = publicLinkAdapter();
+    const { paste, content } = setup(adapter);
+
+    paste(postLink);
+    shared.reject(new Error("not found"));
+    await settle();
+
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      marks: [{ type: "link", attrs: { href: postLink } }],
+    });
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a chat link", `https://shared.reintersect.com/chat/${token}`],
+    ["an embed link", `https://shared.reintersect.com/embed/post/${token}`],
+  ])("leaves %s to the default paste", (_case, link) => {
+    const { adapter } = publicLinkAdapter();
+    const { paste } = setup(adapter);
+
+    expect(paste(link)).toBeFalsy();
+    expect(adapter.resolvePublicLinkShare).not.toHaveBeenCalled();
+  });
+});

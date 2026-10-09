@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
+  import type { DecisionPublicLink } from "./decisionBlockContext.svelte";
   import type { PostDecisionModel } from "./postDecisionState.svelte";
   import type { DecisionRemovalTarget } from "./types";
   import { m } from "@reintersect/copy/messages";
@@ -14,9 +15,10 @@
 
   interface Props {
     decisions: PostDecisionModel;
+    publicLink?: DecisionPublicLink;
   }
 
-  const { decisions }: Props = $props();
+  const { decisions, publicLink }: Props = $props();
 
   let updateDialogOpen = $state(false);
   let updateDialogIntent = $state<"retry" | "update">("update");
@@ -59,6 +61,7 @@
       updateDialogOpen = true;
     },
     onRequestRemove: handleRemoveRequest,
+    publicLink: () => publicLink,
   });
 </script>
 

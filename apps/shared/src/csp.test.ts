@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { rootSubdomainFor } from "@reintersect/effect/clientUtils";
 import {
   EMBED_PROVIDERS,
@@ -20,6 +21,30 @@ const inlineScriptHashes = () =>
         .update(script ?? "")
         .digest("base64")}`,
   );
+
+const runThemeScript = (search: string, prefersLight: boolean) => {
+  const classes = new Set(["dark"]);
+  const documentElement = {
+    classList: {
+      toggle: (name: string, force: boolean) => (force ? classes.add(name) : classes.delete(name)),
+    },
+    style: { colorScheme: "dark" },
+  };
+  const window = {
+    location: { search },
+    matchMedia: (query: string) => ({
+      matches: prefersLight && query === "(prefers-color-scheme: light)",
+    }),
+  };
+
+  runInNewContext(APP_TEMPLATE.match(/<script>([\s\S]*?)<\/script>/u)?.[1] ?? "", {
+    window,
+    document: { documentElement },
+    URLSearchParams,
+  });
+
+  return { dark: classes.has("dark"), colorScheme: documentElement.style.colorScheme };
+};
 
 const scriptSources = async () => {
   vi.resetModules();
@@ -151,5 +176,21 @@ describe("share app CSP", () => {
       "unsafe-hashes",
       replayHash,
     ]);
+  });
+});
+
+describe("share app theme script", () => {
+  it.each([
+    ["", false, "dark"],
+    ["", true, "light"],
+    ["?theme=light", false, "light"],
+    ["?theme=dark", true, "dark"],
+    ["?theme=sepia", true, "light"],
+    ["?theme=sepia", false, "dark"],
+  ] as const)("on %j with a light system %s, paints %s", (search, prefersLight, scheme) => {
+    expect(runThemeScript(search, prefersLight)).toEqual({
+      dark: scheme === "dark",
+      colorScheme: scheme,
+    });
   });
 });

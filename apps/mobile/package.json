@@ -3,7 +3,7 @@
   "main": "entry.js",
   "version": "1.0.0",
   "scripts": {
-    "dev": "EXPO_PUBLIC_APP_STAGE=development EXPO_PUBLIC_API_URL=\"http://127.0.0.1:${STACK_BACKEND_PORT:-3000}\" EXPO_PUBLIC_ZERO_URL=\"http://127.0.0.1:${STACK_ZERO_PORT:-4848}\" EXPO_PUBLIC_MEILISEARCH_URL=\"http://127.0.0.1:${STACK_MEILISEARCH_PORT:-7700}\" EXPO_PUBLIC_DASHBOARD_URL=\"${STACK_DASHBOARD_URL:-http://localhost:5173}\" expo start --port \"${STACK_MOBILE_PORT:-8081}\"",
+    "dev": "EXPO_PUBLIC_APP_STAGE=development EXPO_PUBLIC_API_URL=\"http://127.0.0.1:${STACK_BACKEND_PORT:-3000}\" EXPO_PUBLIC_ZERO_URL=\"http://127.0.0.1:${STACK_ZERO_PORT:-4848}\" EXPO_PUBLIC_MEILISEARCH_URL=\"http://127.0.0.1:${STACK_MEILISEARCH_PORT:-7700}\" EXPO_PUBLIC_DASHBOARD_URL=\"${STACK_DASHBOARD_URL:-http://localhost:5173}\" EXPO_PUBLIC_SHARE_URL=\"${STACK_SHARED_URL:-http://localhost:5178}\" expo start --port \"${STACK_MOBILE_PORT:-8081}\"",
     "start": "EXPO_IN_E2E=0 EXPO_APP_STAGE=development expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

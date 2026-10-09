@@ -24,6 +24,8 @@ afterEach(() => vi.unstubAllEnvs());
 
 const RECAP_PATH = "/call-recap/rcp4k2m9x7shared";
 
+const PUBLIC_LINK_PATH = "/public-links/lnk4k2m9x7shared";
+
 const runRequest = Effect.fn("cors.testRequest")(function* (request: Request) {
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => HttpLayerRouter.toWebHandler(TestRoutes, { disableLogger: true })),
@@ -145,13 +147,18 @@ describe("CORS middleware", () => {
     expect(allowedOrigin("https://shared.reintersect.com")).toBe(false);
   });
 
-  it("classifies only the public recap namespace", () => {
+  it("classifies only the public recap and public link namespaces", () => {
     expect(isPublicRecapPath("/call-recap/rcp4k2m9x7shared")).toBe(true);
     expect(isPublicRecapPath("/call-recap/rcp4k2m9x7shared/events")).toBe(true);
     expect(isPublicRecapPath("/call-recap/rcp4k2m9x7shared/open")).toBe(true);
     expect(isPublicRecapPath("/call-recap")).toBe(false);
     expect(isPublicRecapPath("/call-recaps/rcp4k2m9x7shared")).toBe(false);
     expect(isPublicRecapPath("/calls/call-recap/rcp4k2m9x7shared")).toBe(false);
+    expect(isPublicRecapPath("/public-links/lnk4k2m9x7shared")).toBe(true);
+    expect(isPublicRecapPath("/public-links/lnk4k2m9x7shared/files/file1?w=320")).toBe(true);
+    expect(isPublicRecapPath("/public-links/lnk4k2m9x7shared/open")).toBe(true);
+    expect(isPublicRecapPath("/public-links")).toBe(false);
+    expect(isPublicRecapPath("/workspace/public-links/lnk4k2m9x7shared")).toBe(false);
   });
 
   it("classifies only the exact public API namespace", () => {
@@ -302,6 +309,12 @@ describe("CORS middleware", () => {
             path: RECAP_PATH,
             method: "GET",
             origin: "https://shared-git-feature-reintersect.vercel.app",
+          },
+          { path: PUBLIC_LINK_PATH, method: "GET", origin: "https://shared.reintersect.com" },
+          {
+            path: `${PUBLIC_LINK_PATH}/open`,
+            method: "POST",
+            origin: "https://shared.reintersect.com",
           },
         ],
         ({ path, method, origin }) =>

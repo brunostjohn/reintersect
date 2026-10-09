@@ -2,12 +2,12 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import GlobeIcon from "@lucide/svelte/icons/globe";
   import PanelRight from "@lucide/svelte/icons/panel-right";
+  import { stringAttr } from "@reintersect/agent-markdown-svelte";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { String } from "effect";
   import { isAllowedAgentLink } from "$lib/components/agents/mdx/agentHrefPolicy";
-  import { stringAttr } from "$lib/components/agents/mdx/attrs";
   import { getPreviewConversationContext } from "$lib/components/agents/mdx/previewContext";
   import { ROOT_PATH } from "$lib/components/agents/panel/browser/previewAddress";
   import { usePreviewNavigator } from "$lib/components/agents/panel/browser/previewNavigation";

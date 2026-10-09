@@ -96,6 +96,7 @@ model Organization {
   letUsersJoinByDomain      Boolean                                @default(false)
   callRecapEmailsToGuests   Boolean                                @default(false)
   callConsistencyChecks     Boolean                                @default(false)
+  publicLinksEnabled        Boolean                                @default(true)
   emailDomainClaimedAt      DateTime?
   metadata                  String?
   members                   Member[]
@@ -143,6 +144,7 @@ model Organization {
   connectChatInstallations  ConnectChatInstallation[]              @relation("ConnectChatInstallationOrganization")
   callMirrors               ConnectCallMirror[]                    @relation("ConnectCallMirrorOrganization")
   referralCode              InviteCode?
+  publicLinks               PublicLink[]
 
   @@unique([slug])
   @@map("organization")
@@ -268,6 +270,7 @@ model Member {
   createdTeamConnections                        TeamConnection[]                          @relation("TeamConnectionCreatedBy")
   createdConnectInvites                         ConnectInvite[]                           @relation("ConnectInviteCreatedBy")
   claimedActors                                 Actor[]                                   @relation("ActorClaimedBy")
+  createdPublicLinks                            PublicLink[]                              @relation("PublicLinkCreatedBy")
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

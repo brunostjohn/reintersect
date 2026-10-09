@@ -4,6 +4,7 @@ import { Clock, Effect, Layer, Option } from "effect";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
 import { AuthMiddlewareLive, CurrentSessionAndUser } from "#middleware/index";
+import { readPublicLinkViewer } from "#publicLinks/viewer";
 import { withCallInfrastructureErrors } from "#routes/calls/errors";
 import { consumeCallRateLimit } from "#routes/calls/rateLimits";
 import { readRecapViewer, readRsvpViewer } from "#routes/calls/viewerCall";
@@ -52,6 +53,16 @@ export const ShareViewerApiLive = HttpApiBuilder.group(Api, "ShareViewer", (hand
         yield* consumeCallRateLimit({ rule: "shareViewer", subject: hashSecret(token) });
 
         return yield* readRsvpViewer({ ...viewer, token });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "getShareViewerPublicLink",
+      Effect.fn("shareViewer.publicLink")(function* ({ path: { token } }) {
+        const viewer = yield* currentViewer;
+
+        yield* consumeCallRateLimit({ rule: "shareViewer", subject: hashSecret(token) });
+
+        return yield* readPublicLinkViewer({ ...viewer, token });
       }, withCallInfrastructureErrors),
     ),
 ).pipe(Layer.provide(AuthMiddlewareLive));

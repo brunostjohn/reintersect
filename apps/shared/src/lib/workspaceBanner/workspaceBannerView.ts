@@ -19,7 +19,7 @@ export const workspaceBannerView = ({ surface, answer, pageUrl }: WorkspaceBanne
         Match.when("recap", () =>
           recapPermalinkUrl(new URL(url), readRecapPermalink(pageUrl)).toString(),
         ),
-        Match.when("rsvp", () => url),
+        Match.whenOr("rsvp", "link", () => url),
         Match.exhaustive,
       ),
       circle,

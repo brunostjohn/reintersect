@@ -18,6 +18,7 @@
     CONVERSATION_REPLIES,
     LONG_CONVERSATION,
     LONG_REPLIES,
+    MARA_REPLY,
     QUIET_CONVERSATION,
     UNRENDERABLE_CONVERSATION,
   } from "./viewerStoryFixtures";
@@ -35,6 +36,8 @@
     readonly target?: ViewerHashTarget | null;
     readonly archived?: boolean;
     readonly chatProvider?: ConnectChatProvider | null;
+    readonly includeReplies?: boolean;
+    readonly composer?: boolean;
   }
 
   const scrollStory = (canvasElement: HTMLElement, edge: "start" | "end") => {
@@ -60,6 +63,8 @@
   target = null,
   archived = false,
   chatProvider = "slack",
+  includeReplies = true,
+  composer = true,
 }: ConversationStory)}
   <ViewerStoryFrame>
     <ViewerRepliesStoryHost
@@ -72,7 +77,8 @@
         <ViewerConversation
           {conversation}
           {failure}
-          {replies}
+          replies={includeReplies ? replies : null}
+          {composer}
           {target}
           {chatProvider}
           {archived}
@@ -316,6 +322,46 @@
   }}
 >
   {@render conversationStory({ conversation: CONVERSATION, rows: CONVERSATION_REPLIES })}
+</Story>
+
+<Story
+  asChild
+  name="Public: no replies"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(CONVERSATION.title);
+    await expect(canvas.getByRole("region", { name: "Decision" })).toBeVisible();
+    await expect(canvas.getByLabelText("👍, 2 reactions")).toBeVisible();
+    await expect(canvas.queryByRole("heading", { name: "Activity" })).toBeNull();
+    await expect(canvas.queryByRole("separator")).toBeNull();
+    await expect(canvas.queryByTestId("connect-viewer-composer-slot")).toBeNull();
+  }}
+>
+  {@render conversationStory({
+    conversation: CONVERSATION,
+    chatProvider: null,
+    includeReplies: false,
+    composer: false,
+  })}
+</Story>
+
+<Story
+  asChild
+  name="Public: replies, no composer"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible();
+    await expect(canvas.getByText("2 replies")).toBeVisible();
+    await expect(canvasElement.querySelector(ROW(MARA_REPLY.id))).not.toBeNull();
+    await expect(canvas.queryByTestId("connect-viewer-composer-slot")).toBeNull();
+  }}
+>
+  {@render conversationStory({
+    conversation: CONVERSATION,
+    rows: CONVERSATION_REPLIES,
+    chatProvider: null,
+    composer: false,
+  })}
 </Story>
 
 <Story asChild name="Permalink on a phone" globals={PHONE_VIEWPORT}>

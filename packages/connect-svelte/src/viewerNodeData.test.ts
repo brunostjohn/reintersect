@@ -12,6 +12,7 @@ import {
   callSummarySourceData,
   circleMentionData,
   citationSourceData,
+  customEmojiByName,
   customEmojiRecord,
   customEmojiSource,
   mentionOf,
@@ -164,6 +165,17 @@ describe("mention data", () => {
     });
   });
 
+  it("leaves a post off this page unlinked", () => {
+    const post = postMentionData({
+      mention: { ...POST_MENTION, viewerPath: "" },
+      circle: ACTIVE_CIRCLE,
+      homeHref: HOME,
+      backendUrl: BACKEND,
+    });
+
+    expect(post.href).toBeUndefined();
+  });
+
   it("gives the post card its author, visible reply count and date", () => {
     const post = postMentionData({
       mention: POST_MENTION,
@@ -252,6 +264,26 @@ describe("quotes", () => {
     expect(source.message.author.imageUrl).toBe(`${BACKEND}${AVATAR}`);
   });
 
+  it("shows a quote from off this page without a link", () => {
+    const source = citationSourceData({
+      key: "reply:reply_9",
+      quote: {
+        visible: true,
+        authorName: "Mara Quinn",
+        authorAvatarUrl: null,
+        viewerPath: "",
+        sourceKind: "reply",
+        content: QUOTED_REPLY,
+        createdAt: null,
+        editedAt: null,
+      },
+      backendUrl: BACKEND,
+    });
+
+    expect(source.href).toBeUndefined();
+    expect(source.message.content).toBe(QUOTED_REPLY);
+  });
+
   it("settles hidden quotes and resolution notes as missing", () => {
     expect(quoteOf({ resources: RESOURCES, kind: "post", ref: "post_hidden" })).toBeUndefined();
     expect(
@@ -301,6 +333,23 @@ describe("custom emoji", () => {
     expect(record.deletedAt).toBe(Date.parse("2026-09-20T10:00:00.000Z"));
     expect(record.addedByMemberId).toBeNull();
     expect(record.teamId).toBeNull();
+  });
+
+  it("finds a shared emoji by its shortcode name", () => {
+    const resources = {
+      ...EMPTY_VIEWER_RESOURCES,
+      customEmoji: {
+        emoji_1: {
+          name: "shipit",
+          src: "https://cdn.test/shipit.png",
+          srcset: "",
+          deletedAt: null,
+        },
+      },
+    };
+
+    expect(customEmojiByName(resources, "shipit")?.id).toBe("emoji_1");
+    expect(customEmojiByName(resources, "party")).toBeUndefined();
   });
 
   it("credits the host workspace", () => {
@@ -361,6 +410,16 @@ describe("video data", () => {
     expect(momentPath({ resources: RESOURCES, assetId: "file_9", timeMs: 0 })).toEqual(
       Option.none(),
     );
+  });
+
+  it("leaves a moment unavailable when its video is off this page", () => {
+    const resources = {
+      ...RESOURCES,
+      quotes: {},
+      videos: { file_1: { ...VIDEO, viewerPath: "" } },
+    };
+
+    expect(momentPath({ resources, assetId: "file_1", timeMs: 5000 })).toEqual(Option.none());
   });
 });
 

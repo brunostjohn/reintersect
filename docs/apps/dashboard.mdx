@@ -2165,6 +2165,73 @@ mention unavailable to that audience, and cancel abandons the submit. Both termi
 `surface`. Choosing the mention in the suggestion popup captures
 `agent_conversation_mention_inserted` through the adapter's `onMentionInserted`.
 
+## Public links
+
+[Public links](/architecture/public-links) let a member share a frozen copy of a post, a decision
+or an agent chat with anyone. Everything here is behind the `public-links` PostHog flag
+(`usePublicLinksFlag`, on in development); without it no entry point, chip or settings page shows.
+The code lives in `src/lib/components/publicLinks/` and `src/lib/components/ui/settings/parts/publicLinks/`,
+and the copy in `public-links.json`.
+
+- **`usePublicLink(source)`** (`usePublicLink.svelte.ts`) is the one store. `PublicLinkSource` is
+  `{ kind: "post", postId, teamId, replyCount, unsupported }`,
+  `{ kind: "decision", postId, teamId, currentDecisionId, unsupported }` or
+  `{ kind: "agentChat", conversationId, ownerMemberId, eventCount }`; `unsupported` is true for an
+  app-stream thread or a post authored by an app or agent, which the server refuses. The store
+  reads `publicLinks.forSource`, `orgs.current` (`publicLinksEnabled`), the circle and its Connect
+  state, and answers `ready`, `shareable` (`canSharePublicly` from `@reintersect/effect/publicLinks`: flag on,
+  workspace on, the owner for a chat, otherwise not an external, connected or unsupported source),
+  the link and its URL (`getPublicLinkPermalink` on `SHARE_URL`), the embed code
+  (`getPublicLinkEmbedHtml`), the sharer's name when it is someone else, `freshness`, and `create`,
+  `update` and `stop`. Create and update send a cuid placeholder token with `settlement:
+  "authoritative"`. A row whose token fails `isPublicLinkTokenShape` reads as pending with no URL,
+  so a placeholder is never shown or copied, even after the dialog remounts; only the instance that
+  started an update keeps showing the previous URL until the server swaps the token. `shareable`
+  waits only for the gate's inputs, not for the link row, so menu items don't appear late; `ready`
+  also waits for the link. There is no pending label on the optimistic stop.
+- **Freshness.** `publicLinkFreshness` (from `@reintersect/effect/publicLinks`) compares the source with the
+  link: new replies (`replyCount` minus `sourceCountAtSnapshot`, posts with replies only), new
+  messages (the event difference halved, two events per turn), a newer decision version
+  (`currentDecisionId` against `decisionId`), or "as of" the snapshot time.
+- **`PublicLinkDialog`** wraps `ShareLinkDialog` (moved from the recap's `RecapShareDialog` and
+  shared with `RecapShare`, which passes its own `ShareLinkDialogCopy`): a `Dialog` on desktop and a
+  `Drawer` on phones, with the access row (Globe or Lock) and Stop, the link field and Copy, the
+  quieter "Embed card · Copy code" row, the Include replies switch for posts (on by default), and
+  the footer line with Update link. Update and flipping Include replies on an existing link confirm
+  inline, because the old URL stops working. `canCreate` hides the create action while the
+  workspace switch is off; options that do not apply are hidden, never disabled.
+- **`PublicLinkChip`** is the "Public" qualifier chip (`QUALIFIER_CHIP_CLASS` from
+  `@reintersect/connect-svelte/metaChip`) every circle member sees on a shared post or decision;
+  with `onOpen` it opens the dialog. `posts.thisPost` relates the post's `publicLinks`, so the chip
+  needs no extra query.
+- **Entry points** are named by `PublicLinkEntry`: the post menu (`post_menu`), the feed card menu
+  (`feed_menu`), the post's chip (`post_chip`), the decision menu (`decision_menu`), the
+  decision's chip (`decision_chip`), and the "Public link" row at the bottom of the agent chat's
+  `ShareConversationPopover` (`chat_share`), which the phone's ⋯ Share reaches too.
+- **Settings.** Both settings pages put a **Links | Call recaps** switch (`PublicLinksTabSwitch`,
+  the recap panel's `RecapToggle`) above one virtual list, newest first; the route's `snapshot`
+  keeps the active tab across back and forward. `/settings/public-links` (`PersonalPublicLinks`,
+  under the personal settings) lists the member's own links (`publicLinks.myLinks`) or the recaps
+  they shared (`publicLinks.myRecaps`, stopped with `calls.unshareRecap`), each through
+  `PublicLinksList`, the `ZeroVirtualList` wrapper with the page builders, `PUBLIC_LINKS_PAGE_SIZE`,
+  the single-row queries for history restores and the loading, error and empty states.
+  `/settings/workspace/public-links` (`WorkspacePublicLinks`, owners and admins) holds the
+  workspace switch (`org.setPublicLinksEnabled`, behind `DisablePublicLinksDialog`, whose count
+  comes from `GET /workspace/public-links/count`, or the count-less body while that is unknown),
+  every link in the workspace (`publicLinks.workspaceLinks`) and every shared recap
+  (`WorkspacePublicRecapsList`: a TanStack infinite query over the cursor pages of
+  `GET /workspace/public-recaps` in the connect viewer's `ViewerVirtualList`, stopped with
+  `POST /workspace/public-recaps/:callId/stop`). Rows are `PublicLinkRow` (`publicLinkListItems`
+  maps one link or recap to a row); its copy button, or the ⋯ trigger when the copy comes from the
+  menu, morphs through `MorphIcon` and `useActionFeedback` instead of a toast. A failed copy still
+  toasts. `getSettingsNavigation` adds both entries only with `hasPublicLinksFeatureFlag`, and
+  without the flag both routes redirect to `/settings`; the workspace route also sits behind
+  `AdminOnlyWorkspaceSettings`.
+- **Analytics.** `public_link_dialog_opened` (`link_kind`, `entry`, `has_link`),
+  `public_link_copied` (`link_kind` including `callRecap`, `target_link_id`, `link_surface`: `dialog`,
+  `settings_personal` or `settings_workspace`) and `public_link_embed_copied`. Creating, updating,
+  stopping and opening are captured by the backend.
+
 ## Workspace domain settings
 
 `WorkspaceDomainSettings` (`$lib/components/ui/settings/parts/organisation/domain`) renders under
@@ -2275,7 +2342,10 @@ over them, so a pasted or hovered conversation, decision (`#decision-<id>`), age
 becomes a Reintersect reference instead of a mention (`src/lib/externalReferences/origins.ts` holds
 both origin lists). `shareOrigins` is the share app origin plus `https://shared.reintersect.com`, and
 `resolveCallShare(url)` asks `ResolveCallShareLink` which call a recap share link names, so a pasted
-share link can land as that call's chip or block. A web `resolve` can come back
+share link can land as that call's chip or block. `resolvePublicLinkShare(url)` asks
+`ResolvePublicLinkShare` which post or decision a public link names in the member's own
+workspace, so a pasted public post or decision link lands as that reference; a chat link, or a link
+from another workspace, stays a link. A web `resolve` can come back
 `ExternalReferenceRateLimited` from the per-member hover budget, which the provider cooldown records
 like any other.
 
@@ -3168,7 +3238,7 @@ decision", starting the conversation's decide flow (`useRecapDecision`); see
 [Calls: Debrief](/architecture/calls#debrief).
 "Draft a follow-up" (calls with a counterpart only, an item in the recap's ⋯ menu) goes through
 `useRecapFollowUp`, which starts the member's agent with `useStartAgentConversation().start(message)`;
-called without a search mode, `start` skips the palette's `search_agent_asked`. `RecapShare` shows and copies `publicRecapUrl(token)`
+called without a search mode, `start` skips the palette's `search_agent_asked`. `RecapShare` (through the shared `publicLinks/ShareLinkDialog`) shows and copies `publicRecapUrl(token)`
 (`recap/recapLinks.ts`), which builds `<SHARE_URL>/call/<token>` through
 `getPublicCallRecapPermalink` from `@reintersect/effect/schema`. `SHARE_URL` in `$lib/constants`
 is `resolveServiceUrl("shared", "5178")`: `https://shared.<slug>.reintersect.local:1355` beside a

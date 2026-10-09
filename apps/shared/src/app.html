@@ -10,7 +10,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <script>
       {
-        const light = window.matchMedia("(prefers-color-scheme: light)").matches;
+        const theme = new URLSearchParams(window.location.search).get("theme");
+        const light =
+          theme === "light" ||
+          (theme !== "dark" && window.matchMedia("(prefers-color-scheme: light)").matches);
 
         document.documentElement.classList.toggle("dark", !light);
         document.documentElement.style.colorScheme = light ? "light" : "dark";

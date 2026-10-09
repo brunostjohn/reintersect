@@ -27,6 +27,7 @@ import { renderReferenceIcon } from "@/components/content/referenceIcon";
 import { EmojiPickerProvider } from "@/components/emoji/EmojiPickerProvider";
 import { Toaster } from "@/components/feedback/Toaster";
 import { ProvenanceSheetScope } from "@/components/ProvenanceSheet";
+import { PublicLinkSheetProvider } from "@/components/publicLinks/PublicLinkSheetProvider";
 import { WidgetBridge } from "@/components/WidgetBridge";
 import { useAppearancePreference } from "@/hooks/useAppearancePreference";
 import { useAuthHeaders } from "@/hooks/useAuthHeaders";
@@ -216,7 +217,9 @@ export const AppProviders = ({ children }: { children: ReactNode }) => (
       <RealtimeActivityProvider>
         <TiptapBridge>
           <EmojiPickerProvider>
-            <EditContentSheetProvider>{children}</EditContentSheetProvider>
+            <EditContentSheetProvider>
+              <PublicLinkSheetProvider>{children}</PublicLinkSheetProvider>
+            </EditContentSheetProvider>
           </EmojiPickerProvider>
         </TiptapBridge>
       </RealtimeActivityProvider>

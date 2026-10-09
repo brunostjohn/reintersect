@@ -4,11 +4,7 @@ import type { ViewFileRow, VisibleViewFile } from "./viewFiles";
 import { attachmentWidths, hasRenderedPages } from "@reintersect/effect/imageVariants";
 import { Mux } from "@reintersect/effect/services";
 import { filePreviewKind } from "@reintersect/effect/types";
-import {
-  viewAssetDownloadPath,
-  viewAssetPath,
-  viewAssetVariantPath,
-} from "@reintersect/effect/utils";
+import { viewAssetDownloadPath, viewAssetVariantPath } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Match, Option, pipe, Record, String } from "effect";
 import { viewPath } from "./viewPaths";
 
@@ -26,13 +22,6 @@ const fileKind = (mimeType: string) =>
     Match.when(String.startsWith("video/"), () => "video" as const),
     Match.orElse(() => "file" as const),
   );
-
-const basePath = (context: ViewContext, file: ViewFileRow) =>
-  viewAssetPath({
-    connectionId: context.connectionId,
-    linkNonce: context.linkNonce,
-    fileId: file.id,
-  });
 
 interface VariantsAtOptions {
   readonly base: string;
@@ -64,7 +53,7 @@ interface ToViewFileResourceOptions {
 }
 
 const toViewFileResource = ({ context, file, preview }: ToViewFileResourceOptions) => {
-  const base = basePath(context, file);
+  const base = context.links.assetPath(file.id);
   const shared = {
     name: file.fileName,
     mimeType: file.mimeType,
@@ -157,7 +146,7 @@ const posterUrl = (context: ViewContext, file: ViewFileRow) =>
     Array.last(attachmentWidths(file.width ?? undefined)),
     Option.filter(() => file.transformStatus === "Completed"),
     Option.map((width) =>
-      viewAssetVariantPath({ base: basePath(context, file), width, format: "webp" }),
+      viewAssetVariantPath({ base: context.links.assetPath(file.id), width, format: "webp" }),
     ),
     Option.getOrNull,
   );

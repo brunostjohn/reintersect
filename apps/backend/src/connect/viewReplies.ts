@@ -1,4 +1,4 @@
-import type { ConnectViewTarget } from "./viewContext";
+import type { ConnectViewTarget, ViewContext } from "./viewContext";
 import type { ViewWindowRequest } from "./viewWindow";
 import { PrismaService } from "@reintersect/database";
 import { sanitizeViewerDocument } from "@reintersect/tiptap/server";
@@ -14,21 +14,21 @@ import { windowAnchorId, windowCursors } from "./viewWindow";
 
 const DECISION_EVENT_KINDS: ReadonlyArray<string> = ["postResolved", "postDecisionUpdated"];
 
-export interface LoadViewRepliesOptions extends ConnectViewTarget {
+export interface ViewRepliesForOptions {
+  readonly context: ViewContext;
   readonly postId: string;
   readonly request: ViewWindowRequest;
   readonly limit: number;
 }
 
-export const loadViewReplies = Effect.fn("connect.view.replies")(function* ({
+export const viewRepliesFor = Effect.fn("connect.view.repliesFor")(function* ({
+  context,
   postId,
   request,
   limit,
-  ...target
-}: LoadViewRepliesOptions) {
+}: ViewRepliesForOptions) {
   const db = yield* PrismaService;
 
-  const context = yield* loadViewContext(target);
   const { visibility } = context;
 
   yield* db.teamMessageBoardPost
@@ -82,4 +82,21 @@ export const loadViewReplies = Effect.fn("connect.view.replies")(function* ({
     anchorId: windowAnchorId(request),
     resources,
   };
+});
+
+export interface LoadViewRepliesOptions extends ConnectViewTarget {
+  readonly postId: string;
+  readonly request: ViewWindowRequest;
+  readonly limit: number;
+}
+
+export const loadViewReplies = Effect.fn("connect.view.replies")(function* ({
+  postId,
+  request,
+  limit,
+  ...target
+}: LoadViewRepliesOptions) {
+  const context = yield* loadViewContext(target);
+
+  return yield* viewRepliesFor({ context, postId, request, limit });
 });

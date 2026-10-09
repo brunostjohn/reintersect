@@ -51,7 +51,7 @@ describe("robots.txt", () => {
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
   });
 
-  it("lets link-preview bots fetch shared calls, Connect views and error cards only", async () => {
+  it("lets link-preview bots fetch shared calls, Connect views, public links, embeds and error cards only", async () => {
     const { groups } = await robots();
 
     expect(groups[0]).toEqual([
@@ -63,9 +63,16 @@ describe("robots.txt", () => {
       "User-agent: Discordbot",
       "User-agent: WhatsApp",
       "User-agent: TelegramBot",
+      "User-agent: Iframely",
+      "User-agent: Embedly",
       "Allow: /call/",
       "Allow: /connect/",
       "Allow: /og/",
+      "Allow: /post/",
+      "Allow: /decision/",
+      "Allow: /chat/",
+      "Allow: /embed/",
+      "Allow: /oembed",
       "Disallow: /",
     ]);
   });
@@ -97,6 +104,10 @@ describe("robots.txt", () => {
       "Disallow: /call/",
       "Disallow: /rsvp/",
       "Disallow: /connect/*/call/",
+      "Disallow: /post/",
+      "Disallow: /decision/",
+      "Disallow: /chat/",
+      "Disallow: /embed/",
       "Disallow: /",
       "Content-Signal: search=no, ai-input=no, ai-train=no",
     ]);
@@ -109,9 +120,25 @@ describe("robots.txt", () => {
     ["/connect/conn_1/key_1/c/post_1/call/call_1", false],
     ["/call/rcp4k2m9x7shared", false],
     ["/rsvp/rsvp_token_1", false],
+    ["/post/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
+    ["/decision/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
+    ["/chat/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
+    ["/embed/chat/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
+    ["/oembed", false],
   ])("lets every other robot crawl %s: %s", async (path, allowed) => {
     const { groups } = await robots();
 
     expect(crawlable(groups[2] ?? [], path)).toBe(allowed);
+  });
+
+  it.each([
+    "/post/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE",
+    "/post/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE/og.png",
+    "/embed/decision/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE",
+    "/oembed?url=https%3A%2F%2Fshared.reintersect.com%2Fchat%2Fq3Vb8Zp1",
+  ])("lets link-preview bots fetch %s", async (path) => {
+    const { groups } = await robots();
+
+    expect(crawlable(groups[0] ?? [], path)).toBe(true);
   });
 });

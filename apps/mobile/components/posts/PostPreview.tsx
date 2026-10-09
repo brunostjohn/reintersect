@@ -15,6 +15,7 @@ import { AuthorAvatar, AuthorChip, hasAuthorQualifier } from "@/components/posts
 import { ClampedContent, FeedRowHeader, FeedRowTitle } from "@/components/posts/FeedRowParts";
 import { usePostMenu } from "@/components/posts/PostBlock";
 import { PostReactions } from "@/components/posts/PostReactions";
+import { postPublicLinkSource } from "@/components/posts/postPublicLinkSource";
 import { useMyMemberId } from "@/lib/member";
 import { memberDisplayName } from "@/lib/people";
 
@@ -87,6 +88,7 @@ export const PostPreview = ({ post, currentActivityId }: PostPreviewProps) => {
     isSubscribed,
     isUnread,
     postId: post.id,
+    publicLink: { source: postPublicLinkSource(post), entry: "feed_menu" },
     teamSlug: slug,
     title: post.title as JSONContent,
   });

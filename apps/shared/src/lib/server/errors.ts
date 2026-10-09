@@ -43,3 +43,13 @@ export class SharedRsvpClosedError extends Schema.TaggedError<SharedRsvpClosedEr
 ) {}
 
 export type SharedRsvpFailure = SharedRsvpMissingError | SharedRsvpUnavailableError;
+
+export class SharedPublicLinkMissingError extends Schema.TaggedError<SharedPublicLinkMissingError>()(
+  "SharedPublicLinkMissingError",
+  {},
+) {}
+
+export class SharedPublicLinkUnavailableError extends Schema.TaggedError<SharedPublicLinkUnavailableError>()(
+  "SharedPublicLinkUnavailableError",
+  { reason: SharedRecapUnavailableReason },
+) {}

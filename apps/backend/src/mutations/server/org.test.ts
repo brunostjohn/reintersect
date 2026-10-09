@@ -2,6 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
@@ -11,6 +13,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { generateShareToken, verifyRecapToken } from "@reintersect/effect/calls";
 import { PosthogTest } from "@reintersect/effect/test";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit } from "effect";
@@ -98,6 +101,51 @@ describe("[zero.server] org.removeMember", () => {
             },
           }),
         );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] org.removeMember public links", () => {
+  it.effect(
+    "revalidates the removed member's public links and nobody else's",
+    Effect.fn(
+      function* () {
+        const backgroundJobs = yield* BackgroundJobsTest;
+        const db = yield* PrismaService;
+
+        const removedToken = createId();
+        const link = {
+          organizationId: REINTERSECT_ORG_ID,
+          teamId: ALL_HANDS_TEAM_ID,
+          title: "Launch retro",
+          snapshotAt: new Date(),
+        };
+
+        yield* db.publicLink.createMany({
+          data: [
+            { ...link, kind: "post", token: removedToken, createdById: FABIA_MEMBER_ID },
+            {
+              ...link,
+              kind: "decision",
+              token: createId(),
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              createdById: AUSTIN_MEMBER_ID,
+            },
+          ],
+        });
+        yield* runMutator(orgServerMutators.removeMember, {
+          args: { memberId: FABIA_MEMBER_ID },
+          ctx: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
+        });
+
+        const revalidations = (yield* backgroundJobs.getScheduledJobs).flatMap((job) =>
+          job.jobId === "revalidate-public-links" ? job.payload.links : [],
+        );
+
+        expect(revalidations.map(({ token }) => token)).toStrictEqual([removedToken]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -304,6 +352,187 @@ describe("[zero.server] org.setAgentChatAutoShare", () => {
           { enabled: true, target_circle_id: teamId },
           { enabled: false, target_circle_id: null },
         ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] org.setPublicLinksEnabled", () => {
+  const adminCtx = {
+    memberId: AUSTIN_MEMBER_ID,
+    orgId: REINTERSECT_ORG_ID,
+    userId: AUSTIN_USER_ID,
+  };
+
+  const publicLinkEvents = Effect.gen(function* () {
+    const posthog = yield* PosthogTest;
+
+    const captured = yield* posthog.getCapturedEvents;
+
+    return captured
+      .filter(({ event }) => event === "workspace_public_links_changed")
+      .map(({ properties }) => properties);
+  });
+
+  const seedSharedWork = Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const callId = createId();
+    const postToken = createId();
+    const decisionToken = createId();
+    const recapToken = yield* generateShareToken;
+    const link = {
+      organizationId: REINTERSECT_ORG_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      title: "Launch retro",
+      snapshotAt: new Date(),
+      createdById: FABIA_MEMBER_ID,
+    };
+
+    yield* db.publicLink.createMany({
+      data: [
+        { ...link, kind: "post", token: postToken },
+        { ...link, kind: "decision", token: decisionToken },
+      ],
+    });
+    yield* seedCall({ callId, status: "ended" });
+    yield* db.call.update({
+      where: { id: callId },
+      data: { recapShareToken: recapToken, recapSharedAt: new Date() },
+    });
+
+    return { callId, recapToken };
+  });
+
+  const recapRefusal = (token: string) =>
+    verifyRecapToken({ token, nowMs: Date.now() }).pipe(
+      Effect.as("served"),
+      Effect.catchTag("CallRecapUnavailableError", ({ reason }) => Effect.succeed(reason)),
+    );
+
+  const scheduledRevokes = Effect.gen(function* () {
+    const backgroundJobs = yield* BackgroundJobsTest;
+
+    const scheduled = yield* backgroundJobs.getScheduledJobs;
+
+    return scheduled.flatMap((job) =>
+      job.jobId === "revoke-workspace-public-links" ? [{ ...job.payload, ...job.options }] : [],
+    );
+  });
+
+  it.effect(
+    "switching off queues a retried revoke of everything shared so far, refuses recaps at once and captures the counts",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { recapToken } = yield* seedSharedWork;
+        const sharedRecaps = { organizationId: REINTERSECT_ORG_ID, recapShareToken: { not: null } };
+        const recapCount = yield* db.call.count({ where: sharedRecaps });
+        const before = yield* recapRefusal(recapToken);
+        const switchedAt = Date.now();
+
+        yield* runMutator(orgServerMutators.setPublicLinksEnabled, {
+          args: { enabled: false },
+          ctx: adminCtx,
+        });
+
+        const organization = yield* db.organization.findUniqueOrThrow({
+          where: { id: REINTERSECT_ORG_ID },
+          select: { publicLinksEnabled: true },
+        });
+        const revokes = yield* scheduledRevokes;
+
+        expect(organization.publicLinksEnabled).toBe(false);
+        expect(before).toBe("notReady");
+        expect(yield* recapRefusal(recapToken)).toBe("unknown");
+        expect(revokes).toMatchObject([
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            attempts: 6,
+            backoff: { type: "exponential", jitter: 0.2 },
+          },
+        ]);
+        expect(revokes[0]?.sharedBefore.getTime()).toBeGreaterThanOrEqual(switchedAt);
+        expect(yield* publicLinkEvents).toMatchObject([
+          { enabled: false, revoked_link_count: 2, revoked_recap_count: recapCount },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "switching back on sweeps anything left from before and captures zero counts once",
+    Effect.fn(
+      function* () {
+        yield* seedSharedWork;
+
+        yield* runMutator(orgServerMutators.setPublicLinksEnabled, {
+          args: { enabled: false },
+          ctx: adminCtx,
+        });
+        yield* runMutator(orgServerMutators.setPublicLinksEnabled, {
+          args: { enabled: true },
+          ctx: adminCtx,
+        });
+        yield* runMutator(orgServerMutators.setPublicLinksEnabled, {
+          args: { enabled: true },
+          ctx: adminCtx,
+        });
+
+        const revokes = yield* scheduledRevokes;
+        const events = yield* publicLinkEvents;
+        const [switchedOff, switchedOn] = revokes.map(({ sharedBefore }) => sharedBefore.getTime());
+
+        expect(revokes).toHaveLength(2);
+        expect(switchedOn).toBeGreaterThanOrEqual(switchedOff ?? Number.POSITIVE_INFINITY);
+        expect(events).toHaveLength(2);
+        expect(events[1]).toMatchObject({
+          enabled: true,
+          revoked_link_count: 0,
+          revoked_recap_count: 0,
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses members who are not admins or owners and revokes nothing",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { callId } = yield* seedSharedWork;
+
+        const result = yield* runMutator(orgServerMutators.setPublicLinksEnabled, {
+          args: { enabled: false },
+          ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+        }).pipe(Effect.exit);
+
+        const call = yield* db.call.findUniqueOrThrow({ where: { id: callId } });
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new NotAllowedException({
+                message: "Only workspace admins and owners can change public link settings.",
+              }),
+            ),
+          ),
+        ).toBe(true);
+        expect(yield* db.publicLink.count({ where: { organizationId: REINTERSECT_ORG_ID } })).toBe(
+          2,
+        );
+        expect(call.recapShareToken).not.toBeNull();
+        expect(yield* publicLinkEvents).toStrictEqual([]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

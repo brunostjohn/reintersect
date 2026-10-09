@@ -30,6 +30,7 @@ export const readViewerCall = Effect.fn("shared.viewer.call")(
     return yield* Match.value(surface).pipe(
       Match.when("recap", () => settle(client.getShareViewerRecap(request))),
       Match.when("rsvp", () => settle(client.getShareViewerRsvp(request))),
+      Match.when("link", () => settle(client.getShareViewerPublicLink(request))),
       Match.exhaustive,
     );
   },

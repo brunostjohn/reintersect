@@ -1,6 +1,11 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import type { CodingReviewScope } from "@reintersect/effect/codingReview";
 import type {
+  PublicLinkEntry,
+  PublicLinkKind,
+  PublicLinkListKind,
+} from "@reintersect/effect/publicLinks";
+import type {
   ConnectChatProvider,
   ConnectorResourceProviderValue,
   NotificationAnalyticsType,
@@ -1018,6 +1023,20 @@ export interface FrontendAnalyticsEventProperties {
   };
   referral_link_copied: {
     copied: "link" | "code";
+  };
+  public_link_dialog_opened: {
+    link_kind: PublicLinkKind;
+    entry: PublicLinkEntry;
+    has_link: boolean;
+  };
+  public_link_copied: {
+    link_kind: PublicLinkListKind;
+    target_link_id: string;
+    link_surface: "dialog" | "settings_personal" | "settings_workspace";
+  };
+  public_link_embed_copied: {
+    link_kind: PublicLinkKind;
+    target_link_id: string;
   };
 }
 

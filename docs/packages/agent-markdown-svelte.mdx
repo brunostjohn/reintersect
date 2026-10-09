@@ -1,0 +1,72 @@
+---
+title: "agent-markdown-svelte package"
+description: "Agent markdown rendering shared by the dashboard and the share app: the Streamdown theme, the inline MDX tokenizers, the block parser and the MDX components that need no app data."
+---
+
+`packages/agent-markdown-svelte` (`@reintersect/agent-markdown-svelte`) holds the parts of agent
+markdown rendering that need no session, Zero or dashboard routing. Two surfaces use it:
+
+- The dashboard's `agents/mdx/AgentMarkdown.svelte` renders every agent message through
+  `svelte-streamdown` with this package's theme, extensions and parser, and registers these
+  components next to its own data-bound ones (mentions, citations, previews, assets, files,
+  videos, buttons and suggestions) in `agents/mdx/registry.ts`.
+- The share app renders frozen agent chats on public link pages with the same theme, extensions
+  and parser, and the pure components through `AGENT_MDX_PURE_COMPONENTS`.
+
+The package is consumed as source (the `svelte` export condition points at `src/`) and never
+imports `$lib` or anything else app-specific. Internal imports use the `#*` subpath
+(`"#*": "./src/*"`, extension written in the specifier).
+
+## Entry points
+
+| Export | Source | Contents |
+| --- | --- | --- |
+| `.` | `src/index.ts` | `AGENT_MARKDOWN_CLASS`, `AGENT_MARKDOWN_THEME`, `AGENT_MERMAID_THEME_VARIABLES` (and the `tiptap.css` import that styles the prose); `AGENT_MARKDOWN_EXTENSIONS` and `CUSTOM_EMOJI_TAG_NAME`; `MarkdownParser`, `MARKDOWN_SYNC_LIMIT`, `MARKDOWN_BLOCK_BATCH_SIZE`; the attribute helpers `stringAttr`, `boolAttr`, `intAttr`, `numberAttr`, `enumAttr`; the tabs context (`AgentTabs`, `setTabsContext`, `getTabsContext`); the 18 `Mdx*` components; `AGENT_MDX_PURE_COMPONENTS`; the types `AgentMdxComponent`, `MarkdownBlockPatch`, `MarkdownBlockChange` |
+| `./parser` | `src/markdownParser.ts` | `MarkdownParser`, `MARKDOWN_SYNC_LIMIT`, `MARKDOWN_BLOCK_BATCH_SIZE` without Svelte components or CSS, so the dashboard's markdown Web Worker can import it |
+| `./imageAttrs` | `src/imageAttrs.ts` | `resolveImageUrl` and `resolveImageThumbUrl`: an `assetId` becomes the authenticated `API_URL` asset route, an `https://` `src` passes through. Dashboard only; it loads the `@reintersect/tiptap-svelte` barrel, so the root export leaves it out |
+
+## Components
+
+`AGENT_MDX_PURE_COMPONENTS` maps each tag name (the catalog meta `name` from
+`@reintersect/background-jobs/ai/markdown`, plus `CUSTOM_EMOJI_TAG_NAME`) to its component:
+`Badge`, `Kbd`, `Callout`, `Card`, `Details`, `Steps`, `Step`, `Stats`, `Stat`, `Tabs`, `Tab`,
+`Comparison`, `Faq`, `Cta`, `Walkthrough`, `Chart`, `Point` and `CustomEmoji`. Pass it as
+Streamdown's `mdxComponents` and spread a surface's own components over it. With an `mdx` snippet
+that renders its children (as `AgentMarkdown.svelte` passes), a tag with no entry renders only its
+children.
+
+Each component reads its attributes through the attribute helpers. `MdxCustomEmoji` reads the
+custom emoji adapter from `@reintersect/tiptap-svelte/customEmojiAdapter`, so the host sets one.
+`MdxChart` draws with `layerchart` inside `@reintersect/ui/charts`. `MdxTabs` and `MdxTab` share
+`AgentTabs` through Svelte context.
+
+## Parsing
+
+`AGENT_MARKDOWN_EXTENSIONS` adds two inline tokenizers to Streamdown: self-closing agent tags in
+mid-sentence position (the catalog's inline tags) and `:name:` custom emoji shortcodes. Block tags
+use the library's own MDX tokenizer. That block tokenizer also claims an inline tag that opens a
+block (a paragraph, list item, quote or MDX child starting with `<Mention … />`) and splits it from
+the sentence after it, so `MarkdownParser` repairs both levels in `src/inlineTagBlocks.ts`:
+`joinInlineTagBlocks` rejoins an inline-tag block with the block that follows it on the same or
+next line, and `foldInlineTags` folds a leading run of inline tags back into the paragraph (or
+tight list item text) it opens, wraps a lone one in its own paragraph, and re-lexes a quote whose
+text the library dropped. Block tags (`Image`, `Gallery`, `Video`, `Callout`, …) stay blocks.
+`MarkdownParser.parse(content)` splits the source into blocks,
+reuses the previous call's tokens for blocks that did not change, and returns a
+`MarkdownBlockPatch` (`length` plus the changed blocks' tokens). A fresh parser returns every block,
+so a static render passes `patch.changes.map(({ tokens }) => tokens)` as Streamdown's
+`parsedBlocks`. The dashboard parses up to `MARKDOWN_SYNC_LIMIT` characters on the main thread and
+moves longer streams to its worker.
+
+## Consuming it
+
+- Add the package to the app's Tailwind `content` globs, since the components carry their own
+  classes.
+- `layerchart` wraps its CSS in `@layer`; an app that renders charts needs the dashboard's
+  `unwrap-layerchart-layers` PostCSS plugin.
+- The `svelte-streamdown` patch in `pnpm-workspace.yaml` is keyed by version
+  (`svelte-streamdown@3.1.2`), so it applies to this package's copy too.
+- `@reintersect/background-jobs/ai/markdown` is a self-contained catalog module. If it ever needs
+  worker-only imports, move it into `@reintersect/effect` first.
+- `MdxCard` imports `Card` from the `@reintersect/ui` barrel because the UI package has no `Card`
+  leaf yet. Every other import is a leaf.

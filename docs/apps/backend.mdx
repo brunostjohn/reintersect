@@ -30,6 +30,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/circleAgent` | The Reintersect trigger for circle conversations: the trigger function, the flag check, and turn scheduling. |
 | `src/chatImport` | The chat import's request side for Slack and Discord: OAuth and the bot install, export parts, options, people, the join link, announcements, claims, retries, and the shared job options. See [Chat import](#chat-import). |
 | `src/connect` | Reintersect Connect: connection lifecycle, invites, read-only links and the viewer with its sign-in, the Slack and Discord installs, Slack events ingress, Discord interactions, the shared `/reintersect` command core, rosters, conversion. See [Connect](#connect). |
+| `src/publicLinks` | Public links: snapshot builders, the public read, file, open and conversion routes, the signup claim, the signed-in viewer answer and the admin recap routes. See [Public links](#public-links). |
 | `src/__test__` | PGlite, Zero, transaction, mutator, and server test fixtures. |
 
 ## Scripts
@@ -91,10 +92,10 @@ sign-in.
 | `viewApi.ts`, `viewContext.ts`, `viewCircle.ts`, `viewPeople.ts`, `viewSummary.ts`, `workspace.ts` | `ConnectViewApiLive`, the link check and budgets (`loadViewContext`, `rejectInvalidViewKey`), the viewer session every JSON route requires (`requireViewerSession`), the circle, its people and the shared author and summary shapes |
 | `viewAuth/` | The viewer sign-in, the `ConnectViewAuth` group (`authApi.ts`): the gate answer (`gate.ts`), Slack OpenID Connect and Discord `identify` (`begin.ts`, `identify.ts`, `callback.ts`), the Redis state and handoff (`signInStore.ts`), `ConnectViewerSession` rows and the daily roster recheck (`session.ts`), and the share-app redirects (`redirect.ts`). See [Connect: Signing in](/architecture/connect#signing-in) |
 | `view.ts`, `viewIndex.ts`, `viewActivity.ts`, `viewReplies.ts`, `viewThreadWindow.ts`, `viewThreadRows.ts`, `viewWindow.ts` | The conversation header, the index and reply pages with their head, cursor and `around` windows |
-| `viewVisibility.ts`, `viewDocument.ts` | What the viewer may show (`visiblePostsWhere`, `VISIBLE_REPLY_WHERE`, `visibleReplyWhere`, `visibleThreadWhere`) and the `ViewerDocumentScope` it sanitizes every document with (`loadViewDocumentScope({ context, documents })`, including visible quoted videos and the viewer URL rewrite for shared Reintersect references) |
+| `viewVisibility.ts`, `viewDocument.ts` | What the viewer may show (`visiblePostsWhere`, `VISIBLE_REPLY_WHERE`, `visibleReplyWhere`, `visibleThreadWhere`, `visibleDecisionWhere` and `decisionVisible`, all bounded by `ViewVisibility { teamId, until, publicPostId }`) and the `ViewerDocumentScope` it sanitizes every document with (`loadViewDocumentScope({ context, documents })`, including visible quoted videos and the viewer URL rewrite for shared Reintersect references) |
 | `viewResources.ts`, `viewNodes.ts` | `loadViewResources`, the per-page `resources` side table built from the nodes the sanitized documents keep, and `viewFileIds` for the rows |
 | `viewFiles.ts`, `viewFileResources.ts` | `loadVisibleFiles` (uploaded, host workspace, on a visible post or reply that references it) and the `files` and `videos` records with keyed URLs and signed Mux tokens |
-| `viewMentions.ts`, `viewReferences.ts`, `viewCustomEmoji.ts`, `viewDecisions.ts`, `viewReactions.ts`, `viewChat.ts`, `viewPaths.ts` | The `mentions`, `quotes`, `references`, `customEmoji`, `decisions`, `textReactions`, `chat` and `slack` records, whole-item reaction counts, and viewer paths (`viewPath`: the conversation path, or the `?reply=<id>#reply-<id>` reply permalink) |
+| `viewMentions.ts`, `viewReferences.ts`, `viewCustomEmoji.ts`, `viewDecisions.ts`, `viewReactions.ts`, `viewChat.ts`, `viewPaths.ts` | The `mentions`, `quotes`, `references`, `customEmoji`, `decisions`, `textReactions`, `chat` and `slack` records, whole-item reaction counts, and the `ViewLinks` seam (`connectViewLinks` builds the Connect one; `viewPath` delegates to `context.links.conversationPath`: the conversation path, or the `?reply=<id>#reply-<id>` reply permalink). See [Connect: View links](/architecture/connect#view-links) |
 | `viewAsset.ts` | The session-free `GET /connect/asset/:connectionId/:key/:fileId` (variants, inline file, `?download=1`); its HMAC keys and backend-relative paths live in `@reintersect/effect/utils` (`connectLink.ts`) |
 | `viewStart.ts` | `startViewConversion`, the viewer's `POST .../start`: a 24-hour invite for conversion, 20 per key per hour |
 | `conversionSource.ts`, `conversionChoice.ts` | The [conversion transition](/architecture/connect#conversion-transition): `conversionTransitionFor` turns a joining invite's `conversionSourcePeerId` (written by `startViewConversion`) into `convertedFromPeerId` and a 30-day `transitionEndsAt` while that chat peer is still live; `chooseConversionPath` backs `ChooseConversionPath`, lets the converted workspace's owners and admins end either the chat peer (`converted`) or their own copy (`stay`, `stayed_on_chat`) in one transaction, and schedules `connect-conversion-slack-notice` or `connect-conversion-discord-notice` after a switch |
@@ -126,6 +127,8 @@ Outside `src/connect/`:
   invite passes `connectAllowsNewWorkspace` (one workspace per chat peer), and `routes/workspace.ts`
   calls `joinConvertedWorkspace` after `createWorkspace`, then
   `markApproved({ userId, email, via: "connect" })` for a workspace created with Connect access.
+  A public link claim grants access the same way (`public_link`; see
+  [Public links](#public-links)).
 - `src/billing/connectLapse.ts` (`scheduleConnectSubscriptionLifecycle`) runs from the Better Auth
   subscription hooks and schedules `connect-pause-organization` when the workspace has no billable
   subscription, `connect-resume-organization` when it has one.
@@ -241,9 +244,9 @@ asserts the pairing and `resolveClientToolCall` scopes its own lookup by convers
 ## Integrations RPC
 
 `IntegrationsRPC` on `/rpc/integrations` owns the providers whose OAuth we run ourselves. Every
-workspace command sits behind `PaidRpcMiddleware`; the five reference commands,
-`ResolveExternalReference`, `ResolveCallShareLink`, `RefreshExternalReference`,
-`SearchLinearIssues` and `SearchGithub`, declare `OrgRpcMiddleware` instead, because reading a reference a conversation already carries is
+workspace command sits behind `PaidRpcMiddleware`; the six reference commands,
+`ResolveExternalReference`, `ResolveCallShareLink`, `ResolvePublicLinkShare`,
+`RefreshExternalReference`, `SearchLinearIssues` and `SearchGithub`, declare `OrgRpcMiddleware` instead, because reading a reference a conversation already carries is
 free for every workspace. `src/routes/integrations.ts` implements it against the `Integrations` service in
 `@reintersect/effect/services`.
 
@@ -269,6 +272,15 @@ timelineOriginMs }` only with full access, pointing at the member recap. A `?seg
 `?message=` on the share link is ignored: share links are summary only. Every refusal
 is `ExternalReferenceNotFound`, and the token is never logged or annotated. See
 [Web and Reintersect references](/architecture/references#calls).
+`ResolvePublicLinkShare { url }` (same file, `resolvePublicLinkShare`) does the same for a public
+post or decision link: `parsePublicLinkUrl` (the share hosts plus `shareUrl`), then the
+`PublicLink` with that token and kind in the caller's workspace only, then the post (with
+`#decision-<id>` for a decision link, refused when the post has no current decision) resolved and
+persisted as a Reintersect reference with `trigger: "hover"`. It answers
+`ReintersectPostReferenceDetails` or `ReintersectDecisionReferenceDetails` only with full access.
+An agent chat link, a link from another workspace, a stopped link and anything unreadable are
+`ExternalReferenceNotFound`; a database connection failure is `ExternalReferenceUnavailable`.
+See [Public links: Pasting a public link](/architecture/public-links#pasting-a-public-link).
 `SearchLinearIssues` remains Linear-only. See [Effect package reference resolution](/packages/effect)
 for contracts, credential boundaries, and supplemental-data limits.
 
@@ -1319,6 +1331,7 @@ missing or expired session is a 401 `UnauthorizedError`.
 | `GET /share-viewer` (`getShareViewer`) | `{ userId, workspaceId }`, the session's user and active workspace (`null` without one) | None beyond the session check |
 | `GET /share-viewer/call-recap/:token` (`getShareViewerRecap`) | `{ member: true, url, circle: { name, emoji }, workspace: { name } \| null }` or `{ member: false }` | `shareViewer`, 120 a minute per token hash |
 | `GET /share-viewer/call-rsvp/:token` (`getShareViewerRsvp`) | The same shape, for a guest's invite token | `shareViewer`, per token hash |
+| `GET /share-viewer/public-link/:token` (`getShareViewerPublicLink`) | The same shape, for a [public link](#public-links) | `shareViewer`, per token hash |
 
 `src/routes/calls/viewerCall.ts` resolves the token to a call without saying whether it is valid.
 A recap token goes through `resolvePublicRecapEventsCall`, the event stream's resolver, which
@@ -1340,6 +1353,14 @@ where members answer) for an invite. When the call's workspace isn't the session
 
 A `member: true` answer captures `call_share_banner_shown` (`call_id`, `surface` `recap` or
 `rsvp`, `other_workspace`) for that member; a failed capture never changes the answer.
+
+`readPublicLinkViewer` (`src/publicLinks/viewer.ts`) answers the public link endpoint: the link
+must pass `resolveLiveLink`, and the session's user must be an active member of the link's
+workspace who can read the source (`teamAccessibleBy` for the post's circle,
+`agentConversationAccessibleBy` for a chat). `url` is the conversation (with `#decision` for a
+decision link) or the agent chat, through `/open/<workspaceId>/<path>` when another workspace is
+active, and `circle` is the post's circle, or the chat title with an empty emoji for a chat. It
+captures nothing.
 
 ### Call mutators
 
@@ -1448,6 +1469,66 @@ notification, `call_rescheduled` and the public page invalidation. See
 | `WorkspaceCheckInvite` | `AuthRpcMiddleware` | `{ id }` | `{ matches }` | `DbError` | Whether a pending, unexpired invitation was sent to the caller's email. |
 | `WorkspaceGetInvite` | `AuthRpcMiddleware` | `{ id }` | `InviteSchema` | `DbError`, `InviteError` | The pending invitation with its workspace and inviter. |
 | `WorkspaceEnsureReferralCode` | `OrgRpcMiddleware` | none | void | `DbError` | Creates the current workspace's referral code when it has none, through the idempotent `ensureReferralCode`. Any member may call it; the Referrals settings page does when its Zero query finds no code. See [Auth: Invite codes](/architecture/auth#invite-codes). |
+
+## Public links
+
+`src/publicLinks/` owns the backend half of [public links](/architecture/public-links). The Zero
+server overrides live in `src/mutations/server/publicLinks.ts`.
+
+| Module | Role |
+| --- | --- |
+| `snapshot/index.ts` | `buildPublicLinkSnapshot` (per kind, then the 2 MB `PUBLIC_LINK_SNAPSHOT_MAX_BYTES` cap, `PublicLinkTooLargeError`) and `writePublicLinkSnapshot` (the post-commit upsert, retried on connection and conflict errors; on final failure it deletes the link carrying that token) |
+| `snapshot/viewContext.ts`, `snapshot/viewMedia.ts` | `publicViewContext`, the `ViewContext` the Connect loaders run over for a public post or decision (`publicPostId`, the public `ViewLinks`), `publicLinkMedia` (the media manifest) and `withoutVideoPlayback` |
+| `snapshot/post.ts`, `snapshot/decision.ts` | The post snapshot (`viewConversationFor` plus up to 1000 replies, `PUBLIC_POST_REPLY_LIMIT`) and the decision snapshot |
+| `snapshot/chat.ts`, `snapshot/chatSteps.ts`, `snapshot/chatMedia.ts` | The agent chat snapshot: completed turns, category-level step titles from `public-links-steps.json` merged by `mergeChatParts`, and the chat's files, mentions and custom emoji. All three call `m.*`, so they are in the copy audit's `REFERENCE_ONLY_FILES` |
+| `liveness.ts` | `resolveLiveLink`, the one read gate (token shape, workspace switch, a circle that is neither external nor Connect-peered, sharer active and still able to read the source; else 404 `PublicLinkUnavailableError`), and `requireCurrentSnapshot` (503 while the snapshot row is missing or belongs to another token) |
+| `read.ts` | `readPublicLink`: decode the payload, honour deletes, add the live workspace, circle and sharer |
+| `files.ts` | `servePublicLinkFile`: only manifest files that are still live (`loadVisibleFiles` under `publicViewVisibility` for posts and decisions, a message attachment of the conversation for chats), presigned for an hour, cached `private` for 50 minutes |
+| `opened.ts`, `start.ts`, `claim.ts` | The open beacon, the conversion start, and the signup claim (`claimPublicLink`, `bindPublicLinkClaim`, `consumePublicLinkClaim`) |
+| `viewer.ts` | `readPublicLinkViewer` for `GET /share-viewer/public-link/:token` |
+| `adminRecaps.ts` | `listWorkspacePublicRecaps` (cursor pages), `countWorkspacePublicLinks` and `stopWorkspacePublicRecap` |
+| `httpApi.ts` | `PublicLinksApiLive` and `WorkspacePublicRecapsApiLive` |
+
+**Routes.** Both groups are declared in `src/api.ts` and provided in `src/index.ts`
+(`WorkspacePublicRecapsApiLive` with `OrgMiddlewareLive`).
+
+| Group | Route | Answer |
+| --- | --- | --- |
+| `PublicLinks` (no middleware) | `GET /public-links/:token` | `PublicLinkSchema`; 404 `PublicLinkUnavailableError`, 503, 429. Rate limit `publicLinkRead`, 120 a minute per token hash |
+| | `GET /public-links/:token/files/:fileId` | 302 with `?w=&f=` variants or `?download=1`; 404 `NotFoundError` for a file outside the manifest or no longer live. `publicLinkFile`, 600 a minute per client address |
+| | `POST /public-links/:token/open` | 204 and `public_link_opened` through the sharer. `publicLinkOpen`, 30 a minute per client address |
+| | `GET /public-links/:token/start` | 303 to the dashboard's `/auth`, setting the claim cookie for a live link. `publicLinkStart`, 20 an hour per client address |
+| `WorkspacePublicRecaps` (`OrgMiddleware`, in `ClientApi`) | `GET /workspace/public-recaps?cursor=&limit=` | One page of the calls with a recap share token in the workspace, newest share first with ties broken by call id (descending): `{ recaps, nextCursor }`. Each recap has `callId`, `token`, `title`, `sharedAt`, `sharedBy` (`memberId`, `name`, `image`, `imageTransformedAt`) and `circle` (null when the admin is not in the call's circle). `limit` is 1 to 100 (`WORKSPACE_PUBLIC_RECAPS_PAGE_LIMIT`), 50 when left out; `nextCursor` is `<sharedAt ms>.<callId>`, or null on the last page, and goes back as `cursor` |
+| | `GET /workspace/public-links/count` | `{ links, recaps }`: every public link in the workspace and every shared recap, for the switch-off confirmation |
+| | `POST /workspace/public-recaps/:callId/stop` | 204; clears the recap share columns, captures `call_recap_unshared` and queues `invalidatePublicRecaps` |
+
+The rate limits are rules in `routes/calls/rateLimits.ts`. The `PublicLinks` paths share the public
+recap CORS policy (`isPublicRecapPath` in `cors.ts` matches `/call-recap/` and `/public-links/`:
+any origin, no credentials). The admin routes check for an active owner or admin
+(`NotAllowedError` otherwise).
+
+**Signup claim.** `GET .../start` stores `{ publicLinkId, kind }` in the one-time Redis store
+(`public-link-claim`, 10 minutes) and sets the httpOnly `reintersect_public_link_claim` cookie
+(`SameSite=Lax`, `Secure` on an https backend). Signing up is open; the claim matters when the new
+account creates a workspace. `workspaceAccess` (`src/workspaceAccess/access.ts`) checks it after
+the Connect claim: `bindPublicLinkClaim` binds the claim to the first lowercased email with Redis
+`SET NX` for the same 10 minutes and then accepts only that email, granting `public_link`, so one
+claim lets exactly one account create a workspace without an invite code. The grant is recorded as
+an approval via `public_link`. A Redis failure logs and counts as no claim. `routes/workspace.ts`
+calls `consumePublicLinkClaim` after `createWorkspace`, which takes the claim, expires the cookie
+and captures `public_link_workspace_created`.
+
+**Server overrides.** `publicLinks.create` and `rotate` refuse with `PublicLinksDisabledError` while
+the workspace switch is off, replay the client effect, then `freezePublicLink` mints the token,
+builds the snapshot and swaps the placeholder in the same transaction and defers the snapshot write,
+the revalidation and the capture. `org.setPublicLinksEnabled` records `sharedBefore` and, when the
+value changed, defers `revokeWorkspacePublicLinks({ organizationId, sharedBefore })` in both
+directions (switching on sweeps leftovers from a failed revoke, with zero counts captured), and
+`calls.shareRecap` refuses while it is off. The invalidation hooks on
+`post.delete`, `comment.delete`, `decision.remove`, `ai.deleteConversation`, `team.delete`,
+`team.transitionToPrivate`, `teamMember.remove`, `teamMember.leave` and `org.removeMember` read the
+affected links before the write and queue revalidation after commit; see
+[Public links: Invalidation](/architecture/public-links#invalidation).
 
 ## Realtime activity RPC
 

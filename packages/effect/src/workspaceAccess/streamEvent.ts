@@ -5,6 +5,7 @@ export const WorkspaceAccessVia = Schema.Literal(
   "invite_code",
   "referral",
   "connect",
+  "public_link",
   "email_domain",
   "open_signup",
   "grandfathered",

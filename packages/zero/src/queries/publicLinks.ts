@@ -1,0 +1,105 @@
+import type { SessionCtx } from "#helpers/index";
+import { PublicLinkKindSchema } from "@reintersect/effect/types";
+import { Schema } from "effect";
+import { builder } from "#builder";
+import { defineQuery } from "#effect/query";
+import {
+  accessibleAgentConversationById,
+  hasAccess,
+  isAdminOrOwner,
+  isTeamMember,
+  PaginationDir,
+  paginate,
+} from "#helpers/index";
+
+const PUBLIC_LINK_TOKEN_LENGTH = 43;
+
+const SETTLED_TOKEN_PATTERN = "_".repeat(PUBLIC_LINK_TOKEN_LENGTH);
+
+const LinkPageArgs = Schema.Struct({
+  limit: Schema.Number,
+  dir: PaginationDir,
+  start: Schema.NullOr(Schema.Struct({ id: Schema.String, snapshotAt: Schema.Number })),
+});
+
+const RecapPageArgs = Schema.Struct({
+  limit: Schema.Number,
+  dir: PaginationDir,
+  start: Schema.NullOr(Schema.Struct({ id: Schema.String, recapSharedAt: Schema.Number })),
+});
+
+const RowIdArgs = Schema.Struct({ id: Schema.String });
+
+const settledLinks = (ctx: SessionCtx) =>
+  builder.publicLink
+    .where("organizationId", "=", ctx.orgId)
+    .where("token", "LIKE", SETTLED_TOKEN_PATTERN)
+    .related("createdBy", (member) => member.related("user"))
+    .related("team", (team) => team.whereExists("teamMembers", isTeamMember(ctx)));
+
+const myLinks = (ctx: SessionCtx) =>
+  settledLinks(ctx)
+    .where("createdById", "=", ctx.memberId)
+    .where(({ cmp, exists, or }) =>
+      or(cmp("kind", "=", "agentChat"), exists("team", hasAccess(ctx))),
+    );
+
+const workspaceLinks = (ctx: SessionCtx) =>
+  settledLinks(ctx).whereExists(
+    "organization",
+    (organization) =>
+      organization
+        .where("id", "=", ctx.orgId)
+        .whereExists("members", isAdminOrOwner(ctx), { scalar: true }),
+    { scalar: true },
+  );
+
+const myRecaps = (ctx: SessionCtx) =>
+  builder.call
+    .where("organizationId", "=", ctx.orgId)
+    .where("recapSharedById", "=", ctx.memberId)
+    .where("recapShareToken", "IS NOT", null)
+    .where("recapSharedAt", "IS NOT", null)
+    .whereExists("team", hasAccess(ctx))
+    .related("team");
+
+export const publicLinkQueries = {
+  forSource: defineQuery(
+    Schema.Struct({ kind: PublicLinkKindSchema, sourceId: Schema.String }),
+    ({ args: { kind, sourceId }, ctx }) => {
+      const links = builder.publicLink
+        .where("organizationId", "=", ctx.orgId)
+        .where("kind", "=", kind)
+        .related("createdBy", (member) => member.related("user"))
+        .related("team", (team) => team.whereExists("teamMembers", isTeamMember(ctx)));
+
+      if (kind === "agentChat")
+        return links
+          .where("agentConversationId", "=", sourceId)
+          .whereExists("agentConversation", accessibleAgentConversationById(ctx, sourceId), {
+            scalar: true,
+          })
+          .one();
+
+      return links.where("postId", "=", sourceId).whereExists("team", hasAccess(ctx)).one();
+    },
+  ),
+  myLinks: defineQuery(LinkPageArgs, ({ args: { limit, dir, start }, ctx }) =>
+    paginate(myLinks(ctx), { limit, dir, start, orderBy: "snapshotAt" }),
+  ),
+  myLink: defineQuery(RowIdArgs, ({ args: { id }, ctx }) =>
+    myLinks(ctx).where("id", "=", id).one(),
+  ),
+  workspaceLinks: defineQuery(LinkPageArgs, ({ args: { limit, dir, start }, ctx }) =>
+    paginate(workspaceLinks(ctx), { limit, dir, start, orderBy: "snapshotAt" }),
+  ),
+  workspaceLink: defineQuery(RowIdArgs, ({ args: { id }, ctx }) =>
+    workspaceLinks(ctx).where("id", "=", id).one(),
+  ),
+  myRecaps: defineQuery(RecapPageArgs, ({ args: { limit, dir, start }, ctx }) =>
+    paginate(myRecaps(ctx), { limit, dir, start, orderBy: "recapSharedAt" }),
+  ),
+  myRecap: defineQuery(RowIdArgs, ({ args: { id }, ctx }) =>
+    myRecaps(ctx).where("id", "=", id).one(),
+  ),
+};

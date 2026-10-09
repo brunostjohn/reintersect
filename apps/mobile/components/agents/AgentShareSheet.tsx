@@ -1,4 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import type { PublicLinkSource } from "@reintersect/effect/publicLinks";
 import type { StagedShare } from "@/components/agents/agentShareOptions";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
@@ -7,16 +8,21 @@ import { Text } from "@reintersect/ui-react-native";
 import { mutators, type queries } from "@reintersect/zero";
 import { captureException } from "@sentry/react-native";
 import { Search } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { AgentShareResults } from "@/components/agents/AgentShareResults";
-import { ShareAccessGroup, StagedShares } from "@/components/agents/AgentShareRows";
+import {
+  PublicLinkShareGroup,
+  ShareAccessGroup,
+  StagedShares,
+} from "@/components/agents/AgentShareRows";
 import { stagedShareKey } from "@/components/agents/agentShareOptions";
 import { Icon } from "@/components/native/Icon";
 import { InsetGroup } from "@/components/native/InsetGroup";
 import { ListRow } from "@/components/native/ListRow";
 import { NativeSheet } from "@/components/native/NativeSheet";
 import { TextField } from "@/components/native/TextField";
+import { usePublicLinkSheet } from "@/components/publicLinks/PublicLinkSheetProvider";
 import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { confirmDestructive } from "@/lib/confirm";
 
@@ -42,12 +48,20 @@ export const AgentShareSheet = ({
   onLeft,
 }: AgentShareSheetProps) => {
   const zero = useZero();
+  const publicLinkSheet = usePublicLinkSheet();
+  const afterDismiss = useRef<(() => void) | null>(null);
   const [search, setSearch] = useState("");
   const [staged, setStaged] = useState<ReadonlyMap<string, StagedShare>>(new Map());
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const searching = canEdit && search.trim().length > 0;
+  const publicSource = {
+    kind: "agentChat",
+    conversationId,
+    ownerMemberId: conversation.memberId,
+    eventCount: conversation.eventCount,
+  } satisfies PublicLinkSource;
 
   const close = () => {
     setStaged(new Map());
@@ -117,11 +131,20 @@ export const AgentShareSheet = ({
       zero.mutate(mutators.ai.leaveSharedConversation({ conversationId })),
     ).then(onLeft, report);
 
+  const openPublicLink = () => {
+    afterDismiss.current = () => publicLinkSheet.open(publicSource, "chat_share");
+    close();
+  };
+
   return (
     <NativeSheet
       visible={visible}
       title={m.common_actions_share_conversation()}
       onClose={close}
+      onDismiss={() => {
+        afterDismiss.current?.();
+        afterDismiss.current = null;
+      }}
       cancel={{ label: m.common_actions_close(), onPress: close }}
       confirm={
         canEdit
@@ -175,12 +198,15 @@ export const AgentShareSheet = ({
             onRetry={() => setRetry((count) => count + 1)}
           />
         ) : (
-          <ShareAccessGroup
-            conversation={conversation}
-            myMemberId={myMemberId}
-            canEdit={canEdit}
-            onUnshare={unshare}
-          />
+          <>
+            <ShareAccessGroup
+              conversation={conversation}
+              myMemberId={myMemberId}
+              canEdit={canEdit}
+              onUnshare={unshare}
+            />
+            <PublicLinkShareGroup source={publicSource} onOpen={openPublicLink} />
+          </>
         )}
         {canEdit ? null : (
           <InsetGroup className="mt-6">

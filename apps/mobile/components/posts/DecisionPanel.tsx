@@ -1,9 +1,11 @@
+import type { PublicLinkSource } from "@reintersect/effect/publicLinks";
 import type { LayoutChangeEvent } from "react-native";
 import type { NativeDropdownItem } from "@/components/menus/NativeDropdown";
 import type { DecisionRecord } from "@/components/posts/DecisionContent";
 import type { Post } from "@/components/posts/postContext";
 import { m } from "@reintersect/copy/messages";
 import { cn } from "@reintersect/ui-react-native";
+import { Array } from "effect";
 import { Ellipsis } from "lucide-react-native";
 import { View } from "react-native";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
@@ -12,34 +14,42 @@ import { DecisionContent } from "@/components/posts/DecisionContent";
 import { DecisionRunFailure, DecisionRunStatus } from "@/components/posts/DecisionRunStages";
 import { usePostDecision } from "@/components/posts/PostDecisionProvider";
 import { usePost } from "@/components/posts/postContext";
+import { postPublicLinkSource } from "@/components/posts/postPublicLinkSource";
 import {
   useDecisionAnnouncements,
   useDecisionViewed,
 } from "@/components/posts/useDecisionPanelEffects";
+import { PublicLinkChip } from "@/components/publicLinks/PublicLinkChip";
+import { usePublicLinkMenuItem } from "@/components/publicLinks/usePublicLinkMenuItem";
 
 type DecisionRun = NonNullable<Post["latestDecisionRun"]>;
 
 const CARD_CLASS = "rounded-xl border bg-card";
 
-const DecisionMenu = () => {
+interface DecisionMenuProps {
+  sharePublicly: NativeDropdownItem | null;
+}
+
+const DecisionMenu = ({ sharePublicly }: DecisionMenuProps) => {
   const decisions = usePostDecision();
-  const items: NativeDropdownItem[] = [
-    ...(decisions.running
-      ? []
-      : [
-          {
-            label: m.circles_post_actions_update_decision(),
-            icon: "refresh-cw" as const,
-            onPress: () => decisions.open("update"),
-          },
-        ]),
-    {
-      label: m.circles_remove_decision_action(),
-      icon: "trash",
-      destructive: true,
-      onPress: decisions.remove,
-    },
+  const update: NativeDropdownItem = {
+    label: m.circles_post_actions_update_decision(),
+    icon: "refresh-cw",
+    onPress: () => decisions.open("update"),
+  };
+  const remove: NativeDropdownItem = {
+    label: m.circles_remove_decision_action(),
+    icon: "trash",
+    destructive: true,
+    onPress: decisions.remove,
+  };
+  const items = [
+    ...(decisions.canManage && !decisions.running ? [update] : []),
+    ...Array.fromNullable(sharePublicly),
+    ...(decisions.canManage ? [remove] : []),
   ];
+
+  if (items.length === 0) return null;
 
   return (
     <NativeDropdown items={items}>
@@ -90,7 +100,16 @@ interface PublishedDecisionProps {
 }
 
 const PublishedDecision = ({ decision, run, highlighted }: PublishedDecisionProps) => {
+  const { post } = usePost();
   const decisions = usePostDecision();
+  const publicLink = {
+    kind: "decision",
+    postId: post.id,
+    teamId: post.teamId,
+    currentDecisionId: decision.id,
+    unsupported: postPublicLinkSource(post).unsupported,
+  } satisfies PublicLinkSource;
+  const sharePublicly = usePublicLinkMenuItem(publicLink, "decision_menu");
   const docked = run !== null && (decisions.updating || decisions.updateFailed);
 
   return (
@@ -108,7 +127,12 @@ const PublishedDecision = ({ decision, run, highlighted }: PublishedDecisionProp
       >
         <DecisionContent
           decision={decision}
-          actions={decisions.canManage ? <DecisionMenu /> : null}
+          actions={
+            <>
+              <PublicLinkChip source={publicLink} entry="decision_chip" />
+              <DecisionMenu sharePublicly={sharePublicly} />
+            </>
+          }
         />
       </View>
     </View>

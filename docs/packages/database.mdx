@@ -850,6 +850,7 @@ Important domains:
 - `web.prisma`: the global web page crawl cache, page bodies, and favicons.
 - `connect.prisma`: Connect links between circles and Slack or Discord channels, their delivery outbox, replicas, chat installations, channel rosters and viewer sessions.
 - `chatImport.prisma`: the Slack and Discord chat import, its archive, and its staged DMs (see [Chat import models](#chat-import-models)).
+- `publicLinks.prisma`: public links to posts, decisions and agent chats, and their frozen snapshots (see [Public link models](#public-link-models)).
 
 ## Chat import models
 
@@ -1303,6 +1304,24 @@ lifecycle rules are in [Connect](/architecture/connect). Migrations:
 | `20261101120000_slack_import_partners` | The Slack import's Partners step: `SlackImportWizardStep.partners` (between `circles` and `people`), `SlackImportChannel.connectInvitePostedAt`, and `SlackImportSharedTeam` (`importId`, `slackTeamId`, nullable `name` and `iconUrl`; keyed by both ids, cascading with the import, synced through Zero as `sharedTeams`); `20261105120000_chat_import_discord` later renames them to `ChatImport*` and `sourceWorkspaceId` |
 | `20261108120000_connect_chat_peers` | The chat peer: `ConnectPeerKind.discord`; the `ConnectChatProvider`, `ConnectChatChannelKind` and `ConnectChannelMemberState` enums; `SlackInstallation`, `SlackInstallationSecret` and `ConnectSlackEvent` renamed to `ConnectChatInstallation` (with `provider` and the `externalWorkspace*` columns), `ConnectChatInstallationSecret` and `ConnectChatEvent` (with `provider`), backfilled to `slack`; the peer's `slack*` columns renamed to `chatInstallationId`, `chatChannelId`, `chatChannelName` and `chatNoticeMessageId` and the new chat and roster columns added, with `chatChannelKind = 'text'` for Slack peers; `ConnectReplica.slackTs` and `slackAnchorTs` renamed to `chatMessageId` and `chatAnchorId` plus `chatThreadId`; the `burstState` keys and the `stayed_in_slack` status reason rewritten; the `ConnectChatPeerSecret`, `ConnectChannelMember` and `ConnectViewerSession` tables; `TeamConnectionPeer_live_chat_channel_key`; and `connect_capture_call` and `connect_capture_post_resolution` replaced to enqueue `discord` targets too. The new enum value is used only inside those function bodies, because Postgres refuses it elsewhere in the transaction that adds it |
 
+## Public link models
+
+`prisma/publicLinks.prisma` holds [public links](/architecture/public-links), the frozen
+sign-in-free links to a post, a decision or an agent chat.
+
+| Model | Holds |
+| --- | --- |
+| `PublicLink` | One link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`, `agentChat`), the unique `token`, the circle `teamId` (null for chats), `postId` (post and decision links), `decisionId` (a plain column, the decision version in the snapshot), `agentConversationId` (unique), `includeReplies` (default `false`), `title`, `sourceCountAtSnapshot` (default `0`), `createdById` (the sharer, relation `PublicLinkCreatedBy`), `snapshotAt`, `createdAt`, `updatedAt`. Unique on `(postId, kind)`; indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and `teamId`. Every relation cascades. Synced through Zero. |
+| `PublicLinkSnapshot` | The frozen content, keyed 1:1 by `publicLinkId` (cascade): the `token` it was built for, the JSON `payload` and the JSON `media` manifest. In the Zero generator's `excludeTables` (`packages/zero/src/schema.test.ts` asserts it stays out), so it never reaches a client. |
+
+`Organization.publicLinksEnabled` (default `true`) is the workspace switch, and `Organization`,
+`Team`, `TeamMessageBoardPost`, `MemberAgentConversation` (`publicLink`, at most one) and `Member`
+(`createdPublicLinks`) carry the back relations. Migration `20261111120300_public_links` is
+additive: the enum, both tables, `ADD COLUMN "publicLinksEnabled" BOOLEAN NOT NULL DEFAULT true`
+(a metadata-only change in Postgres) and the `public_link` value on `WorkspaceAccessVia`, which
+records workspaces created through a public link's signup claim. The production workspace snapshot excludes both
+tables.
+
 ## Web pages and reference models
 
 References to web pages and to Reintersect's own conversations, decisions, and agent chats share
@@ -1630,6 +1649,8 @@ and `ASSET_SOURCES`. Whole groups stay behind:
   useful or safe locally; a restored harness conversation starts a fresh session.
 - Backfill execution state: `BackfillRun`, `BackfillRunItem`, and `BackfillRunEvent`. Runs may span
   workspaces and must not be restored into a local worker for recovery.
+- Public links: `PublicLink` and `PublicLinkSnapshot`, so no production link token or frozen
+  snapshot opens against a restored workspace.
 - Derived file rows: `FileUploadDerivative` and `VideoAssetTranscriptCue`. `VideoAsset` and
   `VideoMomentReaction` are kept, scoped by the exported `fileUploads` rows, but the Mux assets they
   name stay in the production Mux environment and the transcript cues are not rebuilt locally.

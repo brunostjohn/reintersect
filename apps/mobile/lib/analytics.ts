@@ -1,5 +1,10 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import type { CodingReviewScope } from "@reintersect/effect/codingReview";
+import type {
+  PublicLinkEntry,
+  PublicLinkKind,
+  PublicLinkListKind,
+} from "@reintersect/effect/publicLinks";
 import type { NotificationAnalyticsType } from "@reintersect/effect/schema";
 import { posthog } from "@/lib/posthog";
 
@@ -393,6 +398,19 @@ export interface MobileAnalyticsEvents {
   referral_link_copied: {
     copied: "link" | "code";
   };
+  public_link_dialog_opened: {
+    link_kind: PublicLinkKind;
+    entry: PublicLinkEntry;
+    has_link: boolean;
+  };
+  public_link_copied: PublicLinkShareEventProperties;
+  public_link_shared: PublicLinkShareEventProperties;
+}
+
+export interface PublicLinkShareEventProperties {
+  link_kind: PublicLinkListKind;
+  target_link_id: string;
+  link_surface: "dialog" | "settings_personal" | "settings_workspace";
 }
 
 export type TextReactionSource = "context_menu" | "text_card";

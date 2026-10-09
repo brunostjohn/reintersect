@@ -29,6 +29,7 @@ import { personQueries } from "#queries/people";
 import { pollQueries } from "#queries/polls";
 import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
+import { publicLinkQueries } from "#queries/publicLinks";
 import { referenceContextQueries } from "#queries/referenceContexts";
 import { repliesQueries } from "#queries/replies";
 import { reviewCommentQueries } from "#queries/reviewComments";
@@ -67,6 +68,7 @@ type QueryDefinitionTree = {
   postDrafts: typeof postDraftQueries;
   reviewComments: typeof reviewCommentQueries;
   posts: typeof postQueries;
+  publicLinks: typeof publicLinkQueries;
   polls: typeof pollQueries;
   referenceContexts: typeof referenceContextQueries;
   searches: typeof mySearches;
@@ -105,6 +107,7 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   postDrafts: postDraftQueries,
   reviewComments: reviewCommentQueries,
   posts: postQueries,
+  publicLinks: publicLinkQueries,
   polls: pollQueries,
   referenceContexts: referenceContextQueries,
   searches: mySearches,
@@ -138,6 +141,7 @@ export const CIRCLE_FEED_MOBILE_PAGE_SIZE = 15;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
 export const DM_MESSAGES_PAGE_SIZE = 100;
 export const NOTIFICATIONS_PAGE_SIZE = 100;
+export const PUBLIC_LINKS_PAGE_SIZE = 50;
 export const SLACK_ARCHIVE_PAGE_SIZE = 50;
 
 type ConversationEventPageQuery = typeof queries.events.conversationEvents;
@@ -461,3 +465,24 @@ export const getChatArchivePageQuery = ({
   start,
 }: Parameters<typeof queries.chatArchive.feed>[0]) =>
   queries.chatArchive.feed({ circleSlug, provider, sourceChannelIds, dir, limit, start });
+
+export const getMyPublicLinksPageQuery = ({
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.publicLinks.myLinks>[0]) =>
+  queries.publicLinks.myLinks({ dir, limit, start });
+
+export const getWorkspacePublicLinksPageQuery = ({
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.publicLinks.workspaceLinks>[0]) =>
+  queries.publicLinks.workspaceLinks({ dir, limit, start });
+
+export const getMyPublicRecapsPageQuery = ({
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.publicLinks.myRecaps>[0]) =>
+  queries.publicLinks.myRecaps({ dir, limit, start });

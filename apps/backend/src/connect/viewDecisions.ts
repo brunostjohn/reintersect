@@ -1,13 +1,14 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import type { ConnectViewResources } from "@reintersect/effect/schema";
 import type { ViewContext } from "./viewContext";
+import type { ViewVisibility } from "./viewVisibility";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { sanitizeViewerDocument } from "@reintersect/tiptap/server";
 import { Array, DateTime, Effect, HashMap, Match, Option, Predicate } from "effect";
 import { DbError } from "#errors/index";
 import { loadViewDocumentScope } from "./viewDocument";
 import { toViewAuthor } from "./viewSummary";
-import { createdWithin, visibleDecisionWhere, visiblePostsWhere } from "./viewVisibility";
+import { decisionVisible, visibleDecisionWhere, visiblePostsWhere } from "./viewVisibility";
 
 type ViewDecisionResource = ConnectViewResources["decisions"][string];
 
@@ -39,13 +40,12 @@ const decisionsFailure = () => new DbError({ message: "Failed to load the shared
 interface DecisionStatusOptions {
   readonly row: ViewDecisionRow;
   readonly latestAt: Option.Option<Date>;
-  readonly until: Option.Option<Date>;
+  readonly visibility: ViewVisibility;
 }
 
-const decisionStatus = ({ row, latestAt, until }: DecisionStatusOptions) => {
-  const visibleCurrent = Option.exists(
-    Option.fromNullable(row.post.currentDecision),
-    ({ crossable, createdAt }) => crossable && createdWithin({ until, createdAt }),
+const decisionStatus = ({ row, latestAt, visibility }: DecisionStatusOptions) => {
+  const visibleCurrent = Option.exists(Option.fromNullable(row.post.currentDecision), (decision) =>
+    decisionVisible({ visibility, decision }),
   );
   const visibleNewer = Option.exists(latestAt, (at) => at.getTime() > row.createdAt.getTime());
 
@@ -83,7 +83,7 @@ export const loadViewDecisions = Effect.fn("connect.view.decisions")(function* (
       where: {
         id: { in: Array.dedupe(decisionIds) },
         post: visiblePostsWhere(visibility),
-        ...visibleDecisionWhere(visibility.until),
+        ...visibleDecisionWhere(visibility),
       },
       select: VIEW_DECISION_SELECT,
     })
@@ -93,7 +93,7 @@ export const loadViewDecisions = Effect.fn("connect.view.decisions")(function* (
       by: ["postId"],
       where: {
         postId: { in: Array.dedupe(Array.map(rows, ({ postId }) => postId)) },
-        ...visibleDecisionWhere(visibility.until),
+        ...visibleDecisionWhere(visibility),
       },
       _max: { createdAt: true },
     })
@@ -115,7 +115,7 @@ export const loadViewDecisions = Effect.fn("connect.view.decisions")(function* (
       status: decisionStatus({
         row,
         latestAt: Option.flatten(HashMap.get(latestByPost, row.postId)),
-        until: visibility.until,
+        visibility,
       }),
       decidedAt: DateTime.unsafeMake(row.createdAt),
       owners: Array.filterMap(row.participants, ({ member }) =>

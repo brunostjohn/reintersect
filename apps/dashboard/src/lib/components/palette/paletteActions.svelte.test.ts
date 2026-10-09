@@ -24,6 +24,7 @@ const live = $state({
   agents: true,
   memory: true,
   admin: false,
+  publicLinks: false,
   activeCircleId: null as string | null,
   managed: [] as ManagedCircle[],
   circles: [] as CircleMembership[],
@@ -37,6 +38,13 @@ vi.mock("$app/paths", () => ({ resolve: (path: string) => `/base${path}` }));
 vi.mock("$app/state", () => ({ page: mocks.page }));
 vi.mock("$lib/components/dialogHandoff.svelte", () => ({
   dialogHandoff: { openComposerFromPalette: mocks.openFrom },
+}));
+vi.mock("$lib/components/publicLinks/usePublicLinksFlag.svelte", () => ({
+  usePublicLinksFlag: () => ({
+    get flagValue() {
+      return live.publicLinks;
+    },
+  }),
 }));
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: () => ({
@@ -104,6 +112,7 @@ describe("usePaletteActions", () => {
     live.agents = true;
     live.memory = true;
     live.admin = false;
+    live.publicLinks = false;
     live.activeCircleId = null;
     live.managed = [];
     live.circles = [];
@@ -196,6 +205,30 @@ describe("usePaletteActions", () => {
     flushSync();
 
     expect(titles(actions)).not.toContain("Settings → Circle settings → Design");
+
+    dispose();
+  });
+
+  it("adds both Public links pages while public links are on", () => {
+    live.admin = true;
+
+    const { actions, dispose } = mount();
+
+    expect(titles(actions).filter((title) => title.includes("Public links"))).toEqual([]);
+
+    live.publicLinks = true;
+    flushSync();
+
+    expect(titles(actions).filter((title) => title.includes("Public links"))).toEqual([
+      "Settings → Personal → Public links",
+      "Settings → Workspace → Public links",
+    ]);
+
+    find(actions, "Settings → Workspace → Public links").run();
+
+    expect(mocks.goto).toHaveBeenLastCalledWith("/settings/workspace/public-links", {
+      state: { settingsReturnMeToUrl: "/circles/design" },
+    });
 
     dispose();
   });

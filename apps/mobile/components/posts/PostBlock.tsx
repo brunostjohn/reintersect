@@ -1,3 +1,4 @@
+import type { PublicLinkEntry, PublicLinkSource } from "@reintersect/effect/publicLinks";
 import type { JSONContent } from "@tiptap/core";
 import type { LayoutChangeEvent } from "react-native";
 import { createId } from "@paralleldrive/cuid2";
@@ -29,12 +30,19 @@ import { buildPostMenuItems, Clipboard, PostHeader } from "@/components/posts/Po
 import { PostResources } from "@/components/posts/PostResources";
 import { PostToolbar } from "@/components/posts/PostToolbar";
 import { usePost } from "@/components/posts/postContext";
+import { postPublicLinkSource } from "@/components/posts/postPublicLinkSource";
+import { usePublicLinkMenuItem } from "@/components/publicLinks/usePublicLinkMenuItem";
 import { useMe } from "@/hooks/useMe";
 import { usePostActivityRead } from "@/hooks/usePostActivityRead";
 import { confirmDestructive } from "@/lib/confirm";
 import { DASHBOARD_URL } from "@/lib/constants";
 import { useMyMemberId } from "@/lib/member";
 import { runMutation } from "@/lib/runMutation";
+
+export interface PostMenuPublicLink {
+  source: PublicLinkSource;
+  entry: Extract<PublicLinkEntry, "post_menu" | "feed_menu">;
+}
 
 export interface PostMenuSource {
   postId: string;
@@ -46,6 +54,7 @@ export interface PostMenuSource {
   isUnread?: boolean;
   currentActivityId?: string | null;
   withSubscription?: boolean;
+  publicLink?: PostMenuPublicLink;
   onDeleted?: () => void;
 }
 
@@ -59,12 +68,14 @@ export const usePostMenu = ({
   isUnread = false,
   currentActivityId,
   withSubscription = true,
+  publicLink,
   onDeleted,
 }: PostMenuSource) => {
   const z = useZero();
   const router = useRouter();
   const editSheet = useEditContentSheet();
   const { isAdminOrOwner } = useMe();
+  const sharePublicly = usePublicLinkMenuItem(publicLink?.source, publicLink?.entry ?? "post_menu");
   const [circles] = useQuery(queries.circles.myCircles());
   const circleRole = circles.find((row) => row.team?.slug === teamSlug)?.role;
   const circleAdmin = circleRole === "owner" || circleRole === "admin";
@@ -160,6 +171,7 @@ export const usePostMenu = ({
     canEdit: writable && isMine && content != null && teamSlug !== undefined,
     isSubscribed,
     isUnread,
+    sharePublicly,
     onCopyLink: copyLink,
     onDelete: confirmDelete,
     onEdit: openEdit,
@@ -199,6 +211,7 @@ export const PostBlock = ({
     isUnread: post.subscribers?.hasUnreadActivity === true,
     onDeleted: () => router.back(),
     postId: post.id,
+    publicLink: { source: postPublicLinkSource(post), entry: "post_menu" },
     teamSlug: post.team?.slug,
     title: post.title as JSONContent | undefined,
   });

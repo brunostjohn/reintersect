@@ -15,5 +15,7 @@ export default {
     "../../packages/ui/src/**/*.{html,js,svelte,ts}",
     "../../packages/tiptap-svelte/src/**/*.{html,js,svelte,ts}",
     "../../packages/virtual-svelte/src/**/*.{html,js,svelte,ts}",
+    "../../packages/agent-markdown-svelte/src/**/*.{html,js,svelte,ts}",
+    "./node_modules/svelte-streamdown/**/*.{html,js,svelte,ts}",
   ],
 } satisfies Config;

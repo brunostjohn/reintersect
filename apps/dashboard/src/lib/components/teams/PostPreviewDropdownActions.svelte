@@ -9,6 +9,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import Globe from "@lucide/svelte/icons/globe";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Phone from "@lucide/svelte/icons/phone";
@@ -25,10 +26,12 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { usePublicLink } from "$lib/components/publicLinks/usePublicLink.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
   import CopyTextMenuItem from "$lib/components/teams/CopyTextMenuItem.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
+  import { postPublicLinkSource } from "$lib/components/teams/postView/PostPublicLink.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import TextAnchorMenuItems from "$lib/components/textReactions/TextAnchorMenuItems.svelte";
@@ -58,6 +61,7 @@
     onEdit?: () => void;
     onMarkRead?: () => void;
     onScheduleCall?: () => void;
+    onSharePublicly?: () => void;
     dropdownAlign?: "start" | "center" | "end";
   }
 
@@ -73,6 +77,7 @@
     onEdit,
     onMarkRead = () => {},
     onScheduleCall,
+    onSharePublicly,
     dropdownAlign = "start",
   }: Props = $props();
 
@@ -80,6 +85,9 @@
   const orgPermissions = useOrgPermissions();
   const circlePermissions = useCirclePermissions(() => ({ slug: teamSlug }));
   const circleConnection = useCircleConnection(() => post.teamId);
+  const publicLink = usePublicLink(() =>
+    onSharePublicly === undefined ? undefined : postPublicLinkSource(post),
+  );
   const startDecision = useStartPostDecision();
   const decisionsFeatureFlag = useFeatureFlag(
     () => "decisions",
@@ -227,6 +235,12 @@
         title: conversationTitle,
       })}
   />
+  {#if publicLink.shareable}
+    <DropdownContextMenu.Item closeOnSelect deferSelectUntilClosed onSelect={onSharePublicly}>
+      <Globe class="mr-2 size-4" />
+      {m.public_links_menu_share()}
+    </DropdownContextMenu.Item>
+  {/if}
   {#if canInviteHere}
     <DropdownContextMenu.Item
       closeOnSelect

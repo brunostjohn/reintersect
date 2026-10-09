@@ -25,7 +25,8 @@ leaves instead, so the guest page evaluates only what it renders:
 
 - `./components/<Name>` for `GuestRecapView`, `GuestRecapFrame`, `RecapDocument`,
   `RecapTranscriptRow`, `RecapChatRow`, `RecapListViewport`, `RecapRowSkeleton`,
-  `RecapListSkeleton` and `RecapListRetry`, each the component as its default export
+  `RecapListSkeleton`, `RecapListRetry` and `RecapAttribution` (the share app's public link footer
+  uses it with its own `label`), each the component as its default export
   (`import GuestRecapView from "@reintersect/recap-svelte/components/GuestRecapView"`). The export
   names a one-line `src/leaves/<Name>.ts` re-export (`export { default } from "#<Name>.svelte"`),
   not the `.svelte` file, which TypeScript can't resolve from an export's `types` condition.
@@ -315,6 +316,10 @@ avatars' 24px) and its name, then start · length, then the people. Only `RecapM
 dashboard's call) carries a circle; `guestRecapCall` builds a plain `RecapCall` without one, and
 the header never falls back to a circle. `GuestRecapFrame` with `column`
 lines the wordmark up with the 46rem reading column; the RSVP and error pages keep the wide frame.
+
+`RecapAttribution` is the footer link to `RECAP_ATTRIBUTION_URL`: the Reintersect mark, then a
+13px muted label with an up-right arrow. The label defaults to "Transcribed and summarised with
+Reintersect" (`calls_recap_attribution`); other share pages pass their own through `label`.
 
 ## Server rendering and hydration
 

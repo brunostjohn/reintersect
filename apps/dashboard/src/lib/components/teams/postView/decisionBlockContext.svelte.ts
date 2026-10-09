@@ -1,13 +1,23 @@
+import type { PublicLinkEntry } from "@reintersect/effect/publicLinks";
 import type { PostDecisionModel } from "./postDecisionState.svelte";
 import type { DecisionRemovalTarget } from "./types";
 import { getContext, setContext } from "svelte";
 
 const DECISION_BLOCK_CONTEXT = Symbol("decisionBlock");
 
+export type DecisionPublicLinkEntry = Extract<PublicLinkEntry, "decision_menu" | "decision_chip">;
+
+export interface DecisionPublicLink {
+  readonly shared: boolean;
+  readonly shareable: boolean;
+  open: (entry: DecisionPublicLinkEntry) => void;
+}
+
 interface DecisionBlockContextOptions {
   decisions: () => PostDecisionModel;
   onUpdate: (intent: "retry" | "update") => void;
   onRequestRemove: (target: DecisionRemovalTarget) => void;
+  publicLink?: () => DecisionPublicLink | undefined;
 }
 
 class DecisionBlockContext {
@@ -43,6 +53,10 @@ class DecisionBlockContext {
 
   get removing() {
     return this.#options.decisions().removing;
+  }
+
+  get publicLink() {
+    return this.#options.publicLink?.();
   }
 
   get updating() {

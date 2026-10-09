@@ -160,6 +160,7 @@ import {
   orgClientMutators,
   requireWorkspaceAdmin,
   SetAgentChatAutoShareArgsSchema,
+  SetPublicLinksEnabledArgsSchema,
   SetWorkspaceCallSettingArgsSchema,
   type WorkspaceCallSetting,
 } from "#mutations/org";
@@ -187,6 +188,12 @@ import {
 } from "#mutations/post";
 import { postDraftClientMutators } from "#mutations/postDraft";
 import { postReactionClientMutators } from "#mutations/postReaction";
+import {
+  CreatePublicLinkArgsSchema,
+  publicLinkClientMutators,
+  RotatePublicLinkArgsSchema,
+  StopPublicLinkArgsSchema,
+} from "#mutations/publicLinks";
 import {
   REVIEW_COMMENT_BODY_MAX_LENGTH,
   REVIEW_COMMENT_EXCERPT_LINE_MAX_LENGTH,
@@ -273,6 +280,7 @@ const __clientMutators = {
   postDraft: postDraftClientMutators,
   reviewComment: reviewCommentClientMutators,
   postReaction: postReactionClientMutators,
+  publicLinks: publicLinkClientMutators,
   poll: pollClientMutators,
   searches: searchesClientMutators,
   chatImport: chatImportClientMutators,
@@ -338,6 +346,7 @@ export {
   ContinueGenerationArgsSchema,
   CopyConversationArgsSchema,
   CreateCallArgsSchema,
+  CreatePublicLinkArgsSchema,
   CreateVideoMomentReactionArgsSchema,
   callClientMutators,
   chatConversationTitle,
@@ -425,6 +434,7 @@ export {
   postReactionClientMutators,
   provenBotFeed,
   provenInactive,
+  publicLinkClientMutators,
   REVIEW_COMMENT_BODY_MAX_LENGTH,
   REVIEW_COMMENT_EXCERPT_LINE_MAX_LENGTH,
   REVIEW_COMMENT_EXCERPT_MAX_LINES,
@@ -446,6 +456,7 @@ export {
   RestorePostResourceArgsSchema,
   ResumeQueueArgsSchema,
   ResumeWhenAvailableArgsSchema,
+  RotatePublicLinkArgsSchema,
   RsvpCallArgsSchema,
   requireWorkspaceAdmin,
   resolveAppendPosition,
@@ -456,6 +467,7 @@ export {
   SetAgentChatAutoShareArgsSchema,
   SetConnectorCommentBackArgsSchema,
   SetConnectorHistoryDaysArgsSchema,
+  SetPublicLinksEnabledArgsSchema,
   type SetupItemSlug,
   SetupItemSlugSchema,
   SetWorkspaceCallSettingArgsSchema,
@@ -465,6 +477,7 @@ export {
   SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
   StartGenerationArgsSchema,
   SteerGenerationArgsSchema,
+  StopPublicLinkArgsSchema,
   StoredJsonValue,
   searchesClientMutators,
   settledCopiedAssistantMessage,

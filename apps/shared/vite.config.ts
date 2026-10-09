@@ -24,6 +24,23 @@ export default defineConfig({
   test: {
     environment: "node",
     watch: false,
+    server: {
+      deps: {
+        inline: [
+          "bits-ui",
+          "blobatar",
+          "formsnap",
+          "katex",
+          "paneforge",
+          "photoswipe",
+          "svelte-easy-crop",
+          "svelte-portal",
+          "svelte-sonner",
+          "sveltekit-superforms",
+          "vaul-svelte",
+        ],
+      },
+    },
     testTimeout: 30_000,
     include: ["src/**/*.test.ts"],
     reporters: isCI ? ["default", "junit"] : ["default"],

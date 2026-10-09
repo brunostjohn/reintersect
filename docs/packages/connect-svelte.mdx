@@ -25,8 +25,14 @@ else app-specific. What the viewer needs from its host arrives as props: `Viewer
 URL in a response resolves against), `navigate` (client navigation, `goto` in a SvelteKit app) and
 `onError` (error reporting for the
 render boundaries), and provides the contexts the node views need (`setIsPhoneContext` and a
-`Tooltip.Provider`) itself; `ViewerConversation` takes
-`videoMoment` and `onVideoMomentSeek` for `?video=&t=` links; every CTA href is a prop. Internal
+`Tooltip.Provider`) itself through `ViewerContentScope`; `ViewerConversation` takes
+`videoMoment` and `onVideoMomentSeek` for `?video=&t=` links; every CTA href is a prop.
+`ViewerContentScope` is the shell's content half on its own: it takes `backendUrl`, `resources`
+(the `ViewerResourceSource`s), `homeHref`, an optional `circle`, `navigate` and `onError`, calls
+`setIsPhoneContext`, `provideContentHydration`, `provideServerFaces` and `provideViewerContent`,
+and wraps its children in `Tooltip.Provider`. A host that renders viewer content without the
+Connect masthead (the share app's public links, whose frozen snapshot is one static source) uses it
+directly. Internal
 imports use the `#*` subpath (`"#*": "./src/*"`, extension written in the specifier) in the leaves
 and one-segment `./` imports between siblings. One subpath resolves by condition:
 `#ViewerReactionTint.svelte` is `ViewerReactionTint.svelte` under the `browser` condition and
@@ -39,7 +45,7 @@ There is no root barrel. Every entry point is a leaf, so a page evaluates only w
 
 | Export | Source | Contents |
 | --- | --- | --- |
-| `./components/<Name>` | `src/leaves/<Name>.ts` | One component as its default export: `ViewerShell`, `ViewerIndex`, `ViewerConversation`, `ViewerInvalid`, `ViewerError`, `ViewerGate`, `ViewerAccount`, `ViewerStoryFrame`, `AppChip`, `ExternalAuthorSubtitle`, `ExternalPersonAvatar`, `SlackGlyph`, `DiscordGlyph`, `ChatPeerGlyph` (the monochrome `SlackGlyph` or `DiscordGlyph` for a provider), `MobileCircleDescription`, `CircleHeaderIdentity`, `ConnectPeerLogo`, `JoinPage`, `JoinActions`, `JoinInvalid` |
+| `./components/<Name>` | `src/leaves/<Name>.ts` | One component as its default export: `ViewerShell`, `ViewerIndex`, `ViewerConversation`, `ViewerVirtualList`, `ViewerDecision`, `ViewerContentScope`, `ViewerConversionBanner`, `ViewerInvalid`, `ViewerError`, `ViewerGate`, `ViewerAccount`, `ViewerStoryFrame`, `AppChip`, `ExternalAuthorSubtitle`, `ExternalPersonAvatar`, `SlackGlyph`, `DiscordGlyph`, `ChatPeerGlyph` (the monochrome `SlackGlyph` or `DiscordGlyph` for a provider), `MobileCircleDescription`, `CircleHeaderIdentity`, `ConnectPeerLogo`, `JoinPage`, `JoinActions`, `JoinInvalid` |
 | `./queries` | `src/viewerQueries.ts` | `viewerCircleQuery`, `viewerConversationsQuery`, `viewerConversationQuery`, `viewerRepliesQuery`, `viewerCallRecapQuery`, `viewerGateQuery`, `viewerIndexPaging`, `viewerReplyPaging` |
 | `./opened` | `src/viewerOpened.ts` | `recordViewerOpen` and `RecordViewerOpenOptions` (see [Page views](#page-views)) |
 | `./failure` | `src/viewerFailure.ts` | `ViewerRequestError` (with the not-member `displayName`), `ViewerTimeoutError`, `viewerQueryFailure` and `viewerSignedInAs` |
@@ -156,8 +162,8 @@ the next page's load and its reads.
 ## Viewer
 
 The viewer mirrors the real circle and conversation pages, because it is the first Reintersect
-screen most of its readers see. `ViewerShell` lays out both surfaces and calls
-`provideViewerContent`. The host renders the signed-in line, `ViewerAccount` (provider glyph,
+screen most of its readers see. `ViewerShell` lays out both surfaces inside a
+`ViewerContentScope`, which calls `provideViewerContent`. The host renders the signed-in line, `ViewerAccount` (provider glyph,
 "Signed in as", the name and Sign out), in its frame header's `headerEnd` snippet on the wordmark
 row. The share app's viewer layout shows it only when the page load reports `viewerContent`, so a
 gate or a rotated link never carries it. Below a 14rem container width it drops the "Signed in as"
@@ -183,10 +189,13 @@ the landing page: the headline is the landing hero line, "Get back to building."
 and one 13px muted sentence carries the story,
 `Like {workspace}, your team can turn conversations into decisions {nounPlural} act on.` The reader
 has no agent noun preference, so the default plural is passed in. "Free for 30 days" (12px muted)
-sits beside the violet "Bring your team" button, the submit of a `POST` form built from `start`
-(`ViewerStartForm { action, enhance }`: the host's form action, which mints the invite and
-redirects to the dashboard's conversion start page, and the action that enhances the form, so a
-`GET` never mints an invite). The button is the house banner button (`size="sm"`, 36px, with a 4px overlay that makes a
+sits beside the violet "Bring your team" button. `start` picks what the button is. A
+`ViewerStartForm { action, enhance }` makes it the submit of a `POST` form (the host's form
+action, which mints the invite and redirects to the dashboard's conversion start page, and the
+action that enhances the form, so a `GET` never mints an invite); this is the Connect viewer's
+variant. A `ViewerStartLink { href, onclick? }` renders the same violet button as an `<a>` with no
+form, for a host whose start is a plain navigation (the share app's public links, whose pages are
+ISR-cached and never take a `POST`). The button is the house banner button (`size="sm"`, 36px, with a 4px overlay that makes a
 44px tap target), its accessible name is "Bring your team to Reintersect" and the free line is its
 `aria-describedby`. The strip is its own container (`@container`), so the layout follows its
 width, not the viewport: below a 36rem container the headline and the sentence stack, and the
@@ -213,6 +222,10 @@ summary carries `editedAt`), so an edited post never shows a stale preview. `Vie
 `ViewerComposerSlot` where the composer would be, which tells a chat reader to reply in Slack or Discord and
 anyone else that their workspace's replies show up there. The slot appears once the reply list has
 reached its last row (or the conversation has no replies) and never on an archived circle.
+`replies` may be `null`, which drops the separator and the whole activity section so the page ends
+at the post's reactions, and `composer={false}` (default `true`) drops the composer slot while
+keeping the replies; the share app's public post links use both for a snapshot shared without
+replies and for one shared with them.
 `ViewerAvatar` draws people round (`FacehashAvatar`, or `ExternalPersonAvatar` for an external
 author; see [Faces](#faces)). `ViewerReactions` lists a post's or reply's whole-item reactions
 and `ViewerReactionChip` draws each one the way the dashboard's `ReactionChip` draws a reaction you
@@ -355,10 +368,10 @@ player registry:
 | Adapter | Viewer source (`viewerMediaAdapters.ts`, `viewerDataAdapters.ts`, transforms in `viewerNodeData.ts`) |
 | --- | --- |
 | Media | URL builders over `resources.files[id].url`, resolved against `backendUrl`: variants add `?w=&f=`, downloads `?download=1` through the file and image download mutations; `fileContent` is `"direct"`. No copy-link. |
-| Video | `useAsset` and `usePlayback` from `resources.videos` (no transcript, no moment reactions); a playback refresh refetches the query whose page carries the video; posters from the video's `posterUrl` and the file's `thumbnailUrl`; a moment opens the video quote's or the video's `viewerPath` through the shell's `navigate`, and `ViewerConversation`'s `videoMoment` seeks the player. |
-| Mentions | `person` (name and avatar, no profile link), `post` (title and `viewerPath`, the circle linking home), `circle` (links home); a `hidden` or missing mention settles unavailable; agent chats always settle `notFound`. |
-| Custom emoji | The record store over `resources.customEmoji`, credited to the host workspace; no picker, adder or circle reads. |
-| Citations | `useCitationSource` from `resources.quotes` for posts and replies: author, `viewerPath`, the quoted text as the viewer shows it (`content`) and its `createdAt` and `editedAt`, so a quote shows its real text and notes edits since it was quoted; a hidden quote settles "Source unavailable". `useCallQuoteSource`, `useCallMessageSource` and `useCallSummarySource` read `resources.calls` by the origin call id the backend writes into the quote source, and link transcript, chat and summary quotes to the call's viewer summary (`recapPath`); a call without a shared summary leaves them unlinked. |
+| Video | `useAsset` and `usePlayback` from `resources.videos` (no transcript, no moment reactions); a playback refresh refetches the query whose page carries the video; posters from the video's `posterUrl` and the file's `thumbnailUrl`; a moment opens the video quote's or the video's `viewerPath` through the shell's `navigate`, and `ViewerConversation`'s `videoMoment` seeks the player; an empty `viewerPath` (a target that is not on the page) reports the moment `unavailable` instead of navigating. |
+| Mentions | `person` (name and avatar, no profile link), `post` (title and `viewerPath`, the circle linking home; an empty `viewerPath` leaves the post unlinked), `circle` (links home); a `hidden` or missing mention settles unavailable; agent chats always settle `notFound`. |
+| Custom emoji | The record store over `resources.customEmoji`, credited to the host workspace; `byName` finds the record whose `name` matches in `resources.customEmoji` (`customEmojiByName(resources, name)` in `viewerNodeData.ts`), so an emoji referenced only by its name resolves; no picker, adder or circle reads. |
+| Citations | `useCitationSource` from `resources.quotes` for posts and replies: author, `viewerPath`, the quoted text as the viewer shows it (`content`) and its `createdAt` and `editedAt`, so a quote shows its real text and notes edits since it was quoted; an empty `viewerPath` leaves the source unlinked, still showing the quoted reply; a hidden quote settles "Source unavailable". `useCallQuoteSource`, `useCallMessageSource` and `useCallSummarySource` read `resources.calls` by the origin call id the backend writes into the quote source, and link transcript, chat and summary quotes to the call's viewer summary (`recapPath`); a call without a shared summary leaves them unlinked. |
 | References | `useConnectorResource` reads a web link's crawled page from `resources.references[externalRef].preview` (a web reference's view key equals its connector `externalRef`, `web:<normalized URL>`) and projects it through `snapshotOfReferenceDetails` into a ready row (`webPageRow` in `viewerReferenceData.ts`), so chips, web cards and embeds show the crawled title, host, description and image exactly as the dashboard does; the image `key` is its keyed backend path and `imageUrls.linkImage` appends `?w=&f=` per rung, resolved against `backendUrl`. There is no favicon builder (the API sends none), so the glyph stays the globe. Every other provider, and a link without a ready crawl, settles `notFound` and shows only what the node's attrs carry. `embedMedia.screenStudio` resolves a share's video and poster from `resources.screenStudio[shareId]`, or `undefined` when the page does not carry it, which leaves the embed on its poster and link. The "Why it matters" line is per message: each `ViewerContent` calls `setReferenceHost` with its own item id as the host key, and the store derives `referenceContexts` from `resources.referenceWhy` (`viewerReferenceContexts` in `viewerReferenceWhy.ts`, ready rows keyed by `referenceContextKey(itemId, externalRef)` for web references), so the same link in a post and a reply shows each message's own line and page quote in place of the description, on the server and after hydration alike. No `ExternalReferenceAdapter` is set: its members resolve, refresh, search and report insertions and plays, which a read-only page without browser analytics never does. |
 
 `ViewerContent` renders a post or reply body and its read-only text reaction markers:
@@ -376,7 +389,11 @@ item came from the live connected channel, so it never borrows the archive's "Im
 reactions from Slack and Discord arrive as ordinary reactions with their reactors' names. `ViewerReactionChip` draws `custom:<id>` reactions with the custom emoji adapter.
 `ViewerDecision` renders the
 decision's `document` from `resources.decisions` with the `decisions` preset and its owners,
-falling back to the summary text.
+falling back to the summary text. Its default `variant="card"` is the bordered card under a post's
+title, labelled by its "Decision" kicker. `variant="page"` is the decision as a whole page (the
+share app's public decision links): no card chrome, the kicker row as plain text, the title as the
+page's `<h1>` (`text-2xl`, `sm:text-3xl`) that labels the section, a `text-base` body, and the same
+owners row.
 
 Tables and live embeds need no adapter. A table renders through the read-only presets as the
 dashboard renders it. A live embed's node attributes carry its provider page, so the block shows the
@@ -547,7 +564,7 @@ instead: `PostPreviewSkeleton` in
 Every face in the server HTML is a visible `<img>` (or its final fallback), so nothing pops in after
 hydration. Two mechanisms get there:
 
-- `ViewerShell` calls `provideServerFaces()` from `@reintersect/ui/serverFaces` beside
+- `ViewerContentScope` (and so `ViewerShell`) calls `provideServerFaces()` from `@reintersect/ui/serverFaces` beside
   `provideContentHydration()`, which puts `@reintersect/ui`'s `FacehashAvatar` in its server-final
   mode for everything inside the viewer: member and app authors (`ViewerAvatar`), participant
   stacks, decision owners, call faces, and the tiptap-svelte node views in bodies (person mention
@@ -642,8 +659,12 @@ so paging, pending and failed modes run without a backend.
   their tint and outline painted, a crawled link's title, host, description and keyed `srcset`, a
   Screen Studio embed's keyed poster and play control (and its link fallback without the share),
   decision and UTC dates in the HTML with no loading markup, faces as visible `<img>` tags or their fallbacks, the
-  permalink row's `data-permalink-target` (and no other row's), and each index card's preview clip
-  with no measured state. Both spy on
+  permalink row's `data-permalink-target` (and no other row's), each index card's preview clip
+  with no measured state, a conversation whose `replies` is `null` ending at its reactions with no
+  separator, activity or composer slot, and `composer={false}` keeping the replies without the slot.
+  `ViewerDecision.server.test.ts` renders the decision on its own and checks that the page variant's
+  title is the `<h1>` labelling the section, with a plain-text kicker and no card chrome, and that
+  the card keeps its "Decision" heading and no `<h1>`. Both spy on
   `console.error` and fail on any `node_invalid_placement_ssr` report, so markup the browser's
   parser would repair (an anchor inside an anchor, a block inside a paragraph) fails on the server.
   `ViewerConversation.hydration.test.ts` and `ViewerIndex.hydration.test.ts` render the host

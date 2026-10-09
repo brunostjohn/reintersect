@@ -1,12 +1,27 @@
+import { STORY_BACKEND_URL } from "@reintersect/connect-svelte/fixtures";
 import { m } from "@reintersect/copy/messages";
 import { composeStories, type composeStory } from "@storybook/sveltekit";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as chatMarkdown from "$lib/publicLinks/chat/ChatMarkdown.stories.svelte";
+import * as publicChatView from "$lib/publicLinks/chat/PublicChatView.stories.svelte";
+import * as publicLinkEmbedCard from "$lib/publicLinks/embed/PublicLinkEmbedCard.stories.svelte";
+import * as publicLinkEmbedState from "$lib/publicLinks/embed/PublicLinkEmbedState.stories.svelte";
+import * as publicLinkMasthead from "$lib/publicLinks/PublicLinkMasthead.stories.svelte";
+import * as publicLinkPage from "$lib/publicLinks/PublicLinkPage.stories.svelte";
+import * as publicLinkStateView from "$lib/publicLinks/PublicLinkStateView.stories.svelte";
 import * as recapStates from "$lib/RecapStateView.stories.svelte";
 import * as rsvpInvite from "$lib/RsvpInvite.stories.svelte";
 import { memberPillDismissalKey } from "$lib/workspaceBanner/memberPillDismissal";
 import * as memberBanner from "$lib/workspaceBanner/WorkspaceBanner.stories.svelte";
+
+const { beaconSent } = vi.hoisted(() => ({ beaconSent: vi.fn() }));
+
+vi.mock("$lib/recapOpen", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/recapOpen")>()),
+  postBeacon: beaconSent,
+}));
 
 vi.mock("$app/state", () => ({
   page: {
@@ -56,10 +71,18 @@ const { networkRequest, streamOpened } = vi.hoisted(() => {
 
 const MEMBER_TOKEN = "Ev7uQf3cWzq2LpN5sXk8Yb1TmR9aHd4GjC6oVe0iUyA";
 
-const modules = { recapStates, rsvpInvite, memberBanner } as unknown as Record<
-  string,
-  Parameters<typeof composeStories>[0]
->;
+const modules = {
+  recapStates,
+  rsvpInvite,
+  memberBanner,
+  publicLinkPage,
+  publicLinkStateView,
+  publicLinkMasthead,
+  publicChatView,
+  chatMarkdown,
+  publicLinkEmbedCard,
+  publicLinkEmbedState,
+} as unknown as Record<string, Parameters<typeof composeStories>[0]>;
 
 const composed = Object.fromEntries(
   Object.entries(modules).map(([name, stories]) => [name, composeStories(stories)]),
@@ -91,6 +114,14 @@ describe("portable share app stories", () => {
 
   it.each(cases)("renders $name", async ({ story }) => {
     await renderStory(story);
+  });
+
+  it("sends a public link's open beacon from its page", async () => {
+    await renderStory(composed.publicLinkPage.LongPost);
+
+    expect(beaconSent).toHaveBeenCalledWith(
+      `${STORY_BACKEND_URL}/public-links/${MEMBER_TOKEN}/open`,
+    );
   });
 
   it("renders no banner while the membership check is pending or for a guest", async () => {

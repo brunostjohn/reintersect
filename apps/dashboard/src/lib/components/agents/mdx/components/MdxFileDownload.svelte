@@ -1,11 +1,11 @@
 <script lang="ts">
   import DownloadIcon from "@lucide/svelte/icons/download";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
+  import { stringAttr } from "@reintersect/agent-markdown-svelte";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { FileTypeIcon, FileTypeTag } from "@reintersect/ui/file-type-icon";
   import { getAttachmentContext } from "$lib/components/agents/mdx/attachmentContext";
-  import { stringAttr } from "$lib/components/agents/mdx/attrs";
   import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
   import MessageAttachmentPreview from "$lib/components/agents/messages/MessageAttachmentPreview.svelte";
   import MessageAttachments from "$lib/components/agents/messages/MessageAttachments.svelte";

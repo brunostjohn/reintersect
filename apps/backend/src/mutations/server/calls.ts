@@ -11,6 +11,7 @@ import {
 import { PrismaService } from "@reintersect/database";
 import { canEndCall, generateShareToken, loadCallForMember } from "@reintersect/effect/calls";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { PublicLinksDisabledError } from "@reintersect/effect/errors";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
@@ -237,6 +238,12 @@ export const callServerMutators = {
     Effect.fn("call.shareRecap.server")(function* ({ args: { callId, token }, ctx }) {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
+
+      const organization = yield* tx
+        .run(builder.organization.where("id", "=", ctx.orgId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (!organization.publicLinksEnabled) return yield* new PublicLinksDisabledError();
 
       yield* callClientMutators.shareRecap.effect({ args: { callId, token }, ctx });
 

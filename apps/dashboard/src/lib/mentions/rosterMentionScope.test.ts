@@ -1,4 +1,5 @@
 import type { MentionAdapter, MentionSuggestionItem } from "@reintersect/tiptap-svelte";
+import { ConnectPeerNotFoundError } from "@reintersect/effect/errors";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rosterMentionAdapter } from "./rosterMentionScope.svelte";
@@ -29,7 +30,11 @@ vi.mock("$lib/components/connect/connectRpc", async () => {
 
   class ConnectRPCClient extends Context.Tag("test/ConnectRPCClient")<
     ConnectRPCClient,
-    { readonly EnsureRosterActor: (payload: unknown) => Effect.Effect<{ actorId: string }, Error> }
+    {
+      readonly EnsureRosterActor: (
+        payload: unknown,
+      ) => Effect.Effect<{ actorId: string }, ConnectPeerNotFoundError>;
+    }
   >() {
     static readonly Default = Layer.succeed(ConnectRPCClient, {
       EnsureRosterActor: (payload: unknown) => mocks.ensureRosterActor(payload),
@@ -309,7 +314,7 @@ describe("rosterMentionAdapter", () => {
     const adapter = adapterFor({ target, zero: fakeZero() });
     const [, ada] = await adapter.search("ada");
 
-    mocks.ensureRosterActor.mockReturnValue(Effect.fail(new Error("gone")));
+    mocks.ensureRosterActor.mockReturnValue(Effect.fail(new ConnectPeerNotFoundError()));
 
     expect(ada && (await adapter.resolveItem?.(ada))).toBeUndefined();
     expect(mocks.toastError).toHaveBeenCalledOnce();

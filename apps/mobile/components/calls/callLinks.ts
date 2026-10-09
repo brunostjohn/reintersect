@@ -4,21 +4,8 @@ import { callRecapPath, getPublicCallRecapPermalink } from "@reintersect/effect/
 import { captureException } from "@sentry/react-native";
 import { Platform, Share } from "react-native";
 import { Clipboard } from "@/components/posts/PostHeader";
-import { DASHBOARD_URL, dev } from "@/lib/constants";
+import { DASHBOARD_URL, SHARE_URL } from "@/lib/constants";
 import { showToast } from "@/lib/toast";
-
-const DEV_SHARE_URL = "http://localhost:5178";
-
-const resolveShareUrl = () => {
-  const stage = process.env.EXPO_PUBLIC_APP_STAGE ?? process.env.EXPO_APP_STAGE;
-
-  if (dev) return process.env.EXPO_PUBLIC_SHARE_URL ?? DEV_SHARE_URL;
-  if (stage === "production") return "https://shared.reintersect.com";
-
-  return `https://${stage}.shared-internal.corp.reintersect.com`;
-};
-
-export const SHARE_URL = resolveShareUrl();
 
 export interface CallLocation {
   callId: string;

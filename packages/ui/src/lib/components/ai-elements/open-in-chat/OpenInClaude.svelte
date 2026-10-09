@@ -5,7 +5,7 @@
     providers,
   } from "#lib/components/ai-elements/open-in-chat/open-in-context.svelte.js";
   import ExternalLink from "@lucide/svelte/icons/external-link";
-  import ClaudeIcon from "#lib/components/ai-elements/open-in-chat/ClaudeIcon.svelte";
+  import ClaudeIcon from "#lib/components/ui/ClaudeIcon.svelte";
 
   interface Props {
     class?: string;
@@ -20,7 +20,7 @@
 
 <DropdownMenu.Item {...restProps}>
   <a href={url} rel="noopener" target="_blank" class="flex w-full items-center gap-2">
-    <span class="shrink-0"> <ClaudeIcon size="1em" /> </span>
+    <span class="shrink-0"> <ClaudeIcon class="size-[1em]" /> </span>
     <span class="flex-1">{providers.claude.title}</span>
     <ExternalLink class="size-4 shrink-0" />
   </a>

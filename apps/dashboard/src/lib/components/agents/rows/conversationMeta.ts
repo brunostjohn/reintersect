@@ -1,7 +1,7 @@
 import type { Component } from "svelte";
 import type { SVGAttributes } from "svelte/elements";
 import { m } from "@reintersect/copy/messages";
-import { ClaudeIcon, OpenAIIcon } from "$lib/components/agents/icons";
+import { ClaudeIcon, OpenAIIcon } from "@reintersect/ui";
 
 export const AGENT_META_CHIP_CLASS =
   "flex shrink-0 items-center gap-1 rounded border border-muted-foreground/20 px-1.5 py-0.5 text-[11px] leading-none";

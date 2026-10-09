@@ -12,9 +12,10 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { PublicLinksDisabledError } from "@reintersect/effect/errors";
 import { PosthogTest } from "@reintersect/effect/test";
 import { CallNotScheduledError } from "@reintersect/zero/mutations";
-import { Clock, Effect, Exit } from "effect";
+import { Clock, Effect, Equal, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { callServerMutators } from "#mutations/server/calls";
 
@@ -641,6 +642,37 @@ describe("[zero.server] calls.shareRecap", () => {
         }).pipe(Effect.exit);
 
         expect(Exit.isFailure(result)).toBe(true);
+        expect(
+          (yield* db.call.findUniqueOrThrow({ where: { id: callId } })).recapShareToken,
+        ).toBeNull();
+        expect(
+          (yield* posthog.getCapturedEvents).filter(({ event }) => event === "call_recap_shared"),
+        ).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.live(
+    "refuses to share while the workspace has public links off and records nothing",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const callId = yield* endedCall();
+
+        yield* db.organization.update({
+          where: { id: REINTERSECT_ORG_ID },
+          data: { publicLinksEnabled: false },
+        });
+        const result = yield* runMutator(callServerMutators.shareRecap, {
+          args: { callId, token: createId() },
+          ctx: fabiaCtx,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(new PublicLinksDisabledError()))).toBe(true);
         expect(
           (yield* db.call.findUniqueOrThrow({ where: { id: callId } })).recapShareToken,
         ).toBeNull();

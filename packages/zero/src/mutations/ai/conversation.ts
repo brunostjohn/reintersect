@@ -77,6 +77,12 @@ export const aiConversationClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* tx.mutate.memberAgentConversation.update({ id, deletedAt: now });
+
+      const chatLink = yield* tx.run(
+        builder.publicLink.where("agentConversationId", "=", id).one(),
+      );
+
+      if (chatLink !== undefined) yield* tx.mutate.publicLink.delete({ id: chatLink.id });
     }),
   ),
 

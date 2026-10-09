@@ -5,7 +5,7 @@
     providers,
   } from "#lib/components/ai-elements/open-in-chat/open-in-context.svelte.js";
   import ExternalLink from "@lucide/svelte/icons/external-link";
-  import ChatGPTIcon from "#lib/components/ai-elements/open-in-chat/ChatGPTIcon.svelte";
+  import OpenAIIcon from "#lib/components/ui/OpenAIIcon.svelte";
 
   interface Props {
     class?: string;
@@ -20,7 +20,7 @@
 
 <DropdownMenu.Item {...restProps} class="w-full">
   <a href={url} rel="noopener" target="_blank" class="flex w-full items-center gap-2">
-    <span class="shrink-0"> <ChatGPTIcon size="1em" /> </span>
+    <span class="shrink-0"> <OpenAIIcon class="size-[1em]" /> </span>
     <span class="flex-1">{providers.chatgpt.title}</span>
     <ExternalLink class="size-4 shrink-0" />
   </a>

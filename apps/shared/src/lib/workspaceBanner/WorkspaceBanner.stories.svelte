@@ -33,6 +33,17 @@
 
   const OTHER_WORKSPACE: ViewerCallMember = { ...MEMBER, workspace: { name: "Northwind" } };
 
+  const LINK_MEMBER: ViewerCallMember = {
+    ...MEMBER,
+    url: "https://app.reintersect.com/circles/product/conversation/story-post#decision",
+  };
+
+  const CHAT_LINK_MEMBER: ViewerCallMember = {
+    ...MEMBER,
+    url: "https://app.reintersect.com/agents/story-chat",
+    circle: { name: "Pricing page teardown", emoji: "" },
+  };
+
   const LONG_NAMES: ViewerCallMember = {
     ...MEMBER,
     circle: { name: "Customer research and the importer launch working group", emoji: "🧪" },
@@ -70,6 +81,8 @@
       answer: { ...MEMBER, circle: { name: "Product", emoji: "" } },
     }),
     longNames: bannerClient({ surface: "recap", answer: LONG_NAMES }),
+    link: bannerClient({ surface: "link", answer: LINK_MEMBER }),
+    chatLink: bannerClient({ surface: "link", answer: CHAT_LINK_MEMBER }),
     dismissed: bannerClient({ surface: "recap", answer: MEMBER, token: DISMISSED_TOKEN }),
   };
 
@@ -172,6 +185,14 @@
 
 <Story name="Invite member in another workspace" asChild>
   {@render banner(CLIENTS.inviteOtherWorkspace, "rsvp")}
+</Story>
+
+<Story name="Public link member" asChild>{@render banner(CLIENTS.link, "link")}</Story>
+
+<Story name="Public chat member" asChild>{@render banner(CLIENTS.chatLink, "link")}</Story>
+
+<Story name="Phone 390, public link member" asChild globals={PHONE_390}>
+  {@render banner(CLIENTS.link, "link")}
 </Story>
 
 <Story name="Empty emoji" asChild>{@render banner(CLIENTS.emptyEmoji, "recap")}</Story>

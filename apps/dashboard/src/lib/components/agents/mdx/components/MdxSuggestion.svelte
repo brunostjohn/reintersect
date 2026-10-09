@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { stringAttr } from "$lib/components/agents/mdx/attrs";
+  import { stringAttr } from "@reintersect/agent-markdown-svelte";
   import { getComposerSendContext } from "$lib/components/agents/mdx/composerSendContext";
 
   interface Props {

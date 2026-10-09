@@ -132,6 +132,11 @@ export interface ViewerStartForm {
   readonly enhance: Action<HTMLFormElement>;
 }
 
+export interface ViewerStartLink {
+  readonly href: string;
+  readonly onclick?: () => void;
+}
+
 export interface ViewerIndexPageParam {
   readonly around?: string;
   readonly cursor?: string;

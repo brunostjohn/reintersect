@@ -88,6 +88,7 @@ const approvalLine = (approval: WaitlistApproval, waitlist: WaitlistRow) =>
     ),
     Match.when("open_signup", () => "Let in while the waitlist was off."),
     Match.when("connect", () => "Let in through Connect."),
+    Match.when("public_link", () => "Let in through a public link."),
     Match.when("grandfathered", () => "Let in as an existing workspace owner."),
     Match.when("legacy", () => "Let in from the earlier waitlist."),
     Match.exhaustive,

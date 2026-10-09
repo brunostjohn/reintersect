@@ -56,6 +56,10 @@
       "types": "./src/workspaceAccess/index.ts",
       "default": "./src/workspaceAccess/index.ts"
     },
+    "./publicLinks": {
+      "types": "./src/publicLinks/index.ts",
+      "default": "./src/publicLinks/index.ts"
+    },
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
@@ -159,6 +163,10 @@
     "./schema/singleLineText": {
       "types": "./src/schema/singleLineText.ts",
       "default": "./src/schema/singleLineText.ts"
+    },
+    "./types/publicLink": {
+      "types": "./src/types/publicLink.ts",
+      "default": "./src/types/publicLink.ts"
     },
     "./types/publicRecap": {
       "types": "./src/types/publicRecap.ts",

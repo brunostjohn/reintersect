@@ -5,6 +5,7 @@ import { Config, Effect, Option, Predicate, pipe, String } from "effect";
 import { loadUsableInvite } from "#connect/invite";
 import { connectInviteClaimNonce, readConnectInviteClaim } from "#connect/inviteClaim";
 import { DbError } from "#errors/index";
+import { bindPublicLinkClaim } from "#publicLinks/claim";
 
 const dbFailure = (message: string) => () => new DbError({ message });
 
@@ -40,6 +41,11 @@ const connectClaimAllowsNewWorkspace = Effect.fn("workspaceAccess.connectClaim")
 
   return yield* connectAllowsNewWorkspace(token.value);
 });
+
+const publicLinkClaimCheckFailed = (error: { readonly _tag: string }) =>
+  Effect.logWarning("Failed to check a public link claim for workspace access", {
+    causeTag: error._tag,
+  }).pipe(Effect.as(false));
 
 const connectClaimCheckFailed = (error: { readonly _tag: string }) =>
   Effect.logWarning("Failed to check a Connect claim for workspace access", {
@@ -85,6 +91,12 @@ export const workspaceAccess = Effect.fn("workspaceAccess.check")(function* ({
   );
 
   if (connect) return grant("connect");
+
+  const publicLink = yield* bindPublicLinkClaim({ cookieHeader, email }).pipe(
+    Effect.catchTag("RedisError", publicLinkClaimCheckFailed),
+  );
+
+  if (publicLink) return grant("public_link");
 
   return Option.none<WorkspaceAccessReason>();
 });

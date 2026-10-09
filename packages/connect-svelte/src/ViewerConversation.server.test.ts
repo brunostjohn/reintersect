@@ -413,6 +413,28 @@ describe("ViewerConversation on the server", () => {
     expect(renderBody()).not.toContain("data-permalink-target");
   });
 
+  it("ends at the post's reactions when the replies are left out", () => {
+    const body = renderBody({ includeReplies: false });
+
+    expect(body).toMatch(/<h1[^>]*>\s*Upgrade window for the 0\.25 replicator\s*<\/h1>/u);
+    expect(body).toContain(m.connect_viewer_reaction_label({ emoji: "🎉", count: 4 }));
+    expect(body).not.toContain(m.connect_viewer_activity());
+    expect(body).not.toContain("data-separator-root");
+    expect(body).not.toContain('id="reply-');
+    expect(body).not.toContain("connect-viewer-composer-slot");
+  });
+
+  it("keeps the activity but drops the composer slot when the composer is off", () => {
+    expect(renderBody()).toContain('data-testid="connect-viewer-composer-slot"');
+
+    const body = renderBody({ composer: false });
+
+    expect(body).toContain("data-separator-root");
+    expect(body).toContain(m.connect_viewer_activity());
+    expect(body).toContain('id="reply-reply_rich"');
+    expect(body).not.toContain("connect-viewer-composer-slot");
+  });
+
   it("prints reply dates in UTC so hydration keeps the same text", () => {
     const body = renderBody();
 

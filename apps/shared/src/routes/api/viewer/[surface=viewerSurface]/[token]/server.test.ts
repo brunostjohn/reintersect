@@ -63,8 +63,9 @@ describe("viewer call route", () => {
   it.each([
     ["recap", "call-recap"],
     ["rsvp", "call-rsvp"],
+    ["link", "public-link"],
   ] as const)(
-    "offers a member the call from the %s page in one backend call, forwarding only the session cookie",
+    "offers a member the original from the %s page in one backend call, forwarding only the session cookie",
     async (surface, resource) => {
       const backend = backendAnswering(() => Response.json(MEMBER));
 
@@ -119,6 +120,19 @@ describe("viewer call route", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ member: false });
+  });
+
+  it("answers not a member when the backend refuses a public link", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backendAnswering(() => Response.json({ _tag: "RateLimitError" }, { status: 429 })),
+    );
+
+    const response = await requestViewerCall(SESSION_COOKIE, "link");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ member: false });
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("answers not a member when the session has expired", async () => {

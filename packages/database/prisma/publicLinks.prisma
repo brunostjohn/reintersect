@@ -1,0 +1,43 @@
+enum PublicLinkKind {
+  post
+  decision
+  agentChat
+}
+
+model PublicLink {
+  id                    String                   @id @default(cuid())
+  organizationId        String
+  organization          Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind                  PublicLinkKind
+  token                 String                   @unique
+  teamId                String?
+  team                  Team?                    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId                String?
+  post                  TeamMessageBoardPost?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  decisionId            String?
+  agentConversationId   String?                  @unique
+  agentConversation     MemberAgentConversation? @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
+  includeReplies        Boolean                  @default(false)
+  title                 String
+  sourceCountAtSnapshot Int                      @default(0)
+  createdById           String
+  createdBy             Member                   @relation("PublicLinkCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  snapshotAt            DateTime
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  snapshot              PublicLinkSnapshot?
+
+  @@unique([postId, kind])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([createdById, createdAt(sort: Desc)])
+  @@index([teamId])
+}
+
+model PublicLinkSnapshot {
+  publicLinkId String     @id
+  publicLink   PublicLink @relation(fields: [publicLinkId], references: [id], onDelete: Cascade)
+  token        String
+  payload      Json
+  media        Json
+  createdAt    DateTime   @default(now())
+}

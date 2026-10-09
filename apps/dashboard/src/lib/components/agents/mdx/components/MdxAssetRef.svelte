@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { intAttr, stringAttr } from "@reintersect/agent-markdown-svelte";
   import { m } from "@reintersect/copy/messages";
   import {
     formatAssetPermalinkHash,
@@ -12,7 +13,6 @@
   import { queries } from "@reintersect/zero";
   import { Option } from "effect";
   import { getAttachmentContext } from "$lib/components/agents/mdx/attachmentContext";
-  import { intAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZeroQuery } from "$lib/components/zero";
   import { assetDestination } from "$lib/search/assetDestination";

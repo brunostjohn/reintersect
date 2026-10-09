@@ -71,6 +71,7 @@ model MemberAgentConversation {
   reviewComments          MemberAgentConversationReviewComment[]
   searches                SearchQuery[]                                @relation("searchesAgentConversation")
   referenceOccurrences    ReferenceOccurrence[]
+  publicLink              PublicLink?
 
   @@index([memberId])
   @@index([parentId])

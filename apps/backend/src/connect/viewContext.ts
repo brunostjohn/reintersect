@@ -13,6 +13,7 @@ import { Array, Duration, Effect, Match, Option, Order } from "effect";
 import { DbError } from "#errors/index";
 import { verifyReadOnlyKey } from "./link";
 import { consumeConnectBudget } from "./rateLimit";
+import { connectViewLinks } from "./viewPaths";
 
 export interface ConnectViewTarget {
   readonly connectionId: string;
@@ -46,6 +47,18 @@ export const consumeViewBudget = ({ connectionId, key, budget = "read" }: LoadVi
 export const CONNECT_VIEW_INVALID_KEY_RATE_LIMIT = 60;
 
 const CONNECT_VIEW_INVALID_KEY_RATE_WINDOW = Duration.minutes(1);
+
+export const VIEW_CONTEXT_CIRCLE_SELECT = {
+  id: true,
+  name: true,
+  emoji: true,
+  slug: true,
+  description: true,
+  image: true,
+  imageTransformedAt: true,
+  orgId: true,
+  org: { select: { name: true, logo: true } },
+} satisfies Prisma.TeamSelect;
 
 export const VIEW_LINK_PEERS = {
   where: { role: "peer" },
@@ -156,19 +169,7 @@ export const loadViewContext = Effect.fn("connect.view.loadContext")(function* (
       select: {
         status: true,
         disconnectedAt: true,
-        team: {
-          select: {
-            id: true,
-            name: true,
-            emoji: true,
-            slug: true,
-            description: true,
-            image: true,
-            imageTransformedAt: true,
-            orgId: true,
-            org: { select: { name: true, logo: true } },
-          },
-        },
+        team: { select: VIEW_CONTEXT_CIRCLE_SELECT },
         connection: {
           select: {
             status: true,
@@ -200,13 +201,17 @@ export const loadViewContext = Effect.fn("connect.view.loadContext")(function* (
   return {
     connectionId,
     key,
-    linkNonce,
+    links: connectViewLinks({ connectionId, key, linkNonce }),
     circle,
     peers: connection.peers,
     createdByMemberId: connection.createdByMemberId,
     status,
     endedAt,
-    visibility: { teamId: circle.id, until: endedAt } satisfies ViewVisibility,
+    visibility: {
+      teamId: circle.id,
+      until: endedAt,
+      publicPostId: Option.none<string>(),
+    } satisfies ViewVisibility,
   };
 });
 

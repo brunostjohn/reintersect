@@ -13,12 +13,13 @@ import { Extension } from "@tiptap/core";
 import { type EditorState, Plugin } from "@tiptap/pm/state";
 import { Option, Schema } from "effect";
 import { referenceDetailIdentity } from "#svelte/nodes/externalReference/presentation.ts";
-import { appCallTarget, isSharedCallUrl, resolveCallUrl } from "./callReferenceResolve";
+import { appCallTarget, isSharedCallUrl } from "./callReferenceResolve";
 import {
   addPendingReference,
   finishPendingReference,
   pendingReferencePlugin,
 } from "./pendingReferences";
+import { isPublicLinkUrl, resolvePastedLink } from "./publicLinkResolve";
 
 interface PasteExternalReferenceLinksOptions {
   adapter?: ExternalReferenceAdapter;
@@ -100,14 +101,14 @@ const parsePastedReferenceTarget = (event: ClipboardEvent, text: string) => {
     : { hasAnchor: false, reference: undefined, target: parseExternalReferenceIdentifier(text) };
 };
 
-interface PastedCallHrefOptions {
+interface PastedLinkHrefOptions {
   readonly event: ClipboardEvent;
   readonly text: string;
   readonly adapter: ExternalReferenceAdapter | undefined;
   readonly urls: boolean;
 }
 
-const pastedCallHref = ({ event, text, adapter, urls }: PastedCallHrefOptions) => {
+const pastedLinkHref = ({ event, text, adapter, urls }: PastedLinkHrefOptions) => {
   if (!urls) return undefined;
 
   const href = text.trim();
@@ -116,9 +117,12 @@ const pastedCallHref = ({ event, text, adapter, urls }: PastedCallHrefOptions) =
     html === "" ||
     (typeof DOMParser !== "undefined" &&
       new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() === href);
-  const call = isSharedCallUrl(adapter, href) || appCallTarget(adapter, href) !== undefined;
+  const resolvable =
+    isSharedCallUrl(adapter, href) ||
+    isPublicLinkUrl(adapter, href) ||
+    appCallTarget(adapter, href) !== undefined;
 
-  return adapter && plain && call && !/\s/u.test(href) ? href : undefined;
+  return adapter && plain && resolvable && !/\s/u.test(href) ? href : undefined;
 };
 
 const pastedReferenceNode = (
@@ -243,7 +247,7 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
       return true;
     };
 
-    const pasteCallLink = (view: EditorView, event: ClipboardEvent, href: string) => {
+    const pasteLink = (view: EditorView, event: ClipboardEvent, href: string) => {
       const original = pastedReferenceNode(view.state.schema, href, undefined, href);
       const { from } = view.state.selection;
       const transaction = view.state.tr.replaceSelectionWith(original, false);
@@ -252,8 +256,8 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
 
       event.preventDefault();
       view.dispatch(transaction);
-      void resolveCallUrl(adapter, href).then((resolved) =>
-        finishReference({ token, original, scope, source: "paste_url", result: resolved?.attrs }),
+      void resolvePastedLink(adapter, href).then((attrs) =>
+        finishReference({ token, original, scope, source: "paste_url", result: attrs }),
       );
       return true;
     };
@@ -268,11 +272,9 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
               return false;
 
             const text = event.clipboardData?.getData("text/plain") ?? "";
-            const callHref = pastedCallHref({ event, text, adapter, urls });
+            const linkHref = pastedLinkHref({ event, text, adapter, urls });
 
-            return callHref
-              ? pasteCallLink(view, event, callHref)
-              : pasteReference(view, event, text);
+            return linkHref ? pasteLink(view, event, linkHref) : pasteReference(view, event, text);
           },
         },
       }),

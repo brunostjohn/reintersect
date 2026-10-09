@@ -35,7 +35,8 @@
   interface Props {
     conversation: ViewConversation | undefined;
     failure: ViewerQueryFailure | null;
-    replies: ViewerPagesQuery<ViewReplyPage>;
+    replies: ViewerPagesQuery<ViewReplyPage> | null;
+    composer?: boolean;
     target: ViewerHashTarget | null;
     chatProvider: ConnectChatProvider | null;
     archived: boolean;
@@ -48,6 +49,7 @@
     conversation,
     failure,
     replies,
+    composer = true,
     target,
     chatProvider,
     archived,
@@ -68,12 +70,12 @@
   const listTarget = $derived<ViewerListTarget | null>(
     targetReplyId === null ? null : { key: targetReplyId, placement: "center" },
   );
-  const run = $derived(replies.data === undefined ? undefined : replyRun(replies.data.pages));
+  const run = $derived(replies?.data === undefined ? undefined : replyRun(replies.data.pages));
   const targetMissing = $derived(
-    replies.data !== undefined && anchorMissing(replies.data.pages, targetReplyId),
+    replies?.data !== undefined && anchorMissing(replies.data.pages, targetReplyId),
   );
   const composerVisible = $derived(
-    !archived && (run === undefined ? conversation?.replyCount === 0 : run.provenEnd),
+    composer && !archived && (run === undefined ? conversation?.replyCount === 0 : run.provenEnd),
   );
 
   $effect(() => {
@@ -102,7 +104,7 @@
   </div>
 {/snippet}
 
-{#snippet activity(conversation: ViewConversation)}
+{#snippet activity(conversation: ViewConversation, replies: ViewerPagesQuery<ViewReplyPage>)}
   <section class="flex flex-col gap-4" aria-labelledby={activityId}>
     <div class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
       <h2 id={activityId} class="text-lg font-semibold">
@@ -188,9 +190,11 @@
     <ViewerReactions reactions={conversation.reactions} />
   </div>
 
-  <Separator class="my-6" />
+  {#if replies !== null}
+    <Separator class="my-6" />
 
-  {@render activity(conversation)}
+    {@render activity(conversation, replies)}
+  {/if}
 {/snippet}
 
 <article

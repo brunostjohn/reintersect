@@ -1,6 +1,23 @@
-const SHARED_PREVIEW_PATHS = ["/call/", "/connect/", "/og/"] as const;
+const SHARED_PREVIEW_PATHS = [
+  "/call/",
+  "/connect/",
+  "/og/",
+  "/post/",
+  "/decision/",
+  "/chat/",
+  "/embed/",
+  "/oembed",
+] as const;
 
-const UNINDEXED_PATHS = ["/call/", "/rsvp/", "/connect/*/call/"] as const;
+const UNINDEXED_PATHS = [
+  "/call/",
+  "/rsvp/",
+  "/connect/*/call/",
+  "/post/",
+  "/decision/",
+  "/chat/",
+  "/embed/",
+] as const;
 
 const LINK_PREVIEW_AGENTS = [
   "Slackbot",
@@ -11,6 +28,8 @@ const LINK_PREVIEW_AGENTS = [
   "Discordbot",
   "WhatsApp",
   "TelegramBot",
+  "Iframely",
+  "Embedly",
 ] as const;
 
 const AI_CRAWLER_AGENTS = [

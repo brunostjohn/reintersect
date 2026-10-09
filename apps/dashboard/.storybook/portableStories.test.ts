@@ -160,6 +160,9 @@ import * as onboardingFlows from "$lib/components/onboarding/story/OnboardingFlo
 import * as commandPalette from "$lib/components/palette/CommandPalette.stories.svelte";
 import * as fileThumb from "$lib/components/palette/FileThumb.stories.svelte";
 import * as paletteRow from "$lib/components/palette/PaletteRow.stories.svelte";
+import * as publicLinkChip from "$lib/components/publicLinks/PublicLinkChip.stories.svelte";
+import * as publicLinkDialog from "$lib/components/publicLinks/PublicLinkDialog.stories.svelte";
+import * as shareLinkDialog from "$lib/components/publicLinks/ShareLinkDialog.stories.svelte";
 import * as reactionChip from "$lib/components/reactions/ReactionChip.stories.svelte";
 import * as circleDialog from "$lib/components/teams/addMembersDialog/CircleAddMembersDialog.stories.svelte";
 import * as existingMembers from "$lib/components/teams/addMembersDialog/ExistingMembersList.stories.svelte";
@@ -188,6 +191,7 @@ import * as mobileMembers from "$lib/components/teams/membersTable/MembersTableM
 import * as appConversationNotice from "$lib/components/teams/postView/AppConversationNotice.stories.svelte";
 import * as agentRunCard from "$lib/components/teams/postView/agentRuns/AgentRunCard.stories.svelte";
 import * as createNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.stories.svelte";
+import * as decisionBlockView from "$lib/components/teams/postView/DecisionBlockView.stories.svelte";
 import * as deleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.stories.svelte";
 import * as executeConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.stories.svelte";
 import * as newReplyChip from "$lib/components/teams/postView/NewReplyChip.stories.svelte";
@@ -204,6 +208,8 @@ import * as circleSettingsApps from "$lib/components/ui/settings/parts/circle/ap
 import * as createAppStreamDialog from "$lib/components/ui/settings/parts/circle/apps/CreateAppStreamDialog.stories.svelte";
 import * as editAppStreamDialog from "$lib/components/ui/settings/parts/circle/apps/EditAppStreamDialog.stories.svelte";
 import * as userRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.stories.svelte";
+import * as publicLinksList from "$lib/components/ui/settings/parts/publicLinks/PublicLinksList.stories.svelte";
+import * as workspacePublicLinks from "$lib/components/ui/settings/parts/publicLinks/WorkspacePublicLinks.stories.svelte";
 import * as orgPicker from "$lib/components/ui/sidebar/OrgPickerHeader.stories.svelte";
 import * as externalCollapsible from "$lib/components/ui/sidebar/teams/ExternalCollapsible.stories.svelte";
 import { composeModules } from "./portableStoriesHelpers";
@@ -322,6 +328,12 @@ const modules = {
   recapChat,
   recapTranscriptQuotes,
   recapShareDialog,
+  shareLinkDialog,
+  publicLinkDialog,
+  publicLinkChip,
+  decisionBlockView,
+  publicLinksList,
+  workspacePublicLinks,
   onTheRecordCard,
   recordTrimHandle,
   callStage,

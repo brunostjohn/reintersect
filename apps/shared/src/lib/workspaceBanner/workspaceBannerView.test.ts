@@ -70,4 +70,19 @@ describe("workspace banner view", () => {
       ),
     ).toEqual(Option.some(callUrl));
   });
+
+  it("links a public link straight to the original and drops the page's own query", () => {
+    const originalUrl = "https://app.reintersect.com/circles/launch/conversation/post-1#decision";
+
+    expect(
+      Option.map(
+        workspaceBannerView({
+          surface: "link",
+          answer: { ...MEMBER, url: originalUrl },
+          pageUrl: new URL("https://shared.reintersect.com/decision/pl-1?segment=12&theme=dark"),
+        }),
+        ({ href }) => href,
+      ),
+    ).toEqual(Option.some(originalUrl));
+  });
 });

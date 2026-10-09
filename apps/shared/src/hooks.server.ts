@@ -10,7 +10,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   event.locals.viewer = lazySharedViewer(event.request.headers.get("cookie"));
 
-  return withSharedHeaders(await resolve(event));
+  return withSharedHeaders(await resolve(event), event.url.pathname);
 };
 
 export const handleFetch: HandleFetch = async ({ event, request, fetch }) =>

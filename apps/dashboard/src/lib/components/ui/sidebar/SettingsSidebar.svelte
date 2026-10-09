@@ -10,6 +10,7 @@
   import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
   import { useChatImportFlag } from "$lib/components/chatImport/useChatImportFlag.svelte";
   import CircleListMarks from "$lib/components/connect/CircleListMarks.svelte";
+  import { usePublicLinksFlag } from "$lib/components/publicLinks/usePublicLinksFlag.svelte";
   import {
     getSettingsNavigation,
     navigateWithinSettings,
@@ -37,6 +38,7 @@
 
   const chatImportFlag = useChatImportFlag();
   const callsFlag = useCallsFlag();
+  const publicLinksFlag = usePublicLinksFlag();
 
   const settingsGroups = $derived(
     getSettingsNavigation({
@@ -47,6 +49,7 @@
       hasAgentsFeatureFlag: agentsFlag.flagValue,
       hasChatImportFeatureFlag: chatImportFlag.flagValue,
       hasCallsFeatureFlag: callsFlag.flagValue,
+      hasPublicLinksFeatureFlag: publicLinksFlag.flagValue,
       agentsLabel: agentNoun.titlePlural,
     }),
   );

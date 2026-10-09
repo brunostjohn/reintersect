@@ -7,8 +7,8 @@ import type { JSONContent } from "@tiptap/core";
 import type { ViewContext } from "./viewContext";
 import type { ViewThreadEvent } from "./viewThreadWindow";
 import { decodeUlidTime } from "@reintersect/database/ulid";
-import { connectConversationPath } from "@reintersect/effect/schema";
 import { DateTime, Effect, HashMap, Match, Option, pipe } from "effect";
+import { viewPath } from "./viewPaths";
 import { wholeItemReactions } from "./viewReactions";
 import { viewFileIds } from "./viewResources";
 import { optionalDateTime, toViewAuthor, viewTitle } from "./viewSummary";
@@ -92,11 +92,7 @@ const toViewEventRow = Effect.fn("connect.view.eventRow")(function* ({
               source: {
                 postId: source.id,
                 title,
-                viewerPath: connectConversationPath({
-                  connectionId: context.connectionId,
-                  key: context.key,
-                  postId: source.id,
-                }),
+                viewerPath: viewPath({ context, target: { postId: source.id, replyId: null } }),
                 replyId: event.sourceCommentId,
               },
             }) satisfies ConnectViewEventRow,

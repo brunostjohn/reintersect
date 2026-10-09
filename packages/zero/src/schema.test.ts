@@ -63,6 +63,11 @@ describe("dashboard Zero schema", () => {
     expect(schema.tables).toHaveProperty("teamConnectionPeer");
   });
 
+  it("keeps public link snapshots out of the client schema", () => {
+    expect(schema.tables).not.toHaveProperty("publicLinkSnapshot");
+    expect(schema.tables).toHaveProperty("publicLink");
+  });
+
   it("synchronizes the Better Auth API-key table directly", () => {
     expect(schema.tables).toHaveProperty("apikey");
     expect(schema.tables.apikey.columns).toHaveProperty("metadata");

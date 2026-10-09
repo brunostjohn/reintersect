@@ -1,8 +1,9 @@
+import type { MarkdownBlockPatch } from "@reintersect/agent-markdown-svelte";
 import type { StreamdownToken } from "svelte-streamdown/parser";
-import type { MarkdownBlockPatch, MarkdownParseRequest } from "./types";
+import type { MarkdownParseRequest } from "./types";
+import { MARKDOWN_SYNC_LIMIT, MarkdownParser } from "@reintersect/agent-markdown-svelte/parser";
 import { captureException } from "@sentry/sveltekit";
 import { Cause, Effect, Fiber, Queue } from "effect";
-import { MARKDOWN_SYNC_LIMIT, MarkdownParser } from "./markdownParser";
 import { MarkdownWorkerLive, renderMarkdownRequests } from "./markdownWorkerClient";
 
 export class MarkdownRenderer {

@@ -12,7 +12,7 @@ import {
 } from "@reintersect/database";
 import { Effect, Equal, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { AUSTIN_CTX, createAllDbsLayer, FABIA_CTX, runMutator } from "#__test__/index";
 import {
   InvalidArgumentException,
   NoActionsOnYourselfException,
@@ -555,6 +555,72 @@ describe("[zero.client] org.setCallSetting", () => {
           callRecapEmailsToGuests: false,
           callConsistencyChecks: false,
         });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] org.setPublicLinksEnabled", () => {
+  const readPublicLinksEnabled = Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const organization = yield* db.organization.findUniqueOrThrow({
+      where: { id: REINTERSECT_ORG_ID },
+      select: { publicLinksEnabled: true },
+    });
+
+    return organization.publicLinksEnabled;
+  });
+
+  it.effect(
+    "lets a workspace admin turn public links off and back on",
+    Effect.fn(
+      function* () {
+        const before = yield* readPublicLinksEnabled;
+
+        yield* runMutator(orgClientMutators.setPublicLinksEnabled, {
+          args: { enabled: false },
+          ctx: AUSTIN_CTX,
+        });
+
+        const disabled = yield* readPublicLinksEnabled;
+
+        yield* runMutator(orgClientMutators.setPublicLinksEnabled, {
+          args: { enabled: true },
+          ctx: AUSTIN_CTX,
+        });
+
+        expect([before, disabled, yield* readPublicLinksEnabled]).toStrictEqual([
+          true,
+          false,
+          true,
+        ]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects members who are not admins or owners and leaves the setting alone",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(orgClientMutators.setPublicLinksEnabled, {
+          args: { enabled: false },
+          ctx: FABIA_CTX,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new NotAllowedException({
+                message: "Only workspace admins and owners can change public link settings.",
+              }),
+            ),
+          ),
+        ).toBe(true);
+        expect(yield* readPublicLinksEnabled).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

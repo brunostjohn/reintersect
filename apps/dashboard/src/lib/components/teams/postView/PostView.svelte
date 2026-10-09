@@ -46,6 +46,7 @@
   import Header from "$lib/components/teams/postView/Header.svelte";
   import ConversationNudge from "$lib/components/teams/postView/nudges/ConversationNudge.svelte";
   import { useConversationNudges } from "$lib/components/teams/postView/nudges/useConversationNudges.svelte";
+  import PostPublicLink from "$lib/components/teams/postView/PostPublicLink.svelte";
   import PostReplyDock from "$lib/components/teams/postView/PostReplyDock.svelte";
   import PostReplyList from "$lib/components/teams/postView/PostReplyList.svelte";
   import { pinnedPostHeader } from "$lib/components/teams/postView/pinnedPostHeader.svelte";
@@ -197,6 +198,7 @@
   }));
 
   let scheduleCallOpen = $state(false);
+  let publicLink = $state<ReturnType<typeof PostPublicLink>>();
   providePostCallsState(() => ({
     postId: post.id,
     teamId: post.teamId,
@@ -263,6 +265,7 @@
     onUpdateDecision={openResolveDialog}
     onExecute={() => openExecuteDialog({ source: "actions_bar" })}
     onEdit={canEditPost ? handleEdit : undefined}
+    onSharePublicly={() => publicLink?.open()}
   />
 {/if}
 
@@ -309,6 +312,7 @@
         <div class="flex items-center justify-between">
           <Author {post} {teamSlug} />
           <div class="ml-auto flex items-center gap-2">
+            <PostPublicLink bind:this={publicLink} {post} />
             <Timestamp time={post.createdAt} />
             {#if post.editedAt}
               <EditedTimestamp editedAt={post.editedAt} />
@@ -342,7 +346,7 @@
           </div>
 
           <div class="[&:not(:has(*))]:hidden" {@attach decisionPermalink.scroll}>
-            <DecisionBlock teamId={post.teamId} />
+            <DecisionBlock {post} />
           </div>
           <ConversationNudge {nudges} kind="decide" />
 
@@ -391,6 +395,7 @@
       onUpdateDecision={openResolveDialog}
       onExecute={() => openExecuteDialog({ source: "dropdown" })}
       onEdit={canEditPost ? handleEdit : undefined}
+      onSharePublicly={() => publicLink?.open()}
     />
   </DropdownContextMenu.Root>
 

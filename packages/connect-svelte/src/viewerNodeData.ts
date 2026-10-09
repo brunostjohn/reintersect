@@ -50,6 +50,8 @@ const PLAYBACK_STATUSES = {
   Errored: "errored",
 } as const satisfies Record.ReadonlyRecord<ViewVideoResource["status"], VideoPlaybackStatus>;
 
+const viewerHref = (viewerPath: string) => (viewerPath === "" ? undefined : viewerPath);
+
 export interface MentionLookup<K extends ViewMentionKind> {
   readonly resources: ViewResources;
   readonly kind: K;
@@ -105,7 +107,7 @@ export const postMentionData = ({ mention, backendUrl, ...link }: PostMentionOpt
     content: null,
     createdAt: Date.parse(mention.createdAt),
     replyCount: mention.replyCount,
-    href: mention.viewerPath,
+    href: viewerHref(mention.viewerPath),
     circle: circleData(link),
     author: {
       id: mention.author.id,
@@ -178,7 +180,7 @@ export const citationSourceData = ({ key, quote, backendUrl }: CitationSourceOpt
       createdAt: timeOf(quote.createdAt),
       editedAt: timeOf(quote.editedAt),
     },
-    href: quote.viewerPath,
+    href: viewerHref(quote.viewerPath),
   }) satisfies CitationSourceData;
 
 export const callOf = (resources: ViewResources, callId: string) =>
@@ -220,6 +222,14 @@ export const customEmojiRecord = ({ id, emoji }: CustomEmojiOptions) =>
     createdAt: 0,
     deletedAt: emoji.deletedAt === null ? null : Date.parse(emoji.deletedAt),
   }) satisfies CustomEmojiRecord;
+
+export const customEmojiByName = (resources: ViewResources, name: string) =>
+  Option.getOrUndefined(
+    Option.map(
+      Array.findFirst(Record.toEntries(resources.customEmoji), ([, emoji]) => emoji.name === name),
+      ([id, emoji]) => customEmojiRecord({ id, emoji }),
+    ),
+  );
 
 export const customEmojiSource = (circle: ViewCircle | undefined) =>
   ({
@@ -280,6 +290,7 @@ export const momentPath = ({ resources, assetId, timeMs }: MomentPathOptions) =>
     Option.orElse(() =>
       Option.map(Record.get(resources.videos, assetId), ({ viewerPath }) => viewerPath),
     ),
+    Option.filter((viewerPath) => viewerPath !== ""),
   );
 
 export const textReactionGroup = ({ key, anchor, reactions }: ViewTextReactionGroup) =>

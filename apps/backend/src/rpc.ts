@@ -52,6 +52,8 @@ import {
   ModelProviderSchema,
   NotificationStreamEventSchema,
   ReintersectCallReferenceDetails,
+  ReintersectDecisionReferenceDetails,
+  ReintersectPostReferenceDetails,
   SetupFlowKindSchema,
   SetupFlowSchema,
   TypingScopeSchema,
@@ -614,6 +616,13 @@ export class IntegrationsRPC extends RpcGroup.make(
       details: ReintersectCallReferenceDetails,
       timelineOriginMs: Schema.NullOr(Schema.Number),
     }),
+    error: ExternalReferenceError,
+  }).middleware(OrgRpcMiddleware),
+  Rpc.make("ResolvePublicLinkShare", {
+    payload: Schema.Struct({
+      url: Schema.String.pipe(Schema.maxLength(2048)),
+    }),
+    success: Schema.Union(ReintersectPostReferenceDetails, ReintersectDecisionReferenceDetails),
     error: ExternalReferenceError,
   }).middleware(OrgRpcMiddleware),
   Rpc.make("RefreshExternalReference", {

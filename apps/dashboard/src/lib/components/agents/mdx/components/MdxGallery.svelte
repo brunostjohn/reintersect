@@ -3,16 +3,15 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ImageOff from "@lucide/svelte/icons/image-off";
+  import { intAttr, stringAttr } from "@reintersect/agent-markdown-svelte";
+  import {
+    resolveImageThumbUrl,
+    resolveImageUrl,
+  } from "@reintersect/agent-markdown-svelte/imageAttrs";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { prefersReducedMotion } from "svelte/motion";
   import { SvelteSet } from "svelte/reactivity";
-  import {
-    intAttr,
-    resolveImageThumbUrl,
-    resolveImageUrl,
-    stringAttr,
-  } from "$lib/components/agents/mdx/attrs";
   import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
 
   const EDGE_THRESHOLD_PX = 2;

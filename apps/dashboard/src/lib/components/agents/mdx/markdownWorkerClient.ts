@@ -1,4 +1,5 @@
-import type { MarkdownBlockPatch, MarkdownParseRequest } from "./types";
+import type { MarkdownBlockPatch } from "@reintersect/agent-markdown-svelte";
+import type { MarkdownParseRequest } from "./types";
 import { Worker as EffectWorker } from "@effect/platform";
 import { BrowserWorker } from "@effect/platform-browser";
 import { Effect, Layer, Queue, Stream } from "effect";

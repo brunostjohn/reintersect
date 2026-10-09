@@ -8,18 +8,12 @@ import type { ViewCallRef } from "./viewCallRefs";
 import type { ViewContext } from "./viewContext";
 import { PrismaService } from "@reintersect/database";
 import {
-  connectCallAnchorId,
-  connectCallRecapUrl,
-  connectConversationUrl,
-} from "@reintersect/effect/schema";
-import { shareUrl } from "@reintersect/effect/utils";
-import {
   quotedVideoIds,
   referencedCallIds,
   referencedConversationIds,
   referencedDecisionIds,
 } from "@reintersect/tiptap/server";
-import { Array, Effect, HashMap, HashSet, Option } from "effect";
+import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { DbError } from "#errors/index";
 import { findViewCallRefs } from "./viewCallRefs";
 import { loadVisibleFiles } from "./viewFiles";
@@ -32,24 +26,18 @@ interface ViewerCallTargetOptions {
   readonly ref: ViewCallRef;
 }
 
-const viewerCallTarget = ({ context, ref }: ViewerCallTargetOptions) => {
-  const conversation = {
-    shareUrl,
-    connectionId: context.connectionId,
-    key: context.key,
-    postId: ref.postId,
-  };
-
-  return {
-    callId: ref.originCallId,
-    postId: ref.postId,
-    teamSlug: context.circle.slug,
-    title: ref.title,
-    url: ref.summaryReady
-      ? connectCallRecapUrl({ ...conversation, callId: ref.originCallId })
-      : `${connectConversationUrl(conversation)}#${connectCallAnchorId(ref.originCallId)}`,
-  } satisfies ViewerCallTarget;
-};
+const viewerCallTarget = ({ context, ref }: ViewerCallTargetOptions) =>
+  Option.map(
+    context.links.callUrl(ref),
+    (url) =>
+      ({
+        callId: ref.originCallId,
+        postId: ref.postId,
+        teamSlug: context.circle.slug,
+        title: ref.title,
+        url,
+      }) satisfies ViewerCallTarget,
+  );
 
 export interface LoadViewDocumentScopeOptions {
   readonly context: ViewContext;
@@ -64,13 +52,7 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
 
   const { visibility } = context;
   const { id: teamId, orgId } = context.circle;
-  const conversationUrl = (postId: string) =>
-    connectConversationUrl({
-      shareUrl,
-      connectionId: context.connectionId,
-      key: context.key,
-      postId,
-    });
+  const { conversationUrl } = context.links;
   const ids = referencedConversationIds(documents);
   const videoIds = quotedVideoIds(documents);
   const callIds = referencedCallIds(documents);
@@ -114,7 +96,7 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
           where: {
             id: { in: decisionIds },
             post: visiblePostsWhere(visibility),
-            ...visibleDecisionWhere(visibility.until),
+            ...visibleDecisionWhere(visibility),
           },
           select: { id: true, postId: true, titleText: true },
         })
@@ -135,9 +117,10 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
     ]),
     calls: HashMap.fromIterable(
       Array.filterMap(callIds, (id) =>
-        Option.map(
+        pipe(
           HashMap.get(refsById, id),
-          (ref) => [id, viewerCallTarget({ context, ref })] as const,
+          Option.flatMap((ref) => viewerCallTarget({ context, ref })),
+          Option.map((target) => [id, target] as const),
         ),
       ),
     ),

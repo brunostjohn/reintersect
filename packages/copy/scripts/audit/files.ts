@@ -74,9 +74,13 @@ export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
   scanRoot("packages/recap-svelte/src", ["**/*Playground*.svelte", "**/*Fixtures.ts"]),
   scanRoot("packages/connect-svelte/src", ["**/*Playground*.svelte", "**/*Fixtures.ts"]),
   scanRoot("apps/shared/src", ["**/*Fixture.ts"]),
+  scanRoot("packages/agent-markdown-svelte/src", []),
 ];
 
 export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
+  "apps/backend/src/publicLinks/snapshot/chat.ts",
+  "apps/backend/src/publicLinks/snapshot/chatMedia.ts",
+  "apps/backend/src/publicLinks/snapshot/chatSteps.ts",
   "apps/dashboard/vite.config.ts",
   "apps/background-jobs/src/notifications/pollClosed.ts",
   "apps/background-jobs/src/notifications/connectConversionReminder.ts",

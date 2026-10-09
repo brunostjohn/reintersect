@@ -378,7 +378,7 @@
           <RecapShare
             {callId}
             shareToken={record.recapShareToken ?? null}
-            onCopy={(link) => void copy(link, m.common_status_link_copied())}
+            onCopy={copyTextToClipboard}
           />
         {/if}
         <RecapMenu

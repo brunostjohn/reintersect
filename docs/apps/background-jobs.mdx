@@ -392,6 +392,10 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `RemovePostDecisionNotifications`
 - `RemoveWorkspaceMemberNotifications`
 - `RetractMemories`
+- `RevalidatePublicLinks` (`revalidate-public-links`, payload `{ links: [{ kind, token }] }`, a
+  non-empty array, three attempts with exponential backoff from 5 s): revalidates the share app's
+  cached pages for public post, decision and agent chat links. Described under
+  [Public links](#public-links).
 - `RevalidatePublicRecaps` (`revalidate-public-recaps`, payload `{ callIds }`, three attempts with
   exponential backoff): the single owner of public recap and invite page revalidation and of the
   `recap:events:<callId>` publish. For each call it evicts the chrome and every
@@ -401,8 +405,11 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   tracked recap token and `/rsvp/<token>`, `/rsvp/<token>/__data.json` and `/rsvp/<token>/og.png`
   for every tracked invite token, with
   `x-prerender-revalidate` (`publicRecapRevalidationUrls` and `publicRsvpRevalidationUrls` in
-  `src/calls/publicRecapRevalidation.ts`; `__data.json` is adapter-vercel's separate ISR entry for
-  the page's load data, and the share app keeps SvelteKit's default `trailingSlash: "never"`).
+  `src/calls/publicRecapRevalidation.ts`, both over `publicPageRevalidationUrls`; `__data.json` is
+  adapter-vercel's separate ISR entry for the page's load data, and the share app keeps SvelteKit's
+  default `trailingSlash: "never"`). The request mechanics live in `src/lib/shareAppRevalidation.ts`
+  (`revalidateSharePage`, `sharedIsrBypassToken`, `REVALIDATE_CONCURRENCY`), shared with
+  `revalidate-public-links`.
   Each request has a 10-second timeout (30 seconds for `og.png`, whose regeneration renders the
   card), is retried twice with jittered exponential backoff on a
   transport error, a timeout or a 5xx, and is sent with the HTTP client's tracing disabled so the
@@ -424,6 +431,11 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   importing `BackgroundJobs`, whose module imports the job list: a job module that did would see
   itself as `undefined` in `jobs` whenever it is imported first.
 - `RevokePersonalCommandEnvironments`
+- `RevokeWorkspacePublicLinks` (`revoke-workspace-public-links`, payload
+  `{ organizationId, sharedBefore }`, six attempts with exponential backoff from 10 s and 0.2
+  jitter): deletes the workspace's `PublicLink` rows created at or before `sharedBefore` and clears
+  the recap share columns of calls shared at or before it. Described under
+  [Public links](#public-links).
 - `RunBackfill`
 - `RunGeneration`
 - `RunRepositorySetup`
@@ -4939,6 +4951,49 @@ entrypoints the dashboard imports at runtime:
   `CONNECTOR_IMPORT_JOB_OPTIONS` and `connectorImportKey` so the backend enqueues the first
   connector import page with the same retry policy and idempotency key family the worker uses for
   every later page.
+
+## Public links
+
+The worker owns the share app revalidation and the workspace revoke for
+[public links](/architecture/public-links). The backend imports these from
+`@reintersect/background-jobs` (`src/exports/services/index.ts`):
+
+- `invalidatePublicLinks({ links })` (`src/publicLinks/invalidation.ts`) queues
+  `revalidate-public-links` for `{ kind, token }` pairs in batches of 20
+  (`PUBLIC_LINK_REVALIDATION_BATCH`), three attempts with exponential backoff from 5 seconds. A
+  scheduling failure is logged and ignored, so the committed change stands. The backend runs it
+  through `defer` after the mutation commits. `PUBLIC_LINK_REF_SELECT` is the `{ kind, token }`
+  select every caller reads the links with, before a delete cascades them away.
+- `invalidateTeamPublicLinks({ teamId, createdById? })` reads a circle's links (only one sharer's
+  when `createdById` is set) and queues them; failures are logged and ignored.
+- `revokeWorkspacePublicLinks({ organizationId, sharedBefore })` (`src/publicLinks/revoke.ts`)
+  runs after commit whenever an admin flips the workspace switch, with `sharedBefore` set to the
+  time of the change. It reads the `PublicLink` rows created at or before the cutoff and the calls
+  whose recap share token was shared at or before it or has no share time (`revokedLinksWhere`
+  and `revokedRecapsWhere` in `src/publicLinks/revokeScope.ts`). While the workspace still reads
+  off, it queues `invalidatePublicLinks` and `invalidatePublicRecaps` (revalidation and Redis
+  eviction) for them. It then queues `revoke-workspace-public-links` with the same scope and returns
+  `{ linkCount, recapCount }` for `workspace_public_links_changed`. Switching on runs the same
+  sweep with the enable time as the cutoff, so leftovers from a failed revoke never revive.
+- `invalidateWorkspacePublicPages(orgId)` and `invalidateUserPublicPages(userId)`
+  (`src/calls/publicRecapInvalidation.ts`) also queue the workspace's links, or the links shared by
+  the user's members, beside the calls they already covered.
+
+`RevalidatePublicLinks` (`src/jobs/revalidatePublicLinks.ts`) skips with a debug log when
+`SHARED_ISR_BYPASS_TOKEN` is not set. Otherwise, at most `REVALIDATE_CONCURRENCY` links at a time,
+it sends `GET` with `x-prerender-revalidate` to `/<segment>/<token>`, its `__data.json`, its
+`og.png` and `/embed/<segment>/<token>` on `shareUrl` (`publicLinkRevalidationUrls` in
+`src/publicLinks/revalidation.ts`) through `revalidateSharePage`, the same timeouts and retries the
+recap job uses, and logs each outcome with the link kind and the first 12 characters of the
+token's SHA-256. There is no Redis to evict and no tracked path set: a link's token is its only
+path, and the backend reads it before deleting. The full list of sources is in
+[Public links: Invalidation](/architecture/public-links#invalidation).
+
+`RevokeWorkspacePublicLinks` (`src/jobs/revokeWorkspacePublicLinks.ts`) is the durable half of the
+workspace revoke. Outside any transaction, it deletes the `PublicLink` rows matching
+`revokedLinksWhere` and sets `recapShareToken`, `recapSharedAt` and `recapSharedById` to null on the
+calls matching `revokedRecapsWhere`, then logs both counts. Both writes are idempotent, so a retry
+finishes whatever an earlier attempt left.
 
 ## Deployment
 

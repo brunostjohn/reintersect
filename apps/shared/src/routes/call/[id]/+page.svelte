@@ -16,7 +16,7 @@
     SharedRecapState,
   } from "$lib/recapChrome";
   import { recapMetaTags } from "$lib/recapMeta";
-  import { recapOpenUrl, recordRecapOpen } from "$lib/recapOpen";
+  import { postBeacon, recapOpenUrl } from "$lib/recapOpen";
   import { readRecapView, recapViewUrl } from "$lib/recapPermalink";
   import WorkspaceBanner from "$lib/workspaceBanner/WorkspaceBanner.svelte";
 
@@ -48,7 +48,7 @@
   $effect(() => {
     if (!ready) return;
 
-    untrack(() => recordRecapOpen(recapOpenUrl(list)));
+    untrack(() => postBeacon(recapOpenUrl(list)));
   });
 </script>
 

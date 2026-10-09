@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { m } from "@reintersect/copy/messages";
-  import { StaticImage } from "@reintersect/tiptap-svelte";
+  import { intAttr, stringAttr } from "@reintersect/agent-markdown-svelte";
   import {
-    intAttr,
     resolveImageThumbUrl,
     resolveImageUrl,
-    stringAttr,
-  } from "$lib/components/agents/mdx/attrs";
+  } from "@reintersect/agent-markdown-svelte/imageAttrs";
+  import { m } from "@reintersect/copy/messages";
+  import { StaticImage } from "@reintersect/tiptap-svelte";
   import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
 
   interface Props {

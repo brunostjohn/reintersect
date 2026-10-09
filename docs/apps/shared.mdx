@@ -1,14 +1,16 @@
 ---
 title: "Share app"
-description: "The public, server-rendered call recap app on shared.reintersect.com: routes, rendering and caching, Open Graph images, robots, environment, deployment, and local development."
+description: "The public, server-rendered share app on shared.reintersect.com (call recaps, invites, the Connect viewer and public links): routes, rendering and caching, Open Graph images, robots, environment, deployment, and local development."
 ---
 
 `apps/shared` (`@reintersect/shared`) is the public SvelteKit app at `https://shared.reintersect.com`.
 It renders pages that must work for someone without a Reintersect account and must unfurl when the
 link is pasted into Slack, iMessage, or a social feed: the call recap at `/call/<token>`, a
 guest's call invite at `/rsvp/<token>`, the Connect read-only viewer at
-`/connect/<connectionId>/<key>` (see [Connect viewer](#connect-viewer)), and the Connect invite
-landing at `/connect/join/<token>` (see [Connect invite landing](#connect-invite-landing)).
+`/connect/<connectionId>/<key>` (see [Connect viewer](#connect-viewer)), the Connect invite
+landing at `/connect/join/<token>` (see [Connect invite landing](#connect-invite-landing)), and
+public links to a post, a decision or an agent chat at `/post/<token>`, `/decision/<token>` and
+`/chat/<token>` (see [Public links](#public-links)).
 
 It exists so the dashboard can stay what it is. `apps/dashboard` is a pure SPA (`adapter-static`,
 fallback `index.html`, root `ssr = false`), and the desktop shell and the PWA service worker serve
@@ -34,9 +36,13 @@ change all three, so they live here instead, on their own origin, with no sessio
 | `/rsvp/[token]` | A guest's answer to an emailed call invite, cached with ISR like the recap. See [Guest RSVP](#guest-rsvp). |
 | `/rsvp/[token]/og.png` | The invite's 1200×630 sharing image (`src/lib/server/rsvpOg.ts`), cached like the recap's. |
 | `/rsvp/[token]/invite.ics` | The invite's calendar file, proxied from the backend (`src/lib/server/rsvpIcs.ts`). Not cached. |
-| `/api/viewer/[surface=viewerSurface]/[token]` | Whether the signed-in viewer is a member of the call's circle, for the member banner on the recap (`recap`) and invite (`rsvp`) pages. Never cached. See [Signed-in viewers](#signed-in-viewers). |
+| `/[kind=publicLinkKind]/[token=publicLinkToken]` | A public link: `/post/<token>`, `/decision/<token>` or `/chat/<token>`, cached with ISR. See [Public links](#public-links). |
+| `/[kind=publicLinkKind]/[token=publicLinkToken]/og.png` | The public link's 1200×630 card (`src/lib/server/publicLinkOg.ts`), cached like the recap's. |
+| `/embed/[kind=publicLinkKind]/[token=publicLinkToken]` | The 560×188 compact card for iframes, server rendered only (`csr = false`) and frameable from any site. |
+| `/oembed` | The oEmbed endpoint for public links (`?url=&format=json&maxwidth=`). Not cached by ISR. |
+| `/api/viewer/[surface=viewerSurface]/[token]` | Whether the signed-in viewer is a member of the call's circle, or can read a public link's source, for the member banner on the recap (`recap`), invite (`rsvp`) and public link (`link`) pages. Never cached. See [Signed-in viewers](#signed-in-viewers). |
 | `/robots.txt` | Prerendered from `src/lib/robots.ts`. |
-| `/og/unavailable.png`, `/og/writing.png` | The sharing images for the error states, prerendered at build time. See [Error pages](#error-pages). |
+| `/og/unavailable.png`, `/og/writing.png`, `/og/link-unavailable.png` | The sharing images for the error states (the last for a missing public link), prerendered at build time. See [Error pages](#error-pages). |
 | `/email/face/[seed=emailSeed]/[initials=emailInitials].png` | A 112px round facehash face for emails (`src/lib/server/emailImages.ts`), drawn by the OG pipeline's `OgFace` and `facehashFace`. The seed is an opaque id (letters, digits, `_` and `-`, at most 64; the worker uses the member id so the face matches the app) and the initials are up to four letters, or `-` for none; nothing else about the person is in the URL. |
 | `/email/workspace/[seed=emailSeed]/[initials=emailInitials].png` | A 96px rounded-square initials tile for a workspace without a logo (`workspaceTileHtml` in `src/lib/og/workspaceTile.ts`), coloured from the workspace id like the app's `WorkspaceAvatar`. |
 | `/email/*.png`, `/email/geist-*.woff2` | Static email assets in `static/email`: the dots mark and the word-only logo at 2x in light and dark, and the Geist fonts. Regenerate with `pnpm --filter @reintersect/shared email:assets` (`scripts/generateEmailAssets.ts`). |
@@ -72,7 +78,10 @@ so it is inlined at build time. Vercel keeps one response per path and ignores t
 | `/call/<token>` | `SHARED_ISR_CONFIG` | 2 hours (`expiration: 7200`) | Vercel's default |
 | `/call/<token>/__data.json` | the page's config (adapter-vercel adds the entry) | 2 hours | Vercel's default |
 | `/call/<token>/og.png` | `SHARED_OG_ISR_CONFIG` | 30 days (`expiration: 2592000`) | `public, max-age=86400` on a 200 |
-| `/og/unavailable.png`, `/og/writing.png` | `prerender = true` | static files for the deployment | Vercel's default |
+| `/og/unavailable.png`, `/og/writing.png`, `/og/link-unavailable.png` | `prerender = true` | static files for the deployment | Vercel's default |
+| `/<segment>/<token>`, its `__data.json`, `/embed/<segment>/<token>` | `SHARED_ISR_CONFIG` | 2 hours | Vercel's default |
+| `/<segment>/<token>/og.png` | `SHARED_OG_ISR_CONFIG` | 30 days | `public, max-age=86400` on a 200 |
+| `/oembed` | `isr: false` | not kept | `public, max-age=300` |
 | `/email/face/<seed>/<initials>.png`, `/email/workspace/<seed>/<initials>.png` | `SHARED_OG_ISR_CONFIG` | 30 days | `public, max-age=31536000, immutable` (an image never changes for its URL) |
 | `/email/*.png`, `/email/*.woff2` | `static/` | static files for the deployment | Vercel's default, with `access-control-allow-origin: *` |
 
@@ -114,7 +123,10 @@ The server HTML carries the chrome: the header and the summary (its spine sectio
 notes), and nothing more.
 
 `svelte.config.js` hashes the inline theme `<script>` in `src/app.html` into the CSP, and
-`src/csp.test.ts` checks that it is allowed.
+`src/csp.test.ts` checks that it is allowed. The script picks dark unless the system prefers light,
+and a `?theme=light` or `?theme=dark` query wins over the system (an embed host uses it to match
+its page). It runs in the browser, so the query never changes the cached HTML; `csp.test.ts` runs
+the script against each case.
 
 ### The recap page
 
@@ -232,12 +244,12 @@ browser never sends a cookie to the backend, so no credentialed CORS is involved
   HTML stays the same for everyone. Only uncached routes may read it.
 - **Membership.** `GET /api/viewer/[surface]/[token]`
   (`src/routes/api/viewer/[surface=viewerSurface]/[token]/+server.ts`; the `viewerSurface` matcher in
-  `src/params/` allows `recap` and `rsvp`; `config = { isr: false }`, `Cache-Control: private,
+  `src/params/` allows `recap`, `rsvp` and `link`; `config = { isr: false }`, `Cache-Control: private,
   no-store`, `Vary: Cookie`) answers `{ member: false }` at once, with no backend call, when the
   request carries no session cookie (`viewerSessionCookie`, the same check `locals.viewer` uses).
   Otherwise `readViewerCall` (`src/lib/server/viewer/call.ts`) goes straight to the backend's
-  `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` with that cookie and the
-  same timeout, without reading `locals.viewer` first: the surface endpoint authenticates the
+  `GET /share-viewer/call-recap/:token`, `/share-viewer/call-rsvp/:token` or (for `link`, through a
+  plain `HttpClient` call) `/share-viewer/public-link/:token` with that cookie and the same timeout, without reading `locals.viewer` first: the surface endpoint authenticates the
   session itself, so each check is one backend call. It returns
   `{ member: true, url, circle: { name, emoji }, workspace: { name } | null }` or
   `{ member: false }`. Every failure is `{ member: false }` with a 200. The answer is checked
@@ -276,6 +288,10 @@ browser never sends a cookie to the backend, so no credentialed CORS is involved
     on a missing, expired or failed page. `workspaceBannerView` carries the page's current
     `?segment=`, `?message=` or `?pane=` onto the link with `recapPermalinkUrl`, so a cited moment
     opens in the app at the same place, and the link keeps `source=share`.
+  - **Public link page.** `PublicLinkPage.svelte` mounts it with `surface="link"`. The note reads
+    "You have the original in Reintersect" and the action "Open in Reintersect"
+    (`public_links_viewer_member_note`, `public_links_viewer_member_open_in_app`), linking to the
+    conversation, decision or agent chat. A member never sees the "Bring your team" strip there.
   - **Invite page.** `routes/rsvp/[token]/+page.svelte` mounts it with `surface="rsvp"`. The link is the call's card in its conversation (`?call=<callId>`), where
     members answer. The invite's own query, such as `?choice=`, is not carried.
   - **Another workspace.** The link then goes through the dashboard's `/open/<workspaceId>/<path>`
@@ -816,6 +832,104 @@ server HTML with JavaScript off (the sentence, both paths, the meta), the 410 an
 timed-out landing and a hydration that asks the backend nothing. `e2e/setup/connectJoin.setup.ts`
 seeds an open, an expired and a used invite (`e2e/fixtures/connectJoinSeed.ts`).
 
+## Public links
+
+A public link is a frozen snapshot of a post, a decision or an agent chat that anyone can read; the
+product rules, the backend and the invalidation are in [Public links](/architecture/public-links).
+This app serves the pages, the cards, the embed and oEmbed.
+
+**Routes and data.** `[kind=publicLinkKind]` matches the segments in `PUBLIC_LINK_SEGMENTS`
+(`post`, `decision`, `chat`) and `[token=publicLinkToken]` uses `isPublicLinkTokenShape`, so any
+other shape is the app's plain 404. The page and the embed share `loadPublicLinkPage`
+(`src/lib/server/publicLinkPage.ts`), which reads `GET /public-links/:token` on the server through
+`readSharedPublicLink` (`publicLinkApi.ts`: plain `HttpClient` plus
+`Schema.decodeUnknown(PublicLinkSchema)`, an 8-second timeout, decoupled from the backend's `api.ts`).
+404 is `Missing`; 429 (`rateLimited`), a 5xx, a timeout or an unreachable backend is `Unavailable`;
+a token whose kind does not match its segment is `Missing`. The load returns the encoded link, the
+page, embed and oEmbed URLs and the browser-facing backend URL. `Missing` and `Unavailable` set
+`x-shared-status` to 404 and 503, so ISR keeps a missing page but never an unavailable one.
+
+**The page.** `PublicLinkPage.svelte` draws `ConnectViewerFrame` with a `footer` and the zinc
+`theme-color` (`#09090b`), and wraps the content in `ViewerContentScope` from
+`@reintersect/connect-svelte` over one static resource source (`snapshotSources`), so the viewer's
+node views read the snapshot's `resources` and nothing fetches:
+
+- `PublicLinkMasthead`: the page's one header block, 8px between rows and 40px before the content (56px from `sm`).
+  It opens with the workspace tile and name and the circle with its emoji when there is one. A chat
+  then has its title, opening with the agent's blobatar as an inline element (sized and cropped to
+  the title's cap height, so a wrapped title's next line starts under it), and a byline: the
+  harness logo and label (`ClaudeIcon` + Claude Code or `OpenAIIcon` + Codex from
+  `@reintersect/ui`, picked by `payload.agent.harness`; nothing for the Reintersect agent), "with"
+  (or "With" when nothing comes before it) plus the owner's face and name, then the snapshot date.
+  A chat never says who shared it, since only its owner can. A post or a decision ends the block
+  with "Shared by" plus the sharer's face and name, then the date; a post its author shared says
+  only "Shared on \<date>", because the post's own header already names them. Dates are the
+  snapshot date in UTC. Rows wrap instead of truncating, and each `·` sits in a 16px slot that
+  the row clips at a line start, so a wrapped line never opens with a dot.
+- `PublicPostView`: `ViewerConversation` with `composer={false}`, and `replies={null}` for a link
+  shared without replies. The frozen reply page seeds a TanStack infinite query that never fetches
+  (`snapshotRepliesQuery`), and a `#reply-<id>` hash anchors the reply after mount.
+- `PublicDecisionView`: `ViewerDecision` with `variant="page"` and a "From" line naming the post.
+- `PublicChatView` (`src/lib/publicLinks/chat/`): the transcript under the masthead. The turns
+  render through connect-svelte's `ViewerVirtualList` (a run that
+  is proven at both ends, so it never pages); the server renders the first window, 100 turns. Each
+  user turn is a prompt bubble with its attachments, each assistant turn agent markdown rendered
+  with `svelte-streamdown` and `@reintersect/agent-markdown-svelte` (`ChatMarkdown.svelte`; the
+  pure MDX components plus the public `Mention`, `Cite`, `Image`, `Gallery` and `Video` in
+  `mdxRegistry.ts`, where a video is its poster and a person mention without a photo shows their
+  facehash), and steps as one-line rows: runs of up to three show inline, longer runs collapse
+  into a "N steps" `<details>` (`chatBlocks.ts`). The `<details>` opens and closes with CSS alone
+  (`::details-content` grid rows over 200ms, the steps fading in over 500ms, opacity only under
+  reduced motion), so it works without JavaScript; its open state lives in the view so a run
+  scrolled out of the virtual window reopens as it was. Previews, asset references, file cards,
+  video moments, buttons and suggestions do not render.
+- The footer: `ViewerConversionBanner` with the link variant
+  (`start={{ href: <backendUrl>/public-links/<token>/start }}`) for anyone who is not a member,
+  then `RecapAttribution` labelled "Made with Reintersect".
+
+`WorkspaceBanner` with `surface="link"` gives members the "Open in Reintersect" pill (see
+[Signed-in viewers](#signed-in-viewers)), and the page posts the open beacon,
+`POST /public-links/:token/open` (`publicLinkOpenBeaconUrl`), once after hydration through
+`postBeacon` (`src/lib/recapOpen.ts`), which the recap's open request uses too.
+
+**Head tags.** `publicLinkMetaTags` (`src/lib/publicLinks/meta.ts`) builds on `connectMetaTags`:
+the title, an excerpt or a per-kind description, the canonical URL, Open Graph with the `og.png`
+card, a Twitter `summary_large_image` card plus `twitter:player` (the embed URL, 560×188), the
+oEmbed `<link rel="alternate" type="application/json+oembed">`. A ready page gets its one
+`theme-color` (`#09090b`) from `ConnectViewerFrame`, and the state pages get it from
+`publicLinkStateMeta`. A ready page also sends `Link: <oembed url>; rel="alternate";
+type="application/json+oembed"`: the load sets the private `x-shared-append-link` header and
+`withSharedHeaders` appends it after SvelteKit's preload entries, then drops it. No `og:video`:
+X and Discord do not iframe arbitrary sites, so the card image is what they show. The missing and
+unavailable states (`PublicLinkStateView`) use `/og/link-unavailable.png`.
+
+**The card.** `/[kind]/[token]/og.png` (`publicLinkOgResponse`) draws `PublicLinkOgCard`
+(built by `publicLinkOgCard` in `src/lib/og/publicLinkCard.ts`), one hero per kind on the zinc
+ground with identity at the top, people at the bottom left and the wordmark at the bottom right. A
+post leads with its circle emoji and circle name above a title stepped by length, with the reply
+faces and count; a decision carries a tilted "Decision" stamp with the gavel, the title and the
+summary as a pull-quote, with the cited people's faces (`publicLinkOgPeople`); a chat shows the first
+prompt as a bubble with the prompters' faces, a large Blobatar, the harness or agent name and an
+"N steps" ribbon in the Blobatar's colour. Each card takes one accent from its identity: a post's is
+sampled from its emoji (`emojiAccent`, lightened to 4.5:1 on the ground, none for grey emoji). A
+missing link answers an empty 404 and an unavailable one an empty 503. An avatar the renderer
+cannot decode (WebP) falls back to its facehash.
+
+**The embed.** `/embed/[kind]/[token]` renders `PublicLinkEmbedCard` alone (`csr = false`, no
+banner, no beacon): a 188px-high card with the workspace and circle line, the title, an excerpt,
+facts, up to three faces and the Reintersect mark, all one link that opens the page in a new tab.
+It is the only frameable path (see [Robots and headers](#robots-and-headers)). `?theme=light` or
+`?theme=dark` picks the theme. A malformed embed URL or a failed load renders the card's own state
+(`PublicLinkEmbedState`) from `+error.svelte`, never the full-page screen.
+
+**oEmbed.** `/oembed?url=<page url>&format=json&maxwidth=<n>` accepts only a public link page URL
+on this app's own origin (`parseOembedPageUrl`), reads the link, and answers a `rich` oEmbed
+(`publicLinkOembed`): `html` from `getPublicLinkEmbedHtml`, the width at most 560 and never more than
+`maxwidth`,
+the height 188, the `og.png` thumbnail and `cache_age` of an hour. Any other format is 501, a bad
+URL 400, a missing link 404 and an unavailable one 503. It is not an ISR route and answers
+`Cache-Control: public, max-age=300` with no CORS headers.
+
 ## Error pages
 
 `src/lib/RecapStateView.svelte` is the page a visitor sees when a link doesn't open a recap. The
@@ -852,6 +966,10 @@ and the status second. `sharedErrorView` then folds in what the live stream repo
 The copy lives in `calls-recap.json` under `calls_recap_share_*`. Motion is CSS only and runs from
 the server HTML, so it needs no hydration and adds no per-request variance to a cached response.
 Under reduced motion every state shows its resting frame.
+
+A thrown error on a public link path (`isPublicLinkPath`) renders `PublicLinkStateView` instead,
+the same missing (404) or unavailable state the public link page draws itself. See
+[Public links](#public-links).
 
 ### Still being written
 
@@ -894,16 +1012,18 @@ recap that opens after waiting is counted by the existing `call_recap_opened`.
 
 ## Robots and headers
 
-Recaps stay out of search engines and AI training sets:
+Recaps and public links stay out of search engines and AI training sets:
 
 - `robots.txt` has three groups. Link-preview agents (Slackbot, Slackbot-LinkExpanding, Twitterbot,
-  facebookexternalhit, LinkedInBot, Discordbot, WhatsApp, TelegramBot) may fetch `/call/`,
-  `/connect/` (the viewer pages and their `og.png` cards) and the error cards under `/og/`, and
+  facebookexternalhit, LinkedInBot, Discordbot, WhatsApp, TelegramBot, Iframely, Embedly) may fetch
+  `/call/`, `/connect/` (the viewer pages and their `og.png` cards), the error cards under `/og/`,
+  the public link pages (`/post/`, `/decision/`, `/chat/`), `/embed/` and `/oembed`, and
   nothing else, so links unfurl; the pages stay out of search through `X-Robots-Tag`; iMessage previews identify as `facebookexternalhit` and
   `Twitterbot`. Named AI crawlers are disallowed everywhere. Every other agent may fetch only
   `/connect/`, gets `Content-Signal: search=no, ai-input=no, ai-train=no`, and is disallowed
-  everywhere else. Call and RSVP pages are named explicitly: `Disallow: /call/`, `Disallow: /rsvp/`
-  and `Disallow: /connect/*/call/` (a call summary opened through a Connect view, which the longer
+  everywhere else. Call, RSVP and public link pages are named explicitly: `Disallow: /call/`,
+  `Disallow: /rsvp/`, `Disallow: /post/`, `Disallow: /decision/`, `Disallow: /chat/`,
+  `Disallow: /embed/` and `Disallow: /connect/*/call/` (a call summary opened through a Connect view, which the longer
   rule takes out of the `/connect/` allowance). A crawler that can't fetch a page never sees its
   `noindex`, so a Connect link posted somewhere public could still be listed by URL; letting search
   crawlers fetch `/connect/` lets them read the header and drop it. Call and RSVP pages accept that
@@ -915,6 +1035,10 @@ Recaps stay out of search engines and AI training sets:
   off camera, microphone, and geolocation on every response, call and RSVP pages, their `og.png`
   cards and the `.ics` invite included (`hooks.server.test.ts` checks those paths). Pages also
   carry the matching robots meta tag.
+- The public link embed is the one frameable page. `withSharedHeaders(response, pathname)` drops
+  `X-Frame-Options` and rewrites the CSP's `frame-ancestors 'none'` to `frame-ancestors *` when
+  `isPublicLinkEmbedPath` matches `/embed/<segment>/<token>`; every other path, the public link
+  page itself included, keeps both (`hooks.server.test.ts`).
 - SvelteKit's CSP (`kit.csp` in `svelte.config.js`) uses `mode: "hash"`, never nonces: a nonce is
   per request and would go stale inside a cached ISR response. SvelteKit hashes the scripts it
   generates; `svelte.config.js` hashes the theme script in `src/app.html` itself and adds it to
@@ -980,7 +1104,7 @@ Values are read at runtime through `$env/dynamic/private`, fed into an Effect `C
 | --- | --- | --- |
 | `APP_DEPLOYMENT_ENV` | Yes, when deployed and to build in CI or on Vercel | The deployment, with the dashboard project's values (`production`, `dev`). Read at runtime for the server's backend and share origin and the session cookie's name (see [Signed-in viewers](#signed-in-viewers)), and at build time for the browser bundle (a Vite `define`) and the CSP `connect-src`. A build with `CI` or `VERCEL` set fails without it; `apps/shared/.env` declares it empty for typing, Turbo declares it on the `build` task, and `pr.yml` sets `undeployed`. |
 | `STACK_BACKEND_PORT`, `STACK_SHARED_URL`, `STACK_DASHBOARD_URL` | Development | From the stack: the backend's loopback port for server loads and the `/__api` proxy, the share origin for canonical and image URLs, and the dashboard origin for the RSVP page's join link. `STACK_DASHBOARD_URL` is also baked into the bundle by a Vite `define` (`import.meta.env.STACK_DASHBOARD_URL`) for the Connect viewer's "Bring your team to Reintersect" link; a deployed build ignores it. |
-| `SHARED_ISR_BYPASS_TOKEN` | Yes, to build in CI or on Vercel | The ISR `bypassToken`, at least 32 characters, read from `$env/static/private` at build time; the worker's `revalidate-public-recaps` job sends the same value as `x-prerender-revalidate`. A build with `CI` or `VERCEL` set fails without it; a local build or `vite dev` without it just has no bypass. `apps/shared/.env` declares it empty for typing, and Turbo declares it (with `CI`) on the `build` task. |
+| `SHARED_ISR_BYPASS_TOKEN` | Yes, to build in CI or on Vercel | The ISR `bypassToken`, at least 32 characters, read from `$env/static/private` at build time; the worker's `revalidate-public-recaps` and `revalidate-public-links` jobs send the same value as `x-prerender-revalidate`. A build with `CI` or `VERCEL` set fails without it; a local build or `vite dev` without it just has no bypass. `apps/shared/.env` declares it empty for typing, and Turbo declares it (with `CI`) on the `build` task. |
 | `APOLLO_ORIGIN` | No | Overrides the image CDN origin for avatars and workspace logos on the recap and RSVP pages and their Open Graph cards, and, read at build time, for the CSP's `connect-src` and `media-src`. An empty value counts as unset. By default `sharedApolloOrigin` derives it from `APP_DEPLOYMENT_ENV` like the dashboard's `wrapApollo` (`https://apollo.cdn.reintersect.com` in production, `https://<env>.apollo.cdn-internal.corp.reintersect.com` elsewhere, `local-dev` in development); both sides use `apolloOriginFor` from `#apollo-origin`, and Turbo declares the variable on the `build` task. Stored images are relative keys, so a deployment that resolves no origin shows no photos anywhere. |
 
 Deployed values come from the `shared` Vercel project's Production and `staging` environments,
@@ -1038,6 +1162,10 @@ pnpm --filter @reintersect/shared typecheck:e2e
 pnpm --filter @reintersect/shared build
 STACK_E2E_APP=shared pnpm stack e2e --project=chromium --project="authenticated chromium"
 ```
+
+`vite.config.ts` sets `test.server.deps.inline: true`, so Vitest transforms workspace packages
+and their Svelte dependencies (the agent markdown components, `svelte-streamdown`) instead of
+loading them as external Node modules, which the server render tests of the chat view need.
 
 CI picks the app up without a special case: `pnpm build`, `pnpm test:ci`, and the Svelte typecheck
 job (which finds every `svelte.config.js` under `apps/`) all include it. Because `CI` is set there,

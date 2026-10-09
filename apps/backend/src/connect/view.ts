@@ -1,4 +1,4 @@
-import type { ConnectViewTarget } from "./viewContext";
+import type { ConnectViewTarget, ViewContext } from "./viewContext";
 import { PrismaService } from "@reintersect/database";
 import { sanitizeViewerDocument } from "@reintersect/tiptap/server";
 import { Effect, HashMap, Option, Order } from "effect";
@@ -13,17 +13,17 @@ import { conversationNotFound, visiblePostsWhere, visibleRepliesWhere } from "./
 
 const dbFailure = (message: string) => () => new DbError({ message });
 
-export interface LoadViewConversationOptions extends ConnectViewTarget {
+export interface ViewConversationForOptions {
+  readonly context: ViewContext;
   readonly postId: string;
 }
 
-export const loadViewConversation = Effect.fn("connect.view.conversation")(function* ({
+export const viewConversationFor = Effect.fn("connect.view.conversationFor")(function* ({
+  context,
   postId,
-  ...target
-}: LoadViewConversationOptions) {
+}: ViewConversationForOptions) {
   const db = yield* PrismaService;
 
-  const context = yield* loadViewContext(target);
   const { visibility } = context;
 
   const post = yield* db.teamMessageBoardPost
@@ -87,4 +87,17 @@ export const loadViewConversation = Effect.fn("connect.view.conversation")(funct
     participants: Option.getOrElse(HashMap.get(participants, postId), () => []),
     resources,
   };
+});
+
+export interface LoadViewConversationOptions extends ConnectViewTarget {
+  readonly postId: string;
+}
+
+export const loadViewConversation = Effect.fn("connect.view.conversation")(function* ({
+  postId,
+  ...target
+}: LoadViewConversationOptions) {
+  const context = yield* loadViewContext(target);
+
+  return yield* viewConversationFor({ context, postId });
 });

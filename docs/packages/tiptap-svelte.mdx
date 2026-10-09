@@ -33,6 +33,8 @@ share app. A host evaluates only the entries it imports:
 | `./anchorHighlights` | `src/svelte/staticRenderer/anchorHighlights.ts` | `createAnchorHighlightController`, the `anchorHighlights` attachment and their types |
 | `./textReactionMarkers` | `src/svelte/leaves/textReactionMarkers.ts` | Text reaction marker placement (`placeMarker`, `selectMarkerEmojis`, `markerReactionCount`, `estimateMarkerWidth`, `markerClientBox`, `bubbleOutlinePath` and the size constants) and the `TextReactionMarkerRow`, `TextReactionMarkerGroup`, `MarkerBox` and `TextReactionMarkerPosition` types |
 | `./components/TextReactionMarker` | `src/svelte/leaves/TextReactionMarker.ts` | The text reaction bubble, as its default export |
+| `./components/StaticImage` | `src/svelte/leaves/StaticImage.ts` | The read-only image, as its default export; a `fileUploadId` resolves through the host's media adapter |
+| `./components/InteractiveCodeBlock` | `src/svelte/leaves/InteractiveCodeBlock.ts` | The read-only code block, as its default export; it needs a `tiptapEditor`-classed ancestor with `tiptap.css` loaded |
 | `./imageColumns` | `src/svelte/nodes/image/surfaceImageColumns.ts` | The circle image columns: `FEED_CARD_IMAGE_COLUMN`, `POST_IMAGE_COLUMN`, `REPLY_IMAGE_COLUMN`, `SUBREPLY_IMAGE_COLUMN` |
 
 `./adapters`, `./readOnlyConfigs` and `./customEmojiAdapter` import nothing outside this package
@@ -912,9 +914,18 @@ embeddable web link (one `parseEmbedUrl` recognises) pasted alone on an empty li
 `replaceRangeWithReference`; a pending provider url waits for its resolve and stays a link if it
 fails. A recap share link has no target until `adapter.resolveCallShare` names the call
 (`resolveSharedCall` in `callReferenceResolve.ts`, only with full access); one that does not
-resolve closes the menu and stays a link. With `urls: true` (messages, agent prompts, decisions),
-`PasteExternalReferenceLinks` also turns a single call, recap or share link into a call chip that
-keeps its anchor once the call resolves with full access.
+resolve closes the menu and stays a link. A public post or decision link
+(`https://shared.reintersect.com/post/<token>` or `/decision/<token>`) works the same way:
+`parseReferencePaste` takes its `publicLinkOrigins` option (the adapter's `shareOrigins`, passed
+only when the adapter has `resolvePublicLinkShare`) and returns the href with no target, and
+`resolvePastedLink` (`publicLinkResolve.ts`) asks `adapter.resolvePublicLinkShare`, decodes the
+answer into reference attrs, and settles undefined on a refusal, so the link stays a link. A public
+chat link (`/chat/<token>`) is never resolvable (`isResolvablePublicLinkUrl`). `resolvePastedLink`
+falls back to `resolveCallUrl` for every other url, so the menu and the chip path share one
+resolver. With `urls: true` (messages, agent prompts, decisions),
+`PasteExternalReferenceLinks` also turns a single call, recap, share or public post or decision
+link into a chip (`pastedLinkHref` then `pasteLink`) once it resolves with full access; a call
+chip keeps its anchor.
 
 **Pasted call clips.** A member recap or live call chat copy writes each quotable clip as a quote
 clipboard root (`callClipsHtml`). In a composer with quotes (posts and comments), `PasteCallClip`
@@ -949,7 +960,8 @@ embed's poster; `onReferencePreviewOpened({ provider, surface: "chip" })` report
 chip's preview opening, called by `ExternalReferenceNode`; `appOrigins` and `parseAppUrl(url)` let
 the paste path and the hover recognise the app's own conversation, decision, agent chat and call
 urls; `shareOrigins` and `resolveCallShare(url)` let them turn a recap share link into the call it
-names. A call chip or block whose node url carries a recap anchor opens there
+names, and `resolvePublicLinkShare(url)` (answering `ExternalReferenceDetails`) a public post or
+decision link into the post or decision it names in the reader's workspace. A call chip or block whose node url carries a recap anchor opens there
 (`referenceNavigationDetails`) and shows the moment or message under the call
 (`useCallReferenceAnchor`, which reads the segment's start through the reference data adapter).
 
@@ -1222,7 +1234,7 @@ form layer.
 Code block UI lives in `src/svelte/nodes/codeBlock` and is shared between edit and read-only modes through `CodeBlockShell.svelte`:
 
 - `CodeBlockView.svelte` is the edit-mode node view registered by the `CodeBlock` extension (`extension.ts`, extends `CodeBlockLowlight`). The chrome includes a searchable language dropdown (`LanguageSelect.svelte`) that persists to the node's `language` attr via `updateAttributes`.
-- `InteractiveCodeBlock.svelte` renders read-only code blocks through the static renderer. It shows the language as a static label (not editable). It is exported from `@reintersect/tiptap-svelte` so non-editor hosts (the agent-conversation markdown renderer) reuse the exact post code block; it requires a `tiptapEditor`-classed ancestor with `tiptap.css` loaded for its highlight colors and wrap/collapse styles. File previews pass `file` (`{ name, size }`) and `actions`: the overlay then shows a truncating file name and size chip instead of the language, renders `actions` after the wrap and copy buttons, and drops the block's vertical margin.
+- `InteractiveCodeBlock.svelte` renders read-only code blocks through the static renderer. It shows the language as a static label (not editable). It is exported from `@reintersect/tiptap-svelte` and as the `./components/InteractiveCodeBlock` leaf so non-editor hosts (the agent-conversation markdown renderer) reuse the exact post code block; it requires a `tiptapEditor`-classed ancestor with `tiptap.css` loaded for its highlight colors and wrap/collapse styles. File previews pass `file` (`{ name, size }`) and `actions`: the overlay then shows a truncating file name and size chip instead of the language, renders `actions` after the wrap and copy buttons, and drops the block's vertical margin.
 - `InteractiveCodeBlock` also takes optional `streaming`, `expanded` and `onExpandedChange` props. `streaming` marks content that is still arriving; the agent markdown renderer sets it for the code block at the end of a live message. While it is set the block never calls `highlightAuto`: an unknown or unregistered language renders as plain text, and a registered language highlights only the completed lines, at most once per animation frame, with the trailing partial line left as plain text. When `streaming` turns off the normal full highlight runs once, so a finished block has the same markup as one that never streamed. `expanded` and `onExpandedChange` pass through unchanged to `CodeBlockShell`, which uses a defined `expanded` in place of its local state and reports every expand and collapse through `onExpandedChange`. Hosts that omit them keep the local behavior.
 - Both modes get a hover-revealed chrome row (language, line-wrap toggle, copy button) and a collapse system: blocks longer than `CODE_BLOCK_COLLAPSE_LINES` (20) render clamped with a fade-out and an "Expand (N lines)" pill. In edit mode, moving the selection into the block latches it open; it never auto-collapses, only the Collapse pill collapses it. Expansion and wrapping are never persisted in the document; expansion is local UI state unless the host controls it through `expanded`.
 - The shared lowlight instance and `isLanguageRegistered` come from `@reintersect/tiptap/isomorphic/codeBlock`. Unregistered languages (e.g. `svelte`) keep their attr value and fall back to `highlightAuto`.

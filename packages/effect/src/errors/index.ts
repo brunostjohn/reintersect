@@ -20,6 +20,7 @@ export * from "./meilisearch";
 export * from "./modelOauth";
 export * from "./modelSelection";
 export * from "./posthog";
+export * from "./publicLinks";
 export * from "./redis";
 export * from "./redisSynchronization";
 export * from "./resend";

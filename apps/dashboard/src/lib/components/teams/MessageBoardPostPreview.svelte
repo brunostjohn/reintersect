@@ -30,6 +30,7 @@
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { ActorAvatar, IdentityName } from "$lib/components/identity";
+  import PublicLinkDialog from "$lib/components/publicLinks/PublicLinkDialog.svelte";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
@@ -44,6 +45,7 @@
   } from "$lib/components/teams/postPreviewContent";
   import { AgentRunsChip } from "$lib/components/teams/postView/agentRuns";
   import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
+  import { postPublicLinkSource } from "$lib/components/teams/postView/PostPublicLink.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { usePostPresence, useRowInteractive, useStartPostDecision } from "$lib/hooks";
@@ -136,6 +138,7 @@
   let updateDecisionDialogOpen = $state(false);
   let executeDialogOpen = $state(false);
   let scheduleCallOpen = $state(false);
+  let publicLinkOpen = $state(false);
   const circleQuery = useZeroQuery(() =>
     executeDialogOpen ? queries.circles.findBySlug({ teamSlug }) : undefined,
   );
@@ -336,6 +339,7 @@
         onUpdateDecision={() => (updateDecisionDialogOpen = true)}
         onExecute={() => (executeDialogOpen = true)}
         onScheduleCall={() => (scheduleCallOpen = true)}
+        onSharePublicly={() => (publicLinkOpen = true)}
       />
     {/if}
   </DropdownContextMenu.Root>
@@ -370,6 +374,14 @@
       teamId={post.teamId}
       circle={executeCircle}
       source="dropdown"
+    />
+  {/if}
+
+  {#if publicLinkOpen}
+    <PublicLinkDialog
+      bind:open={publicLinkOpen}
+      source={postPublicLinkSource(post)}
+      entry="feed_menu"
     />
   {/if}
 </a>

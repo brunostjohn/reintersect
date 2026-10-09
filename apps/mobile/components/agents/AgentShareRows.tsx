@@ -1,15 +1,17 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import type { PublicLinkSource } from "@reintersect/effect/publicLinks";
 import type { queries } from "@reintersect/zero";
 import type { StagedShare } from "@/components/agents/agentShareOptions";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
-import { X } from "lucide-react-native";
+import { Globe, X } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { stagedShareKey } from "@/components/agents/agentShareOptions";
 import { Icon } from "@/components/native/Icon";
 import { InsetGroup } from "@/components/native/InsetGroup";
 import { ListRow } from "@/components/native/ListRow";
+import { usePublicLink } from "@/hooks/publicLinks/usePublicLink";
 import { memberDisplayName } from "@/lib/people";
 
 type Conversation = NonNullable<QueryResultType<typeof queries.ai.conversation>>;
@@ -127,6 +129,34 @@ export const ShareAccessGroup = ({
           />
         );
       })}
+    </InsetGroup>
+  );
+};
+
+export interface PublicLinkShareGroupProps {
+  source: PublicLinkSource;
+  onOpen: () => void;
+}
+
+export const PublicLinkShareGroup = ({ source, onOpen }: PublicLinkShareGroupProps) => {
+  const { link, ready, shareable } = usePublicLink(source);
+  const on = link !== undefined;
+  const state = on ? m.public_links_chat_row_on() : m.public_links_chat_row_off();
+
+  if (!(on || (ready && shareable))) return null;
+
+  return (
+    <InsetGroup className="mt-6">
+      <ListRow
+        testID="sharePublicLinkRow"
+        title={m.public_links_chat_row()}
+        accessibilityLabel={[m.public_links_chat_row(), state].join(", ")}
+        leading={<Icon icon={Globe} size={18} tone="secondary" />}
+        leadingWidth={LEADING_WIDTH}
+        trailing={<Caption>{state}</Caption>}
+        chevron={shareable}
+        onPress={shareable ? onOpen : undefined}
+      />
     </InsetGroup>
   );
 };

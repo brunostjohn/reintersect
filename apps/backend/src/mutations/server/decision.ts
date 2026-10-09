@@ -1,7 +1,9 @@
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobs, invalidatePublicLinks } from "@reintersect/background-jobs";
+import { TransactionService } from "@reintersect/effect/clientServices";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
+import { builder } from "@reintersect/zero";
 import {
   DecideArgsSchema,
   DecisionRemovalTargetChangedError,
@@ -74,8 +76,13 @@ export const decisionServerMutators = {
       args: { postId, expectedDecisionId, expectedDecisionRunId },
       ctx,
     }) {
+      const tx = yield* TransactionService;
       const schedule = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
+
+      const decisionLinks = yield* tx.run(
+        builder.publicLink.where("postId", "=", postId).where("kind", "=", "decision"),
+      );
 
       const { didRemove, removedDecisionId, cancelledRunId, teamId } =
         yield* decisionClientMutators.remove.effect({
@@ -116,6 +123,7 @@ export const decisionServerMutators = {
         session
           .capture("decision_removed", { post_id: postId })
           .pipe(Effect.when(() => removedDecisionId !== null)),
+        invalidatePublicLinks({ links: decisionLinks }),
       );
     }),
   ),

@@ -6,6 +6,7 @@ import Bell from "@lucide/svelte/icons/bell";
 import Blocks from "@lucide/svelte/icons/blocks";
 import Bot from "@lucide/svelte/icons/bot";
 import CreditCard from "@lucide/svelte/icons/credit-card";
+import Globe from "@lucide/svelte/icons/globe";
 import Import from "@lucide/svelte/icons/import";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
@@ -53,6 +54,7 @@ interface GetSettingsNavigationOptions {
   hasAgentsFeatureFlag?: boolean;
   hasChatImportFeatureFlag?: boolean;
   hasCallsFeatureFlag?: boolean;
+  hasPublicLinksFeatureFlag?: boolean;
   agentsLabel: string;
 }
 
@@ -87,6 +89,7 @@ export const getSettingsNavigation = ({
   hasAgentsFeatureFlag = false,
   hasChatImportFeatureFlag = false,
   hasCallsFeatureFlag = false,
+  hasPublicLinksFeatureFlag = false,
   agentsLabel,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
@@ -135,6 +138,16 @@ export const getSettingsNavigation = ({
         icon: Plug,
         href: "/settings/mcp",
       },
+      ...(hasPublicLinksFeatureFlag
+        ? [
+            {
+              id: "public-links",
+              name: m.public_links_settings_title(),
+              icon: Globe,
+              href: "/settings/public-links",
+            },
+          ]
+        : []),
     ],
   },
   {
@@ -185,6 +198,16 @@ export const getSettingsNavigation = ({
               icon: Blocks,
               href: "/settings/workspace/integrations",
             },
+            ...(hasPublicLinksFeatureFlag
+              ? [
+                  {
+                    id: "workspace-public-links",
+                    name: m.public_links_settings_title(),
+                    icon: Globe,
+                    href: "/settings/workspace/public-links",
+                  },
+                ]
+              : []),
             ...(hasChatImportFeatureFlag
               ? [
                   {

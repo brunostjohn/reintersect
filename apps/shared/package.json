@@ -61,6 +61,7 @@
     "@fontsource-variable/geist-mono": "catalog:",
     "@fontsource/geist": "catalog:",
     "@lucide/svelte": "catalog:",
+    "@reintersect/agent-markdown-svelte": "workspace:*",
     "@reintersect/backend": "workspace:*",
     "@reintersect/calls": "workspace:*",
     "@reintersect/connect-svelte": "workspace:*",
@@ -69,6 +70,7 @@
     "@reintersect/facehash": "workspace:*",
     "@reintersect/recap-svelte": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
+    "@reintersect/tiptap-svelte": "workspace:*",
     "@reintersect/ui": "workspace:*",
     "@resvg/resvg-js": "catalog:",
     "@shuding/opentype.js": "catalog:",
@@ -78,6 +80,7 @@
     "htmlparser2": "catalog:",
     "mode-watcher": "catalog:",
     "satori": "catalog:",
-    "svelte-meta-tags": "catalog:"
+    "svelte-meta-tags": "catalog:",
+    "svelte-streamdown": "catalog:"
   }
 }

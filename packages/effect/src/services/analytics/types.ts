@@ -16,6 +16,7 @@ import type {
   ReferenceKind,
   ReferenceProviderSlug,
 } from "#schema/referenceContexts";
+import type { PublicLinkKind } from "#types/publicLink";
 
 export type AnalyticsPropertyValue =
   | string
@@ -285,6 +286,7 @@ export interface BackendAnalyticsEventProperties {
       | "approved_email"
       | "approved_domain"
       | "connect"
+      | "public_link"
       | "invite_code"
       | "referral";
   };
@@ -721,6 +723,11 @@ export interface BackendAnalyticsEventProperties {
   workspace_calls_settings_changed: {
     setting: "recap_emails" | "consistency_checks";
     enabled: boolean;
+  };
+  workspace_public_links_changed: {
+    enabled: boolean;
+    revoked_link_count: number;
+    revoked_recap_count: number;
   };
   workspace_member_auto_joined: {
     join_kind: "signup" | "prompt";
@@ -1191,6 +1198,20 @@ export interface BackendAnalyticsEventProperties {
   };
   call_recap_deleted: {
     call_id: string;
+  };
+  public_link_created: PublicLinkSourceEventProperties & {
+    include_replies: boolean;
+  };
+  public_link_rotated: PublicLinkSourceEventProperties & {
+    include_replies: boolean;
+  };
+  public_link_stopped: PublicLinkSourceEventProperties & {
+    stopped_by: "sharer" | "admin";
+  };
+  public_link_opened: PublicLinkEventProperties;
+  public_link_conversion_started: PublicLinkEventProperties;
+  public_link_workspace_created: PublicLinkEventProperties & {
+    target_workspace_id: string;
   };
   call_off_record_toggled: {
     call_id: string;
@@ -2209,4 +2230,13 @@ interface FavoriteEventProperties {
   target_kind: "team" | "person" | "conversation";
   target_id: string;
   favorite_count: number;
+}
+
+interface PublicLinkEventProperties {
+  link_kind: PublicLinkKind;
+  target_link_id: string;
+}
+
+interface PublicLinkSourceEventProperties extends PublicLinkEventProperties {
+  target_source_id: string;
 }

@@ -1,0 +1,218 @@
+import type { PublicLinkSource } from "@reintersect/effect/publicLinks";
+import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
+import { userDisplayName } from "@reintersect/effect/clientUtils";
+import { canSharePublicly, publicLinkFreshness } from "@reintersect/effect/publicLinks";
+import {
+  getPublicLinkEmbedHtml,
+  getPublicLinkPermalink,
+  isPublicLinkTokenShape,
+} from "@reintersect/effect/schema/permalinkUrls";
+import { mutators, queries } from "@reintersect/zero";
+import { useAuthContext } from "$lib/components/authGuard/context";
+import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
+import { SHARE_URL } from "$lib/constants";
+import { usePublicLinksFlag } from "./usePublicLinksFlag.svelte";
+
+interface Rotation {
+  readonly placeholder: string;
+  readonly previousToken: string;
+}
+
+const sourceIdOf = (source: PublicLinkSource) =>
+  source.kind === "agentChat" ? source.conversationId : source.postId;
+
+const circleIdOf = (source: PublicLinkSource | undefined) =>
+  source === undefined || source.kind === "agentChat" ? undefined : source.teamId;
+
+export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
+  const auth = useAuthContext();
+  const flag = usePublicLinksFlag();
+  const connection = useCircleConnection(() => circleIdOf(source()));
+
+  const orgQuery = useZeroQuery(() => queries.orgs.current());
+  const circleQuery = useZeroQuery(() => {
+    const circleId = circleIdOf(source());
+
+    return circleId === undefined ? undefined : queries.circles.byId({ circleId });
+  });
+  const linkQuery = useZeroQuery(() => {
+    const current = source();
+
+    return current === undefined
+      ? undefined
+      : queries.publicLinks.forSource({ kind: current.kind, sourceId: sourceIdOf(current) });
+  });
+
+  const createLink = useZeroMutation(() => ({
+    mutator: mutators.publicLinks.create,
+    settlement: "authoritative",
+    errorMessage: m.public_links_create_failed(),
+  }));
+  const rotateLink = useZeroMutation(() => ({
+    mutator: mutators.publicLinks.rotate,
+    settlement: "authoritative",
+    errorMessage: m.public_links_update_failed(),
+  }));
+  const stopLink = useZeroMutation(() => ({
+    mutator: mutators.publicLinks.stop,
+    errorMessage: m.public_links_stop_failed(),
+  }));
+
+  let rotation = $state<Rotation | null>(null);
+
+  const link = $derived(linkQuery.current);
+  const visible = $derived(flag.flagValue);
+  const workspaceEnabled = $derived(orgQuery.current?.publicLinksEnabled === true);
+  const circleReady = $derived(
+    circleIdOf(source()) === undefined || (circleQuery.complete && connection.complete),
+  );
+  const gateReady = $derived(
+    source() !== undefined && flag.flagResolved && orgQuery.complete && circleReady,
+  );
+  const ready = $derived(gateReady && (linkQuery.complete || link !== undefined));
+  const loadFailed = $derived(
+    linkQuery.error !== undefined ||
+      orgQuery.error !== undefined ||
+      circleQuery.error !== undefined,
+  );
+
+  const shareable = $derived.by(() => {
+    const current = source();
+
+    if (!gateReady || current === undefined) return false;
+
+    return canSharePublicly({
+      flagOn: visible,
+      workspaceEnabled,
+      target:
+        current.kind === "agentChat"
+          ? {
+              kind: "agentChat",
+              ownerMemberId: current.ownerMemberId,
+              viewerMemberId: auth.memberId,
+            }
+          : {
+              kind: current.kind,
+              circle: {
+                external: circleQuery.current?.external ?? true,
+                connected: connection.identity !== undefined,
+              },
+              unsupported: current.unsupported,
+            },
+    });
+  });
+
+  const placeholder = $derived(link !== undefined && !isPublicLinkTokenShape(link.token));
+  const rotatingFrom = $derived(
+    rotation !== null && link?.token === rotation.placeholder ? rotation.previousToken : null,
+  );
+  const pending = $derived.by(() => {
+    if (rotateLink.isPending || rotatingFrom !== null) return "update";
+    if (createLink.isPending || placeholder) return "create";
+
+    return null;
+  });
+  const shown = $derived.by(() => {
+    if (link === undefined) return null;
+
+    const token = placeholder ? rotatingFrom : link.token;
+
+    return token === null ? null : { origin: SHARE_URL, kind: link.kind, token, title: link.title };
+  });
+  const url = $derived(shown && getPublicLinkPermalink(shown));
+  const embedCode = $derived(
+    shown &&
+      getPublicLinkEmbedHtml({
+        ...shown,
+        frameTitle: m.public_links_embed_frame_title({ title: shown.title }),
+      }),
+  );
+
+  const sharerName = $derived(
+    link === undefined || link.createdById === auth.memberId
+      ? null
+      : userDisplayName(link.createdBy?.user),
+  );
+  const freshness = $derived.by(() => {
+    const current = source();
+
+    return link === undefined || current === undefined
+      ? null
+      : publicLinkFreshness({ link, source: current });
+  });
+
+  const create = (includeReplies: boolean) => {
+    const current = source();
+
+    if (current === undefined) return;
+
+    void createLink.mutate({
+      id: createId(),
+      kind: current.kind,
+      sourceId: sourceIdOf(current),
+      includeReplies,
+      token: createId(),
+    });
+  };
+
+  const update = (includeReplies: boolean) => {
+    if (link === undefined || shown === null) return;
+
+    const token = createId();
+
+    rotation = { placeholder: token, previousToken: shown.token };
+    void rotateLink.mutate({ id: link.id, includeReplies, token });
+  };
+
+  const stop = () => {
+    if (link !== undefined) void stopLink.mutate({ id: link.id });
+  };
+
+  const retry = () => {
+    for (const query of [linkQuery, orgQuery, circleQuery]) {
+      if (query.error !== undefined) query.refetch();
+    }
+  };
+
+  return {
+    get ready() {
+      return ready;
+    },
+    get visible() {
+      return visible;
+    },
+    get shareable() {
+      return shareable;
+    },
+    get workspaceEnabled() {
+      return workspaceEnabled;
+    },
+    get link() {
+      return link;
+    },
+    get url() {
+      return url;
+    },
+    get embedCode() {
+      return embedCode;
+    },
+    get sharerName() {
+      return sharerName;
+    },
+    get pending() {
+      return pending;
+    },
+    get freshness() {
+      return freshness;
+    },
+    get loadFailed() {
+      return loadFailed;
+    },
+    create,
+    update,
+    stop,
+    retry,
+  };
+};

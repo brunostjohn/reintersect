@@ -20,7 +20,11 @@ export type CallRateLimitRule =
   | "nudge"
   | "items"
   | "relationships"
-  | "shareViewer";
+  | "shareViewer"
+  | "publicLinkRead"
+  | "publicLinkFile"
+  | "publicLinkOpen"
+  | "publicLinkStart";
 
 interface CallRateLimit {
   readonly limit: number;
@@ -45,6 +49,10 @@ const CALL_RATE_LIMITS: Record<CallRateLimitRule, CallRateLimit> = {
   items: { limit: 30, window: Duration.minutes(1) },
   relationships: { limit: 30, window: Duration.minutes(1) },
   shareViewer: { limit: 120, window: Duration.minutes(1) },
+  publicLinkRead: { limit: 120, window: Duration.minutes(1) },
+  publicLinkFile: { limit: 600, window: Duration.minutes(1) },
+  publicLinkOpen: { limit: 30, window: Duration.minutes(1) },
+  publicLinkStart: { limit: 20, window: Duration.hours(1) },
 };
 
 const UNKNOWN_CLIENT = "unknown";

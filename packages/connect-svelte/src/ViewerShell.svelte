@@ -1,16 +1,12 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { ViewCircle, ViewerResourceSource, ViewerStartForm } from "./types";
-  import { provideContentHydration } from "@reintersect/tiptap-svelte/adapters";
-  import * as Tooltip from "@reintersect/ui/components/Tooltip";
-  import { setIsPhoneContext } from "@reintersect/ui/isMobile";
-  import { provideServerFaces } from "@reintersect/ui/serverFaces";
   import ViewerBreadcrumb from "./ViewerBreadcrumb.svelte";
   import ViewerCircleHeader from "./ViewerCircleHeader.svelte";
+  import ViewerContentScope from "./ViewerContentScope.svelte";
   import ViewerConversionBanner from "./ViewerConversionBanner.svelte";
   import ViewerDisconnectedBanner from "./ViewerDisconnectedBanner.svelte";
   import ViewerHeaderSkeleton from "./ViewerHeaderSkeleton.svelte";
-  import { provideViewerContent } from "./viewerContentStore.svelte";
   import { isArchived } from "./viewerIdentity";
 
   interface Props {
@@ -41,22 +37,10 @@
     children,
   }: Props = $props();
 
-  setIsPhoneContext();
-  provideContentHydration();
-  provideServerFaces();
-  provideViewerContent({
-    backendUrl: () => backendUrl,
-    circle: () => circle,
-    homeHref: () => homeHref,
-    sources: () => resources,
-    navigate: (path) => navigate(path),
-    onError: (error) => onError?.(error),
-  });
-
   const archived = $derived(circle !== undefined && isArchived(circle));
 </script>
 
-<Tooltip.Provider>
+<ViewerContentScope {backendUrl} {resources} {homeHref} {circle} {navigate} {onError}>
   <div class="flex flex-col gap-6" data-testid="connect-viewer">
     <div class="flex flex-col gap-4" data-testid="connect-viewer-masthead">
       {#if circle && archived}
@@ -78,4 +62,4 @@
       {@render children()}
     </div>
   </div>
-</Tooltip.Provider>
+</ViewerContentScope>

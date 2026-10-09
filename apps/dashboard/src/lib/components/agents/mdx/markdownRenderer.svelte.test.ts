@@ -1,9 +1,13 @@
 import type { MarkdownParseRequest } from "./types";
+import {
+  MARKDOWN_BLOCK_BATCH_SIZE,
+  MARKDOWN_SYNC_LIMIT,
+  MarkdownParser,
+} from "@reintersect/agent-markdown-svelte/parser";
 import { cleanup, render } from "@testing-library/svelte";
 import { Array as EffectArray } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Harness from "./AgentMdxHarness.test.svelte";
-import { MARKDOWN_BLOCK_BATCH_SIZE, MARKDOWN_SYNC_LIMIT, MarkdownParser } from "./markdownParser";
 import { MarkdownRenderer } from "./markdownRenderer.svelte";
 
 vi.mock("@sentry/sveltekit", () => ({ captureException: vi.fn() }));

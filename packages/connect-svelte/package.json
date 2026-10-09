@@ -33,6 +33,26 @@
       "svelte": "./src/leaves/ViewerConversation.ts",
       "default": "./src/leaves/ViewerConversation.ts"
     },
+    "./components/ViewerVirtualList": {
+      "types": "./src/leaves/ViewerVirtualList.ts",
+      "svelte": "./src/leaves/ViewerVirtualList.ts",
+      "default": "./src/leaves/ViewerVirtualList.ts"
+    },
+    "./components/ViewerDecision": {
+      "types": "./src/leaves/ViewerDecision.ts",
+      "svelte": "./src/leaves/ViewerDecision.ts",
+      "default": "./src/leaves/ViewerDecision.ts"
+    },
+    "./components/ViewerContentScope": {
+      "types": "./src/leaves/ViewerContentScope.ts",
+      "svelte": "./src/leaves/ViewerContentScope.ts",
+      "default": "./src/leaves/ViewerContentScope.ts"
+    },
+    "./components/ViewerConversionBanner": {
+      "types": "./src/leaves/ViewerConversionBanner.ts",
+      "svelte": "./src/leaves/ViewerConversionBanner.ts",
+      "default": "./src/leaves/ViewerConversionBanner.ts"
+    },
     "./components/ViewerInvalid": {
       "types": "./src/leaves/ViewerInvalid.ts",
       "svelte": "./src/leaves/ViewerInvalid.ts",

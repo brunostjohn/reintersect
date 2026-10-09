@@ -1854,11 +1854,14 @@ vocabularies, and the per-turn prompt cost drops from the full catalog to the in
 Rendering is the reverse. `svelte-streamdown` ships an MDX tokenizer, but it is block-level and
 anchored to the start of a block, so a mid-sentence tag would lex as an inline `html` token and,
 with `renderHtml` off, render as nothing. `AGENT_MARKDOWN_EXTENSIONS` in
-`apps/dashboard/src/lib/components/agents/mdx/` therefore registers an inline-level tokenizer
+[`@reintersect/agent-markdown-svelte`](/packages/agent-markdown-svelte) (shared by the dashboard
+and the share app's public chat pages) therefore registers an inline-level tokenizer
 whose allowlist derives from the catalog's inline tags (`AGENT_INLINE_TAG_NAMES`); inline tags
 stay self-closing with string attributes, while block-position tags, paired children included,
-ride the library tokenizer. Tokens route to components through `AGENT_MDX_ENTRIES` in
-`agents/mdx/registry.ts`, which pairs each meta with its Svelte component and derives the
+ride the library tokenizer. The same package holds the block `MarkdownParser`, the theme and the
+components that need no app data (`AGENT_MDX_PURE_COMPONENTS`). In the dashboard, tokens route to
+components through `AGENT_MDX_ENTRIES` in `agents/mdx/registry.ts`, which pairs each meta with its
+Svelte component (the package's pure ones plus the dashboard's data-bound ones) and derives the
 `mdxComponents` map; a cataloged tag without a registered component is a type error. Every former
 `<Streamdown>` call site now renders through `agents/mdx/AgentMarkdown.svelte`, which also pins
 `allowedImagePrefixes` to the API origin plus https, restricts `allowedLinkPrefixes` to https and

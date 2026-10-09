@@ -20,9 +20,20 @@
     target: ViewerHashTarget | null;
     fetch: typeof globalThis.fetch;
     browser: boolean;
+    includeReplies?: boolean;
+    composer?: boolean;
   }
 
-  const { circle, conversation, pages, target, fetch, browser }: Props = $props();
+  const {
+    circle,
+    conversation,
+    pages,
+    target,
+    fetch,
+    browser,
+    includeReplies = true,
+    composer,
+  }: Props = $props();
 
   const BACKEND_URL = "https://api.test";
 
@@ -86,7 +97,8 @@
     <ViewerConversation
       conversation={header.data}
       failure={null}
-      {replies}
+      replies={includeReplies ? replies : null}
+      {composer}
       {target}
       chatProvider={null}
       archived={false}

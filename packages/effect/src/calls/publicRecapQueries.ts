@@ -73,7 +73,13 @@ export class PublicRecapQueries extends Effect.Service<PublicRecapQueries>()(
           hasSummary,
         })
         .from(Call)
-        .where(eq(Call.recapShareToken, sql.placeholder("token")))
+        .innerJoin(Organization, eq(Organization.id, Call.organizationId))
+        .where(
+          and(
+            eq(Call.recapShareToken, sql.placeholder("token")),
+            eq(Organization.publicLinksEnabled, true),
+          ),
+        )
         .limit(1)
         .$withCache(false)
         .prepare();

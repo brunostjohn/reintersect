@@ -9,7 +9,7 @@ const PUBLIC_RECAP_REVALIDATION_BATCH = 20;
 
 const PUBLIC_RECAP_EVICTION_CONCURRENCY = 8;
 
-const PUBLICLY_READABLE_CALL = {
+export const PUBLICLY_READABLE_CALL = {
   OR: [
     { recapShareToken: { not: null } },
     { invites: { some: { recapTokenHash: { not: null } } } },
@@ -78,40 +78,4 @@ export const invalidateCallPublicPages = Effect.fn("calls.publicPages.invalidate
     yield* invalidatePublicRecaps({ callIds: [callId] }).pipe(Effect.when(() => exposed > 0));
   },
   logAndIgnoreFailure({ label: "Invalidating a call's public pages failed" }),
-);
-
-export const invalidateWorkspacePublicPages = Effect.fn("calls.publicPages.invalidateWorkspace")(
-  function* (organizationId: string) {
-    const db = yield* PrismaService;
-
-    const calls = yield* db.call.findMany({
-      where: { organizationId, ...CALL_WITH_PUBLIC_PAGE },
-      select: { id: true },
-    });
-
-    yield* invalidatePublicRecaps({ callIds: Array.map(calls, ({ id }) => id) });
-  },
-  logAndIgnoreFailure({ label: "Invalidating a workspace's public pages failed" }),
-);
-
-export const invalidateUserPublicPages = Effect.fn("calls.publicPages.invalidateUser")(
-  function* (userId: string) {
-    const db = yield* PrismaService;
-
-    const participations = yield* db.callParticipant.findMany({
-      where: { member: { userId }, call: { status: "ended", ...PUBLICLY_READABLE_CALL } },
-      select: { callId: true },
-      distinct: ["callId"],
-    });
-    const invitations = yield* db.callInvite.findMany({
-      where: { invitedBy: { userId }, tokenHash: { not: null } },
-      select: { callId: true },
-      distinct: ["callId"],
-    });
-
-    yield* invalidatePublicRecaps({
-      callIds: Array.dedupe(Array.map([...participations, ...invitations], ({ callId }) => callId)),
-    });
-  },
-  logAndIgnoreFailure({ label: "Invalidating a user's public pages failed" }),
 );

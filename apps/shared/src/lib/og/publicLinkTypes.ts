@@ -1,0 +1,82 @@
+import type { PublicChatTurnSchema, PublicLinkEncoded } from "@reintersect/effect/types/publicLink";
+import type { ConnectCardImages, ConnectCardTile } from "./connectTypes";
+import type { RecapCardFace } from "./types";
+
+export type PublicLinkOfKind<Kind extends PublicLinkEncoded["kind"]> = Extract<
+  PublicLinkEncoded,
+  { readonly kind: Kind }
+>;
+
+export type PublicChatTurnWire = typeof PublicChatTurnSchema.Encoded;
+
+export type PublicChatPromptWire = Extract<PublicChatTurnWire, { readonly _tag: "user" }>;
+
+export interface PublicLinkOgInputs {
+  readonly images: ConnectCardImages;
+  readonly emojiAccent: string | null;
+}
+
+export interface PublicLinkOgHeader {
+  readonly tile: ConnectCardTile;
+  readonly label: string;
+}
+
+export interface PublicLinkOgCircle {
+  readonly name: string;
+  readonly emoji: string | null;
+  readonly accent: string | null;
+}
+
+export interface PublicLinkOgTitle {
+  readonly text: string;
+  readonly size: number;
+  readonly balance: boolean;
+}
+
+export interface PublicLinkOgPeople {
+  readonly faces: readonly RecapCardFace[];
+  readonly label: string | null;
+}
+
+export interface PublicLinkOgPostCard {
+  readonly kind: "post";
+  readonly header: PublicLinkOgHeader;
+  readonly circle: PublicLinkOgCircle | null;
+  readonly title: PublicLinkOgTitle;
+  readonly people: PublicLinkOgPeople;
+}
+
+export interface PublicLinkOgDecisionCard {
+  readonly kind: "decision";
+  readonly header: PublicLinkOgHeader;
+  readonly stamp: string;
+  readonly title: PublicLinkOgTitle;
+  readonly summary: string | null;
+  readonly people: PublicLinkOgPeople;
+}
+
+export interface PublicLinkOgAgent {
+  readonly seed: string;
+  readonly label: string;
+  readonly accent: string;
+}
+
+export interface PublicLinkOgChatCard {
+  readonly kind: "agentChat";
+  readonly header: PublicLinkOgHeader;
+  readonly prompt: string;
+  readonly agent: PublicLinkOgAgent;
+  readonly steps: string | null;
+  readonly people: PublicLinkOgPeople;
+}
+
+export type PublicLinkOgCard =
+  | PublicLinkOgPostCard
+  | PublicLinkOgDecisionCard
+  | PublicLinkOgChatCard;
+
+export interface PublicLinkOgPerson {
+  readonly id: string;
+  readonly name: string;
+  readonly avatarUrl: string | null;
+}

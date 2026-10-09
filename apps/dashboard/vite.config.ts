@@ -271,6 +271,7 @@ export default defineConfig({
       "@reintersect/copy",
       "@reintersect/recap-svelte",
       "@reintersect/connect-svelte",
+      "@reintersect/agent-markdown-svelte",
       "@reintersect/ui",
       "@reintersect/tiptap",
       "@reintersect/tiptap-svelte",

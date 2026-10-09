@@ -1,3 +1,4 @@
+import { invalidateTeamPublicLinks } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -141,6 +142,7 @@ export const teamServerMutators = {
           Array.map(({ memberId }) => ({ teamId: id, memberId })),
         ),
       );
+      yield* defer(invalidateTeamPublicLinks({ teamId: id }));
     }),
   ),
   transitionToPublic: defineServerEffectMutator(
@@ -191,6 +193,7 @@ export const teamServerMutators = {
         builder.teamMember.where("teamId", "=", team.id).where("disabled", "=", false),
       );
       const publicCallIds = yield* publicTeamCallIds(team.id);
+      const publicLinks = yield* tx.run(builder.publicLink.where("teamId", "=", team.id));
 
       yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
       yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
@@ -201,6 +204,7 @@ export const teamServerMutators = {
         userId: ctx.userId,
         orgId: ctx.orgId,
         publicCallIds,
+        publicLinks,
       });
     }),
   ),

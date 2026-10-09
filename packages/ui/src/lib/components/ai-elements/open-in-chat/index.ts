@@ -16,8 +16,8 @@ import OpenInV0 from "#lib/components/ai-elements/open-in-chat/OpenInV0.svelte";
 // Icon components
 import GitHubIcon from "#lib/components/ai-elements/open-in-chat/GitHubIcon.svelte";
 import SciraIcon from "#lib/components/ai-elements/open-in-chat/SciraIcon.svelte";
-import ChatGPTIcon from "#lib/components/ai-elements/open-in-chat/ChatGPTIcon.svelte";
-import ClaudeIcon from "#lib/components/ai-elements/open-in-chat/ClaudeIcon.svelte";
+import ClaudeIcon from "#lib/components/ui/ClaudeIcon.svelte";
+import OpenAIIcon from "#lib/components/ui/OpenAIIcon.svelte";
 import V0Icon from "#lib/components/ai-elements/open-in-chat/V0Icon.svelte";
 
 // Context
@@ -52,7 +52,7 @@ export {
   //
   GitHubIcon,
   SciraIcon,
-  ChatGPTIcon,
   ClaudeIcon,
+  OpenAIIcon,
   V0Icon,
 };

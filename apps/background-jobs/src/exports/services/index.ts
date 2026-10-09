@@ -16,8 +16,6 @@ export {
   invalidateCallPublicPages,
   invalidatePublicRecaps,
   invalidateSharedPublicRecap,
-  invalidateUserPublicPages,
-  invalidateWorkspacePublicPages,
 } from "#calls/publicRecapInvalidation";
 export { RECAP_GUEST_INVITE_WHERE } from "#calls/recapScheduling";
 export {
@@ -47,6 +45,15 @@ export {
 export { MemorySchedulerLive } from "#memory/scheduler";
 export { MemoryScheduling } from "#memory/scheduling";
 export * from "#notifications/utils";
+export {
+  type InvalidatePublicLinksOptions,
+  type InvalidateTeamPublicLinksOptions,
+  invalidatePublicLinks,
+  invalidateTeamPublicLinks,
+  invalidateUserPublicPages,
+  invalidateWorkspacePublicPages,
+} from "#publicLinks/invalidation";
+export { revokeWorkspacePublicLinks } from "#publicLinks/revoke";
 export { limitedTurnResumeJob } from "#services/agentTurnResumeScheduling";
 export * from "#services/agentWriteGate";
 export {

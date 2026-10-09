@@ -5,7 +5,6 @@ export {
   setAttachmentContext,
 } from "./attachmentContext";
 export { type CitationLookup, getCitationContext, setCitationContext } from "./citationContext";
-export { AGENT_MARKDOWN_EXTENSIONS } from "./inlineTagExtension";
 export {
   getPreviewConversationContext,
   type PreviewConversationLookup,

@@ -1,6 +1,8 @@
 import { formatMessagePermalinkHash, formatReplyPermalinkHash } from "./replyPermalink";
 import { videoMomentSearch } from "./videoMoments";
 
+export * from "./publicLinkUrls";
+
 export interface CirclePathOptions {
   teamSlug: string;
 }

@@ -1,7 +1,7 @@
+import { AGENT_MARKDOWN_EXTENSIONS } from "@reintersect/agent-markdown-svelte";
 import { AGENT_RENDERED_MDX_TAGS } from "@reintersect/background-jobs/ai/markdown";
 import { lex, parseBlocks, parseIncompleteMarkdown } from "svelte-streamdown";
 import { describe, expect, it } from "vitest";
-import { AGENT_MARKDOWN_EXTENSIONS } from "./inlineTagExtension";
 import { AGENT_MDX_COMPONENTS } from "./registry";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

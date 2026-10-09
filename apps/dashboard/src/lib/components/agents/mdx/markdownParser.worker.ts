@@ -1,8 +1,12 @@
-import type { MarkdownBlockPatch, MarkdownParseRequest } from "./types";
+import type { MarkdownBlockPatch } from "@reintersect/agent-markdown-svelte";
+import type { MarkdownParseRequest } from "./types";
 import { WorkerRunner } from "@effect/platform";
 import { BrowserWorkerRunner } from "@effect/platform-browser";
+import {
+  MARKDOWN_BLOCK_BATCH_SIZE,
+  MarkdownParser,
+} from "@reintersect/agent-markdown-svelte/parser";
 import { Array, Effect, Layer, Stream } from "effect";
-import { MARKDOWN_BLOCK_BATCH_SIZE, MarkdownParser } from "./markdownParser";
 
 const parser = new MarkdownParser();
 

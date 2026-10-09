@@ -9,10 +9,10 @@ interface RecapOpenUrlOptions {
 export const recapOpenUrl = ({ backendUrl, token }: RecapOpenUrlOptions) =>
   `${backendUrl.replace(/\/+$/u, "")}/call-recap/${encodeURIComponent(token)}/open`;
 
-export const recordRecapOpen = (openUrl: string) =>
+export const postBeacon = (url: string) =>
   Effect.runFork(
     Effect.flatMap(HttpClient.HttpClient, (client) =>
-      HttpClient.withTracerPropagation(client, false).post(openUrl),
+      HttpClient.withTracerPropagation(client, false).post(url),
     ).pipe(
       Effect.ignore,
       Effect.provide(FetchHttpClient.layer),

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
-  import RecapShareDialog from "./RecapShareDialog.svelte";
+  import ShareLinkDialog from "$lib/components/publicLinks/ShareLinkDialog.svelte";
+  import { RECAP_SHARE_COPY } from "./RecapShare.svelte";
 
   interface Props {
     link: string;
@@ -29,10 +30,11 @@
   <Button variant="outline" onclick={() => (open = true)}>{m.common_actions_share()}</Button>
 </div>
 
-<RecapShareDialog
+<ShareLinkDialog
   bind:open
   {link}
   {pending}
+  copy={RECAP_SHARE_COPY}
   onCreate={() => settle("create", sharedLink)}
   onStop={() => settle("stop", null)}
   onCopy={noop}

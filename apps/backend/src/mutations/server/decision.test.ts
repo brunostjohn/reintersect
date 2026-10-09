@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
   FABIA_MEMBER_ID,
@@ -329,6 +330,81 @@ describe("[zero.server] decision.remove", () => {
             }),
           ]),
         );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "revalidates the decision's public link read before removal and leaves the post's link",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const decisionId = createId();
+        const runId = createId();
+        const decisionToken = createId();
+        const link = {
+          organizationId: REINTERSECT_ORG_ID,
+          teamId: ALL_HANDS_TEAM_ID,
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          title: "Launch with the revised plan",
+          snapshotAt: new Date(),
+          createdById: AUSTIN_MEMBER_ID,
+        };
+
+        yield* db.teamMessageBoardPostDecisionRun.create({
+          data: {
+            id: runId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            requestedByMemberId: AUSTIN_MEMBER_ID,
+            status: "published",
+          },
+        });
+        yield* db.teamMessageBoardPostDecision.create({
+          data: {
+            id: decisionId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            sourceRunId: runId,
+            titleText: "Launch with the revised plan",
+            document: validParagraphContent,
+            summaryText: "The team agreed to launch with the revised plan.",
+            resolvedById: AUSTIN_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          data: { currentDecisionId: decisionId, latestDecisionRunId: runId },
+        });
+        yield* db.publicLink.createMany({
+          data: [
+            { ...link, kind: "decision", token: decisionToken },
+            { ...link, kind: "post", token: createId() },
+          ],
+        });
+
+        yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        });
+
+        const revalidations = (yield* bgJobs.getScheduledJobs).flatMap((job) =>
+          job.jobId === "revalidate-public-links" ? job.payload.links : [],
+        );
+        const remaining = yield* db.publicLink.findMany({
+          where: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        });
+
+        expect(revalidations.map(({ kind, token }) => ({ kind, token }))).toStrictEqual([
+          { kind: "decision", token: decisionToken },
+        ]);
+        expect(remaining.map(({ kind }) => kind)).toStrictEqual(["post"]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

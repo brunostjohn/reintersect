@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { numberAttr, stringAttr } from "@reintersect/agent-markdown-svelte";
   import { m } from "@reintersect/copy/messages";
   import { VideoAssetPlayer } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
-  import { numberAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
   import { useZeroQuery } from "$lib/components/zero";
 
   interface Props {

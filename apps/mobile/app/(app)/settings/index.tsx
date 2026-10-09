@@ -12,6 +12,7 @@ import {
   Blocks,
   Bot,
   CreditCard,
+  Globe,
   Key,
   Mail,
   Phone,
@@ -34,6 +35,7 @@ import {
   SettingsRowDivider,
   SettingsScaffold,
 } from "@/components/settings/SettingsScaffold";
+import { usePublicLinksFlag } from "@/hooks/publicLinks/usePublicLinksFlag";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useMe } from "@/hooks/useMe";
 import { useSignOut } from "@/hooks/useSignOut";
@@ -52,6 +54,7 @@ export default function SettingsScreen() {
   const agentNoun = useAgentNoun();
   const agentsEnabled = useAgentsEnabled() === true;
   const callsEnabled = useCallsEnabled();
+  const publicLinksEnabled = usePublicLinksFlag().enabled;
 
   const [pendingInvitations] = useQuery(
     isAdminOrOwner && queries.orgs.pendingInvitations({ search: undefined }),
@@ -120,6 +123,17 @@ export default function SettingsScreen() {
       onPress: () => router.push("/settings/mcp"),
       testID: "settingsMcpRow",
     },
+    ...(publicLinksEnabled
+      ? [
+          {
+            icon: Globe,
+            id: "public-links",
+            label: m.public_links_settings_title(),
+            onPress: () => router.push("/settings/public-links"),
+            testID: "settingsPublicLinksRow",
+          },
+        ]
+      : []),
   ];
 
   const admin: SettingsLink[] = isAdminOrOwner
@@ -145,6 +159,17 @@ export default function SettingsScreen() {
           onPress: () => router.push("/settings/integrations"),
           testID: "settingsIntegrationsRow",
         },
+        ...(publicLinksEnabled
+          ? [
+              {
+                icon: Globe,
+                id: "workspace-public-links",
+                label: m.public_links_settings_title(),
+                onPress: () => router.push("/settings/workspace/public-links"),
+                testID: "settingsWorkspacePublicLinksRow",
+              },
+            ]
+          : []),
         ...(agentsEnabled
           ? [
               {

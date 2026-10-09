@@ -12,14 +12,29 @@ import {
   CALL_WITH_PUBLIC_PAGE,
   invalidateCallPublicPages,
   invalidatePublicRecaps,
+} from "#calls/publicRecapInvalidation";
+import {
   invalidateUserPublicPages,
   invalidateWorkspacePublicPages,
-} from "#calls/publicRecapInvalidation";
+} from "#publicLinks/invalidation";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import { CallSchedulingTest, CallSchedulingTestLayer } from "#testFixtures/callScheduling";
 
 const ORGANIZATION_ID = "org-acme";
 
 const callIdsOf = (count: number) => Array.map(Array.range(1, count), (index) => `call-${index}`);
+
+const POST_LINK = { kind: "post", token: "P".repeat(43) } as const;
+
+const CHAT_LINK = { kind: "agentChat", token: "C".repeat(43) } as const;
+
+const revalidatedLinks = Effect.map(
+  Effect.flatMap(BackgroundJobsTest, ({ getScheduledJobs }) => getScheduledJobs),
+  (scheduled) =>
+    Array.filterMap(scheduled, (job) =>
+      job.jobId === "revalidate-public-links" ? Option.some(job.payload.links) : Option.none(),
+    ),
+);
 
 const revalidatedBatches = Effect.map(
   Effect.flatMap(CallSchedulingTest, ({ getScheduled }) => getScheduled),
@@ -60,9 +75,13 @@ describe("public recap invalidation", () => {
     }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, CallSchedulingTestLayer))),
   );
 
-  it.effect("refreshes the workspace's calls with a shared recap or an invite page", () => {
+  it.effect("refreshes the workspace's shared recaps, invite pages and links", () => {
     const findMany = vi.fn(() => Effect.succeed([{ id: "call-shared" }, { id: "call-invited" }]));
-    const prisma = Layer.succeed(PrismaService, { call: { findMany } } as never);
+    const links = vi.fn(() => Effect.succeed([POST_LINK, CHAT_LINK]));
+    const prisma = Layer.succeed(PrismaService, {
+      call: { findMany },
+      publicLink: { findMany: links },
+    } as never);
 
     return Effect.gen(function* () {
       yield* invalidateWorkspacePublicPages(ORGANIZATION_ID);
@@ -84,19 +103,30 @@ describe("public recap invalidation", () => {
         ],
       });
       expect(yield* revalidatedBatches).toEqual([["call-shared", "call-invited"]]);
-    }).pipe(Effect.provide(Layer.mergeAll(prisma, RedisTestLayer, CallSchedulingTestLayer)));
+      expect(links).toHaveBeenCalledWith({
+        where: { organizationId: ORGANIZATION_ID },
+        select: { kind: true, token: true },
+      });
+      expect(yield* revalidatedLinks).toEqual([[POST_LINK, CHAT_LINK]]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(prisma, RedisTestLayer, CallSchedulingTestLayer, BackgroundJobsTestLayer),
+      ),
+    );
   });
 
-  it.effect("refreshes a user's shared recaps and the invite pages they sent, once each", () => {
+  it.effect("refreshes a user's shared recaps, the invite pages they sent and their links", () => {
     const participations = vi.fn(() =>
       Effect.succeed([{ callId: "call-attended" }, { callId: "call-both" }]),
     );
     const invitations = vi.fn(() =>
       Effect.succeed([{ callId: "call-both" }, { callId: "call-invited" }]),
     );
+    const links = vi.fn(() => Effect.succeed([POST_LINK]));
     const prisma = Layer.succeed(PrismaService, {
       callParticipant: { findMany: participations },
       callInvite: { findMany: invitations },
+      publicLink: { findMany: links },
     } as never);
 
     return Effect.gen(function* () {
@@ -108,7 +138,16 @@ describe("public recap invalidation", () => {
         distinct: ["callId"],
       });
       expect(yield* revalidatedBatches).toEqual([["call-attended", "call-both", "call-invited"]]);
-    }).pipe(Effect.provide(Layer.mergeAll(prisma, RedisTestLayer, CallSchedulingTestLayer)));
+      expect(links).toHaveBeenCalledWith({
+        where: { createdBy: { userId: "user-ada" } },
+        select: { kind: true, token: true },
+      });
+      expect(yield* revalidatedLinks).toEqual([[POST_LINK]]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(prisma, RedisTestLayer, CallSchedulingTestLayer, BackgroundJobsTestLayer),
+      ),
+    );
   });
 
   it.effect("refreshes a call only when it exposes a public page", () => {

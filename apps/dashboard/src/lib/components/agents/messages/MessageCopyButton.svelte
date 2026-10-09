@@ -2,10 +2,10 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, copyTextToClipboard, MessageKit, useActionFeedback } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
-  import { Duration, Predicate } from "effect";
-  import { Check, Copy, LoaderCircle, X } from "lucide";
-  import { MorphIcon } from "morphicons/svelte";
+  import { Predicate } from "effect";
   import { writePendingTextToClipboard } from "$lib/clipboard";
+  import CopyFeedbackIcon from "$lib/components/copyFeedback/CopyFeedbackIcon.svelte";
+  import { copyFeedbackOptions } from "$lib/components/copyFeedback/copyFeedbackOptions";
 
   interface Props {
     text: () => string | Promise<string>;
@@ -21,31 +21,7 @@
     class: className,
   }: Props = $props();
 
-  const feedback = useActionFeedback(() => ({
-    completedDuration: Duration.millis(1200),
-    runningDelay: Duration.millis(50),
-    runningMinDuration: Duration.millis(250),
-    showFailedState: true,
-    tooltips: {
-      running: m.agents_activity_message_copying(),
-      completed: m.common_status_copied_exclaim(),
-      idle: label,
-      failed: m.common_feedback_copy_failed_try_again(),
-    },
-  }));
-
-  const icon = $derived.by(() => {
-    switch (feedback.status) {
-      case "running":
-        return LoaderCircle;
-      case "completed":
-        return Check;
-      case "failed":
-        return X;
-      default:
-        return Copy;
-    }
-  });
+  const feedback = useActionFeedback(() => copyFeedbackOptions({ label }));
 
   const requireText = (value: string) => {
     if (!value) throw new Error("Nothing to copy");
@@ -79,13 +55,6 @@
     return Predicate.isPromise(value) ? copyPending(value) : copyNow(value);
   };
 
-  const announcement = $derived.by(() => {
-    if (feedback.status === "completed") return m.common_status_copied();
-    if (feedback.status === "failed") return m.common_feedback_copy_failed_try_again();
-
-    return "";
-  });
-
   const handleCopy = async () => {
     if (feedback.running) return;
 
@@ -105,17 +74,6 @@
     aria-busy={feedback.running || undefined}
     onclick={handleCopy}
   >
-    <MorphIcon
-      {icon}
-      spring="snappy"
-      reducedMotion="user"
-      class={cn(
-        "h-4 w-4 transition-colors",
-        feedback.status === "running" && "animate-spin",
-        feedback.status === "completed" && "text-green-600 dark:text-green-400",
-        feedback.status === "failed" && "text-destructive",
-      )}
-    />
-    <span class="sr-only" aria-live="polite">{announcement}</span>
+    <CopyFeedbackIcon status={feedback.status} />
   </Button>
 </MessageKit.Action>

@@ -68,6 +68,7 @@ import {
   NotAllowedError,
   NotFoundError,
   PosthogError,
+  PublicLinkUnavailableError,
   RateLimitError,
   ReasoningEffortUnsupportedError,
   RedisError,
@@ -111,7 +112,11 @@ import {
   ValidUIMessage,
 } from "@reintersect/effect/schema";
 import { ScreenStudioShareIdSchema } from "@reintersect/effect/schema/embeds";
-import { PublicRecapResponseSchema, PublicRsvpResponseSchema } from "@reintersect/effect/types";
+import {
+  PublicLinkSchema,
+  PublicRecapResponseSchema,
+  PublicRsvpResponseSchema,
+} from "@reintersect/effect/types";
 import {
   AppStreamAvatarToolkitSlugSchema,
   AppStreamAvatarUrlSchema,
@@ -1905,6 +1910,40 @@ export const CallRecapApi = HttpApiGroup.make("CallRecap")
   .addError(DbError)
   .addError(HttpApiError.ServiceUnavailable);
 
+const PublicLinkTokenPath = Schema.Struct({ token: Schema.String });
+
+export const PublicLinksApi = HttpApiGroup.make("PublicLinks")
+  .add(
+    HttpApiEndpoint.get("getPublicLink", "/public-links/:token")
+      .setPath(PublicLinkTokenPath)
+      .addSuccess(PublicLinkSchema),
+  )
+  .add(
+    HttpApiEndpoint.get("getPublicLinkFile", "/public-links/:token/files/:fileId")
+      .setPath(
+        Schema.Struct({
+          ...PublicLinkTokenPath.fields,
+          fileId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64)),
+        }),
+      )
+      .addError(NotFoundError)
+      .addError(S3Error),
+  )
+  .add(
+    HttpApiEndpoint.post("recordPublicLinkOpen", "/public-links/:token/open")
+      .setPath(PublicLinkTokenPath)
+      .addSuccess(Schema.Void, { status: 204 }),
+  )
+  .add(
+    HttpApiEndpoint.get("startPublicLinkConversion", "/public-links/:token/start").setPath(
+      PublicLinkTokenPath,
+    ),
+  )
+  .addError(PublicLinkUnavailableError)
+  .addError(RateLimitError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable);
+
 export const ShareViewerApi = HttpApiGroup.make("ShareViewer")
   .add(HttpApiEndpoint.get("getShareViewer", "/share-viewer").addSuccess(ShareViewerSchema))
   .add(
@@ -1919,9 +1958,80 @@ export const ShareViewerApi = HttpApiGroup.make("ShareViewer")
       .addSuccess(ShareViewerCallSchema)
       .addError(RateLimitError),
   )
+  .add(
+    HttpApiEndpoint.get("getShareViewerPublicLink", "/share-viewer/public-link/:token")
+      .setPath(PublicLinkTokenPath)
+      .addSuccess(ShareViewerCallSchema)
+      .addError(RateLimitError),
+  )
   .addError(DbError)
   .addError(HttpApiError.ServiceUnavailable)
   .middleware(AuthMiddleware);
+
+const WorkspacePublicRecapSchema = Schema.Struct({
+  callId: Schema.String,
+  token: Schema.String,
+  title: Schema.NullOr(Schema.String),
+  sharedAt: Schema.DateTimeUtc,
+  sharedBy: Schema.NullOr(
+    Schema.Struct({
+      memberId: Schema.String,
+      name: Schema.String,
+      image: Schema.NullOr(Schema.String),
+      imageTransformedAt: Schema.NullOr(Schema.Number),
+    }),
+  ),
+  circle: Schema.NullOr(
+    Schema.Struct({ name: Schema.String, emoji: Schema.NullOr(Schema.String) }),
+  ),
+});
+
+const WORKSPACE_PUBLIC_RECAPS_PAGE_LIMIT = 100;
+
+const WORKSPACE_PUBLIC_RECAP_CURSOR_PATTERN = /^\d{1,15}\.[A-Za-z0-9_-]{1,64}$/;
+
+const WorkspacePublicRecapsParamsSchema = Schema.Struct({
+  cursor: Schema.optional(
+    Schema.String.pipe(Schema.pattern(WORKSPACE_PUBLIC_RECAP_CURSOR_PATTERN)),
+  ),
+  limit: Schema.optional(
+    Schema.NumberFromString.pipe(
+      Schema.int(),
+      Schema.between(1, WORKSPACE_PUBLIC_RECAPS_PAGE_LIMIT),
+    ),
+  ),
+});
+
+const WorkspacePublicRecapPageSchema = Schema.Struct({
+  recaps: Schema.Array(WorkspacePublicRecapSchema),
+  nextCursor: Schema.NullOr(Schema.String),
+});
+
+const WorkspacePublicLinkCountsSchema = Schema.Struct({
+  links: Schema.NonNegativeInt,
+  recaps: Schema.NonNegativeInt,
+});
+
+export const WorkspacePublicRecapsApi = HttpApiGroup.make("WorkspacePublicRecaps")
+  .add(
+    HttpApiEndpoint.get("listWorkspacePublicRecaps", "/workspace/public-recaps")
+      .setUrlParams(WorkspacePublicRecapsParamsSchema)
+      .addSuccess(WorkspacePublicRecapPageSchema),
+  )
+  .add(
+    HttpApiEndpoint.get("countWorkspacePublicLinks", "/workspace/public-links/count").addSuccess(
+      WorkspacePublicLinkCountsSchema,
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("stopWorkspacePublicRecap", "/workspace/public-recaps/:callId/stop")
+      .setPath(Schema.Struct({ callId: Schema.String }))
+      .addSuccess(Schema.Void, { status: 204 }),
+  )
+  .addError(NotAllowedError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable)
+  .middleware(OrgMiddleware);
 
 export const LiveKitWebhookApi = HttpApiGroup.make("LiveKitWebhook").add(
   HttpApiEndpoint.post("livekitWebhook", "/livekit/webhook")
@@ -2023,7 +2133,9 @@ export const Api = HttpApi.make("Api")
   .add(CallGuestApi)
   .add(CallRsvpApi)
   .add(CallRecapApi)
+  .add(PublicLinksApi)
   .add(ShareViewerApi)
+  .add(WorkspacePublicRecapsApi)
   .add(LiveKitWebhookApi)
   .add(VideoUploadsApi)
   .add(VideosApi)
@@ -2055,6 +2167,7 @@ export const ClientApi = HttpApi.make("Api")
   .add(SearchApi)
   .add(IntegrationApi)
   .add(CallApi)
+  .add(WorkspacePublicRecapsApi)
   .add(VideoUploadsApi)
   .add(VideosApi)
   .add(PushTokenApi);

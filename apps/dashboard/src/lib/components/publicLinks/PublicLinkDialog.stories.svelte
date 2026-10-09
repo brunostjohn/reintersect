@@ -1,0 +1,92 @@
+<script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { spyOn, userEvent, within } from "storybook/test";
+  import PublicLinkDialogPlayground from "./PublicLinkDialogPlayground.svelte";
+
+  const PHONE = { viewport: { value: "mobile1", isRotated: false } };
+
+  const body = () => within(document.body);
+
+  const clickButton = (name: string) => async () =>
+    userEvent.click(await body().findByRole("button", { name }));
+
+  const clickCopy = (name: string) => async () => {
+    spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    await clickButton(name)();
+  };
+
+  const update = async () => {
+    await clickButton(m.public_links_dialog_update())();
+    await clickButton(m.public_links_dialog_update())();
+  };
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Public links/Public link dialog",
+    component: PublicLinkDialogPlayground,
+    parameters: { layout: "fullscreen" },
+  });
+</script>
+
+<Story name="Loading" args={{ status: "loading" }} />
+
+<Story name="Error" args={{ status: "error" }} />
+
+<Story name="Off" args={{ status: "off" }} />
+
+<Story name="Disabled by admin" args={{ status: "disabled" }} />
+
+<Story
+  name="Creating"
+  args={{ status: "off", settleMs: null }}
+  play={clickButton(m.public_links_dialog_create())}
+/>
+
+<Story name="Shared post with replies" />
+
+<Story name="Shared post without replies" args={{ includeReplies: false }} />
+
+<Story name="Link copied" play={clickCopy(m.common_actions_copy())} />
+
+<Story name="Embed code copied" play={clickCopy(m.public_links_dialog_embed_copy())} />
+
+<Story name="Stale, 3 new replies" args={{ newSince: 3, sharer: "Ana Kim" }} />
+
+<Story
+  name="Update confirm"
+  args={{ newSince: 3 }}
+  play={clickButton(m.public_links_dialog_update())}
+/>
+
+<Story name="Decision, new version" args={{ kind: "decision", decisionChanged: true }} />
+
+<Story name="Chat" args={{ kind: "agentChat", newSince: 2 }} />
+
+<Story name="Updating" args={{ newSince: 3, settleMs: null }} play={update} />
+
+<Story
+  name="Long title"
+  args={{
+    title:
+      "Q4 launch review: pricing, onboarding, the partner programme and everything we still owe the design partners before the November freeze",
+    sharer: "Maximiliana Alexandrovna Konstantinopoulou-Wetherington",
+    newSince: 128,
+  }}
+/>
+
+<Story name="Phone off" globals={PHONE} args={{ status: "off" }} />
+
+<Story name="Phone error" globals={PHONE} args={{ status: "error" }} />
+
+<Story name="Phone shared" globals={PHONE} />
+
+<Story name="Phone link copied" globals={PHONE} play={clickCopy(m.common_actions_copy())} />
+
+<Story name="Phone stale" globals={PHONE} args={{ newSince: 3, sharer: "Ana Kim" }} />
+
+<Story
+  name="Phone update confirm"
+  globals={PHONE}
+  args={{ newSince: 3 }}
+  play={clickButton(m.public_links_dialog_update())}
+/>

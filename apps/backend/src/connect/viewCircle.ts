@@ -57,7 +57,7 @@ export const loadViewCircle = Effect.fn("connect.view.circle")(function* (
           .count({
             where: {
               ...visiblePostsWhere(visibility),
-              currentDecision: { is: visibleDecisionWhere(visibility.until) },
+              currentDecision: { is: visibleDecisionWhere(visibility) },
             },
           })
           .pipe(Effect.mapError(countFailure)),

@@ -306,7 +306,8 @@ member of its circle; other statuses fail with `NotAllowedException`. The client
 caller-supplied cuid as a placeholder `recapShareToken` with `recapSharedAt` and
 `recapSharedById`, and does nothing when a link already exists, so every member sees and copies
 the same link. The server override swaps the placeholder for 32 random bytes in base64url and
-captures `call_recap_shared` after commit. `mutators.calls.unshareRecap({ callId })` clears all
+captures `call_recap_shared` after commit; it first refuses with `PublicLinksDisabledError` while
+the workspace's `publicLinksEnabled` is off. `mutators.calls.unshareRecap({ callId })` clears all
 three columns for any circle member; its override captures `call_recap_unshared` only when a link
 existed.
 
@@ -1490,6 +1491,54 @@ use it too but answer guests with the ended-link errors their client already han
 worker's `send-call-reminder` job uses it to skip reminders for a read-only copy. The architecture
 page lists what stays open in
 [Calls in a read-only copy](/architecture/connect#calls-in-a-read-only-copy).
+
+### Public links
+
+`publicLink` rows sync; `publicLinkSnapshot` is excluded from the schema, which `schema.test.ts`
+asserts. See [Public links](/architecture/public-links) for the whole flow.
+
+| Query | Returns |
+| --- | --- |
+| `publicLinks.forSource({ kind, sourceId })` | The one link of a source in the caller's workspace: `sourceId` is the `postId` for `post` and `decision`, the conversation id for `agentChat`. A post or decision link needs `hasAccess` on its circle; a chat link needs `accessibleAgentConversationById` (scalar, one conversation). |
+| `publicLinks.myLinks({ limit, dir, start })` | A page of the caller's own links (`createdById = ctx.memberId`), newest snapshot first: chat links, and post or decision links in circles the caller can still read (`hasAccess`). `start` is `{ id, snapshotAt }` or `null`. |
+| `publicLinks.myLink({ id })` | One row of `myLinks`, by id. |
+| `publicLinks.workspaceLinks({ limit, dir, start })` | A page of every link in the workspace, newest snapshot first, only for an owner or admin (`isAdminOrOwner`, scalar). `start` is `{ id, snapshotAt }` or `null`. |
+| `publicLinks.workspaceLink({ id })` | One row of `workspaceLinks`, by id. |
+| `publicLinks.myRecaps({ limit, dir, start })` | A page of the calls the caller shared a recap of (`recapSharedById = ctx.memberId`, a token and share time set) in circles they can access, newest share first, with `team`. `start` is `{ id, recapSharedAt }` or `null`. |
+| `publicLinks.myRecap({ id })` | One row of `myRecaps`, by id. |
+
+The list queries skip a link whose token is still the client's placeholder (`token LIKE` 43
+characters), so an optimistic create or rotate never lists a URL that does not work yet. Their
+args schemas carry their own cursor fields, because `WithPagination`'s `PaginationCursor` would
+strip `snapshotAt` and `recapSharedAt`; `paginate` orders by those columns. Surfaces build pages
+with `getMyPublicLinksPageQuery`, `getWorkspacePublicLinksPageQuery` and
+`getMyPublicRecapsPageQuery` and `PUBLIC_LINKS_PAGE_SIZE` (50).
+
+The link queries relate `createdBy` with its `user` and `team` filtered to the caller's own
+membership (`isTeamMember`), so an admin sees the title of a link in a private circle without its
+circle. `posts.thisPost` relates `publicLinks` (both kinds), which the post's Public chip reads.
+
+Mutators (`src/mutations/publicLinks.ts`, args schemas exported from `@reintersect/zero/mutations`):
+
+- `publicLinks.create({ id, kind, sourceId, includeReplies, token })` checks the source
+  (`PublicLinkNotShareableError` with `external_circle`, `unsupported_post`, `no_decision` or
+  `not_owner`; a post the caller cannot read fails as a missing row), does nothing when the source
+  already has a link, and inserts the row with the caller's placeholder `token`, the current title,
+  `sourceCountAtSnapshot` and `snapshotAt`. `includeReplies` is kept for `post` links only.
+- `publicLinks.rotate({ id, includeReplies, token })` re-checks the source and rewrites the row
+  with the new placeholder, title, counts and `snapshotAt`, and the caller becomes `createdById`.
+- `publicLinks.stop({ id })` deletes the row when the caller can read the source (the post's
+  circle, or owns the chat) or is a workspace owner or admin.
+- `org.setPublicLinksEnabled({ enabled })` (`SetPublicLinksEnabledArgsSchema`) writes
+  `Organization.publicLinksEnabled` for an owner or admin (`NotAllowedException` otherwise) and
+  returns `{ changed }`; it shares `administeredOrganization` with `org.setCallSetting`.
+- `ai.deleteConversation` deletes the chat's link, and `decision.remove` deletes the post's
+  decision link, in the same transaction.
+
+The backend overrides swap the placeholder for the real token, build the snapshot, refuse with
+`PublicLinksDisabledError` while the workspace switch is off, revoke everything when it is switched
+off, and own the analytics; see
+[Public links: Sharing, updating and stopping](/architecture/public-links#sharing-updating-and-stopping).
 
 ## Server transactions
 

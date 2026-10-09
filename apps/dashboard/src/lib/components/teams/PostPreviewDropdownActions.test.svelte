@@ -5,9 +5,10 @@
 
   interface Props {
     post: CirclePost;
+    onSharePublicly?: () => void;
   }
 
-  const { post }: Props = $props();
+  const { post, onSharePublicly }: Props = $props();
 </script>
 
 <DropdownContextMenu.Root dropdownOpen={true}>
@@ -22,5 +23,6 @@
     onUpdateDecision={() => {}}
     onEdit={() => {}}
     onExecute={() => {}}
+    {onSharePublicly}
   />
 </DropdownContextMenu.Root>

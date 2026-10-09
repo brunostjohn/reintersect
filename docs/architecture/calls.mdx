@@ -594,6 +594,18 @@ who pastes one gets the member recap without the anchor.
   share token captures `call_recap_opened` with `source: "share"` through the member who shared it (the call creator when that member is
   gone). A cleared token answers 404 like an unknown one. `call_recap_shared` and
   `call_recap_unshared` are captured by the mutation overrides after commit.
+  Recap share links count as [public links](/architecture/public-links) for the workspace switch:
+  while `Organization.publicLinksEnabled` is off, the `calls.shareRecap` override refuses with
+  `PublicLinksDisabledError` and the recap header hides Share unless a link still exists.
+  While it is off, a recap share token no longer resolves (`verifyShareToken` and
+  `callByShareToken` check the switch). Switching it off queues revalidation and the durable
+  `revoke-workspace-public-links` job, which clears `recapShareToken`, `recapSharedAt` and
+  `recapSharedById` for recaps shared before the switch; switching it back on runs the same sweep,
+  so nothing revives. Guest recap tokens from the recap email are not affected. Owners and
+  admins list and stop recap links from the workspace Public links settings page through
+  `GET /workspace/public-recaps` and `POST /workspace/public-recaps/:callId/stop` (which captures
+  `call_recap_unshared`), and each member sees the recaps they shared under their own Public links
+  page (`publicLinks.myRecaps`, stopped with `calls.unshareRecap`).
 - **Caching and invalidation.** The share page and its `__data.json` are ISR-cached for two hours
   per path and the recap card (`og.png`) for 30 days (see
   [Share app: Rendering and caching](/apps/shared#rendering-and-caching)). The backend caches the
@@ -618,6 +630,8 @@ who pastes one gets the member recap without the anchor.
   | Source | Hook |
   | --- | --- |
   | Stop sharing (`calls.unshareRecap`) | Backend server mutator, after commit |
+  | An admin stops a recap link (`POST /workspace/public-recaps/:callId/stop`) | `stopWorkspacePublicRecap`, after the update |
+  | Workspace public links switched off (`org.setPublicLinksEnabled`) | `revokeWorkspacePublicLinks`, after commit, for every recap shared before the switch, before the job clears their tokens |
   | Call renamed (`calls.rename`) | Backend server mutator, when the call has ended |
   | Conversation deleted (`posts.delete`) | Backend server mutator; the post's ended calls are read before the delete cascades |
   | Conversation title edited (`posts.edit`) | Backend server mutator, only when the title changed |

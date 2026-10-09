@@ -7,7 +7,6 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import {
   CONNECT_CHAT_PEER_KINDS,
   CONNECT_RECEIVING_PEER_STATUSES,
-  connectCallRecapPath,
   getPublicCallRecapPermalink,
 } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
@@ -87,16 +86,12 @@ const toViewCall = ({
       Option.map((token) => getPublicCallRecapPermalink({ origin: appUrl, token })),
       Option.getOrNull,
     ),
-    recapPath: Option.getOrNull(
-      Option.as(
-        summary,
-        connectCallRecapPath({
-          connectionId: context.connectionId,
-          key: context.key,
-          postId: facts.postId,
-          callId: originCallId,
-        }),
+    recapPath: pipe(
+      summary,
+      Option.flatMap(() =>
+        context.links.callRecapPath({ postId: facts.postId, callId: originCallId }),
       ),
+      Option.getOrNull,
     ),
   } satisfies ConnectViewCall;
 };

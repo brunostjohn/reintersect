@@ -29,10 +29,19 @@ import {
   getOpenInWorkspacePermalink,
   getPublicCallRecapPermalink,
   getPublicCallRsvpPermalink,
+  getPublicLinkEmbedHtml,
+  getPublicLinkEmbedUrl,
+  getPublicLinkPermalink,
   getReplyPermalink,
+  isPublicLinkTokenShape,
   openInWorkspacePath,
+  PUBLIC_LINK_EMBED_HEIGHT,
+  PUBLIC_LINK_EMBED_WIDTH,
+  PUBLIC_LINK_SEGMENTS,
   parsePermalinkPath,
+  parsePublicLinkUrl,
   personPath,
+  publicLinkFilePath,
   replyPath,
   videoMomentPath,
 } from "./permalinkUrls";
@@ -435,5 +444,100 @@ describe("app stream paths", () => {
     expect(getAppStreamPermalink({ appStreamId: "stream-123", origin, teamSlug: "product" })).toBe(
       "https://app.reintersect.com/circles/product/app-streams?stream=stream-123",
     );
+  });
+});
+
+describe("public links", () => {
+  const shareOrigin = "https://shared.reintersect.com";
+  const token = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLM-_01";
+
+  it.each([
+    ["post", "https://shared.reintersect.com/post/"],
+    ["decision", "https://shared.reintersect.com/decision/"],
+    ["agentChat", "https://shared.reintersect.com/chat/"],
+  ] as const)("builds the %s permalink and parses it back", (kind, prefix) => {
+    const permalink = getPublicLinkPermalink({ origin: shareOrigin, kind, token });
+
+    expect(permalink).toBe(`${prefix}${token}`);
+    expect(parsePublicLinkUrl(permalink)).toEqual({ kind, token });
+  });
+
+  it("maps every kind to its share app segment", () => {
+    expect(PUBLIC_LINK_SEGMENTS).toEqual({ post: "post", decision: "decision", agentChat: "chat" });
+  });
+
+  it("builds the embed URL under /embed", () => {
+    expect(getPublicLinkEmbedUrl({ origin: shareOrigin, kind: "agentChat", token })).toBe(
+      `https://shared.reintersect.com/embed/chat/${token}`,
+    );
+  });
+
+  it("builds the fixed size iframe and escapes the frame title", () => {
+    const html = getPublicLinkEmbedHtml({
+      origin: shareOrigin,
+      kind: "decision",
+      token,
+      frameTitle: `Ship "v2" <now> & 'later' on Reintersect`,
+    });
+
+    expect(html).toBe(
+      `<iframe src="https://shared.reintersect.com/embed/decision/${token}" width="560" height="188" frameborder="0" loading="lazy" title="Ship &quot;v2&quot; &lt;now&gt; &amp; &#39;later&#39; on Reintersect" style="border:0;border-radius:12px;max-width:100%"></iframe>`,
+    );
+    expect([PUBLIC_LINK_EMBED_WIDTH, PUBLIC_LINK_EMBED_HEIGHT]).toEqual([560, 188]);
+  });
+
+  it("narrows the iframe to a requested width and keeps the fixed height", () => {
+    const html = getPublicLinkEmbedHtml({
+      origin: shareOrigin,
+      kind: "post",
+      token,
+      frameTitle: "Launch plan on Reintersect",
+      width: 400,
+    });
+
+    expect(html).toContain(`src="https://shared.reintersect.com/embed/post/${token}"`);
+    expect(html).toContain('width="400" height="188"');
+  });
+
+  it("builds the backend relative file path", () => {
+    expect(publicLinkFilePath({ token, fileId: "file 1" })).toBe(
+      `/public-links/${token}/files/file%201`,
+    );
+  });
+
+  it("checks the 43 character base64url token shape", () => {
+    expect(isPublicLinkTokenShape(token)).toBe(true);
+    expect(isPublicLinkTokenShape(token.slice(1))).toBe(false);
+    expect(isPublicLinkTokenShape(`${token}A`)).toBe(false);
+    expect(isPublicLinkTokenShape(`${token.slice(1)}=`)).toBe(false);
+    expect(isPublicLinkTokenShape(`${token.slice(1)}+`)).toBe(false);
+  });
+
+  it("accepts the internal share hosts, a trailing slash and extra origins", () => {
+    expect(
+      parsePublicLinkUrl(`https://pr-12.shared-internal.corp.reintersect.com/post/${token}/`),
+    ).toEqual({ kind: "post", token });
+    expect(
+      parsePublicLinkUrl(`http://localhost:5174/chat/${token}?ref=x#top`, {
+        extraOrigins: ["http://localhost:5174"],
+      }),
+    ).toEqual({ kind: "agentChat", token });
+  });
+
+  it.each([
+    `https://evil.example.com/post/${token}`,
+    `https://shared.reintersect.com.evil.example.com/post/${token}`,
+    `http://shared.reintersect.com/post/${token}`,
+    `https://shared.reintersect.com:8443/post/${token}`,
+    `http://localhost:5174/post/${token}`,
+    `https://shared.reintersect.com/call/${token}`,
+    `https://shared.reintersect.com/agentChat/${token}`,
+    `https://shared.reintersect.com/embed/post/${token}`,
+    `https://shared.reintersect.com/post/${token}/og.png`,
+    `https://shared.reintersect.com/post/${token.slice(1)}`,
+    "https://shared.reintersect.com/post/%E0%A4%A",
+    "not a url",
+  ])("rejects %s", (url) => {
+    expect(parsePublicLinkUrl(url)).toBeUndefined();
   });
 });

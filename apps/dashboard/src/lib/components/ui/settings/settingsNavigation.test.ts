@@ -171,6 +171,60 @@ describe("settings navigation", () => {
     expect(workspace?.subsections.some(({ id }) => id === "workspace-calls")).toBe(false);
   });
 
+  it("offers personal Public links after MCP and the admin page after Integrations", () => {
+    const navigation = getSettingsNavigation({
+      isAdminOrOwner: true,
+      isDesktop: false,
+      pendingInvitesCount: 0,
+      hasPublicLinksFeatureFlag: true,
+      agentsLabel: "Agents",
+    });
+    const sectionIds = (groupId: string) =>
+      navigation.find(({ id }) => id === groupId)?.subsections.map(({ id }) => id) ?? [];
+
+    expect(sectionIds("personal").slice(-2)).toEqual(["mcp", "public-links"]);
+    expect(sectionIds("workspace")).toEqual(
+      expect.arrayContaining(["workspace-integrations", "workspace-public-links"]),
+    );
+    expect(sectionIds("workspace").indexOf("workspace-public-links")).toBe(
+      sectionIds("workspace").indexOf("workspace-integrations") + 1,
+    );
+    expect(navigation.flatMap(({ subsections }) => subsections)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "public-links",
+          name: "Public links",
+          href: "/settings/public-links",
+        }),
+        expect.objectContaining({
+          id: "workspace-public-links",
+          name: "Public links",
+          href: "/settings/workspace/public-links",
+        }),
+      ]),
+    );
+  });
+
+  it("hides Public links without the flag and the admin page without admin rights", () => {
+    const sectionIds = (options: { isAdminOrOwner: boolean; hasPublicLinksFeatureFlag: boolean }) =>
+      getSettingsNavigation({
+        ...options,
+        isDesktop: false,
+        pendingInvitesCount: 0,
+        agentsLabel: "Agents",
+      }).flatMap(({ subsections }) => subsections.map(({ id }) => id));
+
+    const flagOff = sectionIds({ isAdminOrOwner: true, hasPublicLinksFeatureFlag: false });
+
+    expect(flagOff).not.toContain("public-links");
+    expect(flagOff).not.toContain("workspace-public-links");
+
+    const member = sectionIds({ isAdminOrOwner: false, hasPublicLinksFeatureFlag: true });
+
+    expect(member).toContain("public-links");
+    expect(member).not.toContain("workspace-public-links");
+  });
+
   it("shows a connected circle by the other party's logo and name instead of an emoji", () => {
     const peer = {
       id: "peer-acme",

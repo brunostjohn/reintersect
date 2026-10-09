@@ -41,7 +41,7 @@ const verifyShareToken = Effect.fn("calls.verifyShareToken")(function* (token: s
 
   const call = yield* db.call
     .findUnique({
-      where: { recapShareToken: token },
+      where: { recapShareToken: token, organization: { publicLinksEnabled: true } },
       select: {
         id: true,
         status: true,

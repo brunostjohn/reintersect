@@ -15,6 +15,8 @@ const RECAP_URL =
   "https://app.reintersect.com/circles/product/conversation/post-1/call/call-1/summary";
 const RECAP_SHARE_URL =
   "https://shared.reintersect.com/call/N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+const PUBLIC_TOKEN = "N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+const PUBLIC_POST_URL = `https://shared.reintersect.com/post/${PUBLIC_TOKEN}`;
 
 const pasteOf = (text: string, html = "") => {
   const event = new Event("paste", { cancelable: true });
@@ -112,6 +114,32 @@ describe("parseReferencePaste", () => {
 
   it("leaves a recap share link a plain link when the host cannot resolve one", () => {
     expect(parseReferencePaste(pasteOf(RECAP_SHARE_URL), options)).toBeUndefined();
+  });
+
+  it("leaves a public post link to a lookup when the host can resolve one", () => {
+    expect(
+      parseReferencePaste(pasteOf(PUBLIC_POST_URL), { ...options, publicLinkOrigins: [] }),
+    ).toStrictEqual({
+      href: PUBLIC_POST_URL,
+      attrs: undefined,
+      target: undefined,
+      call: false,
+      embed: false,
+    });
+  });
+
+  it("leaves a public link a plain link when the host cannot resolve one", () => {
+    expect(parseReferencePaste(pasteOf(PUBLIC_POST_URL), options)).toBeUndefined();
+  });
+
+  it.each([
+    ["a public chat link", `https://shared.reintersect.com/chat/${PUBLIC_TOKEN}`],
+    ["a public link embed", `https://shared.reintersect.com/embed/post/${PUBLIC_TOKEN}`],
+    ["a public link preview image", `${PUBLIC_POST_URL}/og.png`],
+  ])("leaves %s a plain link", (_case, url) => {
+    expect(
+      parseReferencePaste(pasteOf(url), { ...options, publicLinkOrigins: [] }),
+    ).toBeUndefined();
   });
 
   it("leaves a person URL to the mention paste", () => {

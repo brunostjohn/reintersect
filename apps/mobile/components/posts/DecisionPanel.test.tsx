@@ -1,15 +1,30 @@
 /// <reference types="jest" />
 
+import type { PublicLinkEntry, PublicLinkSource } from "@reintersect/effect/publicLinks";
 import type { ReactNode } from "react";
+import type { CircleConnection } from "@/components/connect/useCircleConnection";
+import type { NativeMenuItem } from "@/components/native/types";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Pressable, Text } from "react-native";
+import { CircleConnectionContext } from "@/components/connect/circleConnectionContext";
 import { DecisionPanel } from "./DecisionPanel";
 import { PostDecisionProvider, usePostDecision } from "./PostDecisionProvider";
+
+interface PublicLinkCall {
+  source: PublicLinkSource | undefined;
+  entry: PublicLinkEntry;
+}
 
 const mockMutate = jest.fn();
 const mockToast = jest.fn();
 const mockConfirm = jest.fn();
+const mockSharePublicly = jest.fn();
 const mockPost: { current: Record<string, unknown> } = { current: {} };
+const mockPublicLink: {
+  item: NativeMenuItem | null;
+  menuCalls: PublicLinkCall[];
+  chip?: PublicLinkCall;
+} = { item: null, menuCalls: [] };
 
 jest.mock("@reintersect/database/zero/react", () => ({ useZero: () => ({ mutate: mockMutate }) }));
 jest.mock("@reintersect/zero", () => ({
@@ -94,6 +109,18 @@ jest.mock("@/components/native/NativeSheet", () => ({
   },
 }));
 jest.mock("@/components/posts/DecisionResources", () => ({ DecisionResources: () => null }));
+jest.mock("@/components/publicLinks/usePublicLinkMenuItem", () => ({
+  usePublicLinkMenuItem: (source: PublicLinkSource | undefined, entry: PublicLinkEntry) => {
+    mockPublicLink.menuCalls.push({ source, entry });
+    return mockPublicLink.item;
+  },
+}));
+jest.mock("@/components/publicLinks/PublicLinkChip", () => ({
+  PublicLinkChip: (props: PublicLinkCall) => {
+    mockPublicLink.chip = props;
+    return null;
+  },
+}));
 jest.mock("@/hooks/useTheme", () => ({
   useResolvedScheme: () => "light",
   useTheme: () => ({ mutedForeground: "#8e8e93", primary: "#773aed", tertiary: "#c7c7cc" }),
@@ -161,19 +188,57 @@ const Decide = () => {
   );
 };
 
-const renderPanel = () =>
-  render(
+const READ_ONLY_CIRCLE: CircleConnection = {
+  complete: true,
+  identity: undefined,
+  notFound: false,
+  peer: undefined,
+  readOnly: true,
+  writable: false,
+};
+
+const DECISION_SOURCE = {
+  kind: "decision",
+  postId: "post-1",
+  teamId: "circle-1",
+  currentDecisionId: "decision-1",
+  unsupported: false,
+};
+
+const SHARE_PUBLICLY: NativeMenuItem = {
+  label: "Share publicly",
+  icon: "globe",
+  onPress: mockSharePublicly,
+};
+
+const renderPanel = (connection?: CircleConnection) => {
+  const panel = (
     <PostDecisionProvider>
       <DecisionPanel />
       <Decide />
-    </PostDecisionProvider>,
+    </PostDecisionProvider>
   );
+
+  return render(
+    connection === undefined ? (
+      panel
+    ) : (
+      <CircleConnectionContext.Provider value={connection}>
+        {panel}
+      </CircleConnectionContext.Provider>
+    ),
+  );
+};
 
 beforeEach(() => {
   mockMutate.mockReset();
   mockToast.mockReset();
   mockConfirm.mockReset();
+  mockSharePublicly.mockReset();
   mockPost.current = { ...basePost };
+  mockPublicLink.item = null;
+  mockPublicLink.menuCalls = [];
+  mockPublicLink.chip = undefined;
 });
 
 it("renders nothing for a post with no decision and no run", () => {
@@ -238,6 +303,68 @@ it("shows the decision with its provenance and a native actions menu", () => {
   expect(screen.getByTestId("sheetTitle").props.children).toBe("Update this decision?");
   fireEvent.press(screen.getByText("Remove decision"));
   expect(mockConfirm).toHaveBeenCalledTimes(1);
+});
+
+it("offers Share publicly between updating and removing the decision", () => {
+  mockPublicLink.item = SHARE_PUBLICLY;
+  mockPost.current = {
+    ...basePost,
+    currentDecision: decision,
+    latestDecisionRun: run("published"),
+  };
+  const screen = renderPanel();
+  const labels = screen.getAllByText(/decision|publicly/).map((node) => node.props.children);
+  expect(labels).toEqual(["Update decision", "Share publicly", "Remove decision"]);
+  expect(mockPublicLink.menuCalls.at(-1)).toEqual({
+    source: DECISION_SOURCE,
+    entry: "decision_menu",
+  });
+});
+
+it("offers Share publicly to a member who can share but cannot manage the decision", () => {
+  mockPublicLink.item = SHARE_PUBLICLY;
+  mockPost.current = {
+    ...basePost,
+    currentDecision: decision,
+    latestDecisionRun: run("published"),
+  };
+  const screen = renderPanel(READ_ONLY_CIRCLE);
+  expect(screen.getByTestId("decisionActionsButton")).toBeTruthy();
+  expect(screen.queryByText("Update decision")).toBeNull();
+  expect(screen.queryByText("Remove decision")).toBeNull();
+  fireEvent.press(screen.getByText("Share publicly"));
+  expect(mockSharePublicly).toHaveBeenCalledTimes(1);
+});
+
+it("hides the actions menu from a member who can neither manage nor share", () => {
+  mockPost.current = {
+    ...basePost,
+    currentDecision: decision,
+    latestDecisionRun: run("published"),
+  };
+  const screen = renderPanel(READ_ONLY_CIRCLE);
+  expect(screen.queryByTestId("decisionActionsButton")).toBeNull();
+});
+
+it("puts the Public chip on the decision card", () => {
+  mockPost.current = {
+    ...basePost,
+    currentDecision: decision,
+    latestDecisionRun: run("published"),
+  };
+  renderPanel(READ_ONLY_CIRCLE);
+  expect(mockPublicLink.chip).toEqual({ source: DECISION_SOURCE, entry: "decision_chip" });
+});
+
+it("marks the decision of an app stream conversation as unsupported", () => {
+  mockPost.current = {
+    ...basePost,
+    appStreamId: "stream-1",
+    currentDecision: decision,
+    latestDecisionRun: run("published"),
+  };
+  renderPanel();
+  expect(mockPublicLink.menuCalls.at(-1)?.source).toMatchObject({ unsupported: true });
 });
 
 it("docks the update status above a decision being revised", () => {

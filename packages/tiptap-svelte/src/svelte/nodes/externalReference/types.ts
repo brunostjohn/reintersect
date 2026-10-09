@@ -67,6 +67,7 @@ export interface ExternalReferenceAdapter {
   parseAppUrl?: (url: URL) => ExternalReferenceTarget | undefined;
   shareOrigins?: ReadonlyArray<string>;
   resolveCallShare?: (url: string) => Promise<ResolvedCallShare>;
+  resolvePublicLinkShare?: (url: string) => Promise<ExternalReferenceDetails>;
 }
 
 export interface ReferenceFallback {

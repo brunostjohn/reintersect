@@ -1,6 +1,8 @@
+import type { PublicLinkPathOptions } from "@reintersect/effect/schema";
 import {
   BackgroundJobs,
   CreateTeamDeleteKey,
+  invalidatePublicLinks,
   invalidatePublicRecaps,
 } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
@@ -16,6 +18,7 @@ interface TeamDeleteSideEffectsArgs {
   userId: string;
   orgId: string;
   publicCallIds: ReadonlyArray<string>;
+  publicLinks: ReadonlyArray<PublicLinkPathOptions>;
 }
 
 interface CircleAccessRevocation {
@@ -61,6 +64,7 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
   userId,
   orgId,
   publicCallIds,
+  publicLinks,
 }: TeamDeleteSideEffectsArgs) {
   const analytics = yield* AnalyticsService;
   const schedule = yield* BackgroundJobs;
@@ -81,4 +85,5 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
     }),
   );
   yield* defer(invalidatePublicRecaps({ callIds: publicCallIds }));
+  yield* defer(invalidatePublicLinks({ links: publicLinks }));
 });

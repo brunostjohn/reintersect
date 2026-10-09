@@ -1,4 +1,4 @@
-import { Notifications } from "@reintersect/background-jobs";
+import { invalidateTeamPublicLinks, Notifications } from "@reintersect/background-jobs";
 import { TeamRole } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
@@ -211,6 +211,7 @@ export const teamMemberServerMutators = {
             target_circle_id: teamData.id,
             target_member_id: memberId,
           }),
+          invalidateTeamPublicLinks({ teamId: teamData.id, createdById: memberId }),
         );
       }
     }),
@@ -234,6 +235,7 @@ export const teamMemberServerMutators = {
         .run(builder.team.where("id", "=", teamId).one())
         .pipe(Effect.map(Option.fromNullable));
       const publicCallIds = yield* publicTeamCallIds(teamId);
+      const publicLinks = yield* tx.run(builder.publicLink.where("teamId", "=", teamId));
 
       yield* teamMemberClientMutators.leave.effect({ args: { teamId }, ctx });
 
@@ -256,6 +258,7 @@ export const teamMemberServerMutators = {
             userId: ctx.userId,
             orgId: ctx.orgId,
             publicCallIds,
+            publicLinks,
           });
         } else {
           yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId: ctx.memberId });
@@ -263,6 +266,7 @@ export const teamMemberServerMutators = {
             session.capture("circle_member_left", {
               target_circle_id: teamData.id,
             }),
+            invalidateTeamPublicLinks({ teamId: teamData.id, createdById: ctx.memberId }),
           );
         }
       }

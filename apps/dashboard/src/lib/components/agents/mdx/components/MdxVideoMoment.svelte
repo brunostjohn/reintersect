@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { numberAttr, stringAttr } from "@reintersect/agent-markdown-svelte";
   import { VideoMomentChip } from "@reintersect/tiptap-svelte";
-  import { numberAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
 
   interface Props {
     props: Record<string, unknown>;

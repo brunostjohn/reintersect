@@ -68,6 +68,7 @@ export const useRecapMenu = ({ recap, onRetry, onDeleted }: RecapMenuOptions) =>
 
   const ready = status === "ready" && summary !== null;
   const shareToken = call.recapShareToken ?? null;
+  const canCreateShare = organization?.publicLinksEnabled !== false;
   const guests = recapGuests(call);
   const guestSendShown =
     ready &&
@@ -133,7 +134,8 @@ export const useRecapMenu = ({ recap, onRetry, onDeleted }: RecapMenuOptions) =>
 
   const items: (RecapMenuItem | false)[] = [
     ready &&
-      shareToken === null && {
+      shareToken === null &&
+      canCreateShare && {
         key: "share",
         label: m.calls_recap_share_title(),
         icon: "share",

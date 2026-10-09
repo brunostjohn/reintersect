@@ -205,6 +205,12 @@ export const decisionClientMutators = {
         latestDecisionRunId: null,
       });
 
+      const decisionLink = yield* tx.run(
+        builder.publicLink.where("postId", "=", postId).where("kind", "=", "decision").one(),
+      );
+
+      if (decisionLink !== undefined) yield* tx.mutate.publicLink.delete({ id: decisionLink.id });
+
       return {
         didRemove: true,
         cancelledRunId: Option.match(activeRun, { onNone: () => null, onSome: (run) => run.id }),

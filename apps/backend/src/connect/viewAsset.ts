@@ -66,6 +66,7 @@ const loadAssetScope = Effect.fn("connect.view.assetScope")(function* (connectio
         teamId: team.id,
         until: viewLinkState({ connection: row.connection, host: row, peers: row.connection.peers })
           .endedAt,
+        publicPostId: Option.none<string>(),
       } satisfies ViewVisibility,
       orgId: team.orgId,
       linkNonce: secret.linkNonce,

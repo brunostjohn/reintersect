@@ -57,6 +57,7 @@ export { Badge, badgeVariants } from "#lib/components/ui/badge/index.js";
 export { blobatarHue, blobatarPalette } from "#lib/components/ui/blobatarPalette.js";
 export { BlurhashCanvas } from "#lib/components/ui/blurhash/index.js";
 export { Button, type ButtonProps, buttonVariants } from "#lib/components/ui/button/index.js";
+export { default as ClaudeIcon } from "#lib/components/ui/ClaudeIcon.svelte";
 export { Checkbox } from "#lib/components/ui/checkbox/index.js";
 export * from "#lib/components/ui/data-table/index.js";
 export { DateTimePicker } from "#lib/components/ui/date-time-picker/index.js";
@@ -68,6 +69,7 @@ export {
   COMPACT_MENU_CONTENT_CLASS,
   COMPACT_MENU_ITEM_CLASS,
 } from "#lib/components/ui/menuAppearance.js";
+export { default as OpenAIIcon } from "#lib/components/ui/OpenAIIcon.svelte";
 export { Progress } from "#lib/components/ui/progress/index.js";
 export { default as ReintersectMark } from "#lib/components/ui/ReintersectMark.svelte";
 export { default as ReintersectMarkAvatar } from "#lib/components/ui/ReintersectMarkAvatar.svelte";

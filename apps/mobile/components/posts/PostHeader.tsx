@@ -1,6 +1,7 @@
 import type { NativeContextMenuItem } from "@/components/native/NativeContextMenu";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
+import { Array } from "effect";
 import { View } from "react-native";
 import {
   AuthorAvatar,
@@ -9,6 +10,8 @@ import {
   authorSubtitle,
 } from "@/components/posts/AuthorIdentity";
 import { usePost } from "@/components/posts/postContext";
+import { postPublicLinkSource } from "@/components/posts/postPublicLinkSource";
+import { PublicLinkChip } from "@/components/publicLinks/PublicLinkChip";
 import { useTimestamp } from "@/hooks/useTimestamp";
 import { loadOptionalModule } from "@/lib/optionalNativeModule";
 
@@ -28,6 +31,7 @@ export interface BuildPostMenuItemsOptions {
   canToggleSubscription: boolean;
   isSubscribed: boolean;
   isUnread: boolean;
+  sharePublicly: NativeContextMenuItem | null;
   onEdit: () => void;
   onCopyLink: () => void;
   onShare: () => void;
@@ -51,20 +55,25 @@ export const buildPostMenuItems = (options: BuildPostMenuItemsOptions) => {
   const edit = enabledItems([
     [options.canEdit, { icon: "pencil", label: m.common_actions_edit(), onPress: options.onEdit }],
   ]);
-  const share = enabledItems([
-    [
-      options.canCopyLink && Clipboard !== null,
-      { icon: "link", label: m.common_actions_copy_link(), onPress: options.onCopyLink },
-    ],
-    [
-      options.canCopyLink,
-      { icon: "share", label: m.common_actions_share_conversation(), onPress: options.onShare },
-    ],
-    [
-      options.canInvite,
-      { icon: "user-plus", label: m.common_labels_invite_people(), onPress: options.onInvite },
-    ],
-  ]);
+  const share = [
+    ...enabledItems([
+      [
+        options.canCopyLink && Clipboard !== null,
+        { icon: "link", label: m.common_actions_copy_link(), onPress: options.onCopyLink },
+      ],
+      [
+        options.canCopyLink,
+        { icon: "share", label: m.common_actions_share_conversation(), onPress: options.onShare },
+      ],
+    ]),
+    ...Array.fromNullable(options.sharePublicly),
+    ...enabledItems([
+      [
+        options.canInvite,
+        { icon: "user-plus", label: m.common_labels_invite_people(), onPress: options.onInvite },
+      ],
+    ]),
+  ];
   const state = enabledItems([
     [
       options.canToggleRead,
@@ -138,6 +147,7 @@ export const PostHeader = () => {
         </View>
       </View>
       <View className="ml-auto shrink-0 flex-row items-center gap-2">
+        <PublicLinkChip source={postPublicLinkSource(post)} entry="post_chip" />
         <Text numberOfLines={1} className="text-muted-foreground text-xs tabular-nums">
           {time}
         </Text>

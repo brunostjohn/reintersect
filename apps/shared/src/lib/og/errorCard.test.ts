@@ -37,6 +37,7 @@ describe("error cards", () => {
     expect(ERROR_CARD_PATHS).toEqual({
       unavailable: "/og/unavailable.png",
       writing: "/og/writing.png",
+      linkUnavailable: "/og/link-unavailable.png",
     });
   });
 
@@ -47,6 +48,16 @@ describe("error cards", () => {
     expect(card).toMatchObject({ title: "This recap isn't available", detail: null });
     expect(html.split(WRITTEN_DOT)).toHaveLength(1);
     expect(html.match(/<circle/gu)).toHaveLength(MARK_DOTS.length);
+  });
+
+  it("says a public link isn't available without guessing why", () => {
+    const html = cardHtml("linkUnavailable");
+
+    expect(errorCard("linkUnavailable")).toMatchObject({
+      title: "This link isn't available",
+      detail: null,
+    });
+    expect(html.split(WRITTEN_DOT)).toHaveLength(1);
   });
 
   it("draws the recap that's still being written as a partly written mark", () => {
@@ -60,7 +71,7 @@ describe("error cards", () => {
     expect(card.writtenDots).toBeLessThan(MARK_DOTS.length);
   });
 
-  it.effect.each(["unavailable", "writing"] as const)(
+  it.effect.each(["unavailable", "writing", "linkUnavailable"] as const)(
     "renders the %s card to a 1200 by 630 PNG",
     (id) =>
       Effect.gen(function* () {

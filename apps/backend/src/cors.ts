@@ -85,7 +85,7 @@ const mcpAuthCors = HttpMiddleware.cors({
 
 export const isPublicApiPath = (url: string) => /^\/v0(?:\/|\?|$)/u.test(url);
 
-export const isPublicRecapPath = (url: string) => /^\/call-recap\//u.test(url);
+export const isPublicRecapPath = (url: string) => /^\/(?:call-recap|public-links)\//u.test(url);
 
 export const isMcpPath = (url: string) =>
   /^\/mcp(?:\/|\?|$)/u.test(url) ||

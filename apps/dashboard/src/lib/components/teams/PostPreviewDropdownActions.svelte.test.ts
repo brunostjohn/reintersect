@@ -38,28 +38,70 @@ const state = vi.hoisted(() => ({
   conversationActions: false,
   nativeShare: false,
   readOnlyCopy: false,
+  publicLinksFlag: true,
+  publicLinksEnabled: true,
+  externalCircle: false,
+  connectedCircle: false,
 }));
 
 const mocks = vi.hoisted(() => ({
   engage: vi.fn(),
   share: vi.fn<(data: ShareData) => Promise<void>>(() => Promise.resolve()),
+  sharePublicly: vi.fn(),
   writeText: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("@reintersect/zero", () => ({ mutators: { appConversation: { engage: "engage" } } }));
+vi.mock("@reintersect/zero", () => ({
+  queries: new Proxy(
+    {},
+    {
+      get: (_target, area) =>
+        new Proxy({}, { get: (_area, name) => () => `${String(area)}.${String(name)}` }),
+    },
+  ),
+  mutators: {
+    appConversation: { engage: "engage" },
+    publicLinks: { create: "create", rotate: "rotate", stop: "stop" },
+  },
+}));
 
 vi.mock("$lib/components/zero", () => ({
   useZeroMutation: () => ({ mutate: mocks.engage }),
-  useZeroQuery: () => ({ current: [], complete: true, error: undefined }),
+  useZeroQuery: (query: () => unknown) => ({
+    get current() {
+      const name = query();
+
+      if (name === "orgs.current") return { publicLinksEnabled: state.publicLinksEnabled };
+      if (name === "circles.byId") return { external: state.externalCircle };
+      if (name === "publicLinks.forSource") return undefined;
+
+      return [];
+    },
+    complete: true,
+    error: undefined,
+  }),
 }));
 
 vi.mock("$lib/components/connect/circleConnection.svelte", () => ({
   useCircleConnection: () => ({
+    complete: true,
+    get identity() {
+      return state.connectedCircle ? { id: "peer-1" } : undefined;
+    },
     get readOnly() {
       return state.readOnlyCopy;
     },
     get writable() {
       return !(state.connectionLoading || state.readOnlyCopy);
+    },
+  }),
+}));
+
+vi.mock("$lib/components/publicLinks/usePublicLinksFlag.svelte", () => ({
+  usePublicLinksFlag: () => ({
+    flagResolved: true,
+    get flagValue() {
+      return state.publicLinksFlag;
     },
   }),
 }));
@@ -129,6 +171,12 @@ const renderMenu = (authorId: string, overrides: Partial<CirclePost> = {}) =>
     context: AUTH_CONTEXT,
   });
 
+const renderShareable = (overrides: Partial<CirclePost> = {}) =>
+  render(PostPreviewDropdownActionsTest, {
+    props: { post: post(OTHER, overrides), onSharePublicly: mocks.sharePublicly },
+    context: AUTH_CONTEXT,
+  });
+
 const menuItem = (name: string) => screen.queryByRole("menuitem", { name });
 
 beforeEach(() => {
@@ -147,7 +195,12 @@ beforeEach(() => {
   state.conversationActions = false;
   state.nativeShare = false;
   state.readOnlyCopy = false;
+  state.publicLinksFlag = true;
+  state.publicLinksEnabled = true;
+  state.externalCircle = false;
+  state.connectedCircle = false;
   mocks.share.mockClear();
+  mocks.sharePublicly.mockClear();
 });
 
 describe("PostPreviewDropdownActions", () => {
@@ -272,6 +325,67 @@ describe("PostPreviewDropdownActions", () => {
       }),
     );
     expect(mocks.share).toHaveBeenCalledOnce();
+  });
+
+  it("offers Share publicly in a shareable circle and opens the dialog through the handler", async () => {
+    renderShareable();
+
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Share publicly" }));
+
+    await waitFor(() => expect(mocks.sharePublicly).toHaveBeenCalledOnce());
+  });
+
+  it.each([
+    {
+      label: "the public links flag is off",
+      setup: () => {
+        state.publicLinksFlag = false;
+      },
+    },
+    {
+      label: "the workspace turned public links off",
+      setup: () => {
+        state.publicLinksEnabled = false;
+      },
+    },
+    {
+      label: "the circle is external",
+      setup: () => {
+        state.externalCircle = true;
+      },
+    },
+    {
+      label: "the circle is connected to another workspace",
+      setup: () => {
+        state.connectedCircle = true;
+      },
+    },
+  ])("withholds Share publicly when $label", async ({ setup }) => {
+    setup();
+
+    renderShareable();
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Share publicly")).toBeNull();
+  });
+
+  it.each([
+    { label: "an app conversation", overrides: { appStreamId: "stream-1", promotedAt: null } },
+    { label: "a promoted app conversation", overrides: { appStreamId: "stream-1", promotedAt: 1 } },
+    { label: "a conversation an app started", overrides: { author: { kind: "app" } } },
+    { label: "a conversation an agent started", overrides: { author: { kind: "agent" } } },
+  ])("withholds Share publicly from $label", async ({ overrides }) => {
+    renderShareable(overrides as Partial<CirclePost>);
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Share publicly")).toBeNull();
+  });
+
+  it("withholds Share publicly when the surface has no public link dialog", async () => {
+    renderMenu(OTHER);
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Share publicly")).toBeNull();
   });
 });
 

@@ -1,4 +1,9 @@
-import { BackgroundJobs, invalidateWorkspacePublicPages } from "@reintersect/background-jobs";
+import {
+  BackgroundJobs,
+  invalidatePublicLinks,
+  invalidateWorkspacePublicPages,
+  revokeWorkspacePublicLinks,
+} from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { ModelProviderSchema } from "@reintersect/effect/schema";
@@ -11,6 +16,7 @@ import {
   CircleAgentModelArgsSchema,
   orgClientMutators,
   SetAgentChatAutoShareArgsSchema,
+  SetPublicLinksEnabledArgsSchema,
   SetWorkspaceCallSettingArgsSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
@@ -23,6 +29,8 @@ import {
   validateCircleAgentModel,
 } from "#mutations/server/circleAgentModel";
 import { defineServerEffectMutator } from "#zero/effect/server";
+
+const NOTHING_REVOKED = { linkCount: 0, recapCount: 0 };
 
 export const orgServerMutators = {
   removeMember: defineServerEffectMutator(
@@ -87,6 +95,9 @@ export const orgServerMutators = {
         ownedTeams,
         Array.map(({ id }) => id),
       );
+      const sharedLinks = yield* tx.run(
+        builder.publicLink.where("createdById", "=", removedMemberId),
+      );
 
       yield* orgClientMutators.removeMember.effect({
         args: { memberId: removedMemberId },
@@ -112,6 +123,7 @@ export const orgServerMutators = {
           idempotencyKey: `${removedMemberId}-${revokedAt}`,
         }),
         scheduleUserMembersSync(removedMember.userId),
+        invalidatePublicLinks({ links: sharedLinks }),
         session.capture("workspace_member_removed", {
           target_member_id: removedMemberId,
         }),
@@ -204,6 +216,39 @@ export const orgServerMutators = {
           defer,
           Effect.when(() => changed),
         );
+    }),
+  ),
+  setPublicLinksEnabled: defineServerEffectMutator(
+    SetPublicLinksEnabledArgsSchema,
+    Effect.fn("org.setPublicLinksEnabled.server")(function* ({ args: { enabled }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { changed } = yield* orgClientMutators.setPublicLinksEnabled.effect({
+        args: { enabled },
+        ctx,
+      });
+      const sharedBefore = new Date(yield* Clock.currentTimeMillis);
+
+      const session = analytics.sessionFromCtx(ctx);
+      const revokeEarlierLinks = revokeWorkspacePublicLinks({
+        organizationId: ctx.orgId,
+        sharedBefore,
+      });
+
+      yield* Effect.if(enabled, {
+        onTrue: () => Effect.as(revokeEarlierLinks, NOTHING_REVOKED),
+        onFalse: () => revokeEarlierLinks,
+      }).pipe(
+        Effect.flatMap(({ linkCount, recapCount }) =>
+          session.capture("workspace_public_links_changed", {
+            enabled,
+            revoked_link_count: linkCount,
+            revoked_recap_count: recapCount,
+          }),
+        ),
+        defer,
+        Effect.when(() => changed),
+      );
     }),
   ),
   setCircleAgentModel: defineServerEffectMutator(

@@ -1,5 +1,5 @@
+import { MarkdownParser } from "@reintersect/agent-markdown-svelte/parser";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MarkdownParser } from "./markdownParser";
 import { MarkdownRenderer } from "./markdownRenderer.svelte";
 
 afterEach(() => vi.restoreAllMocks());

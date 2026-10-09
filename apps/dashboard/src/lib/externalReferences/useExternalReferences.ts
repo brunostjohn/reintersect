@@ -259,6 +259,17 @@ export const useExternalReferences = () => {
       }),
     );
 
+  const resolvePublicLinkShare: NonNullable<ExternalReferenceAdapter["resolvePublicLinkShare"]> = (
+    url,
+  ) =>
+    ReintersectClientRuntime.runPromise(
+      Effect.gen(function* () {
+        const client = yield* IntegrationsRPCClient;
+
+        return yield* client.ResolvePublicLinkShare({ url });
+      }),
+    );
+
   const refreshes = new Map<string, Promise<void>>();
 
   const requestRefresh: NonNullable<ExternalReferenceAdapter["requestRefresh"]> = (target) => {
@@ -341,5 +352,6 @@ export const useExternalReferences = () => {
     parseAppUrl: (url) => parseReintersectReferenceUrl(url.href, { extraOrigins: APP_ORIGINS }),
     shareOrigins: SHARE_ORIGINS,
     resolveCallShare,
+    resolvePublicLinkShare,
   });
 };

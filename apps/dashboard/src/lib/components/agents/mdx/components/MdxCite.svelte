@@ -5,11 +5,11 @@
 </script>
 
 <script lang="ts">
+  import { stringAttr } from "@reintersect/agent-markdown-svelte";
   import { parseReferenceUrl } from "@reintersect/tiptap/isomorphic";
   import { ReferenceChip } from "@reintersect/tiptap-svelte";
   import { analytics } from "$lib/analytics";
   import { isAllowedAgentLink } from "$lib/components/agents/mdx/agentHrefPolicy";
-  import { stringAttr } from "$lib/components/agents/mdx/attrs";
   import { getCitationContext } from "$lib/components/agents/mdx/citationContext";
 
   interface Props {

@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { ViewerStartLink } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, within } from "storybook/test";
   import ViewerConversionBanner from "./ViewerConversionBanner.svelte";
@@ -9,6 +10,7 @@
   const PHONE_320 = { viewport: { value: "mobile1", isRotated: false } };
   const LIGHT = { darkMode: { current: "light" } };
   const LONG_WORKSPACE = "Acme Engineering and Partnerships Group";
+  const START_LINK: ViewerStartLink = { href: STORY_HREF };
 
   const { Story } = defineMeta({
     title: "Connect/Viewer/Conversion banner",
@@ -37,6 +39,22 @@
 >
   <ViewerStoryFrame
     ><ViewerConversionBanner workspace="Acme" start={STORY_START} /></ViewerStoryFrame
+  >
+</Story>
+
+<Story
+  asChild
+  name="Link"
+  play={async ({ canvasElement }) => {
+    const banner = within(canvasElement).getByTestId("connect-viewer-conversion-banner");
+    const link = within(banner).getByRole("link", { name: "Bring your team to Reintersect" });
+    await expect(link).toHaveAttribute("href", STORY_HREF);
+    await expect(link).toHaveAccessibleDescription("Free for 30 days");
+    await expect(banner.querySelector("form")).toBeNull();
+  }}
+>
+  <ViewerStoryFrame
+    ><ViewerConversionBanner workspace="Acme" start={START_LINK} /></ViewerStoryFrame
   >
 </Story>
 

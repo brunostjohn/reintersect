@@ -127,6 +127,16 @@
       "svelte": "./src/lib/components/ui/video-player/index.ts",
       "default": "./src/lib/components/ui/video-player/index.ts"
     },
+    "./components/ClaudeIcon": {
+      "types": "./src/lib/components/leaves/ClaudeIcon.ts",
+      "svelte": "./src/lib/components/leaves/ClaudeIcon.ts",
+      "default": "./src/lib/components/leaves/ClaudeIcon.ts"
+    },
+    "./components/OpenAIIcon": {
+      "types": "./src/lib/components/leaves/OpenAIIcon.ts",
+      "svelte": "./src/lib/components/leaves/OpenAIIcon.ts",
+      "default": "./src/lib/components/leaves/OpenAIIcon.ts"
+    },
     "./components/FacehashAvatar": {
       "types": "./src/lib/components/leaves/FacehashAvatar.ts",
       "svelte": "./src/lib/components/leaves/FacehashAvatar.ts",

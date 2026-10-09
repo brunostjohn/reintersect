@@ -1,8 +1,8 @@
 <script lang="ts">
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
+  import { enumAttr, stringAttr } from "@reintersect/agent-markdown-svelte";
   import { Button } from "@reintersect/ui";
   import { isAllowedAgentLink } from "$lib/components/agents/mdx/agentHrefPolicy";
-  import { enumAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
 
   interface Props {
     props: Record<string, unknown>;

@@ -102,7 +102,13 @@ call it names; the adapter's `resolveCallShare` answers, and a chosen chip or bl
 where the link was once it does. A share link the member cannot open closes the menu and stays a
 link. Composers without the menu (messages, agent prompts, decision notes) turn a pasted call or
 share link into a call chip, keeping its anchor, once `resolve` or `resolveCallShare` answers with
-full access, and leave it a link otherwise. A selection, several urls, surrounding text, or a code
+full access, and leave it a link otherwise. A [public link](/architecture/public-links) to a post
+or a decision takes the same path through the adapter's `resolvePublicLinkShare` (the
+`ResolvePublicLinkShare` RPC): it resolves only in the workspace the link belongs to, and only
+with full access, to that post's or decision's ordinary Reintersect reference, so the record is the
+live post, not the frozen snapshot. Anywhere else it stays a link, and a public agent chat link
+always does. Like a recap share link, a public link that stays a link is skipped as `share_host`,
+so it is never crawled as a web page. A selection, several urls, surrounding text, or a code
 block paste normally; a person or circle url still becomes a mention at once, and an issue
 identifier such as `REI-123` still becomes a chip at once. The author can switch any reference
 between link, chip, and block later from the chip's popover, the block's menu, or the link bubble,

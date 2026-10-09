@@ -5,6 +5,7 @@ import { createId } from "@paralleldrive/cuid2";
 import {
   BackgroundJobs,
   CreatePostDeleteKey,
+  invalidatePublicLinks,
   invalidatePublicRecaps,
 } from "@reintersect/background-jobs";
 import { decodeUlidTime } from "@reintersect/database/ulid";
@@ -365,6 +366,7 @@ export const postServerMutators = {
       yield* removePostMentionEventsBySource(postId);
 
       const publicCallIds = yield* publicPostCallIds(postId);
+      const publicLinks = yield* tx.run(builder.publicLink.where("postId", "=", postId));
 
       yield* postClientMutators.delete.effect({
         args: { postId, teamSlug },
@@ -393,6 +395,7 @@ export const postServerMutators = {
 
       yield* schedulePostSync(postId).pipe(defer);
       yield* defer(invalidatePublicRecaps({ callIds: publicCallIds }));
+      yield* defer(invalidatePublicLinks({ links: publicLinks }));
     }),
   ),
   edit: defineServerEffectMutator(

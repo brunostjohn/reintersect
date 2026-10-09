@@ -53,6 +53,10 @@
         note: m.calls_rsvp_member_note(),
         action: m.calls_rsvp_member_answer_in_app(),
       })),
+      Match.when("link", () => ({
+        note: m.public_links_viewer_member_note(),
+        action: m.public_links_viewer_member_open_in_app(),
+      })),
       Match.exhaustive,
     ),
   );

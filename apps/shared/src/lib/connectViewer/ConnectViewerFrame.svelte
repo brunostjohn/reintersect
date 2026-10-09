@@ -7,17 +7,23 @@
 
   interface Props {
     headerEnd?: Snippet;
+    footer?: Snippet;
+    themeColor?: string;
     children: Snippet;
   }
 
-  const { headerEnd, children }: Props = $props();
+  const { headerEnd, footer, themeColor, children }: Props = $props();
 
   setIsPhoneContext();
 </script>
 
 <svelte:head>
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#09090b">
+  {#if themeColor}
+    <meta name="theme-color" content={themeColor}>
+  {:else}
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#09090b">
+  {/if}
 </svelte:head>
 
 <Tooltip.Provider>
@@ -38,8 +44,11 @@
           <div class="min-w-0 flex-1">{@render headerEnd()}</div>
         {/if}
       </header>
-      <main class="flex flex-1 flex-col pt-6 sm:pt-8">
+      <main class="flex flex-1 flex-col pb-[var(--member-pill-clearance,0px)] pt-6 sm:pt-8">
         {@render children()}
+        {#if footer}
+          <footer class="mt-auto pt-12">{@render footer()}</footer>
+        {/if}
       </main>
     </div>
   </div>

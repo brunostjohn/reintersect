@@ -3,6 +3,12 @@
   import { m } from "@reintersect/copy/messages";
   import ReintersectMark from "@reintersect/ui/components/ReintersectMark";
   import { RECAP_ATTRIBUTION_URL } from "./recapAttribution";
+
+  interface Props {
+    label?: string;
+  }
+
+  const { label = m.calls_recap_attribution() }: Props = $props();
 </script>
 
 <a
@@ -13,7 +19,7 @@
     <ReintersectMark class="h-4 w-auto" />
   </span>
   <span class="min-w-0 [text-wrap:balance]">
-    {m.calls_recap_attribution()}
+    {label}
     <ArrowUpRight
       class="ml-1 inline-block size-3.5 align-[-0.125em] transition-transform duration-200 ease-out group-hover:-translate-y-px group-hover:translate-x-px motion-reduce:transition-none"
       aria-hidden="true"

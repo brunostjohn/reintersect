@@ -27,6 +27,8 @@ export const SetAgentChatAutoShareArgsSchema = Schema.Struct({
   teamId: Schema.NullOr(Schema.String),
 });
 
+export const SetPublicLinksEnabledArgsSchema = Schema.Struct({ enabled: Schema.Boolean });
+
 export const CircleAgentModelArgsSchema = Schema.Struct({
   provider: ModelProviderSchema,
   modelId: Schema.String,
@@ -53,6 +55,27 @@ export const requireWorkspaceAdmin = Effect.fn("org.requireWorkspaceAdmin.client
         .one(),
     )
     .pipe(Effect.andThen(Option.fromNullable));
+});
+
+const administeredOrganization = Effect.fn("org.administeredOrganization.client")(function* (
+  ctx: SessionCtx,
+  message: string,
+) {
+  const tx = yield* TransactionService;
+
+  return yield* tx
+    .run(
+      builder.organization
+        .where("id", "=", ctx.orgId)
+        .whereExists("members", isAdminOrOwner(ctx), { scalar: true })
+        .one(),
+    )
+    .pipe(
+      Effect.andThen(Option.fromNullable),
+      Effect.catchTag("NoSuchElementException", () =>
+        Effect.fail(new NotAllowedException({ message })),
+      ),
+    );
 });
 
 export const orgClientMutators = {
@@ -234,23 +257,10 @@ export const orgClientMutators = {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
-      const organization = yield* tx
-        .run(
-          builder.organization
-            .where("id", "=", ctx.orgId)
-            .whereExists("members", isAdminOrOwner(ctx), { scalar: true })
-            .one(),
-        )
-        .pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.catchTag("NoSuchElementException", () =>
-            Effect.fail(
-              new NotAllowedException({
-                message: "Only workspace admins and owners can change call settings.",
-              }),
-            ),
-          ),
-        );
+      const organization = yield* administeredOrganization(
+        ctx,
+        "Only workspace admins and owners can change call settings.",
+      );
       const { current, columns } = Match.value(setting).pipe(
         Match.when("recap_emails", () => ({
           current: organization.callRecapEmailsToGuests,
@@ -266,6 +276,26 @@ export const orgClientMutators = {
       yield* tx.mutate.organization.update({ id: ctx.orgId, ...columns, updatedAt: now });
 
       return { changed: current !== enabled };
+    }),
+  ),
+  setPublicLinksEnabled: defineEffectMutator(
+    SetPublicLinksEnabledArgsSchema,
+    Effect.fn("org.setPublicLinksEnabled.client")(function* ({ args: { enabled }, ctx }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      const organization = yield* administeredOrganization(
+        ctx,
+        "Only workspace admins and owners can change public link settings.",
+      );
+
+      yield* tx.mutate.organization.update({
+        id: ctx.orgId,
+        publicLinksEnabled: enabled,
+        updatedAt: now,
+      });
+
+      return { changed: organization.publicLinksEnabled !== enabled };
     }),
   ),
   setCircleAgentModel: defineEffectMutator(

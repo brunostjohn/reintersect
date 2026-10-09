@@ -74,7 +74,10 @@
       "./messages/{locale}/connect-slack.json",
       "./messages/{locale}/connect-discord.json",
       "./messages/{locale}/connect-chat.json",
-      "./messages/{locale}/connect-roster.json"
+      "./messages/{locale}/connect-roster.json",
+      "./messages/{locale}/public-links.json",
+      "./messages/{locale}/public-links-viewer.json",
+      "./messages/{locale}/public-links-steps.json"
     ]
   }
 }

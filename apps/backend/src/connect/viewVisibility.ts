@@ -6,6 +6,7 @@ import { Option } from "effect";
 export interface ViewVisibility {
   readonly teamId: string;
   readonly until: Option.Option<Date>;
+  readonly publicPostId: Option.Option<string>;
 }
 
 const ULID_FLOOR = "0".repeat(ULID_LENGTH);
@@ -16,12 +17,12 @@ export const createdUntil = (until: Option.Option<Date>) =>
     onSome: (date) => ({ createdAt: { lte: date } }),
   });
 
-export interface CreatedWithinOptions {
+interface CreatedWithinOptions {
   readonly until: Option.Option<Date>;
   readonly createdAt: Date;
 }
 
-export const createdWithin = ({ until, createdAt }: CreatedWithinOptions) =>
+const createdWithin = ({ until, createdAt }: CreatedWithinOptions) =>
   !Option.exists(until, (date) => createdAt.getTime() > date.getTime());
 
 const eventsUntil = (until: Option.Option<Date>) =>
@@ -30,12 +31,13 @@ const eventsUntil = (until: Option.Option<Date>) =>
     onSome: (date) => ({ id: { lt: withUlidTimestamp(ULID_FLOOR, date.getTime() + 1) } }),
   });
 
-export const visiblePostsWhere = ({ teamId, until }: ViewVisibility) =>
+export const visiblePostsWhere = ({ teamId, until, publicPostId }: ViewVisibility) =>
   ({
     teamId,
     appStreamId: null,
     author: { kind: { notIn: ["app", "agent"] } },
     ...createdUntil(until),
+    ...Option.match(publicPostId, { onNone: () => ({}), onSome: (id) => ({ AND: [{ id }] }) }),
   }) satisfies Prisma.TeamMessageBoardPostWhereInput;
 
 export const visibleReplyFields = (until: Option.Option<Date>) =>
@@ -73,17 +75,35 @@ export const visibleRepliesWhere = (scope: ViewConversationScope) =>
     event: { is: { rootPostId: scope.postId, kind: "reply" } },
   }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
-export const visibleDecisionWhere = (until: Option.Option<Date>) =>
+export const visibleDecisionWhere = ({ until, publicPostId }: ViewVisibility) =>
   ({
-    crossable: true,
+    ...Option.match(publicPostId, { onNone: () => ({ crossable: true }), onSome: () => ({}) }),
     ...createdUntil(until),
   }) satisfies Prisma.TeamMessageBoardPostDecisionWhereInput;
+
+interface ViewDecisionFacts {
+  readonly crossable: boolean;
+  readonly createdAt: Date;
+}
+
+export interface DecisionVisibleOptions {
+  readonly visibility: ViewVisibility;
+  readonly decision: ViewDecisionFacts;
+}
+
+export const decisionVisible = ({ visibility, decision }: DecisionVisibleOptions) =>
+  (decision.crossable || Option.isSome(visibility.publicPostId)) &&
+  createdWithin({ until: visibility.until, createdAt: decision.createdAt });
+
+const NO_CALLS = { AND: [{ id: { in: [] } }] } satisfies Prisma.CallWhereInput &
+  Prisma.ConnectCallMirrorWhereInput;
 
 export const visibleCallWhere = (visibility: ViewVisibility) =>
   ({
     teamId: visibility.teamId,
     post: visiblePostsWhere(visibility),
     ...createdUntil(visibility.until),
+    ...Option.match(visibility.publicPostId, { onNone: () => ({}), onSome: () => NO_CALLS }),
   }) satisfies Prisma.CallWhereInput & Prisma.ConnectCallMirrorWhereInput;
 
 const VIEW_CALL_EVENT_KINDS = ["callStarted", "callEnded", "callMoved"] as const;
@@ -108,7 +128,7 @@ export const visibleThreadWhere = (scope: ViewConversationScope) => {
       { kind: "reply", reply: visibleReplyOf(scope) },
       {
         kind: { in: ["postResolved", "postDecisionUpdated"] },
-        OR: [{ decisionId: null }, { decision: visibleDecisionWhere(visibility.until) }],
+        OR: [{ decisionId: null }, { decision: { is: visibleDecisionWhere(visibility) } }],
       },
       {
         kind: "postMentioned",

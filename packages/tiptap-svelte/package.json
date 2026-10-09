@@ -61,6 +61,16 @@
       "types": "./src/svelte/leaves/TextReactionMarker.ts",
       "svelte": "./src/svelte/leaves/TextReactionMarker.ts",
       "default": "./src/svelte/leaves/TextReactionMarker.ts"
+    },
+    "./components/StaticImage": {
+      "types": "./src/svelte/leaves/StaticImage.ts",
+      "svelte": "./src/svelte/leaves/StaticImage.ts",
+      "default": "./src/svelte/leaves/StaticImage.ts"
+    },
+    "./components/InteractiveCodeBlock": {
+      "types": "./src/svelte/leaves/InteractiveCodeBlock.ts",
+      "svelte": "./src/svelte/leaves/InteractiveCodeBlock.ts",
+      "default": "./src/svelte/leaves/InteractiveCodeBlock.ts"
     }
   },
   "scripts": {

@@ -35,6 +35,7 @@
     onExecute: () => void;
     onResolve: () => void;
     onEdit?: () => void;
+    onSharePublicly?: () => void;
     ref?: HTMLDivElement;
   }
 
@@ -51,6 +52,7 @@
     onExecute,
     onResolve,
     onEdit,
+    onSharePublicly,
     ref = $bindable(),
   }: Props = $props();
 
@@ -148,6 +150,7 @@
             {onResolve}
             {onEdit}
             {onExecute}
+            {onSharePublicly}
           />
         </DropdownContextMenu.Root>
       </div>

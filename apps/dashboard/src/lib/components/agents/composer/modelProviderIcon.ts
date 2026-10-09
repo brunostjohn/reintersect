@@ -1,6 +1,6 @@
 import type { ModelProvider } from "./types";
+import { ClaudeIcon, OpenAIIcon } from "@reintersect/ui";
 import { Match } from "effect";
-import { ClaudeIcon, OpenAIIcon } from "$lib/components/agents/icons";
 
 export const modelProviderIcon = Match.type<ModelProvider>().pipe(
   Match.when("AnthropicClaudeCode", () => ClaudeIcon),

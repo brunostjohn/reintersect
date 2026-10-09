@@ -10,11 +10,13 @@ import {
 import { parseReferenceUrl } from "@reintersect/tiptap/isomorphic";
 import { Option } from "effect";
 import { referenceTargetOfAttrs } from "#svelte/nodes/externalReference/targets.ts";
+import { isResolvablePublicLinkUrl } from "./publicLinkResolve";
 
 export interface ParseReferencePasteOptions {
   readonly appOrigins: ReadonlyArray<string>;
   readonly parseAppUrl: ((url: URL) => ExternalReferenceTarget | undefined) | undefined;
   readonly shareOrigins?: ReadonlyArray<string>;
+  readonly publicLinkOrigins?: ReadonlyArray<string>;
 }
 
 const REFERENCE_NODE_SELECTOR =
@@ -50,12 +52,18 @@ const isSharedCallPaste = (href: string, { shareOrigins }: ParseReferencePasteOp
   shareOrigins !== undefined &&
   parsePublicRecapUrl(href, { extraOrigins: shareOrigins }) !== undefined;
 
+const isPublicLinkPaste = (href: string, { publicLinkOrigins }: ParseReferencePasteOptions) =>
+  publicLinkOrigins !== undefined && isResolvablePublicLinkUrl(href, publicLinkOrigins);
+
 export const parseReferencePaste = (event: ClipboardEvent, options: ParseReferencePasteOptions) => {
   const href = pastedHref(event);
   const url = href === undefined ? undefined : Option.getOrUndefined(parseLinkUrl(href));
   if (!(href && url)) return;
   if (isSharedCallPaste(href, options)) {
     return { href, attrs: undefined, target: undefined, call: true, embed: false };
+  }
+  if (isPublicLinkPaste(href, options)) {
+    return { href, attrs: undefined, target: undefined, call: false, embed: false };
   }
 
   const attrs = parseReferenceUrl(href, {

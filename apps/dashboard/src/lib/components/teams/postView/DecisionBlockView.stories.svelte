@@ -1,6 +1,7 @@
 <script module lang="ts">
   import type { DecisionRunStatus } from "@reintersect/decisions/utils";
   import type { Snippet } from "svelte";
+  import type { DecisionPublicLink } from "./decisionBlockContext.svelte";
   import type { PostDecisionModel } from "./postDecisionState.svelte";
   import type { DecisionRunRecord, PublishedDecisionRecord } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
@@ -263,6 +264,12 @@
       remove: () => Promise.resolve(true),
     }) satisfies PostDecisionModel;
 
+  const publicLink = (shared: boolean): DecisionPublicLink => ({
+    shared,
+    shareable: true,
+    open: () => undefined,
+  });
+
   const { Story } = defineMeta<Snippet<[StoryArgs]> & StoryArgs, typeof DecisionBlockView>({
     title: "Dashboard/Decisions/Decision block",
     component: DecisionBlockView,
@@ -300,7 +307,7 @@
 </script>
 
 <script lang="ts">
-  import { setIsPhoneContext } from "@reintersect/ui";
+  import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
 
   setIsPhoneContext();
 </script>
@@ -310,6 +317,34 @@
     <div class="min-h-screen bg-background px-6 py-10 text-foreground">
       <div class="mx-auto max-w-3xl">
         <DecisionBlockView decisions={decisionModel(state, withResolutionNote)} />
+      </div>
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="Published, shared publicly">
+  {#snippet template({ withResolutionNote })}
+    <div class="min-h-screen bg-background px-6 py-10 text-foreground">
+      <div class="mx-auto max-w-3xl">
+        <Tooltip.Provider>
+          <DecisionBlockView
+            decisions={decisionModel("published", withResolutionNote)}
+            publicLink={publicLink(true)}
+          />
+        </Tooltip.Provider>
+      </div>
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="Published, shareable">
+  {#snippet template({ withResolutionNote })}
+    <div class="min-h-screen bg-background px-6 py-10 text-foreground">
+      <div class="mx-auto max-w-3xl">
+        <DecisionBlockView
+          decisions={decisionModel("published", withResolutionNote)}
+          publicLink={publicLink(false)}
+        />
       </div>
     </div>
   {/snippet}

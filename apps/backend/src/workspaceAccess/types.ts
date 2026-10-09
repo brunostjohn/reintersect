@@ -4,7 +4,8 @@ export type WorkspaceAccessReason =
   | "waitlist_disabled"
   | "approved_email"
   | "approved_domain"
-  | "connect";
+  | "connect"
+  | "public_link";
 
 export interface WorkspaceAccessOptions {
   readonly userId: string;
@@ -30,7 +31,7 @@ export interface JoinWaitlistOptions {
 
 export type RecordedApprovalVia = Extract<
   WorkspaceAccessVia,
-  "connect" | "email_domain" | "open_signup"
+  "connect" | "email_domain" | "open_signup" | "public_link"
 >;
 
 export interface MarkApprovedOptions {

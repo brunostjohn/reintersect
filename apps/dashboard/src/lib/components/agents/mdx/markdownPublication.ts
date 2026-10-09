@@ -1,6 +1,6 @@
+import type { MarkdownBlockChange, MarkdownBlockPatch } from "@reintersect/agent-markdown-svelte";
 import type { StreamdownToken } from "svelte-streamdown/parser";
-import type { MarkdownBlockChange, MarkdownBlockPatch } from "./types";
-import { MARKDOWN_BLOCK_BATCH_SIZE } from "./markdownParser";
+import { MARKDOWN_BLOCK_BATCH_SIZE } from "@reintersect/agent-markdown-svelte/parser";
 
 export class MarkdownPublication {
   readonly #visible = new Map<number, StreamdownToken[]>();

@@ -10,7 +10,7 @@ import type { ViewContext } from "./viewContext";
 import { PrismaService } from "@reintersect/database";
 import { LINK_IMAGE_WIDTHS } from "@reintersect/effect/imageVariants";
 import { connectViewReferenceKey, referenceDetailsOfRecord } from "@reintersect/effect/schema";
-import { viewAssetVariantPath, viewItemMediaPath } from "@reintersect/effect/utils";
+import { viewAssetVariantPath } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe, Record } from "effect";
 import { DbError } from "#errors/index";
 import { screenStudioShareIdsOf, webLinksOf } from "./viewNodes";
@@ -60,23 +60,18 @@ interface ToWebPreviewOptions {
   readonly page: WebReferenceDetails;
 }
 
-const toWebPreview = ({ context, itemId, page }: ToWebPreviewOptions) => {
-  const base = viewItemMediaPath({
-    connectionId: context.connectionId,
-    linkNonce: context.linkNonce,
-    kind: "link-image",
-    itemId,
-    mediaId: page.webPageId,
-  });
-
-  return {
+const toWebPreview = ({ context, itemId, page }: ToWebPreviewOptions) =>
+  ({
     webPageId: page.webPageId,
     title: page.title,
     description: page.description,
     siteName: page.siteName,
     image: pipe(
-      Option.fromNullable(page.image),
-      Option.map(({ width, height }) => ({
+      Option.all([
+        Option.fromNullable(page.image),
+        context.links.itemMediaPath({ kind: "link-image", itemId, mediaId: page.webPageId }),
+      ]),
+      Option.map(([{ width, height }, base]) => ({
         width,
         height,
         url: base,
@@ -90,8 +85,7 @@ const toWebPreview = ({ context, itemId, page }: ToWebPreviewOptions) => {
       })),
       Option.getOrNull,
     ),
-  } satisfies ConnectViewWebPreview;
-};
+  }) satisfies ConnectViewWebPreview;
 
 export const loadViewLinkPreviews = Effect.fn("connect.view.linkPreviews")(function* ({
   context,
@@ -151,16 +145,11 @@ export const viewScreenStudioMedia = ({ context, items }: ViewLinkResourcesOptio
       Array.map(screenStudioShareIdsOf(content), (shareId) => ({ itemId: id, shareId })),
     ),
     Array.dedupeWith((left, right) => left.shareId === right.shareId),
-    Array.map(({ itemId, shareId }) => {
-      const base = viewItemMediaPath({
-        connectionId: context.connectionId,
-        linkNonce: context.linkNonce,
-        kind: "screen-studio",
-        itemId,
-        mediaId: shareId,
-      });
-
-      return [shareId, { videoUrl: `${base}/video`, posterUrl: `${base}/poster` }] as const;
-    }),
+    Array.filterMap(({ itemId, shareId }) =>
+      Option.map(
+        context.links.itemMediaPath({ kind: "screen-studio", itemId, mediaId: shareId }),
+        (base) => [shareId, { videoUrl: `${base}/video`, posterUrl: `${base}/poster` }] as const,
+      ),
+    ),
     Record.fromEntries,
   ) satisfies ConnectViewResources["screenStudio"];

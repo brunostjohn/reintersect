@@ -6,7 +6,7 @@ const InAppUrl = Schema.String.pipe(
   Schema.filter((value) => URL.canParse(value) && WEB_PROTOCOL.test(new URL(value).protocol)),
 );
 
-export const ViewerSurface = Schema.Literal("recap", "rsvp");
+export const ViewerSurface = Schema.Literal("recap", "rsvp", "link");
 
 export type ViewerSurface = typeof ViewerSurface.Type;
 

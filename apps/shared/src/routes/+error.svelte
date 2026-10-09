@@ -11,6 +11,9 @@
   import { isConnectViewerPath } from "$lib/connectViewer/links";
   import { SHARED_ROBOTS } from "$lib/constants";
   import { sharedErrorState } from "$lib/errorCopy";
+  import PublicLinkEmbedState from "$lib/publicLinks/embed/PublicLinkEmbedState.svelte";
+  import PublicLinkStateView from "$lib/publicLinks/PublicLinkStateView.svelte";
+  import { isPublicLinkEmbedPath, isPublicLinkPath } from "$lib/publicLinks/paths";
   import RecapStateView from "$lib/RecapStateView.svelte";
   import { resolveShareOrigin } from "$lib/serviceOrigins";
 
@@ -22,6 +25,9 @@
   );
   const deadViewerLink = $derived(page.status === 404 && isConnectViewerPath(page.url.pathname));
   const deadInviteLink = $derived(page.status === 404 && isConnectJoinPath(page.url.pathname));
+  const publicLink = $derived(isPublicLinkPath(page.url.pathname));
+  const publicLinkEmbed = $derived(isPublicLinkEmbedPath(page.url.pathname));
+  const publicLinkState = $derived(page.status === 404 ? "Missing" : "Unavailable");
 
   const unknownInvite = joinInvalidCopy({ reason: "unknown" });
 </script>
@@ -38,6 +44,15 @@
   <ConnectViewerFrame>
     <JoinInvalid {...unknownInvite} />
   </ConnectViewerFrame>
+{:else if publicLinkEmbed}
+  <PublicLinkEmbedState state={publicLinkState} />
+{:else if publicLink}
+  <PublicLinkStateView
+    state={publicLinkState}
+    status={page.status}
+    shareOrigin={origin}
+    pagePath={page.url.pathname}
+  />
 {:else}
   <RecapStateView
     kind={sharedErrorState(page.status, page.error?.kind)}

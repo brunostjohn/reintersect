@@ -9,3 +9,5 @@ export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
 export const SHARED_STATUS_HEADER = "x-shared-status";
+
+export const SHARED_APPEND_LINK_HEADER = "x-shared-append-link";

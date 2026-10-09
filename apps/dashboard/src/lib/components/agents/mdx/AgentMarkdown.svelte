@@ -1,5 +1,11 @@
 <script lang="ts">
   import type { StreamdownProps } from "svelte-streamdown";
+  import {
+    AGENT_MARKDOWN_CLASS,
+    AGENT_MARKDOWN_EXTENSIONS,
+    AGENT_MARKDOWN_THEME,
+    AGENT_MERMAID_THEME_VARIABLES,
+  } from "@reintersect/agent-markdown-svelte";
   import { cn } from "@reintersect/ui";
   import { mode } from "mode-watcher";
   import { onDestroy, untrack } from "svelte";
@@ -11,12 +17,6 @@
   import { API_URL } from "$lib/constants";
   import AgentExternalLink from "./AgentExternalLink.svelte";
   import { AGENT_LINK_PREFIXES } from "./agentHrefPolicy";
-  import {
-    AGENT_MARKDOWN_CLASS,
-    AGENT_MARKDOWN_THEME,
-    AGENT_MERMAID_THEME_VARIABLES,
-  } from "./agentMarkdown";
-  import { AGENT_MARKDOWN_EXTENSIONS } from "./inlineTagExtension";
   import { MarkdownRenderer } from "./markdownRenderer.svelte";
   import { AGENT_MARKDOWN_MDX_COMPONENTS } from "./registry";
 

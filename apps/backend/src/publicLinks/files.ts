@@ -1,0 +1,227 @@
+import type { FileUpload } from "@reintersect/database";
+import type { ContentDispositionType } from "@reintersect/effect/services";
+import type { VariantSelector } from "#utils/assetVariants";
+import type { LiveLink } from "./liveness";
+import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
+import { PrismaService } from "@reintersect/database";
+import { NotFoundError, PublicLinkUnavailableError } from "@reintersect/effect/errors";
+import { inlineResponseContentType, S3Service } from "@reintersect/effect/services";
+import { PublicLinkMediaSchema } from "@reintersect/effect/types";
+import { Array, Duration, Effect, HashMap, Match, Option, Schema } from "effect";
+import { viewAssetQuery } from "#connect/viewAsset";
+import { loadVisibleFiles } from "#connect/viewFiles";
+import { DbError } from "#errors/index";
+import { publicViewVisibility } from "#publicLinks/snapshot/viewContext";
+import { imageRouteSource, missingRenderedImage } from "#routes/assetFile";
+import { requestedVariantSelector, resolveAttachmentVariant } from "#utils/assetVariants";
+import { requireCurrentSnapshot, resolveLiveLink } from "./liveness";
+
+const PUBLIC_LINK_FILE_URL_EXPIRY = Duration.hours(1);
+
+const PUBLIC_LINK_FILE_CACHE_CONTROL = `private, max-age=${Duration.toSeconds(
+  Duration.subtract(PUBLIC_LINK_FILE_URL_EXPIRY, Duration.minutes(10)),
+)}`;
+
+const PENDING_FILE_CACHE_CONTROL = "private, no-store";
+
+const fileNotFound = () => new NotFoundError({ message: "Asset not found" });
+
+interface RedirectOptions {
+  readonly url: string;
+  readonly pending: boolean;
+}
+
+const redirectTo = ({ url, pending }: RedirectOptions) =>
+  HttpServerResponse.redirect(url, {
+    status: 302,
+    headers: {
+      "Cache-Control": pending ? PENDING_FILE_CACHE_CONTROL : PUBLIC_LINK_FILE_CACHE_CONTROL,
+    },
+  });
+
+interface PresignPublicObjectOptions {
+  readonly key: string;
+  readonly bucket: string;
+  readonly fileName?: string;
+  readonly disposition?: ContentDispositionType;
+  readonly responseContentType?: string;
+}
+
+const presignPublicObject = Effect.fn("publicLinks.presignObject")(function* ({
+  key,
+  bucket,
+  ...response
+}: PresignPublicObjectOptions) {
+  const { agentAttachmentsBucket, getAgentAttachment, getFile } = yield* S3Service;
+
+  const expiresIn = Duration.toSeconds(PUBLIC_LINK_FILE_URL_EXPIRY);
+
+  yield* Effect.annotateCurrentSpan("asset.bucket", bucket);
+
+  return yield* Match.value(bucket).pipe(
+    Match.whenOr("apollo", "aphrodite", (cdn) =>
+      getFile({
+        key,
+        cdn,
+        expireIn: expiresIn,
+        cacheControl: PUBLIC_LINK_FILE_CACHE_CONTROL,
+        ...response,
+      }),
+    ),
+    Match.when(agentAttachmentsBucket, () => getAgentAttachment(key, { expiresIn, ...response })),
+    Match.orElse(() => Effect.fail(fileNotFound())),
+  );
+});
+
+const inlineOriginal = (file: FileUpload) => ({
+  fileName: file.fileName,
+  disposition: "inline" as const,
+  responseContentType: inlineResponseContentType(file.mimeType),
+});
+
+interface VariantResponseOptions {
+  readonly file: FileUpload;
+  readonly orgId: string;
+  readonly selector: VariantSelector;
+}
+
+const variantResponse = Effect.fn("publicLinks.fileVariant")(function* ({
+  file,
+  orgId,
+  selector,
+}: VariantResponseOptions) {
+  const source = imageRouteSource(file);
+
+  if (source === "unsupported") return yield* fileNotFound();
+
+  const resolved = yield* resolveAttachmentVariant({
+    fileUpload: file,
+    orgId,
+    selector: Option.some(selector),
+  });
+
+  if (source === "rendered" && resolved.original) return yield* missingRenderedImage;
+
+  const url = yield* presignPublicObject({
+    key: resolved.key,
+    bucket: resolved.bucket,
+    ...(resolved.original ? inlineOriginal(file) : {}),
+  });
+
+  return redirectTo({ url, pending: resolved.pending });
+});
+
+interface LiveFileOptions {
+  readonly link: LiveLink;
+  readonly fileId: string;
+}
+
+const fileFailure = () => new DbError({ message: "Failed to load the shared file" });
+
+const loadChatFile = Effect.fn("publicLinks.chatFile")(function* ({
+  link,
+  fileId,
+}: LiveFileOptions) {
+  const db = yield* PrismaService;
+
+  const conversationId = yield* Option.fromNullable(link.agentConversation?.id);
+  const file = yield* db.fileUpload
+    .findFirst({
+      where: {
+        id: fileId,
+        status: "Uploaded",
+        member: { organizationId: link.organizationId },
+        agentConversationAttachment: {
+          OR: [{ userMessage: { conversationId } }, { assistantMessage: { conversationId } }],
+        },
+      },
+    })
+    .pipe(Effect.mapError(fileFailure));
+
+  return yield* Option.fromNullable(file);
+});
+
+const loadPostFile = Effect.fn("publicLinks.postFile")(function* ({
+  link,
+  fileId,
+}: LiveFileOptions) {
+  const post = yield* Option.fromNullable(link.post);
+  const visible = yield* loadVisibleFiles({
+    visibility: publicViewVisibility({ teamId: post.teamId, postId: post.id }),
+    orgId: link.organizationId,
+    fileIds: [fileId],
+  });
+
+  return yield* Option.map(HashMap.get(visible, fileId), ({ file }) => file);
+});
+
+const loadLiveFile = Effect.fn("publicLinks.liveFile")(
+  (options: LiveFileOptions) =>
+    Effect.if(options.link.kind === "agentChat", {
+      onTrue: () => loadChatFile(options),
+      onFalse: () => loadPostFile(options),
+    }),
+  Effect.catchTag("NoSuchElementException", () => Effect.fail(fileNotFound())),
+);
+
+export interface ServePublicLinkFileOptions {
+  readonly token: string;
+  readonly fileId: string;
+}
+
+export const servePublicLinkFile = Effect.fn("publicLinks.file")(function* ({
+  token,
+  fileId,
+}: ServePublicLinkFileOptions) {
+  const db = yield* PrismaService;
+  const request = yield* HttpServerRequest.HttpServerRequest;
+
+  yield* Effect.annotateCurrentSpan("asset.id", fileId);
+
+  const link = yield* resolveLiveLink(token);
+  const snapshot = yield* db.publicLinkSnapshot
+    .findUnique({ where: { publicLinkId: link.id }, select: { token: true, media: true } })
+    .pipe(
+      Effect.mapError(() => new DbError({ message: "Failed to load the public link snapshot" })),
+      Effect.flatMap((row) => requireCurrentSnapshot({ token, snapshot: row })),
+    );
+  const media = yield* Schema.decodeUnknown(Schema.Array(PublicLinkMediaSchema))(
+    snapshot.media,
+  ).pipe(Effect.catchTag("ParseError", () => Effect.fail(new PublicLinkUnavailableError())));
+  const entry = yield* Array.findFirst(media, (item) => item.fileId === fileId).pipe(
+    Effect.orElseFail(fileNotFound),
+  );
+  const file = yield* loadLiveFile({ link, fileId });
+  const query = viewAssetQuery(request.url);
+  const selector = yield* requestedVariantSelector(query);
+  const poster = entry.kind === "videoPoster";
+
+  if (!poster && new URLSearchParams(query).get("download") === "1") {
+    const url = yield* presignPublicObject({
+      key: file.objectUrl,
+      bucket: file.bucket,
+      fileName: file.fileName,
+      disposition: "attachment",
+    });
+
+    return redirectTo({ url, pending: false });
+  }
+
+  return yield* Option.match(selector, {
+    onSome: (requested) =>
+      variantResponse({ file, orgId: link.organizationId, selector: requested }),
+    onNone: () =>
+      Effect.if(poster, {
+        onTrue: () => Effect.fail(fileNotFound()),
+        onFalse: () =>
+          Effect.map(
+            presignPublicObject({
+              key: file.objectUrl,
+              bucket: file.bucket,
+              ...inlineOriginal(file),
+            }),
+            (url) => redirectTo({ url, pending: false }),
+          ),
+      }),
+  });
+});

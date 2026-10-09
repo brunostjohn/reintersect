@@ -2018,7 +2018,8 @@ in `viewContext.ts`). `endedAt` is the earliest of the connection's `revokedAt` 
 host's `disconnectedAt` once it ended and the latest chat peer `disconnectedAt` once every chat peer
 ended.
 
-**The link freezes at `endedAt`.** `ViewContext.visibility` (`{ teamId, until }`) bounds every
+**The link freezes at `endedAt`.** `ViewContext.visibility` (`{ teamId, until, publicPostId }`;
+`publicPostId` is always `None` for a Connect link, see [View links](#view-links)) bounds every
 viewer read and every keyed media route (`loadAssetScope` computes the same state): conversations,
 replies, reactions, decisions and calls created after `endedAt`, and thread events whose ULID is
 later, are left out of lists, counts, last activity, mentions, quotes, files and media, so content
@@ -2028,7 +2029,9 @@ link. Edits made after `endedAt` to content written before it still show.
 The loaders are split by surface: `loadViewCircle` (`viewCircle.ts`) serves the circle,
 `loadViewConversations` (`viewIndex.ts`) the index, `loadViewConversation` (`view.ts`) one
 conversation header, `loadViewReplies` (`viewReplies.ts`) its replies, and `viewPeople.ts` the
-people in them (`viewPeers`, `loadViewMembers`, `loadViewParticipants`). They expose only what the
+people in them (`viewPeers`, `loadViewMembers`, `loadViewParticipants`). `loadViewConversation`
+and `loadViewReplies` load the context and call `viewConversationFor` and `viewRepliesFor`, which
+take a ready `ViewContext`, so public links reuse them with their own context. They expose only what the
 host circle already shows its members:
 
 - The circle carries its name, emoji and trimmed description (`null` when blank), `bannerUrl` (the
@@ -2050,7 +2053,8 @@ host circle already shows its members:
   activity.
 - Only decisions marked `crossable` (gathered under the [memory firewall](#memory-firewall))
   show: the summary and header `decision`, `decisionCount`, decision events and the decision
-  documents in `resources.decisions` (`visibleDecisionWhere`).
+  documents in `resources.decisions` (`visibleDecisionWhere` and `decisionVisible`, both over the
+  whole `ViewVisibility`). A public link drops this gate; see [View links](#view-links).
 - Each index summary carries `decision`, `reactions`, `preview` and `participants`. `preview` is
   the leading blocks of the post that fit 150 px at the desktop regime (`takeBlocksWithinHeight`,
   `VIEW_PREVIEW_HEIGHT_PX`), trimmed and sanitized on the server so the index never ships a whole
@@ -2249,6 +2253,39 @@ call that is not on it, and
 otherwise captures under an anonymous distinct id, `connect-view:` plus the SHA-256 of the key,
 grouped under the host workspace, and answers 204. Pages, resources and assets add no events: they
 are reads of the outcome that event already records.
+
+### View links
+
+Every URL a viewer loader writes goes through `ViewContext.links`, a `ViewLinks` record
+(`viewPaths.ts`): `conversationPath(target, search?)`, `conversationUrl(postId)`,
+`assetPath(fileId)`, `itemMediaPath(media)`, `avatarUrl(identity)`, `callUrl(ref)` and
+`callRecapPath(target)`. `itemMediaPath`, `callUrl` and `callRecapPath` return an `Option` (and
+`avatarUrl` a string or null), so a context can leave a kind of link out. `loadViewContext` builds
+the Connect one with `connectViewLinks({ connectionId, key, linkNonce })`: viewer paths and URLs on
+the share app, keyed asset, link-image and Screen Studio paths, keyed avatar paths, and call or
+recap links. `viewPath`, the document scope
+(`viewDocument.ts`), the file and link resources and the call resources all read from it instead
+of building Connect paths themselves; only `connectViewLinks` sees the link nonce.
+
+[Public links](/architecture/public-links) are the second implementation. `publicViewContext`
+(`apps/backend/src/publicLinks/snapshot/viewContext.ts`) runs the same loaders over one shared post
+with `connectionId` `public-link`, no key, no peers, and:
+
+- `visibility.publicPostId` set to the shared post. `visiblePostsWhere` adds `AND: [{ id }]`, so
+  every post read is limited to that post without replacing a caller's own `id` filter;
+  `visibleDecisionWhere` and `decisionVisible` drop the `crossable` gate (the firewall guards what
+  crosses a connection, and a public link is the post's own content); `visibleCallWhere` matches no
+  calls.
+- Public `ViewLinks`: a reply anchor only on the shared post when the link includes replies, the
+  page URL as that post's `conversationUrl` and an empty string for any other post (the viewer
+  leaves an empty `viewerPath` unlinked), token-keyed file paths, absolute avatar URLs on the
+  Apollo CDN, and `None` for item media, calls and recaps.
+
+`visibleThreadWhere` wraps the decision event's relation filter in `is:`
+(`{ decision: { is: visibleDecisionWhere(visibility) } }`). For a public link
+`visibleDecisionWhere` is an empty object, and Prisma does not read a bare `decision: {}` inside the
+`OR` as "has a decision": without `is:`, public post snapshots lost their `postResolved` and
+`postDecisionUpdated` events. `viewCircle.ts` uses `is:` the same way for `currentDecision`.
 
 ## HTTP surface
 

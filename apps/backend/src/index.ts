@@ -67,6 +67,7 @@ import { LoggerLayer } from "#log";
 import { McpRoutes } from "#mcp/routes";
 import {
   AuthRpcMiddlewareLive,
+  OrgMiddlewareLive,
   OrgRpcMiddlewareLive,
   PaidRpcMiddlewareLive,
 } from "#middleware/index";
@@ -74,6 +75,7 @@ import {
   ReintersectApiDecodeMiddlewareLive,
   ReintersectApiRequestMiddlewareLive,
 } from "#public/request";
+import { PublicLinksApiLive, WorkspacePublicRecapsApiLive } from "#publicLinks/httpApi";
 import {
   ConnectorResourcesLayer,
   GithubReferencesLayer,
@@ -229,6 +231,8 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       CallGuestApiLive,
       CallRsvpApiLive,
       CallRecapApiLive,
+      PublicLinksApiLive,
+      WorkspacePublicRecapsApiLive.pipe(Layer.provide(OrgMiddlewareLive)),
       ShareViewerApiLive,
       LiveKitWebhookApiLive,
       SearchApiLive,

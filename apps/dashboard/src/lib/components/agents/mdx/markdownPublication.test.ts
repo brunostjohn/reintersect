@@ -1,6 +1,6 @@
+import { MARKDOWN_BLOCK_BATCH_SIZE } from "@reintersect/agent-markdown-svelte/parser";
 import { lex } from "svelte-streamdown/parser";
 import { describe, expect, it } from "vitest";
-import { MARKDOWN_BLOCK_BATCH_SIZE } from "./markdownParser";
 import { MarkdownPublication } from "./markdownPublication";
 
 describe("MarkdownPublication", () => {

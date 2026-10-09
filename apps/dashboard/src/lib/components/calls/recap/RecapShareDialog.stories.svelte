@@ -1,12 +1,14 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import RecapShareDialog from "./RecapShareDialog.svelte";
+  import ShareLinkDialog from "$lib/components/publicLinks/ShareLinkDialog.svelte";
+  import { RECAP_SHARE_COPY } from "./RecapShare.svelte";
   import RecapSharePlayground from "./RecapSharePlayground.svelte";
 
   const { Story } = defineMeta({
     title: "Dashboard/Calls/Recap share",
-    component: RecapShareDialog,
+    component: ShareLinkDialog,
     parameters: { layout: "fullscreen" },
+    args: { copy: RECAP_SHARE_COPY },
   });
 
   const LINK = "https://shared.reintersect.com/call/q3Vd8mP0bXz7Lk2Nw9TfYc4Rj6Hs1Ga5Ue0Oi8Ky2Ep";

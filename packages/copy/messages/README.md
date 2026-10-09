@@ -56,6 +56,9 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `connect-chat` | The `/reintersect` command copy shared by Slack and Discord: help, status, the read-only link, disconnect and forget-me (backend only) |
 | `connect-roster` | Channel rosters of a connected Slack channel or Discord server: the circle settings Members section, the count in the circle header card, and roster people in the mention picker |
 | `connect-import` | Slack Connect channels from a Slack import: the reconnect banner on the new circle and the partner invite message posted into each shared channel (the dashboard previews it) |
+| `public-links` | Public links in the dashboard: the Share publicly dialog, the Public chip, the chat Share popover row and the personal and workspace Public links settings pages |
+| `public-links-viewer` | Public link pages on the share app for conversations, decisions and chats: the masthead, chat steps, embed card, Open Graph text, member pill and unavailable states |
+| `public-links-steps` | One-line step titles frozen into public chat snapshots (backend only) |
 
 Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The
 plugin merges every listed file; keys must be unique across the whole catalog because a

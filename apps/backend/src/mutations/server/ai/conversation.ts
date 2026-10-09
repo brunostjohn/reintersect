@@ -1,4 +1,4 @@
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobs, invalidatePublicLinks } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -69,7 +69,12 @@ export const aiConversationServerMutators = {
       id: Cuid2Schema,
     }),
     Effect.fn("ai.deleteConversation.server")(function* ({ args, ctx }) {
+      const tx = yield* TransactionService;
       const schedule = yield* BackgroundJobs;
+
+      const chatLinks = yield* tx.run(
+        builder.publicLink.where("agentConversationId", "=", args.id),
+      );
 
       yield* aiClientMutators.deleteConversation.effect({ args, ctx });
 
@@ -84,6 +89,7 @@ export const aiConversationServerMutators = {
         }),
         scheduleConversationAssetsSync(args.id),
         scheduleAgentConversationMessagesSync(args.id),
+        invalidatePublicLinks({ links: chatLinks }),
       );
     }),
   ),

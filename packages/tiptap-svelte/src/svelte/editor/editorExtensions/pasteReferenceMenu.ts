@@ -15,7 +15,6 @@ import { Plugin, type Selection } from "@tiptap/pm/state";
 import { Option, Schema } from "effect";
 import { getExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
 import { referenceDetailIdentity } from "#svelte/nodes/externalReference/presentation.ts";
-import { resolveSharedCall } from "./callReferenceResolve";
 import { PasteExternalReferenceLinks } from "./pasteExternalReferenceLinks";
 import {
   addPendingReference,
@@ -23,6 +22,7 @@ import {
   pendingReferencePlugin,
   swapReferenceTitle,
 } from "./pendingReferences";
+import { resolvePastedLink } from "./publicLinkResolve";
 import { createReferencePasteController } from "./referencePasteController.svelte";
 import {
   CLOSE_REFERENCE_PASTE,
@@ -213,8 +213,8 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
     const resolvePendingShare = (token: symbol, href: string) => {
       const scope = adapter?.scopeKey("reintersect");
 
-      void resolveSharedCall(adapter, href).then((resolved) =>
-        settle(token, scope === adapter?.scopeKey("reintersect") ? resolved?.attrs : undefined),
+      void resolvePastedLink(adapter, href).then((attrs) =>
+        settle(token, scope === adapter?.scopeKey("reintersect") ? attrs : undefined),
       );
     };
 
@@ -271,6 +271,9 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
               appOrigins: adapter?.appOrigins ?? [],
               parseAppUrl: adapter?.parseAppUrl,
               shareOrigins: adapter?.resolveCallShare ? (adapter.shareOrigins ?? []) : undefined,
+              publicLinkOrigins: adapter?.resolvePublicLinkShare
+                ? (adapter.shareOrigins ?? [])
+                : undefined,
             });
             if (!(paste && (paste.attrs || adapter))) return false;
 

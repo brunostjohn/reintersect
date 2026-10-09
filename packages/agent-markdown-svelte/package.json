@@ -1,0 +1,75 @@
+{
+  "name": "@reintersect/agent-markdown-svelte",
+  "version": "0.0.1",
+  "description": "Agent markdown rendering shared by the dashboard and the share app: the Streamdown theme, the inline MDX tokenizers, the block parser and the data-free MDX components",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./src/*"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "svelte": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./parser": {
+      "types": "./src/markdownParser.ts",
+      "svelte": "./src/markdownParser.ts",
+      "default": "./src/markdownParser.ts"
+    },
+    "./imageAttrs": {
+      "types": "./src/imageAttrs.ts",
+      "svelte": "./src/imageAttrs.ts",
+      "default": "./src/imageAttrs.ts"
+    }
+  },
+  "scripts": {
+    "build": "svelte-package -i src -o dist && rm -rf dist/*.test.*",
+    "format": "biome format --write .",
+    "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests"
+  },
+  "dependencies": {
+    "@lucide/svelte": "catalog:",
+    "@reintersect/background-jobs": "workspace:*",
+    "@reintersect/copy": "workspace:*",
+    "@reintersect/effect": "workspace:*",
+    "@reintersect/tiptap-svelte": "workspace:*",
+    "@reintersect/ui": "workspace:*",
+    "d3-scale": "catalog:",
+    "d3-shape": "catalog:",
+    "layerchart": "catalog:",
+    "svelte-streamdown": "catalog:"
+  },
+  "peerDependencies": {
+    "effect": "catalog:effect",
+    "svelte": "catalog:"
+  },
+  "devDependencies": {
+    "@reintersect/typescript-config": "workspace:*",
+    "@sveltejs/adapter-static": "catalog:",
+    "@sveltejs/kit": "catalog:",
+    "@sveltejs/package": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@testing-library/svelte": "catalog:",
+    "@types/d3-scale": "catalog:",
+    "@types/d3-shape": "catalog:",
+    "@types/node": "^20.19.43",
+    "effect": "catalog:effect",
+    "jsdom": "catalog:",
+    "svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

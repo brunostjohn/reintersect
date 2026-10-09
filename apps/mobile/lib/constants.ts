@@ -36,3 +36,14 @@ export const MEILISEARCH_URL = dev
     process.env.STACK_MEILISEARCH_URL ??
     "http://localhost:7700")
   : resolveRootSubdomain("sherlock");
+
+const resolveShareUrl = () => {
+  if (dev)
+    return (
+      process.env.EXPO_PUBLIC_SHARE_URL ?? process.env.STACK_SHARED_URL ?? "http://localhost:5178"
+    );
+  if (stage === "production") return "https://shared.reintersect.com";
+  return `https://${stage}.shared-internal.corp.reintersect.com`;
+};
+
+export const SHARE_URL = resolveShareUrl();

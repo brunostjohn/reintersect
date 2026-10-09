@@ -18,6 +18,7 @@ import {
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
   decisionClientMutators,
+  publicLinkClientMutators,
 } from "#mutations/index";
 
 const austinCtx = {
@@ -741,6 +742,49 @@ describe("[zero.client] decision.remove", () => {
         expect(mutatorResult).toStrictEqual(
           Exit.fail(new DecisionPostNotFoundError({ postId: FABIA_ONLY_MENTION_VISUAL_POST_ID })),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "deletes the decision's public link and keeps the post's link",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const decisionId = createId();
+        const runId = createId();
+
+        yield* publishDecision({ decisionId, runId });
+
+        const share = (kind: "post" | "decision") =>
+          runMutator(publicLinkClientMutators.create, {
+            args: {
+              id: createId(),
+              kind,
+              sourceId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              includeReplies: true,
+              token: createId(),
+            },
+            ctx: austinCtx,
+          });
+
+        yield* share("post");
+        yield* share("decision");
+        yield* runMutator(decisionClientMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        });
+
+        const links = yield* db.publicLink.findMany({
+          where: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+        });
+
+        expect(links.map(({ kind }) => kind)).toStrictEqual(["post"]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

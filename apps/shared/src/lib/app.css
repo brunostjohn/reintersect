@@ -2,6 +2,10 @@
   --muted: 240 5% 88%;
 }
 
+:root:has([data-embed-card]) body {
+  background: transparent;
+}
+
 [data-virtual-sizer] > [data-vrow-key] {
   background-color: hsl(var(--background));
 }

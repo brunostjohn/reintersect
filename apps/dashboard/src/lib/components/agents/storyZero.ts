@@ -1,3 +1,4 @@
+import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
 import { setContext } from "svelte";
 import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
 
@@ -76,4 +77,5 @@ export const setStoryZero = (viewFor: StoryZeroViewFor, mutate?: StoryZeroMutate
     mutate: () => undefined,
     ...(mutate ? { mutateRaw: storyMutateRaw(mutate) } : {}),
   });
+  setContext<ZeroMutationErrorReporter>(Symbol.for("zero-mutation-reporter"), () => undefined);
 };

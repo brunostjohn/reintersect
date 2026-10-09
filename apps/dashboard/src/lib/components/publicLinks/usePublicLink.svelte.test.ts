@@ -1,0 +1,456 @@
+import type { PublicLinkSource } from "@reintersect/effect/publicLinks";
+import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
+import { getPublicLinkPermalink } from "@reintersect/effect/schema/permalinkUrls";
+import { queries } from "@reintersect/zero";
+import { flushSync } from "svelte";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { SHARE_URL } from "$lib/constants";
+import { usePublicLink } from "./usePublicLink.svelte";
+
+type MutatorName = "create" | "rotate" | "stop";
+
+interface FakeQuery {
+  readonly name: string;
+}
+
+interface FakeResult {
+  readonly current?: unknown;
+  readonly complete: boolean;
+  readonly error?: unknown;
+}
+
+interface FakeMutationDefinition {
+  readonly mutator: MutatorName;
+  readonly settlement?: string;
+  readonly errorMessage?: string;
+}
+
+const VIEWER = "member-1";
+
+const TOKEN = "a".repeat(43);
+
+const ROTATED_TOKEN = "b".repeat(43);
+
+const live = $state({
+  flag: { value: true, resolved: true },
+  connection: { connected: false, complete: true },
+  pending: { create: false, rotate: false, stop: false },
+  results: {} as Record<string, FakeResult>,
+});
+
+const refetch = vi.fn();
+
+const mutations = {
+  mutate: { create: vi.fn(), rotate: vi.fn(), stop: vi.fn() },
+  definitions: {} as Partial<Record<MutatorName, FakeMutationDefinition>>,
+};
+
+const resultOf = (query: FakeQuery | undefined) =>
+  query === undefined ? undefined : live.results[query.name];
+
+vi.mock("@reintersect/zero", () => ({
+  queries: {
+    orgs: { current: () => ({ name: "org" }) },
+    circles: { byId: vi.fn(() => ({ name: "circle" })) },
+    publicLinks: { forSource: vi.fn(() => ({ name: "link" })) },
+  },
+  mutators: { publicLinks: { create: "create", rotate: "rotate", stop: "stop" } },
+}));
+
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: (query: () => FakeQuery | undefined) => ({
+    get current() {
+      return resultOf(query())?.current;
+    },
+    get complete() {
+      return resultOf(query())?.complete ?? false;
+    },
+    get error() {
+      return resultOf(query())?.error;
+    },
+    refetch: () => refetch(query()?.name),
+  }),
+  useZeroMutation: (definition: () => FakeMutationDefinition) => {
+    const { mutator } = definition();
+
+    mutations.definitions[mutator] = definition();
+
+    return {
+      get isPending() {
+        return live.pending[mutator];
+      },
+      mutate: mutations.mutate[mutator],
+    };
+  },
+}));
+
+vi.mock("$lib/components/connect/circleConnection.svelte", () => ({
+  useCircleConnection: (teamId: () => string | undefined) => ({
+    get identity() {
+      return teamId() !== undefined && live.connection.connected ? { id: "peer-1" } : undefined;
+    },
+    get complete() {
+      return teamId() !== undefined && live.connection.complete;
+    },
+  }),
+}));
+
+vi.mock("./usePublicLinksFlag.svelte", () => ({
+  usePublicLinksFlag: () => ({
+    get flagValue() {
+      return live.flag.value;
+    },
+    get flagResolved() {
+      return live.flag.resolved;
+    },
+  }),
+}));
+
+vi.mock("$lib/components/authGuard/context", () => ({
+  useAuthContext: () => ({ memberId: VIEWER }),
+}));
+
+const POST = {
+  kind: "post",
+  postId: "post-1",
+  teamId: "team-1",
+  replyCount: 5,
+  unsupported: false,
+} satisfies PublicLinkSource;
+
+const DECISION = {
+  kind: "decision",
+  postId: "post-1",
+  teamId: "team-1",
+  currentDecisionId: "decision-1",
+  unsupported: false,
+} satisfies PublicLinkSource;
+
+const chat = (ownerMemberId: string): PublicLinkSource => ({
+  kind: "agentChat",
+  conversationId: "conversation-1",
+  ownerMemberId,
+  eventCount: 4,
+});
+
+const linkRow = (overrides: Record<string, unknown> = {}) => ({
+  id: "link-1",
+  kind: "post",
+  token: TOKEN,
+  title: "Launch plan",
+  includeReplies: true,
+  sourceCountAtSnapshot: 2,
+  decisionId: null,
+  createdById: VIEWER,
+  createdBy: { user: { name: "Bruno St John" } },
+  ...overrides,
+});
+
+const setLink = (current: unknown) => {
+  live.results.link = { current, complete: true };
+};
+
+const urlFor = (token: string) =>
+  getPublicLinkPermalink({ origin: SHARE_URL, kind: "post", token });
+
+const placeholderOf = (mutator: "create" | "rotate") => {
+  const [args] = mutations.mutate[mutator].mock.lastCall ?? [];
+
+  return (args as { token: string }).token;
+};
+
+const mount = (source: PublicLinkSource | undefined) => {
+  const holder: { store?: ReturnType<typeof usePublicLink> } = {};
+  const cleanup = $effect.root(() => {
+    holder.store = usePublicLink(() => source);
+  });
+
+  onTestFinished(cleanup);
+  flushSync();
+
+  const { store } = holder;
+  if (!store) throw new Error("Expected a public link store");
+
+  return store;
+};
+
+beforeEach(() => {
+  live.flag = { value: true, resolved: true };
+  live.connection = { connected: false, complete: true };
+  live.pending = { create: false, rotate: false, stop: false };
+  live.results = {
+    org: { current: { publicLinksEnabled: true }, complete: true },
+    circle: { current: { external: false }, complete: true },
+    link: { current: undefined, complete: true },
+  };
+
+  for (const mutate of Object.values(mutations.mutate)) mutate.mockClear();
+  refetch.mockClear();
+  vi.mocked(queries.publicLinks.forSource).mockClear();
+});
+
+describe("usePublicLink readiness", () => {
+  it("is not ready until the flag, the workspace, the circle and the link have loaded", () => {
+    live.flag.resolved = false;
+    live.results.org = { complete: false };
+    live.results.circle = { complete: false };
+    live.connection.complete = false;
+    live.results.link = { complete: false };
+
+    const store = mount(POST);
+
+    expect(store.ready).toBe(false);
+    expect(store.shareable).toBe(false);
+
+    live.flag.resolved = true;
+    live.results.org = { current: { publicLinksEnabled: true }, complete: true };
+    expect(store.ready).toBe(false);
+    expect(store.shareable).toBe(false);
+
+    live.results.circle = { current: { external: false }, complete: true };
+    expect(store.ready).toBe(false);
+    expect(store.shareable).toBe(false);
+
+    live.connection.complete = true;
+    expect(store.ready).toBe(false);
+
+    live.results.link = { complete: true };
+    expect(store.ready).toBe(true);
+    expect(store.shareable).toBe(true);
+  });
+
+  it("offers sharing as soon as the gate has loaded, without waiting for the link", () => {
+    live.results.link = { complete: false };
+
+    const store = mount(POST);
+
+    expect(store.shareable).toBe(true);
+    expect(store.ready).toBe(false);
+  });
+
+  it("stays not ready without a source", () => {
+    const store = mount(undefined);
+
+    expect(store.ready).toBe(false);
+    expect(store.shareable).toBe(false);
+    expect(store.link).toBeUndefined();
+  });
+
+  it("reports a failed link load", () => {
+    live.results.link = { complete: false, error: { message: "boom" } };
+
+    expect(mount(POST).loadFailed).toBe(true);
+  });
+
+  it("reports a failed gate load and retries only the queries that failed", () => {
+    live.results.link = { complete: false, error: { message: "boom" } };
+    live.results.circle = { complete: false, error: { message: "boom" } };
+
+    const store = mount(POST);
+
+    expect(store.loadFailed).toBe(true);
+
+    store.retry();
+
+    expect(refetch.mock.calls).toEqual([["link"], ["circle"]]);
+  });
+});
+
+describe("usePublicLink gate", () => {
+  it("hides sharing for conversations and decisions the server will not snapshot", () => {
+    expect(mount({ ...POST, unsupported: true }).shareable).toBe(false);
+    expect(mount({ ...DECISION, unsupported: true }).shareable).toBe(false);
+    expect(mount(DECISION).shareable).toBe(true);
+  });
+
+  it("hides sharing in external or connected circles", () => {
+    live.results.circle = { current: { external: true }, complete: true };
+    expect(mount(POST).shareable).toBe(false);
+
+    live.results.circle = { current: { external: false }, complete: true };
+    live.connection.connected = true;
+    expect(mount(POST).shareable).toBe(false);
+  });
+
+  it("hides sharing while the flag or the workspace switch is off", () => {
+    live.flag.value = false;
+
+    const flagOff = mount(POST);
+
+    expect(flagOff.visible).toBe(false);
+    expect(flagOff.shareable).toBe(false);
+    expect(flagOff.link).toBeUndefined();
+
+    setLink(linkRow());
+    expect(flagOff.link).toMatchObject({ id: "link-1" });
+    expect(flagOff.url).toBe(urlFor(TOKEN));
+    expect(flagOff.shareable).toBe(false);
+
+    live.flag.value = true;
+    live.results.org = { current: { publicLinksEnabled: false }, complete: true };
+
+    const workspaceOff = mount(POST);
+
+    expect(workspaceOff.workspaceEnabled).toBe(false);
+    expect(workspaceOff.shareable).toBe(false);
+  });
+
+  it("lets only the owner share a chat, keyed by the conversation", () => {
+    live.results.circle = { complete: false };
+    live.connection.complete = false;
+
+    const owner = mount(chat(VIEWER));
+
+    expect(owner.ready).toBe(true);
+    expect(owner.shareable).toBe(true);
+    expect(queries.publicLinks.forSource).toHaveBeenCalledWith({
+      kind: "agentChat",
+      sourceId: "conversation-1",
+    });
+    expect(mount(chat("member-2")).shareable).toBe(false);
+  });
+});
+
+describe("usePublicLink create", () => {
+  it("stays pending while the row still carries the placeholder token", () => {
+    const store = mount(POST);
+
+    live.pending.create = true;
+    store.create(true);
+
+    const placeholder = placeholderOf("create");
+
+    expect(mutations.mutate.create).toHaveBeenCalledWith({
+      id: expect.any(String),
+      kind: "post",
+      sourceId: "post-1",
+      includeReplies: true,
+      token: placeholder,
+    });
+    expect(store.pending).toBe("create");
+
+    setLink(linkRow({ token: placeholder }));
+    live.pending.create = false;
+    expect(store.pending).toBe("create");
+    expect(store.url).toBeNull();
+    expect(store.embedCode).toBeNull();
+
+    setLink(linkRow({ token: TOKEN }));
+    expect(store.pending).toBeNull();
+    expect(store.url).toBe(urlFor(TOKEN));
+    expect(store.embedCode).toContain(`/embed/post/${TOKEN}`);
+    expect(store.embedCode).toContain(m.public_links_embed_frame_title({ title: "Launch plan" }));
+  });
+
+  it("clears pending when the server rejects the create and the row rolls back", () => {
+    const store = mount(POST);
+
+    live.pending.create = true;
+    store.create(false);
+    setLink(linkRow({ token: placeholderOf("create") }));
+    expect(store.pending).toBe("create");
+
+    setLink(undefined);
+    live.pending.create = false;
+    expect(store.pending).toBeNull();
+    expect(store.link).toBeUndefined();
+    expect(store.url).toBeNull();
+    expect(mutations.definitions.create).toMatchObject({
+      settlement: "authoritative",
+      errorMessage: m.public_links_create_failed(),
+    });
+  });
+
+  it("treats a placeholder row from before a remount as a pending create, with no URL", () => {
+    setLink(linkRow({ token: createId(), createdAt: 1000, snapshotAt: 5000 }));
+
+    const store = mount(POST);
+
+    expect(store.link).toMatchObject({ id: "link-1" });
+    expect(store.pending).toBe("create");
+    expect(store.url).toBeNull();
+    expect(store.embedCode).toBeNull();
+
+    store.update(true);
+    expect(mutations.mutate.rotate).not.toHaveBeenCalled();
+
+    setLink(linkRow({ token: TOKEN }));
+    expect(store.pending).toBeNull();
+    expect(store.url).toBe(urlFor(TOKEN));
+  });
+});
+
+describe("usePublicLink update", () => {
+  it("keeps the previous URL while the new snapshot is made", () => {
+    setLink(linkRow());
+
+    const store = mount(POST);
+
+    live.pending.rotate = true;
+    store.update(false);
+
+    const placeholder = placeholderOf("rotate");
+
+    expect(mutations.mutate.rotate).toHaveBeenCalledWith({
+      id: "link-1",
+      includeReplies: false,
+      token: placeholder,
+    });
+
+    setLink(linkRow({ token: placeholder, includeReplies: false }));
+    live.pending.rotate = false;
+    expect(store.pending).toBe("update");
+    expect(store.url).toBe(urlFor(TOKEN));
+
+    setLink(linkRow({ token: ROTATED_TOKEN, includeReplies: false }));
+    expect(store.pending).toBeNull();
+    expect(store.url).toBe(urlFor(ROTATED_TOKEN));
+  });
+
+  it("returns to the old link when the server rejects the update", () => {
+    setLink(linkRow());
+
+    const store = mount(POST);
+
+    live.pending.rotate = true;
+    store.update(true);
+    setLink(linkRow({ token: placeholderOf("rotate") }));
+
+    setLink(linkRow());
+    live.pending.rotate = false;
+    expect(store.pending).toBeNull();
+    expect(store.url).toBe(urlFor(TOKEN));
+    expect(mutations.definitions.rotate).toMatchObject({
+      settlement: "authoritative",
+      errorMessage: m.public_links_update_failed(),
+    });
+  });
+});
+
+describe("usePublicLink stop and details", () => {
+  it("stops optimistically with no pending state", () => {
+    setLink(linkRow());
+
+    const store = mount(POST);
+
+    store.stop();
+
+    expect(mutations.mutate.stop).toHaveBeenCalledWith({ id: "link-1" });
+    expect(store.pending).toBeNull();
+    expect(mutations.definitions.stop?.settlement).toBeUndefined();
+    expect(mutations.definitions.stop?.errorMessage).toBe(m.public_links_stop_failed());
+  });
+
+  it("names the sharer only when it is someone else, and reports new replies", () => {
+    setLink(linkRow());
+
+    const own = mount(POST);
+
+    expect(own.sharerName).toBeNull();
+    expect(own.freshness).toEqual({ tag: "newReplies", count: 3 });
+
+    setLink(linkRow({ createdById: "member-2", createdBy: { user: { name: "Ana Kim" } } }));
+    expect(mount(POST).sharerName).toBe("Ana Kim");
+  });
+});

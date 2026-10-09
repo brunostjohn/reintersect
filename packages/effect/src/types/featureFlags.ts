@@ -12,6 +12,7 @@ export type FeatureFlagsAndTypes = {
   memoryExtras: { type: boolean; payload: never };
   "discord-connect": { type: boolean; payload: never };
   "discord-import": { type: boolean; payload: never };
+  "public-links": { type: boolean; payload: never };
   "slack-import": { type: boolean; payload: never };
   "vercel-sandbox-coding-agent": { type: boolean; payload: never };
 };

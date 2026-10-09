@@ -17,6 +17,7 @@ import {
   OrgMiddlewareLive,
   PaidMiddlewareLive,
 } from "#middleware/index";
+import { consumePublicLinkClaim } from "#publicLinks/claim";
 import { BetterAuth } from "#services/index";
 import { genOrgSlug, uploadOrgImage } from "#utils";
 import { seedWelcomePost } from "#workspace/seedWelcomePost";
@@ -31,6 +32,7 @@ const recordedApprovalVia = (accessVia: WorkspaceAccessReason | "invite_code" | 
   Match.value(accessVia).pipe(
     Match.withReturnType<Option.Option<RecordedApprovalVia>>(),
     Match.when("connect", () => Option.some("connect" as const)),
+    Match.when("public_link", () => Option.some("public_link" as const)),
     Match.when("approved_domain", () => Option.some("email_domain" as const)),
     Match.when("waitlist_disabled", () => Option.some("open_signup" as const)),
     Match.orElse(() => Option.none()),
@@ -157,6 +159,12 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
                 context: { organizationId: org.id },
               }),
             );
+
+          yield* consumePublicLinkClaim({
+            cookieHeader: request.headers.cookie,
+            workspaceId: org.id,
+            userId: user.id,
+          });
 
           return org;
         },

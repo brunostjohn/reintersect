@@ -69,6 +69,11 @@
       "svelte": "./src/leaves/RecapListRetry.ts",
       "default": "./src/leaves/RecapListRetry.ts"
     },
+    "./components/RecapAttribution": {
+      "types": "./src/leaves/RecapAttribution.ts",
+      "svelte": "./src/leaves/RecapAttribution.ts",
+      "default": "./src/leaves/RecapAttribution.ts"
+    },
     "./images": {
       "types": "./src/recapImages.ts",
       "svelte": "./src/recapImages.ts",

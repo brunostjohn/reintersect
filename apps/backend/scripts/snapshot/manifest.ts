@@ -163,6 +163,8 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "ConnectViewerSession",
   "ConnectChannelMember",
   "ConnectLaneLease",
+  "PublicLink",
+  "PublicLinkSnapshot",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [

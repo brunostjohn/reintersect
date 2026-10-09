@@ -1,4 +1,5 @@
 import type { StreamdownProps } from "svelte-streamdown";
+import { CUSTOM_EMOJI_TAG_NAME } from "@reintersect/agent-markdown-svelte";
 import {
   type AgentTagName,
   type AnyAgentMdxTagMeta,
@@ -66,7 +67,6 @@ import {
   MdxVideoMoment,
   MdxWalkthrough,
 } from "./components";
-import { CUSTOM_EMOJI_TAG_NAME } from "./customEmojiExtension";
 
 type AgentMdxComponent = NonNullable<StreamdownProps["mdxComponents"]>[string];
 

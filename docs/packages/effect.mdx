@@ -36,6 +36,9 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
   `@reintersect/effect/schema/connectorResourceProjection`, and
   `@reintersect/effect/schema/connectorResources`
 - `@reintersect/effect/types`
+- `@reintersect/effect/types/publicLink` (the public link wire schemas; see [Public links](#public-links))
+- `@reintersect/effect/publicLinks` (client-safe public link logic shared by the dashboard and the mobile app:
+  `canSharePublicly`, `publicLinkFreshness`, `isPublicLinkPlaceholder` and their types)
 - `@reintersect/effect/utils`
 - `@reintersect/effect/utils/handleRegistry`
 - `@reintersect/effect/utils/userDisplayName`
@@ -80,7 +83,8 @@ schemas, peer statuses such as `CONNECT_ENDED_PEER_STATUSES`, the conversion tra
 in `schema/connectView`), `schema/permalinkUrls` (`circlePath`, `personPath` and the other path
 builders, including the Connect links `connectViewUrl`, `connectConversationUrl`,
 `connectReplyPath`, `CONNECT_REPLY_PARAM`, `connectJoinPath`, `connectJoinUrl` and
-`CONNECT_JOIN_PATH`, whose URL builders take the share app's origin as `shareUrl`) and
+`CONNECT_JOIN_PATH`, whose URL builders take the share app's origin as `shareUrl`, and the
+[public link](#public-links) builders and parser it re-exports from `publicLinkUrls.ts`) and
 `schema/replyPermalink`. Each imports only `effect` and its sibling schema modules.
 The reference node views in `@reintersect/tiptap-svelte` read their connector schemas the same way:
 `schema/connectorReferences` (`externalRefOfTarget`, `targetOfConnectorResource`,
@@ -1014,6 +1018,52 @@ which writes Reintersect's typing entry directly (see [Circle agent](/architectu
 
 Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rpc.ts` and the dashboard realtime store in `apps/dashboard/src/lib/realtimeActivity`. Changes here are cross-app protocol changes.
 
+### Public links
+
+The contracts for [public links](/architecture/public-links) are browser-safe and shared by the
+backend, the worker, the share app and the dashboard.
+
+`types/publicLink.ts` (also the `@reintersect/effect/types/publicLink` subpath, so the share app
+never evaluates the `types` barrel) holds the wire schemas:
+
+| Export | Shape |
+| --- | --- |
+| `PublicLinkKindSchema`, `PublicLinkKind` | `post`, `decision`, `agentChat` |
+| `PublicLinkSchema`, `PublicLink`, `PublicLinkEncoded` | A union on `kind`; each member has `link` (`title`, `snapshotAt`, `includeReplies`), `workspace` (`name`, `logoUrl` or null, `seed`), `circle` (`name`, `emoji`, or null for chats), `sharer` (`ConnectViewAuthorSchema`) and that kind's `payload` |
+| `PublicPostPayloadSchema` | `conversation` (`ConnectViewConversationSchema`) and `replies` (`ConnectViewReplyPageSchema` or null) |
+| `PublicDecisionPayloadSchema` | `decision` (`ConnectViewDecisionSchema`), `post` (`title`, `author`) and `resources` |
+| `PublicChatPayloadSchema` | `agent` (`name`, `seed`), `owner`, `turns` and `resources` |
+| `PublicChatTurnSchema` | `user` (`id`, `createdAt`, `author`, `content` as `ConnectViewDocumentSchema`, `fileIds`) or `assistant` (`id`, `createdAt`, `parts`) |
+| `PublicChatPartSchema` | `text` (`markdown`) or `step` (`title`, `icon`, `count`, a positive integer for merged equal steps) |
+| `PublicChatStepIconSchema` | The closed icon names a step may use (`terminal`, `pencil`, `search`, `toolkit`, `bot` and the rest), drawn by the share app |
+| `PublicLinkMediaSchema`, `PublicLinkMedia` | A manifest row (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and `size`); backend-only |
+
+The payloads reuse the Connect viewer schemas, so a stored snapshot decodes only while those stay
+compatible; keep `connectView*` changes additive.
+
+`schema/publicLinkUrls.ts`, re-exported from `schema/permalinkUrls`, builds and parses the URLs.
+Every builder takes the share app's origin as `origin`:
+
+| Export | Purpose |
+| --- | --- |
+| `PUBLIC_LINK_SEGMENTS` | The path segment per kind: `post`, `decision`, `chat` (for `agentChat`) |
+| `publicLinkPath({ kind, token })`, `getPublicLinkPermalink`, `getPublicLinkEmbedUrl` | `/<segment>/<token>`, the absolute page URL, and the `/embed/<segment>/<token>` URL |
+| `publicLinkEmbedPath({ kind, token })`, `kindOfSegment(segment)` | `/embed/<segment>/<token>`, and the kind for a URL segment as an `Option` |
+| `getPublicLinkEmbedHtml({ origin, kind, token, frameTitle, width? })` | The iframe the dashboard's "Copy code" copies and `/oembed` returns, with the src and title HTML-escaped |
+| `PUBLIC_LINK_EMBED_WIDTH`, `PUBLIC_LINK_EMBED_HEIGHT` | 560 and 188, the compact card's size |
+| `publicLinkFilePath({ token, fileId })` | The backend-relative `/public-links/<token>/files/<fileId>` path a snapshot's files use |
+| `parsePublicLinkUrl(url, { extraOrigins? })` | `{ kind, token }` for a page URL on `https://shared.reintersect.com`, any stage's `shared-internal` host or an extra origin, else `undefined` |
+| `isPublicLinkTokenShape(token)` | The 43-character base64url check the share app's route matcher and the backend's read gate share |
+
+`errors/publicLinks.ts` (from `@reintersect/effect/errors`) holds `PublicLinkUnavailableError` (404,
+no fields, the one answer for every unreadable link), `PublicLinksDisabledError` (the workspace
+switch is off), `PublicLinkNotShareableError { reason }` (`PublicLinkNotShareableReason`:
+`external_circle`, `unsupported_post`, `no_decision`, `not_owner`) and `PublicLinkTooLargeError`
+(the snapshot is over 2 MB).
+
+The feature flag `public-links` (boolean) is typed in `src/types/featureFlags.ts`. The backend
+events are under [Public link events](#public-link-events).
+
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Coding repositories cache, Deepgram live
@@ -1870,6 +1920,22 @@ The Connect steps for a Slack import's shared channels own two more, both with `
 
 `ChatImportAnalyticsStage` includes `circles`, which `import_failed` reports when circle
 creation fails after its attempts.
+
+#### Public link events
+
+`BackendAnalyticsEventProperties` registers the [public link](/architecture/public-links)
+outcomes. Every `public_link_*` event carries `link_kind` (`PublicLinkKind`) and `target_link_id`;
+the source events add `target_source_id` (the post or conversation id). None carries a token, URL
+or title.
+
+| Event | Extra properties | Captured by |
+| --- | --- | --- |
+| `public_link_created`, `public_link_rotated` | `target_source_id`, `include_replies` | The `publicLinks.create` and `publicLinks.rotate` server overrides, after commit |
+| `public_link_stopped` | `target_source_id`, `stopped_by` (`sharer` or `admin`) | The `publicLinks.stop` override |
+| `public_link_opened` | None | `POST /public-links/:token/open`, through the sharer |
+| `public_link_conversion_started` | None | `GET /public-links/:token/start`, under an anonymous `public-link:` distinct id |
+| `public_link_workspace_created` | `target_workspace_id` | `createWorkspace`, when it consumes a public link claim |
+| `workspace_public_links_changed` | Only `enabled`, `revoked_link_count` and `revoked_recap_count` | The `org.setPublicLinksEnabled` override, when the value changed |
 
 ### AI observability service
 

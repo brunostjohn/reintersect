@@ -132,6 +132,44 @@ describe("shared response headers", () => {
   });
 });
 
+describe("public link embed framing", () => {
+  const TOKEN = "q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE";
+
+  const POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'self'";
+
+  const page = () =>
+    new Response("<!doctype html>", { headers: { "content-security-policy": POLICY } });
+
+  it.each([`/embed/post/${TOKEN}`, `/embed/decision/${TOKEN}`, `/embed/chat/${TOKEN}`])(
+    "lets any site frame the %s card and changes nothing else in the policy",
+    async (path) => {
+      const response = await handleWith(page(), path);
+
+      expect(response.headers.has("x-frame-options")).toBe(false);
+      expect(response.headers.get("content-security-policy")).toBe(
+        "default-src 'self'; frame-ancestors *; base-uri 'self'",
+      );
+      expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");
+    },
+  );
+
+  it("frames a dead embed's missing card too", async () => {
+    const response = await handleWith(new Response("gone", { status: 404 }), "/embed/post/short");
+
+    expect(response.headers.has("x-frame-options")).toBe(false);
+  });
+
+  it.each([`/post/${TOKEN}`, `/chat/${TOKEN}`, "/call/rcp4k2m9x7shared", `/embed/call/${TOKEN}`])(
+    "keeps %s unframeable",
+    async (path) => {
+      const response = await handleWith(page(), path);
+
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
+      expect(response.headers.get("content-security-policy")).toBe(POLICY);
+    },
+  );
+});
+
 describe("page status from the universal load", () => {
   it("answers the status the recap page asked for and drops the header", async () => {
     const missing = await handleWith(
@@ -147,6 +185,28 @@ describe("page status from the universal load", () => {
     expect(writing.headers.get("cache-control")).toBe("private, no-store");
     expect(missing.headers.has("x-shared-status")).toBe(false);
     expect(await writing.text()).toBe("<!doctype html>");
+  });
+
+  it("adds the page's Link entry after SvelteKit's preloads and drops the header", async () => {
+    const preload = '</_app/immutable/entry/start.js>; rel="modulepreload"; nopush';
+    const oembed = '<https://shared.reintersect.com/oembed?url=x>; rel="alternate"';
+    const response = await handleWith(
+      new Response("<!doctype html>", {
+        headers: { link: preload, "x-shared-append-link": oembed },
+      }),
+    );
+
+    expect(response.headers.get("link")).toBe(`${preload}, ${oembed}`);
+    expect(response.headers.has("x-shared-append-link")).toBe(false);
+  });
+
+  it("sets the page's Link entry alone when SvelteKit preloads nothing", async () => {
+    const oembed = '<https://shared.reintersect.com/oembed?url=x>; rel="alternate"';
+    const response = await handleWith(
+      new Response("<!doctype html>", { headers: { "x-shared-append-link": oembed } }),
+    );
+
+    expect(response.headers.get("link")).toBe(oembed);
   });
 });
 

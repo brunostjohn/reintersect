@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobs, invalidatePublicLinks } from "@reintersect/background-jobs";
 import { decodeUlidTime, subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { looksLikeQuestion } from "@reintersect/effect/questionGrammar";
@@ -116,6 +116,14 @@ export const commentServerMutators = {
         }),
       });
 
+      const publicLinks = yield* tx.run(
+        builder.publicLink
+          .where("postId", "=", comment.postId)
+          .where(({ cmp, or }) =>
+            or(cmp("kind", "=", "decision"), cmp("includeReplies", "=", true)),
+          ),
+      );
+
       yield* scheduleReplyMemoryRetraction({
         commentId: id,
         organizationId: ctx.orgId,
@@ -154,6 +162,7 @@ export const commentServerMutators = {
       );
       yield* defer(scheduleBindPostResources(comment.postId));
       yield* defer(scheduleBindPostLinks({ postId: comment.postId, trigger: "reply" }));
+      yield* defer(invalidatePublicLinks({ links: publicLinks }));
     }),
   ),
   create: defineServerEffectMutator(

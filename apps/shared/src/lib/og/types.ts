@@ -68,7 +68,7 @@ export interface RecapCardImages {
 
 export type OgAssetLoader = (languageCode: string, segment: string) => Promise<string | Font[]>;
 
-export type ErrorCardId = "unavailable" | "writing";
+export type ErrorCardId = "unavailable" | "writing" | "linkUnavailable";
 
 export interface ErrorCard {
   readonly id: ErrorCardId;

@@ -3,20 +3,12 @@ import type { ConnectViewAuthor, ConnectViewDecision } from "@reintersect/effect
 import type { JSONContent } from "@tiptap/core";
 import type { ViewContext } from "./viewContext";
 import { ACTOR_IDENTITY_SELECT, type ActorIdentityRow } from "@reintersect/database";
-import { connectConversationUrl } from "@reintersect/effect/schema";
-import {
-  ActorAvatar,
-  type ActorIdentity,
-  actorIdentity,
-  connectAvatarPath,
-  deriveAvatarKey,
-  shareUrl,
-} from "@reintersect/effect/utils";
+import { actorIdentity } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { DateTime, Effect, Option, pipe } from "effect";
 import { VIEW_REPLICA_SELECT } from "./viewChat";
 import { VIEW_REACTIONS_ARGS, viewReactionsArgs, wholeItemReactions } from "./viewReactions";
-import { createdWithin } from "./viewVisibility";
+import { decisionVisible } from "./viewVisibility";
 
 export const VIEW_POST_SELECT = {
   id: true,
@@ -40,28 +32,6 @@ export const viewPostSelect = (until: Option.Option<Date>) =>
 
 type ViewPostRow = Prisma.TeamMessageBoardPostGetPayload<{ select: typeof VIEW_POST_SELECT }>;
 
-interface ViewAvatarUrlOptions {
-  readonly identity: ActorIdentity;
-  readonly linkNonce: string;
-}
-
-const viewAvatarUrl = ({ identity, linkNonce }: ViewAvatarUrlOptions) =>
-  pipe(
-    identity.avatar,
-    Option.map(
-      ActorAvatar.$match({
-        StorageKey: () =>
-          connectAvatarPath({
-            actorId: identity.id,
-            key: deriveAvatarKey({ nonce: linkNonce, actorId: identity.id }),
-          }),
-        Url: ({ url }) => url,
-        Toolkit: ({ slug }) => `/toolkit-logo/${encodeURIComponent(slug)}?v=2`,
-      }),
-    ),
-    Option.getOrNull,
-  );
-
 interface ToViewAuthorOptions {
   readonly author: ActorIdentityRow;
   readonly context: ViewContext;
@@ -73,7 +43,7 @@ export const toViewAuthor = ({ author, context }: ToViewAuthorOptions) => {
   return {
     id: identity.id,
     name: identity.name,
-    avatarUrl: viewAvatarUrl({ identity, linkNonce: context.linkNonce }),
+    avatarUrl: context.links.avatarUrl(identity),
     kind: identity.kind,
     ...Option.match(identity.external, {
       onNone: () => ({
@@ -93,22 +63,14 @@ interface ToViewDecisionOptions {
 const toViewDecision = ({ post, context }: ToViewDecisionOptions) =>
   pipe(
     Option.fromNullable(post.currentDecision),
-    Option.filter(
-      ({ crossable, createdAt }) =>
-        crossable && createdWithin({ until: context.visibility.until, createdAt }),
-    ),
+    Option.filter((decision) => decisionVisible({ visibility: context.visibility, decision })),
     Option.map(
       (decision): ConnectViewDecision => ({
         id: decision.id,
         title: decision.titleText,
         summary: decision.summaryText,
         resolvedAt: DateTime.unsafeMake(decision.createdAt),
-        url: `${connectConversationUrl({
-          shareUrl,
-          connectionId: context.connectionId,
-          key: context.key,
-          postId: post.id,
-        })}#decision`,
+        url: `${context.links.conversationUrl(post.id)}#decision`,
       }),
     ),
     Option.getOrNull,

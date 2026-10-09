@@ -3,9 +3,8 @@ import type { Component } from "svelte";
 import type { AgentAvailabilityByKind } from "$lib/preferences/types";
 import type { HarnessKind, ModelProvider } from "./types";
 import { HARNESS_MODEL_PROVIDER } from "@reintersect/effect/schema";
-import { ReintersectMark } from "@reintersect/ui";
+import { ClaudeIcon, OpenAIIcon, ReintersectMark } from "@reintersect/ui";
 import { Match } from "effect";
-import { ClaudeIcon, OpenAIIcon } from "$lib/components/agents/icons";
 
 export const HARNESS_KINDS = ["claudeCode", "codex"] as const satisfies readonly HarnessKind[];
 

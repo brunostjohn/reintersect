@@ -1,10 +1,12 @@
 <script lang="ts">
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Globe from "@lucide/svelte/icons/globe";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash from "@lucide/svelte/icons/trash";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Dropdown } from "@reintersect/ui";
+  import PublicLinkChip from "$lib/components/publicLinks/PublicLinkChip.svelte";
   import { testIdProps } from "$lib/utils";
   import DecisionContent from "./DecisionContent.svelte";
   import DecisionRunStatus from "./DecisionRunStatus.svelte";
@@ -23,6 +25,7 @@
 
     return current;
   });
+  const publicLink = $derived(view.publicLink);
 </script>
 
 <div class={cn("flex flex-col", !embedded && "[container-type:inline-size]")}>
@@ -41,6 +44,13 @@
   >
     <DecisionContent {decision}>
       {#snippet actions()}
+        {#if publicLink?.shared}
+          <PublicLinkChip
+            kind="decision"
+            size="inline"
+            onOpen={publicLink.shareable ? () => publicLink.open("decision_chip") : undefined}
+          />
+        {/if}
         {#if view.enabled}
           <Dropdown.Root>
             <Dropdown.Trigger>
@@ -71,6 +81,12 @@
                 {/if}
                 {m.circles_post_actions_update_decision()}
               </Dropdown.Item>
+              {#if publicLink?.shareable}
+                <Dropdown.Item onSelect={() => publicLink.open("decision_menu")}>
+                  <Globe class="mr-2 size-4" />
+                  {m.public_links_menu_share()}
+                </Dropdown.Item>
+              {/if}
               <Dropdown.Separator />
               <Dropdown.Item
                 class="text-destructive"
