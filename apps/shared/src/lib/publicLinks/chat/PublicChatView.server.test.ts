@@ -83,6 +83,32 @@ describe("PublicChatView on the server", () => {
     expect(firstPrompt).toContain(formatFileSize(report.size));
   });
 
+  it("renders a prompt whose shared snapshot turned a reference chip into a link", () => {
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "how many lines are in " },
+            {
+              type: "text",
+              text: "hexclave/hexclave",
+              marks: [{ type: "link", attrs: { href: "https://github.com/hexclave/hexclave" } }],
+            },
+          ],
+        },
+      ],
+    };
+    const turns = chat.payload.turns.map((turn, index) =>
+      index === 0 && turn._tag === "user" ? { ...turn, content } : turn,
+    );
+    const [prompt = ""] = promptsOf(renderBody({ ...chat, payload: { ...chat.payload, turns } }));
+
+    expect(prompt).toMatch(/<a[^>]*href="https:\/\/github\.com\/hexclave\/hexclave"[^>]*>/u);
+    expect(prompt).toContain("hexclave/hexclave</a>");
+  });
+
   it("names each prompt's author only when more than one person wrote in the chat", () => {
     const single = promptsOf(renderBody(chat));
     const multi = promptsOf(renderBody(multiParticipantChat));

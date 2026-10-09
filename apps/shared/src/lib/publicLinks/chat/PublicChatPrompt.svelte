@@ -25,7 +25,7 @@
   {#if hasText}
     <MaybeStaticContent
       {content}
-      type="agentPrompt"
+      type="messages"
       config={READ_ONLY_COMPACT_CONFIG}
       memoKey={turn.id}
       class={cn("rounded-3xl bg-muted px-5 py-2.5 text-primary", bubbleClass)}
