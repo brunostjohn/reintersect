@@ -2,6 +2,7 @@ import type {
   PublicChatTurnSchema,
   PublicDecisionPayloadSchema,
   PublicLinkEncoded,
+  PublicPassportPayloadSchema,
 } from "@reintersect/effect/types/publicLink";
 import { m } from "@reintersect/copy/messages";
 import { Array, Match, Option, Record, String } from "effect";
@@ -30,6 +31,15 @@ const decisionOwners = ({ decision, resources }: typeof PublicDecisionPayloadSch
     onSome: ({ owners }) => owners,
   });
 
+const shownPeople = ({ passport, showPeople }: typeof PublicPassportPayloadSchema.Encoded) =>
+  showPeople
+    ? Array.map(passport.chapters.people ?? [], ({ memberId, name, avatar }) => ({
+        id: memberId,
+        name,
+        avatarUrl: avatar?.image ?? null,
+      }))
+    : [];
+
 export const publicLinkExcerpt = (link: PublicLinkEncoded) =>
   Match.value(link).pipe(
     Match.discriminatorsExhaustive("kind")({
@@ -40,6 +50,7 @@ export const publicLinkExcerpt = (link: PublicLinkEncoded) =>
         Option.flatMap(Array.findFirst(payload.turns, isPrompt), ({ content }) =>
           connectExcerpt(content),
         ),
+      passport: () => Option.none(),
     }),
   );
 
@@ -69,6 +80,12 @@ export const publicLinkFacts = (link: PublicLinkEncoded) =>
         connectFact(agent.name),
         connectFact(m.common_counts_messages({ count: turns.length })),
       ],
+      passport: ({ payload: { passport } }) => [
+        { text: m.public_links_viewer_og_passport(), accent: true },
+        connectFact(m.passport_readout_circles({ count: passport.readout.circles })),
+        connectFact(m.passport_readout_people({ count: passport.readout.people })),
+        connectFact(m.passport_readout_things({ count: passport.readout.things })),
+      ],
     }),
   );
 
@@ -90,6 +107,7 @@ export const publicLinkPeople = (link: PublicLinkEncoded) =>
           ...Array.map(Array.filter(turns, isPrompt), ({ author }) => author),
           { id: agent.seed, name: agent.name, avatarUrl: null },
         ],
+        passport: ({ sharer, payload }) => [sharer, ...shownPeople(payload)],
       }),
     ),
     (left, right) => left.id === right.id,

@@ -16,7 +16,7 @@ import type {
   ReferenceKind,
   ReferenceProviderSlug,
 } from "#schema/referenceContexts";
-import type { PublicLinkKind } from "#types/publicLink";
+import type { PublicLinkKind } from "#types/publicLinkKind";
 
 export type AnalyticsPropertyValue =
   | string
@@ -1207,9 +1207,11 @@ export interface BackendAnalyticsEventProperties {
   };
   public_link_created: PublicLinkSourceEventProperties & {
     include_replies: boolean;
+    include_people: boolean;
   };
   public_link_rotated: PublicLinkSourceEventProperties & {
     include_replies: boolean;
+    include_people: boolean;
   };
   public_link_stopped: PublicLinkSourceEventProperties & {
     stopped_by: "sharer" | "admin";

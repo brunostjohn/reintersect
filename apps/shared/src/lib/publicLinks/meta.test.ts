@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, SHARED_ROBOTS } from "$lib/constants";
+import { livePassportLink } from "./livePassport";
 import { PUBLIC_LINK_THEME_COLOR, publicLinkMetaTags, publicLinkStateMeta } from "./meta";
 import { PUBLIC_LINK_STORY_FIXTURES } from "./publicLinkStoryFixture";
 
-const { chat, decision, post } = PUBLIC_LINK_STORY_FIXTURES;
+const { chat, decision, passport, post } = PUBLIC_LINK_STORY_FIXTURES;
 
 const SHARE_ORIGIN = "https://shared.reintersect.test/";
 
@@ -83,6 +84,31 @@ describe("publicLinkMetaTags", () => {
     expect(publicLinkMetaTags({ link: quiet, ...PAGE }).description).toBe(
       "A chat with Claude Code, shared from Acme.",
     );
+  });
+
+  it("describes a passport by its bearer's current name and workspace", () => {
+    const renamed = { ...passport, sharer: { ...passport.sharer, name: "Ada Lovelace" } };
+
+    expect(publicLinkMetaTags({ link: renamed, ...PAGE }).description).toBe(
+      "Ada Lovelace's passport: everything around them in Acme.",
+    );
+  });
+
+  it("titles a passport by its bearer's live name, like its card and oEmbed", () => {
+    const renamed = livePassportLink({
+      ...passport,
+      sharer: { ...passport.sharer, name: "Ada Lovelace" },
+    });
+    const meta = publicLinkMetaTags({ link: renamed, ...PAGE });
+
+    expect(meta).toMatchObject({
+      title: "Ada Lovelace | Reintersect",
+      openGraph: {
+        title: "Ada Lovelace",
+        images: [{ alt: "Ada Lovelace, shared from Acme on Reintersect" }],
+      },
+    });
+    expect(meta.additionalLinkTags).toMatchObject([{ title: "Ada Lovelace" }]);
   });
 });
 

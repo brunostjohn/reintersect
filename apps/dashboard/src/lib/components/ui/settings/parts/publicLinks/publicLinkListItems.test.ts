@@ -11,6 +11,8 @@ const TOKEN = "a".repeat(43);
 
 const TEAM = { slug: "product", name: "Product", emoji: "🦊" };
 
+const VIEWER = "member-1";
+
 const link = (overrides: Partial<PublicLinkRow> & Pick<PublicLinkRow, "id" | "kind">) => ({
   token: TOKEN,
   title: "Pricing for the beta",
@@ -56,7 +58,15 @@ describe("publicLinkItem", () => {
         agentConversationId: "conversation-1",
         team: null,
       }),
-    ].map((row) => publicLinkItem(row, ORIGIN));
+      link({
+        id: "link-passport",
+        kind: "passport",
+        title: "Ana Kim",
+        postId: null,
+        passportMemberId: VIEWER,
+        team: null,
+      }),
+    ].map((row) => publicLinkItem({ link: row, origin: ORIGIN, viewerMemberId: VIEWER }));
 
     expect(
       items.map(({ id, url, sourceHref, circle }) => ({ id, url, sourceHref, circle })),
@@ -79,27 +89,57 @@ describe("publicLinkItem", () => {
         sourceHref: "/agents/conversation-1",
         circle: null,
       },
+      {
+        id: "link-passport",
+        url: `${ORIGIN}/passport/${TOKEN}`,
+        sourceHref: "/passport",
+        circle: null,
+      },
     ]);
   });
 
+  it("opens only your own passport in Reintersect", () => {
+    const passportHref = (viewerMemberId: string | undefined) =>
+      publicLinkItem({
+        link: link({
+          id: "link-passport",
+          kind: "passport",
+          postId: null,
+          passportMemberId: VIEWER,
+          team: null,
+        }),
+        origin: ORIGIN,
+        viewerMemberId,
+      }).sourceHref;
+
+    expect(passportHref(VIEWER)).toBe("/passport");
+    expect(passportHref("member-2")).toBeNull();
+    expect(passportHref(undefined)).toBeNull();
+  });
+
   it("keeps a link in a circle you are not in, without a way to open it in Reintersect", () => {
-    const item = publicLinkItem(link({ id: "hidden-post", kind: "post", team: null }), ORIGIN);
+    const item = publicLinkItem({
+      link: link({ id: "hidden-post", kind: "post", team: null }),
+      origin: ORIGIN,
+      viewerMemberId: VIEWER,
+    });
 
     expect(item).toMatchObject({ sourceHref: null, circle: null });
   });
 
   it("keeps the first share time apart from the latest snapshot", () => {
-    const item = publicLinkItem(
-      link({ id: "rotated", kind: "post", createdAt: 100, snapshotAt: 5000 }),
-      ORIGIN,
-    );
+    const item = publicLinkItem({
+      link: link({ id: "rotated", kind: "post", createdAt: 100, snapshotAt: 5000 }),
+      origin: ORIGIN,
+      viewerMemberId: VIEWER,
+    });
 
     expect(item).toMatchObject({ sharedAt: 100, snapshotAt: 5000 });
   });
 
   it("maps the sharer and leaves a bare circle when it has no emoji", () => {
-    const item = publicLinkItem(
-      link({
+    const item = publicLinkItem({
+      link: link({
         id: "link-post",
         kind: "post",
         team: { ...TEAM, emoji: "" },
@@ -108,8 +148,9 @@ describe("publicLinkItem", () => {
           user: { name: "", firstName: "Ana", lastName: "Kim", image: null },
         },
       }),
-      ORIGIN,
-    );
+      origin: ORIGIN,
+      viewerMemberId: VIEWER,
+    });
 
     expect(item).toMatchObject({
       circle: { name: "Product", emoji: null },

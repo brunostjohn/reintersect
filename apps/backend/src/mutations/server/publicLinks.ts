@@ -45,9 +45,13 @@ const freezePublicLink = Effect.fn("publicLinks.freeze.server")(function* ({
   if (link === undefined || link.token !== placeholder) return Option.none();
 
   const token = yield* generateShareToken;
-  const { json, media } = yield* buildPublicLinkSnapshot({ link, token });
+  const { json, media, sourceCount } = yield* buildPublicLinkSnapshot({ link, token });
 
-  yield* tx.mutate.publicLink.update({ id, token });
+  yield* tx.mutate.publicLink.update({
+    id,
+    token,
+    sourceCountAtSnapshot: Option.getOrElse(sourceCount, () => link.sourceCountAtSnapshot),
+  });
   yield* defer(writePublicLinkSnapshot({ publicLinkId: id, token, json, media }));
 
   return Option.some(link);
@@ -58,10 +62,28 @@ const linkEventProperties = ({
   kind,
   postId,
   agentConversationId,
-}: Pick<PublicLink, "id" | "kind" | "postId" | "agentConversationId">) => ({
+  passportMemberId,
+}: Pick<PublicLink, "id" | "kind" | "postId" | "agentConversationId" | "passportMemberId">) => ({
   link_kind: kind,
   target_link_id: id,
-  target_source_id: postId ?? agentConversationId ?? "",
+  target_source_id: postId ?? agentConversationId ?? passportMemberId ?? "",
+});
+
+const shareEventProperties = (
+  link: Pick<
+    PublicLink,
+    | "id"
+    | "kind"
+    | "postId"
+    | "agentConversationId"
+    | "passportMemberId"
+    | "includeReplies"
+    | "includePeople"
+  >,
+) => ({
+  ...linkEventProperties(link),
+  include_replies: link.includeReplies,
+  include_people: link.includePeople,
 });
 
 export const publicLinkServerMutators = {
@@ -80,12 +102,7 @@ export const publicLinkServerMutators = {
       const link = frozen.value;
       const session = analytics.sessionFromCtx(ctx, { circleId: link.teamId ?? undefined });
 
-      yield* defer(
-        session.capture("public_link_created", {
-          ...linkEventProperties(link),
-          include_replies: link.includeReplies,
-        }),
-      );
+      yield* defer(session.capture("public_link_created", shareEventProperties(link)));
     }),
   ),
   rotate: defineServerEffectMutator(
@@ -112,12 +129,7 @@ export const publicLinkServerMutators = {
       yield* defer(
         invalidatePublicLinks({ links: [{ kind: previous.kind, token: previous.token }] }),
       );
-      yield* defer(
-        session.capture("public_link_rotated", {
-          ...linkEventProperties(link),
-          include_replies: link.includeReplies,
-        }),
-      );
+      yield* defer(session.capture("public_link_rotated", shareEventProperties(link)));
     }),
   ),
   stop: defineServerEffectMutator(
@@ -132,10 +144,11 @@ export const publicLinkServerMutators = {
       const readable = yield* tx.run(
         builder.publicLink
           .where("id", "=", id)
-          .where(({ exists, or }) =>
+          .where(({ cmp, exists, or }) =>
             or(
               exists("post", inAccessibleTeamBySession(ctx)),
               exists("agentConversation", ownedAgentConversation(ctx)),
+              cmp("passportMemberId", "=", ctx.memberId),
             ),
           )
           .one(),

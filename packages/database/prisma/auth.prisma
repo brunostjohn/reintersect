@@ -271,6 +271,7 @@ model Member {
   createdConnectInvites                         ConnectInvite[]                           @relation("ConnectInviteCreatedBy")
   claimedActors                                 Actor[]                                   @relation("ActorClaimedBy")
   createdPublicLinks                            PublicLink[]                              @relation("PublicLinkCreatedBy")
+  passportPublicLink                            PublicLink?                               @relation("PublicLinkPassport")
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

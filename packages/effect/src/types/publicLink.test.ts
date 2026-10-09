@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Either, Schema } from "effect";
+import { passportShareFixture } from "#testFixtures/passport";
 import { PublicLinkMediaSchema, PublicLinkSchema } from "./publicLink";
 
 const AT = "2026-10-07T09:00:00.000Z";
@@ -87,6 +88,11 @@ const CHAT_PAYLOAD = {
   resources: RESOURCES,
 };
 
+const PASSPORT_PAYLOAD = {
+  passport: passportShareFixture({ bearerMemberId: "member_dana", memberId: "member_eli" }),
+  showPeople: false,
+};
+
 const decode = Schema.decodeUnknownEither(PublicLinkSchema);
 
 describe("PublicLinkSchema", () => {
@@ -94,6 +100,7 @@ describe("PublicLinkSchema", () => {
     ["post", POST_PAYLOAD],
     ["decision", DECISION_PAYLOAD],
     ["agentChat", CHAT_PAYLOAD],
+    ["passport", PASSPORT_PAYLOAD],
   ] as const)("round trips a minimal %s link", (kind, payload) => {
     const wire = { ...BASE, kind, payload };
     const link = Either.getOrThrow(decode(wire));
@@ -117,6 +124,8 @@ describe("PublicLinkSchema", () => {
     ["post", CHAT_PAYLOAD],
     ["agentChat", POST_PAYLOAD],
     ["decision", POST_PAYLOAD],
+    ["passport", CHAT_PAYLOAD],
+    ["post", PASSPORT_PAYLOAD],
   ] as const)("rejects a %s link carrying another kind's payload", (kind, payload) => {
     expect(Either.isLeft(decode({ ...BASE, kind, payload }))).toBe(true);
   });

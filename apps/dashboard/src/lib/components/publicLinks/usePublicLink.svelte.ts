@@ -1,4 +1,8 @@
-import type { PublicLinkSource } from "@reintersect/effect/publicLinks";
+import type {
+  PublicLinkGateTarget,
+  PublicLinkKind,
+  PublicLinkSource,
+} from "@reintersect/effect/publicLinks";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
@@ -9,6 +13,7 @@ import {
   isPublicLinkTokenShape,
 } from "@reintersect/effect/schema/permalinkUrls";
 import { mutators, queries } from "@reintersect/zero";
+import { Match } from "effect";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
@@ -21,10 +26,31 @@ interface Rotation {
 }
 
 const sourceIdOf = (source: PublicLinkSource) =>
-  source.kind === "agentChat" ? source.conversationId : source.postId;
+  Match.value(source).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      post: ({ postId }) => postId,
+      decision: ({ postId }) => postId,
+      agentChat: ({ conversationId }) => conversationId,
+      passport: ({ memberId }) => memberId,
+    }),
+  );
 
 const circleIdOf = (source: PublicLinkSource | undefined) =>
-  source === undefined || source.kind === "agentChat" ? undefined : source.teamId;
+  source === undefined
+    ? undefined
+    : Match.value(source).pipe(
+        Match.discriminatorsExhaustive("kind")({
+          post: ({ teamId }) => teamId,
+          decision: ({ teamId }) => teamId,
+          agentChat: () => undefined,
+          passport: () => undefined,
+        }),
+      );
+
+const includeArgs = (kind: PublicLinkKind, include: boolean) =>
+  kind === "passport"
+    ? { includeReplies: false, includePeople: include }
+    : { includeReplies: kind === "post" && include };
 
 export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
   const auth = useAuthContext();
@@ -42,7 +68,7 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
 
     return current === undefined || current.kind === "agentChat"
       ? undefined
-      : queries.publicLinks.forSource({ kind: current.kind, sourceId: current.postId });
+      : queries.publicLinks.forSource({ kind: current.kind, sourceId: sourceIdOf(current) });
   });
   const chatLinkQuery = useZeroQuery(() => {
     const current = source();
@@ -91,25 +117,29 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
 
     if (!gateReady || current === undefined) return false;
 
-    return canSharePublicly({
-      flagOn: visible,
-      workspaceEnabled,
-      target:
-        current.kind === "agentChat"
-          ? {
-              kind: "agentChat",
-              ownerMemberId: current.ownerMemberId,
-              viewerMemberId: auth.memberId,
-            }
-          : {
-              kind: current.kind,
-              circle: {
-                external: circleQuery.current?.external ?? true,
-                connected: connection.identity !== undefined,
-              },
-              unsupported: current.unsupported,
-            },
-    });
+    const circle = {
+      external: circleQuery.current?.external ?? true,
+      connected: connection.identity !== undefined,
+    };
+    const target = Match.value(current).pipe(
+      Match.withReturnType<PublicLinkGateTarget>(),
+      Match.discriminatorsExhaustive("kind")({
+        post: ({ unsupported }) => ({ kind: "post", circle, unsupported }),
+        decision: ({ unsupported }) => ({ kind: "decision", circle, unsupported }),
+        agentChat: ({ ownerMemberId }) => ({
+          kind: "agentChat",
+          ownerMemberId,
+          viewerMemberId: auth.memberId,
+        }),
+        passport: ({ memberId }) => ({
+          kind: "passport",
+          ownerMemberId: memberId,
+          viewerMemberId: auth.memberId,
+        }),
+      }),
+    );
+
+    return canSharePublicly({ flagOn: visible, workspaceEnabled, target });
   });
 
   const placeholder = $derived(link !== undefined && !isPublicLinkTokenShape(link.token));
@@ -151,7 +181,7 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
       : publicLinkFreshness({ link, source: current });
   });
 
-  const create = (includeReplies: boolean) => {
+  const create = (include: boolean) => {
     const current = source();
 
     if (current === undefined) return;
@@ -160,18 +190,18 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
       id: createId(),
       kind: current.kind,
       sourceId: sourceIdOf(current),
-      includeReplies,
+      ...includeArgs(current.kind, include),
       token: createId(),
     });
   };
 
-  const update = (includeReplies: boolean) => {
+  const update = (include: boolean) => {
     if (link === undefined || shown === null) return;
 
     const token = createId();
 
     rotation = { placeholder: token, previousToken: shown.token };
-    void rotateLink.mutate({ id: link.id, includeReplies, token });
+    void rotateLink.mutate({ id: link.id, ...includeArgs(link.kind, include), token });
   };
 
   const stop = () => {

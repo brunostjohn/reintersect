@@ -16,6 +16,7 @@ export default {
     "../../packages/tiptap-svelte/src/**/*.{html,js,svelte,ts}",
     "../../packages/virtual-svelte/src/**/*.{html,js,svelte,ts}",
     "../../packages/agent-markdown-svelte/src/**/*.{html,js,svelte,ts}",
+    "../../packages/passport-svelte/src/**/*.{html,js,svelte,ts}",
     "./node_modules/svelte-streamdown/**/*.{html,js,svelte,ts}",
   ],
 } satisfies Config;

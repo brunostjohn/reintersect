@@ -14,6 +14,9 @@ const chat = (eventCount: number) =>
     eventCount,
   }) as const;
 
+const passport = (nodeCount: number) =>
+  ({ kind: "passport", memberId: "member-1", nodeCount }) as const;
+
 const decision = (currentDecisionId: string) =>
   ({
     kind: "decision",
@@ -53,6 +56,17 @@ describe("publicLinkFreshness", () => {
     });
     expect(publicLinkFreshness({ link: snapshot, source: chat(5) })).toEqual({ tag: "asOf" });
     expect(publicLinkFreshness({ link: snapshot, source: chat(2) })).toEqual({ tag: "asOf" });
+  });
+
+  it("counts things added to a passport since the snapshot, clamping at zero", () => {
+    const link = { ...snapshot, includeReplies: false, sourceCountAtSnapshot: 40 };
+
+    expect(publicLinkFreshness({ link, source: passport(43) })).toEqual({
+      tag: "newThings",
+      count: 3,
+    });
+    expect(publicLinkFreshness({ link, source: passport(40) })).toEqual({ tag: "asOf" });
+    expect(publicLinkFreshness({ link, source: passport(38) })).toEqual({ tag: "asOf" });
   });
 
   it("reports a new decision version when the current decision moved on", () => {

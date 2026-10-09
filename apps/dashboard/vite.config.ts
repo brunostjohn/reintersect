@@ -272,6 +272,7 @@ export default defineConfig({
       "@reintersect/recap-svelte",
       "@reintersect/connect-svelte",
       "@reintersect/agent-markdown-svelte",
+      "@reintersect/passport-svelte",
       "@reintersect/ui",
       "@reintersect/tiptap",
       "@reintersect/tiptap-svelte",

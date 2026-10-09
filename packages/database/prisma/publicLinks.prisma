@@ -2,6 +2,7 @@ enum PublicLinkKind {
   post
   decision
   agentChat
+  passport
 }
 
 model PublicLink {
@@ -17,7 +18,10 @@ model PublicLink {
   decisionId            String?
   agentConversationId   String?                  @unique
   agentConversation     MemberAgentConversation? @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
+  passportMemberId      String?                  @unique
+  passportMember        Member?                  @relation("PublicLinkPassport", fields: [passportMemberId], references: [id], onDelete: Cascade)
   includeReplies        Boolean                  @default(false)
+  includePeople         Boolean                  @default(false)
   title                 String
   sourceCountAtSnapshot Int                      @default(0)
   createdById           String

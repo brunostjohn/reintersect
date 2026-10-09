@@ -17,6 +17,7 @@ export const PublicLinkNotShareableReason = Schema.Literal(
   "unsupported_post",
   "no_decision",
   "not_owner",
+  "no_passport",
 );
 
 export type PublicLinkNotShareableReason = typeof PublicLinkNotShareableReason.Type;

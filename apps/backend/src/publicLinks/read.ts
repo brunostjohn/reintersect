@@ -12,6 +12,7 @@ import { resolveActorAvatarUrl } from "@reintersect/effect/services";
 import {
   PublicChatPayloadSchema,
   PublicDecisionPayloadSchema,
+  PublicPassportPayloadSchema,
   PublicPostPayloadSchema,
 } from "@reintersect/effect/types";
 import { actorIdentity } from "@reintersect/effect/utils";
@@ -31,11 +32,13 @@ import { VIEW_PARTICIPANT_LIMIT } from "#connect/viewPeople";
 import { workspaceLogoUrl } from "#connect/workspace";
 import { DbError } from "#errors/index";
 import { requireCurrentSnapshot, resolveLiveLink } from "./liveness";
+import { hideInactivePassportPeople } from "./passportPeople";
 
 const PublicLinkContentSchema = Schema.Union(
   Schema.Struct({ kind: Schema.Literal("post"), payload: PublicPostPayloadSchema }),
   Schema.Struct({ kind: Schema.Literal("decision"), payload: PublicDecisionPayloadSchema }),
   Schema.Struct({ kind: Schema.Literal("agentChat"), payload: PublicChatPayloadSchema }),
+  Schema.Struct({ kind: Schema.Literal("passport"), payload: PublicPassportPayloadSchema }),
 );
 
 type PublicLinkContent = typeof PublicLinkContentSchema.Type;
@@ -156,9 +159,15 @@ const loadLiveEventIds = Effect.fn("publicLinks.liveEventIds")(function* (
   return liveIds(rows);
 });
 
-const honourDeletes = Effect.fn("publicLinks.honourDeletes")(function* (
-  content: PublicLinkContent,
-) {
+interface HonourDeletesOptions {
+  readonly content: PublicLinkContent;
+  readonly link: Pick<LiveLink, "token" | "organizationId">;
+}
+
+const honourDeletes = Effect.fn("publicLinks.honourDeletes")(function* ({
+  content,
+  link,
+}: HonourDeletesOptions) {
   return yield* Match.value(content).pipe(
     Match.discriminatorsExhaustive("kind")({
       post: ({ kind, payload }) =>
@@ -179,6 +188,16 @@ const honourDeletes = Effect.fn("publicLinks.honourDeletes")(function* (
             turns: Array.filter(payload.turns, ({ id }) => HashSet.has(live, id)),
           },
         })),
+      passport: ({ kind, payload }) =>
+        Effect.map(
+          hideInactivePassportPeople({
+            passport: payload.passport,
+            showPeople: payload.showPeople,
+            organizationId: link.organizationId,
+            salt: link.token,
+          }),
+          (passport) => ({ kind, payload: { ...payload, passport } }),
+        ),
     }),
   );
 });
@@ -248,7 +267,7 @@ export const readPublicLink = Effect.fn("publicLinks.read")(function* (token: st
     ),
     Effect.catchTag("ParseError", () => Effect.fail(new PublicLinkUnavailableError())),
   );
-  const [base, current] = yield* Effect.all([linkBase(link), honourDeletes(content)], {
+  const [base, current] = yield* Effect.all([linkBase(link), honourDeletes({ content, link })], {
     concurrency: 2,
   });
 

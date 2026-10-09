@@ -3,6 +3,7 @@ import type { PublicLinkPathOptions } from "@reintersect/effect/schema/permalink
 import { HttpClient } from "@effect/platform";
 import { PublicLinkSchema } from "@reintersect/effect/types/publicLink";
 import { Duration, Effect, Schema } from "effect";
+import { livePassportLink } from "$lib/publicLinks/livePassport";
 import { sharedBackendUrl } from "./deployment";
 import { SharedPublicLinkMissingError, SharedPublicLinkUnavailableError } from "./errors";
 
@@ -42,7 +43,7 @@ export const readSharedPublicLink = Effect.fn("shared.publicLink.read")(
       return yield* Effect.fail(new SharedPublicLinkMissingError());
     }
 
-    return link;
+    return link.kind === "passport" ? livePassportLink(link) : link;
   },
   Effect.timeoutFail({
     duration: PUBLIC_LINK_READ_TIMEOUT,

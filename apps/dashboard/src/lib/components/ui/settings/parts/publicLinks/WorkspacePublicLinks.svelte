@@ -167,7 +167,8 @@
                 options: { ttl: "5m" },
               })}
               toStartRow={linkStart}
-              toItem={(link) => Option.some(publicLinkItem(link, SHARE_URL))}
+              toItem={(link) =>
+                Option.some(publicLinkItem({ link, origin: SHARE_URL, viewerMemberId: memberId }))}
               showSharer
               onStop={stop}
             />

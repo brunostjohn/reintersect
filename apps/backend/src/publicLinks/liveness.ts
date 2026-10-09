@@ -3,8 +3,10 @@ import { HttpApiError } from "@effect/platform";
 import { PrismaService, teamAccessibleBy } from "@reintersect/database";
 import { PublicLinkUnavailableError } from "@reintersect/effect/errors";
 import { isPublicLinkTokenShape } from "@reintersect/effect/schema";
-import { Effect, Option, pipe } from "effect";
+import { Effect, Match, Option, pipe } from "effect";
 import { DbError } from "#errors/index";
+import { readCachedVerdict } from "#passport/cache";
+import { passportEnabled } from "#passport/flag";
 
 const LIVE_LINK_SELECT = {
   id: true,
@@ -12,6 +14,7 @@ const LIVE_LINK_SELECT = {
   token: true,
   organizationId: true,
   createdById: true,
+  passportMemberId: true,
   includeReplies: true,
   title: true,
   snapshotAt: true,
@@ -20,7 +23,9 @@ const LIVE_LINK_SELECT = {
     select: {
       userId: true,
       deactivated: true,
-      user: { select: { firstName: true, lastName: true, name: true, image: true } },
+      user: {
+        select: { firstName: true, lastName: true, name: true, image: true, email: true },
+      },
     },
   },
   post: {
@@ -40,15 +45,35 @@ export type LiveLink = Prisma.PublicLinkGetPayload<{ select: typeof LIVE_LINK_SE
 
 const linkFailure = () => new DbError({ message: "Failed to load the public link" });
 
-const sharerCanRead = Effect.fn("publicLinks.sharerCanRead")(function* (link: LiveLink) {
-  const db = yield* PrismaService;
+const ownerCanReadChat = (link: LiveLink) =>
+  link.agentConversation?.memberId === link.createdById &&
+  link.agentConversation.deletedAt === null;
 
-  if (link.kind === "agentChat") {
-    return (
-      link.agentConversation?.memberId === link.createdById &&
-      link.agentConversation.deletedAt === null
-    );
-  }
+const bearerStillHasPassport = Effect.fn("publicLinks.bearerStillHasPassport")(function* (
+  link: LiveLink,
+) {
+  if (link.passportMemberId !== link.createdById) return false;
+
+  const enabled = yield* passportEnabled({
+    org: { id: link.organizationId },
+    user: { id: link.createdBy.userId, email: link.createdBy.user.email },
+  });
+
+  if (!enabled) return false;
+
+  const verdict = yield* readCachedVerdict({
+    memberId: link.createdById,
+    orgId: link.organizationId,
+    userId: link.createdBy.userId,
+  });
+
+  yield* Effect.annotateCurrentSpan("publicLink.passport.verdict_cached", Option.isSome(verdict));
+
+  return Option.getOrElse(verdict, () => true);
+});
+
+const sharerCanReadPost = Effect.fn("publicLinks.sharerCanReadPost")(function* (link: LiveLink) {
+  const db = yield* PrismaService;
 
   const { post } = link;
 
@@ -72,6 +97,14 @@ const sharerCanRead = Effect.fn("publicLinks.sharerCanRead")(function* (link: Li
 
   return readable > 0;
 });
+
+const sharerCanRead = (link: LiveLink) =>
+  Match.value(link.kind).pipe(
+    Match.when("agentChat", () => Effect.succeed(ownerCanReadChat(link))),
+    Match.when("passport", () => bearerStillHasPassport(link)),
+    Match.whenOr("post", "decision", () => sharerCanReadPost(link)),
+    Match.exhaustive,
+  );
 
 export const resolveLiveLink = Effect.fn("publicLinks.resolveLiveLink")(function* (token: string) {
   const db = yield* PrismaService;

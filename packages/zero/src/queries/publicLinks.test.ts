@@ -40,6 +40,7 @@ interface SeedLinkOptions {
   teamId?: string;
   postId?: string;
   agentConversationId?: string;
+  passportMemberId?: string;
 }
 
 const settledToken = () => createId().padEnd(43, "x");
@@ -242,6 +243,41 @@ describe("publicLinks.forChat", () => {
   );
 });
 
+describe("publicLinks.forSource for a passport", () => {
+  it.effect(
+    "returns the passport link to its bearer only",
+    Effect.fn(
+      function* () {
+        const linkId = yield* seedLink({
+          kind: "passport",
+          createdById: BRUNO_MEMBER_ID,
+          createdAt: at(1),
+          passportMemberId: BRUNO_MEMBER_ID,
+        });
+        yield* seedLink({
+          kind: "passport",
+          createdById: FABIA_MEMBER_ID,
+          createdAt: at(2),
+          passportMemberId: FABIA_MEMBER_ID,
+        });
+
+        const forPassport = (sourceId: string, ctx: typeof BRUNO_CTX) =>
+          runZQL(publicLinkQueries.forSource.fn({ args: { kind: "passport", sourceId }, ctx }));
+        const bearer = yield* forPassport(BRUNO_MEMBER_ID, BRUNO_CTX);
+        const colleague = yield* forPassport(BRUNO_MEMBER_ID, FABIA_CTX);
+        const admin = yield* forPassport(BRUNO_MEMBER_ID, AUSTIN_CTX);
+
+        expect(bearer?.id).toBe(linkId);
+        expect(bearer?.createdBy?.user?.id).toBe(BRUNO_USER_ID);
+        expect(bearer?.team ?? null).toBeNull();
+        expect(colleague).toBeUndefined();
+        expect(admin).toBeUndefined();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 interface LinkStart {
   id: string;
   snapshotAt: number;
@@ -328,6 +364,45 @@ describe("publicLinks.myLinks", () => {
         expect(own?.id).toBe(rotatedId);
         expect(hidden).toStrictEqual([undefined, undefined]);
         expect(someoneElse).toBeUndefined();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("publicLinks.myLinks with a passport", () => {
+  it.effect(
+    "lists the caller's passport link beside their other links",
+    Effect.fn(
+      function* () {
+        const passportId = yield* seedLink({
+          kind: "passport",
+          createdById: BRUNO_MEMBER_ID,
+          createdAt: at(1),
+          passportMemberId: BRUNO_MEMBER_ID,
+        });
+        const postId = yield* seedLink({
+          kind: "post",
+          createdById: BRUNO_MEMBER_ID,
+          createdAt: at(2),
+          teamId: FRENS_TEAM_ID,
+          postId: testPostId(0),
+        });
+        yield* seedLink({
+          kind: "passport",
+          createdById: FABIA_MEMBER_ID,
+          createdAt: at(3),
+          passportMemberId: FABIA_MEMBER_ID,
+        });
+
+        const links = yield* runZQL(
+          publicLinkQueries.myLinks.fn({
+            args: { limit: 10, dir: "backward", start: null },
+            ctx: BRUNO_CTX,
+          }),
+        );
+
+        expect(links.map(({ id }) => id)).toStrictEqual([postId, passportId]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

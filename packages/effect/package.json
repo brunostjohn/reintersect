@@ -164,6 +164,10 @@
       "types": "./src/schema/singleLineText.ts",
       "default": "./src/schema/singleLineText.ts"
     },
+    "./types/passport": {
+      "types": "./src/types/passport.ts",
+      "default": "./src/types/passport.ts"
+    },
     "./types/publicLink": {
       "types": "./src/types/publicLink.ts",
       "default": "./src/types/publicLink.ts"

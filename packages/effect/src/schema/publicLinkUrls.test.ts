@@ -15,7 +15,12 @@ describe("public link segments", () => {
   it("reads every kind back from its share app segment", () => {
     expect(
       PublicLinkKindSchema.literals.map((kind) => kindOfSegment(PUBLIC_LINK_SEGMENTS[kind])),
-    ).toEqual([Option.some("post"), Option.some("decision"), Option.some("agentChat")]);
+    ).toEqual([
+      Option.some("post"),
+      Option.some("decision"),
+      Option.some("agentChat"),
+      Option.some("passport"),
+    ]);
   });
 
   it.each(["agentChat", "Post", "call", "embed", ""])("knows no kind for %j", (segment) => {
@@ -28,6 +33,7 @@ describe("public link paths", () => {
     ["post", `/post/${TOKEN}`],
     ["decision", `/decision/${TOKEN}`],
     ["agentChat", `/chat/${TOKEN}`],
+    ["passport", `/passport/${TOKEN}`],
   ] as const)("puts the %s page and its embed under the kind's segment", (kind, page) => {
     expect(publicLinkPath({ kind, token: TOKEN })).toBe(page);
     expect(publicLinkEmbedPath({ kind, token: TOKEN })).toBe(`/embed${page}`);

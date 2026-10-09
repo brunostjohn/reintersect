@@ -36,9 +36,11 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
   `@reintersect/effect/schema/connectorResourceProjection`, and
   `@reintersect/effect/schema/connectorResources`
 - `@reintersect/effect/types`
+- `@reintersect/effect/types/passport` (the Passport wire schema, `PassportSchema` and its parts; see
+  [Public links](#public-links))
 - `@reintersect/effect/types/publicLink` (the public link wire schemas; see [Public links](#public-links))
 - `@reintersect/effect/publicLinks` (client-safe public link logic shared by the dashboard and the mobile app:
-  `canSharePublicly`, `publicLinkFreshness`, `isPublicLinkPlaceholder` and their types)
+  `canSharePublicly`, `publicLinkFreshness`, `isPublicLinkPlaceholder`, `scrubPassport` and their types)
 - `@reintersect/effect/utils`
 - `@reintersect/effect/utils/handleRegistry`
 - `@reintersect/effect/utils/userDisplayName`
@@ -1028,25 +1030,43 @@ never evaluates the `types` barrel) holds the wire schemas:
 
 | Export | Shape |
 | --- | --- |
-| `PublicLinkKindSchema`, `PublicLinkKind` | `post`, `decision`, `agentChat` |
-| `PublicLinkSchema`, `PublicLink`, `PublicLinkEncoded` | A union on `kind`; each member has `link` (`title`, `snapshotAt`, `includeReplies`), `workspace` (`name`, `logoUrl` or null, `seed`), `circle` (`name`, `emoji`, or null for chats), `sharer` (`ConnectViewAuthorSchema`) and that kind's `payload` |
+| `PublicLinkKindSchema`, `PublicLinkKind` | `post`, `decision`, `agentChat`, `passport` |
+| `PublicLinkSchema`, `PublicLink`, `PublicLinkEncoded` | A union on `kind`; each member has `link` (`title`, `snapshotAt`, `includeReplies`), `workspace` (`name`, `logoUrl` or null, `seed`), `circle` (`name`, `emoji`, or null for chats and passports), `sharer` (`ConnectViewAuthorSchema`) and that kind's `payload` |
 | `PublicPostPayloadSchema` | `conversation` (`ConnectViewConversationSchema`) and `replies` (`ConnectViewReplyPageSchema` or null) |
 | `PublicDecisionPayloadSchema` | `decision` (`ConnectViewDecisionSchema`), `post` (`title`, `author`) and `resources` |
 | `PublicChatPayloadSchema` | `agent` (`name`, `seed`), `owner`, `turns` and `resources` |
+| `PublicPassportPayloadSchema`, `PublicPassportPayload` | `passport` (a `PassportSchema` value that went through `scrubPassport`) and `showPeople` |
 | `PublicChatTurnSchema` | `user` (`id`, `createdAt`, `author`, `content` as `ConnectViewDocumentSchema`, `fileIds`) or `assistant` (`id`, `createdAt`, `parts`) |
 | `PublicChatPartSchema` | `text` (`markdown`) or `step` (`title`, `icon`, `count`, a positive integer for merged equal steps) |
 | `PublicChatStepIconSchema` | The closed icon names a step may use (`terminal`, `pencil`, `search`, `toolkit`, `bot` and the rest), drawn by the share app |
 | `PublicLinkMediaSchema`, `PublicLinkMedia` | A manifest row (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and `size`); backend-only |
 
 The payloads reuse the Connect viewer schemas, so a stored snapshot decodes only while those stay
-compatible; keep `connectView*` changes additive.
+compatible; keep `connectView*` changes additive. The same holds for `PassportSchema` in
+`types/passport.ts`, which the backend's Passport endpoint, `@reintersect/passport-svelte` and the
+passport snapshot share. Its node `type` is `Schema.Enums(AgentMemoryEntityType)` from
+`@reintersect/database/browser`, so the enum's member order is part of the contract.
+
+`scrubPassport(passport, { showPeople, salt })` (`publicLinks/scrubPassport.ts`) makes the copy a
+passport link stores:
+
+- Every node id becomes `n<index in base 36>`.
+- Every entity, territory and edge relation name becomes empty, and only the schema's fields are
+  copied, so aliases or graph keys on the input never reach the output.
+- The bearer (`bearer`, the `self` node, its avatar and member id) and the workspace name and logo
+  stay, as do positions, bands, types, days, edges, the readout, the timeline and the chapter
+  counts.
+- People are the workspace members in the nodes and the people chapter. With `showPeople` their
+  names, avatars and member ids stay. Without it each member id becomes an opaque face seed
+  (`f<hash of salt and ordinal><ordinal>`, the same seed on the node and in the chapter) and names
+  and avatars go. A person node with no member id never keeps its name.
 
 `schema/publicLinkUrls.ts`, re-exported from `schema/permalinkUrls`, builds and parses the URLs.
 Every builder takes the share app's origin as `origin`:
 
 | Export | Purpose |
 | --- | --- |
-| `PUBLIC_LINK_SEGMENTS` | The path segment per kind: `post`, `decision`, `chat` (for `agentChat`) |
+| `PUBLIC_LINK_SEGMENTS` | The path segment per kind: `post`, `decision`, `chat` (for `agentChat`), `passport` |
 | `publicLinkPath({ kind, token })`, `getPublicLinkPermalink`, `getPublicLinkEmbedUrl` | `/<segment>/<token>`, the absolute page URL, and the `/embed/<segment>/<token>` URL |
 | `publicLinkEmbedPath({ kind, token })`, `kindOfSegment(segment)` | `/embed/<segment>/<token>`, and the kind for a URL segment as an `Option` |
 | `getPublicLinkEmbedHtml({ origin, kind, token, frameTitle, width? })` | The iframe the dashboard's "Copy code" copies and `/oembed` returns, with the src and title HTML-escaped |
@@ -1058,7 +1078,7 @@ Every builder takes the share app's origin as `origin`:
 `errors/publicLinks.ts` (from `@reintersect/effect/errors`) holds `PublicLinkUnavailableError` (404,
 no fields, the one answer for every unreadable link), `PublicLinksDisabledError` (the workspace
 switch is off), `PublicLinkNotShareableError { reason }` (`PublicLinkNotShareableReason`:
-`external_circle`, `unsupported_post`, `no_decision`, `not_owner`) and `PublicLinkTooLargeError`
+`external_circle`, `unsupported_post`, `no_decision`, `not_owner`, `no_passport`) and `PublicLinkTooLargeError`
 (the snapshot is over 2 MB).
 
 The feature flag `public-links` (boolean) is typed in `src/types/featureFlags.ts`. The backend
@@ -1925,12 +1945,12 @@ creation fails after its attempts.
 
 `BackendAnalyticsEventProperties` registers the [public link](/architecture/public-links)
 outcomes. Every `public_link_*` event carries `link_kind` (`PublicLinkKind`) and `target_link_id`;
-the source events add `target_source_id` (the post or conversation id). None carries a token, URL
-or title.
+the source events add `target_source_id` (the post, conversation or passport member id). None
+carries a token, URL or title.
 
 | Event | Extra properties | Captured by |
 | --- | --- | --- |
-| `public_link_created`, `public_link_rotated` | `target_source_id`, `include_replies` | The `publicLinks.create` and `publicLinks.rotate` server overrides, after commit |
+| `public_link_created`, `public_link_rotated` | `target_source_id`, `include_replies`, `include_people` | The `publicLinks.create` and `publicLinks.rotate` server overrides, after commit |
 | `public_link_stopped` | `target_source_id`, `stopped_by` (`sharer` or `admin`) | The `publicLinks.stop` override |
 | `public_link_opened` | None | `POST /public-links/:token/open`, through the sharer |
 | `public_link_conversion_started` | None | `GET /public-links/:token/start`, under an anonymous `public-link:` distinct id |

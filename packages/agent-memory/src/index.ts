@@ -1,6 +1,7 @@
 export * from "#access/index";
 export * from "#errors";
 export * from "#extraction/index";
+export * from "#graph/index";
 export * from "#profile/fallback";
 export * from "#schema/index";
 export * from "#search/index";

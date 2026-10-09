@@ -594,6 +594,7 @@ caller decides retrieval mode.
 | `relations.walk` | `{ entity, depth, scopes, subject, limit? }` | The first step and, with `depth: 2`, the triples on the connected names, each stamped with `hop`. |
 | `entities.page` | `{ entity, scopes, subject, limit? }` | `{ entity, aliases, facts, relations, decisions, commitments, lastSeenAt }` for one name, read from Postgres alone after the name is resolved through the alias table. |
 | `entities.findPeople` | `{ topic, scopes, subject, limit?, excludeMemberIds? }` | At most five people for a topic, each with the work facts that name them, their `owns`, `works_on` and `maintains` triples, and `member: false` when the name is not a workspace member. |
+| `graph.readable` | `{ subject }` | `ReadableGraph`, `{ nodes, edges, coMentions }` over every memory the subject may read right now. See [Readable graph](#readable-graph). |
 | `timeline.upcoming` | `{ subject, scopes, now, timeZone }` | `{ due, expiring }` over current, accessible rows that are not kept (`keptAt: null`), read from the member's own local day: `due` is what carries a `dueAt` within the next three days, `expiring` is the core-salience rows whose `validUntil` falls within the next seven. Each entry carries `id`, `text`, `kind` and the date as `YYYY-MM-DD`. |
 | `findDedupCandidates` | `{ organizationId, facts, candidatesPerFact? }` | `MemoryDedupGroup[]`. Exact-hash pre-pass plus one `multiSearch` of at most `MEMORY_DEDUP_MAX_QUERIES` queries, including superseded and forgotten rows. |
 | `nearDuplicates` | `{ organizationId, facts }` | One `MemoryNearDuplicateResult` per fact: `none`, `skip`, or `supersede` with the id it repeats. Keyword-only, current rows of the fact's own scope. |
@@ -701,6 +702,60 @@ For name resolution, the worker converts expected GitHub lookup failures to
 keep an explicitly supplied repository id when name resolution is unavailable. Coding-session
 recall reports partial results and skips ID invalidation while repository resolution is degraded,
 so a temporary outage cannot retire memory already present in the session.
+
+### Readable graph
+
+`graph.readable({ subject })` (`src/graph/`) reads the whole entity graph one member may read right
+now, for the backend's [Passport](/apps/backend#passport). Postgres is its only source. It returns a
+`ReadableGraph`:
+
+- `nodes`: one `ReadableGraphNode` per canonical name, `{ key, name, type, memberId, mentions,
+  firstSeenAt, touched, inCircle }`, sorted by `key`. `touched` means the name appears in a memory
+  the subject touched; `inCircle` means it appears in one of their circle scopes.
+- `edges`: one `ReadableGraphEdge` per pair of nodes, `{ source, target, relation, count,
+  firstSeenAt }`, with node keys as the ends.
+- `coMentions`: `{ left, right, count }`, the number of memories that name both nodes.
+
+`readableScopes` lists the four arms of `agentMemoryAccessibleBy`: the subject's member scope, every
+circle `teamAccessibleBy` returns, the workspace, and every repository scope holding a current memory with
+`repositoryAvailable: true`. Repositories are not verified through `MemoryRepositoryAccess` the way
+`allowedScopesForMember` verifies them, because the read predicate already gates them on that
+column. Every read also applies `readableMemoryWhere({ nowMillis, subject })` from
+`search/relations.ts`: `AGENT_MEMORY_CURRENT_WHERE`, `agentMemoryAccessibleBy(subject)`, and a
+`validUntil` that is null or still ahead. `currentRelationWhere` builds its memory filter from the
+same function.
+
+Six reads run three at a time (`READABLE_GRAPH_QUERY_CONCURRENCY`):
+
+- Entity rows grouped by `normalizedName`, `name`, `type` and `memberId`, with a count and the
+  earliest `createdAt`. Graph rows carry their memory's recorded time, so `firstSeenAt` is source
+  time and imported history backdates.
+- The names in memories the subject touched: their own member-scope memories, memories whose
+  `aboutMemberId` is them, and memories with a provenance row they authored.
+- The names in their circle scopes, skipped when they belong to no circle.
+- The alias rows of the readable scopes.
+- Current relation rows grouped by subject, object and relation, through `currentRelationWhere`.
+- The newest 60,000 entity rows (`READABLE_GRAPH_MENTION_ROW_LIMIT`) as `{ memoryId,
+  normalizedName }`. Only these feed co-mentions; older rows still produce nodes and relations.
+
+`canonicalNodes` maps each alias spelling to the canonical name most alias rows agree on, the
+smaller name on a tie, and follows chains for at most four hops (`READABLE_GRAPH_ALIAS_HOPS`); a
+cycle settles on its smallest name. The rows that resolve to one name form a node keyed
+`name:<canonical>`. When any of those rows links a member, the node is keyed
+`memberGraphKey(memberId)` (`member:<memberId>`) for the member with the most mentions, so every
+name linked to that member merges into one node. A node's `name` is its most mentioned canonical
+spelling, then the earliest seen, falling back to the alias table's canonical name when only alias
+spellings are mentioned. Its `type` is the type with the most mentions, ties broken by the order of
+`MemoryEntityTypeSchema`. `touched` and `inCircle` hold when any merged spelling qualifies.
+
+`relationEdges` drops a relation whose ends do not resolve or resolve to the same node, then keeps
+one edge per unordered pair, labelled by its heaviest relation and oriented like that relation's
+earliest row, with `count` summed over every relation on the pair and the earliest `firstSeenAt`.
+`coMentionPairs` counts each pair of distinct nodes once per memory among the mention rows. The span
+records the scope, node, edge, co-mention and mention row counts.
+
+The root barrel exports `readableGraph`, `memberGraphKey`, and the `ReadableGraph*` types; the
+module has no entrypoint of its own.
 
 ## The extraction contract
 
@@ -1231,8 +1286,10 @@ and the `@@unique([memoryId, sourceKey])` constraint on provenance.
 
 Dashboard reads go through `packages/zero`, not through this package, and there is one of them.
 `memories.profile` reads one `AgentMemoryScopeProfile` row for a member, circle, or workspace scope:
-Settings and the circle's Memory tab show that narrative and no list of facts. Nothing else in the
-product shows memory, so no dashboard surface names a single fact and there is no dashboard write.
+Settings and the circle's Memory tab show that narrative and no list of facts. The only other
+surface is the [Passport](/apps/backend#passport), which draws the names in the
+[readable graph](#readable-graph) through a backend endpoint rather than Zero, so no dashboard
+surface names a single fact and there is no dashboard write.
 A person who wants something forgotten asks the agent, and the agent's `Forget` tool does it.
 
 The profile card reads `summarizedAt` for its "Refreshed" line and treats a non-empty `summary` as

@@ -181,6 +181,10 @@
   <ChatImportHomeCardStory row={DONE_WITH_MEMORIES} circles={CIRCLES} />
 </Story>
 
+<Story asChild name="Done, passport ready">
+  <ChatImportHomeCardStory row={DONE_WITH_MEMORIES} circles={CIRCLES} passportEligible />
+</Story>
+
 <Story asChild name="Failed">
   <ChatImportHomeCardStory row={FAILED} />
 </Story>
@@ -199,6 +203,18 @@
 
 <Story asChild name="Discord, done">
   <ChatImportHomeCardStory row={DISCORD_DONE} circles={CIRCLES} />
+</Story>
+
+<Story asChild name="Discord, done, passport ready">
+  <ChatImportHomeCardStory row={DISCORD_DONE} circles={CIRCLES} passportEligible />
+</Story>
+
+<Story
+  asChild
+  name="Discord, done, passport ready at phone width"
+  globals={{ viewport: { value: "mobile2", isRotated: false } }}
+>
+  <ChatImportHomeCardStory row={DISCORD_DONE} circles={CIRCLES} passportEligible />
 </Story>
 
 <Story asChild name="Discord, bot removed">

@@ -91,6 +91,18 @@ describe("publicLinkItem", () => {
     });
   });
 
+  it("links a passport publicly without a screen to open it on", () => {
+    expect(
+      route(
+        publicLinkItem(link({ id: "link-passport", kind: "passport", postId: null, team: null })),
+      ),
+    ).toEqual({
+      url: `${ORIGIN}/passport/${TOKEN}`,
+      sourceRoute: null,
+      circle: null,
+    });
+  });
+
   it("keeps a link in a circle you are not in, without a way to open it in the app", () => {
     expect(route(publicLinkItem(link({ id: "hidden-post", kind: "post", team: null })))).toEqual({
       url: `${ORIGIN}/post/${TOKEN}`,

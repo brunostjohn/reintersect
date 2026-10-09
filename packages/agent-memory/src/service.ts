@@ -2,6 +2,7 @@ import type {
   AllowedScopesForConversationOptions,
   AllowedScopesForMemberOptions,
 } from "#access/index";
+import type { ReadableGraphOptions } from "#graph/index";
 import type {
   EntityPageOptions,
   FindEntityAliasesOptions,
@@ -47,6 +48,7 @@ import { dev } from "@reintersect/effect";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Config, Effect } from "effect";
 import { allowedScopesForConversation, allowedScopesForMember } from "#access/index";
+import { readableGraph } from "#graph/index";
 import {
   entityPage,
   findEntityAliases,
@@ -184,6 +186,9 @@ export class AgentMemory extends Effect.Service<AgentMemory>()(
         },
         timeline: {
           upcoming: (options: UpcomingMemoriesOptions) => onServices(upcomingMemories(options)),
+        },
+        graph: {
+          readable: (options: ReadableGraphOptions) => onServices(readableGraph(options)),
         },
         cursors: {
           forConversation: (conversationId: string) =>

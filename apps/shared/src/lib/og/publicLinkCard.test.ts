@@ -12,8 +12,16 @@ import PublicLinkOgCardView from "./PublicLinkOgCard.svelte";
 import { publicLinkOgCard } from "./publicLinkCard";
 import { renderOgImage } from "./renderOgImage";
 
-const { chat, decision, longChat, longPost, multiParticipantChat, post, postWithoutReplies } =
-  PUBLIC_LINK_STORY_FIXTURES;
+const {
+  chat,
+  decision,
+  longChat,
+  longPost,
+  multiParticipantChat,
+  passport,
+  post,
+  postWithoutReplies,
+} = PUBLIC_LINK_STORY_FIXTURES;
 
 const LOGO_URL = "https://apollo.example.com/org_acme/logo.png";
 
@@ -204,7 +212,39 @@ describe("publicLinkOgCard", () => {
     ]);
   });
 
+  it("draws a passport's map beside its bearer's current name and counts", () => {
+    const renamed = { ...passport, sharer: { ...passport.sharer, name: "Ada Lovelace" } };
+    const { circles, people, things } = passport.payload.passport.readout;
+    const card = publicLinkOgCard(renamed, PLAIN);
+
+    expect(card).toMatchObject({
+      kind: "passport",
+      header: { tile: { key: "org_acme" }, label: "Acme" },
+      stamp: "Passport",
+      title: { text: "Ada Lovelace", size: 96, balance: true },
+      counts: [
+        { key: "circles", value: circles.toLocaleString("en-US"), label: "circles" },
+        { key: "people", value: people.toLocaleString("en-US"), label: "people" },
+        { key: "things", value: things.toLocaleString("en-US"), label: "things" },
+      ],
+      map: expect.stringMatching(/^data:image\/svg\+xml;base64,/u),
+      people: { label: null },
+    });
+    expect(faceKeys(card)).toEqual([[passport.sharer.id, "facehash"]]);
+  });
+
+  it("centres the bearer's photo on the passport map when it loads", () => {
+    const link = { ...passport, sharer: { ...passport.sharer, avatarUrl: AVATAR_URL } };
+    const card = publicLinkOgCard(link, {
+      images: new Map([[AVATAR_URL, PHOTO]]),
+      emojiAccent: null,
+    });
+
+    expect(card.people.faces).toMatchObject([{ kind: "photo", src: PHOTO }]);
+  });
+
   it.effect.each([
+    { name: "passport", link: passport },
     { name: "post", link: post },
     { name: "long post", link: longPost },
     { name: "decision", link: decision },

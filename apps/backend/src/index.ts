@@ -154,6 +154,7 @@ import {
 } from "#routes/index";
 import { LinkAssetsApiLive } from "#routes/linkAssets";
 import { LinkThumbnailRoute } from "#routes/linkThumbnail";
+import { PassportApiLive } from "#routes/passport";
 import { PreviewRoutes } from "#routes/previews";
 import { ScreenStudioEmbedApiLive } from "#routes/screenStudio/embedApi";
 import { ShareViewerApiLive } from "#routes/shareViewer";
@@ -236,6 +237,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       ShareViewerApiLive,
       LiveKitWebhookApiLive,
       SearchApiLive,
+      PassportApiLive,
       VideoUploadsApiLive,
       VideosApiLive,
       MuxWebhookApiLive,

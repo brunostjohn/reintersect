@@ -850,7 +850,7 @@ Important domains:
 - `web.prisma`: the global web page crawl cache, page bodies, and favicons.
 - `connect.prisma`: Connect links between circles and Slack or Discord channels, their delivery outbox, replicas, chat installations, channel rosters and viewer sessions.
 - `chatImport.prisma`: the Slack and Discord chat import, its archive, and its staged DMs (see [Chat import models](#chat-import-models)).
-- `publicLinks.prisma`: public links to posts, decisions and agent chats, and their frozen snapshots (see [Public link models](#public-link-models)).
+- `publicLinks.prisma`: public links to posts, decisions, agent chats and passports, and their frozen snapshots (see [Public link models](#public-link-models)).
 
 ## Chat import models
 
@@ -1307,20 +1307,23 @@ lifecycle rules are in [Connect](/architecture/connect). Migrations:
 ## Public link models
 
 `prisma/publicLinks.prisma` holds [public links](/architecture/public-links), the frozen
-sign-in-free links to a post, a decision or an agent chat.
+sign-in-free links to a post, a decision, an agent chat or a member's passport.
 
 | Model | Holds |
 | --- | --- |
-| `PublicLink` | One link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`, `agentChat`), the unique `token`, the circle `teamId` (null for chats), `postId` (post and decision links), `decisionId` (a plain column, the decision version in the snapshot), `agentConversationId` (unique), `includeReplies` (default `false`), `title`, `sourceCountAtSnapshot` (default `0`), `createdById` (the sharer, relation `PublicLinkCreatedBy`), `snapshotAt`, `createdAt`, `updatedAt`. Unique on `(postId, kind)`; indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and `teamId`. Every relation cascades. Synced through Zero. |
+| `PublicLink` | One link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`, `agentChat`, `passport`), the unique `token`, the circle `teamId` (null for chats and passports), `postId` (post and decision links), `decisionId` (a plain column, the decision version in the snapshot), `agentConversationId` (unique), `passportMemberId` (unique, the bearer, relation `PublicLinkPassport`), `includeReplies` (default `false`), `includePeople` (default `false`, passport links only), `title`, `sourceCountAtSnapshot` (default `0`), `createdById` (the sharer, relation `PublicLinkCreatedBy`), `snapshotAt`, `createdAt`, `updatedAt`. Unique on `(postId, kind)`; indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and `teamId`. Every relation cascades. Synced through Zero. |
 | `PublicLinkSnapshot` | The frozen content, keyed 1:1 by `publicLinkId` (cascade): the `token` it was built for, the JSON `payload` and the JSON `media` manifest. In the Zero generator's `excludeTables` (`packages/zero/src/schema.test.ts` asserts it stays out), so it never reaches a client. |
 
 `Organization.publicLinksEnabled` (default `true`) is the workspace switch, and `Organization`,
 `Team`, `TeamMessageBoardPost`, `MemberAgentConversation` (`publicLink`, at most one) and `Member`
-(`createdPublicLinks`) carry the back relations. Migration `20261111120300_public_links` is
+(`createdPublicLinks`, and `passportPublicLink`, at most one) carry the back relations. Migration `20261111120300_public_links` is
 additive: the enum, both tables, `ADD COLUMN "publicLinksEnabled" BOOLEAN NOT NULL DEFAULT true`
 (a metadata-only change in Postgres) and the `public_link` value on `WorkspaceAccessVia`, which
 records workspaces created through a public link's signup claim. The production workspace snapshot excludes both
-tables.
+tables. Migration `20261112130000_public_link_passport` is additive too: `ALTER TYPE
+"PublicLinkKind" ADD VALUE 'passport'` (nothing in it uses the value, so it shares the file), the
+`includePeople` column with its default, the nullable `passportMemberId` with its unique index and
+the cascading foreign key to `member`.
 
 ## Web pages and reference models
 

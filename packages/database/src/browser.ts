@@ -169,6 +169,7 @@ export {
   AgentCodingSandboxState,
   AgentCodingSessionHost,
   AgentConversationPurpose,
+  AgentMemoryEntityType,
   AgentMemoryKind,
   AgentMemoryScopeKind,
   AgentMemorySourceKind,

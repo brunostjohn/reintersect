@@ -39,6 +39,19 @@
 
   const LINKS: ReadonlyArray<PublicLinkRow> = [
     {
+      id: "link-passport",
+      kind: "passport",
+      token: token("passport"),
+      title: PRIYA.user.name,
+      postId: null,
+      agentConversationId: null,
+      passportMemberId: PRIYA.id,
+      createdAt: NOW - 6 * DAY,
+      snapshotAt: NOW - 50 * MINUTE,
+      team: null,
+      createdBy: PRIYA,
+    },
+    {
       id: "link-post",
       kind: "post",
       token: token("post"),

@@ -3,8 +3,15 @@ import { Array, Option } from "effect";
 import { PUBLIC_LINK_STORY_FIXTURES } from "./publicLinkStoryFixture";
 import { publicLinkExcerpt, publicLinkFacts, publicLinkPeople } from "./summary";
 
-const { chat, decision, multiParticipantChat, post, postWithoutReplies } =
-  PUBLIC_LINK_STORY_FIXTURES;
+const {
+  chat,
+  decision,
+  multiParticipantChat,
+  passport,
+  passportWithPeople,
+  post,
+  postWithoutReplies,
+} = PUBLIC_LINK_STORY_FIXTURES;
 
 const fact = (text: string) => ({ text, accent: false });
 
@@ -43,6 +50,10 @@ describe("publicLinkExcerpt", () => {
     );
     expect(publicLinkExcerpt(empty)).toEqual(Option.none());
   });
+
+  it("has no excerpt for a passport, which describes itself instead", () => {
+    expect(publicLinkExcerpt(passport)).toEqual(Option.none());
+  });
 });
 
 describe("publicLinkFacts", () => {
@@ -65,6 +76,17 @@ describe("publicLinkFacts", () => {
 
   it("names the agent and counts the chat's messages", () => {
     expect(publicLinkFacts(chat)).toEqual([fact("Claude Code"), fact("4 messages")]);
+  });
+
+  it("labels a passport, then counts its circles, people and things", () => {
+    const { circles, people, things } = passport.payload.passport.readout;
+
+    expect(publicLinkFacts(passport)).toEqual([
+      { text: "Passport", accent: true },
+      fact(`${circles} circles`),
+      fact(`${people} people`),
+      fact(`${things} things`),
+    ]);
   });
 });
 
@@ -89,5 +111,19 @@ describe("publicLinkPeople", () => {
       "Lena Ortiz",
       "Claude Code",
     ]);
+  });
+
+  it("shows only the passport's bearer while people are hidden", () => {
+    expect(publicLinkPeople(passport)).toEqual([passport.sharer]);
+  });
+
+  it("follows the bearer with their people when the passport shows them", () => {
+    const shown = passportWithPeople.payload.passport.chapters.people ?? [];
+
+    expect(names(publicLinkPeople(passportWithPeople))).toEqual([
+      passportWithPeople.sharer.name,
+      ...Array.map(shown, ({ name }) => name),
+    ]);
+    expect(Array.every(publicLinkPeople(passportWithPeople), ({ name }) => name !== "")).toBe(true);
   });
 });

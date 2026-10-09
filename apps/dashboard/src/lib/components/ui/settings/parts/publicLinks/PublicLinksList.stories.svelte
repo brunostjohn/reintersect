@@ -31,10 +31,29 @@
     id: "member-theo",
     user: { name: "Theo Laurent", image: null, imageTransformedAt: null },
   };
+  const BEARER = {
+    id: "member-story",
+    user: { name: "Ana Kim", image: null, imageTransformedAt: null },
+  };
 
   const token = (seed: string) => seed.padEnd(43, "x");
 
+  const PASSPORT_LINK: PublicLinkRow = {
+    id: "link-passport",
+    kind: "passport",
+    token: token("passport"),
+    title: BEARER.user.name,
+    postId: null,
+    agentConversationId: null,
+    passportMemberId: BEARER.id,
+    createdAt: NOW - 4 * DAY,
+    snapshotAt: NOW - 30 * MINUTE,
+    team: null,
+    createdBy: BEARER,
+  };
+
   const LINKS: ReadonlyArray<PublicLinkRow> = [
+    PASSPORT_LINK,
     {
       id: "link-post",
       kind: "post",
@@ -148,6 +167,19 @@
     }),
   );
 
+  const openPassportMenu = async () => {
+    const body = within(document.body);
+
+    await userEvent.click(
+      await body.findByRole("button", {
+        name: m.common_a11y_actions_for({ name: PASSPORT_LINK.title }),
+      }),
+    );
+    await expect(
+      await body.findByRole("menuitem", { name: m.public_links_row_open_source() }),
+    ).toBeVisible();
+  };
+
   const showRecaps = async (canvasElement: HTMLElement) => {
     const canvas = within(canvasElement);
 
@@ -185,6 +217,12 @@
   }}
 >
   <PublicLinksListPlayground links={LINKS} recaps={RECAPS}>
+    <PersonalPublicLinks />
+  </PublicLinksListPlayground>
+</Story>
+
+<Story name="Passport link" play={openPassportMenu}>
+  <PublicLinksListPlayground links={[PASSPORT_LINK]} recaps={[]}>
     <PersonalPublicLinks />
   </PublicLinksListPlayground>
 </Story>

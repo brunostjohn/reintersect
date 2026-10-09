@@ -5,6 +5,7 @@ import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
@@ -17,7 +18,7 @@ import {
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
 import { minutesAfterBase } from "#connect/viewTestFixtures";
-import { createPublicLinksTestLayer, seedPostLink } from "./testFixtures";
+import { createPublicLinksTestLayer, seedPassportLink, seedPostLink } from "./testFixtures";
 import { readPublicLinkViewer } from "./viewer";
 
 const NOT_A_MEMBER = { member: false };
@@ -130,6 +131,51 @@ describe("public link share viewer", () => {
         circle: { name: "Research notes", emoji: "" },
         workspace: null,
       });
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
+    "answers a passport link with the workspace, opening the bearer's passport or the app home",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { token } = yield* seedPassportLink();
+      const workspace = yield* db.organization.findUniqueOrThrow({
+        where: { id: REINTERSECT_ORG_ID },
+      });
+      const outsider = yield* db.user.create({
+        data: { name: "Outsider", email: "passport-outsider@example.com", emailVerified: true },
+      });
+      const bearer = yield* viewAs({ token, userId: FABIA_USER_ID });
+      const colleague = yield* viewAs({ token, userId: BRUNO_USER_ID });
+      const fromSandbox = yield* viewAs({
+        token,
+        userId: AUSTIN_USER_ID,
+        workspaceId: SANDBOX_ORG_ID,
+      });
+      const fromOutside = yield* viewAs({ token, userId: outsider.id });
+      const workspaceAnswer = { circle: { name: workspace.name, emoji: "" }, workspace: null };
+
+      expect(bearer).toStrictEqual({
+        member: true,
+        url: new URL("/passport", appUrl).toString(),
+        ...workspaceAnswer,
+      });
+      expect(colleague).toStrictEqual({
+        member: true,
+        url: new URL("/", appUrl).toString(),
+        ...workspaceAnswer,
+      });
+      expect(fromSandbox).toStrictEqual({
+        member: true,
+        url: getOpenInWorkspacePermalink({
+          origin: appUrl,
+          workspaceId: REINTERSECT_ORG_ID,
+          path: "/",
+        }),
+        ...workspaceAnswer,
+      });
+      expect(fromOutside).toStrictEqual(NOT_A_MEMBER);
     }, Effect.provide(createPublicLinksTestLayer())),
   );
 

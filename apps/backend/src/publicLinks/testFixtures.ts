@@ -9,14 +9,19 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "@effect/platform";
+import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import {
   BRUNO_MEMBER_ID,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database/seedIds";
 import { generateShareToken } from "@reintersect/effect/calls";
-import { Effect, Layer, Tuple } from "effect";
+import { scrubPassport } from "@reintersect/effect/publicLinks";
+import { passportShareFixture } from "@reintersect/effect/test";
+import { PublicPassportPayloadSchema } from "@reintersect/effect/types";
+import { Effect, Layer, Option, Schema, Tuple } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { PublicLinksApi } from "#api";
 import { BRUNO_OWNER_FABIA_MEMBER, seedInternalCircle } from "#connect/testFixtures";
@@ -26,14 +31,19 @@ import {
   seedPost,
   seedReply,
 } from "#connect/viewTestFixtures";
+import { writeCachedPassport } from "#passport/cache";
 import { PublicLinksApiLive } from "./httpApi";
 
 type PublicLinkMediaEncoded = typeof PublicLinkMediaSchema.Encoded;
 
 export const createPublicLinksTestLayer = () =>
-  Layer.mergeAll(
-    createServerTestLayer({ seed: true }),
-    RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
+  AgentMemory.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        createServerTestLayer({ seed: true }),
+        RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
+      ),
+    ),
   );
 
 const PublicLinksTestApi = HttpApiBuilder.api(HttpApi.make("Api").add(PublicLinksApi)).pipe(
@@ -211,4 +221,47 @@ export const seedPostLink = Effect.fn("test.seedPostLink")(function* (
     doomedReplyId: doomed.id,
     keptReplyId: kept.id,
   };
+});
+
+export const PASSPORT_BEARER = {
+  memberId: FABIA_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: FABIA_USER_ID,
+} as const;
+
+export const sharedPassport = passportShareFixture({
+  bearerMemberId: PASSPORT_BEARER.memberId,
+  memberId: BRUNO_MEMBER_ID,
+});
+
+export const cachePassportVerdict = (eligible: boolean) =>
+  writeCachedPassport({
+    subject: PASSPORT_BEARER,
+    passport: eligible ? Option.some(sharedPassport) : Option.none(),
+  });
+
+export const seedPassportLink = Effect.fn("test.seedPassportLink")(function* (showPeople = false) {
+  const db = yield* PrismaService;
+
+  const token = yield* generateShareToken;
+  const payload = yield* Schema.encode(PublicPassportPayloadSchema)({
+    passport: scrubPassport(sharedPassport, { showPeople, salt: token }),
+    showPeople,
+  });
+  const link = yield* db.publicLink.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      kind: "passport",
+      token,
+      passportMemberId: PASSPORT_BEARER.memberId,
+      includePeople: showPeople,
+      title: sharedPassport.bearer.name,
+      sourceCountAtSnapshot: sharedPassport.nodes.length,
+      createdById: PASSPORT_BEARER.memberId,
+      snapshotAt: minutesAfterBase(3),
+      snapshot: { create: { token, payload, media: [] } },
+    },
+  });
+
+  return { linkId: link.id, token };
 });

@@ -31,6 +31,7 @@
         windowDays: 90,
       }}
       circles={CIRCLES}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -52,6 +53,7 @@
         windowDays: 90,
       }}
       circles={CIRCLES}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -73,6 +75,7 @@
         windowDays: 90,
       }}
       circles={CIRCLES}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -94,6 +97,7 @@
         windowDays: 90,
       }}
       circles={CIRCLES}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -115,6 +119,7 @@
         windowDays: 90,
       }}
       circles={CIRCLES}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -136,6 +141,7 @@
         windowDays: 90,
       }}
       circles={[]}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -157,6 +163,7 @@
         windowDays: 90,
       }}
       circles={[]}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -178,6 +185,7 @@
         windowDays: 30,
       }}
       circles={[]}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -201,6 +209,7 @@
         windowDays: 90,
       }}
       circles={CIRCLES}
+      passportEligible={false}
     />
   </div>
 </Story>
@@ -224,6 +233,75 @@
         windowDays: 30,
       }}
       circles={[]}
+      passportEligible={false}
+    />
+  </div>
+</Story>
+
+<Story asChild name="Passport ready">
+  <div class="w-[560px]">
+    <HomeCardDone
+      view={{
+        kind: "done", provider: "slack", historySource: "export",
+        messages: 1204,
+        conversations: 88,
+        files: 412,
+        customEmoji: 0,
+        customEmojiSkipped: 0,
+        dmMessages: 1530,
+        dmConversations: 24,
+        channelsFolded: 0,
+        memories: 214,
+        windowDays: 90,
+      }}
+      circles={CIRCLES}
+      passportEligible
+    />
+  </div>
+</Story>
+
+<Story asChild name="Passport ready at phone width">
+  <div class="w-[343px]">
+    <HomeCardDone
+      view={{
+        kind: "done", provider: "slack", historySource: "export",
+        messages: 1204,
+        conversations: 88,
+        files: 412,
+        customEmoji: 0,
+        customEmojiSkipped: 0,
+        dmMessages: 0,
+        dmConversations: 0,
+        channelsFolded: 0,
+        memories: 214,
+        windowDays: 90,
+      }}
+      circles={CIRCLES}
+      passportEligible
+    />
+  </div>
+</Story>
+
+<Story asChild name="Discord, passport ready">
+  <div class="w-[560px]">
+    <HomeCardDone
+      view={{
+        kind: "done",
+        provider: "discord",
+        historySource: "server",
+        messages: 6420,
+        conversations: 214,
+        files: 1830,
+        customEmoji: 24,
+        customEmojiSkipped: 0,
+        dmMessages: 0,
+        dmConversations: 0,
+        channelsFolded: 1,
+        memories: 96,
+        windowDays: 90,
+      }}
+      circles={CIRCLES}
+      passportEligible
     />
   </div>
 </Story>

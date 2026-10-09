@@ -68,6 +68,7 @@
     "@reintersect/copy": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/facehash": "workspace:*",
+    "@reintersect/passport-svelte": "workspace:*",
     "@reintersect/recap-svelte": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "@reintersect/tiptap-svelte": "workspace:*",

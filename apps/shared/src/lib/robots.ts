@@ -5,6 +5,7 @@ const SHARED_PREVIEW_PATHS = [
   "/post/",
   "/decision/",
   "/chat/",
+  "/passport/",
   "/embed/",
   "/oembed",
 ] as const;
@@ -16,6 +17,7 @@ const UNINDEXED_PATHS = [
   "/post/",
   "/decision/",
   "/chat/",
+  "/passport/",
   "/embed/",
 ] as const;
 

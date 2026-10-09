@@ -111,6 +111,7 @@
               "packages/recap-svelte",
               "packages/connect-svelte",
               "packages/agent-markdown-svelte",
+              "packages/passport-svelte",
               "packages/effect-atom-svelte",
               "packages/emails",
               "packages/rivetkit",

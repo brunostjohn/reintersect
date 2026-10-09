@@ -111,7 +111,7 @@ export const resolvePublicLinkShare = Effect.fn("integrations.resolvePublicLinkS
       Option.fromNullable(parsePublicLinkUrl(url, { extraOrigins: [shareUrl] })),
       { onNone: () => Effect.fail(unreadablePublicLink()), onSome: Effect.succeed },
     );
-    if (link.kind === "agentChat") return yield* unreadablePublicLink();
+    if (link.kind === "agentChat" || link.kind === "passport") return yield* unreadablePublicLink();
 
     const post = yield* db.publicLink
       .findFirst({

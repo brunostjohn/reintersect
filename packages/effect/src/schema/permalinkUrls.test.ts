@@ -455,6 +455,7 @@ describe("public links", () => {
     ["post", "https://shared.reintersect.com/post/"],
     ["decision", "https://shared.reintersect.com/decision/"],
     ["agentChat", "https://shared.reintersect.com/chat/"],
+    ["passport", "https://shared.reintersect.com/passport/"],
   ] as const)("builds the %s permalink and parses it back", (kind, prefix) => {
     const permalink = getPublicLinkPermalink({ origin: shareOrigin, kind, token });
 
@@ -463,7 +464,12 @@ describe("public links", () => {
   });
 
   it("maps every kind to its share app segment", () => {
-    expect(PUBLIC_LINK_SEGMENTS).toEqual({ post: "post", decision: "decision", agentChat: "chat" });
+    expect(PUBLIC_LINK_SEGMENTS).toEqual({
+      post: "post",
+      decision: "decision",
+      agentChat: "chat",
+      passport: "passport",
+    });
   });
 
   it("builds the embed URL under /embed", () => {

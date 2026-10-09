@@ -59,6 +59,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `public-links` | Public links in the dashboard: the Share publicly dialog, the Public chip, the chat Share popover row and the personal and workspace Public links settings pages |
 | `public-links-viewer` | Public link pages on the share app for conversations, decisions and chats: the masthead, chat steps, embed card, Open Graph text, member pill and unavailable states |
 | `public-links-steps` | One-line step titles frozen into public chat snapshots (backend only) |
+| `passport` | The Passport at `/passport`: the story, its chapters and readout, the cover, the map with its controls and focus card, the loading and unavailable states, the settings sidebar entry and the import reveal line |
 
 Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The
 plugin merges every listed file; keys must be unique across the whole catalog because a

@@ -39,6 +39,9 @@ vi.mock("$app/state", () => ({ page: mocks.page }));
 vi.mock("$lib/components/dialogHandoff.svelte", () => ({
   dialogHandoff: { openComposerFromPalette: mocks.openFrom },
 }));
+vi.mock("$lib/components/passport/data/usePassportEligibility.svelte", () => ({
+  usePassportEligibility: () => ({ eligible: false }),
+}));
 vi.mock("$lib/components/publicLinks/usePublicLinksFlag.svelte", () => ({
   usePublicLinksFlag: () => ({
     get flagValue() {

@@ -99,6 +99,12 @@ const chat = (ownerMemberId: string): PublicLinkSource => ({
   eventCount: 4,
 });
 
+const passport = (memberId: string): PublicLinkSource => ({
+  kind: "passport",
+  memberId,
+  nodeCount: 43,
+});
+
 const linkRow = (overrides: Record<string, unknown> = {}) => ({
   id: "link-1",
   kind: "post",
@@ -333,6 +339,23 @@ describe("usePublicLink gate", () => {
 
     act(() => result.current.retry());
     expect(retryChatLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets only the bearer share a passport, keyed by their member, and counts what is new", () => {
+    mockLive.results.circle = [undefined, { type: "unknown" }];
+    mockLive.connection.complete = false;
+    setLink(linkRow({ kind: "passport", includeReplies: false, sourceCountAtSnapshot: 40 }));
+
+    const bearer = mount(passport(VIEWER)).result.current;
+
+    expect(bearer.ready).toBe(true);
+    expect(bearer.shareable).toBe(true);
+    expect(bearer.freshness).toEqual({ tag: "newThings", count: 3 });
+    expect(queries.publicLinks.forSource).toHaveBeenCalledWith({
+      kind: "passport",
+      sourceId: VIEWER,
+    });
+    expect(mount(passport("member-2")).result.current.shareable).toBe(false);
   });
 });
 

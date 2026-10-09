@@ -1,4 +1,4 @@
-import type { PublicLinkKind } from "#types/publicLink";
+import type { PublicLinkKind } from "#types/publicLinkKind";
 import { Array, Option, Record } from "effect";
 import { parseLinkUrl } from "#links/schema";
 
@@ -6,6 +6,7 @@ export const PUBLIC_LINK_SEGMENTS = {
   post: "post",
   decision: "decision",
   agentChat: "chat",
+  passport: "passport",
 } as const satisfies { readonly [Kind in PublicLinkKind]: string };
 
 export const PUBLIC_LINK_EMBED_WIDTH = 560;

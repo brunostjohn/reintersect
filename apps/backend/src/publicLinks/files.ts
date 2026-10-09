@@ -157,10 +157,12 @@ const loadPostFile = Effect.fn("publicLinks.postFile")(function* ({
 
 const loadLiveFile = Effect.fn("publicLinks.liveFile")(
   (options: LiveFileOptions) =>
-    Effect.if(options.link.kind === "agentChat", {
-      onTrue: () => loadChatFile(options),
-      onFalse: () => loadPostFile(options),
-    }),
+    Match.value(options.link.kind).pipe(
+      Match.when("agentChat", () => loadChatFile(options)),
+      Match.whenOr("post", "decision", () => loadPostFile(options)),
+      Match.when("passport", () => Effect.fail(fileNotFound())),
+      Match.exhaustive,
+    ),
   Effect.catchTag("NoSuchElementException", () => Effect.fail(fileNotFound())),
 );
 

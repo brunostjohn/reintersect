@@ -16,6 +16,7 @@
   import { PUBLIC_LINK_THEME_COLOR } from "./meta";
   import PublicDecisionView from "./PublicDecisionView.svelte";
   import PublicLinkMasthead from "./PublicLinkMasthead.svelte";
+  import PublicPassportView from "./PublicPassportView.svelte";
   import PublicPostView from "./PublicPostView.svelte";
   import { snapshotSources } from "./snapshotSources";
 
@@ -41,28 +42,36 @@
   });
 </script>
 
-<ConnectViewerFrame themeColor={PUBLIC_LINK_THEME_COLOR}>
-  <ViewerContentScope {backendUrl} resources={sources} homeHref={pagePath} navigate={goto}>
-    <article class="flex min-w-0 flex-col gap-10 pt-2 sm:gap-14">
-      <PublicLinkMasthead {link} />
-      {#if link.kind === "post"}
-        <PublicPostView {link} />
-      {:else if link.kind === "decision"}
-        <PublicDecisionView {link} />
-      {:else}
-        <PublicChatView {link} />
-      {/if}
-    </article>
-  </ViewerContentScope>
+{#snippet footer()}
+  <div class="flex flex-col items-start gap-6">
+    {#if !member}
+      <ViewerConversionBanner workspace={link.workspace.name} start={{ href: startHref }} />
+    {/if}
+    <RecapAttribution label={m.public_links_viewer_attribution()} />
+  </div>
+{/snippet}
 
-  {#snippet footer()}
-    <div class="flex flex-col items-start gap-6">
-      {#if !member}
-        <ViewerConversionBanner workspace={link.workspace.name} start={{ href: startHref }} />
-      {/if}
-      <RecapAttribution label={m.public_links_viewer_attribution()} />
-    </div>
-  {/snippet}
-</ConnectViewerFrame>
+{#snippet memberBanner()}
+  <WorkspaceBanner surface="link" {token} />
+{/snippet}
 
-<WorkspaceBanner surface="link" {token} />
+{#if link.kind === "passport"}
+  <PublicPassportView {link} {footer} {memberBanner} />
+{:else}
+  <ConnectViewerFrame themeColor={PUBLIC_LINK_THEME_COLOR} {footer}>
+    <ViewerContentScope {backendUrl} resources={sources} homeHref={pagePath} navigate={goto}>
+      <article class="flex min-w-0 flex-col gap-10 pt-2 sm:gap-14">
+        <PublicLinkMasthead {link} />
+        {#if link.kind === "post"}
+          <PublicPostView {link} />
+        {:else if link.kind === "decision"}
+          <PublicDecisionView {link} />
+        {:else}
+          <PublicChatView {link} />
+        {/if}
+      </article>
+    </ViewerContentScope>
+  </ConnectViewerFrame>
+
+  {@render memberBanner()}
+{/if}

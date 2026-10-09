@@ -7,10 +7,9 @@ import {
   ConnectViewReplyPageSchema,
   ConnectViewResourcesSchema,
 } from "#schema/connectView";
+import { PassportSchema } from "#types/passport";
 
-export const PublicLinkKindSchema = Schema.Literal("post", "decision", "agentChat");
-
-export type PublicLinkKind = typeof PublicLinkKindSchema.Type;
+export { type PublicLinkKind, PublicLinkKindSchema } from "#types/publicLinkKind";
 
 export const PublicChatStepIconSchema = Schema.Literal(
   "alert",
@@ -103,6 +102,13 @@ export const PublicChatPayloadSchema = Schema.Struct({
 
 export type PublicChatPayload = typeof PublicChatPayloadSchema.Type;
 
+export const PublicPassportPayloadSchema = Schema.Struct({
+  passport: PassportSchema,
+  showPeople: Schema.Boolean,
+});
+
+export type PublicPassportPayload = typeof PublicPassportPayloadSchema.Type;
+
 const PublicLinkBaseSchema = Schema.Struct({
   link: Schema.Struct({
     title: Schema.String,
@@ -135,6 +141,11 @@ export const PublicLinkSchema = Schema.Union(
     ...PublicLinkBaseSchema.fields,
     kind: Schema.Literal("agentChat"),
     payload: PublicChatPayloadSchema,
+  }),
+  Schema.Struct({
+    ...PublicLinkBaseSchema.fields,
+    kind: Schema.Literal("passport"),
+    payload: PublicPassportPayloadSchema,
   }),
 );
 

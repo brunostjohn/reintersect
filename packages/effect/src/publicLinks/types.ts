@@ -18,6 +18,11 @@ export type PublicLinkSource =
       readonly conversationId: string;
       readonly ownerMemberId: string;
       readonly eventCount: number;
+    }
+  | {
+      readonly kind: "passport";
+      readonly memberId: string;
+      readonly nodeCount: number;
     };
 
 export type PublicLinkKind = PublicLinkSource["kind"];
@@ -30,7 +35,8 @@ export type PublicLinkEntry =
   | "post_chip"
   | "decision_menu"
   | "decision_chip"
-  | "chat_share";
+  | "chat_share"
+  | "passport_chrome";
 
 export interface PublicLinkGateCircle {
   readonly external: boolean;
@@ -44,7 +50,7 @@ export type PublicLinkGateTarget =
       readonly unsupported: boolean;
     }
   | {
-      readonly kind: "agentChat";
+      readonly kind: "agentChat" | "passport";
       readonly ownerMemberId: string;
       readonly viewerMemberId: string;
     };
@@ -59,4 +65,5 @@ export type PublicLinkFreshness =
   | { readonly tag: "asOf" }
   | { readonly tag: "newReplies"; readonly count: number }
   | { readonly tag: "newMessages"; readonly count: number }
+  | { readonly tag: "newThings"; readonly count: number }
   | { readonly tag: "newVersion" };

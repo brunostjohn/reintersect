@@ -31,6 +31,11 @@ const fallbackDescription = (link: PublicLinkWire) =>
           agent: payload.agent.name,
           workspace: workspace.name,
         }),
+      passport: ({ sharer, workspace }) =>
+        m.public_links_viewer_description_passport({
+          name: sharer.name,
+          workspace: workspace.name,
+        }),
     }),
   );
 

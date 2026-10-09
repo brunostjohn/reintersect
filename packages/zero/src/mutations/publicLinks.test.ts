@@ -8,6 +8,7 @@ import {
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
   FABIA_TEAM_ID,
   PrismaService,
@@ -39,10 +40,11 @@ interface ShareOptions {
   readonly kind: PublicLinkKind;
   readonly sourceId: string;
   readonly includeReplies?: boolean;
+  readonly includePeople?: boolean;
 }
 
-const share = ({ ctx, kind, sourceId, includeReplies = true }: ShareOptions) => {
-  const args = { id: createId(), kind, sourceId, includeReplies, token: createId() };
+const share = ({ ctx, kind, sourceId, includeReplies = true, includePeople }: ShareOptions) => {
+  const args = { id: createId(), kind, sourceId, includeReplies, includePeople, token: createId() };
 
   return runMutator(publicLinkClientMutators.create, { args, ctx }).pipe(Effect.as(args));
 };
@@ -517,6 +519,139 @@ describe("[zero.client] publicLinks.stop", () => {
 
         expect(exit).toStrictEqual(Exit.fail(new NoSuchElementException()));
         expect(yield* readLink(link.id)).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] publicLinks for a passport", () => {
+  it.effect(
+    "lets the bearer share their own passport, people hidden unless asked",
+    Effect.fn(
+      function* () {
+        const hidden = yield* share({
+          ctx: BRUNO_CTX,
+          kind: "passport",
+          sourceId: BRUNO_MEMBER_ID,
+        });
+        const again = yield* share({
+          ctx: BRUNO_CTX,
+          kind: "passport",
+          sourceId: BRUNO_MEMBER_ID,
+          includePeople: true,
+        });
+
+        expect(yield* readLink(hidden.id)).toMatchObject({
+          kind: "passport",
+          token: hidden.token,
+          passportMemberId: BRUNO_MEMBER_ID,
+          teamId: null,
+          postId: null,
+          agentConversationId: null,
+          includeReplies: false,
+          includePeople: false,
+          sourceCountAtSnapshot: 0,
+          createdById: BRUNO_MEMBER_ID,
+          title: expect.stringMatching(/\S/),
+        });
+        expect(yield* readLink(again.id)).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to share someone else's passport",
+    Effect.fn(
+      function* () {
+        const exit = yield* share({
+          ctx: FABIA_CTX,
+          kind: "passport",
+          sourceId: BRUNO_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expectNotShareable(exit, "not_owner");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets only the bearer rotate, keeping the people choice and node count until the freeze",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const link = yield* share({
+          ctx: BRUNO_CTX,
+          kind: "passport",
+          sourceId: BRUNO_MEMBER_ID,
+          includePeople: true,
+        });
+        const kept = createId();
+
+        yield* db.publicLink.update({
+          where: { id: link.id },
+          data: { sourceCountAtSnapshot: 42 },
+        });
+
+        const refused = yield* runMutator(publicLinkClientMutators.rotate, {
+          args: { id: link.id, includeReplies: false, token: createId() },
+          ctx: AUSTIN_CTX,
+        }).pipe(Effect.exit);
+
+        expectNotShareable(refused, "not_owner");
+
+        yield* runMutator(publicLinkClientMutators.rotate, {
+          args: { id: link.id, includeReplies: true, token: kept },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(yield* readLink(link.id)).toMatchObject({
+          token: kept,
+          includePeople: true,
+          includeReplies: false,
+          sourceCountAtSnapshot: 42,
+        });
+
+        yield* runMutator(publicLinkClientMutators.rotate, {
+          args: { id: link.id, includeReplies: false, includePeople: false, token: createId() },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(yield* readLink(link.id)).toMatchObject({ includePeople: false });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "lets the bearer or an admin stop it, and nobody else",
+    Effect.fn(
+      function* () {
+        const own = yield* share({ ctx: BRUNO_CTX, kind: "passport", sourceId: BRUNO_MEMBER_ID });
+
+        const colleague = yield* runMutator(publicLinkClientMutators.stop, {
+          args: { id: own.id },
+          ctx: FABIA_CTX,
+        }).pipe(Effect.exit);
+
+        expect(colleague).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(yield* readLink(own.id)).not.toBeNull();
+
+        yield* runMutator(publicLinkClientMutators.stop, { args: { id: own.id }, ctx: BRUNO_CTX });
+
+        expect(yield* readLink(own.id)).toBeNull();
+
+        const fabia = yield* share({ ctx: FABIA_CTX, kind: "passport", sourceId: FABIA_MEMBER_ID });
+
+        yield* runMutator(publicLinkClientMutators.stop, {
+          args: { id: fabia.id },
+          ctx: AUSTIN_CTX,
+        });
+
+        expect(yield* readLink(fabia.id)).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

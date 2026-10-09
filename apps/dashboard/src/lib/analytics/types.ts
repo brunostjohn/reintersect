@@ -14,6 +14,13 @@ import type {
 } from "@reintersect/effect/schema";
 import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
 import type { FilePreviewKind } from "@reintersect/effect/types";
+import type {
+  PassportBand,
+  PassportGraphSize,
+  PassportNodeType,
+  PassportStorySegment,
+  PassportStorySource,
+} from "@reintersect/passport-svelte";
 import type { RecapSummaryKind } from "@reintersect/recap-svelte";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
 import type { ChatImportProvider, ChatImportWizardStep } from "$lib/components/chatImport/types";
@@ -1037,6 +1044,22 @@ export interface FrontendAnalyticsEventProperties {
   public_link_embed_copied: {
     link_kind: PublicLinkKind;
     target_link_id: string;
+  };
+  passport_story_started: {
+    source: PassportStorySource;
+    chapter_count: number;
+    graph_size: PassportGraphSize;
+  };
+  passport_story_completed: {
+    ended_by: "finished" | "skipped";
+    last_segment: PassportStorySegment;
+    duration_ms: number;
+  };
+  passport_map_focused: {
+    node_type: PassportNodeType;
+    band: PassportBand;
+    via: "pointer" | "keyboard" | "card";
+    focus_ordinal: number;
   };
 }
 

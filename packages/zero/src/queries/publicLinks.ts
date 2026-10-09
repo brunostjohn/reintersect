@@ -1,5 +1,5 @@
 import type { SessionCtx } from "#helpers/index";
-import { Schema } from "effect";
+import { Match, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
@@ -40,7 +40,11 @@ const myLinks = (ctx: SessionCtx) =>
   settledLinks(ctx)
     .where("createdById", "=", ctx.memberId)
     .where(({ cmp, exists, or }) =>
-      or(cmp("kind", "=", "agentChat"), exists("team", hasAccess(ctx))),
+      or(
+        cmp("kind", "=", "agentChat"),
+        cmp("kind", "=", "passport"),
+        exists("team", hasAccess(ctx)),
+      ),
     );
 
 const workspaceLinks = (ctx: SessionCtx) =>
@@ -64,16 +68,30 @@ const myRecaps = (ctx: SessionCtx) =>
 
 export const publicLinkQueries = {
   forSource: defineQuery(
-    Schema.Struct({ kind: Schema.Literal("post", "decision"), sourceId: Schema.String }),
-    ({ args: { kind, sourceId }, ctx }) =>
-      builder.publicLink
+    Schema.Struct({
+      kind: Schema.Literal("post", "decision", "passport"),
+      sourceId: Schema.String,
+    }),
+    ({ args: { kind, sourceId }, ctx }) => {
+      const links = builder.publicLink
         .where("organizationId", "=", ctx.orgId)
         .where("kind", "=", kind)
-        .where("postId", "=", sourceId)
-        .whereExists("team", hasAccess(ctx))
         .related("createdBy", (member) => member.related("user"))
-        .related("team", (team) => team.whereExists("teamMembers", isTeamMember(ctx)))
-        .one(),
+        .related("team", (team) => team.whereExists("teamMembers", isTeamMember(ctx)));
+
+      return Match.value(kind).pipe(
+        Match.when("passport", () =>
+          links
+            .where("passportMemberId", "=", sourceId)
+            .where("passportMemberId", "=", ctx.memberId)
+            .one(),
+        ),
+        Match.whenOr("post", "decision", () =>
+          links.where("postId", "=", sourceId).whereExists("team", hasAccess(ctx)).one(),
+        ),
+        Match.exhaustive,
+      );
+    },
   ),
   forChat: defineQuery(
     Schema.Struct({ conversationId: Schema.String }),

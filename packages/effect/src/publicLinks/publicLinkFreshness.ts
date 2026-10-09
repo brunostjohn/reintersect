@@ -7,8 +7,10 @@ const AS_OF: PublicLinkFreshness = { tag: "asOf" };
 
 const NEW_VERSION: PublicLinkFreshness = { tag: "newVersion" };
 
-const countedFreshness = (tag: "newReplies" | "newMessages", count: number): PublicLinkFreshness =>
-  count > 0 ? { tag, count } : AS_OF;
+const countedFreshness = (
+  tag: "newReplies" | "newMessages" | "newThings",
+  count: number,
+): PublicLinkFreshness => (count > 0 ? { tag, count } : AS_OF);
 
 interface PublicLinkFreshnessOptions {
   readonly link: PublicLinkSnapshotState;
@@ -29,5 +31,7 @@ export const publicLinkFreshness = ({ link, source }: PublicLinkFreshnessOptions
           "newMessages",
           Math.floor((eventCount - link.sourceCountAtSnapshot) / CHAT_EVENTS_PER_TURN),
         ),
+      passport: ({ nodeCount }) =>
+        countedFreshness("newThings", nodeCount - link.sourceCountAtSnapshot),
     }),
   );

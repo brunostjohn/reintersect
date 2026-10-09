@@ -274,4 +274,23 @@ describe("settings navigation", () => {
     ]);
     expect(circles[0]).not.toHaveProperty("peer");
   });
+
+  it("lists Passport under Personal right after Profile only for an eligible member", () => {
+    const personalOf = (hasPassport: boolean) =>
+      getSettingsNavigation({
+        isAdminOrOwner: false,
+        isDesktop: false,
+        pendingInvitesCount: 0,
+        hasPassport,
+        agentsLabel: "Agents",
+      }).find(({ id }) => id === "personal")?.subsections ?? [];
+
+    expect(
+      personalOf(true)
+        .map(({ id }) => id)
+        .slice(0, 2),
+    ).toEqual(["profile", "passport"]);
+    expect(personalOf(true)[1]).toMatchObject({ href: "/passport?from=settings" });
+    expect(personalOf(false).some(({ id }) => id === "passport")).toBe(false);
+  });
 });

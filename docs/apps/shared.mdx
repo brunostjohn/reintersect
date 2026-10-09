@@ -9,8 +9,8 @@ link is pasted into Slack, iMessage, or a social feed: the call recap at `/call/
 guest's call invite at `/rsvp/<token>`, the Connect read-only viewer at
 `/connect/<connectionId>/<key>` (see [Connect viewer](#connect-viewer)), the Connect invite
 landing at `/connect/join/<token>` (see [Connect invite landing](#connect-invite-landing)), and
-public links to a post, a decision or an agent chat at `/post/<token>`, `/decision/<token>` and
-`/chat/<token>` (see [Public links](#public-links)).
+public links to a post, a decision, an agent chat or a passport at `/post/<token>`,
+`/decision/<token>`, `/chat/<token>` and `/passport/<token>` (see [Public links](#public-links)).
 
 It exists so the dashboard can stay what it is. `apps/dashboard` is a pure SPA (`adapter-static`,
 fallback `index.html`, root `ssr = false`), and the desktop shell and the PWA service worker serve
@@ -36,7 +36,7 @@ change all three, so they live here instead, on their own origin, with no sessio
 | `/rsvp/[token]` | A guest's answer to an emailed call invite, cached with ISR like the recap. See [Guest RSVP](#guest-rsvp). |
 | `/rsvp/[token]/og.png` | The invite's 1200×630 sharing image (`src/lib/server/rsvpOg.ts`), cached like the recap's. |
 | `/rsvp/[token]/invite.ics` | The invite's calendar file, proxied from the backend (`src/lib/server/rsvpIcs.ts`). Not cached. |
-| `/[kind=publicLinkKind]/[token=publicLinkToken]` | A public link: `/post/<token>`, `/decision/<token>` or `/chat/<token>`, cached with ISR. See [Public links](#public-links). |
+| `/[kind=publicLinkKind]/[token=publicLinkToken]` | A public link: `/post/<token>`, `/decision/<token>`, `/chat/<token>` or `/passport/<token>`, cached with ISR. See [Public links](#public-links). |
 | `/[kind=publicLinkKind]/[token=publicLinkToken]/og.png` | The public link's 1200×630 card (`src/lib/server/publicLinkOg.ts`), cached like the recap's. |
 | `/embed/[kind=publicLinkKind]/[token=publicLinkToken]` | The 560×188 compact card for iframes, server rendered only (`csr = false`) and frameable from any site. |
 | `/oembed` | The oEmbed endpoint for public links (`?url=&format=json&maxwidth=`). Not cached by ISR. |
@@ -291,7 +291,8 @@ browser never sends a cookie to the backend, so no credentialed CORS is involved
   - **Public link page.** `PublicLinkPage.svelte` mounts it with `surface="link"`. The note reads
     "You have the original in Reintersect" and the action "Open in Reintersect"
     (`public_links_viewer_member_note`, `public_links_viewer_member_open_in_app`), linking to the
-    conversation, decision or agent chat. A member never sees the "Bring your team" strip there.
+    conversation, decision or agent chat, or to the app home for a passport. A member never sees
+    the "Bring your team" strip there.
   - **Invite page.** `routes/rsvp/[token]/+page.svelte` mounts it with `surface="rsvp"`. The link is the call's card in its conversation (`?call=<callId>`), where
     members answer. The invite's own query, such as `?choice=`, is not carried.
   - **Another workspace.** The link then goes through the dashboard's `/open/<workspaceId>/<path>`
@@ -834,12 +835,13 @@ seeds an open, an expired and a used invite (`e2e/fixtures/connectJoinSeed.ts`).
 
 ## Public links
 
-A public link is a frozen snapshot of a post, a decision or an agent chat that anyone can read; the
-product rules, the backend and the invalidation are in [Public links](/architecture/public-links).
+A public link is a frozen snapshot of a post, a decision, an agent chat or a member's passport that
+anyone can read; the product rules, the backend and the invalidation are in
+[Public links](/architecture/public-links).
 This app serves the pages, the cards, the embed and oEmbed.
 
 **Routes and data.** `[kind=publicLinkKind]` matches the segments in `PUBLIC_LINK_SEGMENTS`
-(`post`, `decision`, `chat`) and `[token=publicLinkToken]` uses `isPublicLinkTokenShape`, so any
+(`post`, `decision`, `chat`, `passport`) and `[token=publicLinkToken]` uses `isPublicLinkTokenShape`, so any
 other shape is the app's plain 404. The page and the embed share `loadPublicLinkPage`
 (`src/lib/server/publicLinkPage.ts`), which reads `GET /public-links/:token` on the server through
 `readSharedPublicLink` (`publicLinkApi.ts`: plain `HttpClient` plus
@@ -849,10 +851,11 @@ a token whose kind does not match its segment is `Missing`. The load returns the
 page, embed and oEmbed URLs and the browser-facing backend URL. `Missing` and `Unavailable` set
 `x-shared-status` to 404 and 503, so ISR keeps a missing page but never an unavailable one.
 
-**The page.** `PublicLinkPage.svelte` draws `ConnectViewerFrame` with a `footer` and the zinc
-`theme-color` (`#09090b`), and wraps the content in `ViewerContentScope` from
-`@reintersect/connect-svelte` over one static resource source (`snapshotSources`), so the viewer's
-node views read the snapshot's `resources` and nothing fetches:
+**The page.** For a post, a decision or a chat, `PublicLinkPage.svelte` draws
+`ConnectViewerFrame` with a `footer` and the zinc `theme-color` (`#09090b`), and wraps the content
+in `ViewerContentScope` from `@reintersect/connect-svelte` over one static resource source
+(`snapshotSources`), so the viewer's node views read the snapshot's `resources` and nothing
+fetches:
 
 - `PublicLinkMasthead`: the page's one header block, 8px between rows and 40px before the content (56px from `sm`).
   It opens with the workspace tile and name and the circle with its emoji when there is one. A chat
@@ -892,11 +895,32 @@ node views read the snapshot's `resources` and nothing fetches:
 `POST /public-links/:token/open` (`publicLinkOpenBeaconUrl`), once after hydration through
 `postBeacon` (`src/lib/recapOpen.ts`), which the recap's open request uses too.
 
+**The passport page.** A passport link skips the frame, the masthead and the resource scope
+(`snapshotSources` is empty for it): `PublicLinkPage` renders `PublicPassportView`
+(`src/lib/publicLinks/PublicPassportView.svelte`) with the same `footer` and member banner
+snippets.
+
+- `livePassport` replaces the snapshot bearer's name and avatar with the live `sharer`, and the
+  workspace name and logo with the live `workspace`. `toScene` from
+  [`@reintersect/passport-svelte`](/packages/passport-svelte) builds the scene.
+- `PassportStage` runs with `variant="public"`, the snapshot's `showPeople`,
+  `initialMode="story"`, `source="direct"`, no `track` and no `onShare`, inside a
+  `Tooltip.Provider`. It fills a viewport-high section (`h-dvh`, `contain: strict`) and mounts on
+  the client only, one frame after mount (`Mounted` in `src/lib/mounted.svelte.ts`), so the server
+  HTML holds the empty section and the canvas never renders on the server.
+- Below the stage sit the footer (the "Bring your team" strip for non-members, then "Made with
+  Reintersect") and the member pill, padded clear of it by `--member-pill-clearance`. The stage's
+  Close scrolls down to them, smoothly unless the visitor prefers reduced motion.
+- The view writes its own `theme-color` (`#09090b`). The app's Tailwind `content` includes
+  `packages/passport-svelte/src`, since the stage carries its own classes.
+
 **Head tags.** `publicLinkMetaTags` (`src/lib/publicLinks/meta.ts`) builds on `connectMetaTags`:
 the title, an excerpt or a per-kind description, the canonical URL, Open Graph with the `og.png`
 card, a Twitter `summary_large_image` card plus `twitter:player` (the embed URL, 560×188), the
-oEmbed `<link rel="alternate" type="application/json+oembed">`. A ready page gets its one
-`theme-color` (`#09090b`) from `ConnectViewerFrame`, and the state pages get it from
+oEmbed `<link rel="alternate" type="application/json+oembed">`. A passport has no excerpt, so its
+description is always `public_links_viewer_description_passport` (the bearer and the workspace).
+A ready page gets its one `theme-color` (`#09090b`) from `ConnectViewerFrame` (a passport from
+`PublicPassportView`), and the state pages get it from
 `publicLinkStateMeta`. A ready page also sends `Link: <oembed url>; rel="alternate";
 type="application/json+oembed"`: the load sets the private `x-shared-append-link` header and
 `withSharedHeaders` appends it after SvelteKit's preload entries, then drops it. No `og:video`:
@@ -910,14 +934,28 @@ post leads with its circle emoji and circle name above a title stepped by length
 faces and count; a decision carries a tilted "Decision" stamp with the gavel, the title and the
 summary as a pull-quote, with the cited people's faces (`publicLinkOgPeople`); a chat shows the first
 prompt as a bubble with the prompters' faces, a large Blobatar, the harness or agent name and an
-"N steps" ribbon in the Blobatar's colour. Each card takes one accent from its identity: a post's is
+"N steps" ribbon in the Blobatar's colour; a passport (`PublicLinkOgPassport`) puts a violet
+"Passport" stamp, the bearer's name and the circles, people and things counts on the left and the
+real map on the right. Each card takes one accent from its identity: a post's is
 sampled from its emoji (`emojiAccent`, lightened to 4.5:1 on the ground, none for grey emoji). A
 missing link answers an empty 404 and an unavailable one an empty 503. An avatar the renderer
 cannot decode (WebP) falls back to its facehash.
 
+The passport map is drawn on the server, with no canvas. `passportOgMap`
+(`src/lib/og/passportOgMap.ts`) runs the package's `toScene` over the snapshot and writes a 500px
+SVG: the dots by band (unexplored, circles, then the bearer's own in violet, sized by salience) and
+the territory ring as grey hairlines, with a violet arc on each territory the bearer has things in,
+as thick as their share. The SVG goes to Satori as a base64 `data:image/svg+xml` `<img>`, and the
+bearer's face (`OgFace`, from `publicLinkOgPeople`, which answers only the sharer for a passport)
+sits on its centre. The snapshot carries no entity, circle or territory names, so none can reach
+the card.
+
 **The embed.** `/embed/[kind]/[token]` renders `PublicLinkEmbedCard` alone (`csr = false`, no
 banner, no beacon): a 188px-high card with the workspace and circle line, the title, an excerpt,
 facts, up to three faces and the Reintersect mark, all one link that opens the page in a new tab.
+The excerpt, facts and faces come from `src/lib/publicLinks/summary.ts`. A passport has no circle
+line and no excerpt; its facts are the "Passport" stamp and the circles, people and things counts,
+and its faces are the sharer plus the people chapter only when `showPeople` is on.
 It is the only frameable path (see [Robots and headers](#robots-and-headers)). `?theme=light` or
 `?theme=dark` picks the theme. A malformed embed URL or a failed load renders the card's own state
 (`PublicLinkEmbedState`) from `+error.svelte`, never the full-page screen.
@@ -1017,13 +1055,13 @@ Recaps and public links stay out of search engines and AI training sets:
 - `robots.txt` has three groups. Link-preview agents (Slackbot, Slackbot-LinkExpanding, Twitterbot,
   facebookexternalhit, LinkedInBot, Discordbot, WhatsApp, TelegramBot, Iframely, Embedly) may fetch
   `/call/`, `/connect/` (the viewer pages and their `og.png` cards), the error cards under `/og/`,
-  the public link pages (`/post/`, `/decision/`, `/chat/`), `/embed/` and `/oembed`, and
+  the public link pages (`/post/`, `/decision/`, `/chat/`, `/passport/`), `/embed/` and `/oembed`, and
   nothing else, so links unfurl; the pages stay out of search through `X-Robots-Tag`; iMessage previews identify as `facebookexternalhit` and
   `Twitterbot`. Named AI crawlers are disallowed everywhere. Every other agent may fetch only
   `/connect/`, gets `Content-Signal: search=no, ai-input=no, ai-train=no`, and is disallowed
   everywhere else. Call, RSVP and public link pages are named explicitly: `Disallow: /call/`,
   `Disallow: /rsvp/`, `Disallow: /post/`, `Disallow: /decision/`, `Disallow: /chat/`,
-  `Disallow: /embed/` and `Disallow: /connect/*/call/` (a call summary opened through a Connect view, which the longer
+  `Disallow: /passport/`, `Disallow: /embed/` and `Disallow: /connect/*/call/` (a call summary opened through a Connect view, which the longer
   rule takes out of the `/connect/` allowance). A crawler that can't fetch a page never sees its
   `noindex`, so a Connect link posted somewhere public could still be listed by URL; letting search
   crawlers fetch `/connect/` lets them read the header and drop it. Call and RSVP pages accept that

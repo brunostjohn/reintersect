@@ -22,7 +22,9 @@ import {
   MARA_REPLY,
   QUIET_CONVERSATION,
 } from "@reintersect/connect-svelte/fixtures";
+import { scrubPassport } from "@reintersect/effect/publicLinks";
 import { connectViewMentionKey, connectViewQuoteKey } from "@reintersect/effect/schema/connectView";
+import { makePassportFixture, PASSPORT_FIXTURES } from "@reintersect/passport-svelte/fixtures";
 import { Array } from "effect";
 
 type ChatTurnWire = typeof PublicChatTurnSchema.Encoded;
@@ -416,6 +418,21 @@ const MULTI_PARTICIPANT_TURNS = [
   ]),
 ];
 
+const PASSPORT = makePassportFixture(PASSPORT_FIXTURES.noPhoto);
+
+const PASSPORT_SALT = "passport_story_salt";
+
+const BEARER: ViewAuthor = { ...MARA, id: PASSPORT.bearer.memberId, name: PASSPORT.bearer.name };
+
+const passportLink = (showPeople: boolean) =>
+  ({
+    ...linkBase(BEARER.name),
+    circle: null,
+    sharer: BEARER,
+    kind: "passport",
+    payload: { passport: scrubPassport(PASSPORT, { showPeople, salt: PASSPORT_SALT }), showPeople },
+  }) satisfies PublicLinkEncoded;
+
 export const PUBLIC_LINK_STORY_FIXTURES = {
   post: {
     ...linkBase(CONVERSATION.title),
@@ -504,4 +521,6 @@ export const PUBLIC_LINK_STORY_FIXTURES = {
       resources: NO_RESOURCES,
     },
   },
+  passport: passportLink(false),
+  passportWithPeople: passportLink(true),
 } satisfies Record<string, PublicLinkEncoded>;

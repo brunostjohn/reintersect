@@ -4,6 +4,7 @@ import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { publicLinkFreshness } from "@reintersect/effect/publicLinks";
 import { getPublicLinkPermalink } from "@reintersect/effect/schema/permalinkUrls";
 import { queries } from "@reintersect/zero";
+import { Match } from "effect";
 import { SHARE_URL } from "@/lib/constants";
 import { usePublicLinkGate } from "./usePublicLinkGate";
 import { usePublicLinkWrites } from "./usePublicLinkWrites";
@@ -14,7 +15,14 @@ interface PendingOptions {
 }
 
 const sourceIdOf = (source: PublicLinkSource) =>
-  source.kind === "agentChat" ? source.conversationId : source.postId;
+  Match.value(source).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      post: ({ postId }) => postId,
+      decision: ({ postId }) => postId,
+      agentChat: ({ conversationId }) => conversationId,
+      passport: ({ memberId }) => memberId,
+    }),
+  );
 
 const pendingOf = ({ creating, updating }: PendingOptions) => {
   if (updating) return "update";
@@ -29,7 +37,7 @@ export const usePublicLink = (source: PublicLinkSource | undefined) => {
   const [sourceLink, sourceLinkDetails] = useQuery(
     source !== undefined &&
       source.kind !== "agentChat" &&
-      queries.publicLinks.forSource({ kind: source.kind, sourceId: source.postId }),
+      queries.publicLinks.forSource({ kind: source.kind, sourceId: sourceIdOf(source) }),
   );
   const [chat, chatDetails] = useQuery(
     source?.kind === "agentChat" &&

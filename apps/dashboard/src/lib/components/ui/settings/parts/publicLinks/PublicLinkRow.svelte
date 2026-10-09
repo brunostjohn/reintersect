@@ -2,6 +2,7 @@
   import type { PublicLinkListItem } from "$lib/components/publicLinks/types";
   import type { PublicLinksCopySurface } from "./types";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
+  import BookUser from "@lucide/svelte/icons/book-user";
   import Bot from "@lucide/svelte/icons/bot";
   import Copy from "@lucide/svelte/icons/copy";
   import ExternalLink from "@lucide/svelte/icons/external-link";
@@ -42,11 +43,18 @@
 
   const agentNoun = useAgentNoun();
 
-  const KIND_ICONS = { post: MessagesSquare, decision: Gavel, agentChat: Bot, callRecap: Phone };
+  const KIND_ICONS = {
+    post: MessagesSquare,
+    decision: Gavel,
+    agentChat: Bot,
+    passport: BookUser,
+    callRecap: Phone,
+  };
   const KIND_LABELS = {
     post: () => m.public_links_row_kind_post(),
     decision: () => m.public_links_row_kind_decision(),
     agentChat: () => m.public_links_row_kind_chat({ nounTitle: agentNoun.title }),
+    passport: () => m.public_links_row_kind_passport(),
     callRecap: () => m.public_links_row_kind_recap(),
   };
   const MENU_ICONS = { idle: Ellipsis, running: LoaderCircle, completed: Check, failed: X };

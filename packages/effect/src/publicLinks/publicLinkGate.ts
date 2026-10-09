@@ -1,4 +1,5 @@
-import type { PublicLinkGateTarget } from "./types";
+import type { PublicLinkGateCircle, PublicLinkGateTarget } from "./types";
+import { Match } from "effect";
 
 interface CanSharePubliclyOptions {
   readonly flagOn: boolean;
@@ -6,9 +7,30 @@ interface CanSharePubliclyOptions {
   readonly target: PublicLinkGateTarget;
 }
 
+interface SourceTarget {
+  readonly circle: PublicLinkGateCircle;
+  readonly unsupported: boolean;
+}
+
+interface OwnedTarget {
+  readonly ownerMemberId: string;
+  readonly viewerMemberId: string;
+}
+
+const inOwnCircle = ({ circle, unsupported }: SourceTarget) =>
+  !(circle.external || circle.connected || unsupported);
+
+const ownedByViewer = ({ ownerMemberId, viewerMemberId }: OwnedTarget) =>
+  ownerMemberId === viewerMemberId;
+
 export const canSharePublicly = ({ flagOn, workspaceEnabled, target }: CanSharePubliclyOptions) =>
   flagOn &&
   workspaceEnabled &&
-  (target.kind === "agentChat"
-    ? target.ownerMemberId === target.viewerMemberId
-    : !(target.circle.external || target.circle.connected || target.unsupported));
+  Match.value(target).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      post: inOwnCircle,
+      decision: inOwnCircle,
+      agentChat: ownedByViewer,
+      passport: ownedByViewer,
+    }),
+  );

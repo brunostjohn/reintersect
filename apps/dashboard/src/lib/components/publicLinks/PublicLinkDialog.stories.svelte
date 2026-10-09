@@ -16,6 +16,9 @@
     await clickButton(name)();
   };
 
+  const flipSwitch = (label: string) => async () =>
+    userEvent.click(await body().findByRole("switch", { name: (name) => name.startsWith(label) }));
+
   const update = async () => {
     await clickButton(m.public_links_dialog_update())();
     await clickButton(m.public_links_dialog_update())();
@@ -62,6 +65,27 @@
 
 <Story name="Chat" args={{ kind: "agentChat", newSince: 2 }} />
 
+<Story name="Passport, no link" args={{ kind: "passport", status: "off" }} />
+
+<Story name="Passport, people hidden" args={{ kind: "passport" }} />
+
+<Story
+  name="Passport, people shown"
+  args={{ kind: "passport", includePeople: true, newSince: 6 }}
+/>
+
+<Story
+  name="Passport, confirm showing people"
+  args={{ kind: "passport" }}
+  play={flipSwitch(m.public_links_dialog_people_label())}
+/>
+
+<Story
+  name="Passport, confirm hiding people"
+  args={{ kind: "passport", includePeople: true }}
+  play={flipSwitch(m.public_links_dialog_people_label())}
+/>
+
 <Story name="Updating" args={{ newSince: 3, settleMs: null }} play={update} />
 
 <Story
@@ -83,6 +107,15 @@
 <Story name="Phone link copied" globals={PHONE} play={clickCopy(m.common_actions_copy())} />
 
 <Story name="Phone stale" globals={PHONE} args={{ newSince: 3, sharer: "Ana Kim" }} />
+
+<Story name="Phone passport" globals={PHONE} args={{ kind: "passport", includePeople: true }} />
+
+<Story
+  name="Phone passport confirm"
+  globals={PHONE}
+  args={{ kind: "passport" }}
+  play={flipSwitch(m.public_links_dialog_people_label())}
+/>
 
 <Story
   name="Phone update confirm"

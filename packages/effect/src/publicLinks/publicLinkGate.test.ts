@@ -72,6 +72,30 @@ describe("canSharePublicly", () => {
     }
   });
 
+  it("lets only the bearer share their passport", () => {
+    expect(
+      canSharePublicly({
+        flagOn: true,
+        workspaceEnabled: true,
+        target: { kind: "passport", ownerMemberId: "member-1", viewerMemberId: "member-1" },
+      }),
+    ).toBe(true);
+    expect(
+      canSharePublicly({
+        flagOn: true,
+        workspaceEnabled: true,
+        target: { kind: "passport", ownerMemberId: "member-1", viewerMemberId: "member-2" },
+      }),
+    ).toBe(false);
+    expect(
+      canSharePublicly({
+        flagOn: true,
+        workspaceEnabled: false,
+        target: { kind: "passport", ownerMemberId: "member-1", viewerMemberId: "member-1" },
+      }),
+    ).toBe(false);
+  });
+
   it("refuses a chat for anyone but its owner", () => {
     expect(
       canSharePublicly({

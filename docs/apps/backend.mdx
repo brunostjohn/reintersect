@@ -31,6 +31,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/chatImport` | The chat import's request side for Slack and Discord: OAuth and the bot install, export parts, options, people, the join link, announcements, claims, retries, and the shared job options. See [Chat import](#chat-import). |
 | `src/connect` | Reintersect Connect: connection lifecycle, invites, read-only links and the viewer with its sign-in, the Slack and Discord installs, Slack events ingress, Discord interactions, the shared `/reintersect` command core, rosters, conversion. See [Connect](#connect). |
 | `src/publicLinks` | Public links: snapshot builders, the public read, file, open and conversion routes, the signup claim, the signed-in viewer answer and the admin recap routes. See [Public links](#public-links). |
+| `src/passport` | The Passport: flag, cache, bearer, graph nodes, territories, layout, edges, and chapters. See [Passport](#passport). |
 | `src/__test__` | PGlite, Zero, transaction, mutator, and server test fixtures. |
 
 ## Scripts
@@ -817,6 +818,146 @@ client owns the transport and its errors. The signing secret arrives from the cl
 (the auth row cascades away with the integration) and deletes the webhook best effort afterwards
 through the same client. The key and the secret never leave `WorkspaceGranolaIntegrationAuth`.
 
+## Passport
+
+The `Passport` group in `src/api.ts` serves a member's passport: the memory graph they can read,
+laid out around them for the dashboard's `/passport` poster. It sits on `Api` and `ClientApi` behind
+`PaidMiddleware`. The handlers are in `src/routes/passport.ts`, the work in `src/passport/`, and the
+wire schema in `@reintersect/effect/types/passport`, re-exported with `PassportEligibilitySchema` by
+`src/schema/passport.ts` and `@reintersect/backend/schema`. The
+dashboard calls `client.Passport.getPassport()` and `client.Passport.getPassportEligibility()`.
+Neither endpoint takes input: the member and the workspace come from the session.
+
+| Endpoint | Route | Returns |
+| --- | --- | --- |
+| `getPassport` | `GET /passport` | `Passport`. 404 `PassportUnavailableError` with `reason: "disabled"` when the flag is off for the caller, or `"not_eligible"` when there is nothing to show. |
+| `getPassportEligibility` | `GET /passport/eligibility` | `{ eligible }`. A flag that is off answers `{ eligible: false }`, not an error. The dashboard reads it before offering the passport. |
+
+`withPassportInfrastructureErrors` (`src/passport/errors.ts`) turns a Prisma failure into `DbError`
+(502), logging only its tag. `passportEnabled` (`src/passport/flag.ts`) reads the PostHog
+`passport` flag per user, with the organization group and the user's email as a person property. It
+is on in development, and a failed evaluation logs and reads as off. `passport` is typed in
+`FeatureFlagsAndTypes`.
+
+Times on the wire are epoch milliseconds. The bearer's `avatar`, the workspace `logo`, and node and
+person `avatar` fields are `{ image, imageTransformedAt }` objects that the dashboard turns into
+URLs. `nodes[0]` is always the bearer, a node's `territory` indexes `territories`, and an edge's
+`source` and `target` index `nodes`.
+
+### Eligibility and cache
+
+A member is eligible when they are an active member, the graph holds at least 40 nodes besides
+their own (`PASSPORT_MIN_NODES`), and at least one chapter has data. Anything else computes to
+nothing.
+
+`src/passport/cache.ts` keeps two Redis values per member:
+
+| Key | Value | TTL |
+| --- | --- | --- |
+| `buildScopedKey("reintersect::{passport}::v1")::<orgId>::<memberId>` | The `Passport` as JSON | 10 minutes |
+| `buildScopedKey("reintersect::{passportEligible}::v1")::<orgId>::<memberId>` | `1` or `0` | 24 hours for `1`, 2 minutes for `0` |
+
+`getPassport` checks the flag, then answers from the passport key. On a miss it computes and writes
+the passport with a `1` verdict, or only a `0` verdict when there is nothing to show, which it
+answers as `not_eligible`. `getPassportEligibility` answers from the verdict key. On a miss it runs
+the same computation, so the passport is already cached when the member opens it. The short `0`
+lets a member whose import just finished see the passport within minutes.
+
+A Redis read failure is logged and treated as a miss, a write failure is logged and ignored, and a
+cached passport that no longer decodes is a miss. Both keys are
+[build-scoped](#build-scoped-redis-caches), so a deploy never serves a passport or a verdict that the
+previous build computed.
+
+### Computation
+
+`computePassport` (`src/passport/compute.ts`, span `passport.compute`) runs on the request:
+
+1. `passportBearer` loads the active member (`activeSessionMemberWhere`), their name, first name
+   (the stored first name, else the first word of the display name), avatar, join date, the
+   workspace name and logo, and their circles through `teamAccessibleBy`. The `createdAt` of each
+   active seat, sorted, becomes `readout.circleJoinedAt`, and its length `readout.circles`.
+2. `AgentMemory.graph.readable` ([Readable graph](/packages/agent-memory#readable-graph)), the
+   people chapter, and the decision events run concurrently.
+3. `passportMembers` loads the active members the graph links, so a member's node shows their
+   display name and avatar.
+4. `buildPassportNodes` (`nodes.ts`) gives each graph node an id, the first 20 hex characters of the
+   SHA-256 of the organization id, U+001F, and the graph key, and a band: `self` for the bearer's
+   `member:<memberId>` node (synthesised from the bearer when the graph has none), `mine` when
+   `touched`, `circles` when `inCircle`, else `unexplored`. Salience is
+   `log1p(mentions) + 0.5 · log1p(distinct neighbours)` divided by the largest such value among the
+   other nodes, and 1 for self. Nodes are ordered self first, then by `firstSeenAt`, salience
+   descending, and id.
+5. Territories, the layout, edges, and chapters follow, as below.
+6. `timeline.startAt` is the earlier of the join date and the first `mine` node, and `endAt` is now.
+   `readout.people` counts the other person nodes and `readout.things` everything else.
+
+`territories.ts` weighs each pair of nodes at 2 per relation and 1 per co-mention. Leiden
+(`ngraph.leiden`, the library `packages/chat-import` groups with, here with modularity and
+refinement) clusters the 4,000 most salient nodes besides self (`PASSPORT_LEIDEN_NODE_LIMIT`) with a
+largest community of `max(8, ceil(0.4 · n))`; every other node joins the community of its heaviest
+clustered neighbour. Communities of at least three nodes become `cluster` territories, up to the
+eleven largest. Every other node goes into one `scattered` territory, always last and never in a
+chapter. A cluster is named after its most central node (the most pair weight inside the
+cluster, then salience), the scattered territory after its most salient node. `affinity` is the
+share of all band weight (`mine` 1, `circles` 0.25, `unexplored` 0) that falls inside the
+territory, and clusters are ordered by affinity, then size, then name.
+
+Leiden and every per-node random draw are seeded from the member id (FNV-1a and mulberry32 in
+`random.ts`), so the same graph always lays out the same way. Territory membership can still shift
+when the graph changes, because Leiden is global. Compute is synchronous, bounded by the node and
+edge caps and the ten-minute cache; the span records `passport.compute_ms`. A p95 above two
+seconds is the trigger for moving it into a worker job that writes the cache.
+
+### Geometry
+
+Coordinates are polar with the bearer at the origin, in screen convention with y down:
+`x = radius · cos(angle)` and `y = radius · sin(angle)`, angles in radians. Angles are not
+normalised: a territory runs from `angleStart` to `angleEnd = angleStart + width`, so later
+territories can pass 2π. The dashboard converts this into its own y-up poster space.
+
+`layout.ts` sizes each territory's sector by node count, with a 3% minimum share and a 0.012 radian
+gap after each, and centres the first sector on −π/4 (`PASSPORT_PRIMARY_ANGLE`); the rest follow in
+increasing angle. Self sits at radius 0 on the first sector's centre. Each band has a radius range:
+`mine` 0.16 to 0.40, `circles` 0.44 to 0.68, `unexplored` 0.72 to 0.96. Within its band a node's
+depth is `0.7 · (1 − salience) + 0.3 · jitter`, so salient names sit further in. Its angle is a hash
+of its id across the padded sector, and its `span` is `0.004 + 0.05 · salience^1.5` radians, at most
+60% of the sector.
+
+`relaxation.ts` then separates overlapping arcs within each territory and band. Two arcs collide
+when their angles are closer than their combined half spans plus a margin and their radii closer
+than their combined half thicknesses (`0.01 + 0.014 · salience`). The less salient arc (the larger id on a tie) moves to
+the nearest free radius in its band that clears every more salient arc around it, or shifts past the
+winner inside the sector when the band has no room. Each group sweeps at most 48 times and stops
+early when a sweep moves nothing or when eight sweeps in a row fail to beat its fewest moves so far.
+Every number on the wire is rounded to four decimals.
+
+`edges.ts` caps the edges. Each node keeps its 24 best (`PASSPORT_EDGES_PER_NODE`), ranked by the
+other end's band (self, mine, circles, unexplored), then the other end's salience, then
+`firstSeenAt`, and an edge survives only when both ends keep it. The survivors are capped at 6,000
+(`PASSPORT_EDGE_LIMIT`): edges that touch self come first, then edges that touch a `mine` node, then
+the rest, each tier by how many relation rows back the edge. They are sent ordered by
+`firstSeenAt`.
+
+### Chapters
+
+Circle counts follow the bearer's current membership. A chapter with no data is null, and `people`
+and `territory` are non-empty when present.
+
+- `people` (`people.ts`) scores other active members on four counts: shared conversations (the 64
+  members who most often wrote the post or a non-internal comment on a circle post the bearer also
+  wrote on), calls in the bearer's circles both joined, current decisions in those circles both
+  took part in, and the message count of the bearer's direct conversation with them. The score is
+  the sum of `log1p` of each count, weighted 1, 1.5, 1.5, and 1. The best eight with a positive
+  score come back, each with `node`, the index of their `member:<memberId>` node, or null when the
+  map has none.
+- `territory` holds up to three cluster ids with positive affinity: the first always, the others
+  only at an affinity of 0.12 or more.
+- `decisions` (`decisions.ts`): `shaped` counts the bearer's participations in current decisions on
+  posts in their circles, `owned` those as `action_owner`, and `kept` the current, readable
+  commitments about them with a `keptAt`. `weekly` is a dense, non-cumulative series of Monday
+  00:00 UTC weeks from `startAt` to `endAt`, timed by the decision's `createdAt` and the
+  commitment's `keptAt`; an event outside the range counts in the first or last week.
+
 ## Integration webhooks
 
 `src/routes/integrationsWebhook.ts` serves `POST /integrations/{composio,github,linear}/webhook`.
@@ -1359,8 +1500,10 @@ must pass `resolveLiveLink`, and the session's user must be an active member of 
 workspace who can read the source (`teamAccessibleBy` for the post's circle,
 `agentConversationAccessibleBy` for a chat). `url` is the conversation (with `#decision` for a
 decision link) or the agent chat, through `/open/<workspaceId>/<path>` when another workspace is
-active, and `circle` is the post's circle, or the chat title with an empty emoji for a chat. It
-captures nothing.
+active, and `circle` is the post's circle, or the chat title with an empty emoji for a chat. A
+passport link has no circle: every active member of the link's workspace is a member, `url` is
+`/passport` for the bearer and the app home for everyone else (routed the same way), `circle`
+carries the workspace name with an empty emoji, and `workspace` stays null. It captures nothing.
 
 ### Call mutators
 
@@ -1481,9 +1624,11 @@ server overrides live in `src/mutations/server/publicLinks.ts`.
 | `snapshot/viewContext.ts`, `snapshot/viewMedia.ts` | `publicViewContext`, the `ViewContext` the Connect loaders run over for a public post or decision (`publicPostId`, the public `ViewLinks`), `publicLinkMedia` (the media manifest) and `withoutVideoPlayback` |
 | `snapshot/post.ts`, `snapshot/decision.ts` | The post snapshot (`viewConversationFor` plus up to 1000 replies, `PUBLIC_POST_REPLY_LIMIT`) and the decision snapshot |
 | `snapshot/chat.ts`, `snapshot/chatSteps.ts`, `snapshot/chatMedia.ts` | The agent chat snapshot: completed turns, category-level step titles from `public-links-steps.json` merged by `mergeChatParts`, and the chat's files, mentions and custom emoji. All three call `m.*`, so they are in the copy audit's `REFERENCE_ONLY_FILES` |
-| `liveness.ts` | `resolveLiveLink`, the one read gate (token shape, workspace switch, a circle that is neither external nor Connect-peered, sharer active and still able to read the source; else 404 `PublicLinkUnavailableError`), and `requireCurrentSnapshot` (503 while the snapshot row is missing or belongs to another token) |
-| `read.ts` | `readPublicLink`: decode the payload, honour deletes, add the live workspace, circle and sharer |
-| `files.ts` | `servePublicLinkFile`: only manifest files that are still live (`loadVisibleFiles` under `publicViewVisibility` for posts and decisions, a message attachment of the conversation for chats), presigned for an hour, cached `private` for 50 minutes |
+| `snapshot/passport.ts` | The passport snapshot: the bearer's passport through `passportFor` (flag, cache, compute), scrubbed by `scrubPassport` from `@reintersect/effect/publicLinks` with the link's `includePeople` and the token as salt (capped at `PUBLIC_PASSPORT_NODE_LIMIT` nodes), shown people without an active member profile hidden by `hideInactivePassportPeople`, avatars made absolute on the Apollo CDN (`publicCdnPrefix`, `absoluteCdnUrl` in `viewContext.ts`), and the node count that becomes `sourceCountAtSnapshot`. A bearer who is inactive or has no passport fails with `PublicLinkNotShareableError` `no_passport`. `snapshot/index.ts` provides `AgentMemory` for this branch, since the Zero server runtime has none |
+| `liveness.ts` | `resolveLiveLink`, the one read gate (token shape, workspace switch, a circle that is neither external nor Connect-peered, sharer active and still able to read the source; for a passport, the sharer is the bearer, the `passport` flag is on and the cached eligibility verdict is not `0`, a missing verdict reading as live without computing; else 404 `PublicLinkUnavailableError`), and `requireCurrentSnapshot` (503 while the snapshot row is missing or belongs to another token). `sharerCanRead` matches every kind exhaustively |
+| `read.ts` | `readPublicLink`: decode the payload, honour deletes (including shown passport people who are no longer active members), add the live workspace, circle and sharer |
+| `passportPeople.ts` | `hideInactivePassportPeople`: with people shown, looks up which member ids on a passport are still active in the workspace and hides the rest with `hidePassportPeople` (empty name, no avatar, the token-salted face seed), at freeze and on every read |
+| `files.ts` | `servePublicLinkFile`: only manifest files that are still live (`loadVisibleFiles` under `publicViewVisibility` for posts and decisions, a message attachment of the conversation for chats, never for a passport, whose manifest is empty), presigned for an hour, cached `private` for 50 minutes |
 | `opened.ts`, `start.ts`, `claim.ts` | The open beacon, the conversion start, and the signup claim (`claimPublicLink`, `bindPublicLinkClaim`, `consumePublicLinkClaim`) |
 | `viewer.ts` | `readPublicLinkViewer` for `GET /share-viewer/public-link/:token` |
 | `adminRecaps.ts` | `listWorkspacePublicRecaps` (cursor pages), `countWorkspacePublicLinks` and `stopWorkspacePublicRecap` |
@@ -2054,6 +2199,8 @@ dismissals, stay unscoped. `BUILD_IDENTITY` comes from `RAILWAY_GIT_COMMIT_SHA`,
 - `reintersect::{featurebaseTokens}` in `src/routes/member.ts` (Featurebase JWTs).
 - `reintersect::{orgForUser}` in `src/middleware/org/implementation.ts` (org and member lookups).
 - `reintersect::{sessionData}::subsCached` in `src/routes/user.ts` (subscription snapshots).
+- `reintersect::{passport}::v1` and `reintersect::{passportEligible}::v1` in
+  `src/passport/cache.ts` (passports and eligibility verdicts).
 
 ## Link images
 

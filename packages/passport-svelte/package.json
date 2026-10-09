@@ -1,0 +1,70 @@
+{
+  "name": "@reintersect/passport-svelte",
+  "version": "0.0.1",
+  "description": "The Passport stage shared by the dashboard and the share app: the scene model, the Canvas 2D renderer, the story, the cover, the map and their fixtures",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./src/*"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "svelte": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./fixtures": {
+      "types": "./src/fixtures/passportFixtures.ts",
+      "svelte": "./src/fixtures/passportFixtures.ts",
+      "default": "./src/fixtures/passportFixtures.ts"
+    },
+    "./stories": {
+      "types": "./src/stories.ts",
+      "svelte": "./src/stories.ts",
+      "default": "./src/stories.ts"
+    }
+  },
+  "scripts": {
+    "build": "svelte-package -i src -o dist && rm -rf dist/*.test.*",
+    "format": "biome format --write .",
+    "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests"
+  },
+  "dependencies": {
+    "@lucide/svelte": "catalog:",
+    "@reintersect/copy": "workspace:*",
+    "@reintersect/effect": "workspace:*",
+    "@reintersect/facehash": "workspace:*",
+    "@reintersect/ui": "workspace:*",
+    "mode-watcher": "catalog:"
+  },
+  "peerDependencies": {
+    "effect": "catalog:effect",
+    "svelte": "catalog:"
+  },
+  "devDependencies": {
+    "@reintersect/typescript-config": "workspace:*",
+    "@storybook/addon-svelte-csf": "catalog:",
+    "@sveltejs/adapter-static": "catalog:",
+    "@sveltejs/kit": "catalog:",
+    "@sveltejs/package": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@testing-library/svelte": "catalog:",
+    "@types/node": "^20.19.43",
+    "effect": "catalog:effect",
+    "jsdom": "catalog:",
+    "svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

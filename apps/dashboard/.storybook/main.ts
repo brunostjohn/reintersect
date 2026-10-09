@@ -12,6 +12,7 @@ const config: StorybookConfig = {
   stories: [
     "../src/**/*.stories.@(js|ts|svelte)",
     "../../../packages/tiptap-svelte/src/svelte/nodes/poll/*.stories.svelte",
+    "../../../packages/passport-svelte/src/**/*.stories.svelte",
   ],
   addons: [
     { name: getAbsolutePath("@storybook/addon-svelte-csf"), options: { legacyTemplate: true } },
@@ -45,6 +46,7 @@ const config: StorybookConfig = {
             ".storybook/preview.ts",
             "src/**/*.stories.{js,ts,svelte}",
             "../../packages/tiptap-svelte/src/svelte/nodes/poll/*.stories.svelte",
+            "../../packages/passport-svelte/src/**/*.stories.svelte",
           ];
         },
       },

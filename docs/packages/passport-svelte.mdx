@@ -1,0 +1,149 @@
+---
+title: "passport-svelte package"
+description: "The Passport stage: the scene model, the Canvas 2D renderer, the story, the cover, the map, their fixtures and their stories."
+---
+
+`packages/passport-svelte` (`@reintersect/passport-svelte`) holds everything the Passport draws
+that needs no session, query client or dashboard routing. The dashboard's `/passport` route renders
+it through `PassportScreen` (see [Passport](/apps/dashboard#passport) for how the stage works), and
+the package is the part a public Passport page can reuse.
+
+The package is consumed as source (the `svelte` export condition points at `src/`) and never
+imports `$lib` or anything else app-specific. Internal imports use the `#*` subpath
+(`"#*": "./src/*"`, extension written in the specifier). The Passport payload types and
+`PassportNodeSchema` come from `@reintersect/effect/types/passport`.
+
+## Entry points
+
+| Export | Source | Contents |
+| --- | --- | --- |
+| `.` | `src/index.ts` | `PassportStage`, `PassportCover`, `PassportChrome`; `toScene`; the types `PassportScene`, `PassportTheme`, `PassportVariant`, `StoryMode`, `PassportBand`, `PassportNodeType`, `SceneAvatar`, `SceneAvatarResolver`, `PassportCapture`, `PassportCaptureArgs`, `PassportAnalyticsEvents`, `PassportStorySource`, `PassportStorySegment`, `PassportGraphSize` |
+| `./fixtures` | `src/fixtures/passportFixtures.ts` | `makePassportFixture` and `PASSPORT_FIXTURES` (`thin`, `small`, `typical`, `large`, `noPhoto` and `longNames`): seeded, deterministic `Passport` payloads for tests and stories. `makePublicPassportFixture(options, showPeople)` runs the real `scrubPassport` from `@reintersect/effect/publicLinks` over one of them, with a fixed salt, to give the payload a public link snapshot holds. Kept out of the root export so production code never loads them |
+| `./stories` | `src/stories.ts` | `PassportStoryFrame` (the tooltip provider plus the 390 by 844 phone frame) and `PassportStagePlayground` (the map with a frame-time readout), for app stories |
+
+## Source layout
+
+| Directory | Contents |
+| --- | --- |
+| `model/` | `toScene`, `hidePeople`, `publicScene` and the typed-array scene: constants, graph adjacency, weekly series, the world layout and the intro timings |
+| `render/` | The renderer, the frame loop, themes and fonts; `render/map/` is the map painter and its passes (terrain, ring, nodes, people, labels, focus, overlays) |
+| `terrain/` | The height field, contours, peaks and growth |
+| `geometry/` | Viewport types and spatial keyboard navigation |
+| `story/` | The story machine and controller, segments, input, timing, and the chapter panels |
+| `stage/` | `PassportStageController`, the story director and camera, cues, the panel tracker, and the story helpers |
+| `map/` | `MapController`, focus, gestures, view state, the focus card and the map controls |
+| `fixtures/` | The seeded payload builders behind `./fixtures` |
+| `voice.ts` | `passportVoice(variant, name)`: every string that names the reader in the app and the sharer in public |
+
+## Injected dependencies
+
+The package owns no analytics client and no image CDN, so the host passes both in.
+
+- **`capture`.** `PassportStage` takes an optional `capture: PassportCapture` prop and threads it through
+  `PassportStageController` into `StoryController` (which reports `passport_story_started` and
+  `passport_story_completed`) and `MapController`'s `MapFocus` (which reports
+  `passport_map_focused` after the 800 ms dwell). `PassportAnalyticsEvents` types the three events
+  with the same names and properties as the dashboard registry, and `PassportCapture` takes them as
+  one `(event, properties)` union, so the dashboard passes
+  `(event, properties) => analytics.capture(event, properties)`. Without one, `capture` is a no-op,
+  which is what the public page relies on. A throwing `capture` never stops the story.
+- **Avatars.** `toScene(passport, resolveAvatar)` turns every `PassportAvatar` (the bearer, the
+  workspace logo and the people chapter) into a `SceneAvatar` through `resolveAvatar`. Without one,
+  the image string is the URL and there is no srcset, which suits absolute URLs. The dashboard
+  passes `resolvePassportAvatar` (`data/sceneAvatar.ts`), which wraps keys in the Apollo CDN and
+  adds the avatar srcset once the image is transformed.
+
+## Stage props
+
+| Prop | Default | Meaning |
+| --- | --- | --- |
+| `scene` | | The `PassportScene` from `toScene` |
+| `source` | | Where the story was opened from, for analytics |
+| `variant` | `"app"` | `PassportVariant`: `"app"` in the dashboard, `"public"` on a public link |
+| `showPeople` | `true` | When false, the stage draws `hidePeople(scene)` instead of the scene |
+| `capture` | no-op | Analytics callback, see above |
+| `onShare` | none | When given, the chrome shows a Share pill on the cover and the map, just before Close |
+| `onClose` | | Close the Passport |
+| `reducedMotion`, `initialMode`, `theme` | system, `"story"`, `mode-watcher` | Presentation overrides |
+
+`PassportChrome` takes the same optional `onShare` and renders nothing for it without one. It also
+takes an optional `closeLabel`, which the stage fills from the voice.
+
+## Public mode
+
+A public link snapshot is the bearer's `Passport` after `scrubPassport` (in
+`@reintersect/effect/publicLinks`): entity, circle and territory names and relations are empty
+strings, node ids are opaque, and without people every other person's name is empty, their avatar is
+null and their member id is a salted face seed. The bearer stays intact. The share app renders it
+with `variant="public"` and the snapshot's `showPeople`.
+
+- **No focus card.** In public the stage never mounts `MapFocusCard`. Clicking or arrowing to a node
+  still draws the focus ring and the links to its connections, and the live region announces the
+  node.
+- **`hidePeople(scene)`.** Blanks the name of every person node except the bearer, and the name and
+  avatar of every person in the people chapter. The stage applies it when `showPeople` is false, so
+  the rule holds even for a scene built from an unscrubbed payload.
+- **`publicScene(scene, { showPeople })`.** The public stage never relies on the scrub alone. With
+  `variant="public"` it draws `publicScene` over the scene, after `hidePeople` when people are
+  hidden. That blanks every territory name and every relation, and every node name except the
+  bearer's self node and, when `showPeople` is true, person nodes. A scrub regression therefore
+  cannot put an entity, circle or territory name on a public page. The app variant never applies it.
+- **Empty names render cleanly, keyed on the empty string, wherever the scene came from.**
+  - Ring labels draw only the count line, in a 14 px one-line box instead of the 32 px named box,
+    and collision culling uses that box.
+  - Terrain peak labels and node labels skip any node whose name is empty, so no dot or label is
+    placed for it.
+  - `createLabelSprites` returns no sprite for empty text, which drops the focus ring name, the
+    names beside focus links and the people overlay names.
+  - The territory chapter rows show the bar and the count without a name. The people chapter rows
+    show a facehash seeded by the member id (the face seed in public) with no initials, plus the
+    stat line. `facehashImage` and `FacehashAvatar` draw no initials for an empty name.
+  - The focus announcement drops the name and reads the type and connection count
+    (`passport_focus_announcement_unnamed`).
+- **Copy names the sharer.** `passportVoice(variant, scene.bearer.firstName)` returns every string
+  that speaks to the reader: the close label, the story and map aria labels, the poster label, the
+  time-lapse, people and territory titles, the territory numeral label, the decision stat labels
+  and the count line. The app voice is the original second-person copy. The public voice uses the
+  `passport_public_*` keys, which name the sharer by first name ("Mira's people", "From Mira's first
+  day") and never say "you" or "your". The decision stats become "Decisions shaped", "Actions owned"
+  and "Promises kept". The ring, HUD and territory count line drops "yours" and reads just the
+  count of the total; "not yet" stays as it is. The canvas receives only the count line, through
+  `countLine` on `PassportStageController`, the renderer and the map painter.
+
+## Stories
+
+The stories sit beside their components and keep their `Dashboard/Passport/...` titles:
+`Chrome`, `Cover`, `Map controls`, `Map focus card`, `Public`, and under `Story/` the `Overlay`,
+`Progress`, `Readout strip`, `Chapter numeral`, `Chapter time-lapse`, `Chapter people`,
+`Chapter territory` and `Chapter decisions`. `Dashboard/Passport/Public` renders the stage in public
+with people hidden and shown, in dark, light and the phone frame, from `makePublicPassportFixture`.
+`Chrome` has Share pill variants, and the people and territory chapters have anonymous and unnamed
+variants. The dashboard Storybook loads them through the
+`packages/passport-svelte/src/**/*.stories.svelte` glob in `apps/dashboard/.storybook/main.ts`
+(both the `stories` list and the optimizer entries). The dashboard keeps `Dashboard/Passport/Screen`
+and `Dashboard/Passport/Status`, which render its own `PassportScreen` and `PassportStatus`.
+
+## Tests
+
+`vitest.config.ts` runs two projects. `client` runs `src/**/*.test.ts` in jsdom with the browser
+condition. `server` runs `src/**/*.server.test.ts` in Node, for tests that render Svelte on the
+server (`render/map/facehashImage.server.test.ts` renders `Facehash` with `svelte/server`).
+
+Two harnesses wrap components that need a `Tooltip.Provider`: `PassportChromeHarness.test.svelte`
+for the chrome, and `PassportStageHarness.test.svelte`, which mounts the stage straight into the
+map unless given an `initialMode`. `PassportStage.test.ts` mocks `#render/fonts.ts` and
+`#render/renderer.ts` with a stub renderer that reports one node hit, so an arrow key focuses a
+node without a canvas. `PassportStagePublic.test.ts` uses the same stub to capture the scene the
+public stage hands the renderer, paints it with the real map painter on recording contexts, and
+checks that no entity or territory name from an unscrubbed fixture reaches the canvas text, the
+territory chapter or any DOM text and attribute. The `*.test.svelte`
+files are not test suites and the copy audit skips them.
+
+## Consuming it
+
+- Add the package to the app's Tailwind `content` globs, since the components carry their own
+  classes.
+- The stage reads `mode-watcher`'s `mode.current` when no `theme` is passed, and the chrome and the
+  map controls use `@reintersect/ui`'s `Tooltip`, so render it inside a `Tooltip.Provider`.
+- The copy audit scans `packages/passport-svelte/src` (playgrounds and `*Fixtures.ts` excluded),
+  and every string comes from `packages/copy/messages/en/passport.json`.

@@ -25,6 +25,7 @@ export interface PublicLinkRow {
   readonly title: string;
   readonly postId?: string | null;
   readonly agentConversationId?: string | null;
+  readonly passportMemberId?: string | null;
   readonly createdAt: number;
   readonly snapshotAt: number;
   readonly team?: PublicLinkTeamRow | null;

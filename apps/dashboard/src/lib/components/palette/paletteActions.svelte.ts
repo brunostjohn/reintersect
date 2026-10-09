@@ -14,6 +14,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { page } from "$app/state";
 import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
+import { usePassportEligibility } from "$lib/components/passport/data/usePassportEligibility.svelte";
 import { usePublicLinksFlag } from "$lib/components/publicLinks/usePublicLinksFlag.svelte";
 import { getSettingsNavigation } from "$lib/components/ui/settings/settingsNavigation";
 import { useZeroQuery } from "$lib/components/zero";
@@ -83,6 +84,7 @@ export const usePaletteActions = () => {
     () => ({ inDevValue: true, fallbackValue: false }),
   );
   const publicLinksFlag = usePublicLinksFlag();
+  const passport = usePassportEligibility(() => true);
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
 
   const agentsEnabled = $derived(agentsFlag.flagValue === true);
@@ -155,6 +157,7 @@ export const usePaletteActions = () => {
       hasChatImportFeatureFlag: chatImportFlag.flagValue,
       hasCallsFeatureFlag: callsFlag.flagValue,
       hasPublicLinksFeatureFlag: publicLinksFlag.flagValue,
+      hasPassport: passport.eligible,
       agentsLabel: agentNoun.titlePlural,
     }).flatMap((group) =>
       group.subsections.map(

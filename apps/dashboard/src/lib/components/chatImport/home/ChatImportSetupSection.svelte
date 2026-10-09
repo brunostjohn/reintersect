@@ -123,7 +123,11 @@
         {:else if view.kind === "uploading"}
           <ExportDropZone importId={row.id} compact />
         {:else if view.kind === "done"}
-          <HomeCardDone {view} circles={home.archiveCircles} />
+          <HomeCardDone
+            {view}
+            circles={home.archiveCircles}
+            passportEligible={home.passportEligible}
+          />
         {:else if view.kind === "failed"}
           <HomeCardFailed
             {view}

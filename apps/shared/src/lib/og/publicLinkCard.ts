@@ -1,3 +1,4 @@
+import type { Passport } from "@reintersect/effect/types/passport";
 import type { PublicLinkEncoded } from "@reintersect/effect/types/publicLink";
 import type { ConnectCardImages } from "./connectTypes";
 import type {
@@ -13,6 +14,7 @@ import { connectCircleLabel } from "$lib/connectOg";
 import { paletteColor } from "$lib/initials";
 import { publicLinkExcerpt } from "$lib/publicLinks/summary";
 import { connectCardFace, connectCardTile } from "./connectCardParts";
+import { passportOgMap } from "./passportOgMap";
 import { publicLinkOgPeople } from "./publicLinkOgPeople";
 
 interface TitleScale {
@@ -37,6 +39,14 @@ const DECISION_TITLE_SCALE: TitleScale = {
   floor: 52,
 };
 
+const NAME_TITLE_SCALE: TitleScale = {
+  steps: [
+    { characters: 16, size: 96 },
+    { characters: 28, size: 80 },
+  ],
+  floor: 64,
+};
+
 const WORKSPACE_BESIDE_CIRCLE_LIMIT = 18;
 
 const ELLIPSIS = "…";
@@ -46,6 +56,8 @@ const DECIDED_DATE = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   timeZone: "UTC",
 });
+
+const COUNT = new Intl.NumberFormat("en-US");
 
 const ogTitle = (text: string, { steps, floor }: TitleScale) => {
   const { length } = Array.fromIterable(text);
@@ -98,6 +110,16 @@ const agentLabel = ({ name, harness }: PublicLinkOfKind<"agentChat">["payload"][
     Match.when("codex", () => m.public_links_viewer_harness_codex()),
     Match.orElse(() => name),
   );
+
+const passportCounts = ({ circles, people, things }: Passport["readout"]) => [
+  {
+    key: "circles",
+    value: COUNT.format(circles),
+    label: m.passport_trio_circles({ count: circles }),
+  },
+  { key: "people", value: COUNT.format(people), label: m.passport_trio_people({ count: people }) },
+  { key: "things", value: COUNT.format(things), label: m.passport_trio_things({ count: things }) },
+];
 
 const workspaceTile = ({ workspace }: PublicLinkEncoded, images: ConnectCardImages) =>
   connectCardTile(images)({
@@ -163,6 +185,15 @@ export const publicLinkOgCard = (
             (count) => m.public_links_viewer_steps({ count }),
           ),
         ),
+        people: { faces, label: null },
+      }),
+      passport: ({ sharer, payload: { passport } }): PublicLinkOgCard => ({
+        kind: "passport",
+        header: { tile, label: link.workspace.name },
+        stamp: m.public_links_viewer_og_passport(),
+        title: ogTitle(sharer.name, NAME_TITLE_SCALE),
+        counts: passportCounts(passport.readout),
+        map: passportOgMap(passport),
         people: { faces, label: null },
       }),
     }),

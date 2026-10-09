@@ -77,7 +77,8 @@
       "./messages/{locale}/connect-roster.json",
       "./messages/{locale}/public-links.json",
       "./messages/{locale}/public-links-viewer.json",
-      "./messages/{locale}/public-links-steps.json"
+      "./messages/{locale}/public-links-steps.json",
+      "./messages/{locale}/passport.json"
     ]
   }
 }

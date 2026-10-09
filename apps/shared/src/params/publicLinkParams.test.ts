@@ -5,12 +5,12 @@ import { match as matchToken } from "./publicLinkToken";
 const TOKEN = "q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE";
 
 describe("public link parameters", () => {
-  it("serves posts, decisions and chats under their URL segments only", () => {
+  it("serves posts, decisions, chats and passports under their URL segments only", () => {
     expect(
-      ["post", "decision", "chat", "agentChat", "Post", "call", "embed", ""].map((param) =>
-        matchKind(param),
+      ["post", "decision", "chat", "passport", "agentChat", "Post", "call", "embed", ""].map(
+        (param) => matchKind(param),
       ),
-    ).toEqual([true, true, true, false, false, false, false, false]);
+    ).toEqual([true, true, true, true, false, false, false, false, false]);
   });
 
   it("takes exactly 43 base64url characters as a token", () => {

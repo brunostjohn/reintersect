@@ -1499,9 +1499,9 @@ asserts. See [Public links](/architecture/public-links) for the whole flow.
 
 | Query | Returns |
 | --- | --- |
-| `publicLinks.forSource({ kind, sourceId })` | The one `post` or `decision` link of a post in the caller's workspace (`sourceId` is the `postId`), with `createdBy.user` and `team`. Needs `hasAccess` on its circle. |
+| `publicLinks.forSource({ kind, sourceId })` | The one `post`, `decision` or `passport` link of a source in the caller's workspace, with `createdBy.user` and `team`. For `post` and `decision`, `sourceId` is the `postId` and the link needs `hasAccess` on its circle. For `passport`, `sourceId` is the caller's own member id, and `passportMemberId` must equal both `sourceId` and `ctx.memberId`, so only the bearer reads it here. Chat links come from `forChat`. |
 | `publicLinks.forChat({ conversationId })` | The root agent conversation the caller can read (`accessibleAgentConversationById`, `parentId IS NULL`), with its `publicLink` in the caller's workspace and that link's `createdBy.user`. It is rooted at the conversation, like `ai.conversation`, rather than at the link: a link-rooted lookup through the conversation grant took 20 to 30 seconds to complete on large chats. `publicLink` is `undefined` when the chat has none. |
-| `publicLinks.myLinks({ limit, dir, start })` | A page of the caller's own links (`createdById = ctx.memberId`), newest snapshot first: chat links, and post or decision links in circles the caller can still read (`hasAccess`). `start` is `{ id, snapshotAt }` or `null`. |
+| `publicLinks.myLinks({ limit, dir, start })` | A page of the caller's own links (`createdById = ctx.memberId`), newest snapshot first: chat and passport links, and post or decision links in circles the caller can still read (`hasAccess`). `start` is `{ id, snapshotAt }` or `null`. |
 | `publicLinks.myLink({ id })` | One row of `myLinks`, by id. |
 | `publicLinks.workspaceLinks({ limit, dir, start })` | A page of every link in the workspace, newest snapshot first, only for an owner or admin (`isAdminOrOwner`, scalar). `start` is `{ id, snapshotAt }` or `null`. |
 | `publicLinks.workspaceLink({ id })` | One row of `workspaceLinks`, by id. |
@@ -1521,15 +1521,21 @@ circle. `posts.thisPost` relates `publicLinks` (both kinds), which the post's Pu
 
 Mutators (`src/mutations/publicLinks.ts`, args schemas exported from `@reintersect/zero/mutations`):
 
-- `publicLinks.create({ id, kind, sourceId, includeReplies, token })` checks the source
-  (`PublicLinkNotShareableError` with `external_circle`, `unsupported_post`, `no_decision` or
+- `publicLinks.create({ id, kind, sourceId, includeReplies, includePeople?, token })` checks the
+  source (`PublicLinkNotShareableError` with `external_circle`, `unsupported_post`, `no_decision` or
   `not_owner`; a post the caller cannot read fails as a missing row), does nothing when the source
   already has a link, and inserts the row with the caller's placeholder `token`, the current title,
-  `sourceCountAtSnapshot` and `snapshotAt`. `includeReplies` is kept for `post` links only.
-- `publicLinks.rotate({ id, includeReplies, token })` re-checks the source and rewrites the row
-  with the new placeholder, title, counts and `snapshotAt`, and the caller becomes `createdById`.
+  `sourceCountAtSnapshot` and `snapshotAt`. `includeReplies` is kept for `post` links only. A
+  `passport` link is always the caller's own: `sourceId` must be `ctx.memberId` (`not_owner`
+  otherwise, and for a deactivated member), the row gets `passportMemberId`, the member's display
+  name as its title and `sourceCountAtSnapshot` 0 until the server records the node count, and
+  `includePeople` (default `false`) is kept for passport links only.
+- `publicLinks.rotate({ id, includeReplies, includePeople?, token })` re-checks the source and
+  rewrites the row with the new placeholder, title, counts and `snapshotAt`, and the caller becomes
+  `createdById`. Only the bearer can rotate a passport link (`not_owner`); a missing
+  `includePeople` keeps the link's current choice.
 - `publicLinks.stop({ id })` deletes the row when the caller can read the source (the post's
-  circle, or owns the chat) or is a workspace owner or admin.
+  circle, owns the chat, or is the passport's bearer) or is a workspace owner or admin.
 - `org.setPublicLinksEnabled({ enabled })` (`SetPublicLinksEnabledArgsSchema`) writes
   `Organization.publicLinksEnabled` for an owner or admin (`NotAllowedException` otherwise) and
   returns `{ changed }`; it shares `administeredOrganization` with `org.setCallSetting`.

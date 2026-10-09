@@ -18,6 +18,18 @@ const PUBLIC_VIEW_CONNECTION_ID = "public-link";
 
 const ABSOLUTE_URL = /^https?:\/\//iu;
 
+export const publicCdnPrefix = Effect.gen(function* () {
+  const appStage = yield* Config.string("APP_STAGE").pipe(
+    Config.withDefault("development"),
+    Effect.orDie,
+  );
+
+  return Array.last(cdnPrefixesForStage(appStage));
+});
+
+export const absoluteCdnUrl = (prefix: Option.Option<string>, key: string) =>
+  ABSOLUTE_URL.test(key) ? Option.some(key) : Option.map(prefix, (value) => `${value}${key}`);
+
 export interface PublicViewVisibilityOptions {
   readonly teamId: string;
   readonly postId: string;
@@ -45,10 +57,7 @@ export const publicViewContext = Effect.fn("publicLinks.snapshot.viewContext")(f
 }: PublicViewContextOptions) {
   const db = yield* PrismaService;
 
-  const appStage = yield* Config.string("APP_STAGE").pipe(
-    Config.withDefault("development"),
-    Effect.orDie,
-  );
+  const apollo = yield* publicCdnPrefix;
   const circle = yield* db.teamMessageBoardPost
     .findUnique({
       where: { id: sharedPostId },
@@ -62,7 +71,6 @@ export const publicViewContext = Effect.fn("publicLinks.snapshot.viewContext")(f
 
   yield* Effect.annotateCurrentSpan({ "post.id": sharedPostId, "team.id": circle.id });
 
-  const apollo = Array.last(cdnPrefixesForStage(appStage));
   const pageUrl = getPublicLinkPermalink({ origin: shareUrl, kind, token });
   const anchorsReplies = kind === "post" && includeReplies;
 
@@ -87,10 +95,7 @@ export const publicViewContext = Effect.fn("publicLinks.snapshot.viewContext")(f
           identity.avatar,
           Option.flatMap(
             ActorAvatar.$match({
-              StorageKey: ({ key }) =>
-                ABSOLUTE_URL.test(key)
-                  ? Option.some(key)
-                  : Option.map(apollo, (prefix) => `${prefix}${key}`),
+              StorageKey: ({ key }) => absoluteCdnUrl(apollo, key),
               Url: ({ url }) => Option.some(url),
               Toolkit: ({ slug }) =>
                 Option.some(`${backendUrl}/toolkit-logo/${encodeURIComponent(slug)}?v=2`),

@@ -1,22 +1,22 @@
 ---
 title: "Public links"
-description: "Frozen, sign-in-free links to a post, a decision or an agent chat: snapshots, the read API, the share app pages and embeds, invalidation, and the workspace switch."
+description: "Frozen, sign-in-free links to a post, a decision, an agent chat or a passport: snapshots, the read API, the share app pages and embeds, invalidation, and the workspace switch."
 ---
 
-A public link lets anyone with the URL read a post (with or without its replies), a decision, or an
-agent chat without signing in, on the share app at `https://shared.reintersect.com`. The link
+A public link lets anyone with the URL read a post (with or without its replies), a decision, an
+agent chat, or a member's passport without signing in, on the share app at `https://shared.reintersect.com`. The link
 shows a frozen snapshot taken when it was shared, like a ChatGPT shared conversation. The whole
 feature sits behind the PostHog flag `public-links`.
 
 | Area | Code |
 | --- | --- |
-| Schema | `packages/database/prisma/publicLinks.prisma`, `Organization.publicLinksEnabled` in `auth.prisma`, migration `20261111120300_public_links` |
-| Contracts | `@reintersect/effect/types/publicLink` (`types/publicLink.ts`), `errors/publicLinks.ts`, `schema/publicLinkUrls.ts` (re-exported from `schema/permalinkUrls`) |
+| Schema | `packages/database/prisma/publicLinks.prisma`, `Organization.publicLinksEnabled` and `Member.passportPublicLink` in `auth.prisma`, migrations `20261111120300_public_links` and `20261112130000_public_link_passport` |
+| Contracts | `@reintersect/effect/types/publicLink` (`types/publicLink.ts`), `@reintersect/effect/types/passport`, `scrubPassport` and `hidePassportPeople` in `@reintersect/effect/publicLinks`, `errors/publicLinks.ts`, `schema/publicLinkUrls.ts` (re-exported from `schema/permalinkUrls`) |
 | Zero | `packages/zero/src/queries/publicLinks.ts`, `src/mutations/publicLinks.ts`, `org.setPublicLinksEnabled` in `src/mutations/org.ts` |
 | Backend | `apps/backend/src/mutations/server/publicLinks.ts`, `apps/backend/src/publicLinks/` (snapshots, read, files, open beacon, conversion start, claim, signed-in viewer, admin recaps), `resolvePublicLinkShare` in `routes/integrationsShareLinks.ts` |
 | Worker | `apps/background-jobs/src/publicLinks/` (invalidation, revoke, revoke scope, revalidation URLs), `jobs/revalidatePublicLinks.ts`, `jobs/revokeWorkspacePublicLinks.ts`, `lib/shareAppRevalidation.ts` |
-| Share app | `apps/shared/src/routes/[kind=publicLinkKind]/[token=publicLinkToken]/`, `routes/embed/`, `routes/oembed/`, `src/lib/publicLinks/`, `src/lib/server/publicLink*.ts` |
-| Dashboard | `apps/dashboard/src/lib/components/publicLinks/`, `settings/parts/publicLinks/`, `routes/(app)/settings/public-links`, `routes/(app)/settings/workspace/public-links` |
+| Share app | `apps/shared/src/routes/[kind=publicLinkKind]/[token=publicLinkToken]/`, `routes/embed/`, `routes/oembed/`, `src/lib/publicLinks/`, `src/lib/og/publicLink*`, `src/lib/og/passportOgMap.ts`, `src/lib/server/publicLink*.ts` |
+| Dashboard | `apps/dashboard/src/lib/components/publicLinks/`, `settings/parts/publicLinks/`, `components/passport/PassportScreen.svelte`, `routes/(app)/settings/public-links`, `routes/(app)/settings/workspace/public-links` |
 | Copy | `packages/copy/messages/en/public-links.json` (dashboard), `public-links-viewer.json` (share app), `public-links-steps.json` (chat step titles written by the backend) |
 
 ## What a public link is
@@ -27,13 +27,14 @@ feature sits behind the PostHog flag `public-links`.
 - **Update means rotate.** "Update link" mints a new token and a new snapshot. The old URL stops
   working and reads as the generic "no longer available" page. Rotating also makes the person who
   rotated the sharer.
-- **Deletes are honoured at read time.** Deleting the source (post, decision, chat) deletes the
-  link. A reply or chat message deleted after the snapshot drops off the page when the link is
+- **Deletes are honoured at read time.** Deleting the source (post, decision, chat, or the
+  bearer's member row) deletes the link. A reply or chat message deleted after the snapshot drops off the page when the link is
   read, and a quote of a deleted reply shows "Source unavailable".
 - **Identity is live.** The workspace name and logo, the circle name and emoji, and the sharer's
   name and avatar are read when the link is read, not frozen in the snapshot.
 - **Access is checked on every read.** When the sharer can no longer read the source (removed
-  from the circle or the workspace, deactivated, or the chat was deleted), the link is unavailable.
+  from the circle or the workspace, deactivated, the chat was deleted, or the bearer's passport is
+  no longer available to them), the link is unavailable.
 - **Media is keyed by the token.** Images and files go through a route keyed by the share token,
   limited to the files in the snapshot's media manifest, so rotating or stopping the link kills its
   media too. Videos and call clips show their poster only.
@@ -45,9 +46,11 @@ feature sits behind the PostHog flag `public-links`.
 | `post` | `/post/` | `postId`; `includeReplies` freezes the reply thread too | Any member who can read the post |
 | `decision` | `/decision/` | `postId` (the link is keyed by post); `decisionId` records the snapshotted version | Any member who can read the post |
 | `agentChat` | `/chat/` | `agentConversationId` | The chat's owner only |
+| `passport` | `/passport/` | `passportMemberId`, the bearer; `includePeople` says whether people keep their names | The bearer creates and updates; the bearer or an admin stops |
 
-A post has at most one link per kind (`@@unique([postId, kind])`) and a chat at most one
-(`agentConversationId @unique`), so every member sees and copies the same link. Re-resolving a
+A post has at most one link per kind (`@@unique([postId, kind])`), a chat at most one
+(`agentConversationId @unique`) and a member one passport link (`passportMemberId @unique`), so
+every member sees and copies the same link. Re-resolving a
 decision does not change its link; "Update link" re-snapshots the current version, and removing the
 decision deletes the link.
 
@@ -58,20 +61,24 @@ These are never shareable, and the server refuses them with `PublicLinkNotSharea
 | `external_circle` | The post is in an external or connected circle (`team.external` or a Connect peer row) |
 | `unsupported_post` | An app-stream thread (`appStreamId` set) or a post authored by an `app` or `agent` actor, the same rule the Connect viewer uses |
 | `no_decision` | A decision link for a post without a current decision |
-| `not_owner` | An agent chat the caller does not own |
+| `not_owner` | An agent chat the caller does not own, or a passport that is not the caller's (`sourceId` other than `ctx.memberId`, a deactivated caller, or a rotate by anyone but the bearer) |
+| `no_passport` | The bearer's passport is off (the `passport` flag) or they are not eligible yet, so there is nothing to snapshot |
 
 Any stop is also allowed for a workspace owner or admin, so the admin list can stop every link.
 
 ## Data model
 
 `PublicLink` holds the link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`,
-`agentChat`), the unique `token`, the denormalised circle `teamId` (null for chats), `postId`,
-`decisionId` (a plain column, the decision version in the snapshot), `agentConversationId`,
+`agentChat`, `passport`), the unique `token`, the denormalised circle `teamId` (null for chats and
+passports), `postId`, `decisionId` (a plain column, the decision version in the snapshot),
+`agentConversationId`, `passportMemberId` (unique, the bearer, relation `PublicLinkPassport`),
 `includeReplies` (default `false`; the dashboard sends `true` by default for posts),
-`title`, `sourceCountAtSnapshot` (`post.commentCount` or `conversation.eventCount` at snapshot
-time, `0` for decisions), `createdById` (the sharer), `snapshotAt`, `createdAt` and `updatedAt`.
-Every relation cascades, so deleting the workspace, circle, post, chat or sharer member deletes the
-link. It is indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and
+`includePeople` (default `false`, passport links only), `title` (the bearer's display name for a
+passport), `sourceCountAtSnapshot` (`post.commentCount` or `conversation.eventCount` at snapshot
+time, the passport's node count written by the server when it freezes the link, `0` for decisions),
+`createdById` (the sharer, always the bearer for a passport), `snapshotAt`, `createdAt` and
+`updatedAt`. Every relation cascades, so deleting the workspace, circle, post, chat, bearer or
+sharer member deletes the link. It is indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and
 `teamId`.
 
 `PublicLinkSnapshot` is keyed by `publicLinkId` (cascade) and holds the `token` it was built for,
@@ -86,7 +93,7 @@ decodes:
 
 - `PublicLinkSchema` is a union on `kind`. Every member carries `link` (`title`, `snapshotAt`,
   `includeReplies`), `workspace` (`name`, an absolute anonymous `logoUrl` or null, and `seed`, the
-  workspace id), `circle` (`name`, `emoji`, or null for chats) and `sharer`
+  workspace id), `circle` (`name`, `emoji`, or null for chats and passports) and `sharer`
   (`ConnectViewAuthorSchema`), plus a kind-specific `payload`.
 - `PublicPostPayloadSchema`: `conversation` (`ConnectViewConversationSchema`) and `replies`
   (`ConnectViewReplyPageSchema` or null when the link leaves replies out).
@@ -95,11 +102,13 @@ decodes:
 - `PublicChatPayloadSchema`: `agent` (`name`, `seed`), `owner`, `turns` and `resources`. A turn is a
   `user` turn (`author`, sanitized `content`, `fileIds`) or an `assistant` turn whose `parts` are
   `text` (`markdown`) or `step` (`title`, `icon` from `PublicChatStepIconSchema`, `count`).
+- `PublicPassportPayloadSchema`: `passport`, a `PassportSchema` value (`@reintersect/effect/types/passport`,
+  the same schema the dashboard's Passport endpoint answers) after `scrubPassport`, and `showPeople`.
 - `PublicLinkMediaSchema` (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and
   `size`) is the backend-only manifest row.
 
 `schema/publicLinkUrls.ts` builds and parses every URL: `PUBLIC_LINK_SEGMENTS` (`post`, `decision`,
-`chat`), `getPublicLinkPermalink`, `getPublicLinkEmbedUrl`, `getPublicLinkEmbedHtml` (the escaped
+`chat`, `passport`), `getPublicLinkPermalink`, `getPublicLinkEmbedUrl`, `getPublicLinkEmbedHtml` (the escaped
 iframe both the dashboard's "Copy code" and the oEmbed answer use), `PUBLIC_LINK_EMBED_WIDTH`
 (560) and `PUBLIC_LINK_EMBED_HEIGHT` (188), `publicLinkFilePath`, `parsePublicLinkUrl` and
 `isPublicLinkTokenShape` (43 base64url characters). See
@@ -112,7 +121,8 @@ The dashboard writes through three Zero mutators, `publicLinks.create`, `publicL
 
 1. The client generates a cuid placeholder token and calls `create` (or `rotate`). The client
    effect checks the source, writes the row with the placeholder, and does nothing when the source
-   already has a link.
+   already has a link. A passport rotate keeps the previous `sourceCountAtSnapshot`, since only the
+   server knows the node count, so "N more on your map" never flashes a wrong number.
 2. The server override (`apps/backend/src/mutations/server/publicLinks.ts`) first refuses with
    `PublicLinksDisabledError` while `publicLinksEnabled` is off, then replays the client effect.
 3. `freezePublicLink` mints the real token (`generateShareToken`, 32 random bytes in base64url),
@@ -168,6 +178,36 @@ and custom emoji resolve by shortcode. `agent.name` is the Reintersect label, "C
 
 `publicLinkMedia` collects the manifest from every resources bundle in the snapshot.
 
+**Passports** (`snapshot/passport.ts`) load the bearer (`passportMemberId`, active in the link's
+workspace) and read their passport through `passportFor`, the same flag check, Redis cache and
+`computePassport` the dashboard's `/passport` endpoint uses. A disabled flag, an ineligible bearer
+or a deactivated one fails with `no_passport`. `scrubPassport` then removes every name the graph
+knows, with the share token as the salt for the face seeds:
+
+- Node ids become `n<index>`; entity, territory and edge relation names become empty; aliases and
+  other fields outside the schema are never copied.
+- The bearer's name, first name, avatar and member id, the workspace name and logo, positions,
+  bands, types, days, edges, the readout, the timeline and the chapter counts stay.
+- With `includePeople`, workspace members in the nodes and the people chapter keep their names,
+  avatars and member ids. Without it each member id becomes an opaque per-snapshot face seed (the
+  same on a person's node and chapter row), and names and avatars go. A person node without a
+  member id never keeps its name.
+- More than 4,000 nodes (`PUBLIC_PASSPORT_NODE_LIMIT`) keep self, then `mine`, `circles` and
+  `unexplored` nodes by salience, in their original order. Edges to a dropped node go, the rest
+  are renumbered, and a people row whose node went keeps a null `node`. The readout and territory
+  sizes still count the whole map.
+
+With `includePeople`, `hideInactivePassportPeople` (`passportPeople.ts`) then checks the shown
+member ids against active members of the link's workspace. A deactivated, departed or unknown
+member is hidden the same way (`hidePassportPeople`): empty name, no avatar, and the face seed
+their position would get without people, so the node and the chapter row still match.
+
+Avatars and the logo are made absolute on the Apollo CDN, the media manifest is empty, and the
+full node count is written to `sourceCountAtSnapshot`. The snapshot branch provides `AgentMemory`
+itself, since the Zero server runtime has none. The 2 MB cap applies as for every kind;
+`snapshot/passportSize.test.ts` holds a passport at the node and edge caps, with 1,000 shown people,
+under 80% of it.
+
 ## Reading a link
 
 Every route below is on the backend, in the `PublicLinks` group of `api.ts`
@@ -186,8 +226,11 @@ Every route below is on the backend, in the `PublicLinks` group of `api.ts`
 the workspace must have public links on, the sharer must not be deactivated, and the sharer must
 still read the source (owner of an undeleted chat; for posts and decisions, a circle that is not
 external and has no Connect peer (`team.connectPeer` is null), a current decision for decision
-links, and `teamAccessibleBy` for the sharer). Every refusal is the same 404, so an answer never
-says why.
+links, and `teamAccessibleBy` for the sharer; for a passport, the sharer is the bearer, the
+`passport` flag is on for them, and the cached eligibility verdict is not `0`). The passport check
+never computes a passport: a missing verdict reads as live, since the snapshot is frozen, and only
+the bearer's own `/passport` visits refresh it. `sharerCanRead` matches every kind exhaustively.
+Every refusal is the same 404, so an answer never says why.
 
 `readPublicLink` (`read.ts`) then decodes the stored payload (a payload that no longer decodes is
 logged and reads as unavailable), honours deletes, and adds the live identity:
@@ -196,6 +239,10 @@ logged and reads as unavailable), honours deletes, and adds the live identity:
   participants; quotes of a deleted reply become `{ visible: false }`.
 - Decisions hide quotes of deleted replies.
 - Chats drop turns whose event row is gone.
+- Passports shown with people pass through `hideInactivePassportPeople` again, so a member
+  deactivated or removed since the share loses their name and avatar, and their member id becomes
+  the token-salted face seed, on the node and the chapter row alike. The live `sharer` and
+  `workspace` carry the bearer's current name, avatar and workspace identity.
 
 The files route serves a file only when it is in the snapshot's manifest, `Uploaded` in the
 link's workspace, and still live (`loadLiveFile` in `files.ts`). For a post or decision link,
@@ -204,7 +251,8 @@ link's workspace, and still live (`loadLiveFile` in `files.ts`). For a post or d
 replies, and that post or reply must still reference it. So the file of a deleted reply, or a file
 edited out of a reply, answers 404. For a chat link, the file must still be attached
 (`MemberAgentConversationAttachment`) to a user or assistant message of the conversation. A
-`videoPoster` entry serves variants only, never the original or a download.
+passport link serves no files. A `videoPoster` entry serves variants only, never the original or a
+download.
 Redirects are presigned for one hour and cached `private` for 50 minutes; a variant still being
 generated is `no-store`.
 
@@ -229,13 +277,16 @@ share app's server whether the session's user is an active member of the link's 
 read the source. It answers the existing `ShareViewerCallSchema` shape: the in-app URL (the
 conversation, with `#decision` for decision links, or the agent chat), routed through
 `/open/<workspaceId>/...` when another workspace is active, and the circle (for a chat, the chat
-title with an empty emoji). Anyone else gets `{ member: false }`.
+title with an empty emoji). A passport has no circle: every active member of the workspace is a
+member, the circle slot carries the workspace name with an empty emoji and `workspace` stays null,
+and the URL is `/passport` for the bearer and the app home for everyone else. Anyone else gets
+`{ member: false }`.
 
 ## Share app
 
 | Route | Content | Cache |
 | --- | --- | --- |
-| `/post/<token>`, `/decision/<token>`, `/chat/<token>` | The page (`[kind=publicLinkKind]/[token=publicLinkToken]`), or the missing (404) or unavailable (503) state | ISR, 2 hours, plus `__data.json` |
+| `/post/<token>`, `/decision/<token>`, `/chat/<token>`, `/passport/<token>` | The page (`[kind=publicLinkKind]/[token=publicLinkToken]`), or the missing (404) or unavailable (503) state | ISR, 2 hours, plus `__data.json` |
 | `/<segment>/<token>/og.png` | The 1200x630 card per kind (`publicLinkOgCard`) | ISR, 30 days |
 | `/embed/<segment>/<token>` | The compact card for iframes, 560x188, `csr = false` | ISR, 2 hours |
 | `/oembed?url=&format=json&maxwidth=` | oEmbed `rich` JSON whose `html` is `getPublicLinkEmbedHtml` | `isr: false`, `public, max-age=300` |
@@ -248,14 +299,37 @@ Missing, 429 is Unavailable (`rateLimited`), anything else or a timeout is Unava
 Unavailable set `x-shared-status`, so a 503 is never kept by ISR. See
 [Share app: Public links](/apps/shared#public-links).
 
+**Passports.** `PublicLinkPage` hands a passport link to `PublicPassportView` instead of the
+Connect viewer frame, so there is no masthead and no resource scope. `livePassport` lays the live
+`sharer` and `workspace` over the snapshot's bearer, and the view mounts `PassportStage` from
+[`@reintersect/passport-svelte`](/packages/passport-svelte) with `variant="public"`, the snapshot's
+`showPeople` and `initialMode="story"`, so a visitor gets the full flow: story, cover, then the
+map. The stage fills one viewport-high section and mounts on the client only, one frame after
+mount. Below it sit the footer ("Bring your team" for anyone who is not a member, then "Made with
+Reintersect") and the member pill, and closing the stage scrolls down to them. The view passes no
+`track` and no `onShare`, so the public page captures nothing and shows no Share pill.
+
 **Head tags and headers.** `publicLinkMetaTags` (`src/lib/publicLinks/meta.ts`) writes the
 canonical URL, Open Graph, a Twitter `summary_large_image` card with `twitter:player` (the embed
 URL, 560x188), the oEmbed discovery `<link rel="alternate" type="application/json+oembed">`, and
 one `theme-color` `#09090b` (zinc; the design system keeps violet off theme colours), which the
-viewer frame draws on a ready page. The page also sends an HTTP `Link` header for oEmbed
-discovery, appended after SvelteKit's preload entries. There is no `og:video`: X and Discord do not
+viewer frame (or `PublicPassportView`) draws on a ready page. A passport's description is always
+`public_links_viewer_description_passport`, naming the bearer and the workspace. The page also
+sends an HTTP `Link` header for oEmbed discovery, appended after SvelteKit's preload entries. There is no `og:video`: X and Discord do not
 iframe arbitrary sites and Discord would draw a broken player, so the OG image card is what shows
 there, while Iframely, Embedly, Notion, Ghost and WordPress pick up the player or the oEmbed.
+
+**The passport card.** The `og.png` card draws the real map. `passportOgMap`
+(`src/lib/og/passportOgMap.ts`) runs the package's `toScene` on the server and writes a 500px SVG
+of the dots by band and the territory ring (grey hairlines, with violet arcs as thick as the
+bearer's share), passed to Satori as a `data:image/svg+xml` image with the bearer's face on its
+centre. Beside it sit a "Passport" stamp, the bearer's name and the circles, people and things
+counts. No entity, circle or territory name reaches the card.
+
+**Summaries.** The embed card reads every kind through `summary.ts` (excerpt, facts and faces), and
+the head tags use its excerpt. A passport has no excerpt; its facts are the "Passport" stamp plus
+the circles, people and things counts, and its faces are the sharer plus, only when `showPeople` is
+on, the people chapter.
 
 **Embeds.** `withSharedHeaders` drops `X-Frame-Options` and rewrites the CSP to
 `frame-ancestors *` for `/embed/<segment>/<token>` only; every other path keeps
@@ -263,14 +337,15 @@ there, while Iframely, Embedly, Notion, Ghost and WordPress pick up the player o
 can force a theme with `?theme=light` or `?theme=dark`, which the inline theme script in
 `app.html` reads in the browser, so the cached HTML stays the same for everyone.
 
-**Robots.** `/post/`, `/decision/`, `/chat/` and `/embed/` are disallowed for crawlers and
-allowed for link-preview agents (with `/oembed`), Iframely and Embedly join the preview agents, and
-every response carries `X-Robots-Tag: noindex, nofollow, noarchive`. AI crawlers stay blocked
+**Robots.** `/post/`, `/decision/`, `/chat/`, `/passport/` and `/embed/` are disallowed for
+crawlers and allowed for link-preview agents (with `/oembed`), Iframely and Embedly join the
+preview agents, and every response carries `X-Robots-Tag: noindex, nofollow, noarchive`. AI crawlers stay blocked
 everywhere.
 
 **Members.** The page fetches `/api/viewer/link/<token>` from the browser after hydration, so the
 ISR HTML stays shared. A member sees the workspace banner with "Open in Reintersect" instead of the
-"Bring your team" conversion strip. The page posts the open beacon once after hydration.
+"Bring your team" conversion strip; on a passport it opens the app home. The page posts the open
+beacon once after hydration.
 
 ## Workspace switch
 
@@ -340,32 +415,38 @@ decision's Reintersect reference, the way a pasted recap share link becomes its 
 dashboard's reference adapter calls the `ResolvePublicLinkShare` RPC (`IntegrationsRPC`,
 `OrgRpcMiddleware`), which parses the URL with `parsePublicLinkUrl`, finds the link by token and
 kind in the caller's workspace only, resolves and persists the canonical reference, and answers
-only with full access. Anything else, including a chat link or a link from another workspace,
-stays a plain link. See [External references](/architecture/external-references#how-a-record-is-created).
+only with full access. Anything else, including a chat or passport link or a link from another
+workspace, stays a plain link. See [External references](/architecture/external-references#how-a-record-is-created).
 
 ## Dashboard
 
 - **Store.** `usePublicLink(source)` (`components/publicLinks/usePublicLink.svelte.ts`) reads
-  `publicLinks.forSource` for a post or decision, or the chat's `publicLink` from
+  `publicLinks.forSource` for a post, decision or passport, or the chat's `publicLink` from
   `publicLinks.forChat` (rooted at the conversation, like `ai.conversation`, rather than at the
   link), the workspace switch and the circle's Connect state, decides whether the viewer may share
   (`canSharePublicly` from `@reintersect/effect/publicLinks`: flag on, workspace on, owner for a
-  chat, otherwise not an external, connected or unsupported source), and runs create, update and
-  stop with authoritative settlement. A row whose token fails `isPublicLinkTokenShape` is the
+  chat, the bearer for a passport, otherwise not an external, connected or unsupported source), and
+  runs create, update and stop with authoritative settlement. A row whose token fails `isPublicLinkTokenShape` is the
   client placeholder: it reads as pending with no URL, so it is never shown or copied.
 - **Freshness.** `publicLinkFreshness` (`@reintersect/effect/publicLinks`) compares the source with `sourceCountAtSnapshot` or
   `decisionId`: "N new replies", "N new messages" (two events per turn), a newer decision version,
-  or "as of" the snapshot time. The dialog's footer offers "Update link" from that line.
+  "N more on your map" for a passport (`newThings`, the node count over the snapshot's,
+  `public_links_dialog_new_on_map`), or "as of" the snapshot time. The dialog's footer offers "Update link" from that line.
 - **Dialog.** `PublicLinkDialog` wraps `ShareLinkDialog` (the dialog the call recap uses too; a
   `Dialog` on desktop, a `Drawer` on phones): the access row with Stop, the link field with Copy,
-  the "Embed card · Copy code" row, the Include replies switch for posts, and the footer line with
-  Update link. Update and changing Include replies confirm inline, since the old URL stops working.
+  the "Embed card · Copy code" row, the Include replies switch for posts or the Show people switch
+  for a passport (off by default; it sends `includePeople`), and the footer line with Update link.
+  Update and changing either switch on an existing link confirm inline, since the old URL stops
+  working.
   Copy and Copy code morph their icon to a check (`$lib/components/copyFeedback`) instead of a
   toast; only a failed copy toasts.
 - **Entry points.** The post menu (`post_menu`), the feed card menu (`feed_menu`), the post's
   Public chip (`post_chip`), the decision menu (`decision_menu`), the decision's chip
-  (`decision_chip`), and the "Public link" row at the bottom of the agent chat's Share popover
-  (`chat_share`). Every circle member sees the Public chip (`PublicLinkChip`) on a shared post or
+  (`decision_chip`), the "Public link" row at the bottom of the agent chat's Share popover
+  (`chat_share`), and the Share pill in the Passport chrome on the cover and the map
+  (`passport_chrome`). `PassportScreen` passes `onShare` to the stage only while `usePublicLink`
+  answers `shareable`, so the pill needs the flag, the workspace switch and the viewer being the
+  bearer. Every circle member sees the Public chip (`PublicLinkChip`) on a shared post or
   decision, since `posts.thisPost` relates its links. The chips, the chat's Share pill globe and its
   "Public link · On" row show whenever a link exists, even with the flag off; only the actions are
   flag-gated.
@@ -375,13 +456,16 @@ stays a plain link. See [External references](/architecture/external-references#
   the switch, then every link in the workspace (`publicLinks.workspaceLinks`) and every shared recap
   (the HTTP list above, paged by `cursor`), each with Stop; the turn-off confirm counts both through
   `GET /workspace/public-links/count`. The list queries skip placeholder tokens and links in circles
-  the caller can no longer read. Without the flag both pages redirect to `/settings`.
+  the caller can no longer read. A passport row reads "Passport" with the `BookUser` icon under the
+  bearer's name, and its "Open in Reintersect" item goes to `/passport` for the bearer only, so an
+  admin's row for someone else's passport has none. Without the flag both pages redirect to
+  `/settings`.
 
 ## Analytics
 
 | Event | Captured by |
 | --- | --- |
-| `public_link_created`, `public_link_rotated` | The server overrides after commit: `link_kind`, `target_link_id`, `target_source_id`, `include_replies` |
+| `public_link_created`, `public_link_rotated` | The server overrides after commit: `link_kind`, `target_link_id`, `target_source_id` (the passport's member id for a passport), `include_replies`, `include_people` |
 | `public_link_stopped` | The stop override: the same ids and `stopped_by` |
 | `public_link_opened` | `POST /public-links/:token/open`, through the sharer |
 | `public_link_conversion_started` | `GET /public-links/:token/start`, under an anonymous id |
@@ -394,12 +478,15 @@ No event carries a token, URL, title or content.
 ## Known limits
 
 - **Two-hour staleness without a hook.** Regenerating or editing a chat message deletes later
-  events without queueing revalidation, and so do workspace deletion and
-  `reconcile-deactivated-member-ownership`. The read path already drops the deleted turns or answers
+  events without queueing revalidation, and so do workspace deletion,
+  `reconcile-deactivated-member-ownership`, and a bearer losing the `passport` flag or eligibility.
+  A bearer who becomes ineligible only reads as unavailable while a `0` verdict is cached (two
+  minutes after they open `/passport`). The read path already drops the deleted turns or answers
   404, so a cached page catches up within the two-hour ISR window. Add a hook (or a `linkIds`
   revalidation) if prompt removal is needed there.
 - **Snapshots outlive schema changes.** A stored payload is decoded with today's `connectView*`
-  schemas. A non-additive change there makes old snapshots read as unavailable. Keep those schemas
+  schemas, and a passport's with `PassportSchema`. A non-additive change there makes old
+  snapshots read as unavailable. Keep those schemas
   additive, or re-snapshot the affected links (`createdById` is known) in the same change.
 - **WebP avatars fall back in the OG card.** The card renderer draws a facehash in place of an
   avatar it cannot decode.

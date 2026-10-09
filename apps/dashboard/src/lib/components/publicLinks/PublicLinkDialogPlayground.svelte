@@ -28,6 +28,7 @@
     kind?: PublicLinkKind;
     status?: PublicLinkStoryStatus;
     includeReplies?: boolean;
+    includePeople?: boolean;
     newSince?: number;
     decisionChanged?: boolean;
     sharer?: string | null;
@@ -37,6 +38,7 @@
 
   interface StorySnapshot {
     readonly includeReplies: boolean;
+    readonly includePeople: boolean;
     readonly snapshotAt: number;
     readonly sharedBy: string;
     readonly count: number;
@@ -47,6 +49,7 @@
     kind = "post",
     status = "shared",
     includeReplies = true,
+    includePeople = false,
     newSince = 0,
     decisionChanged = false,
     sharer = null,
@@ -58,19 +61,31 @@
   const SHARER = "member-sharer";
   const SNAPSHOT_AT = Date.now() - 26 * 60 * 60 * 1000;
   const MESSAGE_EVENTS = 2;
-  const COUNT_AT_SNAPSHOT = { post: 4, decision: 0, agentChat: 12 } satisfies Record<
-    PublicLinkKind,
-    number
-  >;
+  const COUNT_AT_SNAPSHOT = {
+    post: 4,
+    decision: 0,
+    agentChat: 12,
+    passport: 34,
+  } satisfies Record<PublicLinkKind, number>;
   const ENTRY = {
     post: "post_menu",
     decision: "decision_menu",
     agentChat: "chat_share",
+    passport: "passport_chrome",
   } satisfies Record<PublicLinkKind, PublicLinkEntry>;
+  const SOURCE_COLUMNS = {
+    post: { teamId: "team-story", postId: "post-story" },
+    decision: { teamId: "team-story", postId: "post-story" },
+    agentChat: { agentConversationId: "conversation-story" },
+    passport: { passportMemberId: VIEWER },
+  } satisfies Record<PublicLinkKind, Record<string, string>>;
 
   const storyToken = init({ length: 43 });
   const decodeLinkArgs = Schema.decodeUnknownOption(
-    Schema.Struct({ includeReplies: Schema.Boolean }),
+    Schema.Struct({
+      includeReplies: Schema.Boolean,
+      includePeople: Schema.optional(Schema.Boolean),
+    }),
   );
 
   const currentCount = $derived(
@@ -100,6 +115,11 @@
         ownerMemberId: VIEWER,
         eventCount: currentCount,
       })),
+      Match.when("passport", () => ({
+        kind: "passport",
+        memberId: VIEWER,
+        nodeCount: currentCount,
+      })),
       Match.exhaustive,
     ),
   );
@@ -110,11 +130,14 @@
     kind,
     token: storyToken(),
     title,
-    teamId: kind === "agentChat" ? null : "team-story",
-    postId: kind === "agentChat" ? null : "post-story",
-    agentConversationId: kind === "agentChat" ? "conversation-story" : null,
+    teamId: null,
+    postId: null,
+    agentConversationId: null,
+    passportMemberId: null,
+    ...SOURCE_COLUMNS[kind],
     decisionId: snapshot.decisionId,
     includeReplies: snapshot.includeReplies,
+    includePeople: snapshot.includePeople,
     sourceCountAtSnapshot: snapshot.count,
     snapshotAt: snapshot.snapshotAt,
     createdAt: snapshot.snapshotAt,
@@ -129,6 +152,7 @@
     status === "shared"
       ? linkRow({
           includeReplies: kind === "post" && includeReplies,
+          includePeople: kind === "passport" && includePeople,
           snapshotAt: SNAPSHOT_AT,
           sharedBy: sharer === null ? VIEWER : SHARER,
           count: COUNT_AT_SNAPSHOT[kind],
@@ -151,6 +175,7 @@
       onSome: (link) =>
         linkRow({
           includeReplies: link.includeReplies,
+          includePeople: link.includePeople ?? row?.includePeople ?? false,
           snapshotAt: Date.now(),
           sharedBy: VIEWER,
           count: currentCount,

@@ -3,6 +3,7 @@ export * from "./codingRepositories";
 export * from "./featureFlags";
 export * from "./filePreviewKind";
 export * from "./meilisearch";
+export * from "./passport";
 export * from "./prompts";
 export * from "./publicLink";
 export * from "./publicRecap";

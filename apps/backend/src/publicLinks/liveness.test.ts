@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
   BRUNO_MEMBER_ID,
@@ -7,12 +7,46 @@ import {
 } from "@reintersect/database/seedIds";
 import { generateShareToken } from "@reintersect/effect/calls";
 import { PublicLinkUnavailableError } from "@reintersect/effect/errors";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Option } from "effect";
+import { vi } from "vitest";
 import { seedDecision } from "#__test__/index";
 import { BRUNO_OWNER_FABIA_MEMBER, seedInternalCircle } from "#connect/testFixtures";
 import { minutesAfterBase, seedPost } from "#connect/viewTestFixtures";
+import { readCachedVerdict } from "#passport/cache";
 import { resolveLiveLink } from "./liveness";
-import { createPublicLinksTestLayer, seedPostLink } from "./testFixtures";
+import {
+  cachePassportVerdict,
+  createPublicLinksTestLayer,
+  PASSPORT_BEARER,
+  seedPassportLink,
+  seedPostLink,
+} from "./testFixtures";
+
+const passportState = vi.hoisted(() => ({ enabled: true, computations: 0 }));
+
+vi.mock("#passport/flag", async () => {
+  const effect = await import("effect");
+
+  return { passportEnabled: () => effect.Effect.sync(() => passportState.enabled) };
+});
+
+vi.mock("#passport/compute", async () => {
+  const effect = await import("effect");
+
+  return {
+    computePassport: () =>
+      effect.Effect.sync(() => {
+        passportState.computations += 1;
+
+        return effect.Option.none();
+      }),
+  };
+});
+
+beforeEach(() => {
+  passportState.enabled = true;
+  passportState.computations = 0;
+});
 
 const UNAVAILABLE = Exit.fail(new PublicLinkUnavailableError());
 
@@ -168,6 +202,78 @@ describe("public link liveness", () => {
       expect(live).toStrictEqual(Exit.succeed(owned.linkId));
       expect(notOwner).toStrictEqual(UNAVAILABLE);
       expect(deleted).toStrictEqual(UNAVAILABLE);
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
+    "keeps a passport link live on a cold verdict cache without computing a passport",
+    Effect.fn(function* () {
+      const { token, linkId } = yield* seedPassportLink();
+
+      const live = yield* resolvedExit(token);
+
+      expect(live).toStrictEqual(Exit.succeed(linkId));
+      expect(passportState.computations).toBe(0);
+      expect(Option.isNone(yield* readCachedVerdict(PASSPORT_BEARER))).toBe(true);
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
+    "stops a passport link on a cached ineligible verdict or a deactivated bearer",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { token, linkId } = yield* seedPassportLink();
+
+      yield* cachePassportVerdict(true);
+
+      const eligible = yield* resolvedExit(token);
+
+      yield* cachePassportVerdict(false);
+
+      const ineligible = yield* resolvedExit(token);
+
+      yield* cachePassportVerdict(true);
+      yield* db.member.update({
+        where: { id: PASSPORT_BEARER.memberId },
+        data: { deactivated: true },
+      });
+
+      const deactivated = yield* resolvedExit(token);
+
+      expect(eligible).toStrictEqual(Exit.succeed(linkId));
+      expect(ineligible).toStrictEqual(UNAVAILABLE);
+      expect(deactivated).toStrictEqual(UNAVAILABLE);
+      expect(passportState.computations).toBe(0);
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
+    "stops a passport link while the passport flag is off for its bearer",
+    Effect.fn(function* () {
+      const { token } = yield* seedPassportLink();
+
+      yield* cachePassportVerdict(true);
+
+      passportState.enabled = false;
+
+      expect(yield* resolvedExit(token)).toStrictEqual(UNAVAILABLE);
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
+    "refuses a passport link whose sharer is not its bearer",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { token, linkId } = yield* seedPassportLink();
+
+      yield* db.publicLink.update({
+        where: { id: linkId },
+        data: { createdById: BRUNO_MEMBER_ID },
+      });
+
+      expect(yield* resolvedExit(token)).toStrictEqual(UNAVAILABLE);
     }, Effect.provide(createPublicLinksTestLayer())),
   );
 

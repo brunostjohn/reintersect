@@ -4,6 +4,7 @@ import type { Component } from "svelte";
 import type { CircleConnectionMark } from "$lib/components/connect/types";
 import Bell from "@lucide/svelte/icons/bell";
 import Blocks from "@lucide/svelte/icons/blocks";
+import BookUser from "@lucide/svelte/icons/book-user";
 import Bot from "@lucide/svelte/icons/bot";
 import CreditCard from "@lucide/svelte/icons/credit-card";
 import Globe from "@lucide/svelte/icons/globe";
@@ -55,6 +56,7 @@ interface GetSettingsNavigationOptions {
   hasChatImportFeatureFlag?: boolean;
   hasCallsFeatureFlag?: boolean;
   hasPublicLinksFeatureFlag?: boolean;
+  hasPassport?: boolean;
   agentsLabel: string;
 }
 
@@ -90,6 +92,7 @@ export const getSettingsNavigation = ({
   hasChatImportFeatureFlag = false,
   hasCallsFeatureFlag = false,
   hasPublicLinksFeatureFlag = false,
+  hasPassport = false,
   agentsLabel,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
@@ -104,6 +107,16 @@ export const getSettingsNavigation = ({
         mobileHref: "/settings/profile",
         mustExactMatch: true,
       },
+      ...(hasPassport
+        ? [
+            {
+              id: "passport",
+              name: m.passport_settings_nav(),
+              icon: BookUser,
+              href: "/passport?from=settings",
+            },
+          ]
+        : []),
       // The desktop app delivers notifications natively, so the web push
       // settings page only applies to browsers.
       ...(isDesktop

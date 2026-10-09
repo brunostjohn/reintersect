@@ -147,6 +147,7 @@ import {
   SessionSchema,
   UserSchema,
 } from "#middleware/definitions";
+import { PassportUnavailableError } from "#passport/errors";
 import {
   CallProcessingNotRetryableError,
   CallPromiseNotFoundError,
@@ -168,6 +169,8 @@ import { AgentTaskChunksQuerySchema, AgentTaskOutputPageSchema } from "#schema/a
 import {
   CallContextSchema,
   MemberProfileNameSchema,
+  PassportEligibilitySchema,
+  PassportSchema,
   SearchAnswerQuerySchema,
   SearchAnswerSchema,
   SearchSettledSchema,
@@ -1364,6 +1367,17 @@ export const SearchApi = HttpApiGroup.make("Search")
       .middleware(PaidMiddleware),
   );
 
+export const PassportApi = HttpApiGroup.make("Passport")
+  .add(HttpApiEndpoint.get("getPassport", "/passport").addSuccess(PassportSchema))
+  .add(
+    HttpApiEndpoint.get("getPassportEligibility", "/passport/eligibility").addSuccess(
+      PassportEligibilitySchema,
+    ),
+  )
+  .addError(PassportUnavailableError)
+  .addError(DbError)
+  .middleware(PaidMiddleware);
+
 export const IntegrationApi = HttpApiGroup.make("Integrations").add(
   HttpApiEndpoint.get("integrationOAuthCallback", "/integrations/:provider/callback")
     .setPath(Schema.Struct({ provider: Schema.String }))
@@ -2127,6 +2141,7 @@ export const Api = HttpApi.make("Api")
   .add(ChatApi)
   .add(ChatTasksApi)
   .add(SearchApi)
+  .add(PassportApi)
   .add(IntegrationApi)
   .add(IntegrationWebhookApi)
   .add(CallApi)
@@ -2165,6 +2180,7 @@ export const ClientApi = HttpApi.make("Api")
   .add(ChatApi)
   .add(ChatTasksApi)
   .add(SearchApi)
+  .add(PassportApi)
   .add(IntegrationApi)
   .add(CallApi)
   .add(WorkspacePublicRecapsApi)

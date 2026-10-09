@@ -1,7 +1,9 @@
+import type { ActivitySession } from "@reintersect/database";
 import type { Prisma } from "@reintersect/database/generatedClient";
 import type { PublicLinkKind } from "@reintersect/effect/types";
 import type { ShareViewerIdentity } from "#routes/calls/viewerCall";
 import type { ShareViewerCall } from "#schema/shareViewer";
+import type { LiveLink } from "./liveness";
 import {
   agentConversationAccessibleBy,
   PrismaService,
@@ -13,10 +15,14 @@ import {
   getOpenInWorkspacePermalink,
 } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Option } from "effect";
+import { Effect, Match, Option } from "effect";
 import { resolveLiveLink } from "./liveness";
 
 const NOT_A_MEMBER: ShareViewerCall = { member: false };
+
+const WORKSPACE_HOME_PATH = "/";
+
+const PASSPORT_PATH = "/passport";
 
 const READABLE_SOURCE_SELECT = {
   agentConversationId: true,
@@ -42,6 +48,39 @@ const inAppTarget = ({ kind, title, source }: InAppTargetOptions) =>
       })),
     ),
   );
+
+interface SourceTargetOptions {
+  readonly link: LiveLink;
+  readonly session: ActivitySession;
+}
+
+const readableSourceTarget = Effect.fn("publicLinks.viewer.sourceTarget")(function* ({
+  link,
+  session,
+}: SourceTargetOptions) {
+  const db = yield* PrismaService;
+
+  const source = yield* db.publicLink.findFirst({
+    where: {
+      id: link.id,
+      OR: [
+        { post: { team: teamAccessibleBy(session) } },
+        { agentConversation: agentConversationAccessibleBy(session) },
+      ],
+    },
+    select: READABLE_SOURCE_SELECT,
+  });
+
+  return Option.flatMap(Option.fromNullable(source), (readable) =>
+    inAppTarget({ kind: link.kind, title: link.title, source: readable }),
+  );
+});
+
+const passportTarget = ({ link, session }: SourceTargetOptions) =>
+  Option.some({
+    path: session.memberId === link.passportMemberId ? PASSPORT_PATH : WORKSPACE_HOME_PATH,
+    circle: { name: link.organization.name, emoji: "" },
+  });
 
 export interface ReadPublicLinkViewerOptions extends ShareViewerIdentity {
   readonly token: string;
@@ -70,18 +109,10 @@ export const readPublicLinkViewer = Effect.fn("publicLinks.viewer.read")(functio
   if (member === null) return NOT_A_MEMBER;
 
   const session = { memberId: member.id, orgId: link.organizationId, userId };
-  const source = yield* db.publicLink.findFirst({
-    where: {
-      id: link.id,
-      OR: [
-        { post: { team: teamAccessibleBy(session) } },
-        { agentConversation: agentConversationAccessibleBy(session) },
-      ],
-    },
-    select: READABLE_SOURCE_SELECT,
-  });
-  const target = Option.flatMap(Option.fromNullable(source), (readable) =>
-    inAppTarget({ kind: link.kind, title: link.title, source: readable }),
+  const target = yield* Match.value(link.kind).pipe(
+    Match.when("passport", () => Effect.succeed(passportTarget({ link, session }))),
+    Match.whenOr("post", "decision", "agentChat", () => readableSourceTarget({ link, session })),
+    Match.exhaustive,
   );
 
   if (Option.isNone(target)) return NOT_A_MEMBER;
@@ -95,6 +126,6 @@ export const readPublicLinkViewer = Effect.fn("publicLinks.viewer.read")(functio
       ? getOpenInWorkspacePermalink({ origin: appUrl, workspaceId: link.organizationId, path })
       : new URL(path, appUrl).toString(),
     circle,
-    workspace: otherWorkspace ? { name: link.organization.name } : null,
+    workspace: otherWorkspace && link.kind !== "passport" ? { name: link.organization.name } : null,
   } satisfies ShareViewerCall;
 });

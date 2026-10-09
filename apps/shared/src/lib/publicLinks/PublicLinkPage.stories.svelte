@@ -7,6 +7,7 @@
   import { publicLinkPath } from "@reintersect/effect/schema/permalinkUrls";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { resetMode, setMode } from "mode-watcher";
   import { expect, waitFor, within } from "storybook/test";
   import { viewerCallQueryKey } from "$lib/workspaceBanner/viewerCallQuery";
   import { NOT_A_MEMBER } from "$lib/workspaceBanner/viewerCallWire";
@@ -14,7 +15,15 @@
   import PublicLinkStateView from "./PublicLinkStateView.svelte";
   import { PUBLIC_LINK_STORY_FIXTURES } from "./publicLinkStoryFixture";
 
-  const { post, postWithoutReplies, longPost, decision, longDecision } = PUBLIC_LINK_STORY_FIXTURES;
+  const {
+    post,
+    postWithoutReplies,
+    longPost,
+    decision,
+    longDecision,
+    passport,
+    passportWithPeople,
+  } = PUBLIC_LINK_STORY_FIXTURES;
 
   const TOKEN = "Ev7uQf3cWzq2LpN5sXk8Yb1TmR9aHd4GjC6oVe0iUyA";
 
@@ -31,6 +40,13 @@
     workspace: null,
   };
 
+  const PASSPORT_MEMBER: ViewerCall = {
+    member: true,
+    url: "https://app.reintersect.com/",
+    circle: { name: passport.link.title, emoji: "" },
+    workspace: null,
+  };
+
   const pagePathOf = (link: PublicLinkWire) => publicLinkPath({ kind: link.kind, token: TOKEN });
 
   const storyPage = (hash = "") => ({
@@ -43,6 +59,28 @@
       },
     },
   });
+
+  const PASSPORT_PAGE = {
+    sveltekit_experimental: {
+      state: {
+        page: {
+          url: new URL(`${SHARE_ORIGIN}/passport/${TOKEN}`),
+          params: { kind: "passport", token: TOKEN },
+        },
+      },
+    },
+  };
+
+  const passportTheme = (theme: "light" | "dark") => () => {
+    setMode(theme);
+
+    return resetMode;
+  };
+
+  const passportStage = (canvasElement: HTMLElement) =>
+    waitFor(() =>
+      expect(canvasElement.querySelector('[data-testid="public-passport"] canvas')).not.toBeNull(),
+    );
 
   const viewerClient = (answer: ViewerCall) => {
     const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
@@ -209,3 +247,77 @@
 <Story name="Light mode, post" asChild parameters={LIGHT}>{@render screen(post)}</Story>
 
 <Story name="Light mode, decision" asChild parameters={LIGHT}> {@render screen(decision)} </Story>
+
+<Story
+  name="Passport"
+  asChild
+  parameters={PASSPORT_PAGE}
+  beforeEach={passportTheme("dark")}
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await passportStage(canvasElement);
+    await expect(canvas.getByTestId("connect-viewer-conversion-banner")).toBeVisible();
+    await expect(canvas.getByText(m.public_links_viewer_attribution())).toBeVisible();
+    await expect(canvas.queryByTestId("public-link-masthead")).toBeNull();
+  }}
+>
+  {@render screen(passport)}
+</Story>
+
+<Story
+  name="Passport, people shown"
+  asChild
+  parameters={PASSPORT_PAGE}
+  beforeEach={passportTheme("dark")}
+  play={async ({ canvasElement }) => {
+    await passportStage(canvasElement);
+  }}
+>
+  {@render screen(passportWithPeople)}
+</Story>
+
+<Story
+  name="Passport, member"
+  asChild
+  parameters={PASSPORT_PAGE}
+  beforeEach={passportTheme("dark")}
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await passportStage(canvasElement);
+    await expect(
+      canvas.getByRole("link", { name: new RegExp(m.public_links_viewer_member_note()) }),
+    ).toBeVisible();
+    await expect(canvas.queryByTestId("connect-viewer-conversion-banner")).toBeNull();
+  }}
+>
+  {@render screen(passport, PASSPORT_MEMBER)}
+</Story>
+
+<Story
+  name="Phone 390, passport"
+  asChild
+  globals={PHONE_390}
+  parameters={PASSPORT_PAGE}
+  beforeEach={passportTheme("dark")}
+>
+  {@render screen(passport)}
+</Story>
+
+<Story
+  name="Phone 390, passport with people"
+  asChild
+  globals={PHONE_390}
+  parameters={PASSPORT_PAGE}
+  beforeEach={passportTheme("dark")}
+>
+  {@render screen(passportWithPeople)}
+</Story>
+
+<Story
+  name="Light mode, passport"
+  asChild
+  parameters={{ ...LIGHT, ...PASSPORT_PAGE }}
+  beforeEach={passportTheme("light")}
+>
+  {@render screen(passport)}
+</Story>

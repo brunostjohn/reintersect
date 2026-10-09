@@ -11,6 +11,7 @@ import {
   IMPORT_WIZARD_PATHS,
   ONBOARDING_FINISH_PATH_STORAGE_KEY,
 } from "$lib/components/onboarding";
+import { usePassportEligibility } from "$lib/components/passport/data/usePassportEligibility.svelte";
 import { useZeroQuery } from "$lib/components/zero";
 import { importStage, isTerminalView, showsHomeCard } from "./importStage";
 
@@ -49,6 +50,8 @@ export class ChatImportHomeState {
     ).slice(0, ARCHIVE_CIRCLE_LIMIT),
   );
 
+  readonly #passport = usePassportEligibility(() => this.#doneView !== null);
+
   get row() {
     return this.#row;
   }
@@ -63,6 +66,10 @@ export class ChatImportHomeState {
 
   get archiveCircles() {
     return this.#archiveCircles;
+  }
+
+  get passportEligible() {
+    return this.#passport.eligible;
   }
 
   dismiss() {

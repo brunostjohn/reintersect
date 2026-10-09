@@ -1,0 +1,42 @@
+import { copyVitePlugin } from "@reintersect/copy/vite";
+import { sveltekit } from "@sveltejs/kit/vite";
+import { svelteTesting } from "@testing-library/svelte/vite";
+import { defineConfig } from "vitest/config";
+
+const isCI = !!process.env.GITHUB_ACTIONS;
+
+export default defineConfig({
+  plugins: [sveltekit(), copyVitePlugin()],
+  test: {
+    watch: false,
+    clearMocks: true,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+    reporters: isCI ? ["default", "junit"] : ["default"],
+    outputFile: isCI ? { junit: "../../test-results/passport-svelte.xml" } : undefined,
+    projects: [
+      {
+        extends: true,
+        plugins: [svelteTesting()],
+        resolve: { conditions: ["browser"] },
+        test: {
+          name: "client",
+          environment: "jsdom",
+          include: ["src/**/*.test.ts"],
+          exclude: ["src/**/*.server.test.ts"],
+          setupFiles: ["./vitest-setup-client.ts"],
+          server: { deps: { inline: true } },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "server",
+          environment: "node",
+          include: ["src/**/*.server.test.ts"],
+          server: { deps: { inline: true } },
+        },
+      },
+    ],
+  },
+});

@@ -89,6 +89,12 @@ export const httpRoutes = (world: FlowWorld): ReadonlyArray<HttpRoute> => [
   },
   {
     base: "api",
+    method: "GET",
+    path: "/passport/eligibility",
+    handle: () => Effect.succeed(json({ eligible: false })),
+  },
+  {
+    base: "api",
     method: "POST",
     path: "/onboarding/you",
     handle: (request) =>

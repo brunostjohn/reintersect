@@ -6,6 +6,7 @@ import type {
 import { useQuery } from "@reintersect/database/zero/react";
 import { canSharePublicly } from "@reintersect/effect/publicLinks";
 import { queries } from "@reintersect/zero";
+import { Match } from "effect";
 import { useCircleConnection } from "@/components/connect/useCircleConnection";
 import { usePublicLinksFlag } from "@/hooks/publicLinks/usePublicLinksFlag";
 import { useMyMemberId } from "@/lib/member";
@@ -17,16 +18,29 @@ interface GateTargetOptions {
 }
 
 const circleIdOf = (source: PublicLinkSource | undefined) =>
-  source === undefined || source.kind === "agentChat" ? undefined : source.teamId;
+  source?.kind === "post" || source?.kind === "decision" ? source.teamId : undefined;
 
 const gateTargetOf = ({
   source,
   viewerMemberId,
   circle,
 }: GateTargetOptions): PublicLinkGateTarget =>
-  source.kind === "agentChat"
-    ? { kind: "agentChat", ownerMemberId: source.ownerMemberId, viewerMemberId }
-    : { kind: source.kind, circle, unsupported: source.unsupported };
+  Match.value(source).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      post: ({ kind, unsupported }) => ({ kind, circle, unsupported }),
+      decision: ({ kind, unsupported }) => ({ kind, circle, unsupported }),
+      agentChat: ({ ownerMemberId }) => ({
+        kind: "agentChat" as const,
+        ownerMemberId,
+        viewerMemberId,
+      }),
+      passport: ({ memberId }) => ({
+        kind: "passport" as const,
+        ownerMemberId: memberId,
+        viewerMemberId,
+      }),
+    }),
+  );
 
 export const usePublicLinkGate = (source: PublicLinkSource | undefined) => {
   const memberId = useMyMemberId();

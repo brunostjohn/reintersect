@@ -3,6 +3,7 @@
   import Code from "@lucide/svelte/icons/code";
   import MessageSquareReply from "@lucide/svelte/icons/message-square-reply";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Users from "@lucide/svelte/icons/users";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, copyTextToClipboard, IsPhone, Switch, useTimestamp } from "@reintersect/ui";
   import { Match } from "effect";
@@ -19,6 +20,16 @@
     entry: PublicLinkEntry;
   }
 
+  interface Inclusion {
+    icon: typeof MessageSquareReply;
+    label: string;
+    hint: string;
+    initial: boolean;
+    shared: boolean | undefined;
+    confirmOn: string;
+    confirmOff: string;
+  }
+
   let { open = $bindable(false), source, entry }: Props = $props();
 
   const uid = $props.id();
@@ -31,9 +42,9 @@
     live: false,
   }));
 
-  let includeReplies = $state(true);
-  let confirmReplies = $state<boolean | null>(null);
-  let repliesSwitch = $state<HTMLElement | null>(null);
+  let draftInclude = $state<boolean | null>(null);
+  let confirmInclude = $state<boolean | null>(null);
+  let includeSwitch = $state<HTMLElement | null>(null);
   let updateButton = $state<HTMLElement | null>(null);
   let cancelButton = $state<HTMLElement | null>(null);
 
@@ -41,7 +52,6 @@
   const url = $derived(store.loadFailed || disabled ? null : store.url);
   const shared = $derived(url === null ? undefined : store.link);
   const managed = $derived(shared !== undefined && store.shareable);
-  const repliesChecked = $derived(confirmReplies ?? shared?.includeReplies ?? includeReplies);
   const actionHeight = $derived(isPhone.current ? "h-9" : "h-8");
 
   const kindCopy = $derived(
@@ -61,9 +71,45 @@
           title: m.public_links_dialog_title_chat(),
           onHint: m.public_links_dialog_on_hint_chat(),
         }),
+        passport: () => ({
+          title: m.public_links_dialog_title_passport(),
+          onHint: shared?.includePeople
+            ? m.public_links_dialog_on_hint_passport_people()
+            : m.public_links_dialog_on_hint_passport(),
+        }),
       }),
     ),
   );
+  const inclusion = $derived(
+    Match.value(source).pipe(
+      Match.withReturnType<Inclusion | null>(),
+      Match.discriminatorsExhaustive("kind")({
+        post: () => ({
+          icon: MessageSquareReply,
+          label: m.public_links_dialog_replies_label(),
+          hint: m.public_links_dialog_replies_hint(),
+          initial: true,
+          shared: shared?.includeReplies,
+          confirmOn: m.public_links_confirm_replies_on(),
+          confirmOff: m.public_links_confirm_replies_off(),
+        }),
+        passport: () => ({
+          icon: Users,
+          label: m.public_links_dialog_people_label(),
+          hint: m.public_links_dialog_people_hint(),
+          initial: false,
+          shared: shared?.includePeople,
+          confirmOn: m.public_links_confirm_people_on(),
+          confirmOff: m.public_links_confirm_people_off(),
+        }),
+        decision: () => null,
+        agentChat: () => null,
+      }),
+    ),
+  );
+  const sharedInclude = $derived(inclusion?.shared ?? false);
+  const draftIncluded = $derived(draftInclude ?? inclusion?.initial ?? false);
+  const includeChecked = $derived(confirmInclude ?? inclusion?.shared ?? draftIncluded);
   const copy = $derived({
     ...kindCopy,
     offHint: disabled ? m.public_links_dialog_disabled_hint() : m.public_links_dialog_off_hint(),
@@ -94,17 +140,18 @@
         asOf: () => m.public_links_dialog_as_of({ time }),
         newReplies: ({ count }) => m.public_links_dialog_new_replies({ count, time }),
         newMessages: ({ count }) => m.public_links_dialog_new_messages({ count, time }),
+        newThings: ({ count }) => m.public_links_dialog_new_on_map({ count, time }),
         newVersion: () => m.public_links_dialog_new_version({ time }),
       }),
     );
   });
   const confirmMessage = $derived.by(() => {
-    if (shared === undefined || confirmReplies === null) return null;
-    if (confirmReplies === shared.includeReplies) return m.public_links_confirm_update();
+    if (shared === undefined || confirmInclude === null) return null;
+    if (inclusion === null || confirmInclude === sharedInclude) {
+      return m.public_links_confirm_update();
+    }
 
-    return confirmReplies
-      ? m.public_links_confirm_replies_on()
-      : m.public_links_confirm_replies_off();
+    return confirmInclude ? inclusion.confirmOn : inclusion.confirmOff;
   });
 
   const settled = $derived(open && (store.ready || store.loadFailed));
@@ -123,39 +170,39 @@
 
   const setOpen = (next: boolean) => {
     open = next;
-    if (!next) confirmReplies = null;
+    if (!next) confirmInclude = null;
   };
 
-  const flipReplies = (next: boolean) => {
-    if (shared === undefined) includeReplies = next;
-    else confirmReplies = next === shared.includeReplies ? null : next;
+  const flipInclude = (next: boolean) => {
+    if (shared === undefined) draftInclude = next;
+    else confirmInclude = next === sharedInclude ? null : next;
   };
 
   const askToUpdate = async () => {
     if (shared === undefined) return;
 
-    confirmReplies = shared.includeReplies;
+    confirmInclude = sharedInclude;
     await tick();
     cancelButton?.focus();
   };
 
   const cancelUpdate = async () => {
-    const origin = confirmReplies === shared?.includeReplies ? "footer" : "switch";
+    const origin = confirmInclude === sharedInclude ? "footer" : "switch";
 
-    confirmReplies = null;
+    confirmInclude = null;
     await tick();
-    (origin === "footer" ? updateButton : repliesSwitch)?.focus();
+    (origin === "footer" ? updateButton : includeSwitch)?.focus();
   };
 
   const confirmUpdate = () => {
-    if (confirmReplies === null) return;
+    if (confirmInclude === null) return;
 
-    store.update(confirmReplies);
-    confirmReplies = null;
+    store.update(confirmInclude);
+    confirmInclude = null;
   };
 
   const stop = () => {
-    confirmReplies = null;
+    confirmInclude = null;
     store.stop();
   };
 
@@ -202,27 +249,27 @@
   canStop={store.shareable}
   loading={!(store.ready || store.loadFailed)}
   {failure}
-  onCreate={() => store.create(source.kind === "post" && includeReplies)}
+  onCreate={() => store.create(draftIncluded)}
   onStop={stop}
   onCopy={copyLink}
 >
-  {#if source.kind === "post" && store.ready && store.shareable && !store.loadFailed}
+  {#if inclusion && store.ready && store.shareable && !store.loadFailed}
     <div class="flex items-center gap-4">
-      <label for={`${uid}-replies`} class="flex min-w-0 flex-1 cursor-pointer select-none gap-3">
+      <label for={`${uid}-include`} class="flex min-w-0 flex-1 cursor-pointer select-none gap-3">
         <span class="flex h-5 shrink-0 items-center" aria-hidden="true">
-          <MessageSquareReply class="size-4 text-muted-foreground" />
+          <inclusion.icon class="size-4 text-muted-foreground" />
         </span>
         <span class="flex min-w-0 flex-col gap-0.5">
-          <span class="text-sm font-medium leading-5">{m.public_links_dialog_replies_label()}</span>
+          <span class="text-sm font-medium leading-5">{inclusion.label}</span>
           <span class="text-pretty text-[13px] leading-snug text-muted-foreground">
-            {m.public_links_dialog_replies_hint()}
+            {inclusion.hint}
           </span>
         </span>
       </label>
       <Switch
-        id={`${uid}-replies`}
-        bind:ref={repliesSwitch}
-        bind:checked={() => repliesChecked, flipReplies}
+        id={`${uid}-include`}
+        bind:ref={includeSwitch}
+        bind:checked={() => includeChecked, flipInclude}
         disabled={store.pending !== null}
       />
     </div>

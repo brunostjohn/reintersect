@@ -5,7 +5,8 @@
   import { PUBLIC_LINK_STORY_FIXTURES } from "$lib/publicLinks/publicLinkStoryFixture";
   import PublicLinkEmbedCard from "./PublicLinkEmbedCard.svelte";
 
-  const { chat, decision, longPost, post } = PUBLIC_LINK_STORY_FIXTURES;
+  const { chat, decision, longPost, passport, passportWithPeople, post } =
+    PUBLIC_LINK_STORY_FIXTURES;
 
   const PAGE_PATH = "/post/Ev7uQf3cWzq2LpN5sXk8Yb1TmR9aHd4GjC6oVe0iUyA";
 
@@ -47,6 +48,16 @@
 <Story name="Decision" asChild>{@render frame(ready(decision))}</Story>
 
 <Story name="Chat" asChild>{@render frame(ready(chat))}</Story>
+
+<Story name="Passport" asChild>{@render frame(ready(passport))}</Story>
+
+<Story name="Passport, people shown" asChild>{@render frame(ready(passportWithPeople))}</Story>
+
+<Story name="Light mode, passport" asChild parameters={LIGHT}>
+  {@render frame(ready(passport))}
+</Story>
+
+<Story name="Narrow, 320px passport" asChild>{@render frame(ready(passport), 320)}</Story>
 
 <Story name="Long title and names" asChild>{@render frame(ready(LONG_TITLE))}</Story>
 

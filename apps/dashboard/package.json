@@ -116,6 +116,7 @@
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",
+    "@reintersect/passport-svelte": "workspace:*",
     "@reintersect/recap-svelte": "workspace:*",
     "@reintersect/rivetkit-svelte": "workspace:*",
     "@reintersect/sdk": "workspace:*",

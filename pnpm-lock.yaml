@@ -1741,6 +1741,12 @@ importers:
       meilisearch:
         specifier: 'catalog:'
         version: 0.59.0
+      ngraph.graph:
+        specifier: 'catalog:'
+        version: 20.1.2
+      ngraph.leiden:
+        specifier: 'catalog:'
+        version: 0.3.0
       postgres:
         specifier: ^3.4.7
         version: 3.4.7
@@ -2599,6 +2605,9 @@ importers:
       '@reintersect/frecency':
         specifier: workspace:*
         version: link:../../packages/frecency
+      '@reintersect/passport-svelte':
+        specifier: workspace:*
+        version: link:../../packages/passport-svelte
       '@reintersect/recap-svelte':
         specifier: workspace:*
         version: link:../../packages/recap-svelte
@@ -4124,6 +4133,9 @@ importers:
       '@reintersect/facehash':
         specifier: workspace:*
         version: link:../../packages/facehash
+      '@reintersect/passport-svelte':
+        specifier: workspace:*
+        version: link:../../packages/passport-svelte
       '@reintersect/recap-svelte':
         specifier: workspace:*
         version: link:../../packages/recap-svelte
@@ -5342,6 +5354,73 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@28.1.0(@noble/hashes@2.2.0)(supports-color@8.1.1))(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+
+  packages/passport-svelte:
+    dependencies:
+      '@lucide/svelte':
+        specifier: 'catalog:'
+        version: 0.482.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+      '@reintersect/copy':
+        specifier: workspace:*
+        version: link:../copy
+      '@reintersect/effect':
+        specifier: workspace:*
+        version: link:../effect
+      '@reintersect/facehash':
+        specifier: workspace:*
+        version: link:../facehash
+      '@reintersect/ui':
+        specifier: workspace:*
+        version: link:../ui
+      mode-watcher:
+        specifier: 'catalog:'
+        version: 1.1.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+    devDependencies:
+      '@reintersect/typescript-config':
+        specifier: workspace:*
+        version: link:../../config/typescript-config
+      '@storybook/addon-svelte-csf':
+        specifier: 'catalog:'
+        version: 5.1.2(@storybook/svelte@10.3.6(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))(svelte@5.56.8(@typescript-eslint/types@8.64.0)))(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.8.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7))(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@sveltejs/adapter-static':
+        specifier: 'catalog:'
+        version: 3.0.10(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))
+      '@sveltejs/kit':
+        specifier: 'catalog:'
+        version: 2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@sveltejs/package':
+        specifier: 'catalog:'
+        version: 2.5.8(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+      '@sveltejs/vite-plugin-svelte':
+        specifier: 'catalog:'
+        version: 7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@testing-library/svelte':
+        specifier: 'catalog:'
+        version: 5.3.1(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))(vitest@4.1.0)
+      '@types/node':
+        specifier: ^20.19.43
+        version: 20.19.43
+      effect:
+        specifier: 3.22.1
+        version: 3.22.1
+      jsdom:
+        specifier: 'catalog:'
+        version: 27.3.0(supports-color@10.2.2)
+      svelte:
+        specifier: 'catalog:'
+        version: 5.56.8(@typescript-eslint/types@8.64.0)
+      svelte-check:
+        specifier: 'catalog:'
+        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: 'catalog:'
+        version: 8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@27.3.0(supports-color@10.2.2))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
 
   packages/recap-svelte:
     dependencies:

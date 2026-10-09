@@ -71,6 +71,7 @@ describe("robots.txt", () => {
       "Allow: /post/",
       "Allow: /decision/",
       "Allow: /chat/",
+      "Allow: /passport/",
       "Allow: /embed/",
       "Allow: /oembed",
       "Disallow: /",
@@ -107,6 +108,7 @@ describe("robots.txt", () => {
       "Disallow: /post/",
       "Disallow: /decision/",
       "Disallow: /chat/",
+      "Disallow: /passport/",
       "Disallow: /embed/",
       "Disallow: /",
       "Content-Signal: search=no, ai-input=no, ai-train=no",
@@ -123,6 +125,7 @@ describe("robots.txt", () => {
     ["/post/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
     ["/decision/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
     ["/chat/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
+    ["/passport/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
     ["/embed/chat/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE", false],
     ["/oembed", false],
   ])("lets every other robot crawl %s: %s", async (path, allowed) => {
@@ -134,6 +137,7 @@ describe("robots.txt", () => {
   it.each([
     "/post/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE",
     "/post/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE/og.png",
+    "/passport/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE/og.png",
     "/embed/decision/q3Vb8Zp1-xY_4mT0wLr9sKc2dNe7hJa5uGf6iOo8PzE",
     "/oembed?url=https%3A%2F%2Fshared.reintersect.com%2Fchat%2Fq3Vb8Zp1",
   ])("lets link-preview bots fetch %s", async (path) => {

@@ -2105,6 +2105,437 @@ Connect outcomes, so the dashboard adds no event of its own. Stories:
 shared-channel notes in `CirclesWorkbench.stories.svelte`. The fake backend's Acme workspace has
 two shared channels, so the Slack import playthrough passes through the step.
 
+## Passport
+
+`/passport` (`src/routes/(app)/passport/`, behind the PostHog `passport` flag) renders
+`PassportScreen`, which plays the story, shows the cover, and opens the map from the cover's
+Explore. The bearer can share it as a public link from the cover and the map (see
+[Sharing](#sharing)). The data comes from `GET /passport` (see [Passport](/apps/backend#passport)).
+
+The stage lives in [`@reintersect/passport-svelte`](/packages/passport-svelte), and paths below are
+relative to `packages/passport-svelte/src/`. Members open it from Settings, under Personal, as
+Passport (`settingsNavigation.ts`, shown only when `usePassportEligibility` says the member is
+eligible, and linked as `/passport?from=settings`). The dashboard keeps the parts that need its `$lib` in
+`src/lib/components/passport/`: `data/` (`usePassport`, `usePassportEligibility`,
+`usePassportFeature`, and `resolvePassportAvatar`, which `usePassport` hands `toScene` so avatars
+become Apollo URLs with a srcset), `PassportScreen.svelte` and `PassportStatus.svelte`.
+
+### One canvas
+
+The story, the cover and the map share one canvas and one renderer path. `render/renderer.ts`
+draws a `MapFrame` (`render/frame.ts`) with the map painter (`render/map/mapPainter.ts`) in every
+mode. Only the producer of the frame changes:
+
+- **Story and cover.** `StoryDirector` (`stage/storyDirector.svelte.ts`) turns a `StoryCue`
+  (`stage/types.ts`) into a camera pose and a `MapLook`. Its frames carry an empty focus and their
+  own `introMs`, `zoomVelocity` and `moved`.
+- **Map.** `MapController` (`map/mapController.svelte.ts`) owns the camera once Explore hands it
+  over. Its frames always carry `restingLook` (`render/map/look.ts`).
+
+`PassportStageController` (`stage/stageController.ts`) wires them together. It builds the cue from
+the story controller's mode, segment and elapsed time, passes the director the live panel box, and
+draws director frames in the story, on the cover and during the Explore tween. `isAnimating` comes
+from the story controller and the director until the handoff, then from the map. The chapter
+panels, the cover text and the chrome are DOM over the canvas.
+
+`MapLook` is how the story shapes the map:
+
+| Field | Effect in the painter |
+| --- | --- |
+| `offsetX`, `offsetY` | Move the frame centre. `MapPaint.cx` and `cy` are the viewport centre plus the offset. Projection, label parallax, the labels' centre focus and the ring's depth-of-field gradient all use them. |
+| `ringEmphasis` | One value per territory slot. Multiplies the alpha of the ring arcs, the sharp depth layer and the ring labels. The soft depth layer ignores it. |
+| `ringLabelAlpha` | Multiplies the ring labels, on top of the emphasis. |
+| `labelAlpha` | Multiplies the terrain labels, composed with the focus dim. |
+| `hudAlpha` | Multiplies the readout (`render/map/hud.ts`). |
+| `faceNameAlpha` | Multiplies the bearer's name under the face. The face itself stays. |
+| `overlays` | The story overlays to draw, each with `kind`, `alpha` and `elapsedMs`. |
+
+### Story camera
+
+`StoryController` (`story/controller.svelte.ts`) plays the segments from `story/segments.ts`: the
+time-lapse, then people, territory and decisions when the scene has them, each lasting
+`CHAPTER_MS`. The story is a camera tour over the map. `createStoryShots` (`stage/storyCamera.ts`)
+gives each cue a target pose (centre, zoom and frame offset). The target is recomputed every frame
+from the viewport and the live panel box, so resizes and panel swaps stay correct.
+
+The rest frame (`restPose`) fits the summary ring, `RING_RADIUS` times `mapFit`, beside the panel:
+
+- **Desktop, 720 px and wider.** The ring centres in the room between the panel's right edge plus
+  24 px and 16 px from the viewport's right edge. Zoom keeps 150 px of label room on each side and
+  60 px above and below, clamped to 0.5 to 0.95 in the story and 0.5 to 1 on the cover.
+- **Phone.** The ring centres in the band between 64 px from the top and 12 px above the panel, at
+  zoom 0.45 to 1.
+- **No panel box yet.** Offset 0 and zoom 0.9.
+
+| Cue | Target | Tween |
+| --- | --- | --- |
+| Time-lapse | The rest frame. Every entry restarts at 2.6× (at the rest zoom with reduced motion) and resets `introMs` to 0. | 5200 ms after a 250 ms delay, on the chapter clock. |
+| People | The box around you and the listed people with nodes, filling 0.7 × 0.75 of the room beside the panel (above it on phones), at the rest zoom to 2.6×. | 1300 ms |
+| Territory | The rest frame, nudged 0.08 toward the chosen territories' mean direction. | 1200 ms |
+| Decisions | The rest frame at 0.86 of its zoom. | 1200 ms |
+| Cover | The cover's rest frame. | 700 to 1500 ms, by zoom distance. |
+| Explore | `x` 0, `y` 0, `z` 1 at offset 0. | 900 ms |
+
+- **Tweens.** Log zoom, the centre and both offsets ease with `easeInOutCubic` from the pose on
+  screen. The time-lapse runs on the chapter clock, so a pause freezes the camera with the story.
+  Every other tween runs on the wall clock. Reduced motion makes each tween 1 ms.
+- **Entry clock.** `introMs` drives the map's entry curves. In the story it advances with the
+  chapter's elapsed time, so the time-lapse plays the entry (connections pop out from you, your
+  hills grow) while the camera pulls back, and a pause holds it. On the cover it advances with wall
+  time and starts at least at `INTRO_END_MS + 2000`, so the cover never shows a half-grown map.
+  Reduced motion pins it at `REDUCED_INTRO_MS`.
+- **Landed time.** The director exposes `landedMs` as `$state`: the first-seen time of the last of
+  your nodes to land, updated only when the landed count changes. During the time-lapse,
+  `StoryController.readout` and `weekStartMs` follow it, so the panel's counts and week match the
+  canvas.
+
+### Story look
+
+`StoryLook` (`stage/storyLook.ts`) holds one spec per cue:
+
+| Look | Ring emphasis | Ring labels | Terrain labels | Readout | Face name | Overlay |
+| --- | --- | --- | --- | --- | --- | --- |
+| Time-lapse | 1 | 1 | 0.85 | 0 | 1 | None |
+| People | 0.3 | 1 | 0 | 0 | 0 | People |
+| Territory | 1 on the chosen territories, 0.22 elsewhere | 1 | 0.55 | 0 | 1 | Territory |
+| Decisions | 0.2 | 0 | 0.2 | 0 | 1 | Decisions |
+| Cover | 1 | 1 | 1 | 0 | 0 | None |
+| Explore | 1 | 1 | 1 | 1 | 1 | None |
+
+The Explore spec equals `restingLook`, so the handoff to `MapController` changes nothing on screen.
+
+- **Blending.** A new spec blends in over 520 ms with `easeInOutCubic`. A change mid-blend starts
+  from the current mix (`mixSpec`).
+- **Overlays.** An overlay's alpha approaches 1 while its chapter is current and 0 otherwise,
+  exponentially with τ 160 ms. Its `elapsedMs` is the chapter's elapsed time, frozen once the
+  chapter stops being current, so a leaving overlay fades out in place.
+- **Reduced motion.** Specs and overlay alphas snap, and the painter draws each overlay at its end
+  state.
+
+### Story overlays
+
+`render/map/storyOverlays.ts` draws each overlay in `look.overlays` above 0.005 alpha. They draw
+after the focus ring and before the face, the ring labels and the readout. Each overlay first lays
+a veil (`render/map/storyVeil.ts`): the ground colour over the whole canvas, with an even-odd keep
+path cut out where it needs one. `curve` in the same file draws the growing links with a 0.12 bend.
+
+- **People** (`render/map/peopleOverlay.ts`). The veil is 0.74. Of the first `STORY_PEOPLE_LISTED`
+  (5) people, each who has a node and isn't you gets a marker, ranked by list position. From
+  `personAppearMs(rank)` a violet link grows out of your face over 560 ms. `PERSON_LAND_MS` later
+  the marker lands over 380 ms, growing from 10 to 17 px: their face clipped to a circle inside a
+  2 px violet ring, and their name as a haloed label sprite (600, 13 px) on the right, or on the
+  left within 150 px of the right edge.
+- **Territory** (`render/map/territoryOverlay.ts`). The veil is 0.6 everywhere except wedges over
+  the chosen territories. A 1.5 px violet bracket arc sits 7 px outside each chosen ring arc and
+  sweeps along it over 1100 ms from `territoryAppearMs(rank)`.
+- **Decisions** (`render/map/decisionsOverlay.ts`). The veil is 0.5. One radial stacked bar per
+  week stands 10 px outside the ring, starting at the top and running clockwise: shaped in `yours`,
+  owned in `soft`, kept in `grey`. An empty week gets a 1.5 px `faint` stub. The bars grow in a
+  sweep from `DECISIONS_SWEEP_FROM_MS` over `DECISIONS_SWEEP_MS`. The first week's month and year,
+  uppercase in 10.5 px mono, sit above the top bar.
+
+### Chapter panels
+
+`story/ChaptersOverlay.svelte` shows one chapter panel at a time (`ChapterTimelapse`,
+`ChapterPeople`, `ChapterTerritory` or `ChapterDecisions`), keyed by chapter. The leaving panel
+fades out over `PANEL_OUT_MS` (170 ms). The next one then rises `PANEL_RISE_PX` (10 px) over
+`PANEL_IN_MS` (280 ms) with `EASE_OUT`. Reduced motion fades only.
+
+- **Layout.** The stage root is a size container. From 720 px wide, the panel sits on the left at
+  `clamp(24px, 4cqw, 56px)`, vertically centred and `min(380px, 31cqw)` wide. The cover block
+  takes the same spot at `min(440px, 34cqw)`. Under 720 px both sit at the bottom, 20 px from the
+  sides and the bottom edge.
+- **Measuring.** The stage measures whichever block is visible through its `panel` attachment
+  (`stage/panelTracker.ts`): the chapter panel in the story, the cover text on the cover. It reads
+  offset geometry relative to the canvas, so the entry rise never skews the box. It measures again
+  on resize and redraws when the box changes.
+- **Shared timing.** `story/timing.ts` holds the chapter durations and every beat that the canvas
+  and the DOM share, so markers and rows land together. A people row rises when its marker lands,
+  at `personAppearMs(rank) + PERSON_LAND_MS`. A territory row rises at `territoryAppearMs(rank)`,
+  and its bar fills from `TERRITORY_BAR_AT_MS` over 900 ms. Numerals count up from `COUNT_FROM_MS`
+  over `COUNT_MS`. Rows follow the chapter's elapsed time, so a pause freezes them too.
+- **People rows.** `FacehashAvatar` at 36 px, photo first with the facehash fallback, then the name
+  and the first two non-zero shared stats.
+
+### Cover, Explore and back
+
+The cover is the map at rest beside the bearer's name. `PassportCover.svelte` shows the name (bold,
+`clamp(72px, 9cqw, 136px)`), the readout strip (since, circles, people, things) and Explore. Explore
+is a 44 px brand violet pill and the screen's only purple action. The cover look hides the canvas
+readout and the name under the face, since the cover text names the bearer.
+
+- **Explore.** `stage.explore()` moves the story machine to map mode. The director tweens to the
+  fit view at offset 0 over 900 ms and blends to the Explore look. When the tween settles, the
+  stage hands off: `mapReady` turns true, and `MapController` resizes and enters with
+  `intro: false`, starting from that same view. The map surface, the focus card and the controls
+  mount only once `mapReady` is true. With `initialMode: "map"` the stage skips the story and the
+  cover and enters the map directly, entry playing, once the fonts load.
+- **Back to the cover.** `stage.back()` clears the focus, seeds the director with the map's current
+  view, drops `mapReady`, and returns the story machine to the cover. The tween's duration scales
+  with the zoom distance: `700 + 260·abs(ln(z / restZ))` ms, clamped to 700 to 1500 ms. When that
+  distance is above 0.4, the offset only starts to slide at 0.35 of the tween, so a deep zoom pulls
+  out before the map slides over beside the cover. `coverShown` turns true at 0.55 of the tween (at
+  once with no tween), which reveals the cover text. Focus is never moved onto the cover; the map
+  surface takes focus on entry for keyboard navigation but draws no ring of its own.
+
+### Faces
+
+People on the canvas are photos or real facehashes, never initial discs.
+
+- **Facehash.** `render/map/facehashImage.ts` mounts the real `Facehash` from
+  `@reintersect/facehash` into a detached element with `mount` and `flushSync`, then reads the
+  markup and unmounts. It passes the member id, the same two initials as `FacehashAvatar` and
+  `intensity3d="medium"`. `facehashSvg`, a pure function with a unit test, flattens the markup into
+  one standalone 192 px SVG: the background colour, the glow, and the face plane with its
+  `foreignObject`s and comments stripped. The SVG decodes as an `HTMLImageElement` from a data URI,
+  cached by member id.
+- **Story people.** `render/map/peopleFaces.ts` loads each listed person's photo at 96 px, with
+  CORS first and then without. It falls back to the facehash when there is no photo or both loads
+  fail. Each image is drawn onto a 96 px surface, and `onReady` redraws the canvas.
+- **The bearer.** `render/map/face.ts` reads the bearer's photo on its own 256 px surface with
+  `getImageData` and maps it to a tritone. A photo without CORS headers falls back to a composite
+  duotone. With no photo, or when both loads fail, the face is their facehash.
+
+### World coordinates
+
+`model/world.ts` (`toSceneWorld`) runs once at the end of `toScene` and stores `scene.world`. The
+painter, the terrain build, the hit lists, the focus and territory flights, and the story camera
+and overlays all read these numbers.
+
+- **Rotation.** A world angle is the wire angle plus `rotation = −0.78π − mid(territories[0])`. The
+  backend sorts territories by affinity, so the member's top territory always sits up and to the
+  left.
+- **Band radius remap.** The radii observed in each band are stretched linearly, smallest to
+  largest, onto a fixed span: yours 0.25 to 0.6, your circles 0.66 to 0.82, further out 0.86 to
+  0.98. A band with a single radius divides by 1. The bearer stays at the origin, and the summary
+  ring sits at `RING_RADIUS` 1.08 (`render/map/ring.ts`).
+- **Projection.** The world is y down. A point projects to `w/2 + (x − view.x)·fit·z`, and likewise
+  for y. `mapFit` (`map/view.ts`) sets `fit` to `min(0.33·w, 0.36·h)`, or `min(0.28·w, 0.36·h)` on
+  views narrower than 600px.
+
+| Field | Holds |
+| --- | --- |
+| `x`, `y` | World position per node. |
+| `day` | Whole days from the timeline start to the node's first sighting. |
+| `mine` | Your nodes, by day, then salience descending. The entry lands them in this order. |
+| `others` | Every node except you. |
+| `priority` | Nodes by band, then salience descending. Drawing and labelling use this order. |
+| `landAtMs` | When each of your connections lands during the entry: `800 + 3000·(0.55·rank share + 0.45·day share)`. 0 for other nodes. |
+| `territories`, `maxMine` | Territory arcs in world angles with `mine` and `total` counts. The largest `mine` (at least 1) scales the ring's thickness. |
+
+### Terrain
+
+`terrain/buildTerrain.ts` builds the density contours from `scene.world`. It splats Gaussian fields
+on a 170-cell grid (`field.ts`; your nodes weigh `0.4 + √salience`, everything else 1). It traces
+marching-squares contour segments into `Float32Array`s (`contour.ts`) and names the peaks
+(`peaks.ts`). It also builds the eight growth snapshots that the entry crossfades through
+(`growth.ts`).
+
+The build is pure and theme-free, and it takes about 80 to 200 ms, so `toScene` leaves it out. The
+painter memoises it in `prepare()` and caches the segments as `Path2D`s (`createTerrainPaths` in
+`render/map/terrainPass.ts`). `renderer.prepareMap()` schedules `prepare()` with
+`requestIdleCallback`, or a 200 ms timeout where idle callbacks are missing. The stage calls it when
+the canvas mounts, so the terrain is usually ready before Explore. Otherwise the first map frame
+builds it synchronously. If the build takes more than 250 ms on large passports, move it to a Web
+Worker.
+
+### Controller and painter
+
+`map/mapController.svelte.ts` (`MapController`) owns everything that changes over time:
+
+- the camera (`MapViewState` in `map/view.ts`);
+- input (the `surface` attachment from `map/mapSurface.ts`, `map/dragSession.ts`, `map/input.ts`);
+- focus (`MapFocus`);
+- queued flights;
+- the entry clock, `introMs`.
+
+`step(nowMs, dtMs, viewport)` advances them and returns a `MapFrame` (`render/frame.ts`), which
+carries `view`, `fit`, `nowMs`, `dtMs`, `introMs`, `zoomVelocity`, `moved`, `focus` and `look`.
+`focus` holds the shown index, the eased amount, the neighbour `keep` mask and `sinceMs`, and
+`look` is always `restingLook`. The controller's runes (`canZoomIn`, `canZoomOut`, `canFit`,
+`focus.index`, `announcement`) drive the Svelte chrome.
+
+`render/map/mapPainter.ts` (`createMapPainter`) keeps no clock. It derives every entry curve and
+zoom fade from the frame and draws in a fixed pass order:
+
+1. Ground.
+2. Summary ring: the depth layers once the blur passes 0.01 after the entry and the sprites exist,
+   otherwise drawn live.
+3. Connections from you.
+4. Terrain.
+5. Nodes, which register label anchors and node hits.
+6. Label selection.
+7. Label update and draw.
+8. Focus links.
+9. Focus ring.
+10. Story overlays from `look.overlays`.
+11. Face and name.
+12. Ring labels, which become the territory hit boxes.
+13. Readout.
+14. One ring sprite level, built if any are missing.
+
+The painter keeps only caches (terrain, sprites, the label store, the face) and the last frame's
+hits. The controller reads those `MapHits` through `renderer.mapHits()` for taps, the hover cursor,
+and arrow-key focus moves. A tap on a ring label flies to that territory, a tap within
+`max(r + 6, 10)` px of a node focuses it, and a tap on empty space clears the focus. The painter's
+`busy()` keeps the frame loop running while labels or focus links settle, while a sprite level is
+pending, and until 1400 ms after the entry ends at 4900 ms.
+
+### Renderer rules
+
+- **Per-frame contexts.** The visible canvas's context never sets `filter` or `shadowBlur` and
+  never calls `getImageData`. `render/map/mapPainter.test.ts` asserts this with a recording
+  context. Off-screen sprite builds may use them: the label halos, the ring blur levels, and the
+  face tritone.
+- **Ring blur.** Safari through 26.x ignores the canvas `filter`, so nothing uses it.
+  `render/map/ringSprites.ts` builds blur levels of 0, 2, 4 and 7 px (padded 39 px; level 0 at the
+  full pixel ratio, the rest at half) with the shadow-offset trick. It strokes the ring one sprite
+  width off the surface and sets `shadowOffsetX` and `shadowOffsetY` to pull the `shadowBlur`
+  shadow back on, so only the blurred copy lands. It builds one level per frame after the entry. The
+  on-screen blur is `16·blurP` px, drawn by crossfading the two nearest levels.
+- **Ring depth of field.** Past 1.22× the ring is composited from two masked layers, each in a
+  reusable viewport-sized off-screen canvas. The soft layer holds the blurred sprites. The sharp
+  layer holds live vector arcs, with thickness capped at 2.2× zoom, and fades out between 7× and
+  11×. A radial gradient at the frame centre (inner 0.16, outer 0.5 of the short side) cuts each
+  layer with `destination-in`: sharp inside, soft outside. Panning toward the ring's edge brings the
+  nearby arc into focus. The layers are recreated when the backing size changes.
+- **Batched circles.** `morphPath` (`render/map/morph.ts`) traces circles with four `arcTo` calls,
+  and `render/map/nodesPass.ts` fills or strokes each run of equal band and alpha as one path.
+  During the port, a single path of `arc` circles measured far slower. Settled connections batch
+  too, with one path per 0.05 px width bucket (`render/map/connections.ts`).
+- **Pixel ratio.** Sprite caches are keyed by the real device pixel ratio (`MapPaint.dpr`, capped at
+  2), not the canvas's backing ratio (`backingDpr`). The renderer lowers the backing ratio to 1.25
+  when frames average more than 22 ms and restores it 300 ms after drawing stops. Keying caches on
+  the backing ratio would rebuild every sprite and feed the slowdown. Ring sprites key on
+  `theme|fit|dpr` and label sprites on `ground|dpr|font|color|text` (cleared past 1500 entries). A
+  change of theme, viewport or ratio clears the label store and both sprite caches.
+
+### Labels
+
+`render/map/labelStore.ts` keeps labels across frames. `render/map/terrainLabels.ts`
+(`selectTerrainLabels`) supplies the candidates and blockers:
+
+- **Candidates:** peak names until 2.4×, then visible nodes in `priority` order. Further-out nodes
+  only qualify past 2.2×.
+- **Blockers:** the face and name, the previous frame's ring labels, and nodes with a radius above
+  4.5 px.
+
+`render/map/labelSprites.ts` renders each label once as a sprite with a ground-coloured halo.
+
+- **Continuous re-pick.** `createLabelCadence` (`render/map/paintContext.ts`) selects again every
+  120 ms, or when log zoom moves by more than 0.03 since the last pick. It only re-picks when the
+  camera moved or during the entry.
+- **Parallax.** Labels sit on a nearer plane, pushed 0.035 of their offset away from the frame
+  centre. They slide 10 px in along that ray as they fade in (τ 260 ms in, 120 ms out).
+- **Centre focus.** Opacity falls off with elliptical distance `d` from the frame centre, as
+  `1 − smoothstep(0.42, 0.9, d)`. Candidates below 0.12 are skipped, and distance adds to a
+  candidate's score.
+- **Sides.** A new label tries the right of its node, then the left. A showing label keeps its
+  side, and one still fading (alpha above 0.05) can only come back on its own side. A label that
+  changes side restarts from alpha 0, so no label ever jumps across its node while visible.
+- **Zoom-out fade.** Each label remembers the zoom it was born at and fades by
+  `1 − smoothstep(0.05, 0.3, ln(bornZ / z))`. It stays only while that is above 0.35. No new labels
+  spawn while zoom velocity is below −0.35, which is a fast zoom out.
+- **Cells.** A new node label claims a 190 × 54 px cell. Peak labels don't claim cells.
+
+### Input and camera
+
+- **Goal and follower.** `MapViewState` keeps a `goal` and the drawn `cam`. Wheel-family input
+  writes only the goal, and each frame follows it with `k = 1 − e^(−dt/τ)` on log zoom and the
+  centre. τ is 40 ms for trackpad pan, pinch and Safari gestures, and 85 ms for the mouse wheel,
+  keys and double-click.
+- **Pinned zoom anchor.** Every zoom pins the world point under the cursor as `sx`, `sy`, `wx`,
+  `wy`. While the anchor is set, the follower eases log zoom and derives the centre from it, so the
+  point under the cursor does not drift. A pan drops the anchor. Settling copies the goal to the
+  camera, clears the anchor and resets τ to 85 ms.
+- **Wheel.** `wheelAction` (`map/input.ts`) classifies each event, with line deltas at 16 px and
+  page deltas at one viewport height:
+  - ctrl+wheel is a trackpad pinch (`zoomNow`, factor `e^(−dy·0.01)`), ignored while a Safari
+    gesture is active;
+  - `deltaMode` 1, or `dx` 0 with an integer `|dy|` of at least 100, is a mouse wheel (`zoomAt`,
+    factor `e^(−dy·0.0018)`);
+  - anything else is a two-finger pan at 1:1 (`panBy`).
+
+  Safari `gesturestart`, `gesturechange` and `gestureend` zoom by the scale ratio
+  (`safariGestureStep`).
+- **Direct input.** A pointer drag (4 px slop, no inertia) and a touch pinch write the camera
+  directly, at 1:1.
+- **Keys and clicks.** Double-click zooms 2.2×. + and − zoom 1.5× about the centre, and 0, Home
+  and the Fit control fly to the overview. Escape clears the focus first, then returns to the
+  cover.
+- **Limits and flights.** Zoom is clamped to 1 to 16, and the centre to `±1.15·(1 − 1/z)`. Flights
+  ease log zoom with `easeInOutCubic`, with the pan leading by 1.1×. A flight takes 1100 ms by
+  default, 700 ms to a focus, and 1 ms with reduced motion.
+- **Frame clock.** `render/frameLoop.ts` derives `dtMs` from rAF timestamps. The first frame after
+  idle is 16.7 ms and every later frame is clamped to 1 to 50 ms. The loop stops scheduling when
+  nothing animates. `zoomVelocity` blends `ln(z / previous z) / dt` in at 0.35 per frame.
+
+### Theme
+
+`PassportStage.svelte` takes the `theme` prop when one is passed (stories and playgrounds pass
+one), else mode-watcher's `mode.current`, else light. It sets `class:dark` on the stage root, so a
+stage forced dark styles its own `dark:` chrome (the focus card, the map controls and the chrome
+pills) even when the page is light. It paints the root's ground and text from
+`PASSPORT_THEMES[theme]` and hands the panels and the cover the same tokens as CSS variables:
+`--passport-fg`, `--passport-secondary`, `--passport-yours`, `--passport-yours-text`,
+`--passport-soft` and `--passport-grey`, plus the `--passport-sans` and `--passport-mono` font
+stacks.
+
+The renderer reads the theme every frame through `options.theme()`. `PASSPORT_THEMES`
+(`render/theme.ts`) holds the zinc grounds and violet tokens for each theme. A theme change clears
+the map's label store and sprite caches and recreates the face.
+
+### Focus
+
+- **State.** `MapFocus` (`map/mapFocus.svelte.ts`) holds the focused index and eases its amount
+  exponentially (τ 140 ms). It builds the `keep` mask from the full adjacency (`focusKeep`),
+  announces the focus, and captures `passport_map_focused` after an 800 ms dwell.
+- **Camera.** `focusView` (`map/mapTargets.ts`) frames the node and all its neighbours in 0.62 of
+  the view, at zoom 1.4 to 5.5, biased 35% toward the node. Narrow views lift the node above the
+  docked card. A node with no links gets at least 2.8×.
+- **Canvas.** Nodes outside the `keep` mask dim to 0.28 (`render/map/nodesPass.ts`). In
+  `render/map/focusPass.ts`, `focusLabelDim` fades out the store's labels for the focused node and
+  its neighbours, and dims other node labels to 0.28 and peak labels to 0.4. `drawFocusLinks` grows
+  a curve to each neighbour, staggered 40 ms and lasting 360 ms each: violet to yours, grey to the
+  rest. Each curve ends in a landing ring and the neighbour's name.
+- **Card.** `focusCardModel` (`map/focusCard.ts`) feeds `MapFocusCard.svelte`: the type glyph,
+  name, band chip and `passport_focus_meta`, a `passport_focus_connections` heading, up to 7
+  rows, then `passport_focus_more_on_map`. Clicking a row hops the focus to that node
+  (`focusNode(index, "card")`).
+- **Rows.** Rows are verb-first and grouped by verb, with the verb shown once per group. Groups
+  sort by how many of your things they hold, then by size. Rows within a group sort by band, then
+  salience.
+- **Verbs.** When the focused node is the edge's source, the verb is the humanised relation. When it
+  is the target, the verb comes from `passport_relation_inverse` in
+  `packages/copy/messages/en/passport.json`: an ICU select keyed by relation, so `depends_on` reads
+  "needed by" and `located_in` reads "home to". Its `other` case reads "linked to". Add a case when
+  the graph gains a relation.
+
+### Sharing
+
+On the cover and the map the chrome shows a Share pill just before Close, which opens the standard
+`PublicLinkDialog` (see [Public links](#public-links)). `PassportScreen.svelte` builds the source
+from the ready scene (`kind: "passport"`, the bearer's `memberId` and the scene's node count as
+`nodeCount`) and passes `onShare` to `PassportStage` only while `usePublicLink` answers
+`shareable`: the `public-links` flag is on, the workspace's public links switch is on, and the
+viewer is the bearer. Without `onShare` the chrome draws no pill. The dialog mounts with
+`entry="passport_chrome"` and adds the Show people switch, off by default, so people show as
+nameless faces unless the bearer turns it on. Flipping it on an existing link confirms first,
+because that rotates the link. The share app renders the same stage with `variant="public"`; see
+[Share app: Public links](/apps/shared#public-links) and the package's
+[public mode](/packages/passport-svelte#public-mode).
+
+### Analytics
+
+Passport captures three events: `passport_story_started` and `passport_story_completed` from
+`story/controller.svelte.ts`, and `passport_map_focused` from `map/mapFocus.svelte.ts`. The package
+has no analytics client: both call the `capture` prop that `PassportStage` threads through
+`PassportStageController`, and `PassportScreen.svelte` passes
+`(event, properties) => analytics.capture(event, properties)`. The story camera, the overlays, the
+cover and the Explore and back choreography only present those outcomes, so they add no events of
+their own. Sharing adds no Passport event either: the dialog captures `public_link_dialog_opened`
+with the `passport_chrome` entry, and the backend captures the link's creation, rotation and stop.
+
 ## Conversation nudges
 
 `$lib/components/teams/postView/nudges` holds two quiet one-line prompts inside the post view, each
@@ -2167,21 +2598,24 @@ mention unavailable to that audience, and cancel abandons the submit. Both termi
 
 ## Public links
 
-[Public links](/architecture/public-links) let a member share a frozen copy of a post, a decision
-or an agent chat with anyone. Everything here is behind the `public-links` PostHog flag
-(`usePublicLinksFlag`, on in development); without it no entry point, chip or settings page shows.
+[Public links](/architecture/public-links) let a member share a frozen copy of a post, a decision,
+an agent chat or their passport with anyone. Everything here is behind the `public-links` PostHog
+flag (`usePublicLinksFlag`, on in development); without it no entry point, chip or settings page
+shows.
 The code lives in `src/lib/components/publicLinks/` and `src/lib/components/ui/settings/parts/publicLinks/`,
 and the copy in `public-links.json`.
 
 - **`usePublicLink(source)`** (`usePublicLink.svelte.ts`) is the one store. `PublicLinkSource` is
   `{ kind: "post", postId, teamId, replyCount, unsupported }`,
-  `{ kind: "decision", postId, teamId, currentDecisionId, unsupported }` or
-  `{ kind: "agentChat", conversationId, ownerMemberId, eventCount }`; `unsupported` is true for an
+  `{ kind: "decision", postId, teamId, currentDecisionId, unsupported }`,
+  `{ kind: "agentChat", conversationId, ownerMemberId, eventCount }` or
+  `{ kind: "passport", memberId, nodeCount }`; `unsupported` is true for an
   app-stream thread or a post authored by an app or agent, which the server refuses. The store
-  reads `publicLinks.forSource` for a post or decision or `publicLinks.forChat` (the chat's
-  `publicLink`) for a chat, `orgs.current` (`publicLinksEnabled`), the circle and its Connect
-  state, and answers `ready`, `shareable` (`canSharePublicly` from `@reintersect/effect/publicLinks`: flag on,
-  workspace on, the owner for a chat, otherwise not an external, connected or unsupported source),
+  reads `publicLinks.forSource` for a post, decision or passport or `publicLinks.forChat` (the
+  chat's `publicLink`) for a chat, `orgs.current` (`publicLinksEnabled`), the circle and its Connect
+  state (a chat or a passport has no circle), and answers `ready`, `shareable` (`canSharePublicly`
+  from `@reintersect/effect/publicLinks`: flag on, workspace on, the owner for a chat, the bearer
+  for a passport, otherwise not an external, connected or unsupported source),
   the link and its URL (`getPublicLinkPermalink` on `SHARE_URL`), the embed code
   (`getPublicLinkEmbedHtml`), the sharer's name when it is someone else, `freshness`, and `create`,
   `update` and `stop`. Create and update send a cuid placeholder token with `settlement:
@@ -2193,22 +2627,27 @@ and the copy in `public-links.json`.
 - **Freshness.** `publicLinkFreshness` (from `@reintersect/effect/publicLinks`) compares the source with the
   link: new replies (`replyCount` minus `sourceCountAtSnapshot`, posts with replies only), new
   messages (the event difference halved, two events per turn), a newer decision version
-  (`currentDecisionId` against `decisionId`), or "as of" the snapshot time.
+  (`currentDecisionId` against `decisionId`), new things on a passport map (`nodeCount` minus
+  `sourceCountAtSnapshot`), or "as of" the snapshot time.
 - **`PublicLinkDialog`** wraps `ShareLinkDialog` (moved from the recap's `RecapShareDialog` and
   shared with `RecapShare`, which passes its own `ShareLinkDialogCopy`): a `Dialog` on desktop and a
   `Drawer` on phones, with the access row (Globe or Lock) and Stop, the link field and Copy, the
-  quieter "Embed card · Copy code" row, the Include replies switch for posts (on by default), and
-  the footer line with Update link. Update and flipping Include replies on an existing link confirm
-  inline, because the old URL stops working. `canCreate` hides the create action while the
-  workspace switch is off; options that do not apply are hidden, never disabled.
+  quieter "Embed card · Copy code" row, the Include replies switch for posts (on by default) or the
+  Show people switch for a passport (off by default; it sends `includePeople`, and the on hint says
+  whether people show), and the footer line with Update link; the dialog's `inclusion` match picks
+  the switch per kind. Update and flipping either switch on an existing link confirm inline before
+  the rotate (`public_links_confirm_people_on` or `_off` for a passport), because the old URL stops
+  working. `canCreate` hides the create action while the workspace switch is off; options that do
+  not apply are hidden, never disabled.
 - **`PublicLinkChip`** is the "Public" qualifier chip (`QUALIFIER_CHIP_CLASS` from
   `@reintersect/connect-svelte/metaChip`) every circle member sees on a shared post or decision;
   with `onOpen` it opens the dialog. `posts.thisPost` relates the post's `publicLinks`, so the chip
   needs no extra query.
 - **Entry points** are named by `PublicLinkEntry`: the post menu (`post_menu`), the feed card menu
   (`feed_menu`), the post's chip (`post_chip`), the decision menu (`decision_menu`), the
-  decision's chip (`decision_chip`), and the "Public link" row at the bottom of the agent chat's
-  `ShareConversationPopover` (`chat_share`), which the phone's ⋯ Share reaches too.
+  decision's chip (`decision_chip`), the "Public link" row at the bottom of the agent chat's
+  `ShareConversationPopover` (`chat_share`), which the phone's ⋯ Share reaches too, and the Share
+  pill in the Passport chrome (`passport_chrome`; see [Passport: Sharing](#sharing)).
 - **Settings.** Both settings pages put a **Links | Call recaps** switch (`PublicLinksTabSwitch`,
   the recap panel's `RecapToggle`) above one virtual list, newest first; the route's `snapshot`
   keeps the active tab across back and forward. `/settings/public-links` (`PersonalPublicLinks`,
@@ -2223,7 +2662,9 @@ and the copy in `public-links.json`.
   (`WorkspacePublicRecapsList`: a TanStack infinite query over the cursor pages of
   `GET /workspace/public-recaps` in the connect viewer's `ViewerVirtualList`, stopped with
   `POST /workspace/public-recaps/:callId/stop`). Rows are `PublicLinkRow` (`publicLinkListItems`
-  maps one link or recap to a row); its copy button, or the ⋯ trigger when the copy comes from the
+  maps one link or recap to a row; `KIND_ICONS` and `KIND_LABELS` give a passport `BookUser` and
+  "Passport", and its "Open in Reintersect" item goes to `/passport` only when the viewer is the
+  bearer); its copy button, or the ⋯ trigger when the copy comes from the
   menu, morphs through `MorphIcon` and `useActionFeedback` instead of a toast. A failed copy still
   toasts. `getSettingsNavigation` adds both entries only with `hasPublicLinksFeatureFlag`, and
   without the flag both routes redirect to `/settings`; the workspace route also sits behind

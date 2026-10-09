@@ -19,6 +19,7 @@ const LINK = {
   token: "token-1",
   title: "Launch plan",
   includeReplies: true,
+  includePeople: false,
   snapshotAt: Date.UTC(2026, 9, 7, 15, 4),
   sourceCountAtSnapshot: 2,
   decisionId: null,
@@ -32,6 +33,20 @@ const POST = {
   replyCount: 2,
   unsupported: false,
 } satisfies PublicLinkSource;
+
+const PASSPORT = {
+  kind: "passport",
+  memberId: "member-1",
+  nodeCount: 40,
+} satisfies PublicLinkSource;
+
+const PASSPORT_LINK = {
+  ...LINK,
+  kind: "passport",
+  title: "Bruno St John",
+  includeReplies: false,
+  sourceCountAtSnapshot: 34,
+};
 
 const sharedStore = () => ({
   ready: true,
@@ -72,6 +87,14 @@ const renderDialog = (overrides: Partial<ReturnType<typeof sharedStore>> = {}) =
   return render(PublicLinkDialog, { props: { open: true, source: POST, entry: "post_menu" } });
 };
 
+const renderPassport = (overrides: Partial<ReturnType<typeof sharedStore>> = {}) => {
+  Object.assign(store, sharedStore(), { link: PASSPORT_LINK }, overrides);
+
+  return render(PublicLinkDialog, {
+    props: { open: true, source: PASSPORT, entry: "passport_chrome" },
+  });
+};
+
 const updateButton = () => screen.findByRole("button", { name: m.public_links_dialog_update() });
 
 const announcement = (button: HTMLElement) => button.querySelector("[aria-live]")?.textContent;
@@ -79,6 +102,11 @@ const announcement = (button: HTMLElement) => button.querySelector("[aria-live]"
 const repliesSwitch = () =>
   screen.findByRole("switch", {
     name: (name) => name.startsWith(m.public_links_dialog_replies_label()),
+  });
+
+const peopleSwitch = () =>
+  screen.findByRole("switch", {
+    name: (name) => name.startsWith(m.public_links_dialog_people_label()),
   });
 
 beforeEach(() => {
@@ -278,6 +306,107 @@ describe("PublicLinkDialog", () => {
     expect(mocks.capture).toHaveBeenCalledWith("public_link_dialog_opened", {
       link_kind: "post",
       entry: "post_menu",
+      has_link: true,
+    });
+  });
+});
+
+describe("PublicLinkDialog for a passport", () => {
+  it("offers Show people, off by default, and creates with the local choice", async () => {
+    renderPassport({ link: undefined, url: null, embedCode: null, freshness: null });
+
+    expect(
+      await screen.findByRole("heading", { name: m.public_links_dialog_title_passport() }),
+    ).toBeTruthy();
+
+    const toggle = await peopleSwitch();
+
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByText(m.public_links_dialog_replies_label())).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: m.public_links_dialog_create() }));
+
+    expect(store.create).toHaveBeenLastCalledWith(false);
+
+    await fireEvent.click(toggle);
+    await fireEvent.click(screen.getByRole("button", { name: m.public_links_dialog_create() }));
+
+    expect(store.create).toHaveBeenLastCalledWith(true);
+    expect(screen.queryByText(m.public_links_confirm_people_on())).toBeNull();
+  });
+
+  it("confirms an update when Show people flips on a shared passport and reverts on Cancel", async () => {
+    renderPassport();
+
+    expect(await screen.findByText(m.public_links_dialog_on_hint_passport())).toBeTruthy();
+
+    const toggle = await peopleSwitch();
+
+    await fireEvent.click(toggle);
+
+    expect(screen.getByText(m.public_links_confirm_people_on())).toBeTruthy();
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    await fireEvent.click(screen.getByRole("button", { name: m.common_actions_cancel() }));
+
+    expect(screen.queryByText(m.public_links_confirm_people_on())).toBeNull();
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    await fireEvent.click(toggle);
+    await fireEvent.click(await updateButton());
+
+    expect(store.update).toHaveBeenCalledWith(true);
+  });
+
+  it("confirms hiding people again on a link that shows them", async () => {
+    renderPassport({ link: { ...PASSPORT_LINK, includePeople: true } });
+
+    expect(await screen.findByText(m.public_links_dialog_on_hint_passport_people())).toBeTruthy();
+
+    const toggle = await peopleSwitch();
+
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    await fireEvent.click(toggle);
+
+    expect(screen.getByText(m.public_links_confirm_people_off())).toBeTruthy();
+
+    await fireEvent.click(await updateButton());
+
+    expect(store.update).toHaveBeenCalledWith(false);
+  });
+
+  it("keeps the people choice when the footer updates the link", async () => {
+    renderPassport({
+      link: { ...PASSPORT_LINK, includePeople: true },
+      freshness: { tag: "newThings", count: 6 },
+    });
+
+    const grown = m.public_links_dialog_new_on_map({ count: 6, time: "" }).trim();
+
+    expect(
+      await screen.findByText((_, element) =>
+        Boolean(element?.tagName === "P" && element.textContent?.includes(grown)),
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.click(await updateButton());
+
+    expect(screen.getByText(m.public_links_confirm_update())).toBeTruthy();
+
+    await fireEvent.click(await updateButton());
+
+    expect(store.update).toHaveBeenCalledWith(true);
+  });
+
+  it("captures the open with the passport kind and entry", async () => {
+    renderPassport();
+
+    await updateButton();
+
+    expect(mocks.capture).toHaveBeenCalledWith("public_link_dialog_opened", {
+      link_kind: "passport",
+      entry: "passport_chrome",
       has_link: true,
     });
   });

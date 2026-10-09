@@ -12,6 +12,7 @@ interface AccessCopyOptions {
   readonly source: PublicLinkSource;
   readonly access: Exclude<PublicLinkAccess, "loading">;
   readonly includeReplies: boolean;
+  readonly includePeople: boolean;
   readonly disabled: boolean;
 }
 
@@ -31,7 +32,7 @@ interface FooterLineOptions {
   readonly snapshotAt: number;
 }
 
-const kindCopy = ({ source, includeReplies }: AccessCopyOptions) =>
+const kindCopy = ({ source, includeReplies, includePeople }: AccessCopyOptions) =>
   Match.value(source).pipe(
     Match.discriminatorsExhaustive("kind")({
       post: () => ({
@@ -47,6 +48,12 @@ const kindCopy = ({ source, includeReplies }: AccessCopyOptions) =>
       agentChat: () => ({
         title: m.public_links_dialog_title_chat(),
         onHint: m.public_links_dialog_on_hint_chat(),
+      }),
+      passport: () => ({
+        title: m.public_links_dialog_title_passport(),
+        onHint: includePeople
+          ? m.public_links_dialog_on_hint_passport_people()
+          : m.public_links_dialog_on_hint_passport(),
       }),
     }),
   );
@@ -105,6 +112,7 @@ const footerLine = ({ sharerName, freshness, snapshotAt }: FooterLineOptions) =>
       asOf: () => m.public_links_dialog_as_of({ time }),
       newReplies: ({ count }) => m.public_links_dialog_new_replies({ count, time }),
       newMessages: ({ count }) => m.public_links_dialog_new_messages({ count, time }),
+      newThings: ({ count }) => m.public_links_dialog_new_on_map({ count, time }),
       newVersion: () => m.public_links_dialog_new_version({ time }),
     }),
   );
@@ -129,6 +137,7 @@ export const sheetView = ({ store, source }: SheetViewOptions) => {
       source,
       access: settled,
       includeReplies: shared?.includeReplies === true,
+      includePeople: shared?.includePeople === true,
       disabled,
     }),
     access,

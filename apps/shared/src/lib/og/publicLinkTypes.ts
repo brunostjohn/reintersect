@@ -70,10 +70,27 @@ export interface PublicLinkOgChatCard {
   readonly people: PublicLinkOgPeople;
 }
 
+export interface PublicLinkOgCount {
+  readonly key: string;
+  readonly value: string;
+  readonly label: string;
+}
+
+export interface PublicLinkOgPassportCard {
+  readonly kind: "passport";
+  readonly header: PublicLinkOgHeader;
+  readonly stamp: string;
+  readonly title: PublicLinkOgTitle;
+  readonly counts: readonly PublicLinkOgCount[];
+  readonly map: string;
+  readonly people: PublicLinkOgPeople;
+}
+
 export type PublicLinkOgCard =
   | PublicLinkOgPostCard
   | PublicLinkOgDecisionCard
-  | PublicLinkOgChatCard;
+  | PublicLinkOgChatCard
+  | PublicLinkOgPassportCard;
 
 export interface PublicLinkOgPerson {
   readonly id: string;

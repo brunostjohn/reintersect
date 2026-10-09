@@ -31,10 +31,22 @@ describe("PublicLinkEmbedCard on the server", () => {
     expect(html).toContain("data-embed-card");
   });
 
-  it("marks the decision fact only on decisions", () => {
+  it("leaves the accent mark off a post", () => {
     const html = renderCard({ _tag: "Ready", link: PUBLIC_LINK_STORY_FIXTURES.post });
 
     expect(html).not.toContain("size-1.5 rounded-full");
+  });
+
+  it("names a passport's bearer, labels it and counts what is on the map", () => {
+    const { passport } = PUBLIC_LINK_STORY_FIXTURES;
+    const html = renderCard({ _tag: "Ready", link: passport });
+
+    expect(html).toContain(passport.link.title);
+    expect(html).toContain(m.public_links_viewer_og_passport());
+    expect(html).toContain("size-1.5 rounded-full");
+    expect(html).toContain(
+      m.passport_readout_things({ count: passport.payload.passport.readout.things }),
+    );
   });
 
   it("shows a missing link in the same frame without a link", () => {

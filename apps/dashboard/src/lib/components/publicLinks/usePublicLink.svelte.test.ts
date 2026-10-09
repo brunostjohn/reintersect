@@ -137,6 +137,12 @@ const chat = (ownerMemberId: string): PublicLinkSource => ({
   eventCount: 4,
 });
 
+const passport = (memberId: string): PublicLinkSource => ({
+  kind: "passport",
+  memberId,
+  nodeCount: 40,
+});
+
 const linkRow = (overrides: Record<string, unknown> = {}) => ({
   id: "link-1",
   kind: "post",
@@ -486,5 +492,53 @@ describe("usePublicLink stop and details", () => {
 
     setLink(linkRow({ createdById: "member-2", createdBy: { user: { name: "Ana Kim" } } }));
     expect(mount(POST).sharerName).toBe("Ana Kim");
+  });
+});
+
+describe("usePublicLink passport", () => {
+  it("lets only the bearer share a passport, keyed by the member, without a circle", () => {
+    live.results.circle = { complete: false };
+    live.connection.complete = false;
+
+    const own = mount(passport(VIEWER));
+
+    expect(own.ready).toBe(true);
+    expect(own.shareable).toBe(true);
+    expect(queries.publicLinks.forSource).toHaveBeenCalledWith({
+      kind: "passport",
+      sourceId: VIEWER,
+    });
+    expect(mount(passport("member-2")).shareable).toBe(false);
+  });
+
+  it("creates and updates with the Show people choice, never with replies", () => {
+    const store = mount(passport(VIEWER));
+
+    store.create(true);
+
+    expect(mutations.mutate.create).toHaveBeenCalledWith({
+      id: expect.any(String),
+      kind: "passport",
+      sourceId: VIEWER,
+      includeReplies: false,
+      includePeople: true,
+      token: expect.any(String),
+    });
+
+    setLink(linkRow({ kind: "passport", includeReplies: false, includePeople: true }));
+    store.update(false);
+
+    expect(mutations.mutate.rotate).toHaveBeenCalledWith({
+      id: "link-1",
+      includeReplies: false,
+      includePeople: false,
+      token: expect.any(String),
+    });
+  });
+
+  it("counts what was added to the map since the snapshot", () => {
+    setLink(linkRow({ kind: "passport", includeReplies: false, sourceCountAtSnapshot: 34 }));
+
+    expect(mount(passport(VIEWER)).freshness).toEqual({ tag: "newThings", count: 6 });
   });
 });

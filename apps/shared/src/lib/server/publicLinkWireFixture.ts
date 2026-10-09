@@ -6,6 +6,7 @@ export const PUBLIC_LINK_FIXTURE_TOKENS = {
   post: "publicLinkPost_k2m9x7Q4vB8nR3tW6yZ1cF5hJ0pL",
   decision: "publicLinkDecision_k2m9x7Q4vB8nR3tW6yZ1cF5h",
   chat: "publicLinkChat_k2m9x7Q4vB8nR3tW6yZ1cF5hJ0pL",
+  passport: "publicLinkPassport_k2m9x7Q4vB8nR3tW6yZ1cF5h",
   missing: "publicLinkMissing_k2m9x7Q4vB8nR3tW6yZ1cF5hJ",
   rateLimited: "publicLinkRateLimited_k2m9x7Q4vB8nR3tW6yZ1c",
   unavailable: "publicLinkUnavailable_k2m9x7Q4vB8nR3tW6yZ1c",
@@ -16,6 +17,7 @@ const READY_LINKS = new Map<string, unknown>([
   [PUBLIC_LINK_FIXTURE_TOKENS.post, PUBLIC_LINK_STORY_FIXTURES.post],
   [PUBLIC_LINK_FIXTURE_TOKENS.decision, PUBLIC_LINK_STORY_FIXTURES.decision],
   [PUBLIC_LINK_FIXTURE_TOKENS.chat, PUBLIC_LINK_STORY_FIXTURES.chat],
+  [PUBLIC_LINK_FIXTURE_TOKENS.passport, PUBLIC_LINK_STORY_FIXTURES.passport],
 ]);
 
 const PUBLIC_LINK_API_PATH = /^\/public-links\/([^/]+)$/u;

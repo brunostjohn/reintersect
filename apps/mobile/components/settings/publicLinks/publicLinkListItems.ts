@@ -12,7 +12,7 @@ import type {
 import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { getPublicLinkPermalink } from "@reintersect/effect/schema/permalinkUrls";
-import { DateTime, Option } from "effect";
+import { DateTime, Match, Option } from "effect";
 import { publicRecapUrl } from "@/components/calls/callLinks";
 import { SHARE_URL } from "@/lib/constants";
 
@@ -25,18 +25,25 @@ const sharerOf = (creator: PublicLinkCreatorRow | null | undefined) =>
   creator?.user ? { memberId: creator.id, name: userDisplayName(creator.user) } : null;
 
 const linkSourceRoute = (link: PublicLinkRow): Option.Option<Href> =>
-  link.kind === "agentChat"
-    ? Option.map(
+  Match.value(link.kind).pipe(
+    Match.when("agentChat", () =>
+      Option.map(
         Option.fromNullable(link.agentConversationId),
         (id) => ({ pathname: "/agent/[id]", params: { id } }) satisfies Href,
-      )
-    : Option.map(
+      ),
+    ),
+    Match.whenOr("post", "decision", () =>
+      Option.map(
         Option.all({
           postId: Option.fromNullable(link.postId),
           team: Option.fromNullable(link.team),
         }),
         ({ postId }) => ({ pathname: "/conversation/[id]", params: { id: postId } }) satisfies Href,
-      );
+      ),
+    ),
+    Match.when("passport", () => Option.none()),
+    Match.exhaustive,
+  );
 
 export const publicLinkItem = (link: PublicLinkRow) =>
   ({

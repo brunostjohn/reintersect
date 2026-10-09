@@ -59,5 +59,6 @@ export const publicLinkOgPeople = (link: PublicLinkEncoded): readonly PublicLink
           FACE_LIMIT,
         ),
       agentChat: (chat) => Array.take(prompters(chat), PROMPTER_LIMIT),
+      passport: ({ sharer }) => [sharer],
     }),
   );

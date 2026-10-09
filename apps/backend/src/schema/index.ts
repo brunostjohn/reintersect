@@ -7,6 +7,7 @@ export * from "./invite";
 export * from "./mcp";
 export * from "./member";
 export * from "./model";
+export * from "./passport";
 export * from "./search";
 export * from "./subscription";
 export * from "./token";

@@ -7,13 +7,16 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database/seedIds";
 import { generateShareToken } from "@reintersect/effect/calls";
-import { PosthogTest } from "@reintersect/effect/test";
+import { scrubPassport } from "@reintersect/effect/publicLinks";
+import { PASSPORT_SHARE_NAMES, PosthogTest } from "@reintersect/effect/test";
 import { Effect } from "effect";
 import {
   createPublicLinksTestLayer,
   readPublicLinkJson,
+  seedPassportLink,
   seedPostLink,
   sendPublicLinkRequest,
+  sharedPassport,
 } from "./testFixtures";
 
 describe("public link read endpoint", () => {
@@ -43,6 +46,68 @@ describe("public link read endpoint", () => {
       });
       expect(body.payload.replies.items).toHaveLength(2);
       expect(JSON.stringify(body)).not.toContain(token);
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
+    "serves a passport snapshot with no circle and no entity or people names",
+    Effect.fn(function* () {
+      const { token } = yield* seedPassportLink();
+
+      const { status, body } = yield* readPublicLinkJson(`/public-links/${token}`);
+      const json = JSON.stringify(body);
+
+      expect(status).toBe(200);
+      expect(body).toMatchObject({
+        kind: "passport",
+        circle: null,
+        sharer: { id: FABIA_MEMBER_ID, kind: "member" },
+        payload: { showPeople: false, passport: { bearer: { memberId: FABIA_MEMBER_ID } } },
+      });
+      expect(body.payload.passport.nodes).toHaveLength(5);
+      for (const name of [
+        PASSPORT_SHARE_NAMES.entity,
+        PASSPORT_SHARE_NAMES.territory,
+        PASSPORT_SHARE_NAMES.member,
+        BRUNO_MEMBER_ID,
+      ]) {
+        expect(json).not.toContain(name);
+      }
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
+    "blanks a shown person whose member was deactivated after the share, node and chapter alike",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { token } = yield* seedPassportLink(true);
+      const before = yield* readPublicLinkJson(`/public-links/${token}`);
+
+      yield* db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: true } });
+
+      const { body } = yield* readPublicLinkJson(`/public-links/${token}`);
+      const [person] = body.payload.passport.chapters.people;
+      const [, , memberNode] = body.payload.passport.nodes;
+      const hidden = scrubPassport(sharedPassport, { showPeople: false, salt: token });
+
+      expect(before.body.payload.passport.nodes[2]).toMatchObject({
+        name: PASSPORT_SHARE_NAMES.member,
+        memberId: BRUNO_MEMBER_ID,
+      });
+      expect(memberNode).toMatchObject({
+        name: "",
+        avatar: null,
+        memberId: hidden.nodes[2]?.memberId,
+      });
+      expect(person).toMatchObject({
+        name: "",
+        avatar: null,
+        memberId: memberNode.memberId,
+        sharedConversations: 3,
+      });
+      expect(JSON.stringify(body.payload)).not.toContain(BRUNO_MEMBER_ID);
+      expect(JSON.stringify(body.payload)).not.toContain(PASSPORT_SHARE_NAMES.member);
     }, Effect.provide(createPublicLinksTestLayer())),
   );
 

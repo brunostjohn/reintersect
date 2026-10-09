@@ -1,6 +1,7 @@
 import type { PageServerLoad } from "./$types";
 import { rootSubdomainFor } from "@reintersect/effect/clientUtils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PUBLIC_LINK_STORY_FIXTURES } from "$lib/publicLinks/publicLinkStoryFixture";
 import { backendUrlFor } from "$lib/serviceOrigins";
 import { config, load } from "./+page.server";
 
@@ -108,7 +109,7 @@ const backendAnswers = (respond: () => Response | Promise<Response>) => {
   );
 };
 
-const loadLink = async (kind: "post" | "decision" | "chat" = "chat") => {
+const loadLink = async (kind: "post" | "decision" | "chat" | "passport" = "chat") => {
   const setHeaders = vi.fn();
   const data = await load({
     params: { kind, token: TOKEN },
@@ -201,6 +202,27 @@ describe("public link server load", () => {
     const { data } = await loadLink();
 
     expect(data.state).toEqual({ _tag: "Unavailable", reason: "unreachable" });
+  });
+
+  it("hands a passport over under its bearer's live identity, never the frozen one", async () => {
+    const { passport } = PUBLIC_LINK_STORY_FIXTURES;
+    const frozenName = passport.payload.passport.bearer.name;
+
+    backendAnswers(() =>
+      Response.json({ ...passport, sharer: { ...passport.sharer, name: "Ada Lovelace" } }),
+    );
+
+    const { data } = await loadLink("passport");
+    if (data.state._tag !== "Ready" || data.state.link.kind !== "passport") {
+      throw new Error("the passport load is not ready");
+    }
+
+    const { link, payload } = data.state.link;
+
+    expect(link.title).toBe("Ada Lovelace");
+    expect(payload.passport.bearer).toMatchObject({ name: "Ada Lovelace", firstName: "Ada" });
+    expect(payload.passport.nodes[0]).toMatchObject({ band: "self", name: "Ada Lovelace" });
+    expect(JSON.stringify(data)).not.toContain(frozenName);
   });
 
   it("treats a snapshot that breaks the contract as a bug, not a missing link", async () => {

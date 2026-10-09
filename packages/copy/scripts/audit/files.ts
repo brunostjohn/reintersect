@@ -75,6 +75,7 @@ export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
   scanRoot("packages/connect-svelte/src", ["**/*Playground*.svelte", "**/*Fixtures.ts"]),
   scanRoot("apps/shared/src", ["**/*Fixture.ts"]),
   scanRoot("packages/agent-markdown-svelte/src", []),
+  scanRoot("packages/passport-svelte/src", ["**/*Playground*.svelte", "**/*Fixtures.ts"]),
 ];
 
 export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [

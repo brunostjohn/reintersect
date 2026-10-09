@@ -14,9 +14,13 @@ import {
 } from "@reintersect/database";
 import { PublicLinksDisabledError } from "@reintersect/effect/errors";
 import { Composio } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
-import { PublicDecisionPayloadSchema, PublicPostPayloadSchema } from "@reintersect/effect/types";
-import { Effect, Equal, Exit, Layer, Schema } from "effect";
+import { PASSPORT_SHARE_NAMES, PosthogTest, passportShareFixture } from "@reintersect/effect/test";
+import {
+  PublicDecisionPayloadSchema,
+  PublicPassportPayloadSchema,
+  PublicPostPayloadSchema,
+} from "@reintersect/effect/types";
+import { Effect, Equal, Exit, Layer, Option, Schema } from "effect";
 import {
   AUSTIN_CTX,
   BRUNO_CTX,
@@ -27,6 +31,7 @@ import {
 } from "#__test__/index";
 import { runInServerTransaction } from "#__test__/serverTransaction";
 import { publicLinkServerMutators } from "#mutations/server/publicLinks";
+import { writeCachedPassport } from "#passport/cache";
 
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -40,10 +45,18 @@ interface ShareOptions {
   readonly ctx: SessionCtx;
   readonly kind: PublicLinkKind;
   readonly sourceId: string;
+  readonly includePeople?: boolean;
 }
 
-const share = ({ ctx, kind, sourceId }: ShareOptions) => {
-  const args = { id: createId(), kind, sourceId, includeReplies: true, token: createId() };
+const share = ({ ctx, kind, sourceId, includePeople }: ShareOptions) => {
+  const args = {
+    id: createId(),
+    kind,
+    sourceId,
+    includeReplies: true,
+    includePeople,
+    token: createId(),
+  };
 
   return runInServerTransaction(publicLinkServerMutators.create.effect({ args, ctx })).pipe(
     Effect.as(args),
@@ -315,6 +328,132 @@ describe("[zero.server] publicLinks.stop", () => {
         expect(yield* readLink(args.id)).toBeNull();
         expect(yield* capturedProperties("public_link_stopped")).toEqual([
           expect.objectContaining({ stopped_by: "sharer" }),
+        ]);
+      },
+      Effect.provide(TestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const bearerPassport = passportShareFixture({
+  bearerMemberId: BRUNO_MEMBER_ID,
+  memberId: AUSTIN_MEMBER_ID,
+});
+
+const cacheBrunoPassport = writeCachedPassport({
+  subject: BRUNO_CTX,
+  passport: Option.some(bearerPassport),
+});
+
+describe("[zero.server] publicLinks for a passport", () => {
+  it.live(
+    "freezes the bearer's scrubbed passport, records its node count and captures the share",
+    Effect.fn(
+      function* () {
+        yield* cacheBrunoPassport;
+
+        const args = yield* share({
+          ctx: BRUNO_CTX,
+          kind: "passport",
+          sourceId: BRUNO_MEMBER_ID,
+        });
+        const link = yield* readLink(args.id);
+        const payload = yield* Schema.decodeUnknown(PublicPassportPayloadSchema)(
+          link?.snapshot?.payload,
+        );
+        const properties = yield* capturedProperties("public_link_created");
+
+        expect(link).toMatchObject({
+          kind: "passport",
+          passportMemberId: BRUNO_MEMBER_ID,
+          includePeople: false,
+          sourceCountAtSnapshot: bearerPassport.nodes.length,
+        });
+        expect(link?.token).toMatch(SHARE_TOKEN);
+        expect(link?.snapshot?.token).toBe(link?.token);
+        expect(payload.showPeople).toBe(false);
+        expect(JSON.stringify(link?.snapshot?.payload)).not.toContain(PASSPORT_SHARE_NAMES.entity);
+        expect(JSON.stringify(link?.snapshot?.payload)).not.toContain(AUSTIN_MEMBER_ID);
+        expect(properties).toEqual([
+          expect.objectContaining({
+            link_kind: "passport",
+            target_link_id: args.id,
+            target_source_id: BRUNO_MEMBER_ID,
+            include_replies: false,
+            include_people: false,
+          }),
+        ]);
+      },
+      Effect.provide(TestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.live(
+    "re-snapshots with people when the bearer turns them on",
+    Effect.fn(
+      function* () {
+        yield* cacheBrunoPassport;
+
+        const args = yield* share({
+          ctx: BRUNO_CTX,
+          kind: "passport",
+          sourceId: BRUNO_MEMBER_ID,
+        });
+        const before = yield* readLink(args.id);
+
+        yield* runInServerTransaction(
+          publicLinkServerMutators.rotate.effect({
+            args: { id: args.id, includeReplies: false, includePeople: true, token: createId() },
+            ctx: BRUNO_CTX,
+          }),
+        );
+
+        const after = yield* readLink(args.id);
+        const payload = yield* Schema.decodeUnknown(PublicPassportPayloadSchema)(
+          after?.snapshot?.payload,
+        );
+
+        expect(after?.token).not.toBe(before?.token);
+        expect(after?.includePeople).toBe(true);
+        expect(payload.showPeople).toBe(true);
+        expect(payload.passport.chapters.people?.[0]?.memberId).toBe(AUSTIN_MEMBER_ID);
+        expect(yield* revalidatedLinks).toEqual([
+          { links: [{ kind: "passport", token: before?.token }] },
+        ]);
+        expect(yield* capturedProperties("public_link_rotated")).toEqual([
+          expect.objectContaining({ link_kind: "passport", include_people: true }),
+        ]);
+      },
+      Effect.provide(TestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.live(
+    "records the bearer's stop as a sharer stop and an admin's as an admin stop",
+    Effect.fn(
+      function* () {
+        yield* cacheBrunoPassport;
+
+        const own = yield* share({ ctx: BRUNO_CTX, kind: "passport", sourceId: BRUNO_MEMBER_ID });
+
+        yield* runInServerTransaction(
+          publicLinkServerMutators.stop.effect({ args: { id: own.id }, ctx: BRUNO_CTX }),
+        );
+
+        const again = yield* share({ ctx: BRUNO_CTX, kind: "passport", sourceId: BRUNO_MEMBER_ID });
+
+        yield* runInServerTransaction(
+          publicLinkServerMutators.stop.effect({ args: { id: again.id }, ctx: AUSTIN_CTX }),
+        );
+
+        expect(yield* readLink(own.id)).toBeNull();
+        expect(yield* readLink(again.id)).toBeNull();
+        expect(yield* capturedProperties("public_link_stopped")).toEqual([
+          expect.objectContaining({ link_kind: "passport", stopped_by: "sharer" }),
+          expect.objectContaining({ link_kind: "passport", stopped_by: "admin" }),
         ]);
       },
       Effect.provide(TestLayer),

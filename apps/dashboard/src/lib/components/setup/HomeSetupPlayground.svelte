@@ -11,6 +11,7 @@
   import { setContext, untrack } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import { connectionsQueryKey } from "$lib/components/connections";
+  import { passportEligibilityQueryKey } from "$lib/components/passport/data/usePassportEligibility.svelte";
   import {
     STORY_COMPLETE,
     STORY_UNKNOWN,
@@ -101,6 +102,7 @@
       connectionsQueryKey(STORY_ZERO_SESSION.memberId),
       scenario === "complete" ? STORY_CONNECTIONS : [],
     );
+    queryClient.setQueryData(passportEligibilityQueryKey(STORY_ZERO_SESSION), { eligible: false });
   });
 
   setContext(AUTH_CTX_KEY, {

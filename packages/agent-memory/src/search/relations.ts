@@ -26,6 +26,22 @@ const CURRENT_RELATION_WHERE = {
   forgottenAt: null,
 } satisfies Prisma.AgentMemoryRelationWhereInput;
 
+export interface ReadableMemoryWhereOptions {
+  readonly nowMillis: number;
+  readonly subject: MemorySubject;
+}
+
+export const readableMemoryWhere = ({
+  nowMillis,
+  subject,
+}: ReadableMemoryWhereOptions): Prisma.AgentMemoryWhereInput => ({
+  ...AGENT_MEMORY_CURRENT_WHERE,
+  AND: [
+    agentMemoryAccessibleBy(subject),
+    { OR: [{ validUntil: null }, { validUntil: { gt: new Date(nowMillis) } }] },
+  ],
+});
+
 export interface CurrentRelationWhereOptions {
   readonly nowMillis: number;
   readonly scopes: ReadonlyArray<MemoryScope>;
@@ -40,13 +56,7 @@ export const currentRelationWhere = ({
   ...CURRENT_RELATION_WHERE,
   organizationId: subject.orgId,
   scopeKey: { in: scopes.map(scopeKey) },
-  memory: {
-    ...AGENT_MEMORY_CURRENT_WHERE,
-    AND: [
-      agentMemoryAccessibleBy(subject),
-      { OR: [{ validUntil: null }, { validUntil: { gt: new Date(nowMillis) } }] },
-    ],
-  },
+  memory: readableMemoryWhere({ nowMillis, subject }),
 });
 
 export interface MemoryRelationRowRecord {
