@@ -13,6 +13,7 @@ const captured = vi.hoisted(() => ({ options: undefined as (() => CapturedOption
 const clientAccepted = vi.hoisted(() => vi.fn());
 
 vi.mock("$lib/components/zero", () => ({
+  useRowSync: () => undefined,
   useZeroMutation: (options: () => CapturedOptions) => {
     captured.options = options;
 

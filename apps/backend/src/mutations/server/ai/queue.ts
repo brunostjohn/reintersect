@@ -466,6 +466,7 @@ export const aiQueueServerMutators = {
                 eventCount: conversation.eventCount + 1,
                 messageCount: conversation.messageCount + 1,
                 lastMessageAt: now,
+                archivedAt: null,
                 updatedAt: now,
               });
 
@@ -534,6 +535,7 @@ export const aiQueueServerMutators = {
                 eventCount: conversation.eventCount + 2,
                 messageCount: conversation.messageCount + 2,
                 lastMessageAt: now,
+                archivedAt: null,
                 updatedAt: now,
               });
 

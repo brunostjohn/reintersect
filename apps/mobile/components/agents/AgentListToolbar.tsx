@@ -33,6 +33,7 @@ const FILTER_OPTIONS: readonly FilterOption[] = [
     label: m.agents_filters_shared_by_me,
     icon: "share",
   },
+  { key: "archived", value: "archived", label: m.agents_filters_archived, icon: "archive" },
 ];
 
 const clampedCount = (length: number) => {
@@ -55,6 +56,7 @@ const useFilterCounts = (): Record<AgentConversationFilter, string | undefined> 
     failed: clampedCount(failed.length),
     sharedWithMe: clampedCount(sharedWithMe.length),
     sharedByMe: clampedCount(sharedByMe.length),
+    archived: undefined,
   };
 };
 

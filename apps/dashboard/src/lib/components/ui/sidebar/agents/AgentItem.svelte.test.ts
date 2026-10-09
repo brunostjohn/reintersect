@@ -45,6 +45,7 @@ vi.mock("$lib/components/zero", () => ({
   useZero: () => ({ mutate }),
   useZeroMutation: <TArgs>(options: () => StubMutationOptions<TArgs>) => stubZeroMutation(options),
   useZeroQuery: () => ({ current: undefined }),
+  useRowSync: () => undefined,
 }));
 
 vi.mock("@reintersect/zero", () => ({
@@ -86,6 +87,14 @@ vi.mock("@reintersect/zero", () => ({
         mutator: "ai.deleteConversation",
         args,
       }),
+      archiveConversation: (args: { id: string }) => ({
+        mutator: "ai.archiveConversation",
+        args,
+      }),
+      unarchiveConversation: (args: { id: string }) => ({
+        mutator: "ai.unarchiveConversation",
+        args,
+      }),
     },
     notifications: {
       markReadByReadKey: (args: { readKey: string }) => ({
@@ -103,7 +112,10 @@ const AGENT: ConversationFixture = {
   memberId: "member-me",
   ongoingStreamId: null,
   hasError: false,
+  archivedAt: null,
 };
+
+const ARCHIVED_AGENT: ConversationFixture = { ...AGENT, archivedAt: 1000 };
 
 const AUTH_CONTEXT = new Map([
   [AUTH_CTX_KEY, { memberId: "member-me", orgId: "org-1", userId: "user-1" }],
@@ -346,8 +358,23 @@ describe("AgentItem", () => {
     expect(item.hasAttribute("data-disabled")).toBe(true);
   });
 
-  it("deletes the conversation after confirming the dialog", async () => {
+  it("archives the open conversation without leaving it", async () => {
+    page.url.href = "http://localhost/agents/conversation-1";
     renderItem(AGENT);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.archiveConversation",
+      args: { id: "conversation-1" },
+    });
+    expect(goto).not.toHaveBeenCalled();
+  });
+
+  it("deletes an archived conversation after confirming the dialog", async () => {
+    renderItem(ARCHIVED_AGENT);
 
     await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
     await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
@@ -362,7 +389,7 @@ describe("AgentItem", () => {
 
   it("returns to the composer when deleting the open conversation", async () => {
     page.url.href = "http://localhost/agents/conversation-1";
-    renderItem(AGENT);
+    renderItem(ARCHIVED_AGENT);
 
     await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
     await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));

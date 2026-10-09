@@ -168,35 +168,58 @@ isolatedTest.describe("owned conversation row actions", () => {
   );
 
   isolatedTest(
-    "deletes the active conversation after confirming the dialog",
+    "archives the active conversation, then deletes it from the archived list",
     async ({ adminPage, workspaceActors }) => {
       isolatedTest.slow();
       await connectFixtureModelAuth({ userId: workspaceActors.admin.userId });
-      const conversationId = await createEchoConversation(adminPage, "Echo the delete prompt");
+      const conversationId = await createEchoConversation(adminPage, "Echo the archive prompt");
 
       const item = activeSidebarItem(adminPage);
       await item.hover();
       await item.getByRole("button", { name: "Conversation actions" }).click();
-      await adminPage.getByRole("menuitem", { name: "Delete" }).click();
+      await expect(adminPage.getByRole("menuitem", { name: "Delete", exact: true })).toHaveCount(0);
+      await adminPage.getByRole("menuitem", { name: "Archive", exact: true }).click();
+
+      await expect(adminPage.getByText("Conversation archived")).toBeVisible();
+      await expect(adminPage).toHaveURL(new RegExp(`/agents/${conversationId}$`));
+      await expect(sidebarConversationLink(adminPage, conversationId)).toHaveCount(1);
+      await awaitServerMutations(adminPage);
+
+      await adminPage.goto("/agents/all", { waitUntil: "load" });
+      await expect(sidebarConversationLink(adminPage, conversationId)).toHaveCount(0);
+      await expect(conversationRow(adminPage, conversationId)).toHaveCount(0);
+
+      await adminPage.goto("/agents/all?filter=archived", { waitUntil: "load" });
+
+      const row = conversationRow(adminPage, conversationId);
+      await expect(row).toBeVisible({ timeout: 30_000 });
+
+      await row.getByRole("button", { name: "Conversation actions" }).click();
+      await adminPage.getByRole("menuitem", { name: "Delete", exact: true }).click();
 
       const dialog = adminPage.getByRole("alertdialog", { name: "Delete conversation" });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(dialog).not.toBeVisible();
-      await expect(adminPage).toHaveURL(/\/agents\/[a-z0-9]{20,}$/);
+      await expect(row).toBeVisible();
 
-      await item.hover();
-      await item.getByRole("button", { name: "Conversation actions" }).click();
-      await adminPage.getByRole("menuitem", { name: "Delete" }).click();
+      await row.getByRole("button", { name: "Conversation actions" }).click();
+      await adminPage.getByRole("menuitem", { name: "Delete", exact: true }).click();
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "Delete", exact: true }).click();
 
-      await adminPage.waitForURL(/\/agents$/);
+      await expect(row).toHaveCount(0);
       await awaitServerMutations(adminPage);
-      await expect(sidebarConversationLink(adminPage, conversationId)).toHaveCount(0);
+      await expect
+        .poll(async () => {
+          const conversation = await prisma.memberAgentConversation.findUnique({
+            where: { id: conversationId },
+            select: { deletedAt: true },
+          });
 
-      await adminPage.goto("/agents/all", { waitUntil: "load" });
-      await expect(conversationRow(adminPage, conversationId)).toHaveCount(0);
+          return conversation?.deletedAt != null;
+        })
+        .toBe(true);
     },
   );
 });

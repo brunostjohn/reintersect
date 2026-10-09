@@ -22,6 +22,7 @@ export interface ActionConversation extends ReadStateFacts {
   id: string;
   title: string | null;
   mutes?: unknown;
+  archivedAt?: number | null;
   conversationType?: ConversationType;
 }
 
@@ -45,6 +46,7 @@ export const useAgentConversationActions = (
   const copier = useCopyConversation(conversation.id);
   const isRead = !conversationHasUnread(conversation, false);
   const isMuted = !!conversation.mutes;
+  const isArchived = conversation.archivedAt != null;
   const canToggleRead = (conversation.lastRespondedAt ?? 0) > 0;
   const canMakeCopy = AGENT_CAPABILITIES[conversation.conversationType ?? "reintersect"].copy;
 
@@ -114,6 +116,20 @@ export const useAgentConversationActions = (
       m.agents_list_error_title(),
     );
 
+  const archive = () =>
+    void settle(
+      zero.mutate(mutators.ai.archiveConversation({ id: conversation.id })),
+      m.agents_archive_failed(),
+    ).then((archived) => {
+      if (archived) showToast({ title: m.agents_archived_toast(), kind: "success" });
+    });
+
+  const unarchive = () =>
+    void settle(
+      zero.mutate(mutators.ai.unarchiveConversation({ id: conversation.id })),
+      m.agents_unarchive_failed(),
+    );
+
   const remove = () =>
     confirmDestructive({
       title: m.common_actions_delete_conversation(),
@@ -137,11 +153,14 @@ export const useAgentConversationActions = (
   return {
     isRead,
     isMuted,
+    isArchived,
     canToggleRead,
     canMakeCopy,
     rename,
     toggleRead,
     toggleMute,
+    archive,
+    unarchive,
     remove,
     copyLink,
     makeCopy: copier.copy,

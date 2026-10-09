@@ -72,6 +72,10 @@
       title: m.agents_list_empty_shared_by_me_title(),
       body: m.agents_list_empty_shared_by_me_body(),
     },
+    archived: {
+      title: m.agents_list_empty_archived_title(),
+      body: m.agents_list_empty_archived_body(),
+    },
   });
 
   const filterStore = useQueryState(
@@ -81,6 +85,7 @@
       "failed",
       "sharedWithMe",
       "sharedByMe",
+      "archived",
     ]),
   );
 
@@ -171,7 +176,7 @@
         options: { ttl: "5m" },
       })}
       getSingleQuery={({ id }) => ({
-        query: queries.ai.conversation({ id }),
+        query: queries.ai.listedConversation({ id, filter: filterStore.current ?? undefined }),
         options: { ttl: "5m" },
       })}
       {toStartRow}

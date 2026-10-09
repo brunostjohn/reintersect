@@ -5,6 +5,7 @@ export type { MessageFeedbackApi } from "./useMessageFeedback.svelte";
 export { chatSkeletons } from "./chatSkeletons";
 export { isPendingClientToolPart, useClientTools } from "./useClientTools.svelte";
 export { createComposerSend } from "./useComposerSend.svelte";
+export { useConversationArchive } from "./useConversationArchive.svelte";
 export { useConversationAttention } from "./useConversationAttention.svelte";
 export { useConversationMuteState } from "./useConversationMuteState.svelte";
 export { useConversationQueue } from "./useConversationQueue.svelte";

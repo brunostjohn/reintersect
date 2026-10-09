@@ -263,6 +263,12 @@ export interface BackendAnalyticsEventProperties {
   agent_conversation_left: {
     conversation_id: string;
   };
+  agent_conversation_archived: {
+    conversation_id: string;
+  };
+  agent_conversation_unarchived: {
+    conversation_id: string;
+  };
   agent_conversation_copied: {
     conversation_id: string;
     source_conversation_id: string;

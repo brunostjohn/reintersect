@@ -64,6 +64,41 @@ export const aiConversationClientMutators = {
     }),
   ),
 
+  archiveConversation: defineEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+    }),
+    Effect.fn("ai.archiveConversation.client")(function* ({ args: { id }, ctx: { memberId } }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* tx
+        .run(ownedAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx.mutate.memberAgentConversation.update({ id, archivedAt: now });
+    }),
+  ),
+
+  unarchiveConversation: defineEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+    }),
+    Effect.fn("ai.unarchiveConversation.client")(function* ({ args: { id }, ctx: { memberId } }) {
+      const tx = yield* TransactionService;
+
+      const replicated = yield* tx.run(builder.memberAgentConversation.where("id", "=", id).one());
+
+      if (replicated == null) return;
+
+      yield* tx
+        .run(ownedAgentConversationById({ memberId }, id)(builder.memberAgentConversation).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx.mutate.memberAgentConversation.update({ id, archivedAt: null });
+    }),
+  ),
+
   deleteConversation: defineEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,

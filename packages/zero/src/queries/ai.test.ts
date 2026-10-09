@@ -284,6 +284,62 @@ describe("ai.conversations filters", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "lists archived conversations only under the archived filter",
+    () =>
+      Effect.gen(function* () {
+        const active = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(10),
+        });
+        const archived = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(20),
+          archivedAt: at(25),
+        });
+        const archivedRunning = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(30),
+          archivedAt: at(35),
+          ongoingStreamId: "stream-1",
+        });
+        const foreignArchived = yield* seedConversation({
+          memberId: FABIA_MEMBER_ID,
+          lastMessageAt: at(40),
+          archivedAt: at(45),
+        });
+
+        const list = (filter?: "archived" | "running") =>
+          runZQL(
+            aiQueries.conversations.fn({
+              args: { filter, dir: "backward", limit: 100, start: null },
+              ctx: brunoContext,
+            }),
+          ).pipe(Effect.map((rows) => rows.map(({ id }) => id)));
+
+        const all = yield* list();
+        const archivedIds = yield* list("archived");
+        const runningIds = yield* list("running");
+
+        expect(all).toContain(active);
+        expect(all).not.toContain(archived);
+        expect(all).not.toContain(archivedRunning);
+        expect(archivedIds).toEqual(expect.arrayContaining([archived, archivedRunning]));
+        expect(archivedIds).not.toContain(active);
+        expect(archivedIds).not.toContain(foreignArchived);
+        expect(runningIds).not.toContain(archivedRunning);
+
+        const listed = (id: string, filter?: "archived") =>
+          runZQL(aiQueries.listedConversation.fn({ args: { id, filter }, ctx: brunoContext }));
+
+        expect((yield* listed(archived, "archived"))?.id).toBe(archived);
+        expect(yield* listed(archived)).toBeUndefined();
+        expect((yield* listed(active))?.id).toBe(active);
+        expect(yield* listed(active, "archived")).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
 });
 
 describe("ai.conversation", () => {
@@ -718,6 +774,51 @@ describe("ai seeded shared conversations", () => {
 });
 
 describe("ai.sidebarConversations", () => {
+  it.effect(
+    "drops archived conversations from the sidebar and suggestions but keeps them findable",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedConversation({
+          memberId: BRUNO_MEMBER_ID,
+          lastMessageAt: at(0),
+          archivedAt: at(5),
+        });
+
+        yield* seedParticipant({
+          conversationId,
+          memberId: BRUNO_MEMBER_ID,
+          lastParticipatedAt: at(10),
+        });
+
+        const sidebar = yield* runZQL(
+          aiQueries.sidebarConversations.fn({
+            args: { dir: "backward", limit: 50, start: null },
+            ctx: brunoContext,
+          }),
+        );
+        const unfinished = yield* unfinishedConversations(brunoContext, at(0));
+        const byId = yield* runZQL(
+          aiQueries.conversation.fn({ args: { id: conversationId }, ctx: brunoContext }),
+        );
+        const byIds = yield* runZQL(
+          aiQueries.conversationsByIds.fn({ args: { ids: [conversationId] }, ctx: brunoContext }),
+        );
+        const byTitle = yield* runZQL(
+          aiQueries.searchConversations.fn({
+            args: { search: conversationId },
+            ctx: brunoContext,
+          }),
+        );
+
+        expect(sidebar.map((row) => row.conversationId)).not.toContain(conversationId);
+        expect(unfinished.map((row) => row.conversationId)).not.toContain(conversationId);
+        expect(byId?.id).toBe(conversationId);
+        expect(byIds.map(({ id }) => id)).toEqual([conversationId]);
+        expect(byTitle.map(({ id }) => id)).toEqual([conversationId]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
   it.effect(
     "keeps sidebar status and bounded share presence without profiles",
     () =>

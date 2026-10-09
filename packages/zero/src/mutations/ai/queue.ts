@@ -175,6 +175,7 @@ export const insertSteerRows = Effect.fn("ai.queue.insertSteerRows")(function* (
     eventCount: conversation.eventCount + 1,
     messageCount: conversation.messageCount + 1,
     lastMessageAt: now,
+    archivedAt: null,
     updatedAt: now,
   });
 });
@@ -195,7 +196,7 @@ export const aiQueueClientMutators = {
 
       if (existing) return;
 
-      yield* writableConversation(conversationId, memberId);
+      const conversation = yield* writableConversation(conversationId, memberId);
 
       const lastPosition = yield* lastPendingQueuedPosition(conversationId);
 
@@ -213,6 +214,10 @@ export const aiQueueClientMutators = {
         createdAt: now,
         updatedAt: now,
       });
+
+      yield* tx.mutate.memberAgentConversation
+        .update({ id: conversationId, archivedAt: null })
+        .pipe(Effect.when(() => conversation.archivedAt !== null));
 
       yield* upsertParticipant({ conversationId, memberId, participantId, now });
       yield* stampSharedReply({ conversationId, memberId, now });
@@ -487,6 +492,7 @@ export const aiQueueClientMutators = {
                 eventCount: conversation.eventCount + 1,
                 messageCount: conversation.messageCount + 1,
                 lastMessageAt: now,
+                archivedAt: null,
                 updatedAt: now,
               });
             }),
@@ -519,6 +525,7 @@ export const aiQueueClientMutators = {
                 eventCount: conversation.eventCount + 2,
                 messageCount: conversation.messageCount + 2,
                 lastMessageAt: now,
+                archivedAt: null,
                 updatedAt: now,
               });
 

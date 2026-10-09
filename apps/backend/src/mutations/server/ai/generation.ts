@@ -288,6 +288,7 @@ export const aiGenerationServerMutators = {
               eventCount: current.eventCount + 2,
               messageCount: current.messageCount + 2,
               lastMessageAt: now,
+              archivedAt: null,
               updatedAt: now,
             });
 

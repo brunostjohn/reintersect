@@ -6,7 +6,7 @@ import { cn, Text } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useRouter } from "expo-router";
-import { Bot, CirclePlay, Share, TriangleAlert, Users } from "lucide-react-native";
+import { Archive, Bot, CirclePlay, Share, TriangleAlert, Users } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { AgentConversationRow } from "@/components/agents/AgentConversationRow";
@@ -52,6 +52,11 @@ const useFilterEmptyCopy = (): Record<AgentConversationFilter, FilterEmptyCopy> 
       icon: Share,
       title: m.agents_list_empty_shared_by_me_title(),
       body: m.agents_list_empty_shared_by_me_body(),
+    },
+    archived: {
+      icon: Archive,
+      title: m.agents_list_empty_archived_title(),
+      body: m.agents_list_empty_archived_body(),
     },
   };
 };

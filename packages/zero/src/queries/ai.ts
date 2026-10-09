@@ -60,6 +60,24 @@ export const aiQueries = {
         )(builder.memberAgentConversation).where("parentId", "IS", null),
       ).one(),
   ),
+  listedConversation: defineQuery(
+    Schema.Struct({
+      id: Schema.String,
+      filter: Schema.optional(AgentConversationFilterSchema),
+    }),
+    ({ args: { id, filter }, ctx }) =>
+      withConversationRelated(ctx)(
+        withConversationFilter(
+          filter,
+          ctx,
+        )(
+          accessibleAgentConversationById(
+            ctx,
+            id,
+          )(builder.memberAgentConversation).where("parentId", "IS", null),
+        ),
+      ).one(),
+  ),
   conversationsByIds: defineQuery(
     Schema.Struct({ ids: Schema.Array(Schema.String) }),
     ({ args: { ids }, ctx }) =>
@@ -187,7 +205,9 @@ export const aiQueries = {
           .whereExists(
             "conversation",
             (conversation) =>
-              accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+              accessibleAgentConversation(ctx)(conversation)
+                .where("parentId", "IS", null)
+                .where("archivedAt", "IS", null),
             { flip: false },
           )
           .related("conversation", (conversation) =>
@@ -214,7 +234,9 @@ export const aiQueries = {
         .whereExists(
           "conversation",
           (conversation) =>
-            accessibleAgentConversation(ctx)(conversation).where("parentId", "IS", null),
+            accessibleAgentConversation(ctx)(conversation)
+              .where("parentId", "IS", null)
+              .where("archivedAt", "IS", null),
           { flip: false },
         )
         .related("conversation", (conversation) =>

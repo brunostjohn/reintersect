@@ -7,6 +7,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
+    useConversationArchive,
     useConversationMuteState,
     useConversationReadState,
     useConversationRowDialogs,
@@ -29,6 +30,7 @@
 
   const readState = useConversationReadState(() => conversation);
   const muteState = useConversationMuteState(() => conversation);
+  const archiveState = useConversationArchive(() => conversation);
   const copyState = useCopyConversation(() => conversation.id);
   const dialogs = useConversationRowDialogs();
 
@@ -75,6 +77,7 @@
       {isOwner}
       {readState}
       {muteState}
+      {archiveState}
       onRename={rename.request}
       onDelete={dialogs.requestDelete}
       onShare={withShare ? dialogs.requestShare : undefined}

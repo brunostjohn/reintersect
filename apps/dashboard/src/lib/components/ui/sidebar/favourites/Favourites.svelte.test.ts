@@ -42,6 +42,7 @@ vi.mock("@reintersect/zero-svelte", () => ({
 }));
 
 vi.mock("$lib/components/zero", () => ({
+  useRowSync: () => undefined,
   useZero: () => ({ mutate }),
   useZeroQuery: () => ({ current: undefined }),
   useZeroMutation: () => ({ isPending: false, isPendingFor: () => false, mutate: vi.fn() }),

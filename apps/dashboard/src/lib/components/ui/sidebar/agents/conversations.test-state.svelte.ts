@@ -12,6 +12,7 @@ export interface ConversationFixture {
   hasMultipleParticipants?: boolean;
   readStates?: { lastReadAt: number } | null;
   systemEvents?: { kind: string } | null;
+  archivedAt?: number | null;
 }
 
 export const conversationsQuery = $state<{

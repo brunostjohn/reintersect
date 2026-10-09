@@ -46,6 +46,7 @@ vi.mock("$lib/components/zero", async () => {
   );
 
   return {
+    useRowSync: () => undefined,
     useZero: () => ({ mutate: vi.fn() }),
     useZeroMutation: () => ({ isPending: false, mutate: vi.fn() }),
     useZeroQuery: (getQuery: () => unknown) => {

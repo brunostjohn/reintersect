@@ -69,12 +69,23 @@ const useRowMenu = ({ conversation, isOwner, generating, favourites }: RowMenuOp
     onPress: actions.rename,
     icon: "pencil",
   };
+  const archiveItem: NativeContextMenuItem = {
+    label: m.common_actions_archive(),
+    onPress: actions.archive,
+    icon: "archive",
+  };
+  const unarchiveItem: NativeContextMenuItem = {
+    label: m.common_actions_unarchive(),
+    onPress: actions.unarchive,
+    icon: "archive-restore",
+  };
   const deleteItem: NativeContextMenuItem = {
     label: m.common_actions_delete(),
     onPress: actions.remove,
     icon: "trash-2",
     destructive: true,
   };
+  const ownerItems = actions.isArchived ? [unarchiveItem, deleteItem] : [archiveItem];
 
   const shareItem: NativeContextMenuItem = {
     label: m.common_actions_share(),
@@ -93,7 +104,7 @@ const useRowMenu = ({ conversation, isOwner, generating, favourites }: RowMenuOp
     ...(isOwner && CAN_PROMPT_RENAME && !generating ? [renameItem] : []),
     ...(actions.canToggleRead && !generating ? [readItem] : []),
     muteItem,
-    ...(isOwner ? [{ label: "", inline: true, submenu: [deleteItem] }] : []),
+    ...(isOwner ? [{ label: "", inline: true, submenu: ownerItems }] : []),
   ];
 };
 

@@ -33,6 +33,7 @@ import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalK
 import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
 import * as agentErrorCard from "$lib/components/agents/parts/AgentErrorCard.stories.svelte";
 import * as assetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.stories.svelte";
+import * as agentConversationFilters from "$lib/components/agents/rows/AgentConversationFilters.stories.svelte";
 import * as agentKindChip from "$lib/components/agents/rows/AgentKindChip.stories.svelte";
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
@@ -248,6 +249,7 @@ const modules = {
   noModelProvider,
   bottomAccessories,
   agentKindChip,
+  agentConversationFilters,
   sharedAccessDialog,
   shareConversationPopover,
   reactionChip,
@@ -443,6 +445,28 @@ describe("portable Svelte CSF stories", () => {
   it.each(cases)("renders $name with its real fixture providers", async ({ story }) => {
     render(story.Component, { props: story.props });
     await tick();
+  });
+
+  it("counts each agent conversation filter and leaves Archived uncounted", async () => {
+    const populated = composed.agentConversationFilters.WithCounts;
+    render(populated.Component, { props: populated.props });
+    await tick();
+
+    expect(screen.getByRole("button", { name: "Running 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Shared by me 99+" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archived" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    cleanup();
+
+    const archived = composed.agentConversationFilters.ArchivedSelected;
+    render(archived.Component, { props: archived.props });
+    await tick();
+
+    expect(screen.getByRole("button", { name: "Archived" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    cleanup();
   });
 
   it("rolls the asset read count while the group grows and settles to plain text", async () => {

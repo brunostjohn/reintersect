@@ -147,6 +147,30 @@ const notAllowed = (message: string) => ({ _tag: "NotAllowedException", message 
 
 describe("[zero.client] ai queue", () => {
   it.effect(
+    "brings an archived conversation back when a message is queued",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const { conversationId } = yield* seedQueueConversation({ active: true });
+
+        yield* db.memberAgentConversation.update({
+          where: { id: conversationId },
+          data: { archivedAt: new Date() },
+        });
+
+        yield* enqueue(conversationId, "a1", fabiaContext);
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id: conversationId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.archivedAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "queues an attributed pending row for a writable grantee",
     Effect.fn(
       function* () {

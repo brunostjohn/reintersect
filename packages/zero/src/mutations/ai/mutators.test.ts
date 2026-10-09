@@ -1895,6 +1895,144 @@ const grantShare = Effect.fn("test.grantShare")(function* (options: {
   });
 });
 
+const conversationArchivedAt = Effect.fn("test.conversationArchivedAt")(function* (id: string) {
+  const db = yield* PrismaService;
+
+  const conversation = yield* db.memberAgentConversation
+    .findFirst({ where: { id } })
+    .pipe(Effect.andThen(Option.fromNullable));
+
+  return conversation.archivedAt;
+});
+
+describe("[zero.client] ai archive mutators", () => {
+  it.effect(
+    "archives and unarchives a conversation the caller owns",
+    Effect.fn(
+      function* () {
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* runMutator(aiClientMutators.archiveConversation, {
+          args: { id },
+          ctx: brunoContext,
+        });
+
+        expect(yield* conversationArchivedAt(id)).not.toBeNull();
+
+        yield* runMutator(aiClientMutators.unarchiveConversation, {
+          args: { id },
+          ctx: brunoContext,
+        });
+
+        expect(yield* conversationArchivedAt(id)).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to archive or unarchive a conversation shared with the caller",
+    Effect.fn(
+      function* () {
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* grantShare({ conversationId: id, memberId: FABIA_MEMBER_ID });
+
+        const archive = yield* runMutator(aiClientMutators.archiveConversation, {
+          args: { id },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        yield* runMutator(aiClientMutators.archiveConversation, {
+          args: { id },
+          ctx: brunoContext,
+        });
+
+        const unarchive = yield* runMutator(aiClientMutators.unarchiveConversation, {
+          args: { id },
+          ctx: fabiaContext,
+        }).pipe(Effect.exit);
+
+        expect(archive).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(unarchive).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(yield* conversationArchivedAt(id)).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaves unarchiving to the server when the conversation is not replicated locally",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(aiClientMutators.unarchiveConversation, {
+          args: { id: createId() },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "deletes an archived conversation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* runMutator(aiClientMutators.archiveConversation, {
+          args: { id },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiClientMutators.deleteConversation, { args: { id }, ctx: brunoContext });
+
+        const conversation = yield* db.memberAgentConversation
+          .findFirst({ where: { id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(conversation.deletedAt).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "brings an archived conversation back when anyone sends to it",
+    Effect.fn(
+      function* () {
+        const owned = yield* seedConversation(BRUNO_MEMBER_ID);
+        const shared = yield* seedConversation(BRUNO_MEMBER_ID);
+
+        yield* grantShare({ conversationId: shared, memberId: FABIA_MEMBER_ID });
+        yield* runMutator(aiClientMutators.archiveConversation, {
+          args: { id: owned },
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiClientMutators.archiveConversation, {
+          args: { id: shared },
+          ctx: brunoContext,
+        });
+
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: startGenerationArgs(owned),
+          ctx: brunoContext,
+        });
+        yield* runMutator(aiClientMutators.startGeneration, {
+          args: { ...startGenerationArgs(shared), participantId: createId() },
+          ctx: fabiaContext,
+        });
+
+        expect(yield* conversationArchivedAt(owned)).toBeNull();
+        expect(yield* conversationArchivedAt(shared)).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 const SEEDED_PARTICIPATION_AT = new Date("2026-01-01T00:00:00.000Z");
 
 const seedParticipant = Effect.fn("test.seedParticipant")(function* (options: {

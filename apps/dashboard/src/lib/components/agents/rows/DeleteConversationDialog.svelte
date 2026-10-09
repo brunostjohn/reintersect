@@ -3,7 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { buttonVariants, ResponsiveDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import { useZeroMutation } from "$lib/components/zero";
+  import { useRowSync, useZeroMutation } from "$lib/components/zero";
 
   interface Props {
     conversationId: string;
@@ -13,10 +13,13 @@
 
   let { conversationId, open = $bindable(), onDeleted }: Props = $props();
 
+  const rowSync = useRowSync();
+
   const deleteConversation = useZeroMutation(() => ({
     errorMessage: m.common_feedback_delete_conversation_failed(),
     mutator: mutators.ai.deleteConversation,
-    onSuccess: () => {
+    onSuccess: ({ id }) => {
+      rowSync?.remove([id]);
       open = false;
       onDeleted?.();
     },

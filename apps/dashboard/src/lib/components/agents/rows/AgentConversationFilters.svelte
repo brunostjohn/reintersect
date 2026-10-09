@@ -70,4 +70,6 @@
   {@render segment(m.agents_filters_shared_with_me(), "sharedWithMe", sharedWithMeCount)}
 
   {@render segment(m.agents_filters_shared_by_me(), "sharedByMe", sharedByMeCount)}
+
+  {@render segment(m.agents_filters_archived(), "archived")}
 </fieldset>

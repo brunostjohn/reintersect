@@ -1,9 +1,12 @@
 <script lang="ts">
   import type { ConversationType } from "@reintersect/database/browser";
   import type {
+    useConversationArchive,
     useConversationMuteState,
     useConversationReadState,
   } from "$lib/components/agents/hooks";
+  import Archive from "@lucide/svelte/icons/archive";
+  import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Check from "@lucide/svelte/icons/check";
@@ -27,6 +30,7 @@
     isOwner?: boolean;
     readState: ReturnType<typeof useConversationReadState>;
     muteState: ReturnType<typeof useConversationMuteState>;
+    archiveState: ReturnType<typeof useConversationArchive>;
     onRename: () => void;
     onDelete: () => void;
     onShare?: () => void;
@@ -40,6 +44,7 @@
     isOwner = true,
     readState,
     muteState,
+    archiveState,
     onRename,
     onDelete,
     onShare,
@@ -107,8 +112,20 @@
 {#if isOwner}
   <DropdownContextMenu.Separator />
 
-  <DropdownContextMenu.Item destructive onSelect={onDelete}>
-    <Trash2 class="mr-2 size-4" />
-    <span>{m.common_actions_delete()}</span>
-  </DropdownContextMenu.Item>
+  {#if archiveState.isArchived}
+    <DropdownContextMenu.Item onSelect={archiveState.unarchive}>
+      <ArchiveRestore class="mr-2 size-4" />
+      <span>{m.common_actions_unarchive()}</span>
+    </DropdownContextMenu.Item>
+
+    <DropdownContextMenu.Item destructive onSelect={onDelete}>
+      <Trash2 class="mr-2 size-4" />
+      <span>{m.common_actions_delete()}</span>
+    </DropdownContextMenu.Item>
+  {:else}
+    <DropdownContextMenu.Item onSelect={archiveState.archive}>
+      <Archive class="mr-2 size-4" />
+      <span>{m.common_actions_archive()}</span>
+    </DropdownContextMenu.Item>
+  {/if}
 {/if}

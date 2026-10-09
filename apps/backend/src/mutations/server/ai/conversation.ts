@@ -64,6 +64,36 @@ export const aiConversationServerMutators = {
     }),
   ),
 
+  archiveConversation: defineServerEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+    }),
+    Effect.fn("ai.archiveConversation.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const session = analytics.sessionFromCtx(ctx);
+
+      yield* aiClientMutators.archiveConversation.effect({ args, ctx });
+
+      yield* defer(session.capture("agent_conversation_archived", { conversation_id: args.id }));
+    }),
+  ),
+
+  unarchiveConversation: defineServerEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+    }),
+    Effect.fn("ai.unarchiveConversation.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const session = analytics.sessionFromCtx(ctx);
+
+      yield* aiClientMutators.unarchiveConversation.effect({ args, ctx });
+
+      yield* defer(session.capture("agent_conversation_unarchived", { conversation_id: args.id }));
+    }),
+  ),
+
   deleteConversation: defineServerEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,

@@ -10,6 +10,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import {
+    useConversationArchive,
     useConversationMuteState,
     useConversationReadState,
     useConversationRowDialogs,
@@ -46,6 +47,7 @@
 
   const readState = useConversationReadState(() => agent);
   const muteState = useConversationMuteState(() => agent);
+  const archiveState = useConversationArchive(() => agent);
   const copyState = useCopyConversation(() => agent.id);
   const rename = useInlineRename(() => ({ id: agent.id, title: agent.title }));
   const dialogs = useConversationRowDialogs();
@@ -180,6 +182,7 @@
       {isOwner}
       {readState}
       {muteState}
+      {archiveState}
       onRename={rename.request}
       onDelete={dialogs.requestDelete}
       onShare={dialogs.requestShare}

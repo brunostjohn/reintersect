@@ -39,6 +39,14 @@
       lastRespondedById: SESSION.memberId,
       read: true,
     },
+    {
+      id: "conversation-archived",
+      title: "Launch retro",
+      systemEvents: undefined,
+      lastRespondedById: SESSION.memberId,
+      read: true,
+      archived: true,
+    },
   ];
 
   const conversations = ROWS.map((row) => ({
@@ -56,6 +64,7 @@
     systemEvents: row.systemEvents,
     readStates: row.read ? { lastReadAt: RESPONDED_AT, markedUnreadAt: null } : undefined,
     mutes: undefined,
+    archivedAt: row.archived ? RESPONDED_AT : null,
     sharedWithMembers: [],
     sharedWithCircles: [],
   }));

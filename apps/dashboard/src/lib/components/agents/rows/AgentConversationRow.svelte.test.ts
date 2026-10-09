@@ -1,5 +1,6 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { toast } from "svelte-sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentConversationRowTestHost from "$lib/components/agents/rows/AgentConversationRowTestHost.svelte";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
@@ -38,6 +39,7 @@ vi.mock("$lib/components/zero", () => ({
   useZero: () => ({ mutate }),
   useZeroMutation: <TArgs>(options: () => StubMutationOptions<TArgs>) => stubZeroMutation(options),
   useZeroQuery: () => ({ current: undefined }),
+  useRowSync: () => undefined,
 }));
 
 vi.mock("@reintersect/zero", () => ({
@@ -69,6 +71,14 @@ vi.mock("@reintersect/zero", () => ({
         mutator: "ai.deleteConversation",
         args,
       }),
+      archiveConversation: (args: { id: string }) => ({
+        mutator: "ai.archiveConversation",
+        args,
+      }),
+      unarchiveConversation: (args: { id: string }) => ({
+        mutator: "ai.unarchiveConversation",
+        args,
+      }),
     },
     notifications: {
       markReadByReadKey: (args: { readKey: string }) => ({
@@ -95,6 +105,7 @@ interface ConversationFixture {
   messageCount?: number;
   lastRespondedById?: string | null;
   systemEvents?: { kind: string } | null;
+  archivedAt?: number | null;
 }
 
 const CONVERSATION: ConversationFixture = {
@@ -106,6 +117,12 @@ const CONVERSATION: ConversationFixture = {
   ongoingStreamId: null,
   hasError: false,
   messageCount: 0,
+  archivedAt: null,
+};
+
+const ARCHIVED_CONVERSATION: ConversationFixture = {
+  ...CONVERSATION,
+  archivedAt: new Date(2026, 0, 2).getTime(),
 };
 
 const renderRow = (
@@ -416,10 +433,50 @@ describe("AgentConversationRow", () => {
     expect(item.hasAttribute("data-disabled")).toBe(true);
   });
 
-  it("deletes the conversation after confirming the dialog", async () => {
+  it("archives instead of deleting an active conversation, with an undo", async () => {
+    const success = vi.spyOn(toast, "success");
     renderRow(CONVERSATION);
 
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.archiveConversation",
+      args: { id: "conversation-1" },
+    });
+
+    const [message, options] = success.mock.calls.at(-1) ?? [];
+    const action = options?.action;
+
+    expect(message).toBe("Conversation archived");
+    expect(action).toMatchObject({ label: "Undo" });
+
+    if (action && "onClick" in action) action.onClick(new MouseEvent("click") as never);
+
+    expect(mutate).toHaveBeenLastCalledWith({
+      mutator: "ai.unarchiveConversation",
+      args: { id: "conversation-1" },
+    });
+  });
+
+  it("unarchives an archived conversation", async () => {
+    renderRow(ARCHIVED_CONVERSATION);
+
     await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Unarchive" }));
+
+    expect(mutate).toHaveBeenCalledWith({
+      mutator: "ai.unarchiveConversation",
+      args: { id: "conversation-1" },
+    });
+  });
+
+  it("deletes an archived conversation after confirming the dialog", async () => {
+    renderRow(ARCHIVED_CONVERSATION);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
     await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     await fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
 
@@ -430,12 +487,22 @@ describe("AgentConversationRow", () => {
   });
 
   it("does not delete when the dialog is cancelled", async () => {
-    renderRow(CONVERSATION);
+    renderRow(ARCHIVED_CONVERSATION);
 
     await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
     await fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     await fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
 
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("offers neither archive nor delete on a conversation shared with the caller", async () => {
+    renderRow({ ...CONVERSATION, memberId: "member-owner" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+    await screen.findByRole("menuitem", { name: "Copy link" });
+
+    expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
 });

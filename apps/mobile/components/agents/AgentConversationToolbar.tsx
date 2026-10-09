@@ -172,15 +172,33 @@ export const AgentConversationToolbar = ({
             </Stack.Toolbar.MenuAction>
           ))}
         </Stack.Toolbar.Menu>
-        {isOwner ? (
+        {isOwner && !actions.isArchived ? (
           <Stack.Toolbar.MenuAction
-            icon={NATIVE_ICONS["trash-2"]}
+            icon={NATIVE_ICONS.archive}
             iconRenderingMode="template"
-            destructive
-            onPress={actions.remove}
+            onPress={actions.archive}
           >
-            {m.common_actions_delete_conversation()}
+            {m.common_actions_archive()}
           </Stack.Toolbar.MenuAction>
+        ) : null}
+        {isOwner && actions.isArchived ? (
+          <Stack.Toolbar.Menu inline>
+            <Stack.Toolbar.MenuAction
+              icon={NATIVE_ICONS["archive-restore"]}
+              iconRenderingMode="template"
+              onPress={actions.unarchive}
+            >
+              {m.common_actions_unarchive()}
+            </Stack.Toolbar.MenuAction>
+            <Stack.Toolbar.MenuAction
+              icon={NATIVE_ICONS["trash-2"]}
+              iconRenderingMode="template"
+              destructive
+              onPress={actions.remove}
+            >
+              {m.common_actions_delete_conversation()}
+            </Stack.Toolbar.MenuAction>
+          </Stack.Toolbar.Menu>
         ) : null}
       </Stack.Toolbar.Menu>
     </Stack.Toolbar>

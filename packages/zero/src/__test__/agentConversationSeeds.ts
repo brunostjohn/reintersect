@@ -27,6 +27,7 @@ export interface SeedConversationOptions {
   memberId: string;
   lastMessageAt: Date;
   parentId?: string;
+  archivedAt?: Date;
   deletedAt?: Date;
   ongoingStreamId?: string;
   hasError?: boolean;
@@ -37,6 +38,7 @@ export const seedConversation = Effect.fn("test.seedConversation")(function* ({
   memberId,
   lastMessageAt,
   parentId,
+  archivedAt,
   deletedAt,
   ongoingStreamId,
   hasError,
@@ -51,6 +53,7 @@ export const seedConversation = Effect.fn("test.seedConversation")(function* ({
       memberId,
       organizationId: REINTERSECT_ORG_ID,
       parentId,
+      archivedAt,
       deletedAt,
       ongoingStreamId,
       hasError,

@@ -16,6 +16,7 @@ export const AgentConversationFilterSchema = Schema.Literal(
   "failed",
   "sharedWithMe",
   "sharedByMe",
+  "archived",
 );
 
 export type AgentConversationFilter = typeof AgentConversationFilterSchema.Type;
@@ -23,18 +24,22 @@ export type AgentConversationFilter = typeof AgentConversationFilterSchema.Type;
 export const withConversationFilter =
   (filter: AgentConversationFilter | undefined, ctx: WithMemberId) =>
   <T extends Query<"memberAgentConversation", LiveSchema>>(q: T) => {
+    if (filter === "archived") return q.where("archivedAt", "IS NOT", null);
+
+    const unarchived = q.where("archivedAt", "IS", null);
+
     if (filter === "running") {
-      return q.where(({ or, cmp }) =>
+      return unarchived.where(({ or, cmp }) =>
         or(cmp("ongoingStreamId", "IS NOT", null), cmp("generationRequestedAt", "IS NOT", null)),
       );
     }
-    if (filter === "failed") return q.where("hasError", "=", true);
-    if (filter === "sharedWithMe") return q.where("memberId", "!=", ctx.memberId);
+    if (filter === "failed") return unarchived.where("hasError", "=", true);
+    if (filter === "sharedWithMe") return unarchived.where("memberId", "!=", ctx.memberId);
     if (filter === "sharedByMe") {
-      return sharedAgentConversation()(q.where("memberId", "=", ctx.memberId));
+      return sharedAgentConversation()(unarchived.where("memberId", "=", ctx.memberId));
     }
 
-    return q;
+    return unarchived;
   };
 
 export const withAgentInitiation = <TReturn>(
