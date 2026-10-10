@@ -468,10 +468,9 @@ unchanged.
 
 ## Prompt
 
-`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"5"`, which points the agent at the
-member's and the workspace's connected apps, Granola included, and hands a connected-app answer it
-could not reach to a run; `"4"` joined the voice and emoji prompt with the calls prompt) builds the
-instructions from `promptSections.ts` and the message from `promptMaterial.ts`.
+`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"4"`, which joined the voice and emoji
+prompt with the calls prompt) builds the instructions from `promptSections.ts` and the message from
+`promptMaterial.ts`.
 
 - **Instructions** take `{ mode, memberName, circleName, capabilities, connectionsAvailable,
   emojiCap, outcomeToolNames }`. They carry the shared voice rules (`VOICE_RULES_SECTION`,
@@ -483,11 +482,8 @@ instructions from `promptSections.ts` and the message from `promptMaterial.ts`.
   invitees are unclear), mentions (the roster tag, at most 3, never the asker), attachment tags,
   and a section for each offered outcome and write: `React` (a follow-up that only thanks or praises
   it, pure thanks on a mention, never instead of an answer; teammate talk stays quiet), `StartChat` (when asked), run, decision (what a call agreed is not a Decision), memory,
-  `PinToCircle` (only when offered) and `ScheduleCheckBack` (the reply must say when). With
-  connection tools offered, the agent looks for an app with `SearchConnectorTools` before saying it
-  is out of reach and never says it can only search Reintersect; when `StartRun` is offered too,
-  an answer that lives in a connected app and that its reads did not reach goes to a run instead of
-  a reply without it (eval fixture `68-lookup-meeting-notes`). A check back turn is told to nudge with `Reply` if something is
+  `PinToCircle` (only when offered) and `ScheduleCheckBack` (the reply must say when). The inline
+  versus run rule is unchanged. A check back turn is told to nudge with `Reply` if something is
   still open, mentioning whoever owes the answer, or call `StayQuiet`.
 - **The message** holds, in order: the current time in the member's time zone with the weekday
   (`localTime.ts`), the conversation brief, the thread with reactions, memory, "People in this

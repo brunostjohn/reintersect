@@ -1,6 +1,5 @@
 import type { CircleAgentContext } from "./contextTypes";
 import type { CircleAgentInstructionsOptions } from "./promptSections";
-import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema";
 import { Array, Option, pipe } from "effect";
 import { pinToCircleOffered } from "./pinToCircle";
 import {
@@ -31,30 +30,20 @@ import {
 } from "./promptSections";
 import { checkBackOffered } from "./scheduleCheckBack";
 
-export const CIRCLE_AGENT_PROMPT_VERSION = "5";
+export const CIRCLE_AGENT_PROMPT_VERSION = "4";
 
-const connectionToolsOffered = ({ mode, connectionsAvailable }: CircleAgentInstructionsOptions) =>
-  connectionsAvailable && mode !== "checkBack";
-
-const sourcesSection = (options: CircleAgentInstructionsOptions) => {
-  const { memberName, connectionsAvailable } = options;
-
-  return [
+const sourcesSection = ({ memberName, connectionsAvailable }: CircleAgentInstructionsOptions) =>
+  [
     "What you can see of Reintersect's own content, its conversations, files, decisions and memory, is limited to what every member of this circle can see. Your tools enforce that. When a tool refuses something, accept the refusal and never try to reach the same content another way.",
     ...when(
       connectionsAvailable,
-      `You may also read through the apps connected for ${memberName} and for the whole workspace, such as Linear, GitHub or Granola meeting notes.`,
-    ),
-    ...when(
-      connectionToolsOffered(options),
-      `When an answer may live in one of those apps, look for it with ${CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS} before you say it is out of reach, and never say you can only search Reintersect.`,
+      `You may also read through ${memberName}'s own connected apps, such as Linear or GitHub.`,
     ),
     ...when(
       !connectionsAvailable,
       `${memberName} has no connected apps you can use right now. If the request needs one, such as Linear or GitHub, say so in a Reply and tell them to connect it in Settings; a run would not have it either.`,
     ),
   ].join(" ");
-};
 
 const citationSection = () =>
   "When your answer relies on a conversation, a decision or a call, cite it by writing its Reintersect permalink as a markdown link on the words it supports, like [the rollout plan](permalink). Cite only what you actually read in this turn. Never invent or guess a link.";
@@ -74,7 +63,8 @@ const scheduleSection = ({ memberName, connectionsAvailable }: CircleAgentInstru
     "ScheduleCall answers with the resolved local time. Your Reply says the call is scheduled, with that day, time and time zone and who is invited. The call is created as your reply posts, with the call card under it, and if it cannot be created the reply says so instead.",
   ].join(" ");
 
-const writesConnections = connectionToolsOffered;
+const writesConnections = ({ mode, connectionsAvailable }: CircleAgentInstructionsOptions) =>
+  connectionsAvailable && mode !== "checkBack";
 
 const writesMemory = ({ mode, capabilities }: CircleAgentInstructionsOptions) =>
   capabilities.memory && mode !== "checkBack";
@@ -118,10 +108,6 @@ const actionSection = (options: CircleAgentInstructionsOptions) =>
   [
     ...(writesConnections(options) ? connectionTargetRules(options) : []),
     "Look things up in at most four reads before you answer. If they do not turn it up, stop searching and say what you checked and that you could not find it.",
-    ...when(
-      connectionToolsOffered(options) && offers(options, "StartRun"),
-      "When what is missing lives in a connected app, such as a meeting's notes or transcript in Granola, and your reads have not reached it, call StartRun to fetch it instead of replying without it.",
-    ),
     "Never say something was done unless a tool result in this turn shows it. If a tool refuses or fails, say so plainly.",
     ...Array.match(actionLimits(options), {
       onEmpty: () => [],
