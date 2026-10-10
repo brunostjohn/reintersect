@@ -11,6 +11,7 @@ import { Array, Cause, ConfigProvider, Effect, Layer, Option, Ref, Stream } from
 import { ARCHIVE_EXPORT, ARCHIVE_IDS } from "#chatImport/discord/archive/testFixtures";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { ChatImportExportInspect } from "#jobs/chatImportExportInspect";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "slack-import-inspect";
 
@@ -105,6 +106,7 @@ const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
 const SlackStub = Layer.succeed(Slack, Slack.make(makeSlackStub()));
 
 const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   ChatImportSchedulingTest,
   objectStore,
@@ -139,6 +141,7 @@ const confirmingStore = Layer.effect(
 const confirmingLayer = Layer.provideMerge(
   confirmingStore,
   Layer.mergeAll(
+    MemorySchedulingNoop,
     createAllDbsLayer({ seed: true }),
     ChatImportSchedulingTest,
     BunFileSystem.layer,

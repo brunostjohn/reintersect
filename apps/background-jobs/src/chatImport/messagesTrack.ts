@@ -17,6 +17,7 @@ import {
   loadActiveImport,
   transitionTrack,
 } from "#chatImport/runState";
+import { ChatImportScheduling } from "#chatImport/scheduling";
 
 const PENDING_PART_STATUSES = [
   "reserved",
@@ -78,9 +79,16 @@ export const beginMessagesTrack = Effect.fn("chatImport.beginMessagesTrack")(fun
 const completeMessagesTrack = Effect.fn("chatImport.completeMessagesTrack")(function* (
   importId: string,
 ) {
+  const scheduling = yield* ChatImportScheduling;
+
   const active = yield* loadActiveImport(importId);
 
-  if (Option.isNone(active) || !owesFollowUps(active.value)) return;
+  if (Option.isNone(active)) return;
+  if (!owesFollowUps(active.value)) {
+    return yield* scheduling
+      .finalize({ importId, reason: "completed", restartKey: "archive-messages" })
+      .pipe(Effect.when(() => active.value.messagesStatus === "completed"));
+  }
 
   const row = active.value;
   const totals = yield* reconcileImportTotals(importId);
@@ -92,6 +100,8 @@ const completeMessagesTrack = Effect.fn("chatImport.completeMessagesTrack")(func
     to: "completed",
   });
 
+  yield* scheduling.finalize({ importId, reason: "completed", restartKey: "archive-messages" });
+
   if (!completed) return;
 
   const now = yield* Clock.currentTimeMillis;
@@ -101,6 +111,7 @@ const completeMessagesTrack = Effect.fn("chatImport.completeMessagesTrack")(func
     onNone: () => Effect.void,
     onSome: ([analytics, { messages, threads }]) =>
       analytics.capture("import_messages_completed", {
+        history_mode: "archive",
         import_id: importId,
         provider: row.provider,
         circles,

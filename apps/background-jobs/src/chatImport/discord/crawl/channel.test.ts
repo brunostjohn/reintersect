@@ -18,6 +18,7 @@ import {
   wireThread,
 } from "#chatImport/discord/crawl/testDiscord";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "discord-crawl";
 const TEXT = "1200000000000000001";
@@ -149,6 +150,7 @@ const handler: DiscordStubHandler = ({ method, path, query }): DiscordStubReply 
 };
 
 const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   ChatImportSchedulingTest,
   discordStubLayer(handler),
@@ -351,7 +353,7 @@ describe("runDiscordCrawlChannel", () => {
           messagesStatus: "completed",
         });
         expect(Array.map(calls, ({ job }) => job)).toEqual(
-          expect.arrayContaining(["fold", "promote", "indexArchive"]),
+          expect.arrayContaining(["indexArchive"]),
         );
       }).pipe(Effect.provide(testLayer)),
   );

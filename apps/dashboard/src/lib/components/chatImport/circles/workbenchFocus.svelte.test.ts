@@ -71,7 +71,7 @@ describe("CirclesWorkbench left pane on a phone", () => {
     expect(options.map((entry) => entry.textContent?.trim())).toEqual([
       expect.stringMatching(/General/),
       expect.stringMatching(/^Worth a look/),
-      expect.stringMatching(/^Conversations/),
+      expect.stringMatching(/^Full history/),
       expect.stringMatching(/^Stays in Slack/),
       expect.stringMatching(/Customers/),
       expect.stringMatching(/Engineering/),

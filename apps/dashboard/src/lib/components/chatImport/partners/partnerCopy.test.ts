@@ -14,7 +14,7 @@ describe("connectNoteLine", () => {
     expect(connectNoteLine("shares")).toBe(
       "Shares a circle with other channels, so it won't connect",
     );
-    expect(connectNoteLine("folded")).toBe("Becomes a conversation, so it won't connect");
+    expect(connectNoteLine("folded")).toBe("Imported as archive history, so it can't connect");
     expect(connectNoteLine("left")).toBe("Stays in Slack, so it won't connect");
   });
 });

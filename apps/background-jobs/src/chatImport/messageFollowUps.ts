@@ -2,6 +2,7 @@ import type { ChatImportProvider } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect } from "effect";
 import { startFileTrickle } from "#chatImport/fileTrickle";
+import { queueChatImportMemory } from "#chatImport/memoryTrack";
 import { hasOpenReplies } from "#chatImport/replyChains/load";
 import { ChatImportScheduling } from "#chatImport/scheduling";
 
@@ -28,43 +29,28 @@ export const scheduleImportFollowUps = Effect.fn("chatImport.scheduleImportFollo
   const scheduling = yield* ChatImportScheduling;
 
   const teamIds = yield* importTeamIds(importId);
-  const folds = yield* db.chatImportChannel.findMany({
-    where: {
-      importId,
-      decision: "fold",
-      foldedPostId: null,
-      foldSkipReason: null,
-      group: { confirmed: true },
-    },
-    select: { sourceChannelId: true },
-    orderBy: { sourceChannelId: "asc" },
-  });
-  const startedAt = yield* Clock.currentTimeMillis;
-
   yield* Effect.annotateCurrentSpan({
     "slack_import.id": importId,
     "slack_import.follow_ups.circles": teamIds.length,
-    "slack_import.follow_ups.folds": folds.length,
-  });
-  yield* db.chatImportGroup.updateMany({
-    where: { importId, confirmed: true, teamId: { notIn: teamIds }, promotionCompletedAt: null },
-    data: { promotionCompletedAt: new Date(startedAt) },
-  });
-  yield* Effect.forEach(
-    folds,
-    ({ sourceChannelId }) => scheduling.fold({ importId, channelId: sourceChannelId }),
-    { discard: true },
-  );
-  yield* Effect.forEach(teamIds, (teamId) => scheduling.promote({ importId, teamId }), {
-    discard: true,
   });
   yield* scheduling.materializeDms({ importId });
   yield* scheduling.scopeEmoji(importId);
   yield* scheduling.indexArchive({ importId });
+
+  const chatImport = yield* db.chatImport.findUniqueOrThrow({ where: { id: importId } });
+
+  yield* queueChatImportMemory(chatImport);
   yield* startFileTrickle(importId);
 
   const scheduledAt = yield* Clock.currentTimeMillis;
 
+  yield* db.chatImportGroup.updateMany({
+    where: { importId, confirmed: true, promotionCompletedAt: null },
+    data: { promotionCompletedAt: new Date(scheduledAt) },
+  });
+  yield* scheduling
+    .finalize({ importId, reason: "completed", restartKey: "archive-follow-ups" })
+    .pipe(Effect.when(() => chatImport.messagesStatus === "completed"));
   yield* db.chatImport.updateMany({
     where: { id: importId },
     data: { followUpsScheduledAt: new Date(scheduledAt) },

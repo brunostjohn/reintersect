@@ -31,6 +31,7 @@ import { ChatImportCreateCircles } from "#jobs/chatImportCreateCircles";
 import { ChatImportMessages } from "#jobs/chatImportMessages";
 import { MarketingScheduling } from "#services/marketingScheduling";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/index";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "slack-import-messages";
 
@@ -192,6 +193,7 @@ const objectStore = Layer.effect(
 );
 
 const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   ChatImportSchedulingTest,
   objectStore,
@@ -199,6 +201,7 @@ const testLayer = Layer.mergeAll(
 );
 
 const liveSchedulingLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   Layer.provideMerge(ChatImportSchedulerLive, BackgroundJobsTestLayer),
   objectStore,
@@ -440,6 +443,7 @@ describe("ChatImportMessages", () => {
       expect(yield* Ref.get(deleted)).toEqual(["parts/1.zip"]);
       expect(events.map(({ properties }) => properties)).toMatchObject([
         {
+          history_mode: "archive",
           import_id: IMPORT_ID,
           circles: 1,
           messages: 4,
@@ -449,11 +453,16 @@ describe("ChatImportMessages", () => {
         },
       ]);
       expect(yield* Ref.get(recorder)).toEqual([
-        { job: "promote", importId: IMPORT_ID, teamId: BRUNO_TEAM_ID },
         { job: "materializeDms", importId: IMPORT_ID },
         { job: "scopeEmoji", importId: IMPORT_ID },
         { job: "indexArchive", importId: IMPORT_ID },
         { job: "files", importId: IMPORT_ID, seq: 0, delayMs: 0 },
+        {
+          job: "finalize",
+          importId: IMPORT_ID,
+          reason: "completed",
+          restartKey: "archive-messages",
+        },
       ]);
       expect(
         yield* db.chatImportDirectMessage.findMany({
@@ -510,7 +519,24 @@ describe("ChatImportMessages", () => {
       expect(yield* db.chatImportFile.count({ where: { importId: IMPORT_ID } })).toBe(2);
       expect(yield* db.chatImportDirectMessage.count({ where: { importId: IMPORT_ID } })).toBe(2);
       expect(rerun).toMatchObject({ messagesImported: 4, threadsImported: 1, filesTotal: 2 });
-      expect(yield* Ref.get(recorder)).toHaveLength(5);
+      expect(yield* Ref.get(recorder)).toEqual([
+        { job: "materializeDms", importId: IMPORT_ID },
+        { job: "scopeEmoji", importId: IMPORT_ID },
+        { job: "indexArchive", importId: IMPORT_ID },
+        { job: "files", importId: IMPORT_ID, seq: 0, delayMs: 0 },
+        {
+          job: "finalize",
+          importId: IMPORT_ID,
+          reason: "completed",
+          restartKey: "archive-messages",
+        },
+        {
+          job: "finalize",
+          importId: IMPORT_ID,
+          reason: "completed",
+          restartKey: "archive-messages",
+        },
+      ]);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -540,7 +566,12 @@ describe("ChatImportMessages", () => {
         filesSkipped: 1,
       });
       expect(events.map(({ properties }) => properties)).toMatchObject([
-        { import_id: IMPORT_ID, messages: 4, threads: 1 },
+        {
+          history_mode: "archive",
+          import_id: IMPORT_ID,
+          messages: 4,
+          threads: 1,
+        },
       ]);
     }).pipe(Effect.provide(testLayer)),
   );
@@ -568,11 +599,16 @@ describe("ChatImportMessages", () => {
         filesStatus: "skipped",
       });
       expect(yield* Ref.get(recorder)).toEqual([
-        { job: "promote", importId: IMPORT_ID, teamId: BRUNO_TEAM_ID },
         { job: "materializeDms", importId: IMPORT_ID },
         { job: "scopeEmoji", importId: IMPORT_ID },
         { job: "indexArchive", importId: IMPORT_ID },
         { job: "finalize", importId: IMPORT_ID, reason: "completed" },
+        {
+          job: "finalize",
+          importId: IMPORT_ID,
+          reason: "completed",
+          restartKey: "archive-messages",
+        },
       ]);
     }).pipe(Effect.provide(testLayer)),
   );
@@ -889,21 +925,35 @@ describe("ChatImportMessages", () => {
 
       const settled = yield* db.chatImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
       const followUps = [
-        { job: "promote", importId: IMPORT_ID, teamId: BRUNO_TEAM_ID },
         { job: "materializeDms", importId: IMPORT_ID },
         { job: "scopeEmoji", importId: IMPORT_ID },
         { job: "indexArchive", importId: IMPORT_ID },
         { job: "files", importId: IMPORT_ID, seq: 0, delayMs: 0 },
+        {
+          job: "finalize",
+          importId: IMPORT_ID,
+          reason: "completed",
+          restartKey: "archive-messages",
+        },
       ];
 
       expect(settled).toMatchObject({ messagesStatus: "completed", filesStatus: "running" });
       expect(settled.followUpsScheduledAt).not.toBeNull();
-      expect(yield* Ref.get(recorder)).toEqual([...followUps.slice(0, 3), ...followUps]);
+      expect(yield* Ref.get(recorder)).toEqual([...followUps.slice(0, 2), ...followUps]);
       expect(yield* completedEvents).toHaveLength(1);
 
       yield* runPart("part-1");
 
-      expect(yield* Ref.get(recorder)).toHaveLength(8);
+      expect(yield* Ref.get(recorder)).toEqual([
+        ...followUps.slice(0, 2),
+        ...followUps,
+        {
+          job: "finalize",
+          importId: IMPORT_ID,
+          reason: "completed",
+          restartKey: "archive-messages",
+        },
+      ]);
       expect(yield* completedEvents).toHaveLength(1);
     }).pipe(Effect.provide(testLayer)),
   );

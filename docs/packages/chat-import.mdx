@@ -11,6 +11,10 @@ Discord API messages and DiscordChatExporter archives. The worker then runs the 
 those shapes (see [Chat import pipeline](/apps/background-jobs#chat-import-pipeline)). The package
 has no database, queue, provider API, model, or network dependency.
 
+Imports now keep channel history in circle archives without generating posts. Fold placement
+still groups short-lived channels into a circle, but their history remains in the archive.
+The post-building fold helpers below remain available for existing jobs; new imports do not schedule them.
+
 ## Entry points
 
 | Import | Contents |

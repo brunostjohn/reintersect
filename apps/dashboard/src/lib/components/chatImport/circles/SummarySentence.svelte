@@ -60,7 +60,7 @@
       {m.chat_import_count_circles({ count: summary.circles })}
     </button>
     {#if folding}
-      {@render conversations(m.chat_import_count_conversations({ count: summary.conversations }))}
+      {@render conversations(m.chat_import_summary_general_conversations({ count: summary.conversations }))}
     {/if}
     {#if summary.staying > 0}
       {@render staying(workbench.copy.staying({ count: summary.staying }))}

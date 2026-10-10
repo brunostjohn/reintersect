@@ -103,24 +103,24 @@ test.describe("Slack import wizard", () => {
           /Incident 2026 02/,
           /Incidents/,
           /New circle/,
-          /Conversations/,
+          /Full history/,
           /Stays in Slack/,
         ],
         { timeout: PROPOSAL_SYNC_TIMEOUT },
       );
       await expect(page.getByText(/10 channels\s+become/)).toBeVisible();
       await expect(summaryCount(page, "5 circles")).toBeVisible();
-      await expect(summaryCount(page, "1 conversation")).toBeVisible();
+      await expect(summaryCount(page, "1 channel imports full history")).toBeVisible();
       await expect(summaryCount(page, "3 stay in Slack")).toBeVisible();
       await expect(createCirclesButton(page, 5)).toBeEnabled();
 
       await circleOption(page, "Incidents").click();
       await expect(channelList(page, "Incidents").getByRole("listitem")).toHaveText([/#incidents/]);
 
-      await summaryCount(page, "1 conversation").click();
-      await expect(page.getByRole("heading", { name: /^Conversations/ })).toBeVisible();
+      await summaryCount(page, "1 channel imports full history").click();
+      await expect(page.getByRole("heading", { name: /^Full history/ })).toBeVisible();
       await expect(
-        channelList(page, "Conversations").getByRole("button", { name: /^Incidents/ }),
+        channelList(page, "Full history").getByRole("button", { name: /^Incidents/ }),
       ).toBeVisible();
       await expect(channelRow(page, "incident-2026-01")).toContainText(
         "Short-lived incident channel",
@@ -159,7 +159,7 @@ test.describe("Slack import wizard", () => {
         /#book-club[\s\S]*No messages since/,
       ]);
       await expect(destinationOption(page, "Stays in Slack")).toHaveAccessibleName(holdingTotal(4));
-      await expect(destinationOption(page, "Conversations")).toHaveAccessibleName(holdingTotal(1));
+      await expect(destinationOption(page, "Full history")).toHaveAccessibleName(holdingTotal(1));
       await expect(createCirclesButton(page, 4)).toBeEnabled();
 
       await circleOption(page, "Engineering").click();
@@ -199,9 +199,9 @@ test.describe("Slack import wizard", () => {
       await expect(undoToast(page, "Brought #book-club back into Platform.")).toBeVisible();
       await expect(circleOption(page, "Platform")).toHaveAccessibleName(holdingChannels(3));
       await expect(summaryCount(page, "4 circles")).toBeVisible();
-      await expect(summaryCount(page, "1 conversation")).toBeVisible();
+      await expect(summaryCount(page, "1 channel imports full history")).toBeVisible();
       await expect(summaryCount(page, "2 stay in Slack")).toBeVisible();
-      await expect(destinationOption(page, "Conversations")).toHaveAccessibleName(holdingTotal(1));
+      await expect(destinationOption(page, "Full history")).toHaveAccessibleName(holdingTotal(1));
 
       await createCirclesButton(page, 4).click();
       await expect(undoToast(page, "Brought #book-club back into Platform.")).toBeHidden();
@@ -224,10 +224,10 @@ test.describe("Slack import wizard", () => {
         /Incident 2026 02/,
         /Incidents/,
         /Old Launch/,
-        /Conversations/,
+        /Full history/,
         /Stays in Slack/,
       ]);
-      await expect(destinationOption(page, "Conversations")).toHaveAccessibleName(holdingTotal(1));
+      await expect(destinationOption(page, "Full history")).toHaveAccessibleName(holdingTotal(1));
       await expect(destinationOption(page, "Stays in Slack")).toHaveAccessibleName(holdingTotal(2));
       await expect(page.getByRole("checkbox")).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Options for/ })).toHaveCount(0);

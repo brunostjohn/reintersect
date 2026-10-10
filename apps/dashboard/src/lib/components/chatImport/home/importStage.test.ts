@@ -266,7 +266,7 @@ describe("homeCardTitle", () => {
       "Reading your export",
     );
     expect(homeCardTitle({ kind: "promoting", provider: "slack", messages: 1, threads: 1 })).toBe(
-      "Adding your conversations",
+      "Importing your messages",
     );
     expect(
       homeCardTitle({

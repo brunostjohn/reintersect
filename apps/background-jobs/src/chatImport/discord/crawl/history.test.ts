@@ -10,10 +10,15 @@ import {
 import { Array, Effect, Layer, Ref } from "effect";
 import { runDiscordHistory } from "#chatImport/discord/crawl/history";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "discord-history";
 
-const testLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), ChatImportSchedulingTest);
+const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
+  createAllDbsLayer({ seed: true }),
+  ChatImportSchedulingTest,
+);
 
 interface SeedOptions {
   readonly extrasStatus: ChatImportTrackStatus;

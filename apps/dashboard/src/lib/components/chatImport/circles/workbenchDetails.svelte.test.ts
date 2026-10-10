@@ -86,10 +86,12 @@ describe("CirclesWorkbench summary", () => {
     for (const { key } of [ENGINEERING, DESIGN, CUSTOMERS]) draft.mergeCircle(key, GENERAL.key);
     await tick();
 
-    expect(summary()).toBe("9 channels go to General and 4 become conversations 3 stay in Slack");
+    expect(summary()).toBe(
+      "9 channels go to General and 4 channels import full history 3 stay in Slack",
+    );
 
-    await fireEvent.click(screen.getByRole("button", { name: "4 become conversations" }));
-    expect(screen.getByRole("heading", { name: /^Conversations/ })).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "4 channels import full history" }));
+    expect(screen.getByRole("heading", { name: /^Full history/ })).not.toBeNull();
 
     await fireEvent.click(screen.getByRole("button", { name: "3 stay in Slack" }));
     expect(screen.getByRole("heading", { name: /^Stays in Slack/ })).not.toBeNull();
@@ -98,7 +100,7 @@ describe("CirclesWorkbench summary", () => {
     expect(screen.getByRole("heading", { name: /General/ })).not.toBeNull();
   });
 
-  it("drops the conversations clause when General has none", async () => {
+  it("drops the full history clause when General has none", async () => {
     const { draft } = mountWorkbench();
 
     for (const { key } of [ENGINEERING, DESIGN, CUSTOMERS]) draft.mergeCircle(key, GENERAL.key);

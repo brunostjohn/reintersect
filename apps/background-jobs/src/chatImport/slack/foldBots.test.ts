@@ -13,6 +13,7 @@ import {
 import { Array, Effect, Layer, Option, Ref, Stream } from "effect";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { ChatImportMessages } from "#jobs/chatImportMessages";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "chat-import-fold-messages";
 
@@ -87,6 +88,7 @@ const objectStore = Layer.effect(
 ).pipe(Layer.provide(S3TestLayer));
 
 const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   ChatImportSchedulingTest,
   objectStore,
@@ -195,10 +197,8 @@ describe("folded channel messages", () => {
           inviteDecision: "excluded",
         },
       ]);
-      expect((yield* Ref.get(recorder)).slice(0, 2)).toEqual([
-        { job: "fold", importId: IMPORT_ID, channelId: "C3" },
-        { job: "promote", importId: IMPORT_ID, teamId: BRUNO_TEAM_ID },
-      ]);
+      expect((yield* Ref.get(recorder)).map(({ job }) => job)).not.toContain("fold");
+      expect((yield* Ref.get(recorder)).map(({ job }) => job)).not.toContain("promote");
     }).pipe(Effect.provide(testLayer)),
   );
 

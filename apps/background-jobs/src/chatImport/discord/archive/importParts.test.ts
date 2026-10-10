@@ -20,6 +20,7 @@ import {
   REPORT_PATH,
 } from "#chatImport/discord/archive/testFixtures";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "discord-archive-history";
 
@@ -41,6 +42,7 @@ const objectStore = Layer.effect(
 ).pipe(Layer.provide(S3TestLayer));
 
 const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   ChatImportSchedulingTest,
   objectStore,
@@ -242,9 +244,8 @@ describe("runDiscordArchiveImport", () => {
         windowStartAt: new Date("2026-08-13T00:00:00.000Z"),
       });
       expect(yield* Ref.get(recorder)).toContainEqual({
-        job: "promote",
+        job: "indexArchive",
         importId: IMPORT_ID,
-        teamId: BRUNO_TEAM_ID,
       });
     }).pipe(Effect.provide(testLayer)),
   );

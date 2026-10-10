@@ -32,8 +32,8 @@ describe("CirclesWorkbench", () => {
     expect(screen.getByText(/16 channels\s+become/)).not.toBeNull();
     expect(screen.getByRole("button", { name: "3 circles" })).not.toBeNull();
 
-    await fireEvent.click(screen.getByRole("button", { name: "4 conversations" }));
-    expect(screen.getByRole("heading", { name: /^Conversations/ })).not.toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "4 channels import full history" }));
+    expect(screen.getByRole("heading", { name: /^Full history/ })).not.toBeNull();
 
     await fireEvent.click(screen.getByRole("button", { name: "3 stay in Slack" }));
     expect(screen.getByRole("heading", { name: /^Stays in Slack/ })).not.toBeNull();
@@ -53,7 +53,7 @@ describe("CirclesWorkbench", () => {
       expect.stringMatching(/Engineering/),
       expect.stringMatching(/Design/),
       expect.stringMatching(/^New circle/),
-      expect.stringMatching(/^Conversations/),
+      expect.stringMatching(/^Full history/),
       expect.stringMatching(/^Stays in Slack/),
     ]);
     expect(option(/^Worth a look/).getAttribute("aria-selected")).toBe("true");

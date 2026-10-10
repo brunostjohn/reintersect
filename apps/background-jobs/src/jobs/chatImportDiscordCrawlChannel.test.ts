@@ -11,10 +11,12 @@ import { Array, Cause, Effect, Layer, Option, Ref } from "effect";
 import { discordStubLayer } from "#chatImport/discord/crawl/testDiscord";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { ChatImportDiscordCrawlChannel } from "#jobs/chatImportDiscordCrawlChannel";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "discord-crawl-job";
 
 const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   ChatImportSchedulingTest,
   discordStubLayer(() => ({ status: 400, body: { message: "Invalid Form Body", code: 50_035 } })),

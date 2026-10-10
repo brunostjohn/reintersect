@@ -81,16 +81,14 @@ describe("reviewLine", () => {
     expect(line(NONE)).toBe("In Platform as its closest match");
   });
 
-  it("says a flagged fold becomes one conversation and why", () => {
+  it("says where full history goes and why", () => {
     const line = (evidence: ChannelEvidence) =>
       reviewLine({ evidence, circle: "Platform", kind: "fold" });
 
-    expect(line(SHARED)).toBe("One conversation in Platform because it shares 5 of its 6 people");
-    expect(line(SHARED_ONE)).toBe(
-      "One conversation in Platform because it shares 1 of its 1 person",
-    );
-    expect(line(PREFIX)).toBe("One conversation in Platform because it's named like #platform-");
-    expect(line(NONE)).toBe("One conversation in Platform as its closest match");
+    expect(line(SHARED)).toBe("Full history in Platform because it shares 5 of its 6 people");
+    expect(line(SHARED_ONE)).toBe("Full history in Platform because it shares 1 of its 1 person");
+    expect(line(PREFIX)).toBe("Full history in Platform because it's named like #platform-");
+    expect(line(NONE)).toBe("Full history in Platform as its closest match");
   });
 });
 
@@ -121,7 +119,7 @@ describe("destinationLabel", () => {
         included: true,
         copy: SOURCE_COPY.slack,
       }),
-    ).toBe("One conversation in Platform");
+    ).toBe("Full history in Platform's archive");
     expect(
       destinationLabel({
         placement: { kind: "circle", key: "platform" },

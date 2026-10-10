@@ -10,6 +10,7 @@ import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reinter
 import { Array, ConfigProvider, Effect, Layer, Option, Stream } from "effect";
 import { ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { runExportInspect } from "#chatImport/slack/inspect";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "chat-import-inspect-activity";
 
@@ -65,6 +66,7 @@ const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
 
 const layerFor = (contents: ExportZipContents) =>
   Layer.mergeAll(
+    MemorySchedulingNoop,
     createAllDbsLayer({ seed: true }),
     ChatImportSchedulingTest,
     objectStore(contents),

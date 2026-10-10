@@ -83,7 +83,7 @@ describe("handoffSummary", () => {
       lineFor(summary({ exportParts: [storyExportPart("part-1", "inspected")] }), "history")?.text,
     ).toBe("Reading your export");
     expect(lineFor(summary({ messagesStatus: "running" }), "history")?.text).toBe(
-      "Adding your conversations",
+      "Importing your messages",
     );
     expect(
       lineFor(summary({ exportParts: [storyExportPart("part-1", "reserved")] }), "history")?.status,
@@ -172,7 +172,7 @@ describe("handoffSummary for a Discord server", () => {
     ).toEqual({
       key: "history",
       status: "pending",
-      text: "Turning 8 threads into conversations…",
+      text: "Finishing your import… 8 threads are in the archive.",
     });
   });
 

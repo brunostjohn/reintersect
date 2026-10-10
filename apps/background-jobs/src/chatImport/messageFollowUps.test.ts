@@ -8,10 +8,12 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, Option, TestClock } from "effect";
+import { isReadyToFinalize } from "#chatImport/finalize";
 import { scheduleImportFollowUps } from "#chatImport/messageFollowUps";
 import { ChatImportSchedulerLive } from "#chatImport/scheduler";
 import { ChatImportScheduling } from "#chatImport/scheduling";
 import { AddJobError } from "#exports/errors/index";
+import { MemorySchedulerLive } from "#memory/scheduler";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/index";
 
 const IMPORT_ID = "chat-import-follow-ups";
@@ -20,15 +22,17 @@ const SCHEDULED_AT = new Date("2026-09-21T12:00:00.000Z");
 
 const testLayer = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
-  Layer.provideMerge(ChatImportSchedulerLive, BackgroundJobsTestLayer),
+  Layer.provideMerge(
+    Layer.merge(ChatImportSchedulerLive, MemorySchedulerLive),
+    BackgroundJobsTestLayer,
+  ),
 );
 
 const EXPECTED_JOBS = [
-  `chat-import-fold:${IMPORT_ID}-fold-C2`,
-  `promote-chat-import-threads:${IMPORT_ID}-${BRUNO_TEAM_ID}`,
   `chat-import-materialize-dms:${IMPORT_ID}-all`,
   `chat-import-scope-emoji:${IMPORT_ID}`,
   `index-chat-archive:${IMPORT_ID}`,
+  `seed-chat-import-memory:slack-import-memory-${IMPORT_ID}-0`,
   `chat-import-files:${IMPORT_ID}-0`,
 ];
 
@@ -115,30 +119,80 @@ const loadImport = Effect.flatMap(PrismaService, (db) =>
 );
 
 describe("scheduleImportFollowUps", () => {
-  it.effect("schedules every follow-up from database state and records when it did", () =>
+  it.effect.each(["slack", "discord"] as const)(
+    "%s schedules archive follow-ups without creating posts and records when it did",
+    (provider) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seed;
+        yield* db.chatImport.update({ where: { id: IMPORT_ID }, data: { provider } });
+        yield* TestClock.setTime(SCHEDULED_AT.getTime());
+
+        const result = yield* scheduleImportFollowUps({ importId: IMPORT_ID });
+        const groups = yield* db.chatImportGroup.findMany({
+          where: { importId: IMPORT_ID },
+          orderBy: { position: "asc" },
+          select: { id: true, promotionCompletedAt: true },
+        });
+
+        expect(result).toEqual({ circles: 1 });
+        expect(yield* scheduledJobKeys).toEqual(EXPECTED_JOBS);
+        expect(groups).toEqual([
+          { id: "group-active", promotionCompletedAt: SCHEDULED_AT },
+          { id: "group-quiet", promotionCompletedAt: SCHEDULED_AT },
+        ]);
+        expect(yield* loadImport).toMatchObject({
+          filesStatus: "running",
+          memoryStatus: "queued",
+          followUpsScheduledAt: SCHEDULED_AT,
+        });
+        expect(
+          yield* db.chatArchiveMessage.findUniqueOrThrow({ where: { id: "archive-1" } }),
+        ).toMatchObject({
+          teamId: BRUNO_TEAM_ID,
+          postId: null,
+          promotedAt: null,
+        });
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("finalizes classified archives after their groups are marked complete", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
+      const scheduling = yield* ChatImportScheduling;
 
       yield* seed;
-      yield* TestClock.setTime(SCHEDULED_AT.getTime());
-
-      const result = yield* scheduleImportFollowUps({ importId: IMPORT_ID });
-      const groups = yield* db.chatImportGroup.findMany({
+      yield* db.chatImport.update({
+        where: { id: IMPORT_ID },
+        data: {
+          messagesStatus: "completed",
+          snapshotStatus: "completed",
+          proposalStatus: "completed",
+          extrasStatus: "completed",
+          includeMemory: false,
+        },
+      });
+      yield* db.chatImportPrivate.update({
         where: { importId: IMPORT_ID },
-        orderBy: { position: "asc" },
-        select: { id: true, promotionCompletedAt: true },
+        data: { tokenEnvelope: null },
       });
-
-      expect(result).toEqual({ circles: 1 });
-      expect(yield* scheduledJobKeys).toEqual(EXPECTED_JOBS);
-      expect(groups).toEqual([
-        { id: "group-active", promotionCompletedAt: null },
-        { id: "group-quiet", promotionCompletedAt: SCHEDULED_AT },
-      ]);
-      expect(yield* loadImport).toMatchObject({
-        filesStatus: "running",
-        followUpsScheduledAt: SCHEDULED_AT,
-      });
+      yield* scheduleImportFollowUps({ importId: IMPORT_ID }).pipe(
+        Effect.provideService(ChatImportScheduling, {
+          ...scheduling,
+          finalize: (options) =>
+            Effect.gen(function* () {
+              const ready = yield* isReadyToFinalize(
+                yield* loadImport.pipe(Effect.provideService(PrismaService, db), Effect.orDie),
+              ).pipe(Effect.provideService(PrismaService, db), Effect.orDie);
+              expect(ready).toBe(options.restartKey === "archive-follow-ups");
+              yield* scheduling.finalize(options);
+            }),
+        }),
+      );
+      expect(yield* scheduledJobKeys).toContain(
+        `chat-import-finalize:${IMPORT_ID}-completed-archive-follow-ups`,
+      );
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -152,10 +206,10 @@ describe("scheduleImportFollowUps", () => {
       const failed = yield* scheduleImportFollowUps({ importId: IMPORT_ID }).pipe(
         Effect.provideService(ChatImportScheduling, {
           ...scheduling,
-          promote: () =>
+          scopeEmoji: () =>
             Effect.fail(
               new AddJobError({
-                jobId: "promote-chat-import-threads",
+                jobId: "chat-import-scope-emoji",
                 originalError: Option.none(),
               }),
             ),

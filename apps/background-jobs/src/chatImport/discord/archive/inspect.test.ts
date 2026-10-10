@@ -19,6 +19,7 @@ import {
   exportEntry,
 } from "#chatImport/discord/archive/testFixtures";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "discord-archive-inspect";
 
@@ -73,6 +74,7 @@ const objectStore = Layer.effect(
 ).pipe(Layer.provide(S3TestLayer));
 
 const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   ChatImportSchedulingTest,
   objectStore,

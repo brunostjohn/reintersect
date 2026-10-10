@@ -23,14 +23,20 @@ import {
 } from "#chatImport/sweepRestarts";
 import { sweepTick } from "#chatImport/sweepTick";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/index";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const NOW = Date.parse("2026-09-24T12:00:00.000Z");
 const TICK = sweepTick(NOW);
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000);
 
-const testLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), ChatImportSchedulingTest);
+const testLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
+  createAllDbsLayer({ seed: true }),
+  ChatImportSchedulingTest,
+);
 
 const liveSchedulerLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
   Layer.provideMerge(ChatImportSchedulerLive, BackgroundJobsTestLayer),
 );

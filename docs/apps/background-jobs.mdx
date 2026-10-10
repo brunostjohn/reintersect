@@ -2984,6 +2984,17 @@ order, and returns the vectors in input order with `inputTokens` and `costUsd`. 
 
 ## Chat import pipeline
 
+New Slack and Discord imports create circles with read-only channel archives. They no longer
+schedule thread promotion or channel folds into posts. `scheduleImportFollowUps` schedules archive
+indexing, emoji scoping, existing Slack DM import, optional archive memory, and attachment downloads.
+It marks the circles' `promotionCompletedAt` once those follow-ups are scheduled, so the existing
+completion gate and sweep do not wait for or schedule post creation. Completion requests a fresh
+finalizer after the messages track commits, or after deferred Discord classification marks groups
+complete, so an earlier attachment finalizer cannot leave an otherwise finished import active.
+Existing post jobs can finish;
+the promotion and folding details below describe that existing work. No existing posts are deleted.
+`import_messages_completed` records `history_mode: "archive"` for the new archive import flow.
+
 The chat import brings a team's Slack workspace or Discord server into Reintersect. It is one
 pipeline with two providers: `ChatImport.provider` (`slack` or `discord`) picks the adapter for the
 steps that read the source, and every later step is shared. The jobs are grouped in

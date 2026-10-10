@@ -13,6 +13,7 @@ import { Array, Cause, Effect, Layer, Option, Ref } from "effect";
 import { scheduleMessagesFollowUps } from "#chatImport/messageFollowUps";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { ChatImportClassifyReplyChains } from "#jobs/chatImportClassifyReplyChains";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const IMPORT_ID = "chat-import-reply-chains";
 const HELP = "C_HELP";
@@ -62,9 +63,14 @@ const UnconfiguredJev = Layer.succeed(
 
 const dbsLayer = createAllDbsLayer({ seed: true });
 
-const testLayer = Layer.mergeAll(dbsLayer, ChatImportSchedulingTest, StubJev);
+const testLayer = Layer.mergeAll(MemorySchedulingNoop, dbsLayer, ChatImportSchedulingTest, StubJev);
 
-const unconfiguredLayer = Layer.mergeAll(dbsLayer, ChatImportSchedulingTest, UnconfiguredJev);
+const unconfiguredLayer = Layer.mergeAll(
+  MemorySchedulingNoop,
+  dbsLayer,
+  ChatImportSchedulingTest,
+  UnconfiguredJev,
+);
 
 interface RowOptions {
   readonly id: string;
@@ -272,9 +278,7 @@ describe("ChatImportClassifyReplyChains", () => {
         ["standup", null, false],
         ["standupReply", null, false],
       ]);
-      expect(yield* scheduledJobs).toEqual(
-        expect.arrayContaining(["fold", "promote", "indexArchive", "files"]),
-      );
+      expect(yield* scheduledJobs).toEqual(expect.arrayContaining(["indexArchive", "files"]));
       expect(imported.followUpsScheduledAt).not.toBeNull();
       expect(imported).toMatchObject({ threadsImported: 2, repliesImported: 4 });
       expect(Array.map(events, ({ properties }) => properties)).toEqual([
@@ -325,7 +329,7 @@ describe("ChatImportClassifyReplyChains", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("leaves chains undecided and still promotes threads when Jev is unavailable", () =>
+  it.effect("leaves chains undecided and still indexes the archive when Jev is unavailable", () =>
     Effect.gen(function* () {
       yield* seed("discord");
       yield* runJob;
@@ -336,7 +340,7 @@ describe("ChatImportClassifyReplyChains", () => {
       expect(
         Array.filter(columns, ([, chainThreadId, checked]) => chainThreadId !== null || checked),
       ).toEqual([]);
-      expect(yield* scheduledJobs).toEqual(expect.arrayContaining(["promote", "fold"]));
+      expect(yield* scheduledJobs).toEqual(expect.arrayContaining(["indexArchive"]));
       expect(Array.map(events, ({ properties }) => properties)).toEqual([
         expect.objectContaining({ candidates: 3, accepted: 0, attached_to_threads: 0, failed: 3 }),
       ]);
@@ -357,7 +361,7 @@ describe("ChatImportClassifyReplyChains", () => {
 
       expect(jevCalls).toEqual([]);
       expect(imported.followUpsScheduledAt).not.toBeNull();
-      expect(yield* scheduledJobs).toEqual(expect.arrayContaining(["promote"]));
+      expect(yield* scheduledJobs).toEqual(expect.arrayContaining(["indexArchive"]));
     }).pipe(Effect.provide(testLayer)),
   );
 });
@@ -389,9 +393,9 @@ describe("scheduleMessagesFollowUps", () => {
       yield* scheduleMessagesFollowUps({ importId: IMPORT_ID, provider: "discord" });
       const quietDiscord = yield* scheduledJobs;
 
-      expect(slack).toEqual(expect.arrayContaining(["promote"]));
+      expect(slack).toEqual(expect.arrayContaining(["indexArchive"]));
       expect(slack).not.toContain("classifyReplyChains");
-      expect(quietDiscord).toEqual(expect.arrayContaining(["promote"]));
+      expect(quietDiscord).toEqual(expect.arrayContaining(["indexArchive"]));
       expect(quietDiscord).not.toContain("classifyReplyChains");
     }).pipe(Effect.provide(testLayer)),
   );

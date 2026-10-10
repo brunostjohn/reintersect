@@ -40,7 +40,7 @@ describe("chatImportWorkingView", () => {
     );
 
     expect(view).toEqual({ kind: "importing", messages: 640, threads: 41, provider: "slack" });
-    expect(view && describeChatImport(view, 0).title).toBe("Adding your conversations");
+    expect(view && describeChatImport(view, 0).title).toBe("Importing your messages");
   });
 
   it("reads Discord history channel by channel when the bot crawls the server", () => {

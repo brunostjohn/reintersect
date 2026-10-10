@@ -17,7 +17,7 @@ const TITLES = {
   awaitingExport: "Bring your Slack history",
   uploading: "Uploading your Slack export",
   inspecting: "Reading your export",
-  importing: "Adding your conversations",
+  importing: "Importing your messages",
   files: "Bringing files over",
   done: "Your Slack history is here",
   failed: "The import stopped",
@@ -119,9 +119,7 @@ test.describe("Slack import Home card", () => {
       expect(WORKING_TITLES.some((title) => seen.has(title))).toBe(true);
 
       await expect(homeCard(page)).toContainText(/\d+ messages/);
-      await expect(homeCard(page)).toContainText("1 channel became a single conversation.", {
-        timeout: 60_000,
-      });
+      await expect(homeCard(page)).not.toContainText("became a single conversation");
       await expect(homeCard(page).getByRole("link", { name: /Engineering/ })).toBeVisible();
 
       const imported = await readChatImport(fixture.workspace.id);
@@ -130,8 +128,10 @@ test.describe("Slack import Home card", () => {
         .find((channel) => channel.decision === "fold");
       expect(foldedChannel?.name).toBe("incident-2026-08-20-payments");
       expect(foldedChannel?.foldSkipReason).toBeNull();
-      expect(foldedChannel?.foldedPostId).not.toBeNull();
-      expect(imported.channelsFolded).toBe(1);
+      expect(foldedChannel?.foldedPostId).toBeNull();
+      expect(imported.messagesImported).toBeGreaterThan(0);
+      expect(imported.conversationsPromoted).toBe(0);
+      expect(imported.channelsFolded).toBe(0);
 
       await page.getByRole("button", { name: "Hide Slack import" }).click();
       await expect(homeCardTitle(page)).toBeHidden({ timeout: 15_000 });

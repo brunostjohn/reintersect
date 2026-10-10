@@ -12,7 +12,7 @@ const HONEY_POT_CLEARING_POINT = { x: 0, y: 0 } as const;
 
 const VISIBILITY_CHOICES = { public: "Public", private: "Private" } as const;
 
-type WorkbenchDestination = "Worth a look" | "Conversations" | "Stays in Slack";
+type WorkbenchDestination = "Worth a look" | "Full history" | "Stays in Slack";
 
 interface PickCircleOptions {
   readonly dialog: string;

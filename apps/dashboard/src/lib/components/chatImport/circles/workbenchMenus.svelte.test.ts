@@ -15,7 +15,7 @@ vi.mock("$app/state", () => ({
   page: { url: new URL("https://app.reintersect.com/onboarding/slack?step=circles") },
 }));
 
-const CHANNEL_ITEMS = ["Move to…", "Turn into one conversation", "Leave in Slack"];
+const CHANNEL_ITEMS = ["Move to…", "Import full history", "Leave in Slack"];
 
 const itemsOf = (menu: HTMLElement) =>
   within(menu)

@@ -22,15 +22,15 @@ describe("createBlockers", () => {
     ).toEqual([
       "Name every circle to continue.",
       `You can create up to ${CHAT_IMPORT_GROUPS_MAX} circles, including General. Merge or leave out 7 circles to continue.`,
-      `Up to ${CHAT_IMPORT_FOLDS_MAX} channels can become conversations. Make 1 of them a channel or leave it in Slack to continue.`,
+      `You can import full history for up to ${CHAT_IMPORT_FOLDS_MAX} channels. Switch this channel to the selected window or leave it in Slack to continue.`,
     ]);
   });
 
-  it("names Discord when too many channels would become conversations", () => {
+  it("names Discord when too many channels would import full history", () => {
     expect(
       createBlockers({ unnamed: 0, excess: { circles: 0, folds: 2 } }, SOURCE_COPY.discord),
     ).toEqual([
-      `Up to ${CHAT_IMPORT_FOLDS_MAX} channels can become conversations. Make 2 of them channels or leave them in Discord to continue.`,
+      `You can import full history for up to ${CHAT_IMPORT_FOLDS_MAX} channels. Switch 2 channels to the selected window or leave them in Discord to continue.`,
     ]);
   });
 });

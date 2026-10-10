@@ -1663,6 +1663,7 @@ export interface BackendAnalyticsEventProperties {
     parts_deleted: number;
   };
   import_messages_completed: {
+    history_mode: "archive";
     import_id: string;
     provider: ChatImportProviderValue;
     circles: number;

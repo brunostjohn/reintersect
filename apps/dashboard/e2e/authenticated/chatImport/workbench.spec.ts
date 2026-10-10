@@ -371,7 +371,7 @@ test.describe("Slack import circles workbench", () => {
     await channelRow(page, "platform-01").click({ button: "right" });
     await expect(channelMenu(page, "platform-01").getByRole("menuitem")).toHaveText([
       "Move to…",
-      "Turn into one conversation",
+      "Import full history",
       "Leave in Slack",
     ]);
     await expect(channelRow(page, "platform-01").locator("[data-menu-open]")).toHaveCount(1);
@@ -564,7 +564,7 @@ test.describe("Slack import circles workbench on a phone", () => {
     await channelOptions(page, "platform-01").click();
     await expect(actions.getByRole("button")).toHaveText([
       "Move to…",
-      "Turn into one conversation",
+      "Import full history",
       "Leave in Slack",
     ]);
     await expect(page.getByRole("menu")).toHaveCount(0);
