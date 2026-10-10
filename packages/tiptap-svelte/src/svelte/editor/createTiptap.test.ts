@@ -121,4 +121,16 @@ describe("reactive placeholder", () => {
 
     expect(() => controller.refreshDecorations()).not.toThrow();
   });
+
+  it("ignores content writes after the editor is destroyed", async () => {
+    const component = mountHarness(() => "Hint");
+    const controller = component.controller();
+
+    await unmount(component);
+    mounted.splice(mounted.indexOf(component), 1);
+
+    expect(() => controller.clear()).not.toThrow();
+    expect(() => controller.setContent(null)).not.toThrow();
+    expect(() => controller.restoreContent(null)).not.toThrow();
+  });
 });

@@ -21,6 +21,7 @@ const mounted = vi.hoisted(() => ({
   selector: undefined as SelectorProps | undefined,
   flag: true,
   executePost: vi.fn(),
+  onSend: undefined as (() => void) | undefined,
 }));
 
 vi.mock("$lib/hooks/useAgentHarnessesFlag.svelte", () => ({
@@ -48,11 +49,11 @@ vi.mock("$lib/components/agents/composer/ModelSelector.svelte", () => ({
 }));
 vi.mock("$lib/components/agents/composer/NoModelProvider.svelte", () => ({ default: () => {} }));
 vi.mock("@reintersect/tiptap-svelte", () => ({
-  createTiptap: () => ({
-    editor: { state: { doc: {} } },
-    getJSON: () => ({}),
-    clear: vi.fn(),
-  }),
+  createTiptap: (config: { onSend: () => void }) => {
+    mounted.onSend = config.onSend;
+
+    return { editor: { state: { doc: {} } }, getJSON: () => ({}), clear: vi.fn() };
+  },
   getDocStatus: () => ({ ready: false }),
   trimJsonContent: (content: unknown) => content,
   Tiptap: () => {},
@@ -80,6 +81,7 @@ beforeEach(() => {
   mounted.picker = undefined;
   mounted.selector = undefined;
   mounted.flag = true;
+  mounted.onSend = undefined;
   mounted.executePost.mockReset();
   mounted.executePost.mockResolvedValue(true);
 });
@@ -127,5 +129,42 @@ describe("ExecuteConversationDialog", () => {
     expect(mounted.executePost).toHaveBeenCalledWith(
       expect.objectContaining({ agent: "reintersect" }),
     );
+  });
+
+  it("runs the post once when a second submit arrives after the run started", async () => {
+    renderDialog();
+    pickModel("claude-opus", "AnthropicClaudeCode", "high");
+
+    mounted.onSend?.();
+    await vi.waitFor(() => expect(mounted.executePost).toHaveBeenCalledTimes(1));
+    mounted.onSend?.();
+    await Promise.resolve();
+
+    expect(mounted.executePost).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the user submit again when the run did not start", async () => {
+    mounted.executePost.mockResolvedValueOnce(false);
+    renderDialog();
+    pickModel("claude-opus", "AnthropicClaudeCode", "high");
+
+    await fireEvent.click(submit());
+    await vi.waitFor(() => expect(submit().hasAttribute("disabled")).toBe(false));
+    await fireEvent.click(submit());
+
+    expect(mounted.executePost).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores a held Cmd+Enter that repeats", async () => {
+    renderDialog();
+    pickModel("claude-opus", "AnthropicClaudeCode", "high");
+
+    await fireEvent.keyDown(screen.getByRole("dialog"), {
+      key: "Enter",
+      metaKey: true,
+      repeat: true,
+    });
+
+    expect(mounted.executePost).not.toHaveBeenCalled();
   });
 });

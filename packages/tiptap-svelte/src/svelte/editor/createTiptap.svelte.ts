@@ -219,6 +219,8 @@ export class TiptapController {
   }
 
   clear(): void {
+    if (this.#destroyed) return;
+
     this.#editor.commands.clearContent(true);
   }
 
@@ -233,10 +235,14 @@ export class TiptapController {
   }
 
   setContent(content: JSONContent | null): void {
+    if (this.#destroyed) return;
+
     this.#editor.commands.setContent(content);
   }
 
   restoreContent(content: JSONContent | null): void {
+    if (this.#destroyed) return;
+
     this.#editor.commands.setContent(content, { emitUpdate: false });
   }
 

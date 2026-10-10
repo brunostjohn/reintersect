@@ -81,18 +81,22 @@
       source,
       skippedDialog: false,
     });
-    submitting = false;
 
-    if (started) {
-      tiptap.clear();
-      open = false;
+    if (!started) {
+      submitting = false;
+      return;
     }
+
+    tiptap.clear();
+    open = false;
   };
 
   const handleKeydown = (event: KeyboardEvent) => {
     if (!((event.metaKey || event.ctrlKey) && event.key === "Enter")) return;
 
     event.preventDefault();
+    if (event.repeat) return;
+
     void handleExecute();
   };
 </script>
