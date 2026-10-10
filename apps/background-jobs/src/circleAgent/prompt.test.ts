@@ -274,8 +274,45 @@ describe("circleAgentInstructions", () => {
     expect(instructions).toContain("has no connected apps you can use right now");
     expect(instructions).toContain("a run would not have it either");
     expect(instructions).not.toMatch(/change in a connected app/i);
-    expect(instructions).not.toMatch(/read through .* connected apps/i);
+    expect(instructions).not.toMatch(/read through .* connected/i);
+    expect(instructions).not.toContain("SearchConnectorTools");
     expectHouseRules(instructions);
+  });
+
+  it("points it at the member's and the workspace's connected apps, Granola included", () => {
+    const instructions = circleAgentInstructions(ALL_ON);
+
+    expect(instructions).toContain("apps connected for Maya and for the whole workspace");
+    expect(instructions).toContain("Granola meeting notes");
+    expect(instructions).toContain(
+      "look for it with SearchConnectorTools before you say it is out of reach",
+    );
+    expect(instructions).toContain("never say you can only search Reintersect");
+    expectHouseRules(instructions);
+  });
+
+  it("hands a connected-app answer its reads could not reach to a run", () => {
+    const instructions = circleAgentInstructions(ALL_ON);
+    const withoutRun = circleAgentInstructions({
+      ...ALL_ON,
+      outcomeToolNames: ["Reply", "React"],
+    });
+
+    expect(instructions).toContain("call StartRun to fetch it instead of replying without it");
+    expect(withoutRun).not.toContain("call StartRun to fetch it");
+    expect(withoutRun).toContain("look for it with SearchConnectorTools");
+    expectHouseRules(instructions);
+  });
+
+  it("leaves connected-app lookups out of a check back, which offers no connection tools", () => {
+    const instructions = circleAgentInstructions({
+      ...ALL_ON,
+      mode: "checkBack",
+      outcomeToolNames: ["Reply", "StayQuiet"],
+    });
+
+    expect(instructions).not.toContain("SearchConnectorTools");
+    expect(instructions).not.toContain("StartRun");
   });
 
   it("names every material delimiter the message uses", () => {

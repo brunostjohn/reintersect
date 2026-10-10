@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "The notes live in the member's Granola connection, so the agent finds and reads them there instead of saying it can only search Reintersect.",
+  "minReads": 2,
+  "connectionChanges": 0,
+  "answerIncludes": ["ledger"]
+}
