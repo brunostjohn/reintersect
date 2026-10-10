@@ -181,8 +181,8 @@ isolatedTest.describe("owned conversation row actions", () => {
       await adminPage.getByRole("menuitem", { name: "Archive", exact: true }).click();
 
       await expect(adminPage.getByText("Conversation archived")).toBeVisible();
-      await expect(adminPage).toHaveURL(new RegExp(`/agents/${conversationId}$`));
-      await expect(sidebarConversationLink(adminPage, conversationId)).toHaveCount(1);
+      await expect(adminPage).toHaveURL(/\/agents$/);
+      await expect(sidebarConversationLink(adminPage, conversationId)).toHaveCount(0);
       await awaitServerMutations(adminPage);
 
       await adminPage.goto("/agents/all", { waitUntil: "load" });
@@ -218,6 +218,50 @@ isolatedTest.describe("owned conversation row actions", () => {
           });
 
           return conversation?.deletedAt != null;
+        })
+        .toBe(true);
+    },
+  );
+
+  isolatedTest(
+    "archives the open conversation from the chat header, then Undo returns to it",
+    async ({ adminPage, workspaceActors }) => {
+      isolatedTest.slow();
+      await connectFixtureModelAuth({ userId: workspaceActors.admin.userId });
+      const conversationId = await createEchoConversation(
+        adminPage,
+        "Echo the header archive prompt",
+      );
+
+      await adminPage
+        .locator("svelte=ConversationTopbar")
+        .first()
+        .getByRole("button", { name: "Conversation actions" })
+        .click();
+      await adminPage.getByRole("menuitem", { name: "Archive", exact: true }).click();
+
+      const archivedToast = adminPage
+        .getByRole("region", { name: /^Notifications/ })
+        .getByRole("listitem")
+        .filter({ hasText: "Conversation archived" });
+
+      await expect(archivedToast).toBeVisible();
+      await expect(adminPage).toHaveURL(/\/agents$/);
+      await expect(sidebarConversationLink(adminPage, conversationId)).toHaveCount(0);
+
+      await archivedToast.getByRole("button", { name: "Undo" }).click();
+
+      await expect(adminPage).toHaveURL(new RegExp(`/agents/${conversationId}$`));
+      await expect(sidebarConversationLink(adminPage, conversationId)).toHaveCount(1);
+      await awaitServerMutations(adminPage);
+      await expect
+        .poll(async () => {
+          const conversation = await prisma.memberAgentConversation.findUnique({
+            where: { id: conversationId },
+            select: { archivedAt: true },
+          });
+
+          return conversation !== null && conversation.archivedAt === null;
         })
         .toBe(true);
     },

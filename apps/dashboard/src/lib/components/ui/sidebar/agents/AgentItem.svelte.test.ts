@@ -1,5 +1,6 @@
 import type { ConversationFixture } from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { toast } from "svelte-sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
@@ -15,7 +16,8 @@ const mutate = vi.fn((_mutation: unknown) => ({
 
 interface StubMutationOptions<TArgs> {
   mutator: (args: TArgs) => unknown;
-  onSuccess?: (args: TArgs, context: undefined) => unknown;
+  onMutate?: (args: TArgs) => unknown;
+  onSuccess?: (args: TArgs, context: unknown) => unknown;
 }
 
 const stubZeroMutation = <TArgs>(options: () => StubMutationOptions<TArgs>) => ({
@@ -23,7 +25,8 @@ const stubZeroMutation = <TArgs>(options: () => StubMutationOptions<TArgs>) => (
   isPendingFor: () => false,
   mutate: async (args: TArgs) => {
     mutate(options().mutator(args));
-    await options().onSuccess?.(args, undefined);
+    const context = await options().onMutate?.(args);
+    await options().onSuccess?.(args, context);
   },
 });
 
@@ -136,11 +139,38 @@ const startRenaming = async () => {
   return screen.findByLabelText<HTMLInputElement>("Conversation title");
 };
 
+const archiveFromMenu = async () => {
+  await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
+  await fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+
+  expect(mutate).toHaveBeenCalledWith({
+    mutator: "ai.archiveConversation",
+    args: { id: "conversation-1" },
+  });
+};
+
+const undoArchive = async () => {
+  await waitFor(() => {
+    expect(toast.success).toHaveBeenCalledWith("Conversation archived", expect.anything());
+  });
+
+  const action = vi.mocked(toast.success).mock.calls.at(-1)?.[1]?.action;
+  if (action && "onClick" in action) action.onClick(new MouseEvent("click") as never);
+
+  await waitFor(() => {
+    expect(mutate).toHaveBeenLastCalledWith({
+      mutator: "ai.unarchiveConversation",
+      args: { id: "conversation-1" },
+    });
+  });
+};
+
 beforeEach(() => {
   cleanup();
   mutate.mockClear();
   prefetch.mockClear();
   vi.mocked(goto).mockClear();
+  vi.spyOn(toast, "success").mockClear();
   page.url.href = "http://localhost/agents";
 });
 
@@ -358,19 +388,37 @@ describe("AgentItem", () => {
     expect(item.hasAttribute("data-disabled")).toBe(true);
   });
 
-  it("archives the open conversation without leaving it", async () => {
-    page.url.href = "http://localhost/agents/conversation-1";
+  it("offers Archive instead of Delete on an active conversation", async () => {
     renderItem(AGENT);
 
     await fireEvent.click(screen.getByRole("button", { name: "Conversation actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
-    await fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
 
-    expect(mutate).toHaveBeenCalledWith({
-      mutator: "ai.archiveConversation",
-      args: { id: "conversation-1" },
-    });
+    expect(await screen.findByRole("menuitem", { name: "Archive" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+  });
+
+  it("archives and undoes a conversation that is not open without navigating", async () => {
+    renderItem(AGENT);
+
+    await archiveFromMenu();
+    await undoArchive();
+
     expect(goto).not.toHaveBeenCalled();
+  });
+
+  it("returns to the composer when archiving the open conversation, and back to it on undo", async () => {
+    page.url.href = "http://localhost/agents/conversation-1";
+    renderItem(AGENT);
+
+    await archiveFromMenu();
+    await waitFor(() => {
+      expect(goto).toHaveBeenCalledWith("/agents");
+    });
+
+    page.url.href = "http://localhost/agents";
+    await undoArchive();
+
+    expect(goto).toHaveBeenLastCalledWith("/agents/conversation-1");
   });
 
   it("deletes an archived conversation after confirming the dialog", async () => {

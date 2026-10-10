@@ -2,6 +2,8 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { m } from "@reintersect/copy/messages";
 import { mutators, type queries } from "@reintersect/zero";
 import { toast } from "svelte-sonner";
+import { goto } from "$app/navigation";
+import { resolve } from "$app/paths";
 import { useRowSync, useZeroMutation } from "$lib/components/zero";
 
 type Conversation = Pick<
@@ -9,8 +11,13 @@ type Conversation = Pick<
   "id" | "archivedAt"
 >;
 
+interface ConversationArchiveOptions {
+  isOpen?: () => boolean;
+}
+
 class ConversationArchive {
   #conversation: Conversation;
+  #isOpen: () => boolean;
   #rowSync = useRowSync();
   #unarchiveMutation = useZeroMutation(() => ({
     mutator: mutators.ai.unarchiveConversation,
@@ -20,19 +27,25 @@ class ConversationArchive {
   #archiveMutation = useZeroMutation(() => ({
     mutator: mutators.ai.archiveConversation,
     errorMessage: m.agents_archive_failed(),
-    onSuccess: ({ id }) => {
+    onMutate: () => this.#isOpen(),
+    onSuccess: ({ id }, wasOpen) => {
       this.#rowSync?.refresh(id);
       toast.success(m.agents_archived_toast(), {
         action: {
           label: m.common_actions_undo(),
-          onClick: () => void this.#unarchiveMutation.mutate({ id }),
+          onClick: () => {
+            void this.#unarchiveMutation.mutate({ id });
+            if (wasOpen) void goto(resolve(`/agents/${id}`));
+          },
         },
       });
+      if (wasOpen) void goto(resolve("/agents"));
     },
   }));
 
-  constructor(conversation: () => Conversation) {
+  constructor(conversation: () => Conversation, options: ConversationArchiveOptions) {
     this.#conversation = $derived(conversation());
+    this.#isOpen = options.isOpen ?? (() => false);
   }
 
   get isArchived() {
@@ -44,5 +57,7 @@ class ConversationArchive {
   unarchive = () => void this.#unarchiveMutation.mutate({ id: this.#conversation.id });
 }
 
-export const useConversationArchive = (conversation: () => Conversation) =>
-  new ConversationArchive(conversation);
+export const useConversationArchive = (
+  conversation: () => Conversation,
+  options: ConversationArchiveOptions = {},
+) => new ConversationArchive(conversation, options);

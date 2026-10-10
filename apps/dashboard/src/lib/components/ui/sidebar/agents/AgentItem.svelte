@@ -47,7 +47,9 @@
 
   const readState = useConversationReadState(() => agent);
   const muteState = useConversationMuteState(() => agent);
-  const archiveState = useConversationArchive(() => agent);
+  const archiveState = useConversationArchive(() => agent, {
+    isOpen: () => isActiveConversation,
+  });
   const copyState = useCopyConversation(() => agent.id);
   const rename = useInlineRename(() => ({ id: agent.id, title: agent.title }));
   const dialogs = useConversationRowDialogs();

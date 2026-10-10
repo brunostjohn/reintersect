@@ -30,7 +30,7 @@
 
   const readState = useConversationReadState(() => conversation);
   const muteState = useConversationMuteState(() => conversation);
-  const archiveState = useConversationArchive(() => conversation);
+  const archiveState = useConversationArchive(() => conversation, { isOpen: () => true });
   const copyState = useCopyConversation(() => conversation.id);
   const dialogs = useConversationRowDialogs();
 
