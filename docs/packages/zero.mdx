@@ -171,10 +171,10 @@ the injected member context, together with each post's circle. The desktop dashb
 ordering and visit timestamps locally; this query owns current display data and access filtering.
 Callers must not treat locally stored post IDs as authorization evidence.
 
-Keep the nested post-to-circle access filter non-scalar while the workspace uses Zero 1.8.0. Both
-the outer post-to-circle relationship and the unique circle-membership relationship are scalar by
-schema, but marking either boundary `{ scalar: true }` makes the pinned query runner omit accessible
-posts. Reconsider the hint only with a Zero upgrade and the access-sensitive query tests passing.
+Keep the nested post-to-circle access filter non-scalar. Both the outer post-to-circle relationship
+and the unique circle-membership relationship are scalar by schema, but on Zero 1.8.0 marking either
+boundary `{ scalar: true }` made the pinned query runner omit accessible posts. Reconsider the hint
+only with the access-sensitive query tests passing on the installed Zero version.
 
 ### Direct-message pages
 

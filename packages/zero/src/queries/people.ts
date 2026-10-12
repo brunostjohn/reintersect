@@ -150,7 +150,7 @@ export const personQueries = {
       .related("fromConversations", (q) =>
         q
           .where("toMemberId", "=", ctx.memberId)
-          .whereExists("toMember", (member) => isActive(member.where("id", "=", ctx.memberId)), {
+          .whereExists("toMember", (member) => isActive(member).where("id", "=", ctx.memberId), {
             scalar: true,
           }),
       )

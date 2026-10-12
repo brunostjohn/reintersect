@@ -1,4 +1,4 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/zero";
 import { Match, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -11,7 +11,7 @@ export const citationQueries = {
       ref: Schema.String,
     }),
     ({ args: { kind, ref }, ctx }) => {
-      const post = Match.value(kind).pipe(
+      const post: Query<"teamMessageBoardPost", LiveSchema> = Match.value(kind).pipe(
         Match.when("post", () => builder.teamMessageBoardPost.where("id", "=", ref)),
         Match.when("reply", () =>
           builder.teamMessageBoardPost.whereExists("comments", (q) => q.where("id", "=", ref)),

@@ -1784,10 +1784,12 @@ Known limits:
   those four relations are only correct because of `patches/prisma-zero@0.1.3.patch`; without it
   `connectorResource.postResources` asserts on a field-count mismatch and the three
   `oauthApplication` back-relations join `id` against `clientId` and return nothing.
-- `lockConversationPair` serializes DM mutations by updating the pair-min `member` row, so every
-  DM send/read/reaction writes a heap tuple, WAL, and a logical-replication update for one of the
-  most widely synced rows in the org, and all of one member's conversations serialize on that
-  single row. If DM-send latency or CVR-flush storms resurface, this is the first place to look.
+- `lockConversationPair` serializes DM mutations with a `FOR NO KEY UPDATE` lock on the pair-min
+  `member` row, so all of one member's conversations serialize on that single row. The Zero row locks
+  (`lockRow` in `packages/zero/src/mutations/locking.ts`) go through `TransactionService.lockForUpdate`
+  and write no row version. Before Zero 1.10 they were primary-key-only updates that produced a
+  logical-replication update per lock; Zero 1.9 made that update a no-op, so never lock with
+  `update({ id })`.
 
 ## Conversation polls
 

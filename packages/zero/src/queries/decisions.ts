@@ -44,7 +44,7 @@ export const decisionQueries = {
           .where("postId", "=", postId)
           .whereExists(
             "post",
-            (post) => inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
+            (post) => inAccessibleTeamBySession(ctx)(post).where("id", "=", postId),
             { scalar: true },
           ),
       ).one(),
@@ -66,7 +66,7 @@ export const decisionQueries = {
         .where("createdAt", ">", createdAfter)
         .whereExists(
           "post",
-          (post) => inAccessibleTeamBySession(ctx)(post.where("id", "=", postId)),
+          (post) => inAccessibleTeamBySession(ctx)(post).where("id", "=", postId),
           { scalar: true },
         )
         .orderBy("createdAt", "asc")

@@ -41,6 +41,7 @@ const PRISMA_ONLY_TRANSACTION: ZeroTransaction = {
   reason: "authoritative",
   mutate: {} as ZeroTransaction["mutate"],
   run: () => Effect.die(new Error("Call message quotes validate through Prisma only")),
+  lockForUpdate: () => Effect.die(new Error("Call message quotes validate through Prisma only")),
 };
 
 interface SeedChatMessageOptions {

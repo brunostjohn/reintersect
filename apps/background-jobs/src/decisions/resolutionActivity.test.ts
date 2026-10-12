@@ -68,30 +68,17 @@ describe("post resolution activity", () => {
         Effect.gen(function* () {
           const tx = yield* TransactionService;
 
-          const teamUpdate = vi.fn(tx.mutate.team.update);
-          const postUpdate = vi.fn(tx.mutate.teamMessageBoardPost.update);
+          const lockForUpdate = vi.fn(tx.lockForUpdate);
           yield* findLockedAccessiblePostWithTeam({
             postId: ALL_HANDS_DISCUSSION_POST_ID,
             ctx: { memberId: BRUNO_MEMBER_ID, userId: BRUNO_USER_ID, orgId: REINTERSECT_ORG_ID },
-          }).pipe(
-            Effect.provideService(TransactionService, {
-              ...tx,
-              mutate: {
-                ...tx.mutate,
-                team: { ...tx.mutate.team, update: teamUpdate },
-                teamMessageBoardPost: { ...tx.mutate.teamMessageBoardPost, update: postUpdate },
-              },
-            }),
-          );
-          expect(teamUpdate.mock.invocationCallOrder[0]).toBeLessThan(
-            postUpdate.mock.invocationCallOrder[0],
-          );
+          }).pipe(Effect.provideService(TransactionService, { ...tx, lockForUpdate }));
 
-          return [teamUpdate.mock.calls[0][0].id, postUpdate.mock.calls[0][0].id];
+          return lockForUpdate.mock.calls.map(([target]) => target);
         }),
       );
 
-      expect(zeroLocks).toEqual(expectedLocks.map(({ id }) => id));
+      expect(zeroLocks).toEqual(expectedLocks);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 

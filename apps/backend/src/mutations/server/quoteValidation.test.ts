@@ -156,6 +156,7 @@ const PRISMA_ONLY_TRANSACTION: ZeroTransaction = {
   reason: "authoritative",
   mutate: {} as ZeroTransaction["mutate"],
   run: () => Effect.die(new Error("Video quotes validate through Prisma only")),
+  lockForUpdate: () => Effect.die(new Error("Video quotes validate through Prisma only")),
 };
 
 const validateVideoQuotes = Effect.fn("validateVideoQuotes")(function* (

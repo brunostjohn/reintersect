@@ -76,7 +76,9 @@ Use helpers like `hasAccess(ctx)`, `bySlug(ctx, slug)`, `isMember(ctx)`, `isAdmi
 
 ## Scalar subqueries
 
-Use `{ scalar: true }` when literal filters inside the callback identify at most one row independently of the outer row. Prefer a declared primary or unique key; a one-to-one relation per parent is insufficient. Existing circle slug lookups rely on the writer-enforced uniqueness of `(slug, orgId)`: circle creation rejects duplicates, its server handler delegates to that check, and the chat import resolves collisions before creation. The database currently indexes this pair without a unique constraint.
+Use `{ scalar: true }` when literal filters inside the callback identify at most one row independently of the outer row. Since Zero 1.10 the server honors the hint only when the callback pins every column of the destination's primary key, or of a key declared with `.unique()`, to a literal with `=`; anything else silently runs as a plain `EXISTS`, and the query types reject it. A one-to-one relation per parent is insufficient. Circle slug lookups use a plain `whereExists`: `(slug, orgId)` is kept unique by writers (circle creation rejects duplicates and the chat import resolves collisions), but the database indexes the pair without a unique constraint.
+
+The types track pins through `Query`'s `TPinned` parameter, which a helper typed `<T extends Query<"table", BuilderSchema>>(q: T)` drops. Apply the literal `.where("id", "=", id)` after such a helper, or type the helper `<TReturn, TPinned extends string = never>(q: Query<"table", BuilderSchema, TReturn, TPinned>)` so pins applied inside it stay visible, as `agentConversationWithGrantById` does.
 
 Do not use scalar subqueries for search, many-side membership listings, or intentional multi-row existence checks. The installed IVM resolver leaves unsupported non-simple scalar forms correlated, while the SQL executor can choose an unrelated first match. Multi-circle subscription and reply regressions reproduce this difference; do not describe every unsupported hint as always returning zero rows.
 

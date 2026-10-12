@@ -25,10 +25,8 @@ export const circleQueries = {
     }),
     ({ args: { circleSlug, searchValue }, ctx }) =>
       isActiveTeamMember(
-        builder.teamMember.whereExists(
-          "team",
-          (q) => bySlug(ctx, circleSlug)(q).whereExists("teamMembers", isTeamMember(ctx)),
-          { scalar: true },
+        builder.teamMember.whereExists("team", (q) =>
+          bySlug(ctx, circleSlug)(q).whereExists("teamMembers", isTeamMember(ctx)),
         ),
       )
         .related("member", (q) =>
@@ -60,7 +58,7 @@ export const circleQueries = {
     ({ args: { teamSlug }, ctx }) =>
       builder.teamMember
         .where("memberId", "=", ctx.memberId)
-        .whereExists("team", bySlug(ctx, teamSlug), { scalar: true })
+        .whereExists("team", bySlug(ctx, teamSlug))
         .one(),
   ),
   myCircles: defineQuery(Schema.Undefined, ({ ctx }) =>

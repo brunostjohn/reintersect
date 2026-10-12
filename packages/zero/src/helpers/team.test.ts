@@ -212,9 +212,7 @@ describe("bySlug", () => {
     Effect.fn(
       function* () {
         const result = yield* runZQL(
-          builder.teamMessageBoardPost
-            .whereExists("team", bySlug(ctx, "frens"), { scalar: true })
-            .limit(1),
+          builder.teamMessageBoardPost.whereExists("team", bySlug(ctx, "frens")).limit(1),
         );
 
         expect(result).toHaveLength(1);
@@ -228,9 +226,7 @@ describe("bySlug", () => {
     Effect.fn(
       function* () {
         const result = yield* runZQL(
-          builder.teamMessageBoardPost
-            .whereExists("team", bySlug(wrongOrgCtx, "frens"), { scalar: true })
-            .limit(1),
+          builder.teamMessageBoardPost.whereExists("team", bySlug(wrongOrgCtx, "frens")).limit(1),
         );
 
         expect(result).toHaveLength(0);
@@ -245,7 +241,7 @@ describe("bySlug", () => {
       function* () {
         const result = yield* runZQL(
           builder.teamMessageBoardPost
-            .whereExists("team", bySlug(ctx, "nonexistent-slug"), { scalar: true })
+            .whereExists("team", bySlug(ctx, "nonexistent-slug"))
             .limit(1),
         );
 
@@ -269,11 +265,8 @@ describe("composing helpers", () => {
       function* () {
         const result = yield* runZQL(
           builder.teamMessageBoardPost
-            .whereExists(
-              "team",
-              (q) =>
-                bySlug(brunoCtx, "frens")(q).whereExists("teamMembers", isTeamMember(brunoCtx)),
-              { scalar: true },
+            .whereExists("team", (q) =>
+              bySlug(brunoCtx, "frens")(q).whereExists("teamMembers", isTeamMember(brunoCtx)),
             )
             .limit(1),
         );
@@ -296,11 +289,8 @@ describe("composing helpers", () => {
 
         const result = yield* runZQL(
           builder.teamMessageBoardPost
-            .whereExists(
-              "team",
-              (q) =>
-                bySlug(fabiaCtx, "frens")(q).whereExists("teamMembers", isTeamMember(fabiaCtx)),
-              { scalar: true },
+            .whereExists("team", (q) =>
+              bySlug(fabiaCtx, "frens")(q).whereExists("teamMembers", isTeamMember(fabiaCtx)),
             )
             .limit(1),
         );

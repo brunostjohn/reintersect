@@ -79,7 +79,9 @@ interface GrantByIdOptions {
 
 const agentConversationWithGrantById =
   ({ ctx, permissions, conversationId, subagents }: GrantByIdOptions) =>
-  <T extends Query<"memberAgentConversation", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversation", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("id", "=", conversationId)
       .where("deletedAt", "IS", null)
@@ -134,7 +136,9 @@ export const reactableAgentConversationById = (ctx: WithMemberId, conversationId
 
 export const sharedAgentConversation =
   () =>
-  <T extends Query<"memberAgentConversation", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversation", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q.where(({ exists, or }) => or(exists("sharedWithMembers"), exists("sharedWithCircles")));
 
 export const writableAgentConversation = (ctx: WithMemberId) =>

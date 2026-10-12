@@ -33,6 +33,11 @@ export type TableCRUD<S extends TableSchema> = {
   deleteMany: (ids: DeleteID<S>[]) => Effect.Effect<void>;
 };
 
+export interface RowLockTarget {
+  readonly table: string;
+  readonly id: string;
+}
+
 export class TransactionService extends Context.Tag("ZeroTransactionService")<
   TransactionService,
   {
@@ -45,6 +50,7 @@ export class TransactionService extends Context.Tag("ZeroTransactionService")<
       query: Query<TTable, LiveSchema, TReturn>,
       options?: RunOptions,
     ): Effect.Effect<HumanReadable<TReturn>, ZeroError>;
+    lockForUpdate(target: RowLockTarget): Effect.Effect<void, ZeroError>;
   }
 >() {}
 
@@ -147,6 +153,33 @@ export const createTransactionLayer = (tx: Transaction<LiveSchema>) => {
           attributes: {
             "db.collection.name": queryInternals.ast.table,
             "db.operation.name": "SELECT",
+          },
+        }),
+      );
+    },
+    lockForUpdate: ({ table, id }) => {
+      if (tx.location !== "server") return Effect.void;
+
+      const { dbTransaction } = tx;
+      const tableIdentifier = `"${table.replaceAll('"', '""')}"`;
+
+      return Effect.tryPromise({
+        try: async () => {
+          await dbTransaction.query(
+            `SELECT 1 FROM ${tableIdentifier} WHERE "id" = $1 FOR NO KEY UPDATE`,
+            [id],
+          );
+        },
+        catch: (error) =>
+          new ZeroError({
+            originalError: error as Error,
+            message: error instanceof Error ? error.message : "Unknown error",
+          }),
+      }).pipe(
+        Effect.withSpan(`${table}.lockForUpdate`, {
+          attributes: {
+            "db.collection.name": table,
+            "db.operation.name": "SELECT FOR NO KEY UPDATE",
           },
         }),
       );

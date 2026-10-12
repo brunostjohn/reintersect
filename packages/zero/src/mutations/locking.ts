@@ -1,3 +1,4 @@
+import type { TableSchema } from "@reintersect/database/zero";
 import type { JSONContent } from "@tiptap/core";
 import { conversationPairLockMemberId } from "@reintersect/database/locking";
 import { TransactionService } from "@reintersect/effect/clientServices";
@@ -5,6 +6,7 @@ import { getMentionedPostIds } from "@reintersect/tiptap/isomorphic/contentHelpe
 import { Array, Effect, Order, pipe } from "effect";
 import { builder } from "#builder";
 import { inAccessibleTeamBySession, type SessionCtx } from "#helpers/index";
+import { schema } from "#schema";
 
 interface ConversationPairOptions {
   fromMemberId: string;
@@ -17,32 +19,33 @@ interface LockPostMentionParticipantsOptions {
   ctx: SessionCtx;
 }
 
-export const lockTeamRow = Effect.fn("locking.lockTeamRow.client")(function* (teamId: string) {
-  const tx = yield* TransactionService;
+type LockableTable = "member" | "team" | "teamMember" | "teamMessageBoardPost";
 
-  yield* tx.mutate.team.update({ id: teamId });
+const lockRow = Effect.fn("locking.lockRow")(function* (table: LockableTable, id: string) {
+  const tx = yield* TransactionService;
+  const tableSchema: TableSchema = schema.tables[table];
+
+  yield* tx.lockForUpdate({ table: tableSchema.serverName ?? tableSchema.name, id });
+});
+
+export const lockTeamRow = Effect.fn("locking.lockTeamRow.client")(function* (teamId: string) {
+  yield* lockRow("team", teamId);
 });
 
 export const lockMemberRow = Effect.fn("locking.lockMemberRow.client")(function* (
   memberId: string,
 ) {
-  const tx = yield* TransactionService;
-
-  yield* tx.mutate.member.update({ id: memberId });
+  yield* lockRow("member", memberId);
 });
 
 export const lockTeamMemberRow = Effect.fn("locking.lockTeamMemberRow.client")(function* (
   teamMemberId: string,
 ) {
-  const tx = yield* TransactionService;
-
-  yield* tx.mutate.teamMember.update({ id: teamMemberId });
+  yield* lockRow("teamMember", teamMemberId);
 });
 
 export const lockPostRow = Effect.fn("locking.lockPostRow.client")(function* (postId: string) {
-  const tx = yield* TransactionService;
-
-  yield* tx.mutate.teamMessageBoardPost.update({ id: postId });
+  yield* lockRow("teamMessageBoardPost", postId);
 });
 
 export const lockPostMentionParticipants = Effect.fn("locking.lockPostMentionParticipants.client")(
@@ -85,9 +88,5 @@ export const lockConversationPair = Effect.fn("locking.lockConversationPair.clie
   fromMemberId,
   toMemberId,
 }: ConversationPairOptions) {
-  const tx = yield* TransactionService;
-
-  const lockMemberId = conversationPairLockMemberId(fromMemberId, toMemberId);
-
-  yield* tx.mutate.member.update({ id: lockMemberId });
+  yield* lockRow("member", conversationPairLockMemberId(fromMemberId, toMemberId));
 });
