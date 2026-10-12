@@ -120,6 +120,7 @@ model AgentMemory {
   @@index([organizationId, scopeKey, tag])
   @@index([memberId, createdAt(sort: Desc)])
   @@index([teamId, createdAt(sort: Desc)])
+  @@index([teamId, scopeKind, supersededAt, forgottenAt, retiredAt, createdAt(sort: Desc), id], map: "AgentMemory_teamId_scopeKind_current_createdAt_idx")
   @@index([organizationId, repositoryId, createdAt(sort: Desc)])
   @@index([supersededById])
   @@index([forgottenByMemberId])

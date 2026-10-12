@@ -388,6 +388,48 @@ inactive until its TTL expires. The managed development stack routes Zero's upst
 through Toxiproxy, so local end-to-end timings deliberately include configured latency and will not
 match production exactly.
 
+#### Auditing every query for missing indexes
+
+The October 11, 2026 audit analyzed all registered queries on the production replica:
+
+1. Build each query's AST offline. Call each group definition's `fn({ args, ctx })` with real ids and the
+   session context, take `asQueryInternals(query).ast`, and map it with
+   `mapAST(ast, clientToServer(schema.tables))`.
+2. Check that reconstruction against `inspector.analyzeNamedQuery(name, args)` for a few queries. The rows
+   read, scans and synced rows must match exactly.
+3. Run `inspector.analyzeServerAST(ast)` for each AST from an authenticated app tab, in a loop inside the
+   page. The browser bridge times out long evaluations, so collect results on `window` and poll for them,
+   with a timeout per query.
+4. Flag every SQLite statement whose plan contains a full `SCAN`, a `USE TEMP B-TREE`, or `dbScansByQuery`
+   of at least ten times `readRowCountsByQuery`. Shape each index from the statement's equality columns
+   (SQLite treats `IS NULL` as equality), followed by its `ORDER BY` including `id`, which Zero always
+   appends. Confirm the plan with `EXPLAIN QUERY PLAN` on a scratch SQLite table before adding the index.
+
+zero-cache never copies a unique index to the replica when foreign keys are the only constraints that
+point at it. Its index listing (`pg/schema/published.ts`) joins `pg_constraint` on `conindid` and keeps
+only rows with no constraint or a primary or unique constraint. Prisma creates `@@unique` as a bare
+`CREATE UNIQUE INDEX`, so when a composite foreign key references that key, the index's only
+`pg_constraint` rows are `contype = 'f'` and the index is skipped, at initial sync and on every resync.
+`ConnectorResource(organizationId, externalRef)` is the case that costs us: `PostResource`,
+`ReferenceOccurrence` and `ReferenceContext` reference it, so each reference lookup in the post view scanned
+the whole table. Give such a key a plain `@@index` on the same columns plus `id`. Postgres binds foreign
+keys only to unique indexes, so the plain index always replicates. List the skipped indexes with:
+
+```sql
+SELECT t.relname AS "table", i.relname AS "index"
+FROM pg_index ix
+JOIN pg_class i ON i.oid = ix.indexrelid
+JOIN pg_class t ON t.oid = ix.indrelid
+JOIN pg_constraint c ON c.conindid = ix.indexrelid
+WHERE ix.indpred IS NULL AND ix.indexprs IS NULL
+GROUP BY t.relname, i.relname
+HAVING bool_and(c.contype NOT IN ('p', 'u'));
+```
+
+A full `SCAN` of a table with a handful of rows is SQLite's correct choice, not a missing index. After
+shipping an index, confirm it appears in the replica's `sqlitePlans`. Do not index unbounded text such as
+URLs: a btree index row over about 2.7 kB fails the insert.
+
 #### Choosing a join direction
 
 For `parent.whereExists("child", predicate)`, Zero may start from either side. The order in the

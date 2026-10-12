@@ -266,9 +266,11 @@ model ConnectorResource {
   decisionResources  TeamMessageBoardPostDecisionResource[]
 
   @@unique([organizationId, externalRef])
+  @@index([organizationId, externalRef, id])
   @@index([syncedAt, resolveAttemptedAt])
   @@index([goneAt])
   @@index([webPageId])
+  @@index([organizationId, provider, goneAt, externalUpdatedAt(sort: Desc), id], map: "ConnectorResource_org_provider_goneAt_updated_idx")
 }
 
 model PostResource {
@@ -427,4 +429,5 @@ model ConnectorImport {
 
   @@index([organizationId, provider, externalId, createdAt(sort: Desc)])
   @@index([teamId, createdAt(sort: Desc)])
+  @@index([organizationId, teamId, createdAt(sort: Desc), id], map: "ConnectorImport_organizationId_teamId_createdAt_idx")
 }

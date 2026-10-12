@@ -82,7 +82,9 @@ model MemberAgentConversation {
   @@index([lastRespondedById])
   @@index([copiedFromId])
   @@index([initiatedFromPostId, createdAt(sort: Desc)])
-  @@index([initiatedFromReplyId])
+  @@index([initiatedFromReplyId, purpose, parentId, deletedAt, createdAt, id], map: "AgentConversation_initiatedFromReplyId_purpose_idx")
+  @@index([purpose, parentId, deletedAt, createdAt(sort: Desc), id], map: "AgentConversation_purpose_parentId_deletedAt_createdAt_idx")
+  @@index([memberId, purpose, createdAt(sort: Desc), id], map: "AgentConversation_memberId_purpose_createdAt_idx")
 }
 
 enum AgentCodingSandboxState {
@@ -509,7 +511,7 @@ model MemberAgentConversationParticipant {
   updatedAt          DateTime                @updatedAt
 
   @@unique([memberId, conversationId])
-  @@index([memberId, lastParticipatedAt])
+  @@index([memberId, lastParticipatedAt(sort: Desc), id], map: "AgentConversationParticipant_memberId_lastParticipatedAt_idx")
   @@index([conversationId])
   @@index([conversationId, sharedAt])
   @@index([conversationId, sharedReplyAt])
@@ -607,6 +609,7 @@ model MemberAgentConversationEvent {
 
   @@unique([conversationId, sortPath])
   @@index([parentId])
+  @@index([conversationId, parentId, sortPath(sort: Desc), id], map: "AgentConversationEvent_conversationId_parentId_sortPath_idx")
 }
 
 model MemberAgentConversationUserMessage {

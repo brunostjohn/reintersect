@@ -122,6 +122,7 @@ model Call {
   @@index([teamId, status])
   @@index([organizationId, status, scheduledFor])
   @@index([createdById])
+  @@index([organizationId, recapSharedById, recapSharedAt(sort: Desc), id], map: "Call_organizationId_recapSharedById_recapSharedAt_idx")
 }
 
 model CallParticipant {

@@ -953,7 +953,9 @@ The memory extras add their models in `integrations.prisma`. `WorkspaceIntegrati
 `externalId`, `externalName`) to a circle or to the workspace, each with `commentBack` (default true)
 and `historyDays` (the import window, 30, 90 or 365 days, and the truth of what the workspace asked
 for). `ConnectorResource` is the synced record of one pull request, issue or meeting
-note per workspace and external reference, unique on `(organizationId, externalRef)`: url, title,
+note per workspace and external reference, unique on `(organizationId, externalRef)` and also
+indexed plainly on `(organizationId, externalRef, id)`, because zero-cache does not replicate a unique
+index whose only constraints are the foreign keys that reference it: url, title,
 description, state, author fields, the provider's own timestamps, provider-tagged `details` JSON,
 `syncedAt`, and the resolver's `resolveAttemptedAt` and `resolveAttempts`, indexed on
 `(syncedAt, resolveAttemptedAt)` for the resolver sweep. `goneAt`, indexed on its own, is the
