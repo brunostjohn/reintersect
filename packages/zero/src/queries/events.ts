@@ -9,8 +9,8 @@ import {
   hasAccessToTeam,
   inAccessibleTeamBySession,
   isTeamMemberFull,
-  myCommentSub,
-  myPostSub,
+  myCommentSubByTeamId,
+  myPostSubByTeamId,
   paginate,
   paginateOptional,
   postReactions,
@@ -28,7 +28,9 @@ const circleFeedOrderBy = (sort: CircleFeedSort) =>
 
 const withVisibleEventKinds =
   (ctx: SessionCtx) =>
-  <T extends Query<"teamMessageBoardPostEvent", LiveSchema>>(query: T) =>
+  <TReturn, TPinned extends string = never>(
+    query: Query<"teamMessageBoardPostEvent", LiveSchema, TReturn, TPinned>,
+  ) =>
     query.where(({ or, and, cmp, exists }) =>
       or(
         cmp("kind", "=", "reply"),
@@ -55,12 +57,16 @@ interface AccessiblePostOptions {
 
 const accessibleTeamMember =
   (ctx: SessionCtx, teamId: string) =>
-  <T extends Query<"teamMember", LiveSchema>>(query: T) =>
+  <TReturn, TPinned extends string = never>(
+    query: Query<"teamMember", LiveSchema, TReturn, TPinned>,
+  ) =>
     isTeamMemberFull(ctx)(query.where("teamId", "=", teamId));
 
 const accessibleScalarPost =
   ({ ctx, postId, teamId }: AccessiblePostOptions) =>
-  <T extends Query<"teamMessageBoardPost", LiveSchema>>(query: T) =>
+  <TReturn, TPinned extends string = never>(
+    query: Query<"teamMessageBoardPost", LiveSchema, TReturn, TPinned>,
+  ) =>
     query
       .where("id", "=", postId)
       .whereExists(
@@ -175,7 +181,7 @@ export const eventQueries = {
             q
               .related("author", withActorIdentity)
               .related("reactions", commentReactions)
-              .related("subscribers", myCommentSub(ctx))
+              .related("subscribers", myCommentSubByTeamId(ctx, teamId))
               .related("connectReplica"),
           )
           .related("sourcePost", (q) => q.related("team"))
@@ -228,7 +234,7 @@ export const eventQueries = {
             q
               .related("reactions", postReactions)
               .related("author", withActorIdentity)
-              .related("subscribers", myPostSub(ctx))
+              .related("subscribers", myPostSubByTeamId(ctx, teamId))
               .related("currentDecision")
               .related("latestDecisionRun")
               .related("topCommenters", topCommenters)
@@ -258,7 +264,7 @@ export const eventQueries = {
           q
             .related("reactions", postReactions)
             .related("author", withActorIdentity)
-            .related("subscribers", myPostSub(ctx))
+            .related("subscribers", myPostSubByTeamId(ctx, teamId))
             .related("currentDecision")
             .related("latestDecisionRun")
             .related("topCommenters", topCommenters)
@@ -287,7 +293,7 @@ export const eventQueries = {
           q
             .related("reactions", postReactions)
             .related("author", withActorIdentity)
-            .related("subscribers", myPostSub(ctx))
+            .related("subscribers", myPostSubByTeamId(ctx, teamId))
             .related("currentDecision")
             .related("latestDecisionRun")
             .related("topCommenters", topCommenters)
@@ -320,7 +326,7 @@ export const eventQueries = {
           q
             .related("author", withActorIdentity)
             .related("reactions", commentReactions)
-            .related("subscribers", myCommentSub(ctx))
+            .related("subscribers", myCommentSubByTeamId(ctx, teamId))
             .related("connectReplica"),
         )
         .related("sourcePost", (q) => q.related("team"))
@@ -346,7 +352,7 @@ export const eventQueries = {
           q
             .related("author", withActorIdentity)
             .related("reactions", commentReactions)
-            .related("subscribers", myCommentSub(ctx))
+            .related("subscribers", myCommentSubByTeamId(ctx, teamId))
             .related("connectReplica"),
         )
         .related("sourcePost", (q) => q.related("team"))
@@ -374,7 +380,7 @@ export const eventQueries = {
           replyQuery
             .related("author", withActorIdentity)
             .related("reactions", commentReactions)
-            .related("subscribers", myCommentSub(ctx))
+            .related("subscribers", myCommentSubByTeamId(ctx, teamId))
             .related("connectReplica"),
         )
         .related("sourcePost", (q) => q.related("team"))

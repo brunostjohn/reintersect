@@ -23,7 +23,9 @@ export type AgentConversationFilter = typeof AgentConversationFilterSchema.Type;
 
 export const withConversationFilter =
   (filter: AgentConversationFilter | undefined, ctx: WithMemberId) =>
-  <T extends Query<"memberAgentConversation", LiveSchema>>(q: T) => {
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversation", LiveSchema, TReturn, TPinned>,
+  ) => {
     if (filter === "archived") return q.where("archivedAt", "IS NOT", null);
 
     const unarchived = q.where("archivedAt", "IS", null);
@@ -81,10 +83,8 @@ export const withCodingRelated = <TReturn>(
     sandbox.related("repositories", (repository) => repository.orderBy("updatedAt", "desc")),
   );
 
-export const agentMessageReactions = <
-  T extends Query<"memberAgentConversationMessageReaction", LiveSchema>,
->(
-  q: T,
+export const agentMessageReactions = <TReturn, TPinned extends string = never>(
+  q: Query<"memberAgentConversationMessageReaction", LiveSchema, TReturn, TPinned>,
 ) => q.orderBy("createdAt", "asc").related("member", (member) => member.related("user"));
 
 const withAssistantMessageRelated =
@@ -100,7 +100,9 @@ const withAssistantMessageRelated =
 
 export const withEventMessageRelated =
   (ctx: WithMemberId) =>
-  <T extends Query<"memberAgentConversationEvent", LiveSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversationEvent", LiveSchema, TReturn, TPinned>,
+  ) =>
     q
       .related("userMessage", (message) =>
         message
@@ -120,7 +122,9 @@ export const withEventMessageRelated =
 
 export const accessibleAgentConversationEvents =
   (ctx: WithMemberId, conversationId: string) =>
-  <T extends Query<"memberAgentConversationEvent", LiveSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversationEvent", LiveSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("conversationId", "=", conversationId)
       .whereExists("conversation", accessibleAgentTranscriptById(ctx, conversationId), {
@@ -129,12 +133,16 @@ export const accessibleAgentConversationEvents =
 
 export const executeConversations =
   (ctx: WithMemberId) =>
-  <T extends Query<"memberAgentConversation", LiveSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversation", LiveSchema, TReturn, TPinned>,
+  ) =>
     accessibleAgentConversation(ctx)(
       q.where("purpose", "=", "execute").where("parentId", "IS", null),
     ).orderBy("createdAt", "desc");
 
 export const executeConversationsChip =
   (ctx: WithMemberId) =>
-  <T extends Query<"memberAgentConversation", LiveSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversation", LiveSchema, TReturn, TPinned>,
+  ) =>
     executeConversations(ctx)(q).limit(EXECUTE_CONVERSATIONS_CHIP_LIMIT);

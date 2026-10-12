@@ -24,7 +24,7 @@ const RECAP_TRANSCRIPT_FIELDS = { ...RECAP_CALL_FIELDS, transcriptVersion: Schem
 
 const endedCallInCircle =
   (ctx: WithMemberId, { callId, teamId }: RecapCallOptions) =>
-  <T extends Query<"call", LiveSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(q: Query<"call", LiveSchema, TReturn, TPinned>) =>
     q
       .where("id", "=", callId)
       .where("status", "=", "ended")

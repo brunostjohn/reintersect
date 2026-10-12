@@ -19,7 +19,7 @@ images = [
     "postgres:16",
     "redis/redis-stack:latest",
     "getmeili/meilisearch:latest",
-    "ghcr.io/rocicorp/zero:1.10.0",
+    "ghcr.io/rocicorp/zero:1.11.0-canary.35",
     "ghcr.io/shopify/toxiproxy:latest",
 ]
 

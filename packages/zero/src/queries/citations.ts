@@ -2,7 +2,29 @@ import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/z
 import { Match, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess, withActorIdentity } from "#helpers/index";
+import { hasAccess, type WithMemberId, withActorIdentity } from "#helpers/index";
+
+const withCitedSource =
+  (ctx: WithMemberId, ref: string) =>
+  <TReturn, TPinned extends string = never>(
+    post: Query<"teamMessageBoardPost", LiveSchema, TReturn, TPinned>,
+  ) =>
+    post
+      .whereExists("team", hasAccess(ctx))
+      .related("team")
+      .related("author", withActorIdentity)
+      .related("comments", (q) =>
+        q.where("id", "=", ref).related("author", withActorIdentity).one(),
+      )
+      .related("decisions", (q) =>
+        q
+          .where("id", "=", ref)
+          .related("sourceRun", (rq) =>
+            rq.related("requestedByMember", (mq) => mq.related("user").one()).one(),
+          )
+          .one(),
+      )
+      .one();
 
 export const citationQueries = {
   citedSource: defineQuery(
@@ -11,33 +33,26 @@ export const citationQueries = {
       ref: Schema.String,
     }),
     ({ args: { kind, ref }, ctx }) => {
-      const post: Query<"teamMessageBoardPost", LiveSchema> = Match.value(kind).pipe(
-        Match.when("post", () => builder.teamMessageBoardPost.where("id", "=", ref)),
+      const cited = withCitedSource(ctx, ref);
+
+      return Match.value(kind).pipe(
+        Match.when("post", () => cited(builder.teamMessageBoardPost.where("id", "=", ref))),
         Match.when("reply", () =>
-          builder.teamMessageBoardPost.whereExists("comments", (q) => q.where("id", "=", ref)),
+          cited(
+            builder.teamMessageBoardPost.whereExists("comments", (q) => q.where("id", "=", ref), {
+              scalar: true,
+            }),
+          ),
         ),
         Match.when("resolution_note", () =>
-          builder.teamMessageBoardPost.whereExists("decisions", (q) => q.where("id", "=", ref)),
+          cited(
+            builder.teamMessageBoardPost.whereExists("decisions", (q) => q.where("id", "=", ref), {
+              scalar: true,
+            }),
+          ),
         ),
         Match.exhaustive,
       );
-
-      return post
-        .whereExists("team", hasAccess(ctx))
-        .related("team")
-        .related("author", withActorIdentity)
-        .related("comments", (q) =>
-          q.where("id", "=", ref).related("author", withActorIdentity).one(),
-        )
-        .related("decisions", (q) =>
-          q
-            .where("id", "=", ref)
-            .related("sourceRun", (rq) =>
-              rq.related("requestedByMember", (mq) => mq.related("user").one()).one(),
-            )
-            .one(),
-        )
-        .one();
     },
   ),
 };

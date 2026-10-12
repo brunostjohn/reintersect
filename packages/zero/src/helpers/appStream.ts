@@ -6,5 +6,7 @@ type BuilderSchema = LiveSchema;
 
 export const mySubscription =
   (ctx: WithMemberId, teamId: string) =>
-  <T extends Query<"appStreamSubscription", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"appStreamSubscription", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q.whereExists("teamMember", isTeamMemberByTeamId(ctx, teamId), { scalar: true }).one();

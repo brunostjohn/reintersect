@@ -4,12 +4,15 @@ import { isActive, isActiveMemberByUserId, isMemberFull } from "./member";
 
 type BuilderSchema = LiveSchema;
 
-export const isActiveTeamMember = <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
-  q.where("disabled", "=", false).whereExists("member", isActive);
+export const isActiveTeamMember = <TReturn, TPinned extends string = never>(
+  q: Query<"teamMember", BuilderSchema, TReturn, TPinned>,
+) => q.where("disabled", "=", false).whereExists("member", isActive);
 
 export const isTeamMember =
   (ctx: WithMemberId) =>
-  <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMember", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("memberId", "=", ctx.memberId)
       .where("disabled", "=", false)
@@ -21,12 +24,16 @@ export const isTeamMember =
 
 export const isTeamMemberByTeamId =
   (ctx: WithMemberId, teamId: string) =>
-  <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMember", BuilderSchema, TReturn, TPinned>,
+  ) =>
     isTeamMember(ctx)(q.where("teamId", "=", teamId));
 
 export const isTeamMemberFull =
   (ctx: SessionCtx) =>
-  <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMember", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("memberId", "=", ctx.memberId)
       .where("disabled", "=", false)
@@ -34,7 +41,9 @@ export const isTeamMemberFull =
 
 export const isTeamAdminOrOwner =
   (ctx: WithMemberId) =>
-  <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMember", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("memberId", "=", ctx.memberId)
       .where("disabled", "=", false)
@@ -42,15 +51,21 @@ export const isTeamAdminOrOwner =
 
 export const isActiveTeamMemberBySession =
   ({ memberId, userId, orgId }: SessionCtx) =>
-  <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMember", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("memberId", "=", memberId)
       .where("disabled", "=", false)
-      .whereExists("member", isActiveMemberByUserId({ userId, memberId, orgId }));
+      .whereExists("member", isActiveMemberByUserId({ userId, memberId, orgId }), {
+        scalar: true,
+      });
 
 export const hasTeamAccessBySession =
   (ctx: SessionCtx, access: TeamAccess) =>
-  <T extends Query<"teamMember", BuilderSchema>>(q: T) => {
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMember", BuilderSchema, TReturn, TPinned>,
+  ) => {
     const activeMembership = isActiveTeamMemberBySession(ctx)(q);
 
     if (access === "member") return activeMembership;

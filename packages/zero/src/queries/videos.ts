@@ -8,7 +8,9 @@ const ByFileUploadIdArgs = Schema.Struct({ fileUploadId: Schema.String });
 
 const isCallerOrganization =
   (ctx: SessionCtx) =>
-  <T extends Query<"organization", LiveSchema>>(organization: T) =>
+  <TReturn, TPinned extends string = never>(
+    organization: Query<"organization", LiveSchema, TReturn, TPinned>,
+  ) =>
     organization
       .where("id", "=", ctx.orgId)
       .whereExists("members", isMember(ctx), { scalar: true });

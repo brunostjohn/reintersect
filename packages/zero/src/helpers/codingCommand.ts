@@ -9,7 +9,9 @@ export interface CodingCommandTarget {
 
 export const readableCodingCommandById =
   (ctx: WithMemberId, { conversationId, commandId }: CodingCommandTarget) =>
-  <T extends Query<"memberAgentConversationCodingCommand", LiveSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversationCodingCommand", LiveSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("id", "=", commandId)
       .whereExists(
@@ -25,12 +27,21 @@ export const readableCodingCommandById =
       .where(({ cmp, exists, or }) =>
         or(
           cmp("personalEnvironmentIncluded", "=", false),
-          exists("sandbox", (sandbox) =>
-            sandbox.whereExists("conversation", (conversation) =>
-              conversation
-                .where("memberId", "=", ctx.memberId)
-                .where("hasMultipleParticipants", "=", false),
-            ),
+          exists(
+            "sandbox",
+            (sandbox) =>
+              sandbox
+                .where("conversationId", "=", conversationId)
+                .whereExists(
+                  "conversation",
+                  (conversation) =>
+                    conversation
+                      .where("id", "=", conversationId)
+                      .where("memberId", "=", ctx.memberId)
+                      .where("hasMultipleParticipants", "=", false),
+                  { scalar: true },
+                ),
+            { scalar: true },
           ),
         ),
       );

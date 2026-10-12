@@ -13,17 +13,20 @@ export const fileQueries = {
       .where(({ exists, or }) =>
         or(
           exists("agentConversation", conversationAccess),
-          exists("agentConversationAttachment", (attachment) =>
-            attachment.where(({ exists: attached, or: either }) =>
-              either(
-                attached("userMessage", (message) =>
-                  message.whereExists("conversation", conversationAccess),
-                ),
-                attached("assistantMessage", (message) =>
-                  message.whereExists("conversation", conversationAccess),
+          exists(
+            "agentConversationAttachment",
+            (attachment) =>
+              attachment.where("fileUploadId", "=", id).where(({ exists: attached, or: either }) =>
+                either(
+                  attached("userMessage", (message) =>
+                    message.whereExists("conversation", conversationAccess),
+                  ),
+                  attached("assistantMessage", (message) =>
+                    message.whereExists("conversation", conversationAccess),
+                  ),
                 ),
               ),
-            ),
+            { scalar: true },
           ),
         ),
       )

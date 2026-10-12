@@ -4,7 +4,7 @@ import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
   hasAccessToTeam,
-  myPostSub,
+  myPostSubByTeamId,
   mySubscription,
   type PaginationArgs,
   paginate,
@@ -60,12 +60,14 @@ const byLastAppActivity = <T extends Query<"teamMessageBoardPost", LiveSchema>>(
   );
 
 const withConversationRelated =
-  (ctx: SessionCtx) =>
-  <T extends Query<"teamMessageBoardPost", LiveSchema>>(query: T) =>
+  (ctx: SessionCtx, teamId: string) =>
+  <TReturn, TPinned extends string = never>(
+    query: Query<"teamMessageBoardPost", LiveSchema, TReturn, TPinned>,
+  ) =>
     query
       .related("author", withActorIdentity)
       .related("appStream")
-      .related("subscribers", myPostSub(ctx))
+      .related("subscribers", myPostSubByTeamId(ctx, teamId))
       .related("reactions", postReactions)
       .related("currentDecision")
       .related("latestDecisionRun");
@@ -81,7 +83,10 @@ export const appStreamQueries = {
   conversations: defineQuery(
     ConversationsArgs,
     ({ args: { teamId, appStreamId, excludedStreamIds, limit, dir, start }, ctx }) =>
-      withConversationRelated(ctx)(
+      withConversationRelated(
+        ctx,
+        teamId,
+      )(
         byLastAppActivity(filteredConversations({ ctx, teamId, appStreamId, excludedStreamIds }), {
           limit,
           dir,
@@ -101,9 +106,10 @@ export const appStreamQueries = {
   conversationByPostId: defineQuery(
     Schema.Struct({ teamId: Schema.String, postId: Schema.String }),
     ({ args: { teamId, postId }, ctx }) =>
-      withConversationRelated(ctx)(
-        appConversations({ ctx, teamId, appStreamId: undefined }).where("id", "=", postId),
-      ).one(),
+      withConversationRelated(
+        ctx,
+        teamId,
+      )(appConversations({ ctx, teamId, appStreamId: undefined }).where("id", "=", postId)).one(),
   ),
   unseenConversations: defineQuery(
     Schema.Struct({

@@ -102,8 +102,11 @@ export const circleQueries = {
         )
         .related("subscribers", (subscriber) =>
           subscriber
-            .whereExists("teamMember", (teamMember) =>
-              teamMember.where("memberId", "=", ctx.memberId),
+            .whereExists(
+              "teamMember",
+              (teamMember) =>
+                teamMember.where("teamId", "=", teamId).where("memberId", "=", ctx.memberId),
+              { scalar: true },
             )
             .one(),
         ),

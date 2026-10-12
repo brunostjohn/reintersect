@@ -42,6 +42,7 @@ export {
   inAccessiblePostBySession,
   inAccessiblePostFull,
   myCommentSub,
+  myCommentSubByTeamId,
 } from "./comment";
 export { isConnectedTeam, isDisconnectedPeerTeam, peerForTeam } from "./connect";
 export { type ConversationTaskTarget, readableConversationTaskById } from "./conversationTask";
@@ -69,6 +70,7 @@ export {
   inAccessibleTeamBySession,
   inAccessibleTeamFull,
   myPostSub,
+  myPostSubByTeamId,
   postReactions,
   topCommenters,
 } from "./post";

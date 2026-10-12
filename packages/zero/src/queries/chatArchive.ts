@@ -33,7 +33,7 @@ interface ProviderArchiveOptions extends CircleArchiveOptions {
 
 const accessibleCircle =
   ({ circleSlug, ctx }: CircleArchiveOptions) =>
-  <T extends Query<"team", LiveSchema>>(team: T) =>
+  <TReturn, TPinned extends string = never>(team: Query<"team", LiveSchema, TReturn, TPinned>) =>
     hasAccess(ctx)(bySlug(ctx, circleSlug)(team));
 
 const circleArchiveMessages = (options: CircleArchiveOptions) =>
@@ -44,13 +44,16 @@ const providerArchiveMessages = ({ provider, ...options }: ProviderArchiveOption
 
 const inChannels =
   (sourceChannelIds: ReadonlyArray<string> | undefined) =>
-  <T extends Query<"chatArchiveMessage", LiveSchema>>(query: T) =>
+  <TReturn, TPinned extends string = never>(
+    query: Query<"chatArchiveMessage", LiveSchema, TReturn, TPinned>,
+  ) =>
     sourceChannelIds && Array.isNonEmptyReadonlyArray(sourceChannelIds)
       ? query.where("sourceChannelId", "IN", [...sourceChannelIds])
       : query;
 
-const withMessageRelations = <T extends Query<"chatArchiveMessage", LiveSchema>>(query: T) =>
-  query.related("author").related("files", (file) => file.orderBy("position", "asc"));
+const withMessageRelations = <TReturn, TPinned extends string = never>(
+  query: Query<"chatArchiveMessage", LiveSchema, TReturn, TPinned>,
+) => query.related("author").related("files", (file) => file.orderBy("position", "asc"));
 
 export const chatArchiveQueries = {
   circleChannels: defineQuery(

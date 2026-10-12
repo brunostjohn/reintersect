@@ -6,7 +6,9 @@ import { isAdminOrOwner, type WithMemberId, type WithOrgId } from "#helpers/inde
 
 const administeredOrganization =
   (ctx: WithMemberId & WithOrgId) =>
-  <T extends Query<"organization", LiveSchema>>(organization: T) =>
+  <TReturn, TPinned extends string = never>(
+    organization: Query<"organization", LiveSchema, TReturn, TPinned>,
+  ) =>
     organization
       .where("id", "=", ctx.orgId)
       .whereExists("members", isAdminOrOwner(ctx), { scalar: true });

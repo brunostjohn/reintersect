@@ -7,18 +7,20 @@ type BuilderSchema = LiveSchema;
 
 export const inAccessiblePost =
   (ctx: WithMemberId) =>
-  <T extends Query<"teamMessageBoardPostComment", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMessageBoardPostComment", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q.whereExists("post", inAccessibleTeam(ctx));
 
 export const inAccessiblePostFull =
   (ctx: SessionCtx) =>
-  <T extends Query<"teamMessageBoardPostComment", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMessageBoardPostComment", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q.whereExists("post", inAccessibleTeamFull(ctx));
 
-export const commentReactions = <
-  T extends Query<"teamMessageBoardPostCommentReaction", BuilderSchema>,
->(
-  q: T,
+export const commentReactions = <TReturn, TPinned extends string = never>(
+  q: Query<"teamMessageBoardPostCommentReaction", BuilderSchema, TReturn, TPinned>,
 ) =>
   q
     .orderBy("createdAt", "asc")
@@ -27,13 +29,31 @@ export const commentReactions = <
 
 export const myCommentSub =
   (ctx: WithMemberId) =>
-  <T extends Query<"teamMessageBoardPostCommentThreadSubscriber", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMessageBoardPostCommentThreadSubscriber", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .whereExists("teamMember", (tq) => tq.where("memberId", "=", ctx.memberId))
       .one()
       .related("teamMember", (tq) => tq.where("memberId", "=", ctx.memberId).one());
 
+export const myCommentSubByTeamId =
+  (ctx: WithMemberId, teamId: string) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMessageBoardPostCommentThreadSubscriber", BuilderSchema, TReturn, TPinned>,
+  ) =>
+    q
+      .whereExists(
+        "teamMember",
+        (tq) => tq.where("teamId", "=", teamId).where("memberId", "=", ctx.memberId),
+        { scalar: true },
+      )
+      .one()
+      .related("teamMember", (tq) => tq.where("memberId", "=", ctx.memberId).one());
+
 export const inAccessiblePostBySession =
   ({ memberId, userId, orgId }: SessionCtx) =>
-  <T extends Query<"teamMessageBoardPostComment", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMessageBoardPostComment", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q.whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }));

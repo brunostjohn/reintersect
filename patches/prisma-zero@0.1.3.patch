@@ -1,8 +1,22 @@
 diff --git a/dist/generator.cjs b/dist/generator.cjs
-index 8f3b26e1b3ddba563572e16a9b5a93f2a4880f87..f109718d8fe9eae48e6d0e26b719944c7d5a8d0d 100644
+index 8f3b26e1b3ddba563572e16a9b5a93f2a4880f87..08e5cdd17ec2bf94d43f95542b4de46ad391c1d9 100644
 --- a/dist/generator.cjs
 +++ b/dist/generator.cjs
-@@ -451,7 +451,8 @@ function mapRelationships(model, dmmf, config) {
+@@ -104,7 +104,12 @@ function generateModelSchema(model) {
+   });
+   output += "  })";
+   output += `
+-  .primaryKey(${model.primaryKey.map((key) => `"${key}"`).join(", ")});
++  .primaryKey(${model.primaryKey.map((key) => `"${key}"`).join(", ")})`;
++  (model.uniqueKeys || []).forEach((uniqueKey) => {
++    output += `
++  .unique(${uniqueKey.map((key) => `"${key}"`).join(", ")})`;
++  });
++  output += `;
+ 
+ `;
+   return output;
+@@ -451,7 +456,8 @@ function mapRelationships(model, dmmf, config) {
        } else {
          const idField = (_d = model.fields.find((f) => f.isId)) == null ? void 0 : _d.name;
          const primaryKeyFields = ((_e = model.primaryKey) == null ? void 0 : _e.fields) || (idField ? [idField] : []);
@@ -12,11 +26,38 @@ index 8f3b26e1b3ddba563572e16a9b5a93f2a4880f87..f109718d8fe9eae48e6d0e26b719944c
          const destFields = (backReference == null ? void 0 : backReference.relationFromFields) ? ensureStringArray(backReference.relationFromFields) : [];
          if (!areFieldsSupported(model, sourceFields) || !areFieldsSupported(targetModel, destFields)) {
            return;
+@@ -523,7 +529,11 @@ function mapModel(model, dmmf, config) {
+     zeroTableName: getZeroTableName(model.name),
+     columns,
+     relationships: mapRelationships(model, dmmf, config),
+-    primaryKey: ensureStringArray(primaryKey)
++    primaryKey: ensureStringArray(primaryKey),
++    uniqueKeys: [
++      ...(model.uniqueFields || []),
++      ...model.fields.filter((field) => field.isUnique).map((field) => [field.name])
++    ].filter((uniqueKey) => uniqueKey.length > 0 && uniqueKey.every((fieldName) => fieldName in columns))
+   };
+ }
+ function transformSchema(dmmf, config) {
 diff --git a/dist/generator.js b/dist/generator.js
-index 2e7891962efc1b514c915679f58a0e2794b0272d..e9f4ec20c43a59caac9aa1f91b938050831cdfef 100755
+index 2e7891962efc1b514c915679f58a0e2794b0272d..7ef6bca761065f184febd474b7d56355dda485f8 100755
 --- a/dist/generator.js
 +++ b/dist/generator.js
-@@ -418,7 +418,8 @@ function mapRelationships(model, dmmf, config) {
+@@ -71,7 +71,12 @@ function generateModelSchema(model) {
+   });
+   output += "  })";
+   output += `
+-  .primaryKey(${model.primaryKey.map((key) => `"${key}"`).join(", ")});
++  .primaryKey(${model.primaryKey.map((key) => `"${key}"`).join(", ")})`;
++  (model.uniqueKeys || []).forEach((uniqueKey) => {
++    output += `
++  .unique(${uniqueKey.map((key) => `"${key}"`).join(", ")})`;
++  });
++  output += `;
+ 
+ `;
+   return output;
+@@ -418,7 +423,8 @@ function mapRelationships(model, dmmf, config) {
        } else {
          const idField = (_d = model.fields.find((f) => f.isId)) == null ? void 0 : _d.name;
          const primaryKeyFields = ((_e = model.primaryKey) == null ? void 0 : _e.fields) || (idField ? [idField] : []);
@@ -26,3 +67,16 @@ index 2e7891962efc1b514c915679f58a0e2794b0272d..e9f4ec20c43a59caac9aa1f91b938050
          const destFields = (backReference == null ? void 0 : backReference.relationFromFields) ? ensureStringArray(backReference.relationFromFields) : [];
          if (!areFieldsSupported(model, sourceFields) || !areFieldsSupported(targetModel, destFields)) {
            return;
+@@ -490,7 +496,11 @@ function mapModel(model, dmmf, config) {
+     zeroTableName: getZeroTableName(model.name),
+     columns,
+     relationships: mapRelationships(model, dmmf, config),
+-    primaryKey: ensureStringArray(primaryKey)
++    primaryKey: ensureStringArray(primaryKey),
++    uniqueKeys: [
++      ...(model.uniqueFields || []),
++      ...model.fields.filter((field) => field.isUnique).map((field) => [field.name])
++    ].filter((uniqueKey) => uniqueKey.length > 0 && uniqueKey.every((fieldName) => fieldName in columns))
+   };
+ }
+ function transformSchema(dmmf, config) {

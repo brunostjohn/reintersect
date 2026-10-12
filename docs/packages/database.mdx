@@ -1492,7 +1492,11 @@ The schema generates:
 
 `prisma-zero` builds a back-relation's `sourceField` from the model's primary key instead of the
 fields the forward relation references, so `patches/prisma-zero@0.1.3.patch` makes it read the
-forward `references` first. Keep that patch across any version bump; 0.2.1 ships the same bundle.
+forward `references` first. The same patch emits `.unique(...)` after `.primaryKey(...)` for every
+`@@unique` and field-level `@unique` whose columns Zero maps, so Zero 1.10's scalar typing can prove a
+subquery that pins a unique key (for example `teamMember(teamId, memberId)`). `.unique()` creates no
+constraint, so it is only correct because each key mirrors a real Postgres unique index. Keep that
+patch across any version bump; 0.2.1 ships the same bundle.
 
 `db:generate` removes all four generated directories before running Prisma so obsolete generated
 JavaScript and declarations cannot shadow current source output. Turbo treats `db:generate` as the

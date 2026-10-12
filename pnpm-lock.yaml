@@ -1556,7 +1556,7 @@ patchedDependencies:
   bits-ui: 63b53f34a165cc3cd097751ebe5a0fd28411f7c45481cd8ae7d07bc864c337f0
   effect-prisma-generator@0.7.1: 61f096d876b6959fec9aae5d6f9a5037736468200b2dc338c74b686db3547b4f
   photoswipe@5.4.4: 072ccef05ac5579b396e01ecb0d4abbf0df661b511e3f6bbaa277a53922cf377
-  prisma-zero@0.1.3: fc579ecaf25555978995b8c66692ca749a9fd794b3bb5b08e1dc9359f563a83c
+  prisma-zero@0.1.3: 56a2702cf4e7f70cd0595f99b149072c246c899e23d027672be32130bc7b6f59
   react-native-ios-context-menu@3.2.1: 0de8d1d84c0ef7d0c0c909ead602f8a62a8a86b5b763611c06b13792dceb5ea2
   react-native-ios-utilities@5.2.0: f583e1f6bf7e667db7a951fdd1f11bd97c65e55c397e678132708b0371396012
   react-native-screens@4.26.2: 33cc7543a4d3a849793bfb5b5aabe21dce6e1b269cdebe2054a8864646d3cb0b
@@ -4735,7 +4735,7 @@ importers:
         version: 5.1.1(@prisma/client@7.9.1(@typescript/typescript6@6.0.2)(prisma@7.9.1(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(magicast@0.5.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)))(prisma@7.9.1(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(magicast@0.5.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0))
       prisma-zero:
         specifier: 'catalog:'
-        version: 0.1.3(patch_hash=fc579ecaf25555978995b8c66692ca749a9fd794b3bb5b08e1dc9359f563a83c)
+        version: 0.1.3(patch_hash=56a2702cf4e7f70cd0595f99b149072c246c899e23d027672be32130bc7b6f59)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -62180,7 +62180,7 @@ snapshots:
       tslib: 2.8.1
       typescript: 6.0.3
 
-  prisma-zero@0.1.3(patch_hash=fc579ecaf25555978995b8c66692ca749a9fd794b3bb5b08e1dc9359f563a83c):
+  prisma-zero@0.1.3(patch_hash=56a2702cf4e7f70cd0595f99b149072c246c899e23d027672be32130bc7b6f59):
     dependencies:
       '@prisma/generator-helper': 7.8.0
       camelcase: 9.0.0

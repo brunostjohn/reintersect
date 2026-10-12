@@ -550,7 +550,11 @@ cross-workspace regression tests cover these paths. See the scalar rules in
 [Zero architecture](/architecture/zero#scalar-subqueries).
 
 `myPostSub`, `myCommentSub`, and `posts.isSubscribed` retain ordinary correlated membership
-checks because `memberId` alone cannot identify one `TeamMember` across circles.
+checks because `memberId` alone cannot identify one `TeamMember` across circles. Queries already
+gated on a circle use `myPostSubByTeamId(ctx, teamId)` and `myCommentSubByTeamId(ctx, teamId)`,
+which add the `teamId` literal so the subscriber's `teamMember` gate covers
+`TeamMember @@unique([teamId, memberId])` and resolves as a scalar. Like
+`events.postReadWatermark`, they rely on writers subscribing only members of the post's circle.
 `replies.replyById` uses `inAccessibleTeam(ctx)` without unpinned post/team scalar hints.
 These changes repair reproduced SQL-executor omissions; production IVM comparisons returned
 identical rows and counters.
@@ -1012,7 +1016,8 @@ present only where the subquery is pinned by literals on both sides of a unique 
 organization arm pins `ctx.orgId`, and the member arm pins `isMemberFull` on `Member @@unique`. The
 circle arm of `readableScopeProfile` gets no hint, because it matches any
 circle the caller belongs to and would resolve to no id, exactly the failure the citations query
-documents above. `profile` adds the hint back for a circle by threading the literal down:
+documents above. `profile` skips `readableScopeProfile` for a circle, because with `scopeKind` and
+`teamId` fixed only the circle arm can match, and threads the literal down instead:
 `whereExists("team", hasAccessToTeam(ctx, teamId ?? ""), { scalar: true })` pins `Team.id` and then
 both columns of `TeamMember @@unique([teamId, memberId])`, so every level resolves to one id, and an
 absent `teamId` resolves to none rather than to another circle's row.

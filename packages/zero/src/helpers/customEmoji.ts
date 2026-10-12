@@ -7,7 +7,9 @@ type BuilderSchema = LiveSchema;
 
 export const manageableCustomEmoji =
   (ctx: SessionCtx) =>
-  <T extends Query<"customEmoji", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"customEmoji", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("organizationId", "=", ctx.orgId)
       .where("deletedAt", "IS", null)
@@ -34,10 +36,14 @@ export const manageableCustomEmoji =
 
 export const activeCustomEmojiByName =
   (ctx: WithOrgId, name: string) =>
-  <T extends Query<"customEmoji", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"customEmoji", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q.where("organizationId", "=", ctx.orgId).where("activeName", "=", name);
 
 export const customEmojiAliasByName =
   (ctx: WithOrgId, name: string) =>
-  <T extends Query<"customEmojiAlias", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"customEmojiAlias", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q.where("organizationId", "=", ctx.orgId).where("name", "=", name);

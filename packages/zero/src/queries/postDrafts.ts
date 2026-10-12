@@ -8,13 +8,13 @@ export const postDraftQueries = {
     builder.postDraft
       .where("id", "=", id)
       .where("memberId", "=", ctx.memberId)
-      .whereExists("member", isActiveMemberByUserId(ctx))
+      .whereExists("member", isActiveMemberByUserId(ctx), { scalar: true })
       .one(),
   ),
   mine: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.postDraft
       .where("memberId", "=", ctx.memberId)
-      .whereExists("member", isActiveMemberByUserId(ctx))
+      .whereExists("member", isActiveMemberByUserId(ctx), { scalar: true })
       .orderBy("updatedAt", "desc"),
   ),
 };

@@ -93,7 +93,9 @@ const agentConversationWithGrantById =
 
 export const ownedAgentConversation =
   (ctx: WithMemberId) =>
-  <T extends Query<"memberAgentConversation", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversation", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("memberId", "=", ctx.memberId)
       .where("deletedAt", "IS", null)
@@ -101,7 +103,9 @@ export const ownedAgentConversation =
 
 export const ownedAgentConversationById =
   (ctx: WithMemberId, conversationId: string) =>
-  <T extends Query<"memberAgentConversation", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversation", BuilderSchema, TReturn, TPinned>,
+  ) =>
     ownedAgentConversation(ctx)(q.where("id", "=", conversationId));
 
 export const accessibleAgentConversation = (ctx: WithMemberId) =>

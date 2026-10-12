@@ -12,7 +12,9 @@ const normalisedText = ({ text }: { readonly text: string }) =>
 export const uniqueMemoryTexts = <T extends { readonly text: string }>(rows: ReadonlyArray<T>) =>
   Array.dedupeWith(rows, (left, right) => normalisedText(left) === normalisedText(right));
 
-export const currentMemory = <T extends Query<"agentMemory", BuilderSchema>>(q: T) =>
+export const currentMemory = <TReturn, TPinned extends string = never>(
+  q: Query<"agentMemory", BuilderSchema, TReturn, TPinned>,
+) =>
   q
     .where("supersededAt", "IS", null)
     .where("forgottenAt", "IS", null)
@@ -20,12 +22,16 @@ export const currentMemory = <T extends Query<"agentMemory", BuilderSchema>>(q: 
 
 export const activeWorkspace =
   (ctx: SessionCtx) =>
-  <T extends Query<"organization", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"organization", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q.where("id", "=", ctx.orgId).whereExists("members", isMemberFull(ctx), { scalar: true });
 
 export const readableMemory =
   (ctx: SessionCtx) =>
-  <T extends Query<"agentMemory", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"agentMemory", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("organizationId", "=", ctx.orgId)
       .where(({ and, cmp, exists, or }) =>
@@ -45,7 +51,9 @@ export const readableMemory =
 
 export const readableScopeProfile =
   (ctx: SessionCtx) =>
-  <T extends Query<"agentMemoryScopeProfile", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"agentMemoryScopeProfile", BuilderSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("organizationId", "=", ctx.orgId)
       .where(({ and, cmp, exists, or }) =>

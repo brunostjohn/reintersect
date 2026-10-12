@@ -1,4 +1,4 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { ExpressionBuilder, LiveSchema, QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -6,12 +6,36 @@ import {
   hasAccess,
   hasName,
   isActive,
+  isActiveMemberByUserId,
   isMember,
   isTeamMember,
   isUser,
   paginate,
+  type SessionCtx,
   WithPagination,
 } from "#helpers/index";
+
+const directMessagesWith =
+  (ctx: SessionCtx, personId: string) =>
+  ({ and, cmp, exists, or }: ExpressionBuilder<"memberChatMessage", LiveSchema>) =>
+    or(
+      and(
+        cmp("fromMemberId", "=", ctx.memberId),
+        cmp("toMemberId", "=", personId),
+        exists("fromMember", isActiveMemberByUserId(ctx), { scalar: true }),
+        exists("toMember", (member) => isActive(member.where("id", "=", personId)), {
+          scalar: true,
+        }),
+      ),
+      and(
+        cmp("fromMemberId", "=", personId),
+        cmp("toMemberId", "=", ctx.memberId),
+        exists("fromMember", (member) => isActive(member.where("id", "=", personId)), {
+          scalar: true,
+        }),
+        exists("toMember", isActiveMemberByUserId(ctx), { scalar: true }),
+      ),
+    );
 
 export const personQueries = {
   sharedCircles: defineQuery(
@@ -41,14 +65,7 @@ export const personQueries = {
     }),
     ({ args: { personId }, ctx }) =>
       builder.memberChatMessage
-        .where(({ or, and, cmp }) =>
-          or(
-            and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
-            and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
-          ),
-        )
-        .whereExists("fromMember", isActive)
-        .whereExists("toMember", isActive)
+        .where(directMessagesWith(ctx, personId))
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"))
         .related("reactions", (q) =>
@@ -92,32 +109,18 @@ export const personQueries = {
   messageCursorsPaginated: defineQuery(
     Schema.Struct({ personId: Schema.String }).pipe(WithPagination()),
     ({ args: { personId, dir, start, limit }, ctx }) =>
-      paginate(
-        builder.memberChatMessage
-          .where(({ or, and, cmp }) =>
-            or(
-              and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
-              and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
-            ),
-          )
-          .whereExists("fromMember", isActive)
-          .whereExists("toMember", isActive),
-        { limit, dir, start },
-      ),
+      paginate(builder.memberChatMessage.where(directMessagesWith(ctx, personId)), {
+        limit,
+        dir,
+        start,
+      }),
   ),
   oneSingularMessage: defineQuery(
     Schema.Struct({ id: Schema.String, personId: Schema.String }),
     ({ args: { id, personId }, ctx }) =>
       builder.memberChatMessage
-        .where(({ or, and, cmp }) =>
-          or(
-            and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
-            and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
-          ),
-        )
+        .where(directMessagesWith(ctx, personId))
         .where("id", "=", id)
-        .whereExists("fromMember", isActive)
-        .whereExists("toMember", isActive)
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"))
         .related("reactions", (q) =>
@@ -150,7 +153,7 @@ export const personQueries = {
       .related("fromConversations", (q) =>
         q
           .where("toMemberId", "=", ctx.memberId)
-          .whereExists("toMember", (member) => isActive(member).where("id", "=", ctx.memberId), {
+          .whereExists("toMember", (member) => isActive(member.where("id", "=", ctx.memberId)), {
             scalar: true,
           }),
       )
@@ -190,17 +193,29 @@ export const personQueries = {
     }),
     ({ args: { fromOthers }, ctx }) => {
       const baseQuery = builder.memberChatConversation
-        .whereExists("fromMember", isActive)
-        .whereExists("toMember", isActive)
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"));
 
       if (fromOthers) {
-        return baseQuery.where("toMemberId", "=", ctx.memberId);
+        return baseQuery
+          .where("toMemberId", "=", ctx.memberId)
+          .whereExists("fromMember", isActive)
+          .whereExists("toMember", isActiveMemberByUserId(ctx), { scalar: true });
       }
 
-      return baseQuery.where(({ or, cmp }) =>
-        or(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", ctx.memberId)),
+      return baseQuery.where(({ and, cmp, exists, or }) =>
+        or(
+          and(
+            cmp("fromMemberId", "=", ctx.memberId),
+            exists("fromMember", isActiveMemberByUserId(ctx), { scalar: true }),
+            exists("toMember", isActive),
+          ),
+          and(
+            cmp("toMemberId", "=", ctx.memberId),
+            exists("fromMember", isActive),
+            exists("toMember", isActiveMemberByUserId(ctx), { scalar: true }),
+          ),
+        ),
       );
     },
   ),

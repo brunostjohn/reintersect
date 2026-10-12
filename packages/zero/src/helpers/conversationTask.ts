@@ -11,7 +11,9 @@ export interface ConversationTaskTarget {
 
 export const readableConversationTaskById =
   (ctx: WithMemberId, { conversationId, taskId, kind }: ConversationTaskTarget) =>
-  <T extends Query<"memberAgentConversationTask", LiveSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversationTask", LiveSchema, TReturn, TPinned>,
+  ) =>
     q
       .where("id", "=", taskId)
       .where("conversationId", "=", conversationId)

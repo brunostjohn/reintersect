@@ -88,20 +88,18 @@ const memberEntityFacts = (ctx: SessionCtx, memberId: string) => {
 };
 
 export const memoryQueries = {
-  profile: defineQuery(MemoryProfileArgs, ({ args: { scopeKind, teamId }, ctx }) => {
-    const scoped = readableScopeProfile(ctx)(builder.agentMemoryScopeProfile).where(
-      "scopeKind",
-      "=",
-      scopeKind,
-    );
-
-    return scopeKind === "circle"
-      ? scoped
+  profile: defineQuery(MemoryProfileArgs, ({ args: { scopeKind, teamId }, ctx }) =>
+    scopeKind === "circle"
+      ? builder.agentMemoryScopeProfile
+          .where("organizationId", "=", ctx.orgId)
+          .where("scopeKind", "=", scopeKind)
           .where("teamId", "=", teamId ?? "")
           .whereExists("team", hasAccessToTeam(ctx, teamId ?? ""), { scalar: true })
           .one()
-      : scoped.one();
-  }),
+      : readableScopeProfile(ctx)(builder.agentMemoryScopeProfile)
+          .where("scopeKind", "=", scopeKind)
+          .one(),
+  ),
   codingSessions: defineQuery(Schema.Struct({}), ({ ctx }) =>
     builder.agentCodingSession
       .where("organizationId", "=", ctx.orgId)

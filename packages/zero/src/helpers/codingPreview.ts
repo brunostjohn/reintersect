@@ -9,7 +9,9 @@ export interface CodingPreviewTarget {
 
 export const readableCodingPreviewById =
   (ctx: WithMemberId, { conversationId, previewId }: CodingPreviewTarget) =>
-  <T extends Query<"memberAgentConversationCodingPreview", LiveSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberAgentConversationCodingPreview", LiveSchema, TReturn, TPinned>,
+  ) =>
     q.where("id", "=", previewId).whereExists(
       "sandbox",
       (sandbox) =>

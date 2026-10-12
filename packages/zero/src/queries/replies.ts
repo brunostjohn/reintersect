@@ -21,7 +21,7 @@ export const repliesQueries = {
         .where("commentId", "=", rootReplyId)
         .whereExists(
           "comment",
-          (comment) => inAccessiblePost(ctx)(comment).where("id", "=", rootReplyId),
+          (comment) => inAccessiblePost(ctx)(comment.where("id", "=", rootReplyId)),
           { scalar: true },
         )
         .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId))

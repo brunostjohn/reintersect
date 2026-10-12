@@ -4,12 +4,13 @@ import { hasName, isUser } from "./user";
 
 type BuilderSchema = LiveSchema;
 
-export const isActive = <T extends Query<"member", BuilderSchema>>(q: T) =>
-  q.where("deactivated", "=", false).whereExists("user", hasName);
+export const isActive = <TReturn, TPinned extends string = never>(
+  q: Query<"member", BuilderSchema, TReturn, TPinned>,
+) => q.where("deactivated", "=", false).whereExists("user", hasName);
 
 export const isMember =
   (ctx: WithMemberId & WithUserId) =>
-  <T extends Query<"member", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(q: Query<"member", BuilderSchema, TReturn, TPinned>) =>
     q
       .where("id", "=", ctx.memberId)
       .where("deactivated", "=", false)
@@ -17,7 +18,7 @@ export const isMember =
 
 export const isMemberFull =
   (ctx: SessionCtx) =>
-  <T extends Query<"member", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(q: Query<"member", BuilderSchema, TReturn, TPinned>) =>
     q
       .where("id", "=", ctx.memberId)
       .where("userId", "=", ctx.userId)
@@ -27,7 +28,7 @@ export const isMemberFull =
 
 export const isAdminOrOwner =
   (ctx: WithMemberId) =>
-  <T extends Query<"member", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(q: Query<"member", BuilderSchema, TReturn, TPinned>) =>
     q
       .where("id", "=", ctx.memberId)
       .where("deactivated", "=", false)
@@ -35,9 +36,9 @@ export const isAdminOrOwner =
 
 export const isActiveMemberByUserId =
   ({ userId, orgId }: SessionCtx) =>
-  <T extends Query<"member", BuilderSchema>>(q: T) =>
+  <TReturn, TPinned extends string = never>(q: Query<"member", BuilderSchema, TReturn, TPinned>) =>
     q
       .where("organizationId", "=", orgId)
       .where("userId", "=", userId)
       .where("deactivated", "=", false)
-      .whereExists("user", hasName);
+      .whereExists("user", (user) => hasName(user.where("id", "=", userId)), { scalar: true });
