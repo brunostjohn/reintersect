@@ -98,7 +98,7 @@
   <TextAnchorMenuItems />
 
   {#if canEdit}
-    <DropdownContextMenu.Item closeOnSelect onSelect={onEdit} contextMenuClass="lg:hidden">
+    <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
       <Pencil class="mr-2 size-4" />
       {m.circles_reply_edit()}
     </DropdownContextMenu.Item>

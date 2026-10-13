@@ -22,7 +22,7 @@ test.describe("Editing comments", () => {
     await deleteCircle();
   });
 
-  test("comment owner can edit their comment", async ({ adminPage }) => {
+  test("comment owner can edit their comment from the context menu", async ({ adminPage }) => {
     const post = await createPost({
       authorMemberId: ownerMemberId,
       circle: circleResource,
@@ -35,9 +35,9 @@ test.describe("Editing comments", () => {
     const { content } = await makeComment({ page: adminPage });
 
     const reply = adminPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
-    await reply.hover();
+    await reply.click({ button: "right" });
 
-    await reply.getByRole("button", { name: "Edit", exact: true }).click();
+    await adminPage.getByRole("menuitem", { name: "Edit reply", exact: true }).click();
 
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     await expect(editor).toBeVisible();
