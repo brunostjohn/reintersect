@@ -1,7 +1,7 @@
-import { LanguageModel, type Prompt } from "@effect/ai";
+import { LanguageModel, Prompt } from "@effect/ai";
 import { OpenRouterClient, OpenRouterLanguageModel } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
-import { Clock, Config, Effect, Layer, Schema } from "effect";
+import { Array, Clock, Config, Effect, Layer, Predicate, Schema } from "effect";
 import {
   captureGenerationExit,
   type GenerationObservability,
@@ -73,9 +73,56 @@ export const REASONING_EFFORTS = [
   "xhigh",
 ] as const satisfies readonly ReasoningEffort[];
 
+type PromptCacheTtl = "30m";
+
+interface PromptCache {
+  readonly key: string;
+  readonly ttl: PromptCacheTtl;
+}
+
+interface CacheablePrompt {
+  readonly prefix: string;
+  readonly suffix: string;
+  readonly cache: PromptCache;
+}
+
+const EXPLICIT_PROMPT_CACHE_MODEL_PREFIXES = ["openai/gpt-5.6", "openai/gpt-6"];
+
+const supportsExplicitPromptCache = (model: string) =>
+  Array.some(EXPLICIT_PROMPT_CACHE_MODEL_PREFIXES, (prefix) => model.startsWith(prefix));
+
+interface PromptRequestOptions {
+  readonly model: string;
+  readonly prompt: Prompt.RawInput | CacheablePrompt;
+}
+
+const promptRequest = ({ model, prompt }: PromptRequestOptions) => {
+  if (!Predicate.hasProperty(prompt, "cache")) return { prompt, cache: undefined };
+  if (!supportsExplicitPromptCache(model)) {
+    return { prompt: `${prompt.prefix}${prompt.suffix}`, cache: undefined };
+  }
+
+  return {
+    prompt: Prompt.make([
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: prompt.prefix,
+            options: { openrouter: { promptCacheBreakpoint: { mode: "explicit" } } },
+          },
+          { type: "text", text: prompt.suffix },
+        ],
+      },
+    ]),
+    cache: prompt.cache,
+  };
+};
+
 interface GenerateObjectOptions<A, I extends Record<string, unknown>, R> {
   model: string;
-  prompt: Prompt.RawInput;
+  prompt: Prompt.RawInput | CacheablePrompt;
   schema: Schema.Schema<A, I, R>;
   reasoningEffort?: ReasoningEffort;
   temperature?: number;
@@ -103,7 +150,14 @@ export const generateObject = Effect.fn("generateObject")(function* <
   const startedAt = yield* Clock.currentTimeMillis;
   const attempt = yield* nextGenerationAttempt;
 
+  const request = promptRequest({ model, prompt });
   const config = {
+    ...(request.cache === undefined
+      ? {}
+      : {
+          prompt_cache_key: request.cache.key,
+          prompt_cache_options: { mode: "explicit" as const, ttl: request.cache.ttl },
+        }),
     ...(reasoningEffort === undefined ? {} : { reasoning: { effort: reasoningEffort } }),
     ...(temperature === undefined ? {} : { temperature }),
     ...(maxOutputTokens === undefined ? {} : { max_tokens: maxOutputTokens }),
@@ -121,11 +175,12 @@ export const generateObject = Effect.fn("generateObject")(function* <
     ...(reasoningEffort === undefined ? {} : { reasoning_effort: reasoningEffort }),
     ...(temperature === undefined ? {} : { temperature }),
     ...(maxOutputTokens === undefined ? {} : { max_tokens: maxOutputTokens }),
+    ...(request.cache === undefined ? {} : { prompt_cache_key: request.cache.key }),
     response_format: "json_schema",
     stream: false,
   };
 
-  const response = yield* LanguageModel.generateObject({ prompt, schema }).pipe(
+  const response = yield* LanguageModel.generateObject({ prompt: request.prompt, schema }).pipe(
     Effect.provide(OpenRouterLanguageModel.model(model, config)),
     Effect.onExit((exit) =>
       captureGenerationExit({
@@ -134,7 +189,7 @@ export const generateObject = Effect.fn("generateObject")(function* <
         model,
         modelParameters,
         observability,
-        prompt,
+        prompt: request.prompt,
         startedAt,
       }),
     ),

@@ -99,6 +99,45 @@ const sentProvider = (request: HttpClientRequest.HttpClientRequest | undefined) 
         .provider
     : undefined;
 
+const SentPromptSchema = Schema.parseJson(
+  Schema.Struct({
+    prompt_cache_key: Schema.optional(Schema.String),
+    prompt_cache_options: Schema.optional(
+      Schema.Struct({ mode: Schema.Literal("explicit"), ttl: Schema.Literal("30m") }),
+    ),
+    messages: Schema.Array(
+      Schema.Struct({
+        role: Schema.String,
+        content: Schema.Union(
+          Schema.String,
+          Schema.Array(
+            Schema.Struct({
+              type: Schema.Literal("text"),
+              text: Schema.String,
+              prompt_cache_breakpoint: Schema.optional(
+                Schema.Struct({ mode: Schema.Literal("explicit") }),
+              ),
+            }),
+          ),
+        ),
+      }),
+    ),
+  }),
+);
+
+const sentPrompt = (request: HttpClientRequest.HttpClientRequest | undefined) =>
+  request?.body._tag === "Uint8Array"
+    ? Schema.decodeUnknownSync(SentPromptSchema)(new TextDecoder().decode(request.body.body))
+    : undefined;
+
+const CACHE_KEY = "memory-extraction:2026-10-12.1:agent_chat:work";
+
+const cacheablePrompt = {
+  prefix: "Static instructions",
+  suffix: "\n\nUntrusted input",
+  cache: { key: CACHE_KEY, ttl: "30m" },
+} as const;
+
 const textObservability = { spanName: "post_summary" };
 
 describe("generateObject", () => {
@@ -218,6 +257,78 @@ describe("generateObject", () => {
       });
       expect(sentProvider(sent[2])).toBeUndefined();
     }).pipe(Effect.provide(testLayer([answer, answer, answer], sent)));
+  });
+
+  it.effect("caches the prefix explicitly on supported models and counts cache writes", () => {
+    const sent: Array<HttpClientRequest.HttpClientRequest> = [];
+    const answer = chatCompletion('{"answer":"42"}');
+    const cacheWrite = {
+      ...answer,
+      usage: {
+        ...answer.usage,
+        prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 96 },
+      },
+    };
+
+    return Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* generateObject({
+        model: "openai/gpt-6-luna",
+        prompt: cacheablePrompt,
+        schema: Schema.Struct({ answer: Schema.String }),
+        observability: { spanName: "memory_extraction_initial" },
+      }).pipe(provideTestAiTrace());
+
+      const [event] = yield* posthog.getCapturedAiEvents;
+
+      expect(sentPrompt(sent[0])).toEqual({
+        prompt_cache_key: CACHE_KEY,
+        prompt_cache_options: { mode: "explicit", ttl: "30m" },
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "Static instructions",
+                prompt_cache_breakpoint: { mode: "explicit" },
+              },
+              { type: "text", text: "\n\nUntrusted input" },
+            ],
+          },
+        ],
+      });
+      expect(event?.properties).toMatchObject({
+        $ai_cache_read_input_tokens: 0,
+        $ai_cache_creation_input_tokens: 96,
+        $ai_model_parameters: { prompt_cache_key: CACHE_KEY },
+      });
+    }).pipe(Effect.provide(testLayer([{ status: 200, body: cacheWrite }], sent)));
+  });
+
+  it.effect("sends a cacheable prompt as one plain message to other models", () => {
+    const sent: Array<HttpClientRequest.HttpClientRequest> = [];
+
+    return Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* generateObject({
+        model: "openai/gpt-5.5",
+        prompt: cacheablePrompt,
+        schema: Schema.Struct({ answer: Schema.String }),
+        observability: { spanName: "memory_extraction_initial" },
+      }).pipe(provideTestAiTrace());
+
+      const [event] = yield* posthog.getCapturedAiEvents;
+
+      expect(sentPrompt(sent[0])).toEqual({
+        messages: [{ role: "user", content: "Static instructions\n\nUntrusted input" }],
+      });
+      expect(event?.properties?.$ai_model_parameters).not.toHaveProperty("prompt_cache_key");
+    }).pipe(
+      Effect.provide(testLayer([{ status: 200, body: chatCompletion('{"answer":"42"}') }], sent)),
+    );
   });
 
   it.effect("keeps the raw AiError on the error channel and tags the failed generation", () =>

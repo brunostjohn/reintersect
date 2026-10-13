@@ -352,9 +352,9 @@ circle's archive page for that provider (`/circles/<slug>/slack` or `/circles/<s
 importing admin as the analytics owner and `trigger: "backfill"`. For a Discord import every unit
 runs in AI privacy mode, so its traces carry no prompts or outputs (see
 [Discord import](/apps/background-jobs#discord-import)). Both unit kinds use the OpenRouter route from `chatImportMemoryRoute`
-(`AI_SLACK_IMPORT_MEMORY_MODEL`, default `openai/gpt-5.6-luna`) instead of the live extraction model
-(`AI_MEMORY_EXTRACTION_MODEL`, default terra); only the model id changes, the reasoning effort and
-retry schedule stay shared. `extractPostMemoriesOnce({ postId, route })` takes the route as an
+(`AI_SLACK_IMPORT_MEMORY_MODEL`) instead of the live extraction model (`AI_MEMORY_EXTRACTION_MODEL`).
+Both default to `openai/gpt-6-luna:floor`, so the split only matters when one is overridden; only the
+model id changes, the reasoning effort and retry schedule stay shared. `extractPostMemoriesOnce({ postId, route })` takes the route as an
 optional field, so live post extraction keeps its default. Follow-up windows of a thread longer
 than one window are rescheduled through `extract-post-memories` and use the live model.
 
@@ -384,9 +384,9 @@ reschedules a memory chain that has not moved for `CHAT_IMPORT_MEMORY_STALL_GRAC
 marks it `failed` after `CHAT_IMPORT_MEMORY_GIVE_UP_AFTER` (6 hours), which lets the import finish.
 A workspace with the `agent-memory` flag off moves the track to `skipped`.
 
-Cost, measured on a dev import: about 12k input and 1.5k output tokens per unit. A 30-day import of
-a 10 to 20 person workspace is roughly 180 units, about $1 on gpt-5.6-luna and about $9 on
-gpt-5.6-terra. The 1,500 unit cap bounds a large 90-day import at roughly $8 on luna.
+Volume, measured on a dev import: about 12k input and 1.5k output tokens per unit. A 30-day import
+of a 10 to 20 person workspace is roughly 180 units, and the 1,500 unit cap bounds a large 90-day
+import.
 
 ## The `memories` index and retrieval
 
@@ -1163,8 +1163,36 @@ resolution, the per-provider structured output mechanism, and the fallback ladde
 ## Prompts and versions
 
 `prompts/` holds the extraction instructions (header, mode block, tail), the repair variant, and the
-profile prompt. `createMemoryExtractionPrompt`, `createMemoryExtractionRepairPrompt`, and
-`createMemoryProfilePrompt` take the projected source and return the string the worker sends.
+profile prompt. `createMemoryExtractionPrompt` and `createMemoryExtractionRepairPrompt` take the
+projected source and return a `MemoryExtractionPrompt` of `{ instructions, input }`: `instructions`
+is exactly `memoryExtractionInstructions(mode)`, which depends only on the mode, and `input` opens
+with a blank line and carries the framing and the serialised payload, so `instructions` followed by
+`input` is the text the model reads. The worker sends `instructions` as an explicitly cached prefix
+on GPT-5.6 and newer and joins the two everywhere else
+([Prompt caching](/architecture/ai#prompt-caching)). `createMemoryProfilePrompt` takes the projected
+source and returns the string the worker sends.
+
+The header and tail come in two variants. A `coding_session` source reads
+`CODING_SESSION_EXTRACTION_INSTRUCTIONS_HEADER` and `CODING_SESSION_EXTRACTION_INSTRUCTIONS_TAIL`
+(`prompts/codingSessionExtraction.ts`), tuned for `openai/gpt-6-luna`: entities and aliases for
+every named thing, the repository's owner/name in the text, no memory at all for a pasted
+credential, an output's extra claim as its own memory, and split rules for a reason and its
+consequence. Every other source reads the shared header and tail in `prompts/extraction.ts`. The
+tuned text raised coding-session agreement with terra on production windows from 0.54 to 0.73 F1
+(terra against itself: 0.70) but cost about 6 points on LoCoMo and on agent chats, so it is scoped to
+coding sessions only (2026-10-12). One tuned rule also moved into the shared text because it is a safety rule: a pasted credential produces no memory at all, which fixed a critical fixture on luna (`EXTRACTION_PROMPT_VERSION` `2026-10-12.4`). Edit both variants
+when a rule should hold everywhere.
+
+The worker's memory helpers moved to gpt-6-luna on the same day, each with a prompt rewritten for
+it and checked by replaying held-out production calls against the previous model (judge
+`openai/gpt-5.6-sol`, low): the consolidation verdict (`openai/gpt-6-luna:floor`, low; the rewrite
+stops it merging different facts into one list sentence, 1 wrong merge on the held-out set against
+15 for gpt-5.6-luna), profile summaries (`:floor`, low; the rewrite edits the previous profile
+instead of rewriting it), the post-link judge (`:floor`, low), workspace know-how (`:floor`, low)
+and reply hints (`openai/gpt-6-luna` on the standard tier, low, because someone may be waiting).
+gpt-6-luna has no `minimal` effort, so none of them uses it. `isAnswerDeclined` also treats an
+answer that ends in `NO_ANSWER` as declined, because gpt-6-luna sometimes explains itself before the
+token. Answer style stays on `openai/gpt-5.6-luna`: it had no production calls to replay.
 `profile/fallback.ts` holds `profileFallbackSummary`, the deterministic header-plus-bullets summary
 used when the profile model call fails. `prompts/answer.ts` holds the one sentence answer prompts:
 `buildAnswerPrompt` with `SEARCH_ANSWER_PROMPT_VERSION` for the backend search answer,
@@ -1255,7 +1283,9 @@ said anything, and the fact that somebody reacted is never written into a memory
 
 `versions.ts` exports `EXTRACTION_PROMPT_VERSION`, `PROFILE_PROMPT_VERSION`, and the composed
 `MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. The
-extraction prompt is at `2026-09-29.1`, which tells the call block never to repeat or supersede a
+extraction prompt is at `2026-10-12.1`, which splits the prompt into the cached instructions and the
+input with no change to the text the model reads (the version moves the prompt cache key with it).
+`2026-09-29.1` told the call block never to repeat or supersede a
 guest's promise or a figure or claim stated by or to a guest, on top of the call block that tells
 the model the summary's commitments and decisions are already recorded (`2026-09-25.2`) and the
 `summary:` and

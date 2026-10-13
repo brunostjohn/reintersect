@@ -43,6 +43,8 @@ const SECOND_RUN_POST_ID = "memory-post-source-second";
 const SECRET_POST_ID = "memory-post-source-secret";
 const EDITED_REPLY_POST_ID = "memory-post-source-edited-reply";
 const EDITED_BODY_POST_ID = "memory-post-source-edited-body";
+const BUMPED_POST_ID = "memory-post-source-bumped-post";
+const BUMPED_REPLY_POST_ID = "memory-post-source-bumped-reply";
 const SETTLED_POST_ID = "memory-post-source-settled";
 const ATTACHMENT_POST_ID = "memory-post-source-attachment";
 const LINKED_POST_ID = "memory-post-source-linked";
@@ -784,7 +786,11 @@ describe("loadPostMemoryWindow", () => {
         });
         yield* db.teamMessageBoardPostComment.update({
           where: { id: `${EDITED_REPLY_POST_ID}-comment-a2` },
-          data: { content: doc("Then we cut the branch on Tuesday."), updatedAt: EDITED_AT },
+          data: {
+            content: doc("Then we cut the branch on Tuesday."),
+            editedAt: EDITED_AT,
+            updatedAt: EDITED_AT,
+          },
         });
 
         const window = yield* loadPostMemoryWindow(EDITED_REPLY_POST_ID);
@@ -828,7 +834,11 @@ describe("loadPostMemoryWindow", () => {
 
         const edited = yield* db.teamMessageBoardPost.update({
           where: { id: EDITED_BODY_POST_ID },
-          data: { content: doc("We ship the search rewrite in October."), updatedAt: EDITED_AT },
+          data: {
+            content: doc("We ship the search rewrite in October."),
+            editedAt: EDITED_AT,
+            updatedAt: EDITED_AT,
+          },
           select: POST_SELECT,
         });
         const window = yield* loadPostMemoryWindow(EDITED_BODY_POST_ID);
@@ -846,6 +856,87 @@ describe("loadPostMemoryWindow", () => {
         expect(window.unchanged).toBe(false);
         expect(built.source.newMessages[0]?.text).toContain("search rewrite in October");
         expect(built.source.priorMessages).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the cursor when a mirrored reply bumps the post's updatedAt without an edit",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedPost({
+          postId: BUMPED_POST_ID,
+          replies: [
+            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+            {
+              authorId: BRUNO_MEMBER_ID,
+              sortPath: "a2",
+              text: "Then we cut the branch on Monday.",
+            },
+            { authorId: FABIA_MEMBER_ID, sortPath: "a3", text: "Release notes are ready." },
+          ],
+        });
+        yield* db.agentMemoryPostCursor.create({
+          data: {
+            postId: BUMPED_POST_ID,
+            lastExtractedAt: EXTRACTED_AT,
+            lastExtractedEventId: `${BUMPED_POST_ID}-event-a2`,
+            lastExtractedSortPath: "a2",
+            lastWindowHash: memoryWindowHash([{ id: `${BUMPED_POST_ID}-event-a2` }]),
+          },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: BUMPED_POST_ID },
+          data: { updatedAt: EDITED_AT },
+        });
+
+        const window = yield* loadPostMemoryWindow(BUMPED_POST_ID);
+
+        expect(window.includePost).toBe(false);
+        expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a3"]);
+        expect(window.expectedSortPath).toBe("a2");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the cursor when a reply's updatedAt moves without an edit",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedPost({
+          postId: BUMPED_REPLY_POST_ID,
+          replies: [
+            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+            {
+              authorId: BRUNO_MEMBER_ID,
+              sortPath: "a2",
+              text: "Then we cut the branch on Monday.",
+            },
+          ],
+        });
+        yield* db.agentMemoryPostCursor.create({
+          data: {
+            postId: BUMPED_REPLY_POST_ID,
+            lastExtractedAt: EXTRACTED_AT,
+            lastExtractedEventId: `${BUMPED_REPLY_POST_ID}-event-a2`,
+            lastExtractedSortPath: "a2",
+            lastWindowHash: memoryWindowHash([{ id: `${BUMPED_REPLY_POST_ID}-event-a2` }]),
+          },
+        });
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: `${BUMPED_REPLY_POST_ID}-comment-a1` },
+          data: { updatedAt: EDITED_AT },
+        });
+
+        const window = yield* loadPostMemoryWindow(BUMPED_REPLY_POST_ID);
+
+        expect(window.includePost).toBe(false);
+        expect(window.events).toEqual([]);
+        expect(window.expectedSortPath).toBe("a2");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

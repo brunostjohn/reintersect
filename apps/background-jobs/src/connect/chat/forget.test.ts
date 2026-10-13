@@ -1,4 +1,5 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
+import type { ScheduleProfileRefreshOptions } from "#memory/scheduling";
 import type { SearchSyncSchedulerService } from "#services/searchSync";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
@@ -19,7 +20,9 @@ import {
 } from "#connect/discord/testFixtures";
 import { insertReactionCopy } from "#connect/reactions/copies";
 import { ReactionItem } from "#connect/reactions/types";
+import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 class MemorySyncs extends Context.Tag("forget.test/MemorySyncs")<
   MemorySyncs,
@@ -42,6 +45,24 @@ const SearchSyncTestLayer = Layer.effect(
   ),
 ).pipe(Layer.provideMerge(Layer.effect(MemorySyncs, Ref.make<ReadonlyArray<string>>([]))));
 
+class ProfileRefreshes extends Context.Tag("forget.test/ProfileRefreshes")<
+  ProfileRefreshes,
+  Ref.Ref<ReadonlyArray<ScheduleProfileRefreshOptions>>
+>() {}
+
+const MemorySchedulingTestLayer = Layer.effect(
+  MemoryScheduling,
+  Effect.map(ProfileRefreshes, (refreshes) => ({
+    ...memorySchedulingNoop,
+    scheduleProfileRefresh: (options: ScheduleProfileRefreshOptions) =>
+      Ref.update(refreshes, Array.append(options)),
+  })),
+).pipe(
+  Layer.provideMerge(
+    Layer.effect(ProfileRefreshes, Ref.make<ReadonlyArray<ScheduleProfileRefreshOptions>>([])),
+  ),
+);
+
 const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
   Layer.provideMerge(
     Layer.mergeAll(
@@ -50,11 +71,18 @@ const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
       RedisTestLayer,
       MemoryRepositoryAccessAllowAll,
       SearchSyncTestLayer,
+      MemorySchedulingTestLayer,
     ),
   ),
 );
 
 const ADA = "4001";
+
+const WORKSPACE_REFRESH = {
+  bypassThrottle: true,
+  organizationId: REINTERSECT_ORG_ID,
+  scopeKey: `workspace:${REINTERSECT_ORG_ID}`,
+};
 
 const OBSERVED_AT = new Date(DISCORD_TEST_NOW);
 
@@ -169,6 +197,8 @@ const seedForgettable = Effect.gen(function* () {
 
 const syncedMemoryIds = Effect.flatMap(MemorySyncs, Ref.get);
 
+const profileRefreshes = Effect.flatMap(ProfileRefreshes, Ref.get);
+
 const retractedMemoryIds = Effect.gen(function* () {
   const db = yield* PrismaService;
 
@@ -248,6 +278,7 @@ describe("forgetChatPerson", () => {
           "forget-post-memory",
           "forget-reply-memory",
         ]);
+        expect(yield* profileRefreshes).toEqual([WORKSPACE_REFRESH, WORKSPACE_REFRESH]);
         expect((yield* meilisearch.getComments).deleted).toEqual([adaReply.commentId]);
         expect(roster).toEqual({
           state: "present",
@@ -270,6 +301,7 @@ describe("forgetChatPerson", () => {
         where: { sourcePeerId: DISCORD_PEER_ID },
       });
       const synced = yield* syncedMemoryIds;
+      const refreshed = yield* profileRefreshes;
 
       yield* forgetAda;
 
@@ -277,6 +309,7 @@ describe("forgetChatPerson", () => {
         deliveries,
       );
       expect(yield* syncedMemoryIds).toEqual(synced);
+      expect(yield* profileRefreshes).toEqual(refreshed);
     }).pipe(Effect.provide(testLayer)),
   );
 

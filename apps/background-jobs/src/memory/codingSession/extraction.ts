@@ -90,32 +90,40 @@ interface ExtractCodingSessionMemoriesOptions {
   readonly sessionId: string;
 }
 
+const extractLockedCodingSession = Effect.fn("memory.codingSessionExtraction.locked")(function* ({
+  organizationId,
+  sessionId,
+}: ExtractCodingSessionMemoriesOptions) {
+  const db = yield* PrismaService;
+
+  const found = yield* db.agentCodingSession
+    .findFirst({ where: { id: sessionId, organizationId }, select: CODING_SESSION_SELECT })
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isNone(found)) return NOTHING_EXTRACTED;
+
+  const session = found.value;
+  const enabled = yield* memoryEnabled({ organizationId, userId: session.member.userId });
+
+  if (!enabled) {
+    yield* logMemoryOff({ job: "extract-coding-session-memories", organizationId });
+
+    return NOTHING_EXTRACTED;
+  }
+
+  return yield* extractCodingSessionWindow(session);
+});
+
 export const extractCodingSessionMemoriesOnce = Effect.fn("memory.codingSessionExtraction.once")(
   function* ({ organizationId, sessionId }: ExtractCodingSessionMemoriesOptions) {
-    const db = yield* PrismaService;
     const memoryScheduling = yield* MemoryScheduling;
-
-    const found = yield* db.agentCodingSession
-      .findFirst({ where: { id: sessionId, organizationId }, select: CODING_SESSION_SELECT })
-      .pipe(Effect.map(Option.fromNullable));
-
-    if (Option.isNone(found)) return NOTHING_EXTRACTED;
-
-    const session = found.value;
-    const enabled = yield* memoryEnabled({ organizationId, userId: session.member.userId });
-
-    if (!enabled) {
-      yield* logMemoryOff({ job: "extract-coding-session-memories", organizationId });
-
-      return NOTHING_EXTRACTED;
-    }
 
     return yield* withMemoryExtractionLock({
       key: `agent-memory::extract::coding-session::${sessionId}`,
       onBusy: memoryScheduling
         .scheduleCodingSessionExtraction({ organizationId, sessionId })
         .pipe(Effect.as(NOTHING_EXTRACTED)),
-      run: extractCodingSessionWindow(session),
+      run: extractLockedCodingSession({ organizationId, sessionId }),
     });
   },
 );

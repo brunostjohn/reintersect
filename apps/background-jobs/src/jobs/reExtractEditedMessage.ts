@@ -4,6 +4,7 @@ import { Effect, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 import { extractConversationMemoriesOnce } from "#memory/conversationExtraction";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
+import { refreshProfilesPromptly } from "#memory/followups";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 export const ReExtractEditedMessage = createJob({
@@ -39,7 +40,7 @@ export const ReExtractEditedMessage = createJob({
 
     if (Option.isNone(event)) return;
 
-    const { retracted } = yield* agentMemory.retractSourceEvents({
+    const { retracted, touchedScopes } = yield* agentMemory.retractSourceEvents({
       conversationId,
       missingEventIds: [event.value.id],
     });
@@ -48,6 +49,7 @@ export const ReExtractEditedMessage = createJob({
       concurrency: 4,
       discard: true,
     });
+    yield* refreshProfilesPromptly(touchedScopes);
     yield* agentMemory.cursors.rewindConversation({
       beforeSortPath: event.value.sortPath,
       conversationId,

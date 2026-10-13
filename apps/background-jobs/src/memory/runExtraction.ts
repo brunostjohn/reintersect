@@ -1,4 +1,5 @@
 import type {
+  DecodedMemoryClarification,
   MemoryExtractionSource,
   MemoryKind,
   MemoryRecordOperation,
@@ -22,6 +23,7 @@ import { Array, Clock, Effect, Option, pipe } from "effect";
 import { recordExtractionContradictions } from "#memory/contradictions";
 import { attemptMemoryExtraction } from "#memory/extractionGeneration";
 import { scheduleMemoryFollowup } from "#memory/followups";
+import { gateMemoryExtraction } from "#memory/gate";
 import { mirrorScopeOperations } from "#memory/mirrorScopes";
 import { applyNearDuplicates } from "#memory/nearDuplicates";
 import { OPENROUTER_ROUTE } from "#memory/route";
@@ -53,6 +55,17 @@ const answerStyleCount = (operations: Operations) =>
 
 const coreSalienceCapCount = (issues: ReadonlyArray<MemoryValidationIssue>) =>
   Array.filter(issues, ({ code }) => code === "core_salience_cap").length;
+
+const GATED_EXTRACTION = {
+  added: 0,
+  blockedByForget: 0,
+  clarifications: Array.empty<DecodedMemoryClarification>(),
+  droppedInvalid: 0,
+  droppedSecret: 0,
+  memoryIds: Array.empty<string>(),
+  skippedDuplicate: 0,
+  superseded: 0,
+};
 
 export interface MemoryExtractionAnalyticsContext {
   readonly codingConversation: boolean;
@@ -93,6 +106,19 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
   const analyticsService = yield* AnalyticsService;
   const memoryScheduling = yield* MemoryScheduling;
   const searchSync = yield* SearchSyncScheduler;
+
+  const gate = yield* gateMemoryExtraction({
+    insertId: analytics.insertId,
+    owner,
+    source,
+    trigger: analytics.trigger,
+  });
+
+  if (!gate.extract) {
+    yield* advanceCursor;
+
+    return GATED_EXTRACTION;
+  }
 
   const startedAt = yield* Clock.currentTimeMillis;
   const attempt = yield* attemptMemoryExtraction({ now, source, route });

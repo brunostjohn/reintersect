@@ -2,6 +2,7 @@ import type { Prisma } from "@reintersect/database/generatedClient";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { Array, Effect, HashSet, Match, Option, pipe, Record } from "effect";
+import { refreshProfilesPromptly } from "#memory/followups";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 const MEMORY_SYNC_CONCURRENCY = 4;
@@ -85,14 +86,11 @@ export const retractSourcedMemories = Effect.fn("connect.chat.forget.memories")(
     Record.map((memories) => Array.map(memories, ([{ memoryId }]) => memoryId)),
   );
 
-  const retracted = yield* Effect.forEach(
+  const retractions = yield* Effect.forEach(
     Record.toEntries(byOrganization),
-    ([organizationId, memoryIds]) =>
-      Effect.map(
-        agentMemory.retractMemories({ organizationId, memoryIds }),
-        (retraction) => retraction.retracted,
-      ),
-  ).pipe(Effect.map(Array.flatten));
+    ([organizationId, memoryIds]) => agentMemory.retractMemories({ organizationId, memoryIds }),
+  );
+  const retracted = Array.flatMap(retractions, (retraction) => retraction.retracted);
 
   yield* Effect.annotateCurrentSpan({
     "connect.forget.memories.sourced": sourced.length,
@@ -102,4 +100,7 @@ export const retractSourcedMemories = Effect.fn("connect.chat.forget.memories")(
     concurrency: MEMORY_SYNC_CONCURRENCY,
     discard: true,
   });
+  yield* refreshProfilesPromptly(
+    Array.flatMap(retractions, (retraction) => retraction.touchedScopes),
+  );
 });

@@ -17,6 +17,7 @@ import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 const CONVERSATION_ID = "re-extract-conversation";
 const MESSAGE_ID = "re-extract-message";
@@ -34,6 +35,7 @@ vi.mock("#memory/flag", async () => {
 });
 
 const StubsLayer = Layer.mergeAll(
+  TypeSafeUnconfiguredTestLayer,
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,

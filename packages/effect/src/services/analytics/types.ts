@@ -927,6 +927,21 @@ export interface BackendAnalyticsEventProperties {
     subscription_fallback_reason?: string;
     prompt_version: string;
   };
+  memory_extraction_gated: {
+    source_kind: AgentMemoryGateSourceKind;
+    trigger: AgentMemoryExtractionTrigger;
+    mode: AgentMemoryExtractionMode;
+    extract: boolean;
+    reason: AgentMemoryGateReason;
+    probability?: number;
+    threshold: number;
+    model: string;
+    questions_version: string;
+    input_tokens?: number;
+    output_tokens?: number;
+    duration_ms: number;
+    message_count: number;
+  };
   agent_memory_consolidated: {
     groups: number;
     merged: number;
@@ -1962,6 +1977,20 @@ export type AgentMemorySourceKind =
   | "connector";
 
 export type AgentMemoryExtractionMode = "personal" | "work";
+
+export type AgentMemoryGateSourceKind =
+  | "agent_chat"
+  | "circle_conversation"
+  | "coding_session"
+  | "connector"
+  | "call_transcript";
+
+export type AgentMemoryGateReason =
+  | "jev_positive"
+  | "jev_negative"
+  | "gate_disabled"
+  | "jev_unavailable"
+  | "jev_failed";
 
 export type AgentMemoryExtractionTrigger =
   | "turn"

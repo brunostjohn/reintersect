@@ -57,7 +57,13 @@ const generationSuccess = ({ content }: GeneratedContent) => {
 
   return {
     output: responsePartsToPostHogChoices(content),
-    usage: Option.getOrUndefined(Option.map(finish, (part) => usageFromEffectAi(part.usage))),
+    usage: Option.getOrUndefined(
+      Option.map(finish, (part) => ({
+        ...usageFromEffectAi(part.usage),
+        cacheCreationInputTokens:
+          part.metadata.openrouter?.usage?.promptTokensDetails?.cache_write_tokens,
+      })),
+    ),
     stopReason: Option.getOrUndefined(Option.map(finish, (part) => part.reason)),
     totalCostUsd: openRouterCostUsd(content) ?? undefined,
     reasoningText: responseReasoningText(content),
@@ -76,6 +82,7 @@ const usageFromOpenRouter = (usage: Generated.ChatGenerationTokenUsage) => ({
   outputTokens: usage.completion_tokens,
   reasoningTokens: usage.completion_tokens_details?.reasoning_tokens,
   cacheReadInputTokens: usage.prompt_tokens_details?.cached_tokens,
+  cacheCreationInputTokens: usage.prompt_tokens_details?.cache_write_tokens,
   cacheReportingExclusive: false,
 });
 

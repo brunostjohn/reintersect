@@ -65,6 +65,10 @@ export const IngestCodingSession = Tool.make("IngestCodingSession", {
     ).annotations({
       description: "The events to record, in the order they happened.",
     }),
+    final: Schema.optional(Schema.Boolean).annotations({
+      description:
+        "Set to true when the coding session is ending or about to compact its context, so Reintersect learns from it within seconds instead of waiting for the session to go quiet. Leave it out for uploads made while the session continues.",
+    }),
   },
   success: Schema.Struct({ sessionId: Schema.String }),
   failure: Schema.Any,
@@ -103,6 +107,7 @@ const unscheduled = (cause: unknown) =>
 export const IngestCodingSessionLive = Effect.fn("mcp.IngestCodingSessionLive")(function* ({
   branch,
   events,
+  final = false,
   host,
   hostSessionId,
   repository,
@@ -154,7 +159,7 @@ export const IngestCodingSessionLive = Effect.fn("mcp.IngestCodingSessionLive")(
       ...(repository === undefined ? {} : { repositoryFullName: repository }),
       ...(Option.isNone(repositoryId) ? {} : { repositoryId: repositoryId.value }),
     },
-    select: { id: true },
+    select: { id: true, extractedThroughSeq: true },
   });
 
   if (admitted.length > 0) {
@@ -170,9 +175,26 @@ export const IngestCodingSessionLive = Effect.fn("mcp.IngestCodingSessionLive")(
     });
   }
 
-  yield* scheduling
-    .scheduleCodingSessionExtraction({ organizationId: user.orgId, sessionId: session.id })
-    .pipe(Effect.catchTags({ AddJobError: unscheduled, GetQueueError: unscheduled }));
+  const oldestPending = yield* db.agentCodingSessionEvent
+    .findFirst({
+      where: { sessionId: session.id, seq: { gt: session.extractedThroughSeq } },
+      orderBy: { seq: "asc" },
+      select: { observedAt: true },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Option.match(oldestPending, {
+    onNone: () => Effect.void,
+    onSome: ({ observedAt }) =>
+      scheduling
+        .scheduleIngestedCodingSessionExtraction({
+          final,
+          oldestPendingAt: observedAt,
+          organizationId: user.orgId,
+          sessionId: session.id,
+        })
+        .pipe(Effect.catchTags({ AddJobError: unscheduled, GetQueueError: unscheduled })),
+  });
   yield* analytics.forSubject(user).capture("coding_session_ingested", {
     $insert_id: `coding-session-ingested-${session.id}-${lastEventAt.getTime()}`,
     host,

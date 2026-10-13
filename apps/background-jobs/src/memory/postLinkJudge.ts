@@ -3,9 +3,9 @@ import { Array, Config, Effect, HashMap, Option, Order, pipe, Schema } from "eff
 import { generateObject } from "#ai";
 import { SIMILAR_LINK_LIMIT } from "#memory/postLinkScoring";
 
-const DEFAULT_POST_LINK_JUDGE_MODEL = "openai/gpt-5.6-luna";
+const DEFAULT_POST_LINK_JUDGE_MODEL = "openai/gpt-6-luna:floor";
 
-export const POST_LINK_JUDGE_PROMPT_VERSION = "2026-09-22";
+export const POST_LINK_JUDGE_PROMPT_VERSION = "2026-10-12";
 
 export const POST_LINK_JUDGE_CONFIDENCE_MIN = 0.8;
 
@@ -17,7 +17,7 @@ const JUDGE_INSTRUCTIONS = `You judge whether other items in a team's workspace 
 
 Related means one of these holds:
 - The item and the conversation are about the same specific piece of work: the same feature being built, the same decision, the same incident or bug, the same customer, the same document or deck, the same plan.
-- One depends on, continues, implements, supersedes, answers, or was triggered by the other.
+- One depends on, continues, extends, implements, supersedes, answers, or was triggered by the other, in either direction. An earlier or later step of the same concrete work counts: the release this one extends, the draft this one revises, the proposal this one implements, the report that prompted this one.
 
 Not related, even when they overlap: sharing a product, a theme, a vocabulary, a circle, or the same people; covering the same general area (search, onboarding, AI, growth) without the same concrete work; restating a philosophy or positioning that many items in this workspace restate.
 
@@ -176,7 +176,7 @@ export const judgePostLinks = Effect.fn("memory.postLinks.judge")(function* (
     model,
     prompt: buildPostLinkJudgePrompt(options),
     schema: PostLinkVerdictsSchema,
-    reasoningEffort: "minimal",
+    reasoningEffort: "low",
     observability: {
       spanName: "post_link_judge",
       prompt: { name: "post-link-judge", version: POST_LINK_JUDGE_PROMPT_VERSION },

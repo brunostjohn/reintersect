@@ -195,7 +195,7 @@ describe("AnswerReplyQuestion", () => {
         expect(Option.getOrThrow(hint)).toMatchObject({
           status: "answered",
           answer: "Digest windows are four hours.",
-          modelId: "openai/gpt-5.6-luna",
+          modelId: "openai/gpt-6-luna",
         });
         expect(Option.getOrThrow(hint).citations).toMatchObject([
           {

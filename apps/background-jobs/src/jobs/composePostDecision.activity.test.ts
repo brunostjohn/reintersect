@@ -96,10 +96,12 @@ const fixtureLayers = Layer.mergeAll(
   Layer.succeed(MemoryScheduling, {
     scheduleConversationExtraction: () => Effect.void,
     scheduleCodingSessionExtraction: () => Effect.void,
+    scheduleIngestedCodingSessionExtraction: () => Effect.void,
     scheduleCallExtraction: () => Effect.void,
     scheduleCallMirror: () => Effect.void,
     rescheduleConversationExtraction: () => Effect.void,
     scheduleProfileRefresh: () => Effect.void,
+    scheduleDeferredProfileRefresh: () => Effect.void,
     scheduleDecisionMirror: () => Effect.void,
     schedulePostExtraction: () => Effect.void,
     scheduleBackfill: () => Effect.void,

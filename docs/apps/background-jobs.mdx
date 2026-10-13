@@ -657,7 +657,8 @@ live path's content-word gate (`detectCounterpartKept`, described below). A matc
 segment as provenance and `keptAt` at the segment's time, `counterpart_promise_kept { call_id,
 via: "call" }` for the call's creator with `$insert_id: counterpart-promise-kept-<memoryId>`, and a
 best-effort memory search sync. The job schedules search syncs and profile refreshes for what it
-touched, captures `agent_memory_mirrored_from_call` (with `counterpart_promises`,
+touched (bypassing the [profile refresh throttle](#memory-profile-refresh-throttle) when it retracted
+mirrored rows), captures `agent_memory_mirrored_from_call` (with `counterpart_promises`,
 `counterpart_facts`, `told_counterpart` and `kept_by_call`; `commitments` counts untagged ones),
 schedules `extract-call-memories` with the 30 second `MEMORY_EXTRACTION_DELAY_MS`, and schedules
 `write-call-debrief { callId }` through the `CallDebriefScheduling` tag
@@ -4829,6 +4830,157 @@ again: `goneAt` and `syncedAt` are cleared, the row becomes a placeholder, and o
 `BILLABLE_SUBSCRIPTION_STATUSES` with `currentBillableSubscriptionWhere` (active, past due, or a
 trial that has not ended) for seat sync, and `organizationIsPaid` (active or past due only, trials
 excluded) for the paid-only connector backfill.
+
+## Memory extraction cadence for coding sessions
+
+The backend's `IngestCodingSession` MCP tool stores a batch of session events, then reads the
+earliest-`seq` event past the session's `extractedThroughSeq` (one `findFirst` on the
+`(sessionId, seq)` unique index) and calls
+`MemoryScheduling.scheduleIngestedCodingSessionExtraction({ final, oldestPendingAt, organizationId,
+sessionId })`. A batch that leaves no unextracted event schedules nothing. The scheduler reads
+`Clock` and computes the delay and whether the hourly ceiling is reached with
+`codingSessionExtractionDelay` in `memory/codingSession/cadence.ts`:
+
+| Upload | Delay | Deduplication |
+| --- | --- | --- |
+| `final: true` (the session ended or is about to compact) | `CODING_SESSION_FINAL_DELAY_MS`, 5 seconds, so a burst of end-of-session hooks coalesces | Debounce |
+| Non-final, more than 30 seconds before the hour | `min(CODING_SESSION_IDLE_DELAY_MS, oldestPendingAt + CODING_SESSION_MAX_WAIT_MS - now)`: 10 idle minutes, never later than an hour after the oldest unextracted event | Debounce |
+| Non-final, within 30 seconds of the hour or past it (`ceilingReached`) | `CODING_SESSION_MIN_DELAY_MS`, 30 seconds | Throttle |
+
+`oldestPendingAt` is the event's own `observedAt`, so a batch uploaded late starts its hour when the
+events happened rather than when they arrived. Plugins that never send `final` get the idle and
+hourly cadence only. Every upload enqueues `extract-coding-session-memories` under the deduplication
+id `memory-coding-session:<sessionId>` with a TTL one second under the delay. Before the ceiling the
+add uses BullMQ's debounce mode (`extend` and `replace`, `memoryDeduplication`), so each upload
+replaces the pending delayed job with the newly computed, shrinking delay; that replacement is what
+holds the hourly ceiling under continuous activity. At the ceiling the scheduler passes
+`throttle: true` and the add uses throttle mode (TTL only, `memoryThrottleDeduplication`), so every
+upload while the key lives is dropped onto the pending job instead of pushing it back.
+
+BullMQ 5.58 replaces the pending job only while it is still in the delayed set. Once it has been
+promoted or is running, an add made while the deduplication key lives is dropped. The key expires a
+second before the delay ends, so an upload during a run normally starts a fresh debounce for what
+arrived since. The 30 second floor keeps that TTL at 29 seconds at the ceiling, so a late backlog (a
+plugin that was offline uploading events observed more than an hour ago, batch after batch) lands as
+one run per 30 seconds of uploads instead of a job per upload, and a busy session past the
+hour still runs 30 seconds after the first upload that found the ceiling, however often it keeps
+uploading. An upload in the last 30 seconds before the hour finds the debounced job already due at
+the hour and is dropped onto it. Once that run advances the cursor, the next upload's oldest pending
+event is recent again and it debounces as usual, replacing any throttled job still pending under the
+same id. BullMQ does not delete a deduplication key that still has TTL left when its job completes.
+A non-final upload after a final one replaces the 5 second flush with the ordinary debounce, still
+capped at the hour.
+
+Two other paths call `scheduleCodingSessionExtraction` directly: a run that cannot take the
+extraction lock reschedules with the 30 second `MEMORY_EXTRACTION_DELAY_MS`, and a run that stopped
+at the window cap reschedules itself with `IMMEDIATE_RESCHEDULE_MS`.
+
+`extractCodingSessionMemoriesOnce` takes the Redis extraction lock
+(`agent-memory::extract::coding-session::<sessionId>`, 20 second wait) before it reads the session
+row, so the memory flag check and the `extractedThroughSeq` cursor are read inside the locked
+section. A run that waited behind another reads the cursor the holder advanced and finds nothing
+left, instead of extracting the same window again and only learning from
+`advanceCodingSessionCursor`'s compare-and-set that the model call was wasted. The compare-and-set
+stays as the last guard.
+
+Every extraction window, coding sessions included, passes through the Jev gate before the
+extraction model runs; see [Memory extraction gate](#memory-extraction-gate).
+
+## Memory extraction gate
+
+Before any memory extraction window reaches the extraction model, `runMemoryExtraction`
+(`memory/runExtraction.ts`) can ask Jev, TypeSafe's typed classifier, whether the window holds
+anything worth remembering (`gateMemoryExtraction` in `memory/gate.ts`). A skipped window saves the
+whole extraction call.
+
+The gate ships switched off (`AI_MEMORY_GATE_ENABLED` defaults to `false`). On 274 production
+windows from the Reintersect workspace (2026-10-12, questions `2026-10-12.1`, labels from
+`openai/gpt-6-luna:floor` extraction), the highest thresholds that kept recall at or above 0.95
+skipped only 13% of empty coding-session windows, 7% of empty agent chats and 10% of empty
+connector windows, about 7% of calls overall, while a Jev call costs roughly 15% of a flex-tier
+luna extraction. Circle conversations separated better (47% of empty windows skipped at 0.96
+recall, threshold 0.23) but only break even. Turn it on per kind if the extraction model gets more
+expensive or a better question set separates coding sessions. Every source goes through it: agent chat turns
+and their backfill and edit re-extraction, circle posts, chat import threads and channel days, coding
+sessions, connector events and call transcripts. The memory evals call `attemptMemoryExtraction`
+directly and are never gated.
+
+- **Questions** (`memory/gateQuestions.ts`, versioned by `MEMORY_GATE_QUESTIONS_VERSION`). Each is a
+  Noul whose true and false labels mirror the extraction prompt. A coding session gets `repository`
+  (knowledge the next session needs and cannot read in the repository: commands and the scripts that
+  wrap them, a failure with its fix, where things live, conventions, reviewer norms, stack decisions
+  with reasons) and `person` (a standing instruction or preference beyond the task in front of the
+  agent). Every other source gets `work` (a decision, commitment, work state, owner, how something
+  works, or a standing preference). `personal` is added only when `mode.personalExtraction` is on.
+  The gate's probability is the highest yes across the questions asked.
+- **State** (`memory/gateState.ts`). A description of the source kind, the repository labels, up to
+  four earlier messages as context, and the new messages as speaker and text, with `context: true`
+  messages left out. Person messages are clipped to 2,000 characters, agent messages to 800, and
+  command output keeps its first and last 300 characters plus up to three exit or error lines from
+  the middle. The whole state is capped at `MEMORY_GATE_STATE_MAX_CHARS` (24,000 serialized
+  characters): earlier messages go first, then agent and tool messages from the middle of the window,
+  and the person's messages go last. `omitted_messages` says how many were dropped. Existing
+  memories, profiles and identities never reach Jev.
+- **Decision.** A window extracts when the probability is at least the threshold for its source kind
+  (`memoryGateThreshold`). A skipped window advances its cursor exactly as an empty extraction does
+  and returns zero counters; the model is never called. Connector events and call transcripts run one
+  job per event, so a skip there is permanent: nothing extracts that event again. Keep `connector`
+  and `call_transcript` in `AI_MEMORY_GATE_DISABLED_KINDS` if the gate is ever turned on. The per-kind thresholds come from the
+  production-window gate eval (`pnpm evals memory production-gate`): the highest threshold that
+  keeps recall at or above 0.95 on windows where the extraction model wrote at least one memory.
+- **Fail-open.** The gate never drops a window it could not judge. `AI_MEMORY_GATE_ENABLED=false` or
+  a kind listed in `AI_MEMORY_GATE_DISABLED_KINDS` extracts without asking (`gate_disabled`); an
+  unconfigured TypeSafe extracts (`jev_unavailable`); a request that still fails after retries, or
+  answers that do not decode, extract (`jev_failed`). Retryable TypeSafe failures retry three times
+  with jittered backoff from 500 ms capped at 4 s, honouring a `Retry-After` of up to 8 s; a longer
+  one fails open at once, so the backoff adds at most about 24 seconds while the window holds the
+  extraction lock. That bound covers the waits between attempts only: the Jev call itself has no
+  timeout, so a slow TypeSafe response holds the lock for as long as it takes.
+- **Config.** `AI_MEMORY_GATE_JEV_MODEL` overrides `MEMORY_GATE_DEFAULT_MODEL` (`jev-1.13.0`, pinned
+  because the thresholds are tuned against it) and `AI_MEMORY_GATE_THRESHOLD` replaces every per-kind
+  threshold; see [Environment variables](/reference/env-vars). `memoryGateEnabled` is read first, and
+  the tuning keys (`memoryGateTuning`: model, threshold, disabled kinds) are read only when it is
+  `true`, so a malformed tuning value cannot fail jobs while the gate is off. With the gate on, a
+  malformed value is a defect that fails the extraction job rather than silently letting every window
+  through.
+- **Data sent.** Turning the gate on sends each window's text to TypeSafe: the gate state above,
+  including personal-mode agent chats and coding-session command output, already scrubbed of
+  secrets by the source builders exactly as the extraction model's input is.
+- **Analytics.** Each decision Jev was asked about (the gate is on for that kind) and that has an
+  owner captures `memory_extraction_gated` with `$insert_id`
+  `<extraction insert id>-gate`: `source_kind` (the mode's kind, such as `coding_session`),
+  `trigger`, `mode`, `extract`, `reason`, `probability`, `threshold`, `model`, `questions_version`,
+  `input_tokens`, `output_tokens`, `duration_ms` and `message_count`. The `memory.gate` span carries
+  the same safe fields and never any text.
+
+## Memory profile refresh throttle
+
+`scheduleProfileRefresh` debounces `refresh-memory-profile` per scope: two minutes
+(`MEMORY_PROFILE_REFRESH_DELAY_MS`) under `memory-profile:<organizationId>:<scopeKey>` with
+`extend` and `replace`. The job regenerates a scope at most once every three hours
+(`MEMORY_PROFILE_REFRESH_INTERVAL_MS`). It reads `AgentMemoryScopeProfile.summarizedAt`, which
+`putScopeProfile` stamps on every applied write, model or fallback. When that is less than three
+hours old, the job calls no model: it schedules `scheduleDeferredProfileRefresh` with a delay of
+`summarizedAt + 3 hours - now` under `memory-profile-deferred:<organizationId>:<scopeKey>`, in
+BullMQ's simple mode (no `extend` or `replace`) with a TTL one second under the delay, and returns.
+Every throttled refresh in that window is dropped onto the one deferred run, and the key is gone by
+the time that run starts, so it can defer again if a bypassing refresh moved `summarizedAt` in the
+meantime. The deferred run is the same job and re-checks. A scope with no profile row or a null
+`summarizedAt` refreshes at once. `profileRefreshDeferralMs` in `memory/scheduling.ts` is the pure
+check.
+
+Flows that remove content from memory pass `bypassThrottle: true`, so a deleted fact leaves the
+profile on the next run rather than up to three hours later. A bypassing refresh uses its own key,
+`memory-profile-bypass:<organizationId>:<scopeKey>`, so an ordinary refresh scheduled in the same two
+minutes cannot replace it with a throttled one. The payload field is optional and defaults to
+`false`, which also decodes refreshes enqueued before it existed.
+
+| Caller | Throttle |
+| --- | --- |
+| `purge-call-recap` (`jobs/purgeCallRecap.ts`) | Bypasses: it retracts what was learned only from a deleted recap |
+| `mirror-call-memory` (`memory/callMirror.ts`) | Bypasses when the mirror retracted rows of the previous transcript version, otherwise throttled |
+| The `Forget` tool, `retract-memories`, `connect-chat-forget-person` (`connect/chat/forgetMemories.ts`), a live call note taken back (`calls/live/items.ts`), the backend `dismissCallItem`, the `PromoteMemory` tool, the watermark drift retraction of deleted agent chat events (`retractRemovedEvents` in `memory/watermark.ts`), and `re-extract-edited-message` (`jobs/reExtractEditedMessage.ts`) | Bypass through `refreshProfilesPromptly` (`memory/followups.ts`), once per distinct touched scope: they forget, retract, or move facts, and `PromoteMemory` refreshes both the member scope it left and the scope it joined. An enqueue failure is logged and the flow carries on |
+| `runMemoryExtraction`, document memory, the Decisions mirror, answer style, consolidation, and backfill completion | Throttled: they add, supersede, or merge facts |
 
 ## Memory attachments
 

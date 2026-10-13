@@ -59,9 +59,15 @@ export const completeStripeCheckout = async ({
     name: "Save my information for faster checkout",
   });
 
-  await expect(saveInfoCheckbox).toBeVisible();
-  await saveInfoCheckbox.scrollIntoViewIfNeeded();
-  await saveInfoCheckbox.setChecked(saveInfo, { force: true });
+  const saveInfoShown = await saveInfoCheckbox.waitFor({ state: "visible", timeout: 5000 }).then(
+    () => true,
+    () => false,
+  );
+
+  if (saveInfoShown) {
+    await saveInfoCheckbox.scrollIntoViewIfNeeded();
+    await saveInfoCheckbox.setChecked(saveInfo, { force: true });
+  }
 
   // Submit payment
   await page.getByRole("button", { name: /subscribe/i }).click();

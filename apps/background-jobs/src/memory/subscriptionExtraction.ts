@@ -1,4 +1,5 @@
 import type { MemorySourceMode } from "@reintersect/agent-memory";
+import type { MemoryExtractionPrompt } from "@reintersect/agent-memory/prompts";
 import type { ModelProvider } from "@reintersect/database";
 import type {
   AIProviderCause,
@@ -188,7 +189,7 @@ export const withSubscriptionFailure =
 export interface GenerateSubscriptionMemoryExtractionOptions {
   readonly call: MemoryGenerationCall;
   readonly mode: MemorySourceMode;
-  readonly prompt: string;
+  readonly prompt: MemoryExtractionPrompt;
   readonly route: MemorySubscriptionRoute;
 }
 
@@ -198,7 +199,7 @@ export const generateSubscriptionMemoryExtraction = Effect.fn("memory.extraction
       instructions: undefined,
       model: route.model,
       modelProvider: route.modelProvider,
-      prompt,
+      prompt: `${prompt.instructions}${prompt.input}`,
       promptRef: { name: `memory-extraction-${call}`, version: EXTRACTION_PROMPT_VERSION },
       properties: memoryGenerationProperties({
         stage: "extraction",

@@ -1,6 +1,10 @@
+import type { MemoryScope } from "@reintersect/agent-memory";
 import type { Paid } from "#middleware/index";
 import { AgentMemory } from "@reintersect/agent-memory";
-import { SearchSyncScheduler } from "@reintersect/background-jobs/services";
+import {
+  refreshProfilesPromptly,
+  SearchSyncScheduler,
+} from "@reintersect/background-jobs/services";
 import { PrismaService } from "@reintersect/database";
 import {
   dropNoteFromInitiations,
@@ -54,6 +58,12 @@ const loadLiveItem = Effect.fn("calls.items.load")(function* ({
   return { call, item };
 });
 
+const nothingRetracted = (changed: boolean) => ({
+  changed,
+  retracted: Array.empty<string>(),
+  touchedScopes: Array.empty<MemoryScope>(),
+});
+
 interface DismissItemRowOptions {
   readonly itemId: string;
   readonly memberId: string;
@@ -75,7 +85,7 @@ const dismissItemRow = Effect.fn("calls.items.dismissRow")(function* ({
     data: { status: "dismissed", dismissedById: memberId, dismissedAt: now },
   });
 
-  if (dismissed.count === 0) return { changed: false, retracted: Array.empty<string>() };
+  if (dismissed.count === 0) return nothingRetracted(false);
 
   const row = yield* db.callLiveItem.findUniqueOrThrow({
     where: { id: itemId },
@@ -83,16 +93,16 @@ const dismissItemRow = Effect.fn("calls.items.dismissRow")(function* ({
   });
   const noteMemory = Option.filter(Option.fromNullable(row.memoryId), () => row.kind === "note");
 
-  if (Option.isNone(noteMemory)) return { changed: true, retracted: Array.empty<string>() };
+  if (Option.isNone(noteMemory)) return nothingRetracted(true);
 
-  const { retracted } = yield* agentMemory.retractMemories({
+  const { retracted, touchedScopes } = yield* agentMemory.retractMemories({
     organizationId,
     memoryIds: [noteMemory.value],
   });
 
   yield* dropNoteFromInitiations({ memoryId: noteMemory.value });
 
-  return { changed: true, retracted };
+  return { changed: true, retracted, touchedScopes };
 });
 
 interface PublishLiveItemOptions {
@@ -123,7 +133,7 @@ export const dismissCallItem = Effect.fn("calls.items.dismiss")(function* ({
   if (item.status === "dismissed") return;
 
   const now = new Date(yield* Clock.currentTimeMillis);
-  const { changed, retracted } = yield* db.$transaction(
+  const { changed, retracted, touchedScopes } = yield* db.$transaction(
     dismissItemRow({ itemId, memberId: auth.member.id, organizationId: auth.org.id, now }),
   );
 
@@ -145,6 +155,7 @@ export const dismissCallItem = Effect.fn("calls.items.dismiss")(function* ({
       ),
     { discard: true },
   );
+  yield* refreshProfilesPromptly(touchedScopes);
   yield* publishLiveItem({ call, itemId });
 });
 

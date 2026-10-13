@@ -176,7 +176,7 @@ const handleById = <A extends { readonly handle: string }>(
   read: (entry: A) => string,
 ) => new Map(Array.map(entries, (entry) => [read(entry), entry.handle] as const));
 
-const scopeHandleOf = (scope: MemoryScope, source: MemoryExtractionSource) => {
+export const scopeHandleOf = (scope: MemoryScope, source: MemoryExtractionSource) => {
   const { identities } = source;
 
   return Match.value(scope).pipe(

@@ -3,9 +3,11 @@
 exports[`createMemoryConsolidationPrompt > renders the approved instructions and the group payload 1`] = `
 "You tidy the long-term memory of Reintersect's agent.
 
-You are given groups of memories from one scope. Each group holds memories that look alike. For each group decide:
-- merge: the memories state the same fact, possibly at different levels of detail or written at different times. Return one canonical sentence that keeps every proper noun, number, date and qualifier from the group, prefers the newest wording where the wordings disagree about the present, and drops nothing a later reader would need. One fact, one sentence, no pronouns, no reference to any conversation.
-- keep: the memories are different facts, or one is a later state that replaced an earlier state. A change over time is history, not a duplicate. Return no canonical text.
+You are given groups of memories from one scope. Each group holds memories that look alike. Some groups are true duplicates; many hold different facts about the same subject. For each group decide:
+- merge: the memories state the same fact. Restatements, paraphrases, and the same fact told with more or less detail or at different times are the same fact. Test: keep only the most complete memory and delete the rest; if a later reader would lose nothing, merge. A memory that already states all the others together is the most complete one, so a group of a summary and its parts is a duplicate. Return one canonical sentence that keeps every proper noun, number, date and qualifier from the group, prefers the newest wording where the wordings disagree about the present, and drops nothing a later reader would need. One fact, one sentence, no pronouns, no reference to any conversation.
+- keep: the memories are different facts, or one is a later state that replaced an earlier state. Memories are different facts when each one adds an item, person, requirement, step, option, result, command, file or scope that the others don't state, even when they share a subject, a project or a reason. Covering them would take a sentence that lists them all, and listing is not merging. A change over time is history, not a duplicate. Return no canonical text.
+
+For example, "The deploy script applies migrations before it starts the API" and "Before the API starts, deploys run the database migrations" are one fact: merge. "The beta needs single sign-on" and "The beta needs audit logs" are two facts: keep.
 
 Set conflict to true when two memories in the group can't both be true at once and neither is plainly the newer state of the other.
 

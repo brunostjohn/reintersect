@@ -1,0 +1,112 @@
+diff --git a/dist/cjs/OpenRouterLanguageModel.js b/dist/cjs/OpenRouterLanguageModel.js
+index b6e741435e09faee59eeb0835fdc56be95b47641..baeaa02b102271a824236f48c4214c9346ab7548 100644
+--- a/dist/cjs/OpenRouterLanguageModel.js
++++ b/dist/cjs/OpenRouterLanguageModel.js
+@@ -143,12 +143,14 @@ const prepareMessages = /*#__PURE__*/Effect.fnUntraced(function* (options) {
+           if (message.content.length === 1 && message.content[0].type === "text") {
+             const part = message.content[0];
+             const cacheControl = getCacheControl(message) ?? getCacheControl(part);
++            const promptCacheBreakpoint = getPromptCacheBreakpoint(part);
+             messages.push({
+               role: "user",
+-              content: Predicate.isNotUndefined(cacheControl) ? [{
++              content: Predicate.isNotUndefined(cacheControl) || Predicate.isNotUndefined(promptCacheBreakpoint) ? [{
+                 type: "text",
+                 text: part.text,
+-                cache_control: cacheControl
++                cache_control: cacheControl,
++                prompt_cache_breakpoint: promptCacheBreakpoint
+               }] : part.text
+             });
+           } else {
+@@ -163,7 +165,8 @@ const prepareMessages = /*#__PURE__*/Effect.fnUntraced(function* (options) {
+                     content.push({
+                       type: "text",
+                       text: part.text,
+-                      cache_control: cacheControl
++                      cache_control: cacheControl,
++                      prompt_cache_breakpoint: getPromptCacheBreakpoint(part)
+                     });
+                     break;
+                   }
+@@ -811,6 +814,7 @@ const annotateStreamResponse = (span, part) => {
+ // Utilities
+ // =============================================================================
+ const getCacheControl = part => part.options.openrouter?.cacheControl;
++const getPromptCacheBreakpoint = part => part.options.openrouter?.promptCacheBreakpoint;
+ const getMediaType = dataUrl => {
+   const match = dataUrl.match(/^data:([^;]+)/);
+   return match ? match[1] : undefined;
+diff --git a/dist/dts/OpenRouterLanguageModel.d.ts b/dist/dts/OpenRouterLanguageModel.d.ts
+index 9d0efdbafa4372f187adf2e5338ccf18fa5575dc..e16abf9aeef1bf7dc129b50035a8e2cdf45bd260 100644
+--- a/dist/dts/OpenRouterLanguageModel.d.ts
++++ b/dist/dts/OpenRouterLanguageModel.d.ts
+@@ -26,6 +26,11 @@ export declare namespace Config {
+      * @category Configuration
+      */
+     interface Service extends Simplify<Partial<Omit<typeof Generated.ChatGenerationParams.Encoded, "messages" | "response_format" | "tools" | "tool_choice" | "stream">>> {
++        readonly prompt_cache_key?: string | undefined;
++        readonly prompt_cache_options?: {
++            readonly mode: "explicit";
++            readonly ttl?: "30m" | undefined;
++        } | undefined;
+     }
+ }
+ /**
+@@ -83,6 +88,9 @@ declare module "@effect/ai/Prompt" {
+              * A breakpoint which marks the end of reusable content eligible for caching.
+              */
+             readonly cacheControl?: typeof Generated.CacheControlEphemeral.Encoded | undefined;
++            readonly promptCacheBreakpoint?: {
++                readonly mode: "explicit";
++            } | undefined;
+         } | undefined;
+     }
+     interface ReasoningPartOptions extends ProviderOptions {
+@@ -160,6 +168,7 @@ declare module "@effect/ai/Response" {
+                 readonly promptTokensDetails?: {
+                     readonly audio_tokens?: number | undefined;
+                     readonly cached_tokens?: number | undefined;
++                    readonly cache_write_tokens?: number | undefined;
+                 };
+                 /**
+                  * Additional details about completion token usage.
+diff --git a/dist/esm/OpenRouterLanguageModel.js b/dist/esm/OpenRouterLanguageModel.js
+index ed18a75eb151284d8ab22a8c37bca4211c4426be..aed61da1744382acfd2ca5c2475ac5fa2f3dce74 100644
+--- a/dist/esm/OpenRouterLanguageModel.js
++++ b/dist/esm/OpenRouterLanguageModel.js
+@@ -132,12 +132,14 @@ const prepareMessages = /*#__PURE__*/Effect.fnUntraced(function* (options) {
+           if (message.content.length === 1 && message.content[0].type === "text") {
+             const part = message.content[0];
+             const cacheControl = getCacheControl(message) ?? getCacheControl(part);
++            const promptCacheBreakpoint = getPromptCacheBreakpoint(part);
+             messages.push({
+               role: "user",
+-              content: Predicate.isNotUndefined(cacheControl) ? [{
++              content: Predicate.isNotUndefined(cacheControl) || Predicate.isNotUndefined(promptCacheBreakpoint) ? [{
+                 type: "text",
+                 text: part.text,
+-                cache_control: cacheControl
++                cache_control: cacheControl,
++                prompt_cache_breakpoint: promptCacheBreakpoint
+               }] : part.text
+             });
+           } else {
+@@ -152,7 +154,8 @@ const prepareMessages = /*#__PURE__*/Effect.fnUntraced(function* (options) {
+                     content.push({
+                       type: "text",
+                       text: part.text,
+-                      cache_control: cacheControl
++                      cache_control: cacheControl,
++                      prompt_cache_breakpoint: getPromptCacheBreakpoint(part)
+                     });
+                     break;
+                   }
+@@ -800,6 +803,7 @@ const annotateStreamResponse = (span, part) => {
+ // Utilities
+ // =============================================================================
+ const getCacheControl = part => part.options.openrouter?.cacheControl;
++const getPromptCacheBreakpoint = part => part.options.openrouter?.promptCacheBreakpoint;
+ const getMediaType = dataUrl => {
+   const match = dataUrl.match(/^data:([^;]+)/);
+   return match ? match[1] : undefined;

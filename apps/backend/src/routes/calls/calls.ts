@@ -1,7 +1,10 @@
 import { HttpApiBuilder, HttpApiError } from "@effect/platform";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
-import { SearchSyncSchedulerLive } from "@reintersect/background-jobs/services";
+import {
+  MemorySchedulerLive,
+  SearchSyncSchedulerLive,
+} from "@reintersect/background-jobs/services";
 import {
   canEndCall,
   listChatMessages,
@@ -307,4 +310,5 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
   Layer.provide(AgentMemory.DefaultWithoutDependencies),
   Layer.provide(ReintersectSearch.DefaultWithoutDependencies),
   Layer.provide(SearchSyncSchedulerLive),
+  Layer.provide(MemorySchedulerLive),
 );

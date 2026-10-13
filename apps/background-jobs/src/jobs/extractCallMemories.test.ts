@@ -33,6 +33,7 @@ import { ExtractCallMemories } from "#jobs/extractCallMemories";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 const CALL_ID = "memory-extraction-call";
 const POST_ID = `${CALL_ID}-post`;
@@ -119,6 +120,7 @@ const refreshedScopes: string[] = [];
 const clarifications: Array<Record<string, unknown>> = [];
 
 const StubsLayer = Layer.mergeAll(
+  TypeSafeUnconfiguredTestLayer,
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,

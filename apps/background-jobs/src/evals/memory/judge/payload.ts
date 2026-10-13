@@ -9,7 +9,7 @@ const clip = (text: string) =>
   text.length <= JUDGE_MESSAGE_MAX_CHARS ? text : `${text.slice(0, JUDGE_MESSAGE_MAX_CHARS)} […]`;
 
 export interface MemoryJudgePayloadOptions {
-  readonly fixture: MemoryEvalFixture;
+  readonly fixture: Pick<MemoryEvalFixture, "gold" | "source">;
   readonly produced: ReadonlyArray<ProducedMemoryView>;
 }
 

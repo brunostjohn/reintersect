@@ -8,6 +8,7 @@ import {
   assistantTranscriptInclude,
 } from "@reintersect/database/agentTranscript/prisma";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
+import { refreshProfilesPromptly } from "#memory/followups";
 import {
   MEMORY_ATTACHMENT_DERIVATIVE_SELECT,
   MEMORY_ATTACHMENT_VIDEO_SELECT,
@@ -145,7 +146,12 @@ const retractRemovedEvents = Effect.fn("memory.watermark.retract")(function* (
 
   if (Array.isEmptyReadonlyArray(missingEventIds)) return;
 
-  yield* agentMemory.retractSourceEvents({ conversationId, missingEventIds });
+  const { touchedScopes } = yield* agentMemory.retractSourceEvents({
+    conversationId,
+    missingEventIds,
+  });
+
+  yield* refreshProfilesPromptly(touchedScopes);
 });
 
 interface DriftOptions {

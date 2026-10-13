@@ -1,4 +1,5 @@
 import type { RecordMemoriesOptions, RetractMemoriesOptions } from "@reintersect/agent-memory";
+import type { ScheduleProfileRefreshOptions } from "#memory/scheduling";
 import type { GroundedMinuteItem, ListenerCall } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
@@ -15,7 +16,9 @@ import {
 } from "@reintersect/zero/test";
 import { Deferred, Effect, Fiber, Layer, Option, TestClock } from "effect";
 import { CallTestLayer, seedCall } from "#calls/callTestFixtures";
+import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { confirmMinuteItems } from "./items";
 
 const CALL_ID = "call_live_items";
@@ -122,6 +125,7 @@ const DISMISSED_NOTE: GroundedMinuteItem = {
 interface ItemsLog {
   readonly records: Array<RecordMemoriesOptions>;
   readonly retracted: Array<RetractMemoriesOptions>;
+  readonly refreshed: Array<ScheduleProfileRefreshOptions>;
   readonly synced: Array<string>;
   readonly shared: Array<unknown>;
   attempts: number;
@@ -130,6 +134,7 @@ interface ItemsLog {
 const itemsLog = (): ItemsLog => ({
   records: [],
   retracted: [],
+  refreshed: [],
   synced: [],
   shared: [],
   attempts: 0,
@@ -153,6 +158,13 @@ const testLayer = (log: ItemsLog, onRecord: OnRecord = () => Effect.void) =>
           log.synced.push(memoryId);
         }),
     } as never),
+    Layer.succeed(MemoryScheduling, {
+      ...memorySchedulingNoop,
+      scheduleProfileRefresh: (options) =>
+        Effect.sync(() => {
+          log.refreshed.push(options);
+        }),
+    }),
     Layer.succeed(AgentMemory, {
       record: (options: RecordMemoriesOptions) =>
         Effect.suspend(() => {
@@ -172,7 +184,12 @@ const testLayer = (log: ItemsLog, onRecord: OnRecord = () => Effect.void) =>
         Effect.sync(() => {
           log.retracted.push(options);
 
-          return { retracted: options.memoryIds, touchedScopes: [] };
+          return {
+            retracted: options.memoryIds,
+            touchedScopes: log.records.flatMap(({ operations }) =>
+              operations.map(({ memory }) => memory.scope),
+            ),
+          };
         }),
     } as never),
   );
@@ -477,6 +494,7 @@ describe("confirmMinuteItems", () => {
       expect(yield* memoryOf(NOTE.id)).toBe("mem_note_1");
       expect(yield* memoryOf(SECOND_NOTE.id)).toBeNull();
       expect(log.retracted).toStrictEqual([]);
+      expect(log.refreshed).toStrictEqual([]);
     }).pipe(
       Effect.provide(
         testLayer(log, (attempt) => (attempt === 1 ? dismiss(SECOND_NOTE.id) : Effect.void)),
@@ -498,6 +516,13 @@ describe("confirmMinuteItems", () => {
         { organizationId: REINTERSECT_ORG_ID, memoryIds: ["mem_note_1"] },
       ]);
       expect(log.synced).toStrictEqual(["mem_note_1", "mem_note_1"]);
+      expect(log.refreshed).toStrictEqual([
+        {
+          bypassThrottle: true,
+          organizationId: REINTERSECT_ORG_ID,
+          scopeKey: `circle:${ALL_HANDS_TEAM_ID}`,
+        },
+      ]);
       expect(
         yield* db.memberAgentInitiation.count({ where: { memoryIds: { has: "mem_note_1" } } }),
       ).toBe(0);

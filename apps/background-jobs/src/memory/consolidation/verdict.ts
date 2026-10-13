@@ -18,7 +18,7 @@ import {
 } from "#memory/modelRetry";
 import { memoryGenerationObservability } from "#memory/observability";
 
-const MEMORY_CONSOLIDATION_MODEL = "openai/gpt-5.6-luna";
+const MEMORY_CONSOLIDATION_MODEL = "openai/gpt-6-luna:floor";
 
 const MEMORY_CONSOLIDATION_REASONING: ReasoningEffort = "low";
 

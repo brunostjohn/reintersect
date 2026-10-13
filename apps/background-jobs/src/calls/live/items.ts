@@ -9,6 +9,7 @@ import {
   shareCallLiveItems,
 } from "@reintersect/effect/calls";
 import { Array, Clock, Duration, Effect, HashSet, Option } from "effect";
+import { refreshProfilesPromptly } from "#memory/followups";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { captureLiveItemConfirmed, captureNoteRecorded } from "./analytics";
 import { NOTE_RETRY_WINDOW } from "./constants";
@@ -100,12 +101,14 @@ const rememberNote = Effect.fn("calls.live.items.rememberNote")(
     });
 
     if (linked.count === 0) {
-      yield* agentMemory.retractMemories({
+      const { touchedScopes } = yield* agentMemory.retractMemories({
         organizationId: call.organizationId,
         memoryIds: [memoryId],
       });
+
       yield* searchSync.scheduleMemorySync(memoryId);
       yield* dropNoteFromInitiations({ memoryId });
+      yield* refreshProfilesPromptly(touchedScopes);
 
       return yield* Effect.logInfo("Took back a note dismissed while it was being passed on", {
         callId: call.callId,

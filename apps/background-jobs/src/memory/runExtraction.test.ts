@@ -19,17 +19,22 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { AiObservabilityDisabled, RedisClientService } from "@reintersect/effect/services";
+import {
+  AiObservabilityDisabled,
+  RedisClientService,
+  TypeSafe,
+} from "@reintersect/effect/services";
 import {
   AnalyticsTestLayer,
   PosthogTest,
   UserModelCredentialsTestLayer,
 } from "@reintersect/effect/test";
-import { Array, Effect, Exit, Layer, Option, Ref } from "effect";
+import { Array, ConfigProvider, Effect, Exit, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import { runMemoryExtraction } from "#memory/runExtraction";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 const CONVERSATION_ID = "run-extraction-conversation";
 const ORGANIZATION_ID = "run-extraction-organization";
@@ -212,6 +217,7 @@ const testLayer = Layer.mergeAll(
       }),
   } as never),
   MemorySchedulingNoop,
+  TypeSafeUnconfiguredTestLayer,
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
@@ -266,6 +272,37 @@ const capturedExtraction = Effect.gen(function* () {
     Option.getOrUndefined,
   );
 });
+
+const capturedGate = Effect.gen(function* () {
+  const posthog = yield* PosthogTest;
+
+  const events = yield* posthog.getCapturedEvents;
+
+  return Array.filter(events, ({ event }) => event === "memory_extraction_gated");
+});
+
+const jevAnswering = (probability: number) =>
+  Layer.succeed(
+    TypeSafe,
+    TypeSafe.make({
+      isConfigured: true,
+      systemOne: () =>
+        Effect.succeed({
+          model: "jev-test",
+          answers: {
+            work: { type: "noul", noul: probability },
+            personal: { type: "noul", noul: probability },
+          },
+          usage: { input_tokens: 120, output_tokens: 2 },
+        }) as never,
+    }),
+  );
+
+const withGateEnabled = Effect.withConfigProvider(
+  ConfigProvider.fromMap(new Map([["AI_MEMORY_GATE_ENABLED", "true"]])),
+);
+
+const withDefaultGateConfig = Effect.withConfigProvider(ConfigProvider.fromMap(new Map()));
 
 const resetAttempts = Effect.sync(() => {
   attempts.billedTo = "reintersect";
@@ -466,5 +503,110 @@ describe("runMemoryExtraction", () => {
         salience_useful: 1,
       });
     }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("skips the model and advances the cursor when Jev finds nothing to remember", () =>
+    Effect.gen(function* () {
+      yield* resetAttempts;
+
+      const advanced = yield* Ref.make(false);
+      const counters = yield* runExtraction({ advanceCursor: Ref.set(advanced, true) }).pipe(
+        Effect.provide(jevAnswering(0.01)),
+      );
+      const gated = yield* capturedGate;
+
+      expect(yield* Ref.get(advanced)).toBe(true);
+      expect(attempts.routes).toEqual([]);
+      expect(counters).toEqual({
+        added: 0,
+        blockedByForget: 0,
+        clarifications: [],
+        droppedInvalid: 0,
+        droppedSecret: 0,
+        memoryIds: [],
+        skippedDuplicate: 0,
+        superseded: 0,
+      });
+      expect(yield* capturedExtraction).toBeUndefined();
+      expect(gated).toHaveLength(1);
+      expect(gated[0]?.distinctId).toBe(USER_ID);
+      expect(gated[0]?.properties).toMatchObject({
+        $insert_id: "run-extraction-insert-gate",
+        extract: false,
+        input_tokens: 120,
+        message_count: 1,
+        mode: "personal",
+        output_tokens: 2,
+        probability: 0.01,
+        reason: "jev_negative",
+        source_kind: "agent_chat",
+        trigger: "turn",
+      });
+    }).pipe(withGateEnabled, Effect.provide(testLayer)),
+  );
+
+  it.effect("extracts and reports both events when Jev finds something to remember", () =>
+    Effect.gen(function* () {
+      yield* resetAttempts;
+
+      attempts.operations.push(
+        addition({ text: "Bruno St John moved to Lisbon in September 2026" }),
+      );
+
+      const counters = yield* runExtraction().pipe(Effect.provide(jevAnswering(0.9)));
+      const gated = yield* capturedGate;
+
+      expect(attempts.routes).toHaveLength(1);
+      expect(counters.added).toBe(1);
+      expect(yield* capturedExtraction).toBeDefined();
+      expect(gated[0]?.properties).toMatchObject({
+        extract: true,
+        probability: 0.9,
+        reason: "jev_positive",
+      });
+    }).pipe(withGateEnabled, Effect.provide(testLayer)),
+  );
+
+  it.effect("extracts when TypeSafe is not configured", () =>
+    Effect.gen(function* () {
+      yield* resetAttempts;
+      yield* runExtraction();
+
+      const gated = yield* capturedGate;
+
+      expect(attempts.routes).toHaveLength(1);
+      expect(gated[0]?.properties).toMatchObject({ extract: true, reason: "jev_unavailable" });
+      expect(gated[0]?.properties?.probability).toBeUndefined();
+    }).pipe(withGateEnabled, Effect.provide(testLayer)),
+  );
+
+  it.effect("extracts without asking Jev when the gate is left at its default", () =>
+    Effect.gen(function* () {
+      yield* resetAttempts;
+      yield* runExtraction().pipe(Effect.provide(jevAnswering(0.01)));
+
+      const gated = yield* capturedGate;
+
+      expect(attempts.routes).toHaveLength(1);
+      expect(gated).toEqual([]);
+    }).pipe(withDefaultGateConfig, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a skip decision when analytics delivery fails", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* resetAttempts;
+      yield* posthog.failCaptures;
+
+      const advanced = yield* Ref.make(false);
+      const counters = yield* runExtraction({ advanceCursor: Ref.set(advanced, true) }).pipe(
+        Effect.provide(jevAnswering(0.01)),
+      );
+
+      expect(yield* Ref.get(advanced)).toBe(true);
+      expect(attempts.routes).toEqual([]);
+      expect(counters.added).toBe(0);
+    }).pipe(withGateEnabled, Effect.provide(testLayer)),
   );
 });

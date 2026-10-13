@@ -29,6 +29,7 @@ import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { markDiscordOrigin } from "#testFixtures/discordOrigin";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 const POST_ID = "memory-extraction-post";
 const BUSY_POST_ID = "memory-extraction-busy-post";
@@ -117,6 +118,7 @@ const rescheduledPosts: string[] = [];
 const clarifications: Array<Record<string, unknown>> = [];
 
 const StubsLayer = Layer.mergeAll(
+  TypeSafeUnconfiguredTestLayer,
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
@@ -529,7 +531,11 @@ describe("ExtractPostMemories", () => {
 
         yield* db.teamMessageBoardPostComment.update({
           where: { id: REPLY_ID },
-          data: { content: doc("QA now needs four days before that."), updatedAt: EDITED_AT },
+          data: {
+            content: doc("QA now needs four days before that."),
+            editedAt: EDITED_AT,
+            updatedAt: EDITED_AT,
+          },
         });
         yield* TestClock.setTime(EDITED_AT);
 

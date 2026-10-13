@@ -24,7 +24,7 @@ export const rewindForDrift = Effect.fn("memory.postSource.drift")(function* ({
 
   const editedPost = yield* db.teamMessageBoardPost
     .findFirst({
-      where: { id: postId, updatedAt: { gt: lastExtractedAt, lte: cutoff } },
+      where: { id: postId, editedAt: { gt: lastExtractedAt, lte: cutoff } },
       select: { id: true },
     })
     .pipe(Effect.map(Option.fromNullable));
@@ -41,7 +41,7 @@ export const rewindForDrift = Effect.fn("memory.postSource.drift")(function* ({
         rootPostId: postId,
         kind: "reply",
         sortPath: { lte: lastExtractedSortPath },
-        reply: { updatedAt: { gt: lastExtractedAt, lte: cutoff } },
+        reply: { editedAt: { gt: lastExtractedAt, lte: cutoff } },
       },
       orderBy: [{ sortPath: "asc" }, { id: "asc" }],
       select: { sortPath: true },

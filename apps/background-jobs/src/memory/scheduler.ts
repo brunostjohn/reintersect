@@ -5,6 +5,7 @@ import {
   memoryPostDeduplication,
 } from "#exports/memorySync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
+import { codingSessionExtractionDelay } from "#memory/codingSession/cadence";
 import {
   chatImportMemoryKey,
   MEMORY_EXTRACTION_DELAY_MS,
@@ -18,7 +19,9 @@ import {
   memoryDecisionMirrorKey,
   memoryDeduplication,
   memoryProfileDeduplication,
+  memoryProfileDeferredDeduplication,
   memoryReinforcementKey,
+  memoryThrottleDeduplication,
   type RescheduleConversationExtractionOptions,
   type ScheduleBackfillOptions,
   type ScheduleCallExtractionOptions,
@@ -26,7 +29,9 @@ import {
   type ScheduleChatImportMemoryOptions,
   type ScheduleCodingSessionExtractionOptions,
   type ScheduleDecisionMirrorOptions,
+  type ScheduleDeferredProfileRefreshOptions,
   type ScheduleDerivedPostLinksOptions,
+  type ScheduleIngestedCodingSessionExtractionOptions,
   type ScheduleMemoryClarificationOptions,
   type ScheduleMemoryReinforcementOptions,
   type SchedulePostExtractionOptions,
@@ -62,21 +67,56 @@ export const MemorySchedulerLive = Layer.effect(
       });
     });
 
+    const scheduleCodingSessionExtraction = Effect.fn("memory.scheduleCodingSessionExtraction")(
+      function* ({
+        delayMs = MEMORY_EXTRACTION_DELAY_MS,
+        organizationId,
+        sessionId,
+        throttle = false,
+      }: ScheduleCodingSessionExtractionOptions) {
+        const deduplicationId = `memory-coding-session:${sessionId}`;
+
+        yield* schedule("extract-coding-session-memories", {
+          payload: { organizationId, sessionId },
+          ...MEMORY_EXTRACTION_JOB_OPTIONS,
+          delay: delayMs,
+          deduplication: throttle
+            ? memoryThrottleDeduplication(deduplicationId, delayMs)
+            : memoryDeduplication(deduplicationId, delayMs),
+        });
+      },
+    );
+
     return {
       scheduleConversationExtraction: ({ conversationId }) =>
         scheduleExtraction({ conversationId, delayMs: MEMORY_EXTRACTION_DELAY_MS }),
       rescheduleConversationExtraction: scheduleExtraction,
       scheduleProfileRefresh: Effect.fn("memory.scheduleProfileRefresh")(function* ({
+        bypassThrottle = false,
         organizationId,
         scopeKey,
       }: ScheduleProfileRefreshOptions) {
         yield* schedule("refresh-memory-profile", {
-          payload: { organizationId, scopeKey },
+          payload: { bypassThrottle, organizationId, scopeKey },
           ...MEMORY_EXTRACTION_JOB_OPTIONS,
           delay: MEMORY_PROFILE_REFRESH_DELAY_MS,
-          deduplication: memoryProfileDeduplication({ organizationId, scopeKey }),
+          deduplication: memoryProfileDeduplication({ bypassThrottle, organizationId, scopeKey }),
         });
       }),
+      scheduleDeferredProfileRefresh: Effect.fn("memory.scheduleDeferredProfileRefresh")(
+        function* ({ delayMs, organizationId, scopeKey }: ScheduleDeferredProfileRefreshOptions) {
+          yield* schedule("refresh-memory-profile", {
+            payload: { bypassThrottle: false, organizationId, scopeKey },
+            ...MEMORY_EXTRACTION_JOB_OPTIONS,
+            delay: delayMs,
+            deduplication: memoryProfileDeferredDeduplication({
+              delayMs,
+              organizationId,
+              scopeKey,
+            }),
+          });
+        },
+      ),
       scheduleDecisionMirror: Effect.fn("memory.scheduleDecisionMirror")(function* ({
         decisionId,
         postId,
@@ -88,20 +128,34 @@ export const MemorySchedulerLive = Layer.effect(
           removeOnFail: true,
         });
       }),
-      scheduleCodingSessionExtraction: Effect.fn("memory.scheduleCodingSessionExtraction")(
-        function* ({
-          delayMs = MEMORY_EXTRACTION_DELAY_MS,
+      scheduleCodingSessionExtraction,
+      scheduleIngestedCodingSessionExtraction: Effect.fn(
+        "memory.scheduleIngestedCodingSessionExtraction",
+      )(function* ({
+        final,
+        oldestPendingAt,
+        organizationId,
+        sessionId,
+      }: ScheduleIngestedCodingSessionExtractionOptions) {
+        const nowMillis = yield* Clock.currentTimeMillis;
+        const { ceilingReached, delayMs } = codingSessionExtractionDelay({
+          final,
+          nowMillis,
+          oldestPendingAt,
+        });
+
+        yield* Effect.annotateCurrentSpan({
+          "memory.coding_session.delay_ms": delayMs,
+          "memory.coding_session.final": final,
+          "memory.coding_session.ceiling_reached": ceilingReached,
+        });
+        yield* scheduleCodingSessionExtraction({
+          delayMs,
           organizationId,
           sessionId,
-        }: ScheduleCodingSessionExtractionOptions) {
-          yield* schedule("extract-coding-session-memories", {
-            payload: { organizationId, sessionId },
-            ...MEMORY_EXTRACTION_JOB_OPTIONS,
-            delay: delayMs,
-            deduplication: memoryDeduplication(`memory-coding-session:${sessionId}`, delayMs),
-          });
-        },
-      ),
+          throttle: ceilingReached,
+        });
+      }),
       schedulePostExtraction: Effect.fn("memory.schedulePostExtraction")(function* ({
         delayMs = MEMORY_POST_EXTRACTION_DELAY_MS,
         postId,

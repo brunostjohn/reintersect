@@ -273,7 +273,8 @@ member's plan paid) but means subscription generations show tokens against 0 USD
 memory spend is `feature: "agent-memory"` and `model_provider: "OpenRouter"`**; drop the provider
 filter only when you want token volume across both routes.
 
-Product events live in the `agent_memory_*` family:
+Product events live in the `agent_memory_*` family, plus `memory_extraction_gated` for the
+extraction gate:
 
 | Event | Emitted by |
 | --- | --- |
@@ -284,6 +285,7 @@ Product events live in the `agent_memory_*` family:
 | `agent_memory_forgotten` | The agent's `Forget` tool, the only producer now that settings and the transcript list no facts; `forget_surface` is `agent_tool` on every new row, and rows written before the lists went carry `settings`, `circle_settings` or `transcript`. |
 | `agent_memory_remembered_manually` | The `Remember` tool. |
 | `agent_memory_backfill_completed` | A backfill run, with `conversations_processed` counting successes and `failed` counting conversations whose extraction failed with a typed error and were skipped. |
+| `memory_extraction_gated` | The Jev extraction gate (`memory/gate.ts`), once per window it asked Jev about, so only while the gate is on for that source kind (`AI_MEMORY_GATE_ENABLED` is `true` and the kind is not in `AI_MEMORY_GATE_DISABLED_KINDS`) and the window has an owner. Carries `source_kind`, `trigger`, `mode`, `extract`, `reason`, `probability`, `threshold`, `model`, `questions_version`, `input_tokens`, `output_tokens`, `duration_ms` and `message_count`. `$insert_id` is `<extraction insert id>-gate`. See [Memory extraction gate](/apps/background-jobs#memory-extraction-gate). |
 
 `agent_memory_extracted` and `agent_memory_profile_refreshed` both carry the routing outcome:
 `model_provider` (`OpenRouter`, `AnthropicClaudeCode`, or `OpenAICodex`), `billed_to` (`reintersect`

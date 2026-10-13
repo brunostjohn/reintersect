@@ -1,10 +1,12 @@
 import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
-import { Context, Schema } from "effect";
+import { Context, Option, pipe, Schema } from "effect";
 
 export const MEMORY_EXTRACTION_DELAY_MS = 30_000;
 
 export const MEMORY_PROFILE_REFRESH_DELAY_MS = 120_000;
+
+export const MEMORY_PROFILE_REFRESH_INTERVAL_MS = 10_800_000;
 
 const MEMORY_PROFILE_DEDUPLICATION_TTL_MS = 115_000;
 
@@ -22,20 +24,55 @@ export const memoryDeduplication = (id: string, delayMs: number) => ({
   replace: true,
 });
 
+export const memoryThrottleDeduplication = (id: string, delayMs: number) => ({
+  id,
+  ttl: Math.max(delayMs - DEDUPLICATION_HEADROOM_MS, 1),
+});
+
 export interface ScheduleProfileRefreshOptions {
+  readonly bypassThrottle?: boolean;
   readonly organizationId: string;
   readonly scopeKey: string;
 }
 
 export const memoryProfileDeduplication = ({
+  bypassThrottle = false,
   organizationId,
   scopeKey,
 }: ScheduleProfileRefreshOptions) => ({
-  id: `memory-profile:${organizationId}:${scopeKey}`,
+  id: `${bypassThrottle ? "memory-profile-bypass" : "memory-profile"}:${organizationId}:${scopeKey}`,
   ttl: MEMORY_PROFILE_DEDUPLICATION_TTL_MS,
   extend: true,
   replace: true,
 });
+
+export interface ScheduleDeferredProfileRefreshOptions {
+  readonly delayMs: number;
+  readonly organizationId: string;
+  readonly scopeKey: string;
+}
+
+export const memoryProfileDeferredDeduplication = ({
+  delayMs,
+  organizationId,
+  scopeKey,
+}: ScheduleDeferredProfileRefreshOptions) =>
+  memoryThrottleDeduplication(`memory-profile-deferred:${organizationId}:${scopeKey}`, delayMs);
+
+export interface ProfileRefreshDeferralOptions {
+  readonly nowMillis: number;
+  readonly summarizedAt: Option.Option<Date>;
+}
+
+export const profileRefreshDeferralMs = ({
+  nowMillis,
+  summarizedAt,
+}: ProfileRefreshDeferralOptions) =>
+  pipe(
+    summarizedAt,
+    Option.map((at) => at.getTime() + MEMORY_PROFILE_REFRESH_INTERVAL_MS - nowMillis),
+    Option.filter((remainingMs) => remainingMs > 0),
+  );
 
 export const memoryDecisionMirrorKey = (decisionId: string) => `memory-decision-${decisionId}`;
 
@@ -71,6 +108,14 @@ export interface RescheduleConversationExtractionOptions
 
 export interface ScheduleCodingSessionExtractionOptions {
   readonly delayMs?: number;
+  readonly organizationId: string;
+  readonly sessionId: string;
+  readonly throttle?: boolean;
+}
+
+export interface ScheduleIngestedCodingSessionExtractionOptions {
+  readonly final: boolean;
+  readonly oldestPendingAt: Date;
   readonly organizationId: string;
   readonly sessionId: string;
 }
@@ -188,11 +233,17 @@ export interface MemorySchedulingService {
   readonly scheduleProfileRefresh: (
     options: ScheduleProfileRefreshOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleDeferredProfileRefresh: (
+    options: ScheduleDeferredProfileRefreshOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleDecisionMirror: (
     options: ScheduleDecisionMirrorOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleCodingSessionExtraction: (
     options: ScheduleCodingSessionExtractionOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleIngestedCodingSessionExtraction: (
+    options: ScheduleIngestedCodingSessionExtractionOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly schedulePostExtraction: (
     options: SchedulePostExtractionOptions,

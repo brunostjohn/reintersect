@@ -2,7 +2,7 @@ import type { SendLiveKitDataOptions } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory } from "@reintersect/agent-memory";
-import { SearchSyncSchedulerLive } from "@reintersect/background-jobs";
+import { MemorySchedulerLive, SearchSyncSchedulerLive } from "@reintersect/background-jobs";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   AUSTIN_MEMBER_ID,
@@ -31,6 +31,7 @@ const unreachableRooms = new Set<string>();
 const testLayer = Layer.mergeAll(
   AgentMemory.DefaultWithoutDependencies,
   SearchSyncSchedulerLive,
+  MemorySchedulerLive,
 ).pipe(
   Layer.provideMerge(
     callRoutesTestLayer({
@@ -117,6 +118,13 @@ const seedItem = Effect.fn("test.seedItem")(function* ({
 const itemRelays = (roomName: string) =>
   relayed.filter(({ room, topic }) => room === roomName && topic === CALL_ITEM_TOPIC);
 
+const profileRefreshes = BackgroundJobsTest.pipe(
+  Effect.flatMap(({ getScheduledJobs }) => getScheduledJobs),
+  Effect.map((jobs) =>
+    jobs.filter(({ jobId }) => jobId === "refresh-memory-profile").map(({ payload }) => payload),
+  ),
+);
+
 const capturedEvents = (event: string, callId: string) =>
   PosthogTest.pipe(
     Effect.flatMap(({ getCapturedEvents }) => getCapturedEvents),
@@ -161,6 +169,7 @@ describe("dismissCallItem", () => {
             ({ properties }) => properties,
           ),
         ).toMatchObject([{ call_id: call.id, kind: "action" }]);
+        expect(yield* profileRefreshes).toStrictEqual([]);
       },
       Effect.withConfigProvider(CallsConfigProvider),
       Effect.provide(testLayer),
@@ -241,6 +250,13 @@ describe("dismissCallItem", () => {
           yield* db.memberAgentInitiation.findUniqueOrThrow({ where: { id: sharedNotes.id } }),
         ).toMatchObject({ memoryIds: [otherMemoryId] });
         expect(syncs).toHaveLength(1);
+        expect(yield* profileRefreshes).toStrictEqual([
+          {
+            bypassThrottle: true,
+            organizationId: REINTERSECT_ORG_ID,
+            scopeKey: `member:${AUSTIN_MEMBER_ID}`,
+          },
+        ]);
         expect(itemRelays(call.roomName).map(({ payload }) => payload)).toMatchObject([
           { id: item.id, kind: "note", status: "dismissed" },
         ]);

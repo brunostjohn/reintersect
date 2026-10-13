@@ -1116,7 +1116,8 @@ fast back-and-forth extracts once when the exchange settles instead of once per 
 - renders the window, redacts with the owner's sensitive values, neutralizes the metadata sentinel,
   and drops `context` messages (system events, the execute brief, compaction summaries) from what
   may be cited;
-- runs one `generateObject` call, decodes, repairs at most once, runs the near-duplicate pass, which
+- runs one `generateObject` call, with the instructions as an explicitly cached prefix on GPT-5.6
+  and newer ([Prompt caching](#prompt-caching)), decodes, repairs at most once, runs the near-duplicate pass, which
   asks the index once per new fact with keywords alone and either drops a repeat of a fact the scope
   already holds, drops any wording of a fact the person asked to forget, or turns it into a
   supersede when the new wording is more specific, records, then advances the cursor with a
@@ -1375,10 +1376,19 @@ member, and are capped at 20 per run. The `secretLeakage` eval scorer and a Post
 The profile refresh, Decisions mirror, and post extraction use the worker's memory services.
 Historical processing runs through [Backfill Central](/reference/backfill-central).
 
-**Profiles.** One scope-parametrised job, `refresh-memory-profile { scopeKind, scopeKey }`, fans out
-from every extraction that touched a scope, on a two minute debounce. It skips when
-`summarizedRevision` already equals `factsRevision` for a model-written summary, reads the newest 120
-current rows grouped by kind, and writes a third-person narrative of 200 to 400 tokens. A failed
+**Profiles.** One scope-parametrised job,
+`refresh-memory-profile { organizationId, scopeKey, bypassThrottle? }`, fans out from every
+extraction that touched a scope, on a two minute debounce per scope. A scope regenerates at most once
+every three hours: a refresh that arrives sooner after the profile's `summarizedAt` calls no model and
+schedules one deferred run for when the three hours are up, which checks again. Flows that remove or
+move facts (`Forget`, `PromoteMemory`, `retract-memories`, a recap purge, a chat forget-me, a
+dismissed call note, a call mirror that retracted rows, a watermark drift retraction, and an edited
+message re-extraction) pass `bypassThrottle: true`, so a removed
+fact leaves the profile within minutes rather than hours. See
+[Memory profile refresh throttle](/apps/background-jobs#memory-profile-refresh-throttle) for the keys
+and the caller list. The job skips when `summarizedRevision` already equals `factsRevision` for a
+model-written summary, reads the newest 120 current rows grouped by kind, and writes a third-person
+narrative of 200 to 400 tokens. A failed
 model call falls back to a deterministic header plus the newest 12 bullets, marked
 `summaryKind: "fallback"`. Both paths pass `containsSecretShape` before being written, and the write
 is a compare-and-set against `factsRevision`. A member profile covers the member and the people they
@@ -1409,9 +1419,15 @@ is off for the workspace and for assistant-published outputs (`agentAttachmentSo
 
 **Posts.** Circle conversations and their replies run the same extraction core, gated by the one
 `agent-memory` flag like everything else. Triggers are the post summary job and comment create and
-edit, on a five minute debounce with its own cursor over post events. The post summary job checks
-the flag before scheduling; the comment mutators in `apps/backend` schedule unconditionally,
-because the backend evaluates no flags, and the job handler's own check is what stops the work.
+edit, on a five minute debounce with its own cursor over post events. The drift check
+(`memory/postWindow.ts`) rewinds that cursor only for a real edit: a post or a reply whose
+`editedAt` is later than the last extraction (and no later than a backfill cutoff) moves the cursor
+back to the root or to the event just before that reply, so the run reads it again. `updatedAt` is
+not an edit signal, because mirrored and app-stream replies bump the post's `updatedAt`, and
+Prisma's `@updatedAt` moves on decision runs, call events, call mirrors and imported file commits.
+The post summary job checks the flag before scheduling; the comment mutators in `apps/backend`
+schedule unconditionally, because the backend evaluates no flags, and the job handler's own check
+is what stops the work.
 Before a post or reply becomes an entry, `memory/quoteAttribution.ts` turns each quoted passage
 into a blockquote captioned with its author and, when it comes from another conversation, that
 conversation's title (`Quoting Fabia Becaus's reply in "Launch retro":`), so extraction credits the
@@ -1439,7 +1455,7 @@ server overrides capture `circle_connector_linked`, `workspace_connector_linked`
 `connector_comment_back_set`. Circle settings list the workspace's Linear teams through the backend
 RPC `ListWorkspaceLinearTeams`, which an owner or admin calls against a refreshed Linear token, each
 team a row with Linear's own color and icon and a switch. Connector extraction runs on
-`AI_MEMORY_CONNECTOR_EXTRACTION_MODEL` (default `openai/gpt-5.6-luna`) through OpenRouter
+`AI_MEMORY_CONNECTOR_EXTRACTION_MODEL` (default `openai/gpt-6-luna:floor`) through OpenRouter
 (`connectorMemoryRoute` in `memory/model.ts`); conversations and posts keep the default route.
 `buildConnectorMemorySource` renders the title and body as `s1` and each comment as its own message
 with its own date, maps a GitHub login or a Linear email onto the member who connected that account,
@@ -2489,6 +2505,56 @@ them (`supports_reasoning_summary_parameter`, `support_verbosity`), and agent tu
 the live compaction request: the OpenAI provider otherwise assumes stored responses and sends earlier
 assistant text and reasoning as `item_reference` stubs, which a stateless backend cannot resolve, so the
 model would answer without its own prior replies and repeat itself.
+
+### Prompt caching
+
+OpenAI's GPT-5.6 and newer bill a prompt cache write at 1.25 times the uncached input price, and
+automatic caching writes one on every request of 1,024 tokens or more whether or not a later request
+reads it. Reads bill at each model's own discounted cache read rate, which OpenRouter's caching guide
+leaves to the model page: `openai/gpt-6-luna` lists $0.01 per million cached input tokens against
+$0.10 per million uncached, a tenth of input. Memory extraction
+sends the same twelve thousand tokens of instructions on every call, yet most calls read nothing
+back, so automatic caching made extraction pay the write premium for caches nobody used.
+
+`generateObject` in `apps/background-jobs/src/ai.ts` accepts a `CacheablePrompt` in place of a raw
+prompt: a `prefix`, a `suffix`, and a `cache` of `{ key, ttl }`. When the model slug starts with
+`openai/gpt-5.6` or `openai/gpt-6` (`supportsExplicitPromptCache`), it sends one user message with
+two text parts, the prefix carrying `prompt_cache_breakpoint: { mode: "explicit" }`, and sets
+`prompt_cache_key` and `prompt_cache_options: { mode: "explicit", ttl }` on the request. Explicit
+mode turns OpenAI's own breakpoints off, so the marked prefix is the only thing that can be cached;
+explicit mode with no breakpoint at all caches nothing. On every other model the two parts are
+joined into one string and neither field is sent, so the request is exactly what it was before
+caching existed. OpenRouter also strips both fields for providers that do not support them, so the
+gate keeps other requests unchanged rather than guarding against an error. A generation that asked
+for a cache records `prompt_cache_key` in `$ai_model_parameters`.
+
+`@effect/ai-openrouter` 0.12.0 cannot put `prompt_cache_breakpoint` on a content part, so
+`patches/@effect__ai-openrouter@0.12.0.patch` maps a text part's
+`options.openrouter.promptCacheBreakpoint` onto it (a user message with a single text part becomes a
+content array when that part carries one), adds `prompt_cache_key` and `prompt_cache_options` to the
+model `Config` type, and types `cache_write_tokens` on the finish part's usage metadata. The runtime
+already spreads the model config into the request body unchanged.
+
+Memory extraction is the only caller today. `createMemoryExtractionPrompt` and
+`createMemoryExtractionRepairPrompt` return `{ instructions, input }`, where `instructions` is
+exactly `memoryExtractionInstructions(mode)` and `input` opens with the blank line that used to
+separate them, so the model reads the same text as before with a part boundary after the
+instructions. The key is `memory-extraction:<EXTRACTION_PROMPT_VERSION>:<sourceKind>:<personal|work>`,
+one per instruction variant, and initial extraction and repair share it because repair changes only
+what follows the instructions. OpenRouter uses `prompt_cache_key` as its sticky routing key when no
+`session_id` is sent, so calls for one variant keep reaching the upstream that holds its cache. The
+default memory model's `:floor` variant sorts endpoints by price, so every call picks the same
+cheapest endpoint (OpenAI's flex tier) while it is available, which also keeps a variant's cache on
+one provider. The TTL is `30m`, the
+minimum OpenRouter documents for an explicitly cached prefix, which keeps a variant used a few times
+an hour on the read rate. Every instruction
+edit bumps `EXTRACTION_PROMPT_VERSION`, and the key moves with it. The subscription route has no
+request level cache control and still receives the joined string.
+
+Cache activity reaches PostHog on every OpenRouter generation as `$ai_cache_read_input_tokens`
+(`prompt_tokens_details.cached_tokens`) and `$ai_cache_creation_input_tokens`
+(`prompt_tokens_details.cache_write_tokens`), and `$ai_total_cost_usd` is OpenRouter's own
+`usage.cost`, which already prices writes at the premium.
 
 ## LLM analytics
 

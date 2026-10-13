@@ -20,6 +20,7 @@ import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables
 import { GithubCoding } from "#services/githubCoding";
 import { PageRender } from "#services/pageRender";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 import { controlBackfill } from "./control";
 import { startItem } from "./processing";
 import { runBackfill } from "./runtime";
@@ -61,6 +62,7 @@ const dependencies = Layer.mergeAll(
   Layer.succeed(BackfillScheduling, { schedule: () => Effect.void }),
   AiObservabilityDisabled,
   MemoryRepositoryAccessAllowAll,
+  TypeSafeUnconfiguredTestLayer,
   UserModelCredentialsTestLayer,
 );
 

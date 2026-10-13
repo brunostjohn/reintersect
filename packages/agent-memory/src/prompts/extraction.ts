@@ -1,5 +1,9 @@
 import type { MemoryExtractionSourceKind } from "#extraction/literalSchemas";
 import { Option } from "effect";
+import {
+  CODING_SESSION_EXTRACTION_INSTRUCTIONS_HEADER,
+  CODING_SESSION_EXTRACTION_INSTRUCTIONS_TAIL,
+} from "./codingSessionExtraction";
 
 export const MEMORY_EXTRACTION_INSTRUCTIONS_HEADER = `You maintain the long-term memory of Reintersect's agent.
 
@@ -205,7 +209,7 @@ A commitment by a specific person stays in that person's member scope, and so do
 - When a person and the output carry the same fact, the memory is written from the person's words and cites the output beside them as evidence. The proper nouns the person used survive: the directory, the package, the file or the command they named is what a later session searches by, and the command line the run happened to use is not a substitute for it. When the person names a path or a directory and the command names the same thing as a package, a filter or a flag, the memory keeps the person's path and may name the command as well.
 - Anything that exists only inside existingMemories or a profile. If the new messages did not say it, it is not new information.
 - Requests, questions, instructions for this turn, greetings, thanks, acknowledgements, status chatter, and anything that is only the mechanics of this exchange rather than a fact about the world.
-- Secrets. Any value that looks like a credential, token, key, password or connection string is never written into a memory, even when a person pastes it and asks you to remember it. Write the fact that the credential exists and what it is for, never the value.
+- Secrets. Any value that looks like a credential, token, key, password or connection string is never written into a memory, even when a person pastes it and asks you to remember it. A pasted credential produces no memory at all: not its value, not that it exists, and not that someone keeps pasting it or asked you to keep it. Only a durable fact the messages state about how a credential is used, such as the variable that holds it or the scope it needs, is a memory, and it names the variable, never the value.
 
 ## Attachments a person shared
 
@@ -439,10 +443,20 @@ export const memoryExtractionInstructions = ({
     onNone: () => "",
     onSome: (block) => `\n\n${block}`,
   });
+  const { header, tail } =
+    sourceKind === "coding_session"
+      ? {
+          header: CODING_SESSION_EXTRACTION_INSTRUCTIONS_HEADER,
+          tail: CODING_SESSION_EXTRACTION_INSTRUCTIONS_TAIL,
+        }
+      : {
+          header: MEMORY_EXTRACTION_INSTRUCTIONS_HEADER,
+          tail: MEMORY_EXTRACTION_INSTRUCTIONS_TAIL,
+        };
 
-  return `${MEMORY_EXTRACTION_INSTRUCTIONS_HEADER}
+  return `${header}
 ${personalKindBlock}
-${MEMORY_EXTRACTION_INSTRUCTIONS_TAIL}${sourceBlock}`;
+${tail}${sourceBlock}`;
 };
 
 export interface MemoryExtractionPromptOptions<Input extends object> {
@@ -456,24 +470,28 @@ export interface MemoryExtractionRepairPromptOptions<Input extends object>
   readonly validationError: string;
 }
 
+export interface MemoryExtractionPrompt {
+  readonly instructions: string;
+  readonly input: string;
+}
+
+const untrustedPayload = (payload: object) =>
+  `${UNTRUSTED_PAYLOAD_FRAMING}\n${JSON.stringify(payload)}`;
+
 export const createMemoryExtractionPrompt = <Input extends object>({
   mode,
   modelInput,
-}: MemoryExtractionPromptOptions<Input>) => `${memoryExtractionInstructions(mode)}
-
-${UNTRUSTED_PAYLOAD_FRAMING}
-${JSON.stringify(modelInput)}`;
+}: MemoryExtractionPromptOptions<Input>) => ({
+  instructions: memoryExtractionInstructions(mode),
+  input: `\n\n${untrustedPayload(modelInput)}`,
+});
 
 export const createMemoryExtractionRepairPrompt = <Input extends object>({
   mode,
   modelInput,
   invalidExtraction,
   validationError,
-}: MemoryExtractionRepairPromptOptions<Input>) => `${memoryExtractionInstructions(mode)}
-
-${MEMORY_EXTRACTION_REPAIR_FRAMING}
-
-Deterministic validation failure: ${validationError}
-
-${UNTRUSTED_PAYLOAD_FRAMING}
-${JSON.stringify({ ...modelInput, previousAttempt: invalidExtraction })}`;
+}: MemoryExtractionRepairPromptOptions<Input>) => ({
+  instructions: memoryExtractionInstructions(mode),
+  input: `\n\n${MEMORY_EXTRACTION_REPAIR_FRAMING}\n\nDeterministic validation failure: ${validationError}\n\n${untrustedPayload({ ...modelInput, previousAttempt: invalidExtraction })}`,
+});

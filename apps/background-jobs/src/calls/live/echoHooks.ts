@@ -9,6 +9,7 @@ import type {
   RedisClientService,
 } from "@reintersect/effect/services";
 import type { CallScheduling } from "#calls/scheduling";
+import type { MemoryScheduling } from "#memory/scheduling";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import type { EchoGateReads } from "./echoReads";
 import type { KeptMatch } from "./kept";
@@ -42,6 +43,7 @@ type EchoHookServices =
   | CallScheduling
   | LiveKit
   | MeilisearchService
+  | MemoryScheduling
   | PosthogService
   | PrismaService
   | RedisClientService

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option, TestClock } from "effect";
+import {
+  CODING_SESSION_FINAL_DELAY_MS,
+  CODING_SESSION_MIN_DELAY_MS,
+} from "#memory/codingSession/cadence";
 import { MemorySchedulerLive } from "#memory/scheduler";
-import { MemoryScheduling } from "#memory/scheduling";
+import {
+  MEMORY_PROFILE_REFRESH_INTERVAL_MS,
+  MemoryScheduling,
+  profileRefreshDeferralMs,
+} from "#memory/scheduling";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 
 const CONVERSATION_ID = "conversation-1";
@@ -14,6 +22,8 @@ const SESSION_ID = "session-1";
 const RUN_ID = "run-1";
 const STREAM_ID = "stream-1";
 const USED_AT_MILLIS = Date.UTC(2026, 8, 15, 12);
+const OLDEST_PENDING_AT = new Date("2026-10-12T09:00:00.000Z");
+const MINUTE_MS = 60_000;
 
 const testLayer = MemorySchedulerLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer));
 
@@ -76,7 +86,7 @@ describe("MemoryScheduling", () => {
       expect(jobs).toEqual([
         expect.objectContaining({
           jobId: "refresh-memory-profile",
-          payload: { organizationId: ORGANIZATION_ID, scopeKey: SCOPE_KEY },
+          payload: { bypassThrottle: false, organizationId: ORGANIZATION_ID, scopeKey: SCOPE_KEY },
           options: expect.objectContaining({
             attempts: 3,
             delay: 120_000,
@@ -89,6 +99,54 @@ describe("MemoryScheduling", () => {
           }),
         }),
       ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("debounces a throttle-bypassing profile refresh under its own key", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleProfileRefresh({
+        bypassThrottle: true,
+        organizationId: ORGANIZATION_ID,
+        scopeKey: SCOPE_KEY,
+      });
+      const [job] = yield* scheduled.getScheduledJobs;
+
+      expect(job?.payload).toStrictEqual({
+        bypassThrottle: true,
+        organizationId: ORGANIZATION_ID,
+        scopeKey: SCOPE_KEY,
+      });
+      expect(job?.options).toMatchObject({
+        delay: 120_000,
+        deduplication: { id: `memory-profile-bypass:${ORGANIZATION_ID}:${SCOPE_KEY}` },
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("defers a throttled profile refresh once per scope until the interval ends", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleDeferredProfileRefresh({
+        delayMs: 90 * MINUTE_MS,
+        organizationId: ORGANIZATION_ID,
+        scopeKey: SCOPE_KEY,
+      });
+      const [job] = yield* scheduled.getScheduledJobs;
+
+      expect(job).toMatchObject({
+        jobId: "refresh-memory-profile",
+        payload: { bypassThrottle: false, organizationId: ORGANIZATION_ID, scopeKey: SCOPE_KEY },
+      });
+      expect(job?.options).toMatchObject({ delay: 90 * MINUTE_MS });
+      expect(job?.options.deduplication).toStrictEqual({
+        id: `memory-profile-deferred:${ORGANIZATION_ID}:${SCOPE_KEY}`,
+        ttl: 90 * MINUTE_MS - 1000,
+      });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -272,6 +330,75 @@ describe("MemoryScheduling", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("debounces an ingested coding session against the hour after its oldest event", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* TestClock.setTime(OLDEST_PENDING_AT.getTime() + 52 * MINUTE_MS);
+      yield* scheduling.scheduleIngestedCodingSessionExtraction({
+        final: false,
+        oldestPendingAt: OLDEST_PENDING_AT,
+        organizationId: ORGANIZATION_ID,
+        sessionId: SESSION_ID,
+      });
+      const [job] = yield* scheduled.getScheduledJobs;
+
+      expect(job?.options).toMatchObject({
+        delay: 8 * MINUTE_MS,
+        deduplication: {
+          id: `memory-coding-session:${SESSION_ID}`,
+          ttl: 8 * MINUTE_MS - 1000,
+          extend: true,
+          replace: true,
+        },
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("collapses uploads past the hour onto the pending coding session run", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* TestClock.setTime(OLDEST_PENDING_AT.getTime() + 90 * MINUTE_MS);
+      yield* scheduling.scheduleIngestedCodingSessionExtraction({
+        final: false,
+        oldestPendingAt: OLDEST_PENDING_AT,
+        organizationId: ORGANIZATION_ID,
+        sessionId: SESSION_ID,
+      });
+      const [job] = yield* scheduled.getScheduledJobs;
+
+      expect(job?.options).toMatchObject({ delay: CODING_SESSION_MIN_DELAY_MS });
+      expect(job?.options.deduplication).toStrictEqual({
+        id: `memory-coding-session:${SESSION_ID}`,
+        ttl: CODING_SESSION_MIN_DELAY_MS - 1000,
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("flushes an ending coding session after the short final delay", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* TestClock.setTime(OLDEST_PENDING_AT.getTime() + MINUTE_MS);
+      yield* scheduling.scheduleIngestedCodingSessionExtraction({
+        final: true,
+        oldestPendingAt: OLDEST_PENDING_AT,
+        organizationId: ORGANIZATION_ID,
+        sessionId: SESSION_ID,
+      });
+      const [job] = yield* scheduled.getScheduledJobs;
+
+      expect(job?.options).toMatchObject({
+        delay: CODING_SESSION_FINAL_DELAY_MS,
+        deduplication: { id: `memory-coding-session:${SESSION_ID}`, replace: true },
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("keys each Slack memory seed step by its progress and restart", () =>
     Effect.gen(function* () {
       const scheduling = yield* MemoryScheduling;
@@ -353,4 +480,32 @@ describe("MemoryScheduling", () => {
       expect(job?.options.delay).toBe(60_000);
     }).pipe(Effect.provide(testLayer)),
   );
+});
+
+describe("profileRefreshDeferralMs", () => {
+  const SUMMARIZED_AT = new Date("2026-10-12T09:00:00.000Z");
+
+  it("refreshes a scope that was never summarized right away", () => {
+    expect(
+      profileRefreshDeferralMs({ nowMillis: SUMMARIZED_AT.getTime(), summarizedAt: Option.none() }),
+    ).toStrictEqual(Option.none());
+  });
+
+  it("defers a scope summarized within the interval until the interval ends", () => {
+    expect(
+      profileRefreshDeferralMs({
+        nowMillis: SUMMARIZED_AT.getTime() + 60 * MINUTE_MS,
+        summarizedAt: Option.some(SUMMARIZED_AT),
+      }),
+    ).toStrictEqual(Option.some(MEMORY_PROFILE_REFRESH_INTERVAL_MS - 60 * MINUTE_MS));
+  });
+
+  it("refreshes a scope once the interval has passed", () => {
+    expect(
+      profileRefreshDeferralMs({
+        nowMillis: SUMMARIZED_AT.getTime() + MEMORY_PROFILE_REFRESH_INTERVAL_MS,
+        summarizedAt: Option.some(SUMMARIZED_AT),
+      }),
+    ).toStrictEqual(Option.none());
+  });
 });

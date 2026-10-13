@@ -3,6 +3,7 @@ import type {
   MemoryModelInput,
   MemorySourceMode,
 } from "@reintersect/agent-memory";
+import type { MemoryExtractionPrompt } from "@reintersect/agent-memory/prompts";
 import type { MemoryGenerationCall } from "#memory/observability";
 import type { MemoryModelRoute, MemorySubscriptionFallbackReason } from "#memory/types";
 import { EXTRACTION_PROMPT_VERSION, MemoryExtractionWireSchema } from "@reintersect/agent-memory";
@@ -23,7 +24,7 @@ import { memoryGenerationObservability } from "#memory/observability";
 import { OPENROUTER_ROUTE } from "#memory/route";
 import { generateSubscriptionMemoryExtraction } from "#memory/subscriptionExtraction";
 
-const DEFAULT_MEMORY_MODEL = "openai/gpt-5.6-terra";
+const DEFAULT_MEMORY_MODEL = "openai/gpt-6-luna:floor";
 
 const decisionExtractionModel = Config.string("AI_DECISION_EXTRACTION_MODEL");
 
@@ -34,14 +35,14 @@ const extractionModel = Config.string("AI_MEMORY_EXTRACTION_MODEL").pipe(
 
 const extractionReasoning = Config.literal(...REASONING_EFFORTS)(
   "AI_MEMORY_EXTRACTION_REASONING",
-).pipe(Config.withDefault("low"));
+).pipe(Config.withDefault("medium"));
 
 const connectorExtractionModel = Config.string("AI_MEMORY_CONNECTOR_EXTRACTION_MODEL").pipe(
-  Config.withDefault("openai/gpt-5.6-luna"),
+  Config.withDefault(DEFAULT_MEMORY_MODEL),
 );
 
 const chatImportMemoryModel = Config.string("AI_SLACK_IMPORT_MEMORY_MODEL").pipe(
-  Config.withDefault("openai/gpt-5.6-luna"),
+  Config.withDefault(DEFAULT_MEMORY_MODEL),
 );
 
 const summaryModel = Config.string("AI_MEMORY_SUMMARY_MODEL").pipe(
@@ -50,7 +51,7 @@ const summaryModel = Config.string("AI_MEMORY_SUMMARY_MODEL").pipe(
 );
 
 const summaryReasoning = Config.literal(...REASONING_EFFORTS)("AI_MEMORY_SUMMARY_REASONING").pipe(
-  Config.withDefault("minimal"),
+  Config.withDefault("low"),
 );
 
 const MEMORY_MODEL_RETRY = makeModelRetrySchedule({
@@ -86,7 +87,7 @@ export const chatImportMemoryRoute = Effect.map(
 interface GenerateMemoryExtractionOptions {
   readonly call: MemoryGenerationCall;
   readonly mode: MemorySourceMode;
-  readonly prompt: string;
+  readonly prompt: MemoryExtractionPrompt;
   readonly route: MemoryModelRoute;
 }
 
@@ -106,10 +107,18 @@ const generateOpenRouterMemoryExtraction = Effect.fn("memory.extraction.openRout
 
   const model = route.model ?? metadata.model;
   const reasoningEffort = route.reasoningEffort ?? metadata.reasoningEffort;
+  const extractionMode = mode.personalExtraction ? "personal" : "work";
   const [elapsed, response] = yield* Effect.timed(
     generateObject({
       model,
-      prompt,
+      prompt: {
+        prefix: prompt.instructions,
+        suffix: prompt.input,
+        cache: {
+          key: `memory-extraction:${EXTRACTION_PROMPT_VERSION}:${mode.sourceKind}:${extractionMode}`,
+          ttl: "30m",
+        },
+      },
       schema: MemoryExtractionWireSchema,
       reasoningEffort,
       observability: memoryGenerationObservability({
@@ -117,7 +126,7 @@ const generateOpenRouterMemoryExtraction = Effect.fn("memory.extraction.openRout
         call,
         promptVersion: EXTRACTION_PROMPT_VERSION,
         reasoningEffort,
-        mode: mode.personalExtraction ? "personal" : "work",
+        mode: extractionMode,
         sourceKind: mode.sourceKind,
       }),
     }).pipe(withMemoryExtractionRetry),

@@ -21,6 +21,7 @@ import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 const RUN_ID = "backfill-run-1";
 const LONG_CONVERSATION_ID = "backfill-conversation-1";
@@ -119,6 +120,7 @@ const UnreachedLayer = Layer.mergeAll(
   unreached(SearchSyncScheduler),
   AiObservabilityDisabled,
   MemoryRepositoryAccessAllowAll,
+  TypeSafeUnconfiguredTestLayer,
   UserModelCredentialsTestLayer,
 );
 

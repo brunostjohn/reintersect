@@ -1,4 +1,5 @@
 import type { TranscriptPart } from "@reintersect/database/agentTranscript";
+import type { ScheduleProfileRefreshOptions } from "#memory/scheduling";
 import type { RenderedMemoryEntry } from "#memory/types";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
@@ -11,6 +12,7 @@ import {
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, TestClock } from "effect";
+import { MemoryScheduling } from "#memory/scheduling";
 import {
   capMemoryWindow,
   loadMemoryWindow,
@@ -18,6 +20,7 @@ import {
   MEMORY_WINDOW_MAX_EVENTS,
   memoryWindowHash,
 } from "#memory/watermark";
+import { MemorySchedulingNoop, memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const CONVERSATION_ID = "memory-watermark-conversation";
 const UPLOAD_ID = "memory-watermark-upload";
@@ -40,9 +43,14 @@ const REPLY_PARTS = [
   },
 ] satisfies TranscriptPart[];
 
-const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
-  Layer.provideMerge(Layer.merge(createAllDbsLayer({ seed: true }), MeilisearchTestLayer)),
-);
+const memoryLayer = (scheduling: Layer.Layer<MemoryScheduling>) =>
+  AgentMemory.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(createAllDbsLayer({ seed: true }), MeilisearchTestLayer, scheduling),
+    ),
+  );
+
+const testLayer = memoryLayer(MemorySchedulingNoop);
 
 const doc = (text: string) => ({
   type: "doc",
@@ -436,8 +444,10 @@ describe("loadMemoryWindow", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("rewinds past an edited message and retracts memories from removed events", () =>
-    Effect.gen(function* () {
+  it.effect("rewinds past an edited message and retracts memories from removed events", () => {
+    const scheduled: ScheduleProfileRefreshOptions[] = [];
+
+    return Effect.gen(function* () {
       const db = yield* PrismaService;
 
       yield* seedConversation(["a1", "a2", "a3"]);
@@ -476,8 +486,24 @@ describe("loadMemoryWindow", () => {
       expect(window.expectedSortPath).toBe("a3");
       expect(retracted.retractedReason).toBe("source_removed");
       expect(retracted.supersededAt).not.toBeNull();
-    }).pipe(Effect.provide(testLayer)),
-  );
+      expect(scheduled).toStrictEqual([
+        {
+          bypassThrottle: true,
+          organizationId: REINTERSECT_ORG_ID,
+          scopeKey: `workspace:${REINTERSECT_ORG_ID}`,
+        },
+      ]);
+    }).pipe(
+      Effect.provide(
+        memoryLayer(
+          Layer.succeed(MemoryScheduling, {
+            ...memorySchedulingNoop,
+            scheduleProfileRefresh: (options) => Effect.sync(() => void scheduled.push(options)),
+          }),
+        ),
+      ),
+    );
+  });
 
   it.effect("fails the cursor advance when another run moved it first", () =>
     Effect.gen(function* () {

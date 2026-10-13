@@ -25,6 +25,7 @@ import { Effect, Fiber, Layer, Option, TestClock } from "effect";
 import { vi } from "vitest";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { CallSchedulingTest, CallSchedulingTestLayer } from "#testFixtures/callScheduling";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { ECHO_BUDGET } from "./constants";
 import { CallLiveHooksLive } from "./echoHooks";
 import { listEchoes } from "./echoStore";
@@ -249,6 +250,7 @@ const TestLayer = CallLiveHooksLive.pipe(
       Layer.succeed(PrismaService, {} as never),
       Layer.succeed(SearchSyncScheduler, {} as never),
       CallSchedulingTestLayer,
+      MemorySchedulingNoop,
     ),
   ),
 );

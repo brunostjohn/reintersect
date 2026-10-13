@@ -12,13 +12,16 @@ import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reinter
 import { Array, Effect, Layer } from "effect";
 import { skipSeededConversationEvents } from "#memory/seededCursor";
 import { loadMemoryWindow, memoryWindowHash } from "#memory/watermark";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const CONVERSATION_ID = "memory-seeded-conversation";
 
 const SEEDED_AT = new Date("2026-09-29T09:00:00.000Z");
 
 const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
-  Layer.provideMerge(Layer.merge(createAllDbsLayer({ seed: true }), MeilisearchTestLayer)),
+  Layer.provideMerge(
+    Layer.mergeAll(createAllDbsLayer({ seed: true }), MeilisearchTestLayer, MemorySchedulingNoop),
+  ),
 );
 
 const doc = (text: string) => ({

@@ -21,6 +21,7 @@ import { MemoryScheduling } from "#memory/scheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 import { AgentMemoryBackfill } from "./memory";
 
 const fakes = vi.hoisted(() => ({
@@ -73,6 +74,7 @@ const database = Layer.mergeAll(
   Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
   AiObservabilityDisabled,
   MemoryRepositoryAccessAllowAll,
+  TypeSafeUnconfiguredTestLayer,
   UserModelCredentialsTestLayer,
   Layer.succeed(PrismaService, {
     teamMessageBoardPostDecision: {

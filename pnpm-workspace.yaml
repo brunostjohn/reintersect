@@ -708,6 +708,7 @@ patchedDependencies:
   react-native-screens@4.26.2: patches/react-native-screens@4.26.2.patch
   react-native-ios-context-menu@3.2.1: patches/react-native-ios-context-menu@3.2.1.patch
   zeego@3.0.6: patches/zeego@3.0.6.patch
+  '@effect/ai-openrouter@0.12.0': patches/@effect__ai-openrouter@0.12.0.patch
 publicHoistPattern:
   - '*prisma*'
   - '*@babel/*'

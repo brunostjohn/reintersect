@@ -14,6 +14,8 @@ import {
   withSafeToolFailure,
 } from "#ai/tools/lib";
 import { MEMORY_POLICY_GUIDANCE, memoryPolicyFailure } from "#ai/tools/memoryLib";
+import { refreshProfilesPromptly } from "#memory/followups";
+import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 const REASON_MAX_CHARS = 200;
@@ -39,7 +41,14 @@ export const Forget = Tool.make("Forget", {
   },
   success: Schema.Struct({ forgotten: Schema.Boolean }),
   failure: ToolExecutionFailedError,
-  dependencies: [CurrentUser, AgentMemory, PrismaService, AnalyticsService, SearchSyncScheduler],
+  dependencies: [
+    CurrentUser,
+    AgentMemory,
+    PrismaService,
+    AnalyticsService,
+    SearchSyncScheduler,
+    MemoryScheduling,
+  ],
 })
   .annotate(Tool.Title, "Forget")
   .annotate(InvocationStatus, { invoking: "Forgetting a memory", invoked: "Forgot a memory" })
@@ -124,13 +133,14 @@ export const ForgetLive = Effect.fn("ai.ForgetLive")(function* ({
     Effect.map(Option.fromNullable),
     Effect.map(Option.flatMap(toMemoryRow)),
     Effect.catchAllCause((cause) =>
-      Effect.logWarning("Could not read the forgotten memory for analytics", {
+      Effect.logWarning("Could not read the forgotten memory", {
         cause,
         memoryId: id,
       }).pipe(Effect.as(Option.none())),
     ),
   );
 
+  yield* refreshProfilesPromptly(Option.toArray(Option.map(row, ({ scope }) => scope)));
   yield* Option.match(row, {
     onNone: () => Effect.void,
     onSome: (memory) =>

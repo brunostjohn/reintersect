@@ -143,15 +143,15 @@ describe("refreshWorkspaceKnowHow", () => {
       expect(store.written).toStrictEqual([
         {
           knowHow: "The team deploys the billing service from the release branch.",
-          model: "openai/gpt-5.6-luna",
-          version: "2026-09-18.1",
+          model: "openai/gpt-6-luna:floor",
+          version: "2026-10-12.1",
         },
       ]);
       expect(store.generatedAt).toStrictEqual([NOW]);
       expect(captured?.distinctId).toBe(OWNER_USER_ID);
       expect(captured?.properties).toMatchObject({
         fact_count: 2,
-        model_id: "openai/gpt-5.6-luna",
+        model_id: "openai/gpt-6-luna:floor",
         narrative_length: "The team deploys the billing service from the release branch.".length,
       });
       expect(captured?.properties?.rejected_reason).toBeUndefined();

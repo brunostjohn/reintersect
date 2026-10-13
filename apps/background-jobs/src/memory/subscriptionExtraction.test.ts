@@ -166,7 +166,7 @@ const run = (outcomes: ReadonlyArray<unknown>) =>
       generateSubscriptionMemoryExtraction({
         call: "initial",
         mode: MODE,
-        prompt: "Extract the memories.",
+        prompt: { instructions: "Extract the memories.", input: "\n\n{}" },
         route: resolved,
       }).pipe(Effect.either),
     );
@@ -181,7 +181,7 @@ describe("generateSubscriptionMemoryExtraction", () => {
     Effect.gen(function* () {
       const result = yield* run([SUCCESS]);
 
-      expect(subscriptionMocks.calls).toHaveLength(1);
+      expect(subscriptionMocks.calls).toEqual(["Extract the memories.\n\n{}"]);
       expect(result).toMatchObject({
         right: {
           call: "initial",

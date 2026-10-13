@@ -20,7 +20,7 @@ const KNOWHOW_JOB = "consolidate-agent-memory";
 
 const KNOWHOW_EPOCH = new Date(0);
 
-const MEMORY_KNOWHOW_MODEL = "openai/gpt-5.6-luna";
+const MEMORY_KNOWHOW_MODEL = "openai/gpt-6-luna:floor";
 
 const MEMORY_KNOWHOW_REASONING: ReasoningEffort = "low";
 

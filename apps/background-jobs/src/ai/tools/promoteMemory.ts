@@ -20,6 +20,8 @@ import {
   requireMemoryWritable,
 } from "#ai/tools/memoryLib";
 import { statesPersonStanding } from "#ai/tools/memoryPromotion";
+import { refreshProfilesPromptly } from "#memory/followups";
+import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 const MEMORY_ID_DESCRIPTION =
@@ -67,6 +69,7 @@ export const PromoteMemory = Tool.make("PromoteMemory", {
     AnalyticsService,
     SearchSyncScheduler,
     PrismaService,
+    MemoryScheduling,
   ],
 })
   .annotate(Tool.Title, "Promote Memory")
@@ -161,6 +164,7 @@ export const PromoteMemoryLive = Effect.fn("ai.PromoteMemoryLive")(function* ({
         Effect.logWarning("Could not schedule the memory search sync", { cause, memoryId: id }),
       ),
     );
+  yield* refreshProfilesPromptly([outcome.previousScope, outcome.scope]);
   yield* analytics.forSubject(user).capture("memory_promoted", {
     kind: outcome.kind,
     from_scope: "member",

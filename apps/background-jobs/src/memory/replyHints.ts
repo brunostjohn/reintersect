@@ -15,9 +15,9 @@ import { customEmojiForTexts } from "#emoji/legendForTexts";
 import { contentTokens, wordTokens } from "#memory/contentTokens";
 import { memoryDecisionsInCircle } from "#memory/memoryDecisions";
 
-export const REPLY_HINT_MODEL = "openai/gpt-5.6-luna";
+export const REPLY_HINT_MODEL = "openai/gpt-6-luna";
 
-const REPLY_HINT_REASONING: ReasoningEffort = "minimal";
+const REPLY_HINT_REASONING: ReasoningEffort = "low";
 
 const REPLY_HINT_PROMPT_NAME = "reply-hint";
 

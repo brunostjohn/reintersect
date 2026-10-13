@@ -42,6 +42,7 @@ export {
   type ScheduleChatConversionNoticeOptions,
   scheduleChatConversionNotice,
 } from "#connect/chat/conversionNotice";
+export { refreshProfilesPromptly } from "#memory/followups";
 export { MemorySchedulerLive } from "#memory/scheduler";
 export { MemoryScheduling } from "#memory/scheduling";
 export * from "#notifications/utils";

@@ -16,25 +16,42 @@ const TOKEN = "ghp_7Kq2mZr8XvA4nT1bY6cW0dE5fG9hJ3kL2m";
 const SURVIVING_SECRET = "postgres://app:hunter2@db.internal:5432/app";
 const OBSERVED_AT = new Date("2026-09-16T09:12:00.000Z");
 
+const observedAtOf = (seq: number) => new Date(OBSERVED_AT.getTime() + seq * 60_000);
+
 const event = (seq: number, text: string) => ({
   seq,
   role: "person" as const,
   text,
-  observedAt: new Date(OBSERVED_AT.getTime() + seq * 60_000),
+  observedAt: observedAtOf(seq),
 });
 
-const makeStubs = ({ repositoryId = Option.none<string>(), scheduleFails = false } = {}) => {
+interface StubOptions {
+  readonly oldestPendingSeq?: number | null;
+  readonly repositoryId?: Option.Option<string>;
+  readonly scheduleFails?: boolean;
+}
+
+const makeStubs = ({
+  oldestPendingSeq = 1,
+  repositoryId = Option.none<string>(),
+  scheduleFails = false,
+}: StubOptions = {}) => {
   const capture = vi.fn(() => Effect.void);
   const createMany = vi.fn(() => Effect.succeed({ count: 0 }));
-  const upsert = vi.fn(() => Effect.succeed({ id: SESSION_ID }));
-  const scheduleCodingSessionExtraction = vi.fn(() =>
+  const upsert = vi.fn(() => Effect.succeed({ id: SESSION_ID, extractedThroughSeq: 0 }));
+  const findFirst = vi.fn(() =>
+    Effect.succeed(
+      oldestPendingSeq === null ? null : { observedAt: observedAtOf(oldestPendingSeq) },
+    ),
+  );
+  const scheduleIngestedCodingSessionExtraction = vi.fn(() =>
     scheduleFails ? Effect.fail({ _tag: "AddJobError", message: "redis down" }) : Effect.void,
   );
   const layer = Layer.mergeAll(
     Layer.succeed(CurrentUser, USER),
     Layer.succeed(PrismaService, {
       agentCodingSession: { upsert },
-      agentCodingSessionEvent: { createMany },
+      agentCodingSessionEvent: { createMany, findFirst },
     } as never),
     Layer.succeed(MemoryRepositoryAccess, {
       repositoryIdByFullName: () => Effect.succeed(repositoryId),
@@ -42,10 +59,17 @@ const makeStubs = ({ repositoryId = Option.none<string>(), scheduleFails = false
         Effect.succeed({ verified: new Set<string>(), degraded: false }),
     }),
     Layer.succeed(AnalyticsService, { forSubject: () => ({ capture }) } as never),
-    Layer.succeed(MemoryScheduling, { scheduleCodingSessionExtraction } as never),
+    Layer.succeed(MemoryScheduling, { scheduleIngestedCodingSessionExtraction } as never),
   );
 
-  return { capture, createMany, layer, scheduleCodingSessionExtraction, upsert };
+  return {
+    capture,
+    createMany,
+    findFirst,
+    layer,
+    scheduleIngestedCodingSessionExtraction,
+    upsert,
+  };
 };
 
 describe("admittedCodingSessionEvents", () => {
@@ -65,9 +89,8 @@ describe("admittedCodingSessionEvents", () => {
 describe("IngestCodingSessionLive", () => {
   it.effect("stores the admitted events, schedules extraction and records the ingest", () =>
     Effect.gen(function* () {
-      const { capture, createMany, layer, scheduleCodingSessionExtraction } = makeStubs({
-        repositoryId: Option.some("repository-1"),
-      });
+      const { capture, createMany, findFirst, layer, scheduleIngestedCodingSessionExtraction } =
+        makeStubs({ repositoryId: Option.some("repository-1") });
 
       const result = yield* IngestCodingSessionLive({
         host: "claudeCode",
@@ -83,7 +106,14 @@ describe("IngestCodingSessionLive", () => {
           data: [expect.objectContaining({ seq: 1, sessionId: SESSION_ID })],
         }),
       );
-      expect(scheduleCodingSessionExtraction).toHaveBeenCalledWith({
+      expect(findFirst).toHaveBeenCalledWith({
+        where: { sessionId: SESSION_ID, seq: { gt: 0 } },
+        orderBy: { seq: "asc" },
+        select: { observedAt: true },
+      });
+      expect(scheduleIngestedCodingSessionExtraction).toHaveBeenCalledWith({
+        final: false,
+        oldestPendingAt: observedAtOf(1),
         organizationId: USER.orgId,
         sessionId: SESSION_ID,
       });
@@ -110,6 +140,48 @@ describe("IngestCodingSessionLive", () => {
     }),
   );
 
+  it.effect("asks for a prompt extraction when the session ends or compacts", () =>
+    Effect.gen(function* () {
+      const { layer, scheduleIngestedCodingSessionExtraction } = makeStubs({ oldestPendingSeq: 2 });
+
+      yield* IngestCodingSessionLive({
+        host: "claudeCode",
+        hostSessionId: "host-1",
+        final: true,
+        events: [event(2, "pnpm test fails."), event(3, "Run it through pnpm stack exec.")],
+      }).pipe(Effect.provide(layer));
+
+      expect(scheduleIngestedCodingSessionExtraction).toHaveBeenCalledWith({
+        final: true,
+        oldestPendingAt: observedAtOf(2),
+        organizationId: USER.orgId,
+        sessionId: SESSION_ID,
+      });
+    }),
+  );
+
+  it.effect("schedules nothing when every stored event is already extracted", () =>
+    Effect.gen(function* () {
+      const { capture, layer, scheduleIngestedCodingSessionExtraction } = makeStubs({
+        oldestPendingSeq: null,
+      });
+
+      const result = yield* IngestCodingSessionLive({
+        host: "claudeCode",
+        hostSessionId: "host-1",
+        final: true,
+        events: [event(1, "pnpm test fails.")],
+      }).pipe(Effect.provide(layer));
+
+      expect(result).toStrictEqual({ sessionId: SESSION_ID });
+      expect(scheduleIngestedCodingSessionExtraction).not.toHaveBeenCalled();
+      expect(capture).toHaveBeenCalledWith(
+        "coding_session_ingested",
+        expect.objectContaining({ event_count: 1 }),
+      );
+    }),
+  );
+
   it.effect("keeps the events when the extraction job cannot be scheduled", () =>
     Effect.gen(function* () {
       const { createMany, layer } = makeStubs({ scheduleFails: true });
@@ -127,7 +199,8 @@ describe("IngestCodingSessionLive", () => {
 
   it.effect("rejects a changed authenticated scope before persisting captured events", () =>
     Effect.gen(function* () {
-      const { capture, createMany, layer, scheduleCodingSessionExtraction, upsert } = makeStubs();
+      const { capture, createMany, layer, scheduleIngestedCodingSessionExtraction, upsert } =
+        makeStubs();
 
       const result = yield* Effect.either(
         IngestCodingSessionLive({
@@ -144,7 +217,7 @@ describe("IngestCodingSessionLive", () => {
       }
       expect(upsert).not.toHaveBeenCalled();
       expect(createMany).not.toHaveBeenCalled();
-      expect(scheduleCodingSessionExtraction).not.toHaveBeenCalled();
+      expect(scheduleIngestedCodingSessionExtraction).not.toHaveBeenCalled();
       expect(capture).not.toHaveBeenCalled();
     }),
   );

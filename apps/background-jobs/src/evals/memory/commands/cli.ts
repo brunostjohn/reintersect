@@ -1,3 +1,6 @@
+import type { OpenRouterClient } from "@effect/ai-openrouter";
+import type { FileSystem, Path } from "@effect/platform";
+import type { AiObservability } from "@reintersect/effect/services";
 import type { MemoryEvalFixture } from "#evals/memory/extraction/types";
 import { Array, Console, Effect, Option, Schema } from "effect";
 import { recordMemoryBaseline } from "#evals/memory/artifacts/baselineRecord";
@@ -5,6 +8,11 @@ import { rejudgeMemoryExtractionRun } from "#evals/memory/artifacts/rejudge";
 import { replayMemoryExtractionRun } from "#evals/memory/artifacts/replay";
 import { rescoreMemoryExtractionRun } from "#evals/memory/artifacts/rescore";
 import { memoryBenchCommandWithoutModel } from "#evals/memory/commands/benchCommands";
+import {
+  PRODUCTION_EVAL_USAGE,
+  productionCommandWithModel,
+  productionCommandWithoutModel,
+} from "#evals/memory/commands/productionCommands";
 import { failedMemoryEvaluation } from "#evals/memory/extraction/assertions";
 import {
   evaluateMemoryExtractionCorpus,
@@ -24,8 +32,7 @@ import { makeEvalProgress } from "#evals/progress";
 
 export { memoryCommandWithBenchmark } from "#evals/memory/commands/benchCommands";
 
-export const MEMORY_EVAL_USAGE =
-  "memory: validate <directory> | replay <run.json> <directory> | rescore <run.json> <judge.json> <directory> | extract <fixtureDirectory> | extract-corpus|extract-corpus-graded|extract-corpus-summary <directory> | extract-corpus-runs <directory> <runs> | rejudge <run.json> <directory> | record-baseline <directory> <codeRevision> | bench-fetch <benchmark> --out=<dataDir> | bench-run <benchmark> <dataDir> --out=<dir> --tier=smoke|standard [--route=openrouter:<model>:<effort>|subscription:<provider>:<model>:<effort>] [--only=<caseIdPrefixes>] [--limit=<k>] [--cap=<usd>] [--concurrency=<1..16>] | bench-report <outDir> [--benchmark=<name>] | bench-gate <outDir> [--cases=<k>] | bench-compare <baselineDir> <candidateDir> [--benchmark=<name>]";
+export const MEMORY_EVAL_USAGE = `memory: validate <directory> | replay <run.json> <directory> | rescore <run.json> <judge.json> <directory> | extract <fixtureDirectory> | extract-corpus|extract-corpus-graded|extract-corpus-summary <directory> | extract-corpus-runs <directory> <runs> | rejudge <run.json> <directory> | record-baseline <directory> <codeRevision> | bench-fetch <benchmark> --out=<dataDir> | bench-run <benchmark> <dataDir> --out=<dir> --tier=smoke|standard [--route=openrouter:<model>:<effort>|subscription:<provider>:<model>:<effort>] [--only=<caseIdPrefixes>] [--limit=<k>] [--cap=<usd>] [--concurrency=<1..16>] | bench-report <outDir> [--benchmark=<name>] | bench-gate <outDir> [--cases=<k>] | bench-compare <baselineDir> <candidateDir> [--benchmark=<name>] | ${PRODUCTION_EVAL_USAGE}`;
 
 const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
 
@@ -110,7 +117,9 @@ export const memoryCommandWithoutModel = (command: string, paths: readonly strin
     );
   }
 
-  return memoryBenchCommandWithoutModel(command, paths);
+  return Option.orElse(memoryBenchCommandWithoutModel(command, paths), () =>
+    productionCommandWithoutModel(command, paths),
+  );
 };
 
 const extractSingleFixture = (fixtureDirectory: string) =>
@@ -122,7 +131,16 @@ const extractSingleFixture = (fixtureDirectory: string) =>
     return yield* executeMemoryExtractionFixture({ fixture, budget, progress });
   }).pipe(Effect.flatMap(printJson));
 
-export const memoryCommandWithModel = (command: string, paths: readonly string[]) => {
+const memoryFixtureCommandWithModel = (
+  command: string,
+  paths: readonly string[],
+): Option.Option<
+  Effect.Effect<
+    void,
+    unknown,
+    AiObservability | FileSystem.FileSystem | OpenRouterClient.OpenRouterClient | Path.Path
+  >
+> => {
   const [first, second] = paths;
 
   if (first === undefined) {
@@ -162,4 +180,12 @@ export const memoryCommandWithModel = (command: string, paths: readonly string[]
     default:
       return Option.none();
   }
+};
+
+export const memoryCommandWithModel = (command: string, paths: readonly string[]) => {
+  const fixtureCommand = memoryFixtureCommandWithModel(command, paths);
+
+  return Option.isSome(fixtureCommand)
+    ? fixtureCommand
+    : productionCommandWithModel(command, paths);
 };

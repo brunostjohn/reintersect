@@ -174,12 +174,15 @@ describe("buildReplyHintPrompt", () => {
 });
 
 describe("isAnswerDeclined", () => {
-  it.each([ANSWER_DECLINED, " NO_ANSWER ", "NO_ANSWER.", "no_answer"])(
-    "reads %j as a decline",
-    (answer) => {
-      expect(isAnswerDeclined(answer)).toBe(true);
-    },
-  );
+  it.each([
+    ANSWER_DECLINED,
+    " NO_ANSWER ",
+    "NO_ANSWER.",
+    "no_answer",
+    "The facts don't establish who owns billing. NO_ANSWER",
+  ])("reads %j as a decline", (answer) => {
+    expect(isAnswerDeclined(answer)).toBe(true);
+  });
 
   it.each(["Digest windows are four hours.", "", "NO_ANSWER is not what we decided"])(
     "reads %j as an answer",

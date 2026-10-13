@@ -477,7 +477,7 @@ describe("refreshScopeProfile", () => {
         );
 
         expect(subscriptionMocks.calls).toEqual([]);
-        expect(textMocks.calls[0]?.reasoningEffort).toBe("minimal");
+        expect(textMocks.calls[0]?.reasoningEffort).toBe("low");
         expect(profile.summaryKind).toBe("model");
         expect(profile.summary).not.toBe("The circle has a deterministic summary.");
         expect(refreshed?.properties).toMatchObject({

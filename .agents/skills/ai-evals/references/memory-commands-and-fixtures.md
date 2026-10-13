@@ -12,6 +12,20 @@ external model call and need no approval. Every other command, `record-baseline`
 fixture conversations to OpenRouter and needs the user's explicit approval first. Do not run one to
 "check that it works".
 
+The production corpus is a third disclosure. `production-export` reads up to 30 days of memory
+extraction prompts from PostHog for the workspaces named with the required `--workspace=<name>[,<name>]`
+(exact `modelInput.workspace.name`; name only workspaces whose use for the memory cost campaign is
+approved). PostHog holds every workspace's traces; a trace from any other workspace is dropped in
+memory right after its payload decodes and is never written. The export writes only under a
+git-ignored directory (`.claude/experiments/memory-cost/` by convention);
+every production command refuses a directory `git check-ignore` does not report as ignored. The
+export makes no model call and never prints message text. `production-extract`, `production-gate`
+and `production-compare` send those windows to OpenRouter or TypeSafe, so each run needs the user's
+approval and a cost estimate first. Nothing from the corpus or its runs is ever committed. A
+workspace's traces hold every member's sources, coding sessions of several people included; when the
+approval covers one person's data only, also pass `--owner=<their display name>`. The payload carries
+no member ids, so that match is by display name.
+
 The public benchmarks are a different disclosure. Benchmark conversations are public synthetic data,
 so nothing private and nothing production-derived leaves the machine, but every `bench-run` spends
 money on extraction, answers and judge calls, so the tier has to be approved before the run starts.
@@ -42,6 +56,10 @@ pnpm evals memory <command> <paths...>
 | `bench-run <benchmark> <dataDir> --out=<dir> --tier=...` | Yes | One public benchmark end to end, one resumable artifact per case |
 | `bench-report <outDir> [--benchmark=<name>]` | No | Benchmark artifacts scored per category, beside the published numbers and their protocols |
 | `bench-gate <outDir> [--cases=<k>]` | No | Whether a finished benchmark directory clears the campaign's acceptance bar, integrity first |
+| `production-export --out=<ignoredDir> --workspace=<name>[,<name>] [--days=<1..30>] [--per-kind=<n>] [--max-windows=<n>] [--seed=<s>] [--slice-hours=<1..24>] [--owner=<displayName>]` | No | PostHog traces into a production corpus: every source kind, coding sessions merged at the new cadence |
+| `production-extract <corpusDir> --out=<runDir> --model=<id> --cap=<usd> [--reasoning=<effort>] [--limit=<n>] [--concurrency=<n>]` | Yes | One production extraction per window, resumable, with a hard spend cap |
+| `production-gate <corpusDir> --labels=<referenceRunDir> --out=<dir> --cap=<usd> --usd-per-million-input=<n> [--usd-per-million-output=<n>] [--model=<jev>] [--limit=<n>] [--concurrency=<n>]` | Yes (TypeSafe) | Jev gate probability per window and the threshold sweep against the reference labels |
+| `production-compare <corpusDir> <referenceRunDir> <candidateRunDir> --out=<dir> --cap=<usd> [--limit=<n>]` | Yes (judge) | Empty and non-empty confusion plus judged agreement of a candidate model with the reference |
 
 `--only=01,10` selects fixtures by prefix through the shared corpus helper, which still reads
 `DECISION_EVAL_ONLY`. That is a genericization gap in the shared CLI, not a memory setting; do not
@@ -121,6 +139,38 @@ scored and every threshold with its measured value, and exits non-zero with
 
 `concurrency`, `baseCaseId`, `evidenceSpeakers` and `addedSessionRetrieved` are required artifact
 fields: artifacts written before the atomic memory change do not decode and must be re-run.
+
+## The production corpus
+
+`apps/background-jobs/src/evals/memory/README.md` (Production corpus) is authoritative for the export
+steps, the chaining and cadence-merge heuristics, the window and manifest format and every deviation.
+The essentials:
+
+- Every source kind on `memory_extraction_initial` generations is exported (`memory_call = 'initial'`,
+  `billing = 'provider'`, errored generations excluded). Only `coding_session` is re-cut: traces are
+  chained into sessions by matching each extraction's `priorMessages` against the previous one's
+  `newMessages` tail within one owner, workspace and repository branch, exact re-extractions are
+  dropped, and consecutive extractions merge until a 10 minute idle gap, a 60 minute span, 200 events
+  or 60,000 new-message characters (split, never truncated). Every other kind keeps its original
+  windows.
+- Samples are stratified (label-positive and empty alternate); the manifest's
+  `poolNonEmpty / poolWindows` per kind is the natural share for reweighting.
+- `production-extract` takes the mode from `modelInput.mode`, runs `extractMemories` on the
+  OpenRouter route it is given, records the decoded memory count, usage with cache tokens, cost and
+  the error tag, and stops before `--cap` would be passed.
+- The gate acceptance rule: per kind, the highest threshold whose recall on windows the reference
+  (terra) run labelled positive stays at or above 0.95. If the skip rate on label-negative windows at
+  that threshold is under 0.3, the gate is not worth shipping for that kind. The report lists the
+  windows it misses by id and memory count, never by text.
+- `production-compare` treats the reference run as gold and maps its decoded memories to required
+  gold entries mechanically; the judge is `AI_MEMORY_JUDGE_MODEL`, which must be set and differ from
+  the candidate model. Pin `openai/gpt-5.6-sol` with `AI_MEMORY_JUDGE_REASONING=low`, because the
+  memory judge's reasoning default is `none`.
+
+The model decision (Bruno, 2026-10-12): memory extraction moves to `openai/gpt-6-luna` if its judged
+F1 on the fixture corpus (`extract-corpus-graded`) lands within 2 points of terra's and it passes
+every critical gate. The production comparison adds agreement, empty-rate and cost evidence on real
+traffic; it never replaces the hand-written fixtures as the quality bar.
 
 ## Fixture bundles
 

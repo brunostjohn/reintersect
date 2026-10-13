@@ -5,7 +5,7 @@ import { MeilisearchTestLayer, RedisTestLayer } from "@reintersect/effect/test";
 import { ALL_HANDS_TEAM_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { seedCall } from "#calls/callTestFixtures";
-import { MemoryScheduling } from "#memory/scheduling";
+import { MemoryScheduling, type ScheduleProfileRefreshOptions } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { CallSchedulingTest, CallSchedulingTestLayer } from "#testFixtures/callScheduling";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
@@ -15,7 +15,7 @@ const CIRCLE_SCOPE_KEY = `circle:${ALL_HANDS_TEAM_ID}`;
 
 const memorySynced: string[] = [];
 const callSynced: string[] = [];
-const refreshedScopes: string[] = [];
+const refreshedScopes: ScheduleProfileRefreshOptions[] = [];
 
 const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
   Layer.provideMerge(
@@ -36,8 +36,7 @@ const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
       }),
       Layer.succeed(MemoryScheduling, {
         ...memorySchedulingNoop,
-        scheduleProfileRefresh: ({ scopeKey }) =>
-          Effect.sync(() => void refreshedScopes.push(scopeKey)),
+        scheduleProfileRefresh: (options) => Effect.sync(() => void refreshedScopes.push(options)),
       }),
     ),
   ),
@@ -122,7 +121,11 @@ describe("purgeCallRecap", () => {
         expect(yield* db.agentMemoryProvenance.count({ where: { callId: "purge-other" } })).toBe(1);
         expect(memorySynced).toContain("purge-only");
         expect(memorySynced).not.toContain("purge-mixed");
-        expect(refreshedScopes).toContain(CIRCLE_SCOPE_KEY);
+        expect(refreshedScopes).toContainEqual({
+          bypassThrottle: true,
+          organizationId: REINTERSECT_ORG_ID,
+          scopeKey: CIRCLE_SCOPE_KEY,
+        });
         expect(callSynced).toContain("purge-call");
         expect(yield* scheduling.getScheduled).toContainEqual({
           kind: "removeCallNotifications",

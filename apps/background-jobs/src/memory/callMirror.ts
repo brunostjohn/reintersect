@@ -268,7 +268,12 @@ export const mirrorCallMemory = Effect.fn("memory.callMirror.run")(function* ({
   });
   yield* Effect.forEach(
     touchedScopeKeys,
-    (key) => memoryScheduling.scheduleProfileRefresh({ organizationId, scopeKey: key }),
+    (key) =>
+      memoryScheduling.scheduleProfileRefresh({
+        bypassThrottle: Array.isNonEmptyReadonlyArray(retraction.retracted),
+        organizationId,
+        scopeKey: key,
+      }),
     { concurrency: 1, discard: true },
   );
 

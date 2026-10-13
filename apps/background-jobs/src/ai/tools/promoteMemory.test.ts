@@ -14,7 +14,9 @@ import {
   EMPTY_AGENT_TURN_MEMORY_RECORD,
 } from "#ai/tools/conversationContext";
 import { MEMORY_POLICY_GUIDANCE } from "#ai/tools/memoryLib";
+import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { PROMOTE_GUIDANCE, PromoteMemoryLive } from "./promoteMemory";
 
 const USER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
@@ -63,6 +65,7 @@ const makeStubs = ({
   Effect.gen(function* () {
     const capture = vi.fn(() => Effect.void);
     const scheduleMemorySync = vi.fn(() => Effect.void);
+    const scheduleProfileRefresh = vi.fn(() => Effect.void);
     const allowedScopes = yield* Ref.make(allowed);
     const turnRecord = yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD);
     const assistantMessageId = yield* Ref.make("assistant-1");
@@ -76,6 +79,7 @@ const makeStubs = ({
       Layer.succeed(AgentMemory, { rescope } as never),
       Layer.succeed(AnalyticsService, { forSubject: () => ({ capture }) } as never),
       Layer.succeed(SearchSyncScheduler, { scheduleMemorySync } as never),
+      Layer.succeed(MemoryScheduling, { ...memorySchedulingNoop, scheduleProfileRefresh }),
       Layer.succeed(AgentConversationContext, {
         conversationId: "conversation-1",
         todoSemaphore: yield* Effect.makeSemaphore(1),
@@ -95,13 +99,14 @@ const makeStubs = ({
       }),
     );
 
-    return { capture, layer, rescope, scheduleMemorySync };
+    return { capture, layer, rescope, scheduleMemorySync, scheduleProfileRefresh };
   });
 
 describe("PromoteMemory", () => {
   it.effect("moves the fact to the workspace, stamps its subject and reports the new scope", () =>
     Effect.gen(function* () {
-      const { capture, layer, rescope, scheduleMemorySync } = yield* makeStubs();
+      const { capture, layer, rescope, scheduleMemorySync, scheduleProfileRefresh } =
+        yield* makeStubs();
 
       const result = yield* PromoteMemoryLive({ memoryId: "memory-1", scope: "workspace" }).pipe(
         Effect.provide(layer),
@@ -115,6 +120,10 @@ describe("PromoteMemory", () => {
         subject: { memberId: USER.memberId, orgId: USER.orgId, userId: USER.userId },
       });
       expect(scheduleMemorySync).toHaveBeenCalledWith("memory-1");
+      expect(scheduleProfileRefresh.mock.calls).toStrictEqual([
+        [{ bypassThrottle: true, organizationId: USER.orgId, scopeKey: `member:${USER.memberId}` }],
+        [{ bypassThrottle: true, organizationId: USER.orgId, scopeKey: `workspace:${USER.orgId}` }],
+      ]);
       expect(capture).toHaveBeenCalledWith("memory_promoted", {
         kind: "decision",
         from_scope: "member",
@@ -144,7 +153,17 @@ describe("PromoteMemory", () => {
 
   it.effect("moves the fact to a Circle the person belongs to and echoes it back", () =>
     Effect.gen(function* () {
-      const { layer, rescope } = yield* makeStubs();
+      const { layer, rescope, scheduleProfileRefresh } = yield* makeStubs({
+        rescope: vi.fn(() =>
+          Effect.succeed({
+            kind: "decision",
+            memoryId: "memory-1",
+            previousScope: { kind: "member", organizationId: USER.orgId, memberId: USER.memberId },
+            scope: CIRCLE_SCOPE,
+            text: ROLE_FACT.text,
+          }),
+        ),
+      });
 
       const result = yield* PromoteMemoryLive({
         memoryId: "memory-1",
@@ -154,6 +173,10 @@ describe("PromoteMemory", () => {
 
       expect(result).toStrictEqual({ promoted: true, scope: "circle", circleId: "circle-1" });
       expect(rescope).toHaveBeenCalledWith(expect.objectContaining({ scope: CIRCLE_SCOPE }));
+      expect(scheduleProfileRefresh.mock.calls).toStrictEqual([
+        [{ bypassThrottle: true, organizationId: USER.orgId, scopeKey: `member:${USER.memberId}` }],
+        [{ bypassThrottle: true, organizationId: USER.orgId, scopeKey: "circle:circle-1" }],
+      ]);
     }),
   );
 
@@ -251,7 +274,7 @@ describe("PromoteMemory", () => {
 
   it.effect("points at the fact the target scope already holds", () =>
     Effect.gen(function* () {
-      const { capture, layer, scheduleMemorySync } = yield* makeStubs({
+      const { capture, layer, scheduleMemorySync, scheduleProfileRefresh } = yield* makeStubs({
         rescope: vi.fn(() =>
           Effect.fail(
             new MemoryAlreadyInScopeError({
@@ -272,6 +295,7 @@ describe("PromoteMemory", () => {
       expect(failure.guidance).toContain(PROMOTE_GUIDANCE.alreadyThere);
       expect(failure.guidance).toContain("memory-7");
       expect(scheduleMemorySync).not.toHaveBeenCalled();
+      expect(scheduleProfileRefresh).not.toHaveBeenCalled();
       expect(capture).not.toHaveBeenCalled();
     }),
   );

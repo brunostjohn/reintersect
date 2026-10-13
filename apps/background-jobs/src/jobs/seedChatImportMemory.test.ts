@@ -35,6 +35,7 @@ import {
   seedSlackMemoryChannels,
 } from "#testFixtures/chatArchiveMemory";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 const modelMocks = vi.hoisted(() => ({
   calls: 0,
@@ -120,6 +121,7 @@ vi.mock("#memory/model", async (importOriginal) => {
 const continuations: Array<ScheduleChatImportMemoryOptions> = [];
 
 const StubsLayer = Layer.mergeAll(
+  TypeSafeUnconfiguredTestLayer,
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
@@ -293,7 +295,7 @@ describe("SeedChatImportMemory", () => {
       });
       expect(imported.memoriesImported).toBeGreaterThan(0);
       expect(modelMocks.models.length).toBeGreaterThan(0);
-      expect(new Set(modelMocks.models)).toEqual(new Set(["openai/gpt-5.6-luna"]));
+      expect(new Set(modelMocks.models)).toEqual(new Set(["openai/gpt-6-luna:floor"]));
       expect(continuations).toEqual([]);
       expect(yield* Ref.get(recorder)).toEqual([
         {

@@ -20,6 +20,7 @@ import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 const CONVERSATION_ID = "memory-extraction-conversation";
 const CAPPED_CONVERSATION_ID = "memory-extraction-capped-conversation";
@@ -104,6 +105,7 @@ const rescheduled: RescheduleCall[] = [];
 const refreshedScopes: string[] = [];
 
 const StubsLayer = Layer.mergeAll(
+  TypeSafeUnconfiguredTestLayer,
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,

@@ -56,7 +56,12 @@ export const purgeCallRecap = Effect.fn("calls.recap.purge")(function* ({
   );
   yield* Effect.forEach(
     Array.dedupe(Array.map(retraction.touchedScopes, scopeKey)),
-    (key) => memoryScheduling.scheduleProfileRefresh({ organizationId, scopeKey: key }),
+    (key) =>
+      memoryScheduling.scheduleProfileRefresh({
+        bypassThrottle: true,
+        organizationId,
+        scopeKey: key,
+      }),
     { concurrency: 1, discard: true },
   );
   yield* searchSync.scheduleCallTranscriptSync({ callId, transcriptVersion });

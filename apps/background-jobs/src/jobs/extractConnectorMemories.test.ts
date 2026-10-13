@@ -31,11 +31,12 @@ import {
   linearIssueEvent as issueEvent,
   githubPullRequestEvent as pullRequestEvent,
 } from "#testFixtures/connectorEvents";
+import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
 const EXTRACTED_AT = new Date("2026-09-17T09:00:00.000Z");
 const REPOSITORY_ID = "123456789";
 const LINEAR_TEAM_ID = "linear-team-platform";
-const CONNECTOR_MODEL = "openai/gpt-5.6-luna";
+const CONNECTOR_MODEL = "openai/gpt-6-luna:floor";
 const REPOSITORY_MEMORY = "Reintersect caps the memory extraction window at 60000 characters.";
 const CIRCLE_MEMORY = "Reintersect links one Linear team to one circle.";
 const WORKSPACE_MEMORY = "Reintersect links one Linear team to the whole workspace.";
@@ -162,6 +163,7 @@ vi.mock("#memory/granolaNote", async () => {
 const syncedMemoryIds: Array<string> = [];
 
 const StubsLayer = Layer.mergeAll(
+  TypeSafeUnconfiguredTestLayer,
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
@@ -178,12 +180,14 @@ const StubsLayer = Layer.mergeAll(
     scheduleConversationExtraction: () => Effect.void,
     rescheduleConversationExtraction: () => Effect.void,
     scheduleProfileRefresh: () => Effect.void,
+    scheduleDeferredProfileRefresh: () => Effect.void,
     scheduleDecisionMirror: () => Effect.void,
     schedulePostExtraction: () => Effect.void,
     scheduleBackfill: () => Effect.void,
     scheduleMemoryClarification: () => Effect.void,
     scheduleMemoryReinforcement: () => Effect.void,
     scheduleCodingSessionExtraction: () => Effect.void,
+    scheduleIngestedCodingSessionExtraction: () => Effect.void,
     scheduleDerivedPostLinks: () => Effect.void,
     scheduleCallExtraction: () => Effect.void,
     scheduleCallMirror: () => Effect.void,
