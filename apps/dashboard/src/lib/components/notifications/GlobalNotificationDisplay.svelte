@@ -52,9 +52,9 @@
 
 {#snippet contents()}
   <div
-    class="toast group flex w-fit max-w-screen-lg items-center gap-3 rounded-xl border border-border bg-background p-4 align-middle text-foreground shadow-lg"
+    class="toast group flex w-fit max-w-[min(36rem,calc(100vw-2rem))] items-center gap-3 rounded-xl border border-border bg-background p-4 align-middle text-foreground shadow-lg"
   >
-    <div class="relative size-12">
+    <div class="relative size-12 shrink-0">
       {#if appIcon}
         <div class="flex size-12 items-center justify-center rounded-full bg-muted">
           <Blocks class="size-6" />
@@ -116,14 +116,14 @@
         </div>
       {/if}
     </div>
-    <div>
+    <div class="min-w-0">
       <div class="flex items-center gap-1 align-middle">
         <NotificationText
           plain={notification.subject ?? ""}
           rich={notification.richSubject}
           type="title"
           memoKey={`${notification.id}:subject:${notification.updatedAt}`}
-          class="mb-1 text-lg font-semibold leading-tight"
+          class="mb-1 line-clamp-2 max-h-[2lh] min-w-0 break-words text-lg font-semibold leading-tight"
         />
       </div>
       <div class="flex items-center gap-2 align-middle">
@@ -132,7 +132,7 @@
           rich={notification.richBody}
           type="comments"
           memoKey={`${notification.id}:body:${notification.updatedAt}`}
-          class="max-w-screen-md text-sm text-muted-foreground"
+          class="line-clamp-3 max-h-[3lh] min-w-0 max-w-screen-md break-words text-sm leading-5 text-muted-foreground"
         />
       </div>
     </div>
@@ -179,6 +179,10 @@
 </div>
 
 <style>
+  .toast :global(.notification-text :is(ul, ol, li)) {
+    margin-block: 0;
+  }
+
   :global([data-sonner-toaster]:has([data-notification-toast])) {
     width: 100vw;
     pointer-events: none;

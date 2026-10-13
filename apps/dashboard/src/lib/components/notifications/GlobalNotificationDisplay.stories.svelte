@@ -2,6 +2,7 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import GlobalNotificationDisplay from "./GlobalNotificationDisplay.svelte";
   import NotificationItemStoryFrame from "./NotificationItemStoryFrame.svelte";
+  import NotificationToastPlayground from "./NotificationToastPlayground.svelte";
 
   const { Story } = defineMeta({
     title: "Dashboard/Notifications/Notification toast",
@@ -97,7 +98,62 @@
       { id: "member-grace", kind: "member", firstName: "Grace", avatar: null },
     ],
   });
+
+  const LONG_BODY =
+    "The deploy gate moved to Thursday, so the checklist needs one more owner. We still need to verify the migration, check the dashboard on a small screen, and confirm that everyone can open the release notes. ".repeat(
+      8,
+    );
+
+  const LONG_PLAIN = {
+    ...MEMBER_REPLY,
+    subject: MEMBER_REPLY.subject?.repeat(8) ?? "",
+    body: LONG_BODY,
+  };
+
+  const LONG_RICH = {
+    ...LONG_PLAIN,
+    richBody: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: LONG_BODY, marks: [{ type: "bold" }] }],
+        },
+        {
+          type: "bulletList",
+          content: Array.from({ length: 8 }, () => ({
+            type: "listItem",
+            content: [{ type: "paragraph", content: [{ type: "text", text: LONG_BODY }] }],
+          })),
+        },
+      ],
+    },
+  };
 </script>
+
+<Story asChild name="Long plain toast">
+  <NotificationItemStoryFrame>
+    <NotificationToastPlayground notification={LONG_PLAIN} />
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Long rich toast">
+  <NotificationItemStoryFrame>
+    <NotificationToastPlayground notification={LONG_RICH} />
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Rich list toast">
+  <NotificationItemStoryFrame>
+    <NotificationToastPlayground
+      notification={{
+        ...LONG_RICH,
+        subject: MEMBER_REPLY.subject,
+        richBody: { ...LONG_RICH.richBody, content: LONG_RICH.richBody.content.slice(1) },
+      }}
+    />
+  </NotificationItemStoryFrame>
+</Story>
 
 <Story asChild name="Member reply author">
   <NotificationItemStoryFrame>
