@@ -46,6 +46,28 @@ const postMention = (id: string, text: string) =>
   });
 
 describe("transformForPeer", () => {
+  it.effect("preserves only explicitly mapped person mentions across workspaces", () =>
+    Effect.gen(function* () {
+      const result = yield* transformForPeer({
+        content: documentNode([
+          paragraphNode([
+            personMentionNode("external-person", "Ada"),
+            personMentionNode("unknown-person", "Unknown"),
+          ]),
+        ]),
+        type: "posts",
+        copies: NO_COPIES,
+        scope: { ...scope, personMentionIds: HashMap.make(["external-person", "native-person"]) },
+      });
+
+      expect(result).toEqual(
+        documentNode([
+          paragraphNode([personMentionNode("native-person", "Ada"), textNode("@Unknown")]),
+        ]),
+      );
+    }),
+  );
+
   it.effect("turns mentions, custom emoji and references into text and links", () =>
     Effect.gen(function* () {
       const content = documentNode([

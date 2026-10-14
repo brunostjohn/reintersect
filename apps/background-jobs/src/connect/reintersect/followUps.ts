@@ -6,6 +6,7 @@ import { isConnectChatProvider } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Match, Option } from "effect";
 import { scheduleMirrorFileJobs } from "#connect/copies/attach";
+import { mirrorMentionRecipients } from "#connect/reintersect/mentions";
 import { MEMORY_POST_EXTRACTION_JOB_OPTIONS, memoryPostDeduplication } from "#exports/memorySync";
 import { SEARCH_SYNC_JOB_OPTIONS, searchSyncDeduplication } from "#exports/searchSync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -86,6 +87,7 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
   targetPeer,
 }: RunFollowUpOptions) {
   const schedule = yield* BackgroundJobs;
+  const db = yield* PrismaService;
 
   const idempotencyKey = `connect-${delivery.id}`;
   const deliveryId = delivery.id.toString();
@@ -134,6 +136,14 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
           if (created.backfill) return;
 
           const subject = yield* circleSubject(created, connection.createdByMemberId);
+          const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: created.postId },
+            select: { title: true, content: true },
+          });
+          const mentionedMemberIds = yield* mirrorMentionRecipients(created.teamId, [
+            post.title,
+            post.content,
+          ]);
 
           yield* Effect.transposeMapOption(subject, ({ userId }) =>
             tolerate(
@@ -143,7 +153,7 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
                   postId: created.postId,
                   userId,
                   orgId: created.orgId,
-                  mentionedMemberIds: [],
+                  mentionedMemberIds,
                 },
                 idempotencyKey,
                 ...NOTIFICATION_JOB_OPTIONS,
@@ -156,18 +166,29 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
         Effect.gen(function* () {
           yield* syncComment(created.commentId);
           yield* extractMemories(created.postId);
+
+          if (created.backfill) return;
+
+          const reply = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+            where: { id: created.commentId },
+            select: { content: true, post: { select: { teamId: true } } },
+          });
+          const mentionedMemberIds = yield* mirrorMentionRecipients(reply.post.teamId, [
+            reply.content,
+          ]);
+
           yield* tolerate(
             schedule("create-comment-notifications", {
               payload: {
                 actorId: created.actorId,
                 commentId: created.commentId,
-                mentionedMemberIds: [],
+                mentionedMemberIds,
                 repliesToId: created.repliesToId ?? undefined,
               },
               idempotencyKey,
               ...NOTIFICATION_JOB_OPTIONS,
             }),
-          ).pipe(Effect.unless(() => created.backfill));
+          );
         }),
       PostEdited: ({ postId }) => syncPost(postId),
       ReplyEdited: ({ commentId }) => syncComment(commentId),

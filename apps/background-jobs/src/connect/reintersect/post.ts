@@ -8,6 +8,7 @@ import { ORIGIN_ACTOR_SELECT } from "#connect/actors";
 import { syncMirrorCopies } from "#connect/copies/attach";
 import { NO_COPIES } from "#connect/copies/types";
 import { deliveryPolicy } from "#connect/policy";
+import { loadMirrorMentionIds } from "#connect/reintersect/mentions";
 import {
   delivered,
   mirrorAuthor,
@@ -70,11 +71,14 @@ const transformPost = Effect.fn("connect.transformPost")(function* (
   context: ApplyContext,
   { post, copies }: { readonly post: SourcePost; readonly copies: PeerCopies },
 ) {
-  const scope = yield* loadSharedScope({
+  const sharedScope = yield* loadSharedScope({
     sourcePeer: context.sourcePeer,
     targetPeerId: context.targetPeer.id,
     documents: [post.title, post.content],
   });
+  const personMentionIds = yield* loadMirrorMentionIds(context, [post.title, post.content]);
+  const scope = { ...sharedScope, personMentionIds };
+
   const title = yield* transformForPeer({ content: post.title, type: "title", copies, scope });
   const content = yield* transformForPeer({ content: post.content, type: "posts", copies, scope });
 

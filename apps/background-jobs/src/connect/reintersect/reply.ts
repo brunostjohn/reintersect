@@ -8,6 +8,7 @@ import { ORIGIN_ACTOR_SELECT } from "#connect/actors";
 import { syncMirrorCopies } from "#connect/copies/attach";
 import { NO_COPIES } from "#connect/copies/types";
 import { deliveryPolicy } from "#connect/policy";
+import { loadMirrorMentionIds } from "#connect/reintersect/mentions";
 import { delivered, mirrorAuthor, mirrorEventId, skipped } from "#connect/reintersect/mirror";
 import { stageMirrorCopies } from "#connect/reintersect/stageCopies";
 import { MirrorFollowUp } from "#connect/reintersect/types";
@@ -75,11 +76,14 @@ const transformReply = Effect.fn("connect.transformReply")(function* (
   context: ApplyContext,
   { reply, copies }: { readonly reply: SourceReply; readonly copies: PeerCopies },
 ) {
-  const scope = yield* loadSharedScope({
+  const sharedScope = yield* loadSharedScope({
     sourcePeer: context.sourcePeer,
     targetPeerId: context.targetPeer.id,
     documents: [reply.content],
   });
+  const personMentionIds = yield* loadMirrorMentionIds(context, [reply.content]);
+  const scope = { ...sharedScope, personMentionIds };
+
   const content = yield* transformForPeer({
     content: reply.content,
     type: "comments",

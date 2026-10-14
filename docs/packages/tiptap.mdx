@@ -743,11 +743,19 @@ The same entrypoint exports that escaping from `src/server/slack/mrkdwn.ts` for 
 
 `@reintersect/tiptap/server` exports `sanitizeSharedDocument(scope, document)`, `sanitizeViewerDocument(scope, document)`, `referencedConversationIds(documents)`, `quotedVideoIds(documents)`, `referencedCallIds(documents)`, `referencedDecisionIds(documents)` and the `SharedDocumentScope`, `ViewerDocumentScope`, `SharedCallTarget`, `ViewerCallTarget` and `ViewerDecisionTarget` types (`src/server/sharedDocument.ts`, `src/server/types.ts`). The walk lives in `sharedDocument.ts`; the neutral labels and node helpers are in `sharedNodes.ts`, the quote rules in `sharedQuotes.ts` and the reference rules in `sharedReferences.ts`. `ViewerDocumentScope` adds `conversationUrl(postId)`, which `sanitizeViewerDocument` uses to point every kept Reintersect post reference (chip or block) at its viewer URL. They rewrite a post, reply or title for a reader in another workspace or Slack channel, so the document names nothing that reader cannot open. `SharedDocumentScope` is `{ teamId, sharedIds, calls }`: the one circle whose name may appear, a `HashSet` of the post, reply and video ids the reader can open, and a `HashMap` of the calls the reader holds, keyed by the id as the document wrote it, each a `SharedCallTarget` (`{ callId, postId, teamSlug, title }`: the call, conversation and circle slug the reader knows it by). `referencedConversationIds` returns the deduplicated ids a set of documents points at (conversation mentions, post and reply quotes, and `reintersect` conversation references; never a call or call chat id), `quotedVideoIds` returns the file ids of video quotes, and `referencedCallIds` returns the call ids of `call`, `callMessage` and `callSummary` quotes and of `call:` references, so a caller only looks those up before building the scope (a video counts as shared when a visible post or reply carries it). Connect fills `calls` for each reader; see [Connect: Shared documents](/architecture/connect#shared-documents).
 
+`SharedDocumentScope.personMentionIds` optionally maps source person IDs to authorized destination
+person IDs. Connect builds this map from current circle membership and peer identity before REI
+mirroring. Mapped mentions retain their node and use the destination ID; unmapped people remain
+plain text. This allows a mention of a partner's external actor to become a local member mention
+and follow the destination workspace's normal notification rules. Backfills do not send mention
+notifications, and edits retain the existing native edit-notification behavior.
+
 `sanitizeSharedDocument` is pure and returns a new document:
 
 | Node | Becomes |
 | --- | --- |
-| Person or Reintersect mention | `@Name` text; dropped when it has no name |
+| Person mention | A person node with its mapped destination ID when authorized by `personMentionIds`; otherwise `@Name` text, dropped when it has no name |
+| Reintersect mention | `@Name` text; dropped when it has no name |
 | Conversation mention | Its title text when its id is in `sharedIds`, otherwise "a conversation" |
 | Circle mention | Its name when its id is `teamId`, otherwise "a circle" |
 | Agent chat mention | "a chat" |

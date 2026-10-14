@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { MentionAttrs } from "#isomorphic/index.ts";
 import type { SharedDocumentScope, ViewerDocumentScope } from "./types.ts";
-import { Array, HashSet, Match, Option, pipe, Record, Schema } from "effect";
+import { Array, HashMap, HashSet, Match, Option, pipe, Record, Schema } from "effect";
 import {
   bulletListNode,
   documentNode,
@@ -165,13 +165,25 @@ const sanitizeNode =
       Match.when("mention", () =>
         Option.match(mentionAttrsOption(node.attrs), {
           onNone: () => [],
-          onSome: (attrs) =>
-            keepNodes && keepsMention({ attrs, scope })
+          onSome: (attrs) => {
+            const mapped =
+              attrs.itemType === "person"
+                ? Option.flatMap(Option.fromNullable(scope.personMentionIds), (ids) =>
+                    HashMap.get(ids, attrs.id),
+                  )
+                : Option.none();
+
+            if (Option.isSome(mapped)) {
+              return [{ ...keptNode(node), attrs: { ...node.attrs, id: mapped.value } }];
+            }
+
+            return keepNodes && keepsMention({ attrs, scope })
               ? [keptNode(node)]
               : Option.match(mentionLabel({ attrs, scope }), {
                   onNone: () => [],
                   onSome: (label) => labelText(label, node.marks),
-                }),
+                });
+          },
         }),
       ),
       Match.when("quote", () => [sanitizeQuote({ node, scope, keepNodes, children })]),

@@ -28,6 +28,7 @@ export interface SharedCallTarget {
 export interface SharedDocumentScope {
   readonly teamId: string | null;
   readonly sharedIds: HashSet.HashSet<string>;
+  readonly personMentionIds?: HashMap.HashMap<string, string>;
   readonly calls: HashMap.HashMap<string, SharedCallTarget>;
 }
 
