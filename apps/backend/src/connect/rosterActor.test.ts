@@ -156,6 +156,54 @@ describe("ConnectRPC EnsureRosterActor", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
+  it.effect("resolves only active members of the connected REI circle", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { inviteToken } = yield* seedRoster;
+      const paid = yield* sandboxBrunoPaid;
+      const peer = yield* joinAsReintersectPeer({ token: inviteToken, paid });
+      const ensured = yield* ensureAs(BRUNO_PAID, peer.peerId, paid.member.id);
+
+      expect(yield* actorsFor(peer.peerId)).toMatchObject([
+        { id: ensured.actorId, kind: "external", externalUserId: paid.member.id },
+      ]);
+      expect(yield* ensureAs(BRUNO_PAID, peer.peerId, paid.member.id)).toStrictEqual(ensured);
+      expect(yield* Effect.exit(ensureAs(FABIA_PAID, peer.peerId, paid.member.id))).toStrictEqual(
+        notFound,
+      );
+      expect(yield* Effect.exit(ensureAs(BRUNO_PAID, peer.peerId, BRUNO_MEMBER_ID))).toStrictEqual(
+        notFound,
+      );
+
+      yield* db.member.update({ where: { id: paid.member.id }, data: { deactivated: true } });
+
+      expect(yield* Effect.exit(ensureAs(BRUNO_PAID, peer.peerId, paid.member.id))).toStrictEqual(
+        notFound,
+      );
+
+      yield* db.member.update({ where: { id: paid.member.id }, data: { deactivated: false } });
+      yield* db.teamMember.updateMany({ where: { teamId: peer.teamId }, data: { disabled: true } });
+
+      expect(yield* Effect.exit(ensureAs(BRUNO_PAID, peer.peerId, paid.member.id))).toStrictEqual(
+        notFound,
+      );
+
+      yield* db.teamMember.updateMany({
+        where: { teamId: peer.teamId },
+        data: { disabled: false },
+      });
+      yield* db.teamConnectionPeer.update({
+        where: { id: peer.peerId },
+        data: { status: "disconnected" },
+      });
+
+      expect(yield* Effect.exit(ensureAs(BRUNO_PAID, peer.peerId, paid.member.id))).toStrictEqual(
+        notFound,
+      );
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("refuses a workspace member outside the connected circle", () =>
     Effect.gen(function* () {
       const { peerId } = yield* seedRoster;

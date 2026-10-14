@@ -1401,7 +1401,9 @@ databases are built from `prisma migrate diff --from-empty --to-schema`, so SQL 
 migration never reaches tests. `src/dbObjects/` is the TypeScript source of truth for those objects.
 Each feature declares a `DbObjectGroup` (`functions`, `triggers`, `checks`, `partialIndexes`) in its
 own module and appends it to the static `DB_OBJECT_GROUPS` array in `src/dbObjects/index.ts`. The
-groups are `actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `connect_capture` (the
+groups are `member_actor_profile` (projects `user.name` into member actors on insertion and name
+changes; its migration backfills existing rows for privacy-safe connected-circle roster reads),
+`actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `connect_capture` (the
 Connect capture functions and triggers for posts, replies, calls and call participants,
 `TeamConnectionPeer_live_chat_channel_key` and `ConnectDelivery_pending_coalesce_idx`),
 `connect_reactions` (`connectReactions.ts`: the reaction capture functions and their insert and

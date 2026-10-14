@@ -95,6 +95,18 @@
       "table": "TeamMessageBoardPostComment",
       "enabled": "O",
       "definition": "CREATE TRIGGER connect_capture_reply_update AFTER UPDATE OF content ON public.\"TeamMessageBoardPostComment\" FOR EACH ROW WHEN ((old.content IS DISTINCT FROM new.content)) EXECUTE FUNCTION connect_capture_reply()"
+    },
+    {
+      "name": "member_actor_profile_insert_trigger",
+      "table": "Actor",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER member_actor_profile_insert_trigger BEFORE INSERT ON public.\"Actor\" FOR EACH ROW EXECUTE FUNCTION member_actor_profile_insert()"
+    },
+    {
+      "name": "member_actor_profile_update_trigger",
+      "table": "user",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER member_actor_profile_update_trigger AFTER UPDATE OF name, \"firstName\", \"lastName\" ON public.\"user\" FOR EACH ROW WHEN ((((old.name IS DISTINCT FROM new.name) OR (old.\"firstName\" IS DISTINCT FROM new.\"firstName\")) OR (old.\"lastName\" IS DISTINCT FROM new.\"lastName\"))) EXECUTE FUNCTION member_actor_profile_update()"
     }
   ],
   "functions": [
@@ -137,6 +149,14 @@
     {
       "name": "connect_enqueue_coalesced",
       "definition": "CREATE OR REPLACE FUNCTION public.connect_enqueue_coalesced(p_team_id text, p_kind \"ConnectObjectKind\", p_row_id text, p_root_id text, p_target_kind \"ConnectPeerKind\")\n RETURNS void\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  INSERT INTO \"ConnectDelivery\" (\"connectionId\", \"sourcePeerId\", \"targetPeerId\", \"objectKind\", \"op\", \"sourceRowId\", \"sourceRootId\")\n  SELECT source.\"connectionId\", source.\"id\", target.\"id\", p_kind, 'update'::\"ConnectOp\", p_row_id, p_root_id\n  FROM \"TeamConnectionPeer\" source\n  JOIN \"TeamConnectionPeer\" target\n    ON target.\"connectionId\" = source.\"connectionId\"\n    AND target.\"id\" <> source.\"id\"\n    AND target.\"status\" IN ('active', 'paused')\n    AND (p_target_kind IS NULL OR target.\"kind\" = p_target_kind)\n  WHERE source.\"teamId\" = p_team_id\n    AND source.\"status\" IN ('active', 'paused')\n    AND NOT EXISTS (\n      SELECT 1 FROM \"ConnectDelivery\" queued\n      WHERE queued.\"targetPeerId\" = target.\"id\"\n        AND queued.\"sourceRowId\" = p_row_id\n        AND queued.\"objectKind\" = p_kind\n        AND queued.\"sourcePeerId\" = source.\"id\"\n        AND queued.\"state\" = 'pending'\n        AND queued.\"attemptStartedAt\" IS NULL\n        AND queued.\"op\" IN ('insert', 'update', 'backfill')\n    );\nEND;\n$function$\n"
+    },
+    {
+      "name": "member_actor_profile_insert",
+      "definition": "CREATE OR REPLACE FUNCTION public.member_actor_profile_insert()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF NEW.\"kind\" = 'member' THEN\n    SELECT COALESCE(NULLIF(btrim(u.\"name\"), ''), NULLIF(concat_ws(' ', NULLIF(btrim(u.\"firstName\"), ''), NULLIF(btrim(u.\"lastName\"), '')), ''), 'Unknown member') INTO NEW.\"displayName\"\n    FROM \"member\" m JOIN \"user\" u ON u.\"id\" = m.\"userId\"\n    WHERE m.\"id\" = NEW.\"memberId\";\n  END IF;\n  RETURN NEW;\nEND;\n$function$\n"
+    },
+    {
+      "name": "member_actor_profile_update",
+      "definition": "CREATE OR REPLACE FUNCTION public.member_actor_profile_update()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  UPDATE \"Actor\" a SET \"displayName\" = COALESCE(NULLIF(btrim(NEW.\"name\"), ''), NULLIF(concat_ws(' ', NULLIF(btrim(NEW.\"firstName\"), ''), NULLIF(btrim(NEW.\"lastName\"), '')), ''), 'Unknown member')\n  FROM \"member\" m\n  WHERE a.\"memberId\" = m.\"id\" AND m.\"userId\" = NEW.\"id\" AND a.\"kind\" = 'member';\n  RETURN NULL;\nEND;\n$function$\n"
     }
   ],
   "checks": [

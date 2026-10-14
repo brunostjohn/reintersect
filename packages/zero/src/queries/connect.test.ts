@@ -683,3 +683,104 @@ describe("conversation events connect replica", () => {
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });
+
+const reiRoster = (ctx: typeof BRUNO_CTX, overrides: Partial<RosterArgs> = {}) =>
+  runZQL(
+    connectQueries.reintersectRoster.fn({
+      args: { teamId: ALL_HANDS_TEAM_ID, peerId: SANDBOX_PEER_ID, limit: 50, ...overrides },
+      ctx,
+    }),
+  );
+
+describe("connect.reintersectRoster", () => {
+  it.effect("returns only projected actors for active members of the connected circle", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox } = yield* seedConnections();
+      const rows = yield* reiRoster(BRUNO_CTX);
+      const [actor] = rows;
+
+      expect(rows).toHaveLength(1);
+      expect(actor).toMatchObject({
+        id: sandbox.memberId,
+        kind: "member",
+        displayName: "Bruno St John",
+      });
+      expect(actor).not.toHaveProperty("member");
+      expect(actor).not.toHaveProperty("user");
+      expect(yield* reiRoster(BRUNO_CTX, { search: "not a name" })).toEqual([]);
+
+      yield* db.user.update({ where: { id: BRUNO_USER_ID }, data: { name: "Updated Name" } });
+
+      expect((yield* reiRoster(BRUNO_CTX, { search: "updated" }))[0]?.displayName).toBe(
+        "Updated Name",
+      );
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("requires the caller's active session and a circle on the same connection", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox } = yield* seedConnections();
+
+      expect(yield* reiRoster(sandbox)).toEqual([]);
+      expect(yield* reiRoster(BRUNO_CTX, { peerId: OTHER_HOST_PEER_ID })).toEqual([]);
+      expect(yield* reiRoster(BRUNO_CTX, { teamId: FABIA_TEAM_ID, peerId: HOST_PEER_ID })).toEqual(
+        [],
+      );
+      expect(yield* reiRoster({ ...BRUNO_CTX, orgId: SANDBOX_ORG_ID })).toEqual([]);
+
+      yield* db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: true } });
+
+      expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
+
+      yield* db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: false } });
+      yield* db.teamMember.updateMany({
+        where: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+        data: { disabled: true },
+      });
+
+      expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides removed and deactivated targets and ended connections", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox, connectionId } = yield* seedConnections();
+      yield* db.member.update({ where: { id: sandbox.memberId }, data: { deactivated: true } });
+
+      expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
+
+      yield* db.member.update({ where: { id: sandbox.memberId }, data: { deactivated: false } });
+      yield* db.teamMember.updateMany({
+        where: { teamId: SANDBOX_TEAM_ID },
+        data: { disabled: true },
+      });
+
+      expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
+
+      yield* db.teamMember.updateMany({
+        where: { teamId: SANDBOX_TEAM_ID },
+        data: { disabled: false },
+      });
+      yield* db.teamConnectionPeer.update({
+        where: { id: SANDBOX_PEER_ID },
+        data: { status: "disconnected" },
+      });
+
+      expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
+
+      yield* db.teamConnectionPeer.update({
+        where: { id: SANDBOX_PEER_ID },
+        data: { status: "active" },
+      });
+      yield* db.teamConnection.update({ where: { id: connectionId }, data: { status: "revoked" } });
+
+      expect(yield* reiRoster(BRUNO_CTX)).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});

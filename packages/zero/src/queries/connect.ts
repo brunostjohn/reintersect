@@ -2,7 +2,13 @@ import { CONNECT_RECEIVING_PEER_STATUSES } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess, hasAccessToTeam, isConnectedTeam, peerForTeam } from "#helpers/index";
+import {
+  hasAccess,
+  hasAccessToTeam,
+  hasActiveTeamMemberBySession,
+  isConnectedTeam,
+  peerForTeam,
+} from "#helpers/index";
 import { ilikeContains, SearchTermSchema } from "#helpers/search";
 
 export const CONNECT_ROSTER_LIMIT_MAX = 1000;
@@ -43,6 +49,42 @@ export const connectQueries = {
           )
           .one(),
       ),
+  ),
+  reintersectRoster: defineQuery(
+    Schema.Struct({
+      teamId: Schema.String,
+      peerId: Schema.String,
+      search: Schema.optional(SearchTermSchema),
+      limit: Schema.Int.pipe(Schema.between(1, CONNECT_ROSTER_LIMIT_MAX)),
+    }),
+    ({ args: { teamId, peerId, search, limit }, ctx }) => {
+      const actors = builder.actor.where("kind", "=", "member").whereExists("member", (member) =>
+        member.where("deactivated", "=", false).whereExists("teamMember", (membership) =>
+          membership.where("disabled", "=", false).whereExists("team", (team) =>
+            team.whereExists("connectPeer", (peer) =>
+              peer
+                .where("id", "=", peerId)
+                .where("kind", "=", "reintersect")
+                .where("teamId", "!=", teamId)
+                .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
+                .whereExists("connection", (connection) =>
+                  connection
+                    .where("status", "IN", ["active", "paused"])
+                    .whereExists("peers", (own) =>
+                      peerForTeam(teamId)(own)
+                        .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
+                        .whereExists("team", hasActiveTeamMemberBySession(ctx)),
+                    ),
+                ),
+            ),
+          ),
+        ),
+      );
+      const matching =
+        search === undefined ? actors : actors.where("displayName", "ILIKE", ilikeContains(search));
+
+      return matching.orderBy("displayName", "asc").limit(limit);
+    },
   ),
   roster: defineQuery(
     Schema.Struct({

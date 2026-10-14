@@ -7,6 +7,7 @@ import {
 } from "@reintersect/effect/schema";
 import { Effect, Option } from "effect";
 import { DbError } from "#errors/index";
+import { ensureReintersectRosterActor } from "./reintersectRosterActor";
 
 const dbFailure = (message: string) => () => new DbError({ message });
 
@@ -22,6 +23,10 @@ export const ensureRosterActor = Effect.fn("connect.ensureRosterActor")(function
   externalUserId,
 }: EnsureRosterActorOptions) {
   const db = yield* PrismaService;
+
+  const reintersectActor = yield* ensureReintersectRosterActor({ paid, peerId, externalUserId });
+
+  if (Option.isSome(reintersectActor)) return reintersectActor.value;
 
   const receiving = { in: [...CONNECT_RECEIVING_PEER_STATUSES] };
   const row = yield* db.connectChannelMember
