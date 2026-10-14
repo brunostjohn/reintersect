@@ -121,13 +121,11 @@ const keywordPayloads = {
     attributesToCrop: ["contentWithoutMarkdown"],
     cropLength: 40,
     showMatchesPosition: true,
-    federationOptions: { weight: 0.9 },
   },
   members: {
     ...base,
     indexUid: "members",
     filter: "deactivated = false",
-    federationOptions: { weight: 1.2 },
   },
   circles: { ...base, indexUid: "circles" },
   decisions: {
@@ -169,7 +167,6 @@ const keywordPayloads = {
     attributesToSearchOn: ["text"],
     attributesToRetrieve: CALL_FIELDS,
     showMatchesPosition: true,
-    federationOptions: { weight: 0.9 },
   },
   links: {
     ...base,
@@ -184,9 +181,27 @@ const keywordPayloads = {
     indexUid: "importedMessages",
     attributesToRetrieve: IMPORTED_MESSAGE_FIELDS,
     showMatchesPosition: true,
-    federationOptions: { weight: 0.8 },
   },
 };
+
+const generalWeights = {
+  posts: 1,
+  comments: 0.95,
+  members: 1.1,
+  circles: 0.85,
+  decisions: 1.15,
+  assets: 0.45,
+  assetParts: 0.45,
+  agentConversations: 0.42,
+  links: 0.38,
+  importedMessages: 0.7,
+  calls: 0.4,
+} as const;
+
+const withGeneralWeight = <Index extends keyof typeof keywordPayloads>(index: Index) => ({
+  ...keywordPayloads[index],
+  federationOptions: { weight: generalWeights[index] },
+});
 
 describe("buildPaletteQueries", () => {
   it("builds every index for everything without hybrid on the local runtime", () => {
@@ -200,16 +215,17 @@ describe("buildPaletteQueries", () => {
     });
 
     expect(queries).toEqual([
-      keywordPayloads.posts,
-      keywordPayloads.comments,
-      keywordPayloads.members,
-      keywordPayloads.circles,
-      keywordPayloads.decisions,
-      keywordPayloads.assets,
-      keywordPayloads.assetParts,
-      keywordPayloads.links,
-      keywordPayloads.importedMessages,
-      { ...keywordPayloads.calls, distinct: "callId" },
+      withGeneralWeight("posts"),
+      withGeneralWeight("comments"),
+      withGeneralWeight("members"),
+      withGeneralWeight("circles"),
+      withGeneralWeight("decisions"),
+      withGeneralWeight("assets"),
+      withGeneralWeight("assetParts"),
+      withGeneralWeight("agentConversations"),
+      withGeneralWeight("links"),
+      withGeneralWeight("importedMessages"),
+      { ...withGeneralWeight("calls"), distinct: "callId" },
     ]);
     expect(queries.every((query) => !("hybrid" in query))).toBe(true);
   });
@@ -248,10 +264,24 @@ describe("buildPaletteQueries", () => {
       { embedder: "decisions-text", semanticRatio: 0.5 },
       { embedder: "assets-multimodal", semanticRatio: 0.5 },
       { embedder: "assetParts-text", semanticRatio: 0.5 },
+      { embedder: "agentConversations-text", semanticRatio: 0.5 },
       { embedder: "links-multimodal", semanticRatio: 0.5 },
       { embedder: "importedMessages-text", semanticRatio: 0.5 },
       { embedder: EMBEDDER_NAME_BY_INDEX.calls, semanticRatio: 0.5 },
     ]);
+  });
+
+  it("does not weight an explicit category", () => {
+    expect(
+      buildPaletteQueries({
+        query: "launch",
+        category: "files",
+        mode: "keyword",
+        localRuntime: true,
+        memoryExtras: true,
+        callsEnabled: true,
+      }).every((query) => query.federationOptions === undefined),
+    ).toBe(true);
   });
 
   it.each([

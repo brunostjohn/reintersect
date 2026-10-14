@@ -62,7 +62,7 @@
     auth: () => auth,
     query: () => paletteState.query,
     category: () => category,
-    memoryExtras: () => memoryExtras.current,
+    memoryExtras: () => memoryExtras.current && agentsEnabled,
     callsEnabled: () => callsEnabled,
     enabled: () => paletteState.open,
     circles: () => (circlesQuery.current ?? []).flatMap(({ team }) => (team ? [team] : [])),

@@ -37,6 +37,7 @@ describe("CATEGORIES", () => {
         "decisions",
         "assets",
         "assetParts",
+        "agentConversations",
         "links",
         "importedMessages",
         "calls",

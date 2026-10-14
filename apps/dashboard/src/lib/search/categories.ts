@@ -28,6 +28,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "decisions",
       "assets",
       "assetParts",
+      "agentConversations",
       "links",
       "importedMessages",
       "calls",

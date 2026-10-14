@@ -76,11 +76,20 @@ export const MENTION_FEDERATION_LIMIT = 20;
 export const MENTION_RANKING_SCORE_THRESHOLD = 0.2;
 
 const ACTIVE_MEMBERS_FILTER = "deactivated = false";
-const MEMBER_FEDERATION_WEIGHT = 1.2;
-const REPLY_FEDERATION_WEIGHT = 0.9;
-const CALL_FEDERATION_WEIGHT = 0.9;
+const GENERAL_FEDERATION_WEIGHT: Record.ReadonlyRecord<PaletteIndex, number> = {
+  decisions: 1.15,
+  members: 1.1,
+  posts: 1,
+  comments: 0.95,
+  circles: 0.85,
+  importedMessages: 0.7,
+  assets: 0.45,
+  assetParts: 0.45,
+  agentConversations: 0.42,
+  calls: 0.4,
+  links: 0.38,
+};
 const ONE_MOMENT_PER_CALL = { distinct: "callId" } as const;
-const IMPORTED_MESSAGE_FEDERATION_WEIGHT = 0.8;
 const PERSON_MENTION_FEDERATION_WEIGHT = 2;
 const HYBRID_SEMANTIC_RATIO = 0.5;
 const SNIPPET_CROP_LENGTH = 40;
@@ -211,11 +220,9 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     attributesToCrop: ["contentWithoutMarkdown"],
     cropLength: SNIPPET_CROP_LENGTH,
     showMatchesPosition: true,
-    federationOptions: { weight: REPLY_FEDERATION_WEIGHT },
   },
   members: {
     filter: ACTIVE_MEMBERS_FILTER,
-    federationOptions: { weight: MEMBER_FEDERATION_WEIGHT },
   },
   circles: {},
   decisions: {
@@ -247,7 +254,6 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     attributesToSearchOn: ["text"],
     attributesToRetrieve: Record.keys(RETRIEVED_CALL_FIELDS),
     showMatchesPosition: true,
-    federationOptions: { weight: CALL_FEDERATION_WEIGHT },
   },
   links: {
     attributesToRetrieve: Record.keys(RETRIEVED_LINK_FIELDS),
@@ -258,7 +264,6 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
   importedMessages: {
     attributesToRetrieve: Record.keys(RETRIEVED_IMPORTED_MESSAGE_FIELDS),
     showMatchesPosition: true,
-    federationOptions: { weight: IMPORTED_MESSAGE_FEDERATION_WEIGHT },
   },
 };
 
@@ -307,6 +312,9 @@ export const buildPaletteQueries = ({
         showRankingScore: true,
         rankingScoreThreshold: PALETTE_RANKING_SCORE_THRESHOLD,
         ...PALETTE_INDEX_OPTIONS[index],
+        ...(category === "everything" && {
+          federationOptions: { weight: GENERAL_FEDERATION_WEIGHT[index] },
+        }),
         ...(query.trim().length === 0 && { sort: [RECENT_SORT[index]] }),
         ...(index === "calls" &&
           (category === "everything" || query.trim().length === 0) &&
