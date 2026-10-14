@@ -1,7 +1,7 @@
 import type { MentionAdapter, MentionSuggestionItem } from "@reintersect/tiptap-svelte";
 import { ConnectPeerNotFoundError } from "@reintersect/effect/errors";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { rosterMentionAdapter } from "./rosterMentionScope.svelte";
 
 const mocks = vi.hoisted(() => ({
@@ -15,6 +15,7 @@ vi.mock("@reintersect/zero", () => ({
     connect: {
       forCircle: (args: unknown) => ({ name: "forCircle", args }),
       roster: (args: unknown) => ({ name: "roster", args }),
+      reintersectRoster: (args: unknown) => ({ name: "reintersectRoster", args }),
     },
   },
 }));
@@ -45,7 +46,7 @@ vi.mock("$lib/components/connect/connectRpc", async () => {
 });
 
 interface FakeQuery {
-  readonly name: "forCircle" | "roster";
+  readonly name: "forCircle" | "roster" | "reintersectRoster";
   readonly args: { readonly teamId: string; readonly peerId?: string; readonly search?: string };
 }
 
@@ -71,6 +72,37 @@ const CIRCLES: Record<string, unknown> = {
   },
 };
 
+CIRCLES["team-mixed"] = {
+  status: "active",
+  connection: {
+    peers: [
+      chatPeer("peer-discord", "discord", "general"),
+      chatPeer("peer-slack", "slack", "launch"),
+      {
+        id: "peer-rei",
+        kind: "reintersect",
+        teamId: "team-partner",
+        status: "active",
+        displayName: "Partner",
+      },
+      {
+        id: "peer-own",
+        kind: "reintersect",
+        teamId: "team-mixed",
+        status: "active",
+        displayName: "Home",
+      },
+      {
+        id: "peer-ended",
+        kind: "reintersect",
+        teamId: "team-ended",
+        status: "disconnected",
+        displayName: "Ended",
+      },
+    ],
+  },
+};
+
 const ROSTERS: Record<string, ReadonlyArray<{ externalUserId: string; displayName: string }>> = {
   "peer-discord": [
     { externalUserId: "D1", displayName: "Ada Lovelace" },
@@ -91,21 +123,29 @@ interface FakeRunOptions {
 
 interface FakeZeroOptions {
   readonly synced?: (query: FakeQuery) => Promise<unknown>;
+  readonly reiSynced?: () => Promise<unknown>;
   readonly local?: (query: FakeQuery) => unknown;
   readonly circlesOnDevice?: boolean;
 }
 
-const fakeZero = ({ synced, local, circlesOnDevice = true }: FakeZeroOptions = {}) => {
+const fakeZero = ({ synced, reiSynced, local, circlesOnDevice = true }: FakeZeroOptions = {}) => {
   const run = vi.fn((query: FakeQuery, options: FakeRunOptions) => {
     if (query.name === "forCircle") {
       const cold = !circlesOnDevice && options.type === "unknown";
 
       return Promise.resolve(cold ? undefined : CIRCLES[query.args.teamId]);
     }
+    if (query.name === "reintersectRoster") {
+      return (
+        reiSynced?.() ??
+        Promise.resolve([{ id: "member-partner", displayName: "Ada Partner", avatarUrl: null }])
+      );
+    }
     if (options.type === "unknown") return Promise.resolve(local?.(query) ?? []);
-    if (synced) return synced(query);
-
-    return Promise.resolve(rosterRows(query.args.peerId ?? "", query.args.search ?? ""));
+    return (
+      synced?.(query) ??
+      Promise.resolve(rosterRows(query.args.peerId ?? "", query.args.search ?? ""))
+    );
   });
   const preload = vi.fn(() => ({ cleanup: vi.fn(), complete: Promise.resolve() }));
 
@@ -207,21 +247,32 @@ describe("rosterMentionAdapter", () => {
     expect(ids(await adapter.search("ada"))).toEqual(["member-ada"]);
   });
 
-  it("keeps member results waiting only briefly for a slow roster, using rows on this device", async () => {
+  it("publishes cached roster matches then includes additional server matches", async () => {
     vi.useFakeTimers();
 
+    const pending = Promise.withResolvers<unknown>();
+    const onResults = vi.fn();
     const target = { teamId: "team-discord" as string | undefined };
     const zero = fakeZero({
-      synced: NEVER,
+      synced: () => pending.promise,
       local: (query) => rosterRows(query.args.peerId ?? "", "lovelace"),
     });
     const adapter = adapterFor({ target, zero });
 
-    const searching = adapter.search("ada");
+    const searching = adapter.search("ada", { onResults });
 
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(ids(await searching)).toEqual(["member-ada", "roster:discord:peer-discord:D1"]);
+    expect(ids(onResults.mock.lastCall?.[0] ?? [])).toEqual([
+      "member-ada",
+      "roster:discord:peer-discord:D1",
+    ]);
+    pending.resolve(rosterRows("peer-discord", "ada"));
+    expect(ids(await searching)).toEqual([
+      "member-ada",
+      "roster:discord:peer-discord:D1",
+      "roster:discord:peer-discord:D2",
+    ]);
     expect(zero.run).toHaveBeenCalledWith(expect.objectContaining({ name: "forCircle" }), {
       type: "unknown",
     });
@@ -237,6 +288,104 @@ describe("rosterMentionAdapter", () => {
       { name: "roster", args: { teamId: "team-discord", peerId: "peer-discord", limit: 200 } },
       { ttl: "5m" },
     );
+  });
+
+  it("waits for a cold roster instead of discarding people after the grace period", async () => {
+    vi.useFakeTimers();
+
+    const pending = Promise.withResolvers<unknown>();
+    const adapter = adapterFor({
+      target: { teamId: "team-discord" },
+      zero: fakeZero({ synced: () => pending.promise }),
+    });
+    const settled = vi.fn();
+    const searching = adapter.search("ada").then((items) => {
+      settled();
+      return items;
+    });
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(settled).not.toHaveBeenCalled();
+    pending.resolve(rosterRows("peer-discord", "ada"));
+    expect(ids(await searching)).toContain("roster:discord:peer-discord:D1");
+  });
+
+  it("publishes normal and ready peer results while another peer is pending", async () => {
+    vi.useFakeTimers();
+
+    const pending = Promise.withResolvers<unknown>();
+    const onResults = vi.fn();
+    const adapter = adapterFor({
+      target: { teamId: "team-mixed" },
+      zero: fakeZero({ reiSynced: () => pending.promise }),
+    });
+    const searching = adapter.search("ada", { onResults });
+
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(ids(onResults.mock.calls[0][0])).toEqual(["member-ada"]);
+    expect(ids(onResults.mock.lastCall?.[0] ?? [])).toEqual([
+      "member-ada",
+      "roster:discord:peer-discord:D1",
+      "roster:discord:peer-discord:D2",
+      "roster:slack:peer-slack:S1",
+    ]);
+
+    pending.resolve([{ id: "member-partner", displayName: "Ada Partner" }]);
+    const results = await searching;
+
+    expect(ids(results)).toContain("roster:reintersect:peer-rei:member-partner");
+    expect(onResults).toHaveBeenLastCalledWith(results);
+  });
+
+  it.each(["discord", "reintersect"])(
+    "settles a cancelled cold %s search after the grace period",
+    async (provider) => {
+      vi.useFakeTimers();
+
+      const pending = Promise.withResolvers<unknown>();
+      const controller = new AbortController();
+      const onResults = vi.fn();
+      const adapter = adapterFor({
+        target: { teamId: provider === "discord" ? "team-discord" : "team-mixed" },
+        zero: fakeZero({ synced: () => pending.promise, reiSynced: () => pending.promise }),
+      });
+      const searching = adapter.search("ada", { signal: controller.signal, onResults });
+
+      await vi.advanceTimersByTimeAsync(200);
+      expect(onResults).toHaveBeenCalledWith([MEMBER]);
+      controller.abort();
+
+      expect(await searching).toEqual([MEMBER]);
+      onResults.mockClear();
+      pending.resolve([]);
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(onResults).not.toHaveBeenCalled();
+    },
+  );
+
+  it("offers people from every live connected peer without querying its own or ended REI peer", async () => {
+    const zero = fakeZero();
+    const adapter = adapterFor({ target: { teamId: "team-mixed" }, zero });
+
+    expect(ids(await adapter.search("ada"))).toEqual([
+      "member-ada",
+      "roster:discord:peer-discord:D1",
+      "roster:discord:peer-discord:D2",
+      "roster:slack:peer-slack:S1",
+      "roster:reintersect:peer-rei:member-partner",
+    ]);
+    expect(zero.run.mock.calls.filter(([query]) => query.name === "reintersectRoster")).toEqual([
+      [
+        {
+          name: "reintersectRoster",
+          args: { teamId: "team-mixed", peerId: "peer-rei", search: "ada", limit: 20 },
+        },
+        { type: "complete", ttl: "10s" },
+      ],
+    ]);
   });
 
   it("asks the server for the circle's connection when this device hasn't loaded it yet", async () => {
@@ -307,6 +456,27 @@ describe("rosterMentionAdapter", () => {
     adapter.resolveItem?.(MEMBER);
 
     expect(parent.resolveItem).toHaveBeenCalledWith(MEMBER);
+  });
+
+  it("resolves a REI roster pick to its external actor and records the provider", async () => {
+    mocks.ensureRosterActor.mockReturnValue(Effect.succeed({ actorId: "external-partner" }));
+    const adapter = adapterFor({ target: { teamId: "team-mixed" }, zero: fakeZero() });
+    const items = await adapter.search("ada");
+    const item = items.find(({ id }) => id === "roster:reintersect:peer-rei:member-partner");
+
+    assert(item);
+    expect(await adapter.resolveItem?.(item)).toMatchObject({
+      id: "external-partner",
+      text: "Ada Partner",
+    });
+    expect(mocks.ensureRosterActor).toHaveBeenCalledWith({
+      peerId: "peer-rei",
+      externalUserId: "member-partner",
+    });
+    expect(mocks.capture).toHaveBeenCalledWith("connect_roster_mention_picked", {
+      provider: "reintersect",
+      target_peer_id: "peer-rei",
+    });
   });
 
   it("shows a toast and inserts nothing when the pick fails", async () => {

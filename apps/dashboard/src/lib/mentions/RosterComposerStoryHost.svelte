@@ -10,7 +10,11 @@
   import { provideRosterMentions } from "./rosterMentionScope.svelte";
   import { createMentionSearch } from "./searchMentions";
 
-  type StoryCircleId = "team-acme-discord" | "team-rocicorp-slack" | "team-product";
+  type StoryCircleId =
+    | "team-acme-discord"
+    | "team-rocicorp-slack"
+    | "team-product"
+    | "team-partner-rei";
 
   interface Props {
     circle?: StoryCircleId | null;
@@ -22,8 +26,16 @@
     { id: "team-acme-discord", name: "Acme partners" },
     { id: "team-rocicorp-slack", name: "Rocicorp launch" },
     { id: "team-product", name: "Product" },
+    { id: "team-partner-rei", name: "REI partner" },
   ];
   const CHAT_PEERS: Readonly<Record<string, Record<string, unknown>>> = {
+    "team-partner-rei": {
+      id: "peer-partner-rei",
+      teamId: "team-partner",
+      kind: "reintersect",
+      status: "active",
+      displayName: "Partner workspace",
+    },
     "team-acme-discord": {
       id: "peer-acme-discord",
       kind: "discord",
@@ -82,6 +94,9 @@
       Option.match(Schema.decodeUnknownOption(RunRequestSchema)(request), {
         onNone: () => undefined,
         onSome: ({ query, args }) => {
+          if (query.queryName === "connect.reintersectRoster") {
+            return [{ id: "member-partner-ada", displayName: "Ada Partner", avatarUrl: null }];
+          }
           if (query.queryName === "connect.roster") {
             return rosterRows(args.peerId ?? "", args.search ?? "");
           }

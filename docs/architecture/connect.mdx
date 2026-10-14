@@ -1685,17 +1685,31 @@ channel keep reading the link until the host rotates it.
   from `peer.rosterCount`, since Zero has no aggregates.
 - Every composer that writes into a circle (a new conversation, a reply and the post and reply edit
   editors) adds the circle's roster to its mention menu with `provideRosterMentions`
-  (`src/lib/mentions/rosterMentions.ts`): up to 20 matches from `connect.roster`, minus people whose
+  (`src/lib/mentions/loadRosterMentions.ts`): up to 20 matches per live peer from `connect.roster`
+  or `connect.reintersectRoster`. Normal search results appear first; each ready roster adds a
+  snapshot without waiting for slower peers. Aborting releases the pending roster search and
+  prevents late snapshots from updating the picker. Results exclude people whose
   actor is already listed, ranked exact, then prefix, then the rest. Picking one calls
   `ConnectRPC.EnsureRosterActor { peerId, externalUserId }`, which upserts the person's external
   actor (`kind: external`, the peer's name as their workspace) for a member who can reach the
   circle, links the roster row, and inserts an ordinary person mention, which renders through the
   `connect.externalPerson` fallback; the dashboard captures `connect_roster_mention_picked`.
   Outbound, the renderers turn that actor into a real Slack mention or a Discord `<@id>` ping.
+  REI peers expose only projected actor names for active circle members, never remote member or
+  user rows. Their pick uses the same RPC and creates an external actor keyed by the origin
+  actor ID. A cold chat roster search waits for its complete result instead of returning an
+  empty cache after the 150 ms grace period.
 
 `connect.roster` (Zero) returns a chat peer's `present`, non-bot, not forgotten rows ordered by
 name, searchable, paged by growing `limit` up to `CONNECT_ROSTER_LIMIT_MAX` (1,000), for a caller whose own live peer is on the same connection, while the chat
 peer is live or frozen (see [zero](/packages/zero#connected-circles)).
+
+REI delivery builds an authorized `personMentionIds` map before sanitizing. Native source
+members become external actors; a destination peer's external actors become local member IDs.
+Both directions require current circle membership. Created mirror posts and replies derive
+mention recipients from the persisted document and use the existing notification jobs, so
+workspace preferences still apply. Backfills do not notify, and editing retains the native app's
+existing behavior without new mention pings.
 
 ## Shared documents
 
@@ -1713,7 +1727,8 @@ references.
 
 | Node | In the shared document |
 | --- | --- |
-| Person or Reintersect mention | `@Name` as plain text; dropped when it has no name |
+| Person mention | A person node with the destination ID when present in `personMentionIds`; otherwise `@Name` as plain text, dropped when it has no name |
+| Reintersect mention | `@Name` as plain text; dropped when it has no name |
 | Conversation mention | Its title as plain text when the conversation is in `sharedIds`, otherwise "a conversation" |
 | Circle mention | Its name when it is `scope.teamId`, otherwise "a circle" |
 | Agent chat mention | "a chat" |

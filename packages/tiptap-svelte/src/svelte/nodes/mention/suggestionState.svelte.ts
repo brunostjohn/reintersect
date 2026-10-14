@@ -205,7 +205,13 @@ export class MentionSuggestionState {
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      search(normalizedQuery, { types, signal: controller.signal })
+      search(normalizedQuery, {
+        types,
+        signal: controller.signal,
+        onResults: (results) => {
+          if (!controller.signal.aborted) this.resetResults(withPinned(pinned, results));
+        },
+      })
         .then((results) => {
           if (!controller.signal.aborted) this.resetResults(withPinned(pinned, results));
         })

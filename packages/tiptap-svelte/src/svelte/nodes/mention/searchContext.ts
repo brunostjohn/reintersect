@@ -9,6 +9,7 @@ import { getContext, setContext } from "svelte";
 export interface MentionSearchOptions {
   types?: Mentionable[];
   signal?: AbortSignal;
+  onResults?: (items: MentionSuggestionItem[]) => void;
 }
 
 export type MentionSearchFn = (

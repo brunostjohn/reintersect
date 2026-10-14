@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { MentionPinnedItem } from "./pinnedItems";
+import type { MentionSearchFn, MentionSearchOptions } from "./searchContext";
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import { highlightSubsequence, MentionSuggestionState } from "./suggestionState.svelte";
@@ -244,6 +245,54 @@ describe("MentionSuggestionState", () => {
     await vi.advanceTimersByTimeAsync(100);
 
     expect(state.items).toEqual([post, person]);
+    expect(state.loading).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("shows partial snapshots with pinned items before the final results arrive", async () => {
+    vi.useFakeTimers();
+    const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+    const final = Promise.withResolvers<Awaited<ReturnType<MentionSearchFn>>>();
+    const post = { id: "post-1", type: "post" as const, text: "Fab launch" };
+    const search: MentionSearchFn = (_query, options) => {
+      options?.onResults?.([person]);
+      return final.promise;
+    };
+
+    const cancel = state.runSearch("fab", search);
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(state.items).toEqual([reintersect, person]);
+    expect(state.loading).toBe(false);
+    state.moveBy(1);
+    final.resolve([post, person]);
+    await Promise.resolve();
+
+    expect(state.items).toEqual([reintersect, post, person]);
+    expect(state.items[state.activeIndex]).toEqual(person);
+    cancel?.();
+    vi.useRealTimers();
+  });
+
+  it("ignores partial snapshots and final results from an aborted search", async () => {
+    vi.useFakeTimers();
+    const state = new MentionSuggestionState();
+    const final = Promise.withResolvers<Awaited<ReturnType<MentionSearchFn>>>();
+    const request: { options?: MentionSearchOptions } = {};
+    const search: MentionSearchFn = (_query, options) => {
+      request.options = options;
+      return final.promise;
+    };
+
+    const cancel = state.runSearch("fab", search);
+    await vi.advanceTimersByTimeAsync(100);
+    cancel?.();
+    state.runSearch("", search, () => ({ items: [reintersect], loading: false }));
+    request.options?.onResults?.([person]);
+    final.resolve([person]);
+    await Promise.resolve();
+
+    expect(state.items).toEqual([reintersect]);
     expect(state.loading).toBe(false);
     vi.useRealTimers();
   });

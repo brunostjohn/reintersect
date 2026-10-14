@@ -2,31 +2,15 @@ import type { MentionAdapter, MentionSuggestionItem } from "@reintersect/tiptap-
 import type { RosterMention, RosterMentionCandidate } from "./rosterMentions";
 import { m } from "@reintersect/copy/messages";
 import { setMentionAdapter, useOptionalMentionAdapter } from "@reintersect/tiptap-svelte";
-import { queries } from "@reintersect/zero";
-import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
 import { Effect, Exit, Option } from "effect";
 import { toast } from "svelte-sonner";
 import { analytics } from "$lib/analytics";
 import { ConnectRPCClient } from "$lib/components/connect/connectRpc";
-import { chatRosterPeers, liveChatRosterPeer } from "$lib/components/connect/roster/rosterPeers";
 import { useZero } from "$lib/components/zero";
-import { MENTION_FEDERATION_LIMIT } from "$lib/search/meiliQueries";
-import {
-  isRosterMention,
-  mergeRosterMentions,
-  parseRosterMentionId,
-  rosterMentionCandidates,
-} from "./rosterMentions";
+import { loadRosterMentions } from "./loadRosterMentions";
+import { isRosterMention, mergeRosterMentions, parseRosterMentionId } from "./rosterMentions";
 
 type RosterZero = NonNullable<ReturnType<typeof useZero>["current"]>;
-
-const ROSTER_SEARCH_TTL = "10s";
-
-const ROSTER_POOL_TTL = "5m";
-
-const ROSTER_POOL_LIMIT = 200;
-
-const ROSTER_GRACE_MS = 150;
 
 const pickRosterMention = Effect.fn("mentions.pickRosterMention")(function* ({
   provider,
@@ -45,50 +29,16 @@ const pickRosterMention = Effect.fn("mentions.pickRosterMention")(function* ({
 const searchesPeople = (types: ReadonlyArray<string> | undefined) =>
   types === undefined || types.length === 0 || types.includes("person");
 
-const graceOver = (signal: AbortSignal | undefined) =>
-  new Promise<void>((resolve) => {
-    if (signal?.aborted) {
-      resolve();
-      return;
-    }
-
-    const timer = setTimeout(resolve, ROSTER_GRACE_MS);
-
-    signal?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
-  });
-
-interface RowsMatchingOptions<Row extends { readonly displayName: string }> {
-  readonly rows: ReadonlyArray<Row>;
-  readonly query: string;
-}
-
-const rowsMatching = <Row extends { readonly displayName: string }>({
-  rows,
-  query,
-}: RowsMatchingOptions<Row>) => {
-  const needle = query.toLocaleLowerCase();
-
-  return rows
-    .filter(({ displayName }) => displayName.toLocaleLowerCase().includes(needle))
-    .slice(0, MENTION_FEDERATION_LIMIT);
-};
-
-interface RosterSearch {
-  readonly query: string;
-  readonly signal: AbortSignal | undefined;
-}
-
 interface RosterMentionAdapterOptions {
   readonly parent: MentionAdapter;
   readonly teamId: () => string | null | undefined;
   readonly zero: () => RosterZero | null | undefined;
+}
+
+interface RosterSearchOptions {
+  readonly query: string;
+  readonly signal: AbortSignal | undefined;
+  readonly onResults: (candidates: ReadonlyArray<RosterMentionCandidate>) => Promise<void>;
 }
 
 export const rosterMentionAdapter = ({
@@ -96,50 +46,27 @@ export const rosterMentionAdapter = ({
   teamId,
   zero,
 }: RosterMentionAdapterOptions): MentionAdapter => {
-  const rosterCandidates = async ({
-    query,
-    signal,
-  }: RosterSearch): Promise<ReadonlyArray<RosterMentionCandidate>> => {
+  const rosterCandidates = async (options: RosterSearchOptions) => {
     const client = zero();
     const circleId = teamId();
 
-    if (!(client && circleId) || signal?.aborted) return [];
-    if (query.length === 0 || query.length > SEARCH_TERM_MAX_LENGTH) return [];
+    if (!(client && circleId)) return [];
 
-    const circlePeers = queries.connect.forCircle({ teamId: circleId });
-    const own =
-      (await client.run(circlePeers, { type: "unknown" })) ??
-      (await client.run(circlePeers, { type: "complete", ttl: ROSTER_SEARCH_TTL }));
-    const peer = liveChatRosterPeer(
-      chatRosterPeers({ ownStatus: own?.status, peers: own?.connection?.peers ?? [] }),
+    const candidates = await Effect.runPromise(
+      Effect.promise(() =>
+        loadRosterMentions({
+          client,
+          circleId,
+          ...options,
+          onResults: async (partial) => {
+            if (teamId() === circleId) await options.onResults(partial);
+          },
+        }),
+      ),
+      { signal: options.signal },
     );
 
-    if (peer === undefined || signal?.aborted) return [];
-
-    const request = queries.connect.roster({
-      teamId: circleId,
-      peerId: peer.id,
-      search: query,
-      limit: MENTION_FEDERATION_LIMIT,
-    });
-    const pool = queries.connect.roster({
-      teamId: circleId,
-      peerId: peer.id,
-      limit: ROSTER_POOL_LIMIT,
-    });
-
-    client.preload(pool, { ttl: ROSTER_POOL_TTL });
-
-    const rows = await Promise.race([
-      client.run(request, { type: "complete", ttl: ROSTER_SEARCH_TTL }),
-      graceOver(signal).then(async () =>
-        rowsMatching({ rows: await client.run(pool, { type: "unknown" }), query }),
-      ),
-    ]);
-
-    if (signal?.aborted || teamId() !== circleId) return [];
-
-    return rosterMentionCandidates({ peer, rows });
+    return teamId() === circleId ? candidates : [];
   };
 
   const pick = async (item: MentionSuggestionItem, mention: RosterMention) => {
@@ -161,14 +88,33 @@ export const rosterMentionAdapter = ({
     ...parent,
     search: async (query, options) => {
       const trimmed = query.trim();
-      const [items, candidates] = await Promise.all([
-        parent.search(query, options),
+      const circleId = teamId();
+      const parentResults = parent.search(query, options).then((items) => {
+        if (!options?.signal?.aborted) options?.onResults?.(items);
+        return items;
+      });
+      const [finalItems, finalCandidates] = await Promise.all([
+        parentResults,
         searchesPeople(options?.types)
-          ? rosterCandidates({ query: trimmed, signal: options?.signal }).catch(() => [])
+          ? rosterCandidates({
+              query: trimmed,
+              signal: options?.signal,
+              onResults: async (candidates) => {
+                const items = await parentResults;
+
+                if (!options?.signal?.aborted && teamId() === circleId) {
+                  options?.onResults?.(mergeRosterMentions({ items, candidates, query: trimmed }));
+                }
+              },
+            }).catch(() => [])
           : [],
       ]);
 
-      return mergeRosterMentions({ items, candidates, query: trimmed });
+      return mergeRosterMentions({
+        items: finalItems,
+        candidates: finalCandidates,
+        query: trimmed,
+      });
     },
     resolveItem: (item) =>
       parseRosterMentionId(item.id).pipe(

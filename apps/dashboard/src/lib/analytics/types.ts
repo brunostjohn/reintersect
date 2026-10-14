@@ -8,6 +8,7 @@ import type {
 import type {
   ConnectChatProvider,
   ConnectorResourceProviderValue,
+  ConnectPeerKind,
   NotificationAnalyticsType,
   NotificationChannel,
   ReferenceProviderSlug,
@@ -1025,7 +1026,7 @@ export interface FrontendAnalyticsEventProperties {
     path: "reintersect";
   };
   connect_roster_mention_picked: {
-    provider: ConnectChatProvider;
+    provider: ConnectPeerKind;
     target_peer_id: string;
   };
   referral_link_copied: {

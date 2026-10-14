@@ -66,3 +66,15 @@
   play={showsMembersOnly}
 />
 <Story name="No circle picked yet" args={{ circle: null }} play={showsMembersOnly} />
+
+<Story
+  name="REI circle offers the partner workspace's people"
+  args={{ circle: "team-partner-rei" }}
+  play={async ({ canvasElement }) => {
+    await typeMention(canvasElement, "@ada");
+    await waitFor(() => {
+      expect(suggestionText()).toContain("Ada Partner");
+      expect(suggestionText()).toContain("Partner workspace");
+    });
+  }}
+/>

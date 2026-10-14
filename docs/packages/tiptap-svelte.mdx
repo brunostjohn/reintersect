@@ -1018,6 +1018,11 @@ The suggestion popup gains an Agent tab after Posts, so its Tab cycle is All, Pe
 
 `MentionAdapter.resolveItem(item)` is optional and lets the adapter swap a picked row for the item that gets inserted. Returning `undefined` inserts the picked row as it is. Returning a promise holds the row selected (`aria-busy`, no extra text) and ignores further picks and arrow, Tab and Enter keys until it settles; it then inserts the resolved item, or nothing when the promise resolves to `undefined` or rejects, and drops the result if the popup has closed. `onSelect` still receives the row the member picked, not the resolved item, so an adapter can tell its own rows apart. The dashboard uses it to link a chat roster person to an external actor before inserting a normal person mention.
 
+`MentionSearchOptions.onResults(items)` accepts complete snapshots of currently available search
+results before the search promise settles. The suggestion list applies each snapshot while preserving
+pinned rows and the selected item, and ignores snapshots from aborted searches. Hosts can use this
+for independently arriving sources; the final promise still supplies the completed result.
+
 An adapter can be scoped to one editor: a component reads the inherited adapter with `useOptionalMentionAdapter()`, calls `setMentionAdapter` with a wrapped copy, then calls `createTiptap`, which snapshots the contexts so only that editor sees the wrapper. The dashboard composers that write into a circle (new post, reply, and the post and reply edit editors) use `provideRosterMentions(() => teamId)` this way to add the roster of the circle they write to; DM and agent composers never add it.
 
 ### Pinned items

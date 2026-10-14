@@ -1,14 +1,14 @@
-import type { ConnectChatProvider } from "@reintersect/effect/schema";
+import type { ConnectPeerKind } from "@reintersect/effect/schema";
 import type { MentionSuggestionItem } from "@reintersect/tiptap-svelte";
 import type { ChatRosterMember, ChatRosterPeer } from "$lib/components/connect/roster/types";
-import { ConnectChatProviderSchema } from "@reintersect/effect/schema";
+import { ConnectPeerKindSchema } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 import { rosterMentionLabel } from "$lib/components/connect/roster/rosterPeers";
 import { matchPriority, relevanceTier } from "./mentionRanking";
 
 const RosterMentionIdSchema = Schema.TemplateLiteralParser(
   "roster:",
-  ConnectChatProviderSchema,
+  ConnectPeerKindSchema,
   ":",
   Schema.NonEmptyString,
   ":",
@@ -21,7 +21,7 @@ export interface RosterMentionTarget {
 }
 
 export interface RosterMention extends RosterMentionTarget {
-  readonly provider: ConnectChatProvider;
+  readonly provider: ConnectPeerKind;
 }
 
 export interface RosterMentionCandidate {
