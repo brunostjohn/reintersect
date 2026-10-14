@@ -17,7 +17,7 @@ export const matchQuality = (text: string, query: string): MatchQuality => {
   if (normalizedText === normalizedQuery) return MATCH_EXACT;
   if (normalizedText.startsWith(normalizedQuery)) return MATCH_PREFIX;
 
-  const textWords = normalizedText.split(" ");
+  const textWords = [...normalizedText.split(" "), ...normalizedText.split(/[^\p{L}\p{N}]+/u)];
   const queryWords = normalizedQuery.split(" ");
   const wordPrefix = textWords.some((word) => queryWords.some((part) => word.startsWith(part)));
 

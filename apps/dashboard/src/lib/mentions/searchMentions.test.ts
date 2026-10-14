@@ -272,6 +272,24 @@ describe("createMentionSearch", () => {
     ).toEqual(["member-1", "roster-person", "post-prefix", "post-word"]);
   });
 
+  it("matches name words split by hyphens and apostrophes", async () => {
+    multiSearch.mockResolvedValueOnce({
+      hits: [postHit("post-luc", "Luc planning")],
+    });
+
+    const search = searchWith({
+      people: [person("member-luc", "Jean-Luc Picard"), person("member-neil", "Mary O'Neil")],
+    });
+
+    expect((await search("luc")).map(({ id }) => id)).toEqual(["member-luc", "post-luc"]);
+
+    multiSearch.mockResolvedValueOnce({
+      hits: [postHit("post-neil", "Neil sync")],
+    });
+
+    expect((await search("neil")).map(({ id }) => id)).toEqual(["member-neil", "post-neil"]);
+  });
+
   it("lets repeatedly picked content outrank a person in the same tier", async () => {
     multiSearch.mockResolvedValueOnce({
       hits: [postHit("post-prefix", "Powers roadmap")],

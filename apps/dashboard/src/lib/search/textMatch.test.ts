@@ -37,6 +37,14 @@ describe("matchQuality", () => {
     expect(matchQuality("Design team", "xyz tea")).toBe(MATCH_WORD_PREFIX);
   });
 
+  it("splits words on punctuation for word prefixes", () => {
+    expect(matchQuality("Jean-Luc Picard", "luc")).toBe(MATCH_WORD_PREFIX);
+    expect(matchQuality("Mary O'Neil", "neil")).toBe(MATCH_WORD_PREFIX);
+    expect(matchQuality("Q4 (Powers) review", "powers")).toBe(MATCH_WORD_PREFIX);
+    expect(matchQuality("Mary O'Neil", "o'ne")).toBe(MATCH_WORD_PREFIX);
+    expect(matchQuality("Captain Jean-Luc Picard", "jean-luc")).toBe(MATCH_WORD_PREFIX);
+  });
+
   it("scores no match as none", () => {
     expect(matchQuality("Design team", "eam")).toBe(MATCH_NONE);
   });
