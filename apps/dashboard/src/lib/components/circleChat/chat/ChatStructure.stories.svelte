@@ -48,7 +48,11 @@
     );
     if (dimmedChip === null) throw new Error("No dimmed message with a topic chip");
 
-    await userEvent.click(dimmedChip);
+    const dimmedRow = dimmedChip.closest<HTMLElement>("[data-chat-row]");
+    if (dimmedRow === null) throw new Error("No row wrapper for dimmed message");
+    await expect(dimmedChip.closest("[inert]")).not.toBeNull();
+
+    await userEvent.click(dimmedRow);
     await waitFor(() =>
       expect(canvasElement.querySelector('[data-chat-emphasis="focusDimmed"]')).toBeNull(),
     );

@@ -296,7 +296,33 @@ export const UNREAD_SCENARIO: ChatScenario = {
   unreadKey: "kai-pricing",
 };
 
+const AGENT_SCENARIO: ChatScenario = {
+  starts: [],
+  rows: [
+    message({
+      id: "agent-header",
+      author: {
+        actorId: "agent-reviewer",
+        name: "Reintersect product review assistant",
+        shortName: "Reintersect",
+        isViewer: false,
+        identity: {
+          kind: "agent",
+          id: "agent-reviewer",
+          name: "Reintersect product review assistant",
+          subtitle: null,
+          avatarId: "agent-reviewer",
+          href: undefined,
+        },
+      },
+      minutes: 2,
+      text: ["The staging checks are ready to review."],
+    }),
+  ],
+};
+
 export const CHAT_SCENARIOS = {
+  agent: AGENT_SCENARIO,
   conversation: CONVERSATION_SCENARIO,
   unfiled: UNFILED_SCENARIO,
   attachments: ATTACHMENT_SCENARIO,

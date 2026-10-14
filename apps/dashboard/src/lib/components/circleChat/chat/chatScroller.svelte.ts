@@ -9,7 +9,7 @@ export const CHAT_SCROLLER_CLASS =
   "absolute inset-x-0 top-0 flex flex-col overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable]";
 
 export const chatFadeMaskStyle = (reach: number) => ({
-  image: `linear-gradient(to bottom, black calc(100% - ${reach}px), ${reach > 0 ? "transparent" : "black"}), linear-gradient(black, black)`,
+  image: `linear-gradient(to bottom, black calc(100% - ${reach}px), ${reach > 0 ? "rgb(0 0 0 / 0.25)" : "black"}), linear-gradient(black, black)`,
   size: `100% 100%, ${SCROLLBAR_LANE_PX}px 100%`, // i18n-ignore: CSS declaration
   position: "0 0, 100% 0",
   repeat: "no-repeat",

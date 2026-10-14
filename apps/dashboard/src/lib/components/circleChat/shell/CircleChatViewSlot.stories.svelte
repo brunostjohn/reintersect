@@ -30,6 +30,24 @@
       })
       .nextNode();
 
+  const streamCoversComposerCorners = async ({ canvasElement }: PlayContext) => {
+    await waitFor(() => {
+      const scroller = canvasElement.querySelector('[data-testid="circle-chat-scroll"]');
+      const composer = canvasElement.querySelector("[data-chat-composer]");
+      const body = canvasElement.querySelector(CHAT_BODY);
+      if (scroller === null || composer === null || body === null)
+        throw new Error("Chat is not ready");
+
+      expect(scroller.getBoundingClientRect().bottom).toBeCloseTo(
+        composer.getBoundingClientRect().top +
+          Number.parseFloat(getComputedStyle(composer).paddingTop) +
+          32,
+        0,
+      );
+      expect(getComputedStyle(body).fontSize).toBe("16px");
+    });
+  };
+
   const composerFocused = () => document.activeElement?.closest(COMPOSER_EDITOR) ?? null;
 
   const selectLatestMessage = async (canvasElement: HTMLElement) => {
@@ -103,7 +121,7 @@
   };
 </script>
 
-<Story name="Populated, dark" args={{ theme: "dark" }} />
+<Story name="Populated, dark" args={{ theme: "dark" }} play={streamCoversComposerCorners} />
 
 <Story name="Populated, light" args={{ theme: "light" }} />
 
@@ -115,7 +133,7 @@
 
 <Story name="Empty circle" args={{ theme: "dark", state: "empty" }} />
 
-<Story name="Phone" args={{ theme: "dark" }} globals={PHONE} />
+<Story name="Phone" args={{ theme: "dark" }} globals={PHONE} play={streamCoversComposerCorners} />
 
 <Story
   name="Select text and reply quotes it into the composer"

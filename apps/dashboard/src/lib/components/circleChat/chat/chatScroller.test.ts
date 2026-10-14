@@ -14,13 +14,15 @@ describe("chatListEndInset", () => {
 
 describe("chatFadeMaskStyle", () => {
   it("keeps an opaque mask at the end so leaving the bottom never adds a layer", () => {
-    expect(chatFadeMaskStyle(0).image).toContain("black calc(100% - 0px), black)");
+    expect(chatFadeMaskStyle(0).image).toBe(
+      "linear-gradient(to bottom, black calc(100% - 0px), black), linear-gradient(black, black)",
+    );
   });
 
-  it("fades the content but leaves the scrollbar lane unmasked", () => {
-    expect(chatFadeMaskStyle(24)).toEqual({
+  it("caps the linear fade at 75 percent and leaves the scrollbar lane unmasked", () => {
+    expect(chatFadeMaskStyle(100)).toEqual({
       image:
-        "linear-gradient(to bottom, black calc(100% - 24px), transparent), linear-gradient(black, black)",
+        "linear-gradient(to bottom, black calc(100% - 100px), rgb(0 0 0 / 0.25)), linear-gradient(black, black)",
       size: "100% 100%, 16px 100%",
       position: "0 0, 100% 0",
       repeat: "no-repeat",

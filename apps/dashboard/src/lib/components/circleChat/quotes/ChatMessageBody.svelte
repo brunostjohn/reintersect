@@ -43,7 +43,7 @@
   data-anchor-kind="reply"
   data-anchor-id={messageId}
   data-chat-body={messageId}
-  class={cn("text-sm", gif && GIF_FRAME, className)}
+  class={cn("text-base", gif && GIF_FRAME, className)}
   onpointerdown={engage}
   onselectstart={engage}
   {@attach quoteSurface}

@@ -1,5 +1,8 @@
 <script module lang="ts">
   const JUMP_BAND_PX = 40;
+  const COMPOSER_TOP_PADDING_PX = 8;
+  const COMPOSER_CORNER_OVERLAP_PX = 32;
+  const COMPOSER_FADE_BAND_PX = 80;
 </script>
 
 <script lang="ts">
@@ -58,8 +61,8 @@
         teamId={interaction.teamId}
         teamSlug={interaction.teamSlug}
         endInset={composerHeight + JUMP_BAND_PX}
-        fadeInset={composerHeight}
-        fadeBand={JUMP_BAND_PX}
+        fadeInset={Math.max(0, composerHeight - COMPOSER_TOP_PADDING_PX - COMPOSER_CORNER_OVERLAP_PX)}
+        fadeBand={COMPOSER_FADE_BAND_PX}
         jumpButton={false}
         {now}
         {structure}

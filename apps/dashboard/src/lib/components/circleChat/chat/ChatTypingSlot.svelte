@@ -56,7 +56,7 @@
 
 <div
   class={cn(
-    "pointer-events-none flex items-end overflow-hidden px-4 pb-0.5 [contain:strict]",
+    "pointer-events-none flex items-end overflow-hidden pb-0.5 pl-5 pr-4 [contain:strict]",
     className,
   )}
   style:height="{CHAT_TYPING_SLOT_PX}px"

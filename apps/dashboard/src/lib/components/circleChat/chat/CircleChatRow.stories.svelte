@@ -21,6 +21,16 @@
     await expect(row.querySelector("[data-chat-actions]")).not.toBeNull();
   };
 
+  const filteredRowsStayInactive = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const dimmed = canvasElement.querySelector<HTMLElement>('[data-chat-emphasis="focusDimmed"]');
+    if (dimmed === null) throw new Error("Expected a filtered-out message");
+
+    await expect(dimmed.querySelector("[inert]")).not.toBeNull();
+    await expect(dimmed.querySelector("[data-chat-actions]")).toBeNull();
+    await userEvent.click(dimmed);
+    await waitFor(() => expect(canvasElement.querySelector("[inert]")).toBeNull());
+  };
+
   const STATUS_SETTLE = { timeout: 5000 };
 
   const markerOf = (canvasElement: HTMLElement, messageId: string) =>
@@ -135,6 +145,7 @@
 <Story
   name="Focused on one conversation, dark"
   args={{ scenario: "conversation", theme: "dark", initialFocus: "typing" }}
+  play={filteredRowsStayInactive}
 />
 
 <Story
@@ -258,3 +269,8 @@
 <Story asChild name="Quiet hint arriving, light">
   <ChatHintArrivalPlayground theme="light" />
 </Story>
+
+<Story
+  name="Agent name and timestamp in a narrow row"
+  args={{ scenario: "agent", theme: "dark", width: "narrow" }}
+/>

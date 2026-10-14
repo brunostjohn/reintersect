@@ -142,41 +142,43 @@
       onpointerdowncapture={dimmed ? clearFocusInstead : undefined}
       onclickcapture={dimmed ? clearFocusInstead : undefined}
     >
-      {#if label}
-        <div in:reveal data-chat-label-slot="">
-          <ConversationLabelLine
-            {label}
-            variant={structure === "labels" ? "rule" : "quiet"}
-            focused={interaction.isFocused(label.conversationId)}
-            onopen={(event) => focusFromLabel(event, label.conversationId)}
-            onjump={interaction.jumpToMessage}
+      <div inert={dimmed} class={dimmed ? "pointer-events-none" : undefined}>
+        {#if label}
+          <div in:reveal data-chat-label-slot="">
+            <ConversationLabelLine
+              {label}
+              variant={structure === "labels" ? "rule" : "quiet"}
+              focused={interaction.isFocused(label.conversationId)}
+              onopen={(event) => focusFromLabel(event, label.conversationId)}
+              onjump={interaction.jumpToMessage}
+            />
+          </div>
+        {/if}
+
+        {#if row.kind === "message" && row.proactive}
+          <ProactiveAnnotation
+            {row}
+            proactive={row.proactive}
+            anchor={proactiveAnchor({ row, previous })}
           />
-        </div>
-      {/if}
+        {:else if row.kind === "message"}
+          <CircleChatRow {row} {grouped} {structure} tag={topic} tagStatus={inline && chipStatus} />
+        {:else if row.kind === "anchor"}
+          <PostAnchorRow {row} {now} />
+        {:else if row.kind === "call"}
+          <CallRow {row} />
+        {:else if row.event.kind === "call"}
+          <ChatCallEventRow {row} event={row.event} />
+        {:else if row.event.kind === "moveRequest"}
+          <MoveRequestRow {row} event={row.event} {now} />
+        {:else if row.event.kind === "moveLink"}
+          <MoveLinkRow {row} event={row.event} />
+        {:else}
+          <div class="h-2" aria-hidden="true"></div>
+        {/if}
 
-      {#if row.kind === "message" && row.proactive}
-        <ProactiveAnnotation
-          {row}
-          proactive={row.proactive}
-          anchor={proactiveAnchor({ row, previous })}
-        />
-      {:else if row.kind === "message"}
-        <CircleChatRow {row} {grouped} {structure} tag={topic} tagStatus={inline && chipStatus} />
-      {:else if row.kind === "anchor"}
-        <PostAnchorRow {row} {now} />
-      {:else if row.kind === "call"}
-        <CallRow {row} />
-      {:else if row.event.kind === "call"}
-        <ChatCallEventRow {row} event={row.event} />
-      {:else if row.event.kind === "moveRequest"}
-        <MoveRequestRow {row} event={row.event} {now} />
-      {:else if row.event.kind === "moveLink"}
-        <MoveLinkRow {row} event={row.event} />
-      {:else}
-        <div class="h-2" aria-hidden="true"></div>
-      {/if}
-
-      {@render annotate?.(row)}
+        {@render annotate?.(row)}
+      </div>
     </div>
   </div>
 {/if}

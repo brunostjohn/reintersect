@@ -1,6 +1,6 @@
 <script module lang="ts">
   const EDITED_INLINE =
-    "text-sm leading-[1.5] [&>div:first-child]:inline [&>div:first-child>div]:inline [&>div:first-child>div>:last-child]:inline";
+    "text-base leading-[1.5] [&>div:first-child]:inline [&>div:first-child>div]:inline [&>div:first-child>div>:last-child]:inline";
 
   const ROW_INSET_PX = 16;
   const BAR_INSET_PX = 12;
@@ -83,8 +83,12 @@
 
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
-  const hover = useHover(() => interactive.ready);
-  setRichContentInteractive(() => interactive.ready);
+  const live = $derived(
+    interactive.ready &&
+      interaction.emphasis(row.conversation?.conversationId ?? null) !== "focusDimmed",
+  );
+  const hover = useHover(() => live);
+  setRichContentInteractive(() => live);
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
@@ -101,9 +105,7 @@
       ? dropdownOpen || contextMenuOpen
       : sharedMenu.isOpenFor(row.messageId),
   );
-  const active = $derived(
-    interactive.ready && !isEditing && (hover.current || emojiPickerOpen || menuOpen),
-  );
+  const active = $derived(live && !isEditing && (hover.current || emojiPickerOpen || menuOpen));
   const memoKey = $derived(`${row.messageId}:${row.updatedAt}`);
   const referenceBlocks = $derived(holdsBlock(row.content));
   const showRun = $derived(runCardNeeded(row));
@@ -201,7 +203,7 @@
 
     <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
       <DropdownContextMenu.Area
-        disabled={isEditing || !interactive.ready}
+        disabled={isEditing || !live}
         shouldOpen={shouldOpenRichContentContextMenu}
         class={rowClass}
       >
@@ -235,7 +237,7 @@
   <div class="flex gap-3">
     <div class="relative w-8 shrink-0">
       {#if grouped}
-        {#if interactive.ready}
+        {#if live}
           <span
             class="absolute left-1/2 top-0 flex h-[1.5em] -translate-x-1/2 items-center whitespace-nowrap text-sm text-muted-foreground opacity-0 transition-opacity group-hover/chat-row:opacity-100"
             data-chat-gutter-time=""
@@ -246,7 +248,7 @@
       {:else}
         <MemberHoverCard
           memberId={authorMemberId}
-          live={interactive.ready}
+          {live}
           decorative
           class="flex size-8 rounded-full"
         >
@@ -259,26 +261,19 @@
       {#if !grouped}
         <div class={cn("flex min-w-0 items-center gap-2", inline && "lg:pr-48")}>
           <p class="truncate text-sm font-semibold leading-5">
-            <MemberHoverCard
-              memberId={authorMemberId}
-              live={interactive.ready}
-              class={MEMBER_NAME_LINK_CLASS}
-            >
+            <MemberHoverCard memberId={authorMemberId} {live} class={MEMBER_NAME_LINK_CLASS}>
               {row.author.name}
             </MemberHoverCard>
           </p>
-          <ChatStatusMarker memberId={authorMemberId} live={interactive.ready} class="-ml-1" />
-          <ActorChip identity={row.author.identity} size="row" />
-          {#if row.saidAt != null}
-            <MovedTimestamp
-              saidAt={row.saidAt}
-              movedAt={row.createdAt}
-              live={interactive.ready}
-              class="shrink-0"
-            />
-          {:else}
-            <ChatTimestamp time={row.createdAt} live={interactive.ready} class="shrink-0" />
-          {/if}
+          <ChatStatusMarker memberId={authorMemberId} {live} class="-ml-1" />
+          <span class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap">
+            <ActorChip identity={row.author.identity} size="row" />
+            {#if row.saidAt != null}
+              <MovedTimestamp saidAt={row.saidAt} movedAt={row.createdAt} {live} class="shrink-0" />
+            {:else}
+              <ChatTimestamp time={row.createdAt} {live} class="shrink-0" />
+            {/if}
+          </span>
           <MessagePublicLinkMarker {row} />
           {#if tag}
             <ChatRowTag
@@ -286,8 +281,8 @@
               {structure}
               placement="header"
               status={tagStatus}
-              live={interactive.ready}
-              measure={interactive.ready}
+              {live}
+              measure={live}
               bind:width={tagWidth}
             />
           {/if}
@@ -298,7 +293,7 @@
         <MessageReferenceHost
           messageId={row.messageId}
           content={row.content}
-          live={interactive.ready && surface.kind === "circle"}
+          live={live && surface.kind === "circle"}
         >
           {@render message()}
         </MessageReferenceHost>
@@ -310,7 +305,7 @@
 {/snippet}
 
 {#snippet actions(onMore?: () => void)}
-  {#if interactive.ready && !isEditing}
+  {#if live && !isEditing}
     <ChatMessageActions
       open={active}
       inset={actionsInset}
@@ -346,7 +341,7 @@
         {/if}
         {#if row.editedAt}
           <span class="ml-1 whitespace-nowrap align-baseline" data-chat-edited="">
-            <EditedTimestamp editedAt={row.editedAt} live={interactive.ready} />
+            <EditedTimestamp editedAt={row.editedAt} {live} />
           </span>
         {/if}
       </div>
@@ -357,8 +352,8 @@
           {structure}
           placement="line"
           status={tagStatus}
-          live={interactive.ready}
-          measure={interactive.ready}
+          {live}
+          measure={live}
           bind:width={tagWidth}
         />
       {/if}
@@ -382,20 +377,20 @@
           messageId={row.messageId}
           filing={row.filing}
           surface="chat"
-          live={interactive.ready}
+          {live}
           class="mt-1"
         />
       </div>
     {/if}
     {#if extras?.has(row.messageId)}
-      <ChatMessageExtras messageId={row.messageId} live={interactive.ready} class="mt-1 lg:pr-52" />
+      <ChatMessageExtras messageId={row.messageId} {live} class="mt-1 lg:pr-52" />
     {/if}
     {#if row.reactions.length > 0}
       <ChatReactions
         groups={row.reactions}
         onReact={reactions.react}
         onUnreact={reactions.unreact}
-        live={interactive.ready}
+        {live}
         class="mt-1"
       />
     {/if}

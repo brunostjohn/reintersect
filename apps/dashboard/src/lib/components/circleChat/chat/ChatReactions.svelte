@@ -2,7 +2,7 @@
   import { buttonVariants, cn } from "@reintersect/ui";
 
   const PICKER_BUTTON_CLASS =
-    "ml-1 size-6 rounded-full p-1 text-muted-foreground hover:text-foreground";
+    "ml-1 size-6 rounded-full p-0.5 text-muted-foreground hover:text-foreground";
 
   const STAND_IN_CLASS = cn(buttonVariants({ variant: "ghost", size: "sm" }), PICKER_BUTTON_CLASS);
 </script>
@@ -73,7 +73,7 @@
     data-reaction-add="interactive"
     {@attach takeFocus}
   >
-    <SmilePlus class="!size-3.5" />
+    <SmilePlus class="!size-[18px]" />
   </Button>
 {/snippet}
 
@@ -133,7 +133,7 @@
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          class="lucide-icon lucide lucide-smile-plus !size-3.5"
+          class="lucide-icon lucide lucide-smile-plus !size-[18px]"
           aria-hidden="true"
         >
           <path d="M22 11v1a10 10 0 1 1-9-10" />
