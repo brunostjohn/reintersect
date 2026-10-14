@@ -312,7 +312,9 @@
       top={grouped ? GROUPED_BAR_TOP_PX : BAR_TOP_PX}
       bind:emojiPickerOpen
       onReact={(emoji) => reactions.react(emoji, "reaction_picker")}
-      onReply={reply}
+      primaryAction={row.author.isViewer
+        ? { kind: "edit", onSelect: startEdit }
+        : { kind: "reply", onSelect: reply }}
       onCopyLink={copyLink}
       onOpenConversation={openConversation}
       {openConversationIntent}

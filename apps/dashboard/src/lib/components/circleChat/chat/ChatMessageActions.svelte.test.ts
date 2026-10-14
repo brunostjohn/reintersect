@@ -1,12 +1,19 @@
+import type { ChatPrimaryAction } from "$lib/components/circleChat/types";
 import { m } from "@reintersect/copy/messages";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ChatMessageActionsHarness from "./ChatMessageActionsHarness.test.svelte";
+
+const writable = vi.hoisted(() => ({ current: true }));
+
+beforeEach(() => {
+  writable.current = true;
+});
 
 vi.mock("./chatInteraction.svelte", () => ({
   useChatInteraction: () => ({
-    surface: { reactionTeamId: "team-launch", useWritable: () => ({ current: true }) },
+    surface: { reactionTeamId: "team-launch", useWritable: () => writable },
   }),
 }));
 
@@ -22,18 +29,30 @@ const moreButton = () => screen.getByRole("button", { name: m.common_a11y_more_o
 
 const toolbarIcons = () => document.querySelectorAll("[data-chat-actions] svg");
 
-const mountToolbar = (open: boolean) => {
+const mountToolbar = (open: boolean, onEdit?: () => void) => {
   const onReply = vi.fn();
   const onMore = vi.fn();
-  const { rerender } = render(ChatMessageActionsHarness, { open, onReply, onMore });
+  const primaryAction: ChatPrimaryAction = onEdit
+    ? { kind: "edit", onSelect: onEdit }
+    : { kind: "reply", onSelect: onReply };
+  const { rerender } = render(ChatMessageActionsHarness, { open, primaryAction, onMore });
   flushSync();
 
-  return { onReply, onMore, hover: () => rerender({ open: true, onReply, onMore }) };
+  return { onReply, onMore, hover: () => rerender({ open: true, primaryAction, onMore }) };
 };
 
 afterEach(cleanup);
 
 describe("ChatMessageActions", () => {
+  it.each([false, true])("hides editing and replying in a read-only toolbar (open: %s)", (open) => {
+    writable.current = false;
+    mountToolbar(open, vi.fn());
+
+    expect(screen.queryByRole("button", { name: m.common_actions_edit() })).toBeNull();
+    expect(screen.queryByRole("button", { name: m.common_actions_reply() })).toBeNull();
+    expect(screen.getByRole("button", { name: m.common_actions_copy_link() })).toBeTruthy();
+  });
+
   it("renders plain buttons with no tooltips until the row is hovered", () => {
     mountToolbar(false);
 
@@ -80,6 +99,27 @@ describe("ChatMessageActions", () => {
     expect(toolbar.onReply).toHaveBeenCalledOnce();
   });
 
+  it("edits from a plain button when editing is available", async () => {
+    const onEdit = vi.fn();
+    const toolbar = mountToolbar(false, onEdit);
+
+    await fireEvent.click(screen.getByRole("button", { name: m.common_actions_edit() }));
+
+    expect(onEdit).toHaveBeenCalledOnce();
+    expect(toolbar.onReply).not.toHaveBeenCalled();
+  });
+
+  it("keeps the edit action when the row toolbar becomes interactive", async () => {
+    const onEdit = vi.fn();
+    const toolbar = mountToolbar(false, onEdit);
+
+    await toolbar.hover();
+    await fireEvent.click(screen.getByRole("button", { name: m.common_actions_edit() }));
+
+    expect(onEdit).toHaveBeenCalledOnce();
+    expect(toolbar.onReply).not.toHaveBeenCalled();
+  });
+
   it("keeps keyboard focus on the same action when it goes live", () => {
     mountToolbar(false);
 
@@ -103,7 +143,7 @@ describe("ChatMessageActions", () => {
     const attached: Array<HTMLElement> = [];
     const props = {
       open: false,
-      onReply: vi.fn(),
+      primaryAction: { kind: "reply", onSelect: vi.fn() } satisfies ChatPrimaryAction,
       onOpenConversation: vi.fn(),
       openConversationIntent: (element: HTMLElement) => {
         attached.push(element);

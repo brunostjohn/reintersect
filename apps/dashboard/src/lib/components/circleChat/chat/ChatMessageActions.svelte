@@ -18,10 +18,12 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import type { ChatPrimaryAction } from "$lib/components/circleChat/types";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import LinkIcon from "@lucide/svelte/icons/link";
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
   import PanelRightOpen from "@lucide/svelte/icons/panel-right-open";
+  import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { m } from "@reintersect/copy/messages";
@@ -42,7 +44,7 @@
     top?: number;
     emojiPickerOpen?: boolean;
     onReact: (emoji: string) => void;
-    onReply?: () => void;
+    primaryAction?: ChatPrimaryAction;
     onCopyLink: () => void;
     onOpenConversation?: () => void;
     openConversationIntent?: Attachment<HTMLElement>;
@@ -56,7 +58,7 @@
     top = -16,
     emojiPickerOpen = $bindable(false),
     onReact,
-    onReply,
+    primaryAction,
     onCopyLink,
     onOpenConversation,
     openConversationIntent,
@@ -82,6 +84,21 @@
     onpointerdown: (event: PointerEvent) => event.preventDefault(),
     onmousedown: (event: MouseEvent) => event.preventDefault(),
   };
+
+  const messageAction = $derived.by(() => {
+    if (primaryAction === undefined) return undefined;
+
+    const editing = primaryAction.kind === "edit";
+
+    return {
+      icon: editing ? Pencil : ReplyIcon,
+      label: editing ? m.common_actions_edit() : m.common_actions_reply(),
+      props: {
+        ...(editing ? {} : keepComposerFocus),
+        onclick: primaryAction.onSelect,
+      },
+    };
+  });
 
   const buttonsOf = (element: HTMLElement) => [...element.querySelectorAll("button")];
 
@@ -165,12 +182,8 @@
         </Popover.Trigger>
       </ReactionPicker>
 
-      {#if onReply}
-        {@render action({
-          icon: ReplyIcon,
-          label: m.common_actions_reply(),
-          props: { ...keepComposerFocus, onclick: onReply },
-        })}
+      {#if messageAction}
+        {@render action(messageAction)}
       {/if}
     {/if}
 
@@ -221,14 +234,12 @@
         onclick={() => (emojiPickerOpen = true)}
       ></button>
 
-      {#if onReply}
+      {#if messageAction}
         <button
           type="button"
           class={STAND_IN_CLASS}
-          aria-label={m.common_actions_reply()}
-          onpointerdown={keepComposerFocus.onpointerdown}
-          onmousedown={keepComposerFocus.onmousedown}
-          onclick={onReply}
+          aria-label={messageAction.label}
+          {...messageAction.props}
         ></button>
       {/if}
     {/if}

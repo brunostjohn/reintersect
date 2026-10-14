@@ -93,6 +93,10 @@
     copyPaneMessageLink({ teamSlug: interaction.teamSlug, messageId });
   };
 
+  const startEdit = () => {
+    editDrafts.start(editKey, row.sourceContent);
+  };
+
   $effect(() => menu?.register(messageId, () => row));
 </script>
 
@@ -206,7 +210,9 @@
       open={active}
       bind:emojiPickerOpen
       onReact={(emoji) => reactions.react(emoji, "reaction_picker")}
-      onReply={reply}
+      primaryAction={row.author.isViewer
+        ? { kind: "edit", onSelect: startEdit }
+        : { kind: "reply", onSelect: reply }}
       onCopyLink={copyLink}
       onShowInChat={showInChat}
       onMore={() => menu?.openFrom(row.messageId)}

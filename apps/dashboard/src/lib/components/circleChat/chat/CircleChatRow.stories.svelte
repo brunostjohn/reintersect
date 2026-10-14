@@ -1,6 +1,7 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, userEvent, waitFor } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import ChatHintArrivalPlayground from "./ChatHintArrivalPlayground.svelte";
   import ChatRowsPlayground from "./ChatRowsPlayground.svelte";
   import { HINT_ARRIVING_ID, HINT_LONG_ID } from "./hintScenarioFixtures";
@@ -12,6 +13,27 @@
   });
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
+
+  const editOwnMessage = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>('[data-chat-message="theo-follow"]');
+    if (row === null) throw new Error("Own message is missing");
+
+    await userEvent.hover(row);
+    await userEvent.click(within(row).getByRole("button", { name: m.common_actions_edit() }));
+    await waitFor(() => expect(row.querySelector('[contenteditable="true"]')).not.toBeNull());
+    await userEvent.click(
+      within(row).getByRole("button", { name: m.circle_chat_stream_edit_cancel() }),
+    );
+    await userEvent.hover(row);
+    await userEvent.click(within(row).getByRole("button", { name: m.common_a11y_more_options() }));
+    await waitFor(() =>
+      expect(
+        within(canvasElement.ownerDocument.body).getByRole("menuitem", {
+          name: m.common_actions_reply(),
+        }),
+      ).toBeVisible(),
+    );
+  };
 
   const hoverMessage = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const row = canvasElement.querySelector<HTMLElement>('[data-chat-message="ada-pricing"]');
@@ -273,4 +295,14 @@
 <Story
   name="Agent name and timestamp in a narrow row"
   args={{ scenario: "agent", theme: "dark", width: "narrow" }}
+/>
+
+<Story name="List alignment, dark" args={{ scenario: "lists", theme: "dark" }} />
+
+<Story name="List alignment, light" args={{ scenario: "lists", theme: "light" }} />
+
+<Story
+  name="Edit own message from toolbar"
+  args={{ scenario: "conversation", theme: "dark" }}
+  play={editOwnMessage}
 />

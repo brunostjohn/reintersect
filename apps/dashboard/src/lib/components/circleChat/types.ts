@@ -15,6 +15,11 @@ import type { MessageAttachmentView } from "$lib/components/agents/model";
 import type { ReactionGroup } from "$lib/components/reactions/reactionActors";
 import type { ActorIdentity } from "$lib/identity/actorIdentity";
 
+export interface ChatPrimaryAction {
+  readonly kind: "edit" | "reply";
+  readonly onSelect: () => void;
+}
+
 export type {
   CircleStatusState,
   ConversationPhase,

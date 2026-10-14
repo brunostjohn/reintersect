@@ -1,17 +1,19 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
+  import type { ChatPrimaryAction } from "$lib/components/circleChat/types";
   import { DropdownContextMenu, Tooltip } from "@reintersect/ui";
   import ChatMessageActions from "./ChatMessageActions.svelte";
 
   interface Props {
     open: boolean;
-    onReply: () => void;
+    primaryAction: ChatPrimaryAction;
     onMore?: () => void;
     onOpenConversation?: () => void;
     openConversationIntent?: Attachment<HTMLElement>;
   }
 
-  const { open, onReply, onMore, onOpenConversation, openConversationIntent }: Props = $props();
+  const { open, primaryAction, onMore, onOpenConversation, openConversationIntent }: Props =
+    $props();
 
   let emojiPickerOpen = $state(false);
 </script>
@@ -22,7 +24,7 @@
       open={open || emojiPickerOpen}
       bind:emojiPickerOpen
       onReact={() => undefined}
-      {onReply}
+      {primaryAction}
       onCopyLink={() => undefined}
       {onOpenConversation}
       {openConversationIntent}

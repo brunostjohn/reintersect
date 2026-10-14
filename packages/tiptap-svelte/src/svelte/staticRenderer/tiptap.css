@@ -256,7 +256,7 @@ img.ProseMirror-separator {
   list-style-position: outside;
   margin-bottom: var(--tiptap-list-gap);
   margin-top: var(--tiptap-list-gap);
-  @apply pl-6;
+  padding-inline-start: 2em;
 }
 
 .tiptapEditor ol:where(:not(.notiptap, .notiptap-subtree *)) {

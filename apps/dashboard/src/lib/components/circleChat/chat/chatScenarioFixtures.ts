@@ -1,5 +1,11 @@
 import type { ChatRow } from "$lib/components/circleChat/types";
 import {
+  bulletListNode,
+  documentNode,
+  textNode,
+  textParagraphNode,
+} from "@reintersect/tiptap/isomorphic";
+import {
   TRAY_DOC,
   TRAY_FILES,
   TRAY_OVERFLOW,
@@ -321,7 +327,44 @@ const AGENT_SCENARIO: ChatScenario = {
   ],
 };
 
+const LIST_SCENARIO: ChatScenario = {
+  starts: [],
+  rows: [
+    message({
+      id: "list-alignment",
+      author: ADA,
+      minutes: 2,
+      content: documentNode([
+        textParagraphNode("A few things to check before we ship:"),
+        bulletListNode([
+          [textNode("Keep the bullets inside the message column.")],
+          [
+            textNode(
+              "This longer item wraps onto another line on a phone, keeping its continuation aligned with the item text.",
+            ),
+          ],
+        ]),
+        {
+          type: "orderedList",
+          attrs: { start: 10 },
+          content: [
+            {
+              type: "listItem",
+              content: [
+                textParagraphNode("Check numbered and nested lists too."),
+                bulletListNode([[textNode("Nested bullets keep their own indentation.")]]),
+              ],
+            },
+          ],
+        },
+        textParagraphNode("The next paragraph returns to the message edge."),
+      ]),
+    }),
+  ],
+};
+
 export const CHAT_SCENARIOS = {
+  lists: LIST_SCENARIO,
   agent: AGENT_SCENARIO,
   conversation: CONVERSATION_SCENARIO,
   unfiled: UNFILED_SCENARIO,

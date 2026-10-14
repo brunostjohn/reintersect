@@ -4,6 +4,8 @@
   import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
   import { paneGroupContentWidth } from "$lib/components/agents/panel/paneMotion.svelte";
   import PanePlayground from "./PanePlayground.svelte";
+  import { commentIdOf } from "./paneStoryFixtures";
+  import { BACKEND } from "./paneStorySpecs";
   import { threadPaneDefaultSize } from "./paneWidth.svelte";
 
   const { Story } = defineMeta({
@@ -188,6 +190,38 @@
     );
   };
 
+  const messageActions = async ({ canvasElement }: PlayContext) => {
+    await toTheTop(canvasElement);
+
+    const own = await waitFor(() => {
+      const row = canvasElement.querySelector<HTMLElement>(
+        `[data-circle-pane-message="${commentIdOf(BACKEND, "w003")}"]`,
+      );
+      if (row === null) throw new Error("Own pane message is missing");
+
+      return row;
+    }, SETTLE_TIMEOUT);
+    const other = await waitFor(() => {
+      const row = canvasElement.querySelector<HTMLElement>(
+        `[data-circle-pane-message="${commentIdOf(BACKEND, "w004")}"]`,
+      );
+      if (row === null) throw new Error("Other pane message is missing");
+
+      return row;
+    }, SETTLE_TIMEOUT);
+
+    await userEvent.hover(own);
+    await userEvent.click(within(own).getByRole("button", { name: m.common_actions_edit() }));
+    await waitFor(() => expect(own.querySelector('[contenteditable="true"]')).not.toBeNull());
+    await userEvent.click(
+      within(own).getByRole("button", { name: m.circle_chat_stream_edit_cancel() }),
+    );
+
+    await userEvent.hover(other);
+    await userEvent.click(within(other).getByRole("button", { name: m.common_actions_reply() }));
+    await waitFor(() => expect(other.hasAttribute("data-reply-target")).toBe(true));
+  };
+
   const composerWakesAfterSettle = async ({ canvasElement }: PlayContext) => {
     await waitFor(() => {
       const pane = canvasElement.querySelector("[data-circle-pane]");
@@ -273,6 +307,12 @@
 <Story
   name="Decision, then moved to doing, light"
   args={{ theme: "light", scenario: "decidedThenDoing" }}
+/>
+
+<Story
+  name="Long history message actions, dark"
+  args={{ theme: "dark", scenario: "longHistory" }}
+  play={messageActions}
 />
 
 <Story name="Long history, dark" args={{ theme: "dark", scenario: "longHistory" }} />

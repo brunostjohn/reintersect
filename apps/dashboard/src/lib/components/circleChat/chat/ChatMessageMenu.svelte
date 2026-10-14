@@ -58,7 +58,7 @@
   <RichContentContextMenuItems />
 
   {#if permissions.canWrite}
-    <DropdownContextMenu.Item onlyContextMenu closeOnSelect onSelect={onReply}>
+    <DropdownContextMenu.Item onlyContextMenu={!canEdit} closeOnSelect onSelect={onReply}>
       <ReplyIcon class="mr-2 size-4" />
       {m.common_actions_reply()}
     </DropdownContextMenu.Item>
