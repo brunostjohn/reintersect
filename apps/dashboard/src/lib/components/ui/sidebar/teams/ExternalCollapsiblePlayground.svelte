@@ -20,6 +20,7 @@
   interface Props {
     state?:
       | "populated"
+      | "exactly-five"
       | "mixed"
       | "discord"
       | "long-names"
@@ -217,6 +218,7 @@
 
     if (state === "empty") return [];
     if (state === "long-names") return [{ ...STORY_LONG_NAMES_CIRCLE, emoji: "🤝" }];
+    if (state === "exactly-five") return [...linked, ...DETACHED_CIRCLES.slice(0, 1)];
     if (state === "mixed" || state === "hidden-news") {
       return [...linked, ...DETACHED_CIRCLES, ...DISCORD_CIRCLES];
     }

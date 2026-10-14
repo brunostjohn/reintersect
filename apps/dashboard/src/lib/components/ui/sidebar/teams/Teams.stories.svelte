@@ -42,6 +42,17 @@
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
   };
 
+  const allCirclesFit = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll("[data-sidebar-activity^='circle:']")).toHaveLength(3),
+    );
+    await expect(
+      canvas.queryByRole("link", { name: new RegExp(m.sidebar_circles_see_more()) }),
+    ).toBeNull();
+  };
+
   const pinnedCircleMenu = async ({ canvasElement }: PlayContext) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
@@ -95,7 +106,7 @@
 <Story name="Pins, Active and See more with hidden news" play={pinsAndSeeMore} />
 <Story name="Right-click menu on a pinned circle" play={pinnedCircleMenu} />
 <Story name="Menu on an active circle" play={activeCircleMenu} />
-<Story name="A few circles that all fit" args={{ state: "fits" }} />
+<Story name="A few circles that all fit" args={{ state: "fits" }} play={allCirclesFit} />
 <Story name="Active hidden, pins only" args={{ state: "active-hidden" }} />
 <Story name="New member, open circles to join" args={{ state: "new-member" }} />
 <Story

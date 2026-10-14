@@ -68,6 +68,10 @@
       Option.fromNullable(signalsById.get(personId)),
     ),
   );
+  const shownPersonIds = $derived(new Set([...pinned, ...active].map(({ personId }) => personId)));
+  const hasMorePeople = $derived(
+    people.signals.some(({ personId }) => !shownPersonIds.has(personId)),
+  );
   const hiddenNews = $derived(
     hasHiddenNews({
       signals: people.signals,
@@ -113,17 +117,19 @@
           status={person}
         />
       {/each}
-      <SidebarSeeMoreRow
-        href={allPeopleHref}
-        label={m.sidebar_people_see_more()}
-        active={page.url.pathname === allPeopleHref}
-        newsLabel={hiddenNews ? m.people_sidebar_hidden_activity() : undefined}
-        testId="allPeopleRow"
-      >
-        {#snippet prefetch()}
-          <PeopleAllPrefetch />
-        {/snippet}
-      </SidebarSeeMoreRow>
+      {#if hasMorePeople}
+        <SidebarSeeMoreRow
+          href={allPeopleHref}
+          label={m.sidebar_people_see_more()}
+          active={page.url.pathname === allPeopleHref}
+          newsLabel={hiddenNews ? m.people_sidebar_hidden_activity() : undefined}
+          testId="allPeopleRow"
+        >
+          {#snippet prefetch()}
+            <PeopleAllPrefetch />
+          {/snippet}
+        </SidebarSeeMoreRow>
+      {/if}
       {#if isAdmin}
         <Sidebar.MenuItem {@attach inviteIntent.attach}>
           <Sidebar.MenuButton

@@ -94,3 +94,11 @@ test("warms the invites page and its code once the invite row has intent", async
   });
   expect(view.getByTestId("prefetch-probe")).toBeTruthy();
 });
+
+test("hides See more when every teammate is already shown", async () => {
+  const view = render(PeoplePlayground, { state: "small", admin: true });
+  await tick();
+
+  expect(view.container.querySelectorAll("[data-sidebar-activity^='person:']")).toHaveLength(3);
+  expect(view.queryByTestId("allPeopleRow")).toBeNull();
+});

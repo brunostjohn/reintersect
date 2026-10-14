@@ -50,7 +50,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("lists the three most active external circles and links to the rest", async () => {
+test("lists the five most active external circles and links to the rest", async () => {
   const view = await renderSection({ state: "mixed", admin: true });
 
   expect(view.getByRole("link", { name: /Rocicorp/ }).textContent).toContain("Vendor: Rocicorp");
@@ -61,12 +61,22 @@ test("lists the three most active external circles and links to the rest", async
     m.connect_sidebar_connected_circle(),
   );
   expect(view.getByRole("link", { name: /Acme/ })).toBeTruthy();
-  expect(view.queryByRole("link", { name: /Northwind/ })).toBeNull();
+  expect(view.getByRole("link", { name: /Northwind launch/ })).toBeTruthy();
+  expect(view.getByRole("link", { name: /Hooli support/ })).toBeTruthy();
+  expect(view.queryByRole("link", { name: /Launch partners/ })).toBeNull();
   expect(view.queryByRole("link", { name: /Globex pilot/ })).toBeNull();
   expect(view.getByRole("link", { name: m.sidebar_circles_see_more() }).getAttribute("href")).toBe(
     "/circles/all?external=true",
   );
   expect(view.getByRole("button", createRow())).toBeTruthy();
+});
+
+test("shows exactly five external circles without a See more row", async () => {
+  const view = await renderSection({ state: "exactly-five", admin: false });
+
+  expect(view.getAllByRole("link")).toHaveLength(5);
+  expect(view.getByRole("link", { name: /Hooli support/ })).toBeTruthy();
+  expect(view.queryByRole("link", { name: m.sidebar_circles_see_more() })).toBeNull();
 });
 
 test("keeps the section with only the create row before the first external circle", async () => {

@@ -75,6 +75,9 @@
     await waitFor(() =>
       expect(rowNames(canvasElement)).toEqual(["Ada Okafor", "Austin Powers", "Fabia Becaus"]),
     );
+    await expect(
+      within(canvasElement).queryByRole("link", { name: new RegExp(m.sidebar_people_see_more()) }),
+    ).toBeNull();
   };
 
   const thinWorkspaceFills = async ({ canvasElement }: PlayContext) => {

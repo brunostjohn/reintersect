@@ -1,0 +1,102 @@
+<script lang="ts">
+  import { Sidebar, setIsPhoneContext } from "@reintersect/ui";
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { setContext } from "svelte";
+  import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import Agents from "$lib/components/ui/sidebar/agents/Agents.svelte";
+  import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
+  import { useAgentNoun, useSidebarSections } from "$lib/preferences";
+
+  interface Props {
+    state?: "loading" | "error" | "empty" | "fits" | "overflow" | "current11" | "current12";
+  }
+
+  const { state = "overflow" }: Props = $props();
+
+  const RESPONDED_AT = new Date("2026-09-23T08:00:00.000Z").getTime();
+  const SESSION = STORY_ZERO_SESSION;
+  const ROW_COUNTS = {
+    loading: 0,
+    error: 0,
+    empty: 0,
+    fits: 10,
+    overflow: 11,
+    current11: 11,
+    current12: 12,
+  } as const;
+  const QUERY_DETAILS = {
+    loading: UNKNOWN,
+    error: ERRORED,
+    empty: COMPLETE,
+    fits: COMPLETE,
+    overflow: COMPLETE,
+    current11: COMPLETE,
+    current12: COMPLETE,
+  } as const;
+  const conversations = $derived(
+    Array.from({ length: ROW_COUNTS[state] }, (_, index) => ({
+      id: `conversation-${index}`,
+      title: `Conversation ${index + 1}`,
+      conversationType: "reintersect",
+      memberId: SESSION.memberId,
+      hasError: false,
+      ongoingStreamId: null,
+      generationRequestedAt: null,
+      lastMessageAt: RESPONDED_AT,
+      lastRespondedAt: RESPONDED_AT,
+      lastRespondedById: SESSION.memberId,
+      systemEvents: undefined,
+      readStates: undefined,
+      mutes: undefined,
+      archivedAt: null,
+      sharedWithMembers: [],
+      sharedWithCircles: [],
+    })),
+  );
+  const queryDetails = $derived(QUERY_DETAILS[state]);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: "static", refetchOnWindowFocus: false } },
+  });
+
+  setContext(AUTH_CTX_KEY, SESSION);
+  setIsPhoneContext();
+  useAgentNoun().bindUser(SESSION.userId);
+  useSidebarSections().bindUser(SESSION.userId);
+  setStoryZero((queryName, args) => {
+    if (queryName === "ai.sidebarConversations") {
+      return {
+        current:
+          state === "loading" || state === "error"
+            ? undefined
+            : conversations.map((conversation) => ({
+                id: `participant-${conversation.id}`,
+                conversationId: conversation.id,
+                conversation,
+              })),
+        details: queryDetails,
+      };
+    }
+    if (queryName === "ai.conversation") {
+      const { id } = args as { id: string };
+
+      return {
+        current: conversations.find((conversation) => conversation.id === id),
+        details: COMPLETE,
+      };
+    }
+    if (queryName === "favourites.mine") return { current: [], details: COMPLETE };
+
+    return { current: undefined, details: COMPLETE };
+  });
+</script>
+
+<QueryClientProvider client={queryClient}>
+  <div class="w-72 bg-background p-2 text-foreground">
+    <Sidebar.Provider class="min-h-0 max-h-[36rem] flex-col">
+      <Sidebar.Content>
+        <Agents />
+      </Sidebar.Content>
+    </Sidebar.Provider>
+  </div>
+</QueryClientProvider>

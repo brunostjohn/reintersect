@@ -59,7 +59,12 @@
     if (state === "new-member") return [EVERYONES, ...OPEN];
     if (state === "empty" || state === "loading" || state === "error") return [];
 
-    return [...STORY_PINNED, ...STORY_ACTIVE, ...STORY_QUIET];
+    return [
+      ...STORY_PINNED,
+      ...STORY_ACTIVE,
+      { slug: "operations", name: "Operations", emoji: "📦", visitedDaysAgo: 12, news: true },
+      ...STORY_QUIET,
+    ];
   });
   const memberships = $derived(circles.map(storyMembership));
   const menu = $derived(storyCircleMenu({ memberships, admin }));

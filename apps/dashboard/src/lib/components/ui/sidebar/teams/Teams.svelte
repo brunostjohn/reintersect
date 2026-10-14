@@ -94,6 +94,12 @@
     Array.filter(live(ranked.active), ({ joined }) => joined || !nothingJoined),
   );
   const peeks = $derived(live(rankedPeeks));
+  const shownTeamIds = $derived(
+    new Set([...pinned, ...active, ...peeks].map(({ teamId }) => teamId)),
+  );
+  const hasMoreCircles = $derived(
+    circles.signals.some(({ teamId, team }) => !(team.external || shownTeamIds.has(teamId))),
+  );
   const hiddenNews = $derived(
     hasHiddenNews({
       signals: circles.signals,
@@ -157,29 +163,31 @@
           onJoin={() => void join.mutate({ teamId: team.id })}
         />
       {/each}
-      <SidebarSeeMoreRow
-        href={allCirclesHref}
-        label={m.sidebar_circles_see_more()}
-        active={page.url.pathname === allCirclesHref && !externalFilterFrom(page.url.searchParams)}
-        newsLabel={hiddenNews ? m.circles_sidebar_hidden_activity() : undefined}
-        menuLabel={m.circles_sidebar_all_circles_options()}
-        testId="allCirclesRow"
-      >
-        {#snippet menu()}
-          <DropdownContextMenu.Item onSelect={toggleActive}>
-            {#if lists.activeHidden}
-              <Eye class="mr-2 size-4" />
-              <span>{m.circles_sidebar_show_active()}</span>
-            {:else}
-              <EyeOff class="mr-2 size-4" />
-              <span>{m.circles_sidebar_hide_active()}</span>
-            {/if}
-          </DropdownContextMenu.Item>
-        {/snippet}
-        {#snippet prefetch()}
-          <CirclesAllPrefetch signals={circles.signals} />
-        {/snippet}
-      </SidebarSeeMoreRow>
+      {#if hasMoreCircles}
+        <SidebarSeeMoreRow
+          href={allCirclesHref}
+          label={m.sidebar_circles_see_more()}
+          active={page.url.pathname === allCirclesHref && !externalFilterFrom(page.url.searchParams)}
+          newsLabel={hiddenNews ? m.circles_sidebar_hidden_activity() : undefined}
+          menuLabel={m.circles_sidebar_all_circles_options()}
+          testId="allCirclesRow"
+        >
+          {#snippet menu()}
+            <DropdownContextMenu.Item onSelect={toggleActive}>
+              {#if lists.activeHidden}
+                <Eye class="mr-2 size-4" />
+                <span>{m.circles_sidebar_show_active()}</span>
+              {:else}
+                <EyeOff class="mr-2 size-4" />
+                <span>{m.circles_sidebar_hide_active()}</span>
+              {/if}
+            </DropdownContextMenu.Item>
+          {/snippet}
+          {#snippet prefetch()}
+            <CirclesAllPrefetch signals={circles.signals} />
+          {/snippet}
+        </SidebarSeeMoreRow>
+      {/if}
     {:else if circles.notFound || !circles.loading}
       <TeamsEmptyState {isAdmin} onClickCreateCircle={() => (createNewOpen = true)} />
     {:else}

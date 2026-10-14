@@ -9,8 +9,9 @@
 </script>
 
 <Story name="Slack, Discord, Reintersect and disconnected peers" />
+<Story name="Five external circles without See all" args={{ state: "exactly-five" }} />
 <Story name="Every state with the create row" args={{ state: "mixed", admin: true }} />
-<Story name="Top three, See all with hidden news" args={{ state: "hidden-news" }} />
+<Story name="Top five, See all with hidden news" args={{ state: "hidden-news" }} />
 <Story name="Discord paused, lapsed, revoked and long names" args={{ state: "discord" }} />
 <Story name="No external circles yet, create row only" args={{ state: "empty", admin: true }} />
 <Story name="Long names on a disconnected copy" args={{ state: "long-names" }} />

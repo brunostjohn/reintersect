@@ -2,8 +2,8 @@ import type { CircleSignal } from "./circleSignals";
 import { isEveryoneCircle } from "@reintersect/effect/schema";
 import { Array, Duration, Option, Order } from "effect";
 
-export const CIRCLE_ACTIVE_LIMIT = 5;
-export const CIRCLE_EXTERNAL_LIMIT = 3;
+export const CIRCLE_ACTIVE_LIMIT = 7;
+export const CIRCLE_EXTERNAL_LIMIT = 5;
 export const CIRCLE_FADE_AFTER = Duration.days(30);
 
 type Signal = CircleSignal;

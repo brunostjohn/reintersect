@@ -52,7 +52,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test("shows pins, five Active circles led by what needs you, and See more", async () => {
+test("shows pins, seven Active circles led by what needs you, and See more", async () => {
   const view = await renderSection({ state: "capped" });
   const links = circleLinks(view);
 
@@ -63,7 +63,7 @@ test("shows pins, five Active circles led by what needs you, and See more", asyn
     "Pricing",
     "Hiring",
   ]);
-  expect(links).toHaveLength(8);
+  expect(links).toHaveLength(10);
   expect(view.getAllByLabelText(m.circles_all_pinned())).toHaveLength(3);
   expect(view.getByRole("link", { name: new RegExp(m.sidebar_circles_see_more()) })).toBeTruthy();
   expect(view.getByText(m.circles_sidebar_hidden_activity())).toBeTruthy();
@@ -109,11 +109,18 @@ test("keeps everyone's General above the open circles a new member can join", as
     "Random",
     "Podcast",
   ]);
-  expect(links).toHaveLength(6);
+  expect(links).toHaveLength(7);
   expect(links.filter((link) => link.includes("Random"))).toHaveLength(1);
-  expect(view.getAllByRole("button", { name: /^Join / })).toHaveLength(5);
+  expect(view.getAllByRole("button", { name: /^Join / })).toHaveLength(6);
   expect(
     view.queryByRole("button", { name: m.circles_sidebar_join_circle({ name: "General" }) }),
   ).toBeNull();
   expect(view.queryByLabelText(m.circles_all_pinned())).toBeNull();
+});
+
+test("hides See more when every circle is already shown", async () => {
+  const view = await renderSection({ state: "fits" });
+
+  expect(circleLinks(view)).toHaveLength(3);
+  expect(view.queryByTestId("allCirclesRow")).toBeNull();
 });

@@ -1071,9 +1071,10 @@ completion state in the relational layer, so the dashboard treats every row as o
 Existing-conversation links use the shared agent intent hook; the app shell warms sidebar
 metadata and models without fanning out transcript queries.
 
-The sidebar's initial query fetches eleven conversations: ten displayed rows and one overflow
-row for the See more link. Its preload uses the same helper and limit. An active conversation
-outside the displayed ten uses a separate singular query; the full conversation list keeps its
+The sidebar's initial query fetches twelve conversations: ten displayed rows and two overflow
+rows, so See more remains accurate when the active conversation is carried into the sidebar.
+Its preload uses the same helper and limit. An active conversation outside the displayed ten
+uses a separate singular query; the full conversation list keeps its
 own paginated query. `ai.sidebarConversations` keeps its conversation access check parent-driven
 with `flip: false`. Its embedded conversation carries read/mute/initiation state plus at most one
 raw member grant and one raw circle grant, sufficient for the shared icon. It does not hydrate

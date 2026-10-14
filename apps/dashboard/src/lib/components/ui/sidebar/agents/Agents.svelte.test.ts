@@ -166,6 +166,46 @@ describe("Agents sidebar", () => {
     expect(screen.queryByText("Conversation 10")).toBeNull();
   });
 
+  it("hides See more when the only overflow conversation is already pinned", () => {
+    resetConversationsQuery({ current: makeConversations(11) });
+    offListConversationQuery.current = {
+      id: "conversation-10",
+      title: "Conversation 10",
+      ongoingStreamId: null,
+    };
+    visitConversation("/agents/conversation-10");
+
+    renderAgents();
+
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(11);
+    expect(screen.queryByText("See more")).toBeNull();
+  });
+
+  it("shows See more when another conversation remains hidden after pinning the current one", () => {
+    resetConversationsQuery({ current: makeConversations(12) });
+    offListConversationQuery.current = {
+      id: "conversation-10",
+      title: "Conversation 10",
+      ongoingStreamId: null,
+    };
+    visitConversation("/agents/conversation-10");
+
+    renderAgents();
+
+    expect(screen.getAllByTestId("agentButton")).toHaveLength(11);
+    expect(screen.getByText("See more")).toBeTruthy();
+  });
+
+  it("hides See more when the current overflow conversation is in expanded favourites", () => {
+    resetConversationsQuery({ current: makeConversations(11) });
+    favouritesState.conversationIds = ["conversation-10"];
+    visitConversation("/agents/conversation-10");
+
+    renderAgents();
+
+    expect(screen.queryByText("See more")).toBeNull();
+  });
+
   it("pins the conversation being viewed when it falls outside the sidebar page", () => {
     resetConversationsQuery({ current: makeConversations(20) });
     offListConversationQuery.current = {

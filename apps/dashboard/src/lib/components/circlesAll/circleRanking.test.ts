@@ -2,6 +2,7 @@ import { Array, Duration, Order } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   CIRCLE_ACTIVE_LIMIT,
+  CIRCLE_EXTERNAL_LIMIT,
   circlesAllSections,
   isFaded,
   joinedNothing,
@@ -221,7 +222,15 @@ describe("sidebarCircles", () => {
       activeHidden: false,
     });
 
-    expect(names(result.active)).toEqual(["waiting", "mentioned", "visit-0", "visit-1", "visit-2"]);
+    expect(names(result.active)).toEqual([
+      "waiting",
+      "mentioned",
+      "visit-0",
+      "visit-1",
+      "visit-2",
+      "visit-3",
+      "visit-4",
+    ]);
     expect(result.active).toHaveLength(CIRCLE_ACTIVE_LIMIT);
   });
 
@@ -243,7 +252,7 @@ describe("sidebarCircles", () => {
 
   it("fades untouched circles, keeps muted ones out, and flags hidden news", () => {
     const memberships = [
-      ...Array.makeBy(5, (index) => membership({ name: `fresh-${index}` })),
+      ...Array.makeBy(CIRCLE_ACTIVE_LIMIT, (index) => membership({ name: `fresh-${index}` })),
       membership({ name: "stale", lastVisitedAt: NOW - 40 * DAY }),
       membership({ name: "muted", notificationsMutedAt: NOW - DAY }),
     ];
@@ -259,12 +268,13 @@ describe("sidebarCircles", () => {
 
     expect(names(result.active)).not.toContain("stale");
     expect(names(result.active)).not.toContain("muted");
+    expect(result.active).toHaveLength(CIRCLE_ACTIVE_LIMIT);
     expect(result.hiddenHasNew).toBe(true);
   });
 
   it("lets a mention bring a faded circle back", () => {
     const memberships = [
-      ...Array.makeBy(5, (index) => membership({ name: `fresh-${index}` })),
+      ...Array.makeBy(CIRCLE_ACTIVE_LIMIT, (index) => membership({ name: `fresh-${index}` })),
       membership({ name: "stale", lastVisitedAt: NOW - 40 * DAY }),
     ];
     const result = sidebarCircles({
@@ -334,16 +344,50 @@ describe("isFaded", () => {
 });
 
 describe("sidebarExternal", () => {
-  it("caps external circles at three by activity and flags the rest", () => {
-    const signals = Array.map(
-      signalsOf(Array.makeBy(5, (index) => membership({ name: `ext-${index}`, external: true }))),
-      (signal, index) => ({ ...signal, lastActivityAt: NOW - index * DAY, hasNew: index === 4 }),
+  const externalSignals = (count: number) =>
+    Array.map(
+      signalsOf(
+        Array.makeBy(count, (index) => membership({ name: `ext-${index}`, external: true })),
+      ),
+      (signal, index) => ({
+        ...signal,
+        lastActivityAt: NOW - index * DAY,
+        hasNew: index === count - 1,
+      }),
     );
-    const result = sidebarExternal({ signals, currentTeamId: undefined });
 
-    expect(names(result.top)).toEqual(["ext-0", "ext-1", "ext-2"]);
+  it("shows all five external circles without See all", () => {
+    const result = sidebarExternal({
+      signals: externalSignals(CIRCLE_EXTERNAL_LIMIT),
+      currentTeamId: undefined,
+    });
+
+    expect(names(result.top)).toEqual(["ext-0", "ext-1", "ext-2", "ext-3", "ext-4"]);
+    expect(result.top).toHaveLength(CIRCLE_EXTERNAL_LIMIT);
+    expect(result.seeAll).toBe(false);
+    expect(result.hiddenHasNew).toBe(false);
+  });
+
+  it("shows See all when six external circles exceed the limit", () => {
+    const result = sidebarExternal({
+      signals: externalSignals(CIRCLE_EXTERNAL_LIMIT + 1),
+      currentTeamId: undefined,
+    });
+
+    expect(names(result.top)).toEqual(["ext-0", "ext-1", "ext-2", "ext-3", "ext-4"]);
     expect(result.seeAll).toBe(true);
     expect(result.hiddenHasNew).toBe(true);
+  });
+
+  it("carries the current sixth circle and removes See all", () => {
+    const result = sidebarExternal({
+      signals: externalSignals(CIRCLE_EXTERNAL_LIMIT + 1),
+      currentTeamId: "ext-5",
+    });
+
+    expect(names(result.top)).toEqual(["ext-5", "ext-0", "ext-1", "ext-2", "ext-3", "ext-4"]);
+    expect(result.seeAll).toBe(false);
+    expect(result.hiddenHasNew).toBe(false);
   });
 });
 
@@ -435,27 +479,35 @@ describe("sidebarPeeks", () => {
     expect(joinedNothing(pinnedOne)).toBe(false);
   });
 
-  it("lists up to five open circles, what needs you first, then the given order", () => {
+  it("lists up to seven open circles, what needs you first, then the given order", () => {
     const signals = signalsOf(
-      Array.makeBy(7, (index) =>
+      Array.makeBy(CIRCLE_ACTIVE_LIMIT, (index) =>
         membership({ name: `open-${index}`, visibility: "public", joinedAt: null }),
       ),
       { mentions: [{ createdAt: NOW, deleteKeys: ["team::open-6"] }] },
     );
     const peeks = sidebarPeeks({ signals, currentTeamId: undefined, order: byName });
 
-    expect(names(peeks)).toEqual(["open-6", "open-0", "open-1", "open-2", "open-3"]);
+    expect(names(peeks)).toEqual([
+      "open-6",
+      "open-0",
+      "open-1",
+      "open-2",
+      "open-3",
+      "open-4",
+      "open-5",
+    ]);
   });
 
   it("carries the open circle you're reading", () => {
     const signals = signalsOf(
-      Array.makeBy(7, (index) =>
+      Array.makeBy(CIRCLE_ACTIVE_LIMIT + 1, (index) =>
         membership({ name: `open-${index}`, visibility: "public", joinedAt: null }),
       ),
     );
-    const peeks = sidebarPeeks({ signals, currentTeamId: "open-5", order: byName });
+    const peeks = sidebarPeeks({ signals, currentTeamId: "open-7", order: byName });
 
-    expect(names(peeks)[0]).toBe("open-5");
+    expect(names(peeks)[0]).toBe("open-7");
     expect(peeks).toHaveLength(CIRCLE_ACTIVE_LIMIT + 1);
   });
 });

@@ -46,7 +46,6 @@
     return current.length > 0 ? current : lastCurrent;
   });
   const conversations = $derived(rows.slice(0, SIDEBAR_CONVERSATION_LIMIT));
-  const hasMoreConversations = $derived(rows.length > SIDEBAR_CONVERSATION_LIMIT);
 
   const activeConversationId = $derived(getActiveConversationId());
   const isActiveConversationListed = $derived(
@@ -71,6 +70,15 @@
   );
   const sidebarConversations = $derived(
     offListConversation ? [offListConversation, ...conversations] : conversations,
+  );
+  const hasMoreConversations = $derived(
+    rows.some(
+      ({ id }) =>
+        !(
+          sidebarConversations.some((conversation) => conversation.id === id) ||
+          (isActiveConversationFavourited && id === activeConversationId)
+        ),
+    ),
   );
 </script>
 
