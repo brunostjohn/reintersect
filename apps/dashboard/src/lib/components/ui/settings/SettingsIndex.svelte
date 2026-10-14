@@ -14,10 +14,11 @@
     navigateWithinSettings,
   } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useFeatureFlag, useIsDesktop, useMemberCircles, useOrgPermissions } from "$lib/hooks";
+  import { useFeatureFlag, useMemberCircles, useOrgPermissions } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
+  import { useSettingsRoutePrefetch } from "$lib/prefetches/settings/useSettingsRoutePrefetch.svelte";
+  import { createRouteIntent } from "$lib/prefetches/slotIntent.svelte";
 
-  const isDesktop = useIsDesktop();
   const agentNoun = useAgentNoun();
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
@@ -42,7 +43,6 @@
   const settingsGroups = $derived(
     getSettingsNavigation({
       isAdminOrOwner,
-      isDesktop: isDesktop.current,
       memberCircles: memberCircles.current,
       pendingInvitesCount,
       hasAgentsFeatureFlag: agentsFlag.flagValue,
@@ -53,6 +53,10 @@
       agentsLabel: agentNoun.titlePlural,
     }),
   );
+
+  const navIntent = createRouteIntent();
+
+  useSettingsRoutePrefetch(() => ({ href: navIntent.target }));
 </script>
 
 <section
@@ -77,6 +81,7 @@
             {#each group.subsections as subsection, index (subsection.id)}
               <a
                 href={subsection.mobileHref ?? subsection.href}
+                {@attach navIntent.attach(subsection.mobileHref ?? subsection.href)}
                 onclick={(event) =>
                   navigateWithinSettings(event, subsection.mobileHref ?? subsection.href)}
                 class="flex min-h-14 items-center gap-3 px-4 text-sm font-medium transition-colors [-webkit-tap-highlight-color:transparent] active:bg-muted focus-visible:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-accent/40 [@media(hover:hover)]:hover:text-foreground"

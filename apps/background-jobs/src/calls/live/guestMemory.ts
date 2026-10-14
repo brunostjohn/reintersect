@@ -1,4 +1,3 @@
-import type { MemoryScope } from "@reintersect/agent-memory";
 import type { CallEchoWire } from "@reintersect/effect/schema";
 import type { EchoGateReads } from "./echoReads";
 import type { ListenerCall, OnGuestJoinedOptions } from "./types";
@@ -14,19 +13,15 @@ import { getCallRecapPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { echoIdFor, guestCallCopy } from "./echoCopy";
+import { liveReadableScopes } from "./memoryReach";
 
 const GUEST_ECHO_SOURCE = "echo";
 
 const WHITESPACE = /\s+/u;
 
 export interface GuestMemoryOptions extends OnGuestJoinedOptions {
-  readonly reads: Pick<EchoGateReads, "newestProvenance">;
+  readonly reads: Pick<EchoGateReads, "memoryReach" | "newestProvenance">;
 }
-
-const circleScopes = ({ organizationId, teamId }: ListenerCall): ReadonlyArray<MemoryScope> => [
-  { kind: "circle", organizationId, teamId },
-  { kind: "workspace", organizationId },
-];
 
 const firstName = (name: string) =>
   pipe(
@@ -74,6 +69,10 @@ const earlierCallWith = Effect.fn("calls.live.guestMemory.earlierCall")(function
 
   if (found === null) return Option.none();
 
+  const { postId, post } = found;
+
+  if (postId === null || post === null) return Option.none();
+
   const summary = yield* Schema.decodeUnknown(CallSummarySchema)(found.summary).pipe(
     Effect.map(Option.some),
     Effect.catchTag("ParseError", () =>
@@ -83,7 +82,7 @@ const earlierCallWith = Effect.fn("calls.live.guestMemory.earlierCall")(function
     ),
   );
 
-  return Option.map(summary, (ready) => ({ ...found, summary: ready }));
+  return Option.map(summary, (ready) => ({ ...found, postId, post, summary: ready }));
 });
 
 type EarlierCall = Option.Option.Value<Effect.Effect.Success<ReturnType<typeof earlierCallWith>>>;
@@ -196,8 +195,9 @@ const personFactEcho = Effect.fn("calls.live.guestMemory.personFact")(function* 
 }: GuestMemoryOptions) {
   const agentMemory = yield* AgentMemory;
 
+  const reach = yield* reads.memoryReach(call.teamId);
   const people = yield* agentMemory.entities.findPeople({
-    scopes: circleScopes(call),
+    scopes: liveReadableScopes(call, reach),
     subject: {
       memberId: call.createdByMemberId,
       orgId: call.organizationId,

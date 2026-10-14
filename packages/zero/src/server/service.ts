@@ -3,6 +3,8 @@ import type {
   DefaultWrappedTransaction,
   ReadonlyJSONValue,
 } from "@reintersect/database/zero";
+import type { CircleChatServerLog } from "#mutations/circleChat/serverHooks";
+import type { ServerDbTransaction } from "./circleChat";
 import type {
   RunServerMutatorOptions,
   ServerZeroMutator,
@@ -10,6 +12,7 @@ import type {
   ServerZeroMutatorRuntime,
 } from "./types";
 import { CurrentProduct } from "@reintersect/effect/product";
+import { wakeConnectDrain } from "@reintersect/effect/services/connect";
 import { deferredJobStore, drainDeferredFibers } from "@reintersect/effect/utils";
 import {
   Cause,
@@ -20,8 +23,13 @@ import {
   FiberSet,
   Option,
 } from "effect";
+import { withCircleChatServerContext } from "./circleChat";
 import { ServerZeroDatabase } from "./database";
 import { mutationDefect, mutationFailure } from "./failure";
+
+type ProvidedInTransaction = ServerDbTransaction | CircleChatServerLog;
+
+type OutsideTransaction<Requirements> = Exclude<Requirements, ProvidedInTransaction>;
 
 export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/ServerZero", {
   scoped: Effect.gen(function* () {
@@ -49,7 +57,9 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
         Requirements
       >,
       { args, ctx }: RunServerMutatorOptions<Output, Context>,
-      runtime: ServerZeroMutatorRuntime<Requirements>,
+      runtime: Omit<ServerZeroMutatorRuntime<Requirements>, "context"> & {
+        readonly context: EffectContext.Context<OutsideTransaction<Requirements>>;
+      },
     ) =>
       Effect.gen(function* () {
         const deferred: Effect.Effect<unknown, unknown, never>[] = [];
@@ -58,9 +68,15 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
           try: () =>
             deferredJobStore.run(deferred, () =>
               database.transaction((tx) =>
-                (mutator.fn as unknown as ServerZeroMutatorRunner<Output, Context, Requirements>)(
+                (
+                  mutator.fn as unknown as ServerZeroMutatorRunner<
+                    Output,
+                    Context,
+                    OutsideTransaction<Requirements> | ProvidedInTransaction
+                  >
+                )(
                   { args, ctx, tx },
-                  runtime,
+                  { ...runtime, context: withCircleChatServerContext(runtime.context, tx) },
                 ),
               ),
             ),
@@ -75,6 +91,8 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
             ),
           ),
         );
+
+        yield* FiberSet.run(deferredFibers, wakeConnectDrain);
 
         const deferredFiber = yield* FiberSet.run(
           deferredFibers,
@@ -157,7 +175,7 @@ export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/
       options: RunServerMutatorOptions<Output, Context>,
     ) {
       const [context, configProvider] = yield* Effect.all([
-        Effect.context<Requirements>(),
+        Effect.context<OutsideTransaction<Requirements>>(),
         Effect.configProviderWith(Effect.succeed),
       ]);
 

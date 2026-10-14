@@ -49,7 +49,7 @@ export const applySessionJoined = Effect.fn("calls.applySessionJoined")(function
         onSome: ({ id }) => openSession({ ...options, participantId: id }),
       });
 
-      const counts = yield* recountPresence(options.callId);
+      const counts = yield* recountPresence({ callId: options.callId, nowMs: options.nowMs });
 
       yield* Effect.when(
         db.call.update({ where: { id: options.callId }, data: { lastMemberLeftAt: null } }),
@@ -118,7 +118,7 @@ export const applySessionLeft = Effect.fn("calls.applySessionLeft")(function* ({
           db.callParticipant.update({ where: { id: participantId }, data: { lastLeftAt: now } }),
       });
 
-      const counts = yield* recountPresence(callId);
+      const counts = yield* recountPresence({ callId, nowMs });
       const lastMemberLeft =
         call.status === "live" &&
         counts.presentMemberCount === 0 &&
@@ -217,7 +217,7 @@ export const reconcileSessions = Effect.fn("calls.reconcileSessions")(function* 
           ),
         ),
       );
-      const counts = yield* recountPresence(callId);
+      const counts = yield* recountPresence({ callId, nowMs });
 
       return {
         call,

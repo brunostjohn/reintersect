@@ -1,6 +1,8 @@
+import type { ReadonlyJSONValue } from "@reintersect/database/zero";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Clock, Effect, Schema } from "effect";
 import { defineEffectMutator } from "#effect/client";
+import { insertConversationSurface, surfaceTitle } from "#mutations/circleChat/surface";
 import { findLockedAccessiblePost } from "#mutations/lockedEntities";
 import { adjustLockedTeamCounters } from "#mutations/post.utils";
 
@@ -11,7 +13,11 @@ export const AppConversationEngagementSignalSchema = Schema.Literal(
 );
 
 interface PromoteLockedAppConversationOptions {
-  post: { readonly id: string };
+  post: {
+    readonly id: string;
+    readonly title: ReadonlyJSONValue;
+    readonly aiGeneratedTitle: string | null;
+  };
   team: { readonly id: string };
   eventId: string;
   createdAt: number;
@@ -45,6 +51,14 @@ export const promoteLockedAppConversation = Effect.fn("appConversation.promoteLo
       postDelta: 1,
       eventDelta: 1,
       activityId: eventId,
+    });
+    yield* insertConversationSurface({
+      postId: post.id,
+      teamId: team.id,
+      ...surfaceTitle(post),
+      createdAt,
+      feedEventId: eventId,
+      participantMemberIds: [promotedByMemberId],
     });
   },
 );

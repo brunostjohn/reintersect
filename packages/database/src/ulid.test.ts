@@ -11,6 +11,7 @@ import {
   subtreeRange,
   ULID_LENGTH,
   ULID_REGEX,
+  ulidJustBefore,
   withUlidTimestamp,
 } from "./ulid.ts";
 
@@ -73,6 +74,17 @@ describe("withUlidTimestamp", () => {
   it("rejects malformed ulids", () => {
     expect(() => withUlidTimestamp("not-a-ulid", 2000)).toThrow(RangeError);
     expect(() => decodeUlidTime("iiiiiiiiiiiiiiiiiiiiiiiiii")).toThrow(RangeError);
+  });
+});
+
+describe("ulidJustBefore", () => {
+  it("moves the time back one millisecond and keeps the randomness", () => {
+    const original = createUlid(Date.UTC(2026, 6, 31));
+    const before = ulidJustBefore(original);
+
+    expect(decodeUlidTime(before)).toBe(Date.UTC(2026, 6, 31) - 1);
+    expect(before.slice(10)).toBe(original.slice(10));
+    expect(before < original).toBe(true);
   });
 });
 

@@ -48,6 +48,12 @@
 
 <Story name="Button, inline decision" args={{ kind: "decision", size: "inline", onOpen: noop }} />
 
+<Story name="Static, inline message" args={{ kind: "message", size: "inline" }} />
+
+<Story name="Button, inline message" args={{ kind: "message", size: "inline", onOpen: noop }} />
+
+<Story name="Button, row outcome" args={{ kind: "outcome", onOpen: noop }} />
+
 <Story asChild name="In the post metadata row">
   <Tooltip.Provider delayDuration={0}>
     <div class="flex flex-col gap-4 bg-background p-6 text-foreground">

@@ -1,16 +1,19 @@
 ---
 title: "Local editor drafts"
-description: "Browser-storage persistence for the working post, replies, and DMs"
+description: "Browser-storage persistence for the working post, and synced drafts for every chat composer"
 ---
 
 ## Ownership
 
-`@reintersect/tiptap-svelte` owns editor mechanics only. All local draft persistence is dashboard-owned
+`@reintersect/tiptap-svelte` owns editor mechanics only. All draft persistence is dashboard-owned
 and lives in two hooks:
 
-- `useLocalEditorDraft` (`$lib/hooks`) persists one editor's content under a reactive id.
+- `useLocalEditorDraft` (`$lib/hooks`) persists one editor's content under a reactive id, in local
+  storage first and then in Zero's `EditorDraft` table, so the draft follows the member to their
+  other devices (see [Synced composer drafts](#synced-composer-drafts)).
   The `reply` scope uses the post id and stores the selected thread in the same draft;
-  `message` uses the DM recipient member id, and `agentPrompt` uses the conversation id.
+  `message` uses the DM recipient member id, `agentPrompt` uses the conversation id,
+  `circleChat` uses the circle id and `circleChatPane` uses the conversation's post id.
 - `useLocalPostComposition` (`$lib/hooks`) owns the implicit working post: one aggregate of stable
   working id, title, content, selected circle, and last-edit timestamp.
 
@@ -36,9 +39,52 @@ preserves the destination through incomplete, stale, and error results. Only a c
 missing result clears it, keeps the content, and shows the unavailable-thread notice.
 Server rejection still guards deletion racing Send; it never retries the reply against the post.
 
+## Synced composer drafts
+
+Every composer except the big post composer syncs its draft through Zero: circle chat, the
+conversation pane, DMs, agent chats and post replies. The big post composer keeps `PostDraft`.
+Synced drafts never appear on the Drafts page or in the sidebar; they come back only inside their
+own composer.
+
+- **Row.** One `EditorDraft` per member, scope and target, keyed
+  `<memberId>:<scope>:<targetId>` (`editorDraftId` in `@reintersect/zero/helpers`), so every device
+  writes the same row. `drafts.editor({ scope, targetId })` reads it; `editorDraft.save` upserts
+  and `editorDraft.clear` deletes. The member always comes from the Zero context.
+- **Open.** The composer restores the local copy at once. When the query completes, the
+  reconcile in `editorDraftReconcile.ts` decides what happens. An untouched composer (no edits
+  since its last sync) takes a remote draft it has not seen. A composer that opens with unsynced
+  local text keeps whichever side has the newer `updatedAt`, and saves when the local side wins.
+- **Edit.** Local storage is written 500 ms after the last change. The Zero save runs on a second
+  `DraftDebouncer` with a 1.5 s idle window and a 5 s maximum wait, so a pause syncs quickly and a
+  steady typist still syncs every five seconds without a mutation per keystroke. A document with
+  an upload placeholder, or longer than 256,000 characters of JSON (`fitsEditorDraftLimit`), stays
+  local.
+- **Send.** Emptying the editor (a send, or deleting everything) cancels the pending save and
+  clears the Zero row at once.
+- **Another device.** A newer remote draft replaces the editor only while it is untouched since
+  the last sync. Typing that has not synced yet is never overwritten; its own save wins later.
+  When the row disappears because another device sent the message, an untouched composer empties
+  too. A save the server rejects keeps the text, marks the composer as having unsynced changes,
+  and never settles against the rolled-back row.
+- **Comparison.** `editorDraftSignature` compares content, thread and Internal choice with sorted
+  keys, because Postgres `jsonb` reorders keys on the way back.
+- **New agent chats.** The prompt of a chat that has no conversation row yet stays local
+  (`sync: () => conversationId !== undefined`), because its id is minted on this device.
+- **Access.** The server override re-checks the target: circle membership for `circleChat`, an
+  accessible post for `reply` and `circleChatPane` (its circle becomes the row's `teamId`), an
+  active member of the same workspace for `message`, and write access to the agent chat for
+  `agentPrompt`.
+- **Expiry.** Remote drafts older than two weeks are ignored and cleared when their composer opens,
+  and each server save prunes the member's own stale rows. There is no cron.
+
+The local envelope gains `syncedAt`, the `updatedAt` of the remote row it last matched. A composer
+opens untouched only when that marker is present (or the draft is empty), which is what lets it
+take a newer remote draft, or empty itself when the remote row is gone. The marker is written
+only once no save is waiting on the server.
+
 ## Composer lifecycle
 
-`Composer.svelte` is the dialog shell. It routes X, Esc, backdrop, `Alt+N`, and programmatic close
+`Composer.svelte` is the dialog shell. It routes X, Esc, backdrop, and programmatic close
 requests through the active `PostComposerSession`. That component resolves either the working
 composition or an owner-scoped `postDrafts.byId` row, then mounts one keyed
 `PostComposerRuntime`. The runtime is the canonical editor, circle selector, similar-conversation
@@ -70,7 +116,7 @@ count badge cannot disagree with the page.
 ## Storage format
 
 Reply and DM drafts are stored as `drafts::<orgId>::<memberId>::<scope>::<id>` with the envelope
-`{ content, updatedAt, targetReplyId?, internal? }`. Reply drafts use a nullable target id;
+`{ content, updatedAt, targetReplyId?, internal?, syncedAt? }`. Reply drafts use a nullable target id;
 previously stored content-only drafts restore to the post. The working post aggregate is stored as
 `drafts::<orgId>::<memberId>::composer::post` with
 `{ id, title, content, teamId, updatedAt }`. Values are validated with Effect Schema on read;
@@ -80,7 +126,7 @@ unparseable values are treated as absent.
 
 Reply and DM drafts accumulate one key per post and recipient, so
 `sweepStaleLocalEditorDrafts` runs once per app boot and removes drafts whose `updatedAt` is older
-than two weeks. `scheduleStaleLocalEditorDraftSweep` (called from the app layout) defers it to
+than two weeks. Opening a composer also drops its own local draft once it is past that age. `scheduleStaleLocalEditorDraftSweep` (called from the app layout) defers it to
 `requestIdleCallback` so it never competes with boot-time loading, with a ten-second idle timeout
 and a short-timer fallback where idle callbacks are unavailable. The working post aggregate
 carries `updatedAt` but is exempt from expiry.

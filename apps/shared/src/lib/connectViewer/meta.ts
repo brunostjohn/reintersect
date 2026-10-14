@@ -1,4 +1,6 @@
 import type {
+  ViewChatMessage,
+  ViewChatPage,
   ViewCircle,
   ViewConversation,
   ViewGate,
@@ -23,7 +25,7 @@ import {
   connectStateOgAlt,
 } from "$lib/connectOg";
 import { connectExcerpt } from "$lib/og/connectExcerpt";
-import { connectConversationPagePath } from "./links";
+import { connectConversationPagePath, connectMessagePagePath } from "./links";
 
 const sharedBy = (circle: ViewCircle) =>
   Option.match(
@@ -49,16 +51,51 @@ export interface ViewerIndexMetaOptions {
   readonly shareOrigin: string;
 }
 
-export const viewerIndexMeta = ({ circle, view, shareOrigin }: ViewerIndexMetaOptions) =>
-  connectMetaTags({
-    title: viewerIndexTitle(circle),
-    description: circleDescription(circle),
-    type: "website",
-    shareOrigin,
-    pagePath: connectViewPath(view),
-    imagePath: connectCircleOgPath(view),
-    imageAlt: connectGateTitle(circle.hostWorkspaceName),
+const circleMeta = ({ circle, view, shareOrigin }: ViewerIndexMetaOptions) => ({
+  title: viewerIndexTitle(circle),
+  description: circleDescription(circle),
+  type: "website" as const,
+  shareOrigin,
+  pagePath: connectViewPath(view),
+  imagePath: connectCircleOgPath(view),
+  imageAlt: connectGateTitle(circle.hostWorkspaceName),
+});
+
+export const viewerIndexMeta = (options: ViewerIndexMetaOptions) =>
+  connectMetaTags(circleMeta(options));
+
+const linkedMessage = (pages: ReadonlyArray<ViewChatPage>, messageId: string | null) =>
+  pipe(
+    Option.fromNullable(messageId),
+    Option.flatMap((id) =>
+      Array.findFirst(
+        Array.flatMap(pages, ({ items }) => items),
+        (row): row is ViewChatMessage => row.kind === "message" && row.messageId === id,
+      ),
+    ),
+  );
+
+export interface ViewerChatMetaOptions extends ViewerIndexMetaOptions {
+  readonly chat: ReadonlyArray<ViewChatPage>;
+  readonly messageId: string | null;
+}
+
+export const viewerChatMeta = ({ chat, messageId, ...index }: ViewerChatMetaOptions) => {
+  const base = circleMeta(index);
+  const message = linkedMessage(chat, messageId);
+
+  return connectMetaTags({
+    ...base,
+    description: pipe(
+      Option.flatMap(message, ({ content }) => connectExcerpt(content)),
+      Option.getOrElse(() => base.description),
+    ),
+    pagePath: connectMessagePagePath({
+      ...index.view,
+      messageId: Option.getOrNull(Option.map(message, (row) => row.messageId)),
+    }),
   });
+};
 
 const permalinkReply = (pages: ReadonlyArray<ViewReplyPage>, replyId: string | null) =>
   pipe(

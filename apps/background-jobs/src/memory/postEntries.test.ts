@@ -65,6 +65,7 @@ describe("post entries with quotes", () => {
               authorId: BRUNO_MEMBER_ID,
               content: quotedDoc("reply", ALL_HANDS_MENTION_VISUAL_COMMENT_ID),
               createdAt: WRITTEN_AT,
+              saidAt: null,
               internal: false,
               repliesTo: null,
               author: memberAuthor(BRUNO_MEMBER_ID),
@@ -107,6 +108,44 @@ describe("post entries with quotes", () => {
   );
 });
 
+describe("post entries moved in from a DM", () => {
+  const SAID_AT = new Date("2026-09-06T15:30:00.000Z");
+
+  const movedReply = (saidAt: Date | null) =>
+    replyEntry({
+      attachments: [],
+      links: [],
+      event: {
+        id: "post-entries-moved-event",
+        sortPath: "0003",
+        reply: {
+          id: "post-entries-moved-reply",
+          authorId: BRUNO_MEMBER_ID,
+          content: { type: "doc", content: [paragraph("I'll send the contract by Friday.")] },
+          createdAt: WRITTEN_AT,
+          saidAt,
+          internal: false,
+          repliesTo: null,
+          author: memberAuthor(BRUNO_MEMBER_ID),
+        },
+      },
+      postId: DECISION_DEMO_POST_ID,
+    });
+
+  it.effect(
+    "dates a moved copy by when it was said, not when it arrived",
+    () =>
+      Effect.gen(function* () {
+        const moved = Option.getOrThrow(yield* movedReply(SAID_AT));
+        const native = Option.getOrThrow(yield* movedReply(null));
+
+        expect(moved.observedOn).toBe(SAID_AT.toISOString());
+        expect(native.observedOn).toBe(WRITTEN_AT.toISOString());
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
 describe("post entries from the agent", () => {
   it.effect(
     "never turns an agent reply into a memory entry",
@@ -123,6 +162,7 @@ describe("post entries from the agent", () => {
               authorId: CIRCLE_AGENT_ACTOR_ID,
               content: { type: "doc", content: [paragraph("The launch moved to Friday.")] },
               createdAt: WRITTEN_AT,
+              saidAt: null,
               internal: false,
               repliesTo: null,
               author: {
@@ -159,6 +199,7 @@ describe("post entries by external authors", () => {
               authorId: "external-slack",
               content: { type: "doc", content: [paragraph("We ship the sync fix on Friday.")] },
               createdAt: WRITTEN_AT,
+              saidAt: null,
               internal: false,
               repliesTo: null,
               author: externalAuthor("slack"),

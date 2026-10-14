@@ -5,9 +5,7 @@ import Link from "@lucide/svelte/icons/link";
 import Tag from "@lucide/svelte/icons/tag";
 import { m } from "@reintersect/copy/messages";
 
-export type ReferencePasteChooseMethod = "keyboard" | "pointer";
-
-export type ReferencePasteDismissMethod = "escape" | "outside";
+export type ReferencePasteChooseMethod = "keyboard" | "pointer" | "typing" | "away";
 
 export interface ReferencePasteItem {
   display: ReferenceDisplay;

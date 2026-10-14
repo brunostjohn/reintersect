@@ -81,6 +81,9 @@ const storyChannel = ({
   sharedWithTeamIds: [],
   reconnectAfterImport: false,
   connectInvitePostedAt: null,
+  proposedKind: null,
+  kindSource: null,
+  kindEvidence: null,
   createdAt: 0,
   updatedAt: 0,
 });

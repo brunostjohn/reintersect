@@ -21,7 +21,7 @@ Use the explicit domain prefix in documentation and repeatable workflows. The CL
 an unprefixed command across all registered domains, but rejects it once multiple domains define
 that command.
 
-Eight domains are registered: `calls` (call summaries: `validate <directory>` and
+Ten domains are registered: `calls` (call summaries: `validate <directory>` and
 `summarize <directory>`; the live minute pass: `live-validate <directory>` checks the
 `evals/calls/liveFixtures` windows without a model, and `live <directory> [--runs=<1..10>]
 [--model=<id>] [--out=<report.json>]` sends each window through `buildCallMinutePrompt` to
@@ -45,15 +45,20 @@ the guest recap stayed unchanged, and grades each line as an observation or a ju
 `links` (see `links-commands-and-fixtures.md`), `slack` (the Slack import: `grouping run|compare`
 for circle grouping and `titles-validate|titles-run|titles-score` for thread titles; see
 [Slack grouping and titles](#slack-grouping-and-titles)), `chat-import` (member matching and
-Discord reply chains; see [Chat import matching and reply chains](#chat-import-matching-and-reply-chains))
-and `circle-agent` (routing of the agent
-that answers in circle conversations; see `circle-agent-commands-and-fixtures.md`). Because they
+Discord reply chains; see [Chat import matching and reply chains](#chat-import-matching-and-reply-chains)),
+`circle-agent` (routing of the agent
+that answers in circle conversations; see `circle-agent-commands-and-fixtures.md`) and
+`structuring` (how circle chat is filed into conversations: `validate`, `assign run|tune-scorer`,
+`status run|rescore`, `settled run|rescore`, `cards run`, `irc import` and `shadow-report`; and
+the promise detection eval, `promise dry-run|run|rescore`, which gates whether due promises may
+push; see `apps/background-jobs/src/evals/structuring/baselines/README.md` and the Evals section
+of `docs/architecture/circle-chat.mdx`). Because they
 share command names such as `validate`, `run`, `extract`, `replay` and `record-baseline`, always
 prefix the domain (`pnpm evals calls validate …`, `pnpm evals call-debrief validate …`,
 `pnpm evals decisions validate …`, `pnpm evals memory validate …`,
 `pnpm evals documents validate …`, `pnpm evals links validate …`,
 `pnpm evals slack grouping run …`, `pnpm evals chat-import matching run …`,
-`pnpm evals circle-agent validate …`); an unprefixed collision
+`pnpm evals circle-agent validate …`, `pnpm evals structuring validate …`); an unprefixed collision
 fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
 and tests exist.
@@ -216,6 +221,8 @@ pnpm evals chat-import reply-chains run --offline
 infisical run --env=dev -- pnpm evals chat-import reply-chains run --runs=3
 pnpm evals chat-import reply-chains rescore <run.json> [--conversation-min=<0..1>] [--small-talk-max=<0..1>] [--substance-min=<0..1>]
 pnpm evals chat-import reply-chains compare <baseline.json> <candidate.json>
+pnpm evals chat-import channel-kind validate
+infisical run --env=dev -- pnpm evals chat-import channel-kind run [--runs=<1..5>] [--model=<id>] [--out=<run.json>]
 ```
 
 - `matching` scores the People-step member suggestions (`chatImport/memberSuggestions/`): shortlist
@@ -226,6 +233,13 @@ pnpm evals chat-import reply-chains compare <baseline.json> <candidate.json>
 - `reply-chains` scores the Jev questions that decide whether a Discord inline reply chain becomes
   a conversation (`chatImport/replyChains/questions.ts`), with a threshold sweep. Authority:
   `src/evals/chatImport/replyChains/baselines/README.md`.
+- `channel-kind` scores whether an imported channel becomes a chat circle or a conversations-only
+  circle (`chatImport/channelKind/`, rules in `@reintersect/chat-import/channelKind`) on three
+  hand-written workspaces in `src/evals/chatImport/channelKind/workspaces.ts`. `validate` makes no
+  model call: it checks the corpus and fails when a rule alone gets a channel wrong. `run` asks the
+  escalation model only about the channels the rules leave undecided and gates on accuracy and
+  conversations-only precision of at least 0.95 over the channels not marked hard, with every asked
+  channel answered. A chat channel turned conversations-only is the costly error.
 
 ## Before any run
 

@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
@@ -52,6 +53,40 @@ const createComment = function* (postId?: string) {
   });
   return id;
 };
+
+const MENTION_EDIT = documentNode([
+  paragraphNode([reintersectMentionNode(), textNode(" how long is the window?")]),
+]);
+
+const MENTION_AGAIN = documentNode([
+  paragraphNode([reintersectMentionNode(), textNode(" how long is the window now?")]),
+]);
+
+const seedReply = Effect.fn("test.seedReply")(function* (
+  content: JSONContent,
+  repliesToId?: string,
+) {
+  const db = yield* PrismaService;
+
+  const id = createId();
+
+  yield* db.teamMessageBoardPostComment.create({
+    data: { id, postId: testPostId(0), content, authorId: BRUNO_MEMBER_ID, repliesToId },
+  });
+
+  return id;
+});
+
+const editReply = (id: string, content: JSONContent) =>
+  runMutator(commentServerMutators.edit, { args: { id, content }, ctx });
+
+const scheduledNamed = Effect.fn("test.scheduledNamed")(function* (jobId: string) {
+  const bgJobs = yield* BackgroundJobsTest;
+
+  const scheduled = yield* bgJobs.getScheduledJobs;
+
+  return scheduled.filter((job) => job.jobId === jobId);
+});
 
 describe("[zero.server] comment.edit", () => {
   it.effect(
@@ -300,26 +335,82 @@ const AGENT_BLOCK_REJECTED = Exit.fail(
 
 describe("[zero.server] comment.edit — circle agent", () => {
   it.effect(
-    "never schedules a turn, even when the edit adds a mention",
+    "answers under the reply when an edit adds a mention, instead of hinting",
     Effect.fn(
       function* () {
-        const bgJobs = yield* BackgroundJobsTest;
-        const id = yield* createComment();
+        const id = yield* seedReply(validParagraphContent);
 
-        const result = yield* runMutator(commentServerMutators.edit, {
-          args: {
-            id,
-            content: documentNode([
-              paragraphNode([reintersectMentionNode(), textNode(" how long is the window?")]),
-            ]),
-          },
-          ctx,
-        }).pipe(Effect.exit);
-        const scheduled = yield* bgJobs.getScheduledJobs;
+        const result = yield* editReply(id, MENTION_EDIT).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
-        expect(scheduled.filter((job) => job.jobId === "circle-agent-turn")).toEqual([]);
-        expect(scheduled.filter((job) => job.jobId === "answer-reply-question")).toHaveLength(1);
+        expect(yield* scheduledNamed("circle-agent-turn")).toEqual([
+          expect.objectContaining({
+            idempotencyKey: `circle-agent-reply-${id}`,
+            payload: {
+              postId: testPostId(0),
+              sourceReplyId: id,
+              triggeredByMemberId: BRUNO_MEMBER_ID,
+              mode: "explicit",
+              repliesToId: id,
+            },
+          }),
+        ]);
+        expect(yield* scheduledNamed("answer-reply-question")).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "answers under the thread root when an edit adds a mention to a nested reply",
+    Effect.fn(
+      function* () {
+        const rootId = yield* seedReply(validParagraphContent);
+        const id = yield* seedReply(validParagraphContent, rootId);
+
+        yield* editReply(id, MENTION_EDIT);
+
+        expect(yield* scheduledNamed("circle-agent-turn")).toMatchObject([
+          {
+            idempotencyKey: `circle-agent-reply-${id}`,
+            payload: { sourceReplyId: id, mode: "explicit", repliesToId: rootId },
+          },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "starts nothing when an edit keeps the mention it already had, and still hints",
+    Effect.fn(
+      function* () {
+        const id = yield* seedReply(MENTION_EDIT);
+
+        yield* editReply(id, MENTION_AGAIN);
+
+        expect(yield* scheduledNamed("circle-agent-turn")).toEqual([]);
+        expect(yield* scheduledNamed("answer-reply-question")).toHaveLength(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "reuses the reply's own turn key when a removed mention comes back",
+    Effect.fn(
+      function* () {
+        const id = yield* seedReply(MENTION_EDIT);
+
+        yield* editReply(id, validParagraphContent);
+        yield* editReply(id, MENTION_AGAIN);
+
+        expect(yield* scheduledNamed("circle-agent-turn")).toMatchObject([
+          { idempotencyKey: `circle-agent-reply-${id}` },
+        ]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

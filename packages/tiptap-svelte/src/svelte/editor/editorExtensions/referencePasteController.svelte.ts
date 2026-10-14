@@ -4,10 +4,7 @@ import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { ComponentProps } from "svelte";
 import type { Contexts } from "#lib/svelte/index.ts";
-import type {
-  ReferencePasteChooseMethod,
-  ReferencePasteDismissMethod,
-} from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
+import type { ReferencePasteChooseMethod } from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
 import type { OpenReferencePaste } from "./referencePasteState";
 import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import { IsPhone } from "@reintersect/ui";
@@ -39,7 +36,7 @@ interface ReferencePasteControllerOptions {
   contexts: Contexts;
   editor: Editor;
   onChoose: (display: ReferenceDisplay, method: ReferencePasteChooseMethod) => void;
-  onDismiss: (method: ReferencePasteDismissMethod) => void;
+  onDismiss: () => void;
 }
 
 const targetRect = (view: EditorView, to: number) => {
@@ -84,17 +81,22 @@ export const createReferencePasteController = ({
     suggestionState.detachSuggestion(suggestionId());
   };
 
+  const chooseHighlighted = (method: ReferencePasteChooseMethod) => {
+    const display = runtime.mount?.renderer.component.highlighted();
+    if (display) onChoose(display, method);
+  };
+
   const listenOutside = (container: HTMLElement) => {
     const onPointerDown = ({ target }: PointerEvent) => {
       if (!(target instanceof Node)) return;
       if (editor.view.dom.contains(target) || container.contains(target)) return;
 
-      onDismiss("outside");
+      chooseHighlighted("away");
     };
     const onBlur = ({ event }: { event: FocusEvent }) => {
       if (event.relatedTarget instanceof Node && container.contains(event.relatedTarget)) return;
 
-      onDismiss("outside");
+      chooseHighlighted("away");
     };
 
     document.addEventListener("pointerdown", onPointerDown, true);
@@ -142,6 +144,7 @@ export const createReferencePasteController = ({
   };
 
   return {
+    chooseHighlighted,
     destroy: unmount,
     handleKeyDown: (event: KeyboardEvent) =>
       runtime.mount?.renderer.component.onKeyDown({ event }) ?? false,

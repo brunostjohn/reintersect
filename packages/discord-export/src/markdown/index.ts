@@ -7,6 +7,9 @@ import { classifyDiscordMessage } from "#message";
 import { messageBlocks } from "./extras.ts";
 import { renderBlocks } from "./render.ts";
 
+export { DISCORD_SPOILER_TEXT } from "./render.ts";
+export { hasDiscordSpoiler } from "./spoilers.ts";
+
 const plainTextFallback = (plainText: string): ConvertedMessage => {
   const lines = Array.filter(
     Array.map(plainText.split("\n"), (line) => line.trim()),

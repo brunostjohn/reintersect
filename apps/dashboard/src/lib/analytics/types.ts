@@ -25,6 +25,8 @@ import type {
 import type { RecapSummaryKind } from "@reintersect/recap-svelte";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
 import type { ChatImportProvider, ChatImportWizardStep } from "$lib/components/chatImport/types";
+import type { CircleAboutSource } from "$lib/components/circleChat/pane/types";
+import type { CircleChatView } from "$lib/components/circleChat/shell/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
 import type { SearchMode } from "$lib/search/types";
 import type {
@@ -56,14 +58,10 @@ export type AgentAttachmentSource = "picker" | "drop" | "clipboard" | "long_text
 export type SignInMethod = "email_otp" | "google";
 
 export type ComposerEntrypoint =
-  | "app_shortcut"
-  | "keyboard_shortcut"
-  | "home_post_box"
   | "circle_post_box"
   | "circle_topbar"
   | "drafts_page"
   | "saved_draft"
-  | "sidebar"
   | "palette"
   | "unknown";
 
@@ -89,6 +87,13 @@ export type TextReactionSnap = "none" | "word" | "existing";
 
 export type MentionShareSurface = "post" | "reply" | "thread" | "agent";
 
+export type ReintersectMentionSurface =
+  | "conversation"
+  | "reply"
+  | "circle_chat"
+  | "circle_chat_pane"
+  | "dm";
+
 export type SearchSurface = "palette" | "agent_conversations";
 
 export type AgentActivitySurface = "activity" | "subagent";
@@ -97,7 +102,9 @@ export type AgentActivitySource = "menu" | "transcript" | "activity";
 
 export type AgentPreviewSource = "agent" | "card" | "picker";
 
-export type CircleBookmarkSurface = "sidebar" | "chips";
+export type CircleBookmarkSurface = "sidebar" | "chips" | "about" | "header";
+
+export type ReplyHintSurface = "post" | "chat" | "pane";
 
 export type SearchFilter =
   | "everything"
@@ -112,6 +119,10 @@ export type SearchFilter =
   | "agent_conversations";
 
 export type SearchPaletteEntrypoint = "keyboard_shortcut" | "sidebar" | "top_bar" | "app_shortcut";
+
+export type SidebarSectionMoveVia = "drag" | "menu" | "keyboard";
+
+export type SidebarResizeVia = "drag" | "keyboard" | "reset";
 
 export type AuthGuardRedirectReason =
   | "no_user"
@@ -238,7 +249,7 @@ export interface FrontendAnalyticsEventProperties {
     provider: ReferenceProviderSlug;
     source: "paste_url" | "paste_identifier" | "paste_recap" | "search" | "resource_ledger";
     display: ReferenceDisplay;
-    method?: "keyboard" | "pointer" | "escape" | "outside" | "typed_through";
+    method?: "keyboard" | "pointer" | "typing" | "away" | "escape" | "outside" | "typed_through";
     embed?: EmbedProvider;
   };
   reference_display_changed: {
@@ -260,17 +271,17 @@ export interface FrontendAnalyticsEventProperties {
   };
   image_gallery_opened: {
     image_count: number;
-    source: "read_only" | "editor" | "agent_chat";
+    source: "read_only" | "editor" | "agent_chat" | "circle_chat";
   };
   image_gallery_navigated: {
     image_count: number;
-    source: "read_only" | "editor" | "agent_chat";
+    source: "read_only" | "editor" | "agent_chat" | "circle_chat";
   };
   image_gallery_zoomed: {
-    source: "read_only" | "editor" | "agent_chat";
+    source: "read_only" | "editor" | "agent_chat" | "circle_chat";
   };
   image_gallery_failed: {
-    source: "read_only" | "editor" | "agent_chat";
+    source: "read_only" | "editor" | "agent_chat" | "circle_chat";
     reason: "viewer_load" | "image_load" | "download";
   };
   post_reply_target_changed: {
@@ -298,12 +309,12 @@ export interface FrontendAnalyticsEventProperties {
   };
   file_preview_opened: {
     kind: FilePreviewKind;
-    source: "read_only" | "editor" | "agent_chat";
+    source: "read_only" | "editor" | "agent_chat" | "circle_chat";
     trigger: "auto" | "click" | "citation" | "deep_link";
   };
   file_preview_failed: {
     kind: FilePreviewKind;
-    source: "read_only" | "editor" | "agent_chat";
+    source: "read_only" | "editor" | "agent_chat" | "circle_chat";
     reason: "fetch" | "decode" | "render" | "library_load" | "worker" | "download";
   };
   video_played: {
@@ -314,8 +325,8 @@ export interface FrontendAnalyticsEventProperties {
   };
   video_moment_reply_started: {
     file_upload_id: string;
-    post_id: string;
-    target: "post_composer" | "thread_composer";
+    post_id?: string;
+    target: "post_composer" | "thread_composer" | "chat_composer";
     time_ms: number;
     source: "overlay" | "transcript_quote" | "transcript_reply";
   };
@@ -411,6 +422,36 @@ export interface FrontendAnalyticsEventProperties {
     has_profile: boolean;
     summary_kind?: AgentMemorySummaryKind;
   };
+  circle_chat_view_opened: {
+    target_circle_id: string;
+    view: CircleChatView;
+  };
+  circle_chat_link_opened: {
+    target_circle_id: string;
+    from: "files";
+  };
+  circle_about_opened: {
+    target_circle_id: string;
+    from: CircleAboutSource;
+  };
+  circle_chat_focus_used: {
+    target_circle_id: string;
+    via: "label" | "tag" | "loop_strip";
+  };
+  circle_chat_conversation_opened: {
+    target_circle_id: string;
+    from:
+      | "label"
+      | "tag"
+      | "anchor"
+      | "reply_line"
+      | "message_action"
+      | "conversations_list"
+      | "pane_link"
+      | "proactive"
+      | "agreed_nudge"
+      | "app_log";
+  };
   circle_catch_up_shown: {
     target_circle_id: string;
     line_count: number;
@@ -446,7 +487,8 @@ export interface FrontendAnalyticsEventProperties {
     share_surface: MentionShareSurface;
   };
   reintersect_mention_inserted: {
-    mention_surface: "conversation" | "reply";
+    mention_surface: ReintersectMentionSurface;
+    editing: boolean;
     model_ready: boolean;
     method: "picked" | "typed";
   };
@@ -496,18 +538,21 @@ export interface FrontendAnalyticsEventProperties {
     source: "resource_ledger" | "agent_runs";
   };
   post_hint_shown: {
-    post_id: string;
+    post_id: string | null;
     reply_id: string;
     citation_count: number;
+    hint_surface: ReplyHintSurface;
   };
   post_hint_clicked: {
-    post_id: string;
+    post_id: string | null;
     reply_id: string;
     kind: "decision" | "memory";
+    hint_surface: ReplyHintSurface;
   };
   post_hint_dismissed: {
-    post_id: string;
+    post_id: string | null;
     reply_id: string;
+    hint_surface: ReplyHintSurface;
   };
   comment_reaction_selected: {
     comment_id: string;
@@ -519,7 +564,7 @@ export interface FrontendAnalyticsEventProperties {
     snap?: TextReactionSnap;
   };
   custom_emoji_picked: {
-    picked_from: "reaction" | "composer";
+    picked_from: "reaction" | "composer" | "status";
     source: "workspace" | "circle";
   };
   agent_message_reaction_selected: {
@@ -732,7 +777,11 @@ export interface FrontendAnalyticsEventProperties {
       | "guest_link"
       | "direct"
       | "home"
-      | "connected_card";
+      | "connected_card"
+      | "circle_chat"
+      | "dm_header"
+      | "dm_ring"
+      | "dm_chat";
     preview_skipped: boolean;
     mic_enabled: boolean;
     camera_enabled: boolean;
@@ -971,6 +1020,17 @@ export interface FrontendAnalyticsEventProperties {
   invite_link_opened: {
     is_signed_in: boolean;
   };
+  activity_opened: {
+    from: "sidebar" | "home_needs_line" | "home_brief" | "push" | "keyboard";
+  };
+  dm_context_panel_opened: {
+    placement: "side" | "drawer";
+  };
+  home_brief_shown: {
+    away_hours: number;
+    sentences: number;
+    fallback: boolean;
+  };
   notification_toast_presented: {
     notification_id: string;
     notification_type: NotificationAnalyticsType;
@@ -994,6 +1054,30 @@ export interface FrontendAnalyticsEventProperties {
   sidebar_section_toggled: {
     section: SidebarSectionKey;
     collapsed: boolean;
+  };
+  sidebar_active_toggled: {
+    hidden: boolean;
+  };
+  circles_bulk_action: {
+    action: "mute" | "mark_read" | "leave";
+    count: number;
+  };
+  people_bulk_action: {
+    action: "mute" | "unmute" | "mark_read";
+    count: number;
+  };
+  circle_create_redirected: {
+    target_circle_id: string;
+  };
+  sidebar_section_moved: {
+    section: SidebarSectionKey;
+    from_position: number;
+    to_position: number;
+    via: SidebarSectionMoveVia;
+  };
+  sidebar_resized: {
+    width: number;
+    via: SidebarResizeVia;
   };
   import_step_viewed: {
     provider: ChatImportProvider;

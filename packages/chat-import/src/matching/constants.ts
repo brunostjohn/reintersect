@@ -1,0 +1,3 @@
+export const SIMILAR_NAME_MIN_SCORE = 0.6;
+
+export const SIMILAR_MIN_MEMBER_OVERLAP = 0.3;

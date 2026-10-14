@@ -2,8 +2,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
+import { Audience, ToolAudience } from "#ai/tools/audience";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
 import { memberActorRow } from "#testFixtures/actors";
 
@@ -92,6 +93,72 @@ describe("ReintersectSearch", () => {
             expect.objectContaining({ indexUid: "circles" }),
             expect.objectContaining({ indexUid: "members" }),
           ]),
+        }),
+      );
+    }).pipe(Effect.provide(makeLayer({ federatedSearch })));
+  });
+
+  it.effect("keeps direct messages out of a search made outside a direct conversation", () => {
+    const federatedSearch = vi.fn(() => Effect.succeed({ hits: [] }));
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      yield* search.search({ input: { query: "invoice" }, subject: SUBJECT });
+      yield* search.search({ input: { query: "invoice" }, subject: SUBJECT }).pipe(
+        Effect.provideService(
+          ToolAudience,
+          Audience.Circle({
+            circleId: "circle-1",
+            allowedCircleIds: ["circle-1"],
+            sourcePostId: "post-1",
+            sourceReplyId: Option.none(),
+          }),
+        ),
+      );
+      const explicit = yield* search.search({
+        input: { kinds: ["directMessage"], query: "invoice" },
+        subject: SUBJECT,
+      });
+
+      expect(explicit).toEqual({ hasMore: false, results: [] });
+      expect(federatedSearch).toHaveBeenCalledTimes(2);
+      expect(federatedSearch).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          queries: expect.arrayContaining([
+            expect.objectContaining({ indexUid: "directMessages" }),
+          ]),
+        }),
+      );
+    }).pipe(Effect.provide(makeLayer({ federatedSearch })));
+  });
+
+  it.effect("searches the direct conversation only for the two people answering in it", () => {
+    const federatedSearch = vi.fn(() => Effect.succeed({ hits: [] }));
+    const between = (memberIds: readonly [string, string]) =>
+      Audience.Pair({ memberIds, allowedCircleIds: ["circle-1"], sourceMessageId: "message-1" });
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      yield* search
+        .search({ input: { kinds: ["directMessage"], query: "invoice" }, subject: SUBJECT })
+        .pipe(Effect.provideService(ToolAudience, between(["member-1", "member-2"])));
+      const stranger = yield* search
+        .search({ input: { kinds: ["directMessage"], query: "invoice" }, subject: SUBJECT })
+        .pipe(Effect.provideService(ToolAudience, between(["member-2", "member-3"])));
+
+      expect(stranger).toEqual({ hasMore: false, results: [] });
+      expect(federatedSearch).toHaveBeenCalledOnce();
+      expect(federatedSearch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queries: [
+            expect.objectContaining({
+              indexUid: "directMessages",
+              filter:
+                'orgId = "org-1" AND participantMemberIds = "member-1" AND participantMemberIds = "member-2"',
+            }),
+          ],
         }),
       );
     }).pipe(Effect.provide(makeLayer({ federatedSearch })));

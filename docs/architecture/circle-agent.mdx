@@ -57,7 +57,17 @@ which runs a delayed turn that nudges the thread or stays quiet.
 written by it. In its own thread every member reply triggers it; elsewhere it needs a mention. A
 mention in the opening post gets a top-level answer, and that answer's thread is its thread. In its
 own thread it may stay quiet when a reply is plainly for a teammate. A mention always gets an
-answer.
+answer, and so does a chat or DM message that replies inline to one of its messages.
+
+**Chat placement.** In a [chat circle](/architecture/circle-chat) and in a DM, the answer is an
+inline reply to the message that asked, exactly like a person's inline reply: it sits at the top of
+that message's conversation, in time order, with the reply line pointing at the asker's message in
+the stream and in the pane. A turn posts one message, so that inline reply is the whole answer. A
+new turn starts when a message mentions Reintersect, replies inline to any of its messages, or
+both, which counts once. An inline reply to a person without a mention starts nothing. An edit
+that adds the mention starts a turn like a new message, answered inline to the edited message; an
+edit that keeps or removes a mention starts nothing, and a message never wakes it twice (see
+[Edits](#edits)). Classic posts keep their threads.
 
 **Model.** It runs on the asking member's own connected model, picked by the workspace and member
 settings described in [Model setting](#model-setting). With no model connected, a direct mention
@@ -68,15 +78,19 @@ gets a fixed reply asking them to connect one, and a follow-up without a mention
 stays quiet.
 
 **The mention.** Typing `@rei` puts Reintersect first in the suggestion list, and typing exactly
-`@reintersect` then a space converts to the mention without picking it. In a thread that belongs to
-it, the reply composer's placeholder says Reintersect reads every reply there.
+`@reintersect` then a space converts to the mention without picking it. This works the same in the
+conversation composer, the reply composer, the circle chat composer, the conversation pane's
+composer and the DM composer. In a thread that belongs to it, the reply composer's placeholder says
+Reintersect reads every reply there.
 
 **Connected circles.** In a circle shared through [Connect](/architecture/connect), Reintersect
 only works in internal replies. A reply that mentions it turns Internal and stays locked there
 until the mention is removed, which gives back the person's own choice. The conversation composer
 hides Reintersect from its mention list there, because an opening post in a connected circle
 always crosses; a draft that already mentions it gets a quiet notice that Reintersect won't answer
-that conversation, and the mention stays. The server rule is under [Privacy](#privacy).
+that conversation, and the mention stays. The circle chat and pane composers hide it in a circle
+whose connection is live, because a chat message mirrors to the Slack or Discord channel. The
+server rule is under [Privacy](#privacy).
 
 **Deleting.** The triggering member, circle owners and admins can delete a Reintersect reply.
 Nobody can edit one. Deleting a reply never stops its run or removes its decision.
@@ -86,21 +100,26 @@ Nobody can edit one. Deleting a reply never stops its run or removes its decisio
 The trigger lives in `apps/backend/src/circleAgent/`:
 
 - `trigger.ts`: `circleAgentTrigger(source)` is a pure function that returns `None` or
-  `{ mode, repliesToId }`, and `rejectAgentBlock(content)` refuses member-authored content that
-  carries an agent block ("Only Reintersect can add a run or decision block") on post create,
-  post edit, comment create and comment edit. Every source carries `sharedAcrossConnection`, and a
-  source with it set never triggers.
+  `{ mode, repliesToId }`. `circleAgentEditTrigger({ source, previousContent })` runs it only when
+  `addsReintersectMention(previousContent, source.content)` holds. `rejectAgentBlock(content)`
+  refuses member-authored content that carries an agent block ("Only Reintersect can add a run or
+  decision block") on post create, post edit, comment create and comment edit. Every source
+  carries `sharedAcrossConnection`, and a source with it set never triggers.
 - `connection.ts`: `isConnectedCircle(teamId)` reads the circle's connection peers through the
   mutation transaction, and `replySharedAcrossConnection` decides whether a new reply crosses (see
   [Privacy](#privacy)).
 - `flag.ts`: `circleAgentEnabled({ orgId, userId })` evaluates the `circle-agent` PostHog flag
   (`CIRCLE_AGENT_FLAG`) for the member and workspace. It is always true in local dev and false on
   any evaluation error.
-- `schedule.ts`: `scheduleCircleAgentTurn` enqueues `circle-agent-turn`, and
+- `schedule.ts`: `scheduleCircleAgentTurn` enqueues `circle-agent-turn`,
+  `scheduleOpeningPostTurn` does it for an opening post (post create and post edit), and
   `scheduleReplyAssistance` chooses between that job and the existing reply hint.
+- `replySource.ts`: `boardReplySource` builds a board reply's trigger source (its thread root and
+  whether it crosses a connection) for comment create and comment edit.
 
 The comment create and post create server overrides (`apps/backend/src/mutations/server/comment.ts`,
-`post.ts`) call the trigger; nothing else does. Thread ownership is derived from content each time
+`post.ts`) call the trigger, and so does `circleChat.send` for a message filed into a conversation
+(see [Chat circles](#chat-circles)). Thread ownership is derived from content each time
 and never stored: the thread root belongs to Reintersect when its author kind is `agent` or `mentionsReintersect` finds a
 mention in it.
 
@@ -111,8 +130,10 @@ mention in it.
 | Top-level reply without a mention | None, even if the opening post mentioned it |
 | Reply under P with a mention | `explicit`, answers under P |
 | Reply under P without a mention, P's thread belongs to it | `implicit` (a follow-up), answers under P |
+| Chat message T that mentions it, replies inline to a Reintersect message, or both | `explicit` once, answers T inline at the top of T's conversation (see [Chat circles](#chat-circles)) |
 | Post in a connected circle, or a reply there that crosses the connection | None, with or without a mention |
-| Anything else, any edit, any content not written by a member | None |
+| An edit that adds a mention (the content before it had none) | As if the content were new, `explicit` only (see [Edits](#edits)) |
+| Any other edit, any content not written by a member | None |
 
 The job's idempotency key is `circle-agent-post-{postId}` for an opening post and
 `circle-agent-reply-{replyId}` for a reply, with 2 attempts and exponential backoff from 5 seconds.
@@ -123,9 +144,112 @@ one turn. A check back turn uses `circle-agent-check-back-{checkBackId}`
 **Reply hint exclusion.** `scheduleReplyAssistance` evaluates the flag only when the trigger fired.
 Triggered with the flag on, it schedules the turn and nothing else. Otherwise it schedules the
 existing `answer-reply-question` hint when the reply looks like a question, exactly as before. A
-reply that triggers Reintersect therefore never also gets a reply hint. Edits never trigger a turn
-and never skip the hint: comment edit schedules the reply hint exactly as it did before the
-feature, when the edited text looks like a question.
+reply that triggers Reintersect therefore never also gets a reply hint.
+
+### Edits
+
+An edit wakes Reintersect only when it adds the mention: the content before the edit had no
+`mentionsReintersect` mention and the edited content has one. A quoted mention doesn't count. It
+then runs exactly the new-content path, with the same flag gate, connection rule, placement and
+idempotency key, and the edited message gets the answer:
+
+- `post.edit` passes `circleAgentEditTrigger` to `scheduleOpeningPostTurn`, keyed
+  `circle-agent-post-{postId}`.
+- `comment.edit` on a board reply passes `circleAgentEditTrigger` over `boardReplySource` to
+  `scheduleReplyAssistance`, keyed `circle-agent-reply-{replyId}`. An edited follow-up in
+  Reintersect's own thread never becomes an implicit turn.
+- `comment.edit` on a chat message (a top-level reply with a stream entry, from the pane or filed)
+  and `editUnfiledChatMessage` call `scheduleChatEditAssistance`
+  (`circleChat/agentMention.ts`), which runs `scheduleChatAgentTurn` for the edited message, so an
+  unfiled one goes through `circle-chat-agent-mention` keyed by the message id.
+- `message.edit` in a DM hands the stored and edited content to `afterDirectMessageEdited`, which
+  schedules `dm-agent-turn` keyed by the message id with `dm_agent_mentioned { trigger: "edit" }`.
+
+An edit that keeps, removes or never had the mention gets the quiet reply hint instead, keyed on
+the edit time, as before. A message wakes Reintersect at most once: the edit reuses the message's
+own key, and the turn row's unique `sourceKey` (`CircleAgentTurn`, `DmAgentTurn`) makes a later
+schedule for a message that already had a turn end without answering, for example when a mention
+is removed and added back or an inline reply to Reintersect gains a mention. Edits arriving from
+Slack, Discord or a connected workspace are applied by the worker and never reach these
+mutators, the same as their new messages. Nobody can edit Reintersect's own messages.
+
+### Chat circles
+
+In a [chat circle](/architecture/circle-chat), `circleChat.send` calls `scheduleChatAgentTurn`
+(`apps/backend/src/circleChat/agentMention.ts`). Inside the mutation transaction it reads the author
+kind of the inline reply target (`replyToMessageId`, scoped to the circle). The message addresses
+Reintersect when that author is `agent` (reason `inlineReply`) or the message mentions it (reason
+`mention`); an inline reply that also mentions it counts once, as `inlineReply`. An addressed message
+then works out whether it crosses a connection, with the board's `replySharedAcrossConnection`. It
+passes the message's own `internal` and no root or parent author, not even an agent-authored inline
+target, because the chat mirror (`connect/messages/outgoing.ts`) sends a member's message to Slack or
+Discord whatever conversation it sits in or replies to. Only the scheduling is deferred until after
+commit.
+
+- **A message filed into a conversation** (a pane reply, `filing = explicit`) takes the path above:
+  `circleAgentTrigger` with no thread root, the inline target's author kind
+  (`inlineReplyAuthorKind`) and that `sharedAcrossConnection`, then `scheduleReplyAssistance`. A
+  mention or an inline reply to Reintersect starts a turn whose thread root is the message (it keys
+  the thread lock and the context), and a crossing one gets no turn, as on the board. The answer
+  still lands at the top of the conversation as an inline reply to the message (see
+  [Where the answer lands](#where-the-answer-lands)).
+- **An unfiled message that addresses Reintersect** can't start a turn yet, because
+  `CircleAgentTurn.postId` is required. When `circle-agent` is on and the message doesn't cross a
+  connection, the send schedules `circle-chat-agent-mention` with its `reason` (2 seconds later,
+  8 attempts, idempotency key the message id) instead of a turn. A crossing one schedules no
+  turn. The worker never re-reads the content for a mention; it records the reason on its span.
+- **Any other member message**, filed or not, gets the quiet `answer-reply-question` hint when it
+  looks like a question (`scheduleQuestionHint`, `circleAgent/schedule.ts`, keyed
+  `reply-hint-{messageId}-{createdAt}`). That covers an unfiled message that addresses Reintersect
+  while `circle-agent` is off or while it crosses a connection, the same fallback as a filed one.
+  An unfiled edit schedules the hint like a filed one, keyed on the edit time, unless it adds the
+  mention, which wakes Reintersect as described in [Edits](#edits). Messages that arrive from Slack, Discord or a connected workspace
+  never go through `circleChat.send` and get no hint.
+
+Reintersect's own replies never wake it: they're written by `circleAgentMutators.postReply`, never
+`circleChat.send`, and `circleAgentTrigger` answers only content a member wrote.
+
+The worker job (`apps/background-jobs/src/circleChat/mention/`) takes the circle's structuring
+lock, so it never races a placement pass; while a pass holds the lock it fails and BullMQ retries
+it. It then files the message, in this order:
+
+1. If a placement pass already filed it, it keeps that conversation.
+2. An inline reply joins its parent's conversation.
+3. The latest primary placement row for it with confidence of at least 0.7 that names a live
+   conversation.
+4. Otherwise it starts a new conversation.
+
+Filing goes through `applyPlacements` (`applyStructuring`, `filing = machine`), and the job schedules
+the usual placement follow-ups: card refresh, search sync, resource binding and the first-filing
+burst. A new conversation captures `circle_chat_conversation_started { pass: agent_mention }`. Then
+it enqueues `circle-agent-turn` with `sourceReplyId` set to the message, `mode: explicit`,
+`repliesToId: null` and the usual `circle-agent-reply-{messageId}` key. The answer lands in that
+conversation as an inline reply to the message. The worker provides the cached `circle-chat` flag
+(`CircleChatFlagLive`), so the reply also gets a stream entry and shows in the chat, where its run
+or decision block renders as a live card.
+
+### Where the answer lands
+
+`postAgentReply` (`circleAgent/writes.ts`) places every reply a turn writes. When the turn's
+`sourceReplyId` is a top-level message written by a member that has a `CircleStreamEntry` (a chat
+message, whether it was sent unfiled, filed by the mention job or sent from the pane), the reply is
+written with `repliesToId: null` and `replyToMessageId` set to that message. It then sorts by time
+at the top of the conversation and renders with the same `ChatReplyLine` as a person's inline reply,
+in the stream and the pane. `circleAgentMutators.postReply` checks that the target is a message in
+the same circle, and fails like a lost conversation when it isn't. Anything else keeps the board
+placement under `turn.threadRootId`: replies in a posts circle or a board thread, and check backs,
+whose source is Reintersect's own promise reply.
+
+The turn row is unchanged. Its `threadRootId` still keys the thread lock, the context, the handoff
+check and check backs. In a chat each trigger is its own thread root, because chat messages never
+have a thread root and the `circle-agent-reply-{messageId}` key collapses repeats, so moving the
+written reply to the top level never hides it from a later turn's handoff check.
+
+The answer reaches the asker through `chat-inline-reply`, which `create-comment-notifications`
+schedules for any reply with a `replyToMessageId`. Mention notifications never reach the member who
+triggered an agent reply (`resolveCommentMentionRecipients`), so when a fixed reply names the asker,
+the inline reply notification still goes to them: they get exactly one notification for the answer,
+and the burst leaves them out.
 
 ## The turn
 
@@ -182,7 +306,7 @@ small loaders so each can be tested alone:
 | `member` | `context.ts` | Id, user, name and `timeZone` (from `Member.timeZone`, UTC when unset or invalid) |
 | `source` | `contextSource.ts` | The request reply (or the post), as markdown from `agentDocToMarkdown`; the memory prefetch query stays plain text |
 | `thread` | `transcript.ts`, `threadReactions.ts` | Root plus the 20 newest replies, each cut at 1500 characters, with its reactions aggregated by emoji and the names of who reacted (Reintersect's own as "Reintersect (you)") |
-| `memories` | `memoryPrefetch.ts` | Up to 6 facts from the circle and workspace scopes |
+| `memories` | `memoryPrefetch.ts` | Up to 6 facts from the circle and workspace scopes and, in a circle that is neither connected nor external, the workspace's other public circles that remember something (`publicCircleMemoryScopes`, at most 100), read own first (`retrieveCircleFirst`: public facts fill empty slots, or 2 of the 6 when the circle and workspace fill them). The prompt heads them "Background from memory everyone in this circle can read" |
 | `capabilities` | `capabilities.ts` | Memory, memory extras and decisions flags, plus `pin` (the asker is a circle owner or admin) |
 | `emoji` | `emojiContext.ts` | `cap` (2 when the room uses emoji, else 0), `usable` (workspace plus this circle's custom emoji, the ones seen in the thread first) and a `legend` for the custom emoji named in the material |
 | `roster` | `roster.ts` | Active circle members, the asker and thread people first, capped at 60 with an overflow count |
@@ -202,7 +326,12 @@ into emoji. Emoji loading is best effort: a failure logs and continues with no e
 with the turn id as its connection id, announces once on the workspace activity channel, refreshes
 silently every 3 seconds against the 10 second `TYPING_TTL`, and removes the entry with an
 announcement when the effect ends, including on failure and interruption. The scope is `post` for a
-top-level answer and `reply` with the thread root otherwise.
+top-level answer and `reply` with the thread root otherwise. When the turn's source message is in a
+circle chat (it has a `CircleStreamEntry`, looked up in `turnAnswer.ts`), `agentTypingScopes` adds
+the `circle` scope of that team first. The main chat stream and the conversation pane both read that
+scope, so one entry covers both, and nothing is published to a Connect peer. Every scope is written,
+refreshed and cleared together, one Redis transaction per step. A DM turn types on the pair's
+`message` scope through `withDirectAgentTyping`.
 
 **Limits.**
 
@@ -308,26 +437,45 @@ of the circle can see.
 **The circle audience.** `loadCircleAudience({ circleId, orgId })` (`circleAgent/circleAudience.ts`)
 returns the circle itself plus every circle in the workspace whose active members include all of
 this circle's active members, capped at 200. It is computed once per turn and carried as
-`Audience.Circle({ circleId, allowedCircleIds, sourcePostId, sourceReplyId })` in the `ToolAudience`
-context reference (`apps/background-jobs/src/ai/tools/audience.ts`). The default is
+`Audience.Circle({ circleId, allowedCircleIds, sourcePostId, sourceReplyId, publicMemoryScopes })`
+in the `ToolAudience` context reference (`apps/background-jobs/src/ai/tools/audience.ts`). The default is
 `Audience.Caller`, which behaves exactly as the tools did before.
 
 Tools that honour it:
 
-- `GetCircles`, `GetConversations`, `GetConversation`, `ListCircleBookmarks`
-  (`services/circleBookmarks.ts`) and `SearchReintersect` (`services/reintersectSearch/`) read
-  through `readableCircleWhere`, which limits circles to `allowedCircleIds`. Search drops the
+- `GetCircles`, `GetConversations`, `GetConversation`, `ReadCircleChat`, `ReadAppLog`,
+  `ListCircleBookmarks` (`services/circleBookmarks.ts`) and `SearchReintersect`
+  (`services/reintersectSearch/`) read through `readableCircleWhere`, which limits circles to
+  `allowedCircleIds`. Search drops the
   member-private file branches, and `fileResults.ts` checks each file hit against the audience a
   second time.
 - `ViewAsset` and `FindInAsset` resolve files through the `circles` policy in
   `packages/effect/src/services/fileAccess.ts` (chosen in `assets/accessibleAsset.ts`): a file must
   sit on a post or reply in an allowed circle, and files in direct messages, drafts and agent
   conversations are refused.
-- The memory tools use `memoryAudience` (`ai/tools/memoryAudience.ts`): only this circle's scope
-  and the workspace scope, never member or repository scope. `Remember` writes only to this
-  circle's scope and records the triggering member and the post or reply as provenance. `Forget`
-  removes only memories in this circle's scope. `SearchMemories` and `FindPeople` remove each
-  fact's source fields (`learnedIn`, `url`), because sources resolve with the member's wider reach.
+- The memory tools use `memoryAudience` (`ai/tools/memoryAudience.ts`): this circle's scope, the
+  workspace scope and the audience's `publicMemoryScopes`, never member or repository scope.
+  `publicMemoryScopes` is the workspace's other public circles that hold current memory, at most
+  100, newest memory first (`publicCircleMemoryScopes`, `memory/publicCircleScopes.ts`), because
+  every active member keeps a peeking membership of every public circle and so can already read
+  its memory; it is empty in a connected or external circle. Only reads widen: `SearchMemories`,
+  `ExploreRelations` and `FindPeople` search `memoryAudience.readable(allowedScopes)`, and a
+  `SearchMemories` call that names one of those circles searches it without adding it to
+  `allowedScopes`. Writes read `allowedScopes` alone, which stays this circle and the workspace.
+  `Remember` writes only to this circle's scope (another circle, public or not, fails with
+  `rememberOutsideCircle`) and records the triggering member and the post or reply as provenance.
+  `Forget` removes only memories in this circle's scope. Retrieval checks every fact against the
+  asking member's own access when it hydrates (`agentMemoryAccessibleBy`), so a member without a
+  peeking membership of a public circle, such as one the `public-circle-peek-rows` backfill has not
+  reached yet, gets none of its facts. The prefetch and an unscoped `SearchMemories` read own first
+  (`retrieveCircleFirst`, `memory/retrieveCircleFirst.ts`): this circle and the workspace are
+  searched apart from the public circles, their facts come first, and public facts fill the slots
+  left empty or a third of the limit when this circle and the workspace fill it. `SearchMemories`
+  and `FindPeople` remove each fact's source fields (`learnedIn`, `url`), because sources resolve
+  with the member's wider reach. A refused scope says what the turn can read: `personalInCircle`,
+  `repositoryInCircle` and `circleOutsideCircle` (another circle that is not public) name this
+  circle, the workspace and the workspace's public circles, and add that anything remembered is
+  saved to this circle; in a connected circle every refusal is `connectedCircleOnly`.
 - `GetCalls`, `GetCall`, `ReadCallTranscript` and `ReadCallChat` (`ai/tools/`, over `ai/calls/`)
   read calls through `readableCallsWhere`, which scopes by organization and `readableCircleWhere`,
   the same active circle membership the dashboard's call queries use. Guests never run an agent.
@@ -350,7 +498,9 @@ side already sees:
   `comment.create` sets it from `replySharedAcrossConnection` once the reply is written: a reply
   crosses unless it is internal (or sits under an internal reply), its conversation was opened by
   an `app` or `agent` author, or it replies directly to an agent reply, and only then is the
-  connection read. A shared reply that still carries the mention, from an older client or the API,
+  connection read. `circleChat.send` decides it for a chat message that mentions Reintersect with
+  the same function, from the message's own `internal` flag only (see [Chat circles](#chat-circles)).
+  A shared reply that still carries the mention, from an older client or the API,
   is saved and crosses as usual; it just starts no turn and gets no error. The same rule ends
   follow-ups in a shared thread whose root mentions Reintersect, while follow-ups under its own
   replies, which stay local, carry on. The dashboard keeps people out of that path: the reply
@@ -360,7 +510,10 @@ side already sees:
   its connection has at least one other `active` or `paused` peer (`connectedCircleIds`). Then
   `circleMemoryScopes` (`circleAgent/context.ts`) keeps only this circle's `circle` scope and drops
   the workspace scope, for the memory prefetch and for the tool context, which also carries
-  `connectedCircle: true`, so the memory tools refuse every other scope. The turn writes no memory
+  `connectedCircle: true`, so the memory tools refuse every other scope. No other public circle is
+  read either: `publicCircleMemoryScopes` takes the turn's own connection probe and hands a
+  connected or external circle none, so the prefetch, `allowedScopes` and the audience all follow
+  the same answer, and the prefetch makes its single circle-only search. The turn writes no memory
   there: it offers no `Remember` or `Forget`, the prompt leaves out the memory-writing section, and
   `Remember` refuses with `connectedCircleWrite` if it is called anyway. The prefetch also leaves
   out facts that only a connector sync supports (`crossableMemoryIds`). See
@@ -372,7 +525,10 @@ side already sees:
   conversation brief leaves out internal replies, replies under them, agent-authored replies and
   replies under agent replies (`CONNECT_SHARED_REPLY_WHERE`); the request itself always stays. `GetConversation` and the
   `SearchReintersect` hydrators apply the same rule when the turn's memory context has
-  `connectedCircle` set (`sharedRepliesOnly` in `ai/tools/audience.ts`).
+  `connectedCircle` set (`sharedRepliesOnly` in `ai/tools/audience.ts`). `ReadCircleChat` holds
+  chat messages to it too, keeps only conversation anchors that pass `CONNECT_SHARED_POST_WHERE`,
+  drops call entries and leaves out an inline reply's target when the target is hidden.
+  `ReadAppLog` refuses with `CircleUnavailableError`, because app events never cross.
 - Two things the agent starts do cross: a decision it starts crosses as a decision card, gathered
   under the firewall (see [Connect](/architecture/connect#memory-firewall)), and a call it
   schedules crosses as a call under the conversation's title; `ScheduleCall` drops a title the
@@ -393,7 +549,7 @@ The inline turn offers a closed, statically declared list (`circleAgent/toolkit.
 
 | Toolkit | Tools | Offered when |
 | --- | --- | --- |
-| Read | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `ListEmojis`, `LookupEmoji` | Always |
+| Read | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `ReadCircleChat`, `ReadAppLog`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `ListEmojis`, `LookupEmoji` | Always |
 | Memory read | `SearchMemories`, `ExploreRelations`, plus `FindPeople` with memory extras | Memory flag on |
 | Memory write | `Remember`, `Forget` | Memory flag on, not on a check back, not in a connected circle |
 | Calls | `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` (timed reads) | Always |
@@ -468,9 +624,11 @@ unchanged.
 
 ## Prompt
 
-`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"4"`, which joined the voice and emoji
-prompt with the calls prompt) builds the instructions from `promptSections.ts` and the message from
-`promptMaterial.ts`.
+`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"7"`: `"5"` added reading the circle
+chat and the Apps log, `"6"` heads the prefetched memory "Background from memory everyone in
+this circle can read", since it can come from the workspace's public circles, and `"7"` explains
+the `↳` lines Reintersect surfaced under messages) builds the instructions from
+`promptSections.ts` and the message from `promptMaterial.ts`.
 
 - **Instructions** take `{ mode, memberName, circleName, capabilities, connectionsAvailable,
   emojiCap, outcomeToolNames }`. They carry the shared voice rules (`VOICE_RULES_SECTION`,
@@ -478,6 +636,9 @@ prompt with the calls prompt) builds the instructions from `promptSections.ts` a
   per reply, a fitting custom emoji preferred, never as bullets or decoration, or "no emoji" when
   the cap is 0), citations (a call cites like a conversation or a decision), reading calls
   (`GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat`, quoting only the transcript),
+  reading the chat (`ReadCircleChat` from `lastRead` to catch someone up, from `latest` for what
+  was just said, around a message a search found, citing message links) and the Apps log
+  (`ReadAppLog`),
   scheduling with `ScheduleCall` (not on a check back; confirm in a `Reply` when the day, time or
   invitees are unclear), mentions (the roster tag, at most 3, never the asker), attachment tags,
   and a section for each offered outcome and write: `React` (a follow-up that only thanks or praises
@@ -493,6 +654,19 @@ prompt with the calls prompt) builds the instructions from `promptSections.ts` a
   check and the promise reply. Every material section sits in its own tag (`conversation`,
   `thread`, `memory`, `people`, `emoji`, `request`), and a tag written inside material is
   neutralised.
+- **Surfaced notes.** Under each reply in the brief, each chat message in its stream window and
+  each thread reply, a `↳` line carries what Reintersect surfaced under that message, so people
+  can ask "is that hint right?": an answered `PostReplyHint` with its memory and Decision ids, why
+  Reintersect posted a `ProactiveMessage` on its own (with the Decision or other conversation it
+  points to, the messages it cites, and whether someone dismissed it), and up to 3 ready
+  `ReferenceContext` why-it-matters lines. Each line says it is Reintersect's note, not the
+  author's words, and is clipped to one line of 240 characters. `loadSurfacedNotes`
+  (`ai/tools/surfacedNotes.ts`) gates the Decision and the other conversation by the readable
+  circles of this turn (`readableCircleWhere` under the circle's `Audience`: the asker's circles
+  that every member of this circle is also in), which is at least as strict as the dashboard, so a
+  same-topic conversation in a circle the room can't see is never named. Hints and why lines show
+  to anyone who can see the message, as in the dashboard. `ReadCircleChat` returns the same notes
+  as `surfaced` on a message. The Execute brief doesn't load them.
 
 ## Writing
 
@@ -507,7 +681,8 @@ supersession and the timeline row are reused, not copied.
 
 - `postReply` writes a reply authored by `CIRCLE_AGENT_ACTOR_ID` with `triggeredByMemberId` set to
   the caller. An existing id is a no-op. It stamps the event at the later of `createdAt` and one
-  millisecond past the post's latest event and the circle's latest activity.
+  millisecond past the post's latest event and the circle's latest activity. An optional
+  `replyToMessageId` makes it an inline reply; the target must be a message in the same circle.
 - `startDecision` reuses the run with the pre-allocated id or an active run on the post, and
   otherwise calls `decision.decide` with no anchor and no note.
 
@@ -516,8 +691,9 @@ pre-allocated ids.
 
 **Writes** (`circleAgent/writes.ts`, `runWrite.ts`):
 
-- `postAgentReply` upserts the global agent `Actor` (`ensureAgentActor`, `actor.ts`), runs
-  `postReply` with the member's context, then schedules search sync and reply notifications with
+- `postAgentReply` upserts the global agent `Actor` (`ensureAgentActor`, `actor.ts`), places the
+  reply (see [Where the answer lands](#where-the-answer-lands)), runs `postReply` with the member's
+  context, then schedules search sync and reply notifications with
   `actorId: CIRCLE_AGENT_ACTOR_ID`. It schedules no memory extraction and no reply hint. When the
   reply holds a `referenceBlock` it also schedules `bind-post-resources`, which fetches details
   through the workspace's connection; without one, other viewers see the item without details.
@@ -693,6 +869,13 @@ the other provider's, skipping any the member cannot use, and falls back to the 
 subscription route in winning provider order. The span attribute `circle_agent.model.source`
 records which one won. Runs and handoff chats keep `initiationModel`.
 
+A fixture model id resolves only where fixture models are on (`AGENT_FIXTURE_MODELS` with a local
+dev stage or `IN_PLAYWRIGHT`): `candidateRoute` then takes the listed fixture for that provider
+without listing credentials, and the loop streams it through `createFixtureAdapter` instead of the
+subscription adapter. `fixture:circle-reply` (`ai/fixtureCircleReply.ts`) calls one read tool and
+then `Reply`, so e2e runs the real loop, tools and reply writer with no provider call. Everywhere
+else a fixture id is skipped as before.
+
 ## Data and identity
 
 - **Actor.** One global `Actor` row with id `CIRCLE_AGENT_ACTOR_ID` (`"reintersect"`), kind
@@ -724,9 +907,12 @@ records which one won. Runs and handoff chats keep `initiationModel`.
 ## Dashboard
 
 - **Mention and pinned items.** `ReintersectMentionItems` (`apps/dashboard/src/lib/mentions/reintersectMention.svelte.ts`)
-  pins the Reintersect row in the reply composer and the conversation composer through
-  `setMentionPinnedItems`, with a subtitle from `useModelProviderGate` (ready, none, or a lapsed
-  sign-in) and an empty list with the flag off. The `reintersect` mention kind itself lives in
+  pins the Reintersect row in the reply composer, the conversation composer and the chat composers
+  through `setMentionPinnedItems`, with a subtitle from `useModelProviderGate` (ready, none, or a
+  lapsed sign-in) and an empty list with the flag off. `ChatComposer.svelte` takes a required
+  `reintersect` prop (the surface and an optional `hidden` getter), provides it before the editor
+  and seals it after. `CircleChatComposer.svelte` passes `circle_chat` or `circle_chat_pane`, and
+  `DmChatComposer.svelte` passes `dm`. The `reintersect` mention kind itself lives in
   [`@reintersect/tiptap`](/packages/tiptap), and the pinned-item surface in
   [`@reintersect/tiptap-svelte`](/packages/tiptap-svelte#pinned-items).
 - **Typed conversion.** `reintersectMentionInputRule` converts `@reintersect` plus a space only when
@@ -737,7 +923,23 @@ records which one won. Runs and handoff chats keep `initiationModel`.
   `ConnectPostMentionNotice` explains a mention a draft already carries into that circle. The
   reply composer keeps it: `useReintersectMentioned(controller)` reads whether the draft mentions
   Reintersect outside a quote, and `connectComposerLock` turns that into the `mention` lock on the
-  Internal toggle (see [Dashboard: Connect](/apps/dashboard#connect)).
+  Internal toggle (see [Dashboard: Connect](/apps/dashboard#connect)). `CircleChatComposer.svelte`
+  hides the mention while `useCircleConnection(teamId)` is still loading or its identity is `live`,
+  because a chat message has no Internal toggle. Unlike the conversation composer it can't see
+  whether the circle is external, so it waits for the connection to load in every circle.
+- **DMs.** `DmChatComposer.svelte` hides the mention unless the `circle-chat` flag is on and the
+  DM is with someone else, the same conditions `afterDirectMessageCreated` checks before it
+  schedules `dm-agent-turn`.
+- **Edits.** Every edit editor offers the mention with the rules of the composer that wrote the
+  content, so an edit can add the mention that wakes Reintersect (see [Edits](#edits)).
+  `ChatMessageEditor.svelte` provides `surface.useReintersectMention()` with `editing: true`. The
+  circle surface and `CircleChatComposer.svelte` share `useCircleChatReintersect`
+  (`chatSurface/circleReintersect.svelte.ts`), and the DM surface and `DmChatComposer.svelte`
+  share `useDmReintersect` (`chatSurface/dmReintersect.svelte.ts`), so an edit and a new message
+  can't drift apart. `EditCommentEditor.svelte` provides `reply` like the reply composer, and
+  `EditPostEditor.svelte` provides `conversation` behind the conversation composer's
+  `connectComposerLive` rule, with the circle's `external` flag passed in from `PostView.svelte`.
+  Each provides before its editor is created and seals after, like the composers.
 - **Blocks.** `TipTapContextProvider.svelte` calls `setAgentBlockAdapter` with
   `AgentReplyRunBlock` (reads `queries.ai.executionPreview`), `AgentReplyDecisionBlock` (reads
   `queries.decisions.runById` and `useDecisionRevision`) and `AgentReplyChatBlock` with
@@ -753,7 +955,11 @@ records which one won. Runs and handoff chats keep `initiationModel`.
   in static and live modes; with `live` false it starts no stream watcher, timer, prefetch, or
   beam.
 - **Typing row.** `TypersWrapper.svelte` separates `CIRCLE_AGENT_ACTOR_ID` from member ids and
-  appends Reintersect last.
+  appends Reintersect last. `ChatTypingSlot.svelte` drops Reintersect in the same update its newest
+  message lands in the list (`latestAgentMessageId` from `CircleChatList`, `PaneEventList` and
+  `DmChatList`), so the row never shows Reintersect typing beside its new reply while the Redis
+  clear is still in flight. It returns once its entry clears and a new turn starts typing, or after
+  `TYPING_TTL` when another turn is still typing.
 - **Thread hint.** `isAgentThread` (`lib/mentions/agentThread.ts`) decides from the thread's root
   reply. `CreateNewPostReply.svelte` passes a placeholder getter and calls
   `refreshDecorations()` when it changes, so the composer's height never moves.
@@ -781,8 +987,10 @@ records which one won. Runs and handoff chats keep `initiationModel`.
 Two events, both captured by the worker after the turn completes with `$insert_id` keyed on the
 turn or action id (`circleAgent/turnAnalytics.ts`):
 
-- `circle_agent_turn_completed`: `turn_id`, `post_id`, `source`, `trigger` (now also
-  `checkBack`), `outcome` (now also `reaction`, `chat`, `pointer`, and `call` for a turn that
+- `circle_agent_turn_completed`: `turn_id`, `post_id`, `source` (`post`, `reply`, or
+  `inline_reply` when the source reply replies inline to a Reintersect message, read from the reply
+  row at capture; a turn woken by an edit that added the mention reads as `post` or `reply`, like
+  a mention in new content), `trigger` (now also `checkBack`), `outcome` (now also `reaction`, `chat`, `pointer`, and `call` for a turn that
   scheduled a call), optional `failure_reason` (`thread_busy` for a turn that gave up waiting
   for its thread) and `model_provider`, `step_count`,
   `tool_call_count`, `connection_action_count`, `memory_write_count`, `mention_count`,
@@ -805,9 +1013,11 @@ Properties added to existing events: `origin` on `agent_execute_started` and `de
 forget surface; `circle_agent_trigger` on `message_board_post_created` and
 `message_board_post_comment_created` (absent when the trigger was refused in a connected circle,
 which has no event of its own); and `deleted_by: "triggering_member"` on the reply delete
-event. The dashboard's only event is `reintersect_mention_inserted` (`surface`, `model_ready`,
-`method`), because inserting the mention is browser-local intent the server never sees if the
-member does not send, plus `circle_agent_chat_card_opened { conversation_id }` on the chat card.
+event. The dashboard's only event is `reintersect_mention_inserted` (`mention_surface` is one of
+`conversation`, `reply`, `circle_chat`, `circle_chat_pane` or `dm`, plus `editing`, true when the
+mention was added while editing, `model_ready` and `method`), because inserting the mention is
+browser-local intent the server never sees if the member does not send, plus
+`circle_agent_chat_card_opened { conversation_id }` on the chat card.
 
 ## Operating it
 

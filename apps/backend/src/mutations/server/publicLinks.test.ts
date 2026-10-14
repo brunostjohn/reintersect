@@ -21,6 +21,7 @@ import {
   PublicPostPayloadSchema,
 } from "@reintersect/effect/types";
 import { Effect, Equal, Exit, Layer, Option, Schema } from "effect";
+import { vi } from "vitest";
 import {
   AUSTIN_CTX,
   BRUNO_CTX,
@@ -32,6 +33,13 @@ import {
 import { runInServerTransaction } from "#__test__/serverTransaction";
 import { publicLinkServerMutators } from "#mutations/server/publicLinks";
 import { writeCachedPassport } from "#passport/cache";
+
+vi.mock("#circleChat/flag", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#circleChat/flag")>();
+  const effect = await import("effect");
+
+  return { ...actual, circleChatEnabled: () => effect.Effect.succeed(false) };
+});
 
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 

@@ -102,8 +102,12 @@ const loadSharedCalls = Effect.fn("connect.loadSharedCalls")(function* ({
   );
   const written = Array.filter(
     [
-      ...Array.filterMap(calls, (call) =>
-        Option.map(HashMap.get(objectsByCall, call.id), (object) => ({ ...call, object })),
+      ...Array.filterMap(calls, ({ postId, team, ...call }) =>
+        Option.all({
+          postId: Option.fromNullable(postId),
+          team: Option.fromNullable(team),
+          object: HashMap.get(objectsByCall, call.id),
+        }).pipe(Option.map((scoped) => ({ ...call, ...scoped }))),
       ),
       ...Array.filterMap(mirrors, ({ replica, ...mirror }) =>
         Option.map(Option.fromNullable(replica), ({ object }) => ({ ...mirror, object })),

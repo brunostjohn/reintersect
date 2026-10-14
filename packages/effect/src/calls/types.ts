@@ -54,6 +54,10 @@ export interface ScheduleCallListenSideEffectOptions {
   readonly callId: string;
 }
 
+export interface SettleDmCallSideEffectOptions {
+  readonly callId: string;
+}
+
 export interface NotifyCallStartedOptions {
   readonly callId: string;
   readonly starter: CallActor;
@@ -68,6 +72,7 @@ export interface CallSideEffectsShape {
   readonly notifyStarted: (options: NotifyCallStartedOptions) => Effect.Effect<void>;
   readonly removeCallNotifications: (callId: string) => Effect.Effect<void>;
   readonly invalidatePublicPages: (callId: string) => Effect.Effect<void>;
+  readonly settleDmCall: (options: SettleDmCallSideEffectOptions) => Effect.Effect<void>;
 }
 
 export interface CallParticipantDisplaySource extends Pick<CallParticipant, "kind" | "guestName"> {
@@ -94,6 +99,11 @@ export interface CallChatMessageView {
   readonly createdAt: string;
   readonly reactions: readonly CallChatReactionSummary[];
   readonly customEmoji: readonly CallChatCustomEmoji[];
+}
+
+export interface CircleCallRelations extends Pick<Call, "teamId" | "postId"> {
+  readonly team: unknown;
+  readonly post: unknown;
 }
 
 export interface PresenceCounts {

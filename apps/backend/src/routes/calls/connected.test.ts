@@ -1,13 +1,13 @@
 import type { MintLiveKitTokenOptions } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { NotificationsTest } from "@reintersect/background-jobs/test";
-import { FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { FABIA_USER_ID, SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
 import { applySessionJoined } from "@reintersect/effect/calls";
 import { CallChatReactionEmoji } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
 import { makeCallQuoteNode } from "@reintersect/tiptap/isomorphic";
-import { Effect, Either, Ref, Schema } from "effect";
+import { Array, Effect, Either, Order, Ref, Schema } from "effect";
 import {
   CallsConfigProvider,
   callRoutesTestLayer,
@@ -181,6 +181,29 @@ describe("joinCallAsPeer", () => {
 
       yield* db.call.update({ where: { id: seeded.callId }, data: { status: "ended" } });
       expect(yield* join(seeded.auth)).toBe("CallNotJoinableError");
+    }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(layer));
+  });
+
+  it.effect("answers not found when the mirrored call is a 1:1 call with no circle", () => {
+    const { layer } = recordingLayer();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const seeded = yield* seedConnectedCall({ status: "live", startedAt: new Date(0) });
+      const [dmMemberAId, dmMemberBId] = Array.sort(
+        [BRUNO_MEMBER_ID, FABIA_MEMBER_ID],
+        Order.string,
+      );
+
+      yield* db.call.update({
+        where: { id: seeded.callId },
+        data: { teamId: null, postId: null, dmMemberAId, dmMemberBId },
+      });
+
+      expect(yield* outcome(joinCallAsPeer({ mirrorId: seeded.mirrorId, auth: seeded.auth }))).toBe(
+        "CallNotFoundError",
+      );
     }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(layer));
   });
 });

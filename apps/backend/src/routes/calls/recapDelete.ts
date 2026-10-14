@@ -100,7 +100,7 @@ export const deleteCallRecap = Effect.fn("calls.recap.delete")(
     yield* schedule("purge-call-recap", { payload: { callId }, ...PURGE_CALL_RECAP_JOB_OPTIONS });
     yield* Effect.when(
       analytics
-        .sessionFromAuth(auth, { circleId: call.teamId })
+        .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })
         .capture("call_recap_deleted", { call_id: callId }),
       () => erased.first,
     );

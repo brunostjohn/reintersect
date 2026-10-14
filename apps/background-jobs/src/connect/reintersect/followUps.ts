@@ -4,12 +4,15 @@ import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { PrismaService } from "@reintersect/database";
 import { isConnectChatProvider } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Effect, Match, Option } from "effect";
+import { Array, Effect, Match, Option } from "effect";
+import { CHAT_MESSAGE_REFERENCES_JOB, chatMessageReferencesJob } from "#circleChat/references/job";
 import { scheduleMirrorFileJobs } from "#connect/copies/attach";
+import { scheduleInboundStructuring } from "#connect/messages/structuring";
 import { mirrorMentionRecipients } from "#connect/reintersect/mentions";
 import { MEMORY_POST_EXTRACTION_JOB_OPTIONS, memoryPostDeduplication } from "#exports/memorySync";
 import { SEARCH_SYNC_JOB_OPTIONS, searchSyncDeduplication } from "#exports/searchSync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
+import { bindPostLinksJob, bindPostResourcesJob } from "#memory/postBindingJobs";
 import { CreatePostDeleteKey } from "#notifications/utils";
 
 const NOTIFICATION_JOB_OPTIONS = {
@@ -86,8 +89,8 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
   sourcePeer,
   targetPeer,
 }: RunFollowUpOptions) {
-  const schedule = yield* BackgroundJobs;
   const db = yield* PrismaService;
+  const schedule = yield* BackgroundJobs;
 
   const idempotencyKey = `connect-${delivery.id}`;
   const deliveryId = delivery.id.toString();
@@ -125,6 +128,28 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
         deduplication: memoryPostDeduplication(postId),
       }),
     );
+  const bindPost = (postId: string) =>
+    Effect.all(
+      [
+        tolerate(schedule("bind-post-resources", bindPostResourcesJob(postId))),
+        tolerate(schedule("bind-post-links", bindPostLinksJob(postId))),
+      ],
+      { discard: true },
+    );
+  const bindRepliedPosts = (commentIds: ReadonlyArray<string>) =>
+    db.teamMessageBoardPostComment
+      .findMany({ where: { id: { in: [...commentIds] } }, select: { postId: true } })
+      .pipe(
+        Effect.flatMap((replies) =>
+          Effect.forEach(
+            Array.dedupe(Array.filterMap(replies, ({ postId }) => Option.fromNullable(postId))),
+            bindPost,
+            { discard: true },
+          ),
+        ),
+      );
+  const bindUnfiledMessage = (messageId: string) =>
+    tolerate(schedule(CHAT_MESSAGE_REFERENCES_JOB, chatMessageReferencesJob(messageId)));
 
   yield* Match.value(followUp).pipe(
     Match.tagsExhaustive({
@@ -132,6 +157,7 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
         Effect.gen(function* () {
           yield* syncPost(created.postId);
           yield* extractMemories(created.postId);
+          yield* bindPost(created.postId);
 
           if (created.backfill) return;
 
@@ -166,6 +192,7 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
         Effect.gen(function* () {
           yield* syncComment(created.commentId);
           yield* extractMemories(created.postId);
+          yield* bindPost(created.postId);
 
           if (created.backfill) return;
 
@@ -173,9 +200,10 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
             where: { id: created.commentId },
             select: { content: true, post: { select: { teamId: true } } },
           });
-          const mentionedMemberIds = yield* mirrorMentionRecipients(reply.post.teamId, [
-            reply.content,
-          ]);
+          const mentionedMemberIds = yield* Option.match(Option.fromNullable(reply.post), {
+            onNone: () => Effect.succeed(Array.empty<string>()),
+            onSome: ({ teamId }) => mirrorMentionRecipients(teamId, [reply.content]),
+          });
 
           yield* tolerate(
             schedule("create-comment-notifications", {
@@ -190,8 +218,13 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
             }),
           );
         }),
-      PostEdited: ({ postId }) => syncPost(postId),
-      ReplyEdited: ({ commentId }) => syncComment(commentId),
+      PostEdited: ({ postId }) =>
+        Effect.all([syncPost(postId), bindPost(postId)], { discard: true }),
+      ReplyEdited: ({ commentId }) =>
+        Effect.all(
+          [syncComment(commentId), bindRepliedPosts([commentId]), bindUnfiledMessage(commentId)],
+          { discard: true },
+        ),
       PostRetracted: ({ postId, callMirrorIds }) =>
         Effect.gen(function* () {
           yield* tolerate(
@@ -201,6 +234,7 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
             }),
           );
           yield* syncPost(postId);
+          yield* bindPost(postId);
           yield* Effect.forEach(
             callMirrorIds,
             (mirrorId) =>
@@ -214,13 +248,40 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
             { discard: true },
           );
         }),
-      ReplyRetracted: ({ commentIds }) =>
-        tolerate(
-          schedule("remove-comment-subtree-artifacts", {
-            payload: { commentIds },
-            idempotencyKey,
-          }),
+      ReplyRetracted: ({ commentIds, postId }) =>
+        Effect.all(
+          [
+            tolerate(
+              schedule("remove-comment-subtree-artifacts", {
+                payload: { commentIds },
+                idempotencyKey,
+              }),
+            ),
+            Effect.transposeMapOption(Option.fromNullable(postId), bindPost),
+          ],
+          { discard: true },
         ),
+      MessageCreated: (created) =>
+        Effect.gen(function* () {
+          yield* syncComment(created.commentId);
+          yield* Option.match(Option.fromNullable(created.postId), {
+            onNone: () => bindUnfiledMessage(created.commentId),
+            onSome: (postId) =>
+              Effect.all([extractMemories(postId), bindPost(postId)], { discard: true }),
+          });
+          yield* tolerate(
+            schedule("create-comment-notifications", {
+              payload: {
+                actorId: created.actorId,
+                commentId: created.commentId,
+                mentionedMemberIds: [],
+              },
+              idempotencyKey,
+              ...NOTIFICATION_JOB_OPTIONS,
+            }),
+          );
+          yield* scheduleInboundStructuring(created);
+        }),
     }),
   );
   yield* scheduleMirrorFileJobs(followUp);

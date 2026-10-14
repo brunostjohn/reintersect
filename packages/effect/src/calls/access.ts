@@ -11,6 +11,7 @@ import {
 import { userDisplayName } from "#utils/userDisplayName";
 import { CALL_GUEST_NAME_MAX_LENGTH, CALL_JOIN_WINDOW_MS } from "./constants";
 import { requireRow } from "./rows";
+import { isDmCall, isDmCallMember } from "./scope";
 
 const WHITESPACE_RUN = /\s+/g;
 const NOT_PRINTABLE = /[\p{Cc}\p{Co}\p{Cs}\p{Cn}​-‏‪-‮⁠-⁩﻿]/u;
@@ -44,29 +45,49 @@ export const loadCallForMember = Effect.fn("calls.loadCallForMember")(function* 
   const call = yield* db.call
     .findFirst({ where: { id: callId, organizationId }, include: { post: true, team: true } })
     .pipe(requireRow(() => new CallNotFoundError({ callId })));
-  const membership = yield* db.teamMember
-    .findFirst({
-      where: {
-        teamId: call.teamId,
-        memberId,
-        disabled: false,
-        member: { deactivated: false, organizationId },
-      },
-      select: { role: true },
-    })
-    .pipe(requireRow(() => new CallAccessDeniedError({ callId, reason: "notMember" })));
+  const notMember = () => new CallAccessDeniedError({ callId, reason: "notMember" });
+  const teamRole = yield* Option.match(Option.fromNullable(call.teamId), {
+    onNone: () =>
+      db.member
+        .findFirst({
+          where: { id: memberId, organizationId, deactivated: false },
+          select: { id: true },
+        })
+        .pipe(
+          requireRow(notMember),
+          Effect.filterOrFail(() => isDmCallMember({ call, memberId }), notMember),
+          Effect.as<TeamRole | null>(null),
+        ),
+    onSome: (teamId) =>
+      db.teamMember
+        .findFirst({
+          where: {
+            teamId,
+            memberId,
+            disabled: false,
+            member: { deactivated: false, organizationId },
+          },
+          select: { role: true },
+        })
+        .pipe(
+          requireRow(notMember),
+          Effect.map(({ role }): TeamRole | null => role),
+        ),
+  });
 
-  return { call, teamRole: membership.role };
+  return { call, teamRole };
 });
 
 export interface CanEndCallOptions {
-  readonly call: Pick<Call, "createdById">;
+  readonly call: Pick<Call, "createdById" | "teamId" | "dmMemberAId" | "dmMemberBId">;
   readonly memberId: string;
-  readonly teamRole: TeamRole;
+  readonly teamRole: TeamRole | null;
 }
 
 export const canEndCall = ({ call, memberId, teamRole }: CanEndCallOptions) =>
-  call.createdById === memberId || teamRole === "owner" || teamRole === "admin";
+  isDmCall(call)
+    ? isDmCallMember({ call, memberId })
+    : call.createdById === memberId || teamRole === "owner" || teamRole === "admin";
 
 export interface CallTimingOptions {
   readonly call: CallTiming;
@@ -112,10 +133,12 @@ export const refuseMemberGuestName = Effect.fn("calls.refuseMemberGuestName")(fu
     where: {
       OR: [
         { id: call.createdById },
-        {
-          deactivated: false,
-          teamMember: { some: { teamId: call.teamId, disabled: false } },
-        },
+        ...Option.toArray(
+          Option.map(Option.fromNullable(call.teamId), (teamId) => ({
+            deactivated: false,
+            teamMember: { some: { teamId, disabled: false } },
+          })),
+        ),
       ],
     },
     select: { user: { select: { name: true, firstName: true, lastName: true } } },

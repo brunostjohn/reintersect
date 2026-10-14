@@ -16,6 +16,7 @@ import { Array, Option, pipe } from "effect";
 import { mount, unmount, untrack } from "svelte";
 import { prefersReducedMotion } from "svelte/motion";
 import { MediaQuery } from "svelte/reactivity";
+import { reorderSource } from "$lib/dnd/dropRule";
 import ChannelDragPreview from "./ChannelDragPreview.svelte";
 import { edgeScrollStep } from "./dragScroll";
 import { acceptsDrop, dropKey } from "./dropTargets";
@@ -96,30 +97,36 @@ export class WorkbenchDnd {
     (channelId: () => string): Attachment<HTMLElement> =>
     (element) =>
       untrack(() =>
-        draggable({
-          element,
-          getInitialData: () => ({ [CHANNEL_DRAG]: this.#session }),
-          onGenerateDragPreview: ({ nativeSetDragImage }) => {
-            const label = this.#previewLabel(this.#idsFor(channelId()));
+        combine(
+          reorderSource(element),
+          draggable({
+            element,
+            getInitialData: () => ({ [CHANNEL_DRAG]: this.#session }),
+            onGenerateDragPreview: ({ nativeSetDragImage }) => {
+              const label = this.#previewLabel(this.#idsFor(channelId()));
 
-            setCustomNativeDragPreview({
-              nativeSetDragImage,
-              getOffset: pointerOutsideOfPreview({ x: "12px", y: "8px" }),
-              render: ({ container }) => {
-                const preview = mount(ChannelDragPreview, { target: container, props: { label } });
+              setCustomNativeDragPreview({
+                nativeSetDragImage,
+                getOffset: pointerOutsideOfPreview({ x: "12px", y: "8px" }),
+                render: ({ container }) => {
+                  const preview = mount(ChannelDragPreview, {
+                    target: container,
+                    props: { label },
+                  });
 
-                return () => {
-                  void unmount(preview);
-                };
-              },
-            });
-          },
-          onDragStart: () => {
-            const ids = this.#idsFor(channelId());
+                  return () => {
+                    void unmount(preview);
+                  };
+                },
+              });
+            },
+            onDragStart: () => {
+              const ids = this.#idsFor(channelId());
 
-            this.#drag = { ids, dragged: new Set(ids) };
-          },
-        }),
+              this.#drag = { ids, dragged: new Set(ids) };
+            },
+          }),
+        ),
       );
 
   target =

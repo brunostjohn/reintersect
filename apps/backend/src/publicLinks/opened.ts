@@ -12,7 +12,11 @@ export const recordPublicLinkOpen = Effect.fn("publicLinks.open")(function* (tok
       memberId: link.createdById,
       userId: link.createdBy.userId,
       orgId: link.organizationId,
-      circleId: link.post?.teamId,
+      circleId: link.teamId ?? undefined,
     })
-    .capture("public_link_opened", { link_kind: link.kind, target_link_id: link.id });
+    .capture("public_link_opened", {
+      link_kind: link.kind,
+      link_shape: link.shape,
+      target_link_id: link.id,
+    });
 });

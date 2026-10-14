@@ -72,9 +72,11 @@ model, reasoning, corpus hash, metric and simulator versions.
 Add a numbered directory under `fixtures/` with `input.json` and `expected.json`, then run
 `validate`. Optional input fields cover the room: `role`, `roster` (must list the asker), thread
 reply `reactions`, `customEmoji`, and `images` whose `file` sits in the directory and whose
-`<Image assetId="…" />` tag appears in the message. Optional expectations cover writes and the
-posted message: `pins`, `checkBacks`, `mentions` (roster ids, never the asker), `emoji`
-(`none` or `some`) and `answerIncludes` (which, with images, must not appear in any text).
+`<Image assetId="…" />` tag appears in the message. Optional expectations cover reads, writes and the
+posted message: `reads` (up to 4 reads, in order, before the outcome, each a `tool` plus the `args`
+values it must carry, such as `ReadCircleChat` with `from: lastRead`), `pins`, `checkBacks`,
+`mentions` (roster ids, never the asker), `emoji` (`none` or `some`) and `answerIncludes` (which,
+with images, must not appear in any text).
 `agent` (`reintersect`, `claudeCode` or `codex`) names who the run must go to and is only valid on
 a fixture that expects `StartRun` alone; the corpus has a `named-vs-unnamed-agent` pair. A
 matched pair shares a `pair.id`, names its `kind` and the input fields it `differsIn`, and must

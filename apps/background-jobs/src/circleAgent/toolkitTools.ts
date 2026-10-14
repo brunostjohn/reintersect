@@ -1,0 +1,154 @@
+import type { CurrentUser } from "@reintersect/effect/services";
+import type { lookupEmojiModelOutput } from "#ai/lookupEmojiModelOutput";
+import type { AgentConversationContext } from "#ai/tools/conversationContext";
+import type { AssetViewContext } from "#ai/tools/viewAsset";
+import type { viewAssetModelOutput } from "#ai/viewAssetModelOutput";
+import type { CircleAgentWriteLedger } from "./ledgerTypes";
+import type { CircleAgentToolTurn } from "./toolkitTypes";
+import { type Tool, Toolkit } from "@effect/ai";
+import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema";
+import { Array, Effect } from "effect";
+import {
+  ReadAppLog,
+  ReadAppLogLive,
+  ReadCircleChat,
+  ReadCircleChatLive,
+} from "#ai/tools/circleChat/index";
+import { ExploreRelations, ExploreRelationsLive } from "#ai/tools/exploreRelations";
+import { FindInAsset, FindInAssetLive } from "#ai/tools/findInAsset";
+import { FindInLink, FindInLinkLive } from "#ai/tools/findInLink";
+import { FindPeople, FindPeopleLive } from "#ai/tools/findPeople";
+import { Forget, ForgetLive } from "#ai/tools/forget";
+import { GetCall, GetCallLive } from "#ai/tools/getCall";
+import { GetCalls, GetCallsLive } from "#ai/tools/getCalls";
+import { GetCircles, GetCirclesLive } from "#ai/tools/getCircles";
+import { GetConversation, GetConversationLive } from "#ai/tools/getConversation";
+import { GetConversations, GetConversationsLive } from "#ai/tools/getConversations";
+import { ListCircleBookmarks, ListCircleBookmarksLive } from "#ai/tools/listCircleBookmarks";
+import { ListEmojis, ListEmojisLive } from "#ai/tools/listEmojis";
+import { LookupEmoji, LookupEmojiLive } from "#ai/tools/lookupEmoji";
+import { ReadCallChat, ReadCallChatLive } from "#ai/tools/readCallChat";
+import { ReadCallTranscript, ReadCallTranscriptLive } from "#ai/tools/readCallTranscript";
+import { Remember, RememberLive } from "#ai/tools/remember";
+import { SearchMemories, SearchMemoriesLive } from "#ai/tools/searchMemories";
+import { SearchReintersect, SearchReintersectLive } from "#ai/tools/searchReintersect";
+import { ViewAsset, ViewAssetLive } from "#ai/tools/viewAsset";
+import { ViewLink, ViewLinkLive } from "#ai/tools/viewLink";
+import { PinToCircle, PinToCircleLive } from "./pinToCircle";
+import { ScheduleCheckBack, ScheduleCheckBackLive } from "./scheduleCheckBack";
+
+export const READ_TOOL_NAMES: ReadonlyArray<string> = [
+  SearchReintersect.name,
+  GetCircles.name,
+  ListCircleBookmarks.name,
+  GetConversations.name,
+  GetConversation.name,
+  ReadCircleChat.name,
+  ReadAppLog.name,
+  ViewLink.name,
+  FindInLink.name,
+  ViewAsset.name,
+  FindInAsset.name,
+  GetCalls.name,
+  GetCall.name,
+  ReadCallTranscript.name,
+  ReadCallChat.name,
+  ListEmojis.name,
+  LookupEmoji.name,
+];
+
+export const MEMORY_READ_TOOL_NAMES: ReadonlyArray<string> = [
+  SearchMemories.name,
+  ExploreRelations.name,
+];
+
+export const MEMORY_EXTRAS_TOOL_NAMES: ReadonlyArray<string> = [FindPeople.name];
+
+export const MEMORY_WRITE_TOOL_NAMES: ReadonlyArray<string> = [Remember.name, Forget.name];
+
+export const TIMED_TOOL_NAMES = Array.flatten([
+  READ_TOOL_NAMES,
+  MEMORY_READ_TOOL_NAMES,
+  MEMORY_EXTRAS_TOOL_NAMES,
+  [CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS],
+]);
+
+export const SharedAgentToolkit = Toolkit.make(
+  SearchReintersect,
+  GetCircles,
+  ListCircleBookmarks,
+  GetConversations,
+  GetConversation,
+  ReadCircleChat,
+  ReadAppLog,
+  ViewLink,
+  FindInLink,
+  ViewAsset,
+  FindInAsset,
+  GetCalls,
+  GetCall,
+  ReadCallTranscript,
+  ReadCallChat,
+  ListEmojis,
+  LookupEmoji,
+  SearchMemories,
+  ExploreRelations,
+  FindPeople,
+  Remember,
+  Forget,
+);
+
+export const CircleWriteToolkit = Toolkit.make(PinToCircle, ScheduleCheckBack);
+
+type SharedAgentToolkitTools = (typeof SharedAgentToolkit)["tools"];
+
+type CircleWriteToolkitTools = (typeof CircleWriteToolkit)["tools"];
+
+type ModelOutputServices =
+  | Effect.Effect.Context<ReturnType<typeof viewAssetModelOutput>>
+  | Effect.Effect.Context<ReturnType<typeof lookupEmojiModelOutput>>;
+
+export type CircleAgentToolServices = Exclude<
+  | Tool.Requirements<SharedAgentToolkitTools[keyof SharedAgentToolkitTools]>
+  | Tool.Requirements<CircleWriteToolkitTools[keyof CircleWriteToolkitTools]>
+  | ModelOutputServices,
+  | CurrentUser
+  | AgentConversationContext
+  | AssetViewContext
+  | CircleAgentToolTurn
+  | CircleAgentWriteLedger
+>;
+
+export const SharedAgentToolkitLive = SharedAgentToolkit.toLayer(
+  Effect.succeed({
+    SearchReintersect: SearchReintersectLive,
+    GetCircles: GetCirclesLive,
+    ListCircleBookmarks: ListCircleBookmarksLive,
+    GetConversations: GetConversationsLive,
+    GetConversation: GetConversationLive,
+    ReadCircleChat: ReadCircleChatLive,
+    ReadAppLog: ReadAppLogLive,
+    ViewLink: ViewLinkLive,
+    FindInLink: FindInLinkLive,
+    ViewAsset: ViewAssetLive,
+    FindInAsset: FindInAssetLive,
+    GetCalls: GetCallsLive,
+    GetCall: GetCallLive,
+    ReadCallTranscript: ReadCallTranscriptLive,
+    ReadCallChat: ReadCallChatLive,
+    ListEmojis: ListEmojisLive,
+    LookupEmoji: LookupEmojiLive,
+    SearchMemories: SearchMemoriesLive,
+    ExploreRelations: ExploreRelationsLive,
+    FindPeople: FindPeopleLive,
+    Remember: RememberLive,
+    Forget: ForgetLive,
+  } satisfies Toolkit.HandlersFrom<SharedAgentToolkitTools>),
+);
+
+export const CircleWriteToolkitLive = CircleWriteToolkit.toLayer(
+  Effect.succeed({
+    PinToCircle: PinToCircleLive,
+    ScheduleCheckBack: ScheduleCheckBackLive,
+  } satisfies Toolkit.HandlersFrom<CircleWriteToolkitTools>),
+);

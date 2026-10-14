@@ -1,7 +1,5 @@
 <script lang="ts">
   import type { PersonMuteStateStore, PersonReadStateStore } from "$lib/hooks";
-  import Bell from "@lucide/svelte/icons/bell";
-  import BellOff from "@lucide/svelte/icons/bell-off";
   import Check from "@lucide/svelte/icons/check";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Link from "@lucide/svelte/icons/link";
@@ -10,14 +8,17 @@
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
   import { FavouriteMenuItems } from "$lib/components/favourites";
+  import NotificationMuteMenuItem from "$lib/components/notifications/NotificationMuteMenuItem.svelte";
+  import PersonPinMenuItems from "./PersonPinMenuItems.svelte";
 
   interface Props {
     personId: string;
     readState: PersonReadStateStore;
     muteState: PersonMuteStateStore;
+    movablePin?: boolean;
   }
 
-  const { personId, readState, muteState }: Props = $props();
+  const { personId, readState, muteState, movablePin = false }: Props = $props();
 
   const copyLink = async () => {
     try {
@@ -30,6 +31,7 @@
 </script>
 
 <FavouriteMenuItems target={{ _tag: "person", personId }} />
+<PersonPinMenuItems {personId} movable={movablePin} />
 
 <DropdownContextMenu.Item onSelect={copyLink}>
   <Link class="mr-2 size-4" />
@@ -46,12 +48,6 @@
   {/if}
 </DropdownContextMenu.Item>
 
-<DropdownContextMenu.Item onSelect={muteState.toggle}>
-  {#if muteState.isMuted}
-    <Bell class="mr-2 size-4" />
-    <span>{m.common_actions_unmute_notifications()}</span>
-  {:else}
-    <BellOff class="mr-2 size-4" />
-    <span>{m.common_actions_mute_notifications()}</span>
-  {/if}
-</DropdownContextMenu.Item>
+<DropdownContextMenu.Separator />
+
+<NotificationMuteMenuItem mute={muteState} description={m.people_mute_description()} showIcon />

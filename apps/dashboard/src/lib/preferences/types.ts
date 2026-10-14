@@ -34,6 +34,8 @@ export const SIDEBAR_SECTION_KEYS = [
 
 export type SidebarSectionKey = (typeof SIDEBAR_SECTION_KEYS)[number];
 
+export const SidebarSectionKeySchema = Schema.Literal(...SIDEBAR_SECTION_KEYS);
+
 export const SidebarSectionsSchema = Schema.partial(
   Schema.Struct({
     favourites: Schema.Boolean,
@@ -45,6 +47,12 @@ export const SidebarSectionsSchema = Schema.partial(
 );
 
 export type SidebarSectionsState = typeof SidebarSectionsSchema.Type;
+
+export const SidebarSectionOrderSchema = Schema.Array(Schema.String);
+
+export type SidebarSectionEdge = "before" | "after";
+
+export type SidebarMoveDirection = "up" | "down";
 
 export const ConversationPanelPreferencesSchema = Schema.Struct({
   openConversationIds: Schema.Array(Schema.String),

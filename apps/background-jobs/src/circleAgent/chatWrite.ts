@@ -122,7 +122,10 @@ const createChat = Effect.fn("circleAgent.createChat")(function* ({
   const lost = new AgentWriteAccessLostError({ postId: turn.postId, memberId: member.memberId });
   const model = yield* chatModel(member);
   const post = yield* db.teamMessageBoardPost
-    .findUnique({ where: { id: turn.postId }, select: { title: true, teamId: true } })
+    .findUnique({
+      where: { id: turn.postId },
+      select: { title: true, aiGeneratedTitle: true, teamId: true },
+    })
     .pipe(
       Effect.map(Option.fromNullable),
       Effect.flatMap(Option.match({ onNone: () => Effect.fail(lost), onSome: Effect.succeed })),
@@ -142,7 +145,7 @@ const createChat = Effect.fn("circleAgent.createChat")(function* ({
         postId: turn.postId,
         threadRootId,
         circleId: post.teamId,
-        title: chatConversationTitle(post.title as JSONContent),
+        title: chatConversationTitle(post.title as JSONContent, post.aiGeneratedTitle),
         modelProvider: model.modelProvider,
         modelId: model.modelId,
         reasoningEffort: model.reasoningEffort ?? null,

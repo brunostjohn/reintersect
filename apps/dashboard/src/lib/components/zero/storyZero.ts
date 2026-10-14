@@ -30,6 +30,7 @@ export const provideStoryZero = (result: () => StoryZeroResult, overrides?: Stor
     context: STORY_ZERO_SESSION,
     current: {},
     destroyView: () => undefined,
+    tryMutate: () => undefined,
     materialize: () => ({
       get current() {
         return result().current;

@@ -4,7 +4,7 @@ import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { ALL_HANDS_TEAM_ID, BRUNO_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect, pipe } from "effect";
-import { DEBRIEF_CALL_SELECT } from "./reads";
+import { circleDebriefCall, DEBRIEF_CALL_SELECT } from "./reads";
 
 export const DEBRIEF_CALL_ID = "debriefcall";
 const DEBRIEF_POST_ID = "debriefcall-post";
@@ -319,8 +319,7 @@ export const seedMemory = Effect.fn("test.seedMemory")(function* ({
 export const debriefCallRow = Effect.gen(function* () {
   const db = yield* PrismaService;
 
-  return yield* db.call.findUniqueOrThrow({
-    where: { id: DEBRIEF_CALL_ID },
-    select: DEBRIEF_CALL_SELECT,
-  });
+  return yield* db.call
+    .findUniqueOrThrow({ where: { id: DEBRIEF_CALL_ID }, select: DEBRIEF_CALL_SELECT })
+    .pipe(Effect.flatMap(circleDebriefCall));
 });

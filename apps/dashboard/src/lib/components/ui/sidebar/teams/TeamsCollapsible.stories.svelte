@@ -1,15 +1,45 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, waitFor } from "storybook/test";
+  import { expect, waitFor, within } from "storybook/test";
   import TeamsCollapsiblePlayground from "./TeamsCollapsiblePlayground.svelte";
 
   const { Story } = defineMeta({
     title: "Dashboard/Sidebar/Circles",
     component: TeamsCollapsiblePlayground,
   });
+
+  interface PlayContext {
+    canvasElement: HTMLElement;
+  }
+
+  const badgeOf = (canvasElement: HTMLElement, slug: string) => {
+    const badge = canvasElement.querySelector<HTMLElement>(
+      `[data-sidebar-activity="circle:${slug}"] [data-sidebar="menu-badge"]`,
+    );
+
+    if (badge === null) throw new Error(`Expected the ${slug} circle badge`);
+
+    return badge;
+  };
+
+  const mutedShowsBell = async ({ canvasElement }: PlayContext) => {
+    const muted = m.common_status_notifications_muted();
+
+    await waitFor(() => expect(within(canvasElement).getAllByLabelText(muted)).toHaveLength(2));
+
+    for (const slug of ["general-0", "random-0"]) {
+      const badge = badgeOf(canvasElement, slug);
+
+      await expect(within(badge).getByLabelText(muted)).toBeInTheDocument();
+      await expect(badge.textContent?.trim()).toBe("");
+    }
+
+    await expect(badgeOf(canvasElement, "product-0").textContent?.trim()).toBe("3");
+  };
 </script>
 
-<Story name="Unread, activity, read, and muted" />
+<Story name="Unread, activity, read, and muted" play={mutedShowsBell} />
 <Story
   name="Mobile circle drawers"
   globals={{ viewport: { value: "mobile1", isRotated: false } }}

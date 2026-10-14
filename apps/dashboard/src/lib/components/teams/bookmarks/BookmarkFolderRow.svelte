@@ -23,6 +23,7 @@
     expanded: boolean;
     nestTarget: boolean;
     childCount: number;
+    actionsVisible?: boolean;
     onToggle: () => void;
   }
 
@@ -34,6 +35,7 @@
     expanded,
     nestTarget,
     childCount,
+    actionsVisible = false,
     onToggle,
     class: className,
     ...rest
@@ -78,7 +80,7 @@
                 <Button
                   {...dropdownProps}
                   variant="ghost"
-                  class={cn(BOOKMARK_ROW_ACTION_CLASS, menuOpen && "opacity-100")}
+                  class={cn(BOOKMARK_ROW_ACTION_CLASS, (menuOpen || actionsVisible) && "opacity-100")}
                   aria-label={m.common_a11y_actions_for({ name: row.name })}
                 >
                   <Ellipsis />

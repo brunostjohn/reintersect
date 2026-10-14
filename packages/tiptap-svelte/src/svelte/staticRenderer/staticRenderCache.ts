@@ -1,4 +1,4 @@
-import type { Extensions, JSONContent } from "@tiptap/core";
+import type { JSONContent } from "@tiptap/core";
 import type { Schema } from "@tiptap/pm/model";
 import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
 import { getSchema } from "@tiptap/core";
@@ -17,8 +17,10 @@ import { paragraphOutputSpec, pmInlineChildren } from "./jumboParagraph";
 
 const HTML_CACHE_LIMIT = 1024;
 
+type RenderDocument = (context: { content: Node }) => string;
+
 interface CachedRenderer {
-  extensions: Extensions;
+  render: RenderDocument;
   schema: Schema;
 }
 
@@ -39,6 +41,12 @@ const htmlRenderOptions = {
   },
 };
 
+const htmlDefinedTypes = {
+  doc: ({ children }: NodeProps<Node, string | string[]>) =>
+    serializeChildrenToHTMLString(children),
+  text: ({ node }: NodeProps<Node, string | string[]>) => escapeHtml(node.text ?? ""),
+};
+
 const renderers = new Map<string, CachedRenderer>();
 const htmlCache = new Map<string, string>();
 
@@ -48,26 +56,34 @@ const rendererFor = ({ type, config, configKey }: RendererOptions) => {
   if (existing) return existing;
 
   const extensions = getReadOnlyPresetExtensions(type, config);
-  const renderer: CachedRenderer = { extensions, schema: getSchema(extensions) };
+  const schema = getSchema(extensions);
+  const renders: RenderDocument[] = [];
+  renderToElement<string>({
+    renderer: (options) => {
+      const render = renderJSONContentToString(options);
+      renders.push(render);
+
+      return render;
+    },
+    domOutputSpecToElement: domOutputSpecToHTML,
+    mapDefinedTypes: htmlDefinedTypes,
+    content: schema.topNodeType.create(),
+    extensions,
+    options: htmlRenderOptions,
+  });
+  const [render] = renders;
+  if (render === undefined) throw new Error("Static renderer did not build a document renderer");
+
+  const renderer: CachedRenderer = { render, schema };
   renderers.set(key, renderer);
 
   return renderer;
 };
 
 const renderHTML = ({ content, ...options }: RenderHTMLOptions) => {
-  const { extensions, schema } = rendererFor(options);
+  const { render, schema } = rendererFor(options);
 
-  return renderToElement<string>({
-    renderer: renderJSONContentToString,
-    domOutputSpecToElement: domOutputSpecToHTML,
-    mapDefinedTypes: {
-      doc: ({ children }) => serializeChildrenToHTMLString(children),
-      text: ({ node }) => escapeHtml(node.text ?? ""),
-    },
-    content: Node.fromJSON(schema, content),
-    extensions,
-    options: htmlRenderOptions,
-  });
+  return render({ content: Node.fromJSON(schema, content) });
 };
 
 export interface RenderContentHTMLOptions {

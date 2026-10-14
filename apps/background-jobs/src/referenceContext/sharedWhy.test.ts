@@ -18,6 +18,7 @@ import { loadSharedReferenceWhy } from "#referenceContext/sharedWhy";
 
 const POST_ID = "shared-why-post";
 const REPLY_ID = "shared-why-reply";
+const CHAT_MESSAGE_ID = "shared-why-chat-message";
 const PAGE_URL = "https://docs.bullmq.io/guide/workers/stalled-jobs";
 const PAGE_IDENTIFIER = Option.getOrThrow(
   Option.fromNullable(parseWebReferenceUrl(PAGE_URL)),
@@ -201,6 +202,53 @@ describe("loadSharedReferenceWhy", () => {
 
         expect(onPost).toStrictEqual({});
         expect(Object.keys(onReply)).toStrictEqual([connectViewReferenceKey(PAGE)]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads an unfiled chat message's line by the message alone",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread;
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: CHAT_MESSAGE_ID,
+            postId: null,
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: BRUNO_MEMBER_ID,
+            content: doc("Look at this page on stalls."),
+          },
+        });
+        yield* db.referenceContext.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            postId: null,
+            commentId: CHAT_MESSAGE_ID,
+            hostKey: CHAT_MESSAGE_ID,
+            provider: "Web",
+            externalRef: PAGE_REF,
+            status: "ready",
+            line: `Line for ${PAGE_REF}`,
+            quote: "A verbatim span.",
+            crossable: true,
+          },
+        });
+
+        const why = yield* loadSharedReferenceWhy({
+          commentId: CHAT_MESSAGE_ID,
+          postId: null,
+          references: [PAGE],
+        });
+
+        expect(why).toStrictEqual({
+          [connectViewReferenceKey(PAGE)]: {
+            line: `Line for ${PAGE_REF}`,
+            quote: "A verbatim span.",
+          },
+        });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 60_000 },
   );

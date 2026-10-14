@@ -32,8 +32,14 @@
     "";
   const pending = (destination: RecordDestination) =>
     record.phase === "posting" && record.destination === destination;
+  const conversationCopy = $derived(
+    record.conversationCopy ?? {
+      post: m.calls_stage_record_post(),
+      posted: m.calls_stage_record_posted(),
+    },
+  );
   const postedLabel = $derived(
-    record.destination === "chat" ? m.calls_stage_record_dropped() : m.calls_stage_record_posted(),
+    record.destination === "chat" ? m.calls_stage_record_dropped() : conversationCopy.posted,
   );
 
   const takeFocus: Attachment<HTMLElement> = (node) => {
@@ -183,7 +189,7 @@
           aria-busy={pending("conversation")}
           onclick={() => void record.post("conversation")}
         >
-          {@render actionLabel("conversation", m.calls_stage_record_post())}
+          {@render actionLabel("conversation", conversationCopy.post)}
         </Button>
       </div>
     </footer>

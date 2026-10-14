@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { makeComment, makeThreadReply } from "$e2e/fixtures/comments";
 import { getMessageContentText } from "$e2e/fixtures/db";
 import { makePostThroughUI } from "$e2e/fixtures/posts";
@@ -40,7 +40,7 @@ const visibleOwnDmMessage = async (page: Page, excludeKey?: string) => {
         const rect = wrapper.getBoundingClientRect();
         const overlaps = rect.bottom > bounds.top + 80 && rect.top < bounds.bottom - 80;
         if (!overlaps) continue;
-        if (!wrapper.querySelector('[aria-label="Edit message"]')) continue;
+        if (!wrapper.querySelector("[data-chat-message][data-chat-own]")) continue;
         return key;
       }
       return null;
@@ -49,6 +49,24 @@ const visibleOwnDmMessage = async (page: Page, excludeKey?: string) => {
     { timeout: 20_000 },
   );
   return found.jsonValue() as Promise<string>;
+};
+
+interface ChooseRowActionOptions {
+  page: Page;
+  row: Locator;
+  action: "Edit" | "Delete";
+}
+
+const chooseRowAction = async ({ page, row, action }: ChooseRowActionOptions) => {
+  const menu = page.getByRole("menu");
+
+  await expect(async () => {
+    await row.locator("[data-chat-body]").click({ button: "right" });
+    await expect(menu).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+
+  await menu.getByRole("menuitem", { name: action, exact: true }).click();
+  await expect(menu).toBeHidden();
 };
 
 const nearbyParentReplyId = async (page: Page) => {
@@ -94,7 +112,8 @@ test("dm: editing and deleting old own messages reconciles the deep history", as
     const wrappers = [...document.querySelectorAll("[data-vrow-key]")];
     return {
       wrappers: wrappers.length,
-      withEdit: wrappers.filter((w) => w.querySelector('[aria-label="Edit message"]')).length,
+      withEdit: wrappers.filter((w) => w.querySelector("[data-chat-message][data-chat-own]"))
+        .length,
       hidden: wrappers.filter((w) => w.firstElementChild?.getAttribute("aria-hidden") === "true")
         .length,
       ariaLabels: [
@@ -109,15 +128,14 @@ test("dm: editing and deleting old own messages reconciles the deep history", as
   const editKey = await visibleOwnDmMessage(virtualPage);
   const editRow = virtualPage.locator(`[data-vrow-key="${editKey}"]`);
   const marker = `edited-${shortId()}`;
-  await editRow.hover({ position: { x: 200, y: 24 } });
-  await editRow.locator('[aria-label="Edit message"]').click();
+  await chooseRowAction({ page: virtualPage, row: editRow, action: "Edit" });
 
   const editor = editRow.getByRole("textbox");
   await expect(editor).toBeVisible();
   await editor.click();
   await editor.pressSequentially(` ${marker}`);
   await expect(editor).toContainText(marker);
-  await editRow.getByRole("button", { name: "Save" }).click();
+  await editRow.getByRole("button", { name: /to save$/ }).click();
   await expect(editor).not.toBeVisible({ timeout: 5000 });
 
   await expect
@@ -132,8 +150,7 @@ test("dm: editing and deleting old own messages reconciles the deep history", as
 
   const deleteKey = await visibleOwnDmMessage(virtualPage, editKey);
   const deleteRow = virtualPage.locator(`[data-vrow-key="${deleteKey}"]`);
-  await deleteRow.hover({ position: { x: 200, y: 24 } });
-  await deleteRow.locator('[aria-label="Delete message"]').click();
+  await chooseRowAction({ page: virtualPage, row: deleteRow, action: "Delete" });
   await virtualPage
     .getByRole("alertdialog")
     .getByRole("button", { name: "Delete", exact: true })

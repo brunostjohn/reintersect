@@ -22,6 +22,7 @@ const SEASONED_MEMBER_DAYS = 20;
 const test = isolatedTest.extend<{ circle: TestCircle; post: TestPost }>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],
@@ -88,13 +89,15 @@ test.describe("conversation nudges", () => {
     adminPage,
     browser,
     post,
-    userPage,
     workspaceActors,
   }) => {
-    await replyAs(adminPage, post, `We should decide today ${shortId()}`);
-    await replyAs(userPage, post, `Agreed, I lean towards Plan A ${shortId()}`);
+    await createCommentThread({ authorMemberId: workspaceActors.admin.memberId, post });
+    await createTestTopCommenters({
+      memberIds: [workspaceActors.admin.memberId, workspaceActors.user.memberId],
+      post,
+    });
 
-    await adminPage.reload({ waitUntil: "load" });
+    await post.navigateTo({ page: adminPage });
 
     const nudge = decideNudge(adminPage);
     await expect(nudge).toBeVisible({ timeout: 30_000 });

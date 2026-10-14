@@ -50,9 +50,9 @@
     >
       <span class="min-w-0 flex-1">
         <span class="block truncate text-sm font-medium leading-tight">
-          {#each highlightSubsequence(issue.title, query) as part, index (index)}
-            <span class:text-foreground={part.matched} class:font-bold={part.matched}
-              >{part.character}</span
+          {#each highlightSubsequence(issue.title, query) as run, index (index)}
+            <span class:text-foreground={run.matched} class:font-bold={run.matched}
+              >{run.text}</span
             >
           {/each}
         </span>

@@ -81,7 +81,9 @@
     {:else}
       {m.palette_row_reply_byline_anonymous({ circle })}
     {/if}
-    <span aria-hidden="true">·</span>
-    {result.postTitle}
+    {#if result.postTitle}
+      <span aria-hidden="true">·</span>
+      {result.postTitle}
+    {/if}
   {/snippet}
 </PaletteRow>

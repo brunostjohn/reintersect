@@ -18,6 +18,7 @@ import { Array, Effect, Option, pipe } from "effect";
 import { BRUNO_CTX, createAllDbsLayer, FABIA_CTX, runZQL } from "#__test__/index";
 import { CONNECT_ROSTER_LIMIT_MAX, connectQueries } from "#queries/connect";
 import { eventQueries } from "#queries/events";
+import { getConnectRosterPageQuery } from "#queries/index";
 import { postQueries } from "#queries/posts";
 
 const HOST_PEER_ID = "peerhostallhands00000001";
@@ -441,6 +442,195 @@ describe("connect.roster", () => {
         expect(frozenSearch).toEqual(["Grace Hopper"]);
         expect(ownEnded).toEqual([]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+const TIED_ROSTER = [
+  {
+    id: "rostertiedliskov00000002",
+    peerId: SLACK_PEER_ID,
+    externalUserId: "U0BARBARA2",
+    displayName: "Barbara Liskov",
+  },
+  {
+    id: "rostertiedliskov00000001",
+    peerId: SLACK_PEER_ID,
+    externalUserId: "U0BARBARA1",
+    displayName: "Barbara Liskov",
+  },
+];
+
+const seedTiedRoster = Effect.fn("seedTiedRoster")(function* () {
+  const db = yield* PrismaService;
+
+  const seeded = yield* seedRoster();
+
+  yield* db.connectChannelMember.createMany({ data: TIED_ROSTER });
+
+  return seeded;
+});
+
+type RosterPageArgs = Parameters<typeof connectQueries.rosterPage.fn>[0]["args"];
+
+interface RosterRow {
+  readonly id: string;
+  readonly displayName: string;
+}
+
+const rosterPage = (
+  args: Omit<RosterPageArgs, "teamId" | "peerId"> & Partial<RosterPageArgs>,
+  ctx: typeof BRUNO_CTX = BRUNO_CTX,
+) => runZQL(connectQueries.rosterPage.fn({ args: { ...ALL_HANDS_SLACK, ...args }, ctx }));
+
+const cursorAfter = (rows: ReadonlyArray<RosterRow>) =>
+  pipe(
+    Array.last(rows),
+    Option.map(({ id, displayName }) => ({ id, displayName })),
+    Option.getOrNull,
+  );
+
+const labels = (rows: ReadonlyArray<RosterRow>) =>
+  Array.map(rows, ({ id, displayName }) => (displayName === "Barbara Liskov" ? id : displayName));
+
+describe("connect.rosterPage", () => {
+  it.effect("pages forward by name, breaking ties by id across a page edge", () =>
+    Effect.gen(function* () {
+      yield* seedTiedRoster();
+
+      const first = yield* rosterPage({ dir: "forward", limit: 3, start: null });
+      const second = yield* rosterPage({ dir: "forward", limit: 3, start: cursorAfter(first) });
+      const third = yield* rosterPage({ dir: "forward", limit: 3, start: cursorAfter(second) });
+
+      expect(labels(first)).toEqual(["100% Ada_L", "Ada Lovelace", "rostertiedliskov00000001"]);
+      expect(labels(second)).toEqual(["rostertiedliskov00000002", "Grace Hopper"]);
+      expect(third).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("pages backward from a cursor, nearest row first", () =>
+    Effect.gen(function* () {
+      yield* seedTiedRoster();
+
+      const all = yield* rosterPage({ dir: "forward", limit: 50, start: null });
+      const grace = cursorAfter(all);
+      const before = yield* rosterPage({ dir: "backward", limit: 2, start: grace });
+      const fromEnd = yield* rosterPage({ dir: "backward", limit: 1, start: null });
+
+      expect(labels(before)).toEqual(["rostertiedliskov00000002", "rostertiedliskov00000001"]);
+      expect(labels(fromEnd)).toEqual(["Grace Hopper"]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("keeps the search across pages", () =>
+    Effect.gen(function* () {
+      yield* seedTiedRoster();
+
+      const first = yield* rosterPage({ search: "liskov", dir: "forward", limit: 1, start: null });
+      const second = yield* rosterPage({
+        search: "liskov",
+        dir: "forward",
+        limit: 1,
+        start: cursorAfter(first),
+      });
+      const third = yield* rosterPage({
+        search: "liskov",
+        dir: "forward",
+        limit: 1,
+        start: cursorAfter(second),
+      });
+
+      expect(labels(first)).toEqual(["rostertiedliskov00000001"]);
+      expect(labels(second)).toEqual(["rostertiedliskov00000002"]);
+      expect(third).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("shows pages only through a live circle on the same connection", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedTiedRoster();
+      const page = { dir: "forward", limit: 50, start: null } as const;
+
+      const fromSandbox = yield* rosterPage({ ...page, teamId: SANDBOX_TEAM_ID }, sandbox);
+      const otherWorkspace = yield* rosterPage(page, sandbox);
+      const outsider = yield* rosterPage(
+        { ...page, teamId: FABIA_TEAM_ID, peerId: OTHER_SLACK_PEER_ID },
+        BRUNO_CTX,
+      );
+
+      expect(fromSandbox).toHaveLength(5);
+      expect(otherWorkspace).toEqual([]);
+      expect(outsider).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it("requires a cursor that carries the name it orders by", () => {
+    const validate = (start: unknown) =>
+      connectQueries.rosterPage.validator?.["~standard"].validate({
+        ...ALL_HANDS_SLACK,
+        dir: "forward",
+        limit: 50,
+        start,
+      });
+
+    expect(validate({ id: "row-1", displayName: "Ada" })).toEqual(
+      expect.objectContaining({
+        value: expect.objectContaining({ start: { id: "row-1", displayName: "Ada" } }),
+      }),
+    );
+    expect(validate({ id: "row-1" })).toEqual(
+      expect.objectContaining({ issues: expect.anything() }),
+    );
+    expect(validate(null)).toEqual(
+      expect.objectContaining({ value: expect.objectContaining({ start: null }) }),
+    );
+  });
+
+  it("builds the page query in one canonical key order", () => {
+    const query = getConnectRosterPageQuery({
+      start: null,
+      limit: 50,
+      dir: "forward",
+      search: "ada",
+      peerId: SLACK_PEER_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+    });
+
+    expect(JSON.stringify(query.args)).toBe(
+      JSON.stringify({
+        teamId: ALL_HANDS_TEAM_ID,
+        peerId: SLACK_PEER_ID,
+        search: "ada",
+        dir: "forward",
+        limit: 50,
+        start: null,
+      }),
+    );
+  });
+});
+
+describe("connect.rosterMember", () => {
+  it.effect("finds one roster row only where the page would show it", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedTiedRoster();
+      const id = "rostertiedliskov00000001";
+      const member = (
+        args: Partial<Parameters<typeof connectQueries.rosterMember.fn>[0]["args"]>,
+        ctx: typeof BRUNO_CTX,
+      ) =>
+        runZQL(connectQueries.rosterMember.fn({ args: { ...ALL_HANDS_SLACK, id, ...args }, ctx }));
+
+      const found = yield* member({}, BRUNO_CTX);
+      const searched = yield* member({ search: "barb" }, BRUNO_CTX);
+      const unmatched = yield* member({ search: "grace" }, BRUNO_CTX);
+      const otherWorkspace = yield* member({}, sandbox);
+      const outsider = yield* member({ teamId: FABIA_TEAM_ID }, FABIA_CTX);
+
+      expect(found).toMatchObject({ id, displayName: "Barbara Liskov" });
+      expect(searched?.id).toBe(id);
+      expect(unmatched).toBeUndefined();
+      expect(otherWorkspace).toBeUndefined();
+      expect(outsider).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });
 

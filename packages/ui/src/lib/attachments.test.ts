@@ -1,102 +1,90 @@
 import type { Attachment } from "svelte/attachments";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { startShimmerSweep, syncShimmerPhase } from "./attachments";
 
-const makeAnimation = (animationName: string, duration: number | string = 2000) => ({
-  animationName,
-  startTime: null as number | null,
-  currentTime: null as number | null,
-  effect: { getComputedTiming: () => ({ duration }) },
-});
+const makeNode = () => {
+  const properties = new Map<string, string>();
 
-const makeNode = (animations: unknown[]) => ({
-  animations,
-  getAnimations: () => animations,
-  addEventListener: vi.fn(),
-  removeEventListener: vi.fn(),
-});
+  return {
+    properties,
+    style: {
+      setProperty: vi.fn((name: string, value: string) => properties.set(name, value)),
+      removeProperty: vi.fn((name: string) => properties.delete(name)),
+    },
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+};
 
-const attach = (attachment: Attachment<HTMLElement>, node: ReturnType<typeof makeNode>) =>
+type FakeNode = ReturnType<typeof makeNode>;
+
+const attach = (attachment: Attachment<HTMLElement>, node: FakeNode) =>
   attachment(node as unknown as HTMLElement);
 
+const delayOf = (node: FakeNode) => node.properties.get("--shimmer-delay");
+
+const startEvent = (node: FakeNode, target: unknown, animationName: string) => {
+  const [, onAnimationStart] = node.addEventListener.mock.calls[0];
+  onAnimationStart({ target, animationName });
+};
+
+const atTimeline = (ms: number) => {
+  vi.spyOn(performance, "now").mockReturnValue(ms);
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("syncShimmerPhase", () => {
-  it("pins the shimmer to the document timeline so separate elements stay in lockstep", () => {
-    const shimmer = makeAnimation("tw-shimmer");
+  it("offsets the shimmer so every element shares the document timeline's phase", () => {
+    atTimeline(5300);
+    const node = makeNode();
 
-    attach(syncShimmerPhase, makeNode([shimmer]));
+    attach(syncShimmerPhase, node);
 
-    expect(shimmer.startTime).toBe(0);
+    expect(delayOf(node)).toBe("-1300ms");
   });
 
-  it("leaves animations that are not the shimmer alone", () => {
-    const popIn = makeAnimation("pop-in", 360);
+  it("realigns when its own shimmer starts again", () => {
+    atTimeline(5300);
+    const node = makeNode();
+    attach(syncShimmerPhase, node);
 
-    attach(syncShimmerPhase, makeNode([popIn]));
+    atTimeline(8450);
+    startEvent(node, node, "tw-shimmer-slide");
 
-    expect(popIn.startTime).toBeNull();
+    expect(delayOf(node)).toBe("-450ms");
+  });
+
+  it("ignores animations on descendants and animations that are not the shimmer", () => {
+    atTimeline(5300);
+    const node = makeNode();
+    attach(syncShimmerPhase, node);
+
+    atTimeline(8450);
+    startEvent(node, {}, "tw-shimmer");
+    startEvent(node, node, "pop-in");
+
+    expect(delayOf(node)).toBe("-1300ms");
+  });
+
+  it("removes its listener and its offset on teardown", () => {
+    const node = makeNode();
+
+    attach(syncShimmerPhase, node)?.();
+
+    expect(node.removeEventListener).toHaveBeenCalledWith("animationstart", expect.any(Function));
+    expect(delayOf(node)).toBeUndefined();
   });
 });
 
 describe("startShimmerSweep", () => {
   it("starts the sweep with the highlight at the element's left edge", () => {
-    const shimmer = makeAnimation("tw-shimmer", 2000);
-
-    attach(startShimmerSweep, makeNode([shimmer]));
-
-    expect(shimmer.currentTime).toBe(1000);
-    expect(shimmer.startTime).toBeNull();
-  });
-
-  it("takes the phase from the animation's own duration", () => {
-    const shimmer = makeAnimation("tw-shimmer", 900);
-
-    attach(startShimmerSweep, makeNode([shimmer]));
-
-    expect(shimmer.currentTime).toBe(450);
-  });
-
-  it("leaves an animation whose duration is not a number alone", () => {
-    const shimmer = makeAnimation("tw-shimmer", "auto");
-
-    attach(startShimmerSweep, makeNode([shimmer]));
-
-    expect(shimmer.currentTime).toBeNull();
-  });
-
-  it("leaves animations that are not the shimmer alone", () => {
-    const popIn = makeAnimation("pop-in", 360);
-
-    attach(startShimmerSweep, makeNode([popIn]));
-
-    expect(popIn.currentTime).toBeNull();
-  });
-});
-
-describe("shimmer phase attachments", () => {
-  it("phases an animation that only starts after the element attaches", () => {
-    const shimmer = makeAnimation("tw-shimmer");
-    const node = makeNode([]);
+    const node = makeNode();
 
     attach(startShimmerSweep, node);
-    node.animations.push(shimmer);
-    const [, onAnimationStart] = node.addEventListener.mock.calls[0];
-    onAnimationStart();
 
-    expect(shimmer.currentTime).toBe(1000);
-  });
-
-  it("removes its listener on teardown", () => {
-    const node = makeNode([]);
-
-    attach(syncShimmerPhase, node)?.();
-
-    expect(node.removeEventListener).toHaveBeenCalledWith("animationstart", expect.any(Function));
-  });
-
-  it("does nothing where getAnimations is unavailable", () => {
-    const node = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
-
-    expect(() => syncShimmerPhase(node as unknown as HTMLElement)).not.toThrow();
-    expect(node.addEventListener).not.toHaveBeenCalled();
+    expect(delayOf(node)).toBe("-1000ms");
   });
 });

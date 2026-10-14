@@ -7,11 +7,9 @@ import { generateObject, type ReasoningEffort } from "#ai";
 import { referenceContextModel, referenceContextReasoning } from "#referenceContext/config";
 import {
   createReferenceContextPrompt,
-  REFERENCE_CONTEXT_PROMPT_VERSION,
+  REFERENCE_CONTEXT_PROMPTS,
   ReferenceContextOutputSchema,
 } from "#referenceContext/contextualisePrompt";
-
-const REFERENCE_CONTEXT_PROMPT_NAME = "reference-context";
 
 export class ReferenceContextGenerationError extends Schema.TaggedError<ReferenceContextGenerationError>()(
   "ReferenceContextGenerationError",
@@ -22,7 +20,7 @@ export interface ReferenceContextTrace {
   readonly authorUserId: string;
   readonly kind: ReferenceKind;
   readonly organizationId: string;
-  readonly postId: string;
+  readonly postId: string | null;
   readonly provider: ReferenceProviderSlug;
   readonly teamId: string;
 }
@@ -52,7 +50,7 @@ export const generateReferenceContext = Effect.fn("referenceContext.generate")(f
     reasoningEffort,
     observability: {
       spanName: "reference_context",
-      prompt: { name: REFERENCE_CONTEXT_PROMPT_NAME, version: REFERENCE_CONTEXT_PROMPT_VERSION },
+      prompt: REFERENCE_CONTEXT_PROMPTS[prompt.setting],
     },
   }).pipe(
     Effect.catchTags({
@@ -64,7 +62,7 @@ export const generateReferenceContext = Effect.fn("referenceContext.generate")(f
     }),
     withAiTrace({
       name: "reference_context_job",
-      sessionId: trace.postId,
+      sessionId: trace.postId ?? undefined,
       distinctId: trace.authorUserId,
       groups: { organization: trace.organizationId, team: trace.teamId },
       properties: {
@@ -72,6 +70,7 @@ export const generateReferenceContext = Effect.fn("referenceContext.generate")(f
         post_id: trace.postId,
         provider: trace.provider,
         kind: trace.kind,
+        setting: prompt.setting,
       },
     }),
   );

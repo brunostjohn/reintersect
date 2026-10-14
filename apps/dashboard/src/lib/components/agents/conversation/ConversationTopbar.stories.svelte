@@ -20,6 +20,7 @@
     },
   }}
 />
+<Story name="Started from a direct message" args={{ origin: "directMessage" }} />
 <Story name="Renaming" args={{ renaming: true }} />
 <Story name="Loading" args={{ state: "loading" }} />
 <Story name="Error" args={{ state: "error" }} />

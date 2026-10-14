@@ -75,6 +75,8 @@ export class RunesVirtualizer<TScrollElement extends Element, TItemElement exten
   #items: readonly VirtualItem[];
   #totalSize: number;
   #range: { startIndex: number; endIndex: number } | null;
+  #offsetAnchor: (() => number | null) | null = null;
+  #offsetAnchored = false;
 
   constructor(options: () => RunesVirtualizerOptions<TScrollElement, TItemElement> | null) {
     this.#hold = new GestureHold({
@@ -187,8 +189,29 @@ export class RunesVirtualizer<TScrollElement extends Element, TItemElement exten
       }
     } else {
       this.#bridge.guard(() => instance.setOptions(resolved));
+      this.#applyOffsetAnchor(instance);
     }
 
+    this.#bridge.bump();
+  }
+
+  #applyOffsetAnchor(instance: Virtualizer<TScrollElement, TItemElement>) {
+    const target = this.#offsetAnchor?.() ?? null;
+    if (target === null) return;
+
+    instance.scrollOffset = target + this.#hold.shift;
+    this.#offsetAnchored = true;
+  }
+
+  #resyncOffset() {
+    const instance = this.#instance;
+    const element = instance?.scrollElement;
+    if (instance === null || element === null || element === undefined) return;
+
+    const offset = element.scrollTop + this.#hold.shift;
+    if (instance.scrollOffset === offset) return;
+
+    instance.scrollOffset = offset;
     this.#bridge.bump();
   }
 
@@ -250,6 +273,19 @@ export class RunesVirtualizer<TScrollElement extends Element, TItemElement exten
 
     instance.getTotalSize();
     return instance.measurementsCache[index]?.start ?? null;
+  }
+
+  anchorOffset(target: () => number | null) {
+    this.#offsetAnchor = target;
+    this.#offsetAnchored = false;
+
+    return () => {
+      if (this.#offsetAnchor === target) this.#offsetAnchor = null;
+      if (!this.#offsetAnchored) return;
+
+      this.#offsetAnchored = false;
+      this.#resyncOffset();
+    };
   }
 
   suppressSizeAdjustments(): () => void {

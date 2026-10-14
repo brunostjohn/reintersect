@@ -4,6 +4,7 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
 import { deleteStalePendingCompactions } from "#ai/compaction/index";
 import { isGenerationAlive } from "#ai/generationHeartbeat";
+import { scheduleRunAbandoned } from "#circleChat/status/runs";
 import { reclaimStaleAgentTaskContinuations } from "#exports/services/agentTaskContinuations";
 import { createJob } from "#lib/jobs/index";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
@@ -81,10 +82,14 @@ const failStuckGeneration = Effect.fn("jobs.forceRelease.failGeneration")(functi
 
   const pausedAt = new Date(yield* Clock.currentTimeMillis);
 
-  yield* db.memberAgentConversation.updateMany({
+  const failed = yield* db.memberAgentConversation.updateMany({
     where: { id: conversationId, ongoingStreamId: null },
     data: { hasError: true, queuePausedAt: pausedAt },
   });
+
+  yield* scheduleRunAbandoned({ runId: conversationId, atMs: pausedAt.getTime() }).pipe(
+    Effect.when(() => failed.count > 0),
+  );
 });
 
 const releaseQueuedMessageClaims = Effect.fn("jobs.forceRelease.releaseQueueClaims")(function* (

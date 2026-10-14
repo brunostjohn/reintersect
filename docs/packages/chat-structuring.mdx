@@ -1,0 +1,454 @@
+---
+title: Chat structuring
+description: Pure contracts, scripts, corpus, the structuring cascade, simulation, metrics, quiet windows and the status machine for circle chat
+---
+
+The `@reintersect/chat-structuring` package owns the pure, browser-safe parts of circle chat
+structuring: the ML task contract, the `ChatScript` fixture format and its corpus, a seeded fake
+structurer, the lexical act tagger, the tier-0 rules, the tier-1 scorer, the `simulate` replay, the
+evaluation metrics, a pure quiet-window mirror and the conversation status machine.
+It depends only on `effect`. It performs no IO and reads no clock: every time arrives as an
+argument. Loaders, prompts, model calls, jobs and writers live in the worker and backend that
+consume it.
+
+A test (`src/browserSafety.test.ts`) scans `src/` and fails on any Node built-in import
+(`node:*`, `crypto`, `fs` and friends) anywhere, and on any shipped import other than `effect`,
+`#` subpaths and one-segment relative paths. The Storybook playground imports this package
+directly, so keep it that way.
+
+## Entrypoints
+
+| Export | Contents |
+| --- | --- |
+| `.` | Everything below |
+| `./contract` | `ChatMessage`, `ConversationCard`, `CandidateCard`, `StatusSet`, the 14 task I/O schemas, `CONTRACT_JSON_SCHEMAS`, `resolveInBatchChains`, `applyReplyPriors`, `cardText`, `modelText`, `referenceKind`, `cardTitleViolations`, `cardLineViolations`, `restatesTitle`, `titleOverlap`, `STRUCTURING_CONTRACT_VERSION` |
+| `./acts` | The lexical act tagger (`tagActs`), addressees and text helpers (`isReactionOnly`, `normalizedText`), the promise cue lexicons (`PROMISE_CHANGE`, `PROMISE_RELEASE`, `PROMISE_NOT_RELEASE`) that decide which lines besides commitments reach the `promise` task, and `readsAsCommitment` (`COMMITMENT` or the informal `INFORMAL_COMMITMENT`, outside any clause with a question mark), an extra signal for the promise gate that never changes the tagged acts or `RULES_VERSION` |
+| `./rules` | Tier 0 (`tier0`, `pinnedPlacement`), the `Placement` shape and `RULES_VERSION` |
+| `./scorer` | Tier 1: features, pseudo-cards, hand-set weights, softmax decisions, the batch-shaped LINK scorer, `runCascade`, TF-IDF, dormant retrieval, `tuneScorer` and `SCORER_VERSION` |
+| `./simulate` | `simulate`, the cascade and frontier simulation configs, card building, `cascadePlacer`, the TF-IDF factory and retriever, and `teacherForcedExamples` |
+| `./script` | `ChatScript` schema, transcript parser, validation, timeline, stream projection, PRNG, gaps, `interleave` |
+| `./corpus` | `CORPUS`, `CORPUS_SOURCES`, `CORPUS_IDS`, `CORPUS_VERSION`, `corpusById` and each script source |
+| `./fake` | `fakeStructure`, `labelsAt`, `foldStructuringDraft`, `isEmptyDraft`, `isAck`, the fake delay constants and event types |
+| `./metrics` | Clustering (exact match, 1-1, VI, Shen-F) and classification (P/R, macro-F1, confusion) |
+| `./window` | `advanceQuietWindow`, `completeQuietWindow`, and the link micro-batch rule (`linkBatchFlushAt`, `takeLinkBatch`) |
+| `./status` | Phases, `DEFAULT_STATUS_SET`, evidence schemas, the status machine, the Waiting on and Agreed rules (`deriveWaitingOn`, `citedWaitingSince`, `agreementSignals`, `askAnswerIds`, `agreedCandidates`, `latestAgreement`, `latestExplicitAgreement`, and the standing-agreement rule in `standing.ts`: `settledCandidate`, `keptAgreementAtMs`, `anchoredAgreement`) and the `status` and `settled` output checks |
+
+## Contract
+
+`contract/` is the product side of the ML handoff (§4). `ChatMessageSchema`,
+`ConversationCardSchema` and `StatusSetSchema` match the shared shapes exactly. Phases use the
+stored names: `discussing`, `waiting`, `agreed`, `decided`, `doing`, `done`, `quiet`.
+
+Each of the 13 tasks has an input and output schema, registered in `STRUCTURING_TASK_SCHEMAS`
+under its wire name: `act`, `link`, `assign`, `title`, `line`, `status`, `settled`,
+`status_proposal`, `reopens`, `same_topic`, `answerable` and `consolidate`.
+
+`assign` returns `{ assignments: [{ messageId, conversation, confidence }], newConversations:
+[{ key, titleHint }] }`. `conversation` is an existing conversation id, `new:` followed by a key, or
+`smalltalk`. Keys are bare (no `new:` prefix), appear once, and every `new:` reference must have an
+entry; the schema rejects anything else. Targets naming the same key open one conversation
+together.
+
+`title` is at most 60 characters with no trailing period. `line` is at most 90. Bump
+`STRUCTURING_CONTRACT_VERSION` whenever a task schema changes; log rows carry it.
+
+### Amendments (§4.4 to §4.6)
+
+- **Candidates.** `link` and `assign` take `CandidateCard`s: a `ConversationCard` plus
+  `candidateSource` (`live` or `retrieved`) and, for retrieved cards only, a zero-based
+  `retrievalRank`. At most 20 cards, at most 6 retrieved, plus the implicit NEW and SMALLTALK.
+- **Batch-shaped LINK and ACT.** Both take `{ targets: [{ message, context }] }` (at most 8
+  targets, at most 3 context messages each); LINK also takes one shared `cards` list. LINK answers
+  `{ results: [{ messageId, scores: [{ candidate, score }] }] }`, where `candidate` is a card id,
+  `new:<j>` (the same conversation as earlier target `j` in the batch), `new` or `smalltalk`. ACT
+  answers `{ results: [{ messageId, acts, addressedTo, confidence }] }`.
+- `resolveInBatchChains(output)` resolves `new:<j>` chains: a target that picks `new:<j>` takes
+  whatever target `j` resolved to, recursively; `new` starts its own conversation, reported as
+  `new:<own position>`. References to the same or a later target are ignored.
+- **Inline replies are a strong prior, not a pin.** `applyReplyPriors({ output, priors })` keeps an
+  inline reply in its parent's conversation unless NEW scores at least
+  `INLINE_REPLY_NEW_OVERRIDE` (0.85); it never moves one to another existing conversation. Thread
+  roots and pane replies stay hard-pinned.
+- **References.** `referenceKind(key)` is `anchor` for one PR or issue (`github:pr:2084`,
+  `linear:REI-412`) or a full URL with a path or query, `related` for a Reintersect conversation
+  (`reintersect:…` or an app URL) and `weak` for anything else, including a bare hostname. Only
+  anchors can settle a message in tier 0; related references feed LINK's `refRelated` feature.
+- **Model-facing text.** `modelText(message)` is the first 600 code points of the text
+  (`MODEL_TEXT_HEAD`, counted by code point so TypeScript and Python cut an emoji the same way),
+  then `…` when cut, with whitespace kept as written, then one line per doc attachment
+  (`[doc: <name>] <caption>`, either part left out when absent), joined with newlines and with
+  empty parts dropped. `cardText`, the act tagger and TF-IDF all use it, so a 35k-character paste
+  never reaches a model in full. `modelText.test.ts` holds the golden cases the ML package mirrors.
+- **People and status labels (contract `2026-10-10.4`).** LINK and ACT take a required `people`
+  map from person id to display name (empty is fine) for authors, mentions and card participants;
+  LINK also takes an optional `statuses` (`StatusSet`), since cards carry only a status id.
+  `cardText({ card, label, at, people, statuses })` serialises a card for LINK and ASSIGN with
+  names and the status label resolved (`displayName` and `statusLabel` fall back to the id), its
+  age relative to the message (`last active 3 days ago`) and its source and rank.
+- `ChatMessage.editedAt` is optional. Windows are ordered by `createdAt` (`sortByCreatedAt`), not by
+  arrival, because Connect mirrors arrive late.
+
+`CONTRACT_JSON_SCHEMAS` holds a JSON Schema per task input and output plus the shared shapes, built
+with `JSONSchema.make`. `pnpm --filter @reintersect/chat-structuring contract:schema` writes them to
+`schemas/contract.schema.json` with the contract version; the ML repo's parity test reads that file,
+and `src/contract/jsonSchema.test.ts` fails when its parsed content drifts from the schemas, so
+Biome's formatting of the file (`pnpm exec biome format --write` after regenerating, or the commit
+hook) does not count as drift.
+
+## ChatScript
+
+One fixture format drives the Storybook playground, the backend `chat:replay` script and the
+eval corpora. A `ChatScript` has a pinned `startAt`, circles, people, conversations with gold
+titles, and time-ordered `events` whose `atMs` is an offset from `startAt`:
+
+| Event `kind` | Carries |
+| --- | --- |
+| `message` | author, circle, text, `replyToId`, `threadRootId`, `pane`, mentions, references, attachments, `gold` (a conversation key or `smalltalk`), `hard`, optional `startsNewTopic` |
+| `reaction`, `edit`, `delete` | the target message |
+| `correction` | a person's `move`, `unfile`, `rename`, `status`, `merge`, `split`, `confirmAgreed` or `dismissAgreed` |
+| `agentRun` | run id, conversation, `started`, `succeeded` or `failed` |
+| `call` | `started`, or `ended` with topics that fan out to conversations |
+| `resource` | a pull request (`open`, `merged`, `closed`) or Linear issue (`in_progress`, `done`, `canceled`) |
+| `decision` | a published Decision |
+
+`expectations` hold status points (phase, waiting-on, an optional line), Agreed points with
+evidence messages, and proactive points. `mistakes` script structurer errors, each fixed by the
+`recheck` pass or by a `person` (which needs a matching `move` correction).
+
+`validateScript` checks ordering, unique ids, known people, circles and conversations, that reply,
+thread, reaction, edit and delete targets are earlier messages, that every conversation has gold
+messages, and that mistakes are real and fixable. It returns every issue at once in
+`ChatScriptInvalidError`.
+
+### Writing a script
+
+Corpus sources are `ChatScriptSource` values: the script without message events, plus a
+`transcript` with one message per line:
+
+```text
+m03 0:05.1 mira hero-copy | Hero copy v3 is in Figma. Can someone read it before I hand it to Kai?
+m07 0:14.9 ada hero-copy reply=m03 hard | reading now
+r02 0:06.5 theo invite-limit attach=image:error.png | screenshot from their admin
+```
+
+The columns are the message id, a clock (`m:ss`, `m:ss.s` or `h:mm:ss`), the author, the gold
+conversation (or `smalltalk`), optional flags, then ` | ` and the text. Flags are `reply=`,
+`thread=`, `circle=`, `attach=` (a kind, optionally followed by `:` and a name), `pane`, `hard` and
+`topic` (sets `startsNewTopic`).
+
+Gold follows reply continuity: a reply belongs to its parent's conversation even when it drifts
+into a new topic. Mark that reply `topic`; a later CONSOLIDATE split, not a reassignment, handles
+the drift.
+`@Name` mentions must name a person in the script, and `[ref:github:pr:2062]` tokens become
+references. `buildScript` parses, merges the other events in time order, decodes and validates;
+`defineScript` throws the error for a static fixture.
+
+### Timeline, stream and interleave
+
+- `eventsUntil`, `messagesUntil`, `goldLabels`, `timestampAt` and `sortByTime` read a script on a
+  virtual clock.
+- `chatMessagesAt(script, atMs)` projects contract `ChatMessage`s with edits, deletes and reactions
+  applied up to that time.
+- `createPrng(seed)` is the seeded PCG generator from the Slack workspace evals. Nothing in the
+  package uses `Math.random`.
+- `gaps.ts` samples inter-message gaps from a log-normal model (median 51 s, the internal thread
+  median) or an empirical model built from scripts with `empiricalGapModel`.
+- `interleave` follows the ML handoff recipe (§5.3): it namespaces each single-topic script's ids
+  as `<script id>.<id>`, re-times every event with sampled gaps from a staggered start, injects
+  optional small talk, and merges everything into one circle. The same seed gives the same script.
+
+## Corpus
+
+Thirteen hand-written scripts (`CORPUS_VERSION`, about 1,200 messages) with invented people (Ada,
+Kai, Mira, Theo, Juno, Noor and the Reintersect agent):
+
+| Script | Messages | What it exercises |
+| --- | --- | --- |
+| `launch-week-tangle` | 80 | Five launch conversations interleaving inside a minute, small talk, an edit, one mistake fixed by recheck and one fixed by a person |
+| `acks-and-turn-taking` | 60 | Acks and emoji whose conversation depends on who was asked and when; Waiting on cleared by replies and reactions; PR and Linear events |
+| `run-to-done` | 50 | A bug report through Waiting on and Agreed to two agent runs, a PR and Done |
+| `same-people-nearby-topics` | 113 | Hard negatives: the same four people on four onboarding topics with overlapping words |
+| `stuck-agreed` | 109 | An Agreed item nobody does for days, a `stuck` nudge, a 5-day Quiet, then a pickup four days later (a long-gap resumption) |
+| `waiting-on-kai` | 111 | A question to Kai unanswered for hours while he is active elsewhere, one answered for him, one to the room that waits for an answer until Theo replies |
+| `reopened-decision` | 111 | A published Decision, a consistent follow-up and a day-two message that reopens it |
+| `same-topic-two-circles` | 110 | Two topics live in Engineering and in a private Leadership circle, with `same_topic` expectations that must say "elsewhere" in the public circle |
+| `call-mid-conversation` | 109 | A call starts mid-conversation and ends with topics for two existing conversations (one agreed) and a new one |
+| `smalltalk-friday` | 116 | About 60% banter, GIFs and work-ish jokes around two real threads |
+| `long-paste-and-gallery` | 111 | Every attachment kind, galleries, a 1,000-character stack trace and attachment-only messages |
+| `correction-storm` | 112 | Person moves, an unfile, a split, a merge, a rename and a status override |
+| `room-questions` | 19 | A question to the room that a follow-up ping turns into Waiting on Kai, two room questions cleared by a reaction and an answer, and "anyone can join" and "someone left" lines that ask nothing |
+
+Three scripts end with a reply that drifts into a new topic (`topic`), and `correction-storm` marks
+its split message too. Add a script by writing a source file in `src/corpus/` and listing it in
+`CORPUS_SOURCES`; bump `CORPUS_VERSION`.
+
+## Act tagger
+
+`tagActs({ message, context })` returns the contract's ACT result for one message: multi-label acts
+from the 12, addressees and a confidence. It is lexical (`acts/lexicon.ts`) and reads
+`modelText`. A `?` counts as a question only alongside an interrogative word, or when the message
+opens with one; a bare `?` never does. Emoji-only and GIF-only messages are reactions:
+agreement and acknowledgement, or small talk for laughter. Addressees are mentions, the reply
+target's author, and the previous speaker for a second-person question with no mention, no reply
+target and no room cue. `ROOM_CUE` and `hasRoomCue` hear a question to the room ("anyone know",
+"does anyone", "can someone", "who knows", "any ideas"), but not "anyone can join" or a statement
+that only contains "someone". Waiting on keys off the `question` and `request` acts plus addressees, never
+punctuation. A question that asks for agreement ("agreed?", "sound good?", "any objections?") is a
+proposal, not an agreement. It asks only when an agreement phrase is in the clause that carries the
+`?` (after any "x, " lead-in), so "ok i'm happy. ship it in 2.14?" asks, while "Sounds good, who's
+writing the notes?" is an agreement plus a question. Requests match an imperative at the start of
+any clause, so "then week 3. @Noor put it on the calendar" is a request to Noor. Rules version
+`2026-10-10.5` carries these addressee, lexicon and agreement-seeking changes, and `2026-10-12.1`
+adds room cues and follow-up pings. A reply that opens with yes or no (`ANSWER_OPENER`) to a
+question addressed to its author is an answer even when it asks something back ("yes, to
+Reintersect team. was that bad?"), so it opens no Waiting on (`2026-10-12.2`).
+
+## Tier 0
+
+`tier0({ message, liveCards, context, mode })` returns `Option<Placement>` from the first rule that
+fires. `RULES_VERSION` is logged with every placement.
+
+| Rule | Placement | Confidence |
+| --- | --- | --- |
+| `pinned` | A pane reply's conversation, or a thread reply's root conversation (`new:thread-…` for an unfiled root). Hard-pinned | 1 |
+| `card` | A run card's conversation, or a call card's own new conversation. Hard-pinned | 1 |
+| `inlineReply` | The parent's conversation, keeping its provisional flag. `overridable`: only a NEW at 0.85 or more can move it | 0.95 |
+| `reference` | The one live card carrying an anchor reference of the message | 0.9 |
+| `greeting` | Small talk for a short greeting or thanks. Provisional | 0.7 |
+
+`mode: "firm"` skips the provisional rule (greeting), which the re-check uses.
+
+Rules version `2026-10-10.2` dropped the plan's 60-second same-author rule and the emoji-only rule:
+on the corpus their precision was 0.21 to 0.34 and 0 to 0.43. They are tier-1 features now
+(`sameAuthorPrev`, `reactionParent`, `reactionPrevious` and SMALLTALK's `reactionOnly`), so the
+scorer weighs them against everything else instead of tier 0 deciding alone. Scorer version
+`2026-10-10.2` carries those features and the retrieval boosts; any change to features or
+retrieval bumps `SCORER_VERSION`.
+
+## Tier 1
+
+`runCascade(options)` runs one link micro-batch: tier 0 over the targets in `createdAt` order, then
+one LINK batch over the rest. Each LINK target is scored against the shared candidate cards, a
+`new:<j>` pseudo-card per earlier target, NEW and SMALLTALK:
+
+| Candidate | Features |
+| --- | --- |
+| Card | `simCard`, `simLast`, `lexicalTfidf` (injected similarity), `recency` (5 min half-life), `logAgeHours` (log scale over 30 days, so dormant cards aren't killed by recency alone), `authorInCard`, `addressesParticipant`, `turnTaking`, `refJaccard` (anchor references only), `refRelated` (Reintersect references), `sameAuthorPrev`, `reactionParent` (an emoji or GIF reply whose parent is in the card), `reactionPrevious` (a lone emoji or GIF right after a message in the card), `openQuestionToAuthor`, `retrieved`, `retrievalRankInv` |
+| `new:<j>` | `simTarget`, `gapDecay` (60 s half-life), `sameAuthor`, `replyTo`, `addressed` |
+| NEW | `maxSim`, `question`, `proposal`, `newReference`, `length`, `noCards` |
+| SMALLTALK | `smalltalkAct`, `reactionOnly` (a lone emoji or GIF that is not a reply), `short`, `workAct`, `prevSmalltalk` |
+
+Similarity is injected (`SimilarityModel`), so the package stays pure: the worker plugs in
+embeddings, the offline eval `tfidfSimilarity`. Logits are linear in hand-set weights
+(`DEFAULT_SCORER_WEIGHTS`, `SCORER_VERSION`), softmaxed over the candidates. A target is accepted at
+p ≥ 0.75 with a margin ≥ 0.25, provisional at p ≥ 0.5, and escalated otherwise; a target whose
+in-batch chain leads to an unaccepted target, or whose kept reply prior was provisional, is at most
+provisional. Inline replies go through `applyReplyPriors`, and `new:<j>` chains through
+`resolveInBatchChains`. Placements carry `batchId`, `position` and `inBatchRef` for the placement
+log. `fallback: "bestGuess"` labels escalated targets with the best guess (`tier1:fallback`).
+
+`retrieveDormant` ranks dormant cards by similarity plus `RETRIEVAL_BOOSTS`: participant overlap,
+the author spoke last in the card or is its most recent participant (`lastSpeaker`), open
+questions to the author and Waiting on the author. A card needs one of those signals to be
+retrieved; a recency boost (`RETRIEVAL_BOOSTS.recency`, halving every
+`RETRIEVAL_RECENCY_HALF_LIFE`, 24 hours, of `lastActivityAt` age) then lifts recent cards but
+never admits a card on its own. Ties break on recency, then id, and it returns the top 6 with
+ranks;
+`assembleCandidates` caps live plus retrieved at 20. `tuneScorer({ examples })` grid-searches
+feature-group multipliers, the NEW and SMALLTALK biases and the accept and margin thresholds, and
+picks the highest accepted precision with escalation at or under 40%.
+
+## Simulate
+
+`simulate({ script, place, retrieve, config })` replays a script on a virtual clock, one circle at a
+time, and calls the injected `place` effect per pass:
+
+- **place:** the link micro-batch (`CASCADE_SIMULATION`) or a 2 s quiet / 6 s max window
+  (`FRONTIER_SIMULATION`);
+- **batch:** quiet 20 s, max 45 s, at most 10, for messages a place pass left provisional or
+  unfiled;
+- **recheck:** 50 s after a place pass that left any, with up to 20 lookahead messages.
+
+Each request carries at most 40 stream messages before the targets (ordered by `createdAt`), live
+cards built from the current labels (active in the last 2 hours, the opener's text standing in for a
+title), up to 6 retrieved dormant cards, the labels and the pane anchors. New `new:<k>` keys become
+fresh conversation ids. A label moves only when the new confidence is at least the old plus 0.15
+and at least 0.6, an inline-reply prior moves only to a new conversation at 0.85 or more, and
+nothing moves 10 minutes after arrival. Pane and thread messages are pinned on arrival, thread
+roots with them. Person corrections apply at their time and pin what they touch: `move` and
+`unfile` the message, `merge` every message of the merged conversation, `split` the message and
+every later message of its conversation. Gold keys map to predicted conversations by majority
+overlap.
+
+The result has a label timeline per message (`changes`, with the pass, origin and batch
+provenance), the time of its place, batch and re-check passes, and a log per batch with the
+candidates' source, rank and majority gold. `cascadePlacer` wraps `runCascade` as a placer;
+`tfidfFactory` and `tfidfRetriever` are the offline similarity and retrieval.
+`teacherForcedExamples` builds tier-1 tuning examples with gold labels as context.
+
+## Fake structurer
+
+`fakeStructure(script, seed)` emits a time-ordered list of structuring events for the playground
+and `chat:replay --structurer=scripted`. Delays are jittered by up to 25% with the seeded PRNG.
+
+| Event | When |
+| --- | --- |
+| `filed` (explicit) | at send time for thread and pane messages |
+| `filed` or `smalltalk` | about 1.2 s after an ordinary message |
+| `filed` or `smalltalk` (batch) | about 30 s after a `hard` message or an ack (`isAck`) |
+| mistaken `filed` or `smalltalk`, then `moved` | about 1.2 s, then about 55 s for a recheck fix; a person-fixed mistake is left for the script's correction |
+| `opened` | just before a conversation's first filing |
+| `titled` | about 2 s after a conversation's second filing, with the gold title |
+| `status`, `line`, `agreed` | about 3 s after each expectation point |
+| `runCard`, `callCard`, `callTopic` | at run and call events; topics 5 s after the call ends |
+
+Small talk is its own event kind so the playground can tell a pending message from a small-talk
+verdict. `labelsAt(events, atMs)` folds the events into the current label per message.
+
+`foldStructuringDraft({ events, resolver, conversations, revisions })` (`fake/draft.ts`) turns a
+batch of these events into an `applyStructuring` draft: placements (`smalltalk`, a known post id,
+or `new:<key>`), new conversation definitions, card updates with the Agreed fields, and phase
+changes. It's keyed by script ids, and the `DraftResolver` maps them to stored ids:
+
+- `sent` and `filedOnSend` resolve messages and skip explicit passes for messages filed at send;
+- `person` resolves people;
+- `conversationId` and `changeId` mint ids;
+- `evidenceAt` and `agreedScore` time a status and score an agreement.
+
+Two callers share it. `chat:replay --structurer=scripted` resolves to the rows it wrote and sends
+the draft through `applyStructuring`. The [realistic seed](/packages/database#realistic-workspace-seed)
+folds it one event at a time into the final rows. `isEmptyDraft` reports a draft that places,
+updates and changes nothing.
+
+## Metrics
+
+Clustering metrics take `ReadonlyMap<messageId, clusterId>` for gold and predicted and score over
+the gold messages; a message missing from the prediction counts as its own cluster.
+`smalltalkAsSingletons` turns `smalltalk` labels into one cluster per message. Clustering scores
+use Kummerfeld's 0 to 100 scale; classification scores use 0 to 1.
+
+| Function | Definition |
+| --- | --- |
+| `exactMatchScore` | Exact conversation precision, recall and F1. `singletons: "exclude"` matches Kummerfeld's default, which skips one-message clusters on both sides |
+| `oneToOneScore` | Best one-to-one overlap between gold and predicted clusters (Hungarian assignment) over all messages |
+| `variationOfInformationScore` | `100 * (1 - VI / log n)` |
+| `shenFScore` | Each gold cluster's best F1 against any predicted cluster, weighted by gold size |
+| `scoreClustering` | All of the above, with exact match reported both with and without singletons |
+| `classificationScore` | Per-label precision and recall, accuracy, macro-F1 and the confusion matrix |
+
+The tests pin a six-message fixture whose VI (64.48), Shen-F (83.33) and exact-match values were
+checked against `conversation-eval.py` from the irc-disentanglement repository.
+
+## Quiet window
+
+`advanceQuietWindow({ state, arrival, config })` mirrors the Lua quiet/max window in
+`apps/background-jobs/src/lib/notifications/notificationEpisodeWindow.ts` and adds an optional
+`maximumCount`. A newer arrival id extends the window to the earlier of the last activity plus the
+quiet period and the start plus the maximum duration; an id that is not newer leaves it unchanged.
+Once the count reaches `maximumCount`, the deadline becomes the last activity. `completeQuietWindow`
+clears a digested window or restarts it from the last activity with a count of one.
+
+`linkBatchFlushAt(pending)` is the LINK micro-batch rule: flush 1 s after the first unplaced message
+or as soon as 8 are waiting, whichever comes first. `takeLinkBatch` takes at most 8.
+
+## Status machine
+
+`applyStatusEvidence(state, evidence)` returns the next state and, when the status changed, a
+change to record as a history row. `replayStatus` folds a list of evidence. Evidence is a tagged
+union: `Opened`, `Message` (with act tags), `Reaction`, `Handoff`, `Work` (agent run, pull request
+or Linear item), `DecisionPublished`, `Inference`, `Override` and `Sweep`.
+
+- `Inference` comes from the `status` task and its schema only allows `discussing`, `waiting` and
+  `agreed`. The model never yields Decided, Doing, Done or Quiet.
+- Decided comes only from `DecisionPublished`; a person can't set it without a Decision.
+- Started work moves to Doing. The conversation reaches Done only when its last open work item
+  succeeds; if the last one fails, it falls back to Decided or Discussing.
+- Waiting on someone clears when that person writes, reacts or hands off.
+- An `Inference` with `waitingOnRoom` and no people waits for an answer from the room. Messages and
+  reactions never clear it; the next inference does, and a question to a named person replaces it.
+- A question or request in an Agreed conversation waits on the person asked, and `agreed` on the
+  state remembers the agreement: once nobody is left to wait on, it goes back to Agreed. A
+  disagreement or a new open proposal (with no agreement in the same message) drops it, and so does
+  any phase but Agreed and Waiting on; then a cleared Waiting on goes to Discussing.
+- A message reopens a Quiet conversation, and a question or proposal reopens a Done one.
+- A `Sweep` five days after the last activity moves anything except Doing to Quiet.
+- A person-set status yields to any newer evidence, event or text, even out of Doing, Done or
+  Decided. Evidence older than the override (an inference's `evidenceAtMs`) still updates open
+  work but doesn't change the status.
+
+`DEFAULT_STATUS_SET` is the fixed loop with model-facing English labels. The dashboard renders
+status names from the copy catalog, not from these labels.
+
+### Waiting on and Agreed rules
+
+These are what the product uses before, or instead of, the `status` and `settled` models.
+`actOver(messages)` tags a card's messages with the act tagger, with three preceding messages
+plus the reply target as context. It then applies follow-up pings (`followUpPings`): a message
+from the asker within `FOLLOW_UP_PING_WINDOW` (2 minutes) of their own question or request, before
+anyone else speaks, that mentions people, has at most `FOLLOW_UP_PING_MAX_WORDS` (4) other words and
+asks nothing of its own adds those people to the ask's addressees.
+
+- `deriveWaitingOn(acted)` waits on X for every question or request addressed to X that X hasn't
+  answered since: no later message from X, and no reaction from X on that message or a later one.
+  Someone answering for X doesn't count. It returns `waitingOn`, the asking message ids per person
+  as evidence (plus any follow-up ping that named them), the pending asks (which also become the
+  card's open questions) and `roomAsks`.
+- `roomAsks(acted)` lists the open asks that address nobody, with `cued` set when `hasRoomCue`
+  hears the room. A question that puts a choice to the group (`isGroupQuestion`: "do we…",
+  "can we…", "should we…") opens a discussion, so it is never a room ask. An ask stops being open once someone other than the asker replies to it inline,
+  reacts to it, or answers before anyone else asks something new. `cuedRoomAskIds` keeps the cued
+  ones, which the rules turn into Waiting for an answer when nobody is named.
+- `citedWaitingSince({ acted, waitingOn, evidenceMessageIds, sinceMs })` keeps the people a
+  `status` answer waits on whose cited message is newer than `sinceMs`, addresses them and has no
+  answer from them since, with those message ids as evidence. The card refresh adds them to the
+  rule asks while an agreement holds, so an ask the act tagger misses still shows Waiting on.
+- `agreementSignals({ acted, reactions })` lists what makes the card refresh ask the settled task
+  without a rules candidate: an `agreement` message, an agreeing reaction, or a short `AFFIRMATIVE`
+  reply to someone else.
+- `replies.ts` holds what a reply answers: `agreedWithIndex` (the reply target, or else the nearest
+  earlier message by someone else), `isShortAffirmative` (at most `AFFIRMATIVE_MAX_WORDS`, 3),
+  `answersAskTo` and `askAnswerIds`. A short `AFFIRMATIVE` reply to a question or request addressed
+  to its author is an answer: it is neither an agreement signal nor backing for a candidate, unless
+  agreement words follow the yes (rules `2026-10-11.2`).
+- `agreedCandidates(acted)` gives a candidate for each open proposal (a proposal that isn't itself
+  an agreement) backed by someone other than the proposer: an agreement act anywhere until the next
+  open proposal, an acknowledgement that answers it (a reply to it, or the first message from
+  someone else), or an agreement emoji reaction on it. An answer to someone's ask (`askAnswerIds`)
+  backs nothing. A disagreement from someone else marks the candidate `disputed`. Evidence is the
+  proposal plus the backing messages.
+  `latestAgreement(acted)` is the undisputed candidate for the newest proposal, explicit or
+  implied, and `latestExplicitAgreement(acted)` the one for the newest explicit open proposal.
+- `standing.ts` holds the standing-agreement rule the card refresh uses. `settledCandidate` picks
+  what the settled task is asked about given the card's recorded agreement: while one stands, only
+  the newest explicit open proposal after it; otherwise `latestAgreement` past the `agreedAt`
+  watermark; never when the answer couldn't move the card. `keptAgreementAtMs` says whether the
+  recorded agreement still stands and since when, and `anchoredAgreement` anchors a confirmed
+  answer on the proposal its evidence cites.
+- `statusViolations({ output, statusSet, messages })` checks a `status` output: the status id
+  exists and is a discussing, waiting or agreed phase, waiting comes with people or with
+  `waitingOnRoom`, only waiting has either, evidence ids exist, for every person waited on some
+  evidence message mentions them or replies to them with a question or request (`asksPerson`; a
+  reply that only answers them doesn't count), and a room wait cites an open ask from `roomAsks`. `settledViolations({ output, messages })` checks a `settled` yes: it has evidence,
+  the ids exist, someone other than the proposer (the first message's author unless given) is in
+  it, and the confidence clears `AGREED_MIN_CONFIDENCE` (0.8 until tuned for precision 0.9).
+- `cardTitleViolations(title)` and `cardLineViolations(line, title?)` (in `./contract`) flag an
+  empty, over-long (60 or 90 code points), multi-line, quoted or dashed text and a trailing
+  period, and a Title Case title. Given the card's title, a line is also flagged `restatesTitle`
+  (`restatesTitle(line, title)`) when it shares at least two of the title's content words and at
+  least half of them (`LINE_TITLE_OVERLAP_MAX`), or opens with the title's first two content
+  words; `titleOverlap(line, title)` is that share, which the worker uses to keep the less
+  repetitive of two failing answers.
+
+## Tests
+
+Tests sit next to the source:
+
+```bash
+pnpm --filter @reintersect/chat-structuring test
+pnpm --filter @reintersect/chat-structuring typecheck
+pnpm --filter @reintersect/chat-structuring contract:schema
+```
+
+The `structuring` eval domain in `apps/background-jobs/src/evals/structuring` runs these functions
+unchanged against the corpus and the Ubuntu IRC benchmark; its `baselines/README.md` documents the
+commands, metrics and gates.

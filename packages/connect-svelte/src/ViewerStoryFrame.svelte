@@ -19,6 +19,7 @@
     resources?: ViewResources;
     circle?: ViewCircle;
     headerEnd?: Snippet;
+    fill?: boolean;
     children: Snippet;
   }
 
@@ -26,8 +27,11 @@
     resources = EMPTY_VIEWER_RESOURCES,
     circle = ACTIVE_CIRCLE,
     headerEnd,
+    fill = false,
     children,
   }: Props = $props();
+
+  const COLUMN_CLASS = "mx-auto w-full max-w-3xl px-4 sm:px-6";
 
   const loaded: ViewerResourceSource = {
     get pages() {
@@ -53,18 +57,26 @@
 
 <Tooltip.Provider>
   <div
-    class="h-svh overflow-y-auto bg-background text-foreground [scrollbar-gutter:stable]"
-    style:overflow-y="auto"
+    class={[
+      "h-svh bg-background text-foreground",
+      fill ? "flex flex-col overflow-hidden" : "overflow-y-auto [scrollbar-gutter:stable]",
+    ]}
+    style:overflow-y={fill ? "hidden" : "auto"}
     data-testid="connect-viewer-story-scroller"
   >
-    <div class="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pb-12 pt-5 sm:px-6 sm:pt-8">
-      <header class="flex h-8 items-center gap-4">
+    <div
+      class={[
+        "flex flex-col pt-5 sm:pt-8",
+        fill ? "min-h-0 w-full flex-1" : [COLUMN_CLASS, "min-h-full pb-12"],
+      ]}
+    >
+      <header class={["flex h-8 shrink-0 items-center gap-4", fill && COLUMN_CLASS]}>
         <ReintersectWordmark class="h-[18px] w-auto shrink-0" />
         {#if headerEnd}
           <div class="min-w-0 flex-1">{@render headerEnd()}</div>
         {/if}
       </header>
-      <main class="flex flex-1 flex-col pt-6 sm:pt-8">
+      <main class={["flex flex-1 flex-col pt-6 sm:pt-8", fill && "min-h-0"]}>
         {@render children()}
       </main>
     </div>

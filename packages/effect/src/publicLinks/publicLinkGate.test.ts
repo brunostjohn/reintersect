@@ -96,6 +96,37 @@ describe("canSharePublicly", () => {
     ).toBe(false);
   });
 
+  it("allows a chat message and a chat conversation only where the circle is a chat circle", () => {
+    for (const kind of ["chatMessage", "chatConversation"] as const) {
+      const target = { kind, circle: OWN_CIRCLE, unsupported: false, chatSurface: true };
+
+      expect(canSharePublicly({ flagOn: true, workspaceEnabled: true, target })).toBe(true);
+      expect(
+        canSharePublicly({
+          flagOn: true,
+          workspaceEnabled: true,
+          target: { ...target, chatSurface: false },
+        }),
+      ).toBe(false);
+      expect(
+        canSharePublicly({
+          flagOn: true,
+          workspaceEnabled: true,
+          target: { ...target, unsupported: true },
+        }),
+      ).toBe(false);
+      expect(
+        canSharePublicly({
+          flagOn: true,
+          workspaceEnabled: true,
+          target: { ...target, circle: { external: false, connected: true } },
+        }),
+      ).toBe(false);
+      expect(canSharePublicly({ flagOn: false, workspaceEnabled: true, target })).toBe(false);
+      expect(canSharePublicly({ flagOn: true, workspaceEnabled: false, target })).toBe(false);
+    }
+  });
+
   it("refuses a chat for anyone but its owner", () => {
     expect(
       canSharePublicly({

@@ -6,8 +6,10 @@
   import { createHotkey, formatForDisplay } from "@tanstack/svelte-hotkeys";
   import DesktopRecentPostsMenu from "$lib/components/DesktopRecentPostsMenu.svelte";
   import { useHistoryNavigation } from "$lib/hooks";
+  import { useSidebarLayout } from "$lib/preferences";
 
   const navigation = useHistoryNavigation();
+  const sidebarLayout = useSidebarLayout();
 
   const goBack = () => history.back();
   const goForward = () => history.forward();
@@ -37,7 +39,8 @@
 <svelte:window onmouseup={handleMouseNavigation} />
 
 <div
-  class="pointer-events-none fixed left-0 top-[0.125rem] z-40 flex h-8 w-[var(--sidebar-width)] items-center justify-end px-2 not-selectable"
+  class="pointer-events-none fixed left-0 top-[0.125rem] z-40 flex h-8 items-center justify-end px-2 not-selectable"
+  style:width="{sidebarLayout.displayWidth}px"
 >
   <div class="pointer-events-auto flex items-center gap-0.5 desktop:no-drag">
     <DesktopRecentPostsMenu />

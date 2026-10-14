@@ -11,6 +11,7 @@ import {
   copyUpload,
   existingUploadCopies,
   updateCopiedUploadContent,
+  uploadPlacement,
 } from "#zero/helpers/copiedUploads";
 
 const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploadIds")(function* (
@@ -36,6 +37,7 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
     return yield* new BadRequestError({ message: "File uploads not found" });
   }
 
+  const placement = yield* uploadPlacement(location, locationId);
   const copies = yield* Effect.forEach(
     uploads,
     Effect.fn(function* (upload) {
@@ -44,7 +46,13 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
       }
 
       if (upload.uploadLocation !== null || upload.locationId !== null) {
-        const id = yield* copyUpload({ memberId, sourceId: upload.id, location, locationId });
+        const id = yield* copyUpload({
+          memberId,
+          sourceId: upload.id,
+          location,
+          locationId,
+          placement,
+        });
         return [upload.id, id] as const;
       }
 
@@ -52,7 +60,12 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
         return yield* new NotAllowedError({ message: "Upload does not belong to this member" });
       }
 
-      yield* tx.mutate.fileUpload.update({ id: upload.id, uploadLocation: location, locationId });
+      yield* tx.mutate.fileUpload.update({
+        id: upload.id,
+        uploadLocation: location,
+        locationId,
+        ...placement,
+      });
       yield* defer(scheduleAssetSync(upload.id)).pipe(
         Effect.when(() => location === "Post" || location === "Comment"),
       );
@@ -195,10 +208,12 @@ const transferReferencedDraftUploadsToPost = Effect.fn(
     ),
   );
 
+  const placement = yield* uploadPlacement("Post", postId);
+
   yield* pipe(
     transferable.map(({ id }) => id),
     Array.map((id) =>
-      tx.mutate.fileUpload.update({ id, uploadLocation: "Post", locationId: postId }),
+      tx.mutate.fileUpload.update({ id, uploadLocation: "Post", locationId: postId, ...placement }),
     ),
     Effect.all,
   );

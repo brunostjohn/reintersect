@@ -1,6 +1,7 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { SendSurface } from "#svelte/editor/editorExtensions/sendBehaviorContext.ts";
 import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { getAgentPromptPreset } from "./agentPrompt";
@@ -26,6 +27,9 @@ export interface PresetConfig {
   allowUploads?: boolean;
   mentions?: boolean;
   tables?: boolean;
+  polls?: boolean;
+  quotes?: boolean;
+  sendSurface?: SendSurface;
   slashCommands?: SlashMenuItem[];
 }
 

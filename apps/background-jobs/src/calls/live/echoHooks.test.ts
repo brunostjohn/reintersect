@@ -105,6 +105,7 @@ vi.mock("./echoReads", async () => {
 
   return {
     echoGateReadsLive: effect.Effect.succeed({
+      memoryReach: () => effect.Effect.succeed({ connected: false, publicScopes: [] }),
       confirmEntities: () => effect.Effect.sync(() => state.confirmed),
       newestProvenance: () =>
         effect.Effect.succeed(

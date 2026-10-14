@@ -247,7 +247,7 @@ export const recordKept = Effect.fn("calls.live.recordKept")(function* ({
         memberId: call.createdBy.id,
         orgId: organizationId,
         userId: call.createdBy.userId,
-        circleId: call.teamId,
+        circleId: call.teamId ?? undefined,
       },
       via: "call",
     });

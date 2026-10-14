@@ -117,7 +117,12 @@
     }
     if (queryName === "circles.meMember") {
       return {
-        current: { id: STORY_ZERO_SESSION.memberId, role: "member", notificationMode: "relevant" },
+        current: {
+          id: STORY_ZERO_SESSION.memberId,
+          role: "member",
+          notificationMode: "relevant",
+          joinedAt: 1,
+        },
         details: STORY_COMPLETE,
       };
     }

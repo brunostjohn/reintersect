@@ -17,7 +17,7 @@ const FOLLOW_UP_RETRY_OPTIONS = {
   backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
 } as const;
 
-const TURN_RETRY_OPTIONS = {
+export const TURN_RETRY_OPTIONS = {
   attempts: 2,
   backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
 } as const;

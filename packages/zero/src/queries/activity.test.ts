@@ -1,0 +1,267 @@
+import type { ActivityItemState, ActivityTier } from "@reintersect/effect/schema";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_TEAM_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { Effect } from "effect";
+import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { activityQueries } from "#queries/activity";
+
+const BRUNO_CTX = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+const BASE_AT = Date.UTC(2026, 9, 11, 9);
+
+interface ItemSeed {
+  readonly memberId?: string;
+  readonly subjectId: string;
+  readonly tier: ActivityTier;
+  readonly state?: ActivityItemState;
+  readonly urgency?: number;
+  readonly minutes: number;
+  readonly seenAt?: Date;
+}
+
+const seedItem = Effect.fn("test.seedActivityItem")(function* ({
+  memberId = BRUNO_MEMBER_ID,
+  subjectId,
+  tier,
+  state = "new",
+  urgency = 0,
+  minutes,
+  seenAt,
+}: ItemSeed) {
+  const db = yield* PrismaService;
+  const id = createId();
+  const at = new Date(BASE_AT + minutes * 60_000);
+
+  yield* db.activityItem.create({
+    data: {
+      id,
+      memberId,
+      subjectKey: `agentChat:${subjectId}`,
+      subjectKind: "agentChat",
+      subjectId,
+      circleId: ALL_HANDS_TEAM_ID,
+      tier,
+      reason: tier === "needsYou" ? "agentApproval" : "agentDone",
+      reasonAt: at,
+      lastEventAt: at,
+      urgency,
+      state,
+      seenAt: seenAt ?? null,
+    },
+  });
+
+  return id;
+});
+
+const needsYou = runZQL(
+  activityQueries.needsYou.fn({ args: { limit: 30, dir: "backward" }, ctx: BRUNO_CTX }),
+);
+
+const withDbs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(Effect.provide(createAllDbsLayer({ seed: true })));
+
+describe("activity.needsYou", () => {
+  it.effect(
+    "lists the member's open needs-you items, urgent first, then newest",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const older = yield* seedItem({ subjectId: "older", tier: "needsYou", minutes: 1 });
+          const newer = yield* seedItem({ subjectId: "newer", tier: "needsYou", minutes: 5 });
+          const urgent = yield* seedItem({
+            subjectId: "call",
+            tier: "needsYou",
+            urgency: 2,
+            minutes: 0,
+          });
+          yield* seedItem({ subjectId: "done", tier: "needsYou", state: "done", minutes: 9 });
+          yield* seedItem({ subjectId: "snoozed", tier: "needsYou", state: "snoozed", minutes: 9 });
+          yield* seedItem({ subjectId: "fyi", tier: "worthKnowing", minutes: 9 });
+          yield* seedItem({
+            memberId: FABIA_MEMBER_ID,
+            subjectId: "fabia",
+            tier: "needsYou",
+            minutes: 9,
+          });
+
+          const rows = yield* needsYou;
+
+          expect(rows.map(({ id }) => id)).toStrictEqual([urgent, newer, older]);
+          expect(rows[0]?.circle?.id).toBe(ALL_HANDS_TEAM_ID);
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("activity.worthKnowing", () => {
+  it.effect(
+    "keeps rows seen during this visit and drops older seen rows",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const visitStart = BASE_AT + 10 * 60_000;
+          const unread = yield* seedItem({ subjectId: "unread", tier: "worthKnowing", minutes: 1 });
+          const seenNow = yield* seedItem({
+            subjectId: "seen-now",
+            tier: "worthKnowing",
+            state: "seen",
+            minutes: 2,
+            seenAt: new Date(visitStart + 60_000),
+          });
+          yield* seedItem({
+            subjectId: "seen-before",
+            tier: "worthKnowing",
+            state: "seen",
+            minutes: 3,
+            seenAt: new Date(visitStart - 60_000),
+          });
+
+          const rows = yield* runZQL(
+            activityQueries.worthKnowing.fn({
+              args: { limit: 30, dir: "backward", keepSeenSince: visitStart },
+              ctx: BRUNO_CTX,
+            }),
+          );
+
+          expect(rows.map(({ id }) => id)).toStrictEqual([seenNow, unread]);
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("activity.bySubject", () => {
+  it.effect(
+    "finds only the member's own item for a subject",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          yield* seedItem({
+            memberId: FABIA_MEMBER_ID,
+            subjectId: ALL_HANDS_DISCUSSION_POST_ID,
+            tier: "needsYou",
+            minutes: 1,
+          });
+
+          const row = yield* runZQL(
+            activityQueries.bySubject.fn({
+              args: { subjectKey: `agentChat:${ALL_HANDS_DISCUSSION_POST_ID}` },
+              ctx: BRUNO_CTX,
+            }),
+          );
+
+          expect(row).toBeUndefined();
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+const DOC = { type: "doc", content: [{ type: "paragraph" }] };
+
+const seedChatMessageItem = Effect.fn("test.seedChatMessageItem")(function* (teamId: string) {
+  const db = yield* PrismaService;
+
+  const author = yield* db.actor.findFirstOrThrow({
+    where: { memberId: FABIA_MEMBER_ID },
+    select: { id: true },
+  });
+  const message = yield* db.teamMessageBoardPostComment.create({
+    data: { teamId, authorId: author.id, content: DOC },
+    select: { id: true },
+  });
+  const at = new Date(BASE_AT);
+
+  yield* db.activityItem.create({
+    data: {
+      id: createId(),
+      memberId: BRUNO_MEMBER_ID,
+      subjectKey: `chatMessage:${message.id}`,
+      subjectKind: "chatMessage",
+      subjectId: message.id,
+      tier: "needsYou",
+      reason: "repliedToYou",
+      reasonActorId: FABIA_MEMBER_ID,
+      reasonAt: at,
+      lastEventAt: at,
+    },
+  });
+
+  return message.id;
+});
+
+const fileInto = Effect.fn("test.fileChatMessage")(function* (messageId: string) {
+  const db = yield* PrismaService;
+
+  const author = yield* db.actor.findFirstOrThrow({
+    where: { memberId: FABIA_MEMBER_ID },
+    select: { id: true },
+  });
+  const post = yield* db.teamMessageBoardPost.create({
+    data: { title: DOC, content: DOC, teamId: ALL_HANDS_TEAM_ID, authorId: author.id },
+    select: { id: true },
+  });
+
+  yield* db.conversationCard.create({
+    data: { id: post.id, teamId: ALL_HANDS_TEAM_ID, titleText: "Weekly planning call" },
+  });
+  yield* db.teamMessageBoardPostComment.update({
+    where: { id: messageId },
+    data: { postId: post.id },
+  });
+
+  return post.id;
+});
+
+describe("activity items about a chat message", () => {
+  it.effect(
+    "carry the message's circle and follow it into the conversation it is filed into",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const open = yield* seedChatMessageItem(ALL_HANDS_TEAM_ID);
+
+          const [unfiled] = (yield* needsYou).filter(({ subjectId }) => subjectId === open);
+
+          expect(unfiled?.circle ?? null).toBeNull();
+          expect(unfiled?.message?.team?.id).toBe(ALL_HANDS_TEAM_ID);
+          expect(unfiled?.message?.postId ?? null).toBeNull();
+
+          const postId = yield* fileInto(open);
+          const [filed] = (yield* needsYou).filter(({ subjectId }) => subjectId === open);
+
+          expect(filed?.message?.postId).toBe(postId);
+          expect(filed?.message?.post?.card?.titleText).toBe("Weekly planning call");
+          expect(filed?.message?.post?.team?.id).toBe(ALL_HANDS_TEAM_ID);
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "never expose a message in a circle the member is not in",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const hidden = yield* seedChatMessageItem(FABIA_TEAM_ID);
+
+          const [row] = (yield* needsYou).filter(({ subjectId }) => subjectId === hidden);
+
+          expect(row?.id).toBeDefined();
+          expect(row?.message ?? null).toBeNull();
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});

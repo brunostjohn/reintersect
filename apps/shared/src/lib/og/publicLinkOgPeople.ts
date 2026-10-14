@@ -60,5 +60,8 @@ export const publicLinkOgPeople = (link: PublicLinkEncoded): readonly PublicLink
         ),
       agentChat: (chat) => Array.take(prompters(chat), PROMPTER_LIMIT),
       passport: ({ sharer }) => [sharer],
+      chatMessage: ({ payload }) => [payload.message.author],
+      chatConversation: (conversation) =>
+        Array.take(Array.dedupeWith(publicLinkPeople(conversation), sameId), FACE_LIMIT),
     }),
   );

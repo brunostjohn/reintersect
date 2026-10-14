@@ -126,3 +126,41 @@ describe("DocumentCard tile variant", () => {
     expect(open.hasAttribute("disabled")).toBe(true);
   });
 });
+
+describe("DocumentCard preview variant", () => {
+  it("draws a fixed card with the snapshot above the name, type tag and size", () => {
+    renderCard({ variant: "preview" });
+
+    const card = screen.getByText("Quarterly report.pdf").closest("[data-file-card]");
+
+    expect(card?.className).toContain("w-40");
+    expect(card?.querySelector("[data-file-card-preview] [data-testid='snapshot']")).toBeTruthy();
+    expect(screen.getByText("2 KB")).toBeTruthy();
+  });
+
+  it("opens when ready and asks for the preview when the file is too large", async () => {
+    const ready = renderCard({ variant: "preview" });
+
+    await fireEvent.click(ready.open);
+    expect(ready.onopen).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    const large = renderCard({ variant: "preview", state: "too-large" });
+
+    await fireEvent.click(large.open);
+    expect(large.onopen).not.toHaveBeenCalled();
+    expect(large.onpreview).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables the card while loading and explains a failed preview", () => {
+    const loading = renderCard({ variant: "preview", state: "loading" });
+
+    expect(loading.open.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("status", { name: "Loading preview" })).toBeTruthy();
+    cleanup();
+
+    renderCard({ variant: "preview", state: "failed" });
+
+    expect(screen.getByText("Preview unavailable")).toBeTruthy();
+  });
+});

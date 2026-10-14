@@ -11,6 +11,7 @@
     name?: string;
     emoji?: string;
     visibility?: "public" | "private";
+    joinPolicy?: "open" | "default" | "everyone";
     external?: boolean;
     connection?: ConnectSettingsOwnPeer;
     admin?: boolean;
@@ -21,6 +22,7 @@
     name = "Design systems",
     emoji = "🎛️",
     visibility = "public",
+    joinPolicy = "open",
     external = false,
     connection,
     admin = true,
@@ -33,7 +35,7 @@
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   const viewFor = (queryName: string | undefined) => {
-    if (queryName === "circles.thisCircle") {
+    if (queryName === "circles.thisCircle" || queryName === "circles.findBySlug") {
       return {
         current: {
           id: "team-story",
@@ -42,6 +44,7 @@
           name,
           emoji,
           visibility,
+          joinPolicy,
           external,
         },
         details: COMPLETE,
@@ -49,6 +52,7 @@
     }
     if (queryName === "connect.forCircle") return { current: connection, details: COMPLETE };
     if (queryName === "appStreams.forCircle") return { current: [], details: COMPLETE };
+    if (queryName === "circles.members") return { current: [], details: COMPLETE };
     if (queryName === "people.meMember") {
       return { current: { id: SESSION.memberId, role }, details: COMPLETE };
     }
@@ -56,6 +60,7 @@
       return {
         current: {
           id: "team-member-story",
+          teamId: "team-story",
           role,
           notificationMode: "relevant",
           notificationsMutedAt: null,

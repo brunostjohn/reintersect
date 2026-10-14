@@ -3,6 +3,11 @@
   import type { SearchAnswerStore } from "./answer";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, within } from "storybook/test";
+  import {
+    LONG_DECISION_ANSWER,
+    LONG_DECISION_POST,
+    LONG_DECISION_QUERY,
+  } from "$lib/components/palette/answer/answerStoryFixtures";
   import CommandPalette from "./CommandPalette.svelte";
   import PaletteStoryFrame from "./PaletteStoryFrame.svelte";
   import { STORY_CALL_HITS } from "./storyFixtures";
@@ -243,6 +248,43 @@
 >
   <PaletteStoryFrame query={ANSWER_QUERY}>
     <CommandPalette answer={answerStore("error")} />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Question, answer on the way"
+  play={async () => {
+    await expect(await palette().findByText("Finding the answer…")).toBeVisible();
+    await expect(palette().getByRole("listbox")).toBeVisible();
+  }}
+>
+  <PaletteStoryFrame query={ANSWER_QUERY}>
+    <CommandPalette answer={answerStore("answering")} />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Question with a long decision answer"
+  play={async () => {
+    await expect(await palette().findByRole("region", { name: "Answer" })).toBeVisible();
+
+    const { bottom, height } = palette().getByRole("listbox").getBoundingClientRect();
+
+    await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(height).toBeGreaterThan(100);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  }}
+>
+  <PaletteStoryFrame query={LONG_DECISION_QUERY} decision={LONG_DECISION_POST.currentDecision}>
+    <CommandPalette answer={answerStore("populated", LONG_DECISION_ANSWER)} />
+  </PaletteStoryFrame>
+</Story>
+
+<Story asChild name="Question with a long decision answer on a phone" globals={phoneViewport}>
+  <PaletteStoryFrame query={LONG_DECISION_QUERY} decision={LONG_DECISION_POST.currentDecision}>
+    <CommandPalette answer={answerStore("populated", LONG_DECISION_ANSWER)} />
   </PaletteStoryFrame>
 </Story>
 

@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { type NotificationDelivery, normalizeNotificationType } from "@reintersect/effect/schema";
+  import {
+    CALL_RINGING_NOTIFICATION_TYPE,
+    type NotificationDelivery,
+    normalizeNotificationType,
+  } from "@reintersect/effect/schema";
   import { mutators, type queries } from "@reintersect/zero";
   import { captureException } from "@sentry/sveltekit";
   import {
@@ -24,6 +28,7 @@
   import { useZero } from "$lib/components/zero";
   import { PushRPCClient, ReintersectClientRuntime } from "$lib/effect";
   import { useIsDesktop, useWindowFocus } from "$lib/hooks";
+  import { usePresence } from "$lib/presence";
   import {
     closeBrowserNotificationsByIds,
     getBrowserNotificationIds,
@@ -36,6 +41,7 @@
   const authContext = useAuthContext();
   const focus = useWindowFocus();
   const notificationReadContext = useNotificationReadContext();
+  const presence = usePresence();
   const pushNotifications = usePushNotifications();
   const z = useZero();
   const contexts = getAllContexts();
@@ -187,11 +193,16 @@
   };
 
   const handleNotification = (delivery: NotificationDelivery) => {
+    const silenced =
+      presence?.silencesAlert(delivery.notificationType === CALL_RINGING_NOTIFICATION_TYPE) ??
+      false;
+
     if (focus.value) {
       if (!isEphemeralNotificationData(delivery.data)) {
         notificationReadContext.notifyReceived(delivery.readKeys);
       }
       if (
+        !silenced &&
         shouldPresentNotificationToast(delivery) &&
         !notificationReadContext.isReading(delivery.readKeys)
       ) {
@@ -200,7 +211,7 @@
       return;
     }
 
-    if (pushNotifications.isSubscribed) {
+    if (silenced || pushNotifications.isSubscribed) {
       prefetchNotification(delivery);
       return;
     }

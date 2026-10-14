@@ -1,6 +1,10 @@
 import { invalidateTeamPublicLinks } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import {
+  Cuid2Schema,
+  SettableCircleJoinPolicySchema,
+  TeamKindSchema,
+} from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { assert, defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
@@ -9,15 +13,19 @@ import {
   CircleDescriptionSchema,
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
+  SetCircleKindArgsSchema,
   teamClientMutators,
+  UpdateCircleEmojiArgsSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import emojiRegex from "emoji-regex";
+import { requireCircleChatFlag } from "#circleChat/availability";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCircleSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import {
+  hasConnectPeer,
   publicTeamCallIds,
   scheduleCircleAccessRevoked,
   teamDeleteSideEffects,
@@ -46,6 +54,7 @@ export const teamServerMutators = {
       emoji: Schema.String,
       visibility: Schema.Literal("public", "private"),
       external: Schema.optional(Schema.Boolean),
+      kind: Schema.optional(TeamKindSchema),
       createdAt: Schema.Int,
     }),
     Effect.fn("team.create.server")(function* ({
@@ -57,6 +66,7 @@ export const teamServerMutators = {
         emoji,
         visibility,
         external = false,
+        kind = "chat",
         createdAt: rawCreatedAt,
       },
       ctx,
@@ -76,11 +86,21 @@ export const teamServerMutators = {
           () => new InvalidArgumentException({ message: "Invalid emoji", argumentName: "emoji" }),
         ),
       );
+      yield* assert(!external || kind === "chat", "Invalid kind").pipe(
+        Effect.mapError(
+          () =>
+            new InvalidArgumentException({
+              message: "External circles are always chat circles",
+              argumentName: "kind",
+            }),
+        ),
+      );
+      yield* requireCircleChatFlag({ teamId: id, ctx }).pipe(Effect.when(() => kind !== "chat"));
 
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
 
       yield* teamClientMutators.create.effect({
-        args: { id, teamMemberId, slug, name, emoji, visibility, external, createdAt },
+        args: { id, teamMemberId, slug, name, emoji, visibility, external, kind, createdAt },
         ctx,
       });
 
@@ -104,6 +124,7 @@ export const teamServerMutators = {
           target_circle_id: createdTeam.id,
           circle_visibility: visibility,
           circle_external: external,
+          circle_kind: kind,
           $set_once: { first_circle_created_at: new Date() },
         }),
       );
@@ -174,6 +195,31 @@ export const teamServerMutators = {
       yield* defer(scheduleCircleSync(id));
     }),
   ),
+  updateEmoji: defineServerEffectMutator(
+    UpdateCircleEmojiArgsSchema,
+    Effect.fn("team.updateEmoji.server")(function* ({ args: { id, emoji }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* assert(isEmoji(emoji), "Invalid emoji").pipe(
+        Effect.mapError(
+          () => new InvalidArgumentException({ message: "Invalid emoji", argumentName: "emoji" }),
+        ),
+      );
+
+      const { previousEmoji } = yield* teamClientMutators.updateEmoji.effect({
+        args: { id, emoji },
+        ctx,
+      });
+      const changed = previousEmoji !== emoji;
+      const session = analytics.sessionFromCtx(ctx, { circleId: id });
+
+      yield* defer(scheduleCircleSync(id)).pipe(Effect.when(() => changed));
+      yield* session.capture("circle_emoji_changed", { target_circle_id: id }).pipe(
+        defer,
+        Effect.when(() => changed),
+      );
+    }),
+  ),
   delete: defineServerEffectMutator(
     Schema.Struct({
       slug: Schema.String,
@@ -194,6 +240,7 @@ export const teamServerMutators = {
       );
       const publicCallIds = yield* publicTeamCallIds(team.id);
       const publicLinks = yield* tx.run(builder.publicLink.where("teamId", "=", team.id));
+      const connected = yield* hasConnectPeer(team.id);
 
       yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
       yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
@@ -205,7 +252,51 @@ export const teamServerMutators = {
         orgId: ctx.orgId,
         publicCallIds,
         publicLinks,
+        connected,
       });
+    }),
+  ),
+  setJoinPolicy: defineServerEffectMutator(
+    Schema.Struct({ teamId: Cuid2Schema, joinPolicy: SettableCircleJoinPolicySchema }),
+    Effect.fn("team.setJoinPolicy.server")(function* ({ args: { teamId, joinPolicy }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { previousPolicy } = yield* teamClientMutators.setJoinPolicy.effect({
+        args: { teamId, joinPolicy },
+        ctx,
+      });
+      const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
+
+      yield* session
+        .capture("circle_join_policy_changed", {
+          from_policy: previousPolicy,
+          to_policy: joinPolicy,
+        })
+        .pipe(
+          defer,
+          Effect.when(() => previousPolicy !== joinPolicy),
+        );
+    }),
+  ),
+  setKind: defineServerEffectMutator(
+    SetCircleKindArgsSchema,
+    Effect.fn("team.setKind.server")(function* ({ args: { teamId, kind }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* requireCircleChatFlag({ teamId, ctx });
+
+      const { previousKind } = yield* teamClientMutators.setKind.effect({
+        args: { teamId, kind },
+        ctx,
+      });
+      const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
+
+      yield* session
+        .capture("circle_kind_changed", { from_kind: previousKind, to_kind: kind, via: "settings" })
+        .pipe(
+          defer,
+          Effect.when(() => previousKind !== kind),
+        );
     }),
   ),
 };

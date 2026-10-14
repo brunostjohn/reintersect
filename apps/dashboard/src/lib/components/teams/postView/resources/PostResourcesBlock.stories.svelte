@@ -483,6 +483,7 @@
 >
   <PostResourcesPlayground
     postId="post-resources-context"
+    open
     linked={TWO_LINKED}
     related={TWO_RELATED}
     canManage
@@ -505,6 +506,7 @@
 >
   <PostResourcesPlayground
     postId="post-resources-insert-into-reply"
+    open
     linked={TWO_LINKED}
     related={TWO_RELATED}
     replyComposer

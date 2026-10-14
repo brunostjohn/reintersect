@@ -12,6 +12,7 @@ import type {
   AgentTurnMemoryRecord,
 } from "#ai/tools/conversationContext";
 import type { AgentTurn, AgentTurnServices } from "#ai/types";
+import type { DirectRunScope } from "#dmExtras/agent/runScope";
 import type { AgentUIMessage } from "#exports/ai/index";
 import { ModelProvider } from "@reintersect/database";
 import {
@@ -72,6 +73,7 @@ export interface CreateAgentOptions {
   streamEnd: Ref.Ref<Option.Option<AgentStreamEnd>>;
   nudgeResult: Ref.Ref<Option.Option<DeclarationSegmentResult>>;
   memoryRecord: Ref.Ref<AgentTurnMemoryRecord>;
+  directRun: Option.Option<DirectRunScope>;
 }
 
 export const runAgent = Effect.fn("ai.runAgent")(function* ({
@@ -102,6 +104,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   streamEnd,
   nudgeResult,
   memoryRecord,
+  directRun,
 }: CreateAgentOptions) {
   const rs = yield* ResumableStreams;
   const redis = yield* RedisClientService;
@@ -219,6 +222,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     trace,
     runtime,
     turnRuntime,
+    direct: directRun,
   });
 
   const meta = yield* makeMessageTiming(agentMessages, replyStartedAt);

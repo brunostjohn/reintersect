@@ -178,6 +178,22 @@ describe("FacehashAvatar", () => {
     expect(image?.getAttribute("sizes")).toBe("96px");
   });
 
+  it("paints a known-loaded image in a plain root without mounting the bits-ui avatar", async () => {
+    const imageUrl = "https://cdn.test/known-loaded-plain.png";
+    await seedLoadedUrl(imageUrl);
+    preloads.length = 0;
+
+    const { container } = mount({ imageUrl });
+    await settle();
+
+    const root = container.querySelector("[data-avatar-root]");
+
+    expect(root?.hasAttribute("id")).toBe(false);
+    expect(root?.getAttribute("data-status")).toBe("loading");
+    expect(imageOf(container)?.getAttribute("src")).toBe(imageUrl);
+    expect(preloads).toHaveLength(0);
+  });
+
   it("retries a known-loaded image in place when its variant is missing", async () => {
     const imageUrl = "https://cdn.test/known-loaded-miss.png";
     await seedLoadedUrl(imageUrl);

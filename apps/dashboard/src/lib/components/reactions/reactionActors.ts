@@ -55,6 +55,17 @@ export interface MemberReactionActorSource {
   };
 }
 
+export interface DirectAgentReactionSource {
+  id: string;
+  emoji: string;
+  actorId: string;
+}
+
+export interface DirectReactionSources {
+  readonly reactions: ReadonlyArray<MemberReactionActorSource>;
+  readonly agentReactions?: ReadonlyArray<DirectAgentReactionSource> | undefined;
+}
+
 interface ReactedMember {
   id: string;
   user?: ReactionActorUser | null;
@@ -175,3 +186,18 @@ export const teamReactionActor = (reaction: TeamReactionActorSource): ReactionAc
 
 export const memberReactionActor = (reaction: MemberReactionActorSource): ReactionActor =>
   reactionActor({ id: reaction.id, anchor: reaction.anchor, member: reaction.member });
+
+export const groupDirectReactions = ({ reactions, agentReactions = [] }: DirectReactionSources) =>
+  groupReactionActors(
+    [
+      ...Array.map(reactions, (reaction) => ({
+        emoji: reaction.emoji,
+        actor: memberReactionActor(reaction),
+      })),
+      ...Array.map(Array.filter(agentReactions, isCircleAgentReactionActor), (reaction) => ({
+        emoji: reaction.emoji,
+        actor: circleAgentReactionActor(reaction),
+      })),
+    ],
+    ({ actor }) => actor,
+  );

@@ -31,7 +31,7 @@ export default function CircleAppsSettingsScreen() {
   };
 
   return (
-    <SettingsScaffold testID="circleAppsSettingsScreen" title={m.common_labels_apps()}>
+    <SettingsScaffold testID="circleAppsSettingsScreen" title={m.settings_circle_webhooks_title()}>
       {notFound ? <NotFoundState message={CIRCLE_NOT_FOUND_MESSAGE} /> : null}
       {circle && canManage ? (
         <>

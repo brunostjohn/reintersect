@@ -4,7 +4,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
-  import { goto } from "$app/navigation";
+  import { goto, preloadData } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
@@ -16,11 +16,14 @@
     getSettingsNavigation,
     navigateWithinSettings,
   } from "$lib/components/ui/settings/settingsNavigation";
+  import { DOCKED_SIDEBAR_CLASS } from "$lib/components/ui/sidebar/pane";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useFeatureFlag, useIsDesktop, useMemberCircles, useOrgPermissions } from "$lib/hooks";
+  import { useFeatureFlag, useMemberCircles, useOrgPermissions } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
+  import { useSettingsRoutePrefetch } from "$lib/prefetches/settings/useSettingsRoutePrefetch.svelte";
+  import { createRouteIntent } from "$lib/prefetches/slotIntent.svelte";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
-  const isDesktop = useIsDesktop();
   const agentNoun = useAgentNoun();
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
@@ -45,7 +48,6 @@
   const settingsGroups = $derived(
     getSettingsNavigation({
       isAdminOrOwner,
-      isDesktop: isDesktop.current,
       memberCircles: memberCircles.current,
       pendingInvitesCount,
       hasAgentsFeatureFlag: agentsFlag.flagValue,
@@ -56,6 +58,30 @@
       agentsLabel: agentNoun.titlePlural,
     }),
   );
+
+  let returnPreloadArmed = $state(true);
+
+  const returnUrl = $derived(page.state.settingsReturnMeToUrl || resolve("/"));
+
+  const preloadReturn = () => {
+    const target = new URL(returnUrl, page.url);
+    const alreadyThere =
+      `${target.pathname}${target.search}` === `${page.url.pathname}${page.url.search}`;
+
+    if (!returnPreloadArmed || alreadyThere) return;
+
+    returnPreloadArmed = false;
+    void preloadData(returnUrl);
+  };
+
+  const rearmReturnPreload = () => {
+    returnPreloadArmed = true;
+  };
+
+  const returnIntent = usePrefetchIntent(preloadReturn);
+  const navIntent = createRouteIntent();
+
+  useSettingsRoutePrefetch(() => ({ href: navIntent.target }));
 
   const isSubsectionActive = (
     href: string,
@@ -71,17 +97,14 @@
   };
 </script>
 
-<Sidebar.Root
-  class="h-full desktop:border-none"
-  sidebarClass="bg-background desktop:bg-transparent desktop:lg:pt-8 desktop:not-selectable desktop:!border-none desktop:!border-transparent"
->
+<Sidebar.Root collapsible="none" class={DOCKED_SIDEBAR_CLASS}>
   <Sidebar.Content>
     <button
       type="button"
-      onclick={() =>
-        page.state.settingsReturnMeToUrl
-          ? goto(page.state.settingsReturnMeToUrl)
-          : goto(resolve("/"))}
+      onclick={() => goto(returnUrl)}
+      {@attach returnIntent.attach}
+      onpointerleave={rearmReturnPreload}
+      onblur={rearmReturnPreload}
       class="align-center flex items-center gap-1 p-4 pb-2 text-sm text-muted-foreground transition-colors hover:text-primary"
     >
       <ChevronLeft class="size-4" />
@@ -109,6 +132,7 @@
                       {..._props}
                       href={subsection.href}
                       onclick={(event) => navigateWithinSettings(event, subsection.href)}
+                      {@attach navIntent.attach(subsection.href)}
                     >
                       {#if subsection.icon}
                         <subsection.icon />

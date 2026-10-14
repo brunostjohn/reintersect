@@ -16,6 +16,8 @@ describe("oEmbed page URL", () => {
     ["post", "post"],
     ["decision", "decision"],
     ["chat", "agentChat"],
+    ["message", "chatMessage"],
+    ["conversation", "chatConversation"],
   ] as const)("accepts a /%s page on the share origin", (segment, kind) => {
     expect(parse(`${SHARE_ORIGIN}/${segment}/${TOKEN}`)).toEqual(
       Option.some({ kind, token: TOKEN }),

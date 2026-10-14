@@ -6,26 +6,49 @@ import { shareUrl } from "@reintersect/effect/utils";
 import { sanitizeViewerDocument, tiptapToSlack } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option } from "effect";
 import { loadChatUserIds } from "#connect/chat/mentions";
-import { conversationViewUrl } from "#connect/slack/render";
+import { renderWithinBudget } from "#connect/chat/standInClip";
+import { withConversationLinks, withMomentLinks } from "#connect/chat/standInLinks";
+import { repairBeforeSanitize } from "#connect/chat/standInRepair";
+import { hasVisibleContent, messageStandIn, standInDocument } from "#connect/chat/standIns";
+import { outgoingViewUrl } from "#connect/messages/links";
 import { loadSlackRenderResources } from "#connect/slack/renderResources";
-import { loadSlackDocumentScope } from "#connect/slack/renderScope";
+import { loadSlackDocumentScope, slackCardUrl } from "#connect/slack/renderScope";
 import { contentHash } from "#connect/transform";
 
 const SLACK_GLYPH_BASE_URL = new URL("/slack", shareUrl).toString();
 
+const CONTENT_REFUSAL_CODES: ReadonlyArray<string> = [
+  "invalid_blocks",
+  "invalid_blocks_format",
+  "msg_too_long",
+  "msg_blocks_too_long",
+  "no_text",
+];
+
+const platformCode = (error: SlackError) =>
+  error._tag === "SlackApiError" && error.cause._tag === "SlackPlatformCause"
+    ? Option.some(error.cause.code)
+    : Option.none();
+
 export const isInvalidBlocks = (error: SlackError) =>
-  error._tag === "SlackApiError" &&
-  error.cause._tag === "SlackPlatformCause" &&
-  error.cause.code === "invalid_blocks";
+  Option.contains(platformCode(error), "invalid_blocks");
+
+export const isContentRefusal = (error: SlackError) =>
+  Option.exists(platformCode(error), (code) => Array.contains(CONTENT_REFUSAL_CODES, code));
 
 const renderForSlack = (options: TiptapToSlackOptions) => {
   const rendering = tiptapToSlack(options);
   const blocks = Array.map(rendering.blocks, (block) => ({ ...block }));
 
-  return { text: rendering.text, blocks, hash: contentHash({ text: rendering.text, blocks }) };
+  return {
+    text: rendering.text,
+    blocks,
+    hash: contentHash({ text: rendering.text, blocks }),
+    truncated: rendering.truncated,
+  };
 };
 
-export type SlackOutgoingRendering = ReturnType<typeof renderForSlack>;
+export type SlackOutgoingRendering = Omit<ReturnType<typeof renderForSlack>, "truncated">;
 
 export interface RenderOutgoingOptions {
   readonly context: SlackDeliveryContext;
@@ -36,31 +59,41 @@ export const renderOutgoing = Effect.fn("connect.slack.renderOutgoing")(function
   context,
   outgoing,
 }: RenderOutgoingOptions) {
-  const viewUrl = yield* conversationViewUrl({
+  const viewUrl = yield* outgoingViewUrl({
     connection: context.connection,
     sourcePeerId: context.sourcePeer.id,
-    rootPostId: outgoing.rootPostId,
+    outgoing,
   });
-  const sourceDocuments = [...Option.toArray(outgoing.title), outgoing.content];
+  const standInUrl = slackCardUrl(viewUrl);
+  const repaired = repairBeforeSanitize(outgoing.content);
+  const repairedTitle = Option.map(outgoing.title, repairBeforeSanitize);
+  const sourceDocuments = [...Option.toArray(repairedTitle), repaired];
   const scoped = yield* loadSlackDocumentScope({ context, documents: sourceDocuments });
 
-  const content = sanitizeViewerDocument(scoped.scope, outgoing.content);
-  const title = Option.map(outgoing.title, (document) =>
+  const title = Option.map(repairedTitle, (document) =>
     sanitizeViewerDocument(scoped.scope, document),
   );
+  const shown = standInDocument({
+    document: withConversationLinks({
+      document: sanitizeViewerDocument(scoped.scope, repaired),
+      conversationUrl: scoped.scope.conversationUrl,
+    }),
+    viewUrl: standInUrl,
+    provider: "slack",
+    titled: Option.exists(title, hasVisibleContent),
+  });
+  const documents = [...Option.toArray(title), shown];
 
   const resources = yield* loadSlackRenderResources({
     context,
     outgoing,
     sourceDocuments,
-    documents: [...Option.toArray(title), content],
+    documents,
     scoped,
     viewUrl,
   });
-  const slackUserIds = yield* loadChatUserIds({
-    chatPeerId: context.targetPeer.id,
-    documents: [...Option.toArray(title), content],
-  });
+  const slackUserIds = yield* loadChatUserIds({ chatPeerId: context.targetPeer.id, documents });
+  const content = withMomentLinks({ document: shown, viewUrl, files: resources.files });
   const options = {
     type: outgoing.kind === "post" ? "posts" : "comments",
     content,
@@ -70,8 +103,28 @@ export const renderOutgoing = Effect.fn("connect.slack.renderOutgoing")(function
     glyphBaseUrl: SLACK_GLYPH_BASE_URL,
     mentionUser: ({ id }) => HashMap.get(slackUserIds, id),
   } satisfies TiptapToSlackOptions;
+  const fitted = (safeBlocks: boolean) =>
+    renderWithinBudget({
+      document: content,
+      provider: "slack",
+      viewUrl: standInUrl,
+      render: (clipped) => renderForSlack({ ...options, content: clipped, safeBlocks }),
+    });
+  const full = fitted(false);
 
-  return { full: renderForSlack(options), safe: renderForSlack({ ...options, safeBlocks: true }) };
+  return {
+    full,
+    safe: fitted(true),
+    standIn: {
+      ...renderForSlack({
+        type: options.type,
+        content: messageStandIn(standInUrl),
+        viewUrl,
+        safeBlocks: true,
+      }),
+      hash: full.hash,
+    },
+  };
 });
 
 type SlackOutgoingRenderings = Effect.Effect.Success<ReturnType<typeof renderOutgoing>>;

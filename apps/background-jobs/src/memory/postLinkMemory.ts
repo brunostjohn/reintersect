@@ -125,7 +125,7 @@ const entityOverlaps = Effect.fn("memory.postLinks.entityOverlaps")(function* ({
     where: {
       organizationId,
       normalizedName: { in: sourceNames },
-      memory: { ...AGENT_MEMORY_CURRENT_WHERE },
+      memory: { ...AGENT_MEMORY_CURRENT_WHERE, scopeKind: { not: "pair" } },
     },
     select: {
       name: true,

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { init } from "@paralleldrive/cuid2";
   import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
+  import { Array, Schema } from "effect";
   import { setContext, untrack } from "svelte";
   import {
     COMPLETE,
@@ -25,7 +26,28 @@
   const SNAPSHOT_AT = Date.now() - 26 * 60 * 60 * 1000;
   const storyToken = init({ length: 43 });
 
-  const person = (firstName: string, lastName: string) => ({ firstName, lastName, image: null });
+  const person = (firstName: string, lastName: string) => ({
+    firstName,
+    lastName,
+    name: `${firstName} ${lastName}`,
+    image: null,
+  });
+
+  const PeopleArgs = Schema.Struct({
+    search: Schema.optional(Schema.String),
+    limit: Schema.optional(Schema.Number),
+  });
+
+  const CROWD_PEOPLE = Array.makeBy(40, (index) => ({
+    id: `member-crowd-${index}`,
+    userId: `user-crowd-${index}`,
+    user: { ...person("Teammate", `${index + 1}`), email: `teammate.${index + 1}@example.com` },
+  }));
+
+  const CROWD_CIRCLES = Array.makeBy(30, (index) => ({
+    id: `team-member-crowd-${index}`,
+    team: { id: `circle-crowd-${index}`, name: `Team ${index + 1}`, emoji: "🛠️" },
+  }));
 
   const populated = {
     id: "conversation-story",
@@ -84,7 +106,28 @@
     return Promise.resolve();
   };
 
-  const viewFor = (queryName: string | undefined) => {
+  const peopleViews = new Map<string, { current: unknown; details: unknown }>();
+
+  const peopleView = (args: unknown) => {
+    const key = JSON.stringify(args);
+    const cached = peopleViews.get(key);
+
+    if (cached !== undefined) return cached;
+
+    const { search, limit } = Schema.decodeUnknownSync(PeopleArgs)(args);
+    const terms = (search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = CROWD_PEOPLE.filter(({ user }) =>
+      terms.every((term) => user.name.toLowerCase().includes(term)),
+    ).slice(0, limit);
+    const view = { current: matches, details };
+    peopleViews.set(key, view);
+
+    return view;
+  };
+
+  const viewFor = (queryName: string | undefined, args: unknown) => {
+    if (queryName === "orgs.orgMembers") return peopleView(args);
+    if (queryName === "circles.myCircles") return { current: CROWD_CIRCLES, details };
     if (queryName === "publicLinks.forChat") {
       return { current: conversation && { ...conversation, publicLink: link }, details };
     }

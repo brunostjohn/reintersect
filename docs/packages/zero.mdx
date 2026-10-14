@@ -13,6 +13,14 @@ reactivating existing rows. See [circle membership defaults](/architecture/notif
 Notification mutations write canonical post preferences and thread mutes directly. Legacy subscription
 action aliases and nullable-preference resolver exports have been removed.
 
+Circle and DM mutes share `mutations/notificationMute.ts`: `NotificationMutePresetSchema` (1 hour, 8
+hours, 24 hours, 1 week, indefinite), `NotificationMuteChoiceSchema` (a preset, `null` to unmute, or
+`{ preset: "custom", until }`), `NOTIFICATION_MUTE_MAX_HORIZON` (30 days) and
+`resolveNotificationMute({ choice, now })`, which returns the `notificationsMutedAt` and
+`notificationsMutedUntil` pair or fails with `InvalidArgumentException` for a typed time that is past
+or more than 30 days out. `teamMember.setNotificationMute` takes the full choice; `message.mute`
+takes a preset or a typed time (no preset means indefinite) and `message.unmute` clears both fields.
+
 Workspace `org.removeMember` rejects self-removal and removal of an owner before changing any
 memberships. Backend replay runs the same guard before cache invalidation or deferred jobs.
 `org.setMemberRole` similarly rejects self-edits and owner demotion; admins may manage other admins.
@@ -24,7 +32,7 @@ memberships. Backend replay runs the same guard before cache invalidation or def
 | `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, shared post-reply page query helpers, the chat import caps `CHAT_IMPORT_GROUPS_MAX` and `CHAT_IMPORT_FOLDS_MAX`, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
 | `@reintersect/zero/helpers` | ZQL helper combinators (`hasAccess`, `isMember`, `bySlug`, pagination helpers, ...) |
 | `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), the locked entity lookups and `lockMemberRow` used by backend server mutators, and `provenInactive`, `provenBotFeed`, and `disprovenBotFeed` with the `SLACK_BOT_FEED_*` thresholds (the chat import evidence predicates shared by `confirmCircles` and the circles review draft). Other low-level row locks and mutation `*.utils` modules are internal-only. Also re-exports the root `Schema` / `SessionContext` types |
-| `@reintersect/zero/server` | Server-only helpers: `ServerZero` (`runMutator` and `runServerMutator` over a `zeroDrizzle` transaction), the `ServerZeroDatabase` tag with `makeServerZeroDatabase` and `ServerZeroDatabaseLive` (see [Server transactions](#server-transactions)), `acquireGenerationLock` and `GENERATION_LOCK_RETRY_SCHEDULE`, `withScheduleRollback`, and `failUnscheduledDecisionRun`. Shared by backend server mutators and the worker. |
+| `@reintersect/zero/server` | Server-only helpers: `ServerZero` (`runMutator` and `runServerMutator` over a `zeroDrizzle` transaction), the `ServerZeroDatabase` tag with `makeServerZeroDatabase` and `ServerZeroDatabaseLive` (see [Server transactions](#server-transactions)), `acquireGenerationLock` and `GENERATION_LOCK_RETRY_SCHEDULE`, `withScheduleRollback`, `failUnscheduledDecisionRun`, and the circle chat server hooks (`ServerDbTransaction`, `serverDbTransaction`, `circleChatServerLog`, `writeCorrection`, `writePlacementLogs`, `withCircleChatServerContext`; see [Circle chat: Server hooks](/architecture/circle-chat#server-hooks)), and the Connect structure mutators the worker runs for a chat circle shared with another workspace (`circleChatConnectMirrorMutators`, `circleChatConnectCorrectionMutators` and the `MirroredCard` shapes; see [Connect: Workspace peers in a chat circle](/architecture/connect#workspace-peers-in-a-chat-circle)). Shared by backend server mutators and the worker. |
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
 | `@reintersect/zero/effect/query` | `defineQuery` |
 | `@reintersect/zero/effect/errors` | Domain error classes, the `MutationRejection` schema, and `mutationError` for the Effect-to-Zero boundary |
@@ -120,6 +128,10 @@ not applied to ambient dots.
 The sidebar shows a dot only for returned activity newer than both the circle and post read
 watermarks. Loading or query errors alone do not create a dot. Direct post visits, including
 notification links, advance that post's read watermark; circle visits own circle acknowledgement.
+In a chat circle, `notifications.markReadByReadKey` for a `post::` key also clears the reader's own
+`hasUnreadActivity` through `markChatConversationOpened`, which `@reintersect/zero/mutations`
+exports for the server override, so a conversation opened in the pane ends in the state that
+reading it in the stream leaves.
 Reply and thread watermark writes use the current circle membership ID, matching the read queries.
 A moved conversation can retain subscriber rows from its previous circle; those rows must not
 replace or suppress the current membership's watermark.
@@ -135,6 +147,64 @@ Keep badge reads separate from `useUnreadCounts`, whose consumers need DM and po
 and from the visible feed's paginated queries. Snooze filtering uses the stored `isSnoozed`
 boolean, not a changing wall-clock query argument.
 
+### Activity and Home
+
+`activity.needsYou` and `activity.worthKnowing` page the member's `ActivityItem` rows for the
+Activity tabs. Needs you sorts by `urgency`, `reasonAt` and `id`, all in the list direction, with a
+`{ id, urgency, reasonAt }` cursor; Worth knowing sorts by `lastEventAt` and `id` with a
+`{ id, lastEventAt }` cursor and keeps rows seen since `keepSeenSince`, so a cleared row stays put
+until the tab is left. Both relate the reason actor (with user), the circle (with its connection
+peers, so the dashboard can tell where chat can be sent) and the conversation card, each behind
+circle access, and, for an item about a chat message, the message itself through the
+`activityItem.message` relationship added in `packages/database/src/zero/schema.ts`: never an
+internal message, only in a circle the caller is in, with its circle and its current conversation
+and card. `withActivityItemContext` in `helpers/activityItem.ts` holds these relations for every
+Activity and Home query. `activity.byId` and `activity.bySubject` read one item.
+`activity.needsYouCount` returns at most `NEEDS_YOU_COUNT_CAP` (100) rows; Zero can't count, so the
+sidebar shows `9+` from the row count. `home.state` is the member's `MemberActivityState`,
+`home.brief` the brief for one away window (or the latest), and `home.riverItems`,
+`home.riverStatusChanges`, `home.riverAgentRuns` and `home.aroundCircles` feed the river and
+Around your circles with capped row sets the dashboard groups client-side.
+
+The Needs you list builds every page with `getActivityNeedsYouPageQuery`, and the sidebar's
+Activity intent warms `getInitialActivityNeedsYouQuery()` (`ACTIVITY_PAGE_SIZE`, backward,
+`start: null`), so both share one query identity. Circle Files pages go through
+`getCircleChatFilesPageQuery`, which drops an absent `type`, `search` and `inclusive`, and the Links
+type's pages through `getCircleChatLinksPageQuery` (`circleChatLinks.links`,
+`CIRCLE_LINKS_PAGE_SIZE`), which drops an absent `search`. Both order on `createdAt, id`. The
+`type` filter (`helpers/circleFiles.ts`) mirrors the dashboard's `fileType`: the file name's
+extension decides first, through the lists `@reintersect/effect/types` exports for
+`filePreviewKind`, then the MIME type, and any `video/` MIME type is media. That query reads
+`ReferenceOccurrence` by `teamId` behind the same scalar `hasAccessToTeam` gate as `files`: the
+team key is the primary key pinned by the literal `teamId`, and `teamMembers` is pinned by
+`@@unique([teamId, memberId])`.
+
+`home.sinceStatusChanges` and `home.sinceAgentRuns` are the narrow inputs for the "since you last
+looked" lines: the newest 20 status changes in the caller's circles, leaving out changes the caller
+made themselves (a person-made change whose actor is the caller) and conversations merged away
+since, each with the conversation's
+newest 20 messages since `since` and their authors, and the caller's newest 12 agent chats that
+replied since `since`, each with its newest 20 top-level message events. `homeSinceEvents` turns
+those rows into events that carry `participantIds`, `messageCount`, `messageIds` and `agentKind`.
+The river queries stay light and carry no messages. `home.briefMessages({ messageIds })` returns
+circle messages by id for circles the caller is in, never internal ones, with the author's
+identity, the circle (behind the same membership check) and the chat stream entry, which the
+dashboard needs to link each message to its place; `home.briefAgentMessages({ messageIds })`
+returns top-level agent chat events by id for chats the caller owns or was given, with the chat,
+the person's message and the agent's reply.
+Both take at most 20 ids and skip ids the caller can't read. Neither uses a scalar subquery: the
+`IN` is on the primary key and access is an ordinary `whereExists`. `homeBriefSourceRowsOf` maps
+both row sets to `HomeBriefSourceRow`. Activity rows carry `agentKind` for agent chat subjects.
+
+The `activity`, `home` and `brief` mutators change only the caller's rows. `done`, `snooze`,
+`unsnooze` and `markSeen` touch state columns; `undone` and act clears also rewrite the placement
+from the stored reasons. Use `clearActivityItemOnAct` inside another mutator when the member acts
+on a subject, so the item clears in the same optimistic transaction; the agent chat mutators do
+this for the `agentChat:` subject, and `notifications.markReadByReadKey` applies the open act for a
+post or agent chat key. `snooze({ id, preset, until })`
+takes a preset with its computed `until`, `untilReply` with a null `until`, or a null `preset` for a
+typed time; every `until` must be ahead of now and within `ACTIVITY_SNOOZE_MAX_MS`.
+
 ### Workspace member search
 
 `orgs.orgMembers` filters active, completed-profile members with `whereExists("user", ...)`
@@ -143,12 +213,48 @@ user's first name, last name, or email, case-insensitively. Keep result shaping 
 filtering only that relation leaves non-matching parents in the limited page and can hide older
 matches. Workspace and requester-identity checks remain in the query, not in caller-side filters.
 
-Circle member selection also uses `orgs.orgMembers`; its exclusion of existing circle members is
-presentation filtering over an already-authorized workspace result. The unused
-`circles.searchMembersNotInCircle` registration and result type have been removed. An exclusion
-such as "not a member of this circle" does not authorize a candidate or restrict it to the
-requester's workspace. Any future server-side exclusion query must first positively scope the
-workspace, validate the requester and target circle, and only then exclude existing members.
+Popover member pickers never sync the whole workspace: they pass the typed `search` and a small
+`limit` that overfetches for client-side exclusions (staged people, the viewer, existing grants).
+Two circle-aware shapes keep that bounded:
+
+- `orgs.orgMembers({ search, limit, inCircleSlug })` keeps only members with an active
+  (`disabled = false`) membership of that circle, behind the same `isTeamMember` check on the
+  caller. Call invites and scheduling use it, so a circle call only offers that circle's people.
+- `orgs.circleInviteSearch({ circleSlug, search, limit })` (the add-members dialog) returns
+  matching workspace members, newest first, each with its active membership of the circle as
+  `.related("teamMember", ...).one()` (unique on `[teamId, memberId]`, so no scalar hint). The
+  dialog splits rows into candidates and "Already in this circle" from that relation. It is a
+  positive relation rather than `not(exists(...))` on purpose: a negated exists is evaluated
+  against the client store too, where member rows synced by other queries lack this circle's
+  membership rows and would leak in as candidates. One `limit` covers both groups, so a
+  one-letter search in a circle holding most of the workspace can show few candidates until the
+  search narrows.
+
+A membership relation or filter never authorizes a candidate; both shapes scope the workspace and
+the requester first. The unused `circles.searchMembersNotInCircle` registration and result type have
+been removed.
+
+### Settings member lists
+
+The settings Members pages page through dedicated queries instead of the materialised
+`orgs.orgMembers` and `circles.members`. Each page query takes the filters plus `{ limit, dir, start }` and has a
+single-row twin keyed by the list's row key for history restores:
+
+| Query | Scope and order | Filters | Single row |
+| --- | --- | --- | --- |
+| `orgs.memberPage` | The caller's workspace (`isMember`), active members with a completed profile, newest `createdAt` first; `start: { id, createdAt }` | `search` (every term must match the same user's first name, last name or email), `role` (`admins` is owner or admin, `members`), `excludeSelf` | `orgs.memberRow({ id, ...filters })` |
+| `orgs.invitationPage` | Admins and owners only; `status = "pending"` and `expiresAt > now`, newest first, with the inviter as `.related("user")` | `search` on the email | `orgs.invitationRow({ id, search })` |
+| `circles.memberPage` | `isActiveTeamMember` rows of the slug's circle in the caller's workspace that the caller belongs to, joined only (`joinedAt IS NOT NULL`), newest `joinedAt` first; `start: { id, joinedAt }` | `search` as an `EXISTS` on `member.user` (so it drops rows instead of nulling the related user), `role`, `excludeSelf` | `circles.memberRow({ circleSlug, memberId, ...filters })` |
+
+`matchesPersonSearch(search)` in `#helpers/user` holds the shared term filter, escapes `%`, `_` and
+`\` through `ilikeContains`, and keeps `hasName`. No new subquery is `{ scalar: true }` beyond the
+workspace guard `orgs.orgMembers` already uses. Build page queries through
+`getWorkspaceMembersPageQuery`, `getWorkspaceInvitesPageQuery` and `getCircleMembersPageQuery`
+with `WORKSPACE_MEMBERS_PAGE_SIZE`, `WORKSPACE_INVITES_PAGE_SIZE` and `CIRCLE_MEMBERS_PAGE_SIZE`
+(50 each). Filter counts come from `getWorkspaceMembersCountQuery(role?)` and
+`getCircleMembersCountQuery({ circleSlug, role })`, the same page query with
+`limit: MEMBER_COUNT_LIMIT` (100) and `start: null`, shown as "99+" at the cap. The pending invite
+count keeps reading `orgs.pendingInvitations`, which the settings nav badge also uses.
 
 ### API-key settings data
 
@@ -156,8 +262,11 @@ workspace, validate the requester and target circle, and only then exclude exist
 authenticated user. The dashboard strictly decodes member/access metadata, filters the active
 member, and copies only display fields into its table model; raw rows also contain stored key and
 rate-limit fields and must not be spread into components, logs, or telemetry. Create and revoke
-actions still use Better Auth, while the dashboard observes changes through Zero without manual
-refetch or cache invalidation.
+still use Better Auth, while the dashboard observes changes through Zero without manual refetch or
+cache invalidation. Keys are never physically deleted: `apiKey.softDelete({ id })` sets
+`deletedAt`, `deletedByMemberId` and `enabled: false` on the caller's own revoked or expired key
+(`apiKeyLifecycle` from `@reintersect/effect/schema` decides), its backend override captures
+`api_key_deleted` after commit, and `developer.apiKeys` filters `deletedAt IS NULL`.
 
 ### Coding sessions
 
@@ -190,6 +299,146 @@ follow-up work, not implemented by these scalar checks. See the
 [production benchmark and scalar proof](/architecture/zero#direct-message-page-benchmark-september-4-2026)
 and [member lifecycle policy](/architecture/zero#member-lifecycle-semantics).
 
+`messagesPaginated` and `oneSingularMessage` share one body helper (`withDirectMessageBody` in
+`queries/people.ts`) that also returns each message's uploaded `attachments` (status `Uploaded`,
+oldest first), its `call` (the DM call it belongs to, through `MemberChatMessage.call`), its
+`agentReactions` (Reintersect's reactions, oldest first) and its `replyToMessage` with the
+original author. The reply target is filtered to the same pair with
+literal ids, so a stray `replyToMessageId` never reads another DM; it adds no scalar claims. Rows
+also carry `kind` (`message`, `call`, `system`, `moveLink`, `agent`), `callId` and `systemData`.
+The dashboard maps them onto the circle chat view model in `dms/chatRows.ts`, which strips an
+upload node from the body only when the attachments relation holds it, so DMs sent before uploads
+were linked keep their inline images.
+
+`people.messageWithPeople({ id })` returns one direct message with both people (`fromMember`,
+`toMember` and their users) to its sender or recipient only, both active; a run started from a DM
+reads it for the "Started from a direct message" chip.
+`messageReaction.deleteAgent({ emoji, messageId })` removes Reintersect's reaction with that emoji
+from a message for either person in the DM (`findLockedAccessibleMessage`, so anyone else gets the failure a missing message gets);
+people's own reactions are untouched, and the backend override captures
+`dm_agent_reaction_removed` after commit.
+
+`message.create` takes an optional `replyToMessageId`, which must be a message in the same pair,
+and writes `kind: "message"`. Create and edit both downgrade a person mention outside the pair to
+plain `@Name` text (`message.mentions.ts`), so a DM can mention only its two people and
+Reintersect; quoted content is left alone. Edit and delete refuse rows whose kind is not
+`message`. Sending clears the sender's DM Activity item (`act: "reply"`) and `readMessages` clears
+the reader's (`act: "open"`) in the same transaction.
+
+`insertDmCallMessage` (`mutations/message.call.ts`, exported but not registered as a client
+mutator) writes the DM's call rows. It takes
+`{ id, callId, fromMemberId, toMemberId, phase, conversationId, reverseConversationId }` with
+`phase` one of `scheduled`, `started`, `missed`, `ended` or `recap`, checks that the `Call` belongs to the pair,
+and returns the row id. A call keeps one `kind: "call"` row that only moves forward (`started`,
+then `ended` or `missed`; repeats are no-ops); the recap is a second row. An inserted row counts as
+a message on both sides without unread, and `missed` adds one unread for the callee. A planned
+call's row starts at `scheduled` and moves on to `started` when one of the two joins. `systemData`
+is `{ type: "call", phase }` (`DmCallSystemDataSchema`). `calls.startDm` calls it inside its own
+transaction and the missed-call and recap jobs run it through `ServerZero.runMutator`.
+
+### DM extras
+
+`mutations/dmExtras/` and `queries/dmExtras.ts` hold the DM extras, all behind `circle-chat`
+(the backend overrides refuse the mutators when the flag is off).
+
+- `promise.markDone({ id, via })` (owner or a counterpart) and `promise.drop({ id })` (owner only)
+  close an open `MemberPromise` and clear the owner's `promise:<id>` Activity item (`act:
+  "markDone"`). The worker also closes promises that were taken back or released in chat
+  (`status: "withdrawn"`) and moves a re-dated one to the newer message; both arrive through sync
+  and need no mutator.
+- `promise.reopen({ id })` brings a `done` or `dropped` promise back to `open` and clears
+  `statusChangedAt`, `statusChangedById`, `closedEvidenceSource`, `closedEvidenceMessageId` and
+  `closedKind` (`movedFromDueAt` and `movedAt` stay). The owner or a person it was made to can call it; a
+  promise its owner dropped can only be brought back by the owner. It is the Undo for a promise
+  Reintersect closed (`statusChangedById === "reintersect"`): the backend override also marks the
+  `MemberPromiseCheck` row undone in the same transaction (raw SQL through `ServerDbTransaction`,
+  not `PrismaService`), so the worker never closes that promise by itself again, and
+  captures `promise_reopened`. It also clears `dueNotifiedAt` and `overdueNotifiedAt`, so the
+  notice for a promise that is open again can still go out.
+- `followUp.set({ messageKind, messageId, kind, dueAt, setAt, source? })` upserts the caller's one
+  follow-up per message (id `fu_<memberId>_<messageId>`); `noReplyBy` needs a message the caller
+  sent, and `dueAt` must fall within a year of `setAt` (`isFutureWithin` with
+  `FOLLOW_UP_MAX_HORIZON`). The optional `source` (`preset` or `typed`) only feeds `follow_up_set`. `followUp.cancel({ id })` closes it and, when it already fired,
+  clears its Activity item. `followUpSubjectKey` mirrors the subject the `follow-up-due` classifier
+  uses (`dm:<partner>`, else `conversation:<postId>`, else `chatMessage:<id>`); change both together.
+- `dm.requestMove` checks that the messages are `kind: "message"` rows of the pair, that both
+  people are enabled members of the target circle (`SHARED_CIRCLE_REQUIRED` otherwise, on the client
+  and the server) and that the requester can write in that chat circle, stores a `DmMoveRequest`
+  with a text preview and inserts a `kind: "system"` DM row
+  (`{ type: "moveRequest", moveRequestId, teamId, messageCount }`). The client check reads the
+  partner's `TeamMember` row from the local replica, so keep `dmContext.sharedCircles` subscribed
+  while the picker is open. `dm.resolveMove` lets only the partner answer; approving flips the
+  request, inserts a `kind: "moveLink"` row
+  (`{ type: "moveLink", moveRequestId, teamId, postId, messageCount }`) and, on the server only,
+  re-checks that both are still members and that the requester can still write, then copies the
+  messages into a new circle conversation with their authors (`writeMovedConversation`), leaving
+  the DM untouched. `movedContentForCircle` (`dmExtras/moveQuotes.ts`) rewrites the quotes in each
+  copy: a quote keeps its source only when the source row is in the destination circle (a post
+  with that `teamId`; a reply or chat message with that `teamId` or on such a post; a video whose
+  upload sits on such a post or reply; a call, call chat message or call summary of a call with
+  that `teamId`). Every other quote, including a 1:1 call's and one whose attributes do not
+  decode, becomes a plain `blockquote` of the same words with no source. The test is the source's
+  own circle, not who could read it, because that is one lookup with what the writer already
+  holds and it can never leave a card the circle cannot open. Each copy keeps the arrival time in
+  `createdAt` and gets the DM message's time
+  in `saidAt`, and the result's `moved` rows carry each message's `mentionedOutsideMemberIds` for
+  the backend to notify. `message.create` and `message.edit` fill that column from
+  `outsidePairMentionIds` (`message.mentions.ts`) before `scopeDirectMessageMentions` rewrites the
+  content, keeping only members of the caller's workspace. Declining never checks membership. `dm.dismissAgreed` clears the pair's Agreed flag;
+  it is the only Agreed mutator for DMs.
+- `insertDmAgentMessage` (exported, not a client mutator) writes Reintersect's DM reply as a
+  `kind: "agent"` row from the person who mentioned it (`{ type: "agent", turnId }`), one message on
+  both sides and one unread for the partner.
+- The DM agent's other worker-only writes, all run as the asker through `ServerZero.runMutator` and
+  idempotent on an id the turn row holds: `startDmAgentRun` (`agentRun.ts`) starts the run chat
+  owned by the asker, shared `readWrite` with the other person, with `initiatedFromDirectMessageId`;
+  `scheduleDmCall` (`agentCall.ts`) plans a 1:1 call with its `scheduled` card (see
+  [Calls: Planned 1:1 calls](/architecture/calls#planned-11-calls)); `dmAgentReact`
+  (`agentReaction.ts`) puts Reintersect's reaction on a person's message in the pair. Each returns
+  `{ created }`, which only a test reads (through `runTransaction`); the worker callers treat
+  success as "the effect did not fail".
+- `insertDmRow` and `dmPairOf` are the shared helpers; every non-`message` row carries one of the
+  `systemData` schemas in `systemData.ts`.
+
+Queries (`queries.dmExtras.*`): `pairState`, `pairPromises`, `promise({ id })` (one promise, open
+or closed, for its owner and the people it is to, with `owner`, `counterparts` and the `team` leg
+only when the caller is a member of that circle; the Activity row for a `promise` subject reads
+it), `myPromises`, `promisesToMe`,
+`circlePromises` (open promises with a due time in a circle the caller belongs to, for the chat
+chips), `pairPromisesClosedByReintersect({ personId, sinceMs })` and
+`circlePromisesClosedByReintersect({ teamId, sinceMs })` (promises with `statusChangedById` of
+`reintersect` and `statusChangedAt` at or after `sinceMs`, newest first, at most 20, in the same
+row shape as `pairPromises`), `moveRequests`, `moveRequest`, `myFollowUps`, `pairFollowUps` and `pairMemories`. Every one
+derives the pair from `ctx.memberId`, so a caller can only ever name their own side of a DM.
+
+`queries/dmContext.ts` (`queries.dmContext.*`) feeds the DM context panel and the move picker. Each
+takes `partnerId` and returns only what the caller can already read; a "shared circle" is one in
+the caller's workspace where both people are enabled members (`isTeamMember` for each), and every
+`whereExists` here is non-scalar because no literal pins a single row.
+
+- `sharedCircles`: the shared circles by name, with the `withConnectionPeers` legs, so the picker
+  can test `kind === "chat"` and `isChatCapableCircle(row)`, and a `teamMembers` leg holding the
+  two people's membership rows, which is what `dm.requestMove` reads on the client.
+- `waitingConversations`: conversation cards in shared circles with a `waitingOn` member row for
+  either person, newest `lastMessageAt` first, limit 20; `members` carries only those rows. The
+  `members` gate is `flip: true`, so the pair's few waiting rows drive the join instead of every
+  card in the shared circles.
+- `jointDecisions`: Decisions that are their conversation's current one, in shared circles, where
+  both people have a `ConversationMember` row; newest first, limit 10.
+- `sharedAgentChats`: root, unarchived agent chats owned by one of the two that both can open
+  (`accessibleNarrowedAgentConversation` applied for each, since the owner filter already narrows
+  the candidates); newest `lastMessageAt` first, limit 10. The owner rule keeps workspace
+  auto-share from turning this into every chat in the workspace.
+- `nextCall({ partnerId, nowMs })`: one call the caller can read (`visibleCall`) that is `live`, or
+  `scheduled` with no `scheduledFor`, or `scheduled` at or after `nowMs`, and that each person
+  created or has a member participant row on. It sorts by `scheduledFor` with nulls first, then
+  `createdAt`: an instant or ringing call comes first, then calls in scheduled order, so one that
+  started on time is ahead of later ones. Pass a coarse `nowMs`.
+
+The row aliases (`DmSharedCircleRow`, `DmWaitingConversationRow`, `DmJointDecisionRow`,
+`DmSharedAgentChatRow`, `DmNextCallRow`, and the `dmExtras` result types) are exported from
+`@reintersect/zero`.
+
 ### Calls
 
 `queries.calls.forPost({ postId, teamId })` lists a conversation's non-cancelled calls, newest
@@ -205,7 +454,14 @@ literal and keeps a plain `hasAccess` exists.
 caller's workspace circles (plain `hasAccess`), with the post, the team, participants (member,
 user and actor) and invites. Participant and invite rows carry `rsvp`, `rsvpAt` and `rsvpSource`. Callers
 quantize the window (the dashboard floors `nowMs` to the hour and looks back one hour) so the query
-key changes hourly rather than on every clock tick.
+key changes hourly rather than on every clock tick. A pair arm sits beside the circle one: a
+planned 1:1 call (`scheduledFor` set) where `ctx.memberId` is `dmMemberAId` or `dmMemberBId`.
+`ringingForMe` keeps only calls with `scheduledFor` null, and `dmOpen` returns a pair call only
+while it is live or rings, so a planned call never rings or shows Join before it starts.
+`calls.cancel`, `calls.reschedule`, `calls.rename` and `calls.rsvp` each have a pair arm
+(`findPairCall`, `inDmCallPair(ctx)`): either of the two moves, renames or cancels a planned call
+that has not started, the invited one answers it, and a ringing call fails with
+`CallNotScheduledError`.
 `posts.thisPost` carries a `calls` leg filtered to `scheduled` and `live` with participants, and the
 conversation timeline shows `callStarted`, `callEnded` and `callMoved` events with a `call` leg (creator and
 participants). `events.conversationEvents` and `conversationEventByRowKey` also relate
@@ -227,7 +483,9 @@ pages with `getCallRecapTranscriptPageQuery` and `getCallRecapChatPageQuery`;
 `CALL_RECAP_TRANSCRIPT_PAGE_SIZE` is 100 and `CALL_RECAP_CHAT_PAGE_SIZE` is 50.
 `queries.calls.reference({ callId })` backs the call reference card: one call in the caller's
 organization whose circle the caller can read (`hasAccess`), with its `post` and `team`. An empty
-result renders "Private call".
+result renders "Private call". It never returns a 1:1 call; `queries.calls.dmReference({ callId })`
+does, for the two people of the pair only (`inDmCallPair`), and backs the recap link of a 1:1 call
+quote.
 The `ConnectCallMirror` queries read a call held in another workspace of a connection (see
 [Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles)); a mirror
 is visible only to active members of the mirror's own circle:
@@ -454,6 +712,15 @@ subquery (`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))` wi
 this one subscription and every block reads its line from it by `hostKey` and `externalRef`, so a
 post with many blocks still costs one query. `ReferenceContextRow` is exported beside it.
 
+`referenceContexts.forMessage({ messageId })` returns the `ready` rows hosted by one chat message,
+filed or not, newest first and capped at eight (`REFERENCE_CONTEXTS_PER_MESSAGE_MAX`). A why line
+follows its message, so the row's `postId` is the message's current conversation or `null` while
+it is unfiled. The guard pins the comment id in a scalar subquery (`comment` is a `one` relation
+on the comment's primary key) and then accepts the caller through either the message's own circle
+or, for a legacy reply with no `teamId`, its conversation's circle; both inner legs stay plain
+`EXISTS`. Circle chat rows and pane rows subscribe only once they are interactive and their body
+holds a `referenceBlock`.
+
 ### Circle feed page sizes
 
 `circles.findBySlug({ teamSlug })` returns the circle after a session-scoped active team-member
@@ -477,9 +744,11 @@ The canonical builder preserves argument order. Reducing only the
 preload limit would warm a different query and leave the list waiting for its own result.
 Subsequent pages use the same size, including the virtual list's existing next-page prefetch.
 
-`AppPrefetches` warms every member circle's initial feed once startup is revealed, the current
-circle list is complete, and `useIdleArmed` allows background work (browser idle, with a two-second
-fallback). These are ordinary `usePrefetch` subscriptions with the shared two-minute
+`AppPrefetches` warms every member circle's initial feed once startup is revealed, the circle
+chat flag has resolved, the current circle list is complete, and `useIdleArmed` allows background
+work (browser idle, with a two-second fallback). With circle chat on, chat circles skip the feed:
+the pinned and Active circles the sidebar ranks warm their membership and first stream page
+instead. These are ordinary `usePrefetch` subscriptions with the shared two-minute
 TTL and the shared mobile or desktop page size. Workspace changes follow the rematerialized
 `myCircles` query's readiness. Reconnect behavior remains owned by Zero; this does not throttle
 reconnects.
@@ -538,6 +807,12 @@ post with the matching post, reply, or resolution-note source. The result includ
 embedded circle supplies the slug used by citation and quote navigation without a dependent
 `circles.byId` read. Each distinct citation remains its own authorized query.
 
+`citations.citedMessage` accepts a reply `ref` and returns the reply row itself, so it also
+resolves an unfiled circle chat message, which has no post. It is readable when its post is in an
+accessible circle or its own `team` has the caller as an active member, and it carries the author,
+the circle, the post with its circle, and the stream entry. The dashboard reads reply quotes
+through it; mobile still reads them through `citedSource`.
+
 `circles.byId` pins the circle id through `hasAccessToTeam`, so its membership subquery covers
 `TeamMember @@unique([teamId, memberId])` with two literals and stays resolvable. Scoping it as
 `whereExists("teamMembers", isTeamMember(ctx), { scalar: true })` leaves `memberId` as the only
@@ -548,6 +823,129 @@ writer-enforced slug uniqueness. Their membership checks, including `thisCircle`
 remain correlated because `memberId` alone can match multiple circles. Multi-circle and
 cross-workspace regression tests cover these paths. See the scalar rules in
 [Zero architecture](/architecture/zero#scalar-subqueries).
+
+Writers never store a reserved circle slug. `RESERVED_CIRCLE_SLUGS` and `isReservedCircleSlug` in
+`@reintersect/effect/schema` hold `all`, because the dashboard route `/circles/all` owns that path.
+`team.create` fails with `InvalidArgumentException` (`argumentName: "slug"`) for it in any case,
+and `freeCircleSlug`, the chat import's `circleSlugCandidates` and the dashboard's draft
+`uniqueSlug` suffix past it (`all` becomes `all-2`).
+
+`team.create` accepts an optional `kind` (`chat` or `posts`, default `chat`) and writes it to
+`Team.kind`. The backend override refuses any kind but `chat` for an external circle
+(`InvalidArgumentException`, `argumentName: "kind"`) and, while `circle-chat` is off, for every
+circle (`CircleChatUnavailableError`, the way `team.setKind` does).
+
+### Circle membership: joined, peeking, pins and visits
+
+A `TeamMember` row is joined when `joinedAt` is set and peeking when it is `NULL`. Every member
+keeps an active row on every public circle, so reads, search tokens and permalinks never depend on
+joining. Rows that existed at launch are joined; `team.create` on a public circle, `transitionToPublic`,
+every workspace join (`memberJoin.ts`, Discord join link claims included) and chat-import
+provisioning write `NULL` for everyone except the creator, circles the invite names and the import's
+mapped channel members. Members a Discord join link claim added before it wrote peeks get theirs from
+the `public-circle-peek-rows` [Backfill Central](/reference/backfill-central#public-circle-peeks)
+definition. `joinedAt` defaults to
+`now()`, so a writer that forgets the column fails safe to joined; Zero inserts always pass it.
+`circles.thisCircle` relates only joined rows as `teamMembers` (the people a circle shows as its
+members) and carries the circle's connection peers (`withConnectionPeers`), so the dashboard can
+choose the circle chat surface from it without a second query, while `circles.members` still
+returns every active row; the settings member list and the add
+members dialog read `circles.memberPage`, which filters on `joinedAt` in the query.
+
+`joinCircle` (in `#mutations/circleMembership`) joins a peeking member and is called from the chat
+message send, reply create, conversation create and post and reply reaction mutators, plus the
+explicit `circleMembership.join`. It reports through the optional `CircleJoinLog` service, which the
+backend's `defineServerEffectMutator` provides so `circle_joined` (`source: message | reaction |
+explicit`) is captured once after commit. `teamMember.leave` on a public circle returns the member
+to peeking and clears the pin instead of refusing; on a private circle it disables the row as
+before, also clearing the pin.
+
+`Team.joinPolicy` decides who starts joined. `open` circles are peeked by new members. `default`
+circles are joined by everyone who accepts an invite (or a domain or Discord join) from then on;
+existing members are unaffected and may leave. The one `everyone` circle per workspace (the public
+`general` circle every workspace gets at creation, and for older workspaces the one the
+`everyone-circles` [Backfill Central](/reference/backfill-central#everyones-circle) definition
+designates) holds every active member: `memberJoin.ts` joins it
+and the `default` circles on every join, and `teamMember.leave`
+fails with `EveryoneCircleException`. Until that definition has run for a workspace,
+`memberJoin.ts` joins its oldest public `general` circle instead (`generalUntilEveryoneCircle`);
+remove that fallback once `everyone-circles` has completed for every workspace in production. `team.setJoinPolicy` lets a circle admin switch a public
+circle between `open` and `default` and captures `circle_join_policy_changed`; nothing sets
+`everyone`, so at most one per workspace holds without a partial index (the CI drift check would
+flag one). `transitionToPrivate` and `team.delete` refuse the `everyone` circle, and going private resets
+`default` to `open`.
+
+`team.updateEmoji` lets a circle admin change the circle's emoji. The client mutator trims it and
+writes only a real change, returning `previousEmoji`; the server override also requires exactly one
+unicode emoji (`isEmoji`, the same rule as `team.create`), so custom workspace emoji are refused,
+then resyncs the circle's search document and captures `circle_emoji_changed` when the emoji
+changed. External circles hide the field in settings because their connected workspace's mark
+stands in for the emoji.
+
+Pins are a per-member circle list on the membership itself: `pinPosition` holds a fractional key
+(`jittered-fractional-indexing`, the same scheme as favourites). `circleMembership.pin`, `unpin` and
+`movePin` (`beforeTeamId`/`afterTeamId`, `method: drag | menu`) mirror the favourite mutators and cap
+pins at `CIRCLE_PIN_LIMIT` (7). `circleMembership.markVisited` stamps `lastVisitedAt`, at most once per
+`CIRCLE_VISIT_THROTTLE` (15 minutes), from the circle route layout. Every `circleMembership` team id
+is a plain `Schema.String`, like the circle chat mutators, because connected circles can carry ids
+that aren't cuid2; membership of the session is what each mutator checks.
+
+Three queries feed the sidebar's Active ranking and `/circles/all` without per-circle reads:
+`circles.waitingOnMe` (the caller's `ConversationMember` rows with `waitingOn`, with their card),
+`circles.myUnreadMentions` (unread, unarchived mention notifications; the dashboard reads the circle
+from their `team::<id>` delete key) and `circles.recentParticipants({ teamIds, since })` (other
+active people who wrote in the given public circles since `since`, capped by
+`CIRCLE_PARTICIPANT_TEAMS_MAX` circles and `CIRCLE_PARTICIPANTS_LIMIT` rows). Notification recipient
+selection in the worker skips peeking members for circle-wide activity (`JOINED_TEAM_MEMBER_WHERE`);
+mentions and waiting-on-you still reach them.
+
+`/circles/all` pages its Discover section through `circles.discoverPage({ search?, since,
+excludeTeamIds?, limit, dir, start })`, defined in `queries/circlesDiscover.ts` and merged into the
+`circles` namespace. It lists public, non-external circles in the caller's workspace where the
+caller's own active membership is a peek (`isTeamMember` plus `joinedAt IS NULL`, a plain `EXISTS`
+because only `memberId` is a literal). Rows come latest activity first: the list is a backward
+list over `["latestActivityId", "createdAt", "id"]` with `start: { id, latestActivityId, createdAt }`.
+`latestActivityId` is the one activity column every circle kind advances (posts, replies, calls,
+decisions, imports and chat messages once they're filed into a conversation); `latestStreamEntryId`
+stays null for posts circles, and Zero can't order by the greater of the two. Small talk that never
+becomes a conversation doesn't move a chat circle up. A circle that has never had activity has a
+null `latestActivityId`, which Zero sorts below every value, so those circles sit at the end,
+newest first. Zero's sync path (the client and zero-cache) compares a null cursor correctly, but
+the Postgres compiler behind `tx.run` and `runZQL` doesn't (`col > NULL` and `col IS NULL OR
+col < NULL`), so its tests never resume from a null-activity row. Every search term must match the
+name (`ILIKE` through `ilikeContains`). `excludeTeamIds`, at most
+`CIRCLE_DISCOVER_EXCLUDE_MAX` (50), drops the open circles that need the caller, which stay in
+Needs you. Each row brings the caller's membership (`teamMembers`, one row), `messageBoardActivity`,
+and up to `CIRCLE_DISCOVER_PARTICIPANTS_LIMIT` (12) `conversationMembers` written since `since`
+with their member and user, so a row renders whole when it lands. `circles.discoverRow({ teamId,
+...filters })` is the single-row twin. Build pages with `getCirclesDiscoverPageQuery` and
+`CIRCLES_DISCOVER_PAGE_SIZE` (30).
+
+People get the same treatment without a membership row to hang pins on: `MemberPersonPin`
+(`memberId`, `pinnedMemberId`, `position`, unique per pair) holds up to `PERSON_PIN_LIMIT` (7) per
+member. `personPin.pin` takes a client cuid2 `id`, refuses yourself and anyone outside the
+workspace, and counts only pins whose person is still active toward the limit; `unpin` and `move`
+(`beforePersonId`/`afterPersonId`, `method: drag | menu`) mirror the circle pin mutators, and the
+server override captures `person_pinned`, `person_unpinned` and `person_pin_moved`. Pins ride on the
+shared `people.myPeople()` row as `pinnedBy` (filtered to the caller), next to the newest message in
+each direction (`fromChatMessages`, `toChatMessages`), so the sidebar stays on one people query. The
+Active ranking and `/people/all` also read `dmExtras.myPairStates()` (DM pairs that include the
+caller, for waiting on you), `dmExtras.myPromises` and `promisesToMe`,
+`people.mentionedMeSince({ since })` (the caller's `mentioned` activity items with their actor) and,
+only when the workspace has more than eight other people, `people.circleCoActivity({ since })`
+(other active workspace members who wrote in circles the caller joined).
+
+Everyone on `/people/all` does not read `people.myPeople()`. It pages
+`people.everyonePage({ search, limit, dir, start })`: the caller's workspace (behind the same
+`isMember` organization guard as `orgs.memberPage`, so a deactivated caller sees nobody), other
+active members with a completed profile, ordered `["sortName", "id"]` with
+`start: { id, sortName }`, carrying the same relations as `myPeople` (one shared helper builds
+both). `search` splits into terms that must each match `sortName` or `subtitle` with `ILIKE`.
+`people.everyoneRow({ search, id })` is the single-row twin. Build pages with
+`getPeopleEveryonePageQuery`; `PEOPLE_EVERYONE_PAGE_SIZE` equals `MEMBER_COUNT_LIMIT` (100), so
+`getInitialPeopleEveryoneQuery(search)`, the list's first page, doubles as the section's capped
+count without a second query. `member.sortName` is maintained by a database trigger (see
+[Database objects](/packages/database)).
 
 `myPostSub`, `myCommentSub`, and `posts.isSubscribed` retain ordinary correlated membership
 checks because `memberId` alone cannot identify one `TeamMember` across circles. Queries already
@@ -581,8 +979,10 @@ the owner's profile and the last assistant message, whose `transcriptSummary` co
 run's outcome and progress without any items or details. Both ids are literal-pinned so the post and team
 `whereExists` gates stay scalar; the share `exists` branches inside `accessibleAgentConversation`
 remain non-scalar. `executeConversationsChip` is the lighter `memberAgentConversations` leg on
-`posts.thisPost` and the circle feed queries, capped at `EXECUTE_CONVERSATIONS_CHIP_LIMIT` for the
-count chip; the origin chip in the conversation view resolves `initiatedFromPostId` through `posts.reference` via the mention chip. `mutators.ai.executePost` is the single-transaction start described in
+`posts.thisPost`, the circle feed queries and circle chat's card and continued runs, capped at
+`EXECUTE_CONVERSATIONS_CHIP_LIMIT` for the count chip. Every caller relates it per row, so it checks
+grants through `accessibleNarrowedAgentConversation`, which keeps every share join `flip: false`
+(see [Choosing a join direction](/architecture/zero#choosing-a-join-direction)); the origin chip in the conversation view resolves `initiatedFromPostId` through `posts.reference` via the mention chip. `mutators.ai.executePost` is the single-transaction start described in
 `/architecture/ai`; its optional `focusReplyId` records the reply a run was started from and is
 validated against the post inside the mutator. Its optional `call` (`ExecuteCallWindowSchema`,
 `{ callId, echoId, fromMs, toMs }`) is copied into the `execute` system event's `data` only when set;
@@ -650,10 +1050,17 @@ dashboard's `newConversation/engine`; the query only scopes and orders. Note the
 ships repository and sandbox identifiers to every member who can read the conversation.
 
 `queries.ai.conversationsByIds({ ids })` returns the accessible top-level conversations for a list
-of ids, with the same relations `queries.ai.conversation` carries. It exists so a Meilisearch result
+of ids, with the same relations as the `/agents/all` list. It exists so a Meilisearch result
 set can render from live Zero rows: the search returns ids, the query re-scopes them through
 `accessibleAgentConversation`, and the caller restores the search order itself because the query
 does not preserve it. An id the caller cannot read does not come back.
+
+The three list queries behind `/agents/all` (`ai.conversations`, `ai.listedConversation` and
+`ai.conversationsByIds`) add `withCodingRelated` and the single latest summary whose `deletedAt` is
+null to the usual `withConversationRelated` set, so each row can say what the agent did (the pull
+request it opened, or its latest summary) without opening the chat. `ai.conversation`, the open
+chat's own query, does not carry them. Like the unfinished-conversations query, this ships
+repository and sandbox identifiers to every member who can read the conversation.
 
 `queries.posts.myActionOwnerDecisions()` lists the current decisions on accessible posts where the
 caller is an `action_owner` participant, with the owning post and circle. There is no per-item
@@ -888,18 +1295,45 @@ Both are members of `getAgentConversationOpenQueries` when it is called with `ac
 gate, whatever its age, so a subagent tab still finds a task after newer tasks push it out of the
 50 newest.
 
+### Editor drafts
+
+`queries.drafts.editor({ scope, targetId })` returns the caller's one `editorDraft` row for a
+composer, found by `editorDraftId({ memberId, scope, targetId })` from `#helpers/editorDraft` with
+the member taken from the context, plus the same active-member gate as `postDrafts.byId`.
+`mutators.editorDraft.save` upserts that row with a `Clock` timestamp and `editorDraft.clear`
+deletes it when it exists; both derive the id from `ctx.memberId`, so a member only ever touches
+their own drafts. Both the client and server argument schemas cap the content at 256,000
+characters of JSON through `fitsEditorDraftLimit`. There was no existing document limit to reuse,
+and a longer draft stays in local storage.
+
+The backend override (`apps/backend/src/mutations/server/editorDraft.ts`) adds the trusted checks:
+`TiptapDraftSchema` (no upload placeholders), a non-empty document, and access to the target.
+`circleChat` needs circle membership; `reply` and `circleChatPane` need a post in an accessible
+circle; `message` needs an active member of the caller's workspace; `agentPrompt` needs write
+access to the agent chat. For circle scopes it derives `teamId` itself and ignores the client's.
+Each save also deletes the caller's rows older than `EDITOR_DRAFT_TTL` (two weeks). The dashboard
+hook is described in [Local editor drafts](/architecture/local-editor-drafts#synced-composer-drafts).
+
 ### Setup checklist
 
 `queries.posts.authoredByMe({ limit })` returns the caller's own board posts in circles they can
 still read, newest first, limited to `AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT` (2) when `limit` is
 omitted. It also excludes `seeded = true` rows, so the welcome post that `seedWelcomePost` writes
-under the owner's own `authorId` never reads as something the owner wrote, and the dashboard
+under the owner's own `authorId` in a posts-only General never reads as something the owner wrote, and the dashboard
 compares the row count against zero instead of against a seeded-content threshold.
 `queries.replies.authoredByMe({ limit })` is the same shape over `teamMessageBoardPostComment`,
 gated by `inAccessibleTeam(ctx)` on the parent post and defaulting to
 `AUTHORED_BY_ME_REPLIES_DEFAULT_LIMIT` (2); comments carry no `seeded` column, so it needs no
-matching filter. Both are existence probes for the sidebar setup checklist, not feeds, which is why
-the defaults are tiny and no relations are embedded.
+matching filter. Both are small existence probes, not feeds, which is why the defaults are tiny
+and no relations are embedded.
+
+The setup checklist's "Say hi in General" step reads `queries.posts.authoredInGeneralByMe({})` and
+`queries.replies.authoredInGeneralByMe({})`. Each returns at most one row (`.one()`): the caller's
+newest non-seeded post, or newest non-internal comment, in the workspace's `general` circle
+(`inMyGeneralCircle(ctx)`: `bySlug(ctx, GENERAL_CIRCLE_SLUG)` plus circle membership). Comments match
+on their own `teamId`, so an unfiled chat message counts as soon as it is sent.
+`member.completeSetupChecklist` runs the same two queries, so the dashboard probe and the mutator's
+evidence check cannot disagree.
 
 `queries.orgs.pendingInvitations({ limit, search })` filters `expiresAt > Date.now()` next to
 `status = "pending"`, so an expired invite stops counting toward the invite item without any status
@@ -937,6 +1371,64 @@ exports, so an unknown item id fails argument decoding instead of writing free t
 Restore and item-skip mutations resolve the caller's own row by `id`, `userId`, and
 `organizationId` together and replay their client effects on the server. The backend has explicit
 overrides for profile update, dismissal, and completion.
+
+### Member status
+
+`Member` carries a per-workspace status: `presenceOverride` (`idle`, `dnd` or `invisible`) with
+`presenceOverrideUntil`, a custom status (`customStatusEmoji`, `customStatusText`,
+`customStatusUntil`), `dndCallsRing` (default true) and `inCallSince`. A null `until` never expires;
+nothing sweeps expired values, so readers compare `until` with now through the helpers in
+`@reintersect/effect/schema` (`activePresenceOverride`, `activeCustomStatus`, `displayedStatus`).
+
+`mutators.member.setPresenceOverride({ override, until, duration? })` writes the caller's override;
+a null `override` clears both columns. `mutators.member.setCustomStatus({ emoji, text, until,
+duration? })` decodes `emoji` with `ReactionKeyFromString` (native emoji or `custom:<id>`), trims
+`text`, stores blank text as null and fails on more than `CUSTOM_STATUS_TEXT_MAX` (100) characters.
+`mutators.member.clearCustomStatus({})` clears all three custom status columns and
+`mutators.member.setDndCallsRing({ enabled })` stores the call-ring preference. All four resolve the
+caller's own row through `requireSelfMember`. `until` is epoch millis; the optional `duration`
+(`MemberStatusDuration`) and `source` (`preset` or `typed`) only feed analytics. Argument schemas
+are `PresenceOverrideArgsSchema` and `CustomStatusArgsSchema` from `@reintersect/zero/mutations`.
+
+`requireStatusUntil` rejects an `until` that is not in the future or is more than
+`MEMBER_STATUS_UNTIL_MAX` (366 days) out. The optimistic mutators and the backend overrides both run
+it, then the overrides capture `member_status_set { status, duration, source }`,
+`member_custom_status_set { has_text, duration, source }`, `member_custom_status_cleared` (only when a status
+existed) and `member_dnd_call_rings_toggled { enabled }`. The status text and emoji never reach
+analytics. When an override moves to or from `invisible`, the override publishes
+`member:<memberId>:status` on the org activity channel after commit so every backend rechecks that
+member's online leases; see [Realtime](/architecture/realtime#member-status).
+
+`queries.people.memberStatuses()` returns the active members of the caller's workspace, the caller
+included, for the dashboard presence directory. `inCallSince` is written only by the calls presence
+path (`syncMembersInCall` in `@reintersect/effect/calls`), never by a mutator.
+
+### Member profiles
+
+`queries.memberProfile.byMember({ memberId })` returns one `MemberProfile` row (banner, accent, bio,
+links, phone, email, share switch) or `undefined`. It is the only way to read the table. The scope
+comes from the injected context: the target must be an active member of `ctx.orgId`, and the caller
+must be an active member of that same workspace (`organization` pinned to `ctx.orgId`, then
+`members` through `isMember(ctx)`). People from connected workspaces and guests get nothing, so the
+dashboard falls back to today's compact card. Every level is a pinned scalar: `member` by the
+literal `memberId`, `organization` by `ctx.orgId` and `members` by `ctx.memberId`, all primary keys.
+`undefined` with a complete result is the normal "no profile" case, never an error.
+
+`mutators.memberProfile.update({ bio?, links? })` normalises the bio (CRLF to LF, at most one blank
+line, trimmed, empty becomes null, at most `MEMBER_BIO_MAX` characters) and the links (scheme added
+when missing, http or https only, no credentials, de-duplicated, at most `MEMBER_PROFILE_LINKS_MAX`).
+`mutators.memberProfile.updateContact({ phone?, email?, shareEmail? })` trims and lightly validates
+the phone (`isLikelyPhone`: 6 to 15 digits, `+ ( ) - .` and spaces) and the email. Turning sharing on
+with no email fills the caller's sign-in email; turning it off clears the stored email so an
+unshared address never syncs. `mutators.memberProfile.clearBanner({})` nulls the banner and accent
+(the uploaded object stays in storage). All three resolve the caller's own row through
+`requireSelfMember` and create the row on first write. Argument schemas are
+`UpdateMemberProfileArgsSchema` and `UpdateMemberContactArgsSchema` from `@reintersect/zero/mutations`.
+
+The backend overrides compare the row before and after the client effect and capture
+`member_profile_updated { fields }` after commit with only the field names that changed (`bio`,
+`links`, `phone`, `email`, `share_email`, `banner`); values never reach analytics. The banner itself
+is uploaded over HTTP (`PATCH /member/me/banner`), which captures the same event with `["banner"]`.
 
 ### Automatic limit management
 
@@ -1175,6 +1667,8 @@ circle. Every query gates on `hasAccessToTeam(ctx, teamId)` with a scalar hint p
 | `conversationCursors(...)` | The same rows and ordering without relations, for pagination cursors. |
 | `conversationByPostId({ teamId, postId })` | One app conversation with the same relations. |
 | `unseenConversations({ teamId, appStreamId?, after, limit })` | Conversations with `lastAppActivityAt` after `after`, newest first; `limit` is 1 to `UNSEEN_APP_CONVERSATIONS_MAX_LIMIT` (500). |
+| `log({ teamId, streamIds?, search?, inclusive?, limit, dir, start })` | The circle's app event log (`appStreamLogEntry`), ordered by `id`, which is arrival order. Each row has its `appStream`, its thread as `post` (actor-identity `author`, `card`, `streamEntry`) and, for an event after the first, its `comment` with the actor-identity `author`. |
+| `logEntry({ teamId, key })` | One log row by its `id` or by its `commentId`, with the same relations. |
 
 `excludedStreamIds` (at most `EXCLUDED_APP_STREAMS_MAX`, 50, and possibly empty) is applied as
 `where("appStreamId", "NOT IN", excludedStreamIds)`; an empty list adds no filter. The query can't
@@ -1185,6 +1679,25 @@ subscription row has `subscribed === false`. `getAppConversationPageQuery`, expo
 entrypoint, is the canonical builder the Apps list uses for its pages and takes the same
 `excludedStreamIds`. The list passes the unsubscribed ids only when no stream is selected and the
 "all" scope is off, and an empty list otherwise.
+
+`log` pages like `circleChat.stream`: `start` is `{ id }`, `inclusive` keeps the start row, and
+`getAppStreamLogPageQuery`, exported from the root entrypoint with `APP_STREAM_LOG_PAGE_SIZE` (50),
+`APP_STREAM_LOG_STREAMS_MAX` (50) and the `AppStreamLogRow` and `AppStreamLogEntryResult` types, is
+the builder a virtual list passes as its page query. The ULID `id` is unique, so it is a stable
+cursor in both directions; the App streams view pages it `backward`, newest first. `streamIds` (1 to
+`APP_STREAM_LOG_STREAMS_MAX`) keeps the events of those streams with `appStreamId IN`; leaving it out
+keeps every stream, subscribed or not. `search` (a `SearchTermSchema` term) keeps the events whose
+thread title matches, case-insensitively with LIKE wildcards escaped: the post's `aiGeneratedTitle`,
+which ingest sets from the thread's title, or, once the thread is in the chat, its card's
+`titleText`. It is a plain `EXISTS` on the `post` relation the circle check already reads, never a
+scalar, because an `ILIKE` predicate pins no key. Event bodies are not searchable: post and reply
+`content` is JSON, and no plain-text column exists for it. A row's content is
+`post.content` when `commentId` is null and `comment.content` otherwise, and the persona is the
+matching `author`. The nested `post` is constrained to the circle, so a thread that no longer
+belongs to it comes back without one. Scalar proof: `appStreamLogEntry.team` is a generated `one`
+relationship onto `Team.id`, the callback pins `id` to the `teamId` literal, and the nested
+`teamMembers` gate is pinned by the `teamId` and `memberId` literals that cover
+`@@unique([teamId, memberId])`.
 
 `mutators.appStream` (`src/mutations/appStream.ts`) holds the stream mutators. `update` (name,
 `avatarUrl`, `avatarToolkitSlug`, `clearAvatarKey`), `setDelivery`, and `revoke` lock the circle
@@ -1229,12 +1742,20 @@ context; `runServerMutator` would not supply the `TransactionService` that share
 effects need. A mutator cannot return a value to its caller, so the worker reads the resulting rows
 by the ids it passed in.
 
-- `postReply({ id, postId, repliesToId, content, createdAt, eventId })` writes a reply authored by
-  `CIRCLE_AGENT_ACTOR_ID` with `triggeredByMemberId` set to the caller, through the same
-  `insertReplyEventRows` and `advanceReplyActivity` helpers `comment.create` uses
+`runServerMutator` asks its caller for the mutator's services except the two `ServerZero` adds
+itself once the transaction is open, `ServerDbTransaction` and `CircleChatServerLog`
+(`withCircleChatServerContext`). A route that runs a mutator this way, such as the public API's
+replies, therefore never has to provide a transaction service, and a validator inside the mutator
+can read through `ServerDbTransaction` without the route's layer knowing about it.
+
+- `postReply({ id, postId, repliesToId, replyToMessageId?, content, createdAt, eventId })` writes a
+  reply authored by `CIRCLE_AGENT_ACTOR_ID` with `triggeredByMemberId` set to the caller, through
+  the same `insertReplyEventRows` and `advanceReplyActivity` helpers `comment.create` uses
   (`src/mutations/comment.utils.ts`). An existing `id` is a no-op. The event time is the later of
   `createdAt` and one millisecond past the post's latest event and the circle's latest activity,
-  and `eventId` is re-stamped to match, so read the event by the reply id.
+  and `eventId` is re-stamped to match, so read the event by the reply id. `replyToMessageId` makes
+  the reply an inline reply, the way the worker answers a chat message; the target must be a
+  message in the post's circle, or the mutator fails with `NoSuchElementException`.
 - `startDecision({ postId, decisionRunId, resultDecisionId })` does nothing when that run exists or
   the post's latest run is still active; otherwise it runs `decision.decide` with no anchor and no
   note. It writes the run row only, so the worker schedules gathering itself.
@@ -1525,7 +2046,18 @@ The link queries relate `createdBy` with its `user` and `team` filtered to the c
 membership (`isTeamMember`), so an admin sees the title of a link in a private circle without its
 circle. `posts.thisPost` relates `publicLinks` (both kinds), which the post's Public chip reads.
 
-Mutators (`src/mutations/publicLinks.ts`, args schemas exported from `@reintersect/zero/mutations`):
+`publicLinks.forSource` also answers `chatMessage` (`sourceId` is the message id; the caller must
+be a member of the message's circle) and `chatConversation` (`sourceId` is the `postId`).
+`publicLinks.circleLinks({ teamId })` returns every `post`, `chatMessage` and `chatConversation`
+link in a circle the caller can read, in one query, for the markers on chat rows and conversation
+lists. `publicLinks.circleRole({ teamId })` returns the caller's own active membership row in a
+circle (with `role`), which the share dialog reads to decide whether the viewer may widen a
+conversation link.
+
+Mutators (`src/mutations/publicLinks.ts`, args schemas exported from `@reintersect/zero/mutations`).
+The source checks live beside them: `publicLinkSources.ts` holds `shareableSource` and the post,
+decision, agent chat and passport sources, and `publicLinkChatSources.ts` the chat message and chat
+conversation sources, `requireShareableChatCircle` and `requireWholeConversationRight`.
 
 - `publicLinks.create({ id, kind, sourceId, includeReplies, includePeople?, token })` checks the
   source (`PublicLinkNotShareableError` with `external_circle`, `unsupported_post`, `no_decision` or
@@ -1536,12 +2068,29 @@ Mutators (`src/mutations/publicLinks.ts`, args schemas exported from `@reinterse
   otherwise, and for a deactivated member), the row gets `passportMemberId`, the member's display
   name as its title and `sourceCountAtSnapshot` 0 until the server records the node count, and
   `includePeople` (default `false`) is kept for passport links only.
-- `publicLinks.rotate({ id, includeReplies, includePeople?, token })` re-checks the source and
+- For `chatMessage`, `sourceId` is the message: the caller must be a member of its circle, the
+  circle must be a chat circle that is not external or connected (`not_chat`, `external_circle`),
+  and the message must not be internal (`unsupported_message`). The row gets `messageId`, a null
+  `postId`, and an empty title: the server writes the title from the snapshot when it freezes the
+  link, so the raw message never becomes the title.
+- For `chatConversation`, `sourceId` is the `postId`: the same circle rules, never an app stream
+  post, and the post needs a conversation card and must not be merged into another
+  (`no_conversation`). `shape` (`outcome` when absent, or `whole` only when named) is stored on the row, and
+  `sourceCountAtSnapshot` is `post.commentCount` for `whole` and the card's `revision` for
+  `outcome`. One conversation has one link whatever the shape. The title is the card title, or
+  `chatConversationTitle` of the post when the card has none.
+- A `decision` link is allowed on a conversation Reintersect made from chat; a `post` link is not
+  (`unsupported_post`). A post merged into another gets no `post` or `decision` link
+  (`no_conversation`).
+- `publicLinks.rotate({ id, includeReplies, includePeople?, shape?, token })` re-checks the source and
   rewrites the row with the new placeholder, title, counts and `snapshotAt`, and the caller becomes
   `createdById`. Only the bearer can rotate a passport link (`not_owner`); a missing
-  `includePeople` keeps the link's current choice.
+  `includePeople` keeps the link's current choice, and so does a missing `shape`. A rotate that
+  leaves a conversation link whole (named, or kept from the row) needs the caller to be the link's
+  `createdById` or a circle owner or admin (`requireWholeConversationRight`, `not_owner`
+  otherwise); switching to `outcome` is open to any member who can read the conversation.
 - `publicLinks.stop({ id })` deletes the row when the caller can read the source (the post's
-  circle, owns the chat, or is the passport's bearer) or is a workspace owner or admin.
+  circle, the message's circle, owns the chat, or is the passport's bearer) or is a workspace owner or admin.
 - `org.setPublicLinksEnabled({ enabled })` (`SetPublicLinksEnabledArgsSchema`) writes
   `Organization.publicLinksEnabled` for an owner or admin (`NotAllowedException` otherwise) and
   returns `{ changed }`; it shares `administeredOrganization` with `org.setCallSetting`.
@@ -1577,6 +2126,21 @@ transaction in a process also runs Zero's server schema fetch, which takes about
 and Zero caches the schema only after a fetch succeeds. The worker's circle-agent writes failed
 with P2028 (expired transaction), and every retry failed the same way. The drizzle adapter sets no
 transaction timeout.
+
+After a mutator's transaction commits, `ServerZero` forks the Connect drain wake
+(`wakeConnectDrain` from `@reintersect/effect/services/connect`) as its own fiber, so a message the
+worker writes reaches a connected Slack or Discord channel without waiting for the drain's timer.
+A mutator that fails publishes nothing. The wake is not one of the deferred effects: neither
+`runMutator` nor `runServerMutator` waits for it, and it cannot fail a mutator, because
+`wakeConnectDrain` swallows every failure and defect with one warning and gives up after
+`CONNECT_WAKE_TIMEOUT`. A lost wake costs at most one tick of the drain's timer. See
+[Connect: Wakes](/architecture/connect#wakes).
+
+Each transaction `ServerZero` opens also carries `ServerDbTransaction` (raw SQL through the
+transaction's `dbTransaction.query`) and `CircleChatServerLog`, so circle chat corrections and the
+system mutators the worker runs write their `ConversationCorrection` and `MessagePlacementLog` rows
+in the same transaction. Client mutators defined with `defineEffectMutator` receive the caller's
+runtime context on the server for this reason; in the browser there is none.
 
 The test harness runs on one PGlite instance with a single connection, and a PGlite query waits
 while any transaction is open. A server override that reads through `PrismaService` inside its Zero

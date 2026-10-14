@@ -513,9 +513,56 @@ describe("memory scopes under a circle audience", () => {
 
       expect(yield* resolve("circle-1", "circle")).toStrictEqual(CIRCLE_SCOPE);
       expect(yield* resolve(undefined, "workspace")).toStrictEqual(WORKSPACE_SCOPE);
-      expect(otherCircle.guidance).toBe(MEMORY_POLICY_GUIDANCE.circleOutsideConversation);
+      expect(otherCircle.guidance).toBe(MEMORY_POLICY_GUIDANCE.circleOutsideCircle);
     }),
   );
+
+  it.effect("tells a connected circle turn it has only its circle's memory", () =>
+    Effect.gen(function* () {
+      const context = yield* makeContext({ connectedCircle: true });
+
+      yield* Ref.set(context.allowedScopes, [CIRCLE_SCOPE]);
+
+      const refused = yield* Effect.forEach(
+        [
+          { scope: "personal", circleId: undefined },
+          { scope: "repository", circleId: undefined },
+          { scope: "circle", circleId: "circle-2" },
+        ] as const,
+        ({ scope, circleId }) =>
+          resolveScope({ scope, circleId, repositoryId: "904812", context, verify: "cached" }).pipe(
+            Effect.flip,
+            IN_CIRCLE,
+            Effect.provide(stubLayer({ accessible: ["904812"] })),
+          ),
+      );
+
+      expect(refused.map(({ guidance }) => guidance)).toStrictEqual([
+        MEMORY_POLICY_GUIDANCE.connectedCircleOnly,
+        MEMORY_POLICY_GUIDANCE.connectedCircleOnly,
+        MEMORY_POLICY_GUIDANCE.connectedCircleOnly,
+      ]);
+    }),
+  );
+
+  it("says what a circle turn may read and that writes stay in the circle", () => {
+    const circleRefusals = [
+      MEMORY_POLICY_GUIDANCE.personalInCircle,
+      MEMORY_POLICY_GUIDANCE.repositoryInCircle,
+      MEMORY_POLICY_GUIDANCE.circleOutsideCircle,
+    ];
+
+    expect(
+      circleRefusals.every((guidance) =>
+        guidance.includes("this Circle, the workspace and the workspace's public Circles"),
+      ),
+    ).toBe(true);
+    expect(MEMORY_POLICY_GUIDANCE.circleOutsideCircle).toContain("saved to this Circle");
+    expect(MEMORY_POLICY_GUIDANCE.circleOutsideConversation).not.toContain("write");
+    expect(
+      Object.values(MEMORY_POLICY_GUIDANCE).some((guidance) => guidance.includes("\u2014")),
+    ).toBe(false);
+  });
 
   it("leaves out where a fact was learned when sources are omitted", () => {
     const output = toMemoryFactOutput({

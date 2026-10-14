@@ -106,6 +106,23 @@ export interface CaptureGenerationOptions extends AiOutcome {
   readonly properties?: AiEventProperties | undefined;
 }
 
+export interface CaptureEmbeddingOptions extends AiOutcome {
+  readonly trace?: AiTraceContext | undefined;
+  readonly model: string;
+  readonly modelProvider: AiModelProvider;
+  readonly inputCount: number;
+  readonly inputTokens?: number | undefined;
+  readonly dimensions?: number | undefined;
+  readonly latencyMs: number;
+  readonly startedAt?: number | undefined;
+  readonly httpStatus?: number | undefined;
+  readonly requestUrl?: string | undefined;
+  readonly totalCostUsd?: number | undefined;
+  readonly spanId?: string | undefined;
+  readonly spanName?: string | undefined;
+  readonly properties?: AiEventProperties | undefined;
+}
+
 export interface CaptureSpanOptions extends AiOutcome {
   readonly trace?: AiTraceContext | undefined;
   readonly name: string;

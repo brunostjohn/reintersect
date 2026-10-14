@@ -2,14 +2,18 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { customReactionKey } from "@reintersect/effect/schema";
-import { Effect } from "effect";
+import { CIRCLE_AGENT_ACTOR_ID, customReactionKey } from "@reintersect/effect/schema";
+import { PosthogTest } from "@reintersect/effect/test";
+import { Effect, Exit } from "effect";
 import {
   createAllDbsLayer,
   createServerTestLayer,
@@ -142,6 +146,109 @@ describe("[zero.server] messageReaction.create — custom emoji", () => {
         const reaction = yield* db.memberChatMessageReaction.findUnique({ where: { id } });
 
         expect(reaction?.emoji).toBe(emoji);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] messageReaction.deleteAgent", () => {
+  const seedAgentReactions = Effect.fn("test.seedAgentReactions")(function* (
+    emojis: ReadonlyArray<string>,
+  ) {
+    const db = yield* PrismaService;
+
+    yield* db.actor.upsert({
+      where: { id: CIRCLE_AGENT_ACTOR_ID },
+      create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent", displayName: "Reintersect" },
+      update: {},
+    });
+
+    const message = yield* db.memberChatMessage.create({
+      data: {
+        fromMemberId: BRUNO_MEMBER_ID,
+        toMemberId: FABIA_MEMBER_ID,
+        content: { type: "doc", content: [] },
+      },
+    });
+
+    yield* db.dmAgentReaction.createMany({
+      data: emojis.map((emoji) => ({
+        messageId: message.id,
+        actorId: CIRCLE_AGENT_ACTOR_ID,
+        emoji,
+      })),
+    });
+
+    return message.id;
+  });
+
+  const removals = Effect.flatMap(PosthogTest, (posthog) => posthog.getCapturedEvents).pipe(
+    Effect.map((events) =>
+      events
+        .filter(({ event }) => event === "dm_agent_reaction_removed")
+        .map(({ properties }) => properties),
+    ),
+  );
+
+  it.effect(
+    "removes Reintersect's reaction for either person and records who removed it",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const shipit = customReactionKey("emoji-gone");
+        const messageId = yield* seedAgentReactions(["👍", shipit]);
+
+        const byAuthor = yield* runMutator(messageReactionServerMutators.deleteAgent, {
+          args: { messageId, emoji: "👍" },
+          ctx: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
+        }).pipe(Effect.exit);
+        const byRecipient = yield* runMutator(messageReactionServerMutators.deleteAgent, {
+          args: { messageId, emoji: shipit },
+          ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+        }).pipe(Effect.exit);
+
+        expect(byAuthor).toStrictEqual(Exit.succeed(undefined));
+        expect(byRecipient).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* db.dmAgentReaction.count({ where: { messageId } })).toBe(0);
+        expect(yield* removals).toEqual([
+          expect.objectContaining({
+            message_id: messageId,
+            emoji: "👍",
+            emoji_kind: "standard",
+            by_message_author: true,
+          }),
+          expect.objectContaining({
+            message_id: messageId,
+            emoji: shipit,
+            emoji_kind: "custom",
+            by_message_author: false,
+          }),
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses someone outside the conversation and records nothing",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const messageId = yield* seedAgentReactions(["👍"]);
+
+        const result = yield* runMutator(messageReactionServerMutators.deleteAgent, {
+          args: { messageId, emoji: "👍" },
+          ctx: { memberId: AUSTIN_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: AUSTIN_USER_ID },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(result)).toBe(true);
+        expect(yield* db.dmAgentReaction.count({ where: { messageId } })).toBe(1);
+        expect(yield* removals).toEqual([]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

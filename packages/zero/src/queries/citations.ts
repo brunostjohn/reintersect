@@ -2,7 +2,7 @@ import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/z
 import { Match, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess, type WithMemberId, withActorIdentity } from "#helpers/index";
+import { hasAccess, inAccessibleTeam, type WithMemberId, withActorIdentity } from "#helpers/index";
 
 const withCitedSource =
   (ctx: WithMemberId, ref: string) =>
@@ -54,6 +54,18 @@ export const citationQueries = {
         Match.exhaustive,
       );
     },
+  ),
+  citedMessage: defineQuery(Schema.Struct({ ref: Schema.String }), ({ args: { ref }, ctx }) =>
+    builder.teamMessageBoardPostComment
+      .where("id", "=", ref)
+      .where(({ or, exists }) =>
+        or(exists("post", inAccessibleTeam(ctx)), exists("team", hasAccess(ctx))),
+      )
+      .related("author", withActorIdentity)
+      .related("team")
+      .related("post", (post) => post.related("team"))
+      .related("streamEntry")
+      .one(),
   ),
 };
 

@@ -61,3 +61,35 @@
 <Story name="Narrow settled" asChild>
   <AgentReplyRunBlockStoryHost state="longOutcome" narrow />
 </Story>
+
+<Story name="From a direct message, starting" asChild>
+  <AgentReplyRunBlockStoryHost state="queued" origin="direct" />
+</Story>
+
+<Story name="From a direct message, running" asChild>
+  <AgentReplyRunBlockStoryHost state="running" origin="direct" live={false} />
+</Story>
+
+<Story name="From a direct message, needs input" asChild>
+  <AgentReplyRunBlockStoryHost state="awaiting" origin="direct" />
+</Story>
+
+<Story name="From a direct message, finished" asChild>
+  <AgentReplyRunBlockStoryHost state="settled" origin="direct" />
+</Story>
+
+<Story name="From a direct message, failed" asChild>
+  <AgentReplyRunBlockStoryHost state="failed" origin="direct" />
+</Story>
+
+<Story name="From a direct message, asked by the other person" asChild>
+  <AgentReplyRunBlockStoryHost state="settled" origin="direct" asker="partner" />
+</Story>
+
+<Story name="From a direct message, narrow" asChild>
+  <AgentReplyRunBlockStoryHost state="longOutcome" origin="direct" narrow />
+</Story>
+
+<Story name="From a direct message, no longer available" asChild>
+  <AgentReplyRunBlockStoryHost state="unavailable" origin="direct" />
+</Story>

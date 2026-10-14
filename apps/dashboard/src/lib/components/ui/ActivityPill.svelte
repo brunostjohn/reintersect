@@ -12,9 +12,18 @@
     onclick: () => void;
     busy?: boolean;
     inline?: boolean;
+    dot?: boolean;
   }
 
-  const { children, direction, label, onclick, busy = false, inline = false }: Props = $props();
+  const {
+    children,
+    direction,
+    label,
+    onclick,
+    busy = false,
+    inline = false,
+    dot = true,
+  }: Props = $props();
 </script>
 
 <button
@@ -35,10 +44,12 @@
   disabled={busy}
   {onclick}
 >
-  <span
-    class={cn("size-1.5 shrink-0 rounded-full bg-brand-600", inline && "dark:bg-brand-400")}
-    aria-hidden="true"
-  ></span>
+  {#if dot}
+    <span
+      class={cn("size-1.5 shrink-0 rounded-full bg-brand-600", inline && "dark:bg-brand-400")}
+      aria-hidden="true"
+    ></span>
+  {/if}
   <span
     class={cn("tabular-nums", inline && "translate-x-px -translate-y-px @md:translate-x-0 @md:translate-y-0")}
     >{@render children()}</span

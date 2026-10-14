@@ -66,6 +66,7 @@
   "calls_recap_hide_details": "Hide details",
   "calls_recap_block_heading": "Calls",
   "calls_recap_block_heading_count": "Calls ({count})",
+  "calls_recap_block_show_all": "{count, plural, one {Show {count} call} other {Show all {count} calls}}",
   "calls_recap_card_label": "Call",
   "calls_recap_card_scheduled_label": "Scheduled call",
   "calls_recap_card_actions_label": "Call actions",

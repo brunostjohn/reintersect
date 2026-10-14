@@ -50,6 +50,12 @@ export interface GuestEntryTokens {
   readonly inviteToken?: string;
 }
 
+const circleTeamOf = (teamId: string | null) =>
+  Option.match(Option.fromNullable(teamId), {
+    onNone: () => Effect.fail(linkInvalid("unknown")),
+    onSome: Effect.succeed,
+  });
+
 export const resolveGuestEntry = Effect.fn("calls.resolveGuestEntry")(function* ({
   shareToken,
   inviteToken,
@@ -66,15 +72,18 @@ export const resolveGuestEntry = Effect.fn("calls.resolveGuestEntry")(function* 
 
     if (invite.cancelledAt !== null) return yield* linkInvalid("inviteRevoked");
 
-    return { callId: invite.callId, teamId: call.teamId, invite: Option.some(invite) };
+    const teamId = yield* circleTeamOf(call.teamId);
+
+    return { callId: invite.callId, teamId, invite: Option.some(invite) };
   }
   if (shareToken === undefined) return yield* linkInvalid("unknown");
 
   const call = yield* db.call
     .findUnique({ where: { shareToken }, select: { id: true, teamId: true } })
     .pipe(requireRow(() => linkInvalid("unknown")));
+  const teamId = yield* circleTeamOf(call.teamId);
 
-  return { callId: call.id, teamId: call.teamId, invite: Option.none() };
+  return { callId: call.id, teamId, invite: Option.none() };
 });
 
 export interface EnterCallAsGuestOptions extends GuestEntryTokens {

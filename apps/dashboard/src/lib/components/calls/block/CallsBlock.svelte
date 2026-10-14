@@ -11,7 +11,12 @@
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { testIdProps } from "$lib/utils";
-  import { callsBlockCards, isLiveCard } from "./blockCards";
+  import {
+    CALLS_BLOCK_SHOWN,
+    callsBlockCards,
+    isLiveCard,
+    shownCallsBlockCards,
+  } from "./blockCards";
   import CallsBlockCard from "./CallsBlockCard.svelte";
   import ConnectedCallCard from "./ConnectedCallCard.svelte";
   import { useCallSeams } from "./callSeams";
@@ -19,8 +24,6 @@
   import MoveCallDialog from "./MoveCallDialog.svelte";
   import RenameCallDialog from "./RenameCallDialog.svelte";
   import { CALLS_BLOCK_ID } from "./revealCallsBlock";
-
-  const OPEN_UP_TO = 3;
 
   interface Props {
     postId: string;
@@ -42,13 +45,14 @@
   const connection = useCircleConnection(() => (calls.mirrors.length > 0 ? teamId : undefined));
   const openState = useCollapsibleBlockState(() => ({
     key: postId,
-    autoOpen: cards.length <= OPEN_UP_TO,
+    autoOpen: cards.length <= CALLS_BLOCK_SHOWN,
   }));
   const heading = $derived(
     cards.length > 1
       ? m.calls_recap_block_heading_count({ count: cards.length })
       : m.calls_recap_block_heading(),
   );
+  const shownCards = $derived(shownCallsBlockCards(cards, openState.expanded));
 
   let renameOpen = $state(false);
   let renameCallId = $state<string | undefined>();
@@ -155,7 +159,7 @@
     >
       {#if openState.mounted}
         <div class="flex flex-col gap-1.5 pt-1">
-          {#each cards as card (card.id)}
+          {#each shownCards as card (card.id)}
             {#if card.kind === "call"}
               <CallsBlockCard
                 call={card.call}
@@ -181,6 +185,16 @@
               />
             {/if}
           {/each}
+          {#if shownCards.length < cards.length}
+            <button
+              type="button"
+              class="w-fit rounded-md px-1 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              data-calls-block-show-all=""
+              onclick={openState.expand}
+            >
+              {m.calls_recap_block_show_all({ count: cards.length })}
+            </button>
+          {/if}
         </div>
       {/if}
     </Collapsible.Content>

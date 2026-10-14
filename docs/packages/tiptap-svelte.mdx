@@ -257,6 +257,8 @@ automatic upload work must not reappear as an undoable placeholder transition.
 
 Consumers own the editor through `createTiptap(config)`, called during component init. The editor is constructed synchronously and headlessly (the dashboard is client-only), so `tiptap.editor` is non-null from the first line after creation; `<Tiptap controller={tiptap} />` is only the mount point and carries presentation props (`class`, `compactProse`, `fuckYourPadding`, bubble-menu toggles). The editor survives mount-point swaps and dialog closes: content and undo history persist while detached.
 
+`TiptapPlaceholder` renders the static DOM of an empty, editable `<Tiptap>` (the same content classes, `.tiptap.ProseMirror` element and placeholder paragraph) without creating an editor. A surface that wants to defer `createTiptap` until intent, such as the circle chat pane composer, renders it in the editor's place so the swap is pixel-identical. Keep its markup in step with `Tiptap.svelte` when the editor's wrapper classes change.
+
 The controller owns autofocus entirely: the underlying Editor is always constructed with `autofocus: false`, so Tiptap's per-mount refocus timeout never runs. The configured `autofocus` is applied exactly once, on the first `attach()`, and `autofocus: true` places the caret at the end of the (possibly draft-restored) content. Re-attaches and mount-point swaps never move focus or selection.
 
 On iOS, controller `focus()` calls with `scrollIntoView: false` suppress native focus scrolling
@@ -400,7 +402,7 @@ Adapters never write. Writes keep their existing paths: editor transactions, hos
 | --- | --- | --- |
 | Mentions | `components/editor/adapters/mentionData.ts` | Zero `people.person`, `posts.reference`, `circles.byId`, `ai.conversation`; `people.sharedCircles` and `memories.entityFacts` with a 30 second TTL. `selfMemberId` is the Zero context's `memberId`. |
 | Custom emoji | `components/editor/adapters/customEmojiData.ts` | Zero `people.person` and `circles.byId` with a 30 second TTL. |
-| Citations | `components/editor/adapters/citationData.ts` | Zero `citations.citedSource` with its circle relation, so `href`, `postId`, and `teamId` arrive with the source in one read, and a Zero-stale read (the query swapped targets but the view has not) reports loading rather than the previous source; `useCitationSourcePrefetch` warms the same query with a 30 second TTL; `calls.reference` for a call quote's circle and a call summary quote's title and summary, or, when the quoted id is a `ConnectCallMirror` (a call held in another workspace of a connected circle), `calls.mirrorReference`, whose quotes link to the mirror's summary route (`useCallOrMirrorReference` and `mirrorSummaryHref` in `callReference.ts`). |
+| Citations | `components/editor/adapters/citationData.ts` | Zero `citations.citedSource` for post and resolution-note sources and `citations.citedMessage` for reply sources (both carry their circle relation), so `href`, `postId`, and `teamId` arrive with the source in one read, and a Zero-stale read (the query swapped targets but the view has not) reports loading rather than the previous source. A reply in a circle's chat (it has a stream entry, or no conversation yet) links to `chatMessagePath` and reports no `postId`; any other reply links to `replyPath` in its conversation. `useCitationSourcePrefetch` warms the matching query with a 30 second TTL; `calls.reference` for a call quote's circle and a call summary quote's title and summary, or, when the quoted id is a `ConnectCallMirror` (a call held in another workspace of a connected circle), `calls.mirrorReference`, whose quotes link to the mirror's summary route (`useCallOrMirrorReference` and `mirrorSummaryHref` in `callReference.ts`). |
 | References | `components/editor/adapters/referenceData.ts` | Zero `connectorResources.byRef` and `orgs.orgMembers` with a one-minute TTL, `posts.reference` (with its current decision, for the block's settled line), `decisions.byId`, `ai.conversation`, `calls.reference`, and `callRecap.transcriptSegment` for a recap anchor. `scope` is the Zero context's `orgId`; `imageUrls` are `linkImageUrl` and `faviconSrc`, and `embedMedia.screenStudio` is `screenStudioMediaUrl`, all session routes. |
 | Media | `components/editor/adapters/mediaAdapters.ts` | Session asset routes and the `Files.download` and `Files.createDownloadLink` mutations. |
 | Video | `video/useVideoAdapter.ts` | Zero `videoAssets.byFileUploadId` and `videoMomentReactions.byFileUploadId`, TanStack playback and transcript queries. |
@@ -566,8 +568,9 @@ Fresh cache hits still work. This is browser-local coordination, not a distribut
 The optional `onReferenceInserted({ provider, source, display, method?, url })` adapter callback
 reports a successful editor transaction. `source` is `paste_url`, `paste_identifier`, `paste_recap`,
 or `search`, `display` is the form it landed in (`link`, `chip`, or `block`), `method` says how the
-paste menu was settled (`keyboard`, `pointer`, `escape`, `outside`, or `typed_through`), and `url`
-is the reference's link; URL enrichment does not report a second insertion. Identifier pastes that
+paste menu was settled (`keyboard`, `pointer`, `typing`, `away`, `escape`, `outside`, or
+`typed_through`), and `url` is the reference's link; URL enrichment does not report a second
+insertion. Identifier pastes that
 fail, are undone, or are edited away before resolution report nothing.
 `onReferenceDisplayChanged({ provider, from, to, url })` reports a switch between link, chip and
 block, and `onReferenceEmbedPlayed({ embed })` reports a press on a video embed's poster. The
@@ -861,8 +864,12 @@ lead, progress bar and cycle counts. The line comes from the host:
 `setReferenceHost(() => ({ postId, hostKey, contexts }))` is set once by the post view with the
 `referenceContexts.forPost` rows (typed as the package's `ReferenceContextData`, not a Zero row)
 keyed through `referenceContextsByKey`, each reply narrows
-`hostKey` to its own id, and `useReferenceContext` reads a block's row from it. Blocks are in the
-posts and comments presets; the decisions preset passes `referenceBlocks: false`, and
+`hostKey` to its own id, and `useReferenceContext` reads a block's row from it. `postId` is
+optional: a circle chat row sets only `hostKey` (the message id) and its own `contexts`. Blocks are
+in the posts, comments and messages presets; the messages preset registers the reference block,
+the paste menu (`PasteExternalReferenceLinks` with `urls: false`), and `LinkHoverPreview` exactly
+as comments do, and the messages read-only, isomorphic and server schemas accept `referenceBlock`.
+The decisions preset passes `referenceBlocks: false`, and
 `getCommentsPreset` turns them on through the same `{ referenceBlocks }` option of
 `getResolutionNotePreset`, which the resolution-note editor calls without it and so keeps chips only.
 
@@ -928,7 +935,9 @@ link into a chip (`pastedLinkHref` then `pasteLink`) once it resolves with full 
 chip keeps its anchor.
 
 **Pasted call clips.** A member recap or live call chat copy writes each quotable clip as a quote
-clipboard root (`callClipsHtml`). In a composer with quotes (posts and comments), `PasteCallClip`
+clipboard root (`callClipsHtml`). In a composer with quotes (posts, comments, and a messages
+composer created with `quotes: true`, which is how the circle chat composer takes quote replies and
+attributed pastes), `PasteCallClip`
 steps aside when the clipboard holds such a root, and the quote node's own parse rule turns it
 into a real `quote` in the same paste, with no network round trip; `QuotePaste` then inserts one
 or more pasted quotes as blocks. Otherwise `PasteCallClip` (priority 1200, in the posts, comments,
@@ -986,6 +995,10 @@ setMentionAdapter({
 ```
 
 `PersonMentionCard` takes an optional `timeZone` and renders `LocalTime` under the subtitle, hidden on the viewer's own card. `LocalTime` formats through one cached `Intl.DateTimeFormat` per zone with the short zone name, renders nothing for a missing or invalid zone, and reads one shared minute clock (`minuteClock.svelte.ts`) that starts on first use in the browser, so every visible time flips in the same frame. The package root exports `LocalTime` and `isViewerTimeZone`.
+
+`setPersonCardExtras({ avatarBadge, avatarFaceClass, details })` lets the host decorate every `PersonMentionCard` without the package learning about presence. `avatarBadge` renders on the card's avatar with `avatarFaceClass` on the face (the dashboard passes `PresenceDot` and its cutout class), and `details` renders under the identity row with the card's own padding as `class`. Both receive the mention's `memberId`, are mounted only while the card or drawer is open, and must render nothing for an id that is not a workspace member. The dashboard installs them from `TipTapContextProvider` with `provideMemberCardExtras()` (presence and the member's displayed status, the same rows as the member hover card on names and avatars).
+
+`setCircleCardExtras({ card })` replaces the body of an accessible circle mention's card with the host's own component. `card` receives the circle's `slug` (from the mention adapter's `useCircle`) and owns its reads and actions; `CircleMention` still renders its error and loading states, keeps the memory facts under the card, and falls back to `CircleMentionCard` without the context or a slug. The dashboard installs it from `TipTapContextProvider` with `provideCircleCardExtras()`, which renders the circle hover card's body (banner, members, Open or Join).
 
 The adapter must be set above `createTiptap` so the controller can forward its captured Svelte context into suggestion popups, mention node views, and editor presets. Missing adapter context is an integration error for the suggestion popup, which calls `useMentionAdapter()` and gets no optional fallback; mention views read it optionally, only for the memory-facts flag. A surface with no adapter (the guest call chat) creates a `comments` editor with `mentions: false`, which leaves `Mention` and `PasteMentionLinks` out of the preset so typing `@` never reaches the missing adapter; content rendered for that audience must not contain mention nodes either. `resolveLink` is optional and receives a parsed HTTP or HTTPS URL only when the clipboard contains that URL by itself. Return `undefined` synchronously for an unrecognized URL, or resolve to `undefined` when a recognized target cannot become a mention. Successful results must be complete mention-node JSON built with `makeMentionNode`.
 
@@ -1157,8 +1170,13 @@ raw snippet's `setup`: that runs only in the browser, so the server HTML would l
 ### Static render caching
 
 `staticRenderer/staticRenderCache.ts` keeps two caches. `renderers` maps the content type and
-config to the read-only extension list and its schema. Its values capture no Svelte context or
-request state, so the server shares them too. `htmlCache` maps the type, `memoKey` and config to
+config to the schema and a document renderer built once from the read-only extension list. Its
+values capture no Svelte context or request state, so the server shares them too. Building that
+renderer resolves every extension and maps its `renderHTML` with its attributes and options, which
+cost more than rendering a short message; `renderToElement` repeats that work on every call, so the
+cache runs it once against an empty document, keeps the renderer it hands back, and each later
+render only parses the JSON and walks it. Before this, a fast fling through uncached circle chat
+rows spent about 28ms on that setup. `htmlCache` maps the type, `memoKey` and config to
 rendered HTML and is only read or written in the browser (`BROWSER` from `esm-env`): on the server every render
 builds its HTML, so one request's content never answers another request that happens to share a
 `memoKey`. `useConnectorReference` keeps its miss-resolution `attempts` map for the page's lifetime
@@ -1183,7 +1201,7 @@ Reusable extensions live in `src/svelte/editor/editorExtensions` and are re-expo
 | --- | --- |
 | `ignoreEnter` | Used by the `title` preset only: suppresses the default `Enter` handler and fires `onIgnoredEnter` (the composer moves focus to the body) when no suggestion UI is open. Every suggestion UI must register with `useSuggestionState()` (`attachSuggestion`/`setIsOpen`/`detachSuggestion`, keyed `<editorId>-<name>`) or Enter-owning extensions steal `Enter` from it: extension keymaps are built in reverse declaration order, so a late-declared keymap runs ahead of every Suggestion plugin. The mention, emoji, and slash menus all register. |
 | `ignoreCmdEnter` | Used by the `posts` and `title` presets: suppresses `Cmd+Enter` and `Ctrl+Enter` so the composer's form layer can own the submit shortcut. Both spellings are bound because StarterKit's hard break claims Tiptap's `Mod-Enter`, which resolves to `Ctrl-Enter` off macOS. |
-| `sendBehavior` | Owns the send keys on sendable surfaces (`messages` and `comments` presets install it last, so its keymap runs first). Configured with `{ contexts, surface, onSend }`; inert without `onSend`. Reads `SendBehaviorContext` from the captured Svelte contexts under `SEND_BEHAVIOR_CONTEXT_KEY` per keypress, so the preference flips live without rebuilding the editor; a missing context means `Mod+Enter` sends. Whichever of `Enter`/`Mod+Enter` is not the send key performs Enter's normal editing chain (`splitListItem` → `newlineInCode` → `createParagraphNear` → `liftEmptyBlock` → `splitBlock`), returning the chain result so an all-fail falls through to stock handling. While a suggestion menu is open, `Enter` is left to the menu and `Mod+Enter` is consumed without sending. `Ctrl-Enter` is bound alongside `Mod-Enter` so macOS `Ctrl+Enter` cannot fall through to the hard break. |
+| `sendBehavior` | Owns the send keys on sendable surfaces (`messages` and `comments` presets install it last, so its keymap runs first). Configured with `{ contexts, surface, onSend }`; inert without `onSend`. Reads `SendBehaviorContext` from the captured Svelte contexts under `SEND_BEHAVIOR_CONTEXT_KEY` per keypress, so the preference flips live without rebuilding the editor; a missing context means `Mod+Enter` sends. Whichever of `Enter`/`Mod+Enter` is not the send key performs Enter's normal editing chain (`splitListItem` → `newlineInCode` → `createParagraphNear` → `liftEmptyBlock` → `splitBlock`), returning the chain result so an all-fail falls through to stock handling. While a suggestion menu is open, `Enter` is left to the menu and `Mod+Enter` is consumed without sending. `Ctrl-Enter` is bound alongside `Mod-Enter` so macOS `Ctrl+Enter` cannot fall through to the hard break. On the `circleChat` surface, `Shift+Enter` never sends and runs its own chain: `newlineInCode` → a soft break in a top-level or table-cell paragraph → `splitListItem` → `createParagraphNear` → `liftEmptyBlock` → `splitBlock`. Afterwards, if the caret sits in an empty top-level paragraph directly before the document's trailing empty paragraph, that trailing paragraph is dropped so leaving a block never leaves a doubled blank line. |
 | `collapseSelectionOnEscape` | When `Escape` is pressed with a non-empty selection, collapses the selection to its end instead of bubbling up. Useful for dismissing the bubble menu without leaving the editor. |
 | `linkWithKeyboardShortcut` | Extends `@tiptap/extension-link` with a `createLinkFromSelection` command and binds it to `Mod-Shift-K` (`Mod-K` belongs to the dashboard search palette). If the selection already contains a link, it reuses the existing `href`; if the selected text starts with `http`, it pre-fills the URL. |
 | `PasteMentionLinks` | Installed by the `posts`, `comments`, `messages`, and `agentPrompt` presets. It gives a standalone HTTP or HTTPS paste to the adapter's optional `resolveLink`, preserves an ordinary linked URL while resolution is pending or unsuccessful, and replaces only an unchanged pending range with the returned mention node. |
@@ -1295,6 +1313,8 @@ presets use the view-less isomorphic node (see [Read-only presets](#read-only-pr
   circle through the citation data adapter (the dashboard's `queries.calls.reference({ callId })`)
   and links to the recap at the first quoted segment with `?source=citation&segment=<fromSeq>`
   (`callQuoteRecapHref` in `nodes/quote/callQuoteLink.ts`), with no link until the circle is known.
+  For a 1:1 call's quote (a source with no `postId`) the dashboard adapter links to the pair's
+  recap under the other person instead; see [Calls: Quotes](/architecture/calls#quotes).
   Otherwise, in guest trees (which set it to false) and in the editor node view, it renders
   `QuoteCallFrame.svelte` from the attrs alone, with no read and no link. A `callMessage` source renders
   `QuoteCallMessage.svelte` ("Call chat · name · time"). While rich content is interactive and the
@@ -1473,6 +1493,8 @@ a new editor mention type or fetch its own decision records. Its two-line excerp
 ## Bubble menu
 
 `src/svelte/editor/ui/bubbleMenu` exposes a `BubbleMenu` component and a `BubbleMenuWrapper` that controls when the menu is shown. The wrapper uses [`@floating-ui/dom`](https://floating-ui.com/) to position the menu against the current selection and hides automatically inside code blocks or when only a link mark is selected.
+
+`Tiptap.svelte` mounts the format bubble menu (posts, comments and messages editors) and the link bubble menu only on the editor's first non-empty selection, then keeps them mounted. Both menus can only show for a non-empty selection, and `Mod-Shift-K` needs one too, so nothing is lost. Mounting them on first focus still put the whole toolbar, its dropdowns and two plugin registrations into every autofocused composer's open; the selection gate moves that cost to the first time someone actually selects text. Registering the menus reconfigures the editor state, which recreates every plugin view once, at that moment.
 
 The following toolbar items are available from `src/svelte/editor/ui/bubbleMenu/items`:
 
@@ -1697,7 +1719,7 @@ Video node views read three optional Svelte contexts. Set them above `createTipt
 
 ### Components
 
-- `VideoAssetPlayer` takes `{ fileUploadId, title, durationMs?, aspectRatio?, surface, startAtMs?, editable?, class? }` and owns the whole player: the adapter's asset status, playback token refresh, the moment layer, and the collapsible transcript. Use it anywhere outside a document, such as agent chat.
+- `VideoAssetPlayer` takes `{ fileUploadId, title, durationMs?, aspectRatio?, surface, startAtMs?, editable?, deferMedia?, class? }` and owns the whole player: the adapter's asset status, playback token refresh, the moment layer, and the collapsible transcript. Use it anywhere outside a document, such as agent chat. `deferMedia` forwards to `VideoSurface` and holds a ready video on its poster until the host arms it; the circle chat tray and the Files gallery arm on row upgrade or on pointer and focus intent (`circleChat/tray/videoMediaArming.svelte.ts`).
 - `VideoNode` is what the read-only renderer mounts for a `video` node; `StaticVideo` is its poster-only fallback and matches the node's `renderHTML` attributes. `StaticVideo` sizes its aspect box from the `--video-max-h` and `--video-max-w` custom properties (540 px and 720 px by default) and takes `variant`: `block` (the default) centres it, while `poster` aligns it to the start and gives it a `--tiptap-paragraph-gap` block margin (none above the document's first block). `MaybeStaticContent`'s `videoPresentation="poster"` makes every `VideoNode` below it render the `poster` variant even while the content is interactive; the circle feed card uses it with `--video-max-h: 140px`, so each video in a post is a poster block in document order, budgeted like an image.
 - `VideoMomentChip` is the clickable `▶ 0:42 label` pill; it takes `{ assetId, timeMs, label, selected?, onPlayerMissing?, class? }`. It seeks a mounted player through the registry; when that video is not mounted it calls `onPlayerMissing` if given, otherwise the adapter's `openMoment`, and toasts when the moment is unavailable. The editor node view passes `onPlayerMissing` only while editable, so a click selects the chip instead of navigating away from the draft. `VideoMomentNode` picks between it and `StaticVideoMoment`, the non-interactive pill.
 

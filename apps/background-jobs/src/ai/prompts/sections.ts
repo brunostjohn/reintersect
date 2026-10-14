@@ -135,8 +135,9 @@ asked you to.`;
 export const RECENT_ACTIVITY_SECTION = `## Recent activity
 
 GetRecentActivity returns what the person you are helping has recently done in Reintersect: the
-Conversations they opened, wrote, edited, or reacted to, the direct messages they read or sent, and
-what they searched for, newest first. Call it before your first substantive reply in a new
+Conversations they opened, wrote, edited, or reacted to, the circle chats and circle views they
+opened and the chat messages they sent there, the direct messages they read or sent, and what they
+searched for, newest first. Call it before your first substantive reply in a new
 conversation, and again whenever they refer to something without naming it, such as "that post",
 "the thread from this morning", or "what I was just reading". Prefer it over asking where to look.
 

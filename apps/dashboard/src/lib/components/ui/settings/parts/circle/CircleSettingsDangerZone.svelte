@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TeamVisibility } from "@reintersect/database/zero";
+  import type { TeamJoinPolicy, TeamVisibility } from "@reintersect/database/zero";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import DeleteCircleModal from "$lib/components/teams/DeleteCircleModal.svelte";
@@ -12,13 +12,15 @@
     name: string;
     slug: string;
     visibility: TeamVisibility;
+    joinPolicy: TeamJoinPolicy;
   }
 
-  const { name, slug, visibility, teamId, isOwner, canDelete }: Props = $props();
+  const { name, slug, visibility, joinPolicy, teamId, isOwner, canDelete }: Props = $props();
 
   let leaveDialogOpen = $state(false);
 
   const canLeave = $derived(visibility !== "public");
+  const everyones = $derived(joinPolicy === "everyone");
 </script>
 
 <LeaveCircleDialog {teamId} {isOwner} bind:open={leaveDialogOpen} />
@@ -49,7 +51,11 @@
       {#if canLeave && canDelete}
         <div class="border-t border-border/70"></div>
       {/if}
-      {#if canDelete}
+      {#if canDelete && everyones}
+        <p class="px-4 py-4 text-[13px] text-muted-foreground sm:px-5">
+          {m.settings_circle_danger_zone_everyone_note()}
+        </p>
+      {:else if canDelete}
         <div class="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
           <div class="min-w-0">
             <p class="text-sm font-medium">{m.settings_circle_danger_zone_delete_title()}</p>

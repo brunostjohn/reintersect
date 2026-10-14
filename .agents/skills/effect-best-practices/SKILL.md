@@ -183,6 +183,14 @@ inside Effects as design feedback.
 Read [language-service.md](references/language-service.md) before changing plugin configuration or
 running its CLI.
 
+tsgo inference traps that turn a whole call chain into `Effect<A, any, any>`:
+
+- Never write `Effect.if(...)` inline inside an `Effect.all([...])` array. Assign it to a named
+  `const` first, then pass the const. Inline, tsgo loses the error and requirement types, and the
+  `any` spreads to every caller.
+- When a data-first collection call (`Array.dedupeWith(self, f)`, `Array.flatMap(self, f)`) leaves
+  the callback's parameters `unknown`, use the data-last form inside `pipe`.
+
 ## Review checklist
 
 - Does Effect remain intact until an owned runtime boundary?

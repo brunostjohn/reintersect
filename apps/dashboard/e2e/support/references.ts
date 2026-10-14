@@ -18,6 +18,7 @@ export const EFFECT_TITLE = "Effect, the missing TypeScript standard library";
 export const referenceTest = isolatedTest.extend<{ circle: TestCircle }>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,

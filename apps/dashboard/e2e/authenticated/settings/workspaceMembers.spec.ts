@@ -8,36 +8,47 @@ import {
 } from "$e2e/fixtures/settings";
 
 test.describe("Settings — Workspace Members", () => {
-  test("admin can see the members table", async ({ adminPage: page }) => {
+  test("admin sees the member list with their own row pinned first", async ({
+    adminPage: page,
+    workspaceActors,
+  }) => {
     await openWorkspaceMembers(page);
 
-    const table = page.getByRole("table");
-    await expect(table).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: "User" })).toBeVisible();
-    await expect(table.getByText("Email")).toBeVisible();
-    await expect(table.getByText("Role")).toBeVisible();
+    const list = page.getByRole("list", { name: "Members", exact: true });
+    const rows = list.locator("[data-member-row]");
 
-    const rows = table.locator("tbody tr");
-    await expect(rows.first()).toBeVisible();
+    await expect(rows.first()).toHaveAttribute("data-member-row", workspaceActors.admin.memberId);
+    await expect(rows.first()).toContainText("You");
+    await expect(list.getByText(workspaceActors.user.email)).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Search names or emails" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Filter: / })).toBeVisible();
   });
 
   test("admin can search members by name", async ({ adminPage: page, workspaceActors }) => {
     await openWorkspaceMembers(page);
 
-    const table = page.getByRole("table");
-    const rows = table.locator("tbody tr");
-
+    const rows = page.locator("[data-member-row]");
     const initialRowCount = await rows.count();
 
-    const searchInput = page.getByPlaceholder("Filter emails...");
-    await searchInput.fill(workspaceActors.user.firstName);
+    await filterMembers(page, workspaceActors.user.firstName);
 
-    await expect(table.getByText(workspaceActors.user.email)).toBeVisible();
-
+    await expect(findMemberRow(page, workspaceActors.user.email)).toBeVisible();
     await expect(rows).toHaveCount(1);
 
-    await searchInput.fill("");
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(page).toHaveURL("/settings/workspace/members");
     await expect(rows).toHaveCount(initialRowCount);
+  });
+
+  test("admin can filter the list to admins", async ({ adminPage: page, workspaceActors }) => {
+    await openWorkspaceMembers(page);
+
+    await page.getByRole("button", { name: "Filter: All" }).click();
+    await page.getByRole("menuitemradio", { name: /^Admins/ }).click();
+
+    await expect(page).toHaveURL((url) => url.searchParams.get("filter") === "admins");
+    await expect(findMemberRow(page, workspaceActors.admin.email)).toBeVisible();
+    await expect(findMemberRow(page, workspaceActors.user.email)).toHaveCount(0);
   });
 
   test("admin can change a member's role and the member sees the change", async ({
@@ -57,7 +68,7 @@ test.describe("Settings — Workspace Members", () => {
     await expect(userPage).toHaveURL("/settings");
 
     await expect(userPage.getByRole("link", { name: "General", exact: true })).toBeVisible();
-    await expect(userPage.getByRole("link", { name: "Members", exact: true })).toBeVisible();
+    await expect(userPage.getByRole("link", { name: /^Members/ })).toBeVisible();
     await expect(userPage.getByRole("link", { name: "Billing", exact: true })).toBeVisible();
 
     await setWorkspaceMemberRole({
@@ -74,9 +85,7 @@ test.describe("Settings — Workspace Members", () => {
     const ownRow = findMemberRow(page, "You");
     await expect(ownRow).toBeVisible();
 
-    const roleCell = ownRow.getByRole("cell").nth(2);
-    const roleTrigger = roleCell.locator("button").first();
-    await expect(roleTrigger).toBeDisabled();
+    await expect(ownRow.getByRole("button", { name: /^Role for / })).toHaveCount(0);
   });
 
   test("admin cannot remove themselves", async ({ adminPage: page, workspaceActors }) => {
@@ -86,8 +95,10 @@ test.describe("Settings — Workspace Members", () => {
     const ownRow = findMemberRow(page, "You");
     await expect(ownRow).toBeVisible();
 
-    const actionsButton = ownRow.getByRole("button", { name: "Open menu" });
-    await expect(actionsButton).toBeHidden();
+    await ownRow.getByRole("button", { name: /^Actions for / }).click();
+    await expect(page.getByRole("menuitem", { name: "Edit profile" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Copy email" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Remove from workspace…" })).toHaveCount(0);
   });
 
   test("non-admin cannot access workspace admin settings", async ({ userPage: page }) => {
@@ -95,10 +106,11 @@ test.describe("Settings — Workspace Members", () => {
     await expect(page).toHaveURL("/settings");
 
     await expect(page.getByRole("link", { name: "Profile", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Workspace profile", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Workspace profile", exact: true })).toHaveCount(0);
 
     await expect(page.getByRole("link", { name: "General", exact: true })).not.toBeVisible();
-    await expect(page.getByRole("link", { name: "Members", exact: true })).not.toBeVisible();
+    await expect(page.getByRole("link", { name: /^Members/ })).not.toBeVisible();
     await expect(page.getByRole("link", { name: "Billing", exact: true })).not.toBeVisible();
   });
 });

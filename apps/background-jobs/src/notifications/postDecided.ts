@@ -5,6 +5,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { notificationAvatarKey } from "#notifications/avatarKey";
+import { conversationInChatCircle } from "#notifications/circleChat/circle";
 import { NotificationKeys } from "#notifications/utils";
 
 export const PostDecidedNotification = createNotification({
@@ -15,6 +16,10 @@ export const PostDecidedNotification = createNotification({
   }),
   membersToNotify: Effect.fn("PostDecidedNotification.membersToNotify")(function* ({ postId }) {
     const db = yield* PrismaService;
+
+    const joinsLoopDigest = yield* conversationInChatCircle(postId);
+
+    if (joinsLoopDigest) return [];
 
     const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
       where: {

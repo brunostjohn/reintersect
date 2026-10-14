@@ -29,15 +29,15 @@ const prismaReturning = (row: unknown, asked: Array<unknown>) =>
     },
   } as never);
 
+const CIRCLE_ANCHOR = { id: "call_now", postId: "post_1", dmMemberAId: null, dmMemberBId: null };
+
 describe("findLastCall", () => {
   it.effect("finds the newest summarized call of the conversation that ended before this one", () =>
     Effect.gen(function* () {
       const asked: Array<unknown> = [];
-      const found = yield* findLastCall({
-        id: "call_now",
-        postId: "post_1",
-        startedAt: STARTED_AT,
-      }).pipe(Effect.provide(prismaReturning(ROW, asked)));
+      const found = yield* findLastCall({ ...CIRCLE_ANCHOR, startedAt: STARTED_AT }).pipe(
+        Effect.provide(prismaReturning(ROW, asked)),
+      );
 
       expect(found).toStrictEqual(Option.some(ROW));
       expect(asked).toStrictEqual([
@@ -61,7 +61,7 @@ describe("findLastCall", () => {
     Effect.gen(function* () {
       const asked: Array<{ readonly where: { readonly endedAt: unknown } }> = [];
 
-      yield* findLastCall({ id: "call_now", postId: "post_1", startedAt: null }).pipe(
+      yield* findLastCall({ ...CIRCLE_ANCHOR, startedAt: null }).pipe(
         Effect.provide(prismaReturning(ROW, asked)),
       );
 
@@ -71,7 +71,7 @@ describe("findLastCall", () => {
 
   it.effect("finds nothing without a previous call or without an end time", () =>
     Effect.gen(function* () {
-      const anchor = { id: "call_now", postId: "post_1", startedAt: STARTED_AT };
+      const anchor = { ...CIRCLE_ANCHOR, startedAt: STARTED_AT };
       const missing = yield* findLastCall(anchor).pipe(Effect.provide(prismaReturning(null, [])));
       const unended = yield* findLastCall(anchor).pipe(
         Effect.provide(prismaReturning({ ...ROW, endedAt: null }, [])),
@@ -79,6 +79,22 @@ describe("findLastCall", () => {
 
       expect(missing).toStrictEqual(Option.none());
       expect(unended).toStrictEqual(Option.none());
+    }),
+  );
+  it.effect("looks back within the same pair for a DM call", () =>
+    Effect.gen(function* () {
+      const asked: Array<{ readonly where: Record<string, unknown> }> = [];
+
+      yield* findLastCall({
+        id: "call_now",
+        postId: null,
+        dmMemberAId: "member_a",
+        dmMemberBId: "member_b",
+        startedAt: STARTED_AT,
+      }).pipe(Effect.provide(prismaReturning(ROW, asked)));
+
+      expect(asked[0]?.where).toMatchObject({ dmMemberAId: "member_a", dmMemberBId: "member_b" });
+      expect(asked[0]?.where).not.toHaveProperty("postId");
     }),
   );
 });

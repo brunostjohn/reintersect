@@ -10,6 +10,10 @@
   } from "@reintersect/effect/publicLinks";
   import { init } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
+  import {
+    type PublicLinkShape,
+    PublicLinkShapeSchema,
+  } from "@reintersect/effect/types/publicLink";
   import { Button } from "@reintersect/ui";
   import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
   import { Match, Option, Schema } from "effect";
@@ -29,16 +33,20 @@
     status?: PublicLinkStoryStatus;
     includeReplies?: boolean;
     includePeople?: boolean;
+    shape?: PublicLinkShape;
     newSince?: number;
     decisionChanged?: boolean;
+    changedSince?: boolean;
     sharer?: string | null;
     title?: string;
     settleMs?: number | null;
+    circleAdmin?: boolean;
   }
 
   interface StorySnapshot {
     readonly includeReplies: boolean;
     readonly includePeople: boolean;
+    readonly shape: PublicLinkShape;
     readonly snapshotAt: number;
     readonly sharedBy: string;
     readonly count: number;
@@ -50,11 +58,14 @@
     status = "shared",
     includeReplies = true,
     includePeople = false,
+    shape = "outcome",
     newSince = 0,
     decisionChanged = false,
+    changedSince = false,
     sharer = null,
     title = "Plan the Q4 launch review",
     settleMs = 1200,
+    circleAdmin = false,
   }: Props = $props();
 
   const VIEWER = "member-story";
@@ -66,18 +77,24 @@
     decision: 0,
     agentChat: 12,
     passport: 34,
+    chatMessage: 0,
+    chatConversation: 18,
   } satisfies Record<PublicLinkKind, number>;
   const ENTRY = {
     post: "post_menu",
     decision: "decision_menu",
     agentChat: "chat_share",
     passport: "passport_chrome",
+    chatMessage: "message_menu",
+    chatConversation: "conversation_menu",
   } satisfies Record<PublicLinkKind, PublicLinkEntry>;
   const SOURCE_COLUMNS = {
     post: { teamId: "team-story", postId: "post-story" },
     decision: { teamId: "team-story", postId: "post-story" },
     agentChat: { agentConversationId: "conversation-story" },
     passport: { passportMemberId: VIEWER },
+    chatMessage: { teamId: "team-story", messageId: "message-story" },
+    chatConversation: { teamId: "team-story", postId: "post-story" },
   } satisfies Record<PublicLinkKind, Record<string, string>>;
 
   const storyToken = init({ length: 43 });
@@ -85,6 +102,7 @@
     Schema.Struct({
       includeReplies: Schema.Boolean,
       includePeople: Schema.optional(Schema.Boolean),
+      shape: Schema.optional(PublicLinkShapeSchema),
     }),
   );
 
@@ -120,6 +138,23 @@
         memberId: VIEWER,
         nodeCount: currentCount,
       })),
+      Match.when("chatMessage", () => ({
+        kind: "chatMessage",
+        messageId: "message-story",
+        teamId: "team-story",
+        editedAt: changedSince ? Date.now() : null,
+        unsupported: false,
+      })),
+      Match.when("chatConversation", () => ({
+        kind: "chatConversation",
+        postId: "post-story",
+        teamId: "team-story",
+        messageCount: currentCount,
+        cardRevision: COUNT_AT_SNAPSHOT.chatConversation + (changedSince ? 1 : 0),
+        phaseChangedAt: 0,
+        currentDecisionId: null,
+        unsupported: false,
+      })),
       Match.exhaustive,
     ),
   );
@@ -134,10 +169,12 @@
     postId: null,
     agentConversationId: null,
     passportMemberId: null,
+    messageId: null,
     ...SOURCE_COLUMNS[kind],
     decisionId: snapshot.decisionId,
     includeReplies: snapshot.includeReplies,
     includePeople: snapshot.includePeople,
+    shape: snapshot.shape,
     sourceCountAtSnapshot: snapshot.count,
     snapshotAt: snapshot.snapshotAt,
     createdAt: snapshot.snapshotAt,
@@ -153,6 +190,7 @@
       ? linkRow({
           includeReplies: kind === "post" && includeReplies,
           includePeople: kind === "passport" && includePeople,
+          shape,
           snapshotAt: SNAPSHOT_AT,
           sharedBy: sharer === null ? VIEWER : SHARER,
           count: COUNT_AT_SNAPSHOT[kind],
@@ -176,6 +214,7 @@
         linkRow({
           includeReplies: link.includeReplies,
           includePeople: link.includePeople ?? row?.includePeople ?? false,
+          shape: link.shape ?? row?.shape ?? "outcome",
           snapshotAt: Date.now(),
           sharedBy: VIEWER,
           count: currentCount,
@@ -208,8 +247,17 @@
     if (queryName === "orgs.current") {
       return complete({ id: "organization-story", publicLinksEnabled: status !== "disabled" });
     }
+    if (queryName === "publicLinks.circleRole") {
+      return complete({ id: "team-member-story", role: circleAdmin ? "admin" : "member" });
+    }
     if (queryName === "circles.byId") {
-      return complete({ id: "team-story", name: "Product", emoji: "🦊", external: false });
+      return complete({
+        id: "team-story",
+        name: "Product",
+        emoji: "🦊",
+        external: false,
+        kind: "chat",
+      });
     }
 
     return complete(undefined);

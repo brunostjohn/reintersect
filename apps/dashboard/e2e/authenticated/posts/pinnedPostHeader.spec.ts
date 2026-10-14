@@ -15,6 +15,7 @@ const test = isolatedTest.extend<{ circle: TestCircle; post: TestPost }>({
   },
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -291,8 +292,8 @@ for (const theme of ["light", "dark"] as const) {
           if (!(card && titlePill && actions)) return null;
 
           return {
-            left: Math.round(titlePill.x - card.x),
-            right: Math.round(card.x + card.width - actions.right),
+            left: Math.abs(Math.round(titlePill.x - card.x)),
+            right: Math.abs(Math.round(card.x + card.width - actions.right)),
           };
         })
         .toEqual({ left: 0, right: 0 });

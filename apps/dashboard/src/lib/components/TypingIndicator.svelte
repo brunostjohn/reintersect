@@ -18,6 +18,8 @@
   }
 
   export type TypingIndicatorMember = TypingIndicatorPerson | TypingIndicatorAgent;
+
+  const IN_PLACE_FADE_MS = 120;
 </script>
 
 <script lang="ts">
@@ -33,6 +35,7 @@
     members?: TypingIndicatorMember[];
     class?: string;
     containerClass?: string;
+    inPlace?: boolean;
   }
 
   type AnimationItem =
@@ -47,7 +50,7 @@
         kind: "text";
       };
 
-  const { members = [], class: className, containerClass }: Props = $props();
+  const { members = [], class: className, containerClass, inPlace = false }: Props = $props();
 
   let fit = $state({ avatarCount: 3, labelIndex: 0 });
   const memberCount = $derived(members.length);
@@ -124,14 +127,14 @@
   };
 
   const itemEnter = (kind: AnimationItem["kind"]) => ({
-    duration: kind === "avatar" && !prefersReducedMotion.current ? 160 : 0,
+    duration: kind === "avatar" && !inPlace && !prefersReducedMotion.current ? 160 : 0,
     easing: cubicOut,
     opacity: kind === "avatar" ? 0 : 1,
     start: kind === "avatar" ? 0.92 : 1,
   });
 
   const itemExit = (kind: AnimationItem["kind"]) => ({
-    duration: kind === "avatar" && !prefersReducedMotion.current ? 120 : 0,
+    duration: kind === "avatar" && !inPlace && !prefersReducedMotion.current ? 120 : 0,
     easing: cubicOut,
     opacity: kind === "avatar" ? 0 : 1,
     start: kind === "avatar" ? 0.92 : 1,
@@ -142,12 +145,16 @@
       node,
       { from: new DOMRect(from.x, from.y, to.width, to.height), to },
       {
-        duration: prefersReducedMotion.current ? 0 : 180,
+        duration: inPlace || prefersReducedMotion.current ? 0 : 180,
         easing: cubicInOut,
       },
     );
 
   const panelReveal = (node: Element) => {
+    if (inPlace) {
+      return { duration: IN_PLACE_FADE_MS, easing: cubicOut, css: (t: number) => `opacity: ${t};` };
+    }
+
     const { marginBottom, marginTop } = getComputedStyle(node);
     const { height } = node.getBoundingClientRect();
     const marginTopPixels = Number.parseFloat(marginTop);

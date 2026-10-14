@@ -17,6 +17,8 @@ const CHIP_HINTS = {
   decision: m.public_links_chip_hint_decision,
   agentChat: undefined,
   passport: undefined,
+  chatMessage: m.public_links_chip_hint_message,
+  chatConversation: m.public_links_chip_hint_post,
 } satisfies Record<PublicLinkSource["kind"], (() => string) | undefined>;
 
 export interface PublicLinkChipProps {

@@ -10,7 +10,10 @@ notification followed by updates to that same unread row.
 - `digest.initial` sets the quiet period and maximum duration before the first summary update.
 - `digest.subsequent` sets the window for later updates while the notification remains unread.
 - `extractGroupId` identifies the domain group whose activities join one episode.
-- `extractActivity` provides the stable activity ID and occurrence time used by the window.
+- `extractActivity` provides the stable activity ID and occurrence time used by the window. The
+  occurrence time must never be earlier than when the worker sees the activity: a definition whose
+  event IDs carry the time a message was written (chat filing, backfills) clamps it up to `Clock`,
+  or a late activity schedules past-due digests that race each other (`postActivity.ts`).
 - `membersToCreate` decides which recipients may open an episode for the activity.
 - `membersToCreateAtInsert` optionally revalidates episode creation inside the insert transaction
   when the decision must serialize with another write.

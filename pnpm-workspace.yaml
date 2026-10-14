@@ -687,6 +687,7 @@ peerDependencyRules:
 
 patchedDependencies:
   '@ai-sdk/harness-codex@1.0.136': patches/@ai-sdk__harness-codex@1.0.136.patch
+  '@better-auth/api-key@1.6.11': patches/@better-auth__api-key@1.6.11.patch
   '@better-auth/stripe': patches/@better-auth__stripe.patch
   '@effect/ai@0.37.0': patches/@effect__ai@0.37.0.patch
   '@effect/experimental': patches/@effect__experimental.patch

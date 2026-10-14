@@ -1,0 +1,199 @@
+import type { ConversationStatusCause } from "@reintersect/effect/schema";
+import type { CircleChatCardRow, CircleChatStreamRow } from "@reintersect/zero";
+import type { TeamReactionActorSource } from "$lib/components/reactions/reactionActors";
+import type { ActorSource, ActorUser } from "$lib/identity/actorIdentity";
+import type { TrayFileSource } from "./rowContent";
+
+type StreamMessageRow = NonNullable<CircleChatStreamRow["message"]>;
+type AnchorPostRow = NonNullable<CircleChatStreamRow["post"]>;
+type CallRow = NonNullable<CircleChatStreamRow["call"]>;
+type ProactiveRow = NonNullable<StreamMessageRow["proactive"]>;
+type HintRow = NonNullable<StreamMessageRow["hint"]>;
+type DecisionRow = NonNullable<ProactiveRow["decision"]>;
+type CircleStatusRow = NonNullable<CircleChatCardRow["circleStatus"]>;
+type StatusChangeRow = CircleChatCardRow["statusChanges"][number];
+type PostRow = NonNullable<CircleChatCardRow["post"]>;
+type CardMemberRow = CircleChatCardRow["members"][number];
+
+export interface RowContext {
+  readonly viewerId: string;
+  readonly teamSlug: string;
+}
+
+export interface CardContext extends RowContext {
+  readonly now?: number | undefined;
+}
+
+export interface MemberSource {
+  readonly id: string;
+  readonly userId?: string | null;
+  readonly user?: ActorUser | null;
+}
+
+export interface CardSource
+  extends Pick<
+    CircleChatCardRow,
+    | "id"
+    | "titleText"
+    | "titleSource"
+    | "phase"
+    | "circleStatusId"
+    | "phaseSource"
+    | "phaseChangedAt"
+    | "whereStands"
+    | "lastMessageAt"
+    | "createdAt"
+    | "agreedStatement"
+    | "agreedMessageId"
+    | "agreedAt"
+  > {
+  readonly waitingOnRoom?: boolean | undefined;
+  readonly circleStatus?:
+    | (Pick<CircleStatusRow, "id" | "label" | "state"> & Partial<Pick<CircleStatusRow, "icon">>)
+    | undefined;
+}
+
+export interface CitedSource
+  extends Pick<StreamMessageRow, "id" | "content" | "createdAt" | "authorId"> {
+  readonly author?: ActorSource | undefined;
+}
+
+export interface StatusChangeSource
+  extends Pick<
+    StatusChangeRow,
+    "id" | "fromPhase" | "toPhase" | "toStatusId" | "source" | "waitingOnMemberIds" | "createdAt"
+  > {
+  readonly cause?: ConversationStatusCause | null | undefined;
+  readonly waitingOnRoom?: boolean | undefined;
+  readonly toStatus?: Pick<CircleStatusRow, "id" | "label" | "state"> | undefined;
+  readonly actorMember?: MemberSource | undefined;
+  readonly whyMessage?: CitedSource | undefined;
+}
+
+export interface ReplySource extends CitedSource {
+  readonly streamEntry?: { readonly id: string } | undefined;
+}
+
+export interface CircleRefSource {
+  readonly slug: string;
+  readonly name: string;
+  readonly emoji?: string | null;
+}
+
+export interface ProactiveDecisionSource extends Pick<DecisionRow, "id" | "titleText" | "postId"> {
+  readonly post?: { readonly team?: CircleRefSource | undefined } | undefined;
+}
+
+export interface ProactiveRelatedSource extends Pick<CardSource, "id" | "titleText"> {
+  readonly team?: CircleRefSource | undefined;
+}
+
+export interface ProactiveSource
+  extends Pick<ProactiveRow, "id" | "kind" | "citations" | "dismissedAt" | "feedback"> {
+  readonly decision?: ProactiveDecisionSource | undefined;
+  readonly relatedConversation?: ProactiveRelatedSource | undefined;
+}
+
+export type HintSource = Pick<HintRow, "id" | "status" | "answer" | "citations">;
+
+export interface RunSource {
+  readonly id: string;
+  readonly purpose: string;
+  readonly title: string | null;
+  readonly memberId: string;
+  readonly createdAt: number;
+  readonly lastRespondedAt: number | null;
+  readonly ongoingStreamId: string | null;
+  readonly generationRequestedAt: number | null;
+  readonly hasError: boolean;
+  readonly member?: MemberSource | undefined;
+}
+
+export interface MessageSource
+  extends Pick<
+    StreamMessageRow,
+    | "id"
+    | "content"
+    | "postId"
+    | "replyToMessageId"
+    | "filing"
+    | "createdAt"
+    | "editedAt"
+    | "authorId"
+  > {
+  readonly updatedAt?: number;
+  readonly saidAt?: number | null | undefined;
+  readonly author?: ActorSource | undefined;
+  readonly reactions: ReadonlyArray<TeamReactionActorSource>;
+  readonly attachments: ReadonlyArray<TrayFileSource>;
+  readonly replyToMessage?: ReplySource | undefined;
+  readonly proactive?: ProactiveSource | undefined;
+  readonly hint?: HintSource | undefined;
+  readonly continuedInConversations?: ReadonlyArray<RunSource> | undefined;
+  readonly post?: { readonly card?: StreamCardSource | undefined } | undefined;
+}
+
+export interface AnchorSource
+  extends Pick<AnchorPostRow, "id" | "content" | "commentCount" | "authorId"> {
+  readonly author?: ActorSource | undefined;
+  readonly card?: StreamCardSource | undefined;
+  readonly reactions: ReadonlyArray<TeamReactionActorSource>;
+}
+
+export interface CallSource
+  extends Pick<
+    CallRow,
+    | "id"
+    | "postId"
+    | "title"
+    | "status"
+    | "scheduledFor"
+    | "startedAt"
+    | "durationSeconds"
+    | "endReason"
+    | "liveHeadline"
+    | "summary"
+    | "createdById"
+  > {
+  readonly createdBy?: MemberSource | undefined;
+  readonly participants: ReadonlyArray<unknown>;
+}
+
+export interface StreamSource extends Pick<CircleChatStreamRow, "id" | "kind" | "createdAt"> {
+  readonly message?: MessageSource | undefined;
+  readonly post?: AnchorSource | undefined;
+  readonly call?: CallSource | undefined;
+}
+
+export interface PaneEventSource {
+  readonly id: string;
+  readonly reply?: (MessageSource & { readonly streamEntry?: { readonly id: string } }) | undefined;
+}
+
+export interface CardMemberSource
+  extends Pick<CardMemberRow, "memberId" | "participant" | "waitingOn"> {
+  readonly member?: MemberSource | undefined;
+}
+
+export interface CardSummarySource extends CardSource {
+  readonly members: ReadonlyArray<CardMemberSource>;
+  readonly post?:
+    | (Pick<PostRow, "id" | "authorId" | "commentCount" | "currentDecisionId" | "liveCallId"> & {
+        readonly author?: ActorSource | undefined;
+      })
+    | undefined;
+}
+
+export interface CardDetailSource extends CardSummarySource {
+  readonly statusChanges: ReadonlyArray<StatusChangeSource>;
+}
+
+export interface NudgeSource extends CardSource {
+  readonly agreedMessage?: CitedSource | undefined;
+  readonly post?: { readonly nudgeDismissals: ReadonlyArray<unknown> } | undefined;
+}
+
+export interface StreamCardSource extends CardSource {
+  readonly members?: ReadonlyArray<CardMemberSource>;
+  readonly statusChanges?: ReadonlyArray<StatusChangeSource>;
+}

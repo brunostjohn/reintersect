@@ -392,7 +392,7 @@ you are done, because staging and other stacks share the environment.
 | `agent_files_published` | Existing, `publishedFilesAnalytics` | Real `audio_count` and `video_count` |
 | `agent_attachments_included_in_model_input` | Existing | Adds `video_transcript_count`, `video_pending_count` |
 | `video_played` | Dashboard, first play per player mount | `file_upload_id`, `video_surface`, `start_source`, `duration_ms` |
-| `video_moment_reply_started` | Dashboard, reply-at and transcript actions | `file_upload_id`, `post_id`, `target`, `time_ms`, `source` |
+| `video_moment_reply_started` | Dashboard, reply-at and transcript actions | `file_upload_id`, `post_id` (absent from the circle chat), `target` (`post_composer`, `thread_composer`, `chat_composer`), `time_ms`, `source` |
 | `video_moment_reaction_selected` | Dashboard, reaction intent | `file_upload_id`, `emoji`, `action`, `source` |
 | `video_transcript_opened` | Dashboard, first open per mount | `file_upload_id`, `video_surface`, `cue_count` |
 | `video_upload_failed` | Dashboard, terminal upload session failure (cancel excluded) | `editor_surface`, `failure_category`, `retryable`, `size_bucket` |

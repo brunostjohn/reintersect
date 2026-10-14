@@ -1,7 +1,8 @@
 import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
 import { fireEvent, render } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 import PostReference from "./PostReference.svelte";
 
 const { readQuery, prefetch, phone, cardProps } = vi.hoisted(() => ({
@@ -16,6 +17,15 @@ vi.mock("@reintersect/zero-svelte", () => ({ useZeroQuery: readQuery, usePrefetc
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: readQuery }));
 vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
   useFeatureFlag: () => ({ flagValue: false }),
+}));
+vi.mock("$lib/prefetches/useTeamChatSurface.svelte", () => ({
+  useTeamChatSurface: () => ({ state: "legacy" }),
+}));
+vi.mock("$lib/prefetches/useCirclePanePrefetch.svelte", () => ({
+  useCirclePanePrefetch: () => undefined,
+}));
+vi.mock("$lib/prefetches/useCircleChatPrefetch.svelte", () => ({
+  useCircleChatStreamPrefetch: () => undefined,
 }));
 vi.mock("$lib/utils", () => ({
   wrapApollo: (key: string | null | undefined) => (key ? `https://apollo.test/${key}` : undefined),
@@ -38,8 +48,8 @@ vi.mock("@reintersect/tiptap-svelte", async () => {
   };
 
   return {
+    conversationTitleLabel: (_value: unknown, fallback: string) => fallback,
     getMentionDisplayLabel: (value: string) => value,
-    getPostMentionDisplayLabel: (_value: unknown, fallback: string) => fallback,
     MentionCardSkeleton: Primitive,
     MentionErrorCard: Primitive,
     MentionUnavailableCard: Primitive,
@@ -49,6 +59,7 @@ vi.mock("@reintersect/tiptap-svelte", async () => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   phone.current = false;
   prefetch.mockClear();
   cardProps.length = 0;
@@ -61,7 +72,18 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const STAMP = 1_756_000_000_000;
+
+const hover = async (trigger: HTMLElement) => {
+  await fireEvent(trigger, new Event("pointerenter"));
+  await fireEvent.pointerMove(trigger, { pointerType: "mouse", movementX: 3 });
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
+  await tick();
+};
 
 const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
 const inactive = Array.from({ length: 11 }, () => ({ queries: undefined, ttl: "2m" }));
@@ -99,11 +121,14 @@ describe("PostReference", () => {
     expect(trigger.getAttribute("href")).toBe("/circles/product/conversation/post-1");
     expect(options()).toEqual(inactive);
 
-    await fireEvent(trigger, new Event(intent === "pointer" ? "pointerenter" : "focusin"));
+    const arm = () =>
+      intent === "pointer" ? hover(trigger) : fireEvent(trigger, new Event("focusin"));
+
+    await arm();
     expect(options()).toEqual(active);
     await fireEvent(trigger, new Event(intent === "pointer" ? "pointerleave" : "focusout"));
     expect(options()).toEqual(inactive);
-    await fireEvent(trigger, new Event(intent === "pointer" ? "pointerenter" : "focusin"));
+    await arm();
     expect(options()).toEqual(active);
     view.unmount();
   });
@@ -117,7 +142,7 @@ describe("PostReference", () => {
     await fireEvent.click(view.getByRole("button", { name: "Open details" }));
     expect(options()).toEqual(active);
     const trigger = view.getByRole(mobile ? "button" : "link", { name: "Product, Source post" });
-    await fireEvent(trigger, new Event("pointerenter"));
+    await hover(trigger);
     await fireEvent(trigger, new Event("pointerleave"));
     expect(options()).toEqual(active);
     await fireEvent.click(view.getByRole("button", { name: "Close details" }));
@@ -149,7 +174,7 @@ describe("PostReference", () => {
           ? "/circles/product/conversation/post-1#reply-parent-1-subreply-reply-1"
           : "/circles/product/conversation/post-1#reply-reply-1",
       );
-      await fireEvent(view.getByRole("link"), new Event("pointerenter"));
+      await hover(view.getByRole("link"));
       expect(options()[2]).toEqual({
         queries: queries.events.conversationEventByRowKey({
           postId: "post-1",

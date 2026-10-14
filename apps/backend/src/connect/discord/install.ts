@@ -10,6 +10,7 @@ import { assertNoLiveChatPeer, planChatPeer } from "#connect/chat/activation";
 import { captureChatInstalled } from "#connect/chat/analytics";
 import { chatInstallHandoffStore } from "#connect/chat/installSession";
 import { retireReplacedChatPeer } from "#connect/chat/lifecycle";
+import { alignConnectedCircleKind } from "#connect/circleKind";
 import { consumeInvite, loadUsableInvite } from "#connect/invite";
 import { readOnlyUrl } from "#connect/link";
 import { dropOneTime } from "#connect/oneTimeStore";
@@ -84,7 +85,7 @@ export const chooseDiscordChannel = Effect.fn("connect.discord.chooseChannel")(f
   const webhook = yield* createWebhook(channel.id);
   const now = new Date(yield* Clock.currentTimeMillis);
 
-  const { peerId, resumed, replaced } = yield* encryption
+  const { peerId, resumed, replaced, kindChange } = yield* encryption
     .encryptDiscordConnectWebhookToken({ peerId: plan.peerId, token: webhook.token })
     .pipe(
       Effect.flatMap((tokenEnvelope) =>
@@ -113,7 +114,7 @@ export const chooseDiscordChannel = Effect.fn("connect.discord.chooseChannel")(f
               })
               .pipe(Effect.mapError(dbFailure("Failed to activate the connection")));
 
-            return peer;
+            return { ...peer, kindChange: yield* alignConnectedCircleKind(hostTeam.id) };
           }),
         ),
       ),
@@ -186,6 +187,7 @@ export const chooseDiscordChannel = Effect.fn("connect.discord.chooseChannel")(f
     channel,
     resumed,
     replaced,
+    kindChange,
   });
 
   yield* dropOneTime({ store: chatInstallHandoffStore("discord"), id: nonce }).pipe(

@@ -8,7 +8,10 @@ import {
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { useZeroQuery } from "$lib/components/zero";
 import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
+import { useCircleChatStreamPrefetch } from "./useCircleChatPrefetch.svelte";
+import { useCirclePanePrefetch } from "./useCirclePanePrefetch.svelte";
 import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "./usePrefetchIntent.svelte";
+import { useTeamChatSurface } from "./useTeamChatSurface.svelte";
 
 interface PostPrefetchOptions {
   active: boolean;
@@ -38,13 +41,16 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
         : undefined,
     () => ({ ttl: options.ttl }),
   );
-  const eventTarget = $derived.by(() => {
+  const target = $derived.by(() => {
     if (postId === undefined) return undefined;
     const teamId = options.teamId ?? (postQuery.stale ? undefined : postQuery.current?.teamId);
     if (teamId === undefined) return undefined;
 
     return { postId, teamId };
   });
+  const surface = useTeamChatSurface(() => ({ teamId: target?.teamId, ttl: options.ttl }));
+  const eventTarget = $derived(surface.state === "legacy" ? target : undefined);
+  const paneTarget = $derived(surface.state === "chat" ? target : undefined);
   usePrefetch(() => ({
     queries:
       eventTarget && options.replyId === undefined
@@ -121,6 +127,12 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
     queries: entryTarget && calls.flagValue ? queries.calls.forPost(entryTarget) : undefined,
     ttl: options.ttl,
   }));
+
+  useCirclePanePrefetch(() => ({
+    target: paneTarget && { ...paneTarget, replyId: options.replyId },
+    ttl: options.ttl,
+  }));
+  useCircleChatStreamPrefetch(() => ({ teamId: paneTarget?.teamId, ttl: options.ttl }));
 };
 
 interface PostPrefetchIntentOptions extends Omit<PostPrefetchOptions, "active" | "ttl"> {

@@ -264,6 +264,18 @@ const searchResultEntry = ({ call, result }: SearchResultEntryOptions) =>
         excluded: found.conversationId === call.postId,
       }),
     ),
+    Match.when({ kind: "chatMessage" }, (found) =>
+      searchEntry({
+        id: found.messageId,
+        kind: "reply",
+        title: found.conversationTitle ?? found.circle.name,
+        quote: found.excerpt,
+        circle: found.circle,
+        permalink: found.link,
+        at: found.createdAt,
+        excluded: found.conversationId === call.postId,
+      }),
+    ),
     Match.when({ kind: "call" }, (found) =>
       searchEntry({
         id: found.id,

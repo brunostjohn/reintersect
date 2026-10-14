@@ -97,6 +97,14 @@ export const FIXTURE_MODEL_DETAILS: readonly ModelDetails[] = [
   },
   {
     provider: "AnthropicClaudeCode",
+    id: "fixture:circle-reply",
+    displayName: "Fixture: Circle reply",
+    description:
+      "Calls one read tool, then answers with Reply and quotes the request. For @Reintersect in a circle or a direct conversation.",
+    reasoningEfforts: FIXTURE_EFFORTS,
+  },
+  {
+    provider: "AnthropicClaudeCode",
     id: "fixture:long-coding-turn",
     displayName: "Fixture: Long coding turn",
     description:

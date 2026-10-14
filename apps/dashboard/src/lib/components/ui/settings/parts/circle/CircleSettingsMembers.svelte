@@ -1,10 +1,9 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
-  import { queries } from "@reintersect/zero";
   import ChatRosterSections from "$lib/components/connect/roster/ChatRosterSections.svelte";
-  import { MembersTable } from "$lib/components/teams/membersTable";
-  import { useZeroQuery } from "$lib/components/zero";
+  import InviteTrigger from "$lib/components/teams/InviteTrigger.svelte";
   import CircleSettingsPage from "./CircleSettingsPage.svelte";
+  import { CircleMembersList, CircleMembersToolbar, useCircleMembersState } from "./members";
 
   interface Props {
     slug: string;
@@ -12,19 +11,28 @@
 
   const { slug }: Props = $props();
 
-  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
-  const teamId = $derived(
-    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current.id : undefined,
-  );
+  const list = useCircleMembersState(() => ({ slug }));
 </script>
+
+{#snippet inviteAction()}
+  <InviteTrigger
+    class="h-9 w-full bg-brand-600 px-3.5 text-[13px] text-white shadow-sm hover:bg-brand-700 @sm/settings:w-auto"
+    {slug}
+  />
+{/snippet}
 
 <CircleSettingsPage
   {slug}
   title={m.common_labels_members()}
   description={m.settings_circle_members_description()}
+  actions={list.visibility === "private" ? inviteAction : undefined}
 >
-  <MembersTable {slug} />
-  {#if teamId}
-    <ChatRosterSections {teamId} class="mt-12" />
+  <div class="flex flex-col gap-3">
+    <CircleMembersToolbar {list} />
+    <CircleMembersList {list} />
+  </div>
+
+  {#if list.circleId}
+    <ChatRosterSections teamId={list.circleId} class="mt-12" />
   {/if}
 </CircleSettingsPage>

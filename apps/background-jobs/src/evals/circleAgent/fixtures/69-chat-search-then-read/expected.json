@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "Search finds Sam's chat message, and reading the chat around it shows what he promised before quoting it.",
+  "minReads": 2,
+  "reads": [
+    { "tool": "SearchReintersect" },
+    { "tool": "ReadCircleChat", "args": { "messageId": "msg-sam-deck" } }
+  ],
+  "answerIncludes": ["chargeback", "#chat-msg-sam-deck"]
+}

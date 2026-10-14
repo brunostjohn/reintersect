@@ -13,9 +13,15 @@
     state?: "populated" | "loading" | "error" | "empty";
     surface?: "desktop" | "mobile";
     renaming?: boolean;
+    origin?: "post" | "directMessage";
   }
 
-  const { state = "populated", surface = "desktop", renaming = false }: Props = $props();
+  const {
+    state = "populated",
+    surface = "desktop",
+    renaming = false,
+    origin = "post",
+  }: Props = $props();
 
   const person = (firstName: string, lastName: string) => ({
     firstName,
@@ -54,8 +60,25 @@
     hasError: false,
   };
 
+  const fromDirectMessage = {
+    ...populated,
+    title: "Write up the launch notes",
+    copiedFromId: null,
+    initiatedFromPostId: null,
+    initiatedFromDirectMessageId: "message-story",
+    sharedWithCircles: [],
+  };
+
+  const directMessage = {
+    id: "message-story",
+    fromMemberId: "member-story",
+    toMemberId: "member-ada",
+    fromMember: { id: "member-story", user: person("Bruno", "St John") },
+    toMember: { id: "member-ada", user: person("Ada", "Lovelace") },
+  };
+
   const conversation = $derived.by(() => {
-    if (state === "populated") return populated;
+    if (state === "populated") return origin === "directMessage" ? fromDirectMessage : populated;
     if (state === "empty") {
       return {
         ...populated,
@@ -101,10 +124,11 @@
 
   if (untrack(() => surface) === "mobile") setIsPhoneContext();
   setContext(AUTH_CTX_KEY, { memberId: "member-story" });
-  setStoryZero((queryName) => ({
-    current: queryName === "posts.recent" ? posts : conversation,
-    details,
-  }));
+  setStoryZero((queryName) => {
+    if (queryName === "people.messageWithPeople") return { current: directMessage, details };
+
+    return { current: queryName === "posts.recent" ? posts : conversation, details };
+  });
 </script>
 
 <Tooltip.Provider>

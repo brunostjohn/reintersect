@@ -8,5 +8,6 @@
   "common_a11y_view_image": "View image",
   "common_a11y_setup_progress": "Setup progress",
   "common_a11y_actions_for": "Actions for {name}",
-  "common_a11y_message_composer": "Message composer"
+  "common_a11y_message_composer": "Message composer",
+  "common_a11y_filter_trigger": "Filter: {filter}"
 }

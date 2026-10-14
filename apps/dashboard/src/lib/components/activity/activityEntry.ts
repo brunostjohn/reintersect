@@ -1,0 +1,206 @@
+import type { ConversationType } from "@reintersect/database/browser";
+import type { ChatCapableCircle } from "@reintersect/database/circleChat";
+import type {
+  ActivityItemState,
+  ActivityReason,
+  ActivitySubjectKind,
+  ActivityTier,
+  ActivityVerb,
+  ConversationPhase,
+} from "@reintersect/effect/schema";
+import type { ActivityCircleView, ActivityEntry, ActivityPersonView } from "./types";
+import { isChatCapableCircle } from "@reintersect/database/circleChat";
+import { Option, pipe } from "effect";
+
+interface ActivityUserRow {
+  readonly firstName?: string | null;
+  readonly lastName?: string | null;
+  readonly image?: string | null;
+}
+
+export interface ActivityActorRow {
+  readonly id: string;
+  readonly user?: ActivityUserRow | null;
+}
+
+interface ActivityCircleRow extends ChatCapableCircle {
+  readonly id: string;
+  readonly name: string;
+  readonly emoji: string;
+  readonly slug: string;
+  readonly kind?: string | null;
+}
+
+interface ActivityCardRow {
+  readonly titleText?: string | null;
+  readonly titleSource?: string | null;
+  readonly phase?: ConversationPhase | null;
+  readonly circleStatus?: { readonly phase: ConversationPhase } | null;
+}
+
+interface ActivityMessageRow {
+  readonly postId?: string | null;
+  readonly team?: ActivityCircleRow | null;
+  readonly post?: {
+    readonly team?: ActivityCircleRow | null;
+    readonly card?: ActivityCardRow | null;
+  } | null;
+}
+
+export interface ActivityItemSource {
+  readonly id: string;
+  readonly subjectKind: ActivitySubjectKind;
+  readonly subjectId: string;
+  readonly tier: ActivityTier;
+  readonly reason: ActivityReason;
+  readonly postId?: string | null;
+  readonly title?: string | null;
+  readonly titleByMachine: boolean;
+  readonly primaryVerb?: ActivityVerb | null;
+  readonly target?: string | null;
+  readonly state: ActivityItemState;
+  readonly newCount: number;
+  readonly urgency: number;
+  readonly reasonAt: number;
+  readonly lastEventAt: number;
+  readonly agentKind?: ConversationType | null;
+  readonly reasonActor?: ActivityActorRow | null;
+  readonly circle?: ActivityCircleRow | null;
+  readonly card?: ActivityCardRow | null;
+  readonly message?: ActivityMessageRow | null;
+}
+
+export const activityPersonOf = (actor: ActivityActorRow): Option.Option<ActivityPersonView> =>
+  pipe(
+    Option.fromNullable(actor.user),
+    Option.map((user) => {
+      const name = [user.firstName, user.lastName].filter(Boolean).join(" ");
+
+      return { id: actor.id, name, firstName: user.firstName || name, image: user.image ?? null };
+    }),
+    Option.filter(({ name }) => name.length > 0),
+  );
+
+const circleOf = (circle: ActivityCircleRow): ActivityCircleView => ({
+  id: circle.id,
+  name: circle.name,
+  emoji: circle.emoji,
+  slug: circle.slug,
+  chat: (circle.kind ?? "chat") === "chat" && isChatCapableCircle(circle),
+});
+
+const phaseOf = (card: ActivityCardRow) => card.phase ?? card.circleStatus?.phase ?? null;
+
+const named = (text: string | null | undefined) =>
+  pipe(
+    Option.fromNullable(text),
+    Option.filter((value) => value.trim().length > 0),
+  );
+
+type ActivityPlace = Pick<
+  ActivityEntry,
+  "circle" | "postId" | "phase" | "title" | "titleByMachine"
+>;
+
+const storedPlace = (row: ActivityItemSource): ActivityPlace => ({
+  circle: pipe(Option.fromNullable(row.circle), Option.map(circleOf), Option.getOrNull),
+  postId: row.postId ?? null,
+  phase: pipe(Option.fromNullable(row.card), Option.map(phaseOf), Option.getOrNull),
+  title: pipe(
+    named(row.title),
+    Option.orElse(() => named(row.card?.titleText)),
+    Option.getOrNull,
+  ),
+  titleByMachine: row.titleByMachine,
+});
+
+const chatMessagePlace = (row: ActivityItemSource): ActivityPlace => {
+  const stored = storedPlace(row);
+  const message = Option.fromNullable(row.message);
+  const card = Option.flatMapNullable(message, ({ post }) => post?.card);
+  const circle = pipe(
+    Option.flatMapNullable(message, ({ team, post }) => team ?? post?.team),
+    Option.map(circleOf),
+    Option.orElse(() => Option.fromNullable(stored.circle)),
+  );
+  const conversationTitle = Option.flatMap(card, ({ titleText }) => named(titleText));
+
+  return {
+    circle: Option.getOrNull(circle),
+    postId: Option.match(message, {
+      onNone: () => stored.postId,
+      onSome: ({ postId }) => postId ?? null,
+    }),
+    phase: pipe(
+      Option.map(card, phaseOf),
+      Option.getOrElse(() => stored.phase),
+    ),
+    title: pipe(
+      conversationTitle,
+      Option.orElse(() => Option.map(circle, ({ name }) => name)),
+      Option.getOrElse(() => stored.title),
+    ),
+    titleByMachine: Option.match(conversationTitle, {
+      onNone: () => Option.isNone(circle) && stored.titleByMachine,
+      onSome: () => Option.exists(card, ({ titleSource }) => titleSource === "machine"),
+    }),
+  };
+};
+
+export interface ActivitySubjectNames {
+  readonly promiseText?: string | null | undefined;
+  readonly moveRequest?:
+    | { readonly title?: string | null; readonly team?: ActivityCircleRow | null | undefined }
+    | null
+    | undefined;
+}
+
+export const activityEntryNamedBySubject = (
+  entry: ActivityEntry,
+  { promiseText, moveRequest }: ActivitySubjectNames,
+): ActivityEntry => ({
+  ...entry,
+  title: pipe(
+    named(promiseText),
+    Option.orElse(() => named(moveRequest?.title)),
+    Option.getOrElse(() => entry.title),
+  ),
+  circle: pipe(
+    Option.fromNullable(moveRequest?.team),
+    Option.map(circleOf),
+    Option.getOrElse(() => entry.circle),
+  ),
+});
+
+export const isOwnPromiseItem = ({
+  subjectKind,
+  reason,
+}: Pick<ActivityEntry, "subjectKind" | "reason">) =>
+  subjectKind === "promise" && (reason === "promiseDue" || reason === "promiseOverdue");
+
+export const namesCircleBesideTitle = ({
+  circle,
+  title,
+}: Pick<ActivityEntry, "circle" | "title">) => circle !== null && circle.name !== title;
+
+export const activityEntryOf = (row: ActivityItemSource): ActivityEntry => ({
+  id: row.id,
+  subjectKind: row.subjectKind,
+  subjectId: row.subjectId,
+  tier: row.tier,
+  reason: row.reason,
+  actor: pipe(
+    Option.fromNullable(row.reasonActor),
+    Option.flatMap(activityPersonOf),
+    Option.getOrNull,
+  ),
+  agentKind: row.agentKind ?? null,
+  ...(row.subjectKind === "chatMessage" ? chatMessagePlace(row) : storedPlace(row)),
+  verb: row.primaryVerb ?? null,
+  target: row.target ?? null,
+  state: row.state,
+  newCount: row.newCount,
+  urgency: row.urgency,
+  reasonAt: row.reasonAt,
+  lastEventAt: row.lastEventAt,
+});

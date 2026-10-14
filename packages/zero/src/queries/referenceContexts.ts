@@ -6,6 +6,8 @@ import { hasAccess } from "#helpers/index";
 
 export const REFERENCE_CONTEXTS_PER_POST_MAX = 8;
 
+export const REFERENCE_CONTEXTS_PER_MESSAGE_MAX = 8;
+
 export const referenceContextQueries = {
   forPost: defineQuery(Schema.Struct({ postId: Schema.String }), ({ args: { postId }, ctx }) =>
     builder.referenceContext
@@ -18,6 +20,26 @@ export const referenceContextQueries = {
       )
       .orderBy("updatedAt", "desc")
       .limit(REFERENCE_CONTEXTS_PER_POST_MAX),
+  ),
+  forMessage: defineQuery(
+    Schema.Struct({ messageId: Schema.String }),
+    ({ args: { messageId }, ctx }) =>
+      builder.referenceContext
+        .where("commentId", "=", messageId)
+        .where("status", "=", "ready")
+        .whereExists(
+          "comment",
+          (comment) =>
+            comment.where("id", "=", messageId).where(({ exists, or }) =>
+              or(
+                exists("team", hasAccess(ctx)),
+                exists("post", (post) => post.whereExists("team", hasAccess(ctx))),
+              ),
+            ),
+          { scalar: true },
+        )
+        .orderBy("updatedAt", "desc")
+        .limit(REFERENCE_CONTEXTS_PER_MESSAGE_MAX),
   ),
 };
 

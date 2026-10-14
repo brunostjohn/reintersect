@@ -72,9 +72,20 @@ declare global {
         memberCount: number;
       };
       focusReply?: boolean;
+      focusComposer?: boolean;
       settingsReturnMeToUrl?: string;
       settingsHistoryBackTo?: string;
       activeAgentConversationId?: string;
+      circlePane?: string | null;
+      circlePaneRestored?: boolean;
+      circleAbout?: boolean;
+      circleAboutFrom?: Exclude<
+        import("$lib/components/circleChat/pane/types").CircleAboutSource,
+        "url"
+      >;
+      activityItem?: string;
+      dmContext?: boolean;
+      dmMove?: boolean;
       callEntry?: import("$lib/components/calls/callRecord").CallEntryState;
     }
     // interface Platform {}

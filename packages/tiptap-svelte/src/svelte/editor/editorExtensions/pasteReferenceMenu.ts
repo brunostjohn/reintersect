@@ -1,5 +1,6 @@
 import type { ExternalReferenceDetails, ExternalReferenceTarget } from "@reintersect/effect/schema";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { ReferencePasteChooseMethod } from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
 import type { ReferenceInsertMethod } from "#svelte/nodes/externalReference/index.ts";
 import type { OpenReferencePaste } from "./referencePasteState";
 import {
@@ -24,9 +25,11 @@ import {
 } from "./pendingReferences";
 import { resolvePastedLink } from "./publicLinkResolve";
 import { createReferencePasteController } from "./referencePasteController.svelte";
+import { referencePasteKeyIntent } from "./referencePasteKeys";
 import {
   CLOSE_REFERENCE_PASTE,
   canOpenReferencePaste,
+  hasLeftReferencePaste,
   referencePasteKey,
   referencePasteState,
 } from "./referencePasteState";
@@ -59,7 +62,7 @@ interface ResolveTitleOptions {
   target: ExternalReferenceTarget;
 }
 
-const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
+const MENU_PICK_METHODS: ReadonlySet<ReferenceInsertMethod> = new Set(["keyboard", "pointer"]);
 
 const decodeAttrs = Schema.decodeUnknownOption(ExternalReferenceAttrsSchema);
 
@@ -131,6 +134,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
     const land = ({ attrs, display, method, open }: LandReferenceOptions) => {
       const { view } = editor;
       const { from, to } = open;
+      const { selection } = view.state;
       const tr = replaceRangeWithReference(closeHistory(view.state.tr), {
         from,
         to,
@@ -143,10 +147,16 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
         ? addPendingReference(tr, { from: at, to: at + (tr.doc.nodeAt(at)?.nodeSize ?? 1) })
         : undefined;
 
+      if (hasLeftReferencePaste(open, view.state)) {
+        tr.setSelection(selection.map(tr.doc, tr.mapping));
+      }
       report({ provider: attrs.provider, display, method, url: attrs.url });
       view.dispatch(tr.setMeta(referencePasteKey, CLOSE_REFERENCE_PASTE));
-      editor.commands.focus();
       if (token && target) resolveTitle({ token, attrs, target });
+    };
+
+    const refocusAfter = (method: ReferenceInsertMethod) => {
+      if (MENU_PICK_METHODS.has(method)) editor.commands.focus();
     };
 
     const choose = (display: ReferenceDisplay, method: ReferenceInsertMethod) => {
@@ -156,6 +166,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
 
       if (display !== "link" && open.attrs) {
         land({ attrs: open.attrs, display, method, open });
+        refocusAfter(method);
         return;
       }
 
@@ -168,7 +179,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       }
 
       view.dispatch(view.state.tr.setMeta(referencePasteKey, CLOSE_REFERENCE_PASTE));
-      editor.commands.focus();
+      refocusAfter(method);
     };
 
     const settle = (token: symbol, attrs: ExternalReferenceAttrs | undefined) => {
@@ -241,8 +252,18 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       contexts,
       editor,
       onChoose: choose,
-      onDismiss: dismiss,
+      onDismiss: () => dismiss("escape"),
     });
+
+    const settleLeft = (method: ReferencePasteChooseMethod) => {
+      if (editor.isDestroyed) return;
+
+      const { view } = editor;
+      const open = referencePasteKey.getState(view.state);
+      if (!open || view.composing || !hasLeftReferencePaste(open, view.state)) return;
+
+      controller.chooseHighlighted(method);
+    };
 
     return [
       ...(sharesPendingPlugin ? [] : [pendingReferencePlugin()]),
@@ -258,8 +279,21 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
               return true;
             }
 
-            if (!MODIFIER_KEYS.has(event.key)) dismiss("typed_through");
+            const intent = referencePasteKeyIntent(event);
+
+            if (intent === "keep") dismiss("typed_through");
+            if (intent === "leave") controller.chooseHighlighted("away");
             return false;
+          },
+          handleDOMEvents: {
+            compositionend: (view) => {
+              if (referencePasteKey.getState(view.state)) setTimeout(() => settleLeft("typing"));
+              return false;
+            },
+            paste: () => {
+              controller.chooseHighlighted("away");
+              return false;
+            },
           },
           handlePaste(view, event) {
             const { schema, selection, storedMarks } = view.state;
@@ -308,6 +342,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
             const previous = referencePasteKey.getState(previousState);
 
             controller.update(view, previousState);
+            settleLeft(view.state.doc === previousState.doc ? "away" : "typing");
             if (!previous || referencePasteKey.getState(view.state) || session.reported) return;
 
             report({

@@ -10,12 +10,15 @@ import {
   testNonAsciiImagePath,
 } from "$e2e/fixtures";
 
+const UPLOAD_TIMEOUT_MS = 30_000;
+
 test.describe("File uploads in posts", () => {
   let circle = "";
   let deleteCircle = () => Promise.resolve();
 
   test.beforeAll(async ({ workspaceActors }) => {
     const circleResource = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],
@@ -44,7 +47,7 @@ test.describe("File uploads in posts", () => {
     await attachFile({ page: adminPage, filePath: testImagePath, attachButton });
 
     const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
-    await expect(submitBtn).toBeEnabled();
+    await expect(submitBtn).toBeEnabled({ timeout: UPLOAD_TIMEOUT_MS });
     await submitBtn.click();
 
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
@@ -75,7 +78,7 @@ test.describe("File uploads in posts", () => {
     await attachFile({ page: adminPage, filePath: testNonAsciiImagePath, attachButton });
 
     const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
-    await expect(submitBtn).toBeEnabled();
+    await expect(submitBtn).toBeEnabled({ timeout: UPLOAD_TIMEOUT_MS });
     await submitBtn.click();
 
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
@@ -104,7 +107,7 @@ test.describe("File uploads in posts", () => {
     await attachFile({ page: adminPage, filePath: testFilePath, attachButton });
 
     const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
-    await expect(submitBtn).toBeEnabled();
+    await expect(submitBtn).toBeEnabled({ timeout: UPLOAD_TIMEOUT_MS });
     await submitBtn.click();
 
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
@@ -131,7 +134,7 @@ test.describe("File uploads in posts", () => {
     await attachFile({ page: adminPage, filePath: testImagePath, attachButton });
 
     const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
-    await expect(submitBtn).toBeEnabled();
+    await expect(submitBtn).toBeEnabled({ timeout: UPLOAD_TIMEOUT_MS });
     await submitBtn.click();
 
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));

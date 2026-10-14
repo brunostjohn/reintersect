@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
   PrismaClientService,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -14,6 +15,7 @@ import {
   transcriptMessageData,
 } from "@reintersect/database/agentTranscript/prisma";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import { type ActivityReasonEntry, activitySubjectKey } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, Option, Order, TestClock } from "effect";
@@ -225,6 +227,59 @@ const testLayer = (captures: Capture[], failCapture = false) =>
 const resolve = (chatId = CONVERSATION_ID) =>
   resolveClientToolCall({ chatId, subject: SUBJECT, ...ANSWER });
 
+const QUESTION_SUBJECT_KEY = activitySubjectKey("agentChat", CONVERSATION_ID);
+
+const reasonEntry = (
+  reason: ActivityReasonEntry["reason"],
+  tier: ActivityReasonEntry["tier"],
+): ActivityReasonEntry => ({
+  reason,
+  tier,
+  actorId: null,
+  at: FINISHED_AT,
+  sourceKey: `n-${reason}`,
+  target: null,
+  verb: null,
+});
+
+interface SeedChatItemOptions {
+  readonly memberId: string;
+  readonly reasons: Array.NonEmptyReadonlyArray<ActivityReasonEntry>;
+}
+
+const seedChatItem = Effect.fn("test.seedChatItem")(function* ({
+  memberId,
+  reasons,
+}: SeedChatItemOptions) {
+  const db = yield* PrismaService;
+
+  const lead = Array.lastNonEmpty(reasons);
+  const at = new Date(FINISHED_AT);
+
+  yield* db.activityItem.create({
+    data: {
+      memberId,
+      subjectKey: QUESTION_SUBJECT_KEY,
+      subjectKind: "agentChat",
+      subjectId: CONVERSATION_ID,
+      tier: lead.tier,
+      reason: lead.reason,
+      reasonAt: at,
+      reasons: [...reasons],
+      sourceKeys: Array.map(reasons, ({ sourceKey }) => sourceKey),
+      lastEventAt: at,
+    },
+  });
+});
+
+const chatItem = (memberId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.activityItem.findUniqueOrThrow({
+      where: { memberId_subjectKey: { memberId, subjectKey: QUESTION_SUBJECT_KEY } },
+      select: { state: true, tier: true, reason: true, sourceKeys: true },
+    }),
+  );
+
 describe("resolveClientToolCall", () => {
   it.effect("writes only the answered item, its detail and the chain summary", () => {
     const captures: Capture[] = [];
@@ -341,6 +396,34 @@ describe("resolveClientToolCall", () => {
       expect(yield* storedRows).toEqual(expectedRows(ASKING));
       expect(yield* storedMessage).toMatchObject({
         transcriptSummary: { pendingClientTools: [{ toolCallId: TOOL_CALL_ID }] },
+      });
+    }).pipe(Effect.provide(testLayer(captures)));
+  });
+
+  it.effect("settles the question for every member and keeps their own reasons", () => {
+    const captures: Capture[] = [];
+
+    return Effect.gen(function* () {
+      yield* seedReply(true);
+      yield* seedChatItem({
+        memberId: BRUNO_MEMBER_ID,
+        reasons: [reasonEntry("agentQuestion", "needsYou")],
+      });
+      yield* seedChatItem({
+        memberId: FABIA_MEMBER_ID,
+        reasons: [
+          reasonEntry("agentShared", "worthKnowing"),
+          reasonEntry("agentNeedsInput", "needsYou"),
+        ],
+      });
+
+      expect(Option.isSome(yield* resolve())).toBe(true);
+      expect(yield* chatItem(BRUNO_MEMBER_ID)).toMatchObject({ state: "done" });
+      expect(yield* chatItem(FABIA_MEMBER_ID)).toStrictEqual({
+        state: "new",
+        tier: "worthKnowing",
+        reason: "agentShared",
+        sourceKeys: ["n-agentShared"],
       });
     }).pipe(Effect.provide(testLayer(captures)));
   });

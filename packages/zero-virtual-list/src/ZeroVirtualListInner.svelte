@@ -13,6 +13,7 @@
   import { EndFollow, RETURN_QUIET_MS } from "./endFollow.svelte";
   import { type AnchorCapture, HistoryAnchor } from "./history.svelte";
   import { Lander } from "./lander";
+  import { useListSettling } from "./listSettling";
   import { ensureVisibleOffset, navigationOffset } from "./navigationOffset";
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
   import { ParkPager } from "./parkPager.svelte";
@@ -32,6 +33,7 @@
   const LIST_SKELETON_DELAY_MS = 300;
   const VEIL_SKELETON_DELAY_MS = 120;
   const EDGE_INDICATOR_DELAY_MS = 150;
+  const NAVIGATION_HIGHLIGHT_MS = 2500;
 
   let {
     getScrollElement,
@@ -40,6 +42,7 @@
     toStartRow,
     getRowKey,
     groupEndKey,
+    hiddenRowKeys,
     compareRows,
     shouldHoldLiveRow,
     mergeHeldLiveRow,
@@ -50,6 +53,7 @@
     itemSize,
     estimateRowSize,
     overscan,
+    pinnedRowKeys,
     viewportInsetTop = 0,
     viewportInsetBottom = 0,
     permalinkID,
@@ -73,7 +77,8 @@
 
   let listElement = $state<HTMLElement | null>(null);
   let navigationTarget = $state<RowKey | null>(null);
-  let navigationHighlight = $state<{ key: RowKey } | null>(null);
+  let navigationHighlight = $state.raw<{ key: RowKey } | null>(null);
+  let navigationArrival = $state.raw<{ key: RowKey } | null>(null);
   let hasNavigated = $state(false);
   $effect(() => {
     const request = navigationHighlight;
@@ -82,13 +87,16 @@
     const frame = requestAnimationFrame(() => {
       navigationTarget = request.key;
     });
+    return () => cancelAnimationFrame(frame);
+  });
+  $effect(() => {
+    const request = navigationHighlight;
+    if (request === null || navigationArrival !== request) return;
+
     const timeout = setTimeout(() => {
       navigationTarget = null;
-    }, 2500);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timeout);
-    };
+    }, NAVIGATION_HIGHLIGHT_MS);
+    return () => clearTimeout(timeout);
   });
 
   const contextHash = $derived(JSON.stringify(canonicalJson(listContextParams ?? null)));
@@ -103,6 +111,7 @@
     tailRows: () => tailRows ?? NO_TAIL,
     compareRows,
     isRetired: isTailRowRetired,
+    hiddenKeys: () => hiddenRowKeys,
   });
   // svelte-ignore state_referenced_locally
   const viewport = new EffectiveViewport({
@@ -145,6 +154,7 @@
         bottom: geometry.bottomInset + (endInset ?? 0),
       }),
       stationaryReader: () => stationaryReader ?? false,
+      pinnedRowKeys: () => pinnedRowKeys,
     }),
   );
   // svelte-ignore state_referenced_locally
@@ -239,9 +249,14 @@
       target.abandon();
       if (ensureVisible) lander.cancel();
       navigationTarget = null;
-      navigationHighlight = ensureVisible ? null : { key };
+      const highlight = ensureVisible ? null : { key };
+      navigationHighlight = highlight;
+      navigationArrival = null;
       hasNavigated = true;
-      if (rowFollow.land({ key, smooth: smoothFollow })) return;
+      if (rowFollow.land({ key, smooth: smoothFollow })) {
+        navigationArrival = highlight;
+        return;
+      }
 
       const targetOf = () => {
         if (!ensureVisible) return centerTargetOf(key);
@@ -274,7 +289,12 @@
           });
         }
       }
-      lander.land({ target: targetOf, smooth });
+      const arrive = () => {
+        if (highlight === null || navigationHighlight !== highlight) return;
+
+        navigationArrival = highlight;
+      };
+      lander.land({ target: targetOf, smooth, onStable: arrive, onDone: arrive });
     },
   });
   $effect(() => {
@@ -377,6 +397,10 @@
       compareRows: () => compareRows,
       targetPending: () => target.pending,
       clampedMutate,
+      settled: () => {
+        pagers.reclaimRows();
+        parkPager.reclaimRows();
+      },
     }),
   );
   // svelte-ignore state_referenced_locally
@@ -535,7 +559,7 @@
     onScrollStart: scrollHover.invalidate,
   });
   // svelte-ignore state_referenced_locally
-  new ParkPager<TRow, TStartRow>({
+  const parkPager = new ParkPager<TRow, TStartRow>({
     run,
     keyOf: getRowKey,
     toStartRow,
@@ -545,11 +569,12 @@
     pageSize: () => pageSize ?? DEFAULT_PAGE_SIZE,
     calm: () => scrollCalm.calm,
     targetPending: () => target.pending || pagers.hasPendingStructuralChanges,
-    visibleRange: () => virtualizer.range,
+    visibleRange: () => composite.runRange(virtualizer.range),
     getScrollElement,
     parkMutate: clampedMutate,
   });
-  provideRowUpgrades(() => target.veiled || scrollCalm.calm);
+  const settling = useListSettling();
+  provideRowUpgrades(() => settling?.() !== true && (target.veiled || scrollCalm.calm));
   provideRowVisibility(ROW_INTERACTIVE_OVERSCAN, () => getScrollElement(), viewportInsets);
 
   $effect(() => {
@@ -588,7 +613,8 @@
     const cached = attachments.get(key);
     if (cached !== undefined) return cached;
 
-    const attachment = measureRow(virtualizer, () => composite.indexOfKey(key) ?? -1);
+    const measure = measureRow(virtualizer, () => composite.indexOfKey(key) ?? -1);
+    const attachment: Attachment<HTMLElement> = (node) => untrack(() => measure(node));
     attachments.set(key, attachment);
     return attachment;
   };
@@ -692,19 +718,24 @@
         virtualizer.totalSize - geometry.bottomInset,
       )}
     {/if}
-    {#each renderedRows as { item, row } (item.key)}
+    {#each renderedRows as rendered (rendered.item.key)}
+      {@const row = rendered.row}
+      {@const index = rendered.item.index}
+      {@const previous = neighbourAt(index - 1)}
+      {@const next = neighbourAt(index + 1)}
+
       <div
-        data-vrow-index={item.index}
-        data-vrow-key={String(item.key)}
+        data-vrow-index={index}
+        data-vrow-key={String(rendered.item.key)}
         data-navigation-target={navigationTarget === getRowKey(row) ? "" : undefined}
         data-permalink-target={isPermalinkTarget(getRowKey(row)) ? "" : undefined}
         style:position="absolute"
-        style:top="{item.start - viewport.scrollMargin - virtualizer.pendingShift}px"
+        style:top="{rendered.item.start - viewport.scrollMargin - virtualizer.pendingShift}px"
         style:left="0"
         style:right="0"
         {@attach attachmentFor(getRowKey(row))}
       >
-        {@render children(row, item.index, neighbourAt(item.index - 1), neighbourAt(item.index + 1))}
+        {@render children(row, index, previous, next)}
       </div>
     {/each}
   </div>

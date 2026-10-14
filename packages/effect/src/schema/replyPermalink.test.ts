@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatAgentMessagePermalinkHash,
   formatAssetPermalinkHash,
+  formatChatMessagePermalinkHash,
   formatConversationPermalinkHash,
   formatDecisionPermalinkHash,
   formatMessagePermalinkHash,
@@ -89,7 +90,17 @@ describe("permalink hash union", () => {
     });
   });
 
-  it.each(["", "#conversation-", "#message-", "#notification-", "#agent-", "#other-id"])(
+  it("formats and parses a circle chat message target", () => {
+    const hash = formatChatMessagePermalinkHash("chatmsg123");
+
+    expect(hash).toBe("#chat-chatmsg123");
+    expect(parsePermalinkHash(hash)).toStrictEqual({
+      kind: "chatMessage",
+      messageId: "chatmsg123",
+    });
+  });
+
+  it.each(["", "#conversation-", "#message-", "#notification-", "#agent-", "#chat-", "#other-id"])(
     "ignores unsupported hash %s",
     (hash) => {
       expect(parsePermalinkHash(hash)).toBeUndefined();

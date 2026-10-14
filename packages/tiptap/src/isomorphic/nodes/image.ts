@@ -341,9 +341,9 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
   },
 
   onTransaction({ transaction }) {
-    transaction.steps.forEach((step) => {
+    transaction.steps.forEach((step, index) => {
       if (step instanceof ReplaceStep && step.slice.size === 0) {
-        const deletedPages = transaction.before.content.cut(step.from, step.to);
+        const deletedPages = transaction.docs[index].content.cut(step.from, step.to);
 
         deletedPages.forEach((node) => {
           if (node.type.name === "image") {

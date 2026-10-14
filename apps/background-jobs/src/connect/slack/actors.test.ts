@@ -5,8 +5,8 @@ import { SlackApiError, SlackPlatformCause, SlackRequestCause } from "@reinterse
 import { Slack } from "@reintersect/effect/services";
 import { makeSlackStub } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Layer, Option, Redacted, TestClock } from "effect";
-import { resolveSlackActor } from "#connect/slack/actors";
+import { Effect, Layer, Option, Redacted, Ref, TestClock } from "effect";
+import { refreshSlackActor, resolveSlackActor } from "#connect/slack/actors";
 import { ConnectApplyRetryableError } from "#connect/types";
 
 const NOW = Date.parse("2026-09-28T12:00:00.000Z");
@@ -69,7 +69,7 @@ const setup = Effect.gen(function* () {
   });
 });
 
-const resolve = resolveSlackActor({
+const AUTHOR = {
   sourcePeerId: SLACK_PEER_ID,
   slackUserId: SLACK_USER_ID,
   slack: {
@@ -81,7 +81,39 @@ const resolve = resolveSlackActor({
     },
     token: Redacted.make("xoxb-test"),
   },
-});
+};
+
+const resolve = resolveSlackActor(AUTHOR);
+
+const refresh = refreshSlackActor(AUTHOR);
+
+const DAY_MS = 24 * 60 * 60_000;
+
+const seedActor = (refreshedAt: Date) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.actor.create({
+      data: {
+        kind: "external",
+        sourcePeerId: SLACK_PEER_ID,
+        externalUserId: SLACK_USER_ID,
+        displayName: "Old name",
+        profileRefreshedAt: refreshedAt,
+      },
+    }),
+  );
+
+const countingLookups = (lookups: Ref.Ref<number>) =>
+  Layer.succeed(
+    Slack,
+    Slack.make(
+      makeSlackStub({
+        userInfo: () =>
+          Ref.update(lookups, (count) => count + 1).pipe(
+            Effect.as(slackUser(Option.some("aaron@rocicorp.example"))),
+          ),
+      }),
+    ),
+  );
 
 const actorRow = Effect.flatMap(PrismaService, (db) =>
   db.actor.findUniqueOrThrow({
@@ -168,6 +200,22 @@ describe("resolveSlackActor", () => {
     }).pipe(Effect.provide(layerFailing(userNotFound))),
   );
 
+  it.effect("answers a known author at once, without asking Slack, however old the profile", () =>
+    Effect.gen(function* () {
+      const lookups = yield* Ref.make(0);
+
+      yield* setup;
+
+      const stale = yield* seedActor(new Date(NOW - 2 * DAY_MS));
+      const resolved = yield* resolve.pipe(Effect.provide(countingLookups(lookups)));
+      const actor = yield* actorRow;
+
+      expect(resolved).toEqual({ id: stale.id });
+      expect(yield* Ref.get(lookups)).toBe(0);
+      expect(actor.displayName).toBe("Old name");
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
   it.effect("retries a new author while Slack is unreachable", () =>
     Effect.gen(function* () {
       yield* setup;
@@ -175,6 +223,61 @@ describe("resolveSlackActor", () => {
       const error = yield* Effect.flip(resolve);
 
       expect(error).toEqual(new ConnectApplyRetryableError({ code: "request_failed" }));
+    }).pipe(Effect.provide(layerFailing(unreachable))),
+  );
+});
+
+describe("refreshSlackActor", () => {
+  it.effect("refreshes a profile older than a day", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* seedActor(new Date(NOW - 2 * DAY_MS));
+      yield* refresh;
+
+      expect(yield* actorRow).toMatchObject({
+        displayName: "Aaron",
+        profileRefreshedAt: new Date(NOW),
+        private: { externalEmail: "aaron@rocicorp.example" },
+      });
+    }).pipe(Effect.provide(layerAnswering(Option.some("aaron@rocicorp.example")))),
+  );
+
+  it.effect("leaves a profile refreshed within the day alone", () =>
+    Effect.gen(function* () {
+      const lookups = yield* Ref.make(0);
+
+      yield* setup;
+      yield* seedActor(new Date(NOW - DAY_MS / 2));
+      yield* refresh.pipe(Effect.provide(countingLookups(lookups)));
+
+      expect(yield* Ref.get(lookups)).toBe(0);
+      expect((yield* actorRow).displayName).toBe("Old name");
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("does nothing for someone who has no actor yet", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const lookups = yield* Ref.make(0);
+
+      yield* setup;
+      yield* refresh.pipe(Effect.provide(countingLookups(lookups)));
+
+      expect(yield* Ref.get(lookups)).toBe(0);
+      expect(yield* db.actor.count({ where: { sourcePeerId: SLACK_PEER_ID } })).toBe(0);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("keeps the stale profile when Slack cannot answer", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* seedActor(new Date(NOW - 2 * DAY_MS));
+      yield* refresh;
+
+      expect(yield* actorRow).toMatchObject({
+        displayName: "Old name",
+        profileRefreshedAt: new Date(NOW - 2 * DAY_MS),
+      });
     }).pipe(Effect.provide(layerFailing(unreachable))),
   );
 });

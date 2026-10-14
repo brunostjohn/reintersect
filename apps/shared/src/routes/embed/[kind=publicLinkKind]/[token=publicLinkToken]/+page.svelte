@@ -5,4 +5,9 @@
   const { data }: PageProps = $props();
 </script>
 
-<PublicLinkEmbedCard state={data.state} pagePath={data.pagePath} backendUrl={data.backendUrl} />
+<PublicLinkEmbedCard
+  state={data.state}
+  pagePath={data.pagePath}
+  backendUrl={data.backendUrl}
+  loadedImages={data.loadedImages}
+/>

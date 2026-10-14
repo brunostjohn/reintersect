@@ -26,7 +26,8 @@ const patchDocument = ({ content, type, permalink, node }: PatchDocumentOptions)
 };
 
 interface PatchedTarget {
-  readonly postId: string;
+  readonly postId: Option.Option<string>;
+  readonly teamId: string;
   readonly uploadLocation: "Post" | "Comment";
   readonly locationId: string;
 }
@@ -34,9 +35,46 @@ interface PatchedTarget {
 interface PatchPromotedMessageOptions {
   readonly postId: string | null;
   readonly commentId: string | null;
-  readonly permalink: string;
+  readonly permalink: Option.Option<string>;
   readonly node: JSONContent;
 }
+
+interface PatchChatMessageOptions {
+  readonly commentId: string;
+  readonly teamId: string;
+  readonly content: JSONContent;
+  readonly permalink: Option.Option<string>;
+  readonly node: JSONContent;
+}
+
+const patchChatMessage = Effect.fn("chatImport.patchChatMessage")(function* ({
+  commentId,
+  teamId,
+  content,
+  permalink,
+  node,
+}: PatchChatMessageOptions) {
+  const db = yield* PrismaService;
+
+  const patched = yield* Option.match(permalink, {
+    onNone: () => Effect.succeed(Option.none<JSONContent>()),
+    onSome: (link) => patchDocument({ content, type: "comments", permalink: link, node }),
+  });
+
+  yield* Effect.transposeMapOption(patched, (document) =>
+    db.teamMessageBoardPostComment.update({
+      where: { id: commentId },
+      data: { content: document },
+    }),
+  );
+
+  return Option.some<PatchedTarget>({
+    postId: Option.none(),
+    teamId,
+    uploadLocation: "Comment",
+    locationId: commentId,
+  });
+});
 
 const patchPromotedMessage = Effect.fn("chatImport.patchPromotedMessage")(function* ({
   postId,
@@ -47,15 +85,22 @@ const patchPromotedMessage = Effect.fn("chatImport.patchPromotedMessage")(functi
   const db = yield* PrismaService;
 
   if (postId !== null) {
+    if (Option.isNone(permalink)) return Option.none<PatchedTarget>();
+
     yield* db.$queryRaw(
       PrismaSql.sql`SELECT "id" FROM "TeamMessageBoardPost" WHERE "id" = ${postId} FOR UPDATE`,
     );
 
     const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
       where: { id: postId },
-      select: { content: true },
+      select: { content: true, teamId: true },
     });
-    const patched = yield* patchDocument({ content: post.content, type: "posts", permalink, node });
+    const patched = yield* patchDocument({
+      content: post.content,
+      type: "posts",
+      permalink: permalink.value,
+      node,
+    });
 
     if (Option.isNone(patched)) return Option.none<PatchedTarget>();
 
@@ -64,7 +109,12 @@ const patchPromotedMessage = Effect.fn("chatImport.patchPromotedMessage")(functi
       data: { content: patched.value },
     });
 
-    return Option.some<PatchedTarget>({ postId, uploadLocation: "Post", locationId: postId });
+    return Option.some<PatchedTarget>({
+      postId: Option.some(postId),
+      teamId: post.teamId,
+      uploadLocation: "Post",
+      locationId: postId,
+    });
   }
 
   if (commentId === null) return Option.none<PatchedTarget>();
@@ -75,12 +125,35 @@ const patchPromotedMessage = Effect.fn("chatImport.patchPromotedMessage")(functi
 
   const comment = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
     where: { id: commentId },
-    select: { content: true, postId: true },
+    select: {
+      content: true,
+      teamId: true,
+      post: { select: { id: true, teamId: true } },
+      streamEntry: { select: { id: true } },
+    },
   });
+  const filed = comment.post;
+  const chatTeamId = Option.filter(
+    Option.fromNullable(comment.teamId),
+    () => comment.streamEntry !== null,
+  );
+
+  if (Option.isSome(chatTeamId)) {
+    return yield* patchChatMessage({
+      commentId,
+      teamId: chatTeamId.value,
+      content: comment.content,
+      permalink,
+      node,
+    });
+  }
+
+  if (filed === null || Option.isNone(permalink)) return Option.none<PatchedTarget>();
+
   const patched = yield* patchDocument({
     content: comment.content,
     type: "comments",
-    permalink,
+    permalink: permalink.value,
     node,
   });
 
@@ -92,7 +165,8 @@ const patchPromotedMessage = Effect.fn("chatImport.patchPromotedMessage")(functi
   });
 
   return Option.some<PatchedTarget>({
-    postId: comment.postId,
+    postId: Option.some(filed.id),
+    teamId: filed.teamId,
     uploadLocation: "Comment",
     locationId: commentId,
   });
@@ -172,24 +246,26 @@ export const commitDownloadedFile = Effect.fn("chatImport.commitDownloadedFile")
         mimetype: file.mimetype,
         sizeBytes,
       });
-      const patched = yield* Option.match(Option.fromNullable(file.permalink), {
-        onNone: () => Effect.succeed<ReadonlyArray<PatchedTarget>>([]),
-        onSome: (permalink) =>
-          Effect.forEach(targets, ({ postId, commentId }) =>
-            patchPromotedMessage({ postId, commentId, permalink, node }),
-          ).pipe(Effect.map(Array.getSomes)),
-      });
+      const permalink = Option.fromNullable(file.permalink);
+      const patched = yield* Effect.forEach(targets, ({ postId, commentId }) =>
+        patchPromotedMessage({ postId, commentId, permalink, node }),
+      ).pipe(Effect.map(Array.getSomes));
 
       yield* Option.match(Array.head(patched), {
         onNone: () => Effect.void,
-        onSome: ({ uploadLocation, locationId }) =>
+        onSome: ({ uploadLocation, locationId, teamId }) =>
           db.fileUpload.update({
             where: { id: fileUploadId },
-            data: { uploadLocation, locationId },
+            data: {
+              uploadLocation,
+              locationId,
+              teamId,
+              commentId: uploadLocation === "Comment" ? locationId : null,
+            },
           }),
       });
 
-      return Array.dedupe(Array.map(patched, ({ postId }) => postId));
+      return Array.dedupe(Array.filterMap(patched, ({ postId }) => postId));
     }),
   );
 });

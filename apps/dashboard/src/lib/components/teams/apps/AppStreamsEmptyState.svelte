@@ -10,14 +10,22 @@
   interface Props {
     isAdmin: boolean;
     teamSlug: string;
+    onadd?: () => void;
   }
 
-  const { isAdmin, teamSlug }: Props = $props();
+  const { isAdmin, teamSlug, onadd }: Props = $props();
 
-  const settingsHref = $derived(resolve(`/settings/circle/${teamSlug}/apps?new=1`));
+  const settingsHref = $derived(resolve(`/settings/circle/${teamSlug}/webhooks?new=1`));
 
   const openSettings = (event: MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+
     event.preventDefault();
+    if (onadd) {
+      onadd();
+      return;
+    }
+
     void goto(settingsHref, { state: { settingsReturnMeToUrl: page.url.pathname } });
   };
 

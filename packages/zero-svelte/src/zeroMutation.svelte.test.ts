@@ -89,7 +89,7 @@ const mountHarness = (
     if (index >= 0) mounted.splice(index, 1);
     await unmount(harness);
   };
-  return { destroy, harness, mutateRaw, notifyMutationError, reportMutationError };
+  return { destroy, harness, mutateRaw, notifyMutationError, queryClient, reportMutationError };
 };
 
 afterEach(async () => {
@@ -99,6 +99,28 @@ afterEach(async () => {
 });
 
 describe("useZeroMutation", () => {
+  it("creates no mutation and no cache subscription until the first mutate", async () => {
+    const { harness, mutateRaw, queryClient } = mountHarness(() => ({
+      errorMessage: "Could not update",
+      mutator,
+    }));
+    const cache = queryClient.getMutationCache();
+
+    expect(cache.getAll()).toHaveLength(0);
+    expect(cache.hasListeners()).toBe(false);
+    expect(harness.isPending()).toBe(false);
+
+    mutateRaw.mockReturnValue({
+      client: Promise.resolve(success),
+      server: Promise.resolve(success),
+    });
+    await harness.execute({ id: "one" });
+
+    expect(cache.getAll()).toHaveLength(1);
+    expect(cache.getAll()[0]?.meta).toMatchObject({ zeroMutation: true });
+    expect(cache.hasListeners()).toBe(false);
+  });
+
   it("lets Zero execute its optimistic mutation while TanStack is offline", async () => {
     onlineManager.setOnline(false);
     const { harness, mutateRaw } = mountHarness(() => ({

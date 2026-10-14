@@ -2,8 +2,11 @@ import type { CallSummaryCreator, PersistedCallTranscript } from "./types";
 import { CALL_SUMMARY_PROMPT_VERSION, type CallSummary } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
+import { writeDmCallPhase } from "#calls/dmCallMessage";
 import { invalidateSharedPublicRecap } from "#calls/publicRecapInvalidation";
+import { scheduleCallTopics } from "#circleChat/callTopics/schedule";
+import { schedulePromiseExtraction } from "#dmExtras/schedule";
 import { Notifications } from "#exports/services/notifications";
 import { memoryEnabled } from "#memory/flag";
 import { MemoryScheduling } from "#memory/scheduling";
@@ -14,7 +17,7 @@ const SECONDS_PER_TENTH_MINUTE = 6;
 interface RecordCallSummaryOptions {
   readonly callId: string;
   readonly organizationId: string;
-  readonly teamId: string;
+  readonly teamId: string | null;
   readonly creator: CallSummaryCreator;
   readonly summary: CallSummary;
   readonly chunked: boolean;
@@ -65,11 +68,16 @@ export const recordCallSummary = Effect.fn("call.summary.record")(function* ({
     });
   }
 
+  yield* schedulePromiseExtraction({ source: "call", callId, transcriptVersion });
   yield* invalidateSharedPublicRecap(callId);
 
-  yield* notify("call-summary-ready", {
-    payload: { callId },
-    idempotencyKey: `${callId}:${transcriptVersion}`,
+  yield* Option.match(Option.fromNullable(teamId), {
+    onNone: () => writeDmCallPhase({ callId, phase: "recap" }),
+    onSome: () =>
+      notify("call-summary-ready", {
+        payload: { callId },
+        idempotencyKey: `${callId}:${transcriptVersion}`,
+      }),
   });
 
   yield* analytics
@@ -77,7 +85,7 @@ export const recordCallSummary = Effect.fn("call.summary.record")(function* ({
       memberId: creator.id,
       orgId: organizationId,
       userId: creator.userId,
-      circleId: teamId,
+      circleId: teamId ?? undefined,
     })
     .capture("call_summary_ready", {
       call_id: callId,
@@ -90,8 +98,16 @@ export const recordCallSummary = Effect.fn("call.summary.record")(function* ({
       external,
     });
 
-  yield* memoryScheduling
-    .scheduleCallMirror({ callId, transcriptVersion })
-    .pipe(Effect.whenEffect(memoryEnabled({ organizationId, userId: creator.userId })));
-  yield* searchSync.scheduleCallTranscriptSync({ callId, transcriptVersion });
+  yield* Effect.transposeMapOption(Option.fromNullable(teamId), (circleId) =>
+    Effect.all(
+      [
+        memoryScheduling
+          .scheduleCallMirror({ callId, transcriptVersion })
+          .pipe(Effect.whenEffect(memoryEnabled({ organizationId, userId: creator.userId }))),
+        searchSync.scheduleCallTranscriptSync({ callId, transcriptVersion }),
+        scheduleCallTopics({ teamId: circleId, callId, transcriptVersion }),
+      ],
+      { discard: true },
+    ),
+  );
 });

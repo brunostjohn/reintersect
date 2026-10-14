@@ -1,7 +1,11 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
+import { dmPartnerOf } from "@reintersect/effect/calls";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
-import { activeUnmutedNotificationTeamMemberWhere } from "#notifications/notificationRecipientEligibility";
+import {
+  activeUnmutedNotificationTeamMemberWhere,
+  JOINED_TEAM_MEMBER_WHERE,
+} from "#notifications/notificationRecipientEligibility";
 
 interface ResolveCallConversationRecipientsOptions {
   actorId: string | undefined;
@@ -27,7 +31,7 @@ export const resolveCallConversationRecipients = Effect.fn(
     where: {
       ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
       team: { calls: { some: { id: callId } } },
-      OR: [{ notificationMode: "all" }, postFollow],
+      OR: [{ notificationMode: "all", ...JOINED_TEAM_MEMBER_WHERE }, postFollow],
       AND: [postMute],
     },
     select: { memberId: true },
@@ -44,6 +48,33 @@ export const resolveCallConversationRecipients = Effect.fn(
     Array.dedupe,
   );
 });
+
+interface ResolvePlannedPairPartnerOptions {
+  actorId: string | undefined;
+  callId: string;
+}
+
+export const resolvePlannedPairPartner = Effect.fn("CallNotification.resolvePlannedPairPartner")(
+  function* ({ actorId, callId }: ResolvePlannedPairPartnerOptions) {
+    const db = yield* PrismaService;
+
+    if (actorId === undefined) return [];
+
+    const call = yield* db.call.findFirst({
+      where: { id: callId, teamId: null, scheduledFor: { not: null } },
+      select: { dmMemberAId: true, dmMemberBId: true },
+    });
+    const partnerId = Option.flatMap(Option.fromNullable(call), (pairCall) =>
+      dmPartnerOf({ call: pairCall, memberId: actorId }),
+    );
+
+    if (Option.isNone(partnerId)) return [];
+
+    const active = yield* db.member.count({ where: { id: partnerId.value, deactivated: false } });
+
+    return active > 0 ? [partnerId.value] : [];
+  },
+);
 
 interface ResolveInvitedCallRecipientsOptions {
   callId: string;

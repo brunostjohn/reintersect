@@ -20,17 +20,24 @@ interface GrantArmsOptions {
   readonly ctx: WithMemberId;
   readonly permissions: SharePermission[];
   readonly conversationId?: string;
+  readonly conversationFirst?: boolean;
 }
 
+const shareJoin = (conversationFirst: boolean | undefined) =>
+  conversationFirst === true ? { flip: false } : undefined;
+
 const grantArms = (
-  { ctx, permissions, conversationId }: GrantArmsOptions,
+  { ctx, permissions, conversationId, conversationFirst }: GrantArmsOptions,
   { cmp, exists, or }: ConversationConditions,
 ) =>
   or(
     cmp("memberId", "=", ctx.memberId),
     conversationId === undefined
-      ? exists("sharedWithMembers", (share) =>
-          share.where("memberId", "=", ctx.memberId).where("permission", "IN", permissions),
+      ? exists(
+          "sharedWithMembers",
+          (share) =>
+            share.where("memberId", "=", ctx.memberId).where("permission", "IN", permissions),
+          shareJoin(conversationFirst),
         )
       : exists(
           "sharedWithMembers",
@@ -41,10 +48,18 @@ const grantArms = (
               .where("permission", "IN", permissions),
           { scalar: true },
         ),
-    exists("sharedWithCircles", (share) =>
-      share
-        .where("permission", "IN", permissions)
-        .whereExists("team", (team) => team.whereExists("teamMembers", isTeamMember(ctx))),
+    exists(
+      "sharedWithCircles",
+      (share) =>
+        share
+          .where("permission", "IN", permissions)
+          .whereExists(
+            "team",
+            (team) =>
+              team.whereExists("teamMembers", isTeamMember(ctx), shareJoin(conversationFirst)),
+            shareJoin(conversationFirst),
+          ),
+      shareJoin(conversationFirst),
     ),
   );
 
@@ -64,11 +79,9 @@ const rootOrSubagentGrant = (options: GrantArmsOptions, conditions: Conversation
   );
 
 const agentConversationWithGrant =
-  (ctx: WithMemberId, permissions: SharePermission[]) =>
+  (options: Omit<GrantArmsOptions, "conversationId">) =>
   <TReturn>(q: Query<"memberAgentConversation", BuilderSchema, TReturn>) =>
-    q
-      .where("deletedAt", "IS", null)
-      .where((conditions) => rootGrant({ ctx, permissions }, conditions));
+    q.where("deletedAt", "IS", null).where((conditions) => rootGrant(options, conditions));
 
 interface GrantByIdOptions {
   readonly ctx: WithMemberId;
@@ -109,7 +122,10 @@ export const ownedAgentConversationById =
     ownedAgentConversation(ctx)(q.where("id", "=", conversationId));
 
 export const accessibleAgentConversation = (ctx: WithMemberId) =>
-  agentConversationWithGrant(ctx, READABLE_PERMISSIONS);
+  agentConversationWithGrant({ ctx, permissions: READABLE_PERMISSIONS });
+
+export const accessibleNarrowedAgentConversation = (ctx: WithMemberId) =>
+  agentConversationWithGrant({ ctx, permissions: READABLE_PERMISSIONS, conversationFirst: true });
 
 export const accessibleAgentConversationById = (ctx: WithMemberId, conversationId: string) =>
   agentConversationWithGrantById({
@@ -128,7 +144,7 @@ export const accessibleAgentTranscriptById = (ctx: WithMemberId, conversationId:
   });
 
 export const reactableAgentConversation = (ctx: WithMemberId) =>
-  agentConversationWithGrant(ctx, REACTABLE_PERMISSIONS);
+  agentConversationWithGrant({ ctx, permissions: REACTABLE_PERMISSIONS });
 
 export const reactableAgentConversationById = (ctx: WithMemberId, conversationId: string) =>
   agentConversationWithGrantById({
@@ -146,7 +162,7 @@ export const sharedAgentConversation =
     q.where(({ exists, or }) => or(exists("sharedWithMembers"), exists("sharedWithCircles")));
 
 export const writableAgentConversation = (ctx: WithMemberId) =>
-  agentConversationWithGrant(ctx, WRITABLE_PERMISSIONS);
+  agentConversationWithGrant({ ctx, permissions: WRITABLE_PERMISSIONS });
 
 export const writableAgentConversationById = (ctx: WithMemberId, conversationId: string) =>
   agentConversationWithGrantById({

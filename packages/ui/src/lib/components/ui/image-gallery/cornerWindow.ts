@@ -19,11 +19,18 @@ interface CornerLayers {
   content: HTMLDivElement;
 }
 
+interface CropRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 interface CropGeometry {
-  scale: { x: number; y: number };
-  viewportHeight: number;
-  cardTop: number;
-  settledBottom: number;
+  card: CropRect;
+  settled: CropRect;
+  viewport: { x: number; y: number };
+  radii: readonly number[];
 }
 
 const COUNTER_SCALE_SAMPLES = 48;
@@ -39,7 +46,7 @@ const LAYER_STYLE = {
   pointerEvents: "none",
 };
 
-const RESTING_WINDOW = { transform: "", scale: "", borderRadius: "", transition: "" };
+const RESTING_WINDOW = { transform: "", borderRadius: "" };
 
 const layers = new WeakMap<HTMLElement, CornerLayers>();
 
@@ -83,16 +90,43 @@ export const whenTransformStarts = (
 
 const lerp = (from: number, to: number, amount: number) => from + (to - from) * amount;
 
-const ellipticalRadius = (radii: readonly number[], scale: CropGeometry["scale"]) =>
+const ellipticalRadius = (radii: readonly number[], scale: { x: number; y: number }) =>
   `${radii.map((radius) => `${radius / scale.x}px`).join(" ")} / ${radii
     .map((radius) => `${radius / scale.y}px`)
     .join(" ")}`;
 
-const settledBottom = (slide: Slide, opening: boolean) => {
-  if (!opening) return slide.pan.y + slide.height * slide.currZoomLevel;
+const settledRect = (slide: Slide, opening: boolean) => {
+  if (!opening)
+    return {
+      left: slide.pan.x,
+      top: slide.pan.y,
+      width: slide.width * slide.currZoomLevel,
+      height: slide.height * slide.currZoomLevel,
+    };
 
   slide.bounds.update(slide.zoomLevels.initial);
-  return slide.bounds.center.y + slide.height * slide.zoomLevels.initial;
+  return {
+    left: slide.bounds.center.x,
+    top: slide.bounds.center.y,
+    width: slide.width * slide.zoomLevels.initial,
+    height: slide.height * slide.zoomLevels.initial,
+  };
+};
+
+const cropFrame = ({ card, settled, viewport, radii }: CropGeometry, openness: number) => {
+  const scale = {
+    x: lerp(card.width, settled.width, openness) / viewport.x,
+    y: lerp(card.height, settled.height, openness) / viewport.y,
+  };
+  const x = lerp(card.left, settled.left, openness);
+  const y = lerp(card.top, settled.top, openness);
+  const radius = radii.map((corner) => corner * (1 - openness));
+
+  return {
+    window: { transform: `translate(${x}px, ${y}px) scale(${scale.x}, ${scale.y})` },
+    corners: { borderRadius: ellipticalRadius(radius, scale) },
+    content: { transform: `scale(${1 / scale.x}, ${1 / scale.y}) translate(${-x}px, ${-y}px)` },
+  };
 };
 
 const cropSamples = (geometry: CropGeometry, opening: boolean, easing: string) => {
@@ -101,13 +135,7 @@ const cropSamples = (geometry: CropGeometry, opening: boolean, easing: string) =
   return Array.from({ length: COUNTER_SCALE_SAMPLES + 1 }, (_, sample) => {
     const offset = sample / COUNTER_SCALE_SAMPLES;
     const eased = progress(offset);
-    const openness = opening ? eased : 1 - eased;
-    const holderTop = geometry.cardTop * (1 - openness);
-    const y = Math.min(
-      lerp(geometry.scale.y, 1, openness),
-      (geometry.settledBottom - holderTop) / geometry.viewportHeight,
-    );
-    return { offset, x: lerp(geometry.scale.x, 1, openness), y };
+    return { offset, ...cropFrame(geometry, opening ? eased : 1 - eased) };
   });
 };
 
@@ -117,25 +145,24 @@ export const morphCrop = (context: MorphContext, innerRect: NonNullable<Bounds["
   const { x: viewportWidth, y: viewportHeight } = pswp.viewportSize;
   if (!(holder && viewportWidth > 0 && viewportHeight > 0)) return;
 
-  const { easing } = pswp.options;
   const geometry = {
-    scale: { x: innerRect.w / viewportWidth, y: innerRect.h / viewportHeight },
-    viewportHeight,
-    cardTop: bounds.y - innerRect.y,
-    settledBottom: settledBottom(slide, opening),
+    card: {
+      left: bounds.x - innerRect.x,
+      top: bounds.y - innerRect.y,
+      width: innerRect.w,
+      height: innerRect.h,
+    },
+    settled: settledRect(slide, opening),
+    viewport: { x: viewportWidth, y: viewportHeight },
+    radii,
   };
-  const samples = cropSamples(geometry, opening, easing);
+  const samples = cropSamples(geometry, opening, pswp.options.easing);
   const [first] = samples;
   if (!first) return;
 
-  const card = {
-    transform: `scale(${geometry.scale.x}, 1)`,
-    borderRadius: ellipticalRadius(radii, geometry.scale),
-  };
-  const open = { transform: "none", borderRadius: "0px" };
   const { cornerWindow, content } = cornerLayers(holder, slide.container);
-  Object.assign(cornerWindow.style, opening ? card : open, { scale: `1 ${first.y}` });
-  content.style.transform = `scale(${1 / first.x}, ${1 / first.y})`;
+  Object.assign(cornerWindow.style, first.window, first.corners);
+  Object.assign(content.style, first.content);
   track(() => {
     Object.assign(cornerWindow.style, RESTING_WINDOW);
     content.style.transform = "";
@@ -143,23 +170,24 @@ export const morphCrop = (context: MorphContext, innerRect: NonNullable<Bounds["
 
   return () =>
     whenTransformStarts(
-      holder,
+      slide.container,
       () => {
         const timing = {
           duration,
           easing: "linear",
           fill: "forwards",
         } satisfies KeyframeAnimationOptions;
-        // i18n-ignore: CSS transition value
-        cornerWindow.style.transition = `transform ${duration}ms ${easing}, border-radius ${duration}ms ${easing}`;
-        Object.assign(cornerWindow.style, opening ? open : card);
         const animations = [
           cornerWindow.animate?.(
-            samples.map(({ offset, y }) => ({ offset, scale: `1 ${y}` })),
+            samples.map(({ offset, window }) => ({ offset, ...window })),
             timing,
           ),
           content.animate?.(
-            samples.map(({ offset, x, y }) => ({ offset, transform: `scale(${1 / x}, ${1 / y})` })),
+            samples.map(({ offset, content: frame }) => ({ offset, ...frame })),
+            timing,
+          ),
+          cornerWindow.animate?.(
+            samples.map(({ offset, corners }) => ({ offset, ...corners })),
             timing,
           ),
         ];

@@ -5,7 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { loadCallForMember } from "@reintersect/effect/calls";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
-import { Array, Clock, Effect } from "effect";
+import { Array, Clock, Effect, Option } from "effect";
 import { CallRecapGuestNotFoundError, CallRecapNotReadyError } from "./errors";
 
 export interface SendCallRecapToGuestsOptions {
@@ -26,7 +26,10 @@ export const sendCallRecapToGuests = Effect.fn("calls.sendRecapToGuests")(
       organizationId: auth.org.id,
     });
 
-    yield* assertCircleWritableViaPrisma(call.teamId);
+    yield* Effect.transposeMapOption(
+      Option.fromNullable(call.teamId),
+      assertCircleWritableViaPrisma,
+    );
 
     if (
       call.processingStatus !== "ready" ||
@@ -60,7 +63,7 @@ export const sendCallRecapToGuests = Effect.fn("calls.sendRecapToGuests")(
       data: { recapSentAt: new Date(sentAtMs), recapSentById: auth.member.id },
     });
     yield* analytics
-      .sessionFromAuth(auth, { circleId: call.teamId })
+      .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })
       .capture("call_recap_sent_to_guests", {
         call_id: callId,
         guest_count: requested.length,

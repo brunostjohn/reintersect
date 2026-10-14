@@ -1,4 +1,5 @@
 import type { PublicLinkListKind } from "@reintersect/effect/publicLinks";
+import type { PublicLinkShape } from "@reintersect/effect/types/publicLink";
 import type { DateTime } from "effect";
 
 export interface PublicLinkCircle {
@@ -16,6 +17,7 @@ export interface PublicLinkSharer {
 export interface PublicLinkListItem {
   readonly id: string;
   readonly kind: PublicLinkListKind;
+  readonly shape: PublicLinkShape;
   readonly title: string;
   readonly url: string;
   readonly sourceHref: string | null;

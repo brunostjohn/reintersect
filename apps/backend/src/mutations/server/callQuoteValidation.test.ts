@@ -2,9 +2,13 @@ import type { CallQuoteMatchOptions } from "#mutations/server/callQuoteValidatio
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
@@ -12,13 +16,14 @@ import { createUlid } from "@reintersect/database/ulid";
 import { PosthogTest } from "@reintersect/effect/test";
 import { makeCallQuoteNode } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { Effect, Equal, Exit } from "effect";
-import { createServerTestLayer, MockConfigProvider } from "#__test__/index";
+import { Array, Effect, Equal, Exit, Order } from "effect";
+import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { runInServerTransaction } from "#__test__/serverTransaction";
 import { callQuoteMatches, verifyCallQuote } from "#mutations/server/callQuoteValidation";
 import { commentServerMutators } from "#mutations/server/comment";
+import { validateDmQuotes } from "#mutations/server/dmQuoteValidation";
 import { validateQuotes } from "#mutations/server/quoteValidation";
-import { seedCall } from "#routes/calls/callTestFixtures";
+import { DM_CALL_LINE, seedCall, seedDmCallLine } from "#routes/calls/callTestFixtures";
 
 const ORIGIN_MS = 1_790_000_000_000;
 
@@ -178,6 +183,15 @@ describe("callQuoteMatches", () => {
     ).toBe(false);
   });
 
+  it("accepts a quote that names no conversation only for a call that has none", () => {
+    const unscoped = { ...SOURCE, postId: null };
+    const pairCall = { postId: null, timelineOriginMs: BigInt(ORIGIN_MS) };
+
+    expect(callQuoteMatches({ ...MATCHING, source: unscoped, call: pairCall })).toBe(true);
+    expect(callQuoteMatches({ ...MATCHING, source: unscoped })).toBe(false);
+    expect(callQuoteMatches({ ...MATCHING, call: pairCall })).toBe(false);
+  });
+
   it("accepts a quote without a spoken time only when the call has no timeline origin", () => {
     const unanchored = { ...SOURCE, spokenAt: null };
 
@@ -193,6 +207,12 @@ describe("callQuoteMatches", () => {
 });
 
 const BRUNO_CTX = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+const FABIA_CTX = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
+const AUSTIN_CTX = {
+  memberId: AUSTIN_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: AUSTIN_USER_ID,
+};
 
 interface SeedTranscriptOptions {
   readonly postId?: string;
@@ -323,6 +343,203 @@ describe("verifyCallQuote", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
+
+  it.effect(
+    "checks a quote of a 1:1 call, which names no conversation, against its transcript",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { quote, source } = yield* seedTranscript();
+        const [dmMemberAId, dmMemberBId] = Array.sort(
+          [BRUNO_MEMBER_ID, FABIA_MEMBER_ID],
+          Order.string,
+        );
+
+        yield* db.call.update({
+          where: { id: source.id },
+          data: { teamId: null, postId: null, dmMemberAId, dmMemberBId },
+        });
+
+        const pairSource = { ...source, postId: null };
+        const pairQuote = makeCallQuoteNode({ source: pairSource, turns: MATCHING.turns });
+        const result = yield* verifyCallQuote({ quote: pairQuote, source: pairSource });
+        const named = yield* verifyCallQuote({ quote, source }).pipe(Effect.flip);
+
+        expect(result).toEqual({ source: "transcript", callId: source.id, turnCount: 2 });
+        expect(named._tag).toBe("CallQuoteMismatchError");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses a quote of a circle call that names no conversation",
+    Effect.fn(
+      function* () {
+        const { source } = yield* seedTranscript();
+        const unscoped = { ...source, postId: null };
+        const quote = makeCallQuoteNode({ source: unscoped, turns: MATCHING.turns });
+
+        const error = yield* verifyCallQuote({ quote, source: unscoped }).pipe(Effect.flip);
+
+        expect(error._tag).toBe("CallQuoteMismatchError");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const unreadableCall = new InvalidArgumentException({
+  argumentName: "content",
+  message: "Quotes must reference a call you can read",
+});
+
+const seedPairLine = () => seedDmCallLine({ callerId: BRUNO_MEMBER_ID, calleeId: FABIA_MEMBER_ID });
+
+describe("validateDmQuotes with call quotes", () => {
+  it.effect(
+    "accepts a line of the pair's call from either person, sent to the other",
+    Effect.fn(
+      function* () {
+        const { callId, quote } = yield* seedPairLine();
+        const content = quoteDocument(quote);
+
+        const fromBruno = yield* runInServerTransaction(
+          validateDmQuotes({ content, partnerMemberId: FABIA_MEMBER_ID, ctx: BRUNO_CTX }),
+        );
+        const fromFabia = yield* runInServerTransaction(
+          validateDmQuotes({ content, partnerMemberId: BRUNO_MEMBER_ID, ctx: FABIA_CTX }),
+        );
+
+        expect(fromBruno).toEqual({
+          content,
+          callQuotes: [{ source: "transcript", callId, turnCount: 1 }],
+        });
+        expect(fromFabia).toEqual(fromBruno);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses the same quote in any other direct message",
+    Effect.fn(
+      function* () {
+        const { quote } = yield* seedPairLine();
+        const content = quoteDocument(quote);
+
+        const toOutsider = yield* runInServerTransaction(
+          validateDmQuotes({ content, partnerMemberId: AUSTIN_MEMBER_ID, ctx: BRUNO_CTX }),
+        ).pipe(Effect.exit);
+        const fromOutsider = yield* runInServerTransaction(
+          validateDmQuotes({ content, partnerMemberId: BRUNO_MEMBER_ID, ctx: AUSTIN_CTX }),
+        ).pipe(Effect.exit);
+        const toSelf = yield* runInServerTransaction(
+          validateDmQuotes({ content, partnerMemberId: BRUNO_MEMBER_ID, ctx: BRUNO_CTX }),
+        ).pipe(Effect.exit);
+
+        expect(Equal.equals(toOutsider, Exit.fail(unreadableCall))).toBe(true);
+        expect(Equal.equals(fromOutsider, Exit.fail(unreadableCall))).toBe(true);
+        expect(Equal.equals(toSelf, Exit.fail(unreadableCall))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses a circle call's quote in a direct message, even between two of its members",
+    Effect.fn(
+      function* () {
+        const { quote } = yield* seedTranscript();
+
+        const result = yield* runInServerTransaction(
+          validateDmQuotes({
+            content: quoteDocument(quote),
+            partnerMemberId: FABIA_MEMBER_ID,
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unreadableCall))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses words the pair's call never heard",
+    Effect.fn(
+      function* () {
+        const { source, speakerName } = yield* seedPairLine();
+        const altered = makeCallQuoteNode({
+          source,
+          turns: [{ name: speakerName, text: DM_CALL_LINE.replace("no launch", "launch") }],
+        });
+
+        const result = yield* runInServerTransaction(
+          validateDmQuotes({
+            content: quoteDocument(altered),
+            partnerMemberId: FABIA_MEMBER_ID,
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new InvalidArgumentException({
+                argumentName: "content",
+                message: "Quoted words must match the call transcript",
+              }),
+            ),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "leaves a quote the message already holds unchecked on an edit",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { callId, quote } = yield* seedPairLine();
+        const content = quoteDocument(quote);
+
+        yield* db.callTranscriptSegment.updateMany({
+          where: { callId },
+          data: { text: "A corrected transcript line." },
+        });
+
+        const kept = yield* runInServerTransaction(
+          validateDmQuotes({
+            content,
+            storedContent: content,
+            partnerMemberId: FABIA_MEMBER_ID,
+            ctx: BRUNO_CTX,
+          }),
+        );
+        const added = yield* runInServerTransaction(
+          validateDmQuotes({ content, partnerMemberId: FABIA_MEMBER_ID, ctx: BRUNO_CTX }),
+        ).pipe(Effect.exit);
+
+        expect(kept).toEqual({ content, callQuotes: [] });
+        expect(Exit.isFailure(added)).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
 });
 
 describe("validateQuotes with call quotes", () => {
@@ -380,6 +597,30 @@ describe("validateQuotes with call quotes", () => {
   );
 });
 
+describe("a quote of a 1:1 call in a circle conversation", () => {
+  it.effect(
+    "is refused for both people of the pair",
+    Effect.fn(
+      function* () {
+        const { quote } = yield* seedPairLine();
+        const content = quoteDocument(quote);
+
+        const fromBruno = yield* runInServerTransaction(
+          validateQuotes({ content, ctx: BRUNO_CTX }),
+        ).pipe(Effect.exit);
+        const fromFabia = yield* runInServerTransaction(
+          validateQuotes({ content, ctx: FABIA_CTX }),
+        ).pipe(Effect.exit);
+
+        expect(Equal.equals(fromBruno, Exit.fail(unreadableCall))).toBe(true);
+        expect(Equal.equals(fromFabia, Exit.fail(unreadableCall))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
 describe("[zero.server] comment with a call quote", () => {
   it.effect(
     "captures call_quote_posted once the reply is written",
@@ -418,6 +659,36 @@ describe("[zero.server] comment with a call quote", () => {
             $insert_id: `quote-${id}-0`,
           },
         });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "checks the transcript inside the mutator's own transaction",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { quote, source } = yield* seedTranscript();
+        const id = createId();
+        const now = Date.now();
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            id,
+            postId: source.postId,
+            content: quoteDocument(quote),
+            createdAt: now,
+            eventId: createUlid(now),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+          },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(yield* db.teamMessageBoardPostComment.findUnique({ where: { id } })).not.toBeNull();
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

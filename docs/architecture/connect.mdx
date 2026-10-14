@@ -11,7 +11,7 @@ never emit, so nothing is forwarded and loops cannot happen.
 | Area | Code |
 | --- | --- |
 | Schema | `packages/database/prisma/connect.prisma`, `Actor` in `appStreams.prisma`, `TeamMessageBoardPostComment.internal` |
-| Capture | `packages/database/src/dbObjects/connectCapture.ts`, `connectReactions.ts` and `connectResolution.ts` (Postgres triggers from the [database objects registry](/packages/database#database-objects-registry)) |
+| Capture | `packages/database/src/dbObjects/connectCapture.ts`, `connectReactions.ts`, `connectResolution.ts` and `connectMessages.ts` (Postgres triggers from the [database objects registry](/packages/database#database-objects-registry)) |
 | Lifecycle, invites, links, Slack ingress, viewer | `apps/backend/src/connect/` (`chat/commands/` for the `/reintersect` core, `discord/` for the Discord install and interactions, `viewAuth/` for the viewer sign-in) |
 | Delivery and apply | `apps/background-jobs/src/connect/` (drain, lanes, appliers, the provider-neutral chat core in `chat/`, the Slack bridge in `slack/`, the Discord peer and Gateway in `discord/`) and `circleTimeline/writer.ts` |
 | Shared chat core | `@reintersect/effect/services/connect` (`packages/effect/src/services/connect/`): chat ingest, chat peer lifecycle and the roster writer, used by both the backend and the worker (see [Chat peers](#chat-peers)) |
@@ -54,7 +54,7 @@ never emit, so nothing is forwarded and loops cannot happen.
 | `ConnectInvite` | no | Single-use join token (the id is the token), `expiresAt`, `consumedAt`, `consumedByPeerId`, and `conversionSourcePeerId` (a plain column, no relation: the live Slack peer a viewer-minted invite converts; see [Conversion transition](#conversion-transition)). |
 | `ConnectDelivery` | no | The outbox. `BigInt` autoincrement id, `sourcePeerId`, `targetPeerId`, `objectKind` (`post`, `reply`, `decision`, `call`, `callSummary`, `reaction`), `op` (`insert`, `update`, `delete`, `backfill`), `sourceRowId`, `sourceRootId`, `externalEventId`, `state` (`pending`, `delivered`, `skipped`, `dead`, `cancelled`), `attempts`, `attemptStartedAt`, `lastErrorCode`. `(sourcePeerId, targetPeerId, externalEventId)` is unique. |
 | `ConnectLaneLease` | no | The drain lease: a per-peer lease row (`peerId` primary key, cascading with the peer), `owner` and `leaseUntil`. It lives off the synced peer row so renewals never reach browsers and the worker's identity stays private. |
-| `ConnectObject` | no | `originPeerId` plus `originRowId` (unique), `kind` (`post`, `reply`, `decision`, `call`, `callSummary`, `reaction`; a call summary's `originRowId` is `<callId>:summary`, and a Slack resolution reply is a `decision` object with `<postId>:resolution`), `rootObjectId`, `parentObjectId`, `retractedAt`. A `reaction` object is registered for an origin reaction the first time it applies on any peer, with the reacted post or reply as its `parentObjectId`; a relayed copy never gets one. |
+| `ConnectObject` | no | `originPeerId` plus `originRowId` (unique), `kind` (`post`, `reply`, `decision`, `call`, `callSummary`, `reaction`, `message`, `card`, `filing`, `circleStatus`; a `message` is one chat message of a chat circle (see [Chat circles](#chat-circles)) and never has a root or parent object; `card`, `filing` and `circleStatus` are delivery kinds only, for the shared structure of a chat circle shared with another workspace (see [Workspace peers in a chat circle](#workspace-peers-in-a-chat-circle)), and never get an object; a call summary's `originRowId` is `<callId>:summary`, and a Slack resolution reply is a `decision` object with `<postId>:resolution`), `rootObjectId`, `parentObjectId`, `retractedAt`. A `reaction` object is registered for an origin reaction the first time it applies on any peer, with the reacted post or reply as its `parentObjectId`; a relayed copy never gets one. |
 | `ConnectReplica` | yes | One copy per peer: `postId`, `commentId` or `callMirrorId` (each `@unique`; `callMirrorId` is `SetNull`), on a chat peer `chatMessageId` (the Slack ts or Discord message id; `(peerId, chatMessageId)` unique), `chatAnchorId` (the conversation's first chat message) and `chatThreadId` (the Discord thread or forum post the message lives in), `contentHash`, `burstState`, `state` (`live`, `removedLocally` once a later delivery finds a Reintersect copy's local post or reply deleted, `retracted`). A chat replica without `chatMessageId` is pending: its message is being posted. |
 | `ConnectCallMirror` | yes | A call held in another workspace, on a Reintersect peer's copy of its conversation: `originPeerId` (`Restrict`), `originCallId` (no relation, because the call lives in another organisation), the peer's `organizationId`, `teamId` and `postId` (each `Cascade`), `createdByActorId`, `originWorkspaceName`, the call's facts (`status`, `title`, `scheduledFor`, `durationMinutes`, `timeZone`, `startedAt`, `endedAt`, `endReason`, `durationSeconds`, `presentCount`, `processingStatus`, `degraded`, `degradedGapMinutes`), `people` (`ConnectCallMirrorPerson[]`), `summary` (`CallSummary`, only once ready and not deleted), `summaryAt` and `recapDeletedAt`. The id is deterministic per origin call and target peer, and `(originCallId, teamId)` is unique. |
 | `ConnectChatInstallation` | no | A Slack workspace or Discord server that installed the Connect app for a host workspace (`organizationId` is the host): `provider` (`slack`, `discord`), `externalWorkspaceId` (Slack team id or Discord guild id), `externalWorkspaceName`, `externalWorkspaceDomain`, `externalWorkspaceIconUrl`, `appId`, bot user, `botId` (Slack only, nullable), `slackEnterpriseId`, scopes, `status` (`pendingChannel`, `active`, `revoked`), `installedByExternalUserId`. Unique on `(organizationId, provider, externalWorkspaceId)`. |
@@ -133,7 +133,7 @@ the connection. The Gateway, the drain, rosters and the viewer gate are never fl
   `freeCircleSlug` (the host circle's emoji, and its name unless `circleName` is given), inserts
   the peer row (`role: peer`, `status: active`), consumes the invite, flips the connection from
   `pending` to `active`, and queues the backfill. The Zero mutator runs against the same Prisma
-  transaction through `runZeroInPrismaTransaction` (`zeroTransaction.ts`), which also collects the
+  transaction through `runZeroInPrismaTransaction` (`apps/backend/src/zero/effect/prismaTransaction.ts`), which also collects the
   mutator's deferred effects and runs them only after commit. The host's own workspace and a
   workspace that already has a live peer in the connection are refused with
   `ConnectAlreadyConnectedError`. It captures
@@ -189,7 +189,7 @@ stacks, `renderAll` for PGlite).
 | Object | Definition |
 | --- | --- |
 | `connect_capture_skipped()` | SQL, `STABLE`. True when the transaction set `reintersect.connect_apply = on` or `reintersect.connect_capture = off`. |
-| `connect_enqueue(team, kind, row, root, op)` | Inserts one delivery per target: the source is the peer whose `teamId` is the row's circle and whose status is `active` or `paused`; the targets are every other peer of that connection in `active` or `paused`. It sends no `NOTIFY`; the drain polls. |
+| `connect_enqueue(team, kind, row, root, op)` | Inserts one delivery per target: the source is the peer whose `teamId` is the row's circle and whose status is `active` or `paused`; the targets are every other peer of that connection in `active` or `paused`. It sends no `NOTIFY`: the writer's process wakes the drain after its commit (see [Wakes](#wakes)). |
 | `connect_capture_post` | Trigger function for `TeamMessageBoardPost`. |
 | `connect_capture_reply` | Trigger function for `TeamMessageBoardPostComment`; finds the circle through the post. |
 | `connect_capture_post_insert`, `_update`, `_delete` | `AFTER` row triggers. The update trigger fires only on `UPDATE OF "title", "content"` when either is distinct, so counter and bookkeeping updates never enqueue. |
@@ -198,8 +198,15 @@ stacks, `renderAll` for PGlite).
 | `connect_capture_call`, `connect_capture_call_participant` | Trigger functions for `Call` and `CallParticipant`; the routing is in [Call capture](#call-capture). |
 | `connect_capture_call_insert`, `_update`, `_delete` | `AFTER` row triggers on `Call`. The update trigger fires only when a card, presence, processing or summary column is distinct. |
 | `connect_capture_call_participant_insert`, `_update` | `AFTER` row triggers on `CallParticipant`. The update trigger watches `present`, `firstJoinedAt`, `rsvp` and `invitedAt`. |
-| `connect_capture_post_reaction`, `connect_capture_reply_reaction` | Trigger functions for `TeamMessageBoardPostReaction` and `TeamMessageBoardPostCommentReaction`, in the registry group `connect_reactions` (`connectReactions.ts`). Each calls `connect_enqueue` with `reaction`, the reaction id as the row and the conversation's post id as the root; a reply reaction finds its post through the reply. |
+| `connect_capture_post_reaction`, `connect_capture_reply_reaction` | Trigger functions for `TeamMessageBoardPostReaction` and `TeamMessageBoardPostCommentReaction`, in the registry group `connect_reactions` (`connectReactions.ts`). Each calls `connect_enqueue` with `reaction`, the reaction id as the row and the conversation's post id as the root; a reply reaction finds its post through the reply, and a reaction on an unfiled chat message finds its circle through the message's `teamId`, with the message id as the root. |
+| `connect_enqueue_chat_message(team, row, op)` | In the registry group `connect_messages` (`connectMessages.ts`). Inserts one `message` delivery, with the message id as row and root, from the circle's live peer to every other `active` or `paused` peer of its connection: Slack, Discord and Reintersect. |
+| `connect_capture_stream_message` | Trigger function for `CircleStreamEntry`, behind `connect_capture_stream_message_insert` (`AFTER INSERT`, only for `kind = 'message'`). A stream entry is what makes a reply row a chat message, and it is written in the same transaction right after the row, so the insert is captured here rather than on the row. |
+| `connect_capture_message` | Trigger function for chat message rows. `connect_capture_message_update` (`AFTER UPDATE OF "content", "postId"`) fires when the content changes, or when a person refiles the message (`postId` set and changed, `filing = 'corrected'`); the function queues a coalesced `message` update for Slack and Discord targets only when the row has a stream entry, and for Reintersect targets only when the content changed (a refile reaches another workspace as a `filing` delivery instead). `connect_capture_message_delete` (`AFTER DELETE`, only while `postId` is null and `teamId` is set) queues the delete of an unfiled message, under the same cascade rule as replies; a filed message's delete is the ordinary `reply` delete. |
 | `connect_capture_post_reaction_insert`, `_delete`, `connect_capture_reply_reaction_insert`, `_delete` | `AFTER` row triggers. Reactions never change once written, so there is no update trigger. |
+| `connect_enqueue_structure(team, kind, row, person)` | In the registry group `connect_structure` (`connectStructure.ts`). Queues one coalesced `update` of `kind` (`card`, `filing` or `circleStatus`) with the row as row and root, only from a live Reintersect peer whose circle's `kind` is `chat`, and only to live Reintersect targets. From the host it goes to every other workspace peer; from any other peer it goes to the host only, and only when `person` is true. A target that already has a pending, unclaimed row for the same source, kind and row gets nothing more. |
+| `connect_capture_filing` | Behind `connect_capture_filing_update` (`AFTER UPDATE OF "postId", "filing"` on `TeamMessageBoardPostComment`, when either is distinct and `teamId` is set). For a chat message (one with a stream entry) it queues `filing`, as a person's when `filing = 'corrected'`. |
+| `connect_capture_card`, `connect_capture_card_merge`, `connect_capture_status_change` | Behind `connect_capture_card_write` (`AFTER INSERT OR UPDATE` on `ConversationCard`), `connect_capture_card_merge_update` (`AFTER UPDATE OF "mergedIntoPostId"` on `TeamMessageBoardPost`, when distinct, for a post with a card) and `connect_capture_status_change_insert` (`AFTER INSERT` on `ConversationStatusChange`). Each queues `card` for the conversation. A card update counts as a person's when a person renamed it (`titleSource = 'person'` and the title changed) or set its status (`phaseSource = 'person'` and `phaseChangedAt` or `circleStatusId` changed); a merge or unmerge always counts. |
+| `connect_capture_circle_status` | Behind `connect_capture_circle_status_write` (`AFTER INSERT OR UPDATE` on `CircleStatus`). Queues `circleStatus`, as a person's. |
 | `connect_capture_post_resolution` | Trigger function for a conversation's resolved state, in the registry group `connect_resolution` (`connectResolution.ts`). When the post's circle is a host peer's, it calls `connect_enqueue_coalesced` with `decision` and the post id as row and root twice, once with `slack` and once with `discord` as the target kind, because the function takes one kind (see [Resolutions in Slack](#resolutions-in-slack) and [Discord delivery](#discord-delivery)). |
 | `connect_capture_post_resolution_update` | `AFTER UPDATE OF "currentDecisionId"` row trigger on `TeamMessageBoardPost`, only when the value is distinct: a decision published, replaced or removed. |
 | `TeamConnectionPeer_live_chat_channel_key` | Partial unique index on `(chatInstallationId, chatChannelId)` where `chatChannelId` is set and the status is `invited`, `active` or `paused`. It replaced Prisma's plain unique on the pair, and `20261108120000_connect_chat_peers` renamed it from `TeamConnectionPeer_live_slack_channel_key`. |
@@ -215,6 +222,14 @@ capture functions, triggers and the coalescing index. `20261027120000_connect_re
 adds the `reaction` object kind, `ActorPrivate` and `TeamConnectionPeer.slackNoticeTs`;
 `20261028120000_connect_reaction_capture` ships the reaction capture
 functions and triggers, and `20261029120000_connect_resolution_capture` the resolution capture.
+`20261114120000_connect_chat_messages` adds the `message` object kind and ships the
+`connect_messages` group and the chat-message arm of `connect_capture_reply_reaction`.
+`20261121120000_connect_chat_structure_kinds` adds the `card`, `filing` and `circleStatus` object
+kinds and nothing else, and `20261122120000_connect_chat_structure_capture` replaces
+`connect_enqueue_chat_message` and `connect_capture_message` so Reintersect peers receive chat
+messages, and ships the `connect_structure` group. The stream
+anchors for the conversations that circles connected only to a Slack or Discord text channel
+already had come from the `circle-chat-surfaces` backfill (see [Chat circles](#chat-circles)).
 `20261108120000_connect_chat_peers` generalises the Slack peer into a chat peer (see
 [Chat peers](#chat-peers)): it renames the Slack tables, columns and indexes, adds
 `ConnectPeerKind.discord`, the `ConnectChatProvider`, `ConnectChatChannelKind` and
@@ -250,23 +265,77 @@ the snapshot restore (`session_replication_role = replica`) do not fire the trig
 
 `ConnectLive` (`apps/background-jobs/src/connect/live.ts`) is a scoped layer merged into the worker.
 It runs `ConnectDrainLive` (`drain.ts`) with the three appliers (`ConnectAppliers`: `reintersect`,
-`slack` and `discord`, built in `appliers.ts`) and `ConnectWakePollOnly`, and depends
+`slack` and `discord`, built in `appliers.ts`) and `ConnectWakeLive` (`wake.ts`), and depends
 on `DbObjectsGateLive`: when the live triggers and functions drift from `reference.json`, the drain
 never starts, the finding goes to the log and Sentry, and the rest of the worker still boots.
 
-**Passes.** A pass runs at boot and on every tick of a jittered 5-second schedule
-(`CONNECT_DRAIN_POLL_INTERVAL`); a buffer of one drops overlapping ticks, and a failing pass logs
-and backs off 5 seconds. The poll is the only wake-up: `ConnectWakePollOnly` supplies no signals
-and the capture trigger sends no `NOTIFY`. A pass selects up to 200 lanes
+**Passes.** A pass runs at boot, on every wake (see [Wakes](#wakes)), when a paused lane's pause
+ends, and on every tick of a jittered 5-second schedule (`CONNECT_DRAIN_POLL_INTERVAL`), which is
+only the safety net for a wake that was lost. A buffer of one coalesces signals that arrive while a
+pass runs, and a failing pass logs and backs off 5 seconds. A pass selects up to 200 lanes
 (`CONNECT_LANE_SELECTION_LIMIT`): target peers with pending rows whose status is `active` and whose
-`pausedUntil` is empty or past, oldest pending id first. It sets the `connect_lane_paused` gauge and
-starts each selected lane in a `FiberMap` keyed by target peer id (`onlyIfMissing`, so a lane that
-is still running is left alone), under a semaphore of eight permits (`CONNECT_LANE_CONCURRENCY`).
-The pass does not wait for its lanes, so lanes are independent: a slow Slack lane never holds back
-a Reintersect lane or the next pass. A lane that drained a full batch renews its lease and continues
-at once instead of waiting for the next pass. The Discord Gateway is not part of the drain: it runs
-beside it as its own layer (see [Discord Gateway](#discord-gateway)), so a Gateway failure never
-stops delivery.
+`pausedUntil` is empty or past, oldest pending id first. It starts each selected lane in a
+`FiberMap` keyed by target peer id, under a semaphore of eight permits
+(`CONNECT_LANE_CONCURRENCY`); the timer passes also set the `connect_lane_paused` gauge. The pass
+does not wait for its lanes, so lanes are independent: a slow Slack lane never holds back a
+Reintersect lane or the next pass. The Discord Gateway is not part of the drain: it runs beside it
+as its own layer (see [Discord Gateway](#discord-gateway)), so a Gateway failure never stops
+delivery.
+
+**One lane per peer, re-armed.** `LaneRunner.running` records every lane this process is draining.
+A pass that finds a ready lane already running does not start a second one: it leaves a re-arm on
+it (`claimLane`), and the lane runs once more when it finishes (`takeRearm`), both in one atomic
+`Ref.modify`. Inside its lease a lane keeps loading batches until one comes back empty, so a row
+that commits while the lane is busy is delivered by that same lane, and a wake that lands in the
+instant between the last empty load and the lane ending is not lost. Nothing waits for a tick.
+
+### Wakes
+
+A wake is one message on the Redis channel `reintersect::connect::wake` (`CONNECT_WAKE_CHANNEL`,
+`wakeConnectDrain` and `connectWakeSignals` in `@reintersect/effect/services/connect`). It carries
+nothing: every worker replica hears it and runs a pass, and the lane lease decides which replica
+delivers. `ConnectWakeLive` subscribes, signals once on every (re)subscription so a gap is caught
+up, and subscribes again with a jittered backoff capped at 30 seconds when the subscription fails.
+Postgres `LISTEN` is not used, because production reaches Postgres through pgbouncer.
+
+A wake is published after the commit, never inside the transaction, and once per push or per
+mutator commit, never per row:
+
+| Writer | Where the wake is published |
+| --- | --- |
+| A member's write (send, edit, delete, reaction, anything through the push endpoint) | `Zero.handleMutateRequest` (`apps/backend/src/services/zero.ts`), beside the deferred effects |
+| A write the worker or the backend makes through a server mutator (`@Reintersect` replies, proactive messages, run cards, structuring, the public replies route) | `ServerZero` (`packages/zero/src/server/service.ts`), in a fiber of its own beside the deferred effects |
+| A Slack event or a Discord dispatch | `ingestChatEvent`, after its transaction, only when it queued a delivery |
+| A decision card, a Reintersect peer's join backfill, "Retry" on dead deliveries | `enqueueDecisionDeliveries`, `joinAsReintersectPeer`, `retryDeadDeliveries` |
+
+A wake is best effort and never part of the write. `wakeConnectDrain` sends one `PUBLISH` over the
+shared Redis connection `RedisClientService` already holds (`getConnection`); it opens no
+subscription and no connection of its own. It looks Redis up with `Effect.serviceOption`, so a
+process or a test without `RedisClientService` skips the publish with a debug log. Every failure
+and every defect (Redis down, a rejected publish, a test stub with no connection) becomes one
+warning, `Connect wake failed`, with the cause, and a publish that has not answered after
+`CONNECT_WAKE_TIMEOUT` (1 second) is abandoned the same way, because the shared connection queues
+commands without limit while Redis is unreachable. Every publisher forks the wake, so nothing
+waits for Redis at all. Each fork lives in a scope that outlives the request or job: the push
+endpoint and `ServerZero` run it in the `FiberSet` that holds their deferred effects (drained for
+up to 10 seconds on shutdown), and `ingestChatEvent`, `enqueueDecisionDeliveries`,
+`joinAsReintersectPeer` and `retryDeadDeliveries` fork it as a daemon fiber in the runtime's
+global scope. A lost publish costs at most one timer tick; a duplicate costs one empty pass.
+
+Every committed mutation publishes, whichever tables it wrote. Publishing only for captured tables
+would need one of two things. A list of captured tables checked against what a mutator touched
+copies the trigger registry and still misses rows a cascade deletes (removing a circle member
+deletes their reactions, and the capture trigger fires for each) and any write made in raw SQL, so
+those writes would silently go back to the timer. Asking Postgres inside every transaction whether
+a capture trigger fired is exact, and costs a round trip per mutation to save a publish nobody
+waits for. The pass rate therefore follows the mutation rate: a pass is one indexed query and
+passes coalesce, so this is cheap at today's volume. Revisit it if `connect.drain.poll` spans with
+`readyLanes: 0` start to dominate the worker's query load.
+
+Still on the 5-second timer, by choice or because the writer is not a mutator: late "Why it
+matters" edits (`refreshChatReferenceCards`, left to coalesce), forget-me retractions, and rows
+written straight through Prisma outside a mutator (call status and summaries from LiveKit webhooks
+and `calls/`, `videos/fileNodeDocuments.ts`, the chat import). None of them is a chat message.
 
 **Lease** (`lease.ts`). Before draining, the worker takes a 5-minute lease (`CONNECT_LANE_LEASE`)
 on the target peer: a per-peer lease row in `ConnectLaneLease` (not synced), written by one
@@ -277,34 +346,38 @@ It renews the lease before every row with an `UPDATE` matching peer and owner, h
 worker replicas never drain the same lane, and no row lock is held across an HTTP call.
 
 **Lane** (`lane.ts`). A lane loads up to 50 pending rows by id (`CONNECT_LANE_BATCH`) and applies
-them strictly in order, sleeping `CONNECT_LANE_SPACING` between rows of a batch (500 ms for a
-Discord target, whose webhook rate limits are unpublished, and none for the others); the first row
-that cannot finish halts the lane, so later rows never
-overtake it. For each row it renews the lease, halts when another attempt started within the lease
-window (`attemptInFlight`), dead-letters the row once it has used 16 attempts
-(`CONNECT_MAX_ATTEMPTS`, keeping its last error code, else `attempts_exhausted`) or when the source
-peer row is missing (`source_peer_missing`), and claims it with a conditional update
-(`attempts + 1`, `attemptStartedAt = now`, only while `pending` and not claimed within the lease
-window). A lost claim halts the lane as `attemptInFlight`. It then runs the applier for the
-target's kind inside the span `connect.delivery.apply` (delivery id, op, object kind, peer kind,
-attempts, lag). Outcomes (`outcomes.ts`):
+them strictly in order with no pause of its own between rows; the first row that cannot finish
+halts the lane, so later rows never overtake it. For each row it renews the lease, halts when
+another attempt started within the lease window (`attemptInFlight`), dead-letters the row once it
+has used 16 attempts (`CONNECT_MAX_ATTEMPTS`, keeping its last error code, else
+`attempts_exhausted`) or when the source peer row is missing (`source_peer_missing`), and claims it
+with a conditional update (`attempts + 1`, `attemptStartedAt = now`, only while `pending` and not
+claimed within the lease window). A lost claim halts the lane as `attemptInFlight`. An
+`attemptStartedAt` that a recorded failure left behind is not an attempt in flight
+(`unconfirmedAttempt`: the peer's `pausedUntil` is later than it, because the failure wrote both in
+one transaction), so the row is claimed again as soon as its pause ends, and the applier receives
+that earlier time as "may have posted since". The lane then runs the applier for the target's kind
+inside the span `connect.delivery.apply` (delivery id, op, object kind, both peer kinds, attempts,
+`queueMs`). Outcomes (`outcomes.ts`):
 
 | Applier result | Row | Lane |
 | --- | --- | --- |
-| `delivered` or `skipped { reason }` (`parent_not_shared` included) | State set, `finishedAt`, the skip reason stored in `lastErrorCode`, lag recorded in `connect_delivery_lag_ms` | Continues |
+| `delivered` or `skipped { reason }` (`parent_not_shared` included) | State set, `finishedAt` (the moment the applier returned), the skip reason stored in `lastErrorCode`, `connect_delivery_lag_ms` and `connect_delivery_queue_ms` recorded | Continues |
 | `ConnectApplyRetryableError { code }` | Stays `pending`, `lastErrorCode = code`, `attemptStartedAt` cleared | `pausedUntil` = min(60 min, 2^attempts x 2 s) x jitter 0.8 to 1.2 (`CONNECT_RETRY_BASE`, `CONNECT_RETRY_CAP`); the 16th attempt dead-letters, about six hours after the first |
-| Retryable on a chat peer `insert` other than a reaction, or on a chat peer's call card, call summary or resolution row other than a delete (`mayHavePosted`) | As above, but `attemptStartedAt` is kept, because the message may have been posted | Paused for the backoff or the 5-minute lease, whichever is longer, so the retry looks for the echo first (see [Slack delivery](#slack-delivery) and [Discord delivery](#discord-delivery)) |
-| `ConnectApplyRateLimitedError { retryAfterMs }` | Stays `pending`, attempt not charged, `attemptStartedAt` cleared | Paused for `Retry-After`, clamped to 1 second to 15 minutes |
+| Retryable on a chat peer `insert` other than a reaction, or on a chat peer's call card, call summary, resolution or `message` row other than a delete (`mayHavePosted`; a `message` update can re-post a moved message) | As above, but `attemptStartedAt` keeps the time of the earliest attempt that may have posted | Paused for the same backoff: the retry asks the platform whether the message landed before it posts again (see [Slack delivery](#slack-delivery) and [Discord delivery](#discord-delivery)). Two cases still wait out the 5-minute lease for the stored echo: a Slack call card, call summary or resolution card, and a Slack read that could not show the whole window (`echo_unconfirmed`) |
+| `ConnectApplyRateLimitedError { retryAfterMs }` | Stays `pending`, attempt not charged, `attemptStartedAt` cleared unless it holds an earlier attempt that may have posted | Paused for `Retry-After`, clamped to 1 second to 15 minutes |
 | `ConnectApplyRowTerminalError { code }` | `dead` with `lastErrorCode`; `connect_delivery_dead_total` and `connect_delivery_dead_lettered` | Continues |
-| `ConnectApplyPeerTerminalError { code }` | Stays `pending`, `lastErrorCode = code`, `attemptStartedAt` cleared | Peer `status: paused`, `statusReason = code`, `pausedUntil` 30 days out (`CONNECT_PEER_PAUSE`) |
+| `ConnectApplyPeerTerminalError { code }` | Stays `pending`, `lastErrorCode = code`, `attemptStartedAt` cleared unless it holds an earlier attempt that may have posted | Peer `status: paused`, `statusReason = code`, `pausedUntil` 30 days out (`CONNECT_PEER_PAUSE`) |
 
 Retryable codes include `delivery_locked` (another transaction holds the delivery row),
 `database_unavailable`, `transaction_conflict`, `write_conflict`, `timeline_parent_missing` (the
 timeline writer could not find the post or reply it writes under) and `parent_pending` (a chat
 parent whose message is still being posted). Every pause, the peer-terminal one included, updates
 the peer only while it is `active`, so it never overwrites a paused or ended status. A lane pause
-only sets `pausedUntil`; the first pass after it picks the lane up again. A peer-terminal pause
-changes the status, and only the lifecycle crons end it.
+only sets `pausedUntil`; the lane that halted on a rate limit or a retry sets a timer for the end of
+that pause (`resumeWhenPauseEnds`) and wakes the drain then, so the lane resumes at `Retry-After` or
+at its backoff, in order, and not at the next tick. A restart loses the timer and the timer pass
+picks the lane up. A peer-terminal pause changes the status, and only the lifecycle crons end it.
 
 **Shared apply plumbing** (`apply.ts`). Both Reintersect-target appliers use it, and the Slack
 applier shares its connection loader and Prisma map:
@@ -536,7 +609,11 @@ Slack ingress runs on the backend and the Discord Gateway in the worker:
   when a receiving peer of that provider listens on `channelId` for one of the installations, and,
   with a `route` (`ChatEventRoute { op, objectKind, sourceRowId, sourceRootId }`), writes one
   `ConnectDelivery` per receiving Reintersect peer of each matching chat peer. A `revokeReason`
-  revokes the installations in the same transaction.
+  revokes the installations in the same transaction. Once the transaction has committed and at
+  least one delivery was written, it forks `wakeConnectDrain`, so neither the Slack acknowledgement
+  nor the Gateway's dispatch loop waits on Redis.
+- `wakeConnectDrain` and `connectWakeSignals` (`wake.ts`): the publish and the subscription of the
+  drain wake (see [Wakes](#wakes)).
 - `assertNoActiveChatPeer(connectionId)` fails with `ConnectAlreadyConnectedError` while a Slack or
   Discord peer is `invited` or `active`. `revokeChatInstallation({ installationId, reason })` marks
   the installation `revoked`, pauses its invited and active peers for `CONNECT_PEER_PAUSE` and
@@ -555,6 +632,10 @@ backend's is the command core in `apps/backend/src/connect/chat/commands/` (see
 "may already have posted", and `retireOriginCallCards` matches on the chat peer's kind.
 
 ### Placement
+
+Placement applies outside [chat circles](#chat-circles) only; a chat circle mirrors each message
+one to one instead. A legacy lookup ignores `message` objects, and a replay of a message already
+placed as one is `Unplaced("placed_as_message")`.
 
 `placeChatMessage` (`chat/placement.ts`) places one inbound chat message, under a
 `FOR NO KEY UPDATE` lock on the chat peer row taken inside the apply transaction (after the
@@ -630,6 +711,359 @@ sets `referenceId` or `opens`; Discord's mapping is in [Discord inbound](#discor
   `editedAt`, and stores the new `burstState.title`. The GUC keeps it from being captured, so
   nothing echoes back to the channel; renamed posts are queued for search sync. Discord thread and
   forum renames reuse it (see [Discord inbound](#discord-inbound)).
+
+### Chat circles
+
+A circle connected to a Slack or Discord channel mirrors that channel one to one when it is a chat
+circle: the `circle-chat` flag is on for the workspace (read through the worker's `CircleChatFlag`),
+the circle's `kind` is `chat`, and it is chat-capable. `isChatCapableCircle`
+(`packages/database/src/circleChat/connected.ts`, used by the dashboard, the backend, Zero, the
+worker and the notifications) holds when the circle has no Connect peer, or when every other live
+(`invited`, `active` or `paused`) peer of its connection is another Reintersect workspace or a
+Slack or Discord peer whose channel is not a forum or media channel. A circle connected to a
+Discord forum stays on the board with the burst rule, because a forum has no channel for an
+unfiled message. A circle shared with another Reintersect workspace is a chat circle too; how its
+messages and structure cross is in [Workspace peers in a chat circle](#workspace-peers-in-a-chat-circle).
+Every other Connect path is unchanged; outside a chat circle nothing here applies.
+
+A circle's kind follows what it connects to. `connectionKindLock`
+(`packages/database/src/circleChat/connected.ts`) gives the kind a connected circle must have while
+its own peer and at least one partner are live (`invited`, `active` or `paused`): `chat` when every
+live partner can carry chat (a Slack or Discord text or announcement channel, or another Reintersect
+workspace), `posts` when a Discord forum or media channel is live. With no live partner, or once the
+circle's own peer has ended, there is no lock.
+
+- `alignConnectedCircleKind` (`connect/circleKind.ts`) applies the lock inside the transaction that
+  attaches a partner: `chooseChannel` and `chooseDiscordChannel` align the host circle, and
+  `joinAsReintersectPeer` aligns the new circle and the host circle. A change is captured as
+  `circle_kind_changed` with `via: "connect"`.
+- `team.setKind` refuses the other kind with `CircleKindLockedByConnectionError { teamId,
+  requiredKind }` (part of `MutationRejection`). The circle's General settings show both kinds with
+  the locked one checked and the other disabled with the reason.
+- When the connection ends the lock lifts and an admin can switch freely.
+- Circles connected before this shipped are aligned by the `connect-circle-kind-align`
+  [Backfill Central](/reference/backfill-central) definition.
+
+The appliers decide once per delivery with `mirrorsChatMessages(targetPeer)`
+(`connect/messages/hooks.ts`): the target circle is a chat circle, chat-capable, its workspace has
+`circle-chat` on, and `connectedChatEnabled` (`connected.ts`) holds for every live partner
+workspace. That last check is the mixed-flag rule, one function, `connectedChatRule`: chat only
+while every partner workspace has `circle-chat` on too, otherwise both sides stay on the board.
+The backend's `requireCircleChat` applies the same rule with `circleChatEnabled` per partner
+organisation, and the structuring gate with `evaluateOrganizationFlag`. The flag service and the
+structuring scheduler reach the appliers through `ChatMirrorHooks`, which each applier reads with
+`Effect.serviceOption` when it is built, so a worker or test layer without them keeps the burst
+rule.
+
+**Inbound** (`connect/messages/placement.ts`, `write.ts`). A posted message never runs the burst
+rule. `placeInboundMessage` locks the chat peer, refuses a replay of a message already placed as a
+retracted object or as a `post` or `reply` (`placed_as_post`, `placed_as_reply`), and registers a
+`message` object with its chat replica (`chatAnchorId` is the thread root, `chatThreadId` the
+Slack thread or Discord thread). `writeInboundMessage` writes it with
+`CircleTimelineWriter.appendChatMessage`: the reply row with `teamId`, its stream entry clamped
+after `latestStreamEntryId`, and the Reintersect replica. Its filing follows the channel:
+
+| Message | Becomes |
+| --- | --- |
+| Top-level | An unfiled message, `filing = 'pending'`, for structuring to place |
+| A Slack thread reply or a message in a Discord thread, whose root is a filed chat message | Filed `explicit` into the root's conversation, `replyToMessageId` the root, and a machine-filed root is pinned `explicit`: a thread is the conversation |
+| The same, whose root is unfiled | Unfiled, `replyToMessageId` the root, so structuring places it with the root |
+| The same, whose root is a conversation from before the chat (a burst-made or mirrored post) | Filed `explicit` into that conversation |
+| A Discord inline reply | Unfiled, `replyToMessageId` the replied-to message |
+| The first message of a Discord thread with no mapped starter | Unfiled, with the thread on its chat replica so later thread messages find it |
+
+There is no follow reaction, no provisional title and no title job. The follow-up
+(`MirrorFollowUp.MessageCreated`) syncs the message to search, schedules
+`create-comment-notifications` (mentions and inline replies), extracts memories and binds
+references when the message is filed, and advances the structuring windows through
+`StructuringScheduling` (`advancePlace` for an unfiled message, `advanceCards` for a filed one).
+Edits, deletes, reactions and Discord thread adoption use the ordinary paths, which work on any
+replica with a `commentId`. Forget-me retracts `message` copies before replies and posts.
+
+**Outbound** (`connect/messages/outgoing.ts`, `location.ts`, `updates.ts`, `slack/messages.ts`,
+`discord/messages.ts`). A native chat message reaches Slack and Discord only as a `message`
+delivery; the `reply` delivery a filed message also gets is skipped as `chat_message`, and the
+Reintersect applier skips `message` rows unless its own circle mirrors the chat (see
+[Workspace peers in a chat circle](#workspace-peers-in-a-chat-circle)). A conversation born in the chat (`fromChat`, whether the
+machine, a person's start or split, or a call made it) never posts a card: its `post` delivery is
+skipped as `chat_conversation`, because its messages already reached the channel. A call started
+from the chat posts its call card as its own channel message, and on Slack its summary threads
+under that card. The usual delivery policy applies (internal rows, app streams, local authors and
+mirror echoes stay home). A legacy nested reply in a chat circle replies to its `repliesTo` parent
+like an inline reply, so it keeps the "Replying to" line and the Discord ping.
+`chatMessageAnchor` decides where a new message lands:
+
+| Native message | Slack | Discord |
+| --- | --- | --- |
+| An inline reply to a mirrored message | A thread reply under that message's thread root, with "Replying to" when the target is itself a thread reply | In the target's thread, or in the channel with the "Replying to" ping line |
+| Filed `explicit` or `corrected` (a pane reply), in a conversation with a mirrored message | A thread reply under the thread of the conversation's mirrored post or its earliest mirrored message | In that message's thread, starting one named after the conversation when there is none |
+| Anything else | A top-level message | A channel message through the webhook |
+
+A replied-to message whose own delivery is still pending makes the row retryable `parent_pending`,
+so order holds. Inserts are idempotent per message id: a replica with a chat message is
+`already_applied`, and a retry adopts the echo before posting again.
+
+**Updates and moves.** `planMessageUpdate` decides what a `message` update does, so an edit or a
+reference refresh never relocates a copy:
+
+| Copy | Update |
+| --- | --- |
+| Gone or retracted | `not_mirrored` |
+| Never posted, and its insert dead-lettered | `insert_dead`: nothing is posted, so a dead insert that may already have posted is never duplicated |
+| Never posted, or reset by a move that did not finish | Re-posted through the echo-safe insert |
+| A top-level message, or a thread reply still filed in the conversation of its thread root | Edited in place, keeping its ts and reactions |
+| A thread reply a person refiled (`filing = 'corrected'`) into a conversation its thread root is not in | Moved: the new anchor is computed only here (on Discord a thread is started only here), and when it names another thread the copy is deleted and posted there |
+
+A machine filing never moves anything, unfiling leaves the copy where it is, and only a move's
+re-post searches for its echo by the update's own delivery (Discord from the delivery's
+`createdAt`), so a plain edit keeps the normal retry backoff.
+
+**No echo loops.** Inbound writes run under `markConnectApply`, so their stream entries and edits
+are never captured; Slack drops our own bot messages and Discord drops our webhook messages before
+apply; and a `message` update for a copy of a channel message is skipped as `mirror_echo`.
+
+**Anchors.** Pre-chat conversations stay in the chat as anchor stream entries:
+`writeConversationSurface` anchors new ones in chat-capable circles, and the `circle-chat-surfaces`
+[Backfill Central](/reference/backfill-central#circle-chat-surfaces) definition calls the same
+writer for the conversations that existed before.
+
+**Structuring and training.** A mirrored message keeps its `ConnectReplica`, so the structuring
+loaders read its source as `slack` or `discord`: `STRUCTURING_SOURCES_ALLOWED` without that source
+logs the message as `source_excluded` and never places it, and its model calls run in AI privacy
+mode. The training export includes it. See [Circle chat](/architecture/circle-chat).
+
+**Retraction.** Retracting a pre-chat conversation unfiles the chat messages filed in it instead
+of deleting them, so they and their files stay (`retractPost` leaves stream messages out of the
+removed replies).
+
+**Outbound fail-soft** (`connect/chat/standIns.ts`, `standInRepair.ts`, `standInClip.ts`,
+`standInLinks.ts`; both `renderOutgoing` in `slack/outgoingRendering.ts` and
+`renderDiscordOutgoing` in `discord/render.ts` run it). A message bound for Slack or Discord is
+prepared in three passes around the sanitizer, so nothing is dropped without a trace and neither
+app ever receives the literal `(empty)`:
+
+1. `repairBeforeSanitize` repairs what the sanitizer would delete: a person mention with no name
+   reads `@someone`, and a reference with an unknown provider or malformed attributes keeps its
+   link as a plain link when it carries an `http(s)` URL. A malformed conversation, circle or
+   agent-chat mention is still dropped, because its scope cannot be checked.
+2. After `sanitizeViewerDocument`, `withConversationLinks` turns a conversation mention the link
+   can open into its title as a link, and `standInDocument` replaces every block the other app has
+   no case for with one line that names it and links back: "A collapsed section", "An agent run",
+   "A decision draft", "An agent chat", or "Something that only shows in Reintersect", each
+   followed by "View in Reintersect". A message left with nothing to show becomes "A message that
+   only shows in Reintersect." with the same link. On Discord one unbroken run over 600 code
+   points is cut with an ellipsis, which was the other source of `(empty)`.
+3. `renderWithinBudget` cuts a message that is over the platform's size at a block, then at the
+   end of a sentence (a word boundary only for the opening block), and appends "Continues in
+   Reintersect" as a link. It renders at 100%, 75%, 50% and 25% of the budget (10,000 for Slack,
+   1,300 for Discord) and takes the first rendering the platform renderer does not report as
+   truncated.
+
+Every such link is the message's own permalink in the viewer for a chat message
+(`outgoingViewUrl` in `messages/links.ts`, over `connectMessageUrl`) and the conversation page for
+a conversation or a reply. A message from another workspace links the host's live copy of it
+(its `ConnectReplica.commentId` on the host peer); until that copy exists, because the delivery to
+the host has not applied yet, it falls back to the conversation or the circle as before, and the
+next edit renders the precise link. The stand-in and continuation links go through `slackCardUrl` or
+`discordCardUrl`, so an open carries `opened_from`. A video and a video moment link to that same
+permalink with the moment in its query (`withMomentLinks` rewrites the moment before rendering,
+because the platform renderers concatenate onto the file's viewer URL and that breaks on a URL
+that already has a query and a fragment).
+
+If the platform still refuses the post (Slack `invalid_blocks`, `invalid_blocks_format`,
+`msg_too_long`, `msg_blocks_too_long`, `no_text` after the safe retry; Discord `50035` and
+`50006`), the insert or edit sends the one-line stand-in instead of dead-lettering, and records it
+under the hash of the rendering it tried. The same content is not retried, and an edit tries the
+full rendering again. A stand-in is part of the rendering, so an edit re-renders it and a delete
+removes it like any other copy.
+
+What a chat peer may link to is the union of what was mirrored to it and what its link can open
+(`loadViewerSharedIds` in `messages/viewable.ts`): `crossingChatMessageWhere` and
+`viewableConversationWhere` there are the worker's copy of the viewer's `visibleChatMessageWhere`
+and `visiblePostsWhere`, built on `CONNECT_MIRRORED_CHAT_MESSAGE_WHERE`, and apply only when the
+source peer is the host. So a conversation Reintersect derived, a quote of a chat message and a
+file on one are named and linked instead of reading "a conversation" or pointing at a 404. Both
+predicates take the receiving peer's start (`connectReaderStart`: `joinedAt`, else `createdAt`,
+which a pause and resume leave alone) and apply `connectReadableSince`
+(`services/connectedCircles.ts`): a person-written conversation is bounded by its own
+`createdAt`, a conversation from chat by the crossing message inside it, and a chat message by its
+own. A row from before the channel connected that was never mirrored there keeps the neutral
+naming ("a conversation", a quote without author or link). The viewer has no such bound: it
+reads the whole circle. `readableSince` in `messages/viewable.ts` is the one switch; returning
+`Option.none()` there names and links everything the link can open. A
+conversation reference card says "Settled" only for a `crossable` Decision
+(`slack/renderReferences.ts`). On Discord, whose renderer takes no quote resources, a pre-pass
+(`discord/renderQuotes.ts`) turns a quote of a message or reply the link shows into a blockquote
+that opens with the author's name linked to the message: its Discord URL when it lives in this
+channel, otherwise its viewer permalink.
+
+**Inbound fail-soft** (`connect/chat/standInInbound.ts`, `slack/content.ts`, `slack/files.ts`,
+`discord/inboundKinds.ts`, `discord/files.ts`; the same rules apply to a circle that mirrors
+conversations). Everything a person posts in the connected Slack or Discord channel is written as
+a readable message, never an empty row. `messageDocument` (`chat/content.ts`) writes a stand-in
+whenever the document would otherwise be empty, on first write and on edit: it says Reintersect
+can't show the message and links the original (the Slack permalink, or the Discord message URL).
+That covers a Slack message that is only Block Kit, only an unfurl or a forward with no comment,
+and a Discord message that is only an embed. Discord stand-ins name what they can: an embed by its
+title, a sticker as "Sticker: name", a poll with a link to vote, a forward with "Forwarded a
+message." above the quote. Spoiler text is replaced with "(spoiler)" (`hasDiscordSpoiler` and the
+renderer in `@reintersect/discord-export`, which chat import shares) and spoiler attachments are
+not copied; one gets a line of its own, several share one counted line. A file that cannot be
+copied (too large, failed, external, a canvas or list, hidden by the workspace's plan, or with
+nobody in the circle to own it) leaves one line naming it and linking the message; a file deleted
+at the source leaves nothing.
+
+Two shapes keep edits correct. A file line is a paragraph whose single text node is linked to the
+origin message, and `writeEdit` keeps it along with copied files (`keptOnEdit`). A notice is
+a plain sentence followed by a linked action ("Open it in Slack."), and an edit writes it again
+only if it still applies, so a stand-in disappears once the message has words. A Slack line has no
+link when the workspace domain is unknown, and such a file line cannot be recognised on a later
+edit.
+
+When a Slack thread parent is deleted while it has replies, Slack sends a `message_changed`
+carrying a `tombstone` instead of a delete. `classifyMessage` (`slack/event.ts`) reads it as
+`Deleted` with `threadKept`, and `applyDelete` (`reintersect/retract.ts`) takes `keepReplies`. In a
+chat circle the parent message is deleted and its replies stay as loose messages (they are linked
+by `replyToMessageId`). In a circle that mirrors conversations the conversation is kept in place
+reading "Deleted by" and the workspace name, its own files are released, its replies stay, the
+object and replica stay live so later replies in that thread keep arriving, and the
+`message_deleted` Slack sends once the last reply is gone removes it; a parent with no replies in
+Reintersect is deleted outright. `chat/standInInbound.ts` also exports `pendingFileLine` and
+`withStagedFiles` for writing text first and files after; nothing calls them yet.
+
+**Known gaps.**
+
+- Deleting a Discord thread does not delete the chat messages that were in it.
+- The 👀 follow reaction is not added in chat circles.
+- A circle that becomes chat-capable later (a Reintersect peer leaves) gets anchors only for
+  conversations created after that.
+- A failed `circle-chat` flag evaluation reads as off for the cache TTL (60 seconds), so inbound
+  messages in that window become burst posts and stay that way; turning the flag off after use
+  leaves the same mixed state.
+- `ChatMirrorHooks` reads the flag and the structuring scheduler with `Effect.serviceOption`, so a
+  worker layer without them silently keeps the burst rule for inbound messages.
+- A merge or unmerge refiles messages as `corrected`, so the native thread replies it moves are
+  re-posted at the end of the target thread on Slack and Discord, without their reactions.
+- A re-posted copy loses the reactions mirrored onto the old one.
+- Inbound chat messages capture no analytics event: mirroring is per message, so
+  `connect_conversation_mirrored` (per conversation) stops counting chat circles once they switch.
+- The dashboard reads only its own workspace's `circle-chat` flag. In a circle shared with a
+  workspace that has the flag off, it shows the chat while the backend refuses sends; both
+  workspaces get the flag together, so nothing handles that case further.
+- A guest circle whose own peer is `disconnected` is never chat-capable while its host stays
+  live; harmless while such circles are read-only.
+
+### Workspace peers in a chat circle
+
+A chat circle shared with another Reintersect workspace is one group chat with one shared set of
+conversations. Messages cross one to one, and the conversations Reintersect derives from them
+(titles, where-it-stands lines, statuses, filing, merges, renames and the circle's statuses) are
+the same on every side. The contract, with the decisions behind it, is
+`r2r-chat-contract.md` in the build notes; this section is what the code does.
+
+**Messages** (`reintersect/message.ts`). A chat message reaches every other live workspace peer as
+a `message` delivery from `connect_enqueue_chat_message`, and lands as a chat message by the
+author's stand-in actor (`mirrorAuthor`), unfiled (`filing = 'pending'`), through
+`CircleTimelineWriter.appendChatMessage`. Its content goes through `transformForPeer` like a reply,
+and its attachments are staged before the transaction and attached by `syncMirrorCopies`, as for
+posts and replies (see **Files** under [Reintersect apply](#reintersect-apply)). An inline reply
+points at the copy of the message it answers; when that message never crossed, the reply lands with
+no reply link. A message a person filed (`explicit` or `corrected`, a pane reply) lands filed in the
+copy of its conversation; when that conversation has not crossed yet and was derived from chat,
+`prepareMessageConversation` creates the copy first (see **Conversations** below). Edits arrive as
+coalesced `message` updates (content changes only), deletes as `message` deletes for an unfiled
+message or `reply` deletes for a filed one, both through `applyDelete`, and reactions through the
+reaction applier, which maps the message through its replica. The `reply` row a filed chat message
+also gets is skipped as `chat_message`, on insert, update and backfill, so a message crosses once
+and chat messages never backfill to a joining workspace. The usual policy applies: internal
+messages, anything an `app`, `agent` or `imported` actor wrote (proactive messages, @Reintersect
+replies, run cards) and app streams stay home. The follow-up (`MessageCreated`) syncs search, runs
+`create-comment-notifications` and advances the receiving side's place window, which only the host
+acts on.
+
+**Authority.** The connection's host runs structuring for the circle. Every structuring job opens
+the circle through `openCircle` or `openCircles` (`circleChat/place/circle.ts`), which skips a
+guest circle as `follower` (`isStructuringFollower`: its own peer is a live, non-host Reintersect
+peer while the host peer is live). Work that stays with each side, proactive messages, small talk
+memory and promise extraction, opens with `{ work: "local" }` and keeps running on a guest, reading
+the mirrored cards. Once the host or the guest's own peer has left, the guest leads again.
+
+**Structure crosses as state, corrections cross as intents** (`reintersect/structure.ts`). The
+`connect_structure` triggers queue `filing`, `card` and `circleStatus` deliveries. From the host
+they carry state: the applier re-reads the host's current row and writes it on the guest, so a
+delivery is idempotent, coalesces, and a retry or replay writes nothing new. From a guest they carry
+a person's correction to the host only. `structureRole` decides which: a delivery from the host is
+`mirror`, one to the host is `correction`, anything else is skipped as `not_authority`; a target
+whose circle does not mirror the chat skips it as `chat_structure_off`.
+
+| Delivery | From the host (mirror) | From a guest (correction) |
+| --- | --- | --- |
+| `filing` | `mirrorFiling`: the guest copy of the message moves to the copy of the host's conversation with the host's filing, through the placement core (`placeMessages`, so events, counters and participants follow). A machine filing never moves a guest row a person filed. | `applyFilingCorrection`: the host places its row `corrected` as a person's correction, writes a `ConversationCorrection` and a person placement row for the guest person's stand-in (the connection's system actor when no person row names them), and queues the new filing back to every guest. |
+| `card` | `mirrorCard`: the card's title, line, phase, circle status, Waiting why, Agreed fields, open questions, `lastMessageAt` and `revision`; the post's machine or person title for a conversation from chat; merge state through `retireMergedConversation` and `restoreMergedConversation`; and the last 20 status changes the guest lacks, each under `statusChangeCopyId`. Message ids map through replicas and unmapped ones drop; status ids map through `targetCircleStatusId`. | `applyCardCorrection`: a person's rename, status (`recordPhaseChange` as `person`, reusing the guest's change id) and merge or unmerge, each only when it differs from the host, each with its correction row, then the card queued back to every guest. |
+| `circleStatus` | `mirrorCircleStatus`: upserts the status under its copy id with its label, phase, icon, state, position and mapped example conversations. | The same write on the host, then queued back. |
+
+The writes run as server mutators through `ServerZero.runMutator`
+(`packages/zero/src/server/circleChat/connectMirror.ts` and `connectCorrections.ts`), whose first
+statement sets `reintersect.connect_apply`, so nothing they write is captured again; the explicit
+queue back after a correction is how the host's resulting state reaches the guest that made it.
+Mirror writes provide a silent `CircleChatServerLog`, so a guest writes no placement or correction
+rows for the host's decisions. Every row a mirror creates has a deterministic id: a conversation
+copy is `conversationCopyId(objectId, peerId)` with its replica `conversationReplicaId`, a status
+change copy `statusChangeCopyId`, a circle status copy `circleStatusCopyId` (and
+`targetCircleStatusId` finds the original when a status came from the target), and a correction
+`structureCorrectionId(deliveryId, row)`. A mutator's expected failure (a missing row, a refused
+placement) skips the delivery with a reason, and a defect is retried as `structure_write_failed`.
+
+**Conversations** (`reintersect/conversation.ts`). A conversation derived from chat crosses only
+when a crossing message is filed into it: `sharedConversation` maps it through its replica, or
+creates the copy (`mirrorConversation`: a `fromChat` post by Reintersect's agent actor with the
+source card's state and the replica row) when the post is `fromChat`, outside an app stream, not
+retracted and never removed on the target. A card delivery for a conversation that has not crossed
+is skipped as `not_mirrored`. Conversations people wrote cross as posts, as before.
+
+**Privacy.** In a circle with a live workspace partner, every structuring input is a message that
+crossed: `structuringInputWhere` (`circleChat/load/crossable.ts`) limits the stream window,
+lookahead, card messages and card references to messages that are not internal, under no internal
+reply, by a person or an external actor, and written since the newest live partner joined
+(`connectReaderStart`) or mirrored to a partner. The host's own cards therefore no longer reflect
+its internal discussion once a circle is connected. Placement targets are not filtered, so a
+pending message from before the connection is still placed; its conversation crosses only with a
+crossing message.
+
+**Follow-ups.** After a write the applier syncs the touched messages and conversations to search,
+rebinds their resources, queues `notify-conversation-status-change` for each status change it
+inserted on a guest (the loop digest), and refreshes the host's card windows after a correction.
+When the host files a message for the first time, the guest queues `create-comment-notifications`
+for its copy (keyed `connect-filed-<copy id>`), so the guest's people get the same "conversations
+you're in" burst; mentions and inline replies keep their own keys and are not sent twice.
+
+**Deleting a conversation.** On a guest, a conversation that crossed can only be deleted on the
+host: the `post.delete` override refuses it with `ConnectPeerStateError { expected: "host" }`
+(`refuseGuestConversationDelete`, `apps/backend/src/circleChat/guestConversations.ts`), and the
+conversation menu hides "Delete conversation" for it (`useCircleConnection().followsHost` and the
+post's `connectReplica`). A conversation that never crossed can still be deleted on the guest.
+
+**Training export.** Connect copies and connected circles export like any other content
+(`circleChat/export/scope.ts`), except content whose origin is a Reintersect workspace that opted
+out of training: `liveMessage` and `liveConversation` drop a replica whose origin peer belongs to
+an opted-out workspace and a message by an actor from such a peer, and the other feeds redact their
+ids. See [Exports](/architecture/circle-chat#exports).
+
+**Disconnects.** A guest that leaves keeps its last copy, read-only, and its structurer stays off,
+because nothing new can be written there. A paused guest's own messages stay unfiled until the
+pause ends and the host files them.
+
+**Known gaps.**
+
+- Waiting on is per member (`ConversationMember.memberId`, `waitingOnMemberIds`), so the host never
+  waits on a partner person and a guest shows the Waiting phase and why with no person. Keying it on
+  actors is the follow-up.
+- Structuring jobs that start from a guest's own events skip the guest: call topics for a call held
+  on the guest, and status events (runs, pull requests, Linear, a Decision published on the guest).
+  Accepted for v1.
+- A conversation a person wrote before the connection, outside the join backfill window, is not
+  created on the other side when a message is filed into it; the message lands unfiled there and
+  stays readable in the chat. Accepted for v1.
 
 ## Slack install
 
@@ -937,13 +1371,17 @@ not decrypt is row-terminal here with its reason (`slack_token_missing`, `slack_
 so a Slack-side token never pauses the Reintersect target's lane. Prisma and timeline-writer
 failures map exactly as they do for Reintersect apply.
 
-- **Author.** `resolveSlackActor` (`slack/actors.ts`) upserts the external actor on
-  `(sourcePeerId, externalUserId = Slack user id)` and refreshes name and avatar with `users.info`
-  when the profile is older than a day (`SLACK_PROFILE_REFRESH`). The call runs once: the lane's
-  backoff is the retry. When it fails, an existing actor keeps its stale profile. Without one, a
+- **Author.** `resolveSlackActor` (`slack/actors.ts`) answers a known author's external actor,
+  keyed `(sourcePeerId, externalUserId = Slack user id)`, without calling Slack, however old the
+  profile, so the write never waits on a profile. Only someone with no actor yet costs a
+  `users.info` before the write. The call runs once: the lane's backoff is the retry. A
   row-terminal Slack answer creates the actor with the Slack user id as its name and no avatar, a
-  rate limit pauses the lane, and anything else is retryable. There is no separate refresh cron;
-  `user_change` updates the person's roster row (see [Rosters](#rosters)), not the actor.
+  rate limit pauses the lane, and anything else is retryable. After the write and its follow-ups,
+  `refreshSlackActor` refreshes the name and avatar of a profile older than a day
+  (`SLACK_PROFILE_REFRESH`) for the author of a new message or reaction; when Slack cannot answer
+  the stale profile stays, and a database failure there is logged and never fails the row. There is
+  no separate refresh cron; `user_change` updates the person's roster row (see
+  [Rosters](#rosters)), not the actor.
 - **Content.** `convertInbound` (`slack/content.ts`) converts `rich_text` and mrkdwn through
   `convertMessage` from `@reintersect/slack-export`. A Slack user mention becomes a person mention
   of that person's external actor (`mentionedChatPeople` in `chat/mentions.ts`, shared with
@@ -955,7 +1393,8 @@ failures map exactly as they do for Reintersect apply.
   conversation starts with a provisional title through `provisionalChatTitle` (the rule the Slack
   import uses for promoted threads), so nothing waits for a model. The title job may replace it
   later (see [Chat titles](#chat-titles)).
-- **Files.** `stageFiles` (`slack/files.ts`) looks each file up with `files.info` (once, with no
+- **Files.** `stageFiles` (`slack/files.ts`) copies up to four files at a time
+  (`CONNECT_FILE_STAGING_CONCURRENCY`, order kept). It looks each file up with `files.info` (once, with no
   retry inside the row), downloads it through the bearer `url_private_download` (at most 25 MB and
   25 seconds each), uploads it to storage as a `Pending` `FileUpload` owned by the connection
   creator (or the circle's first member), attaches it to the new post or reply in the transaction,
@@ -1087,10 +1526,19 @@ tables, and log a warning; the replica keeps the hash of whichever rendering was
   `skipped: already_applied`. One that finds only the pending replica runs `adoptEcho`: it looks for
   the echo among stored `ConnectChatEvent` payloads (same Slack team and app, the peer's channel,
   our `app_id`, a block with that `block_id`, received no earlier than a minute before the delivery
-  was created), adopts its `ts` and `thread_ts`, and only when no echo was stored does it post
-  again. A worker that dies after the call leaves the claim in flight for the 5-minute lease
-  window, and a retryable failure on an insert keeps it too, so the echo has time to be stored
-  before the retry looks.
+  was created) and adopts its `ts` and `thread_ts`. When no echo was stored, a retry whose earlier
+  attempt is younger than the lease asks Slack itself (`adoptLandedEcho`, `Slack.recentMessages`:
+  `conversations.history` for a top-level message, `conversations.replies` for a thread reply,
+  since a minute before that attempt, 15 messages) and adopts the message whose block carries the
+  marker. Only when Slack shows the whole window without it does the retry post again. When Slack
+  could show only part of the window the row fails `echo_unconfirmed` and waits out the lease for
+  the stored echo, as every retry did before. So a retryable failure on a message costs the lane
+  its backoff, a few seconds, not five minutes. Slack limits these two reads to about one a minute
+  for an app outside its Marketplace, so a second retry inside a minute can be rate limited and
+  pauses the lane for that `Retry-After`. A worker that dies after the call leaves the claim in
+  flight for the 5-minute lease window, and its retry trusts the stored echo. Call cards, call
+  summaries and resolution cards (`upsertBotMessage`) still only read the stored echo and keep the
+  5-minute hold.
 - **Edits** call `chat.update` unless either rendering's hash equals `contentHash` (`unchanged`);
   a replica that is not live or has no `chatMessageId` is `skipped: not_mirrored`, and a
   `message_not_found` answer is `skipped: remote_missing`.
@@ -1101,8 +1549,9 @@ tables, and log a warning; the replica keeps the hash of whichever rendering was
   row write, so a failed enqueue rolls the line back and the job's retry queues the edit again.
   That queues one `update` delivery for each live Slack or Discord copy of the message posted in
   the last 24 hours, unless a pending `insert`, `update` or `backfill` for the same message and peer has not
-  started yet, so a burst of lines for one message becomes one edit (the lane polls every 5
-  seconds). The edit goes through the hash gate above, so a line the card does not show changes
+  started yet, so a burst of lines for one message becomes one edit. This enqueue publishes no
+  wake on purpose: the row waits for the next pass, at most one 5-second tick, which is the window
+  the lines coalesce in. The edit goes through the hash gate above, so a line the card does not show changes
   nothing. The card reads its line through `loadSharedReferenceWhy`
   (`referenceContext/sharedWhy.ts`): the host message's `ready` rows marked `crossable` (written
   under the [memory firewall](#memory-firewall)), keyed by `connectViewReferenceKey` like the
@@ -1206,7 +1655,17 @@ resolves its own copy changes nothing in Slack.
   It reads the post's current decision (`source_missing` once the post is gone, `not_crossable`
   while that decision was not gathered under the connection) and the
   conversation's Slack thread through `slackThread`, with the reply parent rules
-  (`parent_not_shared`, `parent_unavailable`, `parent_pending`). The reply is one
+  (`parent_not_shared`, `parent_unavailable`, `parent_pending`). A conversation Reintersect
+  derived from chat has no thread of its own, so for one (`isChatConversation`) the reply goes
+  under the conversation's earliest mirrored message (`conversationAnchor` in
+  `messages/location.ts`), which also takes the reaction, or into the channel as its own message
+  when none of its messages was mirrored. The `decision` object is rooted on that anchor message's
+  object, so deleting the message in Reintersect retracts the card with it, and deleting the
+  conversation removes the card and takes the reaction back (`retractChatResolution`, called from
+  the appliers' retract when the deleted row has no object of its own). The reaction reconcile
+  counts the bot's check on such an anchor as carried (`anchorsResolvedConversation`). When the
+  anchoring message came from Slack or Discord and is deleted there, the card stays in that
+  thread. The reply is one
   `ConnectObject { kind: "decision" }` per conversation, with `originRowId` `<postId>:resolution`,
   posted and edited through `upsertBotMessage` (`slack/botMessage.ts`). The first resolution
   posts it in the thread as the app (no `username` or `icon_url`, `unfurl: false`, no broadcast)
@@ -1464,7 +1923,7 @@ thread started, thread renamed, thread deleted, or ignored with a reason) and wr
   present and changed, with no REST call, and the roster row is joined or refreshed and linked to
   it.
 - **Files** (`files.ts`). Discord CDN links expire within a day, so each attachment is copied right
-  away into a `Pending` `FileUpload` owned like Slack's, at most 25 MiB
+  away, four at a time, into a `Pending` `FileUpload` owned like Slack's, at most 25 MiB
   (`DISCORD_CONNECT_FILE_MAX_BYTES`) and 25 seconds each, from Discord CDN hosts only; an expired
   link is refreshed by reading the message again. A larger file becomes "{name} is too large to
   copy. Open it on Discord." linked to the message, and a failed one "{name} couldn't be copied.
@@ -1532,7 +1991,10 @@ which go through the same delivery policy.
   keeps `attemptStartedAt`) reads the thread's or channel's messages since a minute before the
   attempt (for a forum post, the starters of up to ten active threads in the forum) and adopts one
   from our webhook with the same username and content, else posts. Bot cards match on the bot author
-  and the first embed's title and description.
+  and the first embed's title and description. Because that read asks Discord directly, the retry
+  runs after the ordinary backoff, a few seconds, and the lane is never held for the lease. The
+  match is by author and content, not by a nonce, so two identical messages from one person inside
+  the window can be told apart only by their order.
 - **Reactions** (`connect/reactions/discord.ts`). The bot holds one reaction per Unicode emoji that a
   member reaction on any Reintersect copy carries, plus 👀 on an acknowledged anchor and ✅ on a
   resolved one; custom emoji never cross. Removing one reads the message and takes back only the
@@ -1580,7 +2042,8 @@ which go through the same delivery policy.
   pauses the peer, and a peer-terminal delivery error pauses it, each for 30 days. Re-adding the
   bot and choosing the same channel within the window resumes the peer with its queued deliveries.
   `connect-lapse-revoke` revokes a paused peer at the deadline and `connect-gone-sweep` revokes a
-  chat peer whose installation has been revoked for 30 days; both run
+  chat peer whose installation has been revoked for 30 days, and disconnects one whose host circle
+  was deleted (see [Lifecycle](#lifecycle)); both run
   `finalizeDiscordPeerResources` (worker `discord/webhook.ts`: retire call cards, delete the webhook
   and its secret, freeze the roster, leave the server when no receiving Discord peer remains on it,
   release the installation).
@@ -1602,7 +2065,7 @@ which go through the same delivery policy.
 | References and cards | Block Kit cards with glyphs | One line each; decision and call cards are embeds with link buttons |
 | Pings | `user` elements for mentioned Slack people | `<@id>` with explicit `allowed_mentions`; the first reply pings the anchor's author |
 | Retry echoes | The `rei_mirror_<deliveryId>` block marker in stored events | Recent messages matched by webhook, username and content |
-| Pacing | Slack's 429 answers | 500 ms between rows, plus Discord's 429 answers |
+| Pacing | Slack's 429 answers: the lane pauses for `Retry-After` and wakes itself when it ends | `@discordjs/rest` reads `X-RateLimit-*` and `Retry-After` per webhook, queues that webhook's calls in order and waits inside the call for up to a minute; a longer wait pauses the lane like Slack's. The lane adds no spacing of its own |
 | Titles | Generated for every burst conversation | Generated for text-channel bursts; forum posts and standalone threads keep their name |
 | Disconnect from the channel | The installer or a Slack admin or owner | The installer or anyone with Manage Server |
 | Leaving | `auth.revoke` once no live peer uses the token | Leave the server once no peer remains on it |
@@ -1974,6 +2437,7 @@ query option factories in `@reintersect/connect-svelte/queries` (see
 | `GET /connect/view/:connectionId/:key/conversations/:postId` | `ConnectViewConversation`, the header without replies |
 | `GET /connect/view/:connectionId/:key/conversations/:postId/replies` | `ConnectViewReplyPage` |
 | `GET /connect/view/:connectionId/:key/conversations/:postId/calls/:callId` | `ConnectViewCallRecap`, a call's summary in the guest recap shape (see [Calls in the viewer](#calls-in-the-viewer)) |
+| `GET /connect/view/:connectionId/:key/chat` | `ConnectViewChatPage`, the circle's chat or one conversation's messages (see [Chat in the viewer](#chat-in-the-viewer)) |
 | `POST /connect/view/:connectionId/:key/start` | `{ inviteToken }` (`ConnectViewStartSchema`, see [Conversion](#conversion)) |
 | `POST /connect/view/:connectionId/:key/opened` | 204; the `connect_view_opened` beacon with a `ConnectViewOpenedSchema` body (see below) |
 | `GET /connect/asset/:connectionId/:key/:fileId` | A redirect to the file, an image variant or the download (see below) |
@@ -2269,13 +2733,82 @@ otherwise captures under an anonymous distinct id, `connect-view:` plus the SHA-
 grouped under the host workspace, and answers 204. Pages, resources and assets add no events: they
 are reads of the outcome that event already records.
 
+### Chat in the viewer
+
+A chat circle's page is its chat. `ConnectViewCircle.surface` says which page the link opens on:
+`chat` when the circle's `kind` is `chat`, it is chat-capable (`isChatCapableCircle`) and the
+`circle-chat` flag is on for the host workspace (`loadViewSurface` in `viewSurface.ts`, which
+evaluates the flag for the workspace's first active owner through `circleChatEnabled`), otherwise
+`conversations`. The field is optional on the wire with `conversations` as its default, because
+the share app and the backend deploy separately. That default and `fromChat`'s (below) exist only so
+a new share app on Vercel can read a backend on Railway that predates them for one deploy window;
+once both deploys carrying the fields are live, make them required and drop the old-backend cases
+in `connectViewChat.test.ts` and `viewerQueries.test.ts`. A circle whose Slack or Discord peer has left is
+still chat-capable, so its frozen link keeps opening on the chat.
+
+`GET /connect/view/:connectionId/:key/chat` (`loadViewChat` in `viewChatPage.ts`) pages the
+circle's stream, `CircleStreamEntry` ordered by id, with the entry id as cursor and
+`direction=forward|backward`. It takes the same `limit`, `cursor` and `around` as the other lists
+plus `conversation=<postId>`. With no window it answers the newest rows (`previousCursor` pages
+back); with `conversation` it answers that conversation's messages and calls from the first one
+(`nextCursor` pages forward) and 404 `NotFoundError` when the conversation is not visible. The
+endpoint does not check `surface`: the page decides what to show, and a link to one message has to
+keep working after a circle stops being chat. `ConnectViewChatPageSchema` and its rows live in
+`schema/connectViewChat.ts`:
+
+| Row | Carries |
+| --- | --- |
+| `message` | `id` (the stream entry), `messageId`, `viewerPath` (the link to this message), `author`, `content` with the uploads taken out, `fileIds` for the tray, `gif` when the body is one remote image, `editedAt`, `replyTo`, `conversation` (the conversation it is filed in, or null), `reactions` |
+| `conversation` | A written conversation's card where it was posted: its label, author, a 280-character excerpt, `replyCount` and `lastActivityAt` |
+| `call` | `callId` into `resources.calls` and the conversation it belongs to |
+
+`replyTo` is `{ kind: "message", messageId, viewerPath, author, snippet, attachmentCount }` or
+`{ kind: "unavailable" }` when the message replied to is not visible through the link. Resources
+come as one `ConnectViewResources` for the page; `textReactions`, `slack` and `chat` are keyed by
+`messageId`, not by the row id. `createdAt` is the message's `saidAt` when it has one.
+
+**What a link shows of the chat.** A chat message is visible only when the mirror carries it
+(`visibleChatMessageWhere` in `viewVisibility.ts`): it is not internal, it has a stream entry, its
+author is a person on either side (not `app`, `agent` or `imported`), the conversation it is filed
+in is not an app stream's, and it was written before `endedAt`. That is `loadOutgoingMessage`'s rule
+(`connect/messages/outgoing.ts`), and `connect/messages/viewable.ts` in the worker holds the same
+predicate for what a mirrored message may link to. There is no lower bound: like conversations,
+messages from before the circle was connected are readable. Reintersect's own answers and
+proactive messages are `agent`-authored and do not appear, and a reply to one reads as a reply to
+a message that is not available. `visibleCommentWhere` (a visible reply or a visible chat message)
+is what the file, quote, mention, link-media and document-scope lookups use, so a file on an
+unfiled message is served by the keyed asset route and a quote of one resolves.
+
+**Conversations Reintersect derived.** A machine-made conversation is authored by the circle agent
+with an empty title and body, so `visiblePostsWhere` gains an arm: a `fromChat` conversation is
+visible when at least one visible chat message is filed in it. Merged conversations
+(`mergedIntoPostId`) are hidden. `viewTitle` falls back to `aiGeneratedTitle` when the written
+title is empty. `ConnectViewConversationBase.fromChat` (optional, default false) tells the page
+which thread to load, and for such a conversation the summary's `author` and `createdAt` are those
+of its first visible message, its index `preview` is that message, and `replyCount` is the visible
+messages after it (`viewActivity.ts` counts them with the chat rule; `loadConversationOpening` in
+`viewChatConversations.ts`). "Where it stands" and the status are not on the wire: they are
+generated from every message in the conversation, internal replies and Reintersect's answers
+included. The machine title has the same source and is shown, as it already was in mirrored quotes
+and Discord thread names. Inside a `fromChat` conversation the reply endpoints also hold replies to
+person authors (`visibleReplyFields`), so the two ways of reading it agree; a public link is exempt
+from that rule (`publicPostId` set).
+
+**Links to one message.** `connectMessagePath` (`schema/permalinkUrls.ts`) is
+`/connect/<id>/<key>?message=<messageId>#chat-<messageId>`; `around=<messageId>` (or a stream entry
+id) answers the window centred on it and 404 `ConnectViewItemNotFoundError` for a message the link
+does not show. A link to a file or a quote goes to the chat permalink when the message is unfiled
+or in a `fromChat` conversation (`opensInChat` in `viewChat.ts`), and to the conversation's reply
+anchor otherwise, as before.
+
 ### View links
 
 Every URL a viewer loader writes goes through `ViewContext.links`, a `ViewLinks` record
 (`viewPaths.ts`): `conversationPath(target, search?)`, `conversationUrl(postId)`,
-`assetPath(fileId)`, `itemMediaPath(media)`, `avatarUrl(identity)`, `callUrl(ref)` and
-`callRecapPath(target)`. `itemMediaPath`, `callUrl` and `callRecapPath` return an `Option` (and
-`avatarUrl` a string or null), so a context can leave a kind of link out. `loadViewContext` builds
+`messagePath(messageId, search?)`, `assetPath(fileId)`, `itemMediaPath(media)`,
+`avatarUrl(identity)`, `callUrl(ref)` and `callRecapPath(target)`. `messagePath`, `itemMediaPath`,
+`callUrl` and `callRecapPath` return an `Option` (and `avatarUrl` a string or null), so a context
+can leave a kind of link out. `loadViewContext` builds
 the Connect one with `connectViewLinks({ connectionId, key, linkNonce })`: viewer paths and URLs on
 the share app, keyed asset, link-image and Screen Studio paths, keyed avatar paths, and call or
 recap links. `viewPath`, the document scope
@@ -2548,7 +3081,7 @@ touch the other side's copies.
 | --- | --- | --- |
 | Member deactivated or removed | Content stays everywhere | No content row changes, so nothing is captured |
 | Member or user hard-deleted | Origin copies cascade away; the other side keeps its copies | The `Actor` is gone when the post and reply triggers fire, so they emit nothing; external actors carry `externalUserId` with no foreign key to the origin member |
-| Circle deleted | The other side keeps its history | Posts cascade silently (the `Team` is gone); `TeamConnectionPeer.teamId` is set null and `connect-gone-sweep` marks the peer `gone` (`circle_deleted`) and cancels its pending deliveries. Peers are never hard-deleted. When the deleted circle is the host's, every Reintersect peer's copy turns read-only, because the Zero guard also matches a peer whose host peer ended. |
+| Circle deleted | The other side keeps its history | Posts cascade silently (the `Team` is gone); `TeamConnectionPeer.teamId` is set null and `connect-gone-sweep` marks the peer `gone` (`circle_deleted`) and cancels its pending deliveries. Peers are never hard-deleted. When the deleted circle is the host's, every Reintersect peer's copy turns read-only, because the Zero guard also matches a peer whose host peer ended, and the sweep disconnects every live Slack or Discord peer of that connection (`disconnected_by_host`, pending rows `cancelled`, roster frozen; a Discord peer also runs `finalizeDiscordPeerResources`). No final notice is posted in the chat channel. `team.delete` and an owner's `teamMember.leave` that deletes a connected circle schedule the sweep after commit (`idempotencyKey` is the circle id), so the channel is freed at once rather than at the next 10-minute run. |
 | Workspace deleted | Same as a circle | `organizationId` is also null, so the sweep uses `workspace_deleted` |
 | Host disconnects a peer, or a peer disconnects itself | Host keeps the live circle; the peer's copy is read-only | Peer `disconnected`, pending incoming rows `cancelled`, `assertCircleWritable` refuses posts, replies, reactions, decisions, runs with the agent, circle agent replies and new call activity on the copy (see [Calls in a read-only copy](#calls-in-a-read-only-copy)); a chat peer's roster freezes; a Slack peer gets a pinned final notice, its connect notice unpinned and, when unused elsewhere, a revoked token; a Discord peer gets its final notice, loses its webhook and, when no peer remains on the server, the bot leaves it. A chat channel disconnects itself with `/reintersect disconnect` (see [Slash command](#slash-command)) |
 | Subscription lapses | Pause for 30 days, then revoke | The Better Auth subscription hook schedules `connect-pause-organization`: the workspace's own `active` peers become `paused` (`subscription_lapsed`) and so does every other `active` peer of the connections it hosts (`host_subscription_lapsed`), with `pausedUntil` 30 days out. A resubscribe schedules `connect-resume-organization`, which flips exactly those reasons back. `connect-lapse-revoke` revokes a `peer`-role row whose pause ran out; host rows are never auto-revoked. |
@@ -2564,9 +3097,9 @@ touch the other side's copies.
 | Chat people convert to Reintersect | Both sides sync for 30 days, then one of them stops | The converted peer carries `convertedFromPeerId` and `transitionEndsAt`. `ChooseConversionPath` ends the chat peer (`converted`, final notice, installation released) or the converted copy (`stayed_on_chat`, read-only); `connect-conversion-transitions` ends the copy at the deadline (`transition_expired`) and drops a transition once either peer is no longer live. See [Conversion transition](#conversion-transition). |
 | Explicit delete at the origin | The copies go, or become tombstones | Each peer's copy is hard-deleted, or tombstoned as `Deleted by {workspace}` when it holds replies from another side; Slack copies are deleted with the bot's thread replies; the copy's call mirrors go with it (see [Call retraction and disconnects](#call-retraction-and-disconnects)) |
 | Local moderation of a Reintersect copy | Stays local | The delete finds no origin object for that peer; a later delivery that needs the copy marks its replica `removedLocally` |
-| Post too large for Slack | Readable, never rejected | `tiptapToSlack` expands at most 4 cards, folds the rest into line forms, clips at 40 blocks or 12,000 characters and ends with "View in full" |
+| Post too large for Slack | Readable, never rejected | `renderWithinBudget` cuts it at a block or a sentence with "Continues in Reintersect" before `tiptapToSlack` would clip; the renderer still expands at most 4 cards, folds the rest into line forms and ends with "View in full". A post Slack refuses anyway goes out as the one-line stand-in |
 | Zero offline edits arriving late | The origin's final state wins | Capture happens at server commit and apply re-reads the source |
-| Post too large for Discord | Readable, never rejected | `tiptapToDiscord` cuts at a block boundary under about 1,850 characters and ends with "View in full" |
+| Post too large for Discord | Readable, never rejected | `renderWithinBudget` cuts it at a block or a sentence with "Continues in Reintersect"; `tiptapToDiscord` still ends with "View in full". A post Discord refuses anyway goes out as the one-line stand-in |
 | Postgres point-in-time restore | Reintersect peers stay consistent; Slack and Discord may duplicate | The outbox and replicas restore together (see the runbook below) |
 
 A paused peer keeps receiving deliveries into its queue (targets may be `active` or `paused`), and
@@ -2904,7 +3437,9 @@ rules, detailed in
   circle's conversation in runs. `loadPostFirewall` asks `deliveryPolicy`, with the circle's own
   peer as the source, which entries the connection carries. Internal replies, replies whose parent
   is internal or agent-authored, and conversations that never cross (app streams, app, imported or
-  agent authors) stay local; a copy that arrived from another peer counts as shared.
+  agent authors) stay local; a copy that arrived from another peer counts as shared. A
+  conversation Reintersect derived from chat has an agent root, so memory extraction treats it as
+  local whatever the Decision firewall says of it (`postFirewall.test.ts` pins that).
   `firstPostMemoryRun` takes the leading run of entries that all cross or all stay local, and the
   cursor advances to the last event before the next run (agent replies in between included), so
   the job reschedules at once for the rest. A shared run reads only the `circle` scope (no
@@ -2943,6 +3478,21 @@ rules, detailed in
   pages, counts and accepts as a cursor only replies matching `CONNECT_SHARED_REPLY_WHERE`, and
   the `SearchReintersect` hydrators (`reintersectSearch/results.ts`, `fileResults.ts`) drop reply
   hits and reply files outside it. A member's own agent chat keeps every reply it can read.
+- Public circles follow one rule: what the connected group can see stays on the connected
+  circle's own memory, and what only a local member sees may read more. Reintersect speaking in an
+  unconnected circle (circle agent turns, answer hints, proactive "knows the answer" messages,
+  decision backgrounds, "why it matters" lines, and live call echoes, the absent seat and the guest
+  echo) also reads the memory of the workspace's other public circles, connected ones included,
+  since every member peeks them and nothing it says there crosses. `publicCircleMemoryScopes`
+  (`memory/publicCircleScopes.ts`) takes the caller's own connection probe and hands a connected
+  circle, or any circle with `Team.external` set, no other circle at all, so nothing said in a
+  connected circle draws on another circle, and what crosses keeps to its own `circle` scope as
+  above. Notification relevance
+  (`notifications/relevance.ts`) is the exception that stays open: it confirms the conversation's
+  entity names against this circle, the workspace and the public circles even in a connected
+  circle, because its only output is a `relevance` number on a local member's own notification
+  row. External actors are never notification recipients, so that number never reaches the other
+  side. See [Agent memory](/packages/agent-memory#public-circles-when-reintersect-speaks-in-a-circle).
 - Decisions follow the same rule. `jobs/gatherPostDecision.ts` probes the connection once
   (`decisionUnderFirewall`: the circle is connected and the conversation itself crosses) and passes
   the result to the gather (`connectedCircle`), so every part of one decision run agrees. The
@@ -2950,6 +3500,17 @@ rules, detailed in
   checkpoint gathered before the circle connected is gathered again, and publication writes
   `TeamMessageBoardPostDecision.crossable` from it (`gatheredUnderFirewall`). Only a `crossable`
   decision may reach peers, Slack or the viewer.
+  A conversation Reintersect derived from chat is authored by the circle agent, so the author rule
+  alone would keep it local and its Decision would never cross. `CONNECT_SHARED_POST_WHERE` has a
+  second arm for it (`CONNECT_SHARED_CHAT_CONVERSATION_WHERE`): the conversation is `fromChat`, the
+  circle's own peer and a Slack or Discord peer on a text channel are `active` or `paused` (the
+  peers `connect_enqueue_chat_message` delivers to), at least one message in it is one the chat
+  mirror carries (`CONNECT_MIRRORED_CHAT_MESSAGE_WHERE`: not internal, in the stream, a person's),
+  and it holds no person's non-internal message outside the stream. With the last two, every reply
+  `CONNECT_SHARED_REPLY_WHERE` gathers is a message the mirror delivered. `appStreamId: null`
+  stays outside both arms. A conversation with only Reintersect's output, only imported history or
+  only internal replies stays local, and so does any conversation from chat in a circle with no
+  connection, with only a Reintersect peer or with a forum channel.
   `decisions/gatherMemories.ts` keeps only the connected circle's scope and only facts with a
   provenance other than a connector sync, and the conversation
   leaves out internal replies, replies under them and human replies under agent replies
@@ -3024,8 +3585,14 @@ rules, detailed in
   (`memory/callTurns.ts`) and the live minute inputs attribute them the same way;
   `apps/background-jobs/src/calls/connectedFirewall.test.ts` pins all three. The listener's echoes, moments and agenda
   go only to the origin's member identities, and the transcript, chat, live items, debrief and
-  recap stay in the origin workspace; only the summary crosses.
-- Reply hints, catch-up strips and search answers are not agent turns and keep full scope.
+  recap stay in the origin workspace; only the summary crosses. The call is held with the other
+  side present, so its live reads still keep to the circle: echoes, the absent seat, the guest echo
+  and kept-promise matching read only the `circle` scope while the circle is connected
+  (`calls/live/memoryReach.ts`, one probe per circle cached for a minute, a failed probe reading
+  the circle alone), and the debrief and the "Last time" reminder line read only the `circle`
+  scope in every circle.
+- Catch-up strips and search answers are not agent turns and keep full scope. Reply hints read
+  only the `circle` scope in a connected circle (`jobs/answerReplyQuestion.ts`).
 
 ## Notifications and search
 
@@ -3157,6 +3724,7 @@ names or tokens are captured.
 | `import_partners_confirmed` | `confirmSlackImportPartners`, once per import | `import_id`, `provider` (`slack`), `offered` (shared channels alone in a new circle), `connected` (those switched on) |
 | `import_partner_invites_posted` | `announceSlackImport`, when an invite posted | `import_id`, `provider` (`slack`), `posted`, `failed` |
 | `circle_connection_peer_joined` | `joinAsReintersectPeer`, `chooseChannel`, `chooseDiscordChannel` | `target_connection_id`, `peer_kind`, `via` (`invite`, `conversion`) |
+| `circle_kind_changed` (`via: "connect"`) | `chooseChannel` and `chooseDiscordChannel` for the host circle, attributed to the connection creator; `joinAsReintersectPeer` for the joining circle (the joiner) and the host circle (the connection creator). Only when the kind actually changed | `from_kind`, `to_kind`, `via` |
 | `connect_chat_installed` | `chooseChannel`, `chooseDiscordChannel` | `target_connection_id`, `provider`, `channel_kind` (`text`, `announcement`, `forum`, `media`), `private_channel`, `resumed` (a paused chat peer resumed in place; no `circle_connection_peer_joined` then) |
 | `connect_conversation_mirrored` | Worker, on a new mirrored conversation | `target_connection_id`, `direction` (`inbound`, `outbound`), `peer_kind` |
 | `connect_decision_card_posted` | The Reintersect decision card applier, and the Slack and Discord resolution appliers when they post the resolution reply or edit it to a newer decision; attributed to the connection creator, `$insert_id` `connect-decision-card-posted-<decisionId>-<targetPeerId>` | `target_connection_id`, `peer_kind` |
@@ -3236,7 +3804,7 @@ the only non-Slack origin `respond` accepts.
 
 | Suite | Covers |
 | --- | --- |
-| `packages/effect/src/services/slack/emulated/*.test.ts` | Every call the `Slack` service makes: both OAuth apps (consent, exchange, reused code, redirect mismatch, `teamInfo`, `revokeToken`), `postBotMessage` with author, icon, blocks, threads (never sent to the channel) and unfurl flags, `updateMessage`, `deleteMessage`, `postMessage`, `joinConversation`, `conversationInfo`, `listBotConversations`, `listConversations`, `listConversationMembers`, `userInfo` with email, `listUsers`, `listBookmarks`, `listPins`, pins and reactions with their settled repeats, `reactionsGet`, `fileInfo`, `downloadPrivateFile` with the bot token, size limit and unknown token, and `respond` |
+| `packages/effect/src/services/slack/emulated/*.test.ts` | Every call the `Slack` service makes: both OAuth apps (consent, exchange, reused code, redirect mismatch, `teamInfo`, `revokeToken`), `postBotMessage` with author, icon, blocks, threads (never sent to the channel) and unfurl flags, `updateMessage`, `deleteMessage`, `postMessage`, `joinConversation`, `conversationInfo`, `listBotConversations`, `listConversations`, `listConversationMembers`, `userInfo` with email, `listUsers`, `listBookmarks`, `listPins`, pins and reactions with their settled repeats, `reactionsGet`, `recentMessages` in a channel and inside a thread, `fileInfo`, `downloadPrivateFile` with the bot token, size limit and unknown token, and `respond` |
 | `apps/backend/src/connect/emulated/install.test.ts` | Invite to consent page to `completeSlackInstall` to channel picker to `chooseChannel`: installation row, sealed token live in Slack, bot joined, connect notice posted and pinned |
 | `apps/backend/src/connect/emulated/events.test.ts` | Signed callbacks into `handleSlackEvent`: a message, thread reply, edit, reaction, delete and shared file each queue the expected delivery to the host; the bot's own notice and other channels queue none; a redelivery is stored once |
 | `apps/backend/src/connect/emulated/commands.test.ts` | Signed `/reintersect status` and `link` answer ephemerally; `disconnect` and its button: the answer goes to the `response_url`, the final notice is posted and pinned, the connect notice unpinned, the bot token revoked; a non-admin who did not install is refused |
@@ -3371,7 +3939,7 @@ keeps the Connect drain off. See [Deployment](/operations/deployment) and the
 
 Spans `connect.lane` (a root span per lane run, with the `connect.lane.lease.*` spans under it),
 `connect.lane.drain`, `connect.lane.step`, `connect.delivery.apply`, `connect.reintersect.apply` and
-`connect.slack.apply` carry ids, op, kinds, attempts and lag, never content or tokens, and so do
+`connect.slack.apply` carry ids, op, kinds, attempts and durations, never content or tokens, and so do
 `connect.reintersect.applyCall` and the `connect.calls.*` spans under it and the Slack appliers;
 `connect.slack.adoptEcho` records whether a retried post found its echo
 (`connect.slack.echoFound`). The Discord side has the same rule under `connect.discord.*` (the
@@ -3379,8 +3947,28 @@ inbound and outbound appliers, `connect.discord.findWebhookEcho`, the install an
 the backend) and `connect.discord.gateway.*` and `discord.gateway.*` for the Gateway;
 `connect.chat.*` covers the shared ingest, rosters and forget-me, and `connect.viewAuth.*` the
 viewer sign-in and session checks. A finished row's skip reason, and a pending or dead row's last error,
-are in `ConnectDelivery.lastErrorCode`. Metrics: `connect_delivery_lag_ms` (histogram by peer kind),
-`connect_delivery_dead_total` (by peer kind) and `connect_lane_paused` (gauge). There is no admin
+are in `ConnectDelivery.lastErrorCode`.
+
+**Latency per mirrored change.** `finishRow` measures every finished row (`connect/timing.ts`) and
+writes the same fields to the `connect.delivery.finish` span and to one log line,
+`connect delivery finished`:
+
+| Field | Meaning |
+| --- | --- |
+| `queueMs` | From capture (`ConnectDelivery.createdAt`, the start of the writer's transaction) to the claim: the wait before any work starts. The same number is on `connect.delivery.apply` |
+| `applyMs` | From the claim to the applier returning: our queries plus the Slack or Discord call |
+| `lagMs` | `queueMs + applyMs`: capture to delivered, the number a person feels |
+| `platformMs` | Inbound new messages only: from the platform's own timestamp (the Slack `ts`, the Discord snowflake) to capture, so a slow Slack is told apart from a slow drain |
+| `deliveryId`, `connectionId`, `targetPeerId`, `sourceKind`, `targetKind`, `objectKind`, `op`, `outcome`, `attempts` | Ids and kinds. Never text |
+
+Every span inside a lane also carries `connect.lane.origin` (`wake`, `poll`, `resume` or `boot`: what
+started that lane run), `connect.drain.poll` carries `origin` and `readyLanes`, and
+`connect.wake.publish` marks each publish. `ConnectDelivery.finishedAt` is the moment the applier
+returned, so `finishedAt - createdAt` in SQL is `lagMs`.
+
+Metrics: `connect_delivery_lag_ms` (histogram by peer kind and outcome: capture to delivered; it
+stopped at the claim before the wake existed), `connect_delivery_queue_ms` (same tags: capture to
+claim), `connect_delivery_dead_total` (by peer kind) and `connect_lane_paused` (gauge). There is no admin
 Retool RPC for Connect yet; dead rows are retried from the circle's Connections settings
 (`RetryDeliveries`).
 

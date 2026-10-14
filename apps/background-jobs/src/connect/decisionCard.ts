@@ -3,6 +3,7 @@ import type { ApplyConnection } from "#connect/reintersect/types";
 import { PrismaService } from "@reintersect/database";
 import { CONNECT_RECEIVING_PEER_STATUSES } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { wakeConnectDrain } from "@reintersect/effect/services/connect";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { documentNode, headingNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
@@ -138,6 +139,8 @@ export const enqueueDecisionDeliveries = Effect.fn("connect.enqueueDecisionDeliv
     })),
     skipDuplicates: true,
   });
+
+  yield* Effect.when(Effect.forkDaemon(wakeConnectDrain), () => created.count > 0);
 
   return created.count;
 });

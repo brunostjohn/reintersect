@@ -3,7 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { decodeReactionKey } from "@reintersect/effect/schema";
   import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
-  import { mergeProps, Tooltip, useIsPhone } from "@reintersect/ui";
+  import { cn, mergeProps, Tooltip, useIsPhone } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
   import { Match } from "effect";
   import { useDebounce } from "runed";
@@ -35,6 +35,7 @@
     onUnreact?: (emoji: string) => void;
     tooltipTestId?: string;
     live?: boolean;
+    compact?: boolean;
   }
 
   interface ChipButtonProps {
@@ -43,7 +44,15 @@
 
   type ChipProps = Record<string, unknown>;
 
-  const { actors, onReact, onUnreact, emoji, tooltipTestId, live = true }: Props = $props();
+  const {
+    actors,
+    onReact,
+    onUnreact,
+    emoji,
+    tooltipTestId,
+    live = true,
+    compact = false,
+  }: Props = $props();
 
   const auth = useAuthContext();
   const isPhone = useIsPhone();
@@ -185,7 +194,12 @@
   <span class="reaction-glass" aria-hidden="true">
     <span class="reaction-tint" style={colourStore.backgroundStyle}></span>
   </span>
-  <span class="relative flex items-center gap-1.5 px-2.5 py-1.5">
+  <span
+    class={cn(
+      "relative flex items-center gap-1.5",
+      compact ? "px-2 py-[3px]" : "px-2.5 py-1.5",
+    )}
+  >
     {#if customRecord}
       <span class="flex size-4 items-center justify-center">
         <CustomEmojiImage
@@ -243,7 +257,10 @@
     aria-disabled={canToggle ? undefined : true}
     aria-label={reactionAriaLabel}
     style:--emoji-edge={colourStore.edgeColour}
-    class="reaction-chip relative m-[3px] flex min-h-7 select-none items-center justify-center rounded-full"
+    class={cn(
+      "reaction-chip relative m-[3px] flex select-none items-center justify-center rounded-full",
+      compact ? "min-h-6" : "min-h-7",
+    )}
   >
     {@render chipContent()}
   </button>

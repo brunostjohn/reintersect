@@ -2,7 +2,6 @@ import type { JSONContent } from "@tiptap/core";
 import { BackgroundJobs, invalidatePublicLinks } from "@reintersect/background-jobs";
 import { decodeUlidTime, subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { looksLikeQuestion } from "@reintersect/effect/questionGrammar";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
@@ -10,26 +9,30 @@ import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers"
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { builder } from "@reintersect/zero";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import {
   assertCommentDeletable,
+  CircleChatFlag,
   commentClientMutators,
   findLockedAccessiblePostWithTeam,
-  findLockedCommentPost,
+  findLockedCircleMessage,
   lockPostMentionParticipants,
   MarkManyAsReadSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
 import {
-  scheduleAnswerReplyQuestion,
   scheduleBindPostLinks,
   scheduleBindPostResources,
   schedulePostMemoryExtraction,
   scheduleReplyMemoryRetraction,
 } from "#agentMemorySync";
-import { replySharedAcrossConnection } from "#circleAgent/connection";
+import { boardReplySource } from "#circleAgent/replySource";
 import { scheduleReplyAssistance } from "#circleAgent/schedule";
-import { circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
+import { circleAgentEditTrigger, circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
+import { scheduleChatEditAssistance } from "#circleChat/agentMention";
+import { deferMessageEdited } from "#circleChat/effects";
+import { circleChatEnabled, circleChatFlagHook } from "#circleChat/flag";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -41,22 +44,17 @@ import { schedulePushNotificationDismissals } from "#mutations/server/notificati
 import { recordPostMentionEvents } from "#mutations/server/postMentions";
 import { validateQuotes } from "#mutations/server/quoteValidation";
 import { rejectInvalidTables } from "#mutations/server/tableValidation";
+import {
+  deleteUnfiledChatMessage,
+  editUnfiledChatMessage,
+  replyDeletedBy,
+  unfiledChatMessageTeam,
+} from "#mutations/server/unfiledChatMessage";
+import { postMessagePublicLinks } from "#publicLinks/messageLinks";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
 const TOP_COMMENTERS_LIMIT = 3;
-
-interface DeletedReply {
-  readonly authorId: string;
-  readonly triggeredByMemberId: string | null;
-}
-
-const replyDeletedBy = (reply: DeletedReply, memberId: string) => {
-  if (reply.authorId === memberId) return "author";
-  if (reply.triggeredByMemberId === memberId) return "triggering_member";
-
-  return "circle_admin";
-};
 
 export const commentServerMutators = {
   markManyAsRead: defineServerEffectMutator(
@@ -89,7 +87,14 @@ export const commentServerMutators = {
       const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
 
-      const { comment, post } = yield* findLockedCommentPost({ commentId: id, ctx });
+      const unfiledTeamId = yield* unfiledChatMessageTeam(id);
+
+      if (Option.isSome(unfiledTeamId)) {
+        return yield* deleteUnfiledChatMessage({ id, teamId: unfiledTeamId.value, ctx });
+      }
+
+      const { comment, post: filedPost } = yield* findLockedCircleMessage({ commentId: id, ctx });
+      const post = yield* filedPost;
 
       yield* assertCommentDeletable({ comment, post, ctx });
 
@@ -102,7 +107,7 @@ export const commentServerMutators = {
           const range = subtreeRange(event.sortPath);
           const children = yield* tx.run(
             builder.teamMessageBoardPostEvent
-              .where("rootPostId", "=", comment.postId)
+              .where("rootPostId", "=", post.id)
               .where("sortPath", ">=", range.min)
               .where("sortPath", "<=", range.max),
           );
@@ -117,11 +122,7 @@ export const commentServerMutators = {
       });
 
       const publicLinks = yield* tx.run(
-        builder.publicLink
-          .where("postId", "=", comment.postId)
-          .where(({ cmp, or }) =>
-            or(cmp("kind", "=", "decision"), cmp("includeReplies", "=", true)),
-          ),
+        postMessagePublicLinks({ postId: post.id, messageIds: affectedCommentIds }),
       );
 
       yield* scheduleReplyMemoryRetraction({
@@ -135,7 +136,7 @@ export const commentServerMutators = {
       const authorInTop = yield* tx
         .run(
           builder.teamMessageBoardPostTopCommenter
-            .where("postId", "=", comment.postId)
+            .where("postId", "=", post.id)
             .where("memberId", "=", comment.authorId)
             .one(),
         )
@@ -143,7 +144,7 @@ export const commentServerMutators = {
 
       yield* deleteAssociatedUploads("Comment", affectedCommentIds);
 
-      yield* scheduleTopCommentersRecomputation(comment.postId, {
+      yield* scheduleTopCommentersRecomputation(post.id, {
         triggerNow: Option.isSome(authorInTop),
       });
 
@@ -156,12 +157,12 @@ export const commentServerMutators = {
         }),
         session.capture("message_board_post_comment_deleted", {
           comment_id: id,
-          post_id: comment.postId,
+          post_id: post.id,
           deleted_by: replyDeletedBy(comment, ctx.memberId),
         }),
       );
-      yield* defer(scheduleBindPostResources(comment.postId));
-      yield* defer(scheduleBindPostLinks({ postId: comment.postId, trigger: "reply" }));
+      yield* defer(scheduleBindPostResources(post.id));
+      yield* defer(scheduleBindPostLinks({ postId: post.id, trigger: "reply" }));
       yield* defer(invalidatePublicLinks({ links: publicLinks }));
     }),
   ),
@@ -201,6 +202,8 @@ export const commentServerMutators = {
       yield* rejectAgentBlock(submittedContent);
       yield* rejectInvalidTables(submittedContent);
 
+      const chatSurfaceEnabled = yield* circleChatEnabled({ orgId, userId });
+
       yield* lockPostMentionParticipants({
         sourcePostId: postId,
         content: submittedContent,
@@ -211,6 +214,13 @@ export const commentServerMutators = {
         postId,
         ctx: { memberId, userId, orgId },
       });
+
+      if (before.mergedIntoPostId !== null) {
+        return yield* new InvalidArgumentException({
+          message: "That conversation was merged into another one",
+          argumentName: "postId",
+        });
+      }
 
       const quotes = yield* validateQuotes({
         content: submittedContent,
@@ -239,20 +249,22 @@ export const commentServerMutators = {
         ),
       });
 
-      yield* commentClientMutators.create.effect({
-        args: {
-          id,
-          postId,
-          content,
-          repliesToId,
-          createdAt,
-          eventId,
-          threadSubscriberId,
-          postSubscriberId,
-          internal,
-        },
-        ctx: { memberId, userId, orgId },
-      });
+      yield* commentClientMutators.create
+        .effect({
+          args: {
+            id,
+            postId,
+            content,
+            repliesToId,
+            createdAt,
+            eventId,
+            threadSubscriberId,
+            postSubscriberId,
+            internal,
+          },
+          ctx: { memberId, userId, orgId },
+        })
+        .pipe(Effect.provideService(CircleChatFlag, circleChatFlagHook(chatSurfaceEnabled)));
 
       yield* scheduleDocumentPollEffects({
         content,
@@ -266,26 +278,6 @@ export const commentServerMutators = {
         sourceCommentId: id,
         content,
         ctx: { memberId, userId, orgId },
-      });
-
-      const threadRoot = yield* Option.match(Option.fromNullable(repliesToId), {
-        onNone: () => Effect.succeedNone,
-        onSome: (rootId) =>
-          tx
-            .run(
-              builder.teamMessageBoardPostComment.where("id", "=", rootId).related("author").one(),
-            )
-            .pipe(
-              Effect.andThen(Option.fromNullable),
-              Effect.andThen((root) =>
-                Option.map(Option.fromNullable(root.author), (author) => ({
-                  id: root.id,
-                  authorKind: author.kind,
-                  content: root.content as JSONContent,
-                })),
-              ),
-              Effect.asSome,
-            ),
       });
 
       const topCommenterCount = yield* tx
@@ -311,20 +303,14 @@ export const commentServerMutators = {
       const reply = yield* tx
         .run(builder.teamMessageBoardPostComment.where("id", "=", id).one())
         .pipe(Effect.andThen(Option.fromNullable));
-      const sharedAcrossConnection = yield* replySharedAcrossConnection({
-        teamId: post.teamId,
-        internal: reply.internal,
-        rootAuthorKind: Option.map(Option.fromNullable(post.author), ({ kind }) => kind),
-        parentAuthorKind: Option.map(threadRoot, ({ authorKind }) => authorKind),
-      });
-      const trigger = circleAgentTrigger({
-        kind: "reply",
+      const replySource = yield* boardReplySource({
         id,
-        authorKind: "member",
+        postId,
         content,
-        threadRoot,
-        sharedAcrossConnection,
+        internal: reply.internal,
+        repliesToId,
       });
+      const trigger = circleAgentTrigger(replySource);
 
       const session = analytics.sessionFromCtx(
         { memberId, userId, orgId },
@@ -437,43 +423,61 @@ export const commentServerMutators = {
       args: { id, content: submittedContent, confirmedRemovedPollIds },
       ctx: { memberId, ...restCtx },
     }) {
+      const tx = yield* TransactionService;
       const activity = yield* RecentActivity;
 
       yield* rejectAgentBlock(submittedContent);
       yield* rejectInvalidTables(submittedContent);
 
-      const { comment } = yield* findLockedCommentPost({
-        commentId: id,
+      const unfiledTeamId = yield* unfiledChatMessageTeam(id);
+
+      if (Option.isSome(unfiledTeamId)) {
+        return yield* editUnfiledChatMessage({
+          id,
+          teamId: unfiledTeamId.value,
+          ctx: { memberId, ...restCtx },
+          content: submittedContent,
+          confirmedRemovedPollIds,
+        });
+      }
+
+      const sourcePostId = yield* tx
+        .run(builder.teamMessageBoardPostComment.where("id", "=", id).one())
+        .pipe(Effect.andThen((candidate) => Option.fromNullable(candidate?.postId)));
+
+      yield* lockPostMentionParticipants({
+        sourcePostId,
+        content: submittedContent,
         ctx: { memberId, ...restCtx },
       });
 
+      const { comment, post: filedPost } = yield* findLockedCircleMessage({
+        commentId: id,
+        ctx: { memberId, ...restCtx },
+      });
+      const post = yield* filedPost;
       const { content } = yield* validateQuotes({
         content: submittedContent,
         ctx: { memberId, ...restCtx },
         storedContent: comment.content as JSONContent,
       });
 
-      yield* lockPostMentionParticipants({
-        sourcePostId: comment.postId,
-        content,
-        ctx: { memberId, ...restCtx },
-      });
-
       yield* commentClientMutators.edit.effect({
         args: { id, content, confirmedRemovedPollIds },
         ctx: { memberId, ...restCtx },
       });
+      yield* deferMessageEdited(id);
 
       yield* scheduleDocumentPollEffects({
         content,
         storedContent: comment.content as JSONContent,
-        postId: comment.postId,
+        postId: post.id,
         commentId: id,
         ctx: { memberId, ...restCtx },
       });
 
       yield* recordPostMentionEvents({
-        sourcePostId: comment.postId,
+        sourcePostId: post.id,
         sourceCommentId: id,
         content,
         ctx: { memberId, ...restCtx },
@@ -483,15 +487,47 @@ export const commentServerMutators = {
 
       const editedAt = yield* Clock.currentTimeMillis;
       const plainText = yield* convertToPlainText("comments", content);
+      const previousContent = comment.content as JSONContent;
+      const chatEntry = yield* tx.run(builder.circleStreamEntry.where("messageId", "=", id).one());
 
       yield* defer(scheduleCommentSync(id));
-      yield* defer(schedulePostMemoryExtraction(comment.postId));
-      yield* defer(scheduleBindPostResources(comment.postId));
-      yield* defer(scheduleBindPostLinks({ postId: comment.postId, trigger: "reply" }));
-      yield* scheduleAnswerReplyQuestion({ replyId: id, updatedAt: editedAt }).pipe(
-        defer,
-        Effect.when(() => looksLikeQuestion(plainText)),
-      );
+      yield* defer(schedulePostMemoryExtraction(post.id));
+      yield* defer(scheduleBindPostResources(post.id));
+      yield* defer(scheduleBindPostLinks({ postId: post.id, trigger: "reply" }));
+      yield* Effect.if(chatEntry !== undefined && comment.repliesToId === null, {
+        onTrue: () =>
+          scheduleChatEditAssistance({
+            ctx: { memberId, ...restCtx },
+            teamId: post.teamId,
+            messageId: id,
+            postId: post.id,
+            replyToMessageId: comment.replyToMessageId,
+            content,
+            previousContent,
+            editedAt,
+          }),
+        onFalse: () =>
+          boardReplySource({
+            id,
+            postId: post.id,
+            content,
+            internal: comment.internal,
+            repliesToId: comment.repliesToId,
+          }).pipe(
+            Effect.flatMap((source) =>
+              defer(
+                scheduleReplyAssistance({
+                  trigger: circleAgentEditTrigger({ source, previousContent }),
+                  member: { memberId, orgId: restCtx.orgId, userId: restCtx.userId },
+                  postId: post.id,
+                  replyId: id,
+                  plainText,
+                  updatedAt: editedAt,
+                }),
+              ),
+            ),
+          ),
+      });
       yield* defer(activity.record(memberId, { kind: "replyEdited", replyId: id }));
     }),
   ),

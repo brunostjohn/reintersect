@@ -49,6 +49,9 @@ const mocks = vi.hoisted(() => ({
   postQuery: vi.fn((args: { postId: string }) => ({ kind: "post", ...args })),
   circleEntry: vi.fn(),
   appEntry: vi.fn(),
+  paneEntry: vi.fn(),
+  streamEntry: vi.fn(),
+  surface: { state: "legacy" as "pending" | "legacy" | "chat" },
   materializeOptions: vi.fn(),
   prefetchOptions: [] as Array<() => { queries: unknown }>,
 }));
@@ -82,6 +85,15 @@ vi.mock("$lib/prefetches/useCircleEntryPrefetch.svelte", () => ({
 }));
 vi.mock("$lib/prefetches/useAppConversationPrefetch.svelte", () => ({
   useAppConversationPrefetch: mocks.appEntry,
+}));
+vi.mock("$lib/prefetches/useCirclePanePrefetch.svelte", () => ({
+  useCirclePanePrefetch: mocks.paneEntry,
+}));
+vi.mock("$lib/prefetches/useCircleChatPrefetch.svelte", () => ({
+  useCircleChatStreamPrefetch: mocks.streamEntry,
+}));
+vi.mock("$lib/prefetches/useTeamChatSurface.svelte", () => ({
+  useTeamChatSurface: () => mocks.surface,
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({
@@ -138,6 +150,7 @@ beforeEach(() => {
   mocks.nextSingleRow = undefined;
   mocks.getPostRow = undefined;
   mocks.getSingleRow = undefined;
+  mocks.surface.state = "legacy";
 });
 
 afterEach(cleanup);
@@ -161,6 +174,25 @@ test.each([
     ]),
   );
   expect(mocks.findCircleQuery).not.toHaveBeenCalled();
+  dispose();
+});
+
+test("opens a chat circle's post target as the pane over the stream, not the legacy pages", () => {
+  mocks.nextMemberships = [{ team: { id: "team-cached", slug: "all-hands" } }];
+  mocks.surface.state = "chat";
+  const dispose = $effect.root(() => {
+    useNotificationTargetPrefetch(() => "/circles/all-hands/conversation/post-1#reply-reply-1");
+  });
+  flushSync();
+
+  expect(mocks.paneEntry.mock.calls[0]?.[0]()).toEqual({
+    target: { postId: "post-1", teamId: "team-cached", replyId: "reply-1" },
+    ttl: "1m",
+  });
+  expect(mocks.streamEntry.mock.calls[0]?.[0]()).toEqual({ teamId: "team-cached", ttl: "1m" });
+  expect([...activePrefetches()]).toEqual([
+    { queries: { kind: "post", postId: "post-1" }, ttl: "1m" },
+  ]);
   dispose();
 });
 

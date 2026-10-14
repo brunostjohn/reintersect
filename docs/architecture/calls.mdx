@@ -328,6 +328,17 @@ processing stuck in `transcribing` (by enqueueing `finalize-call`, which waits f
 runs the summary gate) or `summarizing` (by enqueueing `summarize-call`) for more than twenty
 minutes, and deletes leftover `call_*` rooms whose call has closed.
 
+### In a meeting
+
+`Member.inCallSince` drives the automatic "In a meeting" status. `recountPresence`, which every
+join, leave and reconcile already runs inside the call's locked transaction, calls
+`syncMembersInCall` for the call's member participants: a member who is present in any scheduled or
+live call gets `inCallSince` (kept from their first join, so a second device or a second call does
+not move it), and one present in none has it cleared. `markCallEnded` runs the same sync after it
+closes every session. Lost leave events are repaired by `reconcile-calls`, and stale `present` rows
+on calls that already ended never count. The row names no call; the dashboard shows it through
+`displayedStatus` without overwriting the member's own custom status.
+
 ## Processing pipeline
 
 The transcript already exists when a started call ends: the listener wrote it while the call ran.
@@ -1322,7 +1333,9 @@ for five minutes), two paths run side by side:
 
 - **Kept** (`findKept` and `recordKept` in `kept.ts`) runs on every final, whatever the echo slot
   says. When a member said a kept phrase ("I sent", "that's done", "shipped", "merged", "booked" and
-  the rest of `KEPT_PHRASES`), it reads that member's open commitments (`keptAt: null`) and picks
+  the rest of `KEPT_PHRASES`), it reads that member's open commitments (`keptAt: null`) in the
+  circle and workspace scopes, the circle alone while the circle is connected and never another
+  circle, because a match writes `keptAt`, and picks
   the one whose text (without its `Name: ` prefix) shares a token Jaccard of at least 0.35 with the
   segment. It then calls `AgentMemory.markKept`, which sets `keptAt` and adds a call provenance row
   quoting the segment, and schedules a memory search sync. A guest who says a kept phrase, including
@@ -1342,10 +1355,12 @@ for five minutes), two paths run side by side:
      the latest written-form topics of the minute pass from `::topics` (`readLiveTopics`, a Redis
      failure reads as none), so "r and d" in speech still finds "R&D". Within a 400 ms budget (a
      timeout means no echo) it reads in parallel the entity names in that text confirmed against
-     the circle and workspace scopes, widening only people's names to their other forms
+     the circle's memory reach (see [Memory reach](#memory-reach)), widening only people's names to their other forms
      (`nameForms: "people"`: "Priya" reaches "Priya Natarajan", "AI" does not reach every "AI ..."
      name); with at least one confirmed name, up to six current memories through
-     `AgentMemory.retrieveKeyword` (`excludeKept: true`, the confirmed names passed as
+     `AgentMemory.retrieveKeyword` over the same reach, own first (`retrieveCircleFirst`: the
+     circle and workspace are searched apart from the public circles, which fill empty slots or
+     two of the six) (`excludeKept: true`, the confirmed names passed as
      `confirmedEntities` so its entity-filtered search runs on them) and past call moments through
      `searchCalls` (keyword only, the call's circle, this call excluded). Both search on the confirmed
      names followed by the topics, lowercased and deduplicated to the first ten words
@@ -1368,7 +1383,8 @@ for five minutes), two paths run side by side:
        Generic words such as "rate" or "price" count only when a topic has nothing more specific.
      - *Memory*: a decision or commitment scoring at least 0.7 on
        `0.6 × shared entities / the memory's entities + 0.4 × text coverage` with at least one
-       shared entity, cited through its newest provenance the circle can read. Text coverage is the
+       shared entity, cited through its newest provenance in this circle or, for a public circle's
+       fact, in that circle (`newestProvenance` admits the reach's circles). Text coverage is the
        share of the memory's content words (stop words, modal fillers such as "should", its own entity
        names and a commitment's owner prefix removed) that the spoken text and topics also contain. Both terms measure the
        memory, not the room, so a room naming many people and projects still echoes a memory it
@@ -1392,6 +1408,27 @@ new arrival appears on the stage (`stage/live/echoPresenter.svelte.ts`); a batch
 `/live` returns on join, goes straight to the Context tab's Related section. Opening one captures
 `call_echo_opened { call_id, kind }`. Contradiction echoes ("this reverses the Sep 3 decision") are
 not built yet.
+
+### Memory reach
+
+Echoes, the absent seat and the guest echo read what Reintersect would read when it speaks in the
+circle (see
+[Agent memory: public circles](/packages/agent-memory#public-circles-when-reintersect-speaks-in-a-circle)).
+`echoGateReadsLive` asks `memoryReach(teamId)` (`calls/live/memoryReach.ts`), a cache of one probe
+per circle kept for a minute (`LIVE_MEMORY_REACH_TTL`) and warmed on each final outside the echo
+budget:
+
+| Circle | Entities, memories, the absent seat, the guest echo | Kept-promise matching | Citations |
+| --- | --- | --- | --- |
+| Unconnected | The circle, the workspace and the workspace's other public circles that hold memory (at most 100) | The circle and the workspace | A source in this circle or in one of those public circles |
+| Connected or external | The circle | The circle | A source in this circle |
+
+The probe is `connectedCircleIds` plus `publicCircleMemoryScopes`; a circle that cannot be found or
+a probe that fails reads the circle alone. Kept-promise matching never reaches another circle,
+because a match writes `keptAt`. The debrief and the reminder's "Last time" line stay on this
+circle in every circle: the debrief cites through `queries.calls.debriefSources`, which resolves
+only this circle's memory, and "Last time" is the circle's newest work state, which in a public
+circle would describe another conversation.
 
 ### The Context tab
 
@@ -1513,8 +1550,10 @@ the living row need only `callsLive`. The nudge, Who's missing and guest memory 
   back", `Mod+Shift+O`) for members in a live call with `callsLive` on. It opens
   `stage/StepOutPicker.svelte`, a popover over the Leave pill (a drawer on phones) with 5, 10 and 20
   minute chips (`STEP_OUT_DEFAULT_MINUTES`) and a text field read by `parseStepOutTime`
-  (`stage/stepOutTime.ts`): "back in 15" and "for 10" are minutes, "until 3" is the next 3 o'clock,
-  and anything else goes through chrono-node's `parseDate` with forward dates ("3:30pm"). A time
+  (`stage/stepOutTime.ts`, the shared `parseWhen` from `components/time/whenTime.ts` bound to
+  `MAX_AWAY_MS`; see [Natural time input](/architecture/frontend#natural-time-input)): "back in 15"
+  and "for 10" are minutes, "until 3" is the next 3 o'clock, and anything else goes through
+  chrono-node with forward dates ("3:30pm"). A time
   that has passed or is more than four hours out (`MAX_AWAY_MS`) is refused, and the confirmed time
   always reads as a clock time ("Away until 14:32"). `CallAway.stepOut` (`room/awayState.svelte.ts`)
   turns the microphone and camera off, sets the `away_until` attribute and starts a timer. The
@@ -1734,14 +1773,15 @@ except on a still-live call it is about to re-dispatch.
 
 1. The minute's text: the finals of the last 120 seconds, joined and scrubbed, at least 40
    characters (`ECHO_MIN_WINDOW_CHARS`).
-2. The confirmed entities in it (the Echo gate's `confirmEntities`, circle and workspace scopes).
+2. The confirmed entities in it (the Echo gate's `confirmEntities`, over the circle's
+   [memory reach](#memory-reach)).
 3. The absent members (`calls/live/absent.ts`, reads in `absentReads.ts`): active, enabled circle
    members minus the member identities in the room that are not away, at most 50
    (`ABSENT_MEMBER_LIMIT`). A member in the room with an `away_until` attribute counts as absent and
    is marked `away`.
 4. Each absent member's entities: those of their open commitments (`keptAt: null`), of their latest
    work state from the last 30 days, and of the relations `entities.findPeople` finds for them over
-   the minute's text. Their `owns` and `maintains` relations are kept apart as ownerships. The
+   the minute's text, all over the circle's [memory reach](#memory-reach). Their `owns` and `maintains` relations are kept apart as ownerships. The
    memory rows are read per member (at most 10 each, four members at a time), so one member with
    many rows cannot crowd another out, and notes left in calls (`WITHOUT_CALL_NOTES_WHERE`) are
    left out so a note never becomes someone's latest work state.
@@ -1796,7 +1836,8 @@ echo per guest per call (id `<callId>_guest_<participantId>`):
    whose commitment the call mirror wrote has not since been kept (`keptAt` set on a current
    commitment with that call's provenance and the same text); with none open, the line carries the
    headline alone. The link is that call's recap, and the source label names the call.
-2. Otherwise, a person fact: `entities.findPeople` for the guest's name, the first non-member person
+2. Otherwise, a person fact: `entities.findPeople` for the guest's name over the circle's
+   [memory reach](#memory-reach), the first non-member person
    whose name is the guest's name or starts with it, and that person's first fact, cited through its
    newest provenance. No citation means no echo.
 
@@ -1894,8 +1935,14 @@ The card has two destinations, and both post at once, because the card is the re
   failed drop shows the card's failed state, while the failed message stays in the chat list with
   its own retry (or, for a `quote` refusal, its stale-quote line).
 
+On a 1:1 call there is no conversation, so `dm/DmCallRoom.svelte` passes a `RecordTarget` with
+`postId: null` and its own `conversationCopy`: the second button reads "Post to your direct
+messages" and sends the quote as a DM to the other person through `mutators.message.create`
+("Posted to your direct messages."). "Drop in chat" is unchanged.
+
 Either way the server checks the quote against the stored transcript before it is written (see
-[Quotes](#quotes)): a comment or post that fails is refused with `InvalidArgumentException`, and a
+[Quotes](#quotes)): a comment, post or direct message that fails is refused with
+`InvalidArgumentException`, and a
 chat message fails with `CallChatMessageInvalidError { reason: "quote" }`. The server captures
 `call_quote_posted { call_id, destination, source: "transcript", turn_count, participant_kind }` after the write, one event
 per quote with `$insert_id: quote-<messageId>-<index>`; the dashboard captures nothing for the post
@@ -2439,7 +2486,7 @@ and a toast reads "Couldn't carry the quote over. Try again.".
 **The server check** (`verifyCallQuote` in
 `apps/backend/src/mutations/server/callQuoteValidation.ts`) is deterministic and needs all of:
 
-- the call's `postId` equals the source's;
+- the call's `postId` equals the source's, which is `null` on both sides for a 1:1 call;
 - `spokenAt` within one second of `timelineOriginMs + startMs`, or `null` exactly when the call has
   no timeline origin;
 - the stored segments with `seq` from `fromSeq` to `toSeq` (of `summaryTranscriptVersion`, else
@@ -2455,11 +2502,41 @@ and a toast reads "Couldn't carry the quote over. Try again.".
 A live quote is safe to check because the segment writer publishes a final only after it commits.
 `mutators.comment.create` and `mutators.post.create` dispatch a `call` source from `validateQuotes`
 (`quoteValidation.ts`) to `validateCallQuote`, which first requires the call's circle to be one the
-session can read. The call chat runs `validateCallChatQuotes` (`routes/calls/chatBody.ts`); for a
+session can read. Inside a Zero mutator the check reads the call and its segments through the
+mutator's own transaction (`verifyCallQuoteInTransaction`, ZQL over `TransactionService`), never
+through `PrismaService`: a mutator already holds the transaction, so a second connection would
+read outside it, and on a single-connection database it would wait on itself. `verifyCallQuote`
+keeps the Prisma read for the call chat's HTTP route, which has no transaction. The call chat
+runs `validateCallChatQuotes` (`routes/calls/chatBody.ts`); for a
 guest it runs only after `requireGuestChatOpen` has confirmed the guest may chat, so a guest whose
 chat is closed gets `CallChatClosedError` rather than a quote check. The check
 accepts only `call` quotes of the same call with no media, because guests could not open anything
 else; any other quote refuses the message with `CallChatMessageInvalidError { reason: "quote" }`.
+
+A 1:1 call has no circle, so `validateCallQuote` refuses its quotes in every reply and post
+("Quotes must reference a call you can read"), for the pair as much as for anyone else: a private
+call never reaches a circle that way. Its quotes live in two places only. The call's own chat takes
+them through `validateCallChatQuotes`, where `loadMemberChatParticipant` has already admitted only
+the pair. The pair's DM takes them through `validateDmQuotes`
+(`apps/backend/src/mutations/server/dmQuoteValidation.ts`), which `mutators.message.create` and
+`message.edit` run on every quote the message adds. A `call` quote goes to `validateDmCallQuote`:
+the call must belong to exactly the sender and the recipient (`canonicalDmPair` against
+`dmMemberAId` and `dmMemberBId`, in the sender's workspace), carry no media, and pass
+`verifyCallQuote`. A circle call's quote, or another pair's, is refused in a DM with the same two
+messages, and so are `callMessage` and `callSummary` quotes, which belong to a circle call. A
+`post`, `reply` or `video` quote runs `validateQuotes` twice, once as the sender and once as the
+recipient, so it is stored only when the words match and both people can read the source; a quote
+whose attributes do not decode is refused. An edit checks only the quotes it adds, and only for
+the message's author. `QUOTABLE_CONTENT_TYPES` includes `messages`, so server code that reads a
+DM as `messages` parses the node.
+
+Moving DM messages to a circle (`writeMovedConversation` in
+`packages/zero/src/mutations/dmExtras/moveWrite.ts`) runs each message through
+`movedContentForCircle` (`moveQuotes.ts`): a quote keeps its source only when the source is in
+the destination circle. A 1:1 call never is, so its quote becomes a plain `blockquote` holding the
+same speaker turns: the circle gets the words both people approved and no card pointing at a
+private recap. The rule and the other quote kinds are on
+[`@reintersect/zero`](/packages/zero).
 
 **Rendering.** `quoteSourceHash` returns no link for a `call` source. `QuoteCall.svelte`
 (tiptap-svelte) picks the frame by whether rich content is interactive:
@@ -2468,6 +2545,11 @@ else; any other quote refuses the message with `CallChatMessageInvalidError { re
   the call's circle and links to the recap at the first quoted segment,
   `/circles/<slug>/conversation/<postId>/call/<callId>/summary?source=citation&segment=<fromSeq>`
   (`callQuoteRecapHref` in `nodes/quote/callQuoteLink.ts`). No link until the circle is known.
+  A quote whose source has no `postId` is a 1:1 call's: the dashboard adapter
+  (`editor/adapters/citationData.ts`) reads `queries.calls.dmReference`, which serves only the
+  pair, and links to `dmCallRecapPath` under the other person,
+  `/people/<otherMemberId>/call/<callId>/summary?source=citation&segment=<fromSeq>`, so each reader
+  gets their own side's address. Anyone else gets no row and no link.
 - Otherwise (guests, whose trees are static, and the editor): `QuoteCallFrame.svelte`, rendered
   from the node's attributes only with no Zero and no link.
 
@@ -2486,7 +2568,8 @@ message in the recap (see [Selecting words in the recap](#selecting-words-in-the
 copying words from one message in the recap or the live call chat and pasting them into the
 conversation; the live call chat has no "Reply with this". It is validated like a reply:
 `loadCallMessageQuoteContent` (`apps/backend/src/mutations/server/callMessageQuoteValidation.ts`)
-loads the message for an active member of the call's circle (else "Quotes must reference a call chat
+loads the message for an active member of the call's circle through the mutator's own transaction
+(ZQL, like the transcript check; else "Quotes must reference a call chat
 message you can read"), requires the author's display name and the send time to match the source
 ("The quoted message has changed. Select it again." otherwise), and `validateQuotes` then resolves
 the anchor against the message body with `resolveTextAnchor` and compares the quoted text. Its link
@@ -2581,6 +2664,101 @@ canonical recap) and share links (as the canonical share url, on the hosted shar
 conversations of the calls they name, in the workspace when one is given. Post links and connector
 bindings then apply their usual circle and workspace checks.
 
+## 1:1 calls in DMs
+
+A call belongs to a circle conversation (`teamId` and `postId`) or to a DM pair (`dmMemberAId`
+and `dmMemberBId`, stored sorted), never both. `Call_scope_check` in
+`packages/database/src/dbObjects/callScope.ts` enforces that, with the pair compared under
+`COLLATE "C"`, and allows `ringOutcome` (`answered`, `declined` or `missed`) only on a DM call.
+`20261116130000_dm_calls` made the circle columns nullable and added the pair. Code that needs a
+circle narrows through `circleScopeOf`, `circleCallOf` or `requireCircleScope` from
+`@reintersect/effect/calls`; worker selects narrow their rows the same way (for example
+`circleCallTranscriptRow`, `circleMemoryCall`), so a DM call never reaches circle memory, the calls
+search index, topics, echoes, the agenda or Connect.
+
+- **Access.** `loadCallForMember` admits only the pair and returns `teamRole: null`; `canEndCall`
+  lets either person end the call or take it off the record. `resolveGuestEntry` and the guest
+  credential check treat a DM call as an unknown link, so guests never get in. `queries.calls.byId`
+  and the `callRecap` queries (with `teamId: null`) serve the pair.
+- **Start.** `mutators.calls.startDm` inserts the call, both participants and the DM's call row
+  (`insertDmCallMessage`, phase `started`), or returns the pair's open call. The server override
+  rotates the share token, schedules `settle-dm-call` with trigger `timeout` after `DM_CALL_RING_MS`
+  (45 seconds), sends the ephemeral `call-ringing` push and captures `dm_call_started`. The
+  dashboard starts it with `settlement: "authoritative"` (`dmCallStart.svelte.ts`) and opens the
+  call route only once the server has committed, because the route skips the preview and joins at
+  once: an optimistic start would send the first `joinCall` before the call row exists.
+- **Ring.** The incoming-call sheet reads `queries.calls.ringingForMe`, not the push. `RingHost`
+  subscribes once startup has revealed and the app is idle (`useStartupIdle`), so a ring already
+  under way when the app opens still shows while its 45 seconds last. Joining as the
+  callee claims `answered` in the join route; `mutators.calls.declineDm` sets `declined` and
+  schedules `settle-dm-call` with trigger `declined`; `markCallEnded` schedules it with trigger
+  `ended`. `claimDmRingOutcome` locks the row and writes the outcome only while it is null, so a
+  Join, Decline and timeout race resolves once. Each trigger has its own job id
+  (`dm-call-settle:<callId>:<trigger>`), so a kept completed job never swallows a different trigger.
+- **Settle.** The job claims `missed` for a timeout or an end before anyone answered. A missed
+  call ends, its DM row moves to `missed` and the callee gets the durable `call-missed`
+  notification with Call back (idempotency key `call-missed:<callId>`), which never carries the
+  call's notification key, so the end-of-call cleanup can't delete it. A declined call ends as
+  ended by the callee and its row moves to `ended` with no notification: declining is a choice,
+  not a miss. An answered call that ended moves the row to `ended`.
+- **Transcript and recap.** The listener runs with `ListeningCall.circle` empty: it transcribes and
+  publishes captions but skips the circle roster, echoes, the live minutes and guest greeting. A
+  summary writes the DM's `recap` row instead of `call-summary-ready`, and skips the call mirror,
+  search sync and circle topics.
+- **Surfaces that only know conversations.** The Connect viewer and public link snapshots load
+  calls through `loadViewCallRows`, which filters on the circle and a visible conversation and
+  returns rows typed with a `postId`, so a 1:1 call never appears. A 1:1 recap can't be
+  shared publicly (`calls.shareRecap` needs circle membership); the workspace admin's public recap
+  list still covers every shared recap, and would show one with no circle and let the admin stop it.
+- **Quotes.** On the record works on a 1:1 call with two destinations, the call's chat and the
+  pair's DM; a 1:1 quote is refused in every circle conversation. The rules and the reader's link
+  are under [Quotes](#quotes).
+- **Analytics.** `dm_call_started`, `dm_call_ring_outcome` (`outcome`, `ring_seconds`, attributed
+  to the callee, captured only for a call that rang: `scheduledFor` null) and `dm_call_ended`
+  (`duration_bucket`, `off_record`, answered calls only).
+
+### Planned 1:1 calls
+
+Reintersect plans a call for the two people when someone asks for one in their DM (`ScheduleCall` in
+the DM agent turn, see [Circle chat: DM extras](/architecture/circle-chat#dm-extras)). A planned
+call is a DM call with `status: "scheduled"` and a `scheduledFor`; a call that rings has
+`scheduledFor` null. Everything that rings keys on that: `queries.calls.ringingForMe` and the
+ring-outcome capture skip planned calls, and `queries.calls.dmOpen` (the DM header's Join) returns a
+planned call only once it is live.
+
+- **Write.** `scheduleDmCall` (worker-only, `packages/zero/src/mutations/dmExtras/agentCall.ts`,
+  idempotent on the call id) runs as the asker, who is the organiser. It writes the call, both
+  participants with the other person's `invitedAt` set, and the DM's call row with phase
+  `scheduled`. The worker then arms `send-call-reminder` for the start
+  (`reminder:<callId>:<scheduledForMs>`). Nobody is rung and no invite email is sent; the other
+  person learns of it from the card in the DM.
+- **Join.** Starting a 1:1 call (`calls.startDm`) reuses a planned call of the pair only within
+  `DM_PLANNED_CALL_JOIN_WINDOW_MS` (15 minutes, `@reintersect/effect/schema`) of its start, so the
+  header's Call button joins it near its time and starts a new ringing call otherwise. The first of
+  the two to join starts it, and the other gets `call-started` with Join and no ring
+  (`notifyStarted` in `calls/lifecycle.ts` fires for a planned pair call as it does for a circle).
+- **Move, cancel, rename, answer.** `calls.reschedule`, `calls.cancel`, `calls.rename` and
+  `calls.rsvp` each have a pair arm beside the circle one, with identity from ctx
+  (`findPairCall`, `inDmCallPair`). Either person can move, rename or cancel it; only the invited
+  person answers. Moving bumps `scheduleSequence`, clears the answer, re-arms the reminder and sends
+  `call-moved` to the other person. Cancelling notifies nobody and removes the call's
+  notifications. A ringing call is refused (`CallNotScheduledError`). The backend cancel keeps its
+  Prisma `updateMany`, now guarded by `OR: [{ teamId: { not: null } }, { scheduledFor: { not: null } }]`.
+- **Reminder.** `send-call-reminder` sends `call-reminder` once to each of the two who has not
+  declined, in that person's time zone, keyed per person.
+- **Nobody joined.** The reconcile sweep cancels a planned call that passed with nobody joining
+  (`endReason: "neverJoined"`); its card and the circle's call card read "Nobody joined", not
+  "Cancelled".
+- **Lists.** `queries.calls.upcomingForMember` has a pair arm: a planned call where the caller is
+  one of the two, beside the circle calls the caller can access. The dashboard's upcoming list shows
+  it with the other person's name and opens the DM.
+- **Activity.** `call-reminder`, `call-moved` and `call-started` for a planned pair call file under
+  the DM's subject (`dm:<partner>`), not a conversation.
+- **Card.** `PlannedCallEventRow` (dashboard) shows the time and length, then "Starts in…" and Join
+  inside the join window; the organiser sees the other person's answer and the invited person
+  answers on the card; its menu renames, moves and cancels. It reserves its full height while the
+  call loads.
+
 ## Connected circles
 
 A call in a connected circle lives in the workspace that started it. Other Reintersect workspaces in
@@ -2635,7 +2813,8 @@ section covers what the call core does for a person from another workspace who j
   as `Name (Workspace)` with a `g` handle, never a member scope. Counterpart promises treat them as
   the other side: `counterparts/heard.ts` and `live/kept.ts` match their kept phrases, and
   `counterparts/promises.ts` adds their workspace and display name to the counterpart names. In a
-  connected circle the call's memory reads and writes only its `circle` scope (see
+  connected circle the call's memory reads and writes only its `circle` scope, live reads included
+  (see [Memory reach](#memory-reach) and
   [Connect: Memory firewall](/architecture/connect#memory-firewall)).
 - **Search.** Call search documents name them `Name · Workspace`. The peer workspace indexes its
   mirror of an ended call (see [Connect: Notifications and search](/architecture/connect#notifications-and-search)).
@@ -2649,7 +2828,7 @@ Each outcome is captured once, at the boundary that commits it.
 
 | Owner | Events |
 | --- | --- |
-| Backend (`@reintersect/effect` analytics types) | `workspace_calls_settings_changed` (`setting` `recap_emails` or `consistency_checks`, `enabled`; the `org.setCallSetting` override after commit, only when the value changed); `call_scheduled` (`source` `app` from the dashboard or `agent` from the circle agent, both through `createCallOnServer`), `call_cancelled`, `call_rescheduled` (`lead_minutes` to the new start, `shift_minutes` from the old one, `duration_changed`) (server mutators); `call_started` (`starter_kind` member or external), `call_ended` (lifecycle claims); `call_joined` (token minted, `participant_kind` member or guest, or external with `target_connection_id` from `joinCallAsPeer`); `call_chat_reacted` (reaction toggled, `participant_kind` member, guest or external, `action` added or removed, `emoji_kind` standard or custom, captured after the write); `call_quote_posted` (a call quote stored, `destination` conversation or chat, `source` `transcript` (with `turn_count`), `chat` or `summary`, `participant_kind`, `$insert_id: quote-<messageId>-<index>`, from the comment and post overrides and both chat routes; chat only ever stores `transcript` quotes); `agent_execute_started` (gains `call_id`, set for a Do it run); `call_chat_message_sent` (chat message stored, `participant_kind` member, guest or external, and `custom_emoji_count`, the distinct workspace custom emoji in the body); `call_context_served` (the context endpoint answered with extras on; `settled`, `owners`, `open_commitments`, `last_call`, `related`); `call_live_item_dismissed` and `call_live_item_reassigned` (`kind`, the item routes after commit, for the caller); `call_invite_sent` (`kind` `invite`, `cancel` or `moved`), `call_transcript_failed` (`category: "listener"`, a call with `callsLive` on that no listener ever heard), `call_summary_ready`, `call_recap_sent_to_guests` (`guest_count`, `source: "auto"` from `scheduleRecapEmails`; the manual send's `source: "manual"` comes from `POST /calls/:callId/recap/send`), `call_reminder_sent`, `call_transcript_indexed`, `agent_memory_mirrored_from_call` (`agreements` counts the agreed items mirrored as `decision`-kind memories), `call_debrief_written` (`lede`, `annotation_count`, `carried_count`, once per summary version) (worker); `call_off_record_toggled` (`on`, once per real change) and `call_recap_deleted` (first delete only) (routes); `call_listener_started` (`tracks`), `call_listener_dropped` (`reason` `deepgram`, `room`, `worker_shutdown`, `lease_lost` or `internal`), `call_transcript_live_minutes` (`minutes`, `tracks`, `segment_count`, once per listener run), `call_echo_shown` (`kind`, including `missing`, `guest` and `request`, `$insert_id: echo-<id>`), `call_agenda_built` (`questions`, `promises`, `points`, once per call), `call_agenda_item_covered` (`kind`, `via` kept or model, `$insert_id: agenda-<callId>-<itemId>`), `call_agenda_cleared` (`item_count`, once per call), `call_live_item_confirmed` (`kind`, `owner_kind` member, guest, external or none, after the insert, `$insert_id: live-item-<itemId>`) (worker listener, attributed to the call's creator); `call_note_recorded` (`queued_initiation`, `scope` circle or member, `$insert_id: note-<itemId>`, attributed to the speaker); `call_do_it_finished` (`outcome` done or failed, `seconds`, `$insert_id: doit-<conversationId>`, from `relay-call-do-it`, attributed to the member whose agent ran); `agent_conversation_initiated` (`trigger` includes `call_note`); `call_nudge_sent` (`reason` `topic` or `asked`, `$insert_id: nudge-<callId>-<memberId>`, captured by the `call-nudge` notification's `afterCreate` once a row exists, attributed to the member who asked or else the call's creator); `counterpart_promise_kept` (`via` `call` or `tap`, `$insert_id: counterpart-promise-kept-<memoryId>`, attributed to the call's creator when heard on a call and to the member who tapped otherwise); `counterpart_promise_overdue_notified` (`$insert_id: counterpart-promise-overdue-<memoryId>`, captured by the `counterpart-promise-overdue` notification's `afterCreate`, attributed to the organiser); `call_share_banner_shown` (`call_id`, `surface` `recap` or `rsvp`, `other_workspace`; `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` answered `member: true`, so a signed-in circle member on a public share page is offered the call in the app) |
+| Backend (`@reintersect/effect` analytics types) | `workspace_calls_settings_changed` (`setting` `recap_emails` or `consistency_checks`, `enabled`; the `org.setCallSetting` override after commit, only when the value changed); `call_scheduled` (`source` `app` from the dashboard or `agent` from the circle agent, both through `createCallOnServer`), `call_cancelled`, `call_rescheduled` (`lead_minutes` to the new start, `shift_minutes` from the old one, `duration_changed`) (server mutators); `call_started` (`starter_kind` member or external), `call_ended` (lifecycle claims); `call_joined` (token minted, `participant_kind` member or guest, or external with `target_connection_id` from `joinCallAsPeer`); `call_chat_reacted` (reaction toggled, `participant_kind` member, guest or external, `action` added or removed, `emoji_kind` standard or custom, captured after the write); `call_quote_posted` (a call quote stored, `destination` conversation, chat or dm, `source` `transcript` (with `turn_count`), `chat` or `summary`, `participant_kind`, `$insert_id: quote-<messageId>-<index>`, from the comment and post overrides, both chat routes and the DM `message.create` override; chat and DMs only ever store `transcript` quotes); `agent_execute_started` (gains `call_id`, set for a Do it run); `call_chat_message_sent` (chat message stored, `participant_kind` member, guest or external, and `custom_emoji_count`, the distinct workspace custom emoji in the body); `call_context_served` (the context endpoint answered with extras on; `settled`, `owners`, `open_commitments`, `last_call`, `related`); `call_live_item_dismissed` and `call_live_item_reassigned` (`kind`, the item routes after commit, for the caller); `call_invite_sent` (`kind` `invite`, `cancel` or `moved`), `call_transcript_failed` (`category: "listener"`, a call with `callsLive` on that no listener ever heard), `call_summary_ready`, `call_recap_sent_to_guests` (`guest_count`, `source: "auto"` from `scheduleRecapEmails`; the manual send's `source: "manual"` comes from `POST /calls/:callId/recap/send`), `call_reminder_sent`, `call_transcript_indexed`, `agent_memory_mirrored_from_call` (`agreements` counts the agreed items mirrored as `decision`-kind memories), `call_debrief_written` (`lede`, `annotation_count`, `carried_count`, once per summary version) (worker); `call_off_record_toggled` (`on`, once per real change) and `call_recap_deleted` (first delete only) (routes); `call_listener_started` (`tracks`), `call_listener_dropped` (`reason` `deepgram`, `room`, `worker_shutdown`, `lease_lost` or `internal`), `call_transcript_live_minutes` (`minutes`, `tracks`, `segment_count`, once per listener run), `call_echo_shown` (`kind`, including `missing`, `guest` and `request`, `$insert_id: echo-<id>`), `call_agenda_built` (`questions`, `promises`, `points`, once per call), `call_agenda_item_covered` (`kind`, `via` kept or model, `$insert_id: agenda-<callId>-<itemId>`), `call_agenda_cleared` (`item_count`, once per call), `call_live_item_confirmed` (`kind`, `owner_kind` member, guest, external or none, after the insert, `$insert_id: live-item-<itemId>`) (worker listener, attributed to the call's creator); `call_note_recorded` (`queued_initiation`, `scope` circle or member, `$insert_id: note-<itemId>`, attributed to the speaker); `call_do_it_finished` (`outcome` done or failed, `seconds`, `$insert_id: doit-<conversationId>`, from `relay-call-do-it`, attributed to the member whose agent ran); `agent_conversation_initiated` (`trigger` includes `call_note`); `call_nudge_sent` (`reason` `topic` or `asked`, `$insert_id: nudge-<callId>-<memberId>`, captured by the `call-nudge` notification's `afterCreate` once a row exists, attributed to the member who asked or else the call's creator); `counterpart_promise_kept` (`via` `call` or `tap`, `$insert_id: counterpart-promise-kept-<memoryId>`, attributed to the call's creator when heard on a call and to the member who tapped otherwise); `counterpart_promise_overdue_notified` (`$insert_id: counterpart-promise-overdue-<memoryId>`, captured by the `counterpart-promise-overdue` notification's `afterCreate`, attributed to the organiser); `call_share_banner_shown` (`call_id`, `surface` `recap` or `rsvp`, `other_workspace`; `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` answered `member: true`, so a signed-in circle member on a public share page is offered the call in the app) |
 | Dashboard (`src/lib/analytics/types.ts`) | `call_join_requested` (`source` includes `connected_card` for a mirror's card, with `participant_kind: "external"`; every event from a connected call or its mirrored recap reports the host's call as `call_id` (`originCallId`), never the mirror id, and the recap events add `target_call_mirror_id`), `call_join_failed`, `call_left`, `call_screen_share_toggled`, `call_panel_opened` (`tab` chat, context or people), `call_context_shown` (`settled_count`, `owner_count`, `open_count`, `has_last_call`), `call_context_clicked`, `call_link_copied`, `call_summary_opened` (`source` includes `search`, and `share` for a member who opened it from the share page's banner), `call_transcript_opened`, `call_transcript_copied`, `call_schedule_failed`, `call_audio_unblocked`, `call_reconnect_finished`, `call_lobby_waited`, `call_rewind_opened` (`viewer` member or guest, once per hold), `call_captions_toggled` (`on`, `viewer` member or guest; the CC pill, the `C` key or the phone sheet), `call_echo_opened` (`kind`, including `missing`, `guest` and `request`, from the stage line or a Related row), `call_related_opened` (`kind` `decision`, `commitment`, `conversation`, `reply` or `call`, a Related row opened), `call_stepped_out` (`minutes`), `call_returned` (`away_seconds`), `call_catch_up_shown` (`surface` doorway or stage, `line_count`), `call_catch_up_opened` (`kind` of the item: `note`, `action`, `ask` or `agreement`), `call_nudge_requested` (the ask tap; the send is the server's `call_nudge_sent`), `call_record_opened` (`via` key or menu, the card opened, not the post), `post_execute_submitted` (`source` `call_request` for a Do it on an echo or `call_item` for one on a live item, and `call_id`, captured only once the server accepts the run), `call_context_clicked` (`kind` includes `agenda_question`, `agenda_promise` and `agenda_point`), `call_debrief_viewed` (once per recap view, when the debrief layer has something to show), `call_debrief_source_opened` (`kind` `transcript`, `call`, `conversation`, `decision` or `connector`), `call_followup_requested` ("Draft a follow-up" started the member's agent; the kept tap is the server's `counterpart_promise_kept`), `call_decision_requested` (`mode` `make` or `update`, captured at the click on the recap's Agreed row; the decision pipeline's own events own the outcome), `call_recap_panel_opened` (`view`, `via` `button`, `timestamp` or `permalink`, `surface: "member"`; the member recap's transcript and chat panel going from closed to open), `call_recap_filtered` (`kind`, the summary chip's slug, and `surface`; captured by the member recap only, since the share page has no analytics pipeline), `external_reference_inserted` (`source: "paste_recap"` when a pasted recap clip lands as a call chip; a clip that lands as a quote is counted when it is posted, by `call_quote_posted`) |
 
 A guest's `call_joined` is attributed to the call's creator, since a guest has no analytics

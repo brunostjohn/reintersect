@@ -7,6 +7,7 @@ import { callDisplayTitle, callJoinUrl, formatCallTime } from "#calls/display";
 import { captureCallMirrored } from "#connect/calls/followUps";
 import { callViewUrl } from "#connect/calls/links";
 import { joinedPeopleCount, loadCallSource } from "#connect/calls/source";
+import { isChatConversation } from "#connect/messages/conversations";
 import { ensureObject } from "#connect/replicas";
 import { BotMessageResult, upsertBotMessage } from "#connect/slack/botMessage";
 import { slackThread } from "#connect/slack/threads";
@@ -96,6 +97,11 @@ export const renderCallSlackCard = ({
   return { text, blocks, hash: contentHash({ text, blocks }) };
 };
 
+interface CallCardPlacement {
+  readonly rootObjectId: string | null;
+  readonly threadTs: Option.Option<string>;
+}
+
 const isCallCardPostable = ({ status, scheduledFor, startedAt }: CallSource) =>
   status === "live" ||
   (status === "scheduled" && scheduledFor !== null) ||
@@ -115,11 +121,23 @@ export const applyCallToSlack = Effect.fn("connect.calls.applyToSlack")(function
     rootPostId: call.postId,
     repliesToId: null,
   });
+  const placement = yield* Option.match(thread, {
+    onSome: ({ rootObjectId, anchorTs }) =>
+      Effect.succeedSome<CallCardPlacement>({ rootObjectId, threadTs: Option.some(anchorTs) }),
+    onNone: () =>
+      Effect.map(isChatConversation(call.postId), (chat) =>
+        Option.liftPredicate<CallCardPlacement>(
+          { rootObjectId: null, threadTs: Option.none() },
+          () => chat,
+        ),
+      ),
+  });
 
-  if (Option.isNone(thread))
+  if (Option.isNone(placement)) {
     return ApplyOutcome.skipped({ reason: CONNECT_PARENT_NOT_SHARED_CODE });
+  }
 
-  const { rootObjectId, anchorTs } = thread.value;
+  const { rootObjectId, threadTs } = placement.value;
   const object = yield* ensureObject({
     connectionId: delivery.connectionId,
     originPeerId: sourcePeer.id,
@@ -136,7 +154,7 @@ export const applyCallToSlack = Effect.fn("connect.calls.applyToSlack")(function
   const result = yield* upsertBotMessage({
     context,
     objectId: object.id,
-    threadTs: anchorTs,
+    threadTs,
     rendering: renderCallSlackCard({
       call,
       title,

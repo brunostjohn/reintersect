@@ -13,7 +13,7 @@
     MentionErrorCard,
     PostMentionCard,
   } from "#svelte/nodes/mention/cards/index.ts";
-  import { getPostMentionDisplayLabel } from "#svelte/nodes/mention/displayLabel.ts";
+  import { conversationTitleLabel } from "#svelte/nodes/mention/displayLabel.ts";
   import { callAnchorOfLink, callReferenceHeadline, callReferenceWhen } from "./callReference.ts";
   import { useCallReferenceAnchor } from "./useCallReferenceAnchor.svelte.ts";
   import { useReintersectReference } from "./useReintersectReference.svelte.ts";
@@ -71,7 +71,7 @@
     circleName={post.circle?.name}
     circleEmoji={post.circle?.emoji}
     createdAt={post.createdAt}
-    postTitle={getPostMentionDisplayLabel(post.title, REINTERSECT_REFERENCE_LABELS.post)}
+    postTitle={conversationTitleLabel(post, REINTERSECT_REFERENCE_LABELS.post)}
     content={post.content}
     replyCount={post.replyCount}
     href={post.href}
@@ -83,7 +83,7 @@
     circleName={decisionPost?.circle?.name}
     circleEmoji={decisionPost?.circle?.emoji}
     circleHref={decisionPost?.circle?.href}
-    parentTitle={getPostMentionDisplayLabel(decisionPost?.title, REINTERSECT_REFERENCE_LABELS.post)}
+    parentTitle={conversationTitleLabel(decisionPost, REINTERSECT_REFERENCE_LABELS.post)}
     title={decision.titleText}
     content={decision.document}
     createdAt={decision.createdAt}

@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, pipe } from "effect";
+import { activeNotificationMuteWhere } from "#lib/notifications/notificationMute";
 
 export const ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE = {
   disabled: false,
@@ -13,13 +14,14 @@ export const ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE = {
   },
 } satisfies Prisma.TeamMemberWhereInput;
 
+export const JOINED_TEAM_MEMBER_WHERE = {
+  joinedAt: { not: null },
+} satisfies Prisma.TeamMemberWhereInput;
+
 export const activeUnmutedNotificationTeamMemberWhere = (now: Date) =>
   ({
     ...ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
-    NOT: {
-      notificationsMutedAt: { not: null },
-      OR: [{ notificationsMutedUntil: null }, { notificationsMutedUntil: { gt: now } }],
-    },
+    NOT: activeNotificationMuteWhere(now),
   }) satisfies Prisma.TeamMemberWhereInput;
 
 interface FilterCircleNotificationAlertRecipientsOptions {

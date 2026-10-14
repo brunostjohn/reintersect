@@ -1,6 +1,5 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { Label, Textarea, useActionFeedback } from "@reintersect/ui";
   import { mutators, TEAM_DESCRIPTION_MAX_LENGTH } from "@reintersect/zero";
@@ -87,7 +86,7 @@
   };
 </script>
 
-<div class="space-y-3 px-4 pb-4 sm:px-5">
+<div class="space-y-3 px-4 py-4 @sm:px-5">
   <div>
     <Label for="circle-description">{m.settings_circle_description_label()}</Label>
     <p id="circle-description-help" class="mt-px text-[13px] text-muted-foreground">
@@ -114,10 +113,7 @@
       aria-live="polite"
       class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
     >
-      {#if saveFeedback.running}
-        <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
-        <span>{m.common_status_saving()}</span>
-      {:else if showSaved}
+      {#if showSaved}
         <Check class="size-3.5 text-green-600 dark:text-green-500" aria-hidden="true" />
         <span>{m.settings_circle_description_saved()}</span>
       {/if}

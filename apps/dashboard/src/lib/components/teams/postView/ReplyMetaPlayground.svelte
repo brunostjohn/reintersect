@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ActorIdentity } from "$lib/identity/actorIdentity";
   import { cn, Separator } from "@reintersect/ui";
+  import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
   import { INTERNAL_REPLY_SURFACE_CLASS } from "$lib/components/connect/internalReplySurface";
   import { ActorAvatar } from "$lib/components/identity";
   import { actorIdentity } from "$lib/identity/actorIdentity";
@@ -21,6 +22,8 @@
   }
 
   const { thread = "shared", unread = "compare", compact = false }: Props = $props();
+
+  setStoryZero(() => ({ current: undefined, details: COMPLETE }));
 
   const OPTIONS = { fallbackId: "member-unknown", teamSlug: "product" };
   const CREATED_AT = Date.UTC(2026, 8, 28, 14);

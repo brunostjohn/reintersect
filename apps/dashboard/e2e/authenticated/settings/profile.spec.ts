@@ -13,16 +13,15 @@ test.describe("Settings — Profile (first name, last name, profile image)", () 
     const { firstName, lastName } = testUser;
     const { closeSettings } = await openSettings(page);
 
-    const firstNameInput = page.getByLabel("First Name");
+    const firstNameInput = page.getByLabel("First name", { exact: true });
     await expect(firstNameInput).toBeVisible();
 
     await firstNameInput.fill("");
-    await firstNameInput.dispatchEvent("input");
 
-    // Field error must appear; the input value must not have been saved
-    await expect(page.locator("[data-fs-field-error]").first()).toBeVisible();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Enter your first name." }),
+    ).toBeVisible();
 
-    // The profile names should not have changed
     await closeSettings();
     await expect(
       page.locator("[data-sidebar='footer'] p.text-sm.font-medium", {
@@ -35,16 +34,15 @@ test.describe("Settings — Profile (first name, last name, profile image)", () 
     const { firstName, lastName } = testUser;
     const { closeSettings } = await openSettings(page);
 
-    const lastNameInput = page.getByLabel("Last Name");
+    const lastNameInput = page.getByLabel("Last name", { exact: true });
     await expect(lastNameInput).toBeVisible();
 
     await lastNameInput.fill("");
-    await lastNameInput.dispatchEvent("input");
 
-    // Field error must appear; the input value must not have been saved
-    await expect(page.locator("[data-fs-field-error]").first()).toBeVisible();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Enter your last name." }),
+    ).toBeVisible();
 
-    // The profile names should not have changed
     await closeSettings();
     await expect(
       page.locator("[data-sidebar='footer'] p.text-sm.font-medium", {

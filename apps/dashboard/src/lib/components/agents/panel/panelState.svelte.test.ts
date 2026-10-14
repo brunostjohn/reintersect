@@ -190,6 +190,53 @@ describe("ConversationPanelState.openReview", () => {
   });
 });
 
+const setupWithReviewWatch = () => {
+  const onReviewOpened = vi.fn();
+  const panels: ConversationPanelState[] = [];
+  const destroy = $effect.root(() => {
+    panels.push(
+      new ConversationPanelState({
+        conversationId: () => CONVERSATION_ID,
+        conversationType: () => "claudeCode",
+        activityEnabled: () => true,
+        canWrite: () => true,
+        onReviewOpened,
+      }),
+    );
+  });
+  flushSync();
+
+  const [panel] = panels;
+  if (!panel) throw new Error("panel was not created");
+
+  return { panel, destroy, onReviewOpened };
+};
+
+describe("ConversationPanelState review opening", () => {
+  it("tells its owner when the person opens Review from the menu", () => {
+    const { panel, destroy, onReviewOpened } = setupWithReviewWatch();
+
+    panel.addTab("review");
+
+    expect(onReviewOpened).toHaveBeenCalledOnce();
+    destroy();
+  });
+
+  it("tells its owner only when the person switches to the Review tab, not on mount", () => {
+    zero.rows = [tabRow("1"), tabRow("2", { kind: "review", title: "Review" })];
+    const { panel, destroy, onReviewOpened } = setupWithReviewWatch();
+
+    expect(onReviewOpened).not.toHaveBeenCalled();
+
+    panel.activate("1");
+    expect(onReviewOpened).not.toHaveBeenCalled();
+
+    panel.activate("2");
+    expect(onReviewOpened).toHaveBeenCalledOnce();
+    destroy();
+  });
+});
+
 describe("ConversationPanelState activity surfaces", () => {
   it("opens one Activity tab for a reader, focuses it after that and records where it came from", () => {
     const { panel, destroy } = setup();

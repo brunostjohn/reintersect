@@ -8,6 +8,12 @@ enum TeamNotificationMode {
   relevant
 }
 
+enum TeamJoinPolicy {
+  open
+  default
+  everyone
+}
+
 enum PostNotificationPreference {
   default
   following
@@ -24,6 +30,7 @@ model Team {
   image                    String?
   imageTransformedAt       DateTime?
   visibility               TeamVisibility                          @default(private)
+  joinPolicy               TeamJoinPolicy                          @default(open)
   external                 Boolean                                 @default(false)
   postCount                Int                                     @default(0)
   eventCount               Int                                     @default(0)
@@ -38,6 +45,7 @@ model Team {
   searchedFor              SearchQuery[]
   sharedAgentConversations SharedCircleToMemberAgentConversation[]
   postDrafts               PostDraft[]
+  editorDrafts             EditorDraft[]
   agentMemories            AgentMemory[]
   agentMemoryProfiles      AgentMemoryScopeProfile[]
   integrationCircleLinks   WorkspaceIntegrationCircleLink[]
@@ -48,13 +56,36 @@ model Team {
   callCounterpartContacts  CallCounterpartContact[]
   customEmojis             CustomEmoji[]
   appStreams               AppStream[]
+  appStreamLog             AppStreamLogEntry[]
   latestActivityId         String?
   chatImportGroups         ChatImportGroup[]
   chatArchiveMessages      ChatArchiveMessage[]
   connectPeer              TeamConnectionPeer?
   agentChatAutoShareOrgs   Organization[]                          @relation("OrganizationAgentChatAutoShare")
   publicLinks              PublicLink[]
+  kind                     TeamKind                                @default(chat)
+  latestStreamEntryId      String?
+  comments                 TeamMessageBoardPostComment[]
+  fileUploads              FileUpload[]
+  referenceOccurrences     ReferenceOccurrence[]
+  streamEntries            CircleStreamEntry[]
+  conversationCards        ConversationCard[]
+  conversationMembers      ConversationMember[]
+  circleStatuses           CircleStatus[]
+  cardStatusChanges        ConversationStatusChange[]
+  proactiveMessages        ProactiveMessage[]
+  placementLogs            MessagePlacementLog[]
+  conversationCorrections  ConversationCorrection[]
+  cardTaskLogs             CardTaskLog[]
+  placementInputs          PlacementInputSnapshot[]
+  messageActs              MessageActLog[]
+  circleTaskLogs           CircleTaskLog[]
+  reactionRemovals         CommentReactionRemoval[]
+  proactiveFeedbackEvents  ProactiveFeedbackEvent[]
 
+  activityItems            ActivityItem[]
+  memberPromises           MemberPromise[]
+  dmMoveRequests           DmMoveRequest[]
   @@index([slug, orgId])
   @@index([orgId, visibility])
 }
@@ -89,6 +120,8 @@ model TeamMessageBoardPost {
   currentDecisionId   String?    @unique
   latestDecisionRunId String?    @unique
   liveCallId          String?    @unique
+  fromChat            Boolean    @default(false)
+  mergedIntoPostId    String?
 
   currentDecision          TeamMessageBoardPostDecision?      @relation("CurrentPostDecision", fields: [currentDecisionId], references: [id], onDelete: SetNull)
   latestDecisionRun        TeamMessageBoardPostDecisionRun?   @relation("LatestPostDecisionRun", fields: [latestDecisionRunId], references: [id], onDelete: SetNull)
@@ -123,6 +156,11 @@ model TeamMessageBoardPost {
   circleAgentCheckBacks    CircleAgentCheckBack[]
   connectReplica           ConnectReplica?
   publicLinks              PublicLink[]
+  mergedInto               TeamMessageBoardPost?              @relation("PostMergedInto", fields: [mergedIntoPostId], references: [id], onDelete: SetNull)
+  mergedFrom               TeamMessageBoardPost[]             @relation("PostMergedInto")
+  card                     ConversationCard?
+  streamEntry              CircleStreamEntry?
+  appStreamLog             AppStreamLogEntry[]
 
   @@unique([appStreamId, appThreadKey])
   @@index([teamId, createdAt(sort: Desc)])
@@ -130,6 +168,7 @@ model TeamMessageBoardPost {
   @@index([appStreamId, lastAppActivityAt(sort: Desc)])
   @@index([teamId, lastAppActivityAt(sort: Desc)])
   @@index([appStreamId, createdAt])
+  @@index([mergedIntoPostId])
 }
 
 enum PostLinkKind {
@@ -202,6 +241,7 @@ model TeamMessageBoardPostDecision {
   event                 TeamMessageBoardPostEvent?
   agentMemoryProvenance AgentMemoryProvenance[]
   searches              SearchQuery[]                             @relation("searchesDecision")
+  proactiveMessages     ProactiveMessage[]
   createdAt             DateTime                                  @default(now())
   updatedAt             DateTime                                  @default(now()) @updatedAt
 
@@ -327,11 +367,18 @@ model TeamMessageBoardPostComment {
   id                      String                                        @id @default(cuid())
   /// [TiptapDocument]
   content                 Json
-  postId                  String
-  post                    TeamMessageBoardPost                          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId                  String?
+  post                    TeamMessageBoardPost?                         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  teamId                  String?
+  team                    Team?                                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  replyToMessageId        String?
+  replyToMessage          TeamMessageBoardPostComment?                  @relation("InlineReply", fields: [replyToMessageId], references: [id], onDelete: SetNull)
+  inlineReplies           TeamMessageBoardPostComment[]                 @relation("InlineReply")
+  filing                  MessageFiling                                 @default(explicit)
   createdAt               DateTime                                      @default(now())
   updatedAt               DateTime                                      @updatedAt
   editedAt                DateTime?
+  saidAt                  DateTime?
   internal                Boolean                                       @default(false)
   authorId                String
   repliesToId             String?
@@ -357,13 +404,27 @@ model TeamMessageBoardPostComment {
   chatArchiveMessage          ChatArchiveMessage?
   continuedInConversations    MemberAgentConversation[]                     @relation("ConversationInitiatedFromReply")
   connectReplica              ConnectReplica?
+  streamEntry                 CircleStreamEntry?
+  appStreamLogEntry           AppStreamLogEntry?
+  proactive                   ProactiveMessage?
+  publicLink                  PublicLink?
+  attachments                 FileUpload[]
+  placementLogs               MessagePlacementLog[]
+  actLogs                     MessageActLog[]
+  reactionRemovals            CommentReactionRemoval[]
+  agreedInCards              ConversationCard[]                            @relation("ConversationCardAgreedMessage")
+  explainedStatusChanges      ConversationStatusChange[]                    @relation("ConversationStatusChangeWhy")
 
+  memberPromises MemberPromise[]
+  followUps      FollowUp[]
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
   @@index([postId, createdAt(sort: Asc)])
   @@index([authorId, createdAt(sort: Desc)])
   @@index([repliesToId, createdAt(sort: Asc)])
   @@index([triggeredByMemberId])
+  @@index([teamId, filing, createdAt])
+  @@index([replyToMessageId])
 }
 
 enum TeamMessageBoardPostEventKind {
@@ -375,6 +436,7 @@ enum TeamMessageBoardPostEventKind {
   callStarted
   callEnded
   callMoved
+  callTopic
 }
 
 model TeamMessageBoardPostEvent {
@@ -405,9 +467,11 @@ model TeamMessageBoardPostEvent {
   actor               Actor?                        @relation("PostEventActor", fields: [actorId], references: [id], onDelete: SetNull)
   callMirrorId        String?
   callMirror          ConnectCallMirror?            @relation(fields: [callMirrorId], references: [id], onDelete: SetNull)
+  callTopicIndex      Int?
 
   @@unique([rootPostId, kind, sourcePostId])
   @@unique([rootPostId, sortPath])
+  @@unique([rootPostId, callId, callTopicIndex])
   @@index([parentId])
   @@index([sourcePostId])
   @@index([sourceCommentId])
@@ -508,6 +572,11 @@ model TeamMember {
   notificationsMutedAt                         DateTime?
   notificationsMutedUntil                      DateTime?
   lastSeenActivityId                           String?
+  chatReadEntryId                              String?
+  chatNotificationMode                         ChatNotificationMode                          @default(conversations)
+  joinedAt                                     DateTime?                                     @default(now())
+  lastVisitedAt                                DateTime?
+  pinPosition                                  String?
   commentReactions                             TeamMessageBoardPostCommentReaction[]
   postSubscriptions                            TeamMessageBoardPostSubscriber[]
   postReactions                                TeamMessageBoardPostReaction[]

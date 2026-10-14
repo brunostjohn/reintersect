@@ -20,7 +20,7 @@
 
   interface Props extends Omit<ComponentProps<typeof RecapDocument>, keyof RecapSummarySlots> {
     callId: string;
-    teamId: string;
+    teamId: string | null;
     summaryAt: number | null;
     transcriptVersion: number;
     circle: string;

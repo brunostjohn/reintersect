@@ -232,7 +232,7 @@
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",
     context: STORY_SESSION,
-    current: {},
+    current: { preload: () => ({ cleanup: () => undefined, complete: Promise.resolve() }) },
     destroyView: () => undefined,
     materialize,
     mutateRaw: () => ({ client: SETTLED, server: SETTLED }),

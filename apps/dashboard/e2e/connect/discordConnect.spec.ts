@@ -6,7 +6,7 @@ import {
   createConnectionThroughUi,
   openConnectionsPage,
 } from "$e2e/fixtures/connect";
-import { createCircle } from "$e2e/fixtures/db";
+import { createCircle, getCircleKind } from "$e2e/fixtures/db";
 import {
   beginDiscordInstall,
   connectDiscordCircle,
@@ -156,6 +156,11 @@ test.describe("Connect a circle to Discord", () => {
           },
         )
         .toBe(1);
+      await expect
+        .poll(() => getCircleKind(circle.id), {
+          message: "a forum channel makes the circle conversations only",
+        })
+        .toBe("posts");
     } finally {
       await settlePendingServerMutations(adminPage);
       await circle.deleteCircle();

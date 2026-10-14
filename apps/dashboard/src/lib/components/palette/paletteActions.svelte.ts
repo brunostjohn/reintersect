@@ -10,9 +10,11 @@ import Variable from "@lucide/svelte/icons/variable";
 import Workflow from "@lucide/svelte/icons/workflow";
 import { m } from "@reintersect/copy/messages";
 import { queries } from "@reintersect/zero";
+import { Array } from "effect";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { page } from "$app/state";
+import { useActiveConversationsCircle } from "$lib/components/composer/useComposerCircles.svelte";
 import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
 import { usePassportEligibility } from "$lib/components/passport/data/usePassportEligibility.svelte";
 import { usePublicLinksFlag } from "$lib/components/publicLinks/usePublicLinksFlag.svelte";
@@ -21,7 +23,6 @@ import { useZeroQuery } from "$lib/components/zero";
 import {
   useAgentMemoryFeature,
   useFeatureFlag,
-  useIsDesktop,
   useMemberCircles,
   useOrgPermissions,
 } from "$lib/hooks";
@@ -65,12 +66,12 @@ const openSettings = (href: string) => {
 };
 
 export const usePaletteActions = () => {
-  const isDesktop = useIsDesktop();
   const agentNoun = useAgentNoun();
   const orgPermissions = useOrgPermissions();
   const memberCircles = useMemberCircles();
   const memoryFeature = useAgentMemoryFeature();
   const activeCircle = useActiveCircle();
+  const conversationsCircle = useActiveConversationsCircle();
   const agentsFlag = useFeatureFlag(
     () => "agents",
     () => ({ inDevValue: true, fallbackValue: false }),
@@ -111,17 +112,18 @@ export const usePaletteActions = () => {
       context: PAGE_CONTEXT,
       run: () => void goto(resolve("/drafts")),
     },
-    {
+  ]);
+
+  const newConversation = $derived<PaletteActionDefinition[]>(
+    Array.map(Array.fromNullable(conversationsCircle.circleId), (circleId) => ({
       id: "new-conversation",
       path: [m.common_labels_new_conversation()],
       icon: Plus,
       context: CREATE_CONTEXT,
       aliases: ["post", "compose"],
-      shortcut: "Shift+N",
-      run: () =>
-        dialogHandoff.openComposerFromPalette({ circleId: activeCircle.circleId ?? undefined }),
-    },
-  ]);
+      run: () => dialogHandoff.openComposerFromPalette({ circleId }),
+    })),
+  );
 
   const agents = $derived<PaletteActionDefinition[]>(
     agentsEnabled
@@ -150,7 +152,6 @@ export const usePaletteActions = () => {
   const settingsSections = $derived(
     getSettingsNavigation({
       isAdminOrOwner: orgPermissions.hasRole(["admin", "owner"]),
-      isDesktop: isDesktop.current,
       memberCircles: memberCircles.current,
       pendingInvitesCount: 0,
       hasAgentsFeatureFlag: agentsEnabled,
@@ -226,6 +227,7 @@ export const usePaletteActions = () => {
   const actions = $derived(
     [
       ...navigation,
+      ...newConversation,
       ...agents,
       {
         id: "settings",

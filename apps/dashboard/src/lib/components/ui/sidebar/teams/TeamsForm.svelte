@@ -3,28 +3,45 @@
   import Globe from "@lucide/svelte/icons/globe";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Lock from "@lucide/svelte/icons/lock";
+  import MessagesSquare from "@lucide/svelte/icons/messages-square";
+  import Rows3 from "@lucide/svelte/icons/rows-3";
   import { createId } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
-  import { Button, Dialog, Form, Input, Label, RadioGroup } from "@reintersect/ui";
+  import { circlePath, isReservedCircleSlug } from "@reintersect/effect/schema";
+  import { Button, cn, Dialog, Form, Input, Label, RadioGroup } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
+  import { Option } from "effect";
+  import { Debounced } from "runed";
   import slugify from "slugify";
   import { tick } from "svelte";
   import { defaults, superForm } from "sveltekit-superforms";
   import { effect, effectClient } from "sveltekit-superforms/adapters";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { analytics } from "$lib/analytics";
+  import { similarCircle } from "$lib/components/circlesAll/similarCircle";
   import { withConnectDialog } from "$lib/components/connect/connectDialogLanding";
   import EmojiPicker from "$lib/components/ui/EmojiPicker.svelte";
   import { teamsFormSchema } from "$lib/components/ui/sidebar/teams/teamsForm";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
+  import { testIdProps } from "$lib/utils";
+
+  interface ChoiceCardOptions {
+    checked: boolean;
+    icon: typeof Globe;
+    title: string;
+    description: string;
+    class: string;
+  }
 
   interface Props {
     onCancel?: () => void;
     hideCancel?: boolean;
     external?: boolean;
+    kindChoice?: boolean;
   }
 
-  const { onCancel, hideCancel = false, external = false }: Props = $props();
+  const { onCancel, hideCancel = false, external = false, kindChoice = false }: Props = $props();
 
   let createdId = $state<string>();
 
@@ -66,6 +83,7 @@
         teamMemberId: createId(),
         visibility: submitted.data.visibility,
         external,
+        ...(kindChoice ? { kind: submitted.data.kind } : {}),
         createdAt: Date.now(),
       });
     },
@@ -87,6 +105,24 @@
   const slugTaken = $derived(
     findTeamBySlugQuery.current !== undefined && findTeamBySlugQuery.current.id !== createdId,
   );
+  const slugReserved = $derived(isReservedCircleSlug($formData.slug));
+  const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
+  const settledName = new Debounced(() => $formData.name, 400);
+  const similar = $derived(
+    external
+      ? Option.none()
+      : similarCircle(
+          (circlesQuery.current ?? []).flatMap(({ team }) =>
+            team && !team.external && team.id !== createdId ? [team] : [],
+          ),
+          settledName.current,
+        ),
+  );
+
+  const takeSimilar = (teamId: string) => {
+    analytics.capture("circle_create_redirected", { target_circle_id: teamId });
+    onCancel?.();
+  };
   const namePlaceholder = $derived(
     external
       ? m.connect_sidebar_create_external_name_placeholder()
@@ -104,6 +140,37 @@
     }
   };
 </script>
+
+{#snippet choiceCard({
+  checked,
+  icon: Icon,
+  title,
+  description,
+  class: className,
+}: ChoiceCardOptions)}
+  <div
+    class={cn("text-left border p-3 transition-all duration-300", className)}
+    class:border-primary={checked}
+    class:border-opacity-30={checked}
+  >
+    <div class="flex items-center gap-2 mb-1">
+      <p
+        class="text-sm font-semibold flex min-w-0 flex-1 items-center gap-2"
+        class:text-primary={checked}
+        class:text-muted-foreground={!checked}
+      >
+        <Icon class="size-4 shrink-0" />
+        {title}
+      </p>
+      <div class="border h-4 w-4 shrink-0 items-center justify-center flex rounded-full">
+        {#if checked}
+          <Circle class="size-2.5 fill-current text-current" />
+        {/if}
+      </div>
+    </div>
+    <p class="text-xs text-muted-foreground max-w-[75%]">{description}</p>
+  </div>
+{/snippet}
 
 <form use:enhance method="POST" class="grid gap-4 py-4">
   <div class="flex flex-col gap-3">
@@ -135,6 +202,19 @@
     <div class="col-start-2 col-span-3">
       <Form.Field {form} name="name"> <Form.FieldErrors /> </Form.Field>
     </div>
+    {#if Option.isSome(similar)}
+      {@const circle = similar.value}
+      <p class="text-sm text-muted-foreground" {...testIdProps("similarCircle")}>
+        {m.circles_create_similar({ circle: `${circle.emoji} ${circle.name}` })}
+        <a
+          href={circlePath({ teamSlug: circle.slug })}
+          class="font-medium text-foreground underline-offset-4 hover:underline"
+          onclick={() => takeSimilar(circle.id)}
+        >
+          {m.circles_create_similar_action()}
+        </a>
+      </p>
+    {/if}
   </div>
   <div class="flex flex-col gap-3">
     <Label for="slug" class="text-left">{m.sidebar_circles_form_slug_label()}</Label>
@@ -153,7 +233,11 @@
               bind:value={$formData.slug}
             >
 
-            {#if slugTaken}
+            {#if slugReserved}
+              <p class="col-span-3 text-sm font-semibold text-destructive">
+                {m.sidebar_circles_form_slug_reserved()}
+              </p>
+            {:else if slugTaken}
               <p class="col-span-3 text-sm font-semibold text-destructive">
                 {m.sidebar_circles_form_slug_taken()}
               </p>
@@ -164,68 +248,80 @@
       <Form.FieldErrors />
     </Form.Field>
   </div>
+  {#if kindChoice}
+    <div class="flex flex-col gap-3">
+      <Label id="kind-label" class="text-left">{m.sidebar_circles_form_kind_label()}</Label>
+      <Form.Field {form} name="kind" class="w-full items-start">
+        <Form.Control>
+          {#snippet children({ props })}
+            <RadioGroup.Root
+              bind:value={$formData.kind}
+              {...props}
+              aria-labelledby="kind-label"
+              class="gap-0"
+            >
+              <RadioGroup.Item value="chat" id="kind-chat">
+                {#snippet child({ checked })}
+                  {@render choiceCard({
+                    checked,
+                    icon: MessagesSquare,
+                    title: m.circle_chat_settings_kind_title({ kind: "chat" }),
+                    description: m.sidebar_circles_form_kind_description({ kind: "chat" }),
+                    class: "rounded-t-md",
+                  })}
+                {/snippet}
+              </RadioGroup.Item>
+              <RadioGroup.Item value="posts" id="kind-posts">
+                {#snippet child({ checked })}
+                  {@render choiceCard({
+                    checked,
+                    icon: Rows3,
+                    title: m.circle_chat_settings_kind_title({ kind: "posts" }),
+                    description: m.sidebar_circles_form_kind_description({ kind: "posts" }),
+                    class: "rounded-b-md",
+                  })}
+                {/snippet}
+              </RadioGroup.Item>
+            </RadioGroup.Root>
+          {/snippet}
+        </Form.Control>
+        <Form.FieldErrors />
+      </Form.Field>
+    </div>
+  {/if}
   <div class="flex flex-col gap-3">
-    <Label for="visibility" class="text-left">{m.sidebar_circles_form_visibility_label()}</Label>
+    <Label id="visibility-label" for="visibility" class="text-left">
+      {m.sidebar_circles_form_visibility_label()}
+    </Label>
     <Form.Field {form} name="visibility" class="w-full items-start">
       <Form.Control>
         {#snippet children({ props })}
-          <RadioGroup.Root bind:value={$formData.visibility} {...props} class="gap-0">
+          <RadioGroup.Root
+            bind:value={$formData.visibility}
+            {...props}
+            aria-labelledby="visibility-label"
+            class="gap-0"
+          >
             <RadioGroup.Item value="public" id="public-r2h">
               {#snippet child({ checked })}
-                <div
-                  class="relative text-left border p-3 rounded-t-md transition-all duration-300"
-                  class:border-primary={checked}
-                  class:border-opacity-30={checked}
-                >
-                  <p
-                    class="text-sm font-semibold flex items-center gap-2 mb-1"
-                    class:text-primary={checked}
-                    class:text-muted-foreground={!checked}
-                  >
-                    <Globe class="size-4" />
-                    {m.sidebar_circles_form_open_title()}
-                  </p>
-                  <p class="text-xs text-muted-foreground max-w-[75%]">
-                    {m.sidebar_circles_form_open_description()}
-                  </p>
-
-                  <div
-                    class="absolute top-3 right-3 border h-4 w-4 items-center justify-center flex rounded-full"
-                  >
-                    {#if checked}
-                      <Circle class="size-2.5 fill-current text-current" />
-                    {/if}
-                  </div>
-                </div>
+                {@render choiceCard({
+                  checked,
+                  icon: Globe,
+                  title: m.sidebar_circles_form_open_title(),
+                  description: m.sidebar_circles_form_open_description(),
+                  class: "rounded-t-md",
+                })}
               {/snippet}
             </RadioGroup.Item>
             <RadioGroup.Item value="private" id="private-r2h">
               {#snippet child({ checked })}
-                <div
-                  class="relative text-left border rounded-b-md p-3 transition-all duration-300"
-                  class:border-primary={checked}
-                  class:border-opacity-30={checked}
-                >
-                  <p
-                    class="text-sm font-semibold flex items-center gap-2 mb-1"
-                    class:text-primary={checked}
-                    class:text-muted-foreground={!checked}
-                  >
-                    <Lock class="size-4" />
-                    {m.sidebar_circles_form_closed_title()}
-                  </p>
-                  <p class="text-xs text-muted-foreground max-w-[75%]">
-                    {m.sidebar_circles_form_closed_description()}
-                  </p>
-
-                  <div
-                    class="absolute top-3 right-3 border h-4 w-4 items-center justify-center flex rounded-full"
-                  >
-                    {#if checked}
-                      <Circle class="size-2.5 fill-current text-current" />
-                    {/if}
-                  </div>
-                </div>
+                {@render choiceCard({
+                  checked,
+                  icon: Lock,
+                  title: m.sidebar_circles_form_closed_title(),
+                  description: m.sidebar_circles_form_closed_description(),
+                  class: "rounded-b-md",
+                })}
               {/snippet}
             </RadioGroup.Item>
           </RadioGroup.Root>
@@ -244,7 +340,7 @@
   <Button
     class="bg-brand-600 text-white hover:bg-brand-700"
     onclick={submit}
-    disabled={isPending || $allErrors.length > 0 || slugTaken}
+    disabled={isPending || $allErrors.length > 0 || slugTaken || slugReserved}
   >
     {#if isPending}
       <LoaderCircle class="mr-2 h-4 w-4 animate-spin" />

@@ -15,9 +15,8 @@ import type {
   ZeroMutationOptions,
   ZeroSchema,
 } from "./types";
-import { createMutation, useIsMutating } from "@tanstack/svelte-query";
-import { getContext } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { type MutationOptions, useQueryClient } from "@tanstack/svelte-query";
+import { getContext, untrack } from "svelte";
 import { ZERO_MUTATION_REPORTER_CONTEXT_KEY } from "./context";
 import { useZero } from "./query.svelte";
 
@@ -70,6 +69,36 @@ const settlePhase = async (
     : { type: "success" };
 };
 
+class PendingInvocations {
+  #count = $state(0);
+  #keys = $state.raw<ReadonlyMap<string, number>>(new Map());
+
+  get any() {
+    return this.#count > 0;
+  }
+
+  has = (key: string) => this.#keys.has(key);
+
+  acquire(key: string | undefined) {
+    this.#count = untrack(() => this.#count) + 1;
+    if (key === undefined) return;
+
+    const keys = untrack(() => this.#keys);
+    this.#keys = new Map(keys).set(key, (keys.get(key) ?? 0) + 1);
+  }
+
+  release(key: string | undefined) {
+    this.#count = untrack(() => this.#count) - 1;
+    if (key === undefined) return;
+
+    const keys = new Map(untrack(() => this.#keys));
+    const count = keys.get(key) ?? 0;
+    if (count <= 1) keys.delete(key);
+    else keys.set(key, count - 1);
+    this.#keys = keys;
+  }
+}
+
 const useZeroMutationWithNotifier = <
   TInput extends ReadonlyJSONValue | undefined,
   TOnMutateResult = undefined,
@@ -94,22 +123,9 @@ const useZeroMutationWithNotifier = <
     throw new Error("useZeroMutation must be used within a configured ZeroProvider");
   }
 
+  const queryClient = useQueryClient();
   const owner = {};
-  const pending = useIsMutating({
-    predicate: (candidate) => candidate.meta?.zeroMutationOwner === owner,
-    status: "pending",
-  });
-  const pendingKeys = new SvelteMap<string, number>();
-
-  const acquirePendingKey = (key: string) => {
-    pendingKeys.set(key, (pendingKeys.get(key) ?? 0) + 1);
-  };
-
-  const releasePendingKey = (key: string) => {
-    const count = pendingKeys.get(key) ?? 0;
-    if (count <= 1) pendingKeys.delete(key);
-    else pendingKeys.set(key, count - 1);
-  };
+  const pending = new PendingInvocations();
 
   type Invocation = ZeroMutationInvocation<
     TInput,
@@ -128,6 +144,12 @@ const useZeroMutationWithNotifier = <
   >;
 
   type MutationContext = TOnMutateResult | undefined;
+
+  type BuiltOptions = MutationOptions<MutationData, unknown, Invocation, MutationContext>;
+
+  interface LazyOptions {
+    options: BuiltOptions | null;
+  }
 
   const reportAndNotify = (metadata: MutationReportMetadata, failure: ZeroMutationFailure) => {
     reportMutationError({
@@ -215,7 +237,7 @@ const useZeroMutationWithNotifier = <
     );
   };
 
-  const mutation = createMutation<MutationData, unknown, Invocation, MutationContext>(() => ({
+  const buildOptions = (): BuiltOptions => ({
     meta: { zeroMutation: true, zeroMutationOwner: owner },
     mutationKey: ["zero-mutation"],
     networkMode: "always",
@@ -259,7 +281,15 @@ const useZeroMutationWithNotifier = <
     onError: async (error, invocation, context) => {
       await reactToFailure(invocation, toFailure(error), context);
     },
-  }));
+  });
+
+  const lazy: LazyOptions = { options: null };
+
+  const run = (invocation: Invocation) => {
+    lazy.options ??= buildOptions();
+
+    return queryClient.getMutationCache().build(queryClient, lazy.options).execute(invocation);
+  };
 
   const executeInvocation = (args: TInput, config: Config) => {
     try {
@@ -272,13 +302,10 @@ const useZeroMutationWithNotifier = <
         request,
       };
 
-      if (pendingKey !== undefined) acquirePendingKey(pendingKey);
+      pending.acquire(pendingKey);
 
-      const task = mutation
-        .mutateAsync(invocation)
-        .finally(() => {
-          if (pendingKey !== undefined) releasePendingKey(pendingKey);
-        })
+      const task = run(invocation)
+        .finally(() => pending.release(pendingKey))
         .then(
           () => undefined,
           (error: unknown) => {
@@ -304,9 +331,9 @@ const useZeroMutationWithNotifier = <
 
   return {
     get isPending() {
-      return pending.current > 0;
+      return pending.any;
     },
-    isPendingFor: (key: string) => pendingKeys.has(key),
+    isPendingFor: pending.has,
     mutate: execute,
   };
 };

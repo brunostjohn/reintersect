@@ -199,42 +199,45 @@
   };
 </script>
 
-{#snippet lead()}
-  <ReferenceGlyph attrs={glyphAttrs} details={row.details} />
+{#snippet name()}
+  {#if file !== null}
+    <span class="flex min-w-0 text-[13px] leading-5" title={file.path}>
+      <span class="min-w-0 truncate text-muted-foreground">{file.directory}</span>
+      <span class={cn("shrink-0", quiet ? "text-muted-foreground" : "text-foreground")}>
+        {file.name}
+      </span>
+    </span>
+  {:else}
+    <span
+      class={cn(
+        "min-w-0 truncate text-[13px] leading-5",
+        quiet ? "text-muted-foreground" : "text-foreground",
+      )}
+      {title}
+    >
+      {title}
+    </span>
+  {/if}
+{/snippet}
 
+{#snippet lead()}
   <span
     class={cn("flex min-w-0 flex-1 flex-col", callWhen ? "gap-0.5" : "@sm:flex-row @sm:items-center @sm:gap-2")}
   >
-    {#if identifier !== null}
-      <span
-        class={cn(
-          "shrink-0 text-[13px] leading-5 text-muted-foreground tabular-nums",
-          file !== null && "font-mono",
-        )}
-      >
-        {identifier}
-      </span>
-    {:else if leadUnsynced}
-      <span class="shrink-0 text-[13px] italic leading-5 text-muted-foreground">
-        {UNSYNCED_LABEL}
-      </span>
-    {/if}
-    {#if file !== null && !unsynced}
-      <span class="flex min-w-0 text-[13px] leading-5" title={file.path}>
-        <span class="min-w-0 truncate text-muted-foreground">{file.directory}</span>
-        <span class={cn("shrink-0", quiet ? "text-muted-foreground" : "text-foreground")}>
-          {file.name}
+    {#if identifier !== null || leadUnsynced}
+      <span class="flex shrink-0 items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
+        <ReferenceGlyph attrs={glyphAttrs} details={row.details} />
+        <span class={cn("tabular-nums", file !== null && "font-mono", leadUnsynced && "italic")}>
+          {identifier ?? UNSYNCED_LABEL}
         </span>
       </span>
-    {:else if !unsynced}
-      <span
-        class={cn(
-          "min-w-0 truncate text-[13px] leading-5",
-          quiet ? "text-muted-foreground" : "text-foreground",
-        )}
-        {title}
-      >
-        {title}
+      {#if !unsynced}
+        {@render name()}
+      {/if}
+    {:else}
+      <span class="flex min-w-0 items-center gap-1.5">
+        <ReferenceGlyph attrs={glyphAttrs} details={row.details} />
+        {@render name()}
       </span>
     {/if}
     {#if callWhen && (callWhen.live || callWhen.date || callWhen.duration)}

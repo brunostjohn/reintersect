@@ -23,6 +23,7 @@ export interface RowSyncOptions<TRow> {
   compareRows: () => ((a: TRow, b: TRow) => number) | undefined;
   targetPending: () => boolean;
   clampedMutate: (mutate: () => void) => void;
+  settled: () => void;
 }
 
 interface RefreshTask {
@@ -147,6 +148,7 @@ export class RowSync<TRow> implements RowSyncApi<TRow> {
 
     if (task.lingerTimer !== undefined) clearTimeout(task.lingerTimer);
     this.#task = this.#queue.shift() ?? null;
+    this.#options.settled();
   }
 
   #removeSettled(key: RowKey) {

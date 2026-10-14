@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Effect } from "effect";
 import {
+  conversationTitleParts,
   inline,
   NOTIFICATION_EXCERPT_MAX_LENGTH,
   notificationText,
@@ -101,6 +102,45 @@ describe("notificationText", () => {
 
       expect(result.plain).toBe(`:party: ${"x".repeat(NOTIFICATION_EXCERPT_MAX_LENGTH - 2)}…`);
       yield* expectValid("comments", result.rich);
+    }),
+  );
+});
+
+describe("conversationTitleParts", () => {
+  const EMPTY_TITLE: JSONContent = { type: "doc", content: [{ type: "paragraph" }] };
+
+  it.effect("keeps the written title as its document", () =>
+    Effect.gen(function* () {
+      const title = paragraphs([{ type: "text", text: "Launch plan" }]);
+      const parts = yield* conversationTitleParts({ title, aiGeneratedTitle: "Machine title" });
+
+      expect(parts).toEqual({ plain: "Launch plan", part: inline(title) });
+    }),
+  );
+
+  it.effect("uses the machine title for a conversation derived from chat", () =>
+    Effect.gen(function* () {
+      const parts = yield* conversationTitleParts({
+        title: EMPTY_TITLE,
+        aiGeneratedTitle: "Weekly planning call moved to Tuesday at 10am",
+      });
+      const subject = yield* notificationText([text('Ada replied to "'), parts.part, text('".')], {
+        type: "title",
+      });
+
+      expect(parts.plain).toBe("Weekly planning call moved to Tuesday at 10am");
+      expect(subject.plain).toBe('Ada replied to "Weekly planning call moved to Tuesday at 10am".');
+    }),
+  );
+
+  it.effect("falls back to the untitled label when the conversation has neither title", () =>
+    Effect.gen(function* () {
+      const parts = yield* conversationTitleParts({ title: EMPTY_TITLE, aiGeneratedTitle: null });
+
+      expect(parts).toEqual({
+        plain: "Untitled conversation",
+        part: text("Untitled conversation"),
+      });
     }),
   );
 });

@@ -207,7 +207,7 @@ test.describe("new agent conversation", () => {
       await expect(adminPage).toHaveURL("/agents/all");
 
       const row = adminPage.locator(
-        `a[data-testid="agentConversationRow"][href="/agents/${target.id}"]`,
+        `[data-testid="agentConversationRow"][data-conversation-id="${target.id}"]`,
       );
       await expect(row).toBeVisible({ timeout: 15_000 });
       await expect(row).toContainText(title);

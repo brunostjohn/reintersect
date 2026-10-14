@@ -2,6 +2,7 @@ import type {
   CallEcho,
   CircleMember,
   ListenerCall,
+  ListeningCall,
   LiveSegmentDraft,
   OnLiveSegmentOptions,
   RoomPublishOptions,
@@ -28,7 +29,7 @@ import { readLiveWindow } from "#calls/live/window";
 
 const NOW_MS = Date.parse("2026-09-22T10:05:00.000Z");
 
-const callFor = (callId: string): ListenerCall => ({
+const circleCallFor = (callId: string): ListenerCall => ({
   callId,
   roomName: `call_${callId}`,
   organizationId: "organization",
@@ -37,6 +38,11 @@ const callFor = (callId: string): ListenerCall => ({
   teamSlug: "all-hands",
   createdByMemberId: BRUNO_MEMBER_ID,
   createdByUserId: "user",
+});
+
+const callFor = (callId: string): ListeningCall => ({
+  ...circleCallFor(callId),
+  circle: Option.some(circleCallFor(callId)),
 });
 
 const ECHO: CallEcho = {

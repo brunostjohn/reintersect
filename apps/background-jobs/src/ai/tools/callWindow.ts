@@ -26,6 +26,7 @@ import {
   CALL_TRANSCRIPT_SELECT,
   callDocumentTitle,
   callTimelineOriginMs,
+  circleCallTranscriptRow,
   INDEXABLE_CALL_WHERE,
   loadSummarisedTranscript,
 } from "#jobs/meilisearch/callTranscriptDocuments";
@@ -142,7 +143,7 @@ export const callWindow = Effect.fn("ai.ReadConversation.callWindow")(function* 
       },
       select: CALL_TRANSCRIPT_SELECT,
     }),
-  ).pipe(Effect.map(Option.fromNullable));
+  ).pipe(Effect.map(Option.fromNullable), Effect.map(Option.flatMap(circleCallTranscriptRow)));
 
   if (Option.isNone(found)) return Option.none();
 

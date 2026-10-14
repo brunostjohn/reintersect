@@ -3,6 +3,7 @@ import type {
   AssetPartsIndexDocument,
   AssetsIndexDocument,
   CallsIndexDocument,
+  DirectMessagesIndexDocument,
   ImportedMessagesIndexDocument,
   LinksIndexDocument,
   MeiliIndexName,
@@ -23,6 +24,7 @@ export interface BuildPaletteQueriesOptions {
   localRuntime: boolean;
   memoryExtras: boolean;
   callsEnabled: boolean;
+  directMessagesEnabled: boolean;
 }
 
 export interface BuildMentionQueriesOptions {
@@ -68,6 +70,8 @@ type HiddenLinkField =
 
 type HiddenImportedMessageField = "orgId" | "importId" | "threadText";
 
+type HiddenDirectMessageField = "orgId" | "participantMemberIds";
+
 export const KEYWORD_DEBOUNCE_MS = 80;
 export const HYBRID_DEBOUNCE_MS = 350;
 export const PALETTE_RANKING_SCORE_THRESHOLD = 0.1;
@@ -81,6 +85,7 @@ const GENERAL_FEDERATION_WEIGHT: Record.ReadonlyRecord<PaletteIndex, number> = {
   members: 1.1,
   posts: 1,
   comments: 0.95,
+  directMessages: 0.9,
   circles: 0.85,
   importedMessages: 0.7,
   assets: 0.45,
@@ -214,6 +219,19 @@ const RETRIEVED_IMPORTED_MESSAGE_FIELDS: Record.ReadonlyRecord<
   createdAt: true,
 };
 
+const RETRIEVED_DIRECT_MESSAGE_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof DirectMessagesIndexDocument, HiddenDirectMessageField>,
+  true
+> = {
+  id: true,
+  authorMemberId: true,
+  recipientMemberId: true,
+  authorName: true,
+  text: true,
+  createdAt: true,
+  editedAt: true,
+};
+
 const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOptions> = {
   posts: { showMatchesPosition: true },
   comments: {
@@ -265,6 +283,10 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     attributesToRetrieve: Record.keys(RETRIEVED_IMPORTED_MESSAGE_FIELDS),
     showMatchesPosition: true,
   },
+  directMessages: {
+    attributesToRetrieve: Record.keys(RETRIEVED_DIRECT_MESSAGE_FIELDS),
+    showMatchesPosition: true,
+  },
 };
 
 const RECENT_SORT: Record.ReadonlyRecord<PaletteIndex, string> = {
@@ -279,6 +301,7 @@ const RECENT_SORT: Record.ReadonlyRecord<PaletteIndex, string> = {
   calls: "createdAt:desc",
   links: "lastSharedAt:desc",
   importedMessages: "createdAt:desc",
+  directMessages: "createdAt:desc",
 };
 
 const MENTION_INDEX_FOR_TYPE: Record.ReadonlyRecord<SearchableMentionable, MeiliIndexName> = {
@@ -302,8 +325,9 @@ export const buildPaletteQueries = ({
   localRuntime,
   memoryExtras,
   callsEnabled,
+  directMessagesEnabled,
 }: BuildPaletteQueriesOptions) =>
-  paletteIndexesFor(category, { memoryExtras, callsEnabled })
+  paletteIndexesFor(category, { memoryExtras, callsEnabled, directMessagesEnabled })
     .filter((index) => query.trim().length > 0 || index !== "assetParts")
     .map(
       (index): MultiSearchQueryWithFederation => ({

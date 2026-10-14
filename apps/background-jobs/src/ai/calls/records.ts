@@ -3,9 +3,15 @@ import type { AgentCall, AgentCallPerson, AgentCallSummary } from "./types";
 import { CallSummarySchema } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { displayNameForParticipant, summaryHandlesByParticipant } from "@reintersect/effect/calls";
-import { getCallPermalink, getCallRecapPermalink } from "@reintersect/effect/schema";
+import {
+  getCallPermalink,
+  getCallRecapPermalink,
+  getDmCallPermalink,
+  getDmCallRecapPermalink,
+} from "@reintersect/effect/schema";
+import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
-import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
+import { Array, Data, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { promptContextValue } from "#ai/prompts/index";
 import { callDocumentTitle } from "#jobs/meilisearch/callTranscriptDocuments";
 
@@ -16,6 +22,8 @@ const PERSON_NAME_SELECT = {
 const AGENT_CALL_SELECT = {
   id: true,
   postId: true,
+  dmMemberAId: true,
+  dmMemberBId: true,
   title: true,
   status: true,
   processingStatus: true,
@@ -54,7 +62,55 @@ const AGENT_CALL_SELECT = {
   _count: { select: { chatMessages: true } },
 } as const satisfies Prisma.CallSelect;
 
-export type AgentCallRow = Prisma.CallGetPayload<{ select: typeof AGENT_CALL_SELECT }>;
+type AgentCallPayload = Prisma.CallGetPayload<{ select: typeof AGENT_CALL_SELECT }>;
+
+export type AgentCallHome = Data.TaggedEnum<{
+  Conversation: {
+    readonly postId: string;
+    readonly teamSlug: string;
+    readonly post: NonNullable<AgentCallPayload["post"]>;
+  };
+  Direct: { readonly memberIds: readonly [string, string] };
+}>;
+
+export const AgentCallHome = Data.taggedEnum<AgentCallHome>();
+
+export interface AgentCallRow
+  extends Omit<AgentCallPayload, "postId" | "team" | "post" | "dmMemberAId" | "dmMemberBId"> {
+  readonly home: AgentCallHome;
+}
+
+const agentCallRow = ({
+  postId,
+  team,
+  post,
+  dmMemberAId,
+  dmMemberBId,
+  ...row
+}: AgentCallPayload) => {
+  const conversation = Option.map(
+    Option.all({
+      postId: Option.fromNullable(postId),
+      team: Option.fromNullable(team),
+      post: Option.fromNullable(post),
+    }),
+    (found) =>
+      AgentCallHome.Conversation({
+        postId: found.postId,
+        teamSlug: found.team.slug,
+        post: found.post,
+      }),
+  );
+  const direct = Option.map(
+    Option.all([Option.fromNullable(dmMemberAId), Option.fromNullable(dmMemberBId)]),
+    (memberIds) => AgentCallHome.Direct({ memberIds }),
+  );
+
+  return Option.map(
+    Option.orElse(conversation, () => direct),
+    (home): AgentCallRow => ({ ...row, home }),
+  );
+};
 
 type AgentCallParticipantRow = AgentCallRow["participants"][number];
 
@@ -62,19 +118,51 @@ export const agentCallTranscriptVersion = (
   call: Pick<AgentCallRow, "summaryTranscriptVersion" | "transcriptVersion">,
 ) => call.summaryTranscriptVersion ?? call.transcriptVersion;
 
-export const agentCallTitle = (call: Pick<AgentCallRow, "post" | "title">) =>
-  Effect.map(callDocumentTitle(call), promptContextValue);
+const DIRECT_CALL_TITLE = "Call";
+
+const directCallTitle = ({ title, participants }: Pick<AgentCallRow, "title" | "participants">) => {
+  const own = title?.trim() ?? "";
+  const names = Array.map(
+    Array.filter(participants, ({ kind }) => kind === "member"),
+    displayNameForParticipant,
+  );
+
+  if (own.length > 0) return own;
+
+  return Array.isNonEmptyReadonlyArray(names)
+    ? `${DIRECT_CALL_TITLE} between ${Array.join(names, " and ")}`
+    : DIRECT_CALL_TITLE;
+};
+
+export const agentCallTitle = (call: Pick<AgentCallRow, "home" | "title" | "participants">) =>
+  AgentCallHome.$match(call.home, {
+    Conversation: ({ post }) =>
+      Effect.map(callDocumentTitle({ post, title: call.title }), promptContextValue),
+    Direct: () => Effect.succeed(promptContextValue(directCallTitle(call))),
+  });
 
 const personOf = (participant: AgentCallParticipantRow): AgentCallPerson => ({
   name: promptContextValue(displayNameForParticipant(participant)),
   guest: participant.kind === "guest",
 });
 
-const callUrl = (call: AgentCallRow) => {
-  const path = { origin: appUrl, callId: call.id, postId: call.postId, teamSlug: call.team.slug };
+const callUrl = (call: AgentCallRow, viewerMemberId: Option.Option<string>) =>
+  AgentCallHome.$match(call.home, {
+    Conversation: ({ postId, teamSlug }) => {
+      const path = { origin: appUrl, callId: call.id, postId, teamSlug };
 
-  return call.status === "ended" ? getCallRecapPermalink(path) : getCallPermalink(path);
-};
+      return call.status === "ended" ? getCallRecapPermalink(path) : getCallPermalink(path);
+    },
+    Direct: ({ memberIds: [first, second] }) => {
+      const path = {
+        origin: appUrl,
+        callId: call.id,
+        personId: Option.contains(viewerMemberId, first) ? second : first,
+      };
+
+      return call.status === "ended" ? getDmCallRecapPermalink(path) : getDmCallPermalink(path);
+    },
+  });
 
 interface SummaryOptions {
   readonly call: AgentCallRow;
@@ -108,11 +196,13 @@ const agentCallSummary = ({ call, speakerIds }: SummaryOptions) =>
 interface AgentCallOfOptions {
   readonly call: AgentCallRow;
   readonly speakerIds: HashSet.HashSet<string>;
+  readonly viewerMemberId: Option.Option<string>;
 }
 
 const agentCallOf = Effect.fn("ai.calls.agentCallOf")(function* ({
   call,
   speakerIds,
+  viewerMemberId,
 }: AgentCallOfOptions) {
   const title = yield* agentCallTitle(call);
 
@@ -124,9 +214,12 @@ const agentCallOf = Effect.fn("ai.calls.agentCallOf")(function* ({
 
   return {
     id: call.id,
-    postId: call.postId,
+    postId: AgentCallHome.$match(call.home, {
+      Conversation: ({ postId }) => Option.some(postId),
+      Direct: () => Option.none<string>(),
+    }),
     title,
-    url: callUrl(call),
+    url: callUrl(call, viewerMemberId),
     status: call.status,
     processingStatus: call.processingStatus,
     organizer: promptContextValue(userDisplayName(call.createdBy.user)),
@@ -194,23 +287,27 @@ export const loadAgentCallRows = Effect.fn("ai.calls.loadRows")(function* ({
 }: LoadAgentCallRowsOptions) {
   const db = yield* PrismaService;
 
-  return yield* db.call.findMany({
+  const rows = yield* db.call.findMany({
     where,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take,
     select: AGENT_CALL_SELECT,
   });
+
+  return Array.filterMap(rows, agentCallRow);
 });
 
 export const agentCallsOf = Effect.fn("ai.calls.agentCallsOf")(function* (
   rows: ReadonlyArray<AgentCallRow>,
 ) {
+  const viewer = yield* Effect.serviceOption(CurrentUser);
   const speakers = yield* speakerIdsByCall(rows);
 
   return yield* Effect.forEach(rows, (call) =>
     agentCallOf({
       call,
       speakerIds: Option.getOrElse(HashMap.get(speakers, call.id), () => HashSet.empty<string>()),
+      viewerMemberId: Option.map(viewer, ({ memberId }) => memberId),
     }),
   );
 });

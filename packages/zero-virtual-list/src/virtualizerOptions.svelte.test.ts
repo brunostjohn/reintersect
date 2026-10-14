@@ -1,3 +1,6 @@
+import type { Range } from "@reintersect/virtual-svelte";
+import type { RowKey } from "./types";
+import { defaultRangeExtractor } from "@reintersect/virtual-svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test } from "vitest";
 import { createScroller, installResizeObserver } from "#__test__/listHarness.svelte";
@@ -33,7 +36,10 @@ const mount = ({
   compareRows,
 }: MountOptions = {}) => {
   const scroller = createScroller();
-  const state = $state({ tail: [] as readonly Row[] });
+  const state = $state({
+    tail: [] as readonly Row[],
+    pinned: undefined as ReadonlyArray<RowKey> | undefined,
+  });
   const holder: {
     run: RowRun<Row> | null;
     thunk: ReturnType<typeof createOptionsThunk> | null;
@@ -62,6 +68,7 @@ const mount = ({
         top: run.length > 0 && !run.provenStart ? 40 : 0,
         bottom: run.length > 0 && !run.provenEnd ? 40 : 0,
       }),
+      pinnedRowKeys: () => state.pinned,
     });
   });
   flushSync();
@@ -299,5 +306,78 @@ describe("createOptionsThunk", () => {
       expect(initialOffset()).toBeGreaterThan(0);
     }
     ended.dispose();
+  });
+
+  test("leaves the default range extractor in place until a pinned key is loaded", () => {
+    const { run, state, thunk, dispose } = mount();
+    run.seed(rowsOf(20), "start");
+    flushSync();
+
+    expect(thunk()).not.toHaveProperty("rangeExtractor");
+
+    state.pinned = [];
+    flushSync();
+
+    expect(thunk()).not.toHaveProperty("rangeExtractor");
+
+    state.pinned = ["missing"];
+    flushSync();
+
+    expect(thunk()).not.toHaveProperty("rangeExtractor");
+    dispose();
+  });
+
+  test("merges loaded pinned rows into the default range in index order", () => {
+    const { run, state, thunk, dispose } = mount();
+    run.seed(rowsOf(100), "start");
+    state.pinned = ["m80", "missing", "m2", "m42", "m80"];
+    flushSync();
+    const rangeExtractor = thunk()?.rangeExtractor;
+    if (rangeExtractor === undefined) throw new Error("expected a pinned range extractor");
+    const away: Range = { startIndex: 40, endIndex: 45, overscan: 3, count: 100 };
+    const covering: Range = { startIndex: 0, endIndex: 90, overscan: 3, count: 100 };
+
+    expect(rangeExtractor(away)).toEqual([2, ...defaultRangeExtractor(away), 80]);
+    expect(rangeExtractor(covering)).toEqual(defaultRangeExtractor(covering));
+    dispose();
+  });
+
+  test("pins a tail row by its key", () => {
+    const { run, state, thunk, dispose } = mount();
+    run.seed(rowsOf(10), "start");
+    state.tail = [row("t")];
+    state.pinned = ["t"];
+    flushSync();
+
+    expect(
+      thunk()?.rangeExtractor?.({ startIndex: 0, endIndex: 2, overscan: 0, count: 11 }),
+    ).toEqual([0, 1, 2, 10]);
+    dispose();
+  });
+
+  test("holds the pinned extractor identity until a pinned row changes index", () => {
+    const { run, state, thunk, dispose } = mount();
+    run.seed(rowsOf(20), "start");
+    state.pinned = ["m10"];
+    flushSync();
+    const first = thunk()?.rangeExtractor;
+
+    run.append([row("x")]);
+    flushSync();
+
+    expect(thunk()?.rangeExtractor).toBe(first);
+
+    run.prepend([row("p")]);
+    flushSync();
+    const moved = thunk()?.rangeExtractor;
+
+    expect(moved).not.toBe(first);
+    expect(moved?.({ startIndex: 0, endIndex: 2, overscan: 0, count: 22 })).toEqual([0, 1, 2, 11]);
+
+    state.pinned = undefined;
+    flushSync();
+
+    expect(thunk()).not.toHaveProperty("rangeExtractor");
+    dispose();
   });
 });

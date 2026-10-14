@@ -40,6 +40,12 @@ enum CallProcessingStatus {
   failed
 }
 
+enum CallRingOutcome {
+  answered
+  declined
+  missed
+}
+
 enum CallLiveItemKind {
   note
   action
@@ -56,10 +62,15 @@ model Call {
   id                       String                      @id @default(cuid())
   organizationId           String
   organization             Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  teamId                   String
-  team                     Team                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  postId                   String
-  post                     TeamMessageBoardPost        @relation("PostCalls", fields: [postId], references: [id], onDelete: Cascade)
+  teamId                   String?
+  team                     Team?                       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId                   String?
+  post                     TeamMessageBoardPost?       @relation("PostCalls", fields: [postId], references: [id], onDelete: Cascade)
+  dmMemberAId              String?
+  dmMemberA                Member?                     @relation("CallDmMemberA", fields: [dmMemberAId], references: [id], onDelete: Cascade)
+  dmMemberBId              String?
+  dmMemberB                Member?                     @relation("CallDmMemberB", fields: [dmMemberBId], references: [id], onDelete: Cascade)
+  ringOutcome              CallRingOutcome?
   createdById              String
   createdBy                Member                      @relation("CallCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
   status                   CallStatus                  @default(scheduled)
@@ -117,11 +128,16 @@ model Call {
   postEvents               TeamMessageBoardPostEvent[]
   memoryProvenance         AgentMemoryProvenance[]
   livePost                 TeamMessageBoardPost?       @relation("PostLiveCall")
+  streamEntry              CircleStreamEntry?
 
+  memberPromises MemberPromise[]
+  dmMessages     MemberChatMessage[]
   @@index([postId, createdAt(sort: Desc)])
   @@index([teamId, status])
   @@index([organizationId, status, scheduledFor])
   @@index([createdById])
+  @@index([dmMemberAId, dmMemberBId, createdAt(sort: Desc)])
+  @@index([dmMemberBId, status])
   @@index([organizationId, recapSharedById, recapSharedAt(sort: Desc), id], map: "Call_organizationId_recapSharedById_recapSharedAt_idx")
 }
 

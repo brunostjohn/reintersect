@@ -5,6 +5,7 @@ import { defineQuery } from "#effect/query";
 import {
   accessibleAgentConversationById,
   hasAccess,
+  hasAccessToTeam,
   isAdminOrOwner,
   isTeamMember,
   PaginationDir,
@@ -14,6 +15,8 @@ import {
 const PUBLIC_LINK_TOKEN_LENGTH = 43;
 
 const SETTLED_TOKEN_PATTERN = "_".repeat(PUBLIC_LINK_TOKEN_LENGTH);
+
+const CIRCLE_MARKER_KINDS = ["post", "chatMessage", "chatConversation"] as const;
 
 const LinkPageArgs = Schema.Struct({
   limit: Schema.Number,
@@ -69,7 +72,7 @@ const myRecaps = (ctx: SessionCtx) =>
 export const publicLinkQueries = {
   forSource: defineQuery(
     Schema.Struct({
-      kind: Schema.Literal("post", "decision", "passport"),
+      kind: Schema.Literal("post", "decision", "passport", "chatMessage", "chatConversation"),
       sourceId: Schema.String,
     }),
     ({ args: { kind, sourceId }, ctx }) => {
@@ -86,12 +89,25 @@ export const publicLinkQueries = {
             .where("passportMemberId", "=", ctx.memberId)
             .one(),
         ),
-        Match.whenOr("post", "decision", () =>
+        Match.whenOr("post", "decision", "chatConversation", () =>
           links.where("postId", "=", sourceId).whereExists("team", hasAccess(ctx)).one(),
+        ),
+        Match.when("chatMessage", () =>
+          links.where("messageId", "=", sourceId).whereExists("team", hasAccess(ctx)).one(),
         ),
         Match.exhaustive,
       );
     },
+  ),
+  circleLinks: defineQuery(Schema.Struct({ teamId: Schema.String }), ({ args: { teamId }, ctx }) =>
+    builder.publicLink
+      .where("organizationId", "=", ctx.orgId)
+      .where("teamId", "=", teamId)
+      .where("kind", "IN", [...CIRCLE_MARKER_KINDS])
+      .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+  ),
+  circleRole: defineQuery(Schema.Struct({ teamId: Schema.String }), ({ args: { teamId }, ctx }) =>
+    isTeamMember(ctx)(builder.teamMember.where("teamId", "=", teamId)).one(),
   ),
   forChat: defineQuery(
     Schema.Struct({ conversationId: Schema.String }),

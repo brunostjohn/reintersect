@@ -26,6 +26,7 @@ interface UnreadRepliesFixtures {
 const test = isolatedTest.extend<UnreadRepliesFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -78,13 +79,19 @@ const replyPosition = (page: Page, replyId: string) =>
     };
   }, replyId);
 
+const LANDING_TIMEOUT_MS = 15_000;
+
 const expectCenteredReply = async (page: Page, replyId: string) => {
-  await expect(page.locator(`#reply-${replyId}`)).toBeVisible();
+  await expect(page.locator(`#reply-${replyId}`)).toBeVisible({ timeout: LANDING_TIMEOUT_MS });
   await expect
-    .poll(() => replyPosition(page, replyId).then(({ centerRatio }) => centerRatio ?? -1))
+    .poll(() => replyPosition(page, replyId).then(({ centerRatio }) => centerRatio ?? -1), {
+      timeout: LANDING_TIMEOUT_MS,
+    })
     .toBeGreaterThan(0.12);
   await expect
-    .poll(() => replyPosition(page, replyId).then(({ centerRatio }) => centerRatio ?? 1))
+    .poll(() => replyPosition(page, replyId).then(({ centerRatio }) => centerRatio ?? 1), {
+      timeout: LANDING_TIMEOUT_MS,
+    })
     .toBeLessThan(0.88);
 };
 

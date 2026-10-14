@@ -3,7 +3,9 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import type { FrontendAnalyticsEventProperties } from "$lib/analytics/types";
 import { m } from "@reintersect/copy/messages";
-import { conversationPath } from "@reintersect/effect/schema";
+import { chatMessagePath, conversationPath } from "@reintersect/effect/schema";
+import { Option } from "effect";
+import { conversationRowTitle } from "$lib/conversationTitle";
 import { callRecapSegmentHref, callSourceLabel } from "$lib/memory/callSource";
 
 export type CatchUpMemory = QueryResultType<typeof queries.memories.sinceLastLook>[number];
@@ -44,7 +46,7 @@ const toLine = ({ circleSlug, label, picked }: ToLineOptions): CatchUpLine => {
   const { provenance } = picked;
   const call = provenance?.call;
 
-  if (provenance !== undefined && call !== undefined) {
+  if (provenance !== undefined && call !== undefined && call.postId !== null) {
     const seq = provenance.callSegmentSeq ?? null;
 
     return {
@@ -59,7 +61,7 @@ const toLine = ({ circleSlug, label, picked }: ToLineOptions): CatchUpLine => {
       }),
       source: "call",
       sourceLabel: callSourceLabel({
-        conversationTitle: call.post?.aiGeneratedTitle ?? null,
+        conversationTitle: Option.getOrNull(conversationRowTitle(call.post)),
         offsetMs: provenance.callSegmentStartMs ?? null,
         title: call.title ?? null,
       }),
@@ -69,11 +71,16 @@ const toLine = ({ circleSlug, label, picked }: ToLineOptions): CatchUpLine => {
   }
 
   const postId = provenance?.postId ?? null;
+  const chatMessageId = provenance?.replyId ?? null;
+  const chatHref =
+    chatMessageId === null
+      ? null
+      : chatMessagePath({ messageId: chatMessageId, teamSlug: circleSlug });
 
   return {
     kind: picked.kind,
     label,
-    href: postId === null ? null : conversationPath({ postId, teamSlug: circleSlug }),
+    href: postId === null ? chatHref : conversationPath({ postId, teamSlug: circleSlug }),
     source: "conversation",
     sourceLabel: null,
     sourceId: provenance?.decisionId ?? postId ?? picked.id,

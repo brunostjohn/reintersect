@@ -21,9 +21,11 @@
   const run = $derived(preview.current);
   const postId = $derived(run?.initiatedFromPostId ?? undefined);
   const teamId = $derived(run?.initiatedFromPost?.teamId);
-  const unavailable = $derived(
-    preview.notFound || (preview.complete && (postId === undefined || teamId === undefined)),
+  const fromDirectMessage = $derived(
+    run !== undefined && run.initiatedFromDirectMessageId !== null,
   );
+  const available = $derived(fromDirectMessage || (postId !== undefined && teamId !== undefined));
+  const unavailable = $derived(preview.notFound || (preview.complete && !available));
 
   let deleteRequested = $state(false);
   let deleteDialogOpen = $state(false);
@@ -35,7 +37,7 @@
 </script>
 
 <div class="min-w-0">
-  {#if run && postId && teamId}
+  {#if run && available}
     <AgentRunCard {run} {postId} {teamId} {live} surface="reply" onDelete={requestDelete} />
   {:else if preview.error}
     <p class={STATE_ROW_CLASS}>

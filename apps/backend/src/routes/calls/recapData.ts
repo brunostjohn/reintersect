@@ -35,7 +35,7 @@ export const recordCallRecapOpen = Effect.fn("calls.recap.recordOpen")(function*
     .pipe(requireRow(notReady));
   const subject = yield* loadMemberSubject({
     memberId: (recipient.source === "share" ? recipient.sharedById : null) ?? call.createdById,
-    circleId: call.teamId,
+    circleId: call.teamId ?? undefined,
   });
 
   yield* Option.match(subject, {

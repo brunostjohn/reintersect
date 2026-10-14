@@ -14,6 +14,8 @@
 
   const EMAIL_SEPARATOR_KEYS = new Set([",", " ", "Enter", "Tab"]);
 
+  const INVITEE_QUERY_LIMIT = 50;
+
   type OrgMember = QueryResultType<typeof queries.orgs.orgMembers>[number];
 
   interface StagedMember {
@@ -43,38 +45,24 @@
   const id = $props.id();
 
   let search = $state("");
-  const searchValue = new Debounced(() => search, 50);
+  const searchValue = new Debounced(() => search.trim(), 50);
 
-  const circleMembersQuery = useZeroQuery(() =>
-    active ? queries.circles.members({ circleSlug: teamSlug, searchValue: undefined }) : undefined,
-  );
-  const orgMembersQuery = useZeroQuery(
-    () => (active ? queries.orgs.orgMembers({ search: undefined }) : undefined),
+  const candidatesQuery = useZeroQuery(
+    () =>
+      active && searchValue.current
+        ? queries.orgs.orgMembers({
+            search: searchValue.current,
+            limit: INVITEE_QUERY_LIMIT,
+            inCircleSlug: teamSlug,
+          })
+        : undefined,
     { ttl: "1m" },
   );
 
-  const circleMemberIds = $derived(
-    new Set((circleMembersQuery.current ?? []).map(({ memberId }) => memberId)),
-  );
   const candidates = $derived(
-    (orgMembersQuery.current ?? []).filter(
-      (member) => member.user && member.id !== auth.memberId && circleMemberIds.has(member.id),
-    ),
+    (candidatesQuery.current ?? []).filter((member) => member.user && member.id !== auth.memberId),
   );
-  const loading = $derived(circleMembersQuery.loading || orgMembersQuery.loading);
-
-  const filteredResults = $derived.by(() => {
-    const terms = searchValue.current.trim().toLowerCase().split(/\s+/u).filter(Boolean);
-
-    return candidates.filter((member) => {
-      if (selectedMembers.has(member.id)) return false;
-
-      const name = member.user?.name.toLowerCase() ?? "";
-      const email = member.user?.email?.toLowerCase() ?? "";
-
-      return terms.every((term) => name.includes(term) || email.includes(term));
-    });
-  });
+  const filteredResults = $derived(candidates.filter((member) => !selectedMembers.has(member.id)));
 
   const selectMember = (member: OrgMember) => {
     if (!member.user) return;
@@ -109,7 +97,7 @@
     {selectedMembers}
     bind:search
     orgMembers={candidates}
-    {loading}
+    loading={candidatesQuery.loading}
     {filteredResults}
     matchingExistingMembers={[]}
     onSelect={selectMember}

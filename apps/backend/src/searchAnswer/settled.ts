@@ -21,7 +21,7 @@ const OWNER_LIMIT = 2;
 const CALL_CITATION_SOURCE = "citation";
 
 interface CallDecisionCitationOptions {
-  readonly call: MemoryCallLink;
+  readonly call: MemoryCallLink & { readonly post: NonNullable<MemoryCallLink["post"]> };
   readonly link: SourceLinkRow;
   readonly memory: SearchAnswerMemory;
 }
@@ -84,9 +84,15 @@ const callDecisions = Effect.fn("search.settled.callDecisions")(function* ({
       pipe(
         HashMap.get(newestLinks, memory.id),
         Option.flatMap((link) =>
-          Option.map(
-            Option.fromNullable(link.call),
-            (call) => [memory.id, callDecisionCitation({ call, link, memory })] as const,
+          Option.flatMap(Option.fromNullable(link.call), (call) =>
+            Option.map(
+              Option.fromNullable(call.post),
+              (post) =>
+                [
+                  memory.id,
+                  callDecisionCitation({ call: { ...call, post }, link, memory }),
+                ] as const,
+            ),
           ),
         ),
       ),

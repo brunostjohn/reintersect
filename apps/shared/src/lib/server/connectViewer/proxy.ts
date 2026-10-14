@@ -6,7 +6,7 @@ import { sharedBackendUrl } from "$lib/server/deployment";
 const VIEWER_PROXY_TIMEOUT = Duration.seconds(8);
 
 const VIEWER_READ_PATH =
-  /^(?:circle|gate|conversations(?:\/[^/]+(?:\/replies|\/calls\/[^/]+)?)?)$/u;
+  /^(?:circle|gate|chat|conversations(?:\/[^/]+(?:\/replies|\/calls\/[^/]+)?)?)$/u;
 
 const VIEWER_WRITE_PATH = /^opened$/u;
 

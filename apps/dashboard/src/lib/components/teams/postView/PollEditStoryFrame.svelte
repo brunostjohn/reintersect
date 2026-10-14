@@ -87,6 +87,7 @@
           {originalContent}
           postId={id}
           teamId={STORY_TEAM_ID}
+          external={false}
           {titleEditKey}
           {contentEditKey}
         />

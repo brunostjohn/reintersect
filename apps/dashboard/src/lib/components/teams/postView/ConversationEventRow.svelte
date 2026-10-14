@@ -8,7 +8,7 @@
     subtreeRange,
   } from "@reintersect/database/ulid";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
+  import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
   import { cn, HoverCard, Separator, Skeleton, useTimestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { usePrefetch, useZero } from "@reintersect/zero-svelte";
@@ -26,6 +26,7 @@
   import Subreply from "$lib/components/teams/postView/Subreply.svelte";
   import ThreadFooter from "$lib/components/teams/postView/ThreadFooter.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import { isFiledReply } from "$lib/components/teams/postView/types";
   import { useRowSync } from "$lib/components/zero";
   import { useRowInteractive } from "$lib/hooks";
   import { actorAvatarUrl, actorIdentity } from "$lib/identity/actorIdentity";
@@ -33,13 +34,17 @@
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
 
+  type NeighbourEvent = Pick<ConversationEvent, "kind" | "sortPath">;
+
   interface Props {
     event: ConversationEvent;
-    previousEvent?: ConversationEvent | null | undefined;
-    nextEvent?: ConversationEvent | null | undefined;
+    previousEvent?: NeighbourEvent | null | undefined;
+    nextEvent?: NeighbourEvent | null | undefined;
     teamId: string;
     teamSlug: string;
     selectedThreadId?: string | null | undefined;
+    formatTime?: (at: Date) => string;
+    inset?: "thread" | "pane";
   }
 
   const {
@@ -49,6 +54,8 @@
     teamId,
     teamSlug,
     selectedThreadId = null,
+    formatTime,
+    inset = "thread",
   }: Props = $props();
 
   const composer = useThreadComposerState();
@@ -102,8 +109,7 @@
   const mentionSourceTitle = $derived(
     mentionSource === null
       ? ""
-      : getPostMentionDisplayLabel(mentionSource.title, "").trim() ||
-          m.common_labels_untitled_post(),
+      : conversationTitleLabel(mentionSource, m.common_labels_untitled_post()),
   );
   const z = useZero();
   const mentionActorName = $derived.by(() => {
@@ -128,6 +134,8 @@
     format: "date",
   }));
   const mentionTimeLabel = $derived.by(() => {
+    if (formatTime) return formatTime(mentionTime);
+
     const compactTime = mentionCompactTime.time;
     if (compactTime === undefined) return "";
     if (compactTime === "now") return m.common_time_just_now();
@@ -170,15 +178,15 @@
       authorKind: author.kind,
     };
   });
-  const isDecisionEvent = (candidate: ConversationEvent | null | undefined) =>
+  const isDecisionEvent = (candidate: NeighbourEvent | null | undefined) =>
     candidate?.kind === "postResolved" || candidate?.kind === "postDecisionUpdated";
 
-  const isCallEvent = (candidate: ConversationEvent | null | undefined) =>
+  const isCallEvent = (candidate: NeighbourEvent | null | undefined) =>
     candidate?.kind === "callStarted" ||
     candidate?.kind === "callEnded" ||
     candidate?.kind === "callMoved";
 
-  const isActivityEvent = (candidate: ConversationEvent | null | undefined) =>
+  const isActivityEvent = (candidate: NeighbourEvent | null | undefined) =>
     candidate?.kind === "postMentioned" ||
     candidate?.kind === "agentExecutionStarted" ||
     isDecisionEvent(candidate) ||
@@ -214,22 +222,27 @@
 {#if isActivityEvent(event)}
   <div class="@container/reply w-full" bind:this={blockElement}>
     <div
-      class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8 [@container_reply_(max-width:479px)]:px-3"
+      class={inset === "pane"
+        ? "w-full px-4"
+        : "mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8 [@container_reply_(max-width:479px)]:px-3"}
     >
       <div
         class={cn(
-          "relative flex items-center gap-1 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4 [@container_reply_(max-width:479px)]:pl-[17px] [@container_reply_(max-width:479px)]:pr-3",
+          "relative flex items-center gap-1 py-2 text-[13px] leading-none text-muted-foreground",
+          inset === "pane"
+            ? "pl-11"
+            : "pl-[17px] pr-3 sm:pl-[21px] sm:pr-4 [@container_reply_(max-width:479px)]:pl-[17px] [@container_reply_(max-width:479px)]:pr-3",
           isCallEvent(event) && "min-h-11",
         )}
       >
-        {#if linksToNextEvent}
+        {#if linksToNextEvent && inset === "thread"}
           <span
             class="absolute bottom-0 left-[24.5px] top-[calc(50%+10px)] w-px bg-border sm:left-[28.5px] [@container_reply_(max-width:479px)]:left-[24.5px]"
             aria-hidden="true"
           ></span>
         {/if}
 
-        {#if linksToPreviousEvent}
+        {#if linksToPreviousEvent && inset === "thread"}
           <span
             class="absolute left-[24.5px] top-0 h-[calc(50%-10px)] w-px bg-border sm:left-[28.5px] [@container_reply_(max-width:479px)]:left-[24.5px]"
             aria-hidden="true"
@@ -260,7 +273,7 @@
             </div>
           {/if}
         {:else if isDecisionEvent(event)}
-          <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} />
+          <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} {formatTime} />
         {:else if event.kind === "agentExecutionStarted"}
           <p class="flex min-w-0 items-center gap-1">
             {@render activityActor()}
@@ -305,12 +318,12 @@
           </p>
           {@render activityTimestamp()}
         {:else if isCallEvent(event)}
-          <CallEvent {event} {teamSlug} live={interactive.ready} />
+          <CallEvent {event} {teamSlug} live={interactive.ready} {formatTime} />
         {/if}
       </div>
     </div>
   </div>
-{:else if event.kind === "reply" && event.reply}
+{:else if event.kind === "reply" && event.reply && isFiledReply(event.reply)}
   <div class="@container/reply w-full" bind:this={blockElement}>
     <div
       class={cn(

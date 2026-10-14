@@ -47,6 +47,7 @@ const srcsetEntries = (srcset: string | null) =>
 const test = base.extend<{ circle: string }>({
   circle: async ({ workspaceActors }, use) => {
     const { slug, deleteCircle } = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

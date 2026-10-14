@@ -37,6 +37,17 @@ reintroduce `transform`, `perspective`, or `transform-style` on HTML elements un
 `[data-facehash]` without re-testing deep-scroll rendering; transforms and filters inside
 the SVGs are safe.
 
+### Light detail
+
+The tiled plane costs about 120 DOM nodes and a gaussian filter per face. At 40px and below the
+tiles and the softness are sub-pixel, so `Facehash` also takes `detail: "light"`: one affine
+linearized at the plane's centre, no clip paths and no softness filter, about 15 nodes. Pixel diffs
+against the tiled rendering average under one channel level at 16px and 32px and under two at 40px.
+`provideFacehashDetail("light")` sets the default for a subtree; a `detail` prop wins over it, and
+without either a face renders `"full"`. The circle chat list, the conversation pane and the DM
+thread provide `"light"` because every face inside them is 40px or smaller. Do not provide it above
+a surface that renders large faces.
+
 Every HTML element `Facehash` renders is a `<span>`: the root (with inline `display: flex`), the
 gradient overlay and the initials inside the `foreignObject`. `FacehashProps` extends
 `HTMLAttributes<HTMLSpanElement>`. Avatars render inline in text: a person mention inside a

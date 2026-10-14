@@ -13,17 +13,18 @@
   interface Props {
     children?: Snippet;
     mobileTitle?: string;
+    onOpenChange?: (open: boolean) => void;
   }
 
-  const { children, mobileTitle = m.ui_action_sheet_sub_title() }: Props = $props();
+  const { children, mobileTitle = m.ui_action_sheet_sub_title(), onOpenChange }: Props = $props();
 
   setActionSheetSubTitle(() => mobileTitle);
 </script>
 
 {#if sheet}
-  <Drawer.NestedRoot>{@render children?.()}</Drawer.NestedRoot>
+  <Drawer.NestedRoot {onOpenChange}>{@render children?.()}</Drawer.NestedRoot>
 {:else if contextOrDropdown === "contextMenu"}
-  <ContextMenu.Sub> {@render children?.()} </ContextMenu.Sub>
+  <ContextMenu.Sub {onOpenChange}> {@render children?.()} </ContextMenu.Sub>
 {:else}
-  <Dropdown.Sub> {@render children?.()} </Dropdown.Sub>
+  <Dropdown.Sub {onOpenChange}> {@render children?.()} </Dropdown.Sub>
 {/if}

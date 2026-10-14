@@ -38,7 +38,7 @@ const REPLY_OCCURRENCE = occurrence({
   authorMemberId: "member-replier",
   createdAt: LAST_SHARED_AT,
   post: { teamId: "team-post" },
-  reply: { post: { teamId: "team-post" } },
+  reply: { teamId: "team-post", post: { teamId: "team-post" } },
   sourceKind: "reply",
 });
 const AGENT_OCCURRENCE = occurrence({

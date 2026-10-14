@@ -1,16 +1,13 @@
-import type { TeamNotificationMutePreset } from "@reintersect/zero/mutations";
+import type { NotificationMuteWindow } from "@reintersect/effect/schema";
+import type { NotificationMuteChoice } from "@reintersect/zero/mutations";
 import { m } from "@reintersect/copy/messages";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
-import {
-  type CircleNotificationMuteMember,
-  getNextCircleNotificationUnmuteAt,
-  isCircleNotificationMuted,
-} from "./circleNotificationMute";
+import { useNotificationMuteWindow } from "./useNotificationMuteWindow.svelte";
 
 interface UseCircleNotificationMuteOptions {
-  member: CircleNotificationMuteMember | undefined;
+  member: NotificationMuteWindow | undefined;
   teamSlug: string;
 }
 
@@ -18,44 +15,18 @@ export const useCircleNotificationMute = (options: () => UseCircleNotificationMu
   const z = useZero();
   const member = $derived(options().member);
   const teamSlug = $derived(options().teamSlug);
+  const muteWindow = useNotificationMuteWindow(() => member);
 
   let isPending = $state(false);
-  let expiryEpoch = $state(0);
 
-  const mutedAt = $derived(member?.notificationsMutedAt ?? null);
-  const mutedUntil = $derived(member?.notificationsMutedUntil ?? null);
-  const muteState = $derived.by(() => {
-    void expiryEpoch;
-    const now = Date.now();
-
-    return {
-      isMuted: isCircleNotificationMuted(member, now),
-      nextUnmuteAt: getNextCircleNotificationUnmuteAt(member, now),
-    };
-  });
-
-  $effect(() => {
-    const { nextUnmuteAt } = muteState;
-    if (nextUnmuteAt === null) return;
-
-    const expiry = setTimeout(
-      () => {
-        expiryEpoch++;
-      },
-      Math.max(0, nextUnmuteAt - Date.now()),
-    );
-
-    return () => clearTimeout(expiry);
-  });
-
-  const setMute = async (preset: TeamNotificationMutePreset | null) => {
+  const setMute = async (choice: NotificationMuteChoice) => {
     if (isPending) return false;
 
     try {
       isPending = true;
 
       const { client, server } = z.mutate(
-        mutators.teamMember.setNotificationMute({ teamSlug, preset }),
+        mutators.teamMember.setNotificationMute({ teamSlug, ...choice }),
       );
       void server.then(
         (result) => {
@@ -78,16 +49,16 @@ export const useCircleNotificationMute = (options: () => UseCircleNotificationMu
       return member !== undefined;
     },
     get isMuted() {
-      return muteState.isMuted;
+      return muteWindow.isMuted;
     },
     get isPending() {
       return isPending;
     },
     get mutedAt() {
-      return mutedAt;
+      return muteWindow.mutedAt;
     },
     get mutedUntil() {
-      return mutedUntil;
+      return muteWindow.mutedUntil;
     },
     setMute,
   };

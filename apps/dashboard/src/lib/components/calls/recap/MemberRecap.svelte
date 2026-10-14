@@ -116,7 +116,7 @@
     memberId: z.context?.memberId,
     call: record,
   }));
-  const conversationTitle = $derived(post ? plainPostTitle(post.title) : "");
+  const conversationTitle = $derived(post ? plainPostTitle(post.title, post.aiGeneratedTitle) : "");
   const recap = $derived(
     record && post
       ? memberRecapCall({
@@ -203,12 +203,12 @@
     conversationHref,
   }));
 
-  const circleConnection = useCircleConnection(() => record?.teamId);
+  const circleConnection = useCircleConnection(() => record?.teamId ?? undefined);
   const writable = $derived(circleConnection.writable);
   provideCircleWritable(() => writable);
 
   provideCallChatConversation(() =>
-    record
+    record && record.teamId !== null
       ? {
           callId,
           postId,
@@ -223,7 +223,13 @@
   watch(
     () => record?.teamId,
     (teamId, previousTeamId) => {
-      if (teamId === undefined || previousTeamId !== undefined || source === undefined) return;
+      if (
+        teamId === undefined ||
+        teamId === null ||
+        previousTeamId !== undefined ||
+        source === undefined
+      )
+        return;
 
       analytics.capture("call_summary_opened", {
         call_id: callId,

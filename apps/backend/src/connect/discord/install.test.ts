@@ -424,4 +424,69 @@ describe("chooseDiscordChannel", () => {
       expect(yield* emulator.pins(channels.launch.id)).toStrictEqual([launchMessages.at(-1)?.id]);
     }).pipe(Effect.provide(DiscordConnectTestLayer)),
   );
+
+  it.effect("makes the circle conversations only when a forum connects", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      const { ada, guild, channels } = yield* seedDiscordGuild;
+      const { teamId, connectionId, token } = yield* seedSlackInvite;
+      const [urgent] = channels.triage.availableTags;
+
+      yield* connectDiscordChannel({
+        connectionId,
+        inviteToken: token,
+        installerId: ada.id,
+        guildId: guild.id,
+        channelId: channels.triage.id,
+        defaultTagId: urgent?.id,
+      });
+
+      const team = yield* db.team.findUniqueOrThrow({ where: { id: teamId } });
+
+      expect(team.kind).toBe("posts");
+      expect(
+        Array.filter(
+          yield* posthog.getCapturedEvents,
+          ({ event }) => event === "circle_kind_changed",
+        ),
+      ).toMatchObject([{ properties: { from_kind: "chat", to_kind: "posts", via: "connect" } }]);
+    }).pipe(Effect.provide(DiscordConnectTestLayer)),
+  );
+
+  it.effect("makes the circle chat again when a text channel replaces its forum", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { ada, guild, channels } = yield* seedDiscordGuild;
+      const invite = yield* seedSlackInvite;
+      const [urgent] = channels.triage.availableTags;
+
+      yield* connectDiscordChannel({
+        connectionId: invite.connectionId,
+        inviteToken: invite.token,
+        installerId: ada.id,
+        guildId: guild.id,
+        channelId: channels.triage.id,
+        defaultTagId: urgent?.id,
+      });
+
+      const { nonce } = yield* pauseAndReinstall({
+        connectionId: invite.connectionId,
+        installerId: ada.id,
+        guildId: guild.id,
+      });
+
+      yield* chooseDiscordChannel({
+        nonce,
+        channelId: channels.launch.id,
+        defaultTagId: Option.none(),
+      });
+
+      const team = yield* db.team.findUniqueOrThrow({ where: { id: invite.teamId } });
+
+      expect(team.kind).toBe("chat");
+    }).pipe(Effect.provide(DiscordConnectTestLayer)),
+  );
 });

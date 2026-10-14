@@ -9,7 +9,11 @@ import { Array, Effect, HashSet, Option, pipe, String } from "effect";
 import { callsEnabled } from "#calls/flag";
 import { buildCallDocuments } from "./callDocuments";
 import { buildCallMirrorDocument, CALL_MIRROR_DOCUMENT_SELECT } from "./callMirrorDocuments";
-import { CALL_TRANSCRIPT_SELECT, INDEXABLE_CALL_WHERE } from "./callTranscriptDocuments";
+import {
+  CALL_TRANSCRIPT_SELECT,
+  circleCallTranscriptRow,
+  INDEXABLE_CALL_WHERE,
+} from "./callTranscriptDocuments";
 import { getReindexWhere } from "./reindexPage";
 
 export const REINDEX_CALLS_JOB_ID = "reindex-calls-in-meilisearch";
@@ -55,8 +59,9 @@ export const makeCallDocumentsPageLoader = Effect.fn("meilisearch.callDocumentsP
         take: CALL_REINDEX_PAGE_SIZE,
         where: { ...getReindexWhere(cursor), ...INDEXABLE_CALL_WHERE },
       });
-      const enabled = yield* Effect.filter(calls, ({ organizationId }) =>
-        indexingEnabled(organizationId),
+      const enabled = yield* Effect.filter(
+        Array.filterMap(calls, circleCallTranscriptRow),
+        ({ organizationId }) => indexingEnabled(organizationId),
       );
       const built = yield* Effect.forEach(enabled, buildCallDocuments);
 
@@ -134,7 +139,10 @@ export const loadLiveCallDocumentIds = Effect.fn("meilisearch.loadLiveCallDocume
           select: { id: true },
           where: { ...INDEXABLE_CALL_WHERE, id: { in: mirrorIds } },
         });
-  const built = yield* Effect.forEach(calls, buildCallDocuments);
+  const built = yield* Effect.forEach(
+    Array.filterMap(calls, circleCallTranscriptRow),
+    buildCallDocuments,
+  );
   const live = HashSet.fromIterable([
     ...Array.flatMap(built, ({ documents }) => Array.map(documents, ({ id }) => id)),
     ...Array.map(mirrors, ({ id }) => callMirrorDocumentId(id)),

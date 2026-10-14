@@ -13,6 +13,7 @@ import { vi } from "vitest";
 import { createDecisionResourcesInTransaction } from "#decisions/decisionResources";
 import { gatherDecisionConversation } from "#decisions/gather";
 import { MemoryFeatureGateOverride } from "#memory/flag";
+import { CONNECT_SHARED_POST_WHERE } from "#services/connectedCircles";
 import { appActorRow, memberActorRow } from "#testFixtures/actors";
 
 const document = (content: JSONContent[]): JSONContent => ({
@@ -134,6 +135,7 @@ describe("decision conversation gathering", () => {
               },
             ]),
         },
+        team: { count: () => Effect.succeed(0) },
         teamConnectionPeer: { findMany: () => Effect.succeed([]) },
         ...noResources,
       } as never),
@@ -765,11 +767,7 @@ describe("decision conversation gathering", () => {
       );
       expect(posts).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({
-            teamId: "team-1",
-            appStreamId: null,
-            author: { kind: { notIn: ["app", "imported", "agent"] } },
-          }),
+          where: expect.objectContaining({ teamId: "team-1", ...CONNECT_SHARED_POST_WHERE }),
         }),
       );
     }).pipe(Effect.provide(layer));
@@ -1267,7 +1265,7 @@ describe("decision resource gathering", () => {
             },
             call: { findMany: () => Effect.succeed(options.callRows ?? []) },
             callTranscriptSegment: { findMany: () => Effect.succeed(options.callSegments ?? []) },
-            team: { findFirst: () => Effect.succeed(null) },
+            team: { findFirst: () => Effect.succeed(null), count: () => Effect.succeed(0) },
             postResource: { findMany: postResource },
             connectorResource: { findMany: connectorResource },
             teamConnectionPeer: { findMany: () => Effect.succeed([]) },

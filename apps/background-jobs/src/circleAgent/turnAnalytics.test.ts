@@ -1,5 +1,6 @@
 import type { CircleAgentTurnSummary } from "./turnRunTypes";
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
@@ -8,6 +9,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import {
   documentNode,
@@ -17,6 +19,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Clock, Effect, Exit, Layer, Option, Ref, TestClock } from "effect";
+import { ensureAgentActor } from "./actor";
 import { recordCircleAgentTurnAnalytics } from "./turnAnalytics";
 import {
   circleAgentSourceKey,
@@ -288,6 +291,63 @@ describe("recordCircleAgentTurnAnalytics", () => {
         ]);
         expect(JSON.stringify(yield* Ref.get(captures))).not.toContain("linear.app");
         expect(JSON.stringify(yield* Ref.get(captures))).not.toContain("ENG-1");
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "reports a turn woken by an inline reply to Reintersect as an inline reply",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+        const replyId = createId();
+
+        yield* ensureAgentActor;
+
+        const answer = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: testPostId(0),
+            authorId: CIRCLE_AGENT_ACTOR_ID,
+            content: documentNode([paragraphNode([textNode("The deploy is green.")])]),
+          },
+          select: { id: true },
+        });
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: replyId,
+            postId: testPostId(0),
+            authorId: BRUNO_MEMBER_ID,
+            replyToMessageId: answer.id,
+            content: documentNode([paragraphNode([textNode("Which build?")])]),
+          },
+        });
+
+        const turn = yield* claimTurn({
+          sourceKey: circleAgentSourceKey({ kind: "reply", replyId }),
+          organizationId: REINTERSECT_ORG_ID,
+          postId: testPostId(0),
+          sourceReplyId: replyId,
+          threadRootId: null,
+          triggeredByMemberId: BRUNO_MEMBER_ID,
+          trigger: "explicit",
+        });
+
+        yield* recordCircleAgentTurnAnalytics({
+          turn,
+          circleId: "circle-1",
+          summary: SUMMARY,
+          startedAt: 0,
+        }).pipe(Effect.provide(analyticsStub(captures, false)));
+
+        const [completed] = yield* Ref.get(captures);
+
+        expect(completed?.properties).toMatchObject({
+          source: "inline_reply",
+          trigger: "explicit",
+        });
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

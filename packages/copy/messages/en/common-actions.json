@@ -63,5 +63,6 @@
   "common_actions_install_the_plugin": "Install the plugin",
   "common_actions_back_to_app": "Back to app",
   "common_actions_clear": "Clear",
-  "common_actions_open_in_new_tab": "Open in new tab"
+  "common_actions_open_in_new_tab": "Open in new tab",
+  "common_actions_clear_search": "Clear search"
 }

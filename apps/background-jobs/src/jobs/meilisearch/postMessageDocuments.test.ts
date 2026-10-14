@@ -92,6 +92,29 @@ describe("loadReplyMessageDocument", () => {
     }).pipe(Effect.provide(makePrismaLayer({ reply: REPLY }))),
   );
 
+  it.effect("titles a reply in a conversation derived from chat by its machine title", () =>
+    Effect.gen(function* () {
+      const document = yield* loadReplyMessageDocument("reply-1");
+
+      expect(Option.getOrThrow(document)).toMatchObject({
+        title: "Weekly planning call moved to Tuesday at 10am",
+      });
+    }).pipe(
+      Effect.provide(
+        makePrismaLayer({
+          reply: {
+            ...REPLY,
+            post: {
+              ...REPLY.post,
+              title: { type: "doc", content: [{ type: "paragraph" }] },
+              aiGeneratedTitle: "Weekly planning call moved to Tuesday at 10am",
+            },
+          },
+        }),
+      ),
+    ),
+  );
+
   it.effect("returns no document for a missing reply", () =>
     Effect.gen(function* () {
       expect(yield* loadReplyMessageDocument("reply-1")).toEqual(Option.none());

@@ -6,6 +6,7 @@ import { sanitizeViewerDocument } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option } from "effect";
 import { DbError } from "#errors/index";
 import { encodeActivityCursor, loadActivityWindow } from "./viewActivity";
+import { loadConversationOpenings } from "./viewChatConversations";
 import { loadViewContext } from "./viewContext";
 import { loadViewDocumentScope } from "./viewDocument";
 import { loadViewParticipants } from "./viewPeople";
@@ -34,7 +35,7 @@ export const loadViewConversations = Effect.fn("connect.view.conversations")(fun
   const activity = yield* loadActivityWindow({ visibility, request, limit });
   const postIds = Array.map(activity.items, ({ id }) => id);
 
-  const [posts, participants] = yield* Effect.all(
+  const [posts, participants, openings] = yield* Effect.all(
     [
       db.teamMessageBoardPost
         .findMany({
@@ -47,21 +48,35 @@ export const loadViewConversations = Effect.fn("connect.view.conversations")(fun
           ),
         ),
       loadViewParticipants({ postIds, context }),
+      loadConversationOpenings({
+        context,
+        messageIds: Array.filterMap(activity.items, ({ openingId }) =>
+          Option.fromNullable(openingId),
+        ),
+      }),
     ],
-    { concurrency: 2 },
+    { concurrency: 3 },
   );
-  const previewed = Array.map(posts, (post) => ({
-    post,
-    preview:
-      takeBlocksWithinHeight(post.content, VIEW_PREVIEW_HEIGHT_PX, DESKTOP_REGIME) ?? post.content,
-  }));
+  const previewed = Array.map(posts, (post) => {
+    const opening = Option.filter(HashMap.get(openings, post.id), () => post.fromChat);
+    const body = Option.match(opening, {
+      onNone: () => post.content,
+      onSome: ({ content }) => content,
+    });
+
+    return {
+      post,
+      opening,
+      preview: takeBlocksWithinHeight(body, VIEW_PREVIEW_HEIGHT_PX, DESKTOP_REGIME) ?? body,
+    };
+  });
 
   const scope = yield* loadViewDocumentScope({
     context,
     documents: Array.map(previewed, ({ preview }) => preview),
   });
-  const sanitized = Array.map(previewed, ({ post, preview }) => ({
-    post,
+  const sanitized = Array.map(previewed, ({ preview, ...entry }) => ({
+    ...entry,
     preview: sanitizeViewerDocument(scope, preview),
   }));
   const postsById = HashMap.fromIterable(
@@ -84,13 +99,14 @@ export const loadViewConversations = Effect.fn("connect.view.conversations")(fun
     Array.filterMap(activity.items, (row) =>
       Option.map(HashMap.get(postsById, row.id), (entry) => ({ ...entry, row })),
     ),
-    ({ post, preview, row }) =>
+    ({ post, preview, opening, row }) =>
       Effect.map(
         toViewConversationBase({
           post,
           context,
           lastActivityAt: new Date(row.lastActivityMs),
           replyCount: row.replyCount,
+          starter: opening,
         }),
         (base) => ({
           ...base,

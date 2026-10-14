@@ -8,6 +8,8 @@ import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./rein
 
 export const COMMENT_SEARCH_INCLUDE = {
   author: { select: ACTOR_IDENTITY_SELECT },
+  team: { select: { id: true, orgId: true } },
+  streamEntry: { select: { id: true } },
   post: {
     include: {
       appStream: { select: { id: true, name: true } },
@@ -20,31 +22,44 @@ type SearchComment = Prisma.TeamMessageBoardPostCommentGetPayload<{
   include: typeof COMMENT_SEARCH_INCLUDE;
 }>;
 
+const commentCircle = ({ team, post }: SearchComment) =>
+  Option.orElse(Option.fromNullable(team), () =>
+    Option.map(Option.fromNullable(post), (filed) => filed.team),
+  );
+
 export const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument")(function* (
   comment: SearchComment,
 ) {
+  const circle = commentCircle(comment);
+
+  if (Option.isNone(circle)) return Option.none();
+
   const content = comment.content as JSONContent;
   const authorFields = yield* searchAuthorFields({
     author: comment.author,
-    appStream: comment.post.appStream,
+    appStream: comment.post?.appStream ?? null,
   });
 
-  return {
+  return Option.some({
     ...(authorFields.authorKind === "member"
       ? Struct.omit(authorFields, "authorName")
       : authorFields),
     id: comment.id,
-    orgId: comment.post.team.orgId,
-    teamId: comment.post.team.id,
+    orgId: circle.value.orgId,
+    teamId: circle.value.id,
     postId: comment.postId,
+    conversationId: comment.postId,
+    kind: comment.streamEntry === null ? ("reply" as const) : ("chat" as const),
+    streamKey: comment.streamEntry?.id ?? null,
+    smallTalk: comment.filing === "machine" && comment.postId === null,
     ...(comment.repliesToId === null ? {} : { parentId: comment.repliesToId }),
-    circle: comment.post.team.id,
-    post: comment.postId,
-    createdAt: Math.floor(comment.createdAt.getTime() / 1000),
+    circle: circle.value.id,
+    ...(comment.postId === null ? {} : { post: comment.postId }),
+    createdAt: Math.floor((comment.saidAt ?? comment.createdAt).getTime() / 1000),
     content: comment.content,
     contentMarkdown: yield* convertToMarkdown("comments", content),
     contentWithoutMarkdown: yield* convertToPlainText("comments", content),
-  };
+  });
 });
 
 export const loadCommentDocument = Effect.fn("meilisearch.loadCommentDocument")(function* (
@@ -58,7 +73,7 @@ export const loadCommentDocument = Effect.fn("meilisearch.loadCommentDocument")(
 
   return yield* Option.match(comment, {
     onNone: () => Effect.succeed(Option.none()),
-    onSome: (value) => buildCommentDocument(value).pipe(Effect.map(Option.some)),
+    onSome: buildCommentDocument,
   });
 });
 
@@ -86,7 +101,7 @@ export const loadCommentDocumentsPage = Effect.fn("meilisearch.loadCommentDocume
     );
 
     return {
-      documents: Array.getRights(results),
+      documents: Array.getSomes(Array.getRights(results)),
       nextCursor: getNextReindexCursor(comments),
       skipped: Array.getLefts(results),
     };

@@ -1,11 +1,13 @@
 import type { ConversationFixture } from "$lib/components/ui/sidebar/agents/conversations.test-state.svelte";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { toast } from "svelte-sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
+import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 
 const prefetch = vi.hoisted(() => vi.fn());
 
@@ -180,12 +182,32 @@ describe("AgentItem", () => {
     const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
     expect(options().every(({ queries }) => queries === undefined)).toBe(true);
     const link = screen.getByRole("link", { name: /Ship the thing/ });
-    await fireEvent.pointerEnter(link);
-    expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(5);
-    await fireEvent.pointerLeave(link);
-    expect(options().every(({ queries }) => queries === undefined)).toBe(true);
     await fireEvent.focusIn(link);
     expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(5);
+    await fireEvent.focusOut(link);
+    expect(options().every(({ queries }) => queries === undefined)).toBe(true);
+  });
+
+  it("warms the chat only once the pointer rests on its sidebar link", async () => {
+    vi.useFakeTimers();
+
+    try {
+      renderItem(AGENT);
+      const options = () => prefetch.mock.calls.map(([getOptions]) => getOptions());
+      const link = screen.getByRole("link", { name: /Ship the thing/ });
+      const move = new Event("pointermove");
+      Object.defineProperty(move, "movementX", { value: 3 });
+
+      await fireEvent(link, move);
+      expect(options().every(({ queries }) => queries === undefined)).toBe(true);
+      vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
+      await tick();
+      expect(options().filter(({ queries }) => queries !== undefined)).toHaveLength(5);
+      await fireEvent.pointerLeave(link);
+      expect(options().every(({ queries }) => queries === undefined)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows no warning on a conversation that ended cleanly", () => {
@@ -246,10 +268,10 @@ describe("AgentItem", () => {
     expect(screen.queryByText("Your agent started this")).toBeNull();
   });
 
-  it("falls back to New Chat when the conversation has no title yet", () => {
+  it("falls back to New chat when the conversation has no title yet", () => {
     renderItem({ ...AGENT, title: null });
 
-    expect(screen.getByText("New Chat")).toBeTruthy();
+    expect(screen.getByText("New chat")).toBeTruthy();
   });
 
   it("saves the trimmed title on enter", async () => {

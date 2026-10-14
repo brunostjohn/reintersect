@@ -1,6 +1,8 @@
 import { Generated, OpenRouterClient } from "@effect/ai-openrouter";
 import { HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
+import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { Array, Effect, Exit, Fiber, Layer, Order, Ref, Schema, TestClock } from "effect";
 import { EmbeddingError, embedTexts } from "#ai/embeddings";
 
@@ -31,8 +33,14 @@ const shuffledResponse = (texts: ReadonlyArray<string>) => ({
   usage: { prompt_tokens: texts.length * 3, total_tokens: texts.length * 3, cost: 0.25 },
 });
 
-const openRouterWith = (createEmbeddings: CreateEmbeddings) =>
+const openRouterOnly = (createEmbeddings: CreateEmbeddings) =>
   Layer.succeed(OpenRouterClient.OpenRouterClient, { client: { createEmbeddings } } as never);
+
+const openRouterWith = (createEmbeddings: CreateEmbeddings) =>
+  Layer.merge(openRouterOnly(createEmbeddings), AiObservabilityDisabled);
+
+const observedOpenRouterWith = (createEmbeddings: CreateEmbeddings) =>
+  Layer.merge(openRouterOnly(createEmbeddings), AiObservabilityTestLayer);
 
 const errorResponse = (status: number) =>
   HttpClientResponse.fromWeb(
@@ -229,5 +237,79 @@ describe("embedTexts", () => {
       );
       expect(yield* Ref.get(calls)).toBe(1);
     }),
+  );
+
+  it.effect("reports every batch as an $ai_embedding event with its tokens and cost", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      yield* embedTexts({
+        model: MODEL,
+        texts: channelTexts(4),
+        dimensions: 512,
+        batchSize: 3,
+        observability: { spanName: "chat_import_grouping", properties: { import_id: "import-1" } },
+      });
+
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(Array.map(events, ({ event }) => event)).toEqual(["$ai_embedding", "$ai_embedding"]);
+      expect(
+        Array.sort(
+          Array.map(events, ({ properties }) => Number(properties?.embedding_input_count)),
+          Order.number,
+        ),
+      ).toEqual([1, 3]);
+      expect(events[0]?.properties).toMatchObject({
+        $ai_model: MODEL,
+        $ai_provider: "openrouter",
+        $ai_request_url: EMBEDDINGS_URL,
+        $ai_span_name: "chat_import_grouping",
+        $ai_total_cost_usd: 0.25,
+        $ai_is_error: false,
+        embedding_dimensions: 512,
+        import_id: "import-1",
+      });
+      expect(events[0]?.properties).not.toHaveProperty("$ai_input");
+    }).pipe(
+      Effect.provide(
+        observedOpenRouterWith((request) =>
+          Effect.succeed(shuffledResponse(requestTexts(request))),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("reports a failed batch as an errored $ai_embedding event", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      const exit = yield* embedTexts({
+        model: MODEL,
+        texts: channelTexts(2),
+        observability: OBSERVABILITY,
+      }).pipe(Effect.exit);
+      const [event] = yield* posthog.getCapturedEvents;
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(event?.properties).toMatchObject({
+        $ai_input_tokens: 0,
+        $ai_is_error: true,
+        $ai_error_type: "EmbeddingError",
+        embedding_input_count: 2,
+      });
+    }).pipe(
+      Effect.provide(
+        observedOpenRouterWith(() =>
+          Effect.fail(
+            Generated.ClientError(
+              "UnauthorizedResponse",
+              { error: { code: 401, message: "No auth credentials found" } },
+              errorResponse(401),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 });

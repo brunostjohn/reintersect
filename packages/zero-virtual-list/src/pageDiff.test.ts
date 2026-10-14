@@ -23,6 +23,7 @@ describe("diffLiveWindow at the start edge", () => {
     const diff = diffLiveWindow({
       window: [row("n2"), row("n1"), row("a"), row("b")],
       edge: "start",
+      short: false,
       ...runOf([row("a"), row("b"), row("c")]),
     });
 
@@ -36,6 +37,7 @@ describe("diffLiveWindow at the start edge", () => {
     const diff = diffLiveWindow({
       window: [row("r51"), row("r50"), row("r49"), row("r48")],
       edge: "start",
+      short: false,
       ...runOf([row("r51"), row("r49"), row("r48"), row("r47")]),
     });
 
@@ -47,7 +49,12 @@ describe("diffLiveWindow at the start edge", () => {
 
   it("re-enters a row that left and came back across deliveries", () => {
     const shared = runOf([row("a"), row("b"), row("c"), row("d")]);
-    const removal = diffLiveWindow({ window: [row("a"), row("c")], edge: "start", ...shared });
+    const removal = diffLiveWindow({
+      window: [row("a"), row("c")],
+      edge: "start",
+      short: false,
+      ...shared,
+    });
 
     expect(removal.kind).toBe("splice");
     if (removal.kind === "splice") {
@@ -56,6 +63,7 @@ describe("diffLiveWindow at the start edge", () => {
       const back = diffLiveWindow({
         window: [row("a"), row("b"), row("c")],
         edge: "start",
+        short: false,
         ...runOf(removal.rows as Row[]),
       });
       expect(back.kind).toBe("splice");
@@ -67,6 +75,7 @@ describe("diffLiveWindow at the start edge", () => {
     const diff = diffLiveWindow({
       window: [row("b"), row("a"), row("c")],
       edge: "start",
+      short: false,
       ...runOf([row("a"), row("b"), row("c"), row("d")]),
     });
 
@@ -78,6 +87,7 @@ describe("diffLiveWindow at the start edge", () => {
     const diff = diffLiveWindow({
       window: [row("a", "edited"), row("b")],
       edge: "start",
+      short: false,
       ...runOf([row("a"), row("b"), row("c")]),
     });
 
@@ -91,11 +101,16 @@ describe("diffLiveWindow at the start edge", () => {
   it("is idempotent: re-diffing a spliced run absorbs", () => {
     const shared = runOf([row("r51"), row("r49"), row("r48")]);
     const window = [row("r51"), row("r50"), row("r49"), row("r48")];
-    const first = diffLiveWindow({ window, edge: "start", ...shared });
+    const first = diffLiveWindow({ window, edge: "start", short: false, ...shared });
 
     expect(first.kind).toBe("splice");
     if (first.kind === "splice") {
-      const second = diffLiveWindow({ window, edge: "start", ...runOf(first.rows as Row[]) });
+      const second = diffLiveWindow({
+        window,
+        edge: "start",
+        short: false,
+        ...runOf(first.rows as Row[]),
+      });
       expect(second.kind).toBe("absorb");
     }
   });
@@ -103,8 +118,12 @@ describe("diffLiveWindow at the start edge", () => {
   it("flags empty and non-overlapping windows as disjoint against a non-empty run", () => {
     const shared = runOf([row("a"), row("b")]);
 
-    expect(diffLiveWindow({ window: [row("x")], edge: "start", ...shared }).kind).toBe("disjoint");
-    expect(diffLiveWindow({ window: [], edge: "start", ...shared }).kind).toBe("disjoint");
+    expect(
+      diffLiveWindow({ window: [row("x")], edge: "start", short: false, ...shared }).kind,
+    ).toBe("disjoint");
+    expect(diffLiveWindow({ window: [], edge: "start", short: false, ...shared }).kind).toBe(
+      "disjoint",
+    );
   });
 });
 
@@ -113,6 +132,7 @@ describe("diffLiveWindow at the end edge", () => {
     const diff = diffLiveWindow({
       window: [row("c"), row("x"), row("d"), row("n1")],
       edge: "end",
+      short: false,
       ...runOf([row("a"), row("b"), row("c"), row("d")]),
     });
 
@@ -126,17 +146,68 @@ describe("diffLiveWindow at the end edge", () => {
     const absorb = diffLiveWindow({
       window: [row("c", "new"), row("d")],
       edge: "end",
+      short: false,
       ...runOf([row("a"), row("b"), row("c"), row("d")]),
     });
     const disjoint = diffLiveWindow({
       window: [row("x")],
       edge: "end",
+      short: false,
       ...runOf([row("a"), row("b")]),
     });
 
     expect(absorb.kind).toBe("absorb");
     if (absorb.kind === "absorb") expect(absorb.updates.get("c")?.body).toBe("new");
     expect(disjoint.kind).toBe("disjoint");
+  });
+
+  it("drops the oldest rows a short window no longer holds", () => {
+    const diff = diffLiveWindow({
+      window: [row("b"), row("c"), row("d")],
+      edge: "end",
+      short: true,
+      ...runOf([row("a"), row("b"), row("c"), row("d")]),
+    });
+
+    expect(diff.kind).toBe("splice");
+    if (diff.kind === "splice") expect(diff.rows.map(keyOf)).toEqual(["b", "c", "d"]);
+  });
+
+  it("absorbs a short window that still matches the whole run", () => {
+    const diff = diffLiveWindow({
+      window: [row("a"), row("b", "edited"), row("c")],
+      edge: "end",
+      short: true,
+      ...runOf([row("a"), row("b"), row("c")]),
+    });
+
+    expect(diff.kind).toBe("absorb");
+    if (diff.kind === "absorb") expect(diff.updates.get("b")?.body).toBe("edited");
+  });
+});
+
+describe("diffLiveWindow on a short window at the start edge", () => {
+  it("drops trailing rows the window no longer holds", () => {
+    const diff = diffLiveWindow({
+      window: [row("a"), row("b")],
+      edge: "start",
+      short: true,
+      ...runOf([row("a"), row("b"), row("c")]),
+    });
+
+    expect(diff.kind).toBe("splice");
+    if (diff.kind === "splice") expect(diff.rows.map(keyOf)).toEqual(["a", "b"]);
+  });
+
+  it("keeps rows past a full window, which cannot see that far", () => {
+    const diff = diffLiveWindow({
+      window: [row("a"), row("b")],
+      edge: "start",
+      short: false,
+      ...runOf([row("a"), row("b"), row("c")]),
+    });
+
+    expect(diff.kind).toBe("absorb");
   });
 });
 

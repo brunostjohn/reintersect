@@ -62,6 +62,11 @@ const sharedHighlight = (name: string) => {
   return created;
 };
 
+const releaseEmptyHighlight = (name: string) => {
+  const existing = CSS.highlights.get(name);
+  if (existing !== undefined && existing.size === 0) CSS.highlights.delete(name);
+};
+
 const resolveEntries = (container: HTMLElement, entries: readonly AnchorHighlightEntry[]) => {
   if (entries.length === 0) return [];
 
@@ -179,10 +184,10 @@ class AnchorHighlightPainter implements AnchorHighlightController {
 
   setPreview = (range: Range | null) => {
     if (supportsAnchorHighlights()) {
-      const preview = sharedHighlight(ANCHOR_HIGHLIGHT_PREVIEW_NAME);
-
-      if (this.#preview !== null) preview.delete(this.#preview);
-      if (range !== null) preview.add(range);
+      if (this.#preview !== null)
+        CSS.highlights.get(ANCHOR_HIGHLIGHT_PREVIEW_NAME)?.delete(this.#preview);
+      if (range !== null) sharedHighlight(ANCHOR_HIGHLIGHT_PREVIEW_NAME).add(range);
+      releaseEmptyHighlight(ANCHOR_HIGHLIGHT_PREVIEW_NAME);
     }
     this.#preview = range;
   };
@@ -211,24 +216,25 @@ class AnchorHighlightPainter implements AnchorHighlightController {
   };
 
   #paint = () => {
-    if (!supportsAnchorHighlights()) return;
-
-    const resting = sharedHighlight(ANCHOR_HIGHLIGHT_NAME);
-    const active = sharedHighlight(ANCHOR_HIGHLIGHT_ACTIVE_NAME);
-    const flash = sharedHighlight(ANCHOR_HIGHLIGHT_FLASH_NAME);
+    if (!supportsAnchorHighlights() || this.#resolved.length === 0) return;
 
     for (const { key, range } of this.#resolved) {
-      (key === this.#active ? active : resting).add(range);
-      if (this.#flashing.has(key)) flash.add(range);
+      sharedHighlight(
+        key === this.#active ? ANCHOR_HIGHLIGHT_ACTIVE_NAME : ANCHOR_HIGHLIGHT_NAME,
+      ).add(range);
+      if (this.#flashing.has(key)) sharedHighlight(ANCHOR_HIGHLIGHT_FLASH_NAME).add(range);
     }
   };
 
   #unpaint = () => {
-    if (!supportsAnchorHighlights()) return;
+    if (!supportsAnchorHighlights() || this.#resolved.length === 0) return;
 
-    const highlights = HIGHLIGHT_NAMES.map(sharedHighlight);
-    for (const { range } of this.#resolved) {
-      for (const highlight of highlights) highlight.delete(range);
+    for (const name of HIGHLIGHT_NAMES) {
+      const highlight = CSS.highlights.get(name);
+      if (highlight === undefined) continue;
+
+      for (const { range } of this.#resolved) highlight.delete(range);
+      releaseEmptyHighlight(name);
     }
   };
 

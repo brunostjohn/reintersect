@@ -23,6 +23,7 @@ test.describe("Connect a circle to another Reintersect workspace", () => {
     test.setTimeout(240_000);
 
     const circle = await createCircle({
+      kind: "posts",
       external: true,
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,

@@ -31,9 +31,11 @@
   );
 </script>
 
-<PaletteRow {result} {onSelect} framed={false} {@attach prefetch.intent}>
+<PaletteRow {result} {onSelect} framed={result.derived === true} {@attach prefetch.intent}>
   {#snippet leading()}
-    {#if result.author?.kind === "agent"}
+    {#if result.derived}
+      <span aria-hidden="true" class="text-base leading-none">{result.circleEmoji ?? "#"}</span>
+    {:else if result.author?.kind === "agent"}
       <ReintersectMarkAvatar class="size-8" />
     {:else if result.author?.kind === "app"}
       <AppStreamAvatar avatar={appAvatar} class="size-8" />
@@ -74,6 +76,8 @@
         />
       {/if}
       {m.palette_row_post_byline_suffix({ circle })}
+    {:else if result.derived}
+      {result.circleName}
     {:else}
       {circle}
     {/if}

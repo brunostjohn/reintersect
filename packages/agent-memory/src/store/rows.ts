@@ -65,6 +65,7 @@ export const MEMORY_PROVENANCE_SELECT = {
   callSegmentSeq: true,
   callSegmentStartMs: true,
   fileUploadId: true,
+  memberChatMessageId: true,
   quote: true,
   observedAt: true,
   createdAt: true,
@@ -100,6 +101,11 @@ export const memoryScopeColumns = (scope: MemoryScope): MemoryScopeColumns => ({
   repositoryFullName: scope.kind === "repository" ? scope.repositoryFullName : null,
 });
 
+export const memoryPairColumns = (scope: MemoryScope) => ({
+  pairMemberAId: scope.kind === "pair" ? scope.memberAId : null,
+  pairMemberBId: scope.kind === "pair" ? scope.memberBId : null,
+});
+
 export interface MemorySourceColumns {
   readonly conversationId: string | null;
   readonly userMessageId: string | null;
@@ -118,6 +124,7 @@ export interface MemorySourceColumns {
   readonly callSegmentSeq: number | null;
   readonly callSegmentStartMs: number | null;
   readonly fileUploadId: string | null;
+  readonly memberChatMessageId: string | null;
 }
 
 const EMPTY_SOURCE_COLUMNS = {
@@ -138,6 +145,7 @@ const EMPTY_SOURCE_COLUMNS = {
   callSegmentSeq: null,
   callSegmentStartMs: null,
   fileUploadId: null,
+  memberChatMessageId: null,
 } satisfies Omit<MemorySourceColumns, "sourceKind" | "sourceKey">;
 
 const memorySourceColumns = Match.type<MemorySource>().pipe(
@@ -194,6 +202,10 @@ const memorySourceColumns = Match.type<MemorySource>().pipe(
       postId: source.postId ?? null,
       replyId: source.replyId ?? null,
       conversationId: source.conversationId ?? null,
+    }),
+    directMessage: (source) => ({
+      ...EMPTY_SOURCE_COLUMNS,
+      memberChatMessageId: source.memberChatMessageId,
     }),
   }),
 );

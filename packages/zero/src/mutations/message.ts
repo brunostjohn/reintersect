@@ -1,18 +1,50 @@
+import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Clock, Effect, Option, Schema } from "effect";
+import { activitySubjectKey, Cuid2Schema } from "@reintersect/effect/schema";
+import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import { hasName, isMemberFull } from "#helpers/index";
+import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { clearDmActivityOnRead } from "#mutations/activityRead";
 import { lockConversationPair } from "#mutations/locking";
+import { outsidePairMentionIds, scopeDirectMessageMentions } from "#mutations/message.mentions";
 import {
+  afterLatestDirectMessage,
   assertMessageOwnership,
   decrementConversationCounts,
   decrementUnreadCount,
+  directMessagesBetween,
+  latestDirectMessageAt,
   touchRecipientConversation,
   touchSenderConversation,
 } from "#mutations/message.utils";
+
+interface MentionedOutsideMembersOptions {
+  readonly content: JSONContent;
+  readonly orgId: string;
+  readonly pairMemberIds: ReadonlyArray<string>;
+}
+
+const mentionedOutsideMembers = Effect.fn("message.mentionedOutsideMembers")(function* ({
+  content,
+  orgId,
+  pairMemberIds,
+}: MentionedOutsideMembersOptions) {
+  const tx = yield* TransactionService;
+
+  const mentionedIds = outsidePairMentionIds(content, pairMemberIds);
+  if (Array.isEmptyReadonlyArray(mentionedIds)) return [];
+
+  const members = yield* tx.run(
+    builder.member.where("organizationId", "=", orgId).where("id", "IN", [...mentionedIds]),
+  );
+
+  return Array.filter(mentionedIds, (mentionedId) =>
+    Array.some(members, (member) => member.id === mentionedId),
+  );
+});
 
 export const messageCoreClientMutators = {
   create: defineEffectMutator(
@@ -23,6 +55,7 @@ export const messageCoreClientMutators = {
       createdAt: Schema.Int,
       conversationId: Cuid2Schema,
       reverseConversationId: Cuid2Schema,
+      replyToMessageId: Schema.optional(Schema.String),
     }),
     Effect.fn("message.create.client")(function* ({
       args: {
@@ -32,6 +65,7 @@ export const messageCoreClientMutators = {
         createdAt: requestedCreatedAt,
         conversationId,
         reverseConversationId,
+        replyToMessageId,
       },
       ctx,
     }) {
@@ -64,31 +98,41 @@ export const messageCoreClientMutators = {
 
       yield* assertParticipantsAllowed;
 
-      const newestMessage = yield* tx
-        .run(
-          builder.memberChatMessage
-            .where(({ and, cmp, or }) =>
-              or(
-                and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", toMemberId)),
-                and(cmp("fromMemberId", "=", toMemberId), cmp("toMemberId", "=", ctx.memberId)),
-              ),
-            )
-            .orderBy("createdAt", "desc")
-            .one(),
-        )
-        .pipe(Effect.map(Option.fromNullable));
-      const createdAt = Option.match(newestMessage, {
-        onNone: () => requestedCreatedAt,
-        onSome: ({ createdAt: tailTime }) => Math.max(requestedCreatedAt, tailTime + 1),
-      });
+      const pair = { memberId: ctx.memberId, partnerId: toMemberId };
+
+      yield* Effect.transposeMapOption(Option.fromNullable(replyToMessageId), (targetId) =>
+        tx
+          .run(directMessagesBetween(pair).where("id", "=", targetId).one())
+          .pipe(Effect.andThen(Option.fromNullable)),
+      );
+
+      const createdAt = afterLatestDirectMessage(
+        requestedCreatedAt,
+        yield* latestDirectMessageAt(pair),
+      );
+      const pairMemberIds = [ctx.memberId, toMemberId];
 
       yield* tx.mutate.memberChatMessage.insert({
         id,
-        content,
+        content: scopeDirectMessageMentions(content, pairMemberIds),
+        mentionedOutsideMemberIds: yield* mentionedOutsideMembers({
+          content,
+          orgId: ctx.orgId,
+          pairMemberIds,
+        }),
+        kind: "message",
+        callId: null,
+        systemData: null,
+        replyToMessageId: replyToMessageId ?? null,
         toMemberId,
         createdAt,
         updatedAt: createdAt,
         fromMemberId: ctx.memberId,
+      });
+      yield* clearActivityItemOnAct({
+        memberId: ctx.memberId,
+        subjectKey: activitySubjectKey("dm", toMemberId),
+        act: "reply",
       });
 
       if (toMemberId === ctx.memberId) {
@@ -122,6 +166,13 @@ export const messageCoreClientMutators = {
     }),
     Effect.fn("message.readAllMessages.client")(function* ({ args: { fromMemberId }, ctx }) {
       const tx = yield* TransactionService;
+
+      yield* clearActivityItemOnAct({
+        memberId: ctx.memberId,
+        subjectKey: activitySubjectKey("dm", fromMemberId),
+        act: "open",
+      });
+      yield* clearDmActivityOnRead({ memberId: ctx.memberId, partnerMemberId: fromMemberId });
 
       const conversationQuery = builder.memberChatConversation
         .where("fromMemberId", "=", fromMemberId)
@@ -174,14 +225,21 @@ export const messageCoreClientMutators = {
       content: Schema.Any,
     }),
     Effect.fn("message.edit.client")(function* ({ args: { id, content }, ctx }) {
-      yield* assertMessageOwnership(id, ctx);
+      const message = yield* assertMessageOwnership(id, ctx);
 
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
+      const pairMemberIds = [message.fromMemberId, message.toMemberId];
+
       yield* tx.mutate.memberChatMessage.update({
         id,
-        content,
+        content: scopeDirectMessageMentions(content, pairMemberIds),
+        mentionedOutsideMemberIds: yield* mentionedOutsideMembers({
+          content,
+          orgId: ctx.orgId,
+          pairMemberIds,
+        }),
         editedAt: now,
         updatedAt: now,
       });

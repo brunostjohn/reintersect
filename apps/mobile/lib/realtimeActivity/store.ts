@@ -279,6 +279,7 @@ export class RealtimeActivityStore {
       this.#handleTypingSnapshot(snapshot.scope, snapshot.memberIds);
       return;
     }
+    if (snapshot.kind !== "viewingSnapshot") return;
 
     this.#setViewersSnapshot(snapshot.postId, this.#filterSelfMemberId(snapshot.memberIds));
   }

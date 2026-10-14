@@ -4,7 +4,12 @@ export type ApiKeyExpiry = "Never" | "30" | "90" | "365";
 
 export type ApiKeyStatus = "Active" | "Expired" | "Revoked";
 
+export type ApiKeyStatusFilter = "all" | "active" | "expired" | "revoked";
+
+export type ApiKeyAction = "revoke" | "delete";
+
 export interface ApiKeyZeroSource {
+  readonly deletedAt?: Date | number | string | null;
   readonly enabled?: boolean | null;
   readonly expiresAt?: Date | number | string | null;
   readonly id: string;
@@ -28,6 +33,7 @@ export interface ApiKeyTableSource {
 
 export interface ApiKeyTableRow {
   readonly access: ApiKeyAccess;
+  readonly expires: string | undefined;
   readonly id: string;
   readonly lastUsed: string;
   readonly lastUsedAt: number | null;
@@ -36,22 +42,13 @@ export interface ApiKeyTableRow {
   readonly status: ApiKeyStatus;
 }
 
+export interface ApiKeyFilters {
+  readonly status: ApiKeyStatusFilter;
+  readonly access: ApiKeyAccess | null;
+  readonly term: string;
+}
+
 export interface CreateApiKeyFormProps {
   readonly onCancel: () => void;
   readonly onCreated: (key: string) => void | Promise<void>;
-}
-
-export interface ApiKeysTableProps {
-  readonly apiKeys: readonly ApiKeyTableSource[];
-  readonly error?: unknown;
-  readonly loading?: boolean;
-  readonly refreshing?: boolean;
-  readonly onRetry?: () => void;
-  readonly onRevoke?: (keyId: string) => void | Promise<void>;
-}
-
-export interface ApiKeyFilterOptions {
-  readonly columnId: "access" | "status";
-  readonly value: ApiKeyAccess | ApiKeyStatus;
-  readonly checked: boolean;
 }

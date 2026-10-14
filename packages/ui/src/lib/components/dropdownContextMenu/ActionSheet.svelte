@@ -74,7 +74,7 @@
 >
   <Drawer.Content
     bind:ref={content}
-    class="max-h-[85dvh] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+    class="max-h-[calc(var(--viewport-height,100dvh)*0.85)] px-2 pb-[max(0.5rem,var(--viewport-safe-bottom,env(safe-area-inset-bottom)))]"
     {onOpenAutoFocus}
     onCloseAutoFocus={restoreFocus}
     onClosed={() => {

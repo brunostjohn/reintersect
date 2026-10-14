@@ -7,8 +7,10 @@ import { SlackEventVerifier } from "@reintersect/effect/services";
 import {
   applyRosterJoin,
   CONNECT_ROSTER_SYNC_JOB_OPTIONS,
+  CONNECT_WAKE_CHANNEL,
   freezeRoster,
 } from "@reintersect/effect/services/connect";
+import { observeRedisPublications } from "@reintersect/effect/test";
 import { Array, ConfigProvider, Effect, Layer, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { chooseChannel } from "./slackChannels";
@@ -136,6 +138,19 @@ const connectSlackChannel = Effect.gen(function* () {
   };
 });
 
+const WAKE = { channel: CONNECT_WAKE_CHANNEL, message: "wake" };
+
+const settle = Effect.forEach(Array.range(1, 20), () => Effect.yieldNow(), { discard: true });
+
+const wakesDuring = <A, E, R>(operation: Effect.Effect<A, E, R>) =>
+  Effect.map(
+    observeRedisPublications({ operation: Effect.zipLeft(operation, settle) }),
+    ({ result, publications }) => ({
+      result,
+      wakes: Array.filter(publications, ({ channel }) => channel === CONNECT_WAKE_CHANNEL),
+    }),
+  );
+
 const storedPayloads = Effect.flatMap(PrismaService, (db) =>
   db.connectChatEvent.findMany({
     orderBy: { id: "asc" },
@@ -211,6 +226,41 @@ describe("handleSlackEvent", () => {
       expect(retried).toStrictEqual({ status: "duplicate" });
       expect(yield* db.connectChatEvent.count({ where: { id: "Ev0RETRY" } })).toBe(1);
       expect(yield* deliveriesFor("Ev0RETRY")).toHaveLength(2);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("wakes the Connect drain once the event and its deliveries are stored", () =>
+    Effect.gen(function* () {
+      yield* connectSlackChannel;
+
+      const { result, wakes } = yield* wakesDuring(
+        send(callback({ eventId: "Ev0WAKE", event: message({}) })),
+      );
+
+      expect(result).toStrictEqual({ status: "ok" });
+      expect(wakes).toStrictEqual([WAKE]);
+      expect(yield* deliveriesFor("Ev0WAKE")).toHaveLength(2);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("wakes nothing for a redelivery or an event that queues no delivery", () =>
+    Effect.gen(function* () {
+      yield* connectSlackChannel;
+
+      const payload = callback({ eventId: "Ev0WAKEONCE", event: message({}) });
+
+      const stored = yield* wakesDuring(send(payload));
+      const { result, wakes } = yield* wakesDuring(
+        Effect.all([
+          send(payload, { retryNumber: 1 }),
+          send(callback({ eventId: "Ev0ELSEWHERE", event: message({ channel: "C0OTHER" }) })),
+          send(callback({ eventId: "Ev0BOT", event: message({ bot_id: "B0REINTERSECT" }) })),
+        ]),
+      );
+
+      expect(stored.wakes).toStrictEqual([WAKE]);
+      expect(result).toStrictEqual([{ status: "duplicate" }, { status: "ok" }, { status: "ok" }]);
+      expect(wakes).toStrictEqual([]);
     }).pipe(Effect.provide(TestLayer)),
   );
 

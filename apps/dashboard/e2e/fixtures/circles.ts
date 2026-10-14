@@ -1,6 +1,13 @@
 import type { TeamNotificationMode, TeamVisibility } from "@reintersect/database";
+import type { TeamKind } from "@reintersect/database/generatedClient";
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import {
+  circleChatOnIn,
+  circleHeader,
+  expectCircleHeader,
+  expectCircleOpen,
+} from "$e2e/fixtures/circleSurface";
 import { awaitServerMutations } from "$e2e/fixtures/serverMutations";
 import { shortId } from "$e2e/fixtures/shortId";
 
@@ -75,10 +82,30 @@ export const fillCreateCircleDialogFields = async ({
   return { emoji };
 };
 
+interface ChooseCircleKindOptions {
+  page: Page;
+  kind: TeamKind;
+}
+
+const chooseCircleKind = async ({ page, kind }: ChooseCircleKindOptions) => {
+  const choice = page.getByRole("dialog").locator(`#kind-${kind}`);
+
+  if (!(await circleChatOnIn(page))) {
+    if (kind !== "chat") throw new Error("The circle type choice needs circle chat on");
+
+    await expect(choice).toHaveCount(0);
+    return;
+  }
+
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-checked", "true");
+};
+
 interface MakeCircleThroughUIOptions {
   page: Page;
   circleNamePrefix?: string;
   explicitSlug?: string;
+  kind?: TeamKind;
   visibility?: TeamVisibility;
 }
 
@@ -86,6 +113,7 @@ export const makeCircleThroughUI = async ({
   page,
   circleNamePrefix = "E2E Circle",
   explicitSlug,
+  kind = "chat",
   visibility = "private",
 }: MakeCircleThroughUIOptions) => {
   const name = `${circleNamePrefix} ${shortId()}`;
@@ -98,10 +126,12 @@ export const makeCircleThroughUI = async ({
     explicitSlug,
   });
 
-  // Select visibility — form defaults to "public" (Open Circle)
-  if (visibility === "private") {
-    await page.getByRole("dialog").getByText("Closed Circle", { exact: true }).click();
-  }
+  await chooseCircleKind({ page, kind });
+
+  const visibilityChoice = page.getByRole("dialog").locator(`#${visibility}-r2h`);
+
+  await visibilityChoice.click();
+  await expect(visibilityChoice).toHaveAttribute("aria-checked", "true");
 
   await expect(page.getByRole("button", { name: /^Create$/ })).toBeEnabled();
 
@@ -128,27 +158,34 @@ export const makeCircleThroughUI = async ({
   await page.getByRole("dialog", { name: /Create new circle/i }).waitFor({ state: "hidden" });
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  const teamWrapper = page.locator("#team-wrapper");
-  await expect(teamWrapper.getByText(name, { exact: true })).toBeVisible();
-  await expect(teamWrapper.getByText(emoji, { exact: true })).toBeVisible();
+  const surface = await expectCircleOpen({ page, name, chatCircle: kind === "chat" });
+  await expect(circleHeader(page, surface).getByText(emoji, { exact: true })).toBeVisible();
 
   const circleUrl = `circles/${slug}`;
 
-  return { name, slug, emoji, deleteCircle: () => deleteCircle({ page, name, slug }), circleUrl };
+  return {
+    name,
+    slug,
+    emoji,
+    kind,
+    deleteCircle: () => deleteCircle({ page, name, slug, kind }),
+    circleUrl,
+  };
 };
 
 interface DeleteCircleOptions {
   page: Page;
   name: string;
   slug: string;
+  kind?: TeamKind;
 }
 
-export const deleteCircle = async ({ page, name, slug }: DeleteCircleOptions) => {
+export const deleteCircle = async ({ page, name, slug, kind = "chat" }: DeleteCircleOptions) => {
   await page.goto(`/circles/${slug}`, { waitUntil: "load" });
-  await expect(page.locator("#team-wrapper").getByText(name, { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
-  await page.getByRole("button", { name: "More circle actions" }).click();
+
+  const surface = await expectCircleOpen({ page, name, chatCircle: kind === "chat" });
+
+  await circleHeader(page, surface).getByRole("button", { name: "More circle actions" }).click();
   await page.getByRole("menuitem", { name: "Circle settings" }).click();
   await expect(page).toHaveURL(`/settings/circle/${slug}`);
   await expect(page.getByRole("navigation", { name: `${name} settings` })).toBeVisible({
@@ -215,25 +252,28 @@ export const expectCircleMemberRole = async ({
   await page.goto(`/settings/circle/${circleSlug}/members`, { waitUntil: "load" });
   await expect(page).toHaveURL(`/settings/circle/${circleSlug}/members`);
 
-  const row = page.getByRole("row").filter({ hasText: memberEmail });
-  await expect(row.getByRole("cell").nth(2).locator("button").first()).toContainText(displayRole);
+  const row = page.locator("[data-member-row]").filter({ hasText: memberEmail });
+  await expect(row.getByText(displayRole, { exact: true }).filter({ visible: true })).toBeVisible();
 };
 
 interface SetCircleNotificationModeOptions {
   mode: TeamNotificationMode;
   page: Page;
   slug: string;
+  kind?: TeamKind;
 }
 
 export const setCircleNotificationMode = async ({
   mode,
   page,
   slug,
+  kind = "chat",
 }: SetCircleNotificationModeOptions) => {
   await expect(page).toHaveURL(`/circles/${slug}`);
-  await expect(page.locator("#team-wrapper")).toBeVisible({ timeout: 30_000 });
 
-  await page.getByRole("button", { name: "Notification settings" }).click();
+  const header = await expectCircleHeader({ page, chatCircle: kind === "chat" });
+
+  await header.getByRole("button", { name: "Notification settings" }).click();
   const option = page.getByRole("menuitemradio", {
     name: new RegExp(`^${mode === "all" ? "All activity" : "Relevant activity"}`),
   });
@@ -248,14 +288,14 @@ export const setCircleNotificationMode = async ({
 interface LeaveCircleOptions {
   page: Page;
   slug: string;
+  kind?: TeamKind;
 }
 
-export const leaveCircle = async ({ page, slug }: LeaveCircleOptions) => {
+export const leaveCircle = async ({ page, slug, kind = "chat" }: LeaveCircleOptions) => {
   await page.goto(`/circles/${slug}`, { waitUntil: "load" });
   await expect(page).toHaveURL(`/circles/${slug}`);
 
-  const team = page.locator("#team-wrapper");
-  await expect(team).toBeVisible();
+  const team = await expectCircleHeader({ page, chatCircle: kind === "chat" });
   const moreActionsButton = team.getByRole("button", { name: "More circle actions" });
   await expect(moreActionsButton).toBeVisible();
   await moreActionsButton.click();

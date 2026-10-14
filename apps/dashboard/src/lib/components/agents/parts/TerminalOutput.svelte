@@ -59,18 +59,6 @@
 
 <style>
   /* biome-ignore-all lint/complexity/noImportantStyles: xterm writes these values inline from its theme and its bundled stylesheet */
-  @property --terminal-fade-top {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-
-  @property --terminal-fade-bottom {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-
   .terminal-output {
     mask-image: linear-gradient(
       to bottom,

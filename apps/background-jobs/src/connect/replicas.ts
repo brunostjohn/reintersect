@@ -111,6 +111,7 @@ export const chatReplica = Effect.fn("connect.chatReplica")(function* ({
         createdAt: true,
         chatMessageId: true,
         chatThreadId: true,
+        chatAnchorId: true,
         contentHash: true,
         state: true,
         object: { select: { rootObjectId: true } },

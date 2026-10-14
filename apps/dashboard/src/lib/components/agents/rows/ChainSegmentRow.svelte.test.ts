@@ -27,6 +27,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveTurns } from "$lib/components/agents/live";
 import { retainedPart } from "$lib/components/agents/parts/itemDetail";
 import { DEFAULT_WORKING_LINE } from "$lib/components/agents/workingLines";
+import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 import Harness from "./ChainSegmentRowHarness.test.svelte";
 
 const grouping = vi.hoisted(() => ({ calls: 0 }));
@@ -934,11 +935,33 @@ describe("ChainSegmentRow live reasoning", () => {
 });
 
 describe("ChainSegmentRow hover prefetch", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const pointer = (element: Element, type: string, pointerType = "mouse") => {
     const event = new Event(type);
 
     Object.defineProperty(event, "pointerType", { value: pointerType });
     element.dispatchEvent(event);
+    flushSync();
+  };
+
+  const hover = (element: Element, pointerType = "mouse") => {
+    const move = new Event("pointermove");
+
+    pointer(element, "pointerenter", pointerType);
+    Object.defineProperties(move, {
+      pointerType: { value: pointerType },
+      movementX: { value: 3 },
+      movementY: { value: 0 },
+    });
+    element.dispatchEvent(move);
+    vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
     flushSync();
   };
 
@@ -956,7 +979,7 @@ describe("ChainSegmentRow hover prefetch", () => {
       context: zero.context,
     });
 
-    pointer(rowRoot(view.container), "pointerenter");
+    hover(rowRoot(view.container));
 
     expect(zero.preload).toHaveBeenCalledOnce();
     expect(zero.preload.mock.calls[0]?.[0]).toMatchObject({
@@ -973,7 +996,7 @@ describe("ChainSegmentRow hover prefetch", () => {
       context: zero.context,
     });
 
-    pointer(rowRoot(view.container), "pointerenter");
+    hover(rowRoot(view.container));
 
     zero.chainItems.current = [itemRow(0, "Read"), itemRow(1, "Edited")];
     zero.chainItems.details = COMPLETE;
@@ -994,7 +1017,7 @@ describe("ChainSegmentRow hover prefetch", () => {
     });
     const root = rowRoot(view.container);
 
-    pointer(root, "pointerenter");
+    hover(root);
     pointer(root, "pointerleave");
 
     expect(zero.releases[0]).toHaveBeenCalledOnce();
@@ -1010,7 +1033,7 @@ describe("ChainSegmentRow hover prefetch", () => {
       context: zero.context,
     });
 
-    pointer(rowRoot(view.container), "pointerenter", "touch");
+    hover(rowRoot(view.container), "touch");
 
     expect(zero.preload).not.toHaveBeenCalled();
   });

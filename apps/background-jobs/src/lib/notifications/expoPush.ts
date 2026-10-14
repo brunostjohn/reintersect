@@ -75,6 +75,14 @@ export const toPushSnippet = (text: string, maxLength: number = PUSH_BODY_MAX_LE
   return `${collapsed.slice(0, maxLength - 1).trimEnd()}…`;
 };
 
+const PushThreadData = Schema.Struct({ activitySubjectKey: Schema.String });
+
+const pushThreadData = (data: unknown) =>
+  Option.match(Schema.decodeUnknownOption(PushThreadData)(data), {
+    onNone: () => ({}),
+    onSome: ({ activitySubjectKey }) => ({ threadKey: activitySubjectKey }),
+  });
+
 export const buildPushMessages = (
   notifications: readonly PushableNotification[],
   tokensByMemberId: ReadonlyMap<string, readonly string[]>,
@@ -95,6 +103,7 @@ export const buildPushMessages = (
           notificationId: notification.id,
           organizationId: notification.organizationId,
           ...(notification.redirectUrl ? { redirectUrl: notification.redirectUrl } : {}),
+          ...pushThreadData(notification.data),
         },
         sound: "default",
         title: subject === null ? undefined : toPushSnippet(subject),

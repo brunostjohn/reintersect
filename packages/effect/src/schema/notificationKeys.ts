@@ -61,6 +61,12 @@ const PollNotificationKey = Brand.refined<PollNotificationKey>(
   (s) => Brand.error(`Expected ${s} to be a poll notification key`),
 );
 
+export type ChatMessageNotificationKey = string & Brand.Brand<"ChatMessageNotificationKey">;
+const ChatMessageNotificationKey = Brand.refined<ChatMessageNotificationKey>(
+  (s) => s.startsWith("chatMessage::"),
+  (s) => Brand.error(`Expected ${s} to be a chat message notification key`),
+);
+
 export type NotificationKey =
   | PollNotificationKey
   | TeamNotificationKey
@@ -71,7 +77,8 @@ export type NotificationKey =
   | CallMirrorNotificationKey
   | ConversationNotificationKey
   | AgentConversationNotificationKey
-  | AppStreamNotificationKey;
+  | AppStreamNotificationKey
+  | ChatMessageNotificationKey;
 
 export const TeamNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(TeamNotificationKey));
 
@@ -105,6 +112,10 @@ export const AppStreamNotificationKeySchema = Schema.String.pipe(
 
 export const PollNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(PollNotificationKey));
 
+export const ChatMessageNotificationKeySchema = Schema.String.pipe(
+  Schema.fromBrand(ChatMessageNotificationKey),
+);
+
 export const NotificationKeySchema = Schema.Union(
   PollNotificationKeySchema,
   TeamNotificationKeySchema,
@@ -116,6 +127,7 @@ export const NotificationKeySchema = Schema.Union(
   ConversationNotificationKeySchema,
   AgentConversationNotificationKeySchema,
   AppStreamNotificationKeySchema,
+  ChatMessageNotificationKeySchema,
 );
 
 export const NotificationKeys = {
@@ -132,4 +144,5 @@ export const NotificationKeys = {
   agentConversationShare: (conversationId: string, memberId: string) =>
     AgentConversationNotificationKey(`agentConversation::${conversationId}::share::${memberId}`),
   appStream: (appStreamId: string) => AppStreamNotificationKey(`appStream::${appStreamId}`),
+  chatMessage: (messageId: string) => ChatMessageNotificationKey(`chatMessage::${messageId}`),
 } as const;

@@ -49,6 +49,7 @@ infrastructure failure, not model quality.
 | Run circle-agent routing commands or change its fixtures, simulated tools or scorers | `references/circle-agent-commands-and-fixtures.md` |
 | Run the Slack grouping or title evals | `references/eval-cli.md` (Slack grouping and titles) |
 | Run the chat import member matching or Discord reply chain evals | `references/eval-cli.md` (Chat import matching and reply chains) |
+| Run the promise detection eval (`pnpm evals structuring promise dry-run\|run\|rescore`) or change its labelled set, scorer or gate | `docs/architecture/circle-chat.mdx` (Promise eval) |
 | Choose a model per pipeline stage | [Model bake-off](#model-bake-off) below |
 
 For an unlisted AI task, start with `references/optimization-playbook.md` and

@@ -83,8 +83,10 @@ schemas, peer statuses such as `CONNECT_ENDED_PEER_STATUSES`, the conversion tra
 `CONNECT_CONVERSION_TRANSITION`, `ConnectConversionChoiceSchema` and
 `CONNECT_CONVERSION_STATUS_REASONS`, `connectCounterpart`, and everything
 in `schema/connectView`), `schema/permalinkUrls` (`circlePath`, `personPath` and the other path
-builders, including the Connect links `connectViewUrl`, `connectConversationUrl`,
-`connectReplyPath`, `CONNECT_REPLY_PARAM`, `connectJoinPath`, `connectJoinUrl` and
+builders, including `circleViewPath({ teamSlug, view })` for the `CIRCLE_VIEWS` (`apps` is the
+`/app-streams` log), the Connect links `connectViewUrl`, `connectConversationUrl`,
+`connectReplyPath`, `CONNECT_REPLY_PARAM`, `connectConversationsPath`, `connectMessagePath`,
+`connectMessageUrl`, `CONNECT_MESSAGE_PARAM`, `connectJoinPath`, `connectJoinUrl` and
 `CONNECT_JOIN_PATH`, whose URL builders take the share app's origin as `shareUrl`, and the
 [public link](#public-links) builders and parser it re-exports from `publicLinkUrls.ts`) and
 `schema/replyPermalink`. Each imports only `effect` and its sibling schema modules.
@@ -524,8 +526,9 @@ The backend analytics registry records `web_reference_resolved` (trigger, outcom
 category, content source, image and favicon presence, duration), `reference_context_written`
 (provider, kind, write or skip decision, model skip reason, latency, whether memory or a quote was
 available) and `reference_context_failed` (provider, kind, `invariant` or `generation`; `timeout`
-stays in the type for events captured before the generation call lost its timeout). None of them
-carries a URL, title or generated text.
+stays in the type for events captured before the generation call lost its timeout). Both carry
+`setting`: `conversation` for a post body or a filed message, `chat` for an unfiled chat message
+whose line came from the chat window. None of them carries a URL, title or generated text.
 
 ### Web and Reintersect reference identity
 
@@ -632,6 +635,42 @@ tagged union of `{ _tag: "unicode", emoji }` and `{ _tag: "custom", customEmojiI
 `decodeReactionKey` is for trusted stored columns, and `reactionEmojiKind` answers the `"standard"`
 or `"custom"` analytics value.
 
+### Member status
+
+`schema/memberStatus.ts` is the shared status contract for the dashboard, Zero mutators, backend
+and worker. `MEMBER_STATUS_DURATIONS` (`30m`, `1h`, `4h`, `today`, `week`, `forever`) with
+`MemberStatusDurationSchema`, `MemberPresenceOverrideSchema` (`idle`, `dnd`, `invisible`),
+`MemberPresence` (`online`, `idle`, `dnd`, `offline`), `CUSTOM_STATUS_TEXT_MAX` (100) and
+`MEMBER_STATUS_UNTIL_MAX` (366 days). `statusUntil({ duration, now, timeZone })` returns the end as a
+`Date`, or null for `forever`; `today` ends at the end of the member's local day and `week` at the
+end of their local Sunday, both through a zoned `DateTime`, falling back to UTC for a null or
+unknown zone. `activePresenceOverride` and `activeCustomStatus` drop a value whose `until` has
+passed. `resolveMemberPresence({ connected, autoIdle, override, until, now })` is what other people
+see: invisible or disconnected is `offline`, then `dnd`, then manual or automatic `idle`, else
+`online`. `displayedStatus({ customStatus, inCallSince })` returns `{ kind: "inMeeting", emoji,
+since }` while the member is in a Reintersect call (the UI maps it to copy) and otherwise
+`{ kind: "custom", ...customStatus }`. `dndSilencesAlert({ override, until, now, dndCallsRing,
+callRing })` is the one Do not disturb rule the worker and the dashboard share, and
+`CALL_RINGING_NOTIFICATION_TYPE` names the call-ring notification it exempts.
+
+### Time input
+
+`schema/timeInput.ts` holds what every "pick a time" mutator shares. `TimeInputSourceSchema`
+(`preset` or `typed`) is the closed analytics category for whether a time came from a quick pick or
+the natural-language field, and `isFutureWithin({ until, now, max })` is the window check (strictly
+after `now`, at most `max` ahead, where `max` is any `Duration` input). Activity snooze, follow-up
+reminders and member status validate with it on the client and the server.
+
+### Notification mutes
+
+`schema/notificationMute.ts` holds the one rule for whether a circle or DM mute is on.
+`NotificationMuteWindow` is the `notificationsMutedAt` and `notificationsMutedUntil` pair both rows
+carry; `isNotificationMuteActive(window, now)` is true while `notificationsMutedAt` is set and
+`notificationsMutedUntil` is empty or still ahead, and `nextNotificationUnmuteAt(window, now)`
+returns the end of a running timed mute so a client can schedule its own refresh. The dashboard,
+mobile and the DM mutator read it; workers express the same rule as a Prisma filter
+(`activeNotificationMuteWhere` in `apps/background-jobs/src/lib/notifications/notificationMute.ts`).
+
 ### Circle bookmarks
 
 `schema/teamBookmark.ts` owns the shapes a circle bookmark is validated with, shared by the Zero
@@ -650,7 +689,9 @@ bookmarks and folders in one circle.
 ### Circle agent
 
 `schema/circleAgent.ts` holds the identity of Reintersect as a participant in circle conversations
-(see [Circle agent](/architecture/circle-agent)).
+(see [Circle agent](/architecture/circle-agent)). `CIRCLE_AGENT_ACTOR_ID` and
+`CIRCLE_AGENT_DISPLAY_NAME` are defined in `@reintersect/database/circleAgent`, the lowest layer, so
+the database seeds can write the agent actor, and re-exported here unchanged.
 
 | Export | Description |
 | --- | --- |
@@ -1001,8 +1042,9 @@ Realtime activity code uses the same package for the dashboard/backend protocol 
 
 | Export | Use |
 | --- | --- |
-| `TypingScopeSchema` | Validates typing scopes for posts, replies, and direct messages. |
-| `ActivityStateSchema` | Validates the dashboard's desired realtime state: observed posts, watched typing scopes, the current viewing post, the focused-dashboard flag, and the currently viewed DM member. |
+| `TypingScopeSchema` | Validates typing scopes for posts, replies, direct messages, agent chats and circle chat (`{ kind: "circle", teamId }`, authorised by active membership of the circle). |
+| `ActivityStateSchema` | Validates the dashboard's desired realtime state: observed posts, watched typing scopes, the current viewing post, the focused-dashboard flag, the currently viewed DM member, and the optional `viewingCircle` (`{ teamId, view }`), which clients without circle views (mobile) omit. |
+| `CircleViewingSchema`, `CircleViewSchema`, `circleViewingKey(target)` | The circle view a member has open: a circle id and one of `CIRCLE_VIEWS` (`chat`, `conversations`, `board`, `table`, `files`, `apps`). The key is `{teamId}:{view}`, used for the client's refcounts and the server's recent-activity latch. |
 | `ActivitySnapshotSchema` | Validates streamed backend snapshots for typing members and viewing members. |
 | `ActivityReadySchema` | Validates the stream control event sent after the backend registers and initializes a listener. |
 | `ActivityStreamEventSchema` | Validates the complete activity stream protocol: readiness plus presence snapshots. |
@@ -1020,6 +1062,22 @@ which writes Reintersect's typing entry directly (see [Circle agent](/architectu
 
 Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rpc.ts` and the dashboard realtime store in `apps/dashboard/src/lib/realtimeActivity`. Changes here are cross-app protocol changes.
 
+### Home watermarks
+
+`activityHome.ts` holds the pure rules behind Home's "since you last looked" window. The
+`home.lookedAt` and `home.markCaughtUp` mutators, the dashboard Home and its preload share them.
+
+| Export | Use |
+| --- | --- |
+| `HOME_FIRST_VISIT_LOOKBACK` | How far back Home looks when there is no earlier look to measure from (24 hours). |
+| `HOME_FIRST_VISIT_ANCHOR` | The first-visit lookback counts back from the start of the current hour, so the browser, the optimistic mutator and the server mutator, which each read their own `now`, land on the same window. |
+| `lookAtHome(state, now)` | Records a look at Home. A new visit (the first one, or one after `HOME_VISIT_GAP`) moves `homeSinceAt` to the previous look, or to `HOME_FIRST_VISIT_LOOKBACK` before the start of the hour on a first visit; looks within one visit keep it steady. |
+| `homeSinceFor(state, now)` | The start of the "since you last looked" window: `state.homeSinceAt`, or the first-visit lookback while there is no state row or no watermark yet. |
+| `homeOnArrival(state, now)` | The state `home.lookedAt` will leave behind if Home opens at `now`: `touchMemberActive` then `lookAtHome`, as the server mutator runs them. Home and its preload read the window and the away brief from it, so the first frame already shows the window the look settles on and the look landing changes nothing. |
+| `homeArrivalChangesAt(state, now)` | The next moment `homeOnArrival` can name a different window or away window: the end of the visit gap, the next hour on a first visit, or the eight-hour away mark. The dashboard recomputes the projection then. |
+| `markHomeCaughtUp(state, now)` | Sets `caughtUpAt` and moves `homeSinceAt` to `now`. |
+| `pendingAwayWindow(state)` | The away window the brief covers, or none once the member has caught up since it ended. |
+
 ### Public links
 
 The contracts for [public links](/architecture/public-links) are browser-safe and shared by the
@@ -1030,7 +1088,8 @@ never evaluates the `types` barrel) holds the wire schemas:
 
 | Export | Shape |
 | --- | --- |
-| `PublicLinkKindSchema`, `PublicLinkKind` | `post`, `decision`, `agentChat`, `passport` |
+| `PublicLinkKindSchema`, `PublicLinkKind` | `post`, `decision`, `agentChat`, `passport`, `chatMessage`, `chatConversation` |
+| `PublicLinkShapeSchema`, `PublicLinkShape` | `whole` or `outcome`, what a chat conversation link shows |
 | `PublicLinkSchema`, `PublicLink`, `PublicLinkEncoded` | A union on `kind`; each member has `link` (`title`, `snapshotAt`, `includeReplies`), `workspace` (`name`, `logoUrl` or null, `seed`), `circle` (`name`, `emoji`, or null for chats and passports), `sharer` (`ConnectViewAuthorSchema`) and that kind's `payload` |
 | `PublicPostPayloadSchema` | `conversation` (`ConnectViewConversationSchema`) and `replies` (`ConnectViewReplyPageSchema` or null) |
 | `PublicDecisionPayloadSchema` | `decision` (`ConnectViewDecisionSchema`), `post` (`title`, `author`) and `resources` |
@@ -1039,8 +1098,14 @@ never evaluates the `types` barrel) holds the wire schemas:
 | `PublicChatTurnSchema` | `user` (`id`, `createdAt`, `author`, `content` as `ConnectViewDocumentSchema`, `fileIds`) or `assistant` (`id`, `createdAt`, `parts`) |
 | `PublicChatPartSchema` | `text` (`markdown`) or `step` (`title`, `icon`, `count`, a positive integer for merged equal steps) |
 | `PublicChatStepIconSchema` | The closed icon names a step may use (`terminal`, `pencil`, `search`, `toolkit`, `bot` and the rest), drawn by the share app |
-| `PublicLinkMediaSchema`, `PublicLinkMedia` | A manifest row (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and `size`); backend-only |
+| `PublicChatMessagePayloadSchema` | `message` (`PublicChatMessageSchema`), `conversation` (`title`, or null for a message no conversation holds) and `resources` |
+| `PublicChatConversationPayloadSchema` | A union on `shape`: `whole` (`card`, `opening` or null, `items`, `omitted`, `resources`) or `outcome` (`card`, `resources`) |
+| `PublicChatMessageSchema`, `PublicChatReplyTargetSchema`, `PublicChatAgentCardSchema` | One message (`id`, `author`, `createdAt`, `editedAt`, `content`, `fileIds`, `gif`, `replyTo`, `reactions`, `cards`); its reply target (`message` with `messageId`, `author`, `snippet`, `attachmentCount`, `onPage`, or `unavailable`); one line per agent block (`kind` `run`, `decision` or `chat`, `title`, `state`) |
+| `PublicChatItemSchema` | A timeline entry by `_tag`: `message`, `call`, `callTopic`, `run`, `decision` or `agreed` |
+| `PublicChatCardSchema`, `PublicChatOpeningSchema` | The conversation card (`title`, `whereStands`, `status`, `agreed`, `decision`, `openQuestions`, `people`, `startedBy`, `startedAt`, `lastMessageAt`, `messageCount`) and what a person wrote to open it |
+| `PublicLinkMediaSchema`, `PublicLinkMedia` | A manifest row (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and `size`, and `messageId` for a chat message's upload); backend-only |
 
+The chat schemas live in `types/publicChat.ts` and are re-exported from `types/publicLink.ts`.
 The payloads reuse the Connect viewer schemas, so a stored snapshot decodes only while those stay
 compatible; keep `connectView*` changes additive. The same holds for `PassportSchema` in
 `types/passport.ts`, which the backend's Passport endpoint, `@reintersect/passport-svelte` and the
@@ -1066,7 +1131,7 @@ Every builder takes the share app's origin as `origin`:
 
 | Export | Purpose |
 | --- | --- |
-| `PUBLIC_LINK_SEGMENTS` | The path segment per kind: `post`, `decision`, `chat` (for `agentChat`), `passport` |
+| `PUBLIC_LINK_SEGMENTS` | The path segment per kind: `post`, `decision`, `chat` (for `agentChat`), `passport`, `message` (for `chatMessage`), `conversation` (for `chatConversation`) |
 | `publicLinkPath({ kind, token })`, `getPublicLinkPermalink`, `getPublicLinkEmbedUrl` | `/<segment>/<token>`, the absolute page URL, and the `/embed/<segment>/<token>` URL |
 | `publicLinkEmbedPath({ kind, token })`, `kindOfSegment(segment)` | `/embed/<segment>/<token>`, and the kind for a URL segment as an `Option` |
 | `getPublicLinkEmbedHtml({ origin, kind, token, frameTitle, width? })` | The iframe the dashboard's "Copy code" copies and `/oembed` returns, with the src and title HTML-escaped |
@@ -1078,8 +1143,20 @@ Every builder takes the share app's origin as `origin`:
 `errors/publicLinks.ts` (from `@reintersect/effect/errors`) holds `PublicLinkUnavailableError` (404,
 no fields, the one answer for every unreadable link), `PublicLinksDisabledError` (the workspace
 switch is off), `PublicLinkNotShareableError { reason }` (`PublicLinkNotShareableReason`:
-`external_circle`, `unsupported_post`, `no_decision`, `not_owner`, `no_passport`) and `PublicLinkTooLargeError`
+`external_circle`, `unsupported_post`, `no_decision`, `not_owner`, `no_passport`, `not_chat`,
+`unsupported_message`, `no_conversation`, `chat_circle` for a post link in a chat circle while
+`circle-chat` is on) and `PublicLinkTooLargeError`
 (the snapshot is over 2 MB).
+
+`@reintersect/effect/publicLinks` holds the client-safe rules. `PublicLinkSource` has one member
+per kind; the chat members are `{ kind: "chatMessage", messageId, teamId, editedAt, unsupported }`
+and `{ kind: "chatConversation", postId, teamId, messageCount, cardRevision, phaseChangedAt,
+currentDecisionId, unsupported }`. `canSharePublicly` also needs `chatSurface` (a chat circle with
+`circle-chat` on) for those two. `publicLinkFreshness` reads `shape` and `snapshotAt` from the link
+and answers `edited` for a message edited after the snapshot, `newMessages` for a whole
+conversation, and `movedOn` for an outcome whose card revision, phase or Decision changed.
+`PublicLinkEntry` adds `message_menu`, `message_chip`, `conversation_menu`, `conversation_chip` and
+`conversation_row_menu`.
 
 The feature flag `public-links` (boolean) is typed in `src/types/featureFlags.ts`. The backend
 events are under [Public link events](#public-link-events).
@@ -1945,14 +2022,15 @@ creation fails after its attempts.
 
 `BackendAnalyticsEventProperties` registers the [public link](/architecture/public-links)
 outcomes. Every `public_link_*` event carries `link_kind` (`PublicLinkKind`) and `target_link_id`;
-the source events add `target_source_id` (the post, conversation or passport member id). None
+the source events add `target_source_id` (the post, message, conversation or passport member id)
+and `link_shape` (`whole` or `outcome`; always `whole` outside chat conversation links). None
 carries a token, URL or title.
 
 | Event | Extra properties | Captured by |
 | --- | --- | --- |
 | `public_link_created`, `public_link_rotated` | `target_source_id`, `include_replies`, `include_people` | The `publicLinks.create` and `publicLinks.rotate` server overrides, after commit |
 | `public_link_stopped` | `target_source_id`, `stopped_by` (`sharer` or `admin`) | The `publicLinks.stop` override |
-| `public_link_opened` | None | `POST /public-links/:token/open`, through the sharer |
+| `public_link_opened` | `link_shape` | `POST /public-links/:token/open`, through the sharer |
 | `public_link_conversion_started` | None | `GET /public-links/:token/start`, under an anonymous `public-link:` distinct id |
 | `public_link_workspace_created` | `target_workspace_id` | `createWorkspace`, when it consumes a public link claim |
 | `workspace_public_links_changed` | Only `enabled`, `revoked_link_count` and `revoked_recap_count` | The `org.setPublicLinksEnabled` override, when the value changed |
@@ -1960,14 +2038,17 @@ carries a token, URL or title.
 ### AI observability service
 
 `AiObservability` (`src/services/aiObservability`) captures PostHog LLM analytics events
-(`$ai_generation`, `$ai_span`, `$ai_trace`) over `PosthogService`. Callers open a trace with
+(`$ai_generation`, `$ai_embedding`, `$ai_span`, `$ai_trace`) over `PosthogService`. Callers open a trace with
 `withAiTrace(init)(effect)`, which provides the ambient `CurrentAiTrace`, records latency from
 `Clock`, and emits the `$ai_trace` on success, failure, or interruption. They nest work with
 `withAiSpan(options)(effect)`; `setAiTraceOutput` records the trace's output state from inside.
 `captureGeneration` reads the ambient trace (or creates a standalone one), derives the PostHog
 provider and the cost policy from `modelProvider` (subscription providers are forced to `$0`,
 OpenRouter keeps provider pricing plus a passed `totalCostUsd`), drops fixture models, applies
-the payload budget in `payloadBudget.ts`, and enqueues through `captureAi`. The
+the payload budget in `payloadBudget.ts`, and enqueues through `captureAi`. `captureEmbedding`
+records one embedding request as an `$ai_embedding` on the regular capture lane: model, provider,
+input count, dimensions, input tokens, latency, HTTP status, outcome and the provider's
+`totalCostUsd` under the same cost policy. It never sends the embedded texts. The
 `messages/` mappers turn `@effect/ai` prompts and responses or AI SDK messages and content parts
 into the OpenAI-style message shape PostHog renders, including tool calls as `function` parts and
 tool results as `tool` messages. Capture runs wherever the PostHog credentials are configured;
@@ -2021,7 +2102,8 @@ optional `referring_workspace_id`), and `invite_code_rejected` (`reason`, the
 Reintersect's turns in circle conversations add `circle_agent_turn_completed` (`outcome` is a
 `CircleAgentTurnOutcome`, `failure_reason` a `CircleAgentTurnFailureReason`, plus step, tool,
 change and duration counts) and `circle_agent_action_taken` (`toolkit_slug`, `effect`, `status`),
-both with `trigger` typed as `CircleAgentTrigger`. Existing events gained optional properties:
+both with `trigger` typed as `CircleAgentTrigger`; the turn event's `source` is `post`, `reply` or
+`inline_reply`. Existing events gained optional properties:
 `origin` (`"post"` or `"circle_agent"`) on `agent_execute_started` and `decision_requested`,
 `remember_surface` on `agent_memory_remembered_manually`, `"circle_agent"` in
 `AgentMemoryForgetSurface`, `circle_agent_trigger` on `message_board_post_created` and
@@ -2030,6 +2112,18 @@ Both of those post events also carry the required `quote_count` and `table_count
 the stored content).
 The `circle-agent` boolean flag is typed in `src/types/featureFlags.ts`. See
 [Circle agent](/architecture/circle-agent#analytics).
+
+Reintersect in a DM adds `dm_agent_mentioned` (`message_id` and `trigger`, a `DmAgentTrigger`:
+`mention`, `inline_reply` or `edit`, backend), `dm_agent_turn_completed`
+(`outcome` is a `DmAgentTurnOutcome`: `answer`, `run`, `handoff`, `call`, `reaction`, `report`,
+`no_model`, `paused` or `failed`, plus step, tool, connection, memory and mention counts) with one
+`dm_agent_action_taken` per recorded action (`toolkit_slug`, `effect`, `status`), both from the
+worker, and `dm_agent_reaction_removed` (`message_id`, `emoji`, `emoji_kind`, `by_message_author`),
+captured by the `messageReaction.deleteAgent` override when either person removes Reintersect's
+reaction. A run, a planned call and a reaction are outcomes of the one turn event. Planned 1:1
+calls reuse the call events: `call_reminder_sent` and `call_rescheduled`, `call_cancelled`,
+`call_renamed` and `call_rsvp_recorded` from the pair arms; `dm_call_ring_outcome` is captured only
+for a call that rang. See [Circle chat: DM extras](/architecture/circle-chat#dm-extras).
 
 Claude Code and Codex agents ([architecture](/architecture/ai#claude-code-and-codex-agents)) add
 `agent_kind` (`ConversationType`: `reintersect`, `claudeCode`, or `codex`, taken from the
@@ -3442,9 +3536,12 @@ app, for the agent's `GetRecentActivity` tool. The key is
 write runs `LPUSH`, `LTRIM 0 149`, and `EXPIRE` (30 days) in one `MULTI`, so an inactive member's
 key disappears on its own. Entries are the closed `RecentActivityEntry` union in `schema.ts`
 (post created, edited, viewed; reply created, edited; reaction given on a post, reply, or DM message;
-DM sent, DM viewed; agent conversation viewed), each stamped with `at` in epoch milliseconds when it
+DM sent, DM viewed; agent conversation viewed; circle chat message sent with its circle and the
+Conversation it was filed in, or `null`; unfiled chat message edited; circle view opened, with
+`view` one of `CIRCLE_VIEWS`), each stamped with `at` in epoch milliseconds when it
 is recorded, and read back with `Schema.parseJson`, so a malformed or foreign entry is dropped
-rather than failing the read. `PUBLIC_RECENT_ACTIVITY_KINDS` is the subset a tool may return.
+rather than failing the read. Kinds are only ever added, never reshaped or removed, so entries
+already stored keep decoding. `PUBLIC_RECENT_ACTIVITY_KINDS` is the subset a tool may return.
 
 `record(memberId, event)` never blocks and never fails: it offers to a sliding in-process queue
 (`batch.ts`) that a drain fiber empties with `Stream.groupedWithin` (200 entries or one second),
@@ -3475,6 +3572,20 @@ constants on it from `APP_STAGE`: `appUrl`, `backendUrl` and `shareUrl`. In deve
 `:3000` and `:5178` (`:5177` and `:3007` for the first two under Playwright). The share app imports
 the same function from `clientUtils` because its browser bundle can't load `appUrl.ts`, which reads
 `process.env` at module load.
+
+### Conversation titles and bylines
+
+`src/utils/conversationTitle.ts` (in both barrels) holds the one rule for naming a conversation.
+`conversationTitleText({ written, machine })` returns the trimmed written title, else the trimmed
+machine title (`TeamMessageBoardPost.aiGeneratedTitle`, mirrored from `ConversationCard.titleText`),
+else `Option.none()`; callers supply their own untitled label. A conversation Reintersect derives
+from chat has an empty written title, so it always reads its machine title.
+`conversationHasByline(authorKind)` is false for the `agent` kind: a derived conversation is
+authored by the circle agent actor, so surfaces show no byline for it and keep the circle name.
+Each layer wraps the rule once: `conversationTitlePlainText` and `conversationTitleMarkdown` in
+`@reintersect/tiptap/server`, `conversationTitleLabel` and `conversationTitleContent` in
+`@reintersect/tiptap-svelte`, and `conversationHitTitle` and `conversationRowTitle` in the dashboard
+(Meilisearch hits and Zero rows).
 
 ### Limit schedules
 
@@ -3638,7 +3749,8 @@ called for a connection that reads `disconnected` or `revoked`, `ConnectViewSign
 (HTTP 401) when a viewer request carries no live session, `ConnectViewNotOnRosterError` (HTTP 403,
 `displayName`) when the daily recheck finds the viewer gone from the channel, and the Slack channel
 and installation errors). `circle_created` carries
-`circle_external` so external circles can be told apart from ordinary ones.
+`circle_external` so external circles can be told apart from ordinary ones, and `circle_kind`
+(`chat` or `posts`) so chat circles can be told apart from conversations-only ones.
 `src/schema/connect.ts` holds the closed peer kind (`reintersect`, `slack`, `discord`), status and
 backfill literals, `ConnectChatProviderSchema` (`slack`, `discord`) with `CONNECT_CHAT_PEER_KINDS`,
 the kinds that make a peer a chat peer, `isConnectChatProvider` (the one guard for a chat peer
@@ -3679,6 +3791,24 @@ and `fileIds`) or `ConnectViewEventRowSchema` (`postResolved` and `postDecisionU
 `ConnectViewStartSchema` (`{ inviteToken }`) is the success of
 `POST /connect/view/:connectionId/:key/start`. Document bodies are a string-keyed record
 (`ConnectViewDocumentSchema`) because no Tiptap document schema is importable from this package.
+
+`src/schema/connectViewChat.ts`, re-exported through `connectView.ts`, holds the chat page.
+`ConnectViewSurfaceSchema` (`chat` or `conversations`) is `ConnectViewCircleSchema.surface`, and
+`ConnectViewConversationBaseSchema.fromChat` marks a conversation Reintersect derived from chat;
+both are optional on the wire with `conversations` and `false` as defaults, because the share app
+and the backend deploy separately. `ConnectViewChatPageSchema`
+(`{ items, previousCursor, nextCursor, anchorId, resources }`) pages `ConnectViewChatRowSchema`, a
+union on `kind`: `ConnectViewChatMessageRowSchema` (`id` is the stream entry and the cursor,
+`messageId` the message; `content` carries no upload nodes, `fileIds` lists them for the tray,
+`gif` marks a body that is one remote image; `replyTo` is a `ConnectViewChatReplyTargetSchema`,
+`message` with a `snippet` of at most `CONNECT_VIEW_CHAT_SNIPPET_LENGTH` characters and an
+`attachmentCount`, or `unavailable`; `conversation` is a `ConnectViewChatConversationSchema`
+`{ id, title, viewerPath }` or null), `ConnectViewChatAnchorRowSchema` (a written conversation's
+card: its label, `author`, an `excerpt` of at most `CONNECT_VIEW_CHAT_EXCERPT_LENGTH` characters,
+`replyCount`, `lastActivityAt`) and `ConnectViewChatCallRowSchema` (`callId` into the resources).
+The `textReactions`, `slack` and `chat` resource tables of a chat page are keyed by `messageId`.
+`connectMessagePath({ connectionId, key, messageId, search? })` is the link to one message,
+`/connect/<id>/<key>?message=<messageId>#chat-<messageId>`.
 
 Every page carries `ConnectViewResourcesSchema`, a side table the viewer merges across pages and
 reads through its Tiptap data adapters: `files` (by file id: `kind`, `name`, `mimeType`, `size`,
@@ -3792,12 +3922,17 @@ time; a call without them fails as not configured), with the scopes in `SLACK_CO
 `postBotMessage` (`text`, `blocks`, `threadTs`, `username`, `iconUrl`, `unfurl`; there is no
 broadcast option, so a threaded reply never reaches the channel), `updateMessage`, `deleteMessage`, `joinConversation`, `conversationInfo`,
 `listBotConversations`, `userInfo`, `pinMessage`, `unpinMessage`, `reactionsAdd`,
-`reactionsRemove`, `reactionsGet` and `fileInfo`. `pinMessage` treats `already_pinned` as done and
+`reactionsRemove`, `reactionsGet`, `recentMessages` and `fileInfo`. `pinMessage` treats `already_pinned` as done and
 `unpinMessage` (`pins.remove`) treats `no_pin` as done. `reactionsAdd` and `reactionsRemove` take
 the message (`channelId`, `ts`) and the Slack emoji `name`; `reactions.add` treats
 `already_reacted` and `reactions.remove` treats `no_reaction` as done. `reactionsGet` reads a
 message's reactions in full as `SlackMessageReaction` (`name`, `users`, `count`), an empty list for
-a message without any.
+a message without any. `recentMessages({ token, channelId, threadTs, since })`
+(`recentMessages.ts`) reads up to 15 messages (`SLACK_RECENT_MESSAGES_LIMIT`, the most Slack
+returns to an app outside its Marketplace) since a time, from `conversations.history`, or from
+`conversations.replies` when `threadTs` is set, and returns each one's `ts`, `threadTs` and block
+ids with `hasMore`. It makes one attempt, like the write calls; Connect uses it to see whether a
+retried post already landed.
 `userInfo` returns a `SlackBotUser` with `email` (`None` unless the installation granted
 `users:read.email`) and `isAdmin`, `isOwner` and `isPrimaryOwner`. `respond({ responseUrl,
 message })` (`respond.ts`) posts an ephemeral message, replacing the original when
@@ -3872,8 +4007,12 @@ events when Discord arrived.
 `services` barrel) is the Connect chat core both the backend and the worker run:
 `ingestChatEvent` (the one transaction that dedupes a Slack or Discord event on its id, keeps its
 payload when a connected channel listens, and writes the deliveries; `ChatEventRoute`,
-`IngestChatEventOptions`), `assertNoActiveChatPeer`, `revokeChatInstallation`, `pauseChatPeer`, and
-the roster writer: `applyRosterSnapshot` (a bulk diff of a full member list), `applyRosterJoin`,
+`IngestChatEventOptions`), the drain wake (`CONNECT_WAKE_CHANNEL`, `wakeConnectDrain`, which
+publishes one message over the shared Redis connection when the process has `RedisClientService`,
+gives up after `CONNECT_WAKE_TIMEOUT`, and turns every failure and defect into one warning so it
+never fails its caller, and `connectWakeSignals`, the subscription the worker's drain listens on;
+see [Connect: Wakes](/architecture/connect#wakes)), `assertNoActiveChatPeer`, `revokeChatInstallation`,
+`pauseChatPeer`, and the roster writer: `applyRosterSnapshot` (a bulk diff of a full member list), `applyRosterJoin`,
 `applyRosterLeave`, `applyRosterProfile`, `freezeRoster`, `refreshRosterCount` (present people who
 are neither bots nor forgotten) and `isOnRoster` (`present` rows, forgotten or not), with their `Roster*`
 and option types and `CONNECT_ROSTER_SYNC_JOB_OPTIONS` (4 attempts, exponential from 30 seconds,

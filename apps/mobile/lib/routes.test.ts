@@ -76,6 +76,9 @@ describe("web link routing", () => {
     });
     expect(redirectUrlToRoute("/settings/circle/frens")).toBe("/circle/frens/settings");
     expect(redirectUrlToRoute("/settings/circle/frens/apps")).toBe("/circle/frens/settings/apps");
+    expect(redirectUrlToRoute("/settings/circle/frens/webhooks")).toBe(
+      "/circle/frens/settings/apps",
+    );
     expect(redirectUrlToRoute("/settings/circle/frens/integrations/github")).toEqual({
       pathname: "/circle/[slug]/settings/integrations/[provider]",
       params: { slug: "frens", provider: "github" },

@@ -1,12 +1,15 @@
 import type { FeatureFlagNames } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
+import { E2E_SWITCHABLE_FLAGS, e2eFlagSwitchOf } from "@reintersect/effect/schema";
 import { PosthogService } from "@reintersect/effect/services";
-import { Config, Effect, FiberRef, Option } from "effect";
+import { Array, Config, Effect, FiberRef, Option } from "effect";
 
 export const AGENT_MEMORY_FLAG = "agent-memory";
 
 export const MemoryFeatureGateOverride = FiberRef.unsafeMake(false);
+
+const CHAT_JOBS_ON_BY_DEFAULT_IN_PLAYWRIGHT = false;
 
 const inPlaywright = Config.boolean("IN_PLAYWRIGHT").pipe(Config.withDefault(false), Effect.orDie);
 
@@ -56,10 +59,30 @@ const evaluateForOrganization = Effect.fn("memory.flag.evaluate")(function* ({
   });
 });
 
+const enabledInPlaywright = Effect.fn("memory.flag.playwright")(function* ({
+  flag,
+  organizationId,
+}: OrganizationFlagOptions) {
+  const db = yield* PrismaService;
+
+  if (!Array.some(E2E_SWITCHABLE_FLAGS, (switchable) => switchable === flag)) return false;
+
+  const organization = yield* db.organization
+    .findUnique({ where: { id: organizationId }, select: { metadata: true } })
+    .pipe(Effect.map(Option.fromNullable), Effect.orDie);
+  const { e2eFlagsOff, e2eWorkerFlagsOn } = e2eFlagSwitchOf(
+    Option.getOrNull(Option.flatMapNullable(organization, ({ metadata }) => metadata)),
+  );
+
+  if (Array.some(e2eFlagsOff, (off) => off === flag)) return false;
+
+  return CHAT_JOBS_ON_BY_DEFAULT_IN_PLAYWRIGHT || Array.some(e2eWorkerFlagsOn, (on) => on === flag);
+});
+
 export const evaluateOrganizationFlag = Effect.fn("memory.flag.organization")(function* (
   options: OrganizationFlagOptions,
 ) {
-  if (yield* inPlaywright) return false;
+  if (yield* inPlaywright) return yield* enabledInPlaywright(options);
   if (yield* FiberRef.get(MemoryFeatureGateOverride)) return true;
 
   return yield* Effect.if(dev, {

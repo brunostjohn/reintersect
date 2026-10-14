@@ -24,7 +24,7 @@
 
   interface Props {
     callId: string;
-    teamId: string;
+    teamId: string | null;
     people: ReadonlyMap<string, RecapPerson>;
     pane: RecapPaneProps;
     controller?: ZeroVirtualListController<CallRecapChatMessageRow, MessageStartRow>;

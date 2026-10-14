@@ -69,8 +69,9 @@ export const callRelationshipsFor = Effect.fn("calls.relationships.call")(functi
     organizationId: auth.org.id,
   });
   const extrasEnabled = yield* memoryExtrasEnabled({ org: auth.org, user: auth.user });
+  const teamId = Option.fromNullable(call.teamId);
 
-  if (!extrasEnabled) return NO_CALL_RELATIONSHIPS;
+  if (!extrasEnabled || Option.isNone(teamId)) return NO_CALL_RELATIONSHIPS;
 
   const participants = yield* db.callParticipant.findMany({
     where: { callId, kind: "guest" },
@@ -89,7 +90,7 @@ export const callRelationshipsFor = Effect.fn("calls.relationships.call")(functi
   );
   const relationships = yield* loadCircleRelationships({
     organizationId: auth.org.id,
-    teamId: call.teamId,
+    teamId: teamId.value,
     emails: [
       ...Array.map(guests, ({ email }) => email),
       ...Array.map(invites, ({ email }) => email),

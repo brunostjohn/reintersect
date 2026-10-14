@@ -1,4 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
+import { markContextOff } from "$e2e/fixtures/circleChatSwitch";
 import {
   expect,
   expectNoBoundary,
@@ -18,6 +19,7 @@ const withMobilePage = async (browser: Browser, run: (page: Page) => Promise<voi
     viewport: { width: 390, height: 844 },
   });
   await interceptPicsum(context);
+  await markContextOff(context);
   const page = await context.newPage();
 
   try {

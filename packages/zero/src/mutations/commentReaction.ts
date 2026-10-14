@@ -5,7 +5,9 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException, NotAllowedException } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
-import { assertCircleWritable, findLockedCommentPost } from "#mutations/lockedEntities";
+import { logReactionRemovals } from "#mutations/circleChat/serverHooks";
+import { joinCircle } from "#mutations/circleMembership";
+import { assertCircleWritable, findLockedCircleMessage } from "#mutations/lockedEntities";
 import { assertReactionRemovable } from "#mutations/reactionRemoval";
 
 interface SessionTeamMemberOptions {
@@ -24,6 +26,37 @@ const sessionTeamMember = Effect.fn("reaction.sessionTeamMember.client")(functio
     .pipe(Effect.andThen(Option.fromNullable));
 });
 
+interface RemovedReaction {
+  readonly id: string;
+  readonly commentId: string;
+  readonly emoji: string;
+  readonly anchor?: unknown;
+  readonly actorId?: string | null;
+  readonly createdAt: number;
+  readonly createdByTeamMember?: { readonly memberId: string } | undefined;
+}
+
+interface ReactionRemovalsOptions {
+  readonly teamId: string;
+  readonly removedByMemberId: string;
+  readonly reactions: ReadonlyArray<RemovedReaction>;
+}
+
+const logRemovedReactions = ({ teamId, removedByMemberId, reactions }: ReactionRemovalsOptions) =>
+  logReactionRemovals(
+    Array.map(reactions, (reaction) => ({
+      teamId,
+      commentId: reaction.commentId,
+      reactionId: reaction.id,
+      emoji: reaction.emoji,
+      anchor: reaction.anchor ?? null,
+      reactorMemberId: reaction.createdByTeamMember?.memberId ?? null,
+      reactorActorId: reaction.actorId ?? null,
+      removedByMemberId,
+      reactedAt: reaction.createdAt,
+    })),
+  );
+
 export const commentReactionClientMutators = {
   create: defineEffectMutator(
     Schema.Struct({
@@ -39,11 +72,12 @@ export const commentReactionClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      const { post } = yield* findLockedCommentPost({ commentId, ctx });
+      const { teamId } = yield* findLockedCircleMessage({ commentId, ctx });
 
-      yield* assertCircleWritable(post.teamId);
+      yield* assertCircleWritable(teamId);
+      yield* joinCircle({ teamId, ctx, source: "reaction" });
 
-      const teamMember = yield* sessionTeamMember({ teamId: post.teamId, ctx });
+      const teamMember = yield* sessionTeamMember({ teamId, ctx });
 
       const reactions = yield* tx.run(
         builder.teamMessageBoardPostCommentReaction
@@ -88,11 +122,11 @@ export const commentReactionClientMutators = {
     Effect.fn("commentReaction.delete.client")(function* ({ args: { emoji, commentId }, ctx }) {
       const tx = yield* TransactionService;
 
-      const { post } = yield* findLockedCommentPost({ commentId, ctx });
+      const { teamId } = yield* findLockedCircleMessage({ commentId, ctx });
 
-      yield* assertCircleWritable(post.teamId);
+      yield* assertCircleWritable(teamId);
 
-      const teamMember = yield* sessionTeamMember({ teamId: post.teamId, ctx });
+      const teamMember = yield* sessionTeamMember({ teamId, ctx });
 
       const reactions = yield* tx
         .run(
@@ -118,6 +152,7 @@ export const commentReactionClientMutators = {
           }),
         { discard: true },
       );
+      yield* logRemovedReactions({ teamId, removedByMemberId: ctx.memberId, reactions });
     }),
   ),
   deleteById: defineEffectMutator(
@@ -128,11 +163,11 @@ export const commentReactionClientMutators = {
     Effect.fn("commentReaction.deleteById.client")(function* ({ args: { id, commentId }, ctx }) {
       const tx = yield* TransactionService;
 
-      const { post } = yield* findLockedCommentPost({ commentId, ctx });
+      const { teamId } = yield* findLockedCircleMessage({ commentId, ctx });
 
-      yield* assertCircleWritable(post.teamId);
+      yield* assertCircleWritable(teamId);
 
-      const teamMember = yield* sessionTeamMember({ teamId: post.teamId, ctx });
+      const teamMember = yield* sessionTeamMember({ teamId, ctx });
 
       const reaction = yield* tx
         .run(
@@ -147,9 +182,14 @@ export const commentReactionClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* assertReactionRemovable({ reaction, teamId: post.teamId, ctx });
+      yield* assertReactionRemovable({ reaction, teamId, ctx });
 
       yield* tx.mutate.teamMessageBoardPostCommentReaction.delete({ id: reaction.id });
+      yield* logRemovedReactions({
+        teamId,
+        removedByMemberId: ctx.memberId,
+        reactions: [reaction],
+      });
     }),
   ),
 };

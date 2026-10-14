@@ -12,6 +12,7 @@ import type {
   DBTransaction,
   ServerSchema,
 } from "@reintersect/database/zero/internals";
+import type { CircleChatServerLog } from "@reintersect/zero/mutations";
 import { PrismaClientService, PrismaTransactionClientService } from "@reintersect/database";
 import { executePostgresQuery, ZQLDatabase } from "@reintersect/database/zero/server";
 import {
@@ -20,11 +21,18 @@ import {
 } from "@reintersect/effect/clientServices";
 import { deferredJobStore } from "@reintersect/effect/utils";
 import { schema } from "@reintersect/zero";
+import { type ServerDbTransaction, serverTransactionContext } from "@reintersect/zero/server";
 import { type Context, Effect, Exit, Runtime } from "effect";
 
 type PrismaClient = Context.Tag.Service<typeof PrismaClientService>;
 
 type PrismaTransactionClient = Context.Tag.Service<typeof PrismaTransactionClientService>;
+
+type ProvidedInTransaction =
+  | TransactionService
+  | PrismaTransactionClientService
+  | ServerDbTransaction
+  | CircleChatServerLog;
 
 class SharedPrismaTransaction implements DBTransaction<PrismaTransactionClient> {
   constructor(readonly wrappedTransaction: PrismaTransactionClient) {}
@@ -58,8 +66,7 @@ class RolledBack {
 export const runInServerTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const prisma = yield* PrismaClientService;
-    const runtime =
-      yield* Effect.runtime<Exclude<R, TransactionService | PrismaTransactionClientService>>();
+    const runtime = yield* Effect.runtime<Exclude<R, ProvidedInTransaction>>();
 
     const deferred: Effect.Effect<unknown, unknown, never>[] = [];
     const database = new ZQLDatabase(new SharedPrismaConnection(prisma), {
@@ -74,15 +81,12 @@ export const runInServerTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) 
             const settled = await Runtime.runPromiseExit(runtime)(
               effect.pipe(
                 Effect.provide(createTransactionLayer(tx as unknown as Transaction<LiveSchema>)),
+                Effect.provide(serverTransactionContext(tx)),
                 Effect.provideService(
                   PrismaTransactionClientService,
                   tx.dbTransaction.wrappedTransaction,
                 ),
-              ) as Effect.Effect<
-                A,
-                E,
-                Exclude<R, TransactionService | PrismaTransactionClientService>
-              >,
+              ) as Effect.Effect<A, E, Exclude<R, ProvidedInTransaction>>,
             );
 
             if (Exit.isFailure(settled)) throw new RolledBack(settled);

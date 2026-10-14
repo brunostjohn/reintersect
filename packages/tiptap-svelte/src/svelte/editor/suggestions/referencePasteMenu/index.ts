@@ -4,7 +4,6 @@ export {
   REFERENCE_PASTE_DEFAULT_INDEX,
   REFERENCE_PASTE_ITEMS,
   type ReferencePasteChooseMethod,
-  type ReferencePasteDismissMethod,
   type ReferencePasteItem,
   type ReferencePasteKeyDownProps,
 } from "./referencePasteItems";

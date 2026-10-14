@@ -27,9 +27,14 @@ import { ChatImportSchedulerLive } from "#chatImport/scheduler";
 import { CircleAgentCallCreatorLive } from "#circleAgent/callCreator";
 import { CircleAgentCheckBackSchedulerLive } from "#circleAgent/checkBackScheduler";
 import { CircleAgentSchedulerLive } from "#circleAgent/scheduler";
+import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
+import { CircleChatPeriodicSchedulerLive } from "#circleChat/periodicScheduler";
+import { CircleChatSchedulingLive } from "#circleChat/schedulingLive";
 import { ConnectChatRosterSchedulerLive } from "#connect/chat/rosterScheduler";
 import { ConnectDiscordGatewayLive } from "#connect/discord/gateway/live";
 import { ConnectLive } from "#connect/live";
+import { DmExtrasActivitySourcesLive } from "#dmExtras/activitySources";
+import { DmExtrasSchedulingLive } from "#dmExtras/schedulingLive";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
@@ -43,6 +48,7 @@ import { MemorySchedulerLive } from "#memory/scheduler";
 import { WarmupSchedulerLive } from "#modelWarmup/scheduler";
 import { WarmupSenderLive } from "#modelWarmup/sender";
 import { NotificationsLive as NotificationsLiveHandler } from "#notificationHandler";
+import { CircleChatNotificationSchedulingLive } from "#notifications/circleChat/schedulingLive";
 import { NotificationRelevanceSchedulerLive } from "#notifications/relevanceScheduler";
 import { RetoolRPCService } from "#retoolRpc/index";
 import {
@@ -157,6 +163,11 @@ const JobSchedulingLive = Layer.mergeAll(
   ConnectChatRosterSchedulerLive,
   WarmupSchedulerLive,
   WaitlistStreamSchedulerLive,
+  CircleChatSchedulingLive,
+  CircleChatNotificationSchedulingLive,
+  StructuringSchedulingLive,
+  CircleChatPeriodicSchedulerLive,
+  DmExtrasSchedulingLive,
 ).pipe(
   Layer.provide(
     Layer.mergeAll(BackgroundJobs.Default, Notifications.Default, RedisClientService.Default),
@@ -212,9 +223,11 @@ const NotificationsLive = NotificationsLiveHandler.pipe(
   Layer.provide(MainLive),
   Layer.provide(NotificationsOnWorker.Default),
   Layer.provide(NotificationSchedulingLive),
+  Layer.provide(DmExtrasActivitySourcesLive.pipe(Layer.provide(MainLive))),
 );
 
 const ConnectWorkerLive = ConnectLive.pipe(
+  Layer.provide(StructuringSchedulingLive),
   Layer.provide(Layer.mergeAll(MainLive, BackgroundJobs.Default, SlackLive, LivePrismaLayer)),
 );
 

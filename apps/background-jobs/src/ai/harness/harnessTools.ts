@@ -68,6 +68,8 @@ export const HARNESS_KNOWLEDGE_TOOL_NAMES = [
   "ListCircleBookmarks",
   "GetConversations",
   "GetConversation",
+  "ReadCircleChat",
+  "ReadAppLog",
   "CheckConnections",
   "ReportProgress",
   "ViewAsset",

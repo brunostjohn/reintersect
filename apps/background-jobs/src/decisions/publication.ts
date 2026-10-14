@@ -3,6 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { countResourceCitations } from "@reintersect/decisions";
 import { Clock, Effect } from "effect";
+import { scheduleDecisionPublished } from "#circleChat/status/decision";
 import { enqueueDecisionDeliveries } from "#connect/decisionCard";
 import {
   captureDecisionRunEvent,
@@ -171,5 +172,6 @@ export const deliverPublishedDecision = Effect.fn("decision.deliverPublishedDeci
       PrismaTransactionConflictError: cardsNotQueued,
     }),
   );
+  yield* scheduleDecisionPublished({ postId, decisionId });
   yield* publishCurrentDecisionRun({ decisionRunId, failureCode: null });
 });

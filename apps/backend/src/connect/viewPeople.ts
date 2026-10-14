@@ -5,7 +5,12 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, Option, Order, pipe, Record } from "effect";
 import { DbError } from "#errors/index";
 import { toViewAuthor } from "./viewSummary";
-import { visiblePostsWhere, visibleReplyFields, visibleReplyWhere } from "./viewVisibility";
+import {
+  PERSON_POST_AUTHOR_WHERE,
+  visibleCommentWhere,
+  visiblePostsWhere,
+  visibleReplyFields,
+} from "./viewVisibility";
 
 export const VIEW_MEMBER_LIMIT = 8;
 
@@ -99,13 +104,16 @@ export const loadViewParticipants = Effect.fn("connect.view.participants")(funct
       where: {
         postId: { in: [...postIds] },
         event: { is: { kind: "reply" } },
-        ...visibleReplyFields(context.visibility.until),
+        ...visibleReplyFields(context.visibility),
       },
       _count: { _all: true },
     })
     .pipe(Effect.mapError(participantsFailure));
   const topAuthorIds = pipe(
-    Array.sort(counts, byReplyCount),
+    Array.filterMap(counts, (row) =>
+      Option.map(Option.fromNullable(row.postId), (postId) => ({ ...row, postId })),
+    ),
+    Array.sort(byReplyCount),
     Array.groupBy(({ postId }) => postId),
     Record.map((rows) =>
       Array.take(
@@ -155,14 +163,14 @@ export const loadViewRecentAuthors = Effect.fn("connect.view.recentAuthors")(fun
     [
       db.teamMessageBoardPost.groupBy({
         by: ["authorId"],
-        where: visiblePostsWhere(context.visibility),
+        where: { ...visiblePostsWhere(context.visibility), author: PERSON_POST_AUTHOR_WHERE },
         _max: { createdAt: true },
         orderBy: { _max: { createdAt: "desc" } },
         take: VIEW_RECENT_AUTHOR_LIMIT,
       }),
       db.teamMessageBoardPostComment.groupBy({
         by: ["authorId"],
-        where: visibleReplyWhere(context.visibility),
+        where: visibleCommentWhere(context.visibility),
         _max: { createdAt: true },
         orderBy: { _max: { createdAt: "desc" } },
         take: VIEW_RECENT_AUTHOR_LIMIT,

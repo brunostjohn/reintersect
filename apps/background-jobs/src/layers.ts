@@ -60,9 +60,14 @@ import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { ServerZero, ServerZeroDatabaseLive } from "@reintersect/zero/server";
 import { type ConfigError, Layer } from "effect";
 import { OpenRouterLive } from "#ai";
+import { CardTaskModel } from "#circleChat/cards/model";
+import { CircleChatFlagLive } from "#circleChat/flag";
+import { DormantCardSearch } from "#circleChat/load/retrieval";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
+import { HomeBriefModel } from "#home/briefModel";
 import { effectOpenTelemetry, SentryLayer } from "#instrument";
+import { ChatNotificationsFlagCache } from "#notifications/circleChat/flag";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingReviewSnapshots } from "#services/codingReviewSnapshots";
 import { CodingSandboxRuntimeLive } from "#services/codingSandboxRuntime";
@@ -77,6 +82,7 @@ import { HarnessSessions } from "#services/harnessSessions";
 import { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
 import { PushReceiptsQueue } from "#services/pushReceiptsQueue";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
+import { StructuringExportStorage } from "#services/structuringExportStorage";
 import { VideoMedia } from "#services/videoMedia";
 import { WebPageCrawlSchedulerLive } from "#services/webPageCrawlScheduler";
 
@@ -292,6 +298,28 @@ export const MainLive = Layer.mergeAll(
   VideoMedia.Default.pipe(Layer.provide(Mux.Default)),
   Expo.Default,
   PushReceiptsQueue.Default,
+  CircleChatFlagLive.pipe(Layer.provide(Layer.mergeAll(PrismaLayer, PosthogService.Default))),
+  DormantCardSearch.Default.pipe(Layer.provide(MeilisearchLayer)),
+  CardTaskModel.Default.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        OpenRouterLive,
+        AiObservability.Default.pipe(Layer.provide(PosthogService.Default)),
+      ),
+    ),
+  ),
+  HomeBriefModel.Default.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        OpenRouterLive,
+        AiObservability.Default.pipe(Layer.provide(PosthogService.Default)),
+      ),
+    ),
+  ),
+  ChatNotificationsFlagCache.Default.pipe(
+    Layer.provide(Layer.mergeAll(PrismaLayer, PosthogService.Default)),
+  ),
+  StructuringExportStorage.Default,
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

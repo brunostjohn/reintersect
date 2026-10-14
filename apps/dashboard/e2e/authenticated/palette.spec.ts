@@ -14,6 +14,7 @@ test("A palette pick opens the conversation and the next open starts fresh", asy
   workspaceActors,
 }) => {
   const circle = await createCircle({
+    kind: "posts",
     organizationId: workspaceActors.workspace.id,
     ownerMemberId: workspaceActors.admin.memberId,
   });

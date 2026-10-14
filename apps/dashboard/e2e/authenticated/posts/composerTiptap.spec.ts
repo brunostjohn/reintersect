@@ -60,6 +60,7 @@ test.describe("Composer TipTap menus", () => {
     adminSubtitle = workspaceActors.admin.subtitle;
     userSubtitle = workspaceActors.user.subtitle;
     circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: adminMemberId,
       members: [{ memberId: userMemberId }],
@@ -218,7 +219,7 @@ test.describe("Composer TipTap menus", () => {
     await adminPage.clock.pauseAt(new Date(clockStart.getTime() + 60_000));
     await mention.hover();
     const details = adminPage.getByRole("dialog", { name: `${userName} mention details` });
-    await adminPage.clock.fastForward(699);
+    await adminPage.clock.fastForward(749);
     await expect(details).not.toBeVisible();
     await adminPage.clock.fastForward(1);
     await expect(details).toBeVisible();
@@ -409,7 +410,7 @@ test.describe("Composer TipTap menus", () => {
       await page.keyboard.press("Enter");
 
       const mention = page.getByRole("button", {
-        name: `Post mention: ${circle.name}, ${target.title}`,
+        name: `Conversation mention: ${circle.name}, ${target.title}`,
       });
       await mention.click();
 
@@ -419,7 +420,7 @@ test.describe("Composer TipTap menus", () => {
       await expect(details).toBeVisible();
       await expect(page).toHaveURL(circle.url);
 
-      await details.getByRole("link", { name: "Open post" }).click();
+      await details.getByRole("link", { name: "Open conversation" }).click();
       await expect(page).toHaveURL(target.url);
     } finally {
       await context.close();
@@ -579,11 +580,11 @@ test.describe("Composer TipTap menus", () => {
       await expect(highlighted).toHaveAttribute("data-mention-id", "missing-post");
     }).toPass();
     await adminPage.keyboard.press("Enter");
-    const postMention = adminPage.getByLabel("Post mention: Former Circle, Former Post", {
+    const postMention = adminPage.getByLabel("Conversation mention: Former Circle, Former Post", {
       exact: true,
     });
     await expect(postMention).not.toHaveAttribute("role", "button");
-    await expect(postMention.getByLabel("Post mention unavailable")).toBeVisible();
+    await expect(postMention.getByLabel("Conversation mention unavailable")).toBeVisible();
     await postMention.click();
     await adminPage.mouse.move(0, 0);
     await expect(adminPage).toHaveURL(currentUrl);
@@ -592,7 +593,7 @@ test.describe("Composer TipTap menus", () => {
     });
     await expect(postDetails).not.toBeVisible();
     await postMention.hover();
-    await expect(postDetails.getByText("Post unavailable", { exact: true })).toBeVisible();
+    await expect(postDetails.getByText("Conversation unavailable", { exact: true })).toBeVisible();
     await expect(postDetails.getByText("Deleted, or you don’t have access")).toBeVisible();
   });
 
@@ -724,6 +725,7 @@ test.describe("Composer TipTap menus", () => {
 
 seededTest("seeded posts are searchable through Meilisearch", async ({ adminPage }) => {
   const circle = await createCircle({
+    kind: "posts",
     organizationId: REINTERSECT_ORG_ID,
     ownerMemberId: BRUNO_MEMBER_ID,
   });

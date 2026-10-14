@@ -41,9 +41,9 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | Notification | Typical event |
 | --- | --- |
 | `AddedToCircleNotification` | Member added to a circle. |
-| `CallStartedNotification` | Call started in a conversation; deleted by the call key when it ends. |
+| `CallStartedNotification` | Call started in a conversation, or a planned 1:1 call that one of the two joined (the other person, with Join and no ring); deleted by the call key when it ends. A planned 1:1 call files under the DM's `dm:<partner>` subject. |
 | `CallScheduledNotification` | Invited members learn a call was scheduled, in the organiser's time zone. |
-| `CallReminderNotification` | Invited members and the organiser, ten minutes before a scheduled call. Behind `memoryExtras` the in-app body ends with a "Last time: …" line from `callLastTimeLine`; the guest reminder email never carries it. |
+| `CallReminderNotification` | Invited members and the organiser, ten minutes before a scheduled call. For a planned 1:1 call, once to each of the two who has not declined, in that person's time zone, filed under `dm:<partner>`. Behind `memoryExtras` the in-app body ends with a "Last time: …" line from `callLastTimeLine`; the guest reminder email never carries it. |
 | `CallNudgeNotification` | `call-nudge`: one circle member absent from a live call, once per member per call, when the room turns to one of their entities (`reason: "topic"`) or a member in the room asks them to join (`reason: "asked"`). Read and deleted by the call key; see [Calls: The absent seat](/architecture/calls#the-absent-seat). |
 | `CallRecapSendNotification` | `call-recap-send`: the organiser alone (while an active, unmuted circle member), once per call, when the summary is ready, guest recap emails are off and a guest who joined has no recap: "Recap ready. Send it to Alex and 1 other?". Opens the recap with its send dialog (`?send=guests`); deleted by the team, post and call keys, read by the post key. See [Calls: Recaps](/architecture/calls#recaps). |
 | `CallSummaryReadyNotification` | Conversation followers once a call summary is ready, minus the organiser while `call-recap-send` asks them to send the recap instead (`recapSendPromptTarget`: guest recaps off and a guest who joined still waiting). Its `afterCreate` schedules notification relevance for the call's conversation (scored only with `memoryExtras` on). |
@@ -58,8 +58,203 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | `ConnectCallStartedNotification` | `connect-call-started`: a call another workspace started in a connected circle went live, for the active, unmuted members of this workspace's copy who follow everything or follow the conversation, never the local member who started it. Scheduled by `connect-call-mirror-notify` and deduplicated per mirror and start time; it names the starter `Name · Workspace`, opens the conversation at `?call=<mirrorId>`, is deleted by the team, post and `NotificationKeys.callMirror` keys and read by the post and call mirror keys. See [Connect: Call mirrors](/architecture/connect#call-mirrors). |
 | `ConnectCallSummaryReadyNotification` | `connect-call-summary-ready`: the same followers, nobody excluded, once that call's summary reaches the mirror, deduplicated per mirror and summary time, with the summary headline as its body; the same keys. |
 | `ConnectConversionReminderNotification` | `connect-conversion-reminder`: the active owners and admins of a workspace converted from Slack, seven days and one day before its conversion transition ends, while the transition is still open; deleted and read by the team key. See [Connect: Conversion transition](/architecture/connect#conversion-transition). |
+| `ChatInlineReplyNotification` | `chat-inline-reply`: the author of a circle chat message someone replied to inline, unless the reply mentions them. See [Circle chat: Notifications](/architecture/circle-chat#notifications). |
+| `ConversationWaitingOnYouNotification` | `conversation-waiting-on-you`: a person a chat conversation starts waiting on; deleted when the wait clears. |
+| `ConversationLoopChangesNotification` | `conversation-loop-changes`: an episode per member and circle digesting what was Agreed, Decided or Done, flushed by a 30 minute quiet window capped at 6 hours. |
+| `AgentToolApprovalNotification` | `agent-tool-approval`: the turn starter when the latest assistant message ends on a tool part in `approval-requested`. Scheduled at run end beside the attention kinds; deleted by the agent conversation key at the next turn. |
+| `AgentChangesReadyNotification` | `agent-changes-ready`: the turn starter and readable participants when the finished turn changed files (`transcriptSummary.fileChangeFingerprints`). Viewers keep the row and lose only the alert. |
+| `ConversationAgreedNotification` | `conversation-agreed`: the participants of a chat conversation that turns strongly Agreed, once the agreement has held for `AGREEMENT_HOLD`; deleted when the conversation leaves Agreed. Members who dismissed the Agreed nudge are skipped. |
+| `PromiseDueNotification` | `promise-due`: the owner of an open promise, read through the `PromiseActivitySource` seam (DM extras fills it); `overdue` picks the copy. The `check-promise` job sends it after re-reading the promise, and sends nothing when the re-read moved, closed or completed it. The payload carries the due time the sweep scheduled it for, and nothing is delivered when the promise is no longer open or is no longer due then (it was re-dated, taken back or released in between); rows already sent are deleted when that happens. The Activity item is titled with the promise's text and carries its circle when it was made in one (`promiseFacts` in `activityFacts.ts`); the title is the text at the time the notice was sent. The item is needs-you and pushes, now that the promise eval gate (precision ≥ 0.9) has passed; the worker switch `PROMISE_DUE_NEEDS_YOU` (read with the classifier's facts, default `true`) set to `false` keeps it worth knowing with no push. |
+| `MoveRequestedNotification` | `move-requested`: the other person in a DM when someone asks to move messages into a circle, read through `MoveRequestActivitySource`. |
+| `FollowUpDueNotification` | `follow-up-due`: the owner of a pending follow-up, read through `FollowUpActivitySource`; `noReplyBy` asks for a reply and `remindMe` for Done. |
+| `DmAgentRepliedNotification` | `dm-agent-replied` (ephemeral): the person who mentioned Reintersect in a DM, when its `kind: "agent"` reply lands. Skipped entirely while they have that DM open, using the direct message viewing presence. It files under the `dm:<partner>` subject with the `agentAnswered` reason ("Reintersect answered") and no actor; opening or answering the DM clears it, and the other person gets nothing. |
+| `ConversationMovedFromDmNotification` | `conversation-moved-from-dm`: the members of a circle that DM messages were moved into. This is the one circle chat event that pushes to the whole circle, because a move is a deliberate act to bring the circle in, so an unread dot isn't enough. It goes to every enabled, joined member except the two people who moved the messages, members who muted the circle (no row, no item, no push) and anyone a moved message names, who gets the mention instead. One row per member per move however many messages moved (the idempotency key is the move request id), read by the post key, opening at the first moved message. It files under `conversation:<postId>` with the `movedFromDm` reason and the person who asked for the move as the actor, and it is needs you for every recipient: the circle's `chatNotificationMode` doesn't change it, and it doesn't wait on the `circle-chat-notifications` switch. Opening the conversation, replying in it or Done clears it. |
 
 The `Notifications` service in `apps/background-jobs/src/exports/services/notifications.ts` enqueues jobs on `background-jobs#{notifications}`. Realtime fanout publishes through Redis channels shaped as `reintersect::notifications::{memberId}`.
+
+## Circle chat
+
+Chat circles pick recipients by `TeamMember.chatNotificationMode` instead of `notificationMode`
+once the `circle-chat-notifications` switch is on: mentions, inline replies and Waiting on you reach
+every mode, bursts (`new-post-activity`) reach conversations you're in or every conversation, and
+Agreed, Decided and Done arrive as a digest instead of `post-decided`. Unfiled chat messages have no
+post, so their mention and inline reply rows link to `chatMessagePath` and carry no read key. The
+Waiting on you rows are removed with `deleteNotificationsOfType` (`lib/notifications/cleanup.ts`),
+which deletes one notification type under a key for everyone except the members passed to keep. See
+[Circle chat: Notifications](/architecture/circle-chat#notifications) for the jobs and the digest
+window.
+
+Someone already looking at a chat message gets no realtime delivery and no push for it, so no
+toast either. Each chat definition's `filterAlertRecipients` drops the members
+`notifications/circleChat/viewers.ts` finds watching the circle chat or with the message's
+conversation open in the pane, whether in the circle or in Activity's live pane; the moved-from-DM
+notification does the same. The rows and Activity
+items are still written and clear when the reader reads past them (see
+[Circle chat: Viewing](/architecture/circle-chat#viewing)).
+
+## Activity and Home
+
+`Notification` rows stay the event log; mobile and push read them as before. Under the
+`circle-chat` flag every notification also maintains one `ActivityItem` per member and subject
+(`activity.prisma`), which the Activity route and Home read through Zero.
+
+**One writer.** Durable rows (`createNotifications` in `lib/notifications/util.ts`), episodes
+(`createOrLoadNotificationEpisodes` and joined episode activity) and ephemeral alerts
+(`recordEphemeralActivity`) all go through `planActivity` and `recordActivity` in
+`lib/notifications/activityWriter.ts`. `planActivity` loads the subject's facts once
+(`activityFacts.ts`) and classifies each recipient with `ACTIVITY_KINDS`
+(`activityClassifier.ts`): an exhaustive record over every registered kind, so a new kind must
+decide its subject, tier, reason and verb, or opt out with `NONE`. `recordActivity` runs in the
+same transaction as the notification insert: it takes an advisory lock per member and subject,
+reads the existing rows `FOR UPDATE`, computes the next state with the pure machine in
+`@reintersect/effect/schema` (`applyActivityEvent`) and writes every row in one
+`INSERT … ON CONFLICT` statement. Members whose workspace doesn't have the flag, and workers that
+don't provide `CircleChatFlag`, take exactly the old path.
+
+**Reasons, not one reason.** An item keeps up to eight live reason entries
+(`{ reason, tier, actorId, at, sourceKey, target, verb }`). Its tier, reason, verb, target and
+urgency are always those of the strongest entry: needs you first, then a live call or a call
+starting soon, then the newest. A durable notification's entry uses the notification id as its
+`sourceKey`, so deleting the notification (`deleteMatchingNotifications`, which every cleanup path
+uses) removes exactly that reason: the item drops to worth knowing when other reasons remain, and is
+done when none do. Ephemeral and seam sources key their own entries (`direct:<partner>`,
+`call:<callId>`, `waiting:dm:<partner>`, `agentAnswered:<partner>`).
+
+**Acts.** Acting on the thing clears the reasons that act answers (`ACTIVITY_ACT_CLEARS`): a reply
+clears waiting on you, mentions, replies, DMs, questions, missed calls, follow-ups, Reintersect's
+DM answers and conversations moved from a DM; approve, decide, join, review, retry, reconnect, mark
+done, respond and send recap clear their own; open clears missed calls, Reintersect's DM answers,
+conversations moved from a DM and every informational agent chat reason (shared, started,
+finished, done, failed, changes). Reading a conversation is its open:
+`notifications.markReadByReadKey` calls `clearActivityOnConversationOpen`, which maps a post key to
+its `conversation:` item and an `agentConversation::<id>` key (never a share key) to its
+`agentChat:` item, in the client mutator and in the backend override. It acts only on an item that
+holds a reason open clears, so reading a conversation never closes a waiting on you, mention or
+worth knowing item. Opening an agent chat keeps only what the agent is still waiting on (question,
+needs input, approval): the item stays in Needs you with those, and is done when nothing is left.
+The circle chat pane has to make that call for the conversation it shows; the circle's stream
+watermark (`circleChat.markRead`) says nothing about one conversation. An agent chat counts as
+opened (`useConversationAttention`'s `opened`) on its own page, which is also where every agent
+push lands, and when the person opens or switches to the Review tab (`ConversationPanelState`'s
+`onReviewOpened`). In Activity it follows where the selection came from
+(`activitySelection.ts`): a click, Enter or j/k is `user`, an `?item=` or `?subject=` the person
+followed is `link`, Activity's own first row, its advance after Done and Undo are `auto`, and a
+reload or back/forward to a URL Activity wrote is `restored`. Only `user` and `link` open, and only
+once the live pane shows the chat, so a row passed over with j/k inside the 250ms settle isn't
+opened and rows don't vanish on arrival. Activity writes its selection into the URL, so a link is
+told apart by the navigation, not the URL: an in-app link or `goto`, or a fresh document load,
+is a link; a `popstate`, or a document whose navigation type is `reload` or `back_forward`, isn't.
+Agent chat mutators clear the actor's own `agentChat:` item: `startGeneration`, steering
+(`insertSteerRows`) and `enqueueMessage` reply; `rejectClientTool` replies and approves
+(`AGENT_CLIENT_TOOL_ACTS`), as `resolveClientToolCall` does in the worker for an answered question
+or a finished connection; `continueGeneration`, `regenerateAssistantMessage`, `resumeQueue` and
+`resumeWhenAvailable` retry; `reviewComment.add` reviews. Resolving the agent's question settles it
+for everyone: the `rejectClientTool` server override (deferred) and `resolveClientToolCall` run
+`clearAgentQuestionForAll`, which drops `AGENT_QUESTION_REASONS` (question, needs input, approval)
+from every member's item on that chat, by reason because those entries carry no tool call id, and
+settles it like a removed source. Each member's informational reasons stay until they open it.
+Inside Zero mutators use `clearActivityItemOnAct` or `clearActivityOnChatReply`
+(`@reintersect/zero/mutations`), so the item clears optimistically; circle chat `send` already
+does. Worker code uses `clearActivityForActs`. Sending a DM clears the sender's own DM item through
+the kind's `actorRefs`. DM structuring calls `clearDmDirect` and `markDmWaiting`
+(`notifications/dmActivity.ts`).
+
+**Reading past a message.** Reading clears what the message itself brought, separately from
+opening (`mutations/activityRead.ts`). `circleChat.markRead` removes the `mentioned` and
+`repliedToYou` entries whose message is at or before the new watermark, and the `inConversation`
+entries of conversations with nothing in the stream after it; a mention further down stays until
+the read marker passes it, and Waiting on you and Agreed stay. `message.readMessages` removes the
+DM item's `direct` reason; Waiting on you stays until a reply or DM structuring clears it. In the
+worker, `settleSeenChatMessageNotifications` (`notifications/circleChat/seen.ts`) reads a mention
+or inline reply row, and drops its entry, when the reader's watermark passed the message before
+the row landed or they have its conversation open in the pane.
+
+**State.** `new`, `seen`, `done` and `snoozed`. Done keeps the reasons but ignores everything older
+than `doneAt`, so Undo restores the item and any new event reopens it with only what came after.
+A snoozed item wakes at `snoozedUntil` (`sweep-activity`, every minute), or early when a different
+needs-you reason arrives, a new mention or reply to you arrives, or, for until-reply, anyone else
+posts. The same sweep drops call entries once the call ends or goes stale.
+
+**Push.** Inside the flag, Web Push and Expo fire only for events whose classification is needs
+you, every time, viewing suppression intact; the browser tag and the Expo `threadKey` are the
+subject key, so pushes stack per subject. Realtime publication is unchanged. A caller that delivers
+later (`processPollClosures`) passes no policy, and delivery derives it from the rows. A live call
+with invitees (or a DM pair) is needs you only for them, and worth knowing for other followers; a
+call nobody was invited to, and a mirrored Connect call, is needs you for every follower. A
+muted DM is worth knowing. Integration items clear when `refresh-integration-tokens` finds the
+integration healthy again.
+
+**Home.** `MemberActivityState` holds the watermarks, never `Member`. Focused presence heartbeats
+call `touchMemberActivity` (throttled to one write per five minutes in SQL); a gap of eight hours
+or more records an away window. A first open after a weekend is always more than eight hours away,
+so it needs no separate rule. `home.lookedAt` records the visit (`homeSinceAt` is the previous
+visit, or a day back from the start of the hour on a member's first visit, held steady for ten minutes of pings) and, when an away window isn't caught up, inserts a
+pending `MemberBrief` and queues `generate-home-brief`. The job loads what the member can read in
+the window (status changes in their circles, their agent runs, call recaps), leaves out anything in
+Needs you, and asks `openai/gpt-6-luna` at low reasoning for 5 to 12 cited sentences. The prompt
+names events by handle (`e1`, `e2`, in list order, from `homeBriefEventHandles`) and
+`citedSentences` maps the handles back, so no event, conversation, member or message id reaches the
+model. A sentence that cites no known handle is dropped; a failed or empty answer falls back to
+template sentences (`home/briefTemplates.ts`). The brief is cached per away window and never asked
+for twice.
+
+**What an agent run did.** An `agentRun` event carries `outcomeLine`, the run's stored outcome in
+one capped line (240 characters), or null. `home/briefOutcome.ts` picks it the way the Agents list
+picks its outcome line: the pull request line, else the newest conversation summary; a failed run
+gets the summary only. When neither is stored it uses the outcome the run declared itself (the
+`TaskComplete` summary or `TaskFailed` reason kept on the last reply's transcript summary), and a
+declared failure makes the run read as failed. Nothing is re-read from the transcript, and tool
+output never goes in. Only the member's own top-level chats are loaded, so a run they can't read
+contributes no event and no outcome. The model sees the line as `whatItDid`; the template fallback
+appends it to the agent sentence. Since lines leave it null. Changing what the prompt receives
+bumps `HOME_BRIEF_PROMPT_VERSION`.
+
+**Brief sources.** Every brief sentence, and every "since you last looked" line, carries what the
+line needs to show who and what it came from: `participantIds` (up to 4 members, most recent
+first), `messageCount`, `messageIds` (up to 20, newest last) and `agentKind`. The worker loads them
+with a constant number of statements per source kind (`home/briefSources.ts`), only from events the
+member can already read:
+
+| Subject | Messages | People |
+| --- | --- | --- |
+| Conversation (Decided, Agreed, moved) | Circle messages sent in the window, counted exactly, internal ones left out. When nothing was said in the window, the status change's evidence messages, if they are still in that conversation. | Members who wrote them; the person who made a decision comes first. |
+| Agent chat | The chat's top-level messages in the window (ULID range). When the run started before the window, the last exchange. | Members who wrote in the chat, else its owner. |
+| Call recap | None. | Members who joined. |
+
+A sentence cites events of one subject kind only (`citedSentences` drops the rest), so
+`citations[0].kind` says which ids `messageIds` holds. Sentence fields are merged from the cited
+events by `homeBriefSourcesOf`; `agentKind` is set when every cited event is the same agent. The
+model never sees ids or member ids. The dashboard builds since lines from
+`home.sinceStatusChanges` and `home.sinceAgentRuns` through `homeSinceEvents`, with the same rules
+and a count that stops at 20. The expander loads rows lazily with `home.briefMessages` or
+`home.briefAgentMessages`, each behind its own access check, and `homeBriefSourceRowsOf` turns
+both into one compact row shape. Each row links to its message: a circle message opens the chat at
+`#chat-{messageId}`, or the conversation at the reply when it has no stream entry, and an agent
+chat row opens `/agents/{conversationId}#agent-{messageId}` with the user or assistant message id.
+The circle on a line links to the circle.
+
+**Agent kind on items.** `ActivityItem.agentKind` is written by the writer whenever the subject is
+an agent chat, from the conversation's type, so rows can show the right agent without a second
+query. On agent items `reasonActor` is the person who started the turn, when that isn't the
+recipient.
+
+**Chat message items.** An item about a chat message that isn't filed yet (an inline reply or a
+mention in the circle chat) stores the message's circle, read from the message when the item is
+written. Its title is not a snapshot: the dashboard resolves the message's current conversation
+through `activityItem.message`, so the row shows the conversation's title once Reintersect files
+the message, and follows a later move, merge or rename; until then it shows the circle's name. Push
+and digest text come from the notification, not the item, so the worker does not rewrite the item
+when the message is filed. Replying in the conversation a message was filed into clears the item.
+
+**Right pane.** Activity shows the real thing for a conversation and for a chat message (the
+conversation pane once filed, the circle chat at the message before), a direct message, an agent
+chat and a promise the member made, but only in a circle where chat can be sent: a posts-only
+circle or one shared live with another workspace gets the preview and its full-page link, which
+opens the circle's own view. A promise item reads the promise with `dmExtras.promise`, shows its
+text, due date, who it is to and a link to where it was said, and its check calls `promise.markDone`
+(and Drop calls `promise.drop`), which close the promise and clear the item together; Undo reopens
+the promise. `promiseTheirs` items point at a relationship memory, not a promise, and keep the
+preview.
 
 ## Poll closure notifications
 
@@ -192,6 +387,24 @@ it requires no polling, delivery acknowledgement, or per-device server state. Th
 owned by `PushNotificationsProvider` beneath `AuthGuard` in the authenticated app layout and reads
 the shared auth context directly.
 
+### Do not disturb
+
+`sendNotificationAlerts` publishes the in-app stream first, so Activity, badges and unread counts
+still record for a member in Do not disturb. Before any Web Push or Expo push it drops deliveries for
+members whose `presenceOverride` is a live `dnd` (`withoutDndSilencedPushes` in
+`lib/notifications/dndMembers.ts`, one member query per batch). A `call-ringing` delivery still goes
+out while `Member.dndCallsRing` is true, which is the default. A failed lookup logs and sends
+everything, like the focus check. Every durable, ephemeral and episode alert goes through
+`sendNotificationAlerts`, so this is the only server gate; the Service Worker still displays every
+push it receives.
+
+In the dashboard, `FallbackNotificationStream` asks `usePresence().silencesAlert(isCallRing)` and,
+when it is silenced, skips the toast, the ToDesktop or browser notification and the dock bounce or
+frame flash while still recording receipt for the read context. `RingHost` uses the same check
+before ringing, so a member who turned call rings off in Do not disturb gets no incoming-call sheet
+or tone; the call reaches them later as a missed call. Both share `dndSilencesAlert` from
+`@reintersect/effect/schema` with the worker.
+
 ## Notification keys
 
 Notification definitions use shared `NotificationKeys` from `@reintersect/effect/schema` to describe the domain scope a notification belongs to. The same key string can appear in different fields when the scope is the same.
@@ -256,19 +469,33 @@ body is a whitespace-normalized plain-text excerpt capped at 220 characters, wit
 the message holds custom emoji or mentions (see "Rich subject and body" below). The message ID keys
 the alert and the scheduling idempotency key.
 
-The DM page reports focused-and-visible conversation presence through the existing
-realtime-activity connection. Presence is stored in Redis under a canonical member-pair key with the
-same bounded heartbeat/TTL behavior as post viewing. Immediately before ephemeral fanout, the worker
-skips a recipient who is currently viewing that conversation. Leaving, hiding, blurring, or closing
-the route clears that connection's entry; stale crash state expires. No separate presence transport
-or polling loop is used.
+The DM page, and Activity's live pane while it shows the DM (`ActivityDmHost`), report
+focused-and-visible conversation presence through the existing realtime-activity connection. Presence is stored in Redis under a canonical member-pair key with the
+same bounded heartbeat/TTL behavior as post viewing. A recipient who is viewing that conversation
+is left out of `membersToNotify`, so they get no Activity item for a message they can see, and the
+alert filter checks again immediately before ephemeral fanout. Leaving, hiding, blurring, or
+closing the route clears that connection's entry; stale crash state expires. No separate presence
+transport or polling loop is used. `move-requested` uses the same presence: the person asked keeps
+the row and the item, but gets no toast or push while the DM is open. Reminders that come due on a
+schedule (`promise-due`, `follow-up-due`) and incoming 1:1 calls (`call-ringing`) are not gated on
+viewing.
 
-A recipient can mute a sender from the sidebar row menu. The mute is stored as
-`notificationsMutedAt` on the recipient's inbound `MemberChatConversation` row, beside the
+A recipient can mute a sender from the DM header menu, the sidebar and People rows, and the People
+bulk bar, with the same choices as a circle mute: 1 hour, 8 hours, 24 hours, 1 week, a typed time
+in the next 30 days, or until turned back on. `message.mute` stores the window as
+`notificationsMutedAt` and `notificationsMutedUntil` on the recipient's inbound
+`MemberChatConversation` row (a mute sent without a preset stays indefinite), beside the
 `markedUnreadAt` flag that the same menu's mark-as-unread action sets and that `readMessages`
-clears. Immediately before ephemeral fanout, and ahead of the presence lookup, the worker skips a
-recipient whose inbound row is muted. Because the alert is ephemeral, a muted recipient receives
-nothing; unread counts and badges are unaffected by the mute.
+clears; `message.unmute` clears both mute fields. Circle and DM mutes share
+`resolveNotificationMute` in `packages/zero/src/mutations/notificationMute.ts` and
+`isNotificationMuteActive` in `@reintersect/effect/schema`: a mute is active while
+`notificationsMutedAt` is set and `notificationsMutedUntil` is empty or still ahead, so a timed mute
+lapses on its own with no job. Workers read the same rule through
+`activeNotificationMuteWhere` in `apps/background-jobs/src/lib/notifications/notificationMute.ts`,
+which the circle eligibility filter and the DM activity facts both spread. Immediately before
+ephemeral fanout, and ahead of the presence lookup, the worker skips a recipient whose inbound row is
+actively muted. Because the alert is ephemeral, a muted recipient receives nothing; unread counts
+and badges are unaffected by the mute.
 
 Ephemeral envelopes carry a stable domain ID and an internal `data.ephemeral` marker. The marker
 prevents nonexistent-row read mutations and app-badge updates. A Service Worker notification is
@@ -371,11 +598,15 @@ the agent-memory and memory-extras flags are on for the workspace. The job compa
 entities of whatever the notification is about, the covered replies when the schedule names any and
 the post otherwise, with each recipient's own entities, taken from entities linked to that member
 plus the entities on their member-scope memories. A subject's entities are the memories whose
-provenance carries it plus the entities confirmed in its text across circle and workspace scope, the
+provenance carries it plus the entities confirmed in its text across the circle, the workspace and
+the workspace's other public circles that hold memory (`publicCirclesWithMemory`, at most 100), the
 title and the body for a post and the newest `RELEVANCE_REPLY_LIMIT` (20) covered replies for a
 reply; replies that name nothing of their own fall back to the post so a short reply still scores
 against the conversation. `Notification.relevance` stores the share of those entities the
-recipient already works on and stays null when the subject has no entities at all. The dashboard
+recipient already works on and stays null when the subject has no entities at all. The public
+circles count in a connected circle too: the only output is that number on a member's own row, no
+memory text reaches the notification, and external actors are never recipients (see
+[Connect: Memory firewall](/architecture/connect#memory-firewall)). The dashboard
 reads rows at or above 0.34 through `notifications.touchingMyWork` and shows the five most relevant
 unread ones above the notification list; the rows also remain in that list. Scoring reports
 `notification_relevance_scored` once per batch, with `reply_count` for the covered replies. Because the scheduler is a queue capability rather than
@@ -459,6 +690,14 @@ Notification center, toast, browser, desktop and Web Push use distinct channels;
 service-worker messages preserve `web_push` just like newly opened windows. Missing correlation
 or invalid channels do not produce an open event. Notification content and target URLs are excluded
 from analytics.
+
+Activity owns four outcomes. The backend captures `activity_item_done` (`reason`, `via`),
+`activity_item_snoozed` (`preset`, null for a typed time, and `source`: `preset` or `typed`) and
+`home_brief_feedback` (`useful`) after the Zero mutation
+commits. The dashboard captures `activity_opened` (`from`) and `home_brief_shown` (`away_hours`,
+`sentences`, `fallback`), once per brief, when the brief is on screen. Clears caused by acting on
+the thing are not Done and capture nothing. The brief model call is traced as AI generation with
+`task: "home_brief"`, so its cost appears with the other AI cost events.
 
 Notification queue envelopes persist the initiating `product`. The processor restores it in a
 request-local Effect FiberRef, and digest enqueue captures it again. Concurrent jobs cannot share

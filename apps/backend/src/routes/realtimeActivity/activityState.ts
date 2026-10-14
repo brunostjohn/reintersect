@@ -1,10 +1,17 @@
-import type { ActivityState, TypingScope } from "@reintersect/effect/schema";
+import type { ActivityState, CircleViewing, TypingScope } from "@reintersect/effect/schema";
 import type { ConnectionState } from "./connections";
 import { activityScopeKey, WATCHED_ACTIVITY_TYPING_SCOPES_CAP } from "@reintersect/effect/schema";
 import { Effect } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
-import { actorFor, watchedViewingPostIds } from "./connections";
+import {
+  circleViewingAccessKey,
+  focusedChatTeamId,
+  resolveViewingCircle,
+  syncViewingChatPresence,
+} from "./circleViewing";
+import { actorFor, advertisesOnline, watchedViewingPostIds } from "./connections";
+import { resolveOnline, sendOnlineSnapshot, syncOnlinePresence } from "./online";
 import { forgetUnwatchedSnapshots, syncNewlyWatched } from "./snapshots";
 import { recordViewingTransitions } from "./viewingRecorder";
 
@@ -124,6 +131,7 @@ interface PruneAccessForStateOptions {
   readonly accessiblePostIds: ReadonlySet<string>;
   readonly state: ConnectionState;
   readonly viewingAgentConversationId: string | null;
+  readonly viewingCircle: CircleViewing | null;
   readonly viewingDmMemberId: string | null;
   readonly viewingPostId: string | null;
   readonly watchedTypingScopes: ReadonlyMap<string, TypingScope>;
@@ -133,6 +141,7 @@ const pruneAccessForState = Effect.fn("realtimeActivity.pruneAccessForState")(fu
   accessiblePostIds,
   viewingPostId,
   viewingAgentConversationId,
+  viewingCircle,
   viewingDmMemberId,
   watchedTypingScopes,
   state,
@@ -149,6 +158,7 @@ const pruneAccessForState = Effect.fn("realtimeActivity.pruneAccessForState")(fu
       activityScopeKey({ kind: "message", memberId: viewingDmMemberId }, state.memberId),
     );
   }
+  if (viewingCircle) keptTypingAccess.add(circleViewingAccessKey(viewingCircle, state));
 
   const keptAgentConversationAccess = new Set<string>();
   if (viewingAgentConversationId) keptAgentConversationAccess.add(viewingAgentConversationId);
@@ -263,24 +273,40 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
   const { reindexConnection } = options;
 
   const wasFocused = state.focused;
+  const wasOnline = state.online;
+  const previousLease = { advertised: advertisesOnline(state), idle: state.idle };
+  const desiredOnline = desiredState.online === true;
   const previousViewingDmMemberId = state.viewingDmMemberId;
   const desiredViewingDmMemberId = desiredState.focused ? desiredState.viewingDmMemberId : null;
   const previousViewingAgentConversationId = state.viewingAgentConversationId;
   const desiredViewingAgentConversationId = desiredState.focused
     ? desiredState.viewingAgentConversationId
     : null;
+  const previousViewingChatTeamId = state.viewingChatTeamId;
+  const desiredViewingChatTeamId = focusedChatTeamId(
+    desiredState.focused,
+    desiredState.viewingCircle,
+  );
   // Advance unauthenticated heartbeat state synchronously before any fallible
   // Redis or access operation. Failed cleanup is then repaired by TTL without
   // a heartbeat resurrecting stale focused/DM presence.
   state.focused = desiredState.focused;
+  state.online = wasOnline && desiredOnline;
+  state.idle = desiredState.idle === true;
   if (previousViewingDmMemberId !== desiredViewingDmMemberId) {
     state.viewingDmMemberId = null;
   }
   if (previousViewingAgentConversationId !== desiredViewingAgentConversationId) {
     state.viewingAgentConversationId = null;
   }
+  if (previousViewingChatTeamId !== desiredViewingChatTeamId) {
+    state.viewingChatTeamId = null;
+  }
 
   yield* syncFocusedPresence(wasFocused, desiredState.focused, state);
+  state.online = yield* resolveOnline(desiredOnline, state);
+  if (!wasOnline && state.online) state.lastSentOnline = null;
+  yield* syncOnlinePresence(previousLease, state);
   const nextViewingDmMemberId = yield* resolveViewingDmMemberId(desiredViewingDmMemberId, state);
   yield* syncViewingDmPresence(previousViewingDmMemberId, nextViewingDmMemberId, state);
   const nextViewingAgentConversationId = yield* resolveViewingAgentConversationId(
@@ -292,6 +318,12 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
     nextViewingAgentConversationId,
     state,
   );
+  const nextViewingCircle = yield* resolveViewingCircle(desiredState.viewingCircle, state);
+  yield* syncViewingChatPresence({
+    previousTeamId: previousViewingChatTeamId,
+    nextTeamId: focusedChatTeamId(desiredState.focused, nextViewingCircle),
+    state,
+  });
   const previouslyWatchedViewing = watchedViewingPostIds(state);
   const previousWatchedTypingScopes = new Map(state.watchedTypingScopes);
   const accessible = yield* accessibleObservedPostIds(desiredState.observedPostIds, state);
@@ -309,9 +341,14 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
     desiredObservedPostCount: desiredState.observedPostIds.length,
     desiredTypingScopeCount: desiredState.watchedTypingScopes.length,
     focused: desiredState.focused,
+    online: state.online,
+    idle: state.idle,
+    invisible: state.invisible,
     hasViewingPost: nextViewingPostId !== null,
     hasViewingMessage: nextViewingDmMemberId !== null,
     hasViewingAgentConversation: nextViewingAgentConversationId !== null,
+    hasViewingCircle: nextViewingCircle !== null,
+    hasViewingChat: state.viewingChatTeamId !== null,
     nextObservedPostCount: accessible.size,
     nextTypingScopeCount: nextWatchedTypingScopes.size,
   });
@@ -319,6 +356,7 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
   yield* syncViewingPresence(previousViewingPostId, nextViewingPostId, state);
   yield* recordViewingTransitions(state, {
     nextViewingAgentConversationId,
+    nextViewingCircle,
     nextViewingDmMemberId,
     nextViewingPostId,
   });
@@ -332,6 +370,7 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
     accessiblePostIds: accessible,
     state,
     viewingAgentConversationId: nextViewingAgentConversationId,
+    viewingCircle: nextViewingCircle,
     viewingDmMemberId: nextViewingDmMemberId,
     viewingPostId: nextViewingPostId,
     watchedTypingScopes: nextWatchedTypingScopes,
@@ -348,4 +387,5 @@ export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState
     new Set(previousWatchedTypingScopes.keys()),
     previouslyWatchedViewing,
   );
+  yield* sendOnlineSnapshot(state).pipe(Effect.when(() => !wasOnline && state.online));
 });

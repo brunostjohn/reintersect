@@ -2,6 +2,7 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { Array } from "effect";
   import { userEvent, within } from "storybook/test";
+  import { storyMember } from "$lib/components/ui/settings/parts/members/membersStoryZero";
   import { STORY_WORKSPACE_MEMBERS } from "./discordPeopleStoryFixtures";
   import MemberPickerDialogStory from "./MemberPickerDialogStory.svelte";
 
@@ -11,6 +12,18 @@
   });
 
   const PHONE = { viewport: { value: "mobile2", isRotated: false } } as const;
+
+  const CROWD = Array.makeBy(200, (index) =>
+    storyMember({
+      id: `m-crowd-${index}`,
+      firstName: "Teammate",
+      lastName: `${index + 1}`,
+      email: `teammate.${index + 1}@hopperlabs.dev`,
+      joinedDaysAgo: index,
+    }),
+  );
+
+  const CROWD_PAIRED = Array.makeBy(40, (index) => `m-crowd-${index * 5}`);
 
   const search =
     (query: string) =>
@@ -26,6 +39,11 @@
 <Story name="Search narrowed" play={search("jo")} />
 
 <Story name="Search with no results" play={search("quarterly")} />
+
+<Story
+  name="Crowded workspace, pages as you scroll"
+  args={{ members: CROWD, excludedMemberIds: CROWD_PAIRED }}
+/>
 
 <Story name="Loading" args={{ state: "loading" }} />
 

@@ -65,6 +65,9 @@ const readViewerCall = Effect.fn("calls.viewerCall.read")(function* ({
   if (Option.isNone(call)) return NOT_A_MEMBER;
 
   const { organizationId, teamId, postId, team, organization } = call.value;
+
+  if (teamId === null || postId === null || team === null) return NOT_A_MEMBER;
+
   const membership = Option.fromNullable(
     yield* db.teamMember.findFirst({
       where: {

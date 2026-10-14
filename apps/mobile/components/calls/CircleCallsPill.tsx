@@ -74,7 +74,7 @@ export const CircleCallsPill = ({ teamId, teamSlug }: CircleCallsPillProps) => {
       router.push(`/conversation/${live.postId}`);
       return;
     }
-    if (live !== undefined) {
+    if (live !== undefined && live.postId !== null) {
       void joinCall({ callId: live.id, postId: live.postId, source: "direct", teamSlug });
       return;
     }

@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { QueuedMessageItem } from "$lib/components/agents/hooks";
+  import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import FileIcon from "@lucide/svelte/icons/file";
   import GripVerticalIcon from "@lucide/svelte/icons/grip-vertical";
-  import SendHorizontalIcon from "@lucide/svelte/icons/send-horizontal";
   import XIcon from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { attachmentThumbUrl, MaybeStaticContent } from "@reintersect/tiptap-svelte";
@@ -193,7 +193,7 @@
           class={actionClass}
           onclick={() => onSendNow(item.id)}
         >
-          <SendHorizontalIcon class="size-3.5" />
+          <ArrowUpIcon class="size-3.5" />
         </Queue.ItemAction>
       {/if}
 

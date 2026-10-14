@@ -48,6 +48,7 @@ const POST_PAYLOAD = {
     replyCount: 0,
     decision: null,
     reactions: [],
+    fromChat: false,
     content: { type: "doc", content: [] },
     fileIds: [],
     callIds: [],
@@ -93,6 +94,73 @@ const PASSPORT_PAYLOAD = {
   showPeople: false,
 };
 
+const MESSAGE = {
+  id: "message_1",
+  author: AUTHOR,
+  createdAt: AT,
+  editedAt: null,
+  content: { type: "doc", content: [] },
+  fileIds: ["file_1"],
+  gif: false,
+  replyTo: {
+    _tag: "message",
+    messageId: "message_0",
+    author: AUTHOR,
+    snippet: "Thursday?",
+    attachmentCount: 0,
+    onPage: false,
+  },
+  reactions: [{ emoji: "👍", count: 1, names: ["Dana"] }],
+  cards: [{ kind: "run", title: "Update pricing", state: "succeeded" }],
+};
+
+const CARD = {
+  id: "post_1",
+  title: "Pricing",
+  whereStands: "Copy lands Wednesday.",
+  status: { phase: "agreed", label: null, icon: null, waitingOn: [] },
+  agreed: { statement: "Ship on Thursday.", at: AT, by: [AUTHOR] },
+  decision: null,
+  openQuestions: [{ messageId: "message_1", askedBy: AUTHOR, text: "Who tells support?" }],
+  people: [AUTHOR],
+  startedBy: AUTHOR,
+  startedAt: AT,
+  lastMessageAt: AT,
+  messageCount: 2,
+};
+
+const MESSAGE_PAYLOAD = {
+  message: MESSAGE,
+  conversation: { title: "Pricing" },
+  resources: RESOURCES,
+};
+
+const WHOLE_PAYLOAD = {
+  shape: "whole",
+  card: CARD,
+  opening: null,
+  items: [
+    { _tag: "message", ...MESSAGE },
+    {
+      _tag: "call",
+      id: "call_1",
+      at: AT,
+      title: null,
+      startedAt: null,
+      durationSeconds: null,
+      participantCount: 0,
+    },
+    { _tag: "callTopic", id: "event_1", at: AT, callTitle: "Pricing sync" },
+    { _tag: "run", id: "event_2", at: AT, title: null, state: "running", startedBy: null },
+    { _tag: "decision", id: "event_3", at: AT, decisionId: "decision_1", title: "Ship it" },
+    { _tag: "agreed", id: "agreed:post_1", at: AT, statement: "Ship on Thursday." },
+  ],
+  omitted: 0,
+  resources: RESOURCES,
+};
+
+const OUTCOME_PAYLOAD = { shape: "outcome", card: CARD, resources: RESOURCES };
+
 const decode = Schema.decodeUnknownEither(PublicLinkSchema);
 
 describe("PublicLinkSchema", () => {
@@ -101,6 +169,9 @@ describe("PublicLinkSchema", () => {
     ["decision", DECISION_PAYLOAD],
     ["agentChat", CHAT_PAYLOAD],
     ["passport", PASSPORT_PAYLOAD],
+    ["chatMessage", MESSAGE_PAYLOAD],
+    ["chatConversation", WHOLE_PAYLOAD],
+    ["chatConversation", OUTCOME_PAYLOAD],
   ] as const)("round trips a minimal %s link", (kind, payload) => {
     const wire = { ...BASE, kind, payload };
     const link = Either.getOrThrow(decode(wire));
@@ -126,8 +197,51 @@ describe("PublicLinkSchema", () => {
     ["decision", POST_PAYLOAD],
     ["passport", CHAT_PAYLOAD],
     ["post", PASSPORT_PAYLOAD],
+    ["chatMessage", WHOLE_PAYLOAD],
+    ["chatConversation", MESSAGE_PAYLOAD],
+    ["post", OUTCOME_PAYLOAD],
   ] as const)("rejects a %s link carrying another kind's payload", (kind, payload) => {
     expect(Either.isLeft(decode({ ...BASE, kind, payload }))).toBe(true);
+  });
+
+  it("reads a conversation's shape from its payload and its items by tag", () => {
+    const whole = Either.getOrThrow(
+      decode({ ...BASE, kind: "chatConversation", payload: WHOLE_PAYLOAD }),
+    );
+    const outcome = Either.getOrThrow(
+      decode({ ...BASE, kind: "chatConversation", payload: OUTCOME_PAYLOAD }),
+    );
+
+    expect(
+      whole.kind === "chatConversation" &&
+        whole.payload.shape === "whole" &&
+        whole.payload.items.map((item) => item._tag),
+    ).toStrictEqual(["message", "call", "callTopic", "run", "decision", "agreed"]);
+    expect(outcome.kind === "chatConversation" && outcome.payload.shape).toBe("outcome");
+  });
+
+  it("rejects an outcome that carries messages and a card with an unknown phase", () => {
+    expect(
+      Either.isLeft(
+        decode({
+          ...BASE,
+          kind: "chatConversation",
+          payload: {
+            ...OUTCOME_PAYLOAD,
+            card: { ...CARD, status: { ...CARD.status, phase: "shipping" } },
+          },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Either.isLeft(
+        decode({
+          ...BASE,
+          kind: "chatConversation",
+          payload: { ...WHOLE_PAYLOAD, items: [{ _tag: "message", id: "message_1" }] },
+        }),
+      ),
+    ).toBe(true);
   });
 
   it("rejects a step part without a positive count", () => {
@@ -149,5 +263,11 @@ describe("PublicLinkMediaSchema", () => {
     expect(() =>
       Schema.decodeUnknownSync(PublicLinkMediaSchema)({ ...media, kind: "video" }),
     ).toThrow();
+  });
+
+  it("carries the message a chat file belongs to", () => {
+    const media = { fileId: "file_1", kind: "image", messageId: "message_1" };
+
+    expect(Schema.decodeUnknownSync(PublicLinkMediaSchema)(media)).toStrictEqual(media);
   });
 });

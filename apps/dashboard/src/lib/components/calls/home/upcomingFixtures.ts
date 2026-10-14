@@ -1,6 +1,10 @@
 import type { ConnectPeerStatus } from "@reintersect/effect/schema";
-import type { UpcomingCall, UpcomingMirror } from "./types";
-import { callStateFixtures } from "$lib/components/calls/block/callFixtures";
+import type { UpcomingCall, UpcomingCallRow, UpcomingMirror } from "./types";
+import {
+  callParticipantFixture,
+  callStateFixtures,
+  STORY_VIEWER_MEMBER_ID,
+} from "$lib/components/calls/block/callFixtures";
 import {
   mirrorConnectionFixture,
   mirrorStateFixtures,
@@ -109,6 +113,38 @@ export const manyUpcomingCalls = (nowMs: number) => {
 
   return [fixtures.later, fixtures.tomorrow, fixtures.live, fixtures.soon, ...more];
 };
+
+interface UpcomingPairFixtureOptions {
+  readonly nowMs: number;
+  readonly startsInMs: number;
+  readonly title?: string | null;
+}
+
+export const upcomingPairFixture = ({
+  nowMs,
+  startsInMs,
+  title = null,
+}: UpcomingPairFixtureOptions) =>
+  ({
+    ...callStateFixtures(nowMs).scheduled,
+    id: "call-pair",
+    title,
+    teamId: null,
+    postId: null,
+    createdById: STORY_VIEWER_MEMBER_ID,
+    dmMemberAId: "member-sam",
+    dmMemberBId: STORY_VIEWER_MEMBER_ID,
+    scheduledFor: nowMs + startsInMs,
+    durationMinutes: 30,
+    participants: [
+      callParticipantFixture({ firstName: "Sam", invitedAt: nowMs, firstJoinedAt: null }),
+      callParticipantFixture({
+        firstName: "Ada",
+        memberId: STORY_VIEWER_MEMBER_ID,
+        firstJoinedAt: null,
+      }),
+    ],
+  }) as unknown as UpcomingCallRow;
 
 const SHARED_CIRCLE = ["🤝", "Sync partnership", "sync-partnership"] as const;
 

@@ -3,6 +3,7 @@ import type { ConnectChatProvider } from "@reintersect/effect/schema/connect";
 import type {
   ConnectViewAuthorSchema,
   ConnectViewCallRecapSchema,
+  ConnectViewChatPageSchema,
   ConnectViewCircleSchema,
   ConnectViewConversationPageSchema,
   ConnectViewConversationSchema,
@@ -14,6 +15,7 @@ import type {
   ConnectViewReplyPageSchema,
   ConnectViewResourcesSchema,
 } from "@reintersect/effect/schema/connectView";
+import type { VirtualItem } from "@reintersect/virtual-svelte";
 import type { CreateInfiniteQueryResult, InfiniteData } from "@tanstack/svelte-query";
 import type { Schema } from "effect";
 import type { Action } from "svelte/action";
@@ -41,6 +43,22 @@ export type ViewEventRow = Extract<ViewReplyRow, { readonly kind: "event" }>;
 export type ViewCallEventKind = "callStarted" | "callEnded" | "callMoved";
 
 export type ViewCallEventRow = Extract<ViewEventRow, { readonly eventKind: ViewCallEventKind }>;
+
+export type ViewChatPage = Schema.Schema.Encoded<typeof ConnectViewChatPageSchema>;
+
+export type ViewChatRow = ViewChatPage["items"][number];
+
+export type ViewChatMessage = Extract<ViewChatRow, { readonly kind: "message" }>;
+
+export type ViewChatAnchor = Extract<ViewChatRow, { readonly kind: "conversation" }>;
+
+export type ViewChatCall = Extract<ViewChatRow, { readonly kind: "call" }>;
+
+export type ViewChatConversation = ViewChatAnchor["conversation"];
+
+export type ViewChatReplyTarget = NonNullable<ViewChatMessage["replyTo"]>;
+
+export type ViewSurface = NonNullable<ViewCircle["surface"]>;
 
 export type ViewResources = Schema.Schema.Encoded<typeof ConnectViewResourcesSchema>;
 
@@ -149,6 +167,12 @@ export interface ViewerReplyPageParam {
   readonly direction?: "forward" | "backward";
 }
 
+export interface ViewerChatPageParam {
+  readonly around?: string;
+  readonly cursor?: string;
+  readonly direction?: "forward" | "backward";
+}
+
 export type ViewerPagesQuery<TPage> = CreateInfiniteQueryResult<InfiniteData<TPage>, unknown>;
 
 export interface ViewerPaging {
@@ -177,7 +201,15 @@ export interface ViewerAnchor {
 
 export type ViewerListTarget =
   | { readonly key: string; readonly placement: "center" }
+  | { readonly key: string; readonly placement: "end" }
   | { readonly key: string; readonly placement: "offset"; readonly offset: number };
+
+export type ViewerListEntry = "start" | "end";
+
+export interface ViewerSeed {
+  readonly measurements: VirtualItem[];
+  readonly offset: number;
+}
 
 export type ViewerHashTarget =
   | { readonly kind: "reply"; readonly replyId: string }
@@ -209,4 +241,75 @@ export type FaceStackSize = "xs" | "sm" | "md";
 export interface FaceStackFace {
   readonly class: string;
   readonly sizes: string;
+}
+
+export type ViewerChatReplyView =
+  | {
+      readonly kind: "message";
+      readonly messageId: string;
+      readonly author: ViewAuthor;
+      readonly snippet: string;
+      readonly attachmentCount: number;
+      readonly href: string | null;
+    }
+  | { readonly kind: "offPage"; readonly author: ViewAuthor }
+  | { readonly kind: "unavailable" };
+
+export interface ViewerChatCardView {
+  readonly kind: "run" | "decision" | "chat";
+  readonly title: string | null;
+  readonly state: "running" | "succeeded" | "failed" | null;
+}
+
+export interface ViewerChatConversationView {
+  readonly id: string;
+  readonly title: string;
+  readonly href: string | null;
+}
+
+export interface ViewerChatMessageView {
+  readonly id: string;
+  readonly author: ViewAuthor;
+  readonly createdAt: string;
+  readonly editedAt: string | null;
+  readonly content: unknown;
+  readonly fileIds: ReadonlyArray<string>;
+  readonly gif: boolean;
+  readonly replyTo: ViewerChatReplyView | null;
+  readonly reactions: ReadonlyArray<ViewReaction>;
+  readonly cards: ReadonlyArray<ViewerChatCardView>;
+  readonly href: string | null;
+}
+
+export type ViewerChatRowView =
+  | {
+      readonly kind: "message";
+      readonly key: string;
+      readonly at: string;
+      readonly message: ViewerChatMessageView;
+      readonly conversation: ViewerChatConversationView | null;
+    }
+  | {
+      readonly kind: "other";
+      readonly key: string;
+      readonly at: string;
+      readonly conversationId: string | null;
+    };
+
+export interface ViewerChatRowFacts {
+  readonly key: string;
+  readonly at: string;
+  readonly authorId: string | null;
+  readonly replying: boolean;
+  readonly conversationId: string | null;
+}
+
+export interface ViewerChatTabs {
+  readonly current: "chat" | "conversations";
+  readonly chatHref: string;
+  readonly conversationsHref: string;
+}
+
+export interface ViewerChatJump {
+  readonly jump: (messageId: string) => boolean;
 }

@@ -1,6 +1,15 @@
 import type { SessionCtx } from "#helpers/types";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { nextWarmup, profileName } from "@reintersect/effect/clientUtils";
+import {
+  CUSTOM_STATUS_TEXT_MAX,
+  isFutureWithin,
+  MEMBER_STATUS_UNTIL_MAX,
+  MemberPresenceOverrideSchema,
+  MemberStatusDurationSchema,
+  ReactionKeyFromString,
+  TimeInputSourceSchema,
+} from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -27,7 +36,35 @@ export const TimeZoneSchema = Schema.String.pipe(
   Schema.maxLength(64),
 );
 
-const requireSelfMember = (ctx: SessionCtx) =>
+export const PresenceOverrideArgsSchema = Schema.Struct({
+  override: Schema.NullOr(MemberPresenceOverrideSchema),
+  until: Schema.NullOr(Schema.Int),
+  duration: Schema.optional(MemberStatusDurationSchema),
+  source: Schema.optional(TimeInputSourceSchema),
+});
+
+export const CustomStatusArgsSchema = Schema.Struct({
+  emoji: Schema.String,
+  text: Schema.NullOr(Schema.String),
+  until: Schema.NullOr(Schema.Int),
+  duration: Schema.optional(MemberStatusDurationSchema),
+  source: Schema.optional(TimeInputSourceSchema),
+});
+
+export const requireStatusUntil = Effect.fn("member.requireStatusUntil")(function* (
+  until: number | null,
+) {
+  const now = yield* Clock.currentTimeMillis;
+
+  if (until === null || isFutureWithin({ until, now, max: MEMBER_STATUS_UNTIL_MAX })) return;
+
+  return yield* new InvalidArgumentException({
+    argumentName: "until",
+    message: "A status must end in the future and within a year.",
+  });
+});
+
+export const requireSelfMember = (ctx: SessionCtx) =>
   Effect.gen(function* () {
     const tx = yield* TransactionService;
 
@@ -41,6 +78,30 @@ const requireSelfMember = (ctx: SessionCtx) =>
       )
       .pipe(Effect.andThen(Option.fromNullable));
   });
+
+const requireStatusEmoji = (emoji: string) =>
+  Schema.decode(ReactionKeyFromString)(emoji).pipe(
+    Effect.mapError(
+      () =>
+        new InvalidArgumentException({ argumentName: "emoji", message: "Choose a valid emoji." }),
+    ),
+  );
+
+const normalizeStatusText = (text: string | null) =>
+  Option.fromNullable(text).pipe(
+    Option.map((value) => value.trim()),
+    Option.filter((value) => value.length > 0),
+    Option.getOrNull,
+    Effect.succeed,
+    Effect.filterOrFail(
+      (value) => value === null || value.length <= CUSTOM_STATUS_TEXT_MAX,
+      () =>
+        new InvalidArgumentException({
+          argumentName: "text",
+          message: `A status can be at most ${CUSTOM_STATUS_TEXT_MAX} characters.`,
+        }),
+    ),
+  );
 
 export const memberClientMutators = {
   setTimeZone: defineEffectMutator(
@@ -84,6 +145,64 @@ export const memberClientMutators = {
       yield* requireSelfMember(ctx);
 
       yield* tx.mutate.member.update({ id: ctx.memberId, agentInitiationsEnabled: enabled });
+    }),
+  ),
+  setPresenceOverride: defineEffectMutator(
+    PresenceOverrideArgsSchema,
+    Effect.fn("member.setPresenceOverride.client")(function* ({ args: { override, until }, ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* requireSelfMember(ctx);
+      yield* requireStatusUntil(override === null ? null : until);
+
+      yield* tx.mutate.member.update({
+        id: ctx.memberId,
+        presenceOverride: override,
+        presenceOverrideUntil: override === null ? null : until,
+      });
+    }),
+  ),
+  setCustomStatus: defineEffectMutator(
+    CustomStatusArgsSchema,
+    Effect.fn("member.setCustomStatus.client")(function* ({ args: { emoji, text, until }, ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* requireSelfMember(ctx);
+      yield* requireStatusEmoji(emoji);
+      yield* requireStatusUntil(until);
+      const customStatusText = yield* normalizeStatusText(text);
+
+      yield* tx.mutate.member.update({
+        id: ctx.memberId,
+        customStatusEmoji: emoji,
+        customStatusText,
+        customStatusUntil: until,
+      });
+    }),
+  ),
+  clearCustomStatus: defineEffectMutator(
+    Schema.Struct({}),
+    Effect.fn("member.clearCustomStatus.client")(function* ({ ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* requireSelfMember(ctx);
+
+      yield* tx.mutate.member.update({
+        id: ctx.memberId,
+        customStatusEmoji: null,
+        customStatusText: null,
+        customStatusUntil: null,
+      });
+    }),
+  ),
+  setDndCallsRing: defineEffectMutator(
+    Schema.Struct({ enabled: Schema.Boolean }),
+    Effect.fn("member.setDndCallsRing.client")(function* ({ args: { enabled }, ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* requireSelfMember(ctx);
+
+      yield* tx.mutate.member.update({ id: ctx.memberId, dndCallsRing: enabled });
     }),
   ),
   setCircleAgentModel: defineEffectMutator(
@@ -216,12 +335,12 @@ export const memberClientMutators = {
         });
       }
       if (!Array.contains(member.setupSkippedItems, "first-post")) {
-        const posts = yield* tx.run(postQueries.authoredByMe.fn({ args: { limit: 1 }, ctx }));
-        const replies = yield* tx.run(repliesQueries.authoredByMe.fn({ args: { limit: 1 }, ctx }));
-        if (posts.length === 0 && replies.length === 0) {
+        const post = yield* tx.run(postQueries.authoredInGeneralByMe.fn({ args: {}, ctx }));
+        const message = yield* tx.run(repliesQueries.authoredInGeneralByMe.fn({ args: {}, ctx }));
+        if (post === undefined && message === undefined) {
           return yield* new InvalidArgumentException({
             argumentName: "completedAt",
-            message: "A published post or reply is required to complete setup",
+            message: "A message in General is required to complete setup",
           });
         }
       }

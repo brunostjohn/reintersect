@@ -1,6 +1,8 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
+  import { CUSTOM_EMOJI_PAGE_SIZE } from "@reintersect/zero";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { userEvent, within } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import CircleSettingsEmoji from "./CircleSettingsEmoji.svelte";
   import CustomEmojiStoryProvider from "./CustomEmojiStoryProvider.svelte";
   import WorkspaceEmojiSettings from "./WorkspaceEmojiSettings.svelte";
@@ -65,6 +67,79 @@
 
   const MANY_ALIASES_EMOJI = [BLOB_WAVE, ...WORKSPACE_EMOJI];
 
+  const CROWD = 2000;
+  const CROWD_ADDERS = ["member-story", "member-alex", "member-priya", null] as const;
+
+  const CROWD_EMOJI = Array.from({ length: CROWD }, (_, index) => ({
+    id: `emoji-crowd-${index}`,
+    name: `crowd-${index}`,
+    daysAgo: (CROWD - index) / 6,
+    addedByMemberId: CROWD_ADDERS[index % CROWD_ADDERS.length],
+    animated: index % 13 === 0,
+    ...(index % 7 === 0 ? { meaning: "Imported from the old workspace" } : {}),
+    ...(index % 11 === 0 ? { aliases: [`alias-${index}`, `other-${index}`] } : {}),
+  }));
+
+  const mountedEmojiRows = () => document.querySelectorAll("main [data-vrow-key]");
+
+  const deepestMountedCrowdIndex = () =>
+    Math.max(
+      -1,
+      ...Array.from(mountedEmojiRows(), (row) =>
+        Number(row.getAttribute("data-vrow-key")?.replace("emoji-crowd-", "") ?? -1),
+      ),
+    );
+
+  const crowdPagesAsItScrolls = async () => {
+    const main = document.querySelector("main");
+
+    await waitFor(() => expect(mountedEmojiRows().length).toBeGreaterThan(0));
+    await expect(mountedEmojiRows().length).toBeLessThan(CUSTOM_EMOJI_PAGE_SIZE * 2);
+    await expect(deepestMountedCrowdIndex()).toBeLessThan(CUSTOM_EMOJI_PAGE_SIZE);
+    await waitFor(
+      () => {
+        main?.scrollTo({ top: main.scrollHeight });
+        expect(deepestMountedCrowdIndex()).toBeGreaterThan(CUSTOM_EMOJI_PAGE_SIZE * 2);
+      },
+      { timeout: 10_000 },
+    );
+    await expect(mountedEmojiRows().length).toBeLessThan(CROWD / 4);
+  };
+
+  const renameStaysWhileScrolling = async () => {
+    const body = within(document.body);
+
+    await openRowMenuItem(":crowd-2:", "Rename")();
+
+    const input = await body.findByRole("textbox", {
+      name: m.settings_workspace_emoji_rename_input_label({ shortcode: ":crowd-2:" }),
+    });
+    const main = document.querySelector("main");
+
+    await waitFor(
+      () => {
+        main?.scrollTo({ top: main.scrollHeight });
+        expect(deepestMountedCrowdIndex()).toBeGreaterThan(CUSTOM_EMOJI_PAGE_SIZE);
+      },
+      { timeout: 10_000 },
+    );
+    await expect(input.isConnected).toBe(true);
+  };
+
+  const renameToTakenName = async () => {
+    const body = within(document.body);
+
+    await openRowMenuItem(":lgtm:", "Rename")();
+
+    const input = await body.findByRole("textbox", {
+      name: m.settings_workspace_emoji_rename_input_label({ shortcode: ":lgtm:" }),
+    });
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "ship");
+    await body.findByText(m.settings_workspace_emoji_name_issue_taken());
+  };
+
   const storyEmojiFile = async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 128;
@@ -88,7 +163,7 @@
   const openAddDialogWithImage = async () => {
     const body = within(document.body);
 
-    await userEvent.click(body.getByRole("button", { name: "Add emoji" }));
+    await userEvent.click(await body.findByRole("button", { name: "Add emoji" }));
     await body.findByRole("dialog");
 
     const input = document.body.querySelector<HTMLInputElement>('input[type="file"]');
@@ -160,6 +235,12 @@
   </CustomEmojiStoryProvider>
 </Story>
 
+<Story name="Renaming to a taken name" play={renameToTakenName}>
+  <CustomEmojiStoryProvider emoji={WORKSPACE_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
 <Story name="Editing a meaning" play={openRowMenuItem(":shipit:", "Edit meaning")}>
   <CustomEmojiStoryProvider emoji={WORKSPACE_EMOJI}>
     <WorkspaceEmojiSettings />
@@ -174,6 +255,18 @@
 
 <Story name="Adding an alias" play={openRowMenuItem(":shipit:", "Add alias")}>
   <CustomEmojiStoryProvider emoji={WORKSPACE_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story name="2,000 emoji" exportName="CrowdCustomEmoji" play={crowdPagesAsItScrolls}>
+  <CustomEmojiStoryProvider emoji={CROWD_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story name="Renaming while scrolling 2,000 emoji" play={renameStaysWhileScrolling}>
+  <CustomEmojiStoryProvider emoji={CROWD_EMOJI}>
     <WorkspaceEmojiSettings />
   </CustomEmojiStoryProvider>
 </Story>

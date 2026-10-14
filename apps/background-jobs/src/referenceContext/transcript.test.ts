@@ -9,6 +9,7 @@ import {
 } from "@reintersect/zero/test";
 import { Effect, Option } from "effect";
 import {
+  buildChatWindowTranscript,
   buildContextTranscript,
   REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS,
   renderContextTranscript,
@@ -218,6 +219,42 @@ const seedConnectedThread = Effect.fn("test.seedConnectedContextThread")(functio
       }),
     { discard: true },
   );
+});
+
+describe("buildChatWindowTranscript", () => {
+  it("ends with the message that shares the link, after the chat that led to it", () => {
+    const transcript = buildChatWindowTranscript([
+      { author: "Ana", body: "the queue stalls again", sharesLink: false },
+      HOST_REPLY,
+      { author: "Ben", body: "same here", sharesLink: false },
+    ]);
+
+    expect(transcript).toBe(
+      "Ana: the queue stalls again\n\nBen: same here\n\nDevin (this message shares the link): the link message",
+    );
+  });
+
+  it("drops the oldest chat first and keeps the host message whole", () => {
+    const transcript = buildChatWindowTranscript([
+      { author: "Ana", body: filler(9000), sharesLink: false },
+      { author: "Ben", body: filler(9000), sharesLink: false },
+      HOST_REPLY,
+    ]);
+
+    expect(transcript).toContain("Ben: ");
+    expect(transcript).not.toContain("Ana: ");
+    expect(transcript.endsWith("Devin (this message shares the link): the link message")).toBe(
+      true,
+    );
+    expect(transcript.length).toBeLessThanOrEqual(REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS);
+  });
+
+  it("keeps the start of a host message too long to fit", () => {
+    const transcript = buildChatWindowTranscript([{ ...HOST_REPLY, body: filler(20_000) }]);
+
+    expect(transcript.startsWith("Devin (this message shares the link): ")).toBe(true);
+    expect(transcript.length).toBe(REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS);
+  });
 });
 
 describe("renderContextTranscript", () => {

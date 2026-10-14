@@ -65,4 +65,48 @@ describe("developer.apiKeys", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "leaves soft-deleted keys out while keeping their record",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const kept = yield* db.apikey.create({
+          data: {
+            enabled: false,
+            key: "kept-key-hash",
+            metadata: JSON.stringify({ access: "read", memberId: BRUNO_MEMBER_ID }),
+            name: "Revoked key",
+            userId: BRUNO_USER_ID,
+          },
+        });
+        const hidden = yield* db.apikey.create({
+          data: {
+            deletedAt: new Date("2026-10-12T09:00:00.000Z"),
+            deletedByMemberId: BRUNO_MEMBER_ID,
+            enabled: false,
+            key: "hidden-key-hash",
+            metadata: JSON.stringify({ access: "read", memberId: BRUNO_MEMBER_ID }),
+            name: "Deleted key",
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const keys = yield* runZQL(
+          developerQueries.apiKeys.fn({
+            args: {},
+            ctx: {
+              memberId: BRUNO_MEMBER_ID,
+              orgId: REINTERSECT_ORG_ID,
+              userId: BRUNO_USER_ID,
+            },
+          }),
+        );
+
+        expect(keys.map(({ id }) => id)).toEqual([kept.id]);
+        expect(yield* db.apikey.count({ where: { id: hidden.id } })).toBe(1);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
 });

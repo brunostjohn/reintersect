@@ -1,5 +1,8 @@
 <script lang="ts">
-  import type { ImageGallery as GalleryStore } from "@reintersect/ui/image-gallery";
+  import type {
+    ImageGallery as GalleryStore,
+    ImageGallerySource,
+  } from "@reintersect/ui/image-gallery";
   import type { Snippet } from "svelte";
   import type { AgentGalleryImage } from "./types";
   import ExternalLink from "@lucide/svelte/icons/external-link";
@@ -12,12 +15,14 @@
 
   interface Props {
     children: Snippet<[GalleryStore<AgentGalleryImage>]>;
+    source?: ImageGallerySource;
   }
 
-  const { children }: Props = $props();
+  const { children, source }: Props = $props();
 
   const parentGallery = useImageGallery();
-  const gallery = parentGallery ?? provideImageGallery();
+  // svelte-ignore state_referenced_locally
+  const gallery = parentGallery ?? provideImageGallery(source);
 
   onDestroy(() => {
     if (!parentGallery) gallery.close();

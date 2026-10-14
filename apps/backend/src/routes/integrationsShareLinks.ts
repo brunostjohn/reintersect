@@ -50,10 +50,21 @@ export const resolveCallShareLink = Effect.fn("integrations.resolveCallShareLink
       .findFirst({ where: { id: callId, organizationId: session.orgId }, select: CALL_SELECT })
       .pipe(
         Effect.flatMap((row) =>
-          Option.match(Option.fromNullable(row), {
-            onNone: () => Effect.fail(unreadableShareLink()),
-            onSome: Effect.succeed,
-          }),
+          Option.match(
+            Option.flatMap(Option.fromNullable(row), ({ postId, team, ...rest }) =>
+              Option.map(
+                Option.all({
+                  postId: Option.fromNullable(postId),
+                  team: Option.fromNullable(team),
+                }),
+                (scope) => ({ ...rest, ...scope }),
+              ),
+            ),
+            {
+              onNone: () => Effect.fail(unreadableShareLink()),
+              onSome: Effect.succeed,
+            },
+          ),
         ),
       );
     const recapUrl = getCallRecapPermalink({
@@ -111,7 +122,9 @@ export const resolvePublicLinkShare = Effect.fn("integrations.resolvePublicLinkS
       Option.fromNullable(parsePublicLinkUrl(url, { extraOrigins: [shareUrl] })),
       { onNone: () => Effect.fail(unreadablePublicLink()), onSome: Effect.succeed },
     );
-    if (link.kind === "agentChat" || link.kind === "passport") return yield* unreadablePublicLink();
+    if (link.kind === "agentChat" || link.kind === "passport" || link.kind === "chatMessage") {
+      return yield* unreadablePublicLink();
+    }
 
     const post = yield* db.publicLink
       .findFirst({
@@ -135,7 +148,7 @@ export const resolvePublicLinkShare = Effect.fn("integrations.resolvePublicLinkS
       teamSlug: post.team.slug,
     });
     const target = yield* Match.value(link.kind).pipe(
-      Match.when("post", () =>
+      Match.whenOr("post", "chatConversation", () =>
         Effect.succeed({
           provider: "reintersect" as const,
           kind: "post" as const,

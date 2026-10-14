@@ -3,6 +3,8 @@ import type { FoldRow, FoldSkipReason } from "#chatImport/foldPlan";
 import type { ChatImportRow } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
+import { openImportCircle } from "#chatImport/chat/circle";
+import { isChatMode } from "#chatImport/chatMode";
 import {
   FOLD_ANALYTICS_OUTCOMES,
   foldOutcome,
@@ -65,6 +67,7 @@ const scheduleFoldedFollowUps = Effect.fn("chatImport.scheduleFoldedFollowUps")(
   });
 
   yield* scheduling.indexConversations([postId]);
+  yield* scheduling.bindPost(postId);
   yield* Effect.forEach(Option.toArray(Option.fromNullable(importer)), ({ userId }) =>
     scheduling.summarizePost({ postId, userId }),
   );
@@ -77,7 +80,7 @@ interface MarkFoldSkippedOptions {
   readonly reason: FoldSkipReason;
 }
 
-const markFoldSkipped = Effect.fn("chatImport.markFoldSkipped")(function* ({
+export const markFoldSkipped = Effect.fn("chatImport.markFoldSkipped")(function* ({
   chatImport,
   channel,
   reason,
@@ -134,7 +137,7 @@ interface FoldSignalsOptions {
   readonly sourceChannelId: string;
 }
 
-const loadFoldSignals = Effect.fn("chatImport.loadFoldSignals")(function* ({
+export const loadFoldSignals = Effect.fn("chatImport.loadFoldSignals")(function* ({
   importId,
   sourceChannelId,
 }: FoldSignalsOptions) {
@@ -217,6 +220,14 @@ export const runSlackChannelFold = Effect.fn("chatImport.runChannelFold")(functi
 
   if (channel.foldSkipReason !== null) return yield* promote;
 
+  const chat = isChatMode(chatImport);
+  const chatCircle = yield* Effect.if(chat, {
+    onTrue: () => Effect.map(openImportCircle(teamId), Option.isSome),
+    onFalse: () => Effect.succeed(false),
+  });
+
+  if (chatCircle) return yield* promote;
+
   const promotedBefore = yield* db.chatArchiveMessage.count({
     where: { importId, sourceChannelId: channelId, promotedAt: { not: null } },
   });
@@ -224,6 +235,18 @@ export const runSlackChannelFold = Effect.fn("chatImport.runChannelFold")(functi
   if (promotedBefore > 0) return yield* promote;
 
   const signals = yield* loadFoldSignals({ importId, sourceChannelId: channelId });
+  const outsideWindow =
+    chat &&
+    Option.exists(
+      Option.all([Option.fromNullable(chatImport.windowStartAt), signals.newestRowAt]),
+      ([windowStartAt, newestRowAt]) => newestRowAt < windowStartAt,
+    );
+
+  if (outsideWindow) {
+    yield* markFoldSkipped({ chatImport, channel, reason: "noMessages" });
+    return yield* promote;
+  }
+
   const skip = foldOutcome({
     isArchived: channel.isArchived,
     newestMessageAtMs: Option.map(
@@ -262,7 +285,13 @@ export const runSlackChannelFold = Effect.fn("chatImport.runChannelFold")(functi
       onTrue: () => Effect.succeedNone,
       onFalse: () => Effect.fail(error),
     });
-  const folded = yield* foldChannel({ importId, teamId, channel, plan: plan.value }).pipe(
+  const folded = yield* foldChannel({
+    importId,
+    teamId,
+    channel,
+    plan: plan.value,
+    materialize: chat,
+  }).pipe(
     Effect.asSome,
     Effect.catchTags({
       SlackChannelFoldConflict: noneIfSettledElsewhere,

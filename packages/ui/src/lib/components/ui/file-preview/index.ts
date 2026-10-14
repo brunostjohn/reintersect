@@ -12,6 +12,7 @@ export type {
   TextPreviewFormat,
 } from "./types.ts";
 export { FilePreviewKind, filePreviewKind } from "@reintersect/effect/types";
+export { default as FileCard } from "#lib/components/ui/file-preview/cards/FileCard.svelte";
 export { default as GenericFileRow } from "#lib/components/ui/file-preview/cards/GenericFileRow.svelte";
 export { countPdfPages } from "#lib/components/ui/file-preview/loaders/pdf.js";
 export { textPreviewFormat } from "#lib/components/ui/file-preview/loaders/sniff.js";

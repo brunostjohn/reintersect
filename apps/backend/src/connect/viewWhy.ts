@@ -51,14 +51,19 @@ export const loadViewReferenceWhy = Effect.fn("connect.view.referenceWhy")(funct
     );
   const lines = HashMap.fromIterable(
     Array.filterMap(rows, ({ externalRef, hostKey, line, postId, quote }) =>
-      Option.map(Option.fromNullable(line), (text) => {
-        const itemId = hostKey === REFERENCE_CONTEXT_POST_HOST_KEY ? postId : hostKey;
-
-        return [
-          hostLineKey({ externalRef, itemId }),
-          { line: text, quote } satisfies ConnectViewReferenceWhy,
-        ] as const;
-      }),
+      Option.map(
+        Option.all({
+          itemId: Option.fromNullable(
+            hostKey === REFERENCE_CONTEXT_POST_HOST_KEY ? postId : hostKey,
+          ),
+          text: Option.fromNullable(line),
+        }),
+        ({ itemId, text }) =>
+          [
+            hostLineKey({ externalRef, itemId }),
+            { line: text, quote } satisfies ConnectViewReferenceWhy,
+          ] as const,
+      ),
     ),
   );
 

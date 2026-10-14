@@ -6,6 +6,7 @@
     manyUpcomingCalls,
     upcomingFixtures,
     upcomingMirrorFixtures,
+    upcomingPairFixture,
     upcomingSharedCircle,
   } from "./upcomingFixtures";
 
@@ -14,6 +15,12 @@
   const mirrorFixtures = upcomingMirrorFixtures(storyNow);
   const many = manyUpcomingCalls(storyNow);
   const mixed = [fixtures.later, fixtures.tomorrow, fixtures.live, fixtures.soon];
+  const pairLater = upcomingPairFixture({ nowMs: storyNow, startsInMs: 3 * 60 * 60_000 });
+  const pairSoon = upcomingPairFixture({
+    nowMs: storyNow,
+    startsInMs: 8 * 60_000,
+    title: "Launch check-in",
+  });
   const mirrors = [mirrorFixtures.later, mirrorFixtures.soon, mirrorFixtures.live];
   const sharedCircle = upcomingSharedCircle("active");
   const disconnectedProduct = {
@@ -57,6 +64,22 @@
 
 <Story name="Mixed" asChild>
   <UpcomingCallsPlayground calls={mixed} />
+</Story>
+
+<Story name="With a planned call between two people" asChild>
+  <UpcomingCallsPlayground calls={[...mixed, pairLater]} />
+</Story>
+
+<Story name="Only a call between two people, starting soon" asChild>
+  <UpcomingCallsPlayground calls={[pairSoon]} />
+</Story>
+
+<Story
+  name="Phone, call between two people"
+  asChild
+  globals={{ viewport: { value: "mobile1", isRotated: false } }}
+>
+  <UpcomingCallsPlayground calls={[pairSoon, fixtures.tomorrow]} />
 </Story>
 
 <Story

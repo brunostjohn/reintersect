@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { ConversationEventReply } from "./types";
+  import type { FiledReply } from "./types";
   import { DropdownContextMenu } from "@reintersect/ui";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
 
   interface Props {
-    reply: ConversationEventReply;
+    reply: FiledReply;
     menu: "dropdown" | "contextMenu";
     isSubReply?: boolean;
     onEdit?: () => void;

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -17,11 +20,14 @@ import { Effect } from "effect";
 import {
   CallsConfigProvider,
   callRoutesTestLayer,
+  DM_CALL_LINE,
   FABIA_AUTH,
   seedCall,
+  seedDmCallLine,
   seedGuest,
 } from "./callTestFixtures";
 import { sendAsGuest, sendAsMember } from "./chatMessages";
+import { loadMemberChatParticipant } from "./chatParticipant";
 
 const TestLayer = callRoutesTestLayer();
 
@@ -257,6 +263,117 @@ describe("sendAsMember with a call quote", () => {
 
       expect(otherCall).toMatchObject({ reason: "quote" });
       expect(reply).toMatchObject({ reason: "quote" });
+    }).pipe(provideCalls),
+  );
+});
+
+const BRUNO_AUTH = {
+  ...FABIA_AUTH,
+  member: { ...FABIA_AUTH.member, id: BRUNO_MEMBER_ID, userId: BRUNO_USER_ID },
+  user: { ...FABIA_AUTH.user, id: BRUNO_USER_ID, email: "bruno@example.com", firstName: "Bruno" },
+  session: { userId: BRUNO_USER_ID },
+};
+
+const AUSTIN_AUTH = {
+  ...FABIA_AUTH,
+  member: { ...FABIA_AUTH.member, id: AUSTIN_MEMBER_ID },
+};
+
+const seedPairLine = () => seedDmCallLine({ callerId: BRUNO_MEMBER_ID, calleeId: FABIA_MEMBER_ID });
+
+describe("the chat of a 1:1 call with a call quote", () => {
+  it.effect("lets either person of the pair quote a line of their call", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+
+      const { callId, quote } = yield* seedPairLine();
+      const sent = yield* Effect.forEach([BRUNO_AUTH, FABIA_AUTH], (auth) =>
+        Effect.gen(function* () {
+          const { call, participant } = yield* loadMemberChatParticipant({ callId, auth });
+
+          return yield* sendAsMember({ call, participant, auth, body: quoteBody(quote) });
+        }),
+      );
+
+      expect(yield* posthog.getCapturedEvents).toEqual(
+        expect.arrayContaining(
+          sent.map((message) =>
+            expect.objectContaining({
+              event: "call_quote_posted",
+              properties: expect.objectContaining({
+                call_id: callId,
+                destination: "chat",
+                turn_count: 1,
+                participant_kind: "member",
+                $insert_id: `quote-${message.id}-0`,
+              }),
+            }),
+          ),
+        ),
+      );
+    }).pipe(provideCalls),
+  );
+
+  it.effect("refuses someone outside the pair and stores nothing", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { callId } = yield* seedPairLine();
+      const error = yield* loadMemberChatParticipant({ callId, auth: AUSTIN_AUTH }).pipe(
+        Effect.flip,
+      );
+
+      expect(error).toMatchObject({ _tag: "CallAccessDeniedError", callId, reason: "notMember" });
+      expect(
+        yield* db.callParticipant.count({ where: { callId, memberId: AUSTIN_MEMBER_ID } }),
+      ).toBe(0);
+      expect(yield* db.callChatMessage.count({ where: { callId } })).toBe(0);
+    }).pipe(provideCalls),
+  );
+
+  it.effect("refuses a quote of the 1:1 call that names a conversation or changes a word", () =>
+    Effect.gen(function* () {
+      const { callId, source, speakerName } = yield* seedPairLine();
+      const { call, participant } = yield* loadMemberChatParticipant({
+        callId,
+        auth: FABIA_AUTH,
+      });
+      const send = (quote: object) =>
+        sendAsMember({ call, participant, auth: FABIA_AUTH, body: quoteBody(quote) }).pipe(
+          Effect.flip,
+        );
+
+      const named = yield* send(
+        makeCallQuoteNode({
+          source: { ...source, postId: createId() },
+          turns: [{ name: speakerName, text: DM_CALL_LINE }],
+        }),
+      );
+      const altered = yield* send(
+        makeCallQuoteNode({ source, turns: [{ name: speakerName, text: "launch today" }] }),
+      );
+
+      expect(named).toMatchObject({ _tag: "CallChatMessageInvalidError", reason: "quote" });
+      expect(altered).toMatchObject({ _tag: "CallChatMessageInvalidError", reason: "quote" });
+    }).pipe(provideCalls),
+  );
+
+  it.effect("still refuses a circle call's quote that names no conversation", () =>
+    Effect.gen(function* () {
+      const { call, member, source, name } = yield* seedSpokenLine();
+      const error = yield* sendAsMember({
+        call,
+        participant: member,
+        auth: FABIA_AUTH,
+        body: quoteBody(
+          makeCallQuoteNode({
+            source: { ...source, postId: null },
+            turns: [{ name, text: SPOKEN }],
+          }),
+        ),
+      }).pipe(Effect.flip);
+
+      expect(error).toMatchObject({ _tag: "CallChatMessageInvalidError", reason: "quote" });
     }).pipe(provideCalls),
   );
 });

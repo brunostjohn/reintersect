@@ -26,12 +26,16 @@ export const authenticateGuestRequest = Effect.fn("calls.authenticateGuestReques
   const guest = yield* authenticateGuest(credential);
 
   yield* consumeCallRateLimit({ rule, subject: guest.participant.id });
-  yield* assertCircleWritableViaPrisma(guest.call.teamId).pipe(
-    Effect.catchTag(
-      "ConnectCircleReadOnlyError",
-      () => new CallGuestUnauthorizedError({ reason: "ended" }),
-    ),
-  );
+  yield* Option.match(Option.fromNullable(guest.call.teamId), {
+    onNone: () => Effect.fail(new CallGuestUnauthorizedError({ reason: "unknown" })),
+    onSome: (teamId) =>
+      assertCircleWritableViaPrisma(teamId).pipe(
+        Effect.catchTag(
+          "ConnectCircleReadOnlyError",
+          () => new CallGuestUnauthorizedError({ reason: "ended" }),
+        ),
+      ),
+  });
 
   return guest;
 });

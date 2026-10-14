@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ActorIdentityKind } from "@reintersect/effect/clientUtils";
   import { m } from "@reintersect/copy/messages";
+  import { conversationHasByline } from "@reintersect/effect/clientUtils";
   import Skeleton from "@reintersect/ui/components/Skeleton";
   import { useIsPhone } from "@reintersect/ui/isMobile";
   import { useTimestamp } from "@reintersect/ui/useTimestamp";
@@ -44,6 +45,7 @@
   const timestamp = useTimestamp(() => ({ time: new Date(createdAt ?? 0), live: false }));
   const isPhone = useIsPhone();
   const replies = $derived(replyCount ?? 0);
+  const byline = $derived(conversationHasByline(authorKind));
 
   const SEGMENT_CLASS =
     "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none";
@@ -72,25 +74,27 @@
   </a>
 
   <div class="flex items-center gap-[7px] text-xs text-muted-foreground/80">
-    <a href={authorHref} class="flex min-w-0 items-center gap-[7px] {SEGMENT_CLASS}">
-      {#if authorId}
-        <AuthorFace
-          id={authorId}
-          name={authorName}
-          imageUrl={authorImageUrl}
-          srcset={authorImageSrcset}
-          sizes="16px"
-          kind={authorKind}
-          class="size-4 shrink-0"
-        />
-      {/if}
-      {#if authorName}
-        <span class="min-w-0 truncate">{authorName}</span>
-      {:else}
-        <Skeleton class="h-3 w-24" aria-hidden="true" />
-      {/if}
-    </a>
-    <span class="shrink-0 select-none">·</span>
+    {#if byline}
+      <a href={authorHref} class="flex min-w-0 items-center gap-[7px] {SEGMENT_CLASS}">
+        {#if authorId}
+          <AuthorFace
+            id={authorId}
+            name={authorName}
+            imageUrl={authorImageUrl}
+            srcset={authorImageSrcset}
+            sizes="16px"
+            kind={authorKind}
+            class="size-4 shrink-0"
+          />
+        {/if}
+        {#if authorName}
+          <span class="min-w-0 truncate">{authorName}</span>
+        {:else}
+          <Skeleton class="h-3 w-24" aria-hidden="true" />
+        {/if}
+      </a>
+      <span class="shrink-0 select-none">·</span>
+    {/if}
     <span class="shrink-0 select-none whitespace-nowrap">
       {m.common_counts_replies({ count: replies })}
     </span>

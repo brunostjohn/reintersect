@@ -58,6 +58,7 @@
     ...conversation,
     topCommenters: [],
     memberAgentConversations: [],
+    connectReplica: undefined,
   });
 
   let contentContainer = $state<HTMLDivElement | null>(null);

@@ -1,4 +1,5 @@
 import type { Prisma } from "@reintersect/database";
+import { Option } from "effect";
 import { SEGMENT_SELECT } from "#memory/callSelect";
 
 export const DECISION_CALL_SELECT = {
@@ -20,7 +21,18 @@ export const DECISION_CALL_SELECT = {
   _count: { select: { offRecordPeriods: true } },
 } satisfies Prisma.CallSelect;
 
-export type DecisionCallRow = Prisma.CallGetPayload<{ select: typeof DECISION_CALL_SELECT }>;
+type DecisionCallPayload = Prisma.CallGetPayload<{ select: typeof DECISION_CALL_SELECT }>;
+
+export interface DecisionCallRow extends Omit<DecisionCallPayload, "postId" | "team"> {
+  readonly postId: string;
+  readonly team: NonNullable<DecisionCallPayload["team"]>;
+}
+
+export const circleDecisionCall = ({ postId, team, ...row }: DecisionCallPayload) =>
+  Option.map(
+    Option.all({ postId: Option.fromNullable(postId), team: Option.fromNullable(team) }),
+    (scope): DecisionCallRow => ({ ...row, ...scope }),
+  );
 
 export const DECISION_CALL_SEGMENT_SELECT = {
   ...SEGMENT_SELECT,

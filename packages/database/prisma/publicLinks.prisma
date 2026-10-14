@@ -3,6 +3,13 @@ enum PublicLinkKind {
   decision
   agentChat
   passport
+  chatMessage
+  chatConversation
+}
+
+enum PublicLinkShape {
+  whole
+  outcome
 }
 
 model PublicLink {
@@ -20,6 +27,9 @@ model PublicLink {
   agentConversation     MemberAgentConversation? @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
   passportMemberId      String?                  @unique
   passportMember        Member?                  @relation("PublicLinkPassport", fields: [passportMemberId], references: [id], onDelete: Cascade)
+  messageId             String?                  @unique
+  message               TeamMessageBoardPostComment? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  shape                 PublicLinkShape          @default(outcome)
   includeReplies        Boolean                  @default(false)
   includePeople         Boolean                  @default(false)
   title                 String

@@ -1,11 +1,13 @@
 import type { QuoteVideoSource } from "@reintersect/tiptap/isomorphic";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
-import { PrismaService } from "@reintersect/database";
-import { hasAccessToFile } from "@reintersect/effect/services";
+import { TransactionService } from "@reintersect/effect/clientServices";
 import { projectAnchorText } from "@reintersect/tiptap/isomorphic";
+import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { Array, Effect, Option } from "effect";
+import { hasActiveTeamMemberBySession, inAccessibleTeamBySession } from "@reintersect/zero/helpers";
+import { ServerDbTransaction } from "@reintersect/zero/server";
+import { Array, Effect, Match, Option, Schema } from "effect";
 import { normalizeQuotedText } from "#mutations/server/callQuoteValidation";
 import { embedsOnlySourceNodes } from "#mutations/server/quoteEmbeds";
 
@@ -31,36 +33,103 @@ const unmatchedTranscript = () =>
     message: "Quoted text must match the transcript at that moment",
   });
 
+const CUES_AT_MOMENT_SQL = `
+  SELECT "text"
+  FROM "VideoAssetTranscriptCue"
+  WHERE "fileUploadId" = $1
+    AND "startMs" <= $2
+    AND "endMs" >= $3
+`;
+
+const decodeTranscriptCue = Schema.decodeUnknownOption(Schema.Struct({ text: Schema.String }));
+
+const isFound = (row: unknown) => row !== undefined;
+
+type ReadableVideoOptions = Pick<VideoQuoteOptions, "source" | "ctx">;
+
+const isReadableVideo = Effect.fn("quoteValidation.isReadableVideo")(function* ({
+  source,
+  ctx,
+}: ReadableVideoOptions) {
+  const tx = yield* TransactionService;
+
+  const upload = yield* tx.run(
+    builder.fileUpload.where("id", "=", source.id).where("status", "=", "Uploaded").one(),
+  );
+  const asset = yield* tx.run(builder.videoAsset.where("fileUploadId", "=", source.id).one());
+  const located = Option.all({
+    location: Option.fromNullable(upload?.uploadLocation),
+    id: Option.fromNullable(upload?.locationId),
+  });
+
+  if (asset === undefined) return false;
+
+  return yield* Option.match(located, {
+    onNone: () => Effect.succeed(false),
+    onSome: ({ location, id }) =>
+      Match.value(location).pipe(
+        Match.when("Post", () =>
+          tx
+            .run(
+              inAccessibleTeamBySession(ctx)(builder.teamMessageBoardPost)
+                .where("id", "=", id)
+                .one(),
+            )
+            .pipe(Effect.map(isFound)),
+        ),
+        Match.when("Comment", () =>
+          tx
+            .run(
+              builder.teamMessageBoardPostComment
+                .where("id", "=", id)
+                .where(({ or, exists }) =>
+                  or(
+                    exists("post", inAccessibleTeamBySession(ctx)),
+                    exists("team", hasActiveTeamMemberBySession(ctx)),
+                  ),
+                )
+                .one(),
+            )
+            .pipe(Effect.map(isFound)),
+        ),
+        Match.when("Message", () =>
+          tx
+            .run(
+              builder.memberChatMessage
+                .where("id", "=", id)
+                .where(({ or, cmp }) =>
+                  or(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", ctx.memberId)),
+                )
+                .one(),
+            )
+            .pipe(Effect.map(isFound)),
+        ),
+        Match.when("PostDraft", () =>
+          tx
+            .run(builder.postDraft.where("id", "=", id).where("memberId", "=", ctx.memberId).one())
+            .pipe(Effect.map(isFound)),
+        ),
+        Match.when("ChatArchive", () => Effect.succeed(false)),
+        Match.exhaustive,
+      ),
+  });
+});
+
 export const validateVideoQuote = Effect.fn("quoteValidation.validateVideoQuote")(function* ({
   quote,
   source,
   ctx,
 }: VideoQuoteOptions) {
-  const db = yield* PrismaService;
+  const db = yield* ServerDbTransaction;
 
-  yield* hasAccessToFile({ fileId: source.id, memberId: ctx.memberId }).pipe(
-    Effect.catchTags({
-      NotAllowedError: () => Effect.fail(unreadableVideoQuote()),
-      NotFoundError: () => Effect.fail(unreadableVideoQuote()),
-    }),
-  );
+  if (!(yield* isReadableVideo({ source, ctx }))) return yield* unreadableVideoQuote();
 
-  const asset = yield* db.videoAsset.findUnique({
-    where: { fileUploadId: source.id },
-    select: {
-      cues: {
-        where: {
-          startMs: { lte: source.timeMs + TRANSCRIPT_CUE_TOLERANCE_MS },
-          endMs: { gte: source.timeMs - TRANSCRIPT_CUE_TOLERANCE_MS },
-        },
-        select: { text: true },
-      },
-    },
-  });
-  const cues = yield* Option.fromNullable(asset).pipe(
-    Option.map((row) => row.cues),
-    Effect.mapError(unreadableVideoQuote),
-  );
+  const rows = yield* db.query(CUES_AT_MOMENT_SQL, [
+    source.id,
+    source.timeMs + TRANSCRIPT_CUE_TOLERANCE_MS,
+    source.timeMs - TRANSCRIPT_CUE_TOLERANCE_MS,
+  ]);
+  const cues = Array.filterMap(rows, (row) => decodeTranscriptCue(row));
   const quotedText = normalizeQuotedText(
     projectAnchorText({ type: "doc", content: quote.content ?? [] }),
   );

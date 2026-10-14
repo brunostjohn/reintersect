@@ -1,6 +1,7 @@
 import type { PrismaService } from "@reintersect/database";
 import type { Tool, ToolSet } from "ai";
 import type {
+  AgentActionStore,
   ClassifiedConnectionItem,
   FinishedActionOutcome,
   LedgerMemoryKind,
@@ -30,7 +31,6 @@ import {
   multiExecuteOutcomes,
   toolkitOfSlug,
 } from "./actionClassification";
-import { listActions, recordActionFinished, recordActionStarted } from "./turnState";
 
 export const MAX_CONNECTION_WRITES = 1;
 
@@ -83,6 +83,7 @@ export interface WithActionLedgerOptions<T extends ToolSet> {
   readonly turnId: string;
   readonly tools: T;
   readonly onLimitReached: Effect.Effect<void>;
+  readonly store: AgentActionStore;
 }
 
 const connectionRejection = (message: string) => ({
@@ -149,19 +150,21 @@ const connectionOutcomes = (
       })),
   });
 
-const finishAction = (
-  actionId: CommittedStartedActionId,
-  outcome: Option.Option<FinishedActionOutcome>,
-) =>
-  Option.match(outcome, {
-    onNone: () => Effect.void,
-    onSome: (finished) => recordActionFinished({ actionId, ...finished }),
-  });
-
 export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(function* <
   T extends ToolSet,
->({ turnId, tools, onLimitReached }: WithActionLedgerOptions<T>) {
+>({ turnId, tools, onLimitReached, store }: WithActionLedgerOptions<T>) {
   const runtime = yield* Effect.runtime<PrismaService>();
+
+  const { listActions, recordActionStarted, recordActionFinished } = store;
+
+  const finishAction = (
+    actionId: CommittedStartedActionId,
+    outcome: Option.Option<FinishedActionOutcome>,
+  ) =>
+    Option.match(outcome, {
+      onNone: () => Effect.void,
+      onSome: (finished) => recordActionFinished({ actionId, ...finished }),
+    });
 
   const admission = yield* Effect.makeSemaphore(1);
   const runPromise = Runtime.runPromise(runtime);

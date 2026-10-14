@@ -6,11 +6,13 @@ import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError, PublicLinkUnavailableError } from "@reintersect/effect/errors";
 import { inlineResponseContentType, S3Service } from "@reintersect/effect/services";
-import { PublicLinkMediaSchema } from "@reintersect/effect/types";
+import { type PublicLinkMedia, PublicLinkMediaSchema } from "@reintersect/effect/types";
 import { Array, Duration, Effect, HashMap, Match, Option, Schema } from "effect";
 import { viewAssetQuery } from "#connect/viewAsset";
 import { loadVisibleFiles } from "#connect/viewFiles";
 import { DbError } from "#errors/index";
+import { uploadIds } from "#publicLinks/snapshot/chatBody";
+import { VISIBLE_MESSAGE_WHERE } from "#publicLinks/snapshot/chatRows";
 import { publicViewVisibility } from "#publicLinks/snapshot/viewContext";
 import { imageRouteSource, missingRenderedImage } from "#routes/assetFile";
 import { requestedVariantSelector, resolveAttachmentVariant } from "#utils/assetVariants";
@@ -114,6 +116,7 @@ const variantResponse = Effect.fn("publicLinks.fileVariant")(function* ({
 interface LiveFileOptions {
   readonly link: LiveLink;
   readonly fileId: string;
+  readonly entry: PublicLinkMedia;
 }
 
 const fileFailure = () => new DbError({ message: "Failed to load the shared file" });
@@ -155,12 +158,84 @@ const loadPostFile = Effect.fn("publicLinks.postFile")(function* ({
   return yield* Option.map(HashMap.get(visible, fileId), ({ file }) => file);
 });
 
+const loadMessageFile = Effect.fn("publicLinks.messageFile")(function* ({
+  link,
+  fileId,
+  entry,
+}: LiveFileOptions) {
+  const db = yield* PrismaService;
+
+  const messageId = yield* Option.fromNullable(entry.messageId);
+  const teamId = yield* Option.fromNullable(link.teamId);
+
+  const filedIn = link.kind === "chatConversation" ? { postId: link.post?.id ?? "" } : {};
+
+  const file = yield* db.fileUpload
+    .findFirst({
+      where: {
+        id: fileId,
+        status: "Uploaded",
+        member: { organizationId: link.organizationId },
+        commentId: messageId,
+        comment: { teamId, ...filedIn, ...VISIBLE_MESSAGE_WHERE },
+      },
+      include: { comment: { select: { content: true } } },
+    })
+    .pipe(Effect.mapError(fileFailure));
+
+  return yield* Option.fromNullable(file).pipe(
+    Option.filter(({ comment }) =>
+      Option.exists(Option.fromNullable(comment), ({ content }) =>
+        Array.contains(uploadIds(content), fileId),
+      ),
+    ),
+  );
+});
+
+const loadOpeningFile = Effect.fn("publicLinks.openingFile")(function* ({
+  link,
+  fileId,
+}: LiveFileOptions) {
+  const db = yield* PrismaService;
+
+  const post = yield* Option.fromNullable(link.post);
+
+  const [file, opening] = yield* Effect.all(
+    [
+      db.fileUpload.findFirst({
+        where: {
+          id: fileId,
+          status: "Uploaded",
+          member: { organizationId: link.organizationId },
+          uploadLocation: "Post",
+          locationId: post.id,
+        },
+      }),
+      db.teamMessageBoardPost.findUnique({ where: { id: post.id }, select: { content: true } }),
+    ],
+    { concurrency: 2 },
+  ).pipe(Effect.mapError(fileFailure));
+
+  return yield* Option.fromNullable(file).pipe(
+    Option.filter(() =>
+      Option.exists(Option.fromNullable(opening), ({ content }) =>
+        Array.contains(uploadIds(content), fileId),
+      ),
+    ),
+  );
+});
+
+const loadConversationFile = (options: LiveFileOptions) =>
+  options.entry.messageId === undefined ? loadOpeningFile(options) : loadMessageFile(options);
+
 const loadLiveFile = Effect.fn("publicLinks.liveFile")(
   (options: LiveFileOptions) =>
     Match.value(options.link.kind).pipe(
       Match.when("agentChat", () => loadChatFile(options)),
       Match.whenOr("post", "decision", () => loadPostFile(options)),
       Match.when("passport", () => Effect.fail(fileNotFound())),
+      Match.when("chatMessage", () => loadMessageFile(options)),
+      Match.when("chatConversation", () => loadConversationFile(options)),
       Match.exhaustive,
     ),
   Effect.catchTag("NoSuchElementException", () => Effect.fail(fileNotFound())),
@@ -193,7 +268,7 @@ export const servePublicLinkFile = Effect.fn("publicLinks.file")(function* ({
   const entry = yield* Array.findFirst(media, (item) => item.fileId === fileId).pipe(
     Effect.orElseFail(fileNotFound),
   );
-  const file = yield* loadLiveFile({ link, fileId });
+  const file = yield* loadLiveFile({ link, fileId, entry });
   const query = viewAssetQuery(request.url);
   const selector = yield* requestedVariantSelector(query);
   const poster = entry.kind === "videoPoster";

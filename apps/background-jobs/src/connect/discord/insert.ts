@@ -2,20 +2,21 @@ import type { DiscordOutgoingRendering } from "#connect/discord/render";
 import type {
   DiscordDeliveryContext,
   DiscordOutgoing,
+  DiscordPlacement,
   DiscordPostedMessage,
 } from "#connect/discord/types";
 import type { ApplyConnection } from "#connect/reintersect/types";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, DiscordApi, DiscordConnect } from "@reintersect/effect/services";
-import { Effect, Option } from "effect";
+import { Effect, Either, Option } from "effect";
 import { discordAuthor } from "#connect/discord/names";
+import { discordPlacement } from "#connect/discord/placement";
 import { findWebhookEcho } from "#connect/discord/reconcile";
-import { discordReplyingTo, renderDiscordOutgoing } from "#connect/discord/render";
-import { discordConversation, ensureDiscordThread } from "#connect/discord/threads";
+import { renderDiscordOutgoing, sendOrStandIn } from "#connect/discord/render";
 import { withPeerWebhook } from "#connect/discord/webhook";
 import { chatReplica } from "#connect/replicas";
 import { prepareMirror } from "#connect/slack/reconcile";
-import { ApplyOutcome, CONNECT_PARENT_NOT_SHARED_CODE } from "#connect/types";
+import { ApplyOutcome } from "#connect/types";
 
 const captureMirrored = Effect.fn("connect.discord.captureMirrored")(function* (
   connection: ApplyConnection,
@@ -88,25 +89,81 @@ const executeAsAuthor = Effect.fn("connect.discord.executeAsAuthor")(function* (
   const forumPost = context.forumLike && outgoing.kind === "post";
 
   return yield* withPeerWebhook(context, (webhook) =>
-    discord.executeWebhook({
-      webhook,
-      username: author.username,
-      avatarUrl: author.avatarUrl,
-      threadId: Option.getOrUndefined(threadId),
-      threadName: forumPost ? Option.getOrUndefined(rendering.threadName) : undefined,
-      appliedTags: forumPost ? Option.toArray(context.defaultTagId) : undefined,
-      content: rendering.content,
-      allowedMentions: { users: rendering.allowedMentionUserIds },
-      flags: DiscordApi.MessageFlags.SuppressEmbeds,
-    }),
+    sendOrStandIn(rendering, ({ content, allowedMentionUserIds }) =>
+      discord.executeWebhook({
+        webhook,
+        username: author.username,
+        avatarUrl: author.avatarUrl,
+        threadId: Option.getOrUndefined(threadId),
+        threadName: forumPost ? Option.getOrUndefined(rendering.threadName) : undefined,
+        appliedTags: forumPost ? Option.toArray(context.defaultTagId) : undefined,
+        content,
+        allowedMentions: { users: allowedMentionUserIds },
+        flags: DiscordApi.MessageFlags.SuppressEmbeds,
+      }),
+    ),
   );
+});
+
+export interface PostToDiscordOptions {
+  readonly context: DiscordDeliveryContext;
+  readonly outgoing: DiscordOutgoing;
+  readonly placement: DiscordPlacement;
+  readonly existing: Option.Option<{ readonly id: string }>;
+}
+
+export const postToDiscord = Effect.fn("connect.discord.post")(function* ({
+  context,
+  outgoing,
+  placement,
+  existing,
+}: PostToDiscordOptions) {
+  const { delivery, sourcePeer, targetPeer, connection } = context;
+  const { threadId, anchorId, rootObjectId, parentObjectId, replyingTo } = placement;
+  const pending = yield* prepareMirror({
+    delivery,
+    sourcePeerId: sourcePeer.id,
+    targetPeerId: targetPeer.id,
+    outgoing,
+    rootObjectId,
+    parentObjectId,
+  });
+  const rendering = yield* renderDiscordOutgoing({ context, outgoing, replyingTo });
+  const author = yield* discordAuthor({ actor: outgoing.author, connection, sourcePeer });
+  const echoSince = Option.flatMap(existing, () =>
+    Option.orElse(Option.fromNullable(delivery.attemptStartedAt), () =>
+      Option.liftPredicate(delivery.createdAt, () => delivery.op === "update"),
+    ),
+  );
+  const echo = yield* Effect.transposeMapOption(echoSince, (attemptStartedAt) =>
+    findWebhookEcho({
+      context,
+      threadId,
+      attemptStartedAt,
+      username: author.username,
+      contents: [rendering.content, rendering.standIn.content],
+    }),
+  ).pipe(Effect.map(Option.flatten));
+  const posted = yield* Option.match(echo, {
+    onSome: ({ id, channelId }) => Effect.succeed({ id, channelId }),
+    onNone: () => executeAsAuthor({ context, outgoing, rendering, author, threadId }),
+  });
+
+  yield* recordPosted(pending.id, {
+    messageId: posted.id,
+    anchorId: Option.getOrElse(anchorId, () => posted.id),
+    threadId: Option.getOrElse(threadId, () => (context.forumLike ? posted.channelId : null)),
+    hash: rendering.hash,
+  });
+
+  return yield* mirrored(context, outgoing);
 });
 
 export const insertToDiscord = Effect.fn("connect.discord.insert")(function* (
   context: DiscordDeliveryContext,
   outgoing: DiscordOutgoing,
 ) {
-  const { delivery, sourcePeer, targetPeer, connection } = context;
+  const { sourcePeer, targetPeer } = context;
   const existing = yield* chatReplica({
     sourcePeerId: sourcePeer.id,
     targetPeerId: targetPeer.id,
@@ -117,63 +174,10 @@ export const insertToDiscord = Effect.fn("connect.discord.insert")(function* (
     return ApplyOutcome.skipped({ reason: "already_applied" });
   }
 
-  const conversation = yield* Effect.transposeMapOption(
-    Option.liftPredicate(outgoing, ({ kind }) => kind === "reply"),
-    ({ rootPostId, repliesToId }) =>
-      discordConversation({ targetPeerId: targetPeer.id, rootPostId, repliesToId }),
-  );
+  const placement = yield* discordPlacement(context, outgoing);
 
-  if (Option.exists(conversation, Option.isNone)) {
-    return ApplyOutcome.skipped({ reason: CONNECT_PARENT_NOT_SHARED_CODE });
-  }
-
-  const thread = Option.flatten(conversation);
-  const pending = yield* prepareMirror({
-    delivery,
-    sourcePeerId: sourcePeer.id,
-    targetPeerId: targetPeer.id,
-    outgoing,
-    rootObjectId: Option.getOrNull(Option.map(thread, ({ rootObjectId }) => rootObjectId)),
-    parentObjectId: Option.getOrNull(Option.map(thread, ({ parentObjectId }) => parentObjectId)),
+  return yield* Either.match(placement, {
+    onLeft: (reason) => Effect.succeed(ApplyOutcome.skipped({ reason })),
+    onRight: (resolved) => postToDiscord({ context, outgoing, placement: resolved, existing }),
   });
-  const replyingTo = yield* Effect.transposeMapOption(thread, ({ rootObjectId }) =>
-    discordReplyingTo({
-      discordPeerId: targetPeer.id,
-      outgoing,
-      rootObjectId,
-      before: Option.none(),
-    }),
-  ).pipe(Effect.map(Option.flatten));
-  const rendering = yield* renderDiscordOutgoing({ context, outgoing, replyingTo });
-  const author = yield* discordAuthor({ actor: outgoing.author, connection, sourcePeer });
-  const threadId = yield* Effect.transposeMapOption(thread, (opened) =>
-    ensureDiscordThread({ context, conversation: opened, rootPostId: outgoing.rootPostId }),
-  );
-  const echo = yield* Effect.transposeMapOption(
-    Option.flatMap(existing, () => Option.fromNullable(delivery.attemptStartedAt)),
-    (attemptStartedAt) =>
-      findWebhookEcho({
-        context,
-        threadId,
-        attemptStartedAt,
-        username: author.username,
-        content: rendering.content,
-      }),
-  ).pipe(Effect.map(Option.flatten));
-  const posted = yield* Option.match(echo, {
-    onSome: ({ id, channelId }) => Effect.succeed({ id, channelId }),
-    onNone: () => executeAsAuthor({ context, outgoing, rendering, author, threadId }),
-  });
-
-  yield* recordPosted(pending.id, {
-    messageId: posted.id,
-    anchorId: Option.match(thread, {
-      onNone: () => posted.id,
-      onSome: ({ anchorId }) => anchorId,
-    }),
-    threadId: Option.getOrElse(threadId, () => (context.forumLike ? posted.channelId : null)),
-    hash: rendering.hash,
-  });
-
-  return yield* mirrored(context, outgoing);
 });

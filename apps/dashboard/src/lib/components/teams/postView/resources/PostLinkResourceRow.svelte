@@ -97,13 +97,14 @@
       onclick={() => onopen(row)}
       {@attach prefetch.intent}
     >
-      <span class="mt-[3px] size-4 shrink-0 text-center text-[13px] leading-4" aria-hidden="true">
-        {row.circleEmoji}
-      </span>
-
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="flex min-w-0 flex-col @sm:flex-row @sm:items-center @sm:gap-2">
-          <span class="shrink-0 text-[13px] leading-5 text-muted-foreground">
+          <span
+            class="flex shrink-0 items-center gap-1.5 text-[13px] leading-5 text-muted-foreground"
+          >
+            <span class="size-4 shrink-0 text-center leading-4" aria-hidden="true">
+              {row.circleEmoji}
+            </span>
             {row.circleName}
           </span>
           <span class="min-w-0 truncate text-[13px] leading-5 text-foreground" title={row.title}>

@@ -59,6 +59,12 @@ import {
 } from "#ai/tools/conversationContext";
 import { clearCompletedTodos } from "#ai/tools/todoState";
 import { turnFailure } from "#ai/turnResult";
+import { scheduleRunFinished } from "#circleChat/status/runs";
+import {
+  directRunPrompt,
+  directRunPromptContext,
+  resolveDirectRun,
+} from "#dmExtras/agent/runScope";
 import {
   consumeAgentTaskContinuations,
   releaseAgentTaskContinuations,
@@ -450,14 +456,24 @@ export const RunGeneration = createJob({
     );
 
     const [
-      { purpose, initiatedFromPostId, conversationType: storedConversationType },
-      { organization, promptVariables, user, userData },
+      {
+        purpose,
+        initiatedFromPostId,
+        initiatedFromDirectMessageId,
+        conversationType: storedConversationType,
+      },
+      memberPromptContext,
     ] = yield* Effect.all(
       [
         db.memberAgentConversation
           .findUnique({
             where: { id: chatId },
-            select: { purpose: true, initiatedFromPostId: true, conversationType: true },
+            select: {
+              purpose: true,
+              initiatedFromPostId: true,
+              initiatedFromDirectMessageId: true,
+              conversationType: true,
+            },
           })
           .pipe(
             Effect.map(Option.fromNullable),
@@ -465,6 +481,7 @@ export const RunGeneration = createJob({
               Option.getOrElse(() => ({
                 purpose: "chat" as const,
                 initiatedFromPostId: null,
+                initiatedFromDirectMessageId: null,
                 conversationType: "reintersect" as const,
               })),
             ),
@@ -473,6 +490,18 @@ export const RunGeneration = createJob({
       ],
       { concurrency: "unbounded" },
     );
+    const directRun = yield* resolveDirectRun({
+      conversationId: chatId,
+      directMessageId: initiatedFromDirectMessageId,
+      conversationType: storedConversationType,
+      member: { memberId, orgId: memberPromptContext.userData.orgId },
+    });
+    const { organization, promptVariables, user, userData } = yield* directRunPromptContext({
+      directRun,
+      loaded: memberPromptContext,
+      chatId,
+      memberId,
+    });
     const harnessConversation = storedConversationType !== "reintersect";
 
     const [
@@ -484,6 +513,7 @@ export const RunGeneration = createJob({
           onTrue: () => Effect.succeed(harnessTurnPrompt(purpose)),
           onFalse: () => compileAgentPrompt({ organization, promptVariables, purpose, user }),
         }).pipe(
+          Effect.map((prompt) => directRunPrompt(directRun, prompt)),
           Effect.tap(({ codingEnabled: enabled }) =>
             touchCodingSandboxTurn({ conversationId: chatId }).pipe(Effect.when(() => enabled)),
           ),
@@ -670,6 +700,15 @@ export const RunGeneration = createJob({
           payload: { conversationId: chatId },
           idempotencyKey: streamId,
         });
+        yield* notify("agent-tool-approval", {
+          payload: { conversationId: chatId },
+          idempotencyKey: streamId,
+          delay: Duration.toMillis(attentionDelay),
+        });
+        yield* notify("agent-changes-ready", {
+          payload: { conversationId: chatId },
+          idempotencyKey: streamId,
+        });
 
         yield* memoryScheduling.scheduleConversationExtraction({ conversationId: chatId }).pipe(
           Effect.catchAllCause((cause) =>
@@ -708,6 +747,13 @@ export const RunGeneration = createJob({
             model_provider: modelProvider,
             agent_kind: storedConversationType,
             $insert_id: `task-outcome-recorded-${streamId}`,
+          });
+          yield* scheduleRunFinished({
+            runId: chatId,
+            postId: initiatedFromPostId,
+            failed: failed || Option.isSome(failure),
+            outcome: Option.map(taskOutcome, ({ outcome }) => outcome.kind),
+            atMs: respondedAt,
           });
         }).pipe(Effect.when(() => purpose === "execute" && !responseAlreadyPersisted));
       }).pipe(
@@ -808,6 +854,7 @@ export const RunGeneration = createJob({
         streamEnd,
         nudgeResult,
         memoryRecord,
+        directRun,
       } satisfies CreateAgentOptions;
       const agentTurn = Match.value(storedConversationType).pipe(
         Match.when(

@@ -1,10 +1,15 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
-import { decodeUlidTime, deterministicUlid } from "@reintersect/database/ulid";
+import { decodeUlidTime, deterministicUlid, ulidJustBefore } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
-import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Effect, Layer, TestClock } from "effect";
+import {
+  BRUNO_MEMBER_ID,
+  createAllDbsLayer,
+  FABIA_MEMBER_ID,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/zero/test";
+import { Array, Effect, Layer, Match, TestClock } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
 
 const NOW = Date.parse("2026-09-28T12:00:00.000Z");
@@ -500,5 +505,316 @@ describe("CircleTimelineWriter", () => {
       expect(afterPost.activity).toEqual([]);
       expect(afterPost.team).toMatchObject({ postCount: 0, eventCount: 0 });
     }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+const connectCircle = Effect.fn("test.connectCircle")(function* (
+  other: "reintersect" | "slack" | "forum",
+) {
+  const db = yield* PrismaService;
+
+  yield* db.teamConnection.create({ data: { id: "circle-timeline-connection", status: "active" } });
+  yield* db.teamConnectionPeer.createMany({
+    data: [
+      {
+        id: "circle-timeline-peer",
+        connectionId: "circle-timeline-connection",
+        kind: "reintersect",
+        role: "host",
+        status: "active",
+        teamId: TEAM_ID,
+        displayName: "Launch",
+      },
+      {
+        id: "circle-timeline-other",
+        connectionId: "circle-timeline-connection",
+        kind: other === "forum" ? "discord" : other,
+        role: "peer",
+        status: "active",
+        chatChannelKind: Match.value(other).pipe(
+          Match.when("slack", () => "text" as const),
+          Match.when("forum", () => "forum" as const),
+          Match.orElse(() => null),
+        ),
+        displayName: "Other",
+      },
+    ],
+  });
+});
+
+const surface = (postId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const card = yield* db.conversationCard.findUnique({
+      where: { id: postId },
+      select: { titleText: true, titleSource: true, phase: true, lastMessageAt: true },
+    });
+    const members = yield* db.conversationMember.findMany({
+      where: { postId },
+      orderBy: { memberId: "asc" },
+      select: { memberId: true, participant: true, messageCount: true, lastMessageAt: true },
+    });
+    const entries = yield* db.circleStreamEntry.findMany({
+      where: { teamId: TEAM_ID },
+      orderBy: { id: "asc" },
+      select: { id: true, kind: true, postId: true, messageId: true },
+    });
+    const team = yield* db.team.findUniqueOrThrow({
+      where: { id: TEAM_ID },
+      select: { latestStreamEntryId: true },
+    });
+
+    return { card, members, entries, latestStreamEntryId: team.latestStreamEntryId };
+  });
+
+describe("CircleTimelineWriter circle chat surface", () => {
+  it.effect("gives a new conversation a card, its author and an anchor just before it", () =>
+    Effect.gen(function* () {
+      yield* setup;
+
+      const post = yield* createConversation(minutesAgo(30));
+      const rows = yield* surface(post.postId);
+      const anchorId = ulidJustBefore(post.eventId);
+
+      expect(rows.card).toEqual({
+        titleText: "Launch plan",
+        titleSource: "person",
+        phase: "discussing",
+        lastMessageAt: minutesAgo(30),
+      });
+      expect(rows.members).toEqual([
+        {
+          memberId: BRUNO_MEMBER_ID,
+          participant: true,
+          messageCount: 1,
+          lastMessageAt: minutesAgo(30),
+        },
+      ]);
+      expect(rows.entries).toEqual([
+        { id: anchorId, kind: "conversation", postId: post.postId, messageId: null },
+      ]);
+      expect(rows.latestStreamEntryId).toBe(anchorId);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("titles the card the way the app titles a conversation", () =>
+    Effect.gen(function* () {
+      const writer = yield* CircleTimelineWriter;
+
+      yield* setup;
+
+      const post = yield* inTransaction((tx) =>
+        writer.createConversation({
+          tx,
+          teamId: TEAM_ID,
+          authorActorId: BRUNO_MEMBER_ID,
+          title: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Ask " },
+                  { type: "mention", attrs: { id: FABIA_MEMBER_ID, text: "Fabia" } },
+                  { type: "text", text: " about pricing" },
+                ],
+              },
+            ],
+          },
+          content: textDocument("Shipping on Thursday."),
+          createdAt: minutesAgo(30),
+        }),
+      );
+      const rows = yield* surface(post.postId);
+
+      expect(rows.card).toMatchObject({
+        titleText: "Ask @Fabia about pricing",
+        titleSource: "person",
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps the conversations of a circle connected to a Discord forum off the stream", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* connectCircle("forum");
+
+      const post = yield* createConversation(minutesAgo(30));
+      const rows = yield* surface(post.postId);
+
+      expect(rows.card?.phase).toBe("discussing");
+      expect(rows.entries).toEqual([]);
+      expect(rows.latestStreamEntryId).toBeNull();
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("anchors the conversations of a circle shared with another workspace", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* connectCircle("reintersect");
+
+      const post = yield* createConversation(minutesAgo(30));
+      const rows = yield* surface(post.postId);
+
+      expect(rows.entries).toEqual([
+        {
+          id: ulidJustBefore(post.eventId),
+          kind: "conversation",
+          postId: post.postId,
+          messageId: null,
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("anchors the conversations of a circle connected only to a Slack channel", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* connectCircle("slack");
+
+      const post = yield* createConversation(minutesAgo(30));
+      const rows = yield* surface(post.postId);
+
+      expect(rows.entries).toEqual([
+        {
+          id: ulidJustBefore(post.eventId),
+          kind: "conversation",
+          postId: post.postId,
+          messageId: null,
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("stamps replies with their circle and keeps the card's people current", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const writer = yield* CircleTimelineWriter;
+
+      yield* setup;
+
+      const post = yield* createConversation(minutesAgo(30));
+      const fabia = yield* inTransaction((tx) =>
+        writer.appendReply({
+          tx,
+          postId: post.postId,
+          authorActorId: FABIA_MEMBER_ID,
+          content: textDocument("Thursday works."),
+          createdAt: minutesAgo(20),
+        }),
+      );
+
+      yield* appendReply({ postId: post.postId, createdAt: minutesAgo(10), text: "Locked." });
+      yield* appendReply({
+        postId: post.postId,
+        createdAt: minutesAgo(5),
+        text: "Internal note",
+        internal: true,
+      });
+
+      const reply = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+        where: { id: fabia.commentId },
+        select: { teamId: true, filing: true },
+      });
+      const rows = yield* surface(post.postId);
+
+      expect(reply).toEqual({ teamId: TEAM_ID, filing: "explicit" });
+      expect(rows.card?.lastMessageAt).toEqual(minutesAgo(10));
+      expect(rows.members).toEqual([
+        {
+          memberId: BRUNO_MEMBER_ID,
+          participant: true,
+          messageCount: 2,
+          lastMessageAt: minutesAgo(10),
+        },
+        {
+          memberId: FABIA_MEMBER_ID,
+          participant: true,
+          messageCount: 1,
+          lastMessageAt: minutesAgo(20),
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "unfiles chat messages, keeping thread parents as inline replies, before deleting",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const writer = yield* CircleTimelineWriter;
+
+        yield* setup;
+
+        const post = yield* createConversation(minutesAgo(30));
+        const message = yield* appendReply({
+          postId: post.postId,
+          createdAt: minutesAgo(20),
+          text: "Sent from the chat",
+        });
+        const threaded = yield* appendReply({
+          postId: post.postId,
+          createdAt: minutesAgo(15),
+          text: "Threaded under it",
+          repliesToId: message.commentId,
+        });
+        const legacy = yield* appendReply({
+          postId: post.postId,
+          createdAt: minutesAgo(10),
+          text: "Only in the conversation",
+        });
+        const messageEntryId = deterministicUlid(minutesAgo(20).getTime(), "chat-message");
+        const threadedEntryId = deterministicUlid(minutesAgo(15).getTime(), "chat-thread");
+
+        yield* db.circleStreamEntry.createMany({
+          data: [
+            { id: messageEntryId, teamId: TEAM_ID, kind: "message", messageId: message.commentId },
+            {
+              id: threadedEntryId,
+              teamId: TEAM_ID,
+              kind: "message",
+              messageId: threaded.commentId,
+            },
+          ],
+        });
+        yield* inTransaction((tx) => writer.deleteConversation({ tx, postId: post.postId }));
+
+        const survivors = yield* db.teamMessageBoardPostComment.findMany({
+          where: { id: { in: [message.commentId, threaded.commentId, legacy.commentId] } },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            postId: true,
+            teamId: true,
+            repliesToId: true,
+            replyToMessageId: true,
+            filing: true,
+          },
+        });
+        const rows = yield* surface(post.postId);
+
+        expect(survivors).toEqual([
+          {
+            id: message.commentId,
+            postId: null,
+            teamId: TEAM_ID,
+            repliesToId: null,
+            replyToMessageId: null,
+            filing: "corrected",
+          },
+          {
+            id: threaded.commentId,
+            postId: null,
+            teamId: TEAM_ID,
+            repliesToId: null,
+            replyToMessageId: message.commentId,
+            filing: "corrected",
+          },
+        ]);
+        expect(rows.card).toBeNull();
+        expect(rows.members).toEqual([]);
+        expect(Array.map(rows.entries, ({ id }) => id)).toEqual([messageEntryId, threadedEntryId]);
+      }).pipe(Effect.provide(testLayer)),
   );
 });

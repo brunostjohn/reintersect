@@ -13,13 +13,20 @@
   import { mutators, queries } from "@reintersect/zero";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
+  import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import { connectComposerLive } from "$lib/components/connect/connectComposer";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
+  import {
+    provideReintersectMention,
+    sealMentionPinnedItems,
+  } from "$lib/mentions/reintersectMention.svelte";
   import { provideRosterMentions } from "$lib/mentions/rosterMentionScope.svelte";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     postId: string;
     teamId: string;
+    external: boolean;
     originalContent: JSONContent;
     titleEditKey: string;
     contentEditKey: string;
@@ -29,6 +36,7 @@
   const {
     postId,
     teamId,
+    external,
     originalContent,
     titleEditKey,
     contentEditKey,
@@ -36,6 +44,7 @@
   }: Props = $props();
 
   const polls = useZeroQuery(() => queries.polls.byDocument({ postId }));
+  const circleConnection = useCircleConnection(() => teamId);
   const originallyHadPolls = $derived(getPolls(originalContent).length > 0);
   const awaitingPolls = $derived(originallyHadPolls && !polls.complete);
   let confirmRemoval = $state(false);
@@ -50,6 +59,16 @@
     onContentChangeSync: () => debouncedTitleUpdate(),
     onEscapeEnd: () => contentEditor.focus("start"),
   });
+  provideReintersectMention({
+    surface: "conversation",
+    editing: true,
+    hidden: () =>
+      connectComposerLive({
+        external,
+        complete: circleConnection.complete,
+        live: circleConnection.identity?.live,
+      }),
+  });
   provideRosterMentions(() => teamId);
   // svelte-ignore state_referenced_locally -- these props select create-time editor content
   const contentEditor = createTiptap({
@@ -59,6 +78,7 @@
     onContentChangeSync: () => debouncedContentUpdate(),
     onEscapeStart: () => titleEditor.focus("end"),
   });
+  sealMentionPinnedItems();
 
   const handleAttachFile = () => {
     contentEditor.editor.commands.attachFile();

@@ -116,11 +116,16 @@ export const loadSlackRenderResources = Effect.fn("connect.slack.renderResources
   });
   const conversations = yield* loadConversationReferenceResources(shown);
   const whys = yield* loadSharedReferenceWhy({
-    commentId: outgoing.kind === "reply" ? outgoing.originRowId : null,
+    commentId: outgoing.kind === "post" ? null : outgoing.originRowId,
     postId: outgoing.rootPostId,
     references: externalReferenceAttrsOf(sourceDocuments),
   });
-  const quotes = yield* loadQuoteResources({ context, documents, slackLinks: scoped.slackLinks });
+  const quotes = yield* loadQuoteResources({
+    context,
+    documents,
+    links: scoped.slackLinks,
+    cardUrl: slackCardUrl,
+  });
   const files = yield* loadFileResources({
     context,
     outgoing,

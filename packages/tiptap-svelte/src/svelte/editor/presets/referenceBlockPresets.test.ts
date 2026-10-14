@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { getCommentsPreset } from "./comments";
 import { getDecisionsPreset } from "./decisions";
+import { getMessagesPreset } from "./messages";
 import { getPostsPreset } from "./posts";
 
 const uiStubs = vi.hoisted(() => {
@@ -83,12 +84,25 @@ describe("reference block presets", () => {
   it.each([
     ["posts", getPostsPreset],
     ["comments", getCommentsPreset],
+    ["messages", getMessagesPreset],
   ] as const)("registers the reference block and paste menu in %s", (_name, preset) => {
-    const names = namesOf(preset({ contexts: new Map() }));
+    const extensions = preset({ contexts: new Map() });
+    const names = namesOf(extensions);
+    const urlLinks = extensions.find(({ name }) => name === "pasteExternalReferenceLinks");
 
     expect(names).toContain("referenceBlock");
     expect(names).toContain("pasteReferenceMenu");
     expect(names).toContain("pasteCallClip");
+    expect(names).toContain("linkHoverPreview");
+    expect(urlLinks?.options.urls).toBe(false);
+  });
+
+  it("puts the paste menu ahead of the chat send keys in messages", () => {
+    const extensions = getMessagesPreset({ contexts: new Map(), sendSurface: "circleChat" });
+    const priorityOf = (name: string) =>
+      extensions.find((extension) => extension.name === name)?.config.priority ?? 100;
+
+    expect(priorityOf("pasteReferenceMenu")).toBeGreaterThan(priorityOf("sendBehavior"));
   });
 
   it("keeps decisions on chips only", () => {

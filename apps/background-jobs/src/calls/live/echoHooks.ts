@@ -183,6 +183,9 @@ export const CallLiveHooksLive = Layer.effect(
         const room = remembering ? rooms.getOptionComplete(roomKey(event)) : Effect.succeedNone;
 
         yield* Effect.forkDaemon(rooms.get(roomKey(event))).pipe(Effect.when(() => remembering));
+        yield* Effect.forkDaemon(reads.memoryReach(event.teamId)).pipe(
+          Effect.when(() => remembering),
+        );
 
         const detection = yield* Effect.fork(findKept({ event, reads }));
         const kept = Fiber.join(detection);

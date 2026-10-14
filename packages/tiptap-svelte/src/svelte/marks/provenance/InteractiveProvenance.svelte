@@ -10,7 +10,7 @@
   import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
   import { mergeProps } from "@reintersect/ui/utils";
   import { useHydratedIsPhone } from "#svelte/hydratedIsPhone.svelte.ts";
-  import { getPostMentionDisplayLabel } from "#svelte/nodes/mention/displayLabel.ts";
+  import { conversationTitleLabel } from "#svelte/nodes/mention/displayLabel.ts";
   import CitationPrefetch from "./CitationPrefetch.svelte";
   import CitationSource from "./CitationSource.svelte";
   import { citationAnchor } from "./citationAnchor";
@@ -27,7 +27,7 @@
 
   const isPhone = useHydratedIsPhone();
   const decisionContext = useDecisionContext();
-  const postTitle = $derived(getPostMentionDisplayLabel(decisionContext?.().post.title, "").trim());
+  const postTitle = $derived(conversationTitleLabel(decisionContext?.().post, ""));
 
   let open = $state(false);
   let anchor = $state.raw<ReturnType<typeof citationAnchor>>();

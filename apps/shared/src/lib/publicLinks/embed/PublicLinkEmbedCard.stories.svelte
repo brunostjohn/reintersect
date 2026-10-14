@@ -2,11 +2,16 @@
   import type { PublicLinkPageState, PublicLinkWire } from "$lib/publicLinks/types";
   import { PUBLIC_LINK_EMBED_WIDTH } from "@reintersect/effect/schema/permalinkUrls";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
+  import { PUBLIC_CHAT_STORY_FIXTURES } from "$lib/publicLinks/publicChatStoryFixture";
   import { PUBLIC_LINK_STORY_FIXTURES } from "$lib/publicLinks/publicLinkStoryFixture";
   import PublicLinkEmbedCard from "./PublicLinkEmbedCard.svelte";
 
   const { chat, decision, longPost, passport, passportWithPeople, post } =
     PUBLIC_LINK_STORY_FIXTURES;
+
+  const { message, messageWithoutText, conversation, outcome, outcomeWaiting } =
+    PUBLIC_CHAT_STORY_FIXTURES;
 
   const PAGE_PATH = "/post/Ev7uQf3cWzq2LpN5sXk8Yb1TmR9aHd4GjC6oVe0iUyA";
 
@@ -37,9 +42,13 @@
   const DARK = { darkMode: { current: "dark" } };
 </script>
 
-{#snippet frame(state: PublicLinkPageState, width = PUBLIC_LINK_EMBED_WIDTH)}
+{#snippet frame(
+  state: PublicLinkPageState,
+  width = PUBLIC_LINK_EMBED_WIDTH,
+  loadedImages: ReadonlyArray<string> = [LOGO],
+)}
   <div style:width={`${width}px`}>
-    <PublicLinkEmbedCard {state} pagePath={PAGE_PATH} backendUrl={BACKEND_URL} />
+    <PublicLinkEmbedCard {state} pagePath={PAGE_PATH} backendUrl={BACKEND_URL} {loadedImages} />
   </div>
 {/snippet}
 
@@ -48,6 +57,22 @@
 <Story name="Decision" asChild>{@render frame(ready(decision))}</Story>
 
 <Story name="Chat" asChild>{@render frame(ready(chat))}</Story>
+
+<Story name="Message" asChild>{@render frame(ready(message))}</Story>
+
+<Story name="Message without text" asChild>{@render frame(ready(messageWithoutText))}</Story>
+
+<Story name="Whole conversation" asChild>{@render frame(ready(conversation))}</Story>
+
+<Story name="Outcome" asChild>{@render frame(ready(outcome))}</Story>
+
+<Story name="Outcome, nothing agreed" asChild>{@render frame(ready(outcomeWaiting))}</Story>
+
+<Story name="Narrow, 320px outcome" asChild>{@render frame(ready(outcome), 320)}</Story>
+
+<Story name="Light mode, whole conversation" asChild parameters={LIGHT}>
+  {@render frame(ready(conversation))}
+</Story>
 
 <Story name="Passport" asChild>{@render frame(ready(passport))}</Story>
 
@@ -60,6 +85,20 @@
 <Story name="Narrow, 320px passport" asChild>{@render frame(ready(passport), 320)}</Story>
 
 <Story name="Long title and names" asChild>{@render frame(ready(LONG_TITLE))}</Story>
+
+<Story
+  name="Workspace logo that didn't load"
+  asChild
+  play={async ({ canvasElement }) => {
+    const logo = within(canvasElement).getByRole("img", { name: LONG_TITLE.workspace.name });
+
+    await expect(logo).toHaveAttribute("data-face", "fallback");
+    await expect(logo.querySelector("img")).toBeNull();
+    await expect(logo).toHaveTextContent("NO");
+  }}
+>
+  {@render frame(ready(LONG_TITLE), PUBLIC_LINK_EMBED_WIDTH, [])}
+</Story>
 
 <Story name="Missing" asChild>{@render frame({ _tag: "Missing" })}</Story>
 

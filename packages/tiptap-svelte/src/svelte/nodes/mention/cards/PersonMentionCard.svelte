@@ -14,6 +14,7 @@
   import { fly } from "svelte/transition";
   import LocalTime from "./LocalTime.svelte";
   import MentionMemoryFacts from "./MentionMemoryFacts.svelte";
+  import { usePersonCardExtras } from "./personCardExtras";
 
   interface SharedCircle {
     emoji: string;
@@ -62,6 +63,7 @@
   }: Props = $props();
 
   const isPhone = useIsPhone();
+  const extras = usePersonCardExtras();
   const reducedMotion = new MediaQuery("(prefers-reduced-motion: reduce)");
   const pageTransitionDuration = $derived(reducedMotion.current ? 0 : 200);
   let mobilePage = $state<"person" | "circles">("person");
@@ -80,6 +82,18 @@
   };
 </script>
 
+{#snippet avatarBadge()}
+  {#if extras}
+    <extras.avatarBadge memberId={id} />
+  {/if}
+{/snippet}
+
+{#snippet extraDetails(className: string)}
+  {#if extras}
+    <extras.details memberId={id} class={className} />
+  {/if}
+{/snippet}
+
 {#snippet identity()}
   <FacehashAvatar
     {id}
@@ -88,6 +102,8 @@
     srcset={imageSrcset}
     sizes="36px"
     class="size-9 shrink-0"
+    badge={extras ? avatarBadge : undefined}
+    faceClass={extras?.avatarFaceClass}
   />
   <div class="min-w-0">
     <div class="flex min-w-0 items-center gap-1.5">
@@ -121,6 +137,8 @@
           <div class="flex items-center gap-2.5 px-1 py-3">
             {@render identity()}
           </div>
+
+          {@render extraDetails("px-1 pb-2")}
 
           {#if !isSelf && (sharedCirclesLoading || sharedCirclesError)}
             {@render sharedCirclesStatus()}
@@ -184,6 +202,8 @@
         {@render identity()}
       </a>
     {/if}
+
+    {@render extraDetails("px-2.5 pb-1.5")}
 
     {#if !isSelf && (sharedCirclesLoading || sharedCirclesError)}
       {@render sharedCirclesStatus()}

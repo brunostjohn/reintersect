@@ -2,6 +2,7 @@ import type { CircleAgentTriggerMode } from "@reintersect/effect/schema";
 import type { CircleAgentEvalRole } from "#evals/circleAgent/types";
 import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema";
 import { Array } from "effect";
+import { ReadAppLog, ReadCircleChat } from "#ai/tools/circleChat/index";
 import { ExploreRelations } from "#ai/tools/exploreRelations";
 import { FindInAsset } from "#ai/tools/findInAsset";
 import { FindInLink } from "#ai/tools/findInLink";
@@ -40,6 +41,8 @@ export const READ_TOOL_NAMES = [
   ListCircleBookmarks.name,
   GetConversations.name,
   GetConversation.name,
+  ReadCircleChat.name,
+  ReadAppLog.name,
   ViewLink.name,
   FindInLink.name,
   ViewAsset.name,

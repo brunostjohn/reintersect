@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { expectPostsSurface } from "./circleSurface";
 import { awaitServerMutations, settlePendingServerMutations } from "./serverMutations";
 import { shortId } from "./shortId";
 import { fillEditor } from "./tiptap";
@@ -16,6 +17,17 @@ interface DeleteCurrentPostOptions {
   circle: string;
   title?: string;
 }
+
+export const openCircleComposer = async (page: Page) => {
+  const composerButton = await expectPostsSurface({
+    page,
+    postsOnly: page.getByTestId("circleComposerButton"),
+    action: "the conversation composer",
+  });
+
+  await composerButton.click();
+  await page.getByRole("dialog").waitFor();
+};
 
 export const deleteCurrentPost = async ({ page, circle, title }: DeleteCurrentPostOptions) => {
   const moreOptionsButton = page
@@ -55,12 +67,9 @@ export const makePostThroughUI = async ({
 
   await expect(page).toHaveURL(`/circles/${circle}`);
 
-  await expect(page.getByTestId("circleComposerButton")).toBeVisible({ timeout: 15_000 });
-
-  await page.getByTestId("circleComposerButton").click();
+  await openCircleComposer(page);
 
   const dialog = page.getByRole("dialog");
-  await dialog.waitFor();
   const titleEditor = page.getByTestId("titleEditor");
   const contentEditor = page.getByTestId("contentEditor");
 

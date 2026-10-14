@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, JSONSchema, Layer, Schema } from "effect";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { SearchReintersect, SearchReintersectLive } from "./searchReintersect";
 
@@ -105,6 +105,15 @@ describe("SearchReintersect", () => {
 
     expect(decode({ query: "sketch", kinds })._tag).toBe("Right");
     expect(decode({ query: "sketch", kinds: [...kinds, "file"] })._tag).toBe("Left");
+  });
+
+  it("does not name direct messages to a caller outside a direct conversation", () => {
+    const decode = Schema.decodeUnknownEither(SearchReintersect.parametersSchema);
+    const shown = JSON.stringify(JSONSchema.make(SearchReintersect.parametersSchema));
+
+    expect(decode({ query: "invoice", kinds: ["directMessage"] })._tag).toBe("Left");
+    expect(shown).not.toContain("directMessage");
+    expect(SearchReintersect.description).not.toMatch(/direct message|directMessage/i);
   });
 
   it("returns file results with their media category and source", () => {

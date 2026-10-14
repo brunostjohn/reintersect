@@ -1,6 +1,7 @@
 import {
   type ActorIdentitySource,
   actorIdentity,
+  conversationHasByline,
   UNKNOWN_MEMBER_NAME,
   userDisplayName,
 } from "@reintersect/effect/utils";
@@ -68,3 +69,6 @@ export const formatActorName = (actor: ActorIdentitySource) =>
     Option.liftPredicate((name) => name !== UNKNOWN_MEMBER_NAME),
     Option.getOrNull,
   );
+
+export const formatConversationAuthor = (actor: ActorIdentitySource) =>
+  conversationHasByline(actor.kind) ? formatActorName(actor) : null;

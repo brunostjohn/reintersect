@@ -58,6 +58,8 @@ q.where("id", "=", teamId)
  .whereExists("teamMembers", isTeamMemberByTeamId(ctx, teamId), { scalar: true });
 ```
 
+zero-cache checks the pinned columns against the replica's unique indexes (`tableSpec.uniqueKeys` in `zqlite/src/resolve-scalar-subqueries.ts`), not the client schema's `.unique()` keys. A unique index zero-cache skipped at sync (see the foreign-key note in `docs/architecture/zero.mdx`) makes a typechecking scalar silently run as a plain `EXISTS`. An honored scalar is rewritten to a literal filter before planning, so it never counts toward the planner's nine-join budget.
+
 Whenever a scalar claim fails, check first whether an id already in scope can be threaded into the subquery, before concluding the relation is ineligible. Non-key predicates such as `disabled = false` do not defeat resolvability; they filter the single resolved row, and correctly resolve to nothing when it fails.
 
 Note that a scalar rewrite already contributes its own equality predicate, so an explicit `.where("teamId", "=", teamId)` alongside it is redundant. Deleting one is safe, but assert in a test that rows cannot leak from other parents, because ordering and parent-containment assertions will not catch it.

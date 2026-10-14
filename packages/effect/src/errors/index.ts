@@ -5,6 +5,7 @@ export * from "./attio";
 export * from "./callRsvp";
 export * from "./calls";
 export * from "./chatImport";
+export * from "./circleChat";
 export * from "./composio";
 export * from "./connect";
 export * from "./discord";

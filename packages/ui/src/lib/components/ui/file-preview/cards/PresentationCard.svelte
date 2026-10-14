@@ -68,7 +68,7 @@
           kind: "presentation",
           openUrl: file.urls.inline,
         },
-        options: { motion: variant === "tile" ? "settle" : "zoom" },
+        options: { motion: variant === undefined || variant === "card" ? "zoom" : "settle" },
       }),
   );
 

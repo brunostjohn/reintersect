@@ -25,6 +25,8 @@ import {
 
 export * from "./types";
 
+const FEATURE_FLAG_POLLING_INTERVAL_MS = 30_000;
+
 export class PosthogService extends Effect.Service<PosthogService>()(
   "@reintersect/backend/posthog/PosthogService",
   {
@@ -37,6 +39,8 @@ export class PosthogService extends Effect.Service<PosthogService>()(
           () =>
             new PostHog(Redacted.value(posthogToken), {
               host: "https://eu.i.posthog.com",
+              personalApiKey: Redacted.value(posthogPersonal),
+              featureFlagsPollingInterval: FEATURE_FLAG_POLLING_INTERVAL_MS,
               fetch: async (url, fetchOptions) =>
                 startSpan(
                   { op: "http.client", name: `${fetchOptions.method} posthog` },

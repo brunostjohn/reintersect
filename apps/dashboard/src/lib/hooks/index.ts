@@ -23,6 +23,7 @@ export * from "./useLocalPostComposition.svelte";
 export * from "./useMemberCircles.svelte";
 export * from "./useMemoryExtrasFeature.svelte";
 export * from "./useMemoryExtrasRedirect.svelte";
+export * from "./useNotificationMuteWindow.svelte";
 export * from "./useNotificationRead.svelte";
 export * from "./useOfflineOrUnpaid.svelte";
 export * from "./useOrgPermissions.svelte";

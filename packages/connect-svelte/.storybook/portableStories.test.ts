@@ -8,6 +8,12 @@ import * as externalAuthorSubtitle from "#ExternalAuthorSubtitle.stories.svelte"
 import * as inviteSentence from "#join/InviteSentence.stories.svelte";
 import * as joinInvalid from "#join/JoinInvalid.stories.svelte";
 import * as joinPage from "#join/JoinPage.stories.svelte";
+import * as viewerChat from "#ViewerChat.stories.svelte";
+import * as viewerChatCard from "#ViewerChatCard.stories.svelte";
+import * as viewerChatConversation from "#ViewerChatConversation.stories.svelte";
+import * as viewerChatDaySeparator from "#ViewerChatDaySeparator.stories.svelte";
+import * as viewerChatMessage from "#ViewerChatMessage.stories.svelte";
+import * as viewerChatRows from "#ViewerChatRows.stories.svelte";
 import * as viewerConversation from "#ViewerConversation.stories.svelte";
 import * as viewerDisconnectedBanner from "#ViewerDisconnectedBanner.stories.svelte";
 import * as viewerIndex from "#ViewerIndex.stories.svelte";
@@ -30,6 +36,12 @@ const modules = {
   viewerShell,
   viewerIndex,
   viewerConversation,
+  viewerChat,
+  viewerChatConversation,
+  viewerChatMessage,
+  viewerChatRows,
+  viewerChatCard,
+  viewerChatDaySeparator,
   viewerDisconnectedBanner,
   viewerInvalid,
   joinPage,

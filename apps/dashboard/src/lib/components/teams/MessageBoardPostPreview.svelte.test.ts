@@ -42,5 +42,5 @@ test.each([
   { baseline: POST_EVENT_ID, newPost: false },
 ])("labels cached activity for baseline $baseline", ({ baseline, newPost }) => {
   const view = render(MessageBoardPostPreviewPlayground, { lastLookActivityId: baseline });
-  expect(view.queryByText("New post") !== null).toBe(newPost);
+  expect(view.queryByText("New conversation") !== null).toBe(newPost);
 });

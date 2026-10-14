@@ -6,7 +6,6 @@
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
   import { createAuthQuery } from "$lib/components/authQuery";
-  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
   import { DomainJoinRPCClient, eq } from "$lib/effect";
 
   const authQuery = createAuthQuery();
@@ -35,22 +34,30 @@
 </script>
 
 {#if hidden}
-  <SettingPartContainer title={m.settings_workspace_domain_hidden_offer_title()}>
-    <p class="text-sm text-muted-foreground">
-      {m.settings_workspace_domain_hidden_offer_description({ workspaceName: hidden.name })}
-    </p>
-
-    <Button
-      variant="outline"
-      size="sm"
-      class="mt-3"
-      disabled={clearMutation.isPending}
-      onclick={() => clearMutation.mutate(undefined)}
+  <section class="mt-10" aria-labelledby="hidden-join-offer-heading">
+    <div
+      class="flex items-center gap-4 rounded-xl border border-muted-foreground/20 px-4 py-4 sm:px-5"
     >
-      {#if clearMutation.isPending}
-        <LoaderCircle class="mr-2 size-4 animate-spin" />
-      {/if}
-      {m.settings_workspace_domain_hidden_offer_show_again()}
-    </Button>
-  </SettingPartContainer>
+      <div class="min-w-0 flex-1">
+        <p id="hidden-join-offer-heading" class="text-sm font-medium">
+          {m.settings_workspace_domain_hidden_offer_title()}
+        </p>
+        <p class="mt-px text-pretty text-[13px] text-muted-foreground">
+          {m.settings_workspace_domain_hidden_offer_description({ workspaceName: hidden.name })}
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        class="h-8 shrink-0 text-[13px]"
+        disabled={clearMutation.isPending}
+        onclick={() => clearMutation.mutate(undefined)}
+      >
+        {#if clearMutation.isPending}
+          <LoaderCircle class="size-3.5 animate-spin" />
+        {/if}
+        {m.settings_workspace_domain_hidden_offer_show_again()}
+      </Button>
+    </div>
+  </section>
 {/if}

@@ -3,6 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu, useIsPhone } from "@reintersect/ui";
   import { Option } from "effect";
+  import PeopleVirtualList from "$lib/components/chatImport/discord/people/PeopleVirtualList.svelte";
   import MatchMenuItems from "./MatchMenuItems.svelte";
   import PeopleToolbar from "./PeopleToolbar.svelte";
   import PersonRow from "./PersonRow.svelte";
@@ -85,12 +86,13 @@
         bind:contextMenuOpen={() => menu.contextOpen, menu.setContextOpen}
       >
         <DropdownContextMenu.Area disabled={isPhone.current} shouldOpen={menu.aimAt}>
-          <ul
-            class="@container/people max-h-[min(60vh,30rem)] divide-y divide-border/50 overflow-y-auto overscroll-contain"
-            aria-label={m.chat_import_people_list_label()}
-            {@attach menu.keys}
+          <PeopleVirtualList
+            rows={draft.visible}
+            keyOf={(entry) => entry.person.id}
+            label={m.chat_import_people_list_label()}
+            scroller={menu.keys}
           >
-            {#each draft.visible as entry (entry.person.id)}
+            {#snippet row(entry)}
               <PersonRow
                 {entry}
                 {draft}
@@ -101,8 +103,8 @@
                   ? (anchor) => menu.show({ personId: entry.person.id, anchor })
                   : undefined}
               />
-            {/each}
-          </ul>
+            {/snippet}
+          </PeopleVirtualList>
         </DropdownContextMenu.Area>
 
         <DropdownContextMenu.Content

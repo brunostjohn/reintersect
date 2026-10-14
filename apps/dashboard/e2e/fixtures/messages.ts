@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { clickEmojiPickerButton } from "./emojiPicker";
 import { fillEditor } from "./tiptap";
 
@@ -38,6 +38,51 @@ export const waitForPeopleSidebar = async (page: Page) => {
   await expect(page.getByTestId("peopleSidebar")).toBeVisible({ timeout: 15_000 });
 };
 
+export const dmThread = (page: Page) => page.getByTestId("dm-message-scroll");
+
+export const dmComposer = (page: Page) => page.getByTestId("chatComposerSurface");
+
+export const dmMessage = (page: Page, text: string) =>
+  dmThread(page).locator("[data-chat-message]").filter({ hasText: text });
+
+export const dmMessageById = (page: Page, id: string) =>
+  dmThread(page).locator(`[data-chat-message="${id}"]`);
+
+export const dmMessageId = async (message: Locator) => {
+  const id = await message.getAttribute("data-chat-message");
+
+  if (id === null) throw new Error("DM message row has no message id");
+
+  return id;
+};
+
+export const dmEditCancel = (page: Page) => page.getByRole("button", { name: "Esc to cancel" });
+
+export type DmMessageAction = "Edit" | "Delete";
+
+interface ChooseDmMessageActionOptions {
+  page: Page;
+  text: string;
+  action: DmMessageAction;
+}
+
+export const chooseDmMessageAction = async ({
+  page,
+  text,
+  action,
+}: ChooseDmMessageActionOptions) => {
+  const menu = page.getByRole("menu");
+  const message = dmMessage(page, text);
+
+  await expect(async () => {
+    await message.getByText(text, { exact: true }).click({ button: "right" });
+    await expect(menu).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+
+  await menu.getByRole("menuitem", { name: action, exact: true }).click();
+  await expect(menu).toBeHidden();
+};
+
 const DEFAULT_EMOJI = "😂";
 
 interface MakeMessageReactionOptions {
@@ -53,16 +98,17 @@ export const makeMessageReaction = async ({
 }: MakeMessageReactionOptions) => {
   await expect(page).toHaveURL(/\/people\/.+/);
 
-  await page.getByTestId("messageGroup").getByText(messageContent).hover();
-  await page.getByRole("button", { name: "Add reaction" }).click();
+  const message = dmMessage(page, messageContent);
+  await message.getByText(messageContent, { exact: true }).hover();
+  await message.getByRole("button", { name: "Add reaction", exact: true }).click();
   await clickEmojiPickerButton(page, emoji);
 
-  const reactionBadge = page.getByRole("button", { name: new RegExp(`${emoji} reaction`) });
+  const reactionBadge = message.getByRole("button", { name: new RegExp(`${emoji} reaction`) });
   await expect(reactionBadge).toBeVisible();
 
   return {
     deleteReaction: async () => {
-      const badge = page.getByRole("button", { name: new RegExp(`${emoji} reaction`) });
+      const badge = message.getByRole("button", { name: new RegExp(`${emoji} reaction`) });
       await badge.click();
       await expect(badge).not.toBeVisible();
     },

@@ -31,6 +31,7 @@ import {
   Stream,
   TestClock,
 } from "effect";
+import { historyModeLayer } from "#chatImport/chatMode";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { ChatImportSlackSnapshot } from "#jobs/chatImportSlackSnapshot";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
@@ -227,6 +228,7 @@ const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
 const testLayer = <ROut>(slack: Layer.Layer<ROut>) =>
   Layer.mergeAll(
     createAllDbsLayer({ seed: true }),
+    historyModeLayer("archive"),
     EncryptionLayer,
     ChatImportSchedulingTest,
     S3TestLayer,

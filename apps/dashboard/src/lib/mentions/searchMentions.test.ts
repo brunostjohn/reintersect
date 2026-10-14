@@ -201,6 +201,60 @@ describe("createMentionSearch", () => {
     ]);
   });
 
+  it("titles a conversation derived from chat by its machine title and drops the byline", async () => {
+    const { author: _, ...derivedHit } = postHit("post-derived", "");
+
+    multiSearch.mockResolvedValueOnce({
+      hits: [
+        {
+          ...derivedHit,
+          authorKind: "agent",
+          authorName: "Reintersect",
+          betterTitle: "Weekly planning call moved to Tuesday at 10am",
+        },
+      ],
+    });
+
+    const results = await searchWith()("planning");
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        id: "post-derived",
+        type: "post",
+        text: "Weekly planning call moved to Tuesday at 10am",
+        imageUrl: null,
+        contextLabel: "General",
+        subtitle: "General",
+      }),
+    ]);
+  });
+
+  it("keeps the written title over the machine title for a post hit", async () => {
+    multiSearch.mockResolvedValueOnce({
+      hits: [{ ...postHit("post-1", "Ada planning"), betterTitle: "Planning with Ada" }],
+    });
+
+    const results = await searchWith()("Ada");
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        id: "post-1",
+        text: "Ada planning",
+        subtitle: "by Ada Author · General",
+      }),
+    ]);
+  });
+
+  it("falls back to the untitled label when a post hit has neither title", async () => {
+    multiSearch.mockResolvedValueOnce({ hits: [postHit("post-blank", "")] });
+
+    const results = await searchWith()("Ada");
+
+    expect(results).toEqual([
+      expect.objectContaining({ id: "post-blank", text: "Untitled conversation" }),
+    ]);
+  });
+
   it("prioritizes people while preserving federation order within each tier", async () => {
     multiSearch.mockResolvedValueOnce({
       hits: [
@@ -441,5 +495,15 @@ describe("createMentionInstant", () => {
     expect(instant("austn").map(({ id }) => id)).toEqual(["member-1"]);
     expect(instant("marketng").map(({ id }) => id)).toEqual(["circle-1"]);
     expect(instant("xyzzy")).toEqual([]);
+  });
+
+  it("caps in-memory matches at forty and keeps an exact match listed after the cap", () => {
+    const crowd = Array.from({ length: 60 }, (_, index) =>
+      person(`member-${index}`, `Sam Ada ${index}`),
+    );
+    const results = instantWith({ people: [...crowd, person("member-exact", "Ada")] })("ada");
+
+    expect(results).toHaveLength(40);
+    expect(results[0]?.id).toBe("member-exact");
   });
 });

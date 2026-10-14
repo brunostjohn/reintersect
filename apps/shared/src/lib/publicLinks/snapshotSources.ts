@@ -13,6 +13,8 @@ const snapshotResources = (link: PublicLinkWire) =>
       decision: ({ payload }) => [payload.resources],
       agentChat: ({ payload }) => [payload.resources],
       passport: () => [],
+      chatMessage: ({ payload }) => [payload.resources],
+      chatConversation: ({ payload }) => [payload.resources],
     }),
   );
 

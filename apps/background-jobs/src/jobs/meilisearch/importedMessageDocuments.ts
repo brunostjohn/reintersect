@@ -25,6 +25,7 @@ export const IMPORTED_MESSAGE_SEARCH_SELECT = {
   replyCount: true,
   postId: true,
   createdAt: true,
+  materializedAt: true,
   author: { select: IMPORTED_AUTHOR_SELECT },
   import: { select: { provider: true } },
 } as const satisfies Prisma.ChatArchiveMessageSelect;
@@ -108,9 +109,10 @@ export const buildImportedMessageDocument = (
 };
 
 export const loadImportedMessageDocuments = Effect.fn("meilisearch.loadImportedMessageDocuments")(
-  function* (messages: ReadonlyArray<SearchImportedMessage>) {
+  function* (loaded: ReadonlyArray<SearchImportedMessage>) {
     const db = yield* PrismaService;
 
+    const messages = Array.filter(loaded, ({ materializedAt }) => materializedAt === null);
     const parents = Array.filter(messages, ({ kind }) => kind === "threadParent");
     const replies = Array.isNonEmptyReadonlyArray(parents)
       ? yield* db.chatArchiveMessage.findMany({
@@ -174,7 +176,7 @@ export const loadLiveImportedMessageDocumentIds = Effect.fn(
 
   const messages = yield* db.chatArchiveMessage.findMany({
     select: { id: true },
-    where: { id: { in: Array.fromIterable(documentIds) } },
+    where: { id: { in: Array.fromIterable(documentIds) }, materializedAt: null },
   });
   return Array.map(messages, ({ id }) => id);
 });

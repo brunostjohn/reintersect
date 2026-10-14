@@ -84,4 +84,25 @@ describe("useCircleConnection", () => {
     expect(connection.writable).toBe(false);
     cleanup();
   });
+
+  it("follows the host only as a live guest of a live host", () => {
+    const { connection, cleanup } = readConnection();
+    const guest = peerState({ id: "guest", role: "peer" });
+    const host = peerState({ id: "host", role: "host" });
+
+    expect(connection.followsHost).toBe(false);
+
+    query.current = { ...guest, connection: { peers: [guest, host] } };
+
+    expect(connection.followsHost).toBe(true);
+
+    query.current = { ...host, connection: { peers: [host, guest] } };
+
+    expect(connection.followsHost).toBe(false);
+
+    query.current = readOnlyCopy();
+
+    expect(connection.followsHost).toBe(false);
+    cleanup();
+  });
 });

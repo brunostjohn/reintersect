@@ -146,6 +146,32 @@ const seedDecision = Effect.fn("test.seedContextDecision")(function* (memoryId: 
   });
 });
 
+const DESIGN_TEAM_ID = "context-memory-design-public";
+
+const seedPublicCircle = Effect.fn("test.seedContextPublicCircle")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.team.create({
+    data: {
+      id: DESIGN_TEAM_ID,
+      name: "Design",
+      slug: "context-memory-design",
+      emoji: "🎨",
+      orgId: REINTERSECT_ORG_ID,
+      visibility: "public",
+    },
+  });
+  yield* db.teamMember.create({
+    data: { teamId: DESIGN_TEAM_ID, memberId: BRUNO_MEMBER_ID, role: "member", joinedAt: null },
+  });
+  yield* seedMemory({
+    id: "mem0contextdesignref001",
+    provenance: { externalRef: EXTERNAL_REF },
+    teamId: DESIGN_TEAM_ID,
+    text: "Design tracks the queue fix for its own digests.",
+  });
+});
+
 const searchHit = (id: string) => ({
   id,
   kind: "knowledge",
@@ -307,6 +333,61 @@ describe("gatherContextMemory", () => {
         expect(connectedFilters.some((filter) => filter.includes("workspace:"))).toBe(false);
         expect(open.memories.map(({ id }) => id)).toContain("mem0contextworkspace001");
         expect(composedOpen.decisions).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads what a public circle remembers about the record, after this circle's own memory",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        flag.on = true;
+        yield* seedMemory({
+          id: "mem0contextbyref0000001",
+          provenance: { externalRef: EXTERNAL_REF },
+          teamId: ALL_HANDS_TEAM_ID,
+          text: SETTLED_TEXT,
+        });
+        yield* seedPublicCircle();
+
+        const context = yield* gatherContextMemory(OPTIONS);
+        const filters = (yield* meilisearch.getSearchRequests).map(({ filter }) => String(filter));
+
+        expect(context.memories.map(({ id }) => id)).toEqual([
+          "mem0contextbyref0000001",
+          "mem0contextdesignref001",
+        ]);
+        expect(filters.some((filter) => filter.includes(`circle:${DESIGN_TEAM_ID}`))).toBe(true);
+        expect(
+          filters.some(
+            (filter) =>
+              filter.includes(`circle:${ALL_HANDS_TEAM_ID}`) && !filter.includes(DESIGN_TEAM_ID),
+          ),
+        ).toBe(true);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads no public circle in a connected circle",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        flag.on = true;
+        yield* seedPublicCircle();
+
+        const circle = yield* seedConnectedCircle(ALL_HANDS_TEAM_ID);
+        const context = yield* gatherContextMemory({
+          ...OPTIONS,
+          connectedPeerId: Option.some(circle.hostPeerId),
+        });
+        const filters = (yield* meilisearch.getSearchRequests).map(({ filter }) => String(filter));
+
+        expect(context.memories.map(({ id }) => id)).not.toContain("mem0contextdesignref001");
+        expect(filters.some((filter) => filter.includes(DESIGN_TEAM_ID))).toBe(false);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

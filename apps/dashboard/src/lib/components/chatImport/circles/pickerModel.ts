@@ -3,6 +3,7 @@ import type { CirclePlacement, DraftCircle } from "./types";
 import type { PickerRequest } from "./workbenchState.svelte";
 import { Array, Option, Order, pipe } from "effect";
 import { circleDisplayName } from "./circleDraftGroup";
+import { isExistingCircle } from "./circlePrivacy";
 
 export type ChannelMenuAction = "move" | "fold" | "unfold" | "leave" | "into" | "ownCircle";
 
@@ -51,13 +52,14 @@ export const channelMenuActions = (draft: CirclesDraft, id: string): readonly Ch
 
 export const circleMenuActions = (circle: DraftCircle, circleCount: number) => {
   const empty = circle.channels.length === 0;
+  const existing = isExistingCircle(circle);
   const offered: ReadonlyArray<readonly [CircleMenuAction, boolean]> = [
-    ["rename", true],
+    ["rename", !existing],
     ["merge", circle.included && !empty && circleCount > 1],
-    [circle.included ? "exclude" : "include", !(empty && circle.included)],
+    [circle.included ? "exclude" : "include", !((empty && circle.included) || existing)],
     [
       circle.visibility === "public" ? "makePrivate" : "makePublic",
-      !circle.isGeneral &&
+      !(circle.isGeneral || existing) &&
         (circle.origin === "user" || Array.isNonEmptyReadonlyArray(circle.privateSources)),
     ],
     ["remove", empty],

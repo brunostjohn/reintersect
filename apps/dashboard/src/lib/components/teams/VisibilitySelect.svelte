@@ -88,9 +88,10 @@
     <Select.Content class="w-72">
       <Select.Item value="public">
         <div class="flex flex-col justify-start gap-1 text-left">
-          <span class="text-[13px] font-medium text-foreground"
-            >{m.circles_visibility_public()}</span
-          >
+          <span class="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+            <Globe class="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+            {m.circles_visibility_public()}
+          </span>
           <p class="text-xs text-muted-foreground">
             {m.circles_visibility_public_description()}
           </p>
@@ -98,9 +99,10 @@
       </Select.Item>
       <Select.Item value="private">
         <div class="flex flex-col justify-start gap-1 text-left">
-          <span class="text-[13px] font-medium text-foreground"
-            >{m.circles_visibility_private()}</span
-          >
+          <span class="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+            <Lock class="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+            {m.circles_visibility_private()}
+          </span>
           <p class="text-xs text-muted-foreground">
             {m.circles_visibility_private_description()}
           </p>

@@ -10,6 +10,7 @@
   import { Tiptap } from "@reintersect/tiptap-svelte";
   import { Button, IsPhone, Separator } from "@reintersect/ui";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
   import ClientToolResolver from "$lib/components/agents/clientTools/ClientToolResolver.svelte";
   import { useClientTools, useModelProviderGate } from "$lib/components/agents/hooks";
   import { useReviewComments } from "$lib/components/agents/panel/review";
@@ -45,6 +46,7 @@
     disablePromptSubmit?: boolean;
     attachments: ComposerAttachments;
     dropActive?: boolean;
+    autofocus?: boolean;
   }
 
   const {
@@ -54,6 +56,7 @@
     dropActive = false,
     onSubmit = () => {},
     disablePromptSubmit = false,
+    autofocus = true,
   }: Props = $props();
 
   const reviewComments = useReviewComments();
@@ -117,7 +120,7 @@
   };
 
   $effect(() => {
-    if (tiptap.isAttached) focusComposer();
+    if (tiptap.isAttached && untrack(() => autofocus)) focusComposer();
   });
 
   const action = $derived(

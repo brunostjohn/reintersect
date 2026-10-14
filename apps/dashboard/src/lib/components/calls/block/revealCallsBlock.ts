@@ -1,4 +1,4 @@
-import { openCollapsibleBlock } from "./collapsibleBlockState.svelte";
+import { expandCollapsibleBlock, openCollapsibleBlock } from "./collapsibleBlockState.svelte";
 
 export const CALLS_BLOCK_ID = "calls-block";
 
@@ -28,6 +28,7 @@ const scrollToCall = (callId: string) => {
 
 export const revealCallsBlock = ({ postId, callId }: RevealCallOptions) => {
   openCollapsibleBlock(postId);
+  expandCollapsibleBlock(postId);
 
   if (scrollToCall(callId)) return () => undefined;
 

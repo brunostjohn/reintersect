@@ -1,18 +1,39 @@
 import type { SlackApiError, SlackTokenInvalidError } from "@reintersect/effect/errors";
-import type { ChatResolvedReaction } from "#connect/chat/types";
+import type { ChatConversationAnchor, ChatResolvedReaction } from "#connect/chat/types";
 import type { SlackDeliveryContext, SlackThread } from "#connect/slack/types";
 import { Slack } from "@reintersect/effect/services";
-import { Effect, HashSet } from "effect";
-import { applyChatResolution } from "#connect/chat/resolution";
+import { Effect, HashSet, Option } from "effect";
+import { applyChatResolution, retractChatResolution } from "#connect/chat/resolution";
 import { wantedBotReactions } from "#connect/reactions/slack";
-import { upsertBotMessage } from "#connect/slack/botMessage";
+import { isMessageGone, upsertBotMessage } from "#connect/slack/botMessage";
 import { renderReopenedMessage, renderResolvedMessage } from "#connect/slack/resolutionMessage";
 import { slackThread } from "#connect/slack/threads";
 import { SLACK_RESOLVED_REACTION } from "#connect/slack/types";
 
+interface SlackResolutionAnchor {
+  readonly rootObjectId: string;
+  readonly threadTs: string;
+  readonly reactionTs: string;
+}
+
+const anchorOnThread = ({ rootObjectId, anchorTs }: SlackThread): SlackResolutionAnchor => ({
+  rootObjectId,
+  threadTs: anchorTs,
+  reactionTs: anchorTs,
+});
+
+const anchorOnMessage = ({
+  objectId,
+  location,
+}: ChatConversationAnchor): SlackResolutionAnchor => ({
+  rootObjectId: objectId,
+  threadTs: location.chatAnchorId ?? location.chatMessageId,
+  reactionTs: location.chatMessageId,
+});
+
 const setResolvedReaction = Effect.fn("connect.slack.setResolvedReaction")(function* (
   context: SlackDeliveryContext,
-  { conversation, present }: ChatResolvedReaction<SlackThread>,
+  { conversation, present }: ChatResolvedReaction<SlackResolutionAnchor>,
 ) {
   const slack = yield* Slack;
 
@@ -24,7 +45,7 @@ const setResolvedReaction = Effect.fn("connect.slack.setResolvedReaction")(funct
   const reaction = {
     token: context.token,
     channelId: context.channelId,
-    ts: conversation.anchorTs,
+    ts: conversation.reactionTs,
     name: SLACK_RESOLVED_REACTION,
   };
   const kept = yield* Effect.if(present, {
@@ -50,17 +71,40 @@ export const applyResolutionToSlack = Effect.fn("connect.slack.applyResolution")
     applyChatResolution({
       provider: "slack",
       context,
-      conversation: slackThread,
+      conversation: (lookup) => Effect.map(slackThread(lookup), Option.map(anchorOnThread)),
+      anchorOnMessage,
       renderResolved: renderResolvedMessage,
       renderReopened: renderReopenedMessage,
       upsert: ({ objectId, conversation, rendering, postable }) =>
         upsertBotMessage({
           context,
           objectId,
-          threadTs: conversation.anchorTs,
+          threadTs: Option.map(conversation, ({ threadTs }) => threadTs),
           rendering,
           postable,
         }),
       setResolvedReaction: (reaction) => setResolvedReaction(context, reaction),
     }),
+);
+
+export const retractResolutionFromSlack = Effect.fn("connect.slack.retractResolution")(
+  (context: SlackDeliveryContext) =>
+    Effect.flatMap(Slack, (slack) =>
+      retractChatResolution({
+        context,
+        anchorOnMessage,
+        remove: ({ chatMessageId }) =>
+          slack
+            .deleteMessage({
+              token: context.token,
+              channelId: context.channelId,
+              ts: chatMessageId,
+            })
+            .pipe(
+              Effect.asVoid,
+              Effect.catchIf(isMessageGone, () => Effect.void),
+            ),
+        setResolvedReaction: (reaction) => setResolvedReaction(context, reaction),
+      }),
+    ),
 );

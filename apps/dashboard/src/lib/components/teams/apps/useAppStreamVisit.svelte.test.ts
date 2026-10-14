@@ -15,14 +15,14 @@ vi.mock("$lib/components/zero", () => ({ useZeroMutation: () => ({ mutate: mocks
 
 interface VisitState {
   teamId: string | null;
-  stream: string | null;
+  streams: ReadonlyArray<string> | null;
   unseen: ReadonlyMap<string, number> | undefined;
   throughActivityAt: number | null;
 }
 
 const state = $state<VisitState>({
   teamId: "team-1",
-  stream: null,
+  streams: null,
   unseen: undefined,
   throughActivityAt: null,
 });
@@ -50,7 +50,7 @@ beforeEach(() => {
   mocks.mutate.mockClear();
   mocks.startup = undefined;
   state.teamId = "team-1";
-  state.stream = null;
+  state.streams = null;
   state.unseen = undefined;
   state.throughActivityAt = null;
 });
@@ -96,9 +96,9 @@ describe("useAppStreamVisit", () => {
       ["github", 3],
       ["sentry", 1],
     ]);
-    state.stream = "github";
+    state.streams = ["github"];
     flushSync();
-    state.stream = null;
+    state.streams = null;
     flushSync();
 
     expect(visit().countFor("github")).toBe(0);
@@ -126,18 +126,19 @@ describe("useAppStreamVisit", () => {
     expect(markedStreams(0)).toStrictEqual(["github", "sentry"]);
   });
 
-  it("marks only the selected stream", () => {
+  it("marks only the selected streams", () => {
     mount();
 
     state.unseen = new Map([
       ["github", 3],
       ["sentry", 1],
+      ["linear", 2],
     ]);
-    state.stream = "sentry";
+    state.streams = ["sentry", "linear"];
     state.throughActivityAt = 10;
     flushSync();
 
-    expect(markedStreams(0)).toStrictEqual(["sentry"]);
+    expect(markedStreams(0)).toStrictEqual(["sentry", "linear"]);
   });
 
   it("marks once per key and again when new activity arrives", () => {
@@ -163,7 +164,7 @@ describe("useAppStreamVisit", () => {
   it("marks a stream selected this visit again when a new event is shown", () => {
     const visit = mount();
 
-    state.stream = "github";
+    state.streams = ["github"];
     state.unseen = new Map([["github", 1]]);
     state.throughActivityAt = 10;
     flushSync();

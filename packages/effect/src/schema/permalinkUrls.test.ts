@@ -8,7 +8,9 @@ import {
   callCardPath,
   callPath,
   callRecapPath,
+  chatMessagePath,
   circlePath,
+  circleViewPath,
   connectCallAnchorId,
   connectCallRecapPath,
   connectCallRecapUrl,
@@ -24,6 +26,7 @@ import {
   getAppStreamPermalink,
   getCallPermalink,
   getCallRecapPermalink,
+  getChatMessagePermalink,
   getConversationPermalink,
   getMessagePermalink,
   getOpenInWorkspacePermalink,
@@ -52,6 +55,29 @@ const origin = "https://app.reintersect.com";
 describe("circle paths", () => {
   it("builds the in-app circle path", () => {
     expect(circlePath({ teamSlug: "product" })).toBe("/circles/product");
+  });
+
+  it.each([
+    ["chat", "/circles/product"],
+    ["conversations", "/circles/product/conversations"],
+    ["board", "/circles/product/board"],
+    ["table", "/circles/product/table"],
+    ["files", "/circles/product/files"],
+    ["apps", "/circles/product/app-streams"],
+  ] as const)("builds the %s view path", (view, path) => {
+    expect(circleViewPath({ teamSlug: "product", view })).toBe(path);
+  });
+
+  it("builds a circle chat message path with the chat hash", () => {
+    expect(chatMessagePath({ teamSlug: "product", messageId: "msg123" })).toBe(
+      "/circles/product#chat-msg123",
+    );
+  });
+
+  it("builds the absolute chat message URL from the same template", () => {
+    expect(getChatMessagePermalink({ teamSlug: "product", messageId: "msg123", origin })).toBe(
+      "https://app.reintersect.com/circles/product#chat-msg123",
+    );
   });
 });
 
@@ -469,6 +495,8 @@ describe("public links", () => {
       decision: "decision",
       agentChat: "chat",
       passport: "passport",
+      chatMessage: "message",
+      chatConversation: "conversation",
     });
   });
 

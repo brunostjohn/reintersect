@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { spyOn, userEvent, within } from "storybook/test";
+  import { expect, spyOn, userEvent, within } from "storybook/test";
   import PublicLinkDialogPlayground from "./PublicLinkDialogPlayground.svelte";
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
@@ -18,6 +18,18 @@
 
   const flipSwitch = (label: string) => async () =>
     userEvent.click(await body().findByRole("switch", { name: (name) => name.startsWith(label) }));
+
+  const chooseShape = (label: string) => async () =>
+    userEvent.click(await body().findByRole("radio", { name: (name) => name.startsWith(label) }));
+
+  const outcomeChosenByDefault = async () => {
+    const outcome = await body().findByTestId("public-link-shape-outcome");
+    await expect(outcome).toHaveAttribute("aria-checked", "true");
+    await expect(body().getByTestId("public-link-shape-whole")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+  };
 
   const update = async () => {
     await clickButton(m.public_links_dialog_update())();
@@ -65,6 +77,87 @@
 
 <Story name="Chat" args={{ kind: "agentChat", newSince: 2 }} />
 
+<Story
+  name="Conversation, no link, outcome only by default"
+  args={{ kind: "chatConversation", status: "off" }}
+  play={outcomeChosenByDefault}
+/>
+
+<Story
+  name="Conversation, whole chosen before sharing"
+  args={{ kind: "chatConversation", status: "off" }}
+  play={chooseShape(m.public_links_dialog_shape_whole())}
+/>
+
+<Story
+  name="Conversation, whole shared"
+  args={{ kind: "chatConversation", shape: "whole", newSince: 5 }}
+/>
+
+<Story
+  name="Conversation, outcome shared"
+  args={{ kind: "chatConversation", shape: "outcome", changedSince: true, sharer: "Ana Kim" }}
+/>
+
+<Story
+  name="Conversation, whole shared by someone else, no Update"
+  args={{ kind: "chatConversation", shape: "whole", sharer: "Ana Kim", newSince: 4 }}
+  play={async () => {
+    await body().findByTestId("public-link-shape");
+    await expect(body().queryByRole("button", { name: m.public_links_dialog_update() })).toBeNull();
+  }}
+/>
+
+<Story
+  name="Conversation, outcome shared by someone else, no shape choice"
+  args={{ kind: "chatConversation", shape: "outcome", sharer: "Ana Kim" }}
+  play={async () => {
+    await body().findByRole("button", { name: m.public_links_dialog_update() });
+    await expect(body().queryByTestId("public-link-shape")).toBeNull();
+  }}
+/>
+
+<Story
+  name="Conversation, whole shared by someone else, circle admin"
+  args={{ kind: "chatConversation", shape: "whole", sharer: "Ana Kim", circleAdmin: true }}
+/>
+
+<Story
+  name="Conversation, confirm update of the whole conversation"
+  args={{ kind: "chatConversation", shape: "whole", newSince: 4 }}
+  play={async () => {
+    await clickButton(m.public_links_dialog_update())();
+    await expect(
+      await body().findByText(m.public_links_confirm_update_whole_count({ count: 4 })),
+    ).toBeTruthy();
+  }}
+/>
+
+<Story
+  name="Conversation, confirm outcome only"
+  args={{ kind: "chatConversation", shape: "whole" }}
+  play={chooseShape(m.public_links_dialog_shape_outcome())}
+/>
+
+<Story
+  name="Conversation, confirm whole conversation"
+  args={{ kind: "chatConversation", shape: "outcome" }}
+  play={chooseShape(m.public_links_dialog_shape_whole())}
+/>
+
+<Story name="Conversation, loading" args={{ kind: "chatConversation", status: "loading" }} />
+
+<Story name="Conversation, error" args={{ kind: "chatConversation", status: "error" }} />
+
+<Story name="Message, no link" args={{ kind: "chatMessage", status: "off" }} />
+
+<Story name="Message, shared" args={{ kind: "chatMessage", title: "Shipping Thursday works." }} />
+
+<Story
+  name="Message, changed since"
+  args={{ kind: "chatMessage", title: "Shipping Thursday works.", changedSince: true }}
+/>
+
 <Story name="Passport, no link" args={{ kind: "passport", status: "off" }} />
 
 <Story name="Passport, people hidden" args={{ kind: "passport" }} />
@@ -109,6 +202,15 @@
 <Story name="Phone stale" globals={PHONE} args={{ newSince: 3, sharer: "Ana Kim" }} />
 
 <Story name="Phone passport" globals={PHONE} args={{ kind: "passport", includePeople: true }} />
+
+<Story name="Phone conversation" globals={PHONE} args={{ kind: "chatConversation" }} />
+
+<Story
+  name="Phone conversation confirm"
+  globals={PHONE}
+  args={{ kind: "chatConversation" }}
+  play={chooseShape(m.public_links_dialog_shape_whole())}
+/>
 
 <Story
   name="Phone passport confirm"

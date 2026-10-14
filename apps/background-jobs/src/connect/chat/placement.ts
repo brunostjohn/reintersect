@@ -12,18 +12,22 @@ import { ensureObject } from "#connect/replicas";
 const ROOT_SELECT = {
   objectId: true,
   chatAnchorId: true,
-  object: { select: { rootObjectId: true, retractedAt: true } },
+  object: { select: { kind: true, rootObjectId: true, retractedAt: true } },
 } as const;
 
 interface MappedReplica {
   readonly objectId: string;
   readonly chatAnchorId: string | null;
-  readonly object: { readonly rootObjectId: string | null; readonly retractedAt: Date | null };
+  readonly object: {
+    readonly kind: string;
+    readonly rootObjectId: string | null;
+    readonly retractedAt: Date | null;
+  };
 }
 
 const liveRoot = (found: Option.Option<MappedReplica>, key: string) =>
   Option.map(
-    Option.filter(found, ({ object }) => object.retractedAt === null),
+    Option.filter(found, ({ object }) => object.retractedAt === null && object.kind !== "message"),
     ({ objectId, chatAnchorId, object }): ChatRoot => ({
       rootObjectId: object.rootObjectId ?? objectId,
       anchorId: chatAnchorId ?? key,
@@ -122,6 +126,9 @@ const recordedPlacement = Effect.fn("connect.chat.recordedPlacement")(function* 
 
   if (object.retractedAt !== null) {
     return Option.some(ChatPlacement.Unplaced({ reason: "retracted" }));
+  }
+  if (object.kind === "message") {
+    return Option.some(ChatPlacement.Unplaced({ reason: "placed_as_message" }));
   }
 
   const replica = Array.head(object.replicas);

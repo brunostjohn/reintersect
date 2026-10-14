@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
@@ -14,8 +13,10 @@
   import { getActiveConversationId } from "$lib/components/ui/sidebar/agents/activeConversation";
   import { SIDEBAR_CONVERSATION_LIMIT } from "$lib/components/ui/sidebar/agents/constants";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
+  import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useAgentNoun, useSidebarSections } from "$lib/preferences";
+  import AgentsAllPrefetch from "$lib/prefetches/AgentsAllPrefetch.svelte";
 
   const sidebar = Sidebar.useSidebar();
   const agentNoun = useAgentNoun();
@@ -104,24 +105,16 @@
         <AgentItem {agent} />
       {/each}
       {#if hasMoreConversations}
-        <Sidebar.MenuItem>
-          <Sidebar.MenuButton
-            class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
-            isActive={page.url.pathname === "/agents/all"}
-          >
-            {#snippet child({ props })}
-              <a
-                href={resolve("/agents/all")}
-                {...props}
-                data-sveltekit-preload-code="viewport"
-                onclick={closeMobileSidebar}
-              >
-                <Ellipsis />
-                <span>{m.sidebar_agents_see_more()}</span>
-              </a>
-            {/snippet}
-          </Sidebar.MenuButton>
-        </Sidebar.MenuItem>
+        <SidebarSeeMoreRow
+          href={resolve("/agents/all")}
+          label={m.sidebar_agents_see_more()}
+          active={page.url.pathname === "/agents/all"}
+          testId="agentsSeeMoreRow"
+        >
+          {#snippet prefetch()}
+            <AgentsAllPrefetch />
+          {/snippet}
+        </SidebarSeeMoreRow>
       {/if}
     {/if}
   </Sidebar.Menu>

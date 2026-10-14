@@ -2,6 +2,7 @@ import type { SetupItemSlug } from "@reintersect/zero";
 import type { AgentNounForms } from "$lib/preferences/types";
 import { m } from "@reintersect/copy/messages";
 import { SETUP_ITEM_SLUGS } from "@reintersect/zero";
+import { GENERAL_CIRCLE_SLUG } from "@reintersect/zero/helpers";
 
 export type SetupItemId = SetupItemSlug;
 
@@ -14,6 +15,7 @@ export interface SetupItem {
   readonly hint: string;
   readonly note?: string;
   readonly href: string;
+  readonly focusesComposer?: boolean;
   readonly done: boolean;
   readonly part: SetupPart;
 }
@@ -26,12 +28,11 @@ export interface SetupSignals {
   readonly githubActive: boolean;
   readonly linearActive: boolean;
   readonly connectionCount: number;
-  readonly ownPosts: number;
-  readonly ownReplies: number;
+  readonly saidHiInGeneral: boolean;
   readonly ownDecisions: number;
   readonly domainClaimed: boolean;
   readonly usesPublicEmailDomain: boolean;
-  readonly landingCircle: { readonly emoji: string; readonly name: string } | null;
+  readonly generalCircle: { readonly emoji: string; readonly name: string } | null;
   readonly landingPath: string;
   readonly skipped: readonly SetupItemId[];
   readonly agentNoun: AgentNounForms;
@@ -64,12 +65,13 @@ const connectorsItem = (signals: SetupSignals): SetupItem => ({
 const firstPostItem = (signals: SetupSignals): SetupItem => ({
   id: "first-post",
   label: m.sidebar_setup_first_post_label({
-    circleName: signals.landingCircle?.name ?? m.sidebar_setup_default_circle_name(),
+    circleName: signals.generalCircle?.name ?? m.sidebar_setup_default_circle_name(),
   }),
-  ...(signals.landingCircle ? { circle: signals.landingCircle } : {}),
+  ...(signals.generalCircle ? { circle: signals.generalCircle } : {}),
   hint: m.sidebar_setup_first_post_hint(),
-  href: signals.landingPath,
-  done: signals.ownPosts >= 1 || signals.ownReplies >= 1,
+  href: `/circles/${GENERAL_CIRCLE_SLUG}`,
+  focusesComposer: true,
+  done: signals.saidHiInGeneral,
   part: "decide",
 });
 

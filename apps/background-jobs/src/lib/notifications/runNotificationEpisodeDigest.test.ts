@@ -4,17 +4,28 @@ import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { AnalyticsTestLayer, RedisTestLayer, WebPushTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Clock, Duration, Effect, Layer, Option, Schema, TestClock } from "effect";
+import {
+  Clock,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Schema,
+  TestClock,
+} from "effect";
 import { beforeEach, vi } from "vitest";
 import { NotificationsOnWorker } from "#services/index";
 import { createNotificationEpisode } from "./createNotificationEpisode";
 import { advanceNotificationEpisodeWindows } from "./notificationEpisodeWindow";
-import { publishNotifications } from "./util";
+import { sendNotificationAlerts } from "./util";
 import { sendNewNotificationPushes } from "./webPush";
 
 vi.mock("./util", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./util")>();
-  return { ...actual, publishNotifications: vi.fn(actual.publishNotifications) };
+  return { ...actual, sendNotificationAlerts: vi.fn(actual.sendNotificationAlerts) };
 });
 
 vi.mock("./webPush", async (importOriginal) => {
@@ -32,7 +43,13 @@ interface NotificationContentOptions {
 }
 
 interface MakeDefinitionOptions {
+  holdDigest?: (throughActivityId: string) => Effect.Effect<void>;
   lateActivityDuringDigest?: boolean;
+}
+
+interface DigestHold {
+  entered: Deferred.Deferred<void>;
+  release: Deferred.Deferred<void>;
 }
 
 const DIGEST_SCHEDULE: NotificationEpisodeSchedule = {
@@ -83,7 +100,22 @@ const makeQueueLayer = () => {
 const scheduleFor = (delivery: Delivery) =>
   delivery === "digest" ? DIGEST_SCHEDULE : INSTANT_SCHEDULE;
 
-const makeDefinition = ({ lateActivityDuringDigest = false }: MakeDefinitionOptions = {}) =>
+const makeDigestHold = Effect.all({
+  entered: Deferred.make<void>(),
+  release: Deferred.make<void>(),
+});
+
+const holdDigestsAt = (holds: ReadonlyMap<string, DigestHold>) => (throughActivityId: string) =>
+  Option.match(Option.fromNullable(holds.get(throughActivityId)), {
+    onNone: () => Effect.void,
+    onSome: ({ entered, release }) =>
+      Deferred.succeed(entered, undefined).pipe(Effect.zipRight(Deferred.await(release))),
+  });
+
+const makeDefinition = ({
+  holdDigest = () => Effect.void,
+  lateActivityDuringDigest = false,
+}: MakeDefinitionOptions = {}) =>
   createNotificationEpisode({
     id: "episode-digest-test",
     payload: Schema.Struct({
@@ -116,6 +148,7 @@ const makeDefinition = ({ lateActivityDuringDigest = false }: MakeDefinitionOpti
             },
           ],
         }).pipe(Effect.when(() => lateActivityDuringDigest));
+        yield* holdDigest(throughActivityId);
 
         return notificationContent({
           body: `Digest through ${throughActivityId}`,
@@ -209,7 +242,7 @@ describe("runNotificationEpisodeDigest", () => {
             data: { firstActivityId: "activity-1", throughActivityId: "activity-2" },
           }),
         );
-        expect(publishNotifications).not.toHaveBeenCalled();
+        expect(sendNotificationAlerts).not.toHaveBeenCalled();
         expect(sendNewNotificationPushes).not.toHaveBeenCalled();
       }).pipe(Effect.provide(TestServices(queue.layer)));
     },
@@ -242,8 +275,61 @@ describe("runNotificationEpisodeDigest", () => {
             where: { memberId: BRUNO_MEMBER_ID, notificationType: "episode-digest-test" },
           })).body,
         ).toBe("Digest through activity-2");
-        expect(publishNotifications).toHaveBeenCalledTimes(1);
+        expect(sendNotificationAlerts).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            deliveries: [
+              expect.objectContaining({
+                memberId: BRUNO_MEMBER_ID,
+                body: "Digest through activity-2",
+              }),
+            ],
+          }),
+        );
         expect(sendNewNotificationPushes).toHaveBeenCalledTimes(1);
+      }).pipe(Effect.provide(TestServices(queue.layer)));
+    },
+    { timeout: 30_000 },
+  );
+
+  it.live(
+    "rebases a past-due digest that loses its row to an overlapping digest",
+    () => {
+      const queue = makeQueueLayer();
+      const { first, second } = activityFor("digest", "stream-overlap");
+      const third = { ...second, eventAt: 3000, eventId: "activity-3" };
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const olderHold = yield* makeDigestHold;
+        const newerHold = yield* makeDigestHold;
+        const definition = makeDefinition({
+          holdDigest: holdDigestsAt(
+            new Map([
+              ["activity-2", olderHold],
+              ["activity-3", newerHold],
+            ]),
+          ),
+        });
+
+        yield* runFirst(definition, first);
+        yield* runFirst(definition, second);
+        const olderDigest = yield* Effect.fork(runDigestJob(definition, queue.jobs.at(-1)));
+        yield* Deferred.await(olderHold.entered);
+
+        yield* runFirst(definition, third);
+        const newerDigest = yield* Effect.fork(runDigestJob(definition, queue.jobs.at(-1)));
+        yield* Deferred.await(newerHold.entered);
+
+        yield* Deferred.succeed(olderHold.release, undefined);
+        yield* Fiber.join(olderDigest);
+        yield* Deferred.succeed(newerHold.release, undefined);
+
+        expect(yield* Fiber.await(newerDigest)).toEqual(Exit.void);
+        expect(
+          (yield* db.notification.findFirstOrThrow({
+            where: { memberId: BRUNO_MEMBER_ID, notificationType: "episode-digest-test" },
+          })).data,
+        ).toEqual({ firstActivityId: "activity-1", throughActivityId: "activity-3" });
       }).pipe(Effect.provide(TestServices(queue.layer)));
     },
     { timeout: 30_000 },

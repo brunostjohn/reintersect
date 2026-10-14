@@ -16,14 +16,15 @@ without a model call, which is also what the eval corpus replays against.
 
 ## Scopes and the confidentiality rule
 
-There are four scopes, and a row belongs to exactly one:
+There are five scopes, and a row belongs to exactly one:
 
 | Scope | Key | Who reads it |
 | --- | --- | --- |
 | Member | `member:<memberId>` | That member, and only in their own private conversations and their own local coding sessions. |
-| Circle | `circle:<teamId>` | Active members of the circle. Deletion is owner and admin only. |
+| Circle | `circle:<teamId>` | Active members of the circle, peeking ones included, so a public circle's memory is readable by every active member of the workspace. Deletion is owner and admin only. |
 | Workspace | `workspace:<organizationId>` | Any active member of the workspace. |
 | Repository | `repository:<githubRepositoryId>` | Any active member of the workspace, while the repository is still connected. |
+| Pair | `pair:<memberAId>:<memberBId>` (ids sorted) | Only that DM: its context panel (`dmExtras.pairMemories`) and Reintersect when it answers inside the DM. |
 
 Member scope is per member, never per user, so the same person in two workspaces has two separate
 memories. Repository scope is keyed by the GitHub numeric id the coding tools already use, and
@@ -40,6 +41,103 @@ everything else about a person stays in member scope. The rule is enforced three
 in the extraction prompt, in `extraction/invariants.ts`, and again in the `Remember` tool through
 `requireConfidentialityRule`, because a prompt-only guard would leak on the first model mistake.
 
+### Public circles when Reintersect speaks in a circle
+
+Every active member keeps a peeking membership of every public circle (see
+[Zero](/packages/zero#circle-membership-joined-peeking-pins-and-visits)), so the circle arm of
+`agentMemoryAccessibleBy` already lets any member read any public circle's memory. Every place
+Reintersect speaks inside a circle reads that memory too, beside what it read before. "Own" below
+means this circle and the workspace in an unconnected circle, and this circle alone in a connected
+or external one:
+
+| Path | Unconnected circle | Connected or external circle |
+| --- | --- | --- |
+| Circle agent turns (`circleAgent/memoryPrefetch.ts`, and the memory read tools through `memoryAudience`) | Own, then public circles | This circle |
+| Answer hints (`jobs/answerReplyQuestion.ts`, chat messages included) | Own, then public circles | This circle |
+| Proactive "knows the answer" (`circleChat/proactive/answerable.ts`) | Own, then public circles | This circle |
+| Decision background (`decisions/gatherMemories.ts`) | Own, then public circles, with a source in this circle or one of those public circles | This circle and only crossable facts when the conversation crosses (`decisionUnderFirewall`); a local conversation keeps this circle and the workspace, and still no public circle |
+| "Why it matters" lines (`referenceContext/memoryContext.ts`) | Own, then public circles, by record provenance and by search | This circle for a line that crosses; an internal host keeps the open sources |
+| Live call echoes, the absent seat and the guest echo (`calls/live/echoReads.ts`, `absentReads.ts`, `guestMemory.ts`) | Own, then public circles; a public fact is cited from its own circle | This circle |
+| Kept promises heard on a call (`openCommitmentsFor`) | Own only, never a public circle, because a match writes `keptAt` | This circle |
+| Notification relevance (`notifications/relevance.ts`) | This circle, the workspace and public circles | The same: it stores only a score |
+
+Two call paths stay on this circle alone by design. The call debrief (`calls/debrief/`) reads only
+memory whose source sits in this circle, and the dashboard resolves its cites through
+`queries.calls.debriefSources`, which admits only this circle's rows, so a public circle's fact
+would be dropped from the recap; widening it needs that query to change first. The "Last time"
+line on a call reminder (`calls/lastTimeLine.ts`) is the newest work state of this circle with no
+ranking, so a public circle's newest fact would describe a different conversation.
+
+`publicCircleMemoryScopes({ organizationId, circleId, connected })` in
+`apps/background-jobs/src/memory/publicCircleScopes.ts` is the one place that list is computed for
+anything a circle sees. It takes `connected` from the caller's own connection probe and returns
+nothing when the speaking circle is connected or has `Team.external` set, so a circle shared with
+another company keeps exactly the scopes it read before and nothing from the rest of the workspace
+can reach the other side. The live call paths probe once per circle and cache the answer for a
+minute (`calls/live/memoryReach.ts`); a failed probe reads this circle alone. A connected or
+external public circle is still a source when the speaking circle is unconnected: every member
+already peeks it, and the firewall only stops this workspace's memory from leaving (see
+[Connect: memory firewall](/architecture/connect#memory-firewall)). Notification relevance calls
+the unfenced `publicCirclesWithMemory` directly, because its output is a number on a member's own
+notification row that no connected group ever sees.
+
+Both functions share one bounded list (`publicCirclesWithMemory`): a public circle of the
+organisation other than the speaking one counts only while it holds at least one current circle
+memory, and at most `PUBLIC_CIRCLE_MEMORY_SCOPES_MAX` (100) of them are kept, the ones whose newest
+current memory is most recent first. It is one `groupBy` over the organisation's current circle
+rows in `AgentMemory` (`_max.createdAt` per `teamId`) on the existing current-memory indexes, so a
+workspace with hundreds of imported public circles hands every read at most 100 scopes.
+
+Retrieval is own first (`retrieveCircleFirst` in `memory/retrieveCircleFirst.ts`). With public
+circles in play it runs the existing retrieval twice, once over the own scopes and once over the
+public circles, each with the caller's limit, then keeps the own results first and lets public
+facts fill the slots the own search left empty, or a reserved share of `max(1, floor(limit / 3))`
+when the own search filled the limit. Results keep their order inside each group and duplicates
+are dropped. With no public circles it is the single retrieval it always was. The decision
+background and the why lines apply the same split (`circleFirst`) again after their own
+filtering. The agent's `SearchMemories` does the same for a search across everything it may read;
+a search that names one scope reads that scope alone. The cost is one more Meilisearch query set
+per read (and its hydration query), never a model call.
+
+Only reads widen. Nothing writes to a public circle from another circle: the circle agent's
+`allowedScopes`, which `Remember` and `PromoteMemory` resolve against, stays this circle and the
+workspace, a kept promise on a call is only ever matched against own commitments, and extraction
+is unchanged. Hydration still checks every fact against the subject (the asking member, the
+reply's author, or the question's author with the workspace owner as the fallback), and the why
+lines' record lookup applies `agentMemoryAccessibleBy` to the author, so a member without a peeking
+membership, such as one the `public-circle-peek-rows` backfill has not reached yet, gets none of
+that circle's facts. Entity confirmation (live calls and notification relevance) and the absent
+seat's member facts read rows by `scopeKey` without that per-member check and rely on the
+`visibility = "public"` predicate alone.
+
+### Pair scope
+
+Pair memory is extracted from a 1:1 DM by `extract-dm-pair-memory`, scoped to the two people, and
+read in exactly two places. `AgentMemory.pairMemberAId`/`pairMemberBId` hold the sorted pair, and the
+`AgentMemory_pair_scope_check` constraint requires them on a pair row and forbids them on every other
+row (with `memberId`, `teamId` and `repositoryId` empty on a pair row). Provenance points at the DM
+message through `AgentMemoryProvenance.memberChatMessageId` (source kind `directMessage`, cascade on
+delete).
+
+Every general read path is an allow-list on `scopeKind`, and none of them gains a pair arm:
+`agentMemoryAccessibleBy`, `agentMemoryDeletableBy`, Zero `readableMemory`/`readableScopeProfile`, the
+`scopeKey IN` Meilisearch filters built from `allowedScopesFor*`, and the circle agent's
+`circleMemoryScopes`. So a pair fact never reaches agent chat, MCP, search, person hover cards or
+circle context. Never add a pair arm to those policies; read pair rows by the literal pair columns
+instead. The scope-blind entity reads in `notifications/relevance.ts` and `memory/postLinkMemory.ts`
+exclude pair rows explicitly, consolidation skips pair scopes, and pair scopes get no profile refresh.
+The memory tools follow the same line: only the DM agent's direct definitions
+(`dmExtras/agent/scopedTools.ts`) name `pair` as a `SearchMemories` or `Remember` scope. The shared
+definitions that agent chats, circle turns, the harness and MCP use offer `personal`, `circle`,
+`workspace` and `repository` only, and the handlers still refuse a pair scope outside a pair
+audience (`pairOutsideDirect`).
+
+Extraction reuses the circle-conversation prompt: the DM is presented as a private pseudo-circle
+`c1` with a placeholder id, and `runMemoryExtraction({ rescope })` rewrites every operation in that
+scope to the pair scope and drops the rest before anything is recorded, so the placeholder never
+reaches the `Team` foreign key. Existing pair memories are offered for supersede through
+`existingMemorySources({ pairHandles })`.
+
 ## Postgres is the source of truth
 
 Five tables carry memory, plus two cursor tables, one coding-session pair and two worker-only
@@ -51,7 +149,7 @@ tables, of which five are excluded from Zero:
 | `AgentMemory.dueAt` | When a `commitment` or `work_state` fact comes due, null when nothing about the fact is dated. |
 | `AgentMemory.keptAt` | When a `commitment` was heard reported as done on a call, or a counterpart promise was marked sent by a member, null while it is open. Indexed on `(organizationId, keptAt)`. Set only by `markKept`. |
 | `AgentMemory.tag` | The one label a fact can carry, null on every other fact: `answer_style` (behavioural, written by extraction), `call_note` (a note left for someone in a live call, written only by the call listener), or one of the relationship tags the call mirror writes: `counterpart_promise` (a `commitment` a guest owns, no subject), `counterpart_fact` (a figure or claim a guest stated) and `told_counterpart` (a figure or claim a member stated to a counterpart). `MemoryTagSchema` holds all five; the extraction wire schema decodes `tag` with `ExtractedMemoryTagSchema` (`answer_style` only), so the model can never produce the others. |
-| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, connected tool, document, or call it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. A `fileUpload` row cites a document: it carries `fileUploadId` plus the post, reply, or agent conversation the file was shared in, its `sourceKey` reads `fileUpload:<fileUploadId>:r<revision>`, retrieval labels it "Document" with the `document` link kind, and its permalink is the carrying post, reply, or conversation. A `call` row carries `callId`, the call's `postId`, `callTranscriptVersion`, and the cited turn's first segment as `callSegmentSeq` and `callSegmentStartMs` (both null for a source with no segment); `(callId, callTranscriptVersion)` is indexed so the call mirror can find its own rows. |
+| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, connected tool, document, or call it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. A `fileUpload` row cites a document: it carries `fileUploadId` plus the post, reply, or agent conversation the file was shared in, its `sourceKey` reads `fileUpload:<fileUploadId>:r<revision>`, retrieval labels it "Document" with the `document` link kind, and its permalink is the carrying post, reply, or conversation. A `reply` row cites a message by `replyId`; its `postId` is null for an unfiled circle chat message (small talk), and its permalink then opens the message in the circle's chat (`#chat-<id>`). Moving a chat message into, between or out of conversations repoints the `postId` of every provenance row that cites it in the same transaction (`repointServerRows` in `packages/zero/src/mutations/circleChat/replyRows.ts`), so the permalink follows the message and a deleted conversation's cascade never takes its messages' provenance. A `call` row carries `callId`, the call's `postId`, `callTranscriptVersion`, and the cited turn's first segment as `callSegmentSeq` and `callSegmentStartMs` (both null for a source with no segment); `(callId, callTranscriptVersion)` is indexed so the call mirror can find its own rows. |
 | `AgentMemoryEntity` | One named thing a fact is about: `name` as the text spells it, `normalizedName`, `type`, and `memberId` when the name resolved to a member. |
 | `AgentMemoryRelation` | One triple between two of a fact's entities: `subjectName`, `relation`, `objectName` with their normalised forms, plus its own `supersededAt` and `forgottenAt`. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` for the refresh CAS and `summarizedAt` for when the summary was last written. |
@@ -1350,3 +1448,12 @@ message's event (`retractSourceEvents`), rewinds the conversation cursor to the 
 (`rewindConversationCursor`, which only lands on root events, never on a segment child under a
 turn, and clears the cursor when the edited message was the first), and
 runs extraction again from there, so the edited wording is what gets remembered.
+
+Circle messages are re-read, not retracted. An edited reply in a conversation moves its
+`editedAt`, and the post cursor rewinds to just before it (`rewindForDrift` in
+`memory/postWindow.ts`); a person's edit of the post or rename of the conversation rewinds it to the
+root. A new thread reply or a message filed into the conversation behind the cursor rewinds it to
+just before that message too, but re-placing a message that was already there or any other
+`updatedAt` bump never does, so machine filing costs only the messages it adds. An edited unfiled chat
+message sets the small talk rewind marker, and the next small talk run re-reads one window from it
+(see [Circle chat: Small talk memory](/architecture/circle-chat#small-talk-memory)).

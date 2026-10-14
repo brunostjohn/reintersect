@@ -1,9 +1,11 @@
 export type { SessionCtx, TeamAccess, WithMemberId, WithOrgId, WithUserId } from "./types";
+export { withActivityItemContext } from "./activityItem";
 export { withActorIdentity } from "./actor";
 export {
   accessibleAgentConversation,
   accessibleAgentConversationById,
   accessibleAgentTranscriptById,
+  accessibleNarrowedAgentConversation,
   ownedAgentConversation,
   ownedAgentConversationById,
   reactableAgentConversation,
@@ -51,6 +53,15 @@ export {
   customEmojiAliasByName,
   manageableCustomEmoji,
 } from "./customEmoji";
+export {
+  EDITOR_DRAFT_TTL,
+  type EditorDraftScope,
+  EditorDraftScopeSchema,
+  type EditorDraftTarget,
+  EditorDraftTargetSchema,
+  editorDraftId,
+  fitsEditorDraftLimit,
+} from "./editorDraft";
 export { isActive, isActiveMemberByUserId, isAdminOrOwner, isMember, isMemberFull } from "./member";
 export {
   interpolateTimeStartRow,
@@ -78,12 +89,15 @@ export { SEARCH_TERM_MAX_LENGTH, SearchResultTypeSchema, SearchSurfaceSchema } f
 export { hasSharePermission, sharePermissionsAtLeast } from "./sharePermission";
 export {
   bySlug,
+  GENERAL_CIRCLE_SLUG,
   hasAccess,
   hasAccessFull,
   hasAccessToTeam,
   hasActiveTeamMemberBySession,
+  inMyGeneralCircle,
   isUnconnectedCircle,
   publicWorkspaceCircle,
+  withConnectionPeers,
 } from "./team";
 export {
   hasTeamAccessBySession,
@@ -94,4 +108,4 @@ export {
   isTeamMemberByTeamId,
   isTeamMemberFull,
 } from "./teamMember";
-export { hasName, isUser } from "./user";
+export { hasName, isUser, matchesPersonSearch } from "./user";

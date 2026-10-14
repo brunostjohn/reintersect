@@ -4,7 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { externalIdentity, summaryHandlesByParticipant } from "@reintersect/effect/calls";
 import { Array, Effect, HashSet, Option } from "effect";
 import { expectTypeOf } from "vitest";
-import { CALL_SELECT } from "#memory/callSelect";
+import { CALL_SELECT, circleMemoryCall } from "#memory/callSelect";
 import { callSpeakers } from "#memory/callTurns";
 import { CallTestLayer, seedCall } from "./callTestFixtures";
 import { MINUTE_PARTICIPANT_SELECT, minutePeople } from "./live/minuteInputs";
@@ -118,10 +118,9 @@ describe("calls in connected circles", () => {
         const db = yield* PrismaService;
 
         const dana = yield* seedConnectedSpeaker(MEMORY_CALL_ID);
-        const call = yield* db.call.findUniqueOrThrow({
-          where: { id: MEMORY_CALL_ID },
-          select: CALL_SELECT,
-        });
+        const call = yield* db.call
+          .findUniqueOrThrow({ where: { id: MEMORY_CALL_ID }, select: CALL_SELECT })
+          .pipe(Effect.flatMap(circleMemoryCall));
         const speakers = callSpeakers(call, HashSet.empty());
         const participants = yield* db.callParticipant.findMany({
           where: { callId: MEMORY_CALL_ID },

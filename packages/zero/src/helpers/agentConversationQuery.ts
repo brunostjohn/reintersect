@@ -5,6 +5,7 @@ import { Schema } from "effect";
 import {
   accessibleAgentConversation,
   accessibleAgentTranscriptById,
+  accessibleNarrowedAgentConversation,
   sharedAgentConversation,
 } from "./agentConversation";
 
@@ -131,18 +132,22 @@ export const accessibleAgentConversationEvents =
         scalar: true,
       });
 
+const executeRuns = <TReturn, TPinned extends string = never>(
+  q: Query<"memberAgentConversation", LiveSchema, TReturn, TPinned>,
+) => q.where("purpose", "=", "execute").where("parentId", "IS", null);
+
 export const executeConversations =
   (ctx: WithMemberId) =>
   <TReturn, TPinned extends string = never>(
     q: Query<"memberAgentConversation", LiveSchema, TReturn, TPinned>,
   ) =>
-    accessibleAgentConversation(ctx)(
-      q.where("purpose", "=", "execute").where("parentId", "IS", null),
-    ).orderBy("createdAt", "desc");
+    accessibleAgentConversation(ctx)(executeRuns(q)).orderBy("createdAt", "desc");
 
 export const executeConversationsChip =
   (ctx: WithMemberId) =>
   <TReturn, TPinned extends string = never>(
     q: Query<"memberAgentConversation", LiveSchema, TReturn, TPinned>,
   ) =>
-    executeConversations(ctx)(q).limit(EXECUTE_CONVERSATIONS_CHIP_LIMIT);
+    accessibleNarrowedAgentConversation(ctx)(executeRuns(q))
+      .orderBy("createdAt", "desc")
+      .limit(EXECUTE_CONVERSATIONS_CHIP_LIMIT);

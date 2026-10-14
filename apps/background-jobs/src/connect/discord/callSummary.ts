@@ -20,6 +20,7 @@ import {
   discordMessageThreadId,
   withUnarchivedThread,
 } from "#connect/discord/threads";
+import { isChatConversation } from "#connect/messages/conversations";
 import { ensureObject, findObject } from "#connect/replicas";
 import { ApplyOutcome, CONNECT_PARENT_NOT_SHARED_CODE } from "#connect/types";
 
@@ -95,8 +96,12 @@ export const applyCallSummaryToDiscord = Effect.fn("connect.discord.applyCallSum
     rootPostId: call.postId,
     repliesToId: null,
   });
+  const inChannel = yield* Effect.if(Option.isNone(conversation), {
+    onTrue: () => isChatConversation(call.postId),
+    onFalse: () => Effect.succeed(false),
+  });
 
-  if (Option.isNone(conversation)) {
+  if (Option.isNone(conversation) && !inChannel) {
     return ApplyOutcome.skipped({ reason: CONNECT_PARENT_NOT_SHARED_CODE });
   }
 
@@ -109,7 +114,7 @@ export const applyCallSummaryToDiscord = Effect.fn("connect.discord.applyCallSum
   const result = yield* upsertDiscordBotMessage({
     context,
     objectId: object.id,
-    conversation: conversation.value,
+    conversation,
     rootPostId: call.postId,
     rendering: renderDiscordSummaryCard({ summary: summary.value, ownerNames, recapUrl }),
     postable: true,

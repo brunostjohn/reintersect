@@ -81,13 +81,13 @@ const CallTrailing = ({ entry, nowMs, myMemberId }: HomeUpcomingCallRowProps) =>
   const invitation = entry.kind === "call" ? viewerInvitation(entry.call, myMemberId) : undefined;
   const teamSlug = call.team?.slug;
 
-  if (teamSlug !== undefined && isJoinable(call, nowMs)) {
+  const { postId } = call;
+
+  if (teamSlug !== undefined && postId !== null && isJoinable(call, nowMs)) {
     return (
       <Button
         size="sm"
-        onPress={() =>
-          void joinCall({ callId: call.id, postId: call.postId, source: "home", teamSlug })
-        }
+        onPress={() => void joinCall({ callId: call.id, postId, source: "home", teamSlug })}
       >
         <Text>{m.calls_recap_join()}</Text>
       </Button>
@@ -113,12 +113,14 @@ export const HomeUpcomingCallRow = ({ entry, nowMs, myMemberId }: HomeUpcomingCa
         accessibilityLabel={subtitle === "" ? title : `${title}, ${subtitle}`}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
-        onPress={() =>
+        onPress={() => {
+          if (call.postId === null) return;
+
           router.push({
             pathname: "/conversation/[id]",
             params: { id: call.postId, call: call.id },
-          })
-        }
+          });
+        }}
         className="min-w-0 flex-1 flex-row items-center gap-3 py-2 pl-4"
       >
         <CallGlyph state={call.status === "live" ? "live" : "scheduled"} />

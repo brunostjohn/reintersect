@@ -64,6 +64,11 @@ const unreadRow = (id: string, activityId: string, teamId = "team-1"): ActivityP
   subscribers: undefined,
 });
 
+interface ChatMarks {
+  latestStreamEntryId: string | null;
+  chatReadEntryId: string | null;
+}
+
 const createAmbientActivity = (
   queryState?: Partial<ActivityQuery>,
   lastSeenActivityId: string | null = "activity-1",
@@ -82,6 +87,7 @@ const createAmbientActivity = (
       id: "team-1",
       messageBoardActivity: activitySummary("activity-3") as CircleActivitySummary | undefined,
     },
+    chat: null as ChatMarks | null,
   });
   const result: { ambientActivity?: ReturnType<typeof useCircleAmbientActivity> } = {};
   const cleanup = $effect.root(() => {
@@ -107,6 +113,25 @@ describe("useCircleAmbientActivity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     ambientActivityMock.query = undefined;
+  });
+
+  it("reads a chat circle from its chat marker alone and never asks for board activity", () => {
+    const { ambientActivity, cleanup, state } = createAmbientActivity();
+
+    flushSync(() => {
+      state.chat = { latestStreamEntryId: "entry-2", chatReadEntryId: "entry-2" };
+    });
+
+    expect(ambientActivity.isUnread).toBe(false);
+
+    vi.clearAllMocks();
+    flushSync(() => {
+      state.chat = { latestStreamEntryId: "entry-3", chatReadEntryId: "entry-2" };
+    });
+
+    expect(ambientActivity.isUnread).toBe(true);
+    expect(ambientActivityMock.unseenActivityByPost).not.toHaveBeenCalled();
+    cleanup();
   });
 
   it("uses the circle watermark to subscribe and shows eligible unread post activity", () => {

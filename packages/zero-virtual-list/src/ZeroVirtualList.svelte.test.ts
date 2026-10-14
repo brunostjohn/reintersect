@@ -3,7 +3,13 @@ import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createScroller, fireResize, installResizeObserver } from "#__test__/listHarness.svelte";
 import { BASE_MS, type Row, STEP_MS, sourceOf } from "#__test__/rowSource";
-import { type MockQueryMarker, pageKey, zeroQueryMock } from "#__test__/zeroQueryMock.svelte";
+import {
+  activeQueryKeys,
+  type MockQueryMarker,
+  pageKey,
+  zeroQueryMock,
+} from "#__test__/zeroQueryMock.svelte";
+import SettlingHarness from "./SettlingHarness.test.svelte";
 import Harness from "./ZeroVirtualList.test.svelte";
 
 vi.mock("@reintersect/zero-svelte", () => import("#__test__/zeroQueryMock.svelte"));
@@ -808,6 +814,33 @@ describe("ZeroVirtualList DOM contract", () => {
     expect(probe.dataset.visibility).toBe("true");
   });
 
+  test("holds row upgrades while an enclosing layout is settling", async () => {
+    const source = sourceOf(20);
+    serveFrom(source);
+    const scroller = createScroller(600);
+    scroller.setScrollHeight(20 * ROW_HEIGHT);
+    const layout = $state({ settling: true });
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+    const { getByTestId } = render(SettlingHarness, {
+      settling: () => layout.settling,
+      scroller: scroller.element,
+      listDir: "forward",
+    });
+    await settle();
+    await nextFrame();
+    await nextFrame();
+
+    expect(getByTestId("context-probe").dataset.upgraded).toBe("false");
+
+    layout.settling = false;
+    flushSync();
+    await nextFrame();
+    await nextFrame();
+
+    expect(getByTestId("context-probe").dataset.upgraded).toBe("true");
+  });
+
   test("sets overflow-anchor none on the app-owned scroller and restores it on unmount", async () => {
     const source = sourceOf(20);
     serveFrom(source);
@@ -1128,5 +1161,83 @@ describe("ZeroVirtualList park and row-sync liveness", () => {
     expect(rendered.component.handle()?.loadedRows).toHaveLength(11);
     expect(rendered.component.handle()?.loadedRows).toContainEqual(anchor);
     expect(rendered.component.handle()?.provenStart).toBe(false);
+  });
+});
+
+describe("ZeroVirtualList pinned rows", () => {
+  const renderScrolledAway = async (pins?: () => ReadonlyArray<string> | undefined) => {
+    serveFrom(sourceOf(60));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(60 * ROW_HEIGHT);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 50,
+      listDir: "forward",
+      pins,
+    });
+    await settle();
+    scroller.gesture(25 * ROW_HEIGHT);
+    await settle();
+    return { rendered, scroller };
+  };
+
+  const renderedKeys = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>("[data-vrow-key]")].map(
+      (wrapper) => wrapper.dataset.vrowKey,
+    );
+
+  test("keeps a loaded pinned row mounted at its virtual position after scrolling away", async () => {
+    const { rendered } = await renderScrolledAway(() => ["r0"]);
+    const pinned = rendered.container.querySelector<HTMLElement>('[data-vrow-key="r0"]');
+
+    expect(pinned).not.toBeNull();
+    expect(pinned?.dataset.vrowIndex).toBe("0");
+    expect(pinned?.style.top).toBe("0px");
+    expect(pinned?.querySelector('[data-testid="row-r0"]')).not.toBeNull();
+    expect(rendered.container.querySelector('[data-vrow-key="r1"]')).toBeNull();
+    expect(rendered.container.querySelector('[data-vrow-key="r25"]')).not.toBeNull();
+    expect(renderedKeys(rendered.container)[0]).toBe("r0");
+    rendered.unmount();
+  });
+
+  test("unpinning lets the row unmount with the rest of the range", async () => {
+    const layout = $state({ pins: ["r0"] as ReadonlyArray<string> });
+    const { rendered, scroller } = await renderScrolledAway(() => layout.pins);
+    const pinnedKeys = renderedKeys(rendered.container);
+
+    layout.pins = [];
+    await settle();
+
+    expect(pinnedKeys[0]).toBe("r0");
+    expect({
+      scrollTop: scroller.element.scrollTop,
+      keys: renderedKeys(rendered.container),
+    }).toEqual({ scrollTop: 25 * ROW_HEIGHT, keys: pinnedKeys.slice(1) });
+    rendered.unmount();
+  });
+
+  test("ignores unloaded pinned keys and never changes the queries the list runs", async () => {
+    const unpinned = await renderScrolledAway();
+    const defaultKeys = renderedKeys(unpinned.rendered.container);
+    const defaultQueries = activeQueryKeys();
+    unpinned.rendered.unmount();
+    zeroQueryMock.reset();
+
+    const { rendered } = await renderScrolledAway(() => ["missing"]);
+
+    expect(renderedKeys(rendered.container)).toEqual(defaultKeys);
+    expect(defaultKeys).not.toContain("r0");
+    expect(activeQueryKeys()).toEqual(defaultQueries);
+    expect(activeQueryKeys()).not.toContain(singleKey("missing"));
+    expect(rendered.component.handle()?.navigationPending).toBe(false);
+    expect(rendered.component.handle()?.openingPending).toBe(false);
+    rendered.unmount();
+    zeroQueryMock.reset();
+
+    const pinned = await renderScrolledAway(() => ["r0"]);
+
+    expect(renderedKeys(pinned.rendered.container)).toEqual(["r0", ...defaultKeys]);
+    expect(activeQueryKeys()).toEqual(defaultQueries);
+    pinned.rendered.unmount();
   });
 });

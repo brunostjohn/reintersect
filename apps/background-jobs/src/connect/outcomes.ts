@@ -3,10 +3,12 @@ import type { LaneHaltReason, LaneRow } from "#connect/types";
 import { PrismaService } from "@reintersect/database";
 import { CONNECT_PEER_PAUSE, isConnectChatProvider } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Duration, Effect, Metric, MetricBoundaries, Option, Random } from "effect";
+import { Clock, Duration, Effect, Metric, MetricBoundaries, Option, Random } from "effect";
 import { clamp } from "effect/Number";
+import { deliveryMeasurement } from "#connect/timing";
 import {
   ApplyOutcome,
+  CONNECT_ECHO_UNCONFIRMED_CODE,
   CONNECT_LANE_LEASE,
   CONNECT_MAX_ATTEMPTS,
   CONNECT_RATE_LIMIT_MAX,
@@ -15,10 +17,15 @@ import {
   CONNECT_RETRY_CAP,
 } from "#connect/types";
 
-const deliveryLag = Metric.histogram(
-  "connect_delivery_lag_ms",
-  MetricBoundaries.exponential({ start: 50, factor: 2, count: 20 }),
-);
+const DELIVERY_DURATION_BOUNDARIES = MetricBoundaries.exponential({
+  start: 50,
+  factor: 2,
+  count: 20,
+});
+
+const deliveryLag = Metric.histogram("connect_delivery_lag_ms", DELIVERY_DURATION_BOUNDARIES);
+
+const deliveryQueue = Metric.histogram("connect_delivery_queue_ms", DELIVERY_DURATION_BOUNDARIES);
 
 const deliveryDead = Metric.counter("connect_delivery_dead_total", { incremental: true });
 
@@ -37,19 +44,40 @@ const mayHavePosted = ({ delivery, targetPeer }: LaneRow) =>
   isConnectChatProvider(targetPeer.kind) &&
   delivery.op !== "delete" &&
   delivery.objectKind !== "reaction" &&
-  (delivery.op === "insert" || CARD_OBJECT_KINDS.has(delivery.objectKind));
+  (delivery.op === "insert" ||
+    delivery.objectKind === "message" ||
+    CARD_OBJECT_KINDS.has(delivery.objectKind));
+
+const waitsForStoredEcho = ({ delivery, targetPeer }: LaneRow, code: string) =>
+  code === CONNECT_ECHO_UNCONFIRMED_CODE ||
+  (targetPeer.kind === "slack" && CARD_OBJECT_KINDS.has(delivery.objectKind));
+
+export const unconfirmedAttempt = ({
+  delivery,
+  targetPeer,
+}: Pick<LaneRow, "delivery" | "targetPeer">) =>
+  Option.filter(Option.fromNullable(delivery.attemptStartedAt), (startedAt) =>
+    Option.exists(
+      Option.fromNullable(targetPeer.pausedUntil),
+      (pausedUntil) => pausedUntil > startedAt,
+    ),
+  );
 
 export const finishRow = Effect.fn("connect.delivery.finish")(function* (
-  { delivery, targetPeer, now }: LaneRow,
+  row: LaneRow,
   outcome: ApplyOutcome,
 ) {
   const db = yield* PrismaService;
+
+  const { delivery, targetPeer } = row;
+  const finishedAt = new Date(yield* Clock.currentTimeMillis);
+  const measured = deliveryMeasurement({ row, outcome, finishedAt });
 
   yield* db.connectDelivery.updateMany({
     where: { id: delivery.id, state: "pending" },
     data: {
       state: outcome._tag,
-      finishedAt: now,
+      finishedAt,
       lastErrorCode: ApplyOutcome.$match(outcome, {
         delivered: () => null,
         skipped: ({ reason }) => reason,
@@ -57,9 +85,15 @@ export const finishRow = Effect.fn("connect.delivery.finish")(function* (
     },
   });
   yield* Metric.update(
-    Metric.tagged(deliveryLag, "kind", targetPeer.kind),
-    now.getTime() - delivery.createdAt.getTime(),
+    Metric.tagged(Metric.tagged(deliveryLag, "kind", targetPeer.kind), "outcome", outcome._tag),
+    measured.lagMs,
   );
+  yield* Metric.update(
+    Metric.tagged(Metric.tagged(deliveryQueue, "kind", targetPeer.kind), "outcome", outcome._tag),
+    measured.queueMs,
+  );
+  yield* Effect.annotateCurrentSpan(measured);
+  yield* Effect.logInfo("connect delivery finished", measured);
 
   return CONTINUE;
 });
@@ -106,11 +140,12 @@ export const markRowDead = Effect.fn("connect.delivery.dead")(function* (
 });
 
 export const pauseForRateLimit = Effect.fn("connect.delivery.rateLimited")(function* (
-  { delivery, targetPeer, now }: LaneRow,
+  row: LaneRow,
   retryAfterMs: number,
 ) {
   const db = yield* PrismaService;
 
+  const { delivery, targetPeer, now } = row;
   const pauseMs = clamp(retryAfterMs, {
     minimum: Duration.toMillis(CONNECT_RATE_LIMIT_MIN),
     maximum: Duration.toMillis(CONNECT_RATE_LIMIT_MAX),
@@ -120,7 +155,10 @@ export const pauseForRateLimit = Effect.fn("connect.delivery.rateLimited")(funct
     Effect.all([
       db.connectDelivery.updateMany({
         where: { id: delivery.id, state: "pending" },
-        data: { attempts: delivery.attempts, attemptStartedAt: null },
+        data: {
+          attempts: delivery.attempts,
+          attemptStartedAt: Option.getOrNull(unconfirmedAttempt(row)),
+        },
       }),
       db.teamConnectionPeer.updateMany({
         where: { id: targetPeer.id, status: "active" },
@@ -152,15 +190,17 @@ export const pauseForRetry = Effect.fn("connect.delivery.retryable")(function* (
       2 ** attempts * Duration.toMillis(CONNECT_RETRY_BASE),
     ) * jitter;
   const keepAttempt = mayHavePosted(row);
-  const pauseMs = keepAttempt
-    ? Math.max(backoffMs, Duration.toMillis(CONNECT_LANE_LEASE))
-    : backoffMs;
+  const pauseMs =
+    keepAttempt && waitsForStoredEcho(row, code)
+      ? Math.max(backoffMs, Duration.toMillis(CONNECT_LANE_LEASE))
+      : backoffMs;
+  const postedSince = Option.getOrElse(unconfirmedAttempt(row), () => now);
 
   yield* db.$transaction(
     Effect.all([
       db.connectDelivery.updateMany({
         where: { id: delivery.id, state: "pending" },
-        data: { lastErrorCode: code, attemptStartedAt: keepAttempt ? now : null },
+        data: { lastErrorCode: code, attemptStartedAt: keepAttempt ? postedSince : null },
       }),
       db.teamConnectionPeer.updateMany({
         where: { id: targetPeer.id, status: "active" },
@@ -173,16 +213,17 @@ export const pauseForRetry = Effect.fn("connect.delivery.retryable")(function* (
 });
 
 export const pausePeer = Effect.fn("connect.delivery.peerTerminal")(function* (
-  { delivery, targetPeer, now }: LaneRow,
+  row: LaneRow,
   code: string,
 ) {
   const db = yield* PrismaService;
 
+  const { delivery, targetPeer, now } = row;
   const [, paused] = yield* db.$transaction(
     Effect.all([
       db.connectDelivery.updateMany({
         where: { id: delivery.id, state: "pending" },
-        data: { lastErrorCode: code, attemptStartedAt: null },
+        data: { lastErrorCode: code, attemptStartedAt: Option.getOrNull(unconfirmedAttempt(row)) },
       }),
       db.teamConnectionPeer.updateMany({
         where: { id: targetPeer.id, status: "active" },

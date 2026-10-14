@@ -11,7 +11,7 @@ import { SearchSyncScheduler } from "#services/searchSync";
 interface ReportNeverListenedOptions {
   readonly callId: string;
   readonly organizationId: string;
-  readonly teamId: string;
+  readonly teamId: string | null;
   readonly createdBy: { readonly id: string; readonly userId: string };
 }
 
@@ -28,7 +28,7 @@ const reportNeverListened = Effect.fn("call.maybeSummarize.reportNeverListened")
       memberId: createdBy.id,
       orgId: organizationId,
       userId: createdBy.userId,
-      circleId: teamId,
+      circleId: teamId ?? undefined,
     })
     .capture("call_transcript_failed", { call_id: callId, category: "listener" });
 });

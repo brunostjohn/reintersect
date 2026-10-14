@@ -6,6 +6,7 @@ import {
   BRUNO_MEMBER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
@@ -87,6 +88,30 @@ const seedTopLevelReply = Effect.fn("test.seedTopLevelReply")(function* ({
   }
 
   return { replyId: reply.id, eventId };
+});
+
+interface SeedChatMessageOptions {
+  postId: string | null;
+  teamId: string;
+}
+
+const seedChatMessage = Effect.fn("test.seedChatMessage")(function* ({
+  postId,
+  teamId,
+}: SeedChatMessageOptions) {
+  const db = yield* PrismaService;
+
+  const message = yield* db.teamMessageBoardPostComment.create({
+    data: {
+      postId,
+      teamId,
+      filing: postId === null ? "pending" : "explicit",
+      authorId: BRUNO_MEMBER_ID,
+      content: validParagraphContent,
+    },
+  });
+
+  return message.id;
 });
 
 interface ReplyArgsOptions {
@@ -199,6 +224,51 @@ describe("[zero.client] circleAgent.postReply", () => {
         expect(event.parentId).toBe(parent.eventId);
         expect(event.sortPath).toBe(buildSortPath(parent.eventId, event.id));
         expect(yield* postCounters(postId)).toStrictEqual({ commentCount: 1, eventCount: 1 });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "anchors the reply inline to the message that asked, at the top level",
+    Effect.fn(
+      function* () {
+        const postId = yield* seedPost();
+        const askedId = yield* seedChatMessage({ postId, teamId: ALL_HANDS_TEAM_ID });
+        const args = { ...replyArgs({ postId }), replyToMessageId: askedId };
+
+        yield* runMutator(circleAgentMutators.postReply, { args, ctx: fabia });
+
+        const { comment, event } = yield* writtenReply(args.id);
+
+        expect(comment.replyToMessageId).toBe(askedId);
+        expect(comment.repliesToId).toBeNull();
+        expect(event.parentId).toBeNull();
+        expect(event.sortPath).toBe(event.id);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses an inline target from another circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = yield* seedPost();
+        const elsewhereId = yield* seedChatMessage({ postId: null, teamId: FRENS_TEAM_ID });
+        const args = { ...replyArgs({ postId }), replyToMessageId: elsewhereId };
+
+        const result = yield* runMutator(circleAgentMutators.postReply, {
+          args,
+          ctx: fabia,
+        }).pipe(Effect.exit);
+        const comment = yield* db.teamMessageBoardPostComment.findUnique({
+          where: { id: args.id },
+        });
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(comment).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

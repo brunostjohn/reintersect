@@ -2,6 +2,10 @@
   import type { PresetType } from "#svelte/editor/presets/index.ts";
 
   const LINK_PREVIEW_TYPES = new Set<PresetType>(["posts", "comments", "decisions"]);
+
+  const GALLERY_NODES = ["image", "file"] as const;
+
+  const PREVIEWABLE_LINK_MARKS = ["link", "provenance"] as const;
 </script>
 
 <script lang="ts">
@@ -10,7 +14,7 @@
   import type { PresetConfig } from "#svelte/editor/presets/index.ts";
   import type { ImageColumn } from "#svelte/nodes/image/pictureSources.ts";
   import type { VideoPresentation } from "#svelte/nodes/video/presentation.ts";
-  import { hasInteractiveNode } from "@reintersect/tiptap/isomorphic";
+  import { hasInteractiveNode, hasMarks, hasNode } from "@reintersect/tiptap/isomorphic";
   import "./tiptap.css";
   import { provideImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
   import GalleryHost from "#svelte/nodes/image/gallery/GalleryHost.svelte";
@@ -50,12 +54,17 @@
   }: Props = $props();
 
   const renderer = $derived(hasInteractiveNode(content) ? "interactive" : "static");
+  const galleryFed = $derived(renderer === "interactive" && hasNode(content, GALLERY_NODES));
 
   const interactive = useRichContentInteractive();
   const gallery = provideImageGallery();
   setImageColumn(() => imageColumn);
   setVideoPresentation(() => videoPresentation);
-  const linkPreview = $derived(interactive.current && LINK_PREVIEW_TYPES.has(type));
+  const linkPreview = $derived(
+    interactive.current &&
+      LINK_PREVIEW_TYPES.has(type) &&
+      hasMarks(content, PREVIEWABLE_LINK_MARKS),
+  );
   let element = $state<HTMLDivElement | null>(null);
 
   const observeReadOnlySelection = $derived(
@@ -101,7 +110,9 @@
   {/if}
 </div>
 
-<GalleryHost {gallery} />
+{#if galleryFed}
+  <GalleryHost {gallery} />
+{/if}
 {#if linkPreview}
   <LinkPreviewHost root={element} />
 {/if}

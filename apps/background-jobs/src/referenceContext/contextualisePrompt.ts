@@ -8,6 +8,13 @@ import { Array, Schema } from "effect";
 
 export const REFERENCE_CONTEXT_PROMPT_VERSION = "2026-09-24.1";
 
+export const REFERENCE_CONTEXT_CHAT_PROMPT_VERSION = "2026-10-12.1";
+
+export const REFERENCE_CONTEXT_PROMPTS = {
+  conversation: { name: "reference-context", version: REFERENCE_CONTEXT_PROMPT_VERSION },
+  chat: { name: "reference-context-chat", version: REFERENCE_CONTEXT_CHAT_PROMPT_VERSION },
+} as const;
+
 export const ReferenceContextOutputSchema = Schema.Struct({
   decision: Schema.Literal("write", "skip").annotations({
     description: "write when the line adds something specific, skip otherwise",
@@ -34,10 +41,18 @@ const INPUT_TAG =
 
 const SENTENCE_END = /[.!?]$/u;
 
-const REFERENCE_CONTEXT_INSTRUCTIONS = `<context>
-You write the one line that sits inside a block someone placed in a conversation in Reintersect. A circle holds conversations; a conversation is an opening message with replies. The block shows one item: a pull request, an issue, a build run, a Linear issue, project or cycle, meeting notes, a web page, or another Reintersect conversation or decision. The block already shows the item's title and its live status. Your line tells the people in this conversation why this item matters to what they are discussing, so someone who has not opened it knows what to take from it.
-</context>
-<instructions>
+const ITEM_KINDS =
+  "The block shows one item: a pull request, an issue, a build run, a Linear issue, project or cycle, meeting notes, a web page, or another Reintersect conversation or decision. The block already shows the item's title and its live status.";
+
+const CONVERSATION_CONTEXT = `<context>
+You write the one line that sits inside a block someone placed in a conversation in Reintersect. A circle holds conversations; a conversation is an opening message with replies. ${ITEM_KINDS} Your line tells the people in this conversation why this item matters to what they are discussing, so someone who has not opened it knows what to take from it.
+</context>`;
+
+const CHAT_CONTEXT = `<context>
+You write the one line that sits inside a block someone placed in a message in a circle's chat in Reintersect. A circle's chat is one running stream of messages that often mixes several topics. The thread is the recent stretch of that chat and ends with the message that shares the item; read the messages that bear on that message as the conversation and ignore the rest. ${ITEM_KINDS} Your line tells the people in this chat why this item matters to what they are discussing, so someone who has not opened it knows what to take from it.
+</context>`;
+
+const REFERENCE_CONTEXT_RULES = `<instructions>
 Decide first.
 - skip with title_says_it when the title, read beside the conversation, already tells the reader everything your line would.
 - skip with thread_too_thin when the conversation says nothing beyond sharing the item: no question, claim, plan or problem the item could speak to.
@@ -104,12 +119,15 @@ const decisionTitle = (title: string) => (SENTENCE_END.test(title) ? title : `${
 const decisionLine = ({ key, outcome, settledOn, title }: ReferenceContextPromptDecision) =>
   `${inputText(key)} (settled ${inputText(settledOn)}): ${decisionTitle(inputText(title))} ${inputText(outcome)}`;
 
+const SETTING_CONTEXTS = { conversation: CONVERSATION_CONTEXT, chat: CHAT_CONTEXT } as const;
+
 export const createReferenceContextPrompt = ({
   circleName,
   decisions,
   facts,
   kindLabel,
   memories,
+  setting,
   sourceLabel,
   text,
   title,
@@ -117,7 +135,8 @@ export const createReferenceContextPrompt = ({
   transcript,
 }: ReferenceContextPromptOptions) =>
   [
-    REFERENCE_CONTEXT_INSTRUCTIONS,
+    SETTING_CONTEXTS[setting],
+    REFERENCE_CONTEXT_RULES,
     `<circle>${inputText(circleName)}</circle>`,
     `<thread>\n${inputText(transcript)}\n</thread>`,
     `<item kind="${attributeText(kindLabel)}" source="${attributeText(sourceLabel)}">`,

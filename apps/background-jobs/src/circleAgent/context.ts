@@ -14,8 +14,9 @@ import { loadPostBrief } from "#ai/execute/postBrief";
 import { personLabel } from "#ai/execute/text";
 import { promptContextValue } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
-import { Audience } from "#ai/tools/audience";
+import { Audience, readableCircleWhere, ToolAudience } from "#ai/tools/audience";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
+import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
 import { connectedCircleIds } from "#services/connectedCircles";
 import { circleAgentCanPin, loadCircleAgentCapabilities } from "./capabilities";
 import { loadCircleAudience } from "./circleAudience";
@@ -110,6 +111,11 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     { concurrency: "unbounded" },
   );
   const connectedCircle = HashSet.has(connected, post.team.id);
+  const publicScopes = yield* publicCircleMemoryScopes({
+    organizationId: orgId,
+    circleId: post.team.id,
+    connected: connectedCircle,
+  });
   const memoryQuery = Option.match(checkBack, {
     onNone: () => plainSource,
     onSome: ({ about }) => about,
@@ -123,6 +129,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
           subject,
           circleId: post.team.id,
           connected,
+          publicScopes,
           query: memoryQuery,
           sensitiveValues,
         }),
@@ -130,12 +137,22 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     },
   );
 
-  const audienceCircleIds = Effect.if(connectedCircle, {
+  const allowedCircleIds = yield* Effect.if(connectedCircle, {
     onTrue: () => Effect.succeed([post.team.id]),
     onFalse: () => loadCircleAudience({ circleId: post.team.id, orgId }),
   });
+  const audience = Audience.Circle({
+    circleId: post.team.id,
+    allowedCircleIds,
+    sourcePostId: turn.postId,
+    sourceReplyId,
+    publicMemoryScopes: publicScopes,
+  });
+  const circleWhere = yield* readableCircleWhere(subject).pipe(
+    Effect.provideService(ToolAudience, audience),
+  );
 
-  const [brief, thread, allowedCircleIds, participantRows, memories, handoff] = yield* Effect.all(
+  const [brief, thread, participantRows, memories, handoff] = yield* Effect.all(
     [
       loadPostBrief({
         owner: { memberId, orgId },
@@ -144,6 +161,10 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
         focusReplyId: Option.getOrUndefined(sourceReplyId),
         requesterMemberId: memberId,
         sharedRepliesOnly: connectedCircle,
+        streamWindowBefore: Option.getOrUndefined(
+          Option.filter(sourceReplyId, () => Option.isNone(checkBack)),
+        ),
+        surfaced: { circleWhere },
       }).pipe(Effect.catchTag("PostBriefUnavailableError", ({ reason }) => lost(reason))),
       Effect.transposeMapOption(Option.fromNullable(threadRootId), (rootId) =>
         loadCircleAgentThread({
@@ -151,9 +172,9 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
           postId: turn.postId,
           threadRootId: rootId,
           sourceReplyId: Option.getOrNull(sourceReplyId),
+          circleWhere,
         }),
       ).pipe(Effect.map(Option.flatten)),
-      audienceCircleIds,
       db.teamMessageBoardPostComment.findMany({
         where: { postId: turn.postId, author: { kind: "member" } },
         distinct: ["authorId"],
@@ -184,12 +205,6 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
   );
   const requestText = agentDocToMarkdown(document.content);
   const material = threadMaterial(thread);
-  const audience = Audience.Circle({
-    circleId: post.team.id,
-    allowedCircleIds,
-    sourcePostId: turn.postId,
-    sourceReplyId,
-  });
 
   const requestImagesLoad = Option.isSome(checkBack)
     ? Effect.succeed(Array.empty<CircleAgentRequestImage>())
@@ -240,6 +255,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
   yield* Effect.annotateCurrentSpan({
     "circle_agent.circle_id": post.team.id,
     "circle_agent.audience_size": allowedCircleIds.length,
+    "circle_agent.public_memory_scope_count": publicScopes.length,
     "circle_agent.memory_count": memories.length,
     "circle_agent.has_thread": Option.isSome(thread),
     "circle_agent.check_back": Option.isSome(checkBack),

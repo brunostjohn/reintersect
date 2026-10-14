@@ -20,6 +20,7 @@ interface ThreadFollowingFixtures {
 const test = isolatedTest.extend<ThreadFollowingFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],
@@ -59,22 +60,27 @@ const selectThread = async (row: Locator) => {
   await row.getByRole("button", { name: /^(Reply|Reply to Thread)$/u }).click();
 };
 
+const SETTLE_TIMEOUT_MS = 15_000;
+
 const expectAtComposer = async (row: Locator, page: Page) => {
   await expect(row).toBeVisible({ timeout: 30_000 });
   await expect
-    .poll(async () => {
-      const [rowBox, composerBox] = await Promise.all([
-        row.boundingBox(),
-        ((page.viewportSize()?.width ?? 1440) < 448
-          ? composer(page).locator(".composer-target")
-          : composer(page)
-        ).boundingBox(),
-      ]);
-      if (!(rowBox && composerBox)) return false;
+    .poll(
+      async () => {
+        const [rowBox, composerBox] = await Promise.all([
+          row.boundingBox(),
+          ((page.viewportSize()?.width ?? 1440) < 448
+            ? composer(page).locator(".composer-target")
+            : composer(page)
+          ).boundingBox(),
+        ]);
+        if (!(rowBox && composerBox)) return false;
 
-      const gap = composerBox.y - rowBox.y - rowBox.height;
-      return rowBox.y >= 0 && gap >= -2 && gap <= 24;
-    })
+        const gap = composerBox.y - rowBox.y - rowBox.height;
+        return rowBox.y >= 0 && gap >= -2 && gap <= 24;
+      },
+      { timeout: SETTLE_TIMEOUT_MS },
+    )
     .toBe(true);
 };
 

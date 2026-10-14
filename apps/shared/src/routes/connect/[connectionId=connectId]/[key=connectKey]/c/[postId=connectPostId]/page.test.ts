@@ -1,8 +1,9 @@
-import type { ViewReplyPage } from "@reintersect/connect-svelte/types";
+import type { ViewChatPage, ViewReplyPage } from "@reintersect/connect-svelte/types";
 import type { InfiniteData } from "@tanstack/svelte-query";
 import type { Mock } from "vitest";
 import type { PageLoad } from "./$types";
 import {
+  viewerChatQuery,
   viewerCircleQuery,
   viewerConversationQuery,
   viewerGateQuery,
@@ -15,6 +16,7 @@ import {
   CONNECT_FIXTURE_IDS,
   circleWire,
   conversationWire,
+  EMPTY_RESOURCES_WIRE,
   gateWire,
   replyPageWire,
 } from "$lib/server/connectOgWireFixture";
@@ -61,6 +63,10 @@ const healthy = (url: URL) => {
 
   return json({ _tag: "NotFoundError", message: "Conversation not found" }, 404);
 };
+
+const readCircle = () => ({ ...circleWire(), surface: "conversations" });
+
+const readConversation = () => ({ ...conversationWire(), fromChat: false });
 
 interface LoadConversationOptions {
   readonly search?: string;
@@ -115,10 +121,10 @@ describe("the Connect conversation's universal load", () => {
       `${VIEW_PATH}/conversations/${postId}`,
       `${VIEW_PATH}/conversations/${postId}/replies?limit=50`,
     ]);
-    expect(queryClient.getQueryData(viewerCircleQuery(ENDPOINT).queryKey)).toEqual(circleWire());
+    expect(queryClient.getQueryData(viewerCircleQuery(ENDPOINT).queryKey)).toEqual(readCircle());
     expect(
       queryClient.getQueryData(viewerConversationQuery({ ...ENDPOINT, postId }).queryKey),
-    ).toEqual(conversationWire());
+    ).toEqual(readConversation());
     expect(cachedReplies(queryClient, null)).toHaveLength(1);
     expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
     expect(result).toEqual({
@@ -205,7 +211,7 @@ describe("the Connect conversation's universal load", () => {
     expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
     expect(
       queryClient.getQueryData(viewerConversationQuery({ ...ENDPOINT, postId }).queryKey),
-    ).toEqual(conversationWire());
+    ).toEqual(readConversation());
   });
 
   it("answers 503 when the backend fails, without retrying on the server", async () => {
@@ -217,5 +223,51 @@ describe("the Connect conversation's universal load", () => {
       [SHARED_STATUS_HEADER]: "503",
     });
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+const CHAT_WINDOW = {
+  items: [],
+  previousCursor: null,
+  nextCursor: null,
+  anchorId: null,
+  resources: EMPTY_RESOURCES_WIRE,
+};
+
+const fromChat = (url: URL) => {
+  if (url.pathname === `${VIEW_PATH}/conversations/${postId}`) {
+    return json({ ...conversationWire(), fromChat: true });
+  }
+  if (url.pathname === `${VIEW_PATH}/chat`) return json(CHAT_WINDOW);
+
+  return healthy(url);
+};
+
+describe("a conversation that came out of the chat", () => {
+  it("prefetches its messages from the chat once its header says where it came from", async () => {
+    const fetch = answering(fromChat);
+    const { queryClient, setHeaders, result } = await loadConversation(fetch);
+
+    expect(requested(fetch)).toEqual([
+      `${VIEW_PATH}/chat?conversation=${postId}&limit=50`,
+      `${VIEW_PATH}/circle`,
+      `${VIEW_PATH}/conversations/${postId}`,
+      `${VIEW_PATH}/conversations/${postId}/replies?limit=50`,
+    ]);
+    expect(
+      queryClient.getQueryData<InfiniteData<ViewChatPage>>(
+        viewerChatQuery({ ...ENDPOINT, around: null, conversation: postId }).queryKey,
+      )?.pages,
+    ).toEqual([CHAT_WINDOW]);
+    expect(setHeaders).toHaveBeenCalledExactlyOnceWith(NO_STORE);
+    expect(result).toMatchObject({ postId, replyId: null, viewerContent: true });
+  });
+
+  it("asks the chat for nothing when the conversation was written as a conversation", async () => {
+    const fetch = answering(healthy);
+
+    await loadConversation(fetch);
+
+    expect(requested(fetch).filter((path) => path.startsWith(`${VIEW_PATH}/chat`))).toEqual([]);
   });
 });

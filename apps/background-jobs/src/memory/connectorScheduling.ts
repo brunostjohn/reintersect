@@ -108,7 +108,7 @@ export interface ScheduleConnectorMemoryRetractionOptions {
 export interface ScheduleReferenceContextOptions {
   readonly commentId: string | null;
   readonly externalRef: string;
-  readonly postId: string;
+  readonly postId: string | null;
 }
 
 export interface ScheduleReferenceContextRefreshOptions {

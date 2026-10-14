@@ -36,6 +36,7 @@ const makePrismaLayer = ({
 
 const notificationSelection = {
   id: true,
+  memberId: true,
   member: {
     select: { userId: true },
   },

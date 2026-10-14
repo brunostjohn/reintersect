@@ -1,10 +1,8 @@
 import type { useCircleNotificationActions } from "@/components/circles/useCircleNotificationMenu";
 import type { NativeMenuItem } from "@/components/native/types";
 import { m } from "@reintersect/copy/messages";
-import {
-  CIRCLE_MUTE_PRESETS,
-  CIRCLE_NOTIFICATION_MODES,
-} from "@/components/circles/useCircleNotificationMenu";
+import { CIRCLE_NOTIFICATION_MODES } from "@/components/circles/useCircleNotificationMenu";
+import { notificationMuteMenuItem } from "@/components/notifications/notificationMute";
 
 const MAX_INLINE_STREAMS = 5;
 
@@ -14,28 +12,6 @@ interface CircleNotificationItemsOptions {
   notifications: CircleNotifications;
   onChooseStreams: () => void;
 }
-
-const muteItem = (notifications: CircleNotifications): NativeMenuItem => {
-  if (notifications.muted) {
-    return {
-      icon: "bell",
-      label: m.circles_mute_unmute(),
-      onPress: () => notifications.setMute(null),
-      subtitle: notifications.muteDescription,
-    };
-  }
-  const durations = CIRCLE_MUTE_PRESETS.map(
-    (option): NativeMenuItem => ({
-      label: option.label,
-      onPress: () => notifications.setMute(option.preset),
-    }),
-  );
-  return {
-    icon: "bell-off",
-    label: m.circles_mute_mute(),
-    submenu: [{ inline: true, label: "", submenu: durations.slice(0, -1) }, ...durations.slice(-1)],
-  };
-};
 
 const streamItems = ({ notifications, onChooseStreams }: CircleNotificationItemsOptions) => {
   const { streams } = notifications;
@@ -73,7 +49,7 @@ export const circleNotificationItems = (
     }),
   );
   return [
-    muteItem(notifications),
+    notificationMuteMenuItem(notifications),
     {
       icon: "sliders-horizontal",
       label: m.common_labels_notifications(),

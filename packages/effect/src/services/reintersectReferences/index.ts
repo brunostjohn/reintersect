@@ -25,7 +25,7 @@ import { REINTERSECT_REFERENCE_LABELS } from "#schema/connectorResources";
 import { ExternalReferenceUnavailable } from "#schema/externalReferences/index";
 import { actorIdentity, hasActorIdentitySource } from "#utils/actorIdentity";
 import { userDisplayName } from "#utils/userDisplayName";
-import { CALL_REFERENCE_SELECT, callReferenceDetails } from "./call";
+import { CALL_REFERENCE_SELECT, callReferenceDetails, circleCallReferenceRow } from "./call";
 import { bounded, nonEmpty, presentOr, restrictedDetails } from "./shared";
 
 export type * from "./types";
@@ -264,7 +264,16 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
               where: { id: target.identifier, organizationId: orgId },
               select: CALL_REFERENCE_SELECT,
             })
-            .pipe(Effect.map((row) => (row?.postId === target.postId ? row : null))),
+            .pipe(
+              Effect.map((row) =>
+                Option.getOrNull(
+                  Option.filter(
+                    Option.flatMap(Option.fromNullable(row), circleCallReferenceRow),
+                    ({ postId }) => postId === target.postId,
+                  ),
+                ),
+              ),
+            ),
           "This call is gone",
         );
 

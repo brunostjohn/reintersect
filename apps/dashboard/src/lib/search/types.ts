@@ -20,6 +20,7 @@ export type SearchKind =
   | "callTurn"
   | "link"
   | "importedMessage"
+  | "directMessage"
   | "action"
   | "askAgent";
 
@@ -77,14 +78,16 @@ export interface PostSearchResult extends SearchResultBase<"post"> {
   circleEmoji: string | null;
   circleName: string;
   author: SearchAuthor | null;
+  derived?: boolean;
   decidedAt?: number;
 }
 
 export interface ReplySearchResult extends SearchResultBase<"reply"> {
   teamId: string;
-  postId: string;
+  postId?: string;
   parentReplyId?: string;
-  postTitle: string;
+  postTitle?: string;
+  chat: boolean;
   circleSlug: string;
   circleEmoji: string | null;
   circleName: string;
@@ -183,6 +186,12 @@ export interface ImportedMessageSearchResult extends SearchResultBase<"importedM
   postId?: string;
 }
 
+export interface DirectMessageSearchResult extends SearchResultBase<"directMessage"> {
+  partnerId: string;
+  mine: boolean;
+  createdAt: number;
+}
+
 export interface ActionSearchResult extends SearchResultBase<"action"> {
   path: string[];
   icon: Component;
@@ -207,6 +216,7 @@ export type SearchResult =
   | CallTurnSearchResult
   | LinkSearchResult
   | ImportedMessageSearchResult
+  | DirectMessageSearchResult
   | ActionSearchResult
   | AskAgentSearchResult;
 
@@ -223,6 +233,7 @@ export type PaletteIndex = Extract<
   | "calls"
   | "links"
   | "importedMessages"
+  | "directMessages"
 >;
 
 export interface RankedResult {

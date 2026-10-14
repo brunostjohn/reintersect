@@ -17,12 +17,11 @@ const baseSignals = (overrides: Partial<SetupSignals> = {}): SetupSignals => ({
   githubActive: false,
   linearActive: false,
   connectionCount: 0,
-  ownPosts: 0,
-  ownReplies: 0,
+  saidHiInGeneral: false,
   ownDecisions: 0,
   domainClaimed: false,
   usesPublicEmailDomain: false,
-  landingCircle: null,
+  generalCircle: null,
   landingPath: "/circles/general",
   skipped: [],
   agentNoun: AGENT_NOUN_FORMS.agent,
@@ -74,18 +73,26 @@ describe("deriveSetupItems", () => {
     ]);
   });
 
-  it("moves the conversation and decision steps to the landing path", () => {
+  it("moves the decision step to the landing path and keeps Say hi in General", () => {
     const signals = baseSignals({ landingPath: "/circles/design" });
 
-    expect(hrefOf(signals, "first-post")).toBe("/circles/design");
+    expect(hrefOf(signals, "first-post")).toBe("/circles/general");
     expect(hrefOf(signals, "decision")).toBe("/circles/design");
   });
 
   it("uses a landing path of the workspace root as it stands", () => {
     const signals = baseSignals({ landingPath: "/" });
 
-    expect(hrefOf(signals, "first-post")).toBe("/");
+    expect(hrefOf(signals, "first-post")).toBe("/circles/general");
     expect(hrefOf(signals, "decision")).toBe("/");
+  });
+
+  it("asks only the Say hi step to land on a focused composer", () => {
+    const composerSteps = deriveSetupItems(baseSignals())
+      .filter(({ focusesComposer }) => focusesComposer === true)
+      .map(({ id }) => id);
+
+    expect(composerSteps).toEqual(["first-post"]);
   });
 
   it("files every step under one of the three parts", () => {
@@ -141,7 +148,7 @@ describe("deriveSetupItems", () => {
       githubActive: true,
       linearActive: true,
       connectionCount: 3,
-      ownPosts: 2,
+      saidHiInGeneral: true,
       ownDecisions: 1,
     });
 
@@ -187,11 +194,11 @@ describe("deriveSetupItems", () => {
     ]);
   });
 
-  it("marks the first post done from one post or one reply in either flow", () => {
-    expect(openIdsOf(baseSignals({ ownPosts: 1 }))).not.toContain("first-post");
-    expect(openIdsOf(baseSignals({ ownReplies: 1 }))).not.toContain("first-post");
-    expect(openIdsOf(baseSignals({ flow: "joiner", ownPosts: 1 }))).not.toContain("first-post");
-    expect(openIdsOf(baseSignals({ flow: "joiner", ownReplies: 1 }))).not.toContain("first-post");
+  it("ticks Say hi once the member has said something in General, in either flow", () => {
+    expect(openIdsOf(baseSignals({ saidHiInGeneral: true }))).not.toContain("first-post");
+    expect(openIdsOf(baseSignals({ flow: "joiner", saidHiInGeneral: true }))).not.toContain(
+      "first-post",
+    );
     expect(openIdsOf(baseSignals())).toContain("first-post");
   });
 
@@ -220,33 +227,33 @@ describe("deriveSetupItems", () => {
     expect(idsOf(signals)).not.toContain("connectors");
   });
 
-  it("names the landing circle and carries its emoji in the first post step", () => {
-    const item = firstPostOf(baseSignals({ landingCircle: { emoji: "💬", name: "General" } }));
+  it("names General and carries its emoji in the Say hi step", () => {
+    const item = firstPostOf(baseSignals({ generalCircle: { emoji: "💬", name: "General" } }));
 
-    expect(item.label).toBe("Create a conversation in General");
+    expect(item.label).toBe("Say hi in General");
     expect(item.circle).toEqual({ emoji: "💬", name: "General" });
   });
 
   it("falls back to General with no emoji until the circle lands", () => {
     const item = firstPostOf(baseSignals());
 
-    expect(item.label).toBe("Create a conversation in General");
+    expect(item.label).toBe("Say hi in General");
     expect(item).not.toHaveProperty("circle");
   });
 
-  it("follows a renamed landing circle", () => {
-    const item = firstPostOf(baseSignals({ landingCircle: { emoji: "🛠", name: "Workshop" } }));
+  it("follows a renamed General circle", () => {
+    const item = firstPostOf(baseSignals({ generalCircle: { emoji: "🛠", name: "Workshop" } }));
 
-    expect(item.label).toBe("Create a conversation in Workshop");
+    expect(item.label).toBe("Say hi in Workshop");
   });
 });
 
 describe("labelSegments", () => {
   it("splits the circle name off so the emoji can sit right before it", () => {
-    const item = firstPostOf(baseSignals({ landingCircle: { emoji: "💬", name: "General" } }));
+    const item = firstPostOf(baseSignals({ generalCircle: { emoji: "💬", name: "General" } }));
 
     expect(labelSegments(item)).toEqual({
-      before: "Create a conversation in ",
+      before: "Say hi in ",
       emoji: "💬",
       name: "General",
     });
@@ -254,7 +261,7 @@ describe("labelSegments", () => {
 
   it("keeps a plain label whole", () => {
     expect(labelSegments(firstPostOf(baseSignals()))).toEqual({
-      before: "Create a conversation in General",
+      before: "Say hi in General",
     });
   });
 });

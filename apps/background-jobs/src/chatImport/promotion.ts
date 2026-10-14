@@ -56,6 +56,13 @@ const THREAD_REPLY_KINDS = ["threadReply", "broadcast"] as const;
 const isConversationParent = ({ kind, chainThreadId, sourceMessageId }: CandidateRow) =>
   kind === "threadParent" || chainThreadId === sourceMessageId;
 
+const isStandalone = (
+  { kind, sourceChannelId }: CandidateRow,
+  conversationChannelIds: ReadonlyArray<string>,
+) =>
+  (kind === "threadParent" || kind === "message") &&
+  Array.contains(conversationChannelIds, sourceChannelId);
+
 const isReplyOf = (parent: CandidateRow) => (child: CandidateRow) =>
   child.sourceChannelId === parent.sourceChannelId &&
   (child.kind === "message"
@@ -71,6 +78,7 @@ export interface ThreadMessage {
 export interface PromotionThread {
   readonly parent: ThreadMessage;
   readonly replies: ReadonlyArray<ThreadMessage>;
+  readonly standalone?: boolean;
 }
 
 export interface PromotionCursor {
@@ -82,6 +90,7 @@ interface LoadPromotionCandidatesOptions {
   readonly importId: string;
   readonly teamId: string;
   readonly after: Option.Option<PromotionCursor>;
+  readonly conversationChannelIds?: ReadonlyArray<string>;
 }
 
 const afterCursor = (after: Option.Option<PromotionCursor>) =>
@@ -99,6 +108,7 @@ export const loadPromotionCandidates = Effect.fn("chatImport.loadPromotionCandid
   importId,
   teamId,
   after,
+  conversationChannelIds = [],
 }: LoadPromotionCandidatesOptions) {
   const db = yield* PrismaService;
 
@@ -118,6 +128,15 @@ export const loadPromotionCandidates = Effect.fn("chatImport.loadPromotionCandid
           OR: [
             { kind: "threadParent" },
             { kind: "message", chainThreadId: { not: null }, replyChainCheckedAt: { not: null } },
+            ...(Array.isNonEmptyReadonlyArray(conversationChannelIds)
+              ? [
+                  {
+                    kind: "message" as const,
+                    chainThreadId: null,
+                    sourceChannelId: { in: [...conversationChannelIds] },
+                  },
+                ]
+              : []),
           ],
         },
         afterCursor(after),
@@ -127,7 +146,10 @@ export const loadPromotionCandidates = Effect.fn("chatImport.loadPromotionCandid
     take: PROMOTION_THREADS_PER_JOB,
     select: CANDIDATE_SELECT,
   });
-  const parents = Array.filter(scanned, isConversationParent);
+  const parents = Array.filter(
+    scanned,
+    (row) => isConversationParent(row) || isStandalone(row, conversationChannelIds),
+  );
   const children = yield* db.chatArchiveMessage.findMany({
     where: {
       importId,
@@ -160,13 +182,18 @@ export const loadPromotionCandidates = Effect.fn("chatImport.loadPromotionCandid
       ),
     );
 
+    const standalone = isStandalone(parent, conversationChannelIds);
+
     return pipe(
       Option.fromNullable(parent.author),
-      Option.filter(() => Array.isNonEmptyReadonlyArray(replies)),
-      Option.map((author) => ({
-        parent: { id: parent.id, createdAt: parent.createdAt, author },
-        replies,
-      })),
+      Option.filter(() => standalone || Array.isNonEmptyReadonlyArray(replies)),
+      Option.map(
+        (author): PromotionThread => ({
+          parent: { id: parent.id, createdAt: parent.createdAt, author },
+          replies,
+          ...(standalone ? { standalone } : {}),
+        }),
+      ),
     );
   });
   const nextCursor = pipe(
@@ -192,10 +219,11 @@ interface PromoteThreadOptions {
   readonly importId: string;
   readonly teamId: string;
   readonly thread: PromotionThread;
+  readonly materialize?: boolean;
 }
 
 export const promoteThread = Effect.fn("chatImport.promoteThread")(
-  function* ({ importId, teamId, thread }: PromoteThreadOptions) {
+  function* ({ importId, teamId, thread, materialize = false }: PromoteThreadOptions) {
     yield* Effect.annotateCurrentSpan({
       "slack_import.id": importId,
       "slack_import.parent_id": thread.parent.id,
@@ -204,7 +232,7 @@ export const promoteThread = Effect.fn("chatImport.promoteThread")(
     const promoted = yield* planThreadPromotion(thread).pipe(
       Effect.flatMap((planned) =>
         Effect.transposeMapOption(planned, (plan) =>
-          writeThreadPromotion({ importId, teamId, plan, promotedAt }).pipe(
+          writeThreadPromotion({ importId, teamId, plan, promotedAt, materialize }).pipe(
             Effect.as({
               postId: plan.postId,
               replies: plan.comments.length,

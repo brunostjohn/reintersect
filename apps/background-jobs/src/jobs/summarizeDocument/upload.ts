@@ -104,18 +104,20 @@ const replyLocation = Effect.fn("summarizeDocument.replyLocation")(function* ({
     where: { id },
     select: {
       id: true,
-      postId: true,
-      post: { select: { teamId: true, team: { select: { orgId: true } } } },
+      post: { select: { id: true, teamId: true, team: { select: { orgId: true } } } },
     },
   });
 
   return pipe(
     Option.fromNullable(comment),
+    Option.flatMap(({ id: replyId, post }) =>
+      Option.map(Option.fromNullable(post), (filed) => ({ replyId, post: filed })),
+    ),
     Option.filter(({ post }) => post.team.orgId === organizationId),
     Option.map(
-      ({ id: replyId, post, postId }): DocumentMemoryLocation => ({
+      ({ replyId, post }): DocumentMemoryLocation => ({
         kind: "reply",
-        postId,
+        postId: post.id,
         replyId,
         teamId: post.teamId,
       }),

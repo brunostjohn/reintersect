@@ -1,13 +1,21 @@
-import type { TypingScope } from "@reintersect/effect/schema";
+import type { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
+import type { OrgBroker, TypingWatcher, ViewingWatcher } from "./brokerIndex";
 import type { ConnectionState } from "./connections";
 import {
   ActivityInvalidationSchema,
-  activityScopeKey,
+  isMemberStatusScopeKey,
+  ONLINE_SCOPE_KEY,
   orgActivityChannel,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Exit, Option, Schedule, Schema, Scope, Stream } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
+import {
+  reindexConnection,
+  removeConnectionIndexes,
+  typingWatchersFor,
+  viewingWatchersFor,
+} from "./brokerIndex";
 import {
   HOT_SCOPE_WATCHERS_WARNING,
   indexedWatcherCount,
@@ -16,7 +24,7 @@ import {
   SLOW_SELF_HEAL_WARNING,
   scopeKind,
 } from "./brokerObservability";
-import { watchedViewingPostIds } from "./connections";
+import { offerOnline, onlinePresenceView, refreshMemberPresence } from "./online";
 import { offerTypingSnapshot, offerViewingSnapshot } from "./snapshots";
 
 /** Coalescing window: invalidation bursts for one scope produce one refresh. */
@@ -27,100 +35,6 @@ const SELF_HEAL_INTERVAL = Duration.seconds(15);
 const REFRESH_CONCURRENCY = 16;
 
 const decodeInvalidation = Schema.decode(Schema.parseJson(ActivityInvalidationSchema));
-
-interface OrgBroker {
-  readonly orgId: string;
-  readonly scope: Scope.CloseableScope;
-  readonly connections: Set<ConnectionState>;
-  readonly connectionsByScopeKey: Map<string, Set<ConnectionState>>;
-  readonly scopeKeysByConnection: Map<ConnectionState, Set<string>>;
-  /** Scope keys invalidated since the last flush. */
-  readonly pendingScopeKeys: Set<string>;
-  /** Whether a coalesced flush is waiting or running. */
-  flushScheduled: boolean;
-}
-
-interface TypingWatcher {
-  readonly state: ConnectionState;
-  readonly scope: TypingScope;
-}
-
-interface ViewingWatcher {
-  readonly state: ConnectionState;
-  readonly postId: string;
-}
-
-const viewingScopeKey = (postId: string) => activityScopeKey({ kind: "postViewing", postId }, "");
-
-const scopeKeysFor = (state: ConnectionState) => {
-  const scopeKeys = new Set(state.watchedTypingScopes.keys());
-  for (const postId of watchedViewingPostIds(state)) {
-    scopeKeys.add(viewingScopeKey(postId));
-  }
-  return scopeKeys;
-};
-
-const addScopeIndex = (org: OrgBroker, scopeKey: string, state: ConnectionState) => {
-  const connections = org.connectionsByScopeKey.get(scopeKey) ?? new Set<ConnectionState>();
-  connections.add(state);
-  org.connectionsByScopeKey.set(scopeKey, connections);
-};
-
-const removeScopeIndex = (org: OrgBroker, scopeKey: string, state: ConnectionState) => {
-  const connections = org.connectionsByScopeKey.get(scopeKey);
-  if (!connections) return;
-  connections.delete(state);
-  if (connections.size === 0) org.connectionsByScopeKey.delete(scopeKey);
-};
-
-const reindexConnection = (org: OrgBroker, state: ConnectionState) => {
-  const previous = org.scopeKeysByConnection.get(state) ?? new Set<string>();
-  const next = scopeKeysFor(state);
-
-  for (const scopeKey of previous) {
-    if (!next.has(scopeKey)) removeScopeIndex(org, scopeKey, state);
-  }
-  for (const scopeKey of next) {
-    if (!previous.has(scopeKey)) addScopeIndex(org, scopeKey, state);
-  }
-
-  if (next.size === 0) {
-    org.scopeKeysByConnection.delete(state);
-  } else {
-    org.scopeKeysByConnection.set(state, next);
-  }
-};
-
-const removeConnectionIndexes = (org: OrgBroker, state: ConnectionState) => {
-  const previous = org.scopeKeysByConnection.get(state);
-  if (!previous) return;
-
-  previous.forEach((scopeKey) => {
-    removeScopeIndex(org, scopeKey, state);
-  });
-
-  org.scopeKeysByConnection.delete(state);
-};
-
-const typingWatchersFor = (connections: Iterable<ConnectionState>, scopeKey: string) => {
-  const watchers: TypingWatcher[] = [];
-
-  for (const state of connections) {
-    const scope = state.watchedTypingScopes.get(scopeKey);
-    if (scope) watchers.push({ state, scope });
-  }
-  return watchers;
-};
-
-const viewingWatchersFor = (connections: Iterable<ConnectionState>, scopeKey: string) => {
-  const watchers: ViewingWatcher[] = [];
-  for (const state of connections) {
-    for (const postId of watchedViewingPostIds(state)) {
-      if (viewingScopeKey(postId) === scopeKey) watchers.push({ state, postId });
-    }
-  }
-  return watchers;
-};
 
 export type ActivityBroker = Effect.Effect.Success<typeof makeActivityBroker>;
 
@@ -177,12 +91,48 @@ export const makeActivityBroker = Effect.gen(function* () {
     },
   );
 
+  const refreshOnlineWatchers = Effect.fn("realtimeActivity.broker.refreshOnlineWatchers")(
+    function* (org: OrgBroker, watchers: ReadonlySet<ConnectionState>) {
+      if (watchers.size === 0) return;
+
+      const view = onlinePresenceView(yield* activity.onlinePresence(org.orgId));
+      const offered = yield* Effect.forEach(watchers, (state) => offerOnline(state, view));
+      yield* Effect.annotateCurrentSpan({
+        idleMemberCount: view.idleMemberIds.size,
+        offeredOnlineCount: offered.filter(Boolean).length,
+        onlineMemberCount: view.memberIds.size,
+        onlineWatcherCount: watchers.size,
+      });
+    },
+  );
+
+  const refreshMemberStatusWatchers = Effect.fn(
+    "realtimeActivity.broker.refreshMemberStatusWatchers",
+  )(function* (watchers: ReadonlySet<ConnectionState>) {
+    yield* Effect.annotateCurrentSpan({ memberStatusWatcherCount: watchers.size });
+    yield* Effect.forEach(
+      watchers,
+      (state) =>
+        refreshMemberPresence(state).pipe(
+          Effect.catchTag("DbError", (cause) =>
+            Effect.logWarning("Skipped a member status refresh: the member check failed", {
+              cause,
+            }),
+          ),
+        ),
+      { discard: true },
+    );
+  });
+
   /** Read a scope's members once and fan out per-receiver snapshots. */
   const refreshScope = Effect.fn("realtimeActivity.broker.refreshScope")(function* (
     org: OrgBroker,
     scopeKey: string,
   ) {
     const connections = org.connectionsByScopeKey.get(scopeKey) ?? new Set<ConnectionState>();
+    if (scopeKey === ONLINE_SCOPE_KEY) return yield* refreshOnlineWatchers(org, connections);
+    if (isMemberStatusScopeKey(scopeKey)) return yield* refreshMemberStatusWatchers(connections);
+
     const typingWatchers = typingWatchersFor(connections, scopeKey);
     const viewingWatchers = viewingWatchersFor(connections, scopeKey);
     yield* Effect.annotateCurrentSpan({
@@ -241,7 +191,9 @@ export const makeActivityBroker = Effect.gen(function* () {
   );
 
   /** Schedule one coalesced flush only when an invalidation has arrived. */
-  const scheduleFlush = (org: OrgBroker): Effect.Effect<void> =>
+  const scheduleFlush = (
+    org: OrgBroker,
+  ): Effect.Effect<void, never, RealtimeActivityAccessCache | RealtimeActivityService> =>
     Effect.suspend(() => {
       if (org.flushScheduled) return Effect.void;
       org.flushScheduled = true;
@@ -269,7 +221,9 @@ export const makeActivityBroker = Effect.gen(function* () {
   /** Refresh every scope watched by at least one connection, once per scope. */
   const selfHealOrg = Effect.fn("realtimeActivity.broker.selfHealOrg", { root: true })(
     function* (org: OrgBroker) {
-      const scopeKeys = [...org.connectionsByScopeKey.keys()];
+      const scopeKeys = [...org.connectionsByScopeKey.keys()].filter(
+        (scopeKey) => !isMemberStatusScopeKey(scopeKey),
+      );
       yield* Effect.annotateCurrentSpan({
         brokerConnectionCount: org.connections.size,
         indexedScopeCount: org.connectionsByScopeKey.size,

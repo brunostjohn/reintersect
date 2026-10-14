@@ -49,10 +49,12 @@ test.describe("Similar conversations in the composer", () => {
 
   test.beforeAll(async ({ workspaceActors }) => {
     circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
     otherCircle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

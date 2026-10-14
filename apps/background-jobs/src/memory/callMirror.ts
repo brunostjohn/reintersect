@@ -17,7 +17,7 @@ import { upsertCallCounterparts } from "#calls/counterparts/registry";
 import { pairWithPrevious } from "#memory/callMirrorPairing";
 import { figureKeyOf, MIRRORED_KINDS } from "#memory/callMirrorProvenance";
 import { callMirrorWrites } from "#memory/callMirrorWrites";
-import { MIRROR_CALL_SELECT, MIRROR_SEGMENT_SELECT } from "#memory/callSelect";
+import { circleMirrorCall, MIRROR_CALL_SELECT, MIRROR_SEGMENT_SELECT } from "#memory/callSelect";
 import { timelineOrigin } from "#memory/callTurns";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { MEMORY_EXTRACTION_DELAY_MS, MemoryScheduling } from "#memory/scheduling";
@@ -181,7 +181,7 @@ export const mirrorCallMemory = Effect.fn("memory.callMirror.run")(function* ({
   const startedAt = yield* Clock.currentTimeMillis;
   const found = yield* db.call
     .findUnique({ where: { id: callId }, select: MIRROR_CALL_SELECT })
-    .pipe(Effect.map(Option.fromNullable));
+    .pipe(Effect.map((row) => Option.flatMap(Option.fromNullable(row), circleMirrorCall)));
 
   if (Option.isNone(found)) return;
 

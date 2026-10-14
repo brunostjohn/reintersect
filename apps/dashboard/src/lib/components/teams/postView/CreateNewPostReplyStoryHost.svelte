@@ -149,6 +149,7 @@
     context: STORY_SESSION,
     current: {},
     mutateRaw: () => ({ client: SETTLED, server: SETTLED }),
+    tryMutate: () => ({ client: SETTLED, server: SETTLED }),
     destroyView: NOOP,
     materialize,
   });

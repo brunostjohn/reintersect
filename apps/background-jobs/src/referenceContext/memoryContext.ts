@@ -1,9 +1,11 @@
 import type { MemoryScope } from "@reintersect/agent-memory";
-import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
-import { PrismaService } from "@reintersect/database";
+import { scopeKey } from "@reintersect/agent-memory";
+import { agentMemoryAccessibleBy, PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { memoryEnabled } from "#memory/flag";
 import { memoryDecisionsInCircle } from "#memory/memoryDecisions";
+import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
+import { circleFirst, retrieveCircleFirst } from "#memory/retrieveCircleFirst";
 import { clip } from "#memory/transcript";
 import { sharedConversationIds } from "#referenceContext/connected";
 import { crossableMemoryIds } from "#services/connectedCircles";
@@ -77,47 +79,71 @@ export const gatherContextMemory = Effect.fn("referenceContext.memory.gather")(f
   userId,
 }: GatherContextMemoryOptions) {
   const db = yield* PrismaService;
-  const agentMemory = yield* AgentMemory;
 
   if (!(yield* memoryEnabled({ organizationId, userId }))) return EMPTY_CONTEXT;
 
   const circleScope: MemoryScope = { kind: "circle", organizationId, teamId };
   const workspaceScope: MemoryScope = { kind: "workspace", organizationId };
-  const scopes = Option.match(connectedPeerId, {
+  const ownScopes = Option.match(connectedPeerId, {
     onNone: () => [circleScope, workspaceScope],
     onSome: () => [circleScope],
   });
-  const provenanced = yield* db.agentMemory.findMany({
-    where: {
-      organizationId,
-      scopeKey: { in: scopes.map(scopeKey) },
-      forgottenAt: null,
-      retiredAt: null,
-      supersededAt: null,
-      provenance: {
-        some: {
-          OR: [
-            { externalRef: record.externalRef },
-            ...(record.url === null ? [] : [{ externalUrl: record.url }]),
-          ],
-        },
-      },
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    take: CONTEXT_MEMORY_CANDIDATES,
-    select: { id: true, text: true, createdAt: true },
+  const publicScopes = yield* publicCircleMemoryScopes({
+    organizationId,
+    circleId: teamId,
+    connected: Option.isSome(connectedPeerId),
   });
-  const retrieved = yield* agentMemory.retrieve({
+  const publicKeys = HashSet.fromIterable(Array.map(publicScopes, scopeKey));
+  const subject = { memberId: authorMemberId, orgId: organizationId, userId };
+  const aboutRecord = (scopes: ReadonlyArray<MemoryScope>) =>
+    Effect.if(Array.isNonEmptyReadonlyArray(scopes), {
+      onTrue: () =>
+        db.agentMemory.findMany({
+          where: {
+            organizationId,
+            scopeKey: { in: Array.map(scopes, scopeKey) },
+            forgottenAt: null,
+            retiredAt: null,
+            supersededAt: null,
+            AND: [agentMemoryAccessibleBy(subject)],
+            provenance: {
+              some: {
+                OR: [
+                  { externalRef: record.externalRef },
+                  ...(record.url === null ? [] : [{ externalUrl: record.url }]),
+                ],
+              },
+            },
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+          take: CONTEXT_MEMORY_CANDIDATES,
+          select: { id: true, text: true, createdAt: true, scopeKey: true },
+        }),
+      onFalse: () => Effect.succeed([]),
+    });
+  const provenanced = yield* Effect.all([aboutRecord(ownScopes), aboutRecord(publicScopes)], {
+    concurrency: 2,
+  }).pipe(Effect.map(Array.flatten));
+  const retrieved = yield* retrieveCircleFirst({
     entityIndex: false,
     hops: CONTEXT_MEMORY_HOPS,
     limit: CONTEXT_MEMORY_CANDIDATES,
     query: `${clip(threadHead, THREAD_HEAD_QUERY_MAX_CHARS)} ${record.title}`,
-    scopes,
-    subject: { memberId: authorMemberId, orgId: organizationId, userId },
+    ownScopes,
+    publicScopes,
+    subject,
   });
-  const found = Array.dedupeWith(
-    [...provenanced, ...retrieved],
-    (left, right) => left.id === right.id,
+  const found = pipe(
+    [
+      ...provenanced,
+      ...Array.map(retrieved, ({ createdAt, id, scope, text }) => ({
+        createdAt,
+        id,
+        scopeKey: scopeKey(scope),
+        text,
+      })),
+    ],
+    Array.dedupeWith((left, right) => left.id === right.id),
   );
   const crossableIds = yield* Effect.transposeMapOption(connectedPeerId, () =>
     crossableMemoryIds(Array.map(found, ({ id }) => id)),
@@ -127,7 +153,8 @@ export const gatherContextMemory = Effect.fn("referenceContext.memory.gather")(f
     Array.filter(({ id }) =>
       Option.match(crossableIds, { onNone: () => true, onSome: HashSet.has(id) }),
     ),
-    Array.take(CONTEXT_MEMORY_KEEP),
+    Array.partition((memory) => HashSet.has(publicKeys, memory.scopeKey)),
+    ([own, publicFacts]) => circleFirst({ own, publicFacts, limit: CONTEXT_MEMORY_KEEP }),
     Array.map(({ createdAt, id, text }) => ({ createdAt, id, text: shorten(text) })),
   );
   const memories = withinBudget(candidates, ({ text }) => text.length, 0);

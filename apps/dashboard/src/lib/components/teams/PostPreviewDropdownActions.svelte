@@ -17,10 +17,9 @@
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import { m } from "@reintersect/copy/messages";
   import { conversationPath, getConversationPermalink } from "@reintersect/effect/schema";
-  import { contentToPlainText } from "@reintersect/tiptap-svelte";
+  import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
-  import removeMarkdown from "remove-markdown";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -97,8 +96,9 @@
   const isAuthor = $derived(isOwnedBy(post.authorId, auth.memberId));
   const writable = $derived(circleConnection.writable);
   const canEdit = $derived(writable && isAuthor && onEdit !== undefined);
+  const deletesOnHost = $derived(circleConnection.followsHost && post.connectReplica !== undefined);
   const canDelete = $derived(
-    writable && (isAuthor || circlePermissions.hasRole(["owner", "admin"])),
+    writable && !deletesOnHost && (isAuthor || circlePermissions.hasRole(["owner", "admin"])),
   );
 
   const canInviteHere = $derived(orgPermissions.hasRole(["admin", "owner"]));
@@ -119,9 +119,7 @@
     postId: post.id,
   }));
 
-  const conversationTitle = $derived(
-    removeMarkdown(contentToPlainText(post.title as unknown as JSONContent, "title")).trim(),
-  );
+  const conversationTitle = $derived(conversationTitleLabel(post, ""));
 
   const engage = useZeroMutation(() => ({
     mutator: mutators.appConversation.engage,

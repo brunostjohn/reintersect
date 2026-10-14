@@ -1,10 +1,12 @@
 import { HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { writeConversationSurface } from "@reintersect/database/circleChat/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { clampSortPath, createUlid, decodeUlidTime } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
-import { Clock, Effect } from "effect";
+import { surfaceTitle } from "@reintersect/zero/mutations";
+import { Clock, Effect, Option } from "effect";
 import { DevPostOperationError, DevPostsApi, DevPostTargetNotFoundError } from "#devApi";
 
 const operationError = () =>
@@ -48,13 +50,14 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
               nowMs,
             });
             const createdAt = new Date(decodeUlidTime(eventId));
+            const title = textDocument(payload.title);
 
             yield* db.teamMessageBoardPost.create({
               data: {
                 id,
                 teamId: payload.teamId,
                 authorId: payload.authorMemberId,
-                title: textDocument(payload.title),
+                title,
                 content: textDocument(payload.body),
                 createdAt,
                 updatedAt: createdAt,
@@ -93,6 +96,11 @@ export const DevPostsApiLive = HttpApiBuilder.group(DevPostsApi, "DevPosts", (ha
                 eventCount: { increment: 1 },
                 latestActivityId: eventId,
               },
+            });
+            yield* writeConversationSurface({
+              postId: id,
+              title: surfaceTitle({ title, aiGeneratedTitle: null }),
+              feedEventId: Option.some(eventId),
             });
           }),
         )

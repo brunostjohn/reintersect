@@ -5,7 +5,7 @@ import { Array, Effect, Match, Option, Schema } from "effect";
 import { callsEnabled } from "#calls/flag";
 import { createJob } from "#lib/jobs/index";
 import { buildCallDocuments } from "./callDocuments";
-import { CALL_TRANSCRIPT_SELECT } from "./callTranscriptDocuments";
+import { CALL_TRANSCRIPT_SELECT, circleCallTranscriptRow } from "./callTranscriptDocuments";
 import { filterEquals, filterExcludingIds } from "./filters";
 
 const SYNC_CALL_TRANSCRIPT_JOB_ID = "sync-call-transcript-to-meilisearch";
@@ -77,6 +77,7 @@ export const syncCallTranscriptToMeilisearch = Effect.fn("SyncCallTranscriptToMe
       .pipe(
         Effect.map(Option.fromNullable),
         Effect.map(Option.filter(({ status }) => status !== "cancelled")),
+        Effect.map(Option.flatMap(circleCallTranscriptRow)),
       );
 
     if (Option.isNone(found)) return yield* removeCallDocuments(callId);

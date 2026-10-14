@@ -228,4 +228,71 @@ describe("joinAsReintersectPeer", () => {
       expect(yield* db.team.count({ where: { orgId: SANDBOX_ORG_ID, name: "Partners" } })).toBe(1);
     }).pipe(Effect.provide(TestLayer)),
   );
+
+  it.effect("makes a conversations-only host circle chat when another workspace joins", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      const { teamId, token } = yield* seedInvitedConnection;
+      const paid = yield* sandboxBrunoPaid;
+
+      yield* db.team.update({ where: { id: teamId }, data: { kind: "posts" } });
+
+      const joined = yield* joinAsReintersectPeer({ token, paid });
+
+      const kinds = yield* db.team.findMany({
+        where: { id: { in: [teamId, joined.teamId] } },
+        select: { id: true, kind: true },
+      });
+      const changes = (yield* posthog.getCapturedEvents).filter(
+        ({ event }) => event === "circle_kind_changed",
+      );
+
+      expect(kinds).toEqual(
+        expect.arrayContaining([
+          { id: teamId, kind: "chat" },
+          { id: joined.teamId, kind: "chat" },
+        ]),
+      );
+      expect(changes).toMatchObject([
+        { properties: { from_kind: "posts", to_kind: "chat", via: "connect" } },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("makes the joining circle conversations only when the connection holds a forum", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { teamId, connectionId, token } = yield* seedInvitedConnection;
+      const paid = yield* sandboxBrunoPaid;
+
+      yield* db.team.update({ where: { id: teamId }, data: { kind: "posts" } });
+      yield* db.teamConnectionPeer.create({
+        data: {
+          connectionId,
+          kind: "discord",
+          role: "peer",
+          status: "active",
+          chatChannelKind: "forum",
+          displayName: "#launch-forum",
+        },
+      });
+
+      const joined = yield* joinAsReintersectPeer({ token, paid });
+
+      const kinds = yield* db.team.findMany({
+        where: { id: { in: [teamId, joined.teamId] } },
+        select: { id: true, kind: true },
+      });
+
+      expect(kinds).toEqual(
+        expect.arrayContaining([
+          { id: teamId, kind: "posts" },
+          { id: joined.teamId, kind: "posts" },
+        ]),
+      );
+    }).pipe(Effect.provide(TestLayer)),
+  );
 });

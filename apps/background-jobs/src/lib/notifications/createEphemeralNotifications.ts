@@ -1,11 +1,16 @@
 import type { Notification as NotificationRow } from "@reintersect/effect/schema";
+import type { ActivityPushPolicy } from "./activityPush";
 import type { PushBadgeDefinition } from "./badge";
 import type { Notification } from "./types";
 import { Array, Clock, Effect, pipe } from "effect";
-import { sendExpoNotificationPushes } from "./expoPush";
-import { resolveFocusedMembers } from "./focusedMembers";
-import { createNotificationDeliveries, publishNotifications } from "./util";
-import { sendNewNotificationPushes } from "./webPush";
+import { createNotificationDeliveries, sendNotificationAlerts } from "./util";
+
+interface EphemeralNotificationInput extends Notification {
+  readonly ephemeralId: string;
+  readonly notificationType: string;
+  readonly badge?: PushBadgeDefinition | undefined;
+  readonly pushPolicy: ActivityPushPolicy;
+}
 
 export const createEphemeralNotifications = Effect.fn("notifications.createEphemeralNotifications")(
   function* (
@@ -26,11 +31,8 @@ export const createEphemeralNotifications = Effect.fn("notifications.createEphem
       deleteKeys,
       readKeys,
       badge,
-    }: Notification & {
-      ephemeralId: string;
-      notificationType: string;
-      badge?: PushBadgeDefinition | undefined;
-    },
+      pushPolicy,
+    }: EphemeralNotificationInput,
   ) {
     const now = new Date(yield* Clock.currentTimeMillis);
     const notifications = pipe(
@@ -72,12 +74,6 @@ export const createEphemeralNotifications = Effect.fn("notifications.createEphem
     );
     const deliveries = yield* createNotificationDeliveries(notifications);
 
-    yield* publishNotifications(deliveries);
-    yield* sendNewNotificationPushes(deliveries);
-    const suppressedMemberIds = yield* resolveFocusedMembers(deliveries);
-    yield* sendExpoNotificationPushes(
-      deliveries.map((delivery) => ({ ...delivery, actor: data.actor })),
-      { badge, suppressedMemberIds },
-    );
+    yield* sendNotificationAlerts({ deliveries, pushPolicy, badge, actor: data.actor });
   },
 );

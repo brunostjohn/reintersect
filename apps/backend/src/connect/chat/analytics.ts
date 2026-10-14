@@ -1,8 +1,10 @@
 import type { ConnectChatChannelKind } from "@reintersect/database/generatedClient";
 import type { ConnectChatProvider } from "@reintersect/effect/schema";
+import type { CircleKindChange } from "#connect/types";
 import type { ChatPeerRef } from "./types";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
+import { captureCircleKindChange } from "#connect/circleKind";
 
 interface ConnectionCreator {
   readonly id: string;
@@ -17,6 +19,7 @@ export interface CaptureChatInstalledOptions {
   readonly channel: { readonly kind: ConnectChatChannelKind; readonly private: boolean };
   readonly resumed: boolean;
   readonly replaced: ReadonlyArray<ChatPeerRef>;
+  readonly kindChange: Option.Option<CircleKindChange>;
 }
 
 export const captureChatInstalled = Effect.fn("connect.chat.captureInstalled")(function* ({
@@ -26,6 +29,7 @@ export const captureChatInstalled = Effect.fn("connect.chat.captureInstalled")(f
   channel,
   resumed,
   replaced,
+  kindChange,
 }: CaptureChatInstalledOptions) {
   const analytics = yield* AnalyticsService;
 
@@ -63,6 +67,7 @@ export const captureChatInstalled = Effect.fn("connect.chat.captureInstalled")(f
           }),
         { discard: true },
       ),
+      captureCircleKindChange({ session, change: kindChange }),
     ]);
   });
 });

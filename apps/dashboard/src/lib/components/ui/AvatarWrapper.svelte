@@ -4,6 +4,7 @@
   import { queries } from "@reintersect/zero";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useZeroQuery } from "$lib/components/zero";
+  import PresenceDot, { PRESENCE_CUTOUT_CLASS } from "$lib/presence/PresenceDot.svelte";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -12,6 +13,7 @@
     class?: string;
     sizes: string;
     memberId?: string;
+    presence?: boolean;
     user?: {
       firstName?: string | null;
       lastName?: string | null;
@@ -28,6 +30,7 @@
     sizes,
     memberId = "",
     user,
+    presence = false,
   }: Props = $props();
 
   const personQuery = useZeroQuery(() =>
@@ -50,4 +53,10 @@
   class={className}
   {imageClass}
   {placeholderClass}
+  badge={presence ? presenceDot : undefined}
+  faceClass={presence ? PRESENCE_CUTOUT_CLASS : undefined}
 />
+
+{#snippet presenceDot()}
+  <PresenceDot {memberId} />
+{/snippet}

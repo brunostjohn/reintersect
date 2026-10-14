@@ -220,19 +220,6 @@ export default defineConfig({
             ],
             shortcuts: [
               {
-                name: pwa.pwa_shortcut_new_conversation_name,
-                short_name: pwa.pwa_shortcut_new_conversation_name,
-                description: pwa.pwa_shortcut_new_conversation_description,
-                url: "/?compose=true",
-                icons: [
-                  {
-                    src: "shortcut-compose-192x192.png",
-                    sizes: "192x192",
-                    type: "image/png",
-                  },
-                ],
-              },
-              {
                 name: pwa.pwa_shortcut_unread_name,
                 short_name: pwa.pwa_shortcut_unread_name,
                 description: pwa.pwa_shortcut_unread_description,

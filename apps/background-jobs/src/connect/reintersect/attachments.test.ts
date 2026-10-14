@@ -23,6 +23,7 @@ import {
   deliveryFor,
   GUEST_MEMBER_ID,
   GUEST_PEER_ID,
+  GUEST_TEAM_ID,
   guestMirrorOf,
   HOST_PEER_ID,
   inTransaction,
@@ -78,6 +79,14 @@ const copyStates = (ids: ReadonlyArray<string>) =>
       where: { id: { in: [...ids] } },
       orderBy: { fileName: "asc" },
       select: { id: true, status: true, uploadLocation: true, locationId: true, memberId: true },
+    }),
+  );
+
+const copyPlacements = (ids: ReadonlyArray<string>) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.fileUpload.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, teamId: true, commentId: true },
     }),
   );
 
@@ -143,6 +152,47 @@ describe("mirroring attachments to a Reintersect peer", () => {
         ]),
       );
       expect(JSON.stringify(mirror.content)).not.toMatch(VIEWER_LINK);
+    }).pipe(Effect.provide(reintersectApplyLayer)),
+  );
+
+  it.effect("files a peer's copies under its circle and, for a reply, under the message", () =>
+    Effect.gen(function* () {
+      const writer = yield* CircleTimelineWriter;
+
+      const postId = yield* conversationWith(documentNode([imageNode("originimage", "Diagram")]), [
+        { id: "originimage", kind: "image" },
+      ]);
+
+      expect(yield* applyToGuest(postId, "insert")).toEqual(ApplyOutcome.delivered());
+
+      const reply = yield* inTransaction((tx) =>
+        writer.appendReply({
+          tx,
+          postId,
+          authorActorId: BRUNO_MEMBER_ID,
+          content: documentNode([fileNode("originfile", "plan.pdf")]),
+          createdAt: minutesAgo(5),
+        }),
+      );
+
+      yield* createOriginUpload({
+        id: "originfile",
+        kind: "file",
+        location: { uploadLocation: "Comment", locationId: reply.commentId },
+      });
+
+      expect(yield* applyToGuest(reply.commentId, "insert")).toEqual(ApplyOutcome.delivered());
+
+      const { replica } = yield* guestMirrorOf(reply.commentId);
+      const placements = yield* copyPlacements([copyFor("originimage"), copyFor("originfile")]);
+
+      expect(replica.commentId).not.toBeNull();
+      expect(placements).toEqual(
+        expect.arrayContaining([
+          { id: copyFor("originimage"), teamId: GUEST_TEAM_ID, commentId: null },
+          { id: copyFor("originfile"), teamId: GUEST_TEAM_ID, commentId: replica.commentId },
+        ]),
+      );
     }).pipe(Effect.provide(reintersectApplyLayer)),
   );
 

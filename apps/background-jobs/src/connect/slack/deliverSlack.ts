@@ -1,6 +1,4 @@
 import type { SlackError } from "@reintersect/effect/errors";
-import type { SlackOutgoingRendering } from "#connect/slack/outgoingRendering";
-import type { Outgoing } from "#connect/slack/render";
 import type { SlackDeliveryContext } from "#connect/slack/types";
 import type { ApplyDeliveryOptions, ConnectApplier } from "#connect/types";
 import { PrismaService } from "@reintersect/database";
@@ -10,18 +8,19 @@ import {
   classifyDeliveryFailure,
   Slack,
 } from "@reintersect/effect/services";
-import { Array, Clock, Effect, Either, Match, Option, pipe } from "effect";
+import { Array, Clock, Effect, Either, Match, Option } from "effect";
 import { loadApplyConnection, prismaApplyFailures } from "#connect/apply";
 import { applyCallToSlack } from "#connect/calls/slackCard";
 import { applyCallSummaryToSlack } from "#connect/calls/slackSummary";
 import { applyReactionToSlack } from "#connect/reactions/slack";
-import { chatReplica, findObject, mirroredChatMessages } from "#connect/replicas";
+import { findObject, mirroredChatMessages } from "#connect/replicas";
 import { isMessageGone } from "#connect/slack/botMessage";
 import { insertToSlack } from "#connect/slack/insert";
-import { isInvalidBlocks, isRenderedHash, renderOutgoing } from "#connect/slack/outgoingRendering";
+import { applyMessageToSlack } from "#connect/slack/messages";
 import { loadOutgoing } from "#connect/slack/render";
-import { applyResolutionToSlack } from "#connect/slack/resolution";
+import { applyResolutionToSlack, retractResolutionFromSlack } from "#connect/slack/resolution";
 import { slackBotToken } from "#connect/slack/token";
+import { updateOnSlack } from "#connect/slack/update";
 import {
   ApplyOutcome,
   ConnectApplyPeerTerminalError,
@@ -70,63 +69,6 @@ const loadContext = Effect.fn("connect.slack.loadContext")(function* (
   } satisfies SlackDeliveryContext;
 });
 
-const update = Effect.fn("connect.slack.update")(function* (
-  context: SlackDeliveryContext,
-  outgoing: Outgoing,
-) {
-  const db = yield* PrismaService;
-  const slack = yield* Slack;
-
-  const replica = yield* chatReplica({
-    sourcePeerId: context.sourcePeer.id,
-    targetPeerId: context.targetPeer.id,
-    originRowId: outgoing.originRowId,
-  });
-  const live = pipe(
-    replica,
-    Option.filter(({ state }) => state === "live"),
-    Option.flatMap(({ chatMessageId, ...row }) =>
-      Option.map(Option.fromNullable(chatMessageId), (ts) => ({ ...row, ts })),
-    ),
-  );
-
-  if (Option.isNone(live)) return skipped("not_mirrored");
-
-  const renderings = yield* renderOutgoing({ context, outgoing });
-
-  if (isRenderedHash(renderings, live.value.contentHash)) return skipped("unchanged");
-
-  const edit = (rendering: SlackOutgoingRendering) =>
-    slack
-      .updateMessage({
-        token: context.token,
-        channelId: context.channelId,
-        ts: live.value.ts,
-        text: rendering.text,
-        blocks: rendering.blocks,
-      })
-      .pipe(Effect.as(Option.some(rendering.hash)));
-  const updated = yield* edit(renderings.full).pipe(
-    Effect.catchIf(
-      (error) => isInvalidBlocks(error) && renderings.full.hash !== renderings.safe.hash,
-      () =>
-        Effect.logWarning("Slack refused the card blocks, editing with the plain rendering").pipe(
-          Effect.zipRight(edit(renderings.safe)),
-        ),
-    ),
-    Effect.catchIf(isMessageGone, () => Effect.succeedNone),
-  );
-
-  if (Option.isNone(updated)) return skipped("remote_missing");
-
-  yield* db.connectReplica.update({
-    where: { id: live.value.id },
-    data: { contentHash: updated.value },
-  });
-
-  return ApplyOutcome.delivered();
-});
-
 const retract = Effect.fn("connect.slack.retract")(function* (context: SlackDeliveryContext) {
   const db = yield* PrismaService;
   const slack = yield* Slack;
@@ -137,7 +79,7 @@ const retract = Effect.fn("connect.slack.retract")(function* (context: SlackDeli
     originRowId: delivery.sourceRowId,
   });
 
-  if (Option.isNone(object)) return skipped("not_mirrored");
+  if (Option.isNone(object)) return yield* retractResolutionFromSlack(context);
 
   const { id, rootObjectId } = object.value;
   const now = new Date(yield* Clock.currentTimeMillis);
@@ -183,7 +125,7 @@ const send = (context: SlackDeliveryContext) =>
         onLeft: (reason) => Effect.succeed(skipped(reason)),
         onRight: (outgoing) =>
           Effect.if(context.delivery.op === "update", {
-            onTrue: () => update(context, outgoing),
+            onTrue: () => updateOnSlack(context, outgoing),
             onFalse: () => insertToSlack(context, outgoing),
           }),
       }),
@@ -199,6 +141,7 @@ const applyDelivery = Effect.fn("connect.slack.apply")(function* (options: Apply
     Match.when({ kind: "reaction" }, () => applyReactionToSlack(context)),
     Match.when({ kind: "callSummary" }, () => applyCallSummaryToSlack(context)),
     Match.when({ op: "delete" }, () => retract(context)),
+    Match.when({ kind: "message" }, () => applyMessageToSlack(context)),
     Match.when({ kind: "call" }, () => applyCallToSlack(context)),
     Match.orElse(() => send(context)),
   );

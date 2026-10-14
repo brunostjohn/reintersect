@@ -67,6 +67,14 @@ describe("usePermalinkHash", () => {
 
     expect(idFor("reply")).toBe("reply1");
   });
+
+  it("lands a circle chat hash on the chat message and nowhere else", () => {
+    at("#chat-chatmsg1");
+
+    expect(idFor("chatMessage")).toBe("chatmsg1");
+    expect(idFor("message")).toBeNull();
+    expect(idFor("reply")).toBeNull();
+  });
 });
 
 describe("useAssetPermalink", () => {

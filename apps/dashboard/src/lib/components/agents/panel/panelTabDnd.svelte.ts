@@ -14,6 +14,7 @@ import {
   extractClosestEdge,
 } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge";
 import { mount, unmount, untrack } from "svelte";
+import { reorderSource } from "$lib/dnd/dropRule";
 import PanelTabDragImage from "./PanelTabDragImage.svelte";
 import { previewTabs, resolveTabDrop } from "./panelTabOrder";
 
@@ -159,6 +160,7 @@ export class PanelTabDnd {
     (element) =>
       untrack(() =>
         combine(
+          reorderSource(element),
           draggable({
             element,
             canDrag: () => this.#options.enabled(),

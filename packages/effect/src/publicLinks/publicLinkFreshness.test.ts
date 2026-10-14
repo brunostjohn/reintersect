@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { publicLinkFreshness } from "./publicLinkFreshness";
 
-const snapshot = { includeReplies: true, sourceCountAtSnapshot: 4, decisionId: null };
+const SNAPSHOT_AT = Date.UTC(2026, 9, 12, 9);
+
+const snapshot = {
+  includeReplies: true,
+  sourceCountAtSnapshot: 4,
+  decisionId: null,
+  shape: "whole",
+  snapshotAt: SNAPSHOT_AT,
+} as const;
 
 const post = (replyCount: number) =>
   ({ kind: "post", postId: "post-1", teamId: "team-1", replyCount, unsupported: false }) as const;
@@ -24,6 +32,35 @@ const decision = (currentDecisionId: string) =>
     teamId: "team-1",
     currentDecisionId,
     unsupported: false,
+  }) as const;
+
+const message = (editedAt: number | null) =>
+  ({
+    kind: "chatMessage",
+    messageId: "message-1",
+    teamId: "team-1",
+    editedAt,
+    unsupported: false,
+  }) as const;
+
+interface ConversationOverrides {
+  readonly messageCount?: number;
+  readonly cardRevision?: number;
+  readonly phaseChangedAt?: number;
+  readonly currentDecisionId?: string | null;
+}
+
+const conversation = (overrides: ConversationOverrides) =>
+  ({
+    kind: "chatConversation",
+    postId: "post-1",
+    teamId: "team-1",
+    messageCount: 4,
+    cardRevision: 4,
+    phaseChangedAt: SNAPSHOT_AT - 1,
+    currentDecisionId: null,
+    unsupported: false,
+    ...overrides,
   }) as const;
 
 describe("publicLinkFreshness", () => {
@@ -78,5 +115,46 @@ describe("publicLinkFreshness", () => {
     expect(publicLinkFreshness({ link, source: decision("decision-2") })).toEqual({
       tag: "newVersion",
     });
+  });
+
+  it("flags a shared message only when it was edited after the snapshot", () => {
+    expect(publicLinkFreshness({ link: snapshot, source: message(null) })).toEqual({
+      tag: "asOf",
+    });
+    expect(publicLinkFreshness({ link: snapshot, source: message(SNAPSHOT_AT - 1) })).toEqual({
+      tag: "asOf",
+    });
+    expect(publicLinkFreshness({ link: snapshot, source: message(SNAPSHOT_AT + 1) })).toEqual({
+      tag: "edited",
+    });
+  });
+
+  it("counts every message filed into a whole conversation since the snapshot", () => {
+    expect(
+      publicLinkFreshness({ link: snapshot, source: conversation({ messageCount: 9 }) }),
+    ).toEqual({ tag: "newMessages", count: 5 });
+    expect(
+      publicLinkFreshness({ link: snapshot, source: conversation({ messageCount: 2 }) }),
+    ).toEqual({ tag: "asOf" });
+    expect(
+      publicLinkFreshness({ link: snapshot, source: conversation({ cardRevision: 8 }) }),
+    ).toEqual({ tag: "asOf" });
+  });
+
+  it("says an outcome moved on when the card, the status or the Decision changed", () => {
+    const link = { ...snapshot, shape: "outcome" } as const;
+
+    expect(publicLinkFreshness({ link, source: conversation({ messageCount: 40 }) })).toEqual({
+      tag: "asOf",
+    });
+    expect(publicLinkFreshness({ link, source: conversation({ cardRevision: 5 }) })).toEqual({
+      tag: "movedOn",
+    });
+    expect(
+      publicLinkFreshness({ link, source: conversation({ phaseChangedAt: SNAPSHOT_AT + 1 }) }),
+    ).toEqual({ tag: "movedOn" });
+    expect(
+      publicLinkFreshness({ link, source: conversation({ currentDecisionId: "decision-1" }) }),
+    ).toEqual({ tag: "movedOn" });
   });
 });

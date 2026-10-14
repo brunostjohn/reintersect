@@ -25,6 +25,7 @@ import {
   decodeIndexedSearchHits,
   makeSearchResultHydrator,
 } from "#services/reintersectSearch/results";
+import { searchResultId } from "#testFixtures/searchResults";
 
 const austinContext = {
   memberId: AUSTIN_MEMBER_ID,
@@ -229,7 +230,7 @@ describe("file search hydration", () => {
             url: `${appUrl}/agents/${conversationId}#asset-${AGENT_FILE_ID}`,
           },
         ]);
-        expect(Array.map(sharedMember, ({ id }) => id)).toEqual([AGENT_FILE_ID]);
+        expect(Array.map(sharedMember, searchResultId)).toEqual([AGENT_FILE_ID]);
         expect(outsider).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
     60_000,
@@ -265,7 +266,7 @@ describe("file search hydration", () => {
           }),
         ]);
 
-        expect(Array.map(results, ({ id }) => id)).toEqual([AGENT_FILE_ID, POST_FILE_ID]);
+        expect(Array.map(results, searchResultId)).toEqual([AGENT_FILE_ID, POST_FILE_ID]);
         expect(results).toEqual([
           expect.objectContaining({
             part: {
@@ -328,8 +329,8 @@ describe("file search hydration", () => {
         const inCircle = yield* searchAs(brunoContext).pipe(inCircleAudience([CIRCLE.id]));
         const elsewhere = yield* searchAs(brunoContext).pipe(inCircleAudience([ALL_HANDS_TEAM_ID]));
 
-        expect(Array.map(asCaller, ({ id }) => id)).toEqual([POST_FILE_ID, AGENT_FILE_ID]);
-        expect(Array.map(inCircle, ({ id }) => id)).toEqual([POST_FILE_ID]);
+        expect(Array.map(asCaller, searchResultId)).toEqual([POST_FILE_ID, AGENT_FILE_ID]);
+        expect(Array.map(inCircle, searchResultId)).toEqual([POST_FILE_ID]);
         expect(elsewhere).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
     60_000,

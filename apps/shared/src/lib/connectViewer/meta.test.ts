@@ -1,4 +1,4 @@
-import type { ViewReplyPage } from "@reintersect/connect-svelte/types";
+import type { ViewChatPage, ViewReplyPage } from "@reintersect/connect-svelte/types";
 import {
   AARON_REPLY,
   ACTIVE_CIRCLE,
@@ -7,7 +7,13 @@ import {
   WORKSPACE_PEER_CIRCLE,
 } from "@reintersect/connect-svelte/fixtures";
 import { describe, expect, it } from "vitest";
-import { viewerConversationMeta, viewerGateMeta, viewerIndexMeta, viewerStateMeta } from "./meta";
+import {
+  viewerChatMeta,
+  viewerConversationMeta,
+  viewerGateMeta,
+  viewerIndexMeta,
+  viewerStateMeta,
+} from "./meta";
 
 const SHARE_ORIGIN = "https://shared.reintersect.com";
 
@@ -57,6 +63,57 @@ describe("viewerIndexMeta", () => {
     });
 
     expect(meta.description).toBe("Shared by Acme with Northwind");
+  });
+});
+
+describe("viewerChatMeta", () => {
+  const CHAT: ViewChatPage = {
+    items: [
+      {
+        kind: "message",
+        id: "entry_1",
+        createdAt: "2026-09-26T09:12:00.000Z",
+        messageId: "message_1",
+        viewerPath: "/connect/cmconnect7k2m9x/q3Vb8Zp1-xY_4mT0?message=message_1#chat-message_1",
+        author: MARA_REPLY.author,
+        content: MARA_REPLY.content,
+        gif: false,
+        editedAt: null,
+        replyTo: null,
+        conversation: null,
+        reactions: [],
+        fileIds: [],
+      },
+    ],
+    previousCursor: null,
+    nextCursor: null,
+    anchorId: "message_1",
+    resources: CONVERSATION.resources,
+  };
+  const options = { circle: ACTIVE_CIRCLE, view: VIEW, shareOrigin: SHARE_ORIGIN, chat: [CHAT] };
+
+  it("describes a chat circle like the circle when no message is linked", () => {
+    expect(viewerChatMeta({ ...options, messageId: null })).toStrictEqual(
+      viewerIndexMeta({ circle: ACTIVE_CIRCLE, view: VIEW, shareOrigin: SHARE_ORIGIN }),
+    );
+  });
+
+  it("describes a linked message from its words and keeps it in the page address", () => {
+    const meta = viewerChatMeta({ ...options, messageId: "message_1" });
+
+    expect(meta.title).toBe("Rocicorp");
+    expect(meta.description).toBe(
+      "Thanks. We see the same stall on our replica when the sweep overlaps.",
+    );
+    expect(meta.canonical).toBe(`${VIEW_URL}?message=message_1`);
+    expect(meta.openGraph.images[0]?.url).toBe(`${VIEW_URL}/og.png`);
+  });
+
+  it("falls back to the circle when the linked message isn't in the window", () => {
+    const meta = viewerChatMeta({ ...options, messageId: "message_gone" });
+
+    expect(meta.description).toBe(ACTIVE_CIRCLE.circleDescription);
+    expect(meta.canonical).toBe(VIEW_URL);
   });
 });
 

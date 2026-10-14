@@ -64,6 +64,25 @@ interface RestoreAnchorOptions<TScrollElement extends Element, TItemElement exte
   anchor: PrependAnchor;
 }
 
+interface AnchorTargetOptions<TScrollElement extends Element, TItemElement extends Element> {
+  virtualizer: RunesVirtualizer<TScrollElement, TItemElement>;
+  anchor: PrependAnchor;
+}
+
+const anchorTarget = <TScrollElement extends Element, TItemElement extends Element>({
+  virtualizer,
+  anchor,
+}: AnchorTargetOptions<TScrollElement, TItemElement>) => {
+  const hint = anchor.index + (virtualizer.count - anchor.count);
+  const index = resolveIndex({ virtualizer, key: anchor.key, hint });
+  if (index === null) return null;
+
+  const start = virtualizer.startOfIndex(index);
+  if (start === null) return null;
+
+  return Math.max(0, start + anchor.delta);
+};
+
 const restoreAnchor = <TScrollElement extends Element, TItemElement extends Element>({
   virtualizer,
   ledger,
@@ -72,14 +91,9 @@ const restoreAnchor = <TScrollElement extends Element, TItemElement extends Elem
   const element = virtualizer.scrollElement;
   if (element === null) return true;
 
-  const hint = anchor.index + (virtualizer.count - anchor.count);
-  const index = resolveIndex({ virtualizer, key: anchor.key, hint });
-  if (index === null) return false;
+  const target = anchorTarget({ virtualizer, anchor });
+  if (target === null) return false;
 
-  const start = virtualizer.startOfIndex(index);
-  if (start === null) return false;
-
-  const target = Math.max(0, start + anchor.delta);
   const delta = target - element.scrollTop;
   if (delta === 0 || ledger.capture(delta)) return true;
 
@@ -99,10 +113,17 @@ export const withPrependAnchor = <TScrollElement extends Element, TItemElement e
   }
 
   const release = virtualizer.suppressSizeAdjustments();
+  const releaseOffset = virtualizer.anchorOffset(() =>
+    anchors.reduce<number | null>(
+      (target, anchor) => target ?? anchorTarget({ virtualizer, anchor }),
+      null,
+    ),
+  );
   try {
     mutate();
     anchors.some((anchor) => restoreAnchor({ virtualizer, ledger, anchor }));
   } finally {
+    releaseOffset();
     release();
   }
 };

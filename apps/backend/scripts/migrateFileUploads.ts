@@ -296,6 +296,7 @@ await processBatch(
   "comments",
   (skip, take) =>
     prisma.teamMessageBoardPostComment.findMany({
+      where: { postId: { not: null } },
       skip,
       take,
       include: { post: { include: { team: { select: { orgId: true } } } } },

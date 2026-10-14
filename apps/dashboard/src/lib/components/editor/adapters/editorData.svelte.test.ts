@@ -8,8 +8,10 @@ import type {
 } from "@reintersect/tiptap-svelte";
 import {
   callRecapPath,
+  chatMessagePath,
   circlePath,
   conversationPath,
+  dmCallRecapPath,
   personPath,
   replyPath,
 } from "@reintersect/effect/schema";
@@ -25,6 +27,7 @@ interface FakeQuery {
 
 const mocks = vi.hoisted(() => ({
   stale: false,
+  viewerMemberId: "member-self",
   views: new Map<string, (args: unknown) => unknown>(),
   reads: [] as Array<{ read: () => FakeQuery | undefined; options: unknown }>,
   prefetches: [] as Array<() => { queries: FakeQuery | undefined; ttl: string }>,
@@ -55,10 +58,17 @@ vi.mock("@reintersect/zero", () => {
     queries: {
       ai: { conversation: named("ai.conversation") },
       callRecap: { transcriptSegment: named("callRecap.transcriptSegment") },
-      calls: { reference: named("calls.reference") },
+      calls: {
+        reference: named("calls.reference"),
+        mirrorReference: named("calls.mirrorReference"),
+        dmReference: named("calls.dmReference"),
+      },
       circles: { byId: named("circles.byId") },
       connect: { externalPerson: named("connect.externalPerson") },
-      citations: { citedSource: named("citations.citedSource") },
+      citations: {
+        citedSource: named("citations.citedSource"),
+        citedMessage: named("citations.citedMessage"),
+      },
       connectorResources: { byRef: named("connectorResources.byRef") },
       decisions: { byId: named("decisions.byId") },
       memories: { entityFacts: named("memories.entityFacts") },
@@ -71,7 +81,11 @@ vi.mock("@reintersect/zero", () => {
 });
 vi.mock("@reintersect/zero/helpers", () => ({ uniqueMemoryTexts: (rows: unknown) => rows }));
 vi.mock("@reintersect/zero-svelte", () => ({
-  useZero: () => ({ context: { memberId: "member-self", orgId: "workspace-1" } }),
+  useZero: () => ({
+    get context() {
+      return { memberId: mocks.viewerMemberId, orgId: "workspace-1" };
+    },
+  }),
   usePrefetch: (options: () => { queries: FakeQuery | undefined; ttl: string }) => {
     mocks.prefetches.push(options);
   },
@@ -140,6 +154,14 @@ const ADA_ACTOR = {
   member: { id: "member-ada", userId: "user-ada", user: ADA_USER },
 };
 const TEAM = { id: "team-1", name: "Engineering", emoji: "🧭", slug: "eng" };
+const CITED_MESSAGE = {
+  id: "reply-1",
+  authorId: "member-ada",
+  author: ADA_ACTOR,
+  content: { type: "doc" },
+  createdAt: 5,
+  editedAt: null,
+};
 
 const provided = () => {
   provideZeroEditorData();
@@ -154,6 +176,7 @@ const provided = () => {
 
 beforeEach(() => {
   mocks.stale = false;
+  mocks.viewerMemberId = "member-self";
   mocks.views.clear();
   mocks.reads.length = 0;
   mocks.prefetches.length = 0;
@@ -269,18 +292,12 @@ describe("Zero custom emoji data", () => {
 
 describe("Zero citation data", () => {
   it("links a cited reply through its circle and shapes the message", () => {
-    mocks.views.set("citations.citedSource", () => ({
-      id: "post-1",
+    mocks.views.set("citations.citedMessage", () => ({
+      ...CITED_MESSAGE,
+      postId: "post-1",
       teamId: "team-1",
       team: TEAM,
-      comments: {
-        authorId: "member-ada",
-        author: ADA_ACTOR,
-        content: { type: "doc" },
-        createdAt: 5,
-        editedAt: null,
-        repliesToId: "reply-root",
-      },
+      repliesToId: "reply-root",
     }));
 
     const source = provided().citation.useCitationSource(() => ({
@@ -302,7 +319,50 @@ describe("Zero citation data", () => {
       createdAt: 5,
     });
     expect(source.current).toMatchObject({ postId: "post-1", teamId: "team-1" });
-    expect(mocks.reads.map(({ read }) => read()?.name)).toEqual(["citations.citedSource"]);
+    expect(mocks.reads.map(({ read }) => read()?.name)).toEqual([
+      undefined,
+      "citations.citedMessage",
+    ]);
+  });
+
+  it("links an unfiled chat message to its place in the circle chat", () => {
+    mocks.views.set("citations.citedMessage", () => ({
+      ...CITED_MESSAGE,
+      postId: null,
+      teamId: "team-1",
+      team: TEAM,
+      repliesToId: null,
+      streamEntry: { id: "entry-1" },
+    }));
+
+    const source = provided().citation.useCitationSource(() => ({
+      kind: "reply",
+      ref: "reply-1",
+    }));
+
+    expect(source.current?.href).toBe(chatMessagePath({ messageId: "reply-1", teamSlug: "eng" }));
+    expect(source.current?.message).toMatchObject({ authorId: "member-ada", createdAt: 5 });
+    expect(source.current?.postId).toBeUndefined();
+    expect(source.current?.teamId).toBe("team-1");
+  });
+
+  it("links a filed chat message to the chat, not the conversation thread", () => {
+    mocks.views.set("citations.citedMessage", () => ({
+      ...CITED_MESSAGE,
+      postId: "post-1",
+      teamId: "team-1",
+      team: TEAM,
+      repliesToId: null,
+      streamEntry: { id: "entry-1" },
+    }));
+
+    const source = provided().citation.useCitationSource(() => ({
+      kind: "reply",
+      ref: "reply-1",
+    }));
+
+    expect(source.current?.href).toBe(chatMessagePath({ messageId: "reply-1", teamSlug: "eng" }));
+    expect(source.current?.postId).toBeUndefined();
   });
 
   it("hides the prior source and destination while the target query swaps", () => {
@@ -323,10 +383,8 @@ describe("Zero citation data", () => {
     provided().citation.useCitationSourcePrefetch?.(() => ({ kind: "reply", ref: "reply-1" }));
 
     expect(mocks.prefetches.map((read) => read())).toEqual([
-      {
-        queries: { name: "citations.citedSource", args: { kind: "reply", ref: "reply-1" } },
-        ttl: "30s",
-      },
+      { queries: undefined, ttl: "30s" },
+      { queries: { name: "citations.citedMessage", args: { ref: "reply-1" } }, ttl: "30s" },
     ]);
   });
 
@@ -463,6 +521,59 @@ describe("Zero call data", () => {
     expect(quote?.current?.href).toBe(
       "/circles/eng/conversation/post-1/call/call-1/summary?source=citation&segment=12",
     );
+    expect(mocks.reads.at(-1)?.read()).toBeUndefined();
+  });
+
+  const PAIR_QUOTE = {
+    kind: "call",
+    id: "call-pair",
+    postId: null,
+    fromSeq: 12,
+    toSeq: 14,
+    startMs: 872_000,
+    spokenAt: 1,
+  } as const;
+
+  const PAIR_CALL_ROW = {
+    id: "call-pair",
+    teamId: null,
+    postId: null,
+    dmMemberAId: "member-ada",
+    dmMemberBId: "member-self",
+  };
+
+  it("links a 1:1 call quote to the recap under the other person, for each reader", () => {
+    mocks.views.set("calls.dmReference", () => PAIR_CALL_ROW);
+
+    const forSelf = provided().citation.useCallQuoteSource?.(() => PAIR_QUOTE);
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "calls.dmReference",
+      args: { callId: "call-pair" },
+    });
+    expect(forSelf?.current?.href).toBe(
+      dmCallRecapPath({
+        personId: "member-ada",
+        callId: "call-pair",
+        segment: 12,
+        source: "citation",
+      }),
+    );
+
+    mocks.viewerMemberId = "member-ada";
+
+    const forAda = provided().citation.useCallQuoteSource?.(() => PAIR_QUOTE);
+
+    expect(forAda?.current?.href).toBe(
+      "/people/member-self/call/call-pair/summary?source=citation&segment=12",
+    );
+  });
+
+  it("leaves a 1:1 call quote without a link for a reader outside the pair", () => {
+    const quote = provided().citation.useCallQuoteSource?.(() => PAIR_QUOTE);
+
+    expect(quote?.current).toBeUndefined();
+    expect(quote?.status).toBe("notFound");
   });
 
   it("reads a call summary quote's title and summary from the call reference", () => {

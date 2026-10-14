@@ -25,6 +25,7 @@
     onPageQuery?: (page: PageQueryOptions<StartRow>) => void;
     followKey?: string;
     groupEndKey?: (row: Row) => string | undefined;
+    pins?: () => ReadonlyArray<string> | undefined;
   }
 
   const {
@@ -40,6 +41,7 @@
     onPageQuery,
     followKey,
     groupEndKey,
+    pins,
   }: Props = $props();
 
   let controller = $state.raw<ZeroVirtualListController<Row>>();
@@ -76,6 +78,7 @@
   {viewportInsetBottom}
   {endInset}
   {permalinkID}
+  pinnedRowKeys={pins?.()}
   class="harness-tiles"
 >
   {#snippet children(item, index, previousItem, nextItem)}

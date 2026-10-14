@@ -143,7 +143,7 @@ describe("RefreshReferenceContexts", () => {
               attempts: 3,
               delay: 10_000,
               deduplication: {
-                id: `reference-context:${POST_ID}:${COMMENT_ID}:${PULL_REQUEST_REF}`,
+                id: `reference-context:comment:${COMMENT_ID}:${PULL_REQUEST_REF}`,
                 ttl: 30_000,
                 extend: true,
                 replace: true,

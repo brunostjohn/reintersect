@@ -185,6 +185,7 @@ const createCircle = Effect.fn("e2e.shared.seedConnect.circle")(function* ({
       description: "Launch planning with the Lumen team.",
       external: true,
       visibility: "private",
+      kind: "posts",
       createdAt: new Date(SEEDED_AT_MS),
       teamMembers: {
         create: [{ memberId: BRUNO_MEMBER_ID, role: "owner", notificationMode: "relevant" }],

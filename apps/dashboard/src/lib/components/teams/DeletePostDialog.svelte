@@ -1,6 +1,8 @@
 <script lang="ts">
+  import type { ActorIdentityKind } from "@reintersect/effect/clientUtils";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
+  import { conversationHasByline } from "@reintersect/effect/clientUtils";
   import { AlertDialog, Skeleton } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -16,6 +18,7 @@
     teamSlug: string;
     authorId: string;
     authorName?: string;
+    authorKind?: ActorIdentityKind;
     redirectToCircleAfterDelete?: boolean;
   }
 
@@ -25,11 +28,13 @@
     teamSlug,
     authorId,
     authorName,
+    authorKind,
     redirectToCircleAfterDelete = false,
   }: Props = $props();
 
   const auth = useAuthContext();
   const isAuthor = $derived(isOwnedBy(authorId, auth.memberId));
+  const byline = $derived(conversationHasByline(authorKind));
 
   const rowSync = useRowSync();
 
@@ -67,6 +72,8 @@
       <AlertDialog.Description>
         {#if isAuthor}
           {m.circles_delete_post_description_own()}
+        {:else if !byline}
+          {m.circles_delete_post_description_unattributed()}
         {:else if authorName}
           {m.circles_delete_post_description_other({ authorName })}
         {:else}

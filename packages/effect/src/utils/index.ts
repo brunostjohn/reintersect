@@ -9,6 +9,7 @@ export * from "./assetThumbnailToken";
 export * from "./axiomEffectLogger";
 export * from "./connectGuc";
 export * from "./connectLink";
+export * from "./conversationTitle";
 export * from "./defer";
 export * from "./dev";
 export * from "./effectSentry";

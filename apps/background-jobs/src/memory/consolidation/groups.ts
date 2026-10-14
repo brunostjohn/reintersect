@@ -55,6 +55,7 @@ export const gatherConsolidationGroups = Effect.fn("memory.consolidation.groups"
   const scopes = pipe(
     changedScopes,
     Array.filterMap(({ scopeKey: key }) => parseScopeKey({ organizationId, scopeKey: key })),
+    Array.filter(({ kind }) => kind !== "pair"),
   );
 
   return yield* Effect.reduce(

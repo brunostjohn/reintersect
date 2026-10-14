@@ -30,6 +30,41 @@ interface ProposalGroup {
   readonly isGeneral: boolean;
 }
 
+interface ProposalGroupKind {
+  readonly id: string;
+  readonly kind: "chat" | "posts" | null;
+}
+
+interface ConfirmedGroupKind {
+  readonly kind: "chat" | "posts";
+}
+
+interface KindCountsOptions {
+  readonly proposalGroups: ReadonlyArray<ProposalGroupKind>;
+  readonly groups: ConfirmSlackCirclesArgs["groups"];
+  readonly groupKinds: HashMap.HashMap<string, ConfirmedGroupKind>;
+}
+
+const kindCounts = ({ proposalGroups, groups, groupKinds }: KindCountsOptions) => {
+  const confirmed = Array.filterMap(groups, ({ groupId, target }) =>
+    Option.map(HashMap.get(groupKinds, groupId), ({ kind }) => ({ groupId, target, kind })),
+  );
+
+  if (!Array.isNonEmptyReadonlyArray(confirmed)) return {};
+
+  return {
+    chat_circles: Array.filter(confirmed, ({ kind }) => kind === "chat").length,
+    conversation_circles: Array.filter(confirmed, ({ kind }) => kind === "posts").length,
+    existing_circles: Array.filter(confirmed, ({ target }) => target._tag === "existing").length,
+    kinds_changed: Array.filter(confirmed, ({ groupId, target, kind }) =>
+      Option.exists(
+        Array.findFirst(proposalGroups, ({ id }) => id === groupId),
+        (proposal) => target._tag === "create" && proposal.kind !== null && proposal.kind !== kind,
+      ),
+    ).length,
+  };
+};
+
 interface ReviewChangesOptions {
   readonly proposalChannels: ReadonlyArray<ProposalChannel>;
   readonly proposalGroups: ReadonlyArray<ProposalGroup>;
@@ -110,7 +145,7 @@ export const chatImportServerMutators = {
 
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
 
-      const { proposalChannels, proposalGroups, skippedChannels, privacy } =
+      const { proposalChannels, proposalGroups, skippedChannels, privacy, groupKinds } =
         yield* chatImportClientMutators.confirmCircles.effect({
           args: { importId, createdAt, groups, folds, skippedChannelIds },
           ctx,
@@ -166,6 +201,7 @@ export const chatImportServerMutators = {
           ...privacyCounts(privacy),
           private_threads: Array.filter(proposalChannels, ({ kind }) => isPrivateThreadKind(kind))
             .length,
+          ...kindCounts({ proposalGroups, groups, groupKinds }),
         }),
       );
     }),

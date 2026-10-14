@@ -1,12 +1,18 @@
 import type { ReadonlyJSONValue } from "@reintersect/database/zero";
+import { promotesChatConversation } from "@reintersect/database/circleChat";
 import { buildSortPath, deterministicUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
-import { hasTeamAccessBySession, inAccessiblePostBySession, type SessionCtx } from "#helpers/index";
+import { hasTeamAccessBySession, type SessionCtx } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
+import { touchConversation } from "#mutations/circleChat/participants";
+import {
+  insertLegacyStreamEntry,
+  promoteLockedChatConversation,
+} from "#mutations/circleChat/surface";
 
 interface ComputeEventPlacementOptions {
   eventId: string;
@@ -96,11 +102,13 @@ interface InsertReplyEventRowsOptions {
   teamId: string;
   content: ReadonlyJSONValue;
   repliesToId?: string;
+  replyToMessageId?: string;
   createdAt: number;
   eventId: string;
   authorId: string;
   triggeredByMemberId: string | null;
   internal?: boolean;
+  streamEntry: "whenSurfaceActive" | "byCaller";
 }
 
 export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.client")(function* ({
@@ -109,11 +117,13 @@ export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.clie
   teamId,
   content,
   repliesToId,
+  replyToMessageId,
   createdAt,
   eventId,
   authorId,
   triggeredByMemberId,
   internal,
+  streamEntry,
 }: InsertReplyEventRowsOptions) {
   const tx = yield* TransactionService;
 
@@ -121,6 +131,9 @@ export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.clie
     id,
     content,
     postId,
+    teamId,
+    replyToMessageId: replyToMessageId ?? null,
+    filing: "explicit",
     createdAt,
     updatedAt: createdAt,
     authorId,
@@ -148,6 +161,26 @@ export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.clie
     replyId: id,
     actorId: authorId,
   });
+  yield* touchConversation({ postId, teamId, messages: [{ authorId, createdAt }] }).pipe(
+    Effect.unless(() => internal === true),
+  );
+
+  const unpromotedChatPost = yield* tx
+    .run(builder.teamMessageBoardPost.where("id", "=", postId).one())
+    .pipe(
+      Effect.map((post) =>
+        Option.fromNullable(post).pipe(
+          Option.filter((row) => promotesChatConversation(row, authorId)),
+        ),
+      ),
+    );
+
+  yield* Effect.transposeMapOption(unpromotedChatPost, (post) =>
+    promoteLockedChatConversation({ post, eventId, createdAt, promotedByMemberId: authorId }),
+  );
+  yield* insertLegacyStreamEntry({ teamId, messageId: id, eventId, createdAt }).pipe(
+    Effect.when(() => streamEntry === "whenSurfaceActive"),
+  );
 
   return placement;
 });
@@ -265,26 +298,15 @@ export const ensureThreadWatermarkRow = Effect.fn("comment.ensureThreadWatermark
   },
 );
 
-export const assertCommentOwnership = Effect.fn("comment.assertOwnership.client")(function* (
-  commentId: string,
-  ctx: SessionCtx,
-) {
-  const tx = yield* TransactionService;
+interface AssertCommentOwnershipOptions {
+  comment: { authorId: string };
+  ctx: SessionCtx;
+}
 
-  const comment = yield* tx
-    .run(
-      inAccessiblePostBySession(ctx)(builder.teamMessageBoardPostComment)
-        .where("id", "=", commentId)
-        .one(),
-    )
-    .pipe(Effect.andThen(Option.fromNullable));
-
-  if (comment.authorId !== ctx.memberId) {
-    return yield* new NotAllowedException({ message: "You can only modify your own comments" });
-  }
-
-  return comment;
-});
+export const assertCommentOwnership = ({ comment, ctx }: AssertCommentOwnershipOptions) =>
+  Effect.fail(new NotAllowedException({ message: "You can only modify your own comments" })).pipe(
+    Effect.when(() => comment.authorId !== ctx.memberId),
+  );
 
 interface AssertCommentDeletableOptions {
   comment: { authorId: string; triggeredByMemberId: string | null };

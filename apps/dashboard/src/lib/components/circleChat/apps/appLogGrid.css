@@ -1,0 +1,62 @@
+[data-app-log-grid] {
+  --app-log-lead: 1.375rem;
+  grid-template-columns: minmax(0, 1fr) 2.25rem;
+  grid-template-areas:
+    "text menu"
+    "meta menu";
+}
+
+[data-app-log-grid] [data-app-log-meta] {
+  padding-inline-start: var(--app-log-lead);
+}
+
+[data-app-log-grid] [data-app-log-extra] {
+  grid-column: text;
+  grid-row: 3;
+  padding-inline-start: var(--app-log-lead);
+}
+
+@container log-row (min-width: 36rem) {
+  [data-app-log-grid] {
+    grid-template-columns: minmax(0, 1fr) 11rem 3.5rem 1.75rem 1.75rem;
+    grid-template-areas: "text topic time expand menu";
+  }
+
+  [data-app-log-grid] .app-log-time {
+    grid-area: time;
+    justify-self: end;
+  }
+
+  [data-app-log-grid] .app-log-topic {
+    grid-area: topic;
+  }
+
+  [data-app-log-grid] [data-app-log-extra] {
+    grid-column: text-start / expand-end;
+    grid-row: 2;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  @container log-row (min-width: 36rem) {
+    [data-app-log-grid] [data-app-log-time-repeat] {
+      opacity: 0;
+      transition: opacity 150ms ease-out;
+    }
+
+    [data-app-log-grid]:is(:hover, :focus-within) [data-app-log-time-repeat] {
+      opacity: 1;
+    }
+  }
+}
+
+[data-app-log-body] .tiptapEditor.compactProse {
+  --tiptap-heading-gap-before: 0.75rem;
+  --tiptap-heading-gap-after: 0.25rem;
+}
+
+[data-app-log-body] .tiptapEditor :is(h1, h2, h3).tiptap-heading {
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.5;
+}

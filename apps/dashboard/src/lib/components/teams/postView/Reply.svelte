@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
+  import type { FiledReply } from "$lib/components/teams/postView/types";
   import {
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
@@ -11,7 +11,7 @@
   import { cn, DropdownContextMenu } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { INTERNAL_REPLY_SURFACE_CLASS } from "$lib/components/connect/internalReplySurface";
-  import { ActorAvatar } from "$lib/components/identity";
+  import { ActorAvatar, hoverCardMemberId, MemberHoverCard } from "$lib/components/identity";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import { ReplyHint } from "$lib/components/teams/postView/hints";
@@ -33,7 +33,7 @@
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
-    reply: ConversationEventReply;
+    reply: FiledReply;
     teamId: string;
     teamSlug: string;
     onDeleted: () => void;
@@ -117,7 +117,14 @@
         <div
           class="relative flex items-center gap-2 px-4 [@container_reply_(max-width:479px)]:px-3"
         >
-          <ActorAvatar identity={author} sizes="24px" class="size-6" />
+          <MemberHoverCard
+            memberId={hoverCardMemberId(author)}
+            live={interactive.ready}
+            decorative
+            class="flex size-6 shrink-0 rounded-full"
+          >
+            <ActorAvatar identity={author} sizes="24px" class="size-6" presence />
+          </MemberHoverCard>
           <ReplyMeta
             {author}
             createdAt={reply.createdAt}

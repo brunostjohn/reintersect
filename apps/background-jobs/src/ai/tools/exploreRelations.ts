@@ -68,7 +68,7 @@ export const ExploreRelationsLive = Effect.fn("ai.ExploreRelationsLive")(functio
   const { memory } = yield* AgentConversationContext;
 
   const audience = yield* memoryAudience;
-  const scopes = Array.filter(yield* Ref.get(memory.allowedScopes), audience.allows);
+  const scopes = audience.readable(yield* Ref.get(memory.allowedScopes));
 
   if (scopes.length === 0) return { entity, relations: [] };
 

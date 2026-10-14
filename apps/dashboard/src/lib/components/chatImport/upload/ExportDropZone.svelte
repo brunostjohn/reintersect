@@ -95,6 +95,7 @@
   import { Button, cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "$lib/components/zero";
+  import { acceptDrag } from "$lib/dnd/dropRule";
   import ExportPartRow from "./ExportPartRow.svelte";
   import { DROP_ZONE_COPY } from "./exportCopy";
   import { exportUploads } from "./exportUploads.svelte";
@@ -137,8 +138,7 @@
   };
 
   const onDragOver = (event: DragEvent) => {
-    event.preventDefault();
-    dragging = true;
+    if (acceptDrag(event, "files")) dragging = true;
   };
 
   const onDragLeave = (event: DragEvent & { currentTarget: HTMLElement }) => {

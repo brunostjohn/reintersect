@@ -124,7 +124,7 @@ export default function CircleSettingsOverviewScreen() {
               {
                 description: m.settings_circle_apps_overview_description(),
                 icon: Webhook,
-                label: m.common_labels_apps(),
+                label: m.settings_circle_webhooks_title(),
                 page: "apps" as const,
                 testID: "circleSettingsAppsRow",
               },

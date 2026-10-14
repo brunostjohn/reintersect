@@ -3,7 +3,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
 import { ConnectAlreadyConnectedError, ConnectPeerStateError } from "@reintersect/effect/errors";
-import { PosthogTest } from "@reintersect/effect/test";
+import { CONNECT_WAKE_CHANNEL } from "@reintersect/effect/services/connect";
+import { observeRedisPublications, PosthogTest } from "@reintersect/effect/test";
 import { DiscordEmulatorTestLayer } from "@reintersect/effect/test/discordEmulator";
 import { Array, Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
@@ -22,6 +23,8 @@ const TestLayer = Layer.mergeAll(
   makeSlackFake().layer,
   DiscordEmulatorTestLayer,
 );
+
+const settle = Effect.forEach(Array.range(1, 20), () => Effect.yieldNow(), { discard: true });
 
 const seedConnectionWithPeer = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -283,6 +286,33 @@ describe("connect peers", () => {
         { state: "delivered", attempts: 0, lastErrorCode: null },
         { state: "pending", attempts: 0, lastErrorCode: null },
       ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("retrying wakes the Connect drain only when something went back to pending", () =>
+    Effect.gen(function* () {
+      const { connectionId, hostPeerId, peerId } = yield* seedConnectionWithPeer;
+
+      const retry = observeRedisPublications({
+        operation: Effect.zipLeft(retryDeadDeliveries({ connectionId, peerId }), settle),
+      }).pipe(
+        Effect.map(({ publications }) =>
+          Array.filter(publications, ({ channel }) => channel === CONNECT_WAKE_CHANNEL),
+        ),
+      );
+
+      yield* seedDeliveries({
+        connectionId,
+        sourcePeerId: hostPeerId,
+        targetPeerId: peerId,
+        states: ["dead", "delivered"],
+      });
+
+      const woken = yield* retry;
+      const quiet = yield* retry;
+
+      expect(woken).toStrictEqual([{ channel: CONNECT_WAKE_CHANNEL, message: "wake" }]);
+      expect(quiet).toStrictEqual([]);
     }).pipe(Effect.provide(TestLayer)),
   );
 });

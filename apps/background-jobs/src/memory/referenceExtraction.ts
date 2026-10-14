@@ -34,7 +34,7 @@ const strongest = (candidates: ReadonlyArray<ReferenceCandidate>, first: Referen
     FORM_STRENGTH[candidate.form] > FORM_STRENGTH[best.form] ? candidate : best,
   );
 
-const settleReferences = (candidates: ReadonlyArray<ReferenceCandidate>) =>
+export const settleReferences = (candidates: ReadonlyArray<ReferenceCandidate>) =>
   pipe(
     candidates,
     Array.dedupeWith((left, right) => left.link.externalRef === right.link.externalRef),
@@ -56,11 +56,10 @@ export interface ExtractMessageReferencesOptions {
   readonly sourceKind: ReferenceSourceKind;
 }
 
-export const extractMessageReferences = ({
+export const extractReferences = ({
   appOrigins,
   documents,
-  ...source
-}: ExtractMessageReferencesOptions) => {
+}: Pick<ExtractMessageReferencesOptions, "appOrigins" | "documents">) => {
   const nodes = Array.filterMap(getReferenceNodes(...documents), ({ form, title, url }) =>
     Option.map(referenceLink({ appOrigins, form, url }), (link) => ({
       form,
@@ -76,8 +75,17 @@ export const extractMessageReferences = ({
     })),
   );
 
-  return { ...source, references: settleReferences([...nodes, ...links]) };
+  return settleReferences([...nodes, ...links]);
 };
+
+export const extractMessageReferences = ({
+  appOrigins,
+  documents,
+  ...source
+}: ExtractMessageReferencesOptions) => ({
+  ...source,
+  references: extractReferences({ appOrigins, documents }),
+});
 
 export interface CanonicalMessageReferencesOptions {
   readonly canonical: HashMap.HashMap<string, ConnectorResourceLink>;

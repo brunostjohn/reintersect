@@ -1,0 +1,148 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Ines is back\n\nOpening post by Ines Okafor: @Reintersect catch me up on the chat, I've been out since Thursday.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect catch me up on the chat, I've been out since Thursday.",
+  "toolResults": [
+    {
+      "tool": "ReadCircleChat",
+      "result": {
+        "circle": {
+          "id": "circle-eval",
+          "name": "Harbor Payments",
+          "slug": "circle-eval",
+          "url": "https://app.reintersect.com/circles/circle-eval"
+        },
+        "entries": [
+          {
+            "kind": "conversation",
+            "at": "2026-09-18T09:02:00.000Z",
+            "conversation": {
+              "id": "post-northwind-payouts",
+              "title": "Northwind payouts landing a day late",
+              "phase": "waiting"
+            },
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-01J8NW0000PAYOUTS000000001"
+          },
+          {
+            "kind": "message",
+            "id": "msg-nw-1",
+            "author": "Priya Venkat",
+            "sentAt": "2026-09-18T09:02:00.000Z",
+            "text": "Northwind Freight says their payouts landed a day late twice this week.",
+            "conversation": {
+              "id": "post-northwind-payouts",
+              "title": "Northwind payouts landing a day late",
+              "phase": "waiting"
+            },
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-nw-1"
+          },
+          {
+            "kind": "message",
+            "id": "msg-nw-2",
+            "author": "Omar Haddad",
+            "sentAt": "2026-09-18T09:20:00.000Z",
+            "text": "It's the bank holiday calendar. We skip the cutoff when their bank is closed and the batch rolls to the next day.",
+            "conversation": {
+              "id": "post-northwind-payouts",
+              "title": "Northwind payouts landing a day late",
+              "phase": "waiting"
+            },
+            "reactions": "👀 2",
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-nw-2"
+          },
+          {
+            "kind": "message",
+            "id": "msg-nw-3",
+            "author": "Priya Venkat",
+            "sentAt": "2026-09-18T10:05:00.000Z",
+            "text": "Waiting on Tomasz to confirm whether we can move their batch to the 14:00 cutoff instead.",
+            "replyTo": {
+              "id": "msg-nw-2",
+              "author": "Omar Haddad",
+              "excerpt": "It's the bank holiday calendar. We skip the cutoff when their bank is closed and the batch rolls to the…"
+            },
+            "conversation": {
+              "id": "post-northwind-payouts",
+              "title": "Northwind payouts landing a day late",
+              "phase": "waiting"
+            },
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-nw-3"
+          },
+          {
+            "kind": "message",
+            "id": "msg-lunch-1",
+            "author": "Dara Quinn",
+            "sentAt": "2026-09-18T12:31:00.000Z",
+            "text": "anyone up for the noodle place?",
+            "conversation": null,
+            "reactions": "🍜 3",
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-lunch-1"
+          },
+          {
+            "kind": "message",
+            "id": "msg-retry-1",
+            "author": "Tomasz Wilk",
+            "sentAt": "2026-09-19T08:45:00.000Z",
+            "text": "We settled the retry cap: five retries with backoff for every partner from Monday.",
+            "conversation": {
+              "id": "post-retry-budget",
+              "title": "Retry budget for partner webhooks",
+              "phase": "agreed"
+            },
+            "reactions": "👍 4",
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-retry-1"
+          },
+          {
+            "kind": "call",
+            "id": "call-retry-review",
+            "at": "2026-09-19T14:00:00.000Z",
+            "title": "Retry budget review",
+            "status": "ended",
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-01J8RB0000RETRYREVIEW00001"
+          },
+          {
+            "kind": "message",
+            "id": "msg-nw-4",
+            "author": "Tomasz Wilk",
+            "sentAt": "2026-09-20T16:12:00.000Z",
+            "text": "Northwind can move to the 14:00 cutoff, but only after the October release. Ines, can you tell them?",
+            "conversation": {
+              "id": "post-northwind-payouts",
+              "title": "Northwind payouts landing a day late",
+              "phase": "waiting"
+            },
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-nw-4"
+          },
+          {
+            "kind": "message",
+            "id": "msg-deck-2",
+            "author": "Dara Quinn",
+            "sentAt": "2026-09-21T08:30:00.000Z",
+            "text": "Quarterly review deck is in Files now, the payments section still needs numbers.",
+            "conversation": null,
+            "attachments": [
+              {
+                "assetId": "asset-q3-review-deck",
+                "name": "q3-payments-review.pdf",
+                "kind": "file"
+              }
+            ],
+            "link": "https://app.reintersect.com/circles/circle-eval#chat-msg-deck-2"
+          }
+        ],
+        "unreadCount": 9
+      }
+    }
+  ],
+  "connections": []
+}

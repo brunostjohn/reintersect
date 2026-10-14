@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { describe, expect, it } from "vitest";
+import * as agentsAllPage from "$lib/components/agents/all/AgentsAllPage.stories.svelte";
 import * as agentLabel from "$lib/components/agents/composer/AgentLabel.stories.svelte";
 import * as agentMenu from "$lib/components/agents/composer/AgentMenu.stories.svelte";
 import * as attachmentRail from "$lib/components/agents/composer/AttachmentRail.stories.svelte";
@@ -33,7 +34,6 @@ import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalK
 import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
 import * as agentErrorCard from "$lib/components/agents/parts/AgentErrorCard.stories.svelte";
 import * as assetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.stories.svelte";
-import * as agentConversationFilters from "$lib/components/agents/rows/AgentConversationFilters.stories.svelte";
 import * as agentKindChip from "$lib/components/agents/rows/AgentKindChip.stories.svelte";
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
@@ -249,7 +249,7 @@ const modules = {
   noModelProvider,
   bottomAccessories,
   agentKindChip,
-  agentConversationFilters,
+  agentsAllPage,
   sharedAccessDialog,
   shareConversationPopover,
   reactionChip,
@@ -447,23 +447,17 @@ describe("portable Svelte CSF stories", () => {
     await tick();
   });
 
-  it("counts each agent conversation filter and leaves Archived uncounted", async () => {
-    const populated = composed.agentConversationFilters.WithCounts;
+  it("counts each agent conversation filter in the menu and leaves Archived uncounted", async () => {
+    const populated = composed.agentsAllPage.Dark;
     render(populated.Component, { props: populated.props });
-    await tick();
 
-    expect(screen.getByRole("button", { name: "Running 2" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Shared by me 99+" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Archived" }).getAttribute("aria-pressed")).toBe(
-      "false",
-    );
-    cleanup();
+    await fireEvent.click(await screen.findByRole("button", { name: "Filter: All" }));
 
-    const archived = composed.agentConversationFilters.ArchivedSelected;
-    render(archived.Component, { props: archived.props });
-    await tick();
-
-    expect(screen.getByRole("button", { name: "Archived" }).getAttribute("aria-pressed")).toBe(
+    expect(await screen.findByRole("menuitemradio", { name: "Running 1" })).toBeTruthy();
+    expect(screen.getByRole("menuitemradio", { name: "Failed 2" })).toBeTruthy();
+    expect(screen.getByRole("menuitemradio", { name: "Shared by me 2" })).toBeTruthy();
+    expect(screen.getByRole("menuitemradio", { name: "Archived" })).toBeTruthy();
+    expect(screen.getByRole("menuitemradio", { name: "All" }).getAttribute("aria-checked")).toBe(
       "true",
     );
     cleanup();
@@ -930,7 +924,7 @@ describe("portable Svelte CSF stories", () => {
 
     expect(await screen.findByText("No app streams in this circle.")).not.toBeNull();
     const add = screen.getByRole("link", { name: "Add an app stream" });
-    expect(add.getAttribute("href")).toBe("/settings/circle/product/apps?new=1");
+    expect(add.getAttribute("href")).toBe("/settings/circle/product/webhooks?new=1");
   });
 
   it("shows members the app streams empty state without the add action", async () => {
@@ -947,7 +941,7 @@ describe("portable Svelte CSF stories", () => {
     render(story.Component, { props: story.props });
     await tick();
 
-    expect(await screen.findByText("Nothing from your apps yet.")).not.toBeNull();
+    expect(await screen.findByText("Nothing from your app streams yet.")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Show all" })).not.toBeNull();
   });
 
@@ -978,12 +972,12 @@ describe("portable Svelte CSF stories", () => {
     render(story.Component, { props: story.props });
     await tick();
 
-    expect(await screen.findByRole("dialog", { name: "New app stream" })).not.toBeNull();
+    expect(await screen.findByRole("dialog", { name: "New webhook" })).not.toBeNull();
     expect(screen.getByPlaceholderText("e.g. GitHub")).not.toBeNull();
     expect(screen.queryByRole("radio", { name: /Generic/ })).toBeNull();
     expect(screen.queryByRole("switch", { name: /Remember/ })).toBeNull();
     expect(
-      (screen.getByRole("button", { name: "Create stream" }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "Create webhook" }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
 

@@ -1,0 +1,7 @@
+{
+  "member_card_label": "About {name}",
+  "member_card_presence_offline": "Offline",
+  "member_card_local_time": "{time} local time",
+  "member_card_message": "Message",
+  "member_card_edit_profile": "Edit profile"
+}

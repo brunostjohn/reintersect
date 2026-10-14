@@ -1,10 +1,16 @@
 import type { DbObjectGroup } from "./types.ts";
 import { ACTOR_SHAPE } from "./actorShape.ts";
 import { AGENT_MEMORY_INDEXES } from "./agentMemoryIndexes.ts";
+import { AGENT_MEMORY_PAIR_SCOPE } from "./agentMemoryPairScope.ts";
+import { CALL_SCOPE } from "./callScope.ts";
 import { CONNECT_CAPTURE } from "./connectCapture.ts";
+import { CONNECT_MESSAGES } from "./connectMessages.ts";
 import { CONNECT_REACTIONS } from "./connectReactions.ts";
 import { CONNECT_RESOLUTION } from "./connectResolution.ts";
+import { CONNECT_STRUCTURE } from "./connectStructure.ts";
 import { MEMBER_ACTOR_PROFILE } from "./memberActorProfile.ts";
+import { MEMBER_SORT_NAME } from "./memberSortName.ts";
+import { REFERENCE_OCCURRENCE_LATEST } from "./referenceOccurrenceLatest.ts";
 
 export {
   type CheckAgainstReferenceOptions,
@@ -36,7 +42,13 @@ export const DB_OBJECT_GROUPS: ReadonlyArray<DbObjectGroup> = [
   ACTOR_SHAPE,
   MEMBER_ACTOR_PROFILE,
   AGENT_MEMORY_INDEXES,
+  AGENT_MEMORY_PAIR_SCOPE,
+  CALL_SCOPE,
   CONNECT_CAPTURE,
   CONNECT_REACTIONS,
   CONNECT_RESOLUTION,
+  CONNECT_MESSAGES,
+  CONNECT_STRUCTURE,
+  MEMBER_SORT_NAME,
+  REFERENCE_OCCURRENCE_LATEST,
 ];

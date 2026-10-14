@@ -206,7 +206,8 @@ export const planThreadPromotion = Effect.fn("chatImport.planThreadPromotion")(f
   const byId = HashMap.fromIterable(Array.map(rows, (row) => [row.id, row] as const));
   const replies = Array.filter(thread.replies, ({ id }) => HashMap.has(byId, id));
 
-  if (!HashMap.has(byId, thread.parent.id) || replies.length === 0) return Option.none();
+  if (!HashMap.has(byId, thread.parent.id)) return Option.none();
+  if (replies.length === 0 && thread.standalone !== true) return Option.none();
 
   const files = yield* db.chatArchiveMessageFile.findMany({
     where: { messageId: { in: messageIds } },

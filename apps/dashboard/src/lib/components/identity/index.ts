@@ -1,5 +1,11 @@
+export type { MemberCardPerson, MemberProfileView } from "./types";
 export { default as ActorAvatar } from "./ActorAvatar.svelte";
 export { default as ActorChip } from "./ActorChip.svelte";
 export { default as AgentChip } from "./AgentChip.svelte";
 export { default as AppStreamAvatar } from "./AppStreamAvatar.svelte";
 export { default as IdentityName } from "./IdentityName.svelte";
+export { default as MemberCard } from "./MemberCard.svelte";
+export { default as MemberHoverCard, MEMBER_NAME_LINK_CLASS } from "./MemberHoverCard.svelte";
+export { default as MemberProfileHeader } from "./MemberProfileHeader.svelte";
+export { hoverCardMemberId, MEMBER_CARD_SURFACE_CLASS } from "./memberCard";
+export { PROFILE_CARD_HREF, PROFILE_CARD_SECTION_ID } from "./memberProfile";

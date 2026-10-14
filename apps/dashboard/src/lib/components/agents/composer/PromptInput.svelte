@@ -15,6 +15,9 @@
     useMentionShareGate,
   } from "$lib/components/mentionShareGate";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
+  import { shouldAutofocusComposer } from "$lib/composerAutofocus";
+  import { composerEscape } from "$lib/composerEscape";
+  import { acceptDrag, acceptsDrag } from "$lib/dnd/dropRule";
   import { stashLocalEditorDraft, useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { pastedTextFileName } from "./attachmentNames";
   import BottomAccessories from "./BottomAccessories.svelte";
@@ -30,9 +33,10 @@
   interface Props {
     core: ConversationCore;
     bottomInset?: number;
+    autofocus?: boolean;
   }
 
-  let { core, bottomInset = $bindable(0) }: Props = $props();
+  let { core, bottomInset = $bindable(0), autofocus = shouldAutofocusComposer() }: Props = $props();
 
   const auth = useAuthContext();
   const reviewComments = useReviewComments();
@@ -50,6 +54,7 @@
   const tiptap = createTiptap({
     type: "agentPrompt",
     placeholder: m.common_forms_ask_anything_placeholder(),
+    extensions: [composerEscape()],
     editorClass:
       "min-h-[44px] max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-contain px-4 pt-3 pb-2",
     onSend: () => handleSubmit(),
@@ -72,6 +77,7 @@
   useLocalEditorDraft({
     scope: "agentPrompt",
     id: () => conversationId ?? core.session.chat.id,
+    sync: () => conversationId !== undefined,
     controller: tiptap,
   });
   usePromptFromUrl({
@@ -92,6 +98,18 @@
   };
 
   $effect(() => core.registerComposerFiller(fillComposer));
+
+  export const focus = () => {
+    if (tiptap.isAttached) tiptap.focus("end");
+  };
+
+  watch(
+    () => conversationId,
+    () => {
+      if (autofocus) focus();
+    },
+    { lazy: true },
+  );
 
   const disablePromptSubmit = $derived(
     !(
@@ -255,21 +273,19 @@
     return true;
   };
 
-  const dragsFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
-
   const trackDragEnter = (event: DragEvent) => {
-    if (dragsFiles(event)) dragDepth += 1;
+    if (acceptsDrag(event, "files")) dragDepth += 1;
   };
 
   const trackDragLeave = (event: DragEvent) => {
-    if (dragsFiles(event)) dragDepth = Math.max(0, dragDepth - 1);
+    if (acceptsDrag(event, "files")) dragDepth = Math.max(0, dragDepth - 1);
   };
 
   const addDroppedAttachments = (event: DragEvent) => {
     dragDepth = 0;
 
     const files = [...(event.dataTransfer?.files ?? [])];
-    if (files.length === 0) return;
+    if (!acceptsDrag(event, "files") || files.length === 0) return;
     event.preventDefault();
     attachments.add(files, "drop");
   };
@@ -281,7 +297,7 @@
   class="bg-transparent z-10 shrink-0 px-3 pb-[max(0.75rem,var(--viewport-safe-bottom,0px))] md:px-5 md:pb-[max(1.25rem,var(--viewport-safe-bottom,0px))] absolute bottom-0 left-0 right-0 w-full"
   ondragenter={trackDragEnter}
   ondragleave={trackDragLeave}
-  ondragover={(event) => event.preventDefault()}
+  ondragover={(event) => acceptDrag(event, "files")}
   ondrop={addDroppedAttachments}
 >
   <div class="mx-auto max-w-3xl">
@@ -301,6 +317,7 @@
       {dropActive}
       onSubmit={() => handleSubmit()}
       {disablePromptSubmit}
+      {autofocus}
     />
   </div>
 </section>

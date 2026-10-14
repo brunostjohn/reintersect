@@ -1,161 +1,50 @@
 import type { Tool as AiSdkTool, ToolSet } from "ai";
-import type { BuildCircleAgentToolsOptions } from "./toolkitTypes";
-import { type Tool, Toolkit } from "@effect/ai";
+import type { CircleAgentToolServices } from "./toolkitTools";
+import type { BuildCircleAgentToolsOptions, CirclePlace } from "./toolkitTypes";
 import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
-import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, Option, Record, Runtime } from "effect";
 import { lookupEmojiModelOutput } from "#ai/lookupEmojiModelOutput";
 import { ToolAudience } from "#ai/tools/audience";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
-import { ExploreRelations, ExploreRelationsLive } from "#ai/tools/exploreRelations";
-import { FindInAsset, FindInAssetLive } from "#ai/tools/findInAsset";
-import { FindInLink, FindInLinkLive } from "#ai/tools/findInLink";
-import { FindPeople, FindPeopleLive } from "#ai/tools/findPeople";
-import { Forget, ForgetLive } from "#ai/tools/forget";
-import { GetCall, GetCallLive } from "#ai/tools/getCall";
-import { GetCalls, GetCallsLive } from "#ai/tools/getCalls";
-import { GetCircles, GetCirclesLive } from "#ai/tools/getCircles";
-import { GetConversation, GetConversationLive } from "#ai/tools/getConversation";
-import { GetConversations, GetConversationsLive } from "#ai/tools/getConversations";
-import { ListCircleBookmarks, ListCircleBookmarksLive } from "#ai/tools/listCircleBookmarks";
-import { ListEmojis, ListEmojisLive } from "#ai/tools/listEmojis";
-import { LookupEmoji, LookupEmojiLive } from "#ai/tools/lookupEmoji";
-import { ReadCallChat, ReadCallChatLive } from "#ai/tools/readCallChat";
-import { ReadCallTranscript, ReadCallTranscriptLive } from "#ai/tools/readCallTranscript";
-import { Remember, RememberLive } from "#ai/tools/remember";
-import { SearchMemories, SearchMemoriesLive } from "#ai/tools/searchMemories";
-import { SearchReintersect, SearchReintersectLive } from "#ai/tools/searchReintersect";
-import { AssetViewContext, ViewAsset, ViewAssetLive } from "#ai/tools/viewAsset";
-import { ViewLink, ViewLinkLive } from "#ai/tools/viewLink";
+import { AssetViewContext } from "#ai/tools/viewAsset";
 import { viewAssetModelOutput } from "#ai/viewAssetModelOutput";
+import { DirectScopedToolkit, DirectScopedToolkitLive } from "#dmExtras/agent/scopedTools";
 import { CIRCLE_AGENT_CONNECTION_TOOL_NAMES } from "./connections";
 import { withActionLedger } from "./ledgerTools";
 import { CircleAgentWriteLedger } from "./ledgerTypes";
-import { PinToCircle, PinToCircleLive, pinToCircleOffered } from "./pinToCircle";
+import { PinToCircle, pinToCircleOffered } from "./pinToCircle";
 import { SCHEDULE_CALL_TOOL_NAME } from "./scheduleCallTool";
-import { checkBackOffered, ScheduleCheckBack, ScheduleCheckBackLive } from "./scheduleCheckBack";
-import { CircleAgentToolTurn } from "./toolkitTypes";
+import { checkBackOffered, ScheduleCheckBack } from "./scheduleCheckBack";
+import {
+  CircleWriteToolkit,
+  CircleWriteToolkitLive,
+  MEMORY_EXTRAS_TOOL_NAMES,
+  MEMORY_READ_TOOL_NAMES,
+  MEMORY_WRITE_TOOL_NAMES,
+  READ_TOOL_NAMES,
+  SharedAgentToolkit,
+  SharedAgentToolkitLive,
+  TIMED_TOOL_NAMES,
+} from "./toolkitTools";
+import { CircleAgentToolPlace, CircleAgentToolTurn } from "./toolkitTypes";
 import { withReadTimeout } from "./toolTimeout";
+import { CIRCLE_AGENT_ACTION_STORE } from "./turnState";
 import { makeCircleAgentWriteLedger } from "./writeLedger";
 
-const READ_TOOL_NAMES: ReadonlyArray<string> = [
-  SearchReintersect.name,
-  GetCircles.name,
-  ListCircleBookmarks.name,
-  GetConversations.name,
-  GetConversation.name,
-  ViewLink.name,
-  FindInLink.name,
-  ViewAsset.name,
-  FindInAsset.name,
-  GetCalls.name,
-  GetCall.name,
-  ReadCallTranscript.name,
-  ReadCallChat.name,
-  ListEmojis.name,
-  LookupEmoji.name,
-];
+type BuildCircleWriteToolsOptions = Pick<
+  BuildCircleAgentToolsOptions,
+  "turnId" | "currentUser" | "timeZone"
+> & { readonly place: CirclePlace };
 
-const MEMORY_READ_TOOL_NAMES: ReadonlyArray<string> = [SearchMemories.name, ExploreRelations.name];
-
-const MEMORY_EXTRAS_TOOL_NAMES: ReadonlyArray<string> = [FindPeople.name];
-
-const MEMORY_WRITE_TOOL_NAMES: ReadonlyArray<string> = [Remember.name, Forget.name];
-
-const TIMED_TOOL_NAMES = Array.flatten([
-  READ_TOOL_NAMES,
-  MEMORY_READ_TOOL_NAMES,
-  MEMORY_EXTRAS_TOOL_NAMES,
-  [CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS],
-]);
-
-const CircleAgentToolkit = Toolkit.make(
-  SearchReintersect,
-  GetCircles,
-  ListCircleBookmarks,
-  GetConversations,
-  GetConversation,
-  ViewLink,
-  FindInLink,
-  ViewAsset,
-  FindInAsset,
-  GetCalls,
-  GetCall,
-  ReadCallTranscript,
-  ReadCallChat,
-  ListEmojis,
-  LookupEmoji,
-  SearchMemories,
-  ExploreRelations,
-  FindPeople,
-  Remember,
-  Forget,
-  PinToCircle,
-  ScheduleCheckBack,
-);
-
-type CircleAgentToolkitTools = (typeof CircleAgentToolkit)["tools"];
-
-type ModelOutputServices =
-  | Effect.Effect.Context<ReturnType<typeof viewAssetModelOutput>>
-  | Effect.Effect.Context<ReturnType<typeof lookupEmojiModelOutput>>;
-
-type CircleAgentToolServices = Exclude<
-  Tool.Requirements<CircleAgentToolkitTools[keyof CircleAgentToolkitTools]> | ModelOutputServices,
-  | CurrentUser
-  | AgentConversationContext
-  | AssetViewContext
-  | CircleAgentToolTurn
-  | CircleAgentWriteLedger
->;
-
-const CircleAgentToolkitLive = CircleAgentToolkit.toLayer(
-  Effect.succeed({
-    SearchReintersect: SearchReintersectLive,
-    GetCircles: GetCirclesLive,
-    ListCircleBookmarks: ListCircleBookmarksLive,
-    GetConversations: GetConversationsLive,
-    GetConversation: GetConversationLive,
-    ViewLink: ViewLinkLive,
-    FindInLink: FindInLinkLive,
-    ViewAsset: ViewAssetLive,
-    FindInAsset: FindInAssetLive,
-    GetCalls: GetCallsLive,
-    GetCall: GetCallLive,
-    ReadCallTranscript: ReadCallTranscriptLive,
-    ReadCallChat: ReadCallChatLive,
-    ListEmojis: ListEmojisLive,
-    LookupEmoji: LookupEmojiLive,
-    SearchMemories: SearchMemoriesLive,
-    ExploreRelations: ExploreRelationsLive,
-    FindPeople: FindPeopleLive,
-    Remember: RememberLive,
-    Forget: ForgetLive,
-    PinToCircle: PinToCircleLive,
-    ScheduleCheckBack: ScheduleCheckBackLive,
-  } satisfies Toolkit.HandlersFrom<CircleAgentToolkitTools>),
-);
-
-export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(function* ({
+const buildCircleWriteTools = Effect.fn("circleAgent.buildCircleWriteTools")(function* ({
   turnId,
-  mode,
-  capabilities,
-  audience,
-  memoryPermissions,
   currentUser,
-  connections,
-  outcomeTools,
-  callTools,
-  agentReply,
   timeZone,
-  inputModalities,
-  onLimitReached,
-}: BuildCircleAgentToolsOptions) {
+  place: { audience, agentReply },
+}: BuildCircleWriteToolsOptions) {
   const runtime = yield* Effect.runtime<CircleAgentToolServices>();
 
-  const runPromise = Runtime.runPromise(runtime);
-  const todoSemaphore = yield* Effect.makeSemaphore(1);
   const writeLedger = yield* makeCircleAgentWriteLedger(turnId);
   const toolTurn = {
     turnId,
@@ -166,26 +55,113 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
     promiseReplyId: agentReply.replyId,
     timeZone,
   };
-  const handlerTools = yield* effectToolkitToAiSdkToolset({
-    toolkit: CircleAgentToolkit,
+  const tools: ToolSet = yield* effectToolkitToAiSdkToolset({
+    toolkit: CircleWriteToolkit,
     transformToolEffect: (effect) =>
       effect.pipe(
-        Effect.provideService(ToolAudience, audience),
         Effect.provideService(CurrentUser, currentUser),
-        Effect.provideService(AgentConversationContext, {
-          emojiCircleIds: [audience.circleId],
-          todoSemaphore,
-          memory: memoryPermissions,
-        }),
-        Effect.provideService(AssetViewContext, { codingEnabled: false, inputModalities }),
         Effect.provideService(CircleAgentToolTurn, toolTurn),
         Effect.provideService(CircleAgentWriteLedger, writeLedger),
       ),
     runtime,
-  }).pipe(Effect.provide(CircleAgentToolkitLive));
+  }).pipe(Effect.provide(CircleWriteToolkitLive));
+
+  return tools;
+});
+
+type CircleOffersOptions = Pick<
+  BuildCircleAgentToolsOptions,
+  "capabilities" | "memoryPermissions" | "connections"
+> & { readonly place: CirclePlace };
+
+const circleOffers = ({
+  capabilities,
+  memoryPermissions,
+  connections,
+  place: { mode },
+}: CircleOffersOptions) => {
+  const settled = mode === "checkBack";
+
+  return {
+    memoryWrites: capabilities.memory && !settled && !memoryPermissions.connectedCircle,
+    connections: Option.isSome(connections) && !settled,
+    pin: pinToCircleOffered({ mode, pin: capabilities.pin }),
+    checkBack: checkBackOffered(mode),
+    scheduleCall: !settled,
+  };
+};
+
+export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(function* ({
+  turnId,
+  place,
+  capabilities,
+  memoryPermissions,
+  currentUser,
+  connections,
+  outcomeTools,
+  callTools,
+  timeZone,
+  inputModalities,
+  onLimitReached,
+}: BuildCircleAgentToolsOptions) {
+  const runtime = yield* Effect.runtime<CircleAgentToolServices>();
+
+  const runPromise = Runtime.runPromise(runtime);
+  const todoSemaphore = yield* Effect.makeSemaphore(1);
+  const { audience } = place;
+  const emojiCircleIds = CircleAgentToolPlace.$match(place, {
+    Circle: (circle) => [circle.audience.circleId],
+    Direct: (direct) => direct.audience.allowedCircleIds,
+  });
+  const offers = CircleAgentToolPlace.$match(place, {
+    Circle: (circle) =>
+      circleOffers({ capabilities, memoryPermissions, connections, place: circle }),
+    Direct: (direct) => ({
+      memoryWrites: direct.offers.memoryWrites,
+      connections: direct.offers.connections && Option.isSome(connections),
+      pin: false,
+      checkBack: false,
+      scheduleCall: direct.offers.scheduleCall,
+    }),
+  });
+  const withToolContext = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provideService(ToolAudience, audience),
+      Effect.provideService(CurrentUser, currentUser),
+      Effect.provideService(AgentConversationContext, {
+        emojiCircleIds,
+        todoSemaphore,
+        memory: memoryPermissions,
+      }),
+      Effect.provideService(AssetViewContext, { codingEnabled: false, inputModalities }),
+    );
+  const handlerTools = yield* effectToolkitToAiSdkToolset({
+    toolkit: SharedAgentToolkit,
+    transformToolEffect: withToolContext,
+    runtime,
+  }).pipe(Effect.provide(SharedAgentToolkitLive));
+  const directScopedTools: ToolSet = yield* CircleAgentToolPlace.$match(place, {
+    Circle: () => Effect.succeed({}),
+    Direct: () =>
+      effectToolkitToAiSdkToolset({
+        toolkit: DirectScopedToolkit,
+        transformToolEffect: withToolContext,
+        runtime,
+      }).pipe(Effect.provide(DirectScopedToolkitLive)),
+  });
+  const placeTools = yield* CircleAgentToolPlace.$match(place, {
+    Circle: (circle) => buildCircleWriteTools({ turnId, currentUser, timeZone, place: circle }),
+    Direct: (direct) => Effect.succeed(direct.tools),
+  });
+  const directToolNames = CircleAgentToolPlace.$match(place, {
+    Circle: () => Array.empty<string>(),
+    Direct: (direct) => Record.keys(direct.tools),
+  });
 
   const modelTools: ToolSet = {
     ...handlerTools,
+    ...directScopedTools,
+    ...placeTools,
     ViewAsset: {
       ...handlerTools.ViewAsset,
       toModelOutput: ({
@@ -210,17 +186,16 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
     },
   };
 
-  const settled = mode === "checkBack";
-  const writesMemory = capabilities.memory && !settled && !memoryPermissions.connectedCircle;
   const allowed = Array.flatten([
     READ_TOOL_NAMES,
     capabilities.memory ? MEMORY_READ_TOOL_NAMES : [],
     capabilities.memory && capabilities.memoryExtras ? MEMORY_EXTRAS_TOOL_NAMES : [],
-    writesMemory ? MEMORY_WRITE_TOOL_NAMES : [],
-    Option.isSome(connections) && !settled ? CIRCLE_AGENT_CONNECTION_TOOL_NAMES : [],
-    pinToCircleOffered({ mode, pin: capabilities.pin }) ? [PinToCircle.name] : [],
-    checkBackOffered(mode) ? [ScheduleCheckBack.name] : [],
-    settled ? [] : [SCHEDULE_CALL_TOOL_NAME],
+    offers.memoryWrites ? MEMORY_WRITE_TOOL_NAMES : [],
+    offers.connections ? CIRCLE_AGENT_CONNECTION_TOOL_NAMES : [],
+    offers.pin ? [PinToCircle.name] : [],
+    offers.checkBack ? [ScheduleCheckBack.name] : [],
+    offers.scheduleCall ? [SCHEDULE_CALL_TOOL_NAME] : [],
+    directToolNames,
     Record.keys(outcomeTools),
   ]);
   const assembled: ToolSet = {
@@ -237,9 +212,21 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
 
   yield* Effect.annotateCurrentSpan({
     "circle_agent.turn_id": turnId,
-    "circle_agent.mode": mode,
+    "circle_agent.place": place._tag,
+    "circle_agent.mode": CircleAgentToolPlace.$match(place, {
+      Circle: ({ mode }) => mode,
+      Direct: () => "direct",
+    }),
     "circle_agent.tool_count": Record.size(offered),
   });
 
-  return yield* withActionLedger({ turnId, tools: { ...offered, ...timed }, onLimitReached });
+  return yield* withActionLedger({
+    turnId,
+    tools: { ...offered, ...timed },
+    onLimitReached,
+    store: CircleAgentToolPlace.$match(place, {
+      Circle: () => CIRCLE_AGENT_ACTION_STORE,
+      Direct: (direct) => direct.store,
+    }),
+  });
 });

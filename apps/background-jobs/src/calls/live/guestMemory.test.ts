@@ -1,6 +1,7 @@
 import type { FoundPerson, RetrievedMemory } from "@reintersect/agent-memory";
 import type { EchoCitation } from "./echoReads";
 import type { GuestMemoryOptions } from "./guestMemory";
+import type { LiveMemoryReach } from "./memoryReach";
 import type { ListenerCall } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
@@ -113,6 +114,10 @@ interface GuestLayerOptions {
   readonly kept?: ReadonlyArray<string>;
 }
 
+const DESIGN_SCOPE = { kind: "circle" as const, organizationId: "org_1", teamId: "team_design" };
+
+const OPEN_REACH: LiveMemoryReach = { connected: false, publicScopes: [DESIGN_SCOPE] };
+
 const guestLayer = ({ earlier = null, people = [], kept = [] }: GuestLayerOptions) => {
   const findFirst = vi.fn(() => Effect.succeed(earlier));
   const findPeople = vi.fn(() => Effect.succeed(people));
@@ -136,6 +141,7 @@ const options = (overrides: Partial<GuestMemoryOptions> = {}): GuestMemoryOption
   name: "Alex Kim",
   email: "Alex@Acme.com",
   reads: {
+    memoryReach: () => Effect.succeed(OPEN_REACH),
     newestProvenance: ({ memoryId }) =>
       Effect.succeed(memoryId === "mem_alex" ? Option.some(CITATION) : Option.none()),
   },
@@ -275,6 +281,46 @@ describe("guestMemoryEcho", () => {
         action: null,
         atMs: null,
       });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("looks for the guest in the circle, the workspace and its public circles", () => {
+    const { findPeople, layer } = guestLayer({ people: [person()] });
+
+    return Effect.gen(function* () {
+      yield* guestMemoryEcho(options({ email: null }));
+
+      expect(findPeople).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scopes: [
+            { kind: "circle", organizationId: "org_1", teamId: "team_1" },
+            { kind: "workspace", organizationId: "org_1" },
+            DESIGN_SCOPE,
+          ],
+        }),
+      );
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("looks for the guest in the circle alone when the circle is connected", () => {
+    const { findPeople, layer } = guestLayer({ people: [person()] });
+
+    return Effect.gen(function* () {
+      yield* guestMemoryEcho(
+        options({
+          email: null,
+          reads: {
+            memoryReach: () => Effect.succeed({ connected: true, publicScopes: [] }),
+            newestProvenance: () => Effect.succeed(Option.some(CITATION)),
+          },
+        }),
+      );
+
+      expect(findPeople).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scopes: [{ kind: "circle", organizationId: "org_1", teamId: "team_1" }],
+        }),
+      );
     }).pipe(Effect.provide(layer));
   });
 

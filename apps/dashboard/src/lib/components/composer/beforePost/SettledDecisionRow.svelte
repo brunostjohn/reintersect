@@ -6,7 +6,7 @@
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { circlePath } from "@reintersect/effect/schema";
-  import { DecisionMentionCard, getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
+  import { conversationTitleLabel, DecisionMentionCard } from "@reintersect/tiptap-svelte";
   import { HoverCard, IsPhone, Skeleton, useTimestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -110,7 +110,7 @@
     circleName={circle?.name}
     circleEmoji={circle?.emoji}
     circleHref={circle?.slug ? circlePath({ teamSlug: circle.slug }) : undefined}
-    parentTitle={getPostMentionDisplayLabel(revised.post?.title, m.common_labels_untitled_conversation())}
+    parentTitle={conversationTitleLabel(revised.post, m.common_labels_untitled_conversation())}
     title={revised.titleText}
     content={revised.document}
     createdAt={revised.createdAt}

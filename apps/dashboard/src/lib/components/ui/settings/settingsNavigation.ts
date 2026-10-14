@@ -10,7 +10,6 @@ import CreditCard from "@lucide/svelte/icons/credit-card";
 import Globe from "@lucide/svelte/icons/globe";
 import Import from "@lucide/svelte/icons/import";
 import Key from "@lucide/svelte/icons/key";
-import Mail from "@lucide/svelte/icons/mail";
 import Phone from "@lucide/svelte/icons/phone";
 import Plug from "@lucide/svelte/icons/plug";
 import Settings from "@lucide/svelte/icons/settings";
@@ -49,7 +48,6 @@ export interface SettingsNavigationGroup {
 
 interface GetSettingsNavigationOptions {
   isAdminOrOwner: boolean;
-  isDesktop: boolean;
   memberCircles?: MemberCircleNavigationItem[];
   pendingInvitesCount: number;
   hasAgentsFeatureFlag?: boolean;
@@ -85,7 +83,6 @@ export const gotoWithinSettings = (href: string) => {
 
 export const getSettingsNavigation = ({
   isAdminOrOwner,
-  isDesktop,
   memberCircles = [],
   pendingInvitesCount,
   hasAgentsFeatureFlag = false,
@@ -117,18 +114,12 @@ export const getSettingsNavigation = ({
             },
           ]
         : []),
-      // The desktop app delivers notifications natively, so the web push
-      // settings page only applies to browsers.
-      ...(isDesktop
-        ? []
-        : [
-            {
-              id: "notifications",
-              name: m.common_labels_notifications(),
-              icon: Bell,
-              href: "/settings/notifications",
-            },
-          ]),
+      {
+        id: "notifications",
+        name: m.common_labels_notifications(),
+        icon: Bell,
+        href: "/settings/notifications",
+      },
       {
         id: "preferences",
         name: m.settings_user_nav_preferences(),
@@ -167,13 +158,6 @@ export const getSettingsNavigation = ({
     id: "workspace",
     name: m.common_labels_workspace(),
     subsections: [
-      {
-        id: "workspace-profile",
-        name: m.settings_user_nav_workspace_profile(),
-        icon: Users,
-        href: "/settings/workspace/profile",
-        mustExactMatch: true,
-      },
       {
         id: "workspace-emoji",
         name: m.common_labels_emoji(),
@@ -242,13 +226,6 @@ export const getSettingsNavigation = ({
               name: m.common_labels_members(),
               icon: Users,
               href: "/settings/workspace/members",
-              mustExactMatch: false,
-            },
-            {
-              id: "invites",
-              name: m.common_labels_invites(),
-              icon: Mail,
-              href: "/settings/workspace/invites",
               mustExactMatch: false,
               badge: pendingInvitesCount,
             },

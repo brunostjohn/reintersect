@@ -1,12 +1,26 @@
 // @vitest-environment jsdom
 
 import type { JSONContent } from "@tiptap/core";
+import type { ReintersectMentionOptions } from "$lib/mentions/reintersectMention.svelte";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { editDrafts } from "$lib/stores/editDrafts.svelte";
 import PollEditStoryFrame from "./PollEditStoryFrame.svelte";
 
-const mocks = vi.hoisted(() => ({ toastError: vi.fn(), provideRosterMentions: vi.fn() }));
+interface CircleConnection {
+  complete: boolean;
+  identity: { readonly live: boolean } | undefined;
+}
+
+const MENTION_SURFACES = { post: "conversation", reply: "reply" } as const;
+
+const mocks = vi.hoisted(() => ({
+  toastError: vi.fn(),
+  provideRosterMentions: vi.fn(),
+  provideReintersectMention: vi.fn<(options: ReintersectMentionOptions) => void>(),
+  sealMentionPinnedItems: vi.fn(),
+  connection: { complete: true, identity: undefined } as CircleConnection,
+}));
 vi.mock("svelte-sonner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("svelte-sonner")>()),
   toast: { error: mocks.toastError },
@@ -14,6 +28,13 @@ vi.mock("svelte-sonner", async (importOriginal) => ({
 vi.mock("$lib/utils", () => ({ dev: false }));
 vi.mock("$lib/mentions/rosterMentionScope.svelte", () => ({
   provideRosterMentions: mocks.provideRosterMentions,
+}));
+vi.mock("$lib/mentions/reintersectMention.svelte", () => ({
+  provideReintersectMention: mocks.provideReintersectMention,
+  sealMentionPinnedItems: mocks.sealMentionPinnedItems,
+}));
+vi.mock("$lib/components/connect/circleConnection.svelte", () => ({
+  useCircleConnection: () => mocks.connection,
 }));
 vi.mock("@reintersect/tiptap-svelte", () => ({
   Tiptap: () => undefined,
@@ -27,10 +48,19 @@ vi.mock("@reintersect/tiptap-svelte", () => ({
   trimJsonContent: (content: JSONContent) => content,
 }));
 
+const providedReintersect = () => {
+  const [options] = mocks.provideReintersectMention.mock.calls.at(-1) ?? [];
+
+  if (!options) throw new Error("The editor did not offer Reintersect");
+
+  return options;
+};
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  mocks.connection = { complete: true, identity: undefined };
 });
 
 for (const kind of ["post", "reply"] as const) {
@@ -41,6 +71,16 @@ for (const kind of ["post", "reply"] as const) {
       const [teamId] = mocks.provideRosterMentions.mock.calls.at(-1) ?? [];
 
       expect(teamId?.()).toBe("team-poll-story");
+    });
+
+    it("offers Reintersect while editing, on the same surface as the matching composer", () => {
+      render(PollEditStoryFrame, { kind, scenario: "loading" });
+
+      expect(providedReintersect()).toMatchObject({
+        surface: MENTION_SURFACES[kind],
+        editing: true,
+      });
+      expect(mocks.sealMentionPinnedItems).toHaveBeenCalledOnce();
     });
 
     it("preserves ordinary saves before a poll query completes", async () => {
@@ -70,6 +110,30 @@ describe("post poll edit", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "Remove polls and save" }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+});
+
+describe("post edit @Reintersect", () => {
+  it("offers Reintersect while editing in a circle that is not connected", () => {
+    render(PollEditStoryFrame, { kind: "post", scenario: "loading" });
+
+    expect(providedReintersect().hidden?.()).toBe(false);
+  });
+
+  it("hides Reintersect while editing in a circle connected to Slack or Discord", () => {
+    mocks.connection = { complete: true, identity: { live: true } };
+
+    render(PollEditStoryFrame, { kind: "post", scenario: "loading" });
+
+    expect(providedReintersect().hidden?.()).toBe(true);
+  });
+
+  it("offers Reintersect again once the circle's connection ended", () => {
+    mocks.connection = { complete: true, identity: { live: false } };
+
+    render(PollEditStoryFrame, { kind: "post", scenario: "loading" });
+
+    expect(providedReintersect().hidden?.()).toBe(false);
   });
 });
 

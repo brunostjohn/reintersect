@@ -28,7 +28,9 @@ export const MEMORY_POLICY_GUIDANCE = {
     "Personal memory isn't available in a shared conversation. Ask them to tell you again in a private one, or store this at the Circle or workspace level if it's about how the team works.",
   circleWithoutId: "Name the Circle with circleId. GetCircles lists the ones you can see.",
   circleOutsideConversation:
-    "Not everyone in this conversation is in that Circle, so you can't write to its memory from here.",
+    "Not everyone in this conversation is in that Circle, so its memory isn't available from here.",
+  circleOutsideCircle:
+    "Everyone in this Circle reads your reply, so you can read the memory of this Circle, the workspace and the workspace's public Circles here, not that Circle's. Anything you remember is saved to this Circle.",
   repositoryUnavailable:
     "That repository isn't available to this workspace, so you can't write to its memory from here.",
   workspaceDenied: "You can't write workspace memory from this conversation.",
@@ -50,12 +52,30 @@ export const MEMORY_POLICY_GUIDANCE = {
   secretValue:
     "That text carries a secret value. Write the fact without it: name the variable or token and what it is for, never its value.",
   personalInCircle:
-    "Everyone in this Circle reads your reply, so only this Circle's memory and the workspace's are available here, never anyone's personal memory.",
+    "Everyone in this Circle reads your reply, so you can read the memory of this Circle, the workspace and the workspace's public Circles here, never anyone's personal memory.",
   repositoryInCircle:
-    "Everyone in this Circle reads your reply, so only this Circle's memory and the workspace's are available here, not repository memory.",
+    "Everyone in this Circle reads your reply, so you can read the memory of this Circle, the workspace and the workspace's public Circles here, not repository memory.",
   rememberOutsideCircle:
     "You can only remember something for this Circle here. Use scope circle for this Circle, and ask them to save anything else from a private conversation.",
+  personalInPair:
+    "Both people in this direct conversation read your reply, so only what the two of them share is available here, never anyone's personal memory.",
+  repositoryInPair:
+    "Both people in this direct conversation read your reply, so repository memory isn't available here.",
+  circleOutsidePair:
+    "Not both people in this direct conversation are in that Circle, so its memory isn't available here.",
+  rememberOutsidePair:
+    "From a direct conversation you can only remember something for the two people in it. Use scope pair, and ask them to save anything else from a Circle or a private conversation.",
+  pairOutsideDirect:
+    "The memory two people share only exists inside their direct conversation, so scope pair isn't available here. Use personal, circle, workspace or repository.",
 } as const;
+
+export const MemoryScopeName = Schema.Literal(
+  "personal",
+  "circle",
+  "workspace",
+  "repository",
+  "pair",
+);
 
 export const MemoryScopeArgument = Schema.Literal(
   "personal",
@@ -68,7 +88,7 @@ export const MemoryFactOutput = Schema.Struct({
   memoryId: Schema.String,
   text: Schema.String,
   kind: MemoryKindSchema,
-  scope: MemoryScopeArgument,
+  scope: MemoryScopeName,
   circleId: Schema.optional(Schema.String),
   repository: Schema.optional(Schema.String),
   aboutMemberId: Schema.optional(Schema.String),
@@ -82,7 +102,7 @@ export const MemoryRelationOutput = Schema.Struct({
   relation: Schema.String,
   object: Schema.String,
   memoryId: Schema.String,
-  scope: MemoryScopeArgument,
+  scope: MemoryScopeName,
   hop: Schema.optional(Schema.Literal(1, 2)),
 });
 
@@ -92,6 +112,7 @@ const scopeArgumentOf = Match.type<MemoryScope>().pipe(
     circle: () => "circle" as const,
     workspace: () => "workspace" as const,
     repository: () => "repository" as const,
+    pair: () => "pair" as const,
   }),
 );
 
@@ -156,7 +177,7 @@ export const requireNoSensitiveValues = (text: string, sensitiveValues: Readonly
   );
 
 export interface ResolveScopeOptions {
-  readonly scope: typeof MemoryScopeArgument.Type;
+  readonly scope: typeof MemoryScopeName.Type;
   readonly circleId?: string;
   readonly repositoryId?: string;
   readonly context: AgentMemoryToolContextValue;
@@ -216,6 +237,18 @@ export const grantResolvedScope = (context: AgentMemoryToolContextValue, scope: 
       : [...granted, scope],
   );
 
+interface GrantedScopeOptions {
+  readonly allowed: ReadonlyArray<MemoryScope>;
+  readonly matches: (candidate: MemoryScope) => boolean;
+  readonly guidance: string;
+}
+
+const grantedScope = ({ allowed, matches, guidance }: GrantedScopeOptions) =>
+  Option.match(Array.findFirst(allowed, matches), {
+    onNone: () => Effect.fail(memoryPolicyFailure(guidance)),
+    onSome: (scope) => Effect.succeed(scope),
+  });
+
 export const resolveScope = Effect.fn("ai.memoryLib.resolveScope")(function* ({
   scope,
   circleId,
@@ -229,12 +262,12 @@ export const resolveScope = Effect.fn("ai.memoryLib.resolveScope")(function* ({
   const allowed = yield* Ref.get(context.allowedScopes);
   const refusal = circleScopeRefusal({ audience, circleId, scope });
 
-  if (Option.isSome(refusal)) {
-    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE[refusal.value]);
+  if (context.connectedCircle && (scope !== "circle" || Option.isSome(refusal))) {
+    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.connectedCircleOnly);
   }
 
-  if (context.connectedCircle && scope !== "circle") {
-    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.connectedCircleOnly);
+  if (Option.isSome(refusal)) {
+    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE[refusal.value]);
   }
 
   if (scope === "personal") {
@@ -249,14 +282,20 @@ export const resolveScope = Effect.fn("ai.memoryLib.resolveScope")(function* ({
     } satisfies MemoryScope;
   }
 
+  if (scope === "pair") {
+    return yield* grantedScope({
+      allowed,
+      matches: (candidate) => candidate.kind === "pair",
+      guidance: MEMORY_POLICY_GUIDANCE.pairOutsideDirect,
+    });
+  }
+
   if (scope === "workspace") {
-    const workspace = Array.findFirst(allowed, (candidate) => candidate.kind === "workspace");
-
-    if (Option.isNone(workspace)) {
-      return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.workspaceDenied);
-    }
-
-    return workspace.value;
+    return yield* grantedScope({
+      allowed,
+      matches: (candidate) => candidate.kind === "workspace",
+      guidance: MEMORY_POLICY_GUIDANCE.workspaceDenied,
+    });
   }
 
   if (scope === "circle") {
@@ -264,16 +303,11 @@ export const resolveScope = Effect.fn("ai.memoryLib.resolveScope")(function* ({
       return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.circleWithoutId);
     }
 
-    const circle = Array.findFirst(
+    return yield* grantedScope({
       allowed,
-      (candidate) => candidate.kind === "circle" && candidate.teamId === circleId,
-    );
-
-    if (Option.isNone(circle)) {
-      return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.circleOutsideConversation);
-    }
-
-    return circle.value;
+      matches: (candidate) => candidate.kind === "circle" && candidate.teamId === circleId,
+      guidance: MEMORY_POLICY_GUIDANCE.circleOutsideConversation,
+    });
   }
 
   if (repositoryId === undefined) {

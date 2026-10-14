@@ -94,6 +94,8 @@ const lastCallQuestions = Effect.fn("calls.live.agenda.questions")(function* (ca
   const lastCall = yield* findLastCall({
     id: call.callId,
     postId: call.postId,
+    dmMemberAId: null,
+    dmMemberBId: null,
     startedAt: current?.startedAt ?? null,
   });
 

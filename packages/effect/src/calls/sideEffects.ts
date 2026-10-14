@@ -15,6 +15,7 @@ export const CallSideEffectsNoop = Layer.succeed(CallSideEffects, {
   notifyStarted: () => Effect.void,
   removeCallNotifications: () => Effect.void,
   invalidatePublicPages: () => Effect.void,
+  settleDmCall: () => Effect.void,
 });
 
 export const invalidateCallInvitePages = Effect.fn("calls.invalidateInvitePages")(

@@ -4,6 +4,7 @@ import type {
   MemorySourceMode,
 } from "@reintersect/agent-memory";
 import type { MemoryExtractionPrompt } from "@reintersect/agent-memory/prompts";
+import type { AgentMemoryExtractionTrigger } from "@reintersect/effect/services";
 import type { MemoryGenerationCall } from "#memory/observability";
 import type { MemoryModelRoute, MemorySubscriptionFallbackReason } from "#memory/types";
 import { EXTRACTION_PROMPT_VERSION, MemoryExtractionWireSchema } from "@reintersect/agent-memory";
@@ -89,6 +90,7 @@ interface GenerateMemoryExtractionOptions {
   readonly mode: MemorySourceMode;
   readonly prompt: MemoryExtractionPrompt;
   readonly route: MemoryModelRoute;
+  readonly trigger?: AgentMemoryExtractionTrigger;
 }
 
 interface GenerateOpenRouterExtractionOptions extends GenerateMemoryExtractionOptions {
@@ -102,6 +104,7 @@ const generateOpenRouterMemoryExtraction = Effect.fn("memory.extraction.openRout
   mode,
   prompt,
   route,
+  trigger,
 }: GenerateOpenRouterExtractionOptions) {
   const metadata = yield* memoryExtractionModelMetadata;
 
@@ -128,6 +131,7 @@ const generateOpenRouterMemoryExtraction = Effect.fn("memory.extraction.openRout
         reasoningEffort,
         mode: extractionMode,
         sourceKind: mode.sourceKind,
+        trigger,
       }),
     }).pipe(withMemoryExtractionRetry),
   );
@@ -152,6 +156,7 @@ const generateMemoryExtraction = Effect.fn("memory.extraction.generate")(functio
   mode,
   prompt,
   route,
+  trigger,
 }: GenerateMemoryExtractionOptions) {
   if (route.kind === "openrouter") {
     return yield* generateOpenRouterMemoryExtraction({
@@ -160,10 +165,11 @@ const generateMemoryExtraction = Effect.fn("memory.extraction.generate")(functio
       mode,
       prompt,
       route,
+      trigger,
     });
   }
 
-  return yield* generateSubscriptionMemoryExtraction({ call, mode, prompt, route }).pipe(
+  return yield* generateSubscriptionMemoryExtraction({ call, mode, prompt, route, trigger }).pipe(
     Effect.provide(route.services),
     Effect.catchTag("MemorySubscriptionCallFailed", ({ reason }) =>
       generateOpenRouterMemoryExtraction({
@@ -172,6 +178,7 @@ const generateMemoryExtraction = Effect.fn("memory.extraction.generate")(functio
         mode,
         prompt,
         route: OPENROUTER_ROUTE,
+        trigger,
       }),
     ),
   );
@@ -181,15 +188,17 @@ export interface ExtractMemoriesOptions {
   readonly mode: MemorySourceMode;
   readonly modelInput: MemoryModelInput;
   readonly route: MemoryModelRoute;
+  readonly trigger?: AgentMemoryExtractionTrigger;
 }
 
 export const extractMemories = Effect.fn("memory.extraction.initial")(
-  ({ mode, modelInput, route }: ExtractMemoriesOptions) =>
+  ({ mode, modelInput, route, trigger }: ExtractMemoriesOptions) =>
     generateMemoryExtraction({
       call: "initial",
       mode,
       prompt: createMemoryExtractionPrompt({ mode, modelInput }),
       route,
+      trigger,
     }),
 );
 
@@ -204,6 +213,7 @@ export const repairMemoryExtraction = Effect.fn("memory.extraction.repair")(
     mode,
     modelInput,
     route,
+    trigger,
     validationError,
   }: RepairMemoryExtractionOptions) =>
     generateMemoryExtraction({
@@ -216,5 +226,6 @@ export const repairMemoryExtraction = Effect.fn("memory.extraction.repair")(
         validationError,
       }),
       route,
+      trigger,
     }),
 );

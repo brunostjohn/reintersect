@@ -1,9 +1,9 @@
-import type { ChatResolvedReaction } from "#connect/chat/types";
+import type { ChatConversationAnchor, ChatResolvedReaction } from "#connect/chat/types";
 import type { DiscordConversation, DiscordDeliveryContext } from "#connect/discord/types";
 import { DiscordConnect } from "@reintersect/effect/services";
 import { Effect, HashSet, Option } from "effect";
-import { applyChatResolution } from "#connect/chat/resolution";
-import { upsertDiscordBotMessage } from "#connect/discord/botMessage";
+import { applyChatResolution, retractChatResolution } from "#connect/chat/resolution";
+import { isDiscordMessageGone, upsertDiscordBotMessage } from "#connect/discord/botMessage";
 import { renderReopenedCard, renderResolvedCard } from "#connect/discord/cards";
 import { ignoreDiscordFailure } from "#connect/discord/failures";
 import { wantedDiscordBotReactions } from "#connect/discord/reactions";
@@ -51,12 +51,20 @@ const setResolvedReaction = Effect.fn("connect.discord.setResolvedReaction")(fun
   );
 });
 
+const anchorOnMessage = ({ objectId, location }: ChatConversationAnchor): DiscordConversation => ({
+  rootObjectId: objectId,
+  parentObjectId: objectId,
+  anchorId: location.chatMessageId,
+  threadId: Option.fromNullable(location.chatThreadId),
+});
+
 export const applyResolutionToDiscord = Effect.fn("connect.discord.applyResolution")(
   (context: DiscordDeliveryContext) =>
     applyChatResolution({
       provider: "discord",
       context,
       conversation: discordConversation,
+      anchorOnMessage,
       renderResolved: renderResolvedCard,
       renderReopened: renderReopenedCard,
       upsert: ({ objectId, conversation, rendering, postable }) =>
@@ -70,4 +78,26 @@ export const applyResolutionToDiscord = Effect.fn("connect.discord.applyResoluti
         }),
       setResolvedReaction: (reaction) => setResolvedReaction(context, reaction),
     }),
+);
+
+export const retractResolutionFromDiscord = Effect.fn("connect.discord.retractResolution")(
+  (context: DiscordDeliveryContext) =>
+    Effect.flatMap(DiscordConnect, (discord) =>
+      retractChatResolution({
+        context,
+        anchorOnMessage,
+        remove: (location) =>
+          discord
+            .deleteBotMessage({
+              channelId: discordMessageChannelId(context, location),
+              messageId: location.chatMessageId,
+            })
+            .pipe(
+              withUnarchivedThread(discordMessageThreadId(context, location)),
+              Effect.asVoid,
+              Effect.catchIf(isDiscordMessageGone, () => Effect.void),
+            ),
+        setResolvedReaction: (reaction) => setResolvedReaction(context, reaction),
+      }),
+    ),
 );

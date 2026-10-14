@@ -5,6 +5,7 @@ import {
   AppStreamNotificationKeySchema,
   CallMirrorNotificationKeySchema,
   CallNotificationKeySchema,
+  ChatMessageNotificationKeySchema,
   NotificationKeySchema,
   NotificationKeys,
   TeamNotificationKeySchema,
@@ -61,5 +62,16 @@ describe("notification keys", () => {
     const key = NotificationKeys.appStream("stream-id");
 
     expect(Schema.decodeUnknownSync(NotificationKeySchema)(key)).toBe(key);
+  });
+
+  it("round-trips chat message keys through the notification key union", () => {
+    const key = NotificationKeys.chatMessage("message-id");
+
+    expect(key).toBe("chatMessage::message-id");
+    expect(Schema.decodeUnknownSync(ChatMessageNotificationKeySchema)(key)).toBe(key);
+    expect(Schema.decodeUnknownSync(NotificationKeySchema)(key)).toBe(key);
+    expect(() =>
+      Schema.decodeUnknownSync(ChatMessageNotificationKeySchema)("reply::message-id"),
+    ).toThrow();
   });
 });

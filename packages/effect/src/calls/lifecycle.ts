@@ -7,10 +7,16 @@ import { AnalyticsService } from "#services/analytics/index";
 import { writeCallEvent } from "./activity";
 import { loadMemberSubject } from "./analytics";
 import { lockCallForUpdate } from "./rows";
+import { circleScopeOf } from "./scope";
 import { CallSideEffects, invalidateCallInvitePages } from "./sideEffects";
 
+interface PostLiveCall {
+  readonly id: string;
+  readonly postId: string;
+}
+
 interface SwapPostLiveCallOptions {
-  readonly call: Pick<Call, "id" | "postId">;
+  readonly call: PostLiveCall;
   readonly expected: string | null;
 }
 
@@ -28,9 +34,7 @@ const swapPostLiveCall = Effect.fn("calls.swapPostLiveCall")(function* ({
   return swapped.count > 0;
 });
 
-const claimPostLiveCall = Effect.fn("calls.claimPostLiveCall")(function* (
-  call: Pick<Call, "id" | "postId">,
-) {
+const claimPostLiveCall = Effect.fn("calls.claimPostLiveCall")(function* (call: PostLiveCall) {
   const db = yield* PrismaService;
 
   if (yield* swapPostLiveCall({ call, expected: null })) return;
@@ -75,7 +79,11 @@ export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
 
       if (locked.status !== "scheduled") return { claimed: false, call: locked };
 
-      yield* claimPostLiveCall(locked);
+      const circle = circleScopeOf(locked);
+
+      yield* Effect.transposeMapOption(circle, ({ postId }) =>
+        claimPostLiveCall({ id: callId, postId }),
+      );
 
       const startedAt = new Date(nowMs);
       const flipped = yield* db.call.updateMany({
@@ -84,14 +92,16 @@ export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
       });
       const call: Call = { ...locked, status: "live", startedAt, processingStatus: "pending" };
 
-      yield* writeCallEvent({
-        kind: "callStarted",
-        callId,
-        postId: call.postId,
-        teamId: call.teamId,
-        actor: Option.some(starter),
-        atMs: nowMs,
-      });
+      yield* Effect.transposeMapOption(circle, ({ postId, teamId }) =>
+        writeCallEvent({
+          kind: "callStarted",
+          callId,
+          postId,
+          teamId,
+          actor: Option.some(starter),
+          atMs: nowMs,
+        }),
+      );
 
       return { claimed: flipped.count > 0, call };
     }),
@@ -104,16 +114,20 @@ export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
     circleId: result.call.teamId,
   });
 
-  yield* sideEffects.notifyStarted({ callId, starter });
+  const circle = circleScopeOf(result.call);
+
+  yield* sideEffects
+    .notifyStarted({ callId, starter })
+    .pipe(Effect.when(() => Option.isSome(circle) || result.call.scheduledFor !== null));
   yield* sideEffects.scheduleCap({ callId, startedAtMs: nowMs });
   yield* sideEffects.scheduleListen({ callId });
   yield* invalidateCallInvitePages(callId);
-  yield* Option.match(subject, {
+  yield* Option.match(Option.all({ resolved: subject, scope: circle }), {
     onNone: () => Effect.void,
-    onSome: (resolved) =>
+    onSome: ({ resolved, scope }) =>
       analytics.forSubject(resolved).capture("call_started", {
         call_id: callId,
-        post_id: result.call.postId,
+        post_id: scope.postId,
         scheduled: result.call.scheduledFor !== null,
         starter_kind: starter.kind,
       }),

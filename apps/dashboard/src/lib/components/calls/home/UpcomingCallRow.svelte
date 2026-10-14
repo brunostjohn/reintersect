@@ -2,8 +2,10 @@
   import type { UpcomingEntry } from "./types";
   import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
   import { m } from "@reintersect/copy/messages";
-  import { conversationPath } from "@reintersect/effect/schema";
+  import { conversationPath, personPath } from "@reintersect/effect/schema";
   import { Button, cn } from "@reintersect/ui";
+  import { useAuthContext } from "$lib/components/authGuard/context";
+  import { participantName } from "$lib/components/calls/block/callPeople";
   import { isInJoinWindow } from "$lib/components/calls/callCardState";
   import {
     formatDurationMinutes,
@@ -12,6 +14,7 @@
   } from "$lib/components/calls/callFormat";
   import { callSubtitle, callTitle, plainPostTitle } from "$lib/components/calls/callRecord";
   import { testIdProps } from "$lib/utils";
+  import { pairPartnerId } from "./upcomingCalls";
 
   const HOVER_UNLESS_CONTROL =
     "[@media(hover:hover){&:hover:not(:has([data-card-control]:hover))}]:bg-muted/40";
@@ -24,14 +27,32 @@
 
   const { entry, nowMs, onJoin }: Props = $props();
 
+  const auth = useAuthContext();
+
   const call = $derived(entry.call);
   const host = $derived(entry.kind === "mirror" ? entry.call.originWorkspaceName : null);
   const live = $derived(call.status === "live");
-  const conversationTitle = $derived(plainPostTitle(call.post?.title));
+  const partner = $derived.by(() => {
+    if (entry.kind !== "pair") return null;
+
+    const memberId = pairPartnerId(entry.call, auth.memberId);
+    const participant = entry.call.participants.find((person) => person.memberId === memberId);
+
+    return { memberId, name: participant === undefined ? null : participantName(participant) };
+  });
+  const conversationTitle = $derived.by(() => {
+    if (partner === null) return plainPostTitle(call.post?.title, call.post?.aiGeneratedTitle);
+
+    return partner.name === null
+      ? m.circle_chat_stream_call_untitled()
+      : m.calls_dm_title({ name: partner.name });
+  });
   const title = $derived(callTitle(call, conversationTitle));
   const subtitle = $derived(callSubtitle(call, conversationTitle));
   const href = $derived(
-    `${conversationPath({ postId: call.postId, teamSlug: call.team?.slug ?? "" })}?call=${call.id}`,
+    entry.kind === "pair"
+      ? personPath({ personId: pairPartnerId(entry.call, auth.memberId) })
+      : `${conversationPath({ postId: entry.call.postId, teamSlug: entry.call.team?.slug ?? "" })}?call=${entry.call.id}`,
   );
   const joinable = $derived(live || isInJoinWindow(call.scheduledFor, nowMs));
   const whenLabel = $derived.by(() => {

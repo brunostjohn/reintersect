@@ -89,6 +89,7 @@ import {
   ConnectChatProviderSchema,
   ConnectInviteInfoSchema,
   ConnectViewCallRecapSchema,
+  ConnectViewChatPageSchema,
   ConnectViewCircleSchema,
   ConnectViewConversationPageSchema,
   ConnectViewConversationSchema,
@@ -104,6 +105,7 @@ import {
   DiscordChooseChannelPayloadSchema,
   DiscordInstallChannelsSchema,
   DiscordInteractionAckSchema,
+  MemberBannerAccentSchema,
   ModelProviderSchema,
   ReasoningEffort,
   SlackCommandResponseSchema,
@@ -192,6 +194,11 @@ import { DownloadQuerySchema } from "#utils/imageDownload";
 
 const partsWithFilenamesAreFiles = { fieldMimeTypes: [] };
 
+export const UpdateMemberBannerPayload = Schema.Struct({
+  banner: Multipart.FilesSchema,
+  accent: MemberBannerAccentSchema,
+});
+
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
     HttpApiEndpoint.get("resolveGif", "/asset/gif")
@@ -202,6 +209,13 @@ export const AssetApi = HttpApiGroup.make("Assets")
   .add(
     HttpApiEndpoint.get("getBanner", "/asset/banner/*")
       .addError(MemberHasNoAccessToAssetError)
+      .addError(DbError)
+      .addError(S3Error)
+      .addError(NotFoundError)
+      .middleware(OrgMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("getMemberBanner", "/asset/member-banner/*")
       .addError(DbError)
       .addError(S3Error)
       .addError(NotFoundError)
@@ -412,6 +426,17 @@ export const MemberApi = HttpApiGroup.make("Members")
       .addError(DbError)
       .addError(MeilisearchError)
       .addError(AssertionError)
+      .addError(HttpApiError.HttpApiDecodeError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.patch("updateMemberBanner", "/member/me/banner")
+      .setPayload(HttpApiSchema.Multipart(UpdateMemberBannerPayload, partsWithFilenamesAreFiles))
+      .addError(PosthogError)
+      .addError(S3Error)
+      .addError(GenericError)
+      .addError(BadRequestError)
+      .addError(DbError)
       .addError(HttpApiError.HttpApiDecodeError)
       .middleware(PaidMiddleware),
   );
@@ -837,6 +862,14 @@ const ConnectViewReplyParamsSchema = Schema.Struct({
   limit: Schema.optional(ConnectViewLimitSchema),
 }).pipe(Schema.filter(isConnectViewWindow));
 
+const ConnectViewChatParamsSchema = Schema.Struct({
+  cursor: Schema.optional(ConnectViewAroundSchema),
+  direction: Schema.optional(Schema.Literal("forward", "backward")),
+  around: Schema.optional(ConnectViewAroundSchema),
+  conversation: Schema.optional(ConnectViewAroundSchema),
+  limit: Schema.optional(ConnectViewLimitSchema),
+}).pipe(Schema.filter(isConnectViewWindow));
+
 export const ConnectViewApi = HttpApiGroup.make("ConnectView")
   .add(
     HttpApiEndpoint.get("circle", "/connect/view/:connectionId/:key/circle")
@@ -867,6 +900,16 @@ export const ConnectViewApi = HttpApiGroup.make("ConnectView")
       .setPath(ConnectViewConversationPathSchema)
       .setUrlParams(ConnectViewReplyParamsSchema)
       .addSuccess(ConnectViewReplyPageSchema)
+      .addError(NotFoundError)
+      .addError(ConnectViewItemNotFoundError)
+      .addError(ConnectViewSignInRequiredError)
+      .addError(ConnectViewNotOnRosterError),
+  )
+  .add(
+    HttpApiEndpoint.get("chat", "/connect/view/:connectionId/:key/chat")
+      .setPath(ConnectViewPathSchema)
+      .setUrlParams(ConnectViewChatParamsSchema)
+      .addSuccess(ConnectViewChatPageSchema)
       .addError(NotFoundError)
       .addError(ConnectViewItemNotFoundError)
       .addError(ConnectViewSignInRequiredError)
@@ -1354,6 +1397,18 @@ export const SearchApi = HttpApiGroup.make("Search")
     HttpApiEndpoint.post("searchAnswer", "/search/answer")
       .setPayload(Schema.Struct({ query: SearchAnswerQuerySchema }))
       .addSuccess(SearchAnswerSchema)
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(HttpApiError.HttpApiDecodeError)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("searchAnswerStream", "/search/answer/stream")
+      .setPayload(Schema.Struct({ query: SearchAnswerQuerySchema }))
+      .addSuccess(
+        Schema.String.pipe(
+          HttpApiSchema.withEncoding({ kind: "Text", contentType: "text/event-stream" }),
+        ),
+      )
       .addSuccess(Schema.Void, { status: 204 })
       .addError(HttpApiError.HttpApiDecodeError)
       .middleware(PaidMiddleware),

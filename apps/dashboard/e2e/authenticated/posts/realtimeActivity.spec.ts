@@ -15,6 +15,7 @@ interface RealtimeActivityFixtures {
 const test = isolatedTest.extend<RealtimeActivityFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,

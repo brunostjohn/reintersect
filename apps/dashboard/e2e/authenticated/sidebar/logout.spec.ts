@@ -14,7 +14,8 @@ test("sidebar logout completes while another tab keeps Zero storage open", async
   await expect(blockingPage.getByTestId("circlesSidebar")).toBeVisible();
 
   await testUserPage
-    .getByRole("button", { name: `${testUser.firstName} ${testUser.lastName}`, exact: true })
+    .locator('[data-sidebar="footer"]')
+    .getByRole("button", { name: `${testUser.firstName} ${testUser.lastName}` })
     .click();
   await testUserPage.getByRole("menuitem", { name: "Sign out", exact: true }).click();
 

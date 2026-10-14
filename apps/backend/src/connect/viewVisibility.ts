@@ -1,4 +1,4 @@
-import type { Prisma } from "@reintersect/database/generatedClient";
+import type { ActorKind, Prisma } from "@reintersect/database/generatedClient";
 import { ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
 import { NotFoundError } from "@reintersect/effect/errors";
 import { Option } from "effect";
@@ -31,16 +31,66 @@ const eventsUntil = (until: Option.Option<Date>) =>
     onSome: (date) => ({ id: { lt: withUlidTimestamp(ULID_FLOOR, date.getTime() + 1) } }),
   });
 
+export const CHAT_LOCAL_AUTHOR_KINDS = [
+  "app",
+  "agent",
+  "imported",
+] as const satisfies ReadonlyArray<ActorKind>;
+
+export const visibleChatMessageFields = (until: Option.Option<Date>) =>
+  ({
+    internal: false,
+    streamEntry: { isNot: null },
+    author: { kind: { notIn: [...CHAT_LOCAL_AUTHOR_KINDS] } },
+    ...createdUntil(until),
+  }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
+
+export const PERSON_POST_AUTHOR_WHERE = {
+  kind: { notIn: ["app", "agent"] },
+} satisfies Prisma.ActorWhereInput;
+
 export const visiblePostsWhere = ({ teamId, until, publicPostId }: ViewVisibility) =>
   ({
     teamId,
     appStreamId: null,
-    author: { kind: { notIn: ["app", "agent"] } },
+    mergedIntoPostId: null,
+    OR: [
+      { author: PERSON_POST_AUTHOR_WHERE },
+      { fromChat: true, comments: { some: visibleChatMessageFields(until) } },
+    ],
     ...createdUntil(until),
     ...Option.match(publicPostId, { onNone: () => ({}), onSome: (id) => ({ AND: [{ id }] }) }),
   }) satisfies Prisma.TeamMessageBoardPostWhereInput;
 
-export const visibleReplyFields = (until: Option.Option<Date>) =>
+export const visibleChatMessageWhere = ({ teamId, until, publicPostId }: ViewVisibility) =>
+  ({
+    teamId,
+    ...visibleChatMessageFields(until),
+    OR: [{ postId: null }, { post: { is: { appStreamId: null } } }],
+    ...Option.match(publicPostId, {
+      onNone: () => ({}),
+      onSome: (postId) => ({ AND: [{ postId }] }),
+    }),
+  }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
+
+export type ViewReplyBounds = Pick<ViewVisibility, "until" | "publicPostId">;
+
+const mirroredWhenChatBorn = (publicPostId: Option.Option<string>) =>
+  Option.match(publicPostId, {
+    onSome: () => ({}),
+    onNone: () => ({
+      AND: [
+        {
+          OR: [
+            { post: { is: { fromChat: false } } },
+            { author: { kind: { notIn: [...CHAT_LOCAL_AUTHOR_KINDS] } } },
+          ],
+        },
+      ],
+    }),
+  });
+
+export const visibleReplyFields = ({ until, publicPostId }: ViewReplyBounds) =>
   ({
     internal: false,
     author: { kind: { not: "agent" } },
@@ -48,6 +98,7 @@ export const visibleReplyFields = (until: Option.Option<Date>) =>
       { repliesToId: null },
       { repliesTo: { internal: false, author: { kind: { not: "agent" } } } },
     ],
+    ...mirroredWhenChatBorn(publicPostId),
     ...createdUntil(until),
   }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
@@ -55,7 +106,7 @@ export const visibleReplyWhere = (visibility: ViewVisibility) =>
   ({
     post: visiblePostsWhere(visibility),
     event: { is: { kind: "reply" } },
-    ...visibleReplyFields(visibility.until),
+    ...visibleReplyFields(visibility),
   }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
 export interface ViewConversationScope {
@@ -66,7 +117,7 @@ export interface ViewConversationScope {
 const visibleReplyOf = ({ visibility, postId }: ViewConversationScope) =>
   ({
     postId,
-    ...visibleReplyFields(visibility.until),
+    ...visibleReplyFields(visibility),
   }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
 export const visibleRepliesWhere = (scope: ViewConversationScope) =>
@@ -138,7 +189,7 @@ export const visibleThreadWhere = (scope: ViewConversationScope) => {
           {
             sourceComment: {
               event: { is: { kind: "reply" } },
-              ...visibleReplyFields(visibility.until),
+              ...visibleReplyFields(visibility),
             },
           },
         ],
@@ -146,6 +197,43 @@ export const visibleThreadWhere = (scope: ViewConversationScope) => {
       visibleCallEventWhere(visibility),
     ],
   } satisfies Prisma.TeamMessageBoardPostEventWhereInput;
+};
+
+export const visibleCommentWhere = (visibility: ViewVisibility) =>
+  ({
+    OR: [visibleReplyWhere(visibility), visibleChatMessageWhere(visibility)],
+  }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
+
+export interface ViewStreamScope {
+  readonly visibility: ViewVisibility;
+  readonly conversationId: Option.Option<string>;
+}
+
+const visibleStreamCallWhere = (visibility: ViewVisibility) =>
+  ({
+    ...visibleCallWhere(visibility),
+    status: { not: "cancelled" },
+  }) satisfies Prisma.CallWhereInput;
+
+export const visibleStreamWhere = ({ visibility, conversationId }: ViewStreamScope) => {
+  const message = visibleChatMessageWhere(visibility);
+  const call = visibleStreamCallWhere(visibility);
+
+  return {
+    teamId: visibility.teamId,
+    ...createdUntil(visibility.until),
+    OR: Option.match(conversationId, {
+      onNone: (): Array<Prisma.CircleStreamEntryWhereInput> => [
+        { kind: "message", message: { is: message } },
+        { kind: "conversation", post: { is: visiblePostsWhere(visibility) } },
+        { kind: "call", call: { is: call } },
+      ],
+      onSome: (postId): Array<Prisma.CircleStreamEntryWhereInput> => [
+        { kind: "message", message: { is: { ...message, postId } } },
+        { kind: "call", call: { is: { ...call, postId } } },
+      ],
+    }),
+  } satisfies Prisma.CircleStreamEntryWhereInput;
 };
 
 export const conversationNotFound = () =>

@@ -9,6 +9,7 @@
   import { formatFileSize } from "#lib/components/ui/file-preview/formatFileSize.js";
   import { FileTypeIcon, FileTypeTag } from "#lib/components/ui/file-type-icon/index.js";
   import { cn } from "#lib/utils.js";
+  import FileCard from "./FileCard.svelte";
 
   interface Props {
     fileName: string;
@@ -63,7 +64,24 @@
   };
 </script>
 
-{#if variant === "tile"}
+{#if variant === "preview"}
+  <FileCard
+    {fileName}
+    {mimeType}
+    meta={formatFileSize(size)}
+    notice={state === "failed" ? m.ui_file_preview_unavailable() : undefined}
+    label={m.ui_file_preview_open_file({ fileName })}
+    preview={snapshot}
+    {actions}
+    blurhash={state === "ready" ? null : blurhash}
+    loading={state === "loading"}
+    disabled={tileDisabled}
+    zoomable={openable}
+    onopen={openTile}
+    {attachment}
+    class={className}
+  />
+{:else if variant === "tile"}
   <div
     class={cn(
       "group/file-tile border-border/70 bg-muted/45 hover:bg-muted/70 relative flex h-16 w-56 max-w-full items-center gap-2.5 overflow-hidden rounded-xl border px-3 transition-colors",
@@ -83,7 +101,7 @@
     ></button>
 
     <span
-      class="bg-background/70 pointer-events-none relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg"
+      class="bg-background/70 pointer-events-none relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
     >
       <FileTypeIcon {fileName} {mimeType} size={16} />
       {#if blurhash && state !== "ready"}

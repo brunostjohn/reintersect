@@ -1,9 +1,13 @@
 import { Duration, Schema } from "effect";
+import { CIRCLE_VIEWS } from "./permalinkUrls";
 
 export const OBSERVED_ACTIVITY_POSTS_CAP = 30;
 export const WATCHED_ACTIVITY_TYPING_SCOPES_CAP = 30;
 export const REALTIME_ACTIVITY_FOCUS_TTL = Duration.seconds(45);
 export const REALTIME_ACTIVITY_VIEWING_TTL = Duration.seconds(45);
+export const ONLINE_TTL = Duration.seconds(45);
+export const ONLINE_RELEASE_GRACE = Duration.seconds(10);
+export const ONLINE_SCOPE_KEY = "online";
 
 /** Typing entries older than this are considered stale. */
 export const TYPING_TTL = Duration.seconds(10);
@@ -40,11 +44,17 @@ export const AgentConversationTypingScopeSchema = Schema.Struct({
   conversationId: Schema.String,
 });
 
+export const CircleTypingScopeSchema = Schema.Struct({
+  kind: Schema.Literal("circle"),
+  teamId: Schema.String,
+});
+
 export const TypingScopeSchema = Schema.Union(
   MessageTypingScopeSchema,
   PostTypingScopeSchema,
   ReplyTypingScopeSchema,
   AgentConversationTypingScopeSchema,
+  CircleTypingScopeSchema,
 );
 
 export type TypingScope = Schema.Schema.Type<typeof TypingScopeSchema>;
@@ -55,6 +65,17 @@ export const ViewingScopeSchema = Schema.Struct({
 });
 
 export type ViewingScope = Schema.Schema.Type<typeof ViewingScopeSchema>;
+
+export const CircleViewSchema = Schema.Literal(...CIRCLE_VIEWS);
+
+export const CircleViewingSchema = Schema.Struct({
+  teamId: Schema.String,
+  view: CircleViewSchema,
+});
+
+export type CircleViewing = Schema.Schema.Type<typeof CircleViewingSchema>;
+
+export const circleViewingKey = ({ teamId, view }: CircleViewing) => `${teamId}:${view}`;
 
 export const ActivityScopeSchema = Schema.Union(TypingScopeSchema, ViewingScopeSchema);
 
@@ -90,7 +111,30 @@ export const ViewingSnapshotSchema = Schema.Struct({
 
 export type ViewingSnapshot = Schema.Schema.Type<typeof ViewingSnapshotSchema>;
 
-export const ActivitySnapshotSchema = Schema.Union(TypingSnapshotSchema, ViewingSnapshotSchema);
+export const OnlineSnapshotSchema = Schema.Struct({
+  kind: Schema.Literal("onlineSnapshot"),
+  memberIds: Schema.Array(Schema.String),
+  idleMemberIds: Schema.optional(Schema.Array(Schema.String)),
+});
+
+export type OnlineSnapshot = Schema.Schema.Type<typeof OnlineSnapshotSchema>;
+
+export const OnlineChangedSchema = Schema.Struct({
+  kind: Schema.Literal("onlineChanged"),
+  onlineMemberIds: Schema.Array(Schema.String),
+  offlineMemberIds: Schema.Array(Schema.String),
+  idleMemberIds: Schema.optional(Schema.Array(Schema.String)),
+  activeMemberIds: Schema.optional(Schema.Array(Schema.String)),
+});
+
+export type OnlineChanged = Schema.Schema.Type<typeof OnlineChangedSchema>;
+
+export const ActivitySnapshotSchema = Schema.Union(
+  TypingSnapshotSchema,
+  ViewingSnapshotSchema,
+  OnlineSnapshotSchema,
+  OnlineChangedSchema,
+);
 
 export type ActivitySnapshot = Schema.Schema.Type<typeof ActivitySnapshotSchema>;
 
@@ -104,6 +148,9 @@ export const ActivityStateSchema = Schema.Struct({
     Schema.maxItems(WATCHED_ACTIVITY_TYPING_SCOPES_CAP),
   ),
   viewingPostId: Schema.NullOr(Schema.String),
+  viewingCircle: Schema.optional(Schema.NullOr(CircleViewingSchema)),
+  online: Schema.optional(Schema.Boolean),
+  idle: Schema.optional(Schema.Boolean),
   // Rollout compat (owner: Bruno): dashboards built before these fields
   // existed omit them, and a required decode would kill their presence
   // streams into a reconnect loop. Remove the defaults once the deploy
@@ -130,12 +177,26 @@ export const messageViewingRedisKey = (memberIdA: string, memberIdB: string) => 
 export const agentConversationViewingRedisKey = (conversationId: string) =>
   `${REALTIME_ACTIVITY_KEY_PREFIX}::agentConversation::{${conversationId}}::viewing`;
 
+export const circleChatViewingRedisKey = (teamId: string) =>
+  `${REALTIME_ACTIVITY_KEY_PREFIX}::circle::{${teamId}}::chat::viewing`;
+
 export const agentConversationTypingRedisKey = (conversationId: string) =>
   `${REALTIME_ACTIVITY_KEY_PREFIX}::agentConversation::{${conversationId}}::typing`;
 
 /** Redis ZSET containing the member's focused dashboard connection instances. */
 export const memberFocusedRedisKey = (memberId: string) =>
   `${REALTIME_ACTIVITY_KEY_PREFIX}::member::{${memberId}}::focused`;
+
+export const orgOnlineRedisKey = (orgId: string) =>
+  `${REALTIME_ACTIVITY_KEY_PREFIX}::org::{${orgId}}::online`;
+
+export const orgIdleRedisKey = (orgId: string) =>
+  `${REALTIME_ACTIVITY_KEY_PREFIX}::org::{${orgId}}::idle`;
+
+export const memberStatusScopeKey = (memberId: string) => `member:${memberId}:status`;
+
+export const isMemberStatusScopeKey = (scopeKey: string) =>
+  scopeKey.startsWith("member:") && scopeKey.endsWith(":status");
 
 /**
  * Redis ZSET key for a typing scope. DM keys are canonicalized over both
@@ -153,6 +214,8 @@ export const typingRedisKey = (scope: TypingScope, selfMemberId: string): string
       return `${REALTIME_ACTIVITY_KEY_PREFIX}::post::{${scope.postId}}::comment::{${scope.commentId}}::typing`;
     case "agentConversation":
       return `${REALTIME_ACTIVITY_KEY_PREFIX}::agentConversation::{${scope.conversationId}}::typing`;
+    case "circle":
+      return `${REALTIME_ACTIVITY_KEY_PREFIX}::circle::{${scope.teamId}}::typing`;
   }
 };
 
@@ -192,6 +255,8 @@ export const activityScopeKey = (scope: ActivityScope, selfMemberId: string): st
       return `post:${scope.postId}:comment:${scope.commentId}:typing`;
     case "agentConversation":
       return `agentConversation:${scope.conversationId}:typing`;
+    case "circle":
+      return `circle:${scope.teamId}:typing`;
     case "postViewing":
       return `post:${scope.postId}:viewing`;
   }

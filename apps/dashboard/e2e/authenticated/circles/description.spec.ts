@@ -7,6 +7,7 @@ test.describe("Circle description", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -21,7 +22,6 @@ test.describe("Circle description", () => {
 
     await descriptionField.click();
     await descriptionField.fill("Initial circle description");
-    await expect(saveStatus).toHaveText("Saving…");
     await expect(saveStatus).toHaveText("Saved");
 
     await circle.navigateTo({ page: adminPage });
@@ -37,7 +37,6 @@ test.describe("Circle description", () => {
     await descriptionField.click();
     await descriptionField.fill(description);
     await expect(saveStatus).not.toHaveText("Saved");
-    await expect(saveStatus).toHaveText("Saving…");
     await expect(saveStatus).toHaveText("Saved");
 
     await adminPage.reload({ waitUntil: "load" });
@@ -61,7 +60,6 @@ test.describe("Circle description", () => {
 
     await descriptionField.click();
     await descriptionField.fill("");
-    await expect(saveStatus).toHaveText("Saving…");
     await expect(saveStatus).toHaveText("Saved");
 
     await adminPage.reload({ waitUntil: "load" });

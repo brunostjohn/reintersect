@@ -49,3 +49,20 @@ export const getApiKeyMetadata = (metadata: unknown): ApiKeyMetadata | null =>
 /** Reads the workspace member scope from valid stored metadata. */
 export const getApiKeyMemberId = (metadata: unknown): string | null =>
   getApiKeyMetadata(metadata)?.memberId ?? null;
+
+export interface ApiKeyLifecycleSource {
+  readonly enabled?: boolean | null;
+  readonly expiresAtMillis: number | null;
+}
+
+export const apiKeyLifecycle = (
+  { enabled, expiresAtMillis }: ApiKeyLifecycleSource,
+  now: number,
+) => {
+  if (enabled === false) return "revoked";
+  if (expiresAtMillis !== null && expiresAtMillis <= now) return "expired";
+
+  return "active";
+};
+
+export type ApiKeyLifecycle = ReturnType<typeof apiKeyLifecycle>;

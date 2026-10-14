@@ -30,10 +30,13 @@ export interface ChatRosterMember {
   readonly actorId: string | null;
 }
 
-export type ChatRosterListState =
-  | { readonly kind: "loading"; readonly rows: number }
-  | { readonly kind: "error" }
-  | { readonly kind: "empty" }
-  | { readonly kind: "noMatch"; readonly search: string }
-  | { readonly kind: "rows" }
-  | { readonly kind: "pending" };
+export interface ChatRosterStartRow {
+  readonly id: string;
+  readonly displayName: string;
+}
+
+export interface ChatRosterRun {
+  readonly loadedRows: ReadonlyArray<unknown>;
+  readonly provenStart: boolean;
+  readonly provenEnd: boolean;
+}

@@ -32,3 +32,45 @@
     box-shadow: inset 0 0 0 2px var(--permalink-ring);
   }
 }
+
+[data-viewer-layout="virtual"] > [data-permalink-target] [data-permalink-wash],
+[data-viewer-chat-rows] > :target [data-permalink-wash] {
+  --permalink-wash: color-mix(in srgb, #773aed 18%, transparent);
+  animation: connect-viewer-permalink-flash 800ms ease-out 150ms 1;
+}
+
+.dark [data-viewer-layout="virtual"] > [data-permalink-target] [data-permalink-wash],
+.dark [data-viewer-chat-rows] > :target [data-permalink-wash] {
+  --permalink-wash: color-mix(in srgb, #a48bfa 24%, transparent);
+}
+
+@keyframes connect-viewer-permalink-flash {
+  0% {
+    background-color: transparent;
+  }
+  20% {
+    background-color: var(--permalink-wash);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes connect-viewer-permalink-settle {
+  0%,
+  40% {
+    background-color: var(--permalink-wash);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-viewer-layout="virtual"] > [data-permalink-target] [data-permalink-wash],
+  [data-viewer-chat-rows] > :target [data-permalink-wash] {
+    animation-name: connect-viewer-permalink-settle;
+    animation-timing-function: linear;
+    animation-delay: 0ms;
+  }
+}

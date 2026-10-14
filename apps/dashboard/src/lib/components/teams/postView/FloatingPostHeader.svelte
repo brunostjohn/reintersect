@@ -2,13 +2,12 @@
   import type { ConnectPeerIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
-  import type { JSONContent } from "@tiptap/core";
   import AppChip from "@reintersect/connect-svelte/components/AppChip";
   import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
   import { m } from "@reintersect/copy/messages";
-  import { contentToPlainText } from "@reintersect/tiptap-svelte";
+  import { conversationHasByline } from "@reintersect/effect/clientUtils";
+  import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
   import { cn, DropdownContextMenu } from "@reintersect/ui";
-  import removeMarkdown from "remove-markdown";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
   import { IdentityName } from "$lib/components/identity";
@@ -57,11 +56,9 @@
   }: Props = $props();
 
   const REVEAL_DURATION_MS = 200;
-  const conversationTitle = $derived(
-    removeMarkdown(contentToPlainText(post.title as unknown as JSONContent, "title")).trim() ||
-      m.common_labels_untitled_post(),
-  );
+  const conversationTitle = $derived(conversationTitleLabel(post, m.common_labels_untitled_post()));
   const author = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
+  const byline = $derived(conversationHasByline(author.kind));
 </script>
 
 <div
@@ -113,8 +110,10 @@
             <span class="truncate">
               {counterpart?.displayName ?? post.team?.name ?? m.common_labels_circle()}
             </span>
-            <span aria-hidden="true">·</span>
-            <span class="truncate"><IdentityName name={author.name} /></span>
+            {#if byline}
+              <span aria-hidden="true">·</span>
+              <span class="truncate"><IdentityName name={author.name} /></span>
+            {/if}
             {#if author.kind === "app"}
               <AppChip class="shrink-0" />
             {/if}

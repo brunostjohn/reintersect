@@ -92,7 +92,7 @@
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",
     context: { memberId: "member-story", orgId: "organization-story", userId: "user-story" },
-    current: {},
+    current: { preload: () => ({ cleanup: () => undefined, complete: Promise.resolve() }) },
     destroyView: () => undefined,
     mutateRaw: ({ mutator, args }: SubscriptionRequest) => {
       subscribedOverrides.set(args.appStreamId, mutator.mutatorName === "appStream.subscribe");

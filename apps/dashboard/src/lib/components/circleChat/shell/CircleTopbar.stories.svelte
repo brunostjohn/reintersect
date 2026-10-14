@@ -1,0 +1,123 @@
+<script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, userEvent, within } from "storybook/test";
+  import CircleTopbarPlayground from "./CircleTopbarPlayground.svelte";
+  import { storyPage, topbarActionOrder } from "./shellStoryFixtures";
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Circle chat/Topbar",
+    component: CircleTopbarPlayground,
+    parameters: { layout: "fullscreen", ...storyPage("chat") },
+  });
+
+  const PHONE = { viewport: { value: "mobile1", isRotated: false } };
+
+  interface PlayContext {
+    canvasElement: HTMLElement;
+  }
+
+  const aboutButton = (canvasElement: HTMLElement) =>
+    within(canvasElement).getByRole("button", { name: m.circle_about_label({ name: "Product" }) });
+
+  const PAGE_ACTIONS = ["members", "bookmarks", "about"];
+
+  const PHONE_ACTIONS = ["bookmarks", "about"];
+
+  const actionsInOrder =
+    (expected: ReadonlyArray<string>) =>
+    async ({ canvasElement }: PlayContext) => {
+      await expect(topbarActionOrder(canvasElement)).toEqual(expected);
+    };
+
+  const showsAboutOpen = async ({ canvasElement }: PlayContext) => {
+    await expect(aboutButton(canvasElement)).toHaveAttribute("aria-expanded", "true");
+    await actionsInOrder(PAGE_ACTIONS)({ canvasElement });
+  };
+
+  const showsCappedCount = async ({ canvasElement }: PlayContext) => {
+    const members = within(canvasElement).getByRole("link", {
+      name: m.circle_chat_shell_topbar_members_capped({ count: 99 }),
+    });
+
+    await expect(members).toHaveTextContent(m.common_counts_capped({ count: 99 }));
+  };
+
+  const togglesAbout = async ({ canvasElement }: PlayContext) => {
+    const button = aboutButton(canvasElement);
+
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(button);
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(button);
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  };
+</script>
+
+<Story name="Populated, dark" args={{ theme: "dark" }} play={actionsInOrder(PAGE_ACTIONS)} />
+
+<Story name="About open, dark" args={{ theme: "dark", aboutOpen: true }} play={showsAboutOpen} />
+
+<Story name="About open, light" args={{ theme: "light", aboutOpen: true }} play={showsAboutOpen} />
+
+<Story name="Toggles About from the header button" args={{ theme: "dark" }} play={togglesAbout} />
+
+<Story name="No bookmarks yet, dark" args={{ theme: "dark", bookmarks: false }} />
+
+<Story name="Populated, light" args={{ theme: "light" }} />
+
+<Story
+  name="Board view, dark"
+  args={{ theme: "dark", view: "board" }}
+  parameters={storyPage("board")}
+  play={actionsInOrder(PAGE_ACTIONS)}
+/>
+
+<Story
+  name="Busy circle, light"
+  args={{ theme: "light", thingsThisWeek: 48, waitingOnYou: "9+" }}
+/>
+
+<Story
+  name="More than 99 members, dark"
+  args={{ theme: "dark", crowd: true }}
+  play={showsCappedCount}
+/>
+
+<Story name="Waiting on you only, dark" args={{ theme: "dark", thingsThisWeek: 0 }} />
+
+<Story name="Empty circle, dark" args={{ theme: "dark", state: "empty" }} />
+
+<Story name="Loading, dark" args={{ theme: "dark", state: "loading" }} />
+
+<Story name="Error, light" args={{ theme: "light", state: "error" }} />
+
+<Story name="Starting a call, dark" args={{ theme: "dark", callPending: true }} />
+
+<Story
+  name="Narrow container, dark"
+  args={{ theme: "dark", narrow: true }}
+  play={actionsInOrder(PAGE_ACTIONS)}
+/>
+
+<Story
+  name="Phone, dark"
+  args={{ theme: "dark", placement: "phone" }}
+  globals={PHONE}
+  play={actionsInOrder(PHONE_ACTIONS)}
+/>
+
+<Story name="Phone, light" args={{ theme: "light", placement: "phone" }} globals={PHONE} />
+
+<Story
+  name="Phone board view, dark"
+  args={{ theme: "dark", placement: "phone", view: "board" }}
+  parameters={storyPage("board")}
+  globals={PHONE}
+/>
+
+<Story
+  name="Phone loading, dark"
+  args={{ theme: "dark", placement: "phone", state: "loading" }}
+  globals={PHONE}
+/>

@@ -2,7 +2,7 @@ import type { DraftModel } from "./draftModel.svelte";
 import type { CircleDraftGroup, CircleVisibility } from "./types";
 import { Array, Option, pipe } from "effect";
 import { circleAt, foldAt } from "./circleDraftGroup";
-import { NO_WIDENED, privateIdsIn } from "./circlePrivacy";
+import { isExistingCircle, NO_WIDENED, privateIdsIn } from "./circlePrivacy";
 
 export const circlePrivateIds = (model: DraftModel, key: string) =>
   privateIdsIn([...model.channelsAt(circleAt(key)), ...model.channelsAt(foldAt(key))]);
@@ -35,7 +35,7 @@ interface VisibilityChangeOptions {
 export const visibilityChange = ({ model, key, visibility }: VisibilityChangeOptions) =>
   pipe(
     model.circle(key),
-    Option.filter(({ isGeneral }) => !isGeneral),
+    Option.filter((group) => !(group.isGeneral || isExistingCircle(group))),
     Option.flatMap((group) =>
       visibility === "public" ? madePublic(model, group) : madePrivate(model, group),
     ),
@@ -44,6 +44,7 @@ export const visibilityChange = ({ model, key, visibility }: VisibilityChangeOpt
 export const widenedCircle = (model: DraftModel, key: string) =>
   pipe(
     model.circle(key),
+    Option.filter((group) => !isExistingCircle(group)),
     Option.flatMap((group) => {
       const sources = circlePrivateIds(model, key);
 

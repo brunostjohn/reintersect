@@ -7,18 +7,13 @@ const MEMBER_ID = "memberone";
 const ATTENTION_KEY = `agentConversation::${CONVERSATION_ID}`;
 const SHARE_KEY = `agentConversation::${CONVERSATION_ID}::share::${MEMBER_ID}`;
 
-interface InboxRow {
-  deleteKeys: string[];
-}
-
 const mocks = vi.hoisted(() => ({
   beforeNavigate: undefined as (() => void) | undefined,
   clearActiveReadKey: vi.fn(),
   deleteByDeleteKey: vi.fn((args: { deleteKey: string }) => ({ kind: "delete", ...args })),
-  getInboxRows: () => [] as InboxRow[],
   markConversationRead: vi.fn((args: unknown) => ({ kind: "markRead", args })),
+  markReadByReadKey: vi.fn((args: { readKey: string }) => ({ kind: "readKey", ...args })),
   mutate: vi.fn(),
-  notificationsListQuery: vi.fn((args: unknown) => ({ kind: "notifications", args })),
   setActiveReadKey: vi.fn(),
   tryMutate: vi.fn(),
   zeroAvailable: true,
@@ -27,9 +22,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@reintersect/zero", () => ({
   mutators: {
     ai: { markConversationRead: mocks.markConversationRead },
-    notifications: { deleteByDeleteKey: mocks.deleteByDeleteKey },
+    notifications: {
+      deleteByDeleteKey: mocks.deleteByDeleteKey,
+      markReadByReadKey: mocks.markReadByReadKey,
+    },
   },
-  queries: { notifications: { list: mocks.notificationsListQuery } },
 }));
 
 vi.mock("runed", () => ({ useDebounce: () => vi.fn() }));
@@ -38,12 +35,6 @@ vi.mock("$lib/components/zero", () => ({
   useZero: () => ({
     mutate: mocks.mutate,
     tryMutate: (request: unknown) => mocks.tryMutate(request),
-  }),
-  useZeroQuery: (getQuery: () => unknown) => ({
-    get current() {
-      getQuery();
-      return mocks.getInboxRows();
-    },
   }),
 }));
 
@@ -75,84 +66,110 @@ vi.mock("$app/navigation", () => ({
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 
-const mountAttention = (lastRespondedAt?: number) =>
+interface MountAttentionOptions {
+  lastRespondedAt?: number;
+  conversationId?: () => string | undefined;
+  opened?: () => boolean;
+}
+
+const mountAttention = ({
+  lastRespondedAt,
+  conversationId = () => CONVERSATION_ID,
+  opened = () => false,
+}: MountAttentionOptions = {}) =>
   $effect.root(() => {
     useConversationAttention({
       conversation: () => undefined,
-      conversationId: () => CONVERSATION_ID,
+      conversationId,
       conversationReady: () => false,
       lastRespondedAt: () => lastRespondedAt,
+      opened,
     });
     flushSync();
   });
 
+const readKeyCalls = () =>
+  mocks.mutate.mock.calls.filter(([request]) => (request as { kind: string }).kind === "readKey");
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.beforeNavigate = undefined;
-  mocks.getInboxRows = () => [];
   mocks.zeroAvailable = true;
   mocks.tryMutate.mockImplementation((request: unknown) =>
     mocks.zeroAvailable ? mocks.mutate(request) : undefined,
   );
 });
 
-test("marks the conversation as being read without pushing a delete", () => {
+test("clears the open conversation's notifications by key without reading the inbox", () => {
   const dispose = mountAttention();
 
   expect(mocks.setActiveReadKey).toHaveBeenCalledWith(ATTENTION_KEY);
-  expect(mocks.mutate).not.toHaveBeenCalled();
-  expect(mocks.notificationsListQuery).toHaveBeenCalledWith({ isRead: true, isArchived: false });
+  expect(mocks.mutate).toHaveBeenCalledTimes(2);
+  expect(mocks.mutate).toHaveBeenCalledWith({ kind: "delete", deleteKey: ATTENTION_KEY });
+  expect(mocks.mutate).toHaveBeenCalledWith({ kind: "delete", deleteKey: SHARE_KEY });
 
   dispose();
   expect(mocks.clearActiveReadKey).toHaveBeenCalledWith(ATTENTION_KEY);
 });
 
-test("pushes only the delete keys the inbox actually carries", () => {
-  mocks.getInboxRows = () => [{ deleteKeys: [ATTENTION_KEY] }];
+test("clears each conversation once as the open conversation changes", () => {
+  const open = $state({ id: CONVERSATION_ID });
+  const dispose = mountAttention({ conversationId: () => open.id });
 
-  const dispose = mountAttention();
+  expect(mocks.mutate).toHaveBeenCalledTimes(2);
 
-  expect(mocks.mutate).toHaveBeenCalledTimes(1);
-  expect(mocks.mutate).toHaveBeenCalledWith({ kind: "delete", deleteKey: ATTENTION_KEY });
+  flushSync();
+  expect(mocks.mutate).toHaveBeenCalledTimes(2);
+
+  open.id = "conversationtwo";
+  flushSync();
+  expect(mocks.mutate).toHaveBeenCalledTimes(4);
+  expect(mocks.mutate).toHaveBeenLastCalledWith({
+    kind: "delete",
+    deleteKey: `agentConversation::conversationtwo::share::${MEMBER_ID}`,
+  });
 
   dispose();
 });
 
-test("pushes a delete for a key that lands while the conversation stays open", () => {
-  const inbox = $state<{ rows: InboxRow[] }>({ rows: [] });
-  mocks.getInboxRows = () => inbox.rows;
-
+test("leaves Activity alone while the chat is only shown, not opened", () => {
   const dispose = mountAttention();
-  expect(mocks.mutate).not.toHaveBeenCalled();
 
-  inbox.rows = [{ deleteKeys: [ATTENTION_KEY] }];
-  flushSync();
-  expect(mocks.mutate).toHaveBeenCalledTimes(1);
-
-  inbox.rows = [{ deleteKeys: [ATTENTION_KEY] }, { deleteKeys: [SHARE_KEY] }];
-  flushSync();
-  expect(mocks.mutate).toHaveBeenCalledTimes(2);
-  expect(mocks.mutate).toHaveBeenLastCalledWith({ kind: "delete", deleteKey: SHARE_KEY });
-
-  inbox.rows = [{ deleteKeys: [ATTENTION_KEY, SHARE_KEY] }];
-  flushSync();
-  expect(mocks.mutate).toHaveBeenCalledTimes(2);
+  expect(readKeyCalls()).toStrictEqual([]);
 
   dispose();
 });
 
-test("ignores delete keys belonging to another conversation", () => {
-  mocks.getInboxRows = () => [{ deleteKeys: ["agentConversation::otherconversation"] }];
+test("applies the open act once the person opens the chat", () => {
+  const open = $state({ opened: false });
+  const dispose = mountAttention({ opened: () => open.opened });
 
-  const dispose = mountAttention();
+  expect(readKeyCalls()).toStrictEqual([]);
 
-  expect(mocks.mutate).not.toHaveBeenCalled();
+  open.opened = true;
+  flushSync();
+  expect(readKeyCalls()).toStrictEqual([[{ kind: "readKey", readKey: ATTENTION_KEY }]]);
+
+  flushSync();
+  expect(readKeyCalls()).toHaveLength(1);
+
+  dispose();
+});
+
+test("applies the open act before clearing the chat's notifications", () => {
+  const dispose = mountAttention({ opened: () => true });
+
+  expect(mocks.mutate.mock.calls.map(([request]) => request)).toStrictEqual([
+    { kind: "readKey", readKey: ATTENTION_KEY },
+    { kind: "delete", deleteKey: ATTENTION_KEY },
+    { kind: "delete", deleteKey: SHARE_KEY },
+  ]);
 
   dispose();
 });
 
 test("drops a deferred read marker after Zero teardown", () => {
-  const dispose = mountAttention(1);
+  const dispose = mountAttention({ lastRespondedAt: 1 });
   mocks.zeroAvailable = false;
 
   expect(mocks.beforeNavigate).toBeDefined();
@@ -161,7 +178,7 @@ test("drops a deferred read marker after Zero teardown", () => {
     expect.objectContaining({ conversationId: CONVERSATION_ID }),
   );
   expect(mocks.tryMutate).toHaveBeenCalledOnce();
-  expect(mocks.mutate).not.toHaveBeenCalled();
+  expect(mocks.mutate).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "markRead" }));
 
   dispose();
 });

@@ -7,6 +7,14 @@ import { Effect, Match, Option, pipe } from "effect";
 import { DbError } from "#errors/index";
 import { readCachedVerdict } from "#passport/cache";
 import { passportEnabled } from "#passport/flag";
+import { countPublicMessages } from "#publicLinks/snapshot/chatRows";
+
+const LIVE_CIRCLE_SELECT = {
+  name: true,
+  emoji: true,
+  external: true,
+  connectPeer: { select: { id: true } },
+} satisfies Prisma.TeamSelect;
 
 const LIVE_LINK_SELECT = {
   id: true,
@@ -15,6 +23,8 @@ const LIVE_LINK_SELECT = {
   organizationId: true,
   createdById: true,
   passportMemberId: true,
+  teamId: true,
+  shape: true,
   includeReplies: true,
   title: true,
   snapshotAt: true,
@@ -33,9 +43,18 @@ const LIVE_LINK_SELECT = {
       id: true,
       teamId: true,
       currentDecisionId: true,
-      team: {
-        select: { name: true, emoji: true, external: true, connectPeer: { select: { id: true } } },
-      },
+      fromChat: true,
+      mergedIntoPostId: true,
+      team: { select: LIVE_CIRCLE_SELECT },
+    },
+  },
+  message: {
+    select: {
+      id: true,
+      teamId: true,
+      internal: true,
+      repliesTo: { select: { internal: true } },
+      team: { select: LIVE_CIRCLE_SELECT },
     },
   },
   agentConversation: { select: { id: true, memberId: true, deletedAt: true } },
@@ -72,19 +91,26 @@ const bearerStillHasPassport = Effect.fn("publicLinks.bearerStillHasPassport")(f
   return Option.getOrElse(verdict, () => true);
 });
 
-const sharerCanReadPost = Effect.fn("publicLinks.sharerCanReadPost")(function* (link: LiveLink) {
+interface SharerCanReadCircleOptions {
+  readonly link: LiveLink;
+  readonly teamId: string;
+  readonly team: Prisma.TeamGetPayload<{ select: typeof LIVE_CIRCLE_SELECT }>;
+}
+
+const sharerCanReadCircle = Effect.fn("publicLinks.sharerCanReadCircle")(function* ({
+  link,
+  teamId,
+  team,
+}: SharerCanReadCircleOptions) {
   const db = yield* PrismaService;
 
-  const { post } = link;
-
-  if (post === null || post.team.external || post.team.connectPeer !== null) return false;
-  if (link.kind === "decision" && post.currentDecisionId === null) return false;
+  if (team.external || team.connectPeer !== null) return false;
 
   const readable = yield* db.team
     .count({
       where: {
         AND: [
-          { id: post.teamId },
+          { id: teamId },
           teamAccessibleBy({
             memberId: link.createdById,
             orgId: link.organizationId,
@@ -98,11 +124,56 @@ const sharerCanReadPost = Effect.fn("publicLinks.sharerCanReadPost")(function* (
   return readable > 0;
 });
 
+const sharerCanReadPost = (link: LiveLink) =>
+  pipe(
+    Option.fromNullable(link.post),
+    Option.filter(
+      ({ currentDecisionId }) => link.kind !== "decision" || currentDecisionId !== null,
+    ),
+    Option.filter(
+      ({ mergedIntoPostId }) => link.kind !== "chatConversation" || mergedIntoPostId === null,
+    ),
+    Option.match({
+      onNone: () => Effect.succeed(false),
+      onSome: ({ teamId, team }) => sharerCanReadCircle({ link, teamId, team }),
+    }),
+  );
+
+const conversationHasPublicMessages = (link: LiveLink) =>
+  pipe(
+    Option.fromNullable(link.post),
+    Option.filter(({ fromChat }) => fromChat),
+    Option.match({
+      onNone: () => Effect.succeed(true),
+      onSome: ({ id }) => Effect.map(countPublicMessages(id), (count) => count > 0),
+    }),
+  );
+
+const sharerCanReadSharedPost = (link: LiveLink) =>
+  Effect.if(sharerCanReadPost(link), {
+    onTrue: () => conversationHasPublicMessages(link),
+    onFalse: () => Effect.succeed(false),
+  });
+
+const sharerCanReadMessage = (link: LiveLink) =>
+  pipe(
+    Option.fromNullable(link.message),
+    Option.filter(({ internal, repliesTo }) => !internal && repliesTo?.internal !== true),
+    Option.flatMap(({ teamId, team }) =>
+      Option.all({ teamId: Option.fromNullable(teamId), team: Option.fromNullable(team) }),
+    ),
+    Option.match({
+      onNone: () => Effect.succeed(false),
+      onSome: ({ teamId, team }) => sharerCanReadCircle({ link, teamId, team }),
+    }),
+  );
+
 const sharerCanRead = (link: LiveLink) =>
   Match.value(link.kind).pipe(
     Match.when("agentChat", () => Effect.succeed(ownerCanReadChat(link))),
     Match.when("passport", () => bearerStillHasPassport(link)),
-    Match.whenOr("post", "decision", () => sharerCanReadPost(link)),
+    Match.whenOr("post", "decision", "chatConversation", () => sharerCanReadSharedPost(link)),
+    Match.when("chatMessage", () => sharerCanReadMessage(link)),
     Match.exhaustive,
   );
 

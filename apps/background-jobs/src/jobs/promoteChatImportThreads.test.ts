@@ -11,6 +11,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Array, Cause, Effect, Exit, Layer, Logger, Option, Ref } from "effect";
+import { ChatImportServicesTest } from "#chatImport/chat/testFixtures";
 import { PROMOTION_THREADS_PER_JOB } from "#chatImport/constants";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { PromoteChatImportThreads } from "#jobs/promoteChatImportThreads";
@@ -37,7 +38,12 @@ const UNREADABLE_ROW = new Error("Unreadable archive row");
 
 const dbsLayer = createAllDbsLayer({ seed: true });
 
-const testLayer = Layer.mergeAll(dbsLayer, ChatImportSchedulingTest, MemorySchedulingRecorder);
+const testLayer = Layer.mergeAll(
+  dbsLayer,
+  ChatImportSchedulingTest,
+  MemorySchedulingRecorder,
+  ChatImportServicesTest,
+);
 
 interface FailingThreadOptions {
   readonly failure: Error;

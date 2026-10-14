@@ -28,14 +28,17 @@
     STORY_CALL_SUMMARY_QUOTE,
     STORY_CALL_SUMMARY_UPDATE,
     STORY_CALL_TURN,
+    STORY_CHAT_MESSAGE,
     STORY_CIRCLE,
     STORY_CIRCLE_SETTINGS_ACTION,
     STORY_DECIDED_POST,
     STORY_DECISION,
+    STORY_DERIVED_POST,
     STORY_EMPTY_ASK,
     STORY_EXCERPT_FILE,
     STORY_EXTERNAL_POST,
     STORY_EXTERNAL_REPLY,
+    STORY_FILED_CHAT_MESSAGE,
     STORY_IMAGE_FILE,
     STORY_IMPORTED_MESSAGE,
     STORY_LINK,
@@ -83,10 +86,23 @@
   </PaletteRowStoryFrame>
 </Story>
 
+<Story asChild name="Chat message">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CHAT_MESSAGE} {onSelect} />
+    <PaletteResultRow result={STORY_FILED_CHAT_MESSAGE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
 <Story asChild name="Unloaded conversation and reply authors">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={{ ...STORY_POST, author: null }} {onSelect} />
     <PaletteResultRow result={{ ...STORY_REPLY, author: null }} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Conversation derived from chat">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_DERIVED_POST} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

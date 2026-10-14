@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import type { ConversationEvent, ConversationEventReply } from "./types";
+import type { ConversationEvent, FiledReply } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
@@ -10,6 +10,7 @@ import { expect, test, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
 import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
+import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 import ConversationEventRow from "./ConversationEventRow.svelte";
 
 const prefetch = vi.hoisted(() => vi.fn());
@@ -117,7 +118,7 @@ const replyEvent = (id: string, repliesToId: string | null = null) =>
     replyId: id,
     actorMemberId: null,
     decisionId: null,
-    reply: { id, repliesToId },
+    reply: { id, postId: "post", repliesToId },
   }) as unknown as ConversationEvent;
 
 const selectedRootId = createUlid(1000);
@@ -237,6 +238,7 @@ test.each([
 ])(
   "renders agent execution activity with a %s conversation",
   async (_label, agentConversation, href) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const target = document.createElement("div");
     document.body.append(target);
     const component = mount(ConversationEventRow, {
@@ -265,6 +267,8 @@ test.each([
         const options = prefetch.mock.lastCall?.[0];
         expect(options().queries).toBeUndefined();
         await fireEvent.pointerEnter(link, { pointerType: "mouse" });
+        await fireEvent.pointerMove(link, { pointerType: "mouse", movementX: 3 });
+        vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
         flushSync();
         expect(options().queries).toBeDefined();
         expect(link.getAttribute("aria-expanded")).toBe("false");
@@ -275,6 +279,7 @@ test.each([
     } finally {
       await unmount(component);
       target.remove();
+      vi.useRealTimers();
     }
   },
 );
@@ -315,9 +320,9 @@ const replyOf = ({ author, content }: ReplyOptions) =>
     editedAt: null,
     reactions: [],
     subscribers: [],
-  }) as unknown as ConversationEventReply;
+  }) as unknown as FiledReply;
 
-const renderReply = async (reply: ConversationEventReply) => {
+const renderReply = async (reply: FiledReply) => {
   const { default: Reply } =
     await vi.importActual<typeof import("./Reply.svelte")>("./Reply.svelte");
   const target = document.createElement("div");

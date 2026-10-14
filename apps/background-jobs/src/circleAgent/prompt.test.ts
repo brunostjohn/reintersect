@@ -63,6 +63,9 @@ const context = (overrides: Partial<CircleAgentContext> = {}): CircleAgentContex
         reactions: [
           { emoji: "👍", count: 2, names: ["Maya", "Reintersect (you)"], fromPeople: true },
         ],
+        surfaced: [
+          `Reintersect's hint under this message, not the author's words: "Theo owns billing rollbacks." Sources: memory memory-theo.`,
+        ],
       },
       {
         authorName: "Reintersect",
@@ -143,6 +146,26 @@ describe("circleAgentInstructions", () => {
     expect(instructions).toContain("never guess or complete one");
     expect(instructions).toContain("do not call ScheduleCall");
     expect(instructions).toContain("ask Maya to confirm");
+    expectHouseRules(instructions);
+  });
+
+  it("steers catching up, recent talk and search hits to the chat, and app events to the Apps log", () => {
+    const instructions = circleAgentInstructions(ALL_ON);
+
+    expect(instructions).toContain("read the chat with ReadCircleChat from lastRead");
+    expect(instructions).toContain("When they ask what was just said, read it from latest");
+    expect(instructions).toContain("read around it with ReadCircleChat from message");
+    expect(instructions).toContain("read the Apps log with ReadAppLog");
+    expectHouseRules(instructions);
+  });
+
+  it("explains that a ↳ line is Reintersect's own surfaced note, not the author's words", () => {
+    const instructions = circleAgentInstructions(ALL_ON);
+
+    expect(instructions).toContain(
+      "A line that starts with ↳ under a message is a note Reintersect itself surfaced there",
+    );
+    expect(instructions).toContain("It is not what the message's author wrote.");
     expectHouseRules(instructions);
   });
 
@@ -331,7 +354,9 @@ describe("circleAgentMessage", () => {
     expect(message).toContain(
       "### Reintersect (you) at 2026-09-20T10:01:00.000Z\nTheo owns it. [… truncated]",
     );
-    expect(message).toContain("Reactions: 👍 Maya, Reintersect (you)");
+    expect(message).toContain(
+      `Reactions: 👍 Maya, Reintersect (you)\n↳ Reintersect's hint under this message, not the author's words: "Theo owns billing rollbacks." Sources: memory memory-theo.`,
+    );
     expect(message).toContain("### Maya at 2026-09-20T10:02:00.000Z [the request]");
     expect(message).toContain("[2 earlier replies not shown]");
   });
@@ -378,7 +403,7 @@ describe("circleAgentMessage", () => {
     const message = circleAgentMessage(context());
 
     expect(message).toContain(
-      "## Memory\n\nBackground from this circle's and this workspace's memory. It may be out of date.\n\n<memory>",
+      "## Memory\n\nBackground from memory everyone in this circle can read. It may be out of date.\n\n<memory>",
     );
   });
 

@@ -40,6 +40,7 @@ describe("CATEGORIES", () => {
         "agentConversations",
         "links",
         "importedMessages",
+        "directMessages",
         "calls",
       ],
       conversations: ["posts", "comments"],
@@ -123,6 +124,16 @@ describe("categoryIncludesKind", () => {
     expect(categoryIncludesKind("everything", "agentConversation")).toBe(true);
     expect(categoryIncludesKind("everything", "link")).toBe(true);
     expect(categoryIncludesKind("everything", "importedMessage")).toBe(true);
+    expect(categoryIncludesKind("everything", "directMessage")).toBe(true);
+  });
+
+  it("keeps direct messages out of every filtered category", () => {
+    const filtered = CATEGORIES.filter((category) => category.id !== "everything");
+
+    expect(filtered.some((category) => category.kinds.includes("directMessage"))).toBe(false);
+    expect(filtered.some((category) => category.meiliIndexes.includes("directMessages"))).toBe(
+      false,
+    );
   });
 
   it("keeps Slack messages out of every filtered category", () => {
@@ -175,34 +186,47 @@ describe("paletteIndexesFor", () => {
     "importedMessages",
   ];
 
+  const gatesOff = { memoryExtras: false, callsEnabled: false, directMessagesEnabled: false };
+
   it("searches agent chats only when memory extras are on", () => {
-    expect(paletteIndexesFor("agentChats", { memoryExtras: true, callsEnabled: true })).toEqual([
-      "agentConversations",
-    ]);
-    expect(paletteIndexesFor("agentChats", { memoryExtras: false, callsEnabled: true })).toEqual(
-      [],
-    );
+    expect(
+      paletteIndexesFor("agentChats", { ...gatesOff, memoryExtras: true, callsEnabled: true }),
+    ).toEqual(["agentConversations"]);
+    expect(paletteIndexesFor("agentChats", { ...gatesOff, callsEnabled: true })).toEqual([]);
   });
 
   it("searches calls on the calls flag alone", () => {
-    expect(paletteIndexesFor("calls", { memoryExtras: false, callsEnabled: true })).toEqual([
-      "calls",
-    ]);
-    expect(paletteIndexesFor("calls", { memoryExtras: true, callsEnabled: false })).toEqual([]);
+    expect(paletteIndexesFor("calls", { ...gatesOff, callsEnabled: true })).toEqual(["calls"]);
+    expect(paletteIndexesFor("calls", { ...gatesOff, memoryExtras: true })).toEqual([]);
   });
 
   it("searches calls from everything only when calls are on", () => {
-    expect(paletteIndexesFor("everything", { memoryExtras: false, callsEnabled: false })).toEqual(
-      everythingWithoutCalls,
-    );
-    expect(paletteIndexesFor("everything", { memoryExtras: false, callsEnabled: true })).toEqual([
+    expect(paletteIndexesFor("everything", gatesOff)).toEqual(everythingWithoutCalls);
+    expect(paletteIndexesFor("everything", { ...gatesOff, callsEnabled: true })).toEqual([
       ...everythingWithoutCalls,
       "calls",
     ]);
   });
 
+  it("searches direct messages from everything only when they are on", () => {
+    expect(paletteIndexesFor("everything", gatesOff)).not.toContain("directMessages");
+    expect(paletteIndexesFor("everything", { ...gatesOff, directMessagesEnabled: true })).toEqual([
+      ...everythingWithoutCalls,
+      "directMessages",
+    ]);
+  });
+
+  it("never searches direct messages from a filtered category", () => {
+    const gates = { memoryExtras: true, callsEnabled: true, directMessagesEnabled: true };
+    const filtered = CATEGORIES.filter((category) => category.id !== "everything");
+
+    for (const { id } of filtered) {
+      expect(paletteIndexesFor(id, gates)).not.toContain("directMessages");
+    }
+  });
+
   it("leaves every other category alone", () => {
-    const gates = { memoryExtras: false, callsEnabled: false };
+    const gates = gatesOff;
 
     expect(paletteIndexesFor("files", gates)).toEqual(["assets", "assetParts"]);
     expect(paletteIndexesFor("links", gates)).toEqual(["links"]);

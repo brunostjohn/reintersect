@@ -1,18 +1,15 @@
 <script lang="ts" generics="TRow">
-  import type { VirtualItem } from "@reintersect/virtual-svelte";
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import type {
     ViewerAnchor,
-    ViewerEdgeState,
+    ViewerListEntry,
     ViewerListTarget,
     ViewerNeighbour,
     ViewerPaging,
     ViewerRun,
+    ViewerSeed,
   } from "./types";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { m } from "@reintersect/copy/messages";
-  import Button from "@reintersect/ui/components/Button";
   import {
     measureRow,
     RunesVirtualizer,
@@ -21,18 +18,14 @@
   } from "@reintersect/virtual-svelte";
   import { Array, Option } from "effect";
   import { flushSync, untrack } from "svelte";
+  import ViewerListEdge from "./ViewerListEdge.svelte";
   import { captureViewerAnchor } from "./viewerAnchorCapture.svelte";
   import { DelayedFlag } from "./viewerDelayedFlag.svelte";
   import { flowMeasurements, measureBorderBox, scrollMarginOf } from "./viewerHandover";
   import { ViewerLanding } from "./viewerLanding.svelte";
-  import { edgeState, flowWindow, isPrepend, neighbourAt } from "./viewerPages";
+  import { edgeState, entryListTarget, flowWindow, isPrepend, neighbourAt } from "./viewerPages";
   import { scrollParentOf, suppressOverflowAnchor } from "./viewerScroller";
   import "./viewerPermalinkRing.css";
-
-  interface ViewerSeed {
-    readonly measurements: VirtualItem[];
-    readonly offset: number;
-  }
 
   interface Props {
     run: ViewerRun<TRow>;
@@ -41,13 +34,24 @@
     idOf: (row: TRow) => string;
     estimateSize: number;
     target: ViewerListTarget | null;
+    entry?: ViewerListEntry;
     onAnchor?: (anchor: ViewerAnchor) => void;
     row: Snippet<[TRow, ViewerNeighbour<TRow>, ViewerNeighbour<TRow>]>;
     skeleton: Snippet;
   }
 
-  const { run, paging, keyOf, idOf, estimateSize, target, onAnchor, row, skeleton }: Props =
-    $props();
+  const {
+    run,
+    paging,
+    keyOf,
+    idOf,
+    estimateSize,
+    target,
+    entry = "start",
+    onAnchor,
+    row,
+    skeleton,
+  }: Props = $props();
 
   const EDGE_INSET_PX = 64;
   const PREFETCH_VIEWPORTS = 1.5;
@@ -55,12 +59,16 @@
   const SPINNER_DELAY_MS = 150;
   const VEIL_SKELETON_DELAY_MS = 120;
   const ROW_CLASS = "flow-root scroll-mt-[var(--connect-viewer-scroll-margin,1.5rem)]";
+  const ENTERING_CLASS = "[@media(scripting:enabled)]:invisible";
 
   // svelte-ignore state_referenced_locally
   let applied = $state.raw(run);
   let listElement = $state<HTMLElement | null>(null);
   let scrollMargin = $state(0);
   let seed = $state.raw<ViewerSeed | null>(null);
+
+  const entryTarget = untrack(() => entryListTarget({ rows: run.rows, entry, keyOf }));
+  const landingTarget = $derived(target ?? entryTarget);
 
   const scrollElement = $derived(
     listElement === null ? null : scrollParentOf(listElement.parentElement),
@@ -100,10 +108,11 @@
   });
 
   const virtual = $derived(seed !== null && virtualizer.scrollElement !== null);
+  const entering = $derived(entryTarget !== null && !virtual && target?.placement !== "center");
   const flowRange = $derived(
     flowWindow({
       count: applied.rows.length,
-      anchor: target === null ? 0 : indexOfKey(target.key),
+      anchor: landingTarget === null ? 0 : indexOfKey(landingTarget.key),
     }),
   );
 
@@ -251,7 +260,7 @@
   });
 
   $effect(() => {
-    const next = target;
+    const next = landingTarget;
     if (next === null || !virtual) return;
 
     untrack(() => {
@@ -308,30 +317,9 @@
   });
 </script>
 
-{#snippet edgeRegion(edge: "start" | "end", status: ViewerEdgeState)}
-  <div
-    class={[virtual && "absolute inset-x-0", "flex items-center justify-center"]}
-    style:top={virtual ? `${edgeTop(edge)}px` : null}
-    style:height="{EDGE_INSET_PX}px"
-    data-viewer-edge={edge}
-  >
-    {#if status === "failed"}
-      <Button variant="outline" size="sm" onclick={() => fetchEdge(edge)}>
-        {m.common_actions_try_again()}
-      </Button>
-    {:else if status === "fetching" && spinner.current}
-      <LoaderCircle
-        class="size-5 animate-spin text-muted-foreground motion-reduce:animate-none"
-        role="status"
-        aria-label={m.common_status_loading()}
-      />
-    {/if}
-  </div>
-{/snippet}
-
 <div
   bind:this={listElement}
-  class="relative w-full shrink-0"
+  class={["relative w-full shrink-0", entering && ENTERING_CLASS]}
   style:height={virtual ? `${virtualizer.totalSize}px` : null}
   style:visibility={landing.active ? "hidden" : null}
   aria-busy={landing.active}
@@ -356,7 +344,14 @@
   {/if}
 
   {#if !applied.provenStart}
-    {@render edgeRegion("start", startEdge)}
+    <ViewerListEdge
+      edge="start"
+      status={startEdge}
+      top={virtual ? edgeTop("start") : null}
+      height={EDGE_INSET_PX}
+      spinner={spinner.current}
+      onRetry={() => fetchEdge("start")}
+    />
   {/if}
 
   {#if !virtual && flowRange.from > 0}
@@ -388,6 +383,13 @@
   {/if}
 
   {#if !applied.provenEnd}
-    {@render edgeRegion("end", endEdge)}
+    <ViewerListEdge
+      edge="end"
+      status={endEdge}
+      top={virtual ? edgeTop("end") : null}
+      height={EDGE_INSET_PX}
+      spinner={spinner.current}
+      onRetry={() => fetchEdge("end")}
+    />
   {/if}
 </div>

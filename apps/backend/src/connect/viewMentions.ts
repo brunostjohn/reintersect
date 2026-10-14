@@ -69,7 +69,7 @@ export const loadViewMentions = Effect.fn("connect.view.mentions")(function* ({
               comments: {
                 where: {
                   event: { is: { kind: "reply" } },
-                  ...visibleReplyFields(visibility.until),
+                  ...visibleReplyFields(visibility),
                 },
               },
             },

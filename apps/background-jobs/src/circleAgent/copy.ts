@@ -72,7 +72,7 @@ export const staleModelReply = (member: ReplyMember) => [
   textNode(" signs in to their model again in Settings. Mention me again after that."),
 ];
 
-const RUN_AGENT_NAMES = {
+export const RUN_AGENT_NAMES = {
   claudeCode: "Claude Code",
   codex: "Codex",
 } as const satisfies Record<CircleRunAgent, string>;
@@ -153,6 +153,14 @@ export const forgotLine = (circle: ReplyCircle, ending: MemoryLineEnding = ":") 
   textNode("Forgot this for everyone in "),
   circleMention(circle),
   textNode(ending),
+];
+
+export const pairRememberedLine = (ending: MemoryLineEnding = ":") => [
+  textNode(`Remembered for the two of you${ending}`),
+];
+
+export const pairForgotLine = (ending: MemoryLineEnding = ":") => [
+  textNode(`Forgot this for the two of you${ending}`),
 ];
 
 export const memoryChangeFailedLine = (kind: MemoryChangeKind) =>

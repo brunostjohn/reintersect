@@ -112,6 +112,7 @@ export const seedPollPlayground = Effect.gen(function* () {
         create: {
           id: pollPlaygroundId("reply", reply.key),
           postId: pollPlaygroundId("post", "01"),
+          teamId: POLL_PLAYGROUND_TEAM_ID,
           authorId: BRUNO_MEMBER_ID,
           createdAt: new Date(now + index),
           repliesToId: index === 0 ? null : pollPlaygroundId("reply", "13"),

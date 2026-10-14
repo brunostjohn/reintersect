@@ -79,6 +79,7 @@
         (controller.total > 0 || controller.complete) &&
         !leadingQuery.stale &&
         (leadingQuery.complete || leadingQuery.error !== undefined)),
+    "notifications",
   );
 
   const dayOf = (notification: NotificationRow) => notificationDayStart(notification.createdAt);

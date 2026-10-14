@@ -1,3 +1,5 @@
+import type { FindPeopleForTopicOptions } from "@reintersect/agent-memory";
+import type { LiveMemoryReach } from "./memoryReach";
 import type { ListenerCall } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
@@ -27,10 +29,27 @@ const CALL: ListenerCall = {
 
 const WORKSPACE_SCOPE_KEY = scopeKey({ kind: "workspace", organizationId: REINTERSECT_ORG_ID });
 
+const OPEN_REACH: LiveMemoryReach = { connected: false, publicScopes: [] };
+
+const DESIGN_SCOPE = {
+  kind: "circle" as const,
+  organizationId: REINTERSECT_ORG_ID,
+  teamId: "absent-reads-design-public",
+};
+
+const peopleSearches: FindPeopleForTopicOptions[] = [];
+
 const TestLayer = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
   Layer.succeed(AgentMemory, {
-    entities: { findPeople: () => Effect.succeed([]) },
+    entities: {
+      findPeople: (options: FindPeopleForTopicOptions) =>
+        Effect.sync(() => {
+          peopleSearches.push(options);
+
+          return [];
+        }),
+    },
   } as unknown as AgentMemory),
 );
 
@@ -101,6 +120,7 @@ describe("absentReadsLive", () => {
         const topics = yield* reads.topicsFor({
           call: CALL,
           memberIds: [BRUNO_MEMBER_ID, FABIA_MEMBER_ID],
+          reach: OPEN_REACH,
           text: "The invoices are late again.",
         });
 
@@ -187,10 +207,65 @@ describe("absentReadsLive", () => {
         const topics = yield* reads.topicsFor({
           call: CALL,
           memberIds: [FABIA_MEMBER_ID],
+          reach: OPEN_REACH,
           text: "The pricing page is late.",
         });
 
         expect(topics[0]?.entities).toEqual(["invoices"]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads the circle, the workspace and the workspace's public circles in an unconnected circle",
+    () =>
+      Effect.gen(function* () {
+        const reads = yield* absentReadsLive;
+
+        peopleSearches.length = 0;
+        yield* reads.topicsFor({
+          call: CALL,
+          memberIds: [FABIA_MEMBER_ID],
+          reach: { connected: false, publicScopes: [DESIGN_SCOPE] },
+          text: "The invoices are late again.",
+        });
+
+        expect(peopleSearches.map(({ scopes }) => scopes)).toEqual([
+          [
+            { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: ALL_HANDS_TEAM_ID },
+            { kind: "workspace", organizationId: REINTERSECT_ORG_ID },
+            DESIGN_SCOPE,
+          ],
+        ]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads only the circle's memory in a connected circle",
+    () =>
+      Effect.gen(function* () {
+        const reads = yield* absentReadsLive;
+
+        peopleSearches.length = 0;
+        yield* seedCommitment({
+          id: "absent_reads_fabia_workspace",
+          memberId: FABIA_MEMBER_ID,
+          entity: "invoices",
+          createdAt: new Date(Date.UTC(2026, 8, 1)),
+        });
+
+        const topics = yield* reads.topicsFor({
+          call: CALL,
+          memberIds: [FABIA_MEMBER_ID],
+          reach: { connected: true, publicScopes: [] },
+          text: "The invoices are late again.",
+        });
+
+        expect(topics[0]?.entities).toEqual([]);
+        expect(peopleSearches.map(({ scopes }) => scopes)).toEqual([
+          [{ kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: ALL_HANDS_TEAM_ID }],
+        ]);
       }).pipe(Effect.provide(TestLayer)),
     { timeout: 60_000 },
   );

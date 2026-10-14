@@ -24,6 +24,9 @@ export const threadConfirmedCircle = ([threadId, { key, name, emoji }]: readonly
     origin: "user",
     visibility: "private",
     widened: NO_WIDENED,
+    kind: null,
+    asNew: null,
+    notes: null,
   },
   channelIds: [threadId],
   foldIds: [],
@@ -60,7 +63,12 @@ const confirmedGroup = (
 
   return [
     HashSet.add(taken, slug),
-    { ...base, target, widenedChannelIds: visibility === "public" ? widened : [] },
+    {
+      ...base,
+      target,
+      widenedChannelIds: visibility === "public" ? widened : [],
+      ...(circle.kind === null ? {} : { kind: circle.kind }),
+    },
   ];
 };
 

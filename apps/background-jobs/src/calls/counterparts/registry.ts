@@ -240,6 +240,10 @@ export const upsertCallCounterparts = Effect.fn("calls.counterparts.upsert")(fun
   if (Option.isNone(found)) return NO_COUNTERPARTS;
 
   const call = found.value;
+  const { teamId } = call;
+
+  if (teamId === null) return NO_COUNTERPARTS;
+
   const plan = planCounterparts({
     guests: Array.map(call.participants, (participant) => ({
       email: participant.invite?.email ?? participant.guestEmail,
@@ -257,7 +261,7 @@ export const upsertCallCounterparts = Effect.fn("calls.counterparts.upsert")(fun
   const scope: RegistryScope = {
     callAt: call.startedAt ?? call.createdAt,
     organizationId: call.organizationId,
-    teamId: call.teamId,
+    teamId,
   };
   const resolved = yield* Effect.forEach(
     plan.counterparts,

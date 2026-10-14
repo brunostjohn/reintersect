@@ -193,6 +193,9 @@ export const redirectUrlToRoute = (redirectUrl: string | null | undefined): Href
     };
   }
 
+  const circleWebhooks = pathname.match(/^\/settings\/circle\/([^/]+)\/webhooks\/?$/);
+  if (circleWebhooks) return `/circle/${circleWebhooks[1]}/settings/apps` as Href;
+
   const circleSettings = pathname.match(
     /^\/settings\/circle\/([^/]+)(?:\/(general|access|members|apps|emoji|integrations|memory|notifications))?\/?$/,
   );

@@ -4,11 +4,11 @@ import { m } from "@reintersect/copy/messages";
 import { Stack } from "expo-router";
 import {
   appStreamsSection,
-  muteMenu,
   notificationModesSection,
 } from "@/components/circles/circleToolbarMenus";
 import { useCircleActionsMenu } from "@/components/circles/useCircleActionsMenu";
 import { useCircleNotificationMenu } from "@/components/circles/useCircleNotificationMenu";
+import { notificationMuteToolbarMenu } from "@/components/notifications/notificationMuteToolbarMenu";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 
 export interface CircleToolbarProps {
@@ -30,7 +30,7 @@ export const CircleToolbar = ({ slug, circle, onBookmarkEditor }: CircleToolbarP
         hidden={!(circle && notifications.ready)}
       >
         {notificationModesSection(notifications, m.common_labels_notifications())}
-        {muteMenu(notifications)}
+        {notificationMuteToolbarMenu(notifications)}
         {appStreamsSection(notifications, true)}
       </Stack.Toolbar.Menu>
       <Stack.Toolbar.Menu
@@ -98,7 +98,7 @@ export const CircleToolbar = ({ slug, circle, onBookmarkEditor }: CircleToolbarP
           </Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Menu inline hidden={!notifications.ready}>
-          {muteMenu(notifications)}
+          {notificationMuteToolbarMenu(notifications)}
           <Stack.Toolbar.Menu
             title={m.common_labels_notifications()}
             icon={NATIVE_ICONS["sliders-horizontal"]}

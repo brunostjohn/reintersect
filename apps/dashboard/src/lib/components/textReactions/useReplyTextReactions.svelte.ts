@@ -1,9 +1,9 @@
-import type { ConversationEventReply } from "$lib/components/teams/postView/types";
+import type { FiledReply } from "$lib/components/teams/postView/types";
 import type { TextReactionTarget } from "./types.ts";
 import { usePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
 import { useTextReactionAnchors } from "./useTextReactionAnchors.svelte.ts";
 
-export const useReplyTextReactions = (getReply: () => ConversationEventReply) => {
+export const useReplyTextReactions = (getReply: () => FiledReply) => {
   const execute = usePostExecuteState();
 
   const target = $derived<TextReactionTarget>({

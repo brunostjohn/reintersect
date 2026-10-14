@@ -1,0 +1,159 @@
+import type { ReadonlyJSONValue } from "@reintersect/database/zero";
+import { deterministicUlid } from "@reintersect/database/ulid";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { builder } from "#builder";
+import { createChatConversation, insertStreamEntry } from "#mutations/circleChat/surface";
+import { advanceReplyActivity, insertReplyEventRows } from "#mutations/comment.utils";
+import { lockPostRow } from "#mutations/locking";
+import { movedContentForCircle } from "./moveQuotes.ts";
+
+const MOVED_ID_SUFFIX_LENGTH = 4;
+
+export const movedCommentId = (postId: string, index: number) =>
+  `${postId.slice(0, 20)}${index.toString(36).padStart(MOVED_ID_SUFFIX_LENGTH, "0")}`;
+
+export interface MovedMessageSource {
+  readonly id: string;
+  readonly content: ReadonlyJSONValue;
+  readonly fromMemberId: string;
+  readonly replyToMessageId: string | null;
+  readonly createdAt: number;
+  readonly mentionedOutsideMemberIds: ReadonlyArray<string>;
+}
+
+export interface MovedComment {
+  readonly commentId: string;
+  readonly sourceMessageId: string;
+  readonly authorId: string;
+  readonly content: ReadonlyJSONValue;
+  readonly mentionedOutsideMemberIds: ReadonlyArray<string>;
+}
+
+interface MovedCircle {
+  readonly id: string;
+  readonly latestActivityId: string | null;
+  readonly latestStreamEntryId: string | null;
+}
+
+export interface WriteMovedConversationOptions {
+  readonly team: MovedCircle;
+  readonly postId: string;
+  readonly title: string;
+  readonly requesterMemberId: string;
+  readonly moverMemberIds: readonly [string, string];
+  readonly messages: Array.NonEmptyReadonlyArray<MovedMessageSource>;
+  readonly movedAt: number;
+}
+
+interface KeepMoversCaughtUpOptions {
+  readonly team: MovedCircle;
+  readonly moverMemberIds: readonly [string, string];
+}
+
+const keepMoversCaughtUp = Effect.fn("dmExtras.keepMoversCaughtUp")(function* ({
+  team,
+  moverMemberIds,
+}: KeepMoversCaughtUpOptions) {
+  const tx = yield* TransactionService;
+
+  const moved = yield* tx.run(builder.team.where("id", "=", team.id).one());
+  const memberships = yield* tx.run(
+    builder.teamMember.where("teamId", "=", team.id).where("memberId", "IN", [...moverMemberIds]),
+  );
+  const readBefore = Option.fromNullable(team.latestStreamEntryId);
+  const caughtUp = Array.filter(memberships, ({ chatReadEntryId }) =>
+    Option.match(readBefore, {
+      onNone: () => true,
+      onSome: (before) => (chatReadEntryId ?? "") >= before,
+    }),
+  );
+
+  yield* Effect.transposeMapOption(
+    Option.fromNullable(moved?.latestStreamEntryId),
+    (chatReadEntryId) =>
+      Effect.forEach(caughtUp, ({ id }) => tx.mutate.teamMember.update({ id, chatReadEntryId }), {
+        discard: true,
+      }),
+  );
+});
+
+export const writeMovedConversation = Effect.fn("dmExtras.writeMovedConversation")(function* ({
+  team,
+  postId,
+  title,
+  requesterMemberId,
+  moverMemberIds,
+  messages,
+  movedAt,
+}: WriteMovedConversationOptions) {
+  const tx = yield* TransactionService;
+
+  if (tx.location !== "server") return [];
+
+  yield* createChatConversation({
+    postId,
+    teamId: team.id,
+    titleText: title,
+    titleSource: "person",
+    authorId: requesterMemberId,
+    createdAt: movedAt,
+    participantMemberIds: Array.dedupe(Array.map(messages, ({ fromMemberId }) => fromMemberId)),
+  });
+  yield* lockPostRow(postId);
+
+  const commentIds = HashMap.fromIterable(
+    Array.map(messages, ({ id }, index) => [id, movedCommentId(postId, index)] as const),
+  );
+
+  const moved = yield* Effect.forEach(messages, (message, index) =>
+    Effect.gen(function* () {
+      const commentId = movedCommentId(postId, index);
+      const content = yield* movedContentForCircle({ content: message.content, teamId: team.id });
+      const createdAt = movedAt + index;
+      const eventId = deterministicUlid(createdAt, `${postId}:${index}`);
+      const replyToMessageId = pipe(
+        Option.fromNullable(message.replyToMessageId),
+        Option.flatMap((parentId) => HashMap.get(commentIds, parentId)),
+        Option.getOrUndefined,
+      );
+      const placement = yield* insertReplyEventRows({
+        id: commentId,
+        postId,
+        teamId: team.id,
+        content,
+        ...(replyToMessageId === undefined ? {} : { replyToMessageId }),
+        createdAt,
+        eventId,
+        authorId: message.fromMemberId,
+        triggeredByMemberId: null,
+        streamEntry: "byCaller",
+      });
+
+      yield* tx.mutate.teamMessageBoardPostComment.update({
+        id: commentId,
+        saidAt: message.createdAt,
+      });
+      yield* advanceReplyActivity({ postId, team, eventId, mintedParent: placement.mintedParent });
+      yield* insertStreamEntry({
+        id: eventId,
+        teamId: team.id,
+        kind: "message",
+        messageId: commentId,
+        createdAt,
+      });
+
+      return {
+        commentId,
+        sourceMessageId: message.id,
+        authorId: message.fromMemberId,
+        content,
+        mentionedOutsideMemberIds: message.mentionedOutsideMemberIds,
+      } satisfies MovedComment;
+    }),
+  );
+
+  yield* keepMoversCaughtUp({ team, moverMemberIds });
+
+  return moved;
+});

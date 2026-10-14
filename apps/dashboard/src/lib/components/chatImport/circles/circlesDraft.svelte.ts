@@ -1,15 +1,18 @@
 import type {
   CircleDraftChannel,
   CircleDraftGroup,
+  CircleKind,
   CirclesDraftSource,
   CircleVisibility,
   DraftUndoStep,
+  ExistingCircle,
   NewCircleOptions,
   ReviewMarks,
 } from "./types";
 import { Array, Option, Order, pipe } from "effect";
 import { untrack } from "svelte";
 import { sharedMemberCount } from "./channelEvidence";
+import { asNewCircle, intoExistingCircle } from "./circleDestination";
 import {
   CIRCLE_NAME_MAX_LENGTH,
   circleAt,
@@ -230,6 +233,33 @@ export class CirclesDraft {
     this.#edit(() => this.#apply(visibilityChange({ model: this.#model, key, visibility })));
 
   widen = (key: string) => this.#edit(() => this.#apply(widenedCircle(this.#model, key)));
+
+  setKind = (key: string, kind: CircleKind) =>
+    this.#edit(() =>
+      this.#apply(
+        pipe(
+          this.#model.circle(key),
+          Option.filter((group) => group.existingTeamId === null && group.kind !== kind),
+          Option.map((group) => ({ ...group, kind })),
+        ),
+      ),
+    );
+
+  setDestination = (key: string, destination: Option.Option<ExistingCircle>) =>
+    this.#edit(() =>
+      this.#apply(
+        pipe(
+          this.#model.circle(key),
+          Option.filter(({ isGeneral }) => !isGeneral),
+          Option.flatMap((group) =>
+            Option.match(destination, {
+              onNone: () => asNewCircle(group),
+              onSome: (circle) => intoExistingCircle(group, circle),
+            }),
+          ),
+        ),
+      ),
+    );
 
   bringThreadOver = (id: string) => this.#edit(() => this.#model.includeThread(id));
 

@@ -92,6 +92,7 @@ export class Pagers<TRow, TStartRow> {
   readonly #latchTimers = new Set<ReturnType<typeof setTimeout>>();
   #latchTick = $state(0);
   #deferTick = $state(0);
+  #reclaimTick = $state(0);
   #latchedError = $state<QueryErrorDetails | undefined>(undefined);
   #liveWindowKeys: ReadonlySet<RowKey> = new Set();
   #liveSettled: () => boolean = () => false;
@@ -163,6 +164,10 @@ export class Pagers<TRow, TStartRow> {
     return this.#edgeLoading.get(edge)?.() ?? false;
   }
 
+  reclaimRows() {
+    this.#reclaimTick += 1;
+  }
+
   #liveArgs(): PageArgs<TStartRow> {
     const listDir = this.#options.listDir();
     const entersAtStart = this.#entryEdge === "start";
@@ -188,6 +193,7 @@ export class Pagers<TRow, TStartRow> {
 
     $effect(() => {
       void this.#deferTick;
+      void this.#reclaimTick;
       const { run } = this.#options;
       void (this.#entryEdge === "start" ? run.provenStart : run.provenEnd);
       if (query.stale || query.details?.type !== "complete") return;
@@ -237,6 +243,7 @@ export class Pagers<TRow, TStartRow> {
       indexOfKey: (key) => run.indexOfKey(key),
       keyOf: this.#options.keyOf,
       edge: this.#entryEdge,
+      short: window.length < limit,
     });
     const heldRows = this.#heldLiveRows(window);
     if (heldRows.length > 0 && this.#options.bracketOriginKey() === null && this.#awayFromHead()) {

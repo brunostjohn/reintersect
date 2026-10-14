@@ -10,6 +10,7 @@ import {
   connectInviteOgAlt,
   connectInviteOgPath,
   connectInviteOgState,
+  connectMessageParam,
   connectReplyParam,
   connectStateOgAlt,
 } from "./connectOg";
@@ -35,6 +36,15 @@ describe("connect sharing image paths", () => {
     expect(
       connectConversationOgPath({ ...VIEW, postId: "post_1", replyId: Option.some("reply_9") }),
     ).toBe(`/connect/${VIEW.connectionId}/${VIEW.key}/c/post_1/og.png?reply=reply_9`);
+  });
+
+  it("reads only a well formed message id from the query", () => {
+    expect(connectMessageParam(new URLSearchParams("message=message_9"))).toEqual(
+      Option.some("message_9"),
+    );
+    expect(connectMessageParam(new URLSearchParams("message=a%20b"))).toEqual(Option.none());
+    expect(connectMessageParam(new URLSearchParams("message="))).toEqual(Option.none());
+    expect(connectMessageParam(new URLSearchParams("reply=message_9"))).toEqual(Option.none());
   });
 
   it("reads only a well formed reply id from the query", () => {

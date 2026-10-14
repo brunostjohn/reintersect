@@ -26,7 +26,9 @@ import {
   grantResolvedScope,
   MEMORY_POLICY_GUIDANCE,
   MemoryScopeArgument,
+  MemoryScopeName,
   memoryPolicyFailure,
+  type ResolveScopeOptions,
   requireConfidentialityRule,
   requireMemoryWritable,
   requireNoSensitiveValues,
@@ -100,7 +102,7 @@ export const Remember = Tool.make("Remember", {
   success: Schema.Struct({
     remembered: Schema.Boolean,
     memoryId: Schema.optional(Schema.String),
-    storedScope: MemoryScopeArgument,
+    storedScope: MemoryScopeName,
     promotable: Schema.optional(PromotableOffer),
   }),
   failure: ToolExecutionFailedError,
@@ -136,7 +138,7 @@ const resolveDueAt = (dueOn: string | undefined, kind: MemoryKind) =>
 
 interface KeptPrivateOptions {
   readonly privateConversation: boolean;
-  readonly scope: typeof MemoryScopeArgument.Type;
+  readonly scope: typeof MemoryScopeName.Type;
   readonly share: boolean | undefined;
 }
 
@@ -173,7 +175,7 @@ const helpedMemberSubject = Effect.fn("ai.RememberLive.helpedMemberSubject")(fun
 interface CircleTargetOptions {
   readonly audience: Audience;
   readonly circleId: string | undefined;
-  readonly scope: typeof MemoryScopeArgument.Type;
+  readonly scope: typeof MemoryScopeName.Type;
 }
 
 const circleTargetId = ({ audience, circleId, scope }: CircleTargetOptions) =>
@@ -185,6 +187,11 @@ const circleTargetId = ({ audience, circleId, scope }: CircleTargetOptions) =>
         onFalse: () =>
           Effect.fail(memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.rememberOutsideCircle)),
       }),
+    Pair: () =>
+      Effect.if(scope === "pair", {
+        onTrue: () => Effect.void,
+        onFalse: () => Effect.fail(memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.rememberOutsidePair)),
+      }).pipe(Effect.as(undefined)),
   });
 
 interface CircleRequestProvenanceOptions {
@@ -222,7 +229,8 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   aboutMemberId,
   dueOn,
   share,
-}: Tool.Parameters<typeof Remember>): EffectToolFn<typeof Remember> {
+}: Omit<Tool.Parameters<typeof Remember>, "scope"> &
+  Pick<ResolveScopeOptions, "scope">): EffectToolFn<typeof Remember> {
   const user = yield* CurrentUser;
   const agentMemory = yield* AgentMemory;
   const analytics = yield* AnalyticsService;
@@ -331,6 +339,17 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
             provenance: Audience.$match(audience, {
               Caller: () => [manualProvenance, ...conversationProvenance],
               Circle: (circle) => [circleRequestProvenance({ authorMemberId, circle, recordedAt })],
+              Pair: ({ sourceMessageId }) => [
+                {
+                  source: {
+                    sourceKind: "directMessage" as const,
+                    memberChatMessageId: sourceMessageId,
+                  },
+                  authorMemberId,
+                  observedAt: recordedAt,
+                  quote: null,
+                } satisfies MemoryProvenanceInput,
+              ],
             }),
           },
         },
@@ -358,7 +377,11 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
     has_subject_member: subjectMemberId !== null,
     target_circle_id: target.kind === "circle" ? target.teamId : undefined,
     repository_id: target.kind === "repository" ? target.repositoryId : undefined,
-    remember_surface: Audience.$is("Circle")(audience) ? "circle_agent" : undefined,
+    remember_surface: Audience.$match(audience, {
+      Caller: () => undefined,
+      Circle: () => "circle_agent" as const,
+      Pair: () => "dm_agent" as const,
+    }),
   });
 
   const offerable =

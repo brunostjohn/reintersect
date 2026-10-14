@@ -5,7 +5,8 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, Option, Predicate, pipe } from "effect";
 import { DbError } from "#errors/index";
 import { collectDocumentNodes, isRecord } from "#public/documentTraversal";
-import { visiblePostsWhere, visibleReplyWhere } from "./viewVisibility";
+import { opensInChat, VIEW_CHAT_PLACE_SELECT } from "./viewChat";
+import { visibleCommentWhere, visiblePostsWhere } from "./viewVisibility";
 
 const FILE_NODE_TYPES: ReadonlyArray<unknown> = ["image", "file", "video"];
 
@@ -36,8 +37,9 @@ const VIEW_FILE_INCLUDE = {
 export type ViewFileRow = Prisma.FileUploadGetPayload<{ include: typeof VIEW_FILE_INCLUDE }>;
 
 export interface ViewFileLocation {
-  readonly postId: string;
+  readonly postId: string | null;
   readonly replyId: string | null;
+  readonly streamed?: boolean;
   readonly author: ActorIdentityRow;
 }
 
@@ -95,12 +97,13 @@ export const loadVisibleFiles = Effect.fn("connect.view.visibleFiles")(function*
         select: { id: true, content: true, author: { select: ACTOR_IDENTITY_SELECT } },
       }),
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: locationIds("Comment") }, ...visibleReplyWhere(visibility) },
+        where: { id: { in: locationIds("Comment") }, ...visibleCommentWhere(visibility) },
         select: {
           id: true,
           postId: true,
           content: true,
           author: { select: ACTOR_IDENTITY_SELECT },
+          ...VIEW_CHAT_PLACE_SELECT,
         },
       }),
     ],
@@ -120,11 +123,11 @@ export const loadVisibleFiles = Effect.fn("connect.view.visibleFiles")(function*
     ),
     ...Array.map(
       replies,
-      ({ id, postId, content, author }) =>
+      ({ id, postId, content, author, ...place }) =>
         [
           locationKey("Comment", id),
           {
-            location: { postId, replyId: id, author },
+            location: { postId, replyId: id, streamed: opensInChat(place), author },
             referenced: referencedFileIds(content),
           },
         ] as const,

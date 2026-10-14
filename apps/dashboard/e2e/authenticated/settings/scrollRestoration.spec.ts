@@ -9,7 +9,7 @@ test("mobile settings restore scroll position after browser back and forward", a
   await page.goto("/settings");
 
   const main = page.locator("#main-content");
-  const members = main.getByRole("link", { name: "Members", exact: true });
+  const members = main.getByRole("link", { name: /^Members/ });
   await members.scrollIntoViewIfNeeded();
   const scrollTop = await main.evaluate((element) => element.scrollTop);
   expect(scrollTop).toBeGreaterThan(0);
@@ -69,7 +69,7 @@ test("mobile circle settings return to the scrolled overview", async ({
 
     for (const [name, path] of [
       ["Notifications", "notifications"],
-      ["Apps", "apps"],
+      ["Webhooks", "webhooks"],
     ]) {
       const link = navigation.getByRole("link", { name: new RegExp(name) });
       await main.evaluate((element) => element.scrollTo(0, 96));
@@ -87,7 +87,7 @@ test("mobile circle settings return to the scrolled overview", async ({
         .toBeCloseTo(scrollTop, 0);
     }
 
-    await page.goto(`/settings/circle/${circle.slug}/apps`);
+    await page.goto(`/settings/circle/${circle.slug}/webhooks`);
     await page.getByRole("button", { name: "Back to circle settings" }).click();
     await expect(page).toHaveURL(`/settings/circle/${circle.slug}`);
   } finally {

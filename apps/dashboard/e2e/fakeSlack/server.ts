@@ -1,9 +1,19 @@
 import type { AddressInfo } from "node:net";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createConnectBot } from "./bot";
+import {
+  createFakeSlackImportSwitch,
+  FAKE_SLACK_NEXT_IMPORT_PATH,
+  fakeSlackChatMethod,
+  fakeSlackImportIdentity,
+  isFakeSlackChatToken,
+  seedFakeSlackChatMessages,
+} from "./chatWorkspace";
 import { authorizeSlackOidc, FAKE_SLACK_OIDC_AUTHORIZE_PATH, slackOidcMethod } from "./oidc";
 import { fakeOpenRouterReply, OPENROUTER_PATH_PREFIX } from "./openRouter";
 import { searchFakeSlackMessages } from "./search";
+import { fakeTypeSafeReply, TYPESAFE_PATH_PREFIX } from "./typeSafe";
 import {
   FAKE_SLACK_CHANNELS,
   FAKE_SLACK_USERS,
@@ -87,20 +97,22 @@ const methodResponse = ({ method, params, posts, messages, baseUrl }: MethodResp
   if (paramsOnly) return paramsOnly(params);
   if (method === "search.messages") return searchFakeSlackMessages({ params, messages });
   if (method === "oauth.v2.access") {
+    const { suffix, team } = fakeSlackImportIdentity(params.get("code"), FAKE_SLACK_TEAM);
+
     return {
       ok: true,
       app_id: "A_FAKE",
-      access_token: "xoxb-fake-import",
+      access_token: `xoxb-fake-import${suffix}`,
       token_type: "bot",
       scope: "chat:write,chat:write.public",
       bot_user_id: "U_FAKE_IMPORT_BOT",
       authed_user: {
         id: "U_OWNER",
-        access_token: "xoxp-fake",
+        access_token: `xoxp-fake${suffix}`,
         scope: SLACK_IMPORT_REQUIRED_USER_SCOPES.join(","),
         token_type: "user",
       },
-      team: { id: FAKE_SLACK_TEAM.id, name: FAKE_SLACK_TEAM.name },
+      team: { id: team.id, name: team.name },
       enterprise: null,
       is_enterprise_install: false,
     };
@@ -151,11 +163,45 @@ interface FakeReply {
   readonly status: number;
   readonly contentType: string;
   readonly body: string;
+  readonly delayMs: number;
 }
 
 const send = (response: ServerResponse, reply: FakeReply) => {
   response.writeHead(reply.status, { "content-type": reply.contentType });
   response.end(reply.body);
+};
+
+interface FakeModelRoute {
+  readonly prefix: string;
+  readonly reply: (path: string, body: string) => FakeReply;
+}
+
+const FAKE_MODEL_ROUTES: ReadonlyArray<FakeModelRoute> = [
+  { prefix: OPENROUTER_PATH_PREFIX, reply: fakeOpenRouterReply },
+  { prefix: TYPESAFE_PATH_PREFIX, reply: fakeTypeSafeReply },
+];
+
+interface ServeModelOptions {
+  readonly url: URL;
+  readonly request: IncomingMessage;
+  readonly response: ServerResponse;
+}
+
+const serveFakeModel = ({ url, request, response }: ServeModelOptions) => {
+  const route = FAKE_MODEL_ROUTES.find(({ prefix }) => url.pathname.startsWith(prefix));
+
+  if (route === undefined) return false;
+
+  readBody(request)
+    .then(async (body) => {
+      const reply = route.reply(url.pathname.slice(route.prefix.length), body);
+
+      await sleep(reply.delayMs);
+      send(response, reply);
+    })
+    .catch(() => json(response, 500, { error: { code: 500, message: "fatal_error" } }));
+
+  return true;
 };
 
 const emojiImage = (response: ServerResponse) => {
@@ -194,6 +240,10 @@ interface ConnectInspectionOptions {
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
   readonly connectBot: ReturnType<typeof createConnectBot>;
+}
+
+interface AuthorizeOptions extends ConnectInspectionOptions {
+  readonly nextImport: ReturnType<typeof createFakeSlackImportSwitch>;
 }
 
 interface ConnectPostOptions {
@@ -250,9 +300,13 @@ const serveConnectInspection = ({
   return true;
 };
 
-const serveAuthorize = ({ url, request, response, connectBot }: ConnectInspectionOptions) => {
+const serveAuthorize = ({ url, request, response, connectBot, nextImport }: AuthorizeOptions) => {
   if (url.pathname === "/oauth/v2/authorize") {
-    authorizeRedirect({ url, response, code: connectBot.authorizeCode(url) ?? "fake-code" });
+    authorizeRedirect({ url, response, code: connectBot.authorizeCode(url) ?? nextImport.code() });
+    return true;
+  }
+  if (url.pathname === FAKE_SLACK_NEXT_IMPORT_PATH) {
+    json(response, 200, nextImport.select(url.searchParams.get("workspace")));
     return true;
   }
   if (url.pathname === FAKE_SLACK_OIDC_AUTHORIZE_PATH) {
@@ -268,14 +322,19 @@ const bearerToken = (authorization: string | undefined) =>
 
 export const startFakeSlack = (port: number) => {
   const posts: FakeSlackPost[] = [];
-  const messages = seedFakeSlackMessages(Math.floor(Date.now() / 1000));
+  const startedAtSeconds = Math.floor(Date.now() / 1000);
+  const messages = seedFakeSlackMessages(startedAtSeconds);
+  const chatMessages = seedFakeSlackChatMessages(startedAtSeconds);
   const connectBot = createConnectBot(FAKE_SLACK_USERS);
+  const nextImport = createFakeSlackImportSwitch();
+  const messagesFor = (token: string | undefined) =>
+    isFakeSlackChatToken(token) ? chatMessages : messages;
 
   const server = createServer((request, response) => {
     const baseUrl = `http://${request.headers.host ?? `127.0.0.1:${port}`}`;
     const url = new URL(request.url ?? "/", baseUrl);
 
-    if (serveAuthorize({ url, request, response, connectBot })) return;
+    if (serveAuthorize({ url, request, response, connectBot, nextImport })) return;
     if (serveConnectInspection({ url, request, response, connectBot })) return;
     if (url.pathname === "/__e2e/posts") {
       json(response, 200, posts);
@@ -285,17 +344,7 @@ export const startFakeSlack = (port: number) => {
       emojiImage(response);
       return;
     }
-    if (url.pathname.startsWith(OPENROUTER_PATH_PREFIX)) {
-      readBody(request)
-        .then((body) =>
-          send(
-            response,
-            fakeOpenRouterReply(url.pathname.slice(OPENROUTER_PATH_PREFIX.length), body),
-          ),
-        )
-        .catch(() => json(response, 500, { error: { code: 500, message: "fatal_error" } }));
-      return;
-    }
+    if (serveFakeModel({ url, request, response })) return;
     if (!url.pathname.startsWith("/api/")) {
       json(response, 404, { ok: false, error: "not_found" });
       return;
@@ -312,7 +361,8 @@ export const startFakeSlack = (port: number) => {
           200,
           slackOidcMethod({ method, params, token }) ??
             connectBot.respond({ method, params, token }) ??
-            methodResponse({ method, params, posts, messages, baseUrl }),
+            fakeSlackChatMethod({ method, params, token }) ??
+            methodResponse({ method, params, posts, messages: messagesFor(token), baseUrl }),
         );
       })
       .catch(() => json(response, 500, { ok: false, error: "fatal_error" }));

@@ -82,9 +82,29 @@
       "types": "./src/events/index.ts",
       "default": "./src/events/index.ts"
     },
+    "./circleChat": {
+      "types": "./src/circleChat/index.ts",
+      "default": "./src/circleChat/index.ts"
+    },
+    "./circleChat/prisma": {
+      "types": "./src/circleChat/surface.ts",
+      "default": "./src/circleChat/surface.ts"
+    },
+    "./appStreamLog": {
+      "types": "./src/appStreamLog.ts",
+      "default": "./src/appStreamLog.ts"
+    },
+    "./circleAgent": {
+      "types": "./src/circleAgent.ts",
+      "default": "./src/circleAgent.ts"
+    },
     "./locking": {
       "types": "./src/locking.ts",
       "default": "./src/locking.ts"
+    },
+    "./seedRealistic": {
+      "types": "./seed/realistic/index.ts",
+      "default": "./seed/realistic/index.ts"
     },
     "./seedIds": {
       "types": "./seed/ids.ts",
@@ -137,6 +157,7 @@
     "db:seed": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db seed",
     "db:seed:model-auth": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/modelAuthCli.ts",
     "db:seed:polls": "bun ./seed/pollsCli.ts",
+    "db:seed:scale": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./scripts/loadtest-circle-chat.ts",
     "db:seed:connect": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/connectStatesCli.ts",
     "db:studio": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma studio",
     "format": "biome format --write .",
@@ -150,6 +171,7 @@
     "@effect/platform-bun": "catalog:effect",
     "@electric-sql/pglite": "catalog:",
     "@prisma/client": "catalog:",
+    "@reintersect/chat-structuring": "workspace:*",
     "@reintersect/drizzle-prisma-generator": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@rocicorp/zero": "catalog:",

@@ -5,6 +5,7 @@ import type {
   ScheduleCallListenOptions,
   ScheduleCallNudgeOptions,
   ScheduleCallSummarizeOptions,
+  ScheduleDmCallSettleOptions,
   SchedulePublicRecapRevalidationOptions,
   ScheduleRecapEmailOptions,
 } from "#calls/scheduling";
@@ -19,6 +20,7 @@ export const callSchedulingNoop: CallSchedulingService = {
   scheduleRemoveCallNotifications: () => Effect.void,
   scheduleRecapEmail: () => Effect.void,
   schedulePublicRecapRevalidation: () => Effect.void,
+  scheduleDmCallSettle: () => Effect.void,
   scheduleNudge: () => Effect.void,
 };
 
@@ -35,6 +37,7 @@ export type RecordedCallSchedule =
       readonly kind: "publicRecapRevalidation";
       readonly options: SchedulePublicRecapRevalidationOptions;
     }
+  | { readonly kind: "dmCallSettle"; readonly options: ScheduleDmCallSettleOptions }
   | { readonly kind: "nudge"; readonly options: ScheduleCallNudgeOptions };
 
 export class CallSchedulingTest extends Context.Tag(
@@ -67,6 +70,7 @@ const CallSchedulingRecorder = Layer.effect(
       scheduleRecapEmail: (options) => record({ kind: "recapEmail", options }),
       schedulePublicRecapRevalidation: (options) =>
         record({ kind: "publicRecapRevalidation", options }),
+      scheduleDmCallSettle: (options) => record({ kind: "dmCallSettle", options }),
       scheduleNudge: (options) => record({ kind: "nudge", options }),
     } satisfies CallSchedulingService;
   }),

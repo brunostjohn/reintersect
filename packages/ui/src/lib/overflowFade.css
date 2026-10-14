@@ -1,15 +1,3 @@
-@property --overflow-fade-top {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
-@property --overflow-fade-bottom {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
 .overflow-fade {
   mask-image:
     linear-gradient(to bottom, transparent, black var(--overflow-fade-top)),

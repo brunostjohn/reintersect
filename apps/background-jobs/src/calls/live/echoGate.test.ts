@@ -116,6 +116,7 @@ interface ReadCalls {
 }
 
 const readsWith = (overrides: Partial<EchoGateReads>, calls?: ReadCalls): EchoGateReads => ({
+  memoryReach: () => Effect.succeed({ connected: false, publicScopes: [] }),
   confirmEntities: () => Effect.succeed(["billing", "platform"]),
   retrieveMemories: () =>
     Effect.sync(() => {

@@ -153,6 +153,49 @@ export const agentMemoryDeletableBy = (session: ActivitySession): Prisma.AgentMe
   ],
 });
 
+export interface AgentMemoryPair {
+  readonly memberAId: string;
+  readonly memberBId: string;
+}
+
+const pairMemoryArms = (
+  session: ActivitySession,
+  pairs: ReadonlyArray<AgentMemoryPair>,
+): Prisma.AgentMemoryWhereInput[] =>
+  pairs
+    .filter(
+      ({ memberAId, memberBId }) =>
+        memberAId === session.memberId || memberBId === session.memberId,
+    )
+    .map(({ memberAId, memberBId }) => ({
+      scopeKind: "pair" as const,
+      pairMemberAId: memberAId,
+      pairMemberBId: memberBId,
+      organization: activeSessionWorkspaceWhere(session),
+    }));
+
+export const agentMemoryAccessibleInPairs = (
+  session: ActivitySession,
+  pairs: ReadonlyArray<AgentMemoryPair>,
+): Prisma.AgentMemoryWhereInput => {
+  const arms = pairMemoryArms(session, pairs);
+
+  return arms.length === 0
+    ? agentMemoryAccessibleBy(session)
+    : { organizationId: session.orgId, OR: [agentMemoryAccessibleBy(session), ...arms] };
+};
+
+export const agentMemoryDeletableInPairs = (
+  session: ActivitySession,
+  pairs: ReadonlyArray<AgentMemoryPair>,
+): Prisma.AgentMemoryWhereInput => {
+  const arms = pairMemoryArms(session, pairs);
+
+  return arms.length === 0
+    ? agentMemoryDeletableBy(session)
+    : { organizationId: session.orgId, OR: [agentMemoryDeletableBy(session), ...arms] };
+};
+
 export const agentMemoryScopeWhere = (
   session: ActivitySession,
   scopeKey: string,

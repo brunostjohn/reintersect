@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   DECISION_DEMO_POST_ID,
@@ -138,6 +139,124 @@ describe("referenceContexts.forPost", () => {
 
         expect(yield* forPost(FABIA_ONLY_MENTION_VISUAL_POST_ID)).toStrictEqual([]);
         expect(yield* forPost("missing-post")).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+interface SeedMessageOptions {
+  readonly id: string;
+  readonly postId: string | null;
+  readonly teamId: string | null;
+}
+
+const seedMessage = ({ id, postId, teamId }: SeedMessageOptions) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.teamMessageBoardPostComment.create({
+      data: {
+        id,
+        postId,
+        teamId,
+        authorId: BRUNO_MEMBER_ID,
+        content: { type: "doc", content: [{ type: "paragraph" }] },
+      },
+    }),
+  );
+
+interface SeedMessageContextOptions {
+  readonly messageId: string;
+  readonly postId: string | null;
+  readonly status?: "pending" | "ready" | "skipped" | "failed";
+}
+
+const seedMessageContext = ({ messageId, postId, status = "ready" }: SeedMessageContextOptions) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.referenceContext.create({
+      data: {
+        organizationId: REINTERSECT_ORG_ID,
+        postId,
+        commentId: messageId,
+        hostKey: messageId,
+        provider: "Web",
+        externalRef: WEB_REF,
+        status,
+        line: status === "ready" ? `Why ${messageId} matters` : null,
+      },
+    }),
+  );
+
+const forMessage = (messageId: string) =>
+  runZQL(referenceContextQueries.forMessage.fn({ args: { messageId }, ctx }));
+
+const privateTeamId = Effect.flatMap(PrismaService, (db) =>
+  db.teamMessageBoardPost
+    .findUniqueOrThrow({
+      where: { id: FABIA_ONLY_MENTION_VISUAL_POST_ID },
+      select: { teamId: true },
+    })
+    .pipe(Effect.map(({ teamId }) => teamId)),
+);
+
+describe("referenceContexts.forMessage", () => {
+  it.effect(
+    "returns an unfiled chat message's ready line through its circle and no other message's",
+    () =>
+      Effect.gen(function* () {
+        yield* seedResource;
+        yield* seedMessage({ id: "chat-message", postId: null, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedMessage({ id: "chat-pending", postId: null, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedMessage({ id: "chat-neighbour", postId: null, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedMessageContext({ messageId: "chat-message", postId: null });
+        yield* seedMessageContext({ messageId: "chat-pending", postId: null, status: "pending" });
+        yield* seedMessageContext({ messageId: "chat-neighbour", postId: null });
+
+        const rows = yield* forMessage("chat-message");
+
+        expect(
+          rows.map(({ commentId, postId, status }) => ({ commentId, postId, status })),
+        ).toEqual([{ commentId: "chat-message", postId: null, status: "ready" }]);
+        expect(yield* forMessage("chat-pending")).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns a filed reply's line through its conversation when the reply has no circle of its own",
+    () =>
+      Effect.gen(function* () {
+        yield* seedResource;
+        yield* seedMessage({ id: "legacy-reply", postId: DECISION_DEMO_POST_ID, teamId: null });
+        yield* seedMessageContext({ messageId: "legacy-reply", postId: DECISION_DEMO_POST_ID });
+
+        expect((yield* forMessage("legacy-reply")).map(({ commentId }) => commentId)).toEqual([
+          "legacy-reply",
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "gives nothing for a message in a circle the member cannot open",
+    () =>
+      Effect.gen(function* () {
+        const teamId = yield* privateTeamId;
+
+        yield* seedResource;
+        yield* seedMessage({ id: "private-chat", postId: null, teamId });
+        yield* seedMessage({
+          id: "private-reply",
+          postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+          teamId: null,
+        });
+        yield* seedMessageContext({ messageId: "private-chat", postId: null });
+        yield* seedMessageContext({
+          messageId: "private-reply",
+          postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+        });
+
+        expect(yield* forMessage("private-chat")).toStrictEqual([]);
+        expect(yield* forMessage("private-reply")).toStrictEqual([]);
+        expect(yield* forMessage("missing-message")).toStrictEqual([]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

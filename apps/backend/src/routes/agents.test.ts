@@ -192,6 +192,53 @@ describe("AgentsRPC.ListRecentActivity", () => {
       );
     }),
   );
+
+  it.effect(
+    "returns only the kinds the suggestions read, filtered before the cap",
+    Effect.fn(function* () {
+      const result = yield* Effect.gen(function* () {
+        const activity = yield* RecentActivity;
+
+        yield* activity.record(MEMBER_ID, {
+          kind: "replyCreated",
+          replyId: "reply_1",
+          postId: "post_reply",
+        });
+        yield* Effect.forEach(Array.range(1, 49), (index) =>
+          activity.record(MEMBER_ID, { kind: "postViewed", postId: `post_${index}` }),
+        );
+        yield* Effect.forEach(Array.range(1, 30), () =>
+          activity.record(MEMBER_ID, { kind: "circleViewed", teamId: "team_1", view: "board" }),
+        );
+        yield* Effect.forEach(Array.range(1, 30), (index) =>
+          activity.record(MEMBER_ID, {
+            kind: "chatMessageSent",
+            messageId: `message_${index}`,
+            teamId: "team_1",
+            postId: null,
+          }),
+        );
+        yield* activity.record(MEMBER_ID, {
+          kind: "agentConversationViewed",
+          conversationId: "conversation_1",
+        });
+        yield* activity.record(MEMBER_ID, { kind: "dmViewed", memberId: OTHER_MEMBER_ID });
+
+        return yield* listRecentActivity;
+      }).pipe(
+        Effect.provide(agentsLayer(githubCodingStub(() => Effect.succeed([])))),
+        Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)),
+      );
+
+      expect(result.entries).toHaveLength(50);
+      expect(Array.dedupe(result.entries.map(({ kind }) => kind))).toStrictEqual([
+        "postViewed",
+        "replyCreated",
+      ]);
+      expect(result.entries[0]?.postId).toBe("post_49");
+      expect(result.entries.at(-1)).toMatchObject({ kind: "replyCreated", postId: "post_reply" });
+    }),
+  );
 });
 
 describe("AgentsRPC.ListCodingRepositories", () => {

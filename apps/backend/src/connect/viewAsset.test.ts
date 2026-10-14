@@ -24,6 +24,7 @@ import {
   CONNECT_VIEW_ASSET_VIEWER_RATE_LIMIT,
   openViewAssetGate,
 } from "./viewAsset";
+import { seedChatConversation, seedChatMessage } from "./viewChatFixtures";
 import {
   minutesAfterBase,
   seedConnection,
@@ -129,6 +130,39 @@ const seedFileOnPost = Effect.fn("test.seedFileOnPost")(function* ({
   });
 
   return { file, post };
+});
+
+interface SeedFileOnMessageOptions {
+  readonly teamId: string;
+  readonly minute: number;
+  readonly postId?: string;
+  readonly internal?: boolean;
+  readonly inStream?: boolean;
+}
+
+const seedFileOnMessage = Effect.fn("test.seedFileOnMessage")(function* ({
+  teamId,
+  minute,
+  ...message
+}: SeedFileOnMessageOptions) {
+  const db = yield* PrismaService;
+
+  const file = yield* createFileUpload({ fileName: "brief.pdf" });
+  const { id } = yield* seedChatMessage({
+    teamId,
+    authorId: BRUNO_MEMBER_ID,
+    createdAt: minutesAfterBase(minute),
+    text: "",
+    content: documentOf(fileNode(file.id)),
+    ...message,
+  });
+
+  yield* db.fileUpload.update({
+    where: { id: file.id },
+    data: { uploadLocation: "Comment", locationId: id },
+  });
+
+  return file;
 });
 
 const seedPostFile = Effect.fn("test.seedPostFile")(function* (
@@ -363,6 +397,34 @@ describe("connect keyed asset route", () => {
 
       expect(early.status).toBe(302);
       expect(after.status).toBe(404);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.scoped(
+    "serves files on chat messages the viewer shows and hides the rest",
+    Effect.fn(function* () {
+      const get = yield* makeViewClient;
+
+      const { teamId, connectionId, linkNonce } = yield* seedConnection;
+      const link = { connectionId, linkNonce };
+
+      const conversation = yield* seedChatConversation({
+        teamId,
+        title: "Launch brief",
+        createdAt: minutesAfterBase(0),
+      });
+      const loose = yield* seedFileOnMessage({ teamId, minute: 1 });
+      const filed = yield* seedFileOnMessage({ teamId, minute: 2, postId: conversation.id });
+      const internal = yield* seedFileOnMessage({ teamId, minute: 3, internal: true });
+      const unsent = yield* seedFileOnMessage({ teamId, minute: 4, inStream: false });
+
+      const statusOf = (fileId: string) =>
+        Effect.map(get(assetPath({ ...link, fileId })), ({ status }) => status);
+
+      expect(yield* statusOf(loose.id)).toBe(302);
+      expect(yield* statusOf(filed.id)).toBe(302);
+      expect(yield* statusOf(internal.id)).toBe(404);
+      expect(yield* statusOf(unsent.id)).toBe(404);
     }, Effect.provide(createTestLayer())),
   );
 

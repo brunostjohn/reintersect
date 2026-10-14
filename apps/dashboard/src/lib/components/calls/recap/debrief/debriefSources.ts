@@ -8,6 +8,7 @@ import type {
 import { m } from "@reintersect/copy/messages";
 import { conversationPath, replyPath } from "@reintersect/effect/schema";
 import { Option, pipe } from "effect";
+import { conversationRowTitle } from "$lib/conversationTitle";
 import { callRecapSegmentHref, callSourceLabel } from "$lib/memory/callSource";
 
 const DEBRIEF_DATE = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
@@ -32,11 +33,14 @@ const postHref = (post: DebriefPostInput, reply: DebriefProvenanceInput["reply"]
 
 const callHref = (call: DebriefCallInput, seq: number | null) =>
   pipe(
-    Option.fromNullable(call.post?.team),
-    Option.map(({ slug }) =>
+    Option.all({
+      team: Option.fromNullable(call.post?.team),
+      postId: Option.fromNullable(call.postId),
+    }),
+    Option.map(({ team: { slug }, postId }) =>
       callRecapSegmentHref({
         callId: call.id,
-        postId: call.postId,
+        postId,
         seq,
         source: "citation",
         teamSlug: slug,
@@ -45,7 +49,8 @@ const callHref = (call: DebriefCallInput, seq: number | null) =>
     Option.getOrNull,
   );
 
-const postTitle = (post: DebriefPostInput | undefined) => post?.aiGeneratedTitle?.trim() || null;
+const postTitle = (post: DebriefPostInput | undefined) =>
+  Option.getOrNull(conversationRowTitle(post));
 
 const callSource = (provenance: DebriefProvenanceInput) =>
   Option.map(Option.fromNullable(provenance.call), (call): DebriefSource => {

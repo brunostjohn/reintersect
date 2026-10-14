@@ -10,7 +10,7 @@ import { assetResponse, presignAssetObject } from "#utils/assetPresign";
 import { requestedVariantSelector, resolveLinkImageVariant } from "#utils/assetVariants";
 import { assetNotFound, openViewAssetGate, viewAssetQuery } from "./viewAsset";
 import { screenStudioShareIdsOf, webLinksOf } from "./viewNodes";
-import { visiblePostsWhere, visibleReplyWhere } from "./viewVisibility";
+import { visibleCommentWhere, visiblePostsWhere } from "./viewVisibility";
 
 const VIEW_LINK_IMAGE_BUCKET = "aphrodite";
 
@@ -32,7 +32,7 @@ const loadVisibleItemContent = Effect.fn("connect.view.itemContent")(function* (
         select: { content: true },
       }),
       db.teamMessageBoardPostComment.findFirst({
-        where: { id: itemId, ...visibleReplyWhere(visibility) },
+        where: { id: itemId, ...visibleCommentWhere(visibility) },
         select: { content: true },
       }),
     ],

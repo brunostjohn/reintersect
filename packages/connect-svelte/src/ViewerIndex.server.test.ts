@@ -76,8 +76,10 @@ describe("ViewerIndex on the server", () => {
     for (const conversation of CONVERSATIONS) {
       expect(body).toContain(conversation.title);
       expect(body).toContain(`id="post-${conversation.id}"`);
-      expect(body).toContain(m.connect_viewer_posted({ name: conversation.author.name }));
+      expect(body).toContain(conversation.author.name);
     }
+
+    expect(body).not.toContain("posted...");
   });
 
   it("renders the circle header, previews, decisions and reply counts", () => {

@@ -62,6 +62,7 @@
   },
   "dependencies": {
     "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/chat-structuring": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/effect": "workspace:*",

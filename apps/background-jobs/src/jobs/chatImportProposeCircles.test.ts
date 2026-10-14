@@ -18,6 +18,7 @@ import {
 } from "@reintersect/zero/test";
 import { Array, Cause, Duration, Effect, Exit, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
+import { historyModeLayer } from "#chatImport/chatMode";
 import { CHAT_IMPORT_GROUPING_NAMING_DEFAULT_MODEL } from "#chatImport/grouping/config";
 import {
   ChatImportScheduling,
@@ -191,6 +192,7 @@ const dbsLayer = createAllDbsLayer({ seed: true });
 
 const testLayer = Layer.mergeAll(
   dbsLayer,
+  historyModeLayer("archive"),
   Layer.fresh(PrismaService.Default).pipe(
     Layer.provide(FlakyPrismaClient),
     Layer.provide(dbsLayer),
@@ -437,6 +439,36 @@ describe("ChatImportProposeCircles", () => {
       expect(yield* scheduledCalls).toEqual([
         { job: "probe", importId: IMPORT_ID, continuation: 0 },
       ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("proposes circles and nothing about chat while the chat flag is off", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* reset("success");
+      yield* seed;
+      yield* run(0);
+
+      const imported = yield* db.chatImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+
+      expect(imported).toMatchObject({ historyMode: "archive", proposalStatus: "completed" });
+      expect(
+        yield* db.chatImportGroup.count({
+          where: {
+            importId: IMPORT_ID,
+            OR: [{ kind: { not: null } }, { matchSource: { not: null } }],
+          },
+        }),
+      ).toBe(0);
+      expect(
+        yield* db.chatImportChannel.count({
+          where: {
+            importId: IMPORT_ID,
+            OR: [{ proposedKind: { not: null } }, { kindSource: { not: null } }],
+          },
+        }),
+      ).toBe(0);
     }).pipe(Effect.provide(testLayer)),
   );
 

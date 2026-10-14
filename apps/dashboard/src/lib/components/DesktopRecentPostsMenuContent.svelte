@@ -1,7 +1,6 @@
 <script module lang="ts">
-  import type { JSONContent } from "@tiptap/core";
   import { m } from "@reintersect/copy/messages";
-  import { contentToPlainText } from "@reintersect/tiptap-svelte";
+  import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
 
   interface RecentPostMenuItem {
     group: string;
@@ -12,13 +11,16 @@
     title: string;
   }
 
+  interface RecentPostTitle {
+    title: unknown;
+    aiGeneratedTitle: string | null;
+  }
+
   const SKELETON_ROWS = [0, 1, 2];
 
-  const getTitle = (title: unknown) => {
+  const getTitle = (post: RecentPostTitle) => {
     try {
-      return (
-        contentToPlainText(title as JSONContent, "title").trim() || m.common_labels_untitled_post()
-      );
+      return conversationTitleLabel(post, m.common_labels_untitled_post());
     } catch {
       return m.common_labels_untitled_post();
     }
@@ -107,7 +109,7 @@
           teamEmoji: post.team.emoji,
           teamSlug: post.team.slug,
           time: getRecentPostTime(visit.visitedAt, now),
-          title: getTitle(post.title),
+          title: getTitle(post),
         },
       ];
     });

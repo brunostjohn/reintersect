@@ -460,6 +460,7 @@ describe("runSlackChannelFold", () => {
       ]);
       expect(yield* Ref.get(recorder)).toEqual([
         { job: "indexConversations", postIds: [postId] },
+        { job: "bindPost", postId },
         { job: "summarizePost", postId, userId: expect.any(String) },
         { job: "recomputeTopCommenters", postId },
         PROMOTE,
@@ -554,6 +555,7 @@ describe("runSlackChannelFold", () => {
       expect(yield* foldEvents).toHaveLength(1);
       expect(yield* Ref.get(recorder)).toEqual([
         { job: "indexConversations", postIds: [channel.foldedPostId] },
+        { job: "bindPost", postId: channel.foldedPostId },
         { job: "summarizePost", postId: channel.foldedPostId, userId: expect.any(String) },
         PROMOTE,
       ]);

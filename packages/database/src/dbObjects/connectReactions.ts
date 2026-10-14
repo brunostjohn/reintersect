@@ -54,10 +54,11 @@ const CAPTURE_POST_REACTION_BODY = captureReactionBody({
 
 const CAPTURE_REPLY_REACTION_BODY = captureReactionBody({
   itemColumn: "commentId",
-  locateItem: `SELECT post."teamId", post."id" INTO v_team_id, v_post_id
+  locateItem: `SELECT coalesce(post."teamId", reply."teamId"), coalesce(post."id", reply."id")
+  INTO v_team_id, v_post_id
   FROM "TeamMessageBoardPostComment" reply
-  JOIN "TeamMessageBoardPost" post ON post."id" = reply."postId"
-  WHERE reply."id" = v_item_id;`,
+  LEFT JOIN "TeamMessageBoardPost" post ON post."id" = reply."postId"
+  WHERE reply."id" = v_item_id AND (reply."postId" IS NOT NULL OR reply."teamId" IS NOT NULL);`,
 });
 
 const ROW_TRIGGER = { timing: "AFTER", forEach: "ROW" } satisfies Pick<

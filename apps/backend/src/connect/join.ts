@@ -4,17 +4,19 @@ import { PrismaService } from "@reintersect/database";
 import { ConnectAlreadyConnectedError } from "@reintersect/effect/errors";
 import { CONNECT_LIVE_PEER_STATUSES } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { wakeConnectDrain } from "@reintersect/effect/services/connect";
 import { AlreadyExistsException, InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { freeCircleSlug } from "@reintersect/zero/mutations";
 import { Clock, Effect, Match, Option, Predicate, pipe, Schema } from "effect";
 import slugify from "slugify";
+import { alignConnectedCircleKind, captureCircleKindChange } from "#connect/circleKind";
 import { DbError } from "#errors/index";
 import { teamServerMutators } from "#mutations/server/team";
+import { runDeferredAfterCommit, runZeroInPrismaTransaction } from "#zero/effect/prismaTransaction";
 import { insertBackfillDeliveries } from "./backfill";
 import { conversionTransitionFor } from "./conversionSource";
 import { consumeInvite, loadUsableInvite } from "./invite";
 import { loadWorkspaceIdentity } from "./workspace";
-import { runDeferredAfterCommit, runZeroInPrismaTransaction } from "./zeroTransaction";
 
 const FALLBACK_CIRCLE_SLUG = "connected";
 
@@ -125,7 +127,12 @@ export const joinAsReintersectPeer = Effect.fn("connect.joinAsReintersectPeer")(
     now,
   });
 
-  const { value: slug, deferred } = yield* db.$transaction(
+  const {
+    value: slug,
+    deferred,
+    joinedKind,
+    hostKind,
+  } = yield* db.$transaction(
     Effect.gen(function* () {
       const created = yield* runZeroInPrismaTransaction(
         createMirroredCircle({
@@ -171,20 +178,37 @@ export const joinAsReintersectPeer = Effect.fn("connect.joinAsReintersectPeer")(
         now,
       });
 
-      return created;
+      return {
+        ...created,
+        joinedKind: yield* alignConnectedCircleKind(teamId),
+        hostKind: yield* alignConnectedCircleKind(hostTeam.id),
+      };
     }),
     { timeout: JOIN_TRANSACTION_TIMEOUT_MS },
   );
 
   yield* runDeferredAfterCommit(deferred);
+  yield* Effect.forkDaemon(wakeConnectDrain);
 
-  yield* analytics
-    .sessionFromAuth(paid, { circleId: teamId })
-    .capture("circle_connection_peer_joined", {
-      target_connection_id: connection.id,
-      peer_kind: "reintersect",
-      via,
-    });
+  const session = analytics.sessionFromAuth(paid, { circleId: teamId });
+
+  yield* session.capture("circle_connection_peer_joined", {
+    target_connection_id: connection.id,
+    peer_kind: "reintersect",
+    via,
+  });
+  yield* captureCircleKindChange({ session, change: joinedKind });
+  yield* Effect.transposeMapOption(Option.fromNullable(connection.createdByMember), (member) =>
+    captureCircleKindChange({
+      session: analytics.forSubject({
+        memberId: member.id,
+        userId: member.userId,
+        orgId: member.organizationId,
+        circleId: hostTeam.id,
+      }),
+      change: hostKind,
+    }),
+  );
 
   return { teamId, slug, peerId, connectionId: connection.id };
 });

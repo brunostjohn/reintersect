@@ -55,6 +55,14 @@ const kindCopy = ({ source, includeReplies, includePeople }: AccessCopyOptions) 
           ? m.public_links_dialog_on_hint_passport_people()
           : m.public_links_dialog_on_hint_passport(),
       }),
+      chatMessage: () => ({
+        title: m.public_links_dialog_title_message(),
+        onHint: m.public_links_dialog_on_hint_message(),
+      }),
+      chatConversation: () => ({
+        title: m.public_links_dialog_title_post(),
+        onHint: m.public_links_dialog_on_hint_conversation(),
+      }),
     }),
   );
 
@@ -114,6 +122,8 @@ const footerLine = ({ sharerName, freshness, snapshotAt }: FooterLineOptions) =>
       newMessages: ({ count }) => m.public_links_dialog_new_messages({ count, time }),
       newThings: ({ count }) => m.public_links_dialog_new_on_map({ count, time }),
       newVersion: () => m.public_links_dialog_new_version({ time }),
+      movedOn: () => m.public_links_dialog_moved_on({ time }),
+      edited: () => m.public_links_dialog_edited({ time }),
     }),
   );
 

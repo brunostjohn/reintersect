@@ -1,7 +1,9 @@
 import {
+  activityItemTable,
   schema as generatedSchema,
   teamMessageBoardActivityTable,
   teamMessageBoardEventTable,
+  teamMessageBoardPostCommentTable,
   teamMessageBoardPostSubscriberTable,
 } from "@reintersect/database/generatedZero";
 import { relationships } from "@rocicorp/zero";
@@ -19,6 +21,14 @@ const activityRelationships = relationships(teamMessageBoardEventTable, ({ many 
   }),
 }));
 
+const activityItemRelationships = relationships(activityItemTable, ({ one }) => ({
+  message: one({
+    sourceField: ["subjectId"],
+    destField: ["id"],
+    destSchema: teamMessageBoardPostCommentTable,
+  }),
+}));
+
 export const schema = {
   ...generatedSchema,
   relationships: {
@@ -26,6 +36,10 @@ export const schema = {
     teamMessageBoardEvent: {
       ...generatedSchema.relationships.teamMessageBoardEvent,
       ...activityRelationships.relationships,
+    },
+    activityItem: {
+      ...generatedSchema.relationships.activityItem,
+      ...activityItemRelationships.relationships,
     },
   },
 };

@@ -188,6 +188,7 @@ describe("ReplyHint", () => {
       post_id: POST_ID,
       reply_id: "reply-shown",
       citation_count: 2,
+      hint_surface: "post",
     });
   });
 
@@ -201,6 +202,7 @@ describe("ReplyHint", () => {
       post_id: POST_ID,
       reply_id: "reply-clicked",
       kind: "decision",
+      hint_surface: "post",
     });
   });
 
@@ -214,6 +216,7 @@ describe("ReplyHint", () => {
     expect(capture).toHaveBeenCalledWith("post_hint_dismissed", {
       post_id: POST_ID,
       reply_id: "reply-dismissed",
+      hint_surface: "post",
     });
     expect(localStorage.getItem(dismissedReplyHintsStorageKey(USER_ID))).toContain(
       "reply-dismissed",

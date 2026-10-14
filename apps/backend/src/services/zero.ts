@@ -9,6 +9,7 @@ import {
 } from "@reintersect/database/zero";
 import { zeroDrizzle } from "@reintersect/database/zero/drizzle";
 import { handleMutateRequest, handleQueryRequest } from "@reintersect/database/zero/server";
+import { wakeConnectDrain } from "@reintersect/effect/services/connect";
 import { deferredJobStore, drainDeferredFibers } from "@reintersect/effect/utils";
 import { queries, schema } from "@reintersect/zero";
 import { captureException } from "@sentry/bun";
@@ -80,6 +81,7 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
               new ZeroError({ message: "Failed to handle mutate request", originalError: error }),
           });
 
+          yield* FiberSet.run(deferredFibers, wakeConnectDrain);
           yield* FiberSet.run(
             deferredFibers,
             Effect.forEach(

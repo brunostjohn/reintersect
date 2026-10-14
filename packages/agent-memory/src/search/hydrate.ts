@@ -1,13 +1,14 @@
-import type { MemoryScopeKind, MemorySubject } from "#schema/index";
+import type { MemoryScope, MemoryScopeKind, MemorySubject } from "#schema/index";
 import type { IndexedMemoryHit, RetrievedMemory } from "./types";
 import {
   AGENT_MEMORY_CURRENT_WHERE,
   agentConversationAccessibleBy,
-  agentMemoryAccessibleBy,
+  agentMemoryAccessibleInPairs,
   PrismaService,
   teamAccessibleBy,
 } from "@reintersect/database";
 import { Effect, Array as EffectArray, HashMap, HashSet, Option, pipe } from "effect";
+import { pairScopesOf } from "#schema/index";
 import { MEMORY_ROW_SELECT, memoryRowScope, memoryTag } from "#store/rows";
 import {
   MEMORY_CROSS_SCOPE_JACCARD,
@@ -26,6 +27,7 @@ export interface HydrateMemoryHitsOptions {
   readonly limit: number;
   readonly nowMillis: number;
   readonly queryEntities: ReadonlyArray<string>;
+  readonly scopes: ReadonlyArray<MemoryScope>;
   readonly subject: MemorySubject;
 }
 
@@ -37,7 +39,7 @@ const MEMORY_PROVENANCE_PREVIEW_SELECT = {
   connectorResource: { select: { state: true, syncedAt: true, title: true, url: true } },
   conversation: { select: { id: true, title: true } },
   post: { select: { id: true, teamId: true, team: { select: { slug: true } } } },
-  reply: { select: { id: true, repliesToId: true } },
+  reply: { select: { id: true, repliesToId: true, team: { select: { slug: true } } } },
   callTranscriptVersion: true,
   callSegmentSeq: true,
   callSegmentStartMs: true,
@@ -66,6 +68,7 @@ const memoryProvenancePreviewArgs = (subject: MemorySubject) => ({
 
 const SCOPE_REACH = {
   member: 0,
+  pair: 0,
   repository: 1,
   circle: 2,
   workspace: 3,
@@ -122,6 +125,7 @@ export const hydrateMemoryHits = Effect.fn("agentMemory.hydrateHits")(function* 
   limit,
   nowMillis,
   queryEntities,
+  scopes,
   subject,
 }: HydrateMemoryHitsOptions) {
   const db = yield* PrismaService;
@@ -139,7 +143,7 @@ export const hydrateMemoryHits = Effect.fn("agentMemory.hydrateHits")(function* 
       ...AGENT_MEMORY_CURRENT_WHERE,
       ...(excludeKept ? { keptAt: null } : {}),
       AND: [
-        agentMemoryAccessibleBy(subject),
+        agentMemoryAccessibleInPairs(subject, pairScopesOf(scopes)),
         { OR: [{ validUntil: null }, { validUntil: { gt: new Date(nowMillis) } }] },
       ],
     },

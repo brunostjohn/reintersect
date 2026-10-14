@@ -1,4 +1,8 @@
-import type { AgentMemoryExtractionMode, AiEventProperties } from "@reintersect/effect/services";
+import type {
+  AgentMemoryExtractionMode,
+  AgentMemoryExtractionTrigger,
+  AiEventProperties,
+} from "@reintersect/effect/services";
 import type { GenerationObservability } from "#ai/generationObservability";
 import {
   MEMORY_PIPELINE_VERSION,
@@ -18,6 +22,7 @@ export interface MemoryGenerationObservabilityOptions {
   readonly reasoningEffort: string | undefined;
   readonly mode?: AgentMemoryExtractionMode;
   readonly sourceKind?: MemoryExtractionSourceKind;
+  readonly trigger?: AgentMemoryExtractionTrigger;
 }
 
 export const memoryGenerationProperties = ({
@@ -26,12 +31,14 @@ export const memoryGenerationProperties = ({
   reasoningEffort,
   mode,
   sourceKind,
+  trigger,
 }: MemoryGenerationObservabilityOptions): AiEventProperties => ({
   feature: "agent-memory",
   memory_stage: stage,
   memory_call: call,
   memory_mode: mode,
   memory_source_kind: sourceKind,
+  memory_trigger: trigger,
   reasoning_effort: reasoningEffort,
   pipeline_version: MEMORY_PIPELINE_VERSION,
   retry_policy_version: MEMORY_MODEL_RETRY_POLICY_VERSION,

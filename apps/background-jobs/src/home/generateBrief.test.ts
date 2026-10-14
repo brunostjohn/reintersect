@@ -1,0 +1,462 @@
+import type { HomeBriefEvent } from "@reintersect/effect/schema";
+import type { HomeBriefModelOutput } from "#home/briefPrompt";
+import { describe, expect, it } from "@effect/vitest";
+import { m } from "@reintersect/copy/messages";
+import {
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import {
+  foldAssistantTranscript,
+  summarizeTranscript,
+} from "@reintersect/database/agentTranscript";
+import { createUlid } from "@reintersect/database/ulid";
+import { CircleChatFlag } from "@reintersect/zero/mutations";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import { Effect, Layer, Option, Ref } from "effect";
+import { HomeBriefModel, HomeBriefModelError } from "#home/briefModel";
+import { HOME_BRIEF_PROMPT_VERSION, homeBriefPrompt } from "#home/briefPrompt";
+import { citedSentences, generateHomeBrief } from "#home/generateBrief";
+
+const WINDOW_END = new Date("2031-01-11T08:00:00.000Z");
+
+const WINDOW_START = new Date("2031-01-10T18:00:00.000Z");
+
+const RAN_AT = new Date("2031-01-11T02:00:00.000Z");
+
+const PROMPT_EVENT_ID = createUlid(RAN_AT.getTime() - 60_000);
+
+const REPLY_EVENT_ID = createUlid(RAN_AT.getTime() - 30_000);
+
+const DOC = { type: "doc", content: [{ type: "paragraph" }] };
+
+const DECLARED = "Shipped the limiter behind a flag";
+
+const UNREADABLE = "Rotated the signing keys";
+
+const REMOVED_SUMMARY = "Drafted an older plan";
+
+const PULL_REQUEST = { number: "12", repository: "reintersect/api" };
+
+const FlagOn = Layer.succeed(
+  CircleChatFlag,
+  CircleChatFlag.of({ isEnabled: () => Effect.succeed(true) }),
+);
+
+const seedWindow = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const conversation = yield* db.memberAgentConversation.create({
+    data: {
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Rate limits",
+      conversationType: "claudeCode",
+      lastRespondedAt: RAN_AT,
+    },
+    select: { id: true },
+  });
+  const prompt = yield* db.memberAgentConversationUserMessage.create({
+    data: { conversationId: conversation.id, authorId: BRUNO_MEMBER_ID, content: DOC },
+    select: { id: true },
+  });
+  const reply = yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      conversationId: conversation.id,
+      message: { id: "assistant-1", role: "assistant", parts: [] },
+    },
+    select: { id: true },
+  });
+
+  yield* db.memberAgentConversationEvent.createMany({
+    data: [
+      {
+        id: PROMPT_EVENT_ID,
+        conversationId: conversation.id,
+        sortPath: PROMPT_EVENT_ID,
+        userMessageId: prompt.id,
+      },
+      {
+        id: REPLY_EVENT_ID,
+        conversationId: conversation.id,
+        sortPath: REPLY_EVENT_ID,
+        assistantMessageId: reply.id,
+      },
+    ],
+  });
+  yield* db.memberBrief.create({
+    data: {
+      id: "brief-1",
+      memberId: BRUNO_MEMBER_ID,
+      windowStartedAt: WINDOW_START,
+      windowEndedAt: WINDOW_END,
+    },
+  });
+
+  return conversation.id;
+});
+
+const declareOutcome = (conversationId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.memberAgentConversationAssistantMessage.updateMany({
+      where: { conversationId },
+      data: {
+        transcriptSummary: {
+          ...summarizeTranscript({ fold: foldAssistantTranscript([]) }),
+          outcome: { anchor: 0, kind: "complete", sentence: DECLARED },
+        },
+      },
+    }),
+  );
+
+const removeListedSummary = (conversationId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.memberAgentConversationSummary.create({
+      data: {
+        memberAgentConversationId: conversationId,
+        summary: REMOVED_SUMMARY,
+        deletedAt: RAN_AT,
+      },
+      select: { id: true },
+    }),
+  );
+
+const openPullRequest = (conversationId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.memberAgentConversationCodingSandbox.create({
+      data: {
+        conversationId,
+        vercelSandboxName: "home-brief-test",
+        lastTurnAt: RAN_AT,
+        expiresAt: WINDOW_END,
+        repositories: {
+          create: {
+            githubInstallationId: "installation-1",
+            githubRepositoryId: "repository-1",
+            owner: "reintersect",
+            name: "api",
+            localPath: "/workspace/api",
+            defaultBranch: "main",
+            baseSha: "base",
+            pullRequestNumber: 12,
+            pullRequestState: "open",
+          },
+        },
+      },
+      select: { id: true },
+    }),
+  );
+
+const seedUnreadableRun = Effect.flatMap(PrismaService, (db) =>
+  db.memberAgentConversation.create({
+    data: {
+      memberId: FABIA_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Key rotation",
+      conversationType: "codex",
+      lastRespondedAt: RAN_AT,
+      summaries: { create: { summary: UNREADABLE } },
+    },
+    select: { id: true },
+  }),
+);
+
+const AGENT_SOURCES = {
+  participantIds: [BRUNO_MEMBER_ID],
+  messageCount: 2,
+  messageIds: [PROMPT_EVENT_ID, REPLY_EVENT_ID],
+  agentKind: "claudeCode",
+};
+
+const loadBrief = Effect.flatMap(PrismaService, (db) =>
+  db.memberBrief.findUniqueOrThrow({ where: { id: "brief-1" } }),
+);
+
+const modelLayer = (
+  calls: Ref.Ref<number>,
+  answer: (
+    events: ReadonlyArray<HomeBriefEvent>,
+  ) => Effect.Effect<HomeBriefModelOutput, HomeBriefModelError>,
+) =>
+  Layer.succeed(
+    HomeBriefModel,
+    new HomeBriefModel({
+      model: "stub/model",
+      write: ({ memberId, events }) =>
+        Ref.update(calls, (count) => count + 1).pipe(
+          Effect.zipRight(answer(events)),
+          Effect.map((output) => ({ output, costUsd: Option.some(0.0004) })),
+          Effect.mapError(() => new HomeBriefModelError({ memberId })),
+        ),
+    }),
+  );
+
+const generate = generateHomeBrief({
+  memberId: BRUNO_MEMBER_ID,
+  windowEndedAt: WINDOW_END.getTime(),
+});
+
+describe("citedSentences", () => {
+  it("keeps sentences that cite the prompt's handles and drops the rest", () => {
+    const sentences = citedSentences(
+      {
+        sentences: [
+          {
+            section: "agents",
+            text: "Reintersect finished the plan.",
+            eventIds: ["e1"],
+            sure: true,
+          },
+          { section: "moved", text: "Made up.", eventIds: ["e2"], sure: true },
+          { section: "agents", text: "Cited by its real id.", eventIds: ["run-1"], sure: true },
+        ],
+      },
+      [
+        {
+          _tag: "agentRun",
+          id: "run-1",
+          conversationId: "chat-1",
+          title: "Plan",
+          circleId: null,
+          circleName: null,
+          agentKind: "reintersect",
+          outcome: "finished",
+          outcomeLine: null,
+          at: 1,
+          participantIds: ["theo"],
+          messageCount: 2,
+          messageIds: ["e-prompt", "e-reply"],
+        },
+      ],
+    );
+
+    expect(sentences).toStrictEqual([
+      {
+        id: "run-1-0",
+        section: "agents",
+        text: "Reintersect finished the plan.",
+        sure: true,
+        citations: [{ kind: "agentChat", id: "chat-1", messageId: null, circleId: null }],
+        participantIds: ["theo"],
+        messageCount: 2,
+        messageIds: ["e-prompt", "e-reply"],
+        agentKind: "reintersect",
+      },
+    ]);
+  });
+
+  it("keeps a sentence to one kind of source, so its ids open with one query", () => {
+    const [sentence] = citedSentences(
+      {
+        sentences: [
+          { section: "moved", text: "Two things moved.", eventIds: ["e1", "e2"], sure: true },
+        ],
+      },
+      [
+        {
+          _tag: "decided",
+          id: "d-1",
+          postId: "post-1",
+          title: "Pricing",
+          circleId: "c-1",
+          circleName: "Product",
+          actorName: "Kai",
+          messageId: null,
+          at: 2,
+          participantIds: ["kai"],
+          messageCount: 3,
+          messageIds: ["m-1", "m-2", "m-3"],
+          agentKind: null,
+        },
+        {
+          _tag: "agentRun",
+          id: "run-1",
+          conversationId: "chat-1",
+          title: "Plan",
+          circleId: null,
+          circleName: null,
+          agentKind: "codex",
+          outcome: "finished",
+          outcomeLine: null,
+          at: 1,
+          participantIds: ["theo"],
+          messageCount: 2,
+          messageIds: ["e-prompt", "e-reply"],
+        },
+      ],
+    );
+
+    expect(sentence?.citations.map(({ kind }) => kind)).toStrictEqual(["conversation"]);
+    expect(sentence).toMatchObject({
+      participantIds: ["kai"],
+      messageCount: 3,
+      messageIds: ["m-1", "m-2", "m-3"],
+      agentKind: null,
+    });
+  });
+});
+
+describe("generateHomeBrief", () => {
+  it.effect(
+    "writes the model's cited sentences and records cost",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make(0);
+        const conversationId = yield* seedWindow;
+
+        yield* generate.pipe(
+          Effect.provide(
+            Layer.merge(
+              FlagOn,
+              modelLayer(calls, () =>
+                Effect.succeed({
+                  sentences: [
+                    {
+                      section: "agents",
+                      text: "Reintersect finished “Rate limits”.",
+                      eventIds: ["e1"],
+                      sure: true,
+                    },
+                  ],
+                }),
+              ),
+            ),
+          ),
+        );
+
+        const brief = yield* loadBrief;
+
+        expect(yield* Ref.get(calls)).toBe(1);
+        expect(brief).toMatchObject({
+          status: "ready",
+          fallback: false,
+          model: "stub/model",
+          promptVersion: HOME_BRIEF_PROMPT_VERSION,
+          costUsd: 0.0004,
+        });
+        expect(brief.sentences).toMatchObject([
+          {
+            section: "agents",
+            citations: [{ kind: "agentChat", id: conversationId }],
+            ...AGENT_SOURCES,
+          },
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "tells the model what a readable run did and nothing about a run the member can't read",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make(0);
+        const seen = yield* Ref.make<ReadonlyArray<HomeBriefEvent>>([]);
+
+        const conversationId = yield* seedWindow;
+        const unreadable = yield* seedUnreadableRun;
+
+        yield* declareOutcome(conversationId);
+        yield* removeListedSummary(conversationId);
+        yield* generate.pipe(
+          Effect.provide(
+            Layer.merge(
+              FlagOn,
+              modelLayer(calls, (given) => Effect.as(Ref.set(seen, given), { sentences: [] })),
+            ),
+          ),
+        );
+
+        const events = yield* Ref.get(seen);
+        const prompt = homeBriefPrompt(events);
+
+        expect(events).toMatchObject([
+          { _tag: "agentRun", conversationId, outcome: "finished", outcomeLine: `${DECLARED}.` },
+        ]);
+        expect(prompt).toContain(`${DECLARED}.`);
+        expect(prompt).not.toContain(REMOVED_SUMMARY);
+        expect(prompt).not.toContain(UNREADABLE);
+        expect(prompt).not.toContain(unreadable.id);
+        expect(prompt).not.toContain(conversationId);
+        expect(prompt).not.toContain(BRUNO_MEMBER_ID);
+        expect(prompt).not.toContain(REPLY_EVENT_ID);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "falls back to template sentences that say what the run did when the model fails",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make(0);
+        const conversationId = yield* seedWindow;
+
+        yield* openPullRequest(conversationId);
+        yield* generate.pipe(
+          Effect.provide(
+            Layer.merge(
+              FlagOn,
+              modelLayer(calls, () =>
+                Effect.fail(new HomeBriefModelError({ memberId: BRUNO_MEMBER_ID })),
+              ),
+            ),
+          ),
+        );
+
+        const brief = yield* loadBrief;
+
+        expect(brief).toMatchObject({
+          status: "ready",
+          fallback: true,
+          model: null,
+          promptVersion: null,
+        });
+        expect(brief.sentences).toHaveLength(1);
+        expect(brief.sentences).toMatchObject([
+          {
+            section: "agents",
+            text: expect.stringContaining(`${m.agents_all_outcome_pr_open(PULL_REQUEST)}.`),
+            ...AGENT_SOURCES,
+          },
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "never calls the model twice for the same away window",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make(0);
+        const layer = Layer.merge(
+          FlagOn,
+          modelLayer(calls, () => Effect.succeed({ sentences: [] })),
+        );
+
+        yield* seedWindow;
+        yield* generate.pipe(Effect.provide(layer));
+        yield* generate.pipe(Effect.provide(layer));
+
+        expect(yield* Ref.get(calls)).toBe(1);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves the brief alone when the flag is off",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make(0);
+
+        yield* seedWindow;
+        yield* generate.pipe(
+          Effect.provide(modelLayer(calls, () => Effect.succeed({ sentences: [] }))),
+        );
+
+        expect(yield* Ref.get(calls)).toBe(0);
+        expect((yield* loadBrief).status).toBe("pending");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+});

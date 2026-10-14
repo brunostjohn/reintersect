@@ -42,7 +42,10 @@
   let contentElement = $state<HTMLElement | null>(null);
 
   provideDecisionContext(() => ({
-    post: { title: decision?.post?.title ?? null },
+    post: {
+      title: decision?.post?.title ?? null,
+      aiGeneratedTitle: decision?.post?.aiGeneratedTitle ?? null,
+    },
     decision: decision ? { updatedAt: decision.updatedAt } : null,
   }));
 

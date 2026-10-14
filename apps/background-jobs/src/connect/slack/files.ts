@@ -6,51 +6,81 @@ import type { SlackOrigin } from "#connect/slack/types";
 import { Readable } from "node:stream";
 import { FileSystem } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { S3Service, Slack } from "@reintersect/effect/services";
-import { paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
-import { Array, Effect, Option, Stream, String } from "effect";
+import { Array, Effect, Either, Match, Option, Stream, String } from "effect";
 import { slackFileNode } from "#chatImport/promotionContent";
 import { retryable } from "#connect/apply";
+import { fileLine, stagedLine } from "#connect/chat/standInInbound";
 import { targetFileOwner } from "#connect/fileOwner";
 import { SLACK_CONNECT_FILE_MAX_BYTES, SLACK_CONNECT_FILE_TIMEOUT } from "#connect/slack/types";
-import { ConnectApplyRateLimitedError, ConnectApplyRetryableError } from "#connect/types";
+import {
+  CONNECT_FILE_STAGING_CONCURRENCY,
+  ConnectApplyRateLimitedError,
+  ConnectApplyRetryableError,
+} from "#connect/types";
 
-const SKIPPED_FILE_MODES: ReadonlyArray<string> = ["tombstone", "hidden_by_limit"];
+const DELETED_FILE_MODE = "tombstone";
+
+const HIDDEN_FILE_MODE = "hidden_by_limit";
+
+const DELETED_FILE_CODE = "file_deleted";
+
+type FileGap = "tooLarge" | "unavailable" | "uncopyable";
+
+type MissingFile = "deleted" | "unreadable";
 
 const rateLimited = ({ retryAfterMs }: { readonly retryAfterMs: number }) =>
   new ConnectApplyRateLimitedError({ retryAfterMs });
 
-const dropOnPlatformCause = (fileId: string) => (error: SlackApiError) =>
-  Effect.if(error.cause._tag === "SlackPlatformCause", {
-    onTrue: () =>
-      Effect.logWarning("Skipping a Slack file", { fileId, operation: error.operation }).pipe(
-        Effect.as(Option.none<SlackFileInfo>()),
+const missingOnPlatformCause = (fileId: string) => (error: SlackApiError) =>
+  Match.value(error.cause).pipe(
+    Match.withReturnType<
+      Effect.Effect<Either.Either<SlackFileInfo, MissingFile>, ConnectApplyRetryableError>
+    >(),
+    Match.tag("SlackPlatformCause", ({ code }) =>
+      Effect.logWarning("Skipping a Slack file", {
+        fileId,
+        operation: error.operation,
+        code,
+      }).pipe(
+        Effect.as(Either.left<MissingFile>(code === DELETED_FILE_CODE ? "deleted" : "unreadable")),
       ),
-    onFalse: () => Effect.fail(new ConnectApplyRetryableError({ code: "file_unavailable" })),
-  });
+    ),
+    Match.orElse(() => Effect.fail(new ConnectApplyRetryableError({ code: "file_unavailable" }))),
+  );
 
 const isCopyable = ({ isExternal, mode }: SlackFileInfo) =>
-  !(isExternal || Option.exists(mode, (value) => Array.contains(SKIPPED_FILE_MODES, value)));
+  !(isExternal || Option.contains(mode, HIDDEN_FILE_MODE));
 
-const unavailableFile = ({ name, urlPrivateDownload }: SlackFileInfo): ChatStagedAttachment => {
-  const label = String.isNonEmpty(name) ? name : "Slack file";
+const unreadableLine = (messageUrl: Option.Option<string>) =>
+  stagedLine(fileLine(m.connect_slack_file_uncopyable_unnamed(), messageUrl));
 
-  return {
-    node: paragraphNode([
-      textNode("File unavailable: "),
-      Option.match(urlPrivateDownload, {
-        onNone: () => textNode(label),
-        onSome: (href) => textNode(label, [{ type: "link", attrs: { href } }]),
-      }),
-    ]),
-    fileUploadId: Option.none(),
-  };
+interface GapLineOptions {
+  readonly gap: FileGap;
+  readonly name: string;
+  readonly messageUrl: Option.Option<string>;
+}
+
+const gapLine = ({ gap, name, messageUrl }: GapLineOptions) => {
+  if (gap === "uncopyable" && String.isEmpty(name)) return unreadableLine(messageUrl);
+
+  const label = String.isNonEmpty(name) ? name : m.connect_slack_file_unnamed();
+  const text = Match.value(gap).pipe(
+    Match.when("tooLarge", () => m.connect_slack_file_too_large({ name: label })),
+    Match.when("unavailable", () => m.connect_slack_file_unavailable({ name: label })),
+    Match.when("uncopyable", () => m.connect_slack_file_uncopyable({ name: label })),
+    Match.exhaustive,
+  );
+
+  return stagedLine(fileLine(text, messageUrl));
 };
 
 interface StageFileOptions {
   readonly slack: SlackOrigin;
   readonly fileId: string;
+  readonly messageUrl: Option.Option<string>;
   readonly orgId: string;
   readonly memberId: string;
 }
@@ -58,6 +88,7 @@ interface StageFileOptions {
 const stageFile = Effect.fn("connect.slack.stageFile")(function* ({
   slack,
   fileId,
+  messageUrl,
   orgId,
   memberId,
 }: StageFileOptions) {
@@ -67,21 +98,36 @@ const stageFile = Effect.fn("connect.slack.stageFile")(function* ({
   const client = yield* Slack;
 
   const found = yield* client.fileInfo({ token: slack.token, fileId }).pipe(
-    Effect.map(Option.some),
+    Effect.map((info): Either.Either<SlackFileInfo, MissingFile> => Either.right(info)),
     Effect.catchTags({
-      SlackApiError: dropOnPlatformCause(fileId),
+      SlackApiError: missingOnPlatformCause(fileId),
       SlackRateLimitedError: rateLimited,
       SlackTokenInvalidError: retryable("slack_token_invalid"),
     }),
   );
-  const info = Option.filter(found, isCopyable);
-  const url = Option.flatMap(info, ({ urlPrivateDownload }) => urlPrivateDownload);
 
-  if (Option.isNone(info) || Option.isNone(url)) return Option.none<ChatStagedAttachment>();
+  if (Either.isLeft(found)) {
+    return Option.map(
+      Option.liftPredicate(found.left, (missing) => missing === "unreadable"),
+      () => unreadableLine(messageUrl),
+    );
+  }
 
-  const file = info.value;
+  const file = found.right;
 
-  if (file.size > SLACK_CONNECT_FILE_MAX_BYTES) return Option.some(unavailableFile(file));
+  if (Option.contains(file.mode, DELETED_FILE_MODE)) return Option.none<ChatStagedAttachment>();
+
+  const url = Option.filter(file.urlPrivateDownload, () => isCopyable(file));
+
+  if (Option.isNone(url)) {
+    yield* Effect.logWarning("Linking a Slack file that cannot be copied", { fileId });
+
+    return Option.some(gapLine({ gap: "uncopyable", name: file.name, messageUrl }));
+  }
+
+  if (file.size > SLACK_CONNECT_FILE_MAX_BYTES) {
+    return Option.some(gapLine({ gap: "tooLarge", name: file.name, messageUrl }));
+  }
 
   const fileUploadId = createId();
   const objectUrl = `${orgId}/files/${fileUploadId}`;
@@ -128,7 +174,7 @@ const stageFile = Effect.fn("connect.slack.stageFile")(function* ({
   if (Option.isNone(copied)) {
     yield* Effect.logWarning("Linking an unavailable Slack file", { fileId });
 
-    return Option.some(unavailableFile(file));
+    return Option.some(gapLine({ gap: "unavailable", name: file.name, messageUrl }));
   }
 
   yield* db.fileUpload.create({
@@ -158,6 +204,7 @@ const stageFile = Effect.fn("connect.slack.stageFile")(function* ({
 export interface StageFilesOptions {
   readonly slack: SlackOrigin;
   readonly fileIds: ReadonlyArray<string>;
+  readonly messageUrl: Option.Option<string>;
   readonly targetPeer: TeamConnectionPeer;
   readonly createdByMemberId: string | null;
 }
@@ -165,6 +212,7 @@ export interface StageFilesOptions {
 export const stageFiles = Effect.fn("connect.slack.stageFiles")(function* ({
   slack,
   fileIds,
+  messageUrl,
   targetPeer,
   createdByMemberId,
 }: StageFilesOptions) {
@@ -175,12 +223,16 @@ export const stageFiles = Effect.fn("connect.slack.stageFiles")(function* ({
   if (Option.isNone(owner)) {
     yield* Effect.logWarning("No member can own Slack files", { peerId: targetPeer.id });
 
-    return [];
+    return [
+      stagedLine(fileLine(m.connect_slack_files_uncopied({ count: fileIds.length }), messageUrl)),
+    ];
   }
 
   const { orgId, memberId } = owner.value;
-  const staged = yield* Effect.forEach(fileIds, (fileId) =>
-    stageFile({ slack, fileId, orgId, memberId }),
+  const staged = yield* Effect.forEach(
+    fileIds,
+    (fileId) => stageFile({ slack, fileId, messageUrl, orgId, memberId }),
+    { concurrency: CONNECT_FILE_STAGING_CONCURRENCY },
   );
 
   return Array.getSomes(staged);

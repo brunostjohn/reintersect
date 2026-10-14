@@ -22,6 +22,7 @@ export interface ConnectPeerIdentity {
   readonly displayName: string;
   readonly avatarUrl: string | null;
   readonly organizationId: string | null;
+  readonly chatChannelKind?: string | null;
 }
 
 export interface ConnectPeerState extends ConnectPeerIdentity {

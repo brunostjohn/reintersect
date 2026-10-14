@@ -191,6 +191,7 @@ enum ReferenceOccurrenceSource {
   reply
   agent_message
   bookmark
+  direct_message
 }
 
 enum ReferenceForm {
@@ -314,26 +315,35 @@ model ReferenceOccurrence {
   agentConversation   MemberAgentConversation?     @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
   teamBookmarkId      String?
   teamBookmark        TeamBookmark?                @relation(fields: [teamBookmarkId], references: [id], onDelete: Cascade)
+  directMessageId     String?
+  directMessage       MemberChatMessage?           @relation(fields: [directMessageId], references: [id], onDelete: Cascade)
+  teamId              String?
+  team                Team?                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
   authorMemberId      String?
   authorMember        Member?                      @relation(fields: [authorMemberId], references: [id], onDelete: SetNull)
   form                ReferenceForm
   position            Int
+  latestInCircle      Boolean                      @default(false)
   createdAt           DateTime                     @default(now())
   updatedAt           DateTime                     @updatedAt
 
   @@unique([sourceKind, sourceId, externalRef])
   @@index([organizationId, externalRef])
   @@index([postId])
+  @@index([replyId])
   @@index([agentConversationId])
   @@index([teamBookmarkId])
+  @@index([directMessageId])
+  @@index([teamId, createdAt, id])
+  @@index([teamId, latestInCircle, createdAt, id])
 }
 
 model ReferenceContext {
   id             String                       @id @default(cuid())
   organizationId String
   organization   Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  postId         String
-  post           TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId         String?
+  post           TeamMessageBoardPost?        @relation(fields: [postId], references: [id], onDelete: Cascade)
   commentId      String?
   comment        TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
   hostKey        String
@@ -352,11 +362,37 @@ model ReferenceContext {
   generatedAt    DateTime?
   createdAt      DateTime                     @default(now())
   updatedAt      DateTime                     @updatedAt
+  runs           ReferenceContextRun[]
 
   @@unique([postId, hostKey, externalRef])
+  @@unique([commentId, externalRef])
   @@index([organizationId, externalRef])
   @@index([organizationId, generatedAt])
-  @@index([commentId])
+}
+
+model ReferenceContextRun {
+  id                 String                  @id @default(cuid())
+  referenceContextId String
+  referenceContext   ReferenceContext        @relation(fields: [referenceContextId], references: [id], onDelete: Cascade)
+  organizationId     String
+  status             ReferenceContextStatus
+  reason             ReferenceContextReason?
+  model              String?
+  promptVersion      String
+  recordRevision     String
+  input              Json?
+  output             Json?
+  inputMessageIds    String[]                @default([])
+  latencyMs          Int?
+  costUsd            Float?
+  archivedAt         DateTime?
+  archiveKey         String?
+  createdAt          DateTime                @default(now())
+
+  @@index([referenceContextId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([inputMessageIds], type: Gin)
+  @@index([archivedAt, createdAt])
 }
 
 model ConnectorWriteBack {
@@ -384,8 +420,8 @@ model PostReplyHint {
   id             String                      @id @default(cuid())
   organizationId String
   organization   Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  postId         String
-  post           TeamMessageBoardPost        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId         String?
+  post           TeamMessageBoardPost?       @relation(fields: [postId], references: [id], onDelete: SetNull)
   replyId        String                      @unique
   reply          TeamMessageBoardPostComment @relation(fields: [replyId], references: [id], onDelete: Cascade)
   status         PostReplyHintStatus

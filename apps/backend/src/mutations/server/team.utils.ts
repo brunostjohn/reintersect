@@ -19,6 +19,7 @@ interface TeamDeleteSideEffectsArgs {
   orgId: string;
   publicCallIds: ReadonlyArray<string>;
   publicLinks: ReadonlyArray<PublicLinkPathOptions>;
+  connected: boolean;
 }
 
 interface CircleAccessRevocation {
@@ -58,6 +59,14 @@ export const publicTeamCallIds = Effect.fn("publicTeamCallIds")(function* (teamI
   return Array.map(calls, ({ id }) => id);
 });
 
+export const hasConnectPeer = Effect.fn("hasConnectPeer")(function* (teamId: string) {
+  const tx = yield* TransactionService;
+
+  const peer = yield* tx.run(builder.teamConnectionPeer.where("teamId", "=", teamId).one());
+
+  return peer !== undefined;
+});
+
 export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function* ({
   memberId,
   teamId,
@@ -65,6 +74,7 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
   orgId,
   publicCallIds,
   publicLinks,
+  connected,
 }: TeamDeleteSideEffectsArgs) {
   const analytics = yield* AnalyticsService;
   const schedule = yield* BackgroundJobs;
@@ -86,4 +96,8 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
   );
   yield* defer(invalidatePublicRecaps({ callIds: publicCallIds }));
   yield* defer(invalidatePublicLinks({ links: publicLinks }));
+  yield* schedule("connect-gone-sweep", { payload: {}, idempotencyKey: teamId }).pipe(
+    defer,
+    Effect.when(() => connected),
+  );
 });

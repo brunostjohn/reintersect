@@ -53,6 +53,7 @@
     onViewChange?: (view: RecapSummaryView) => void;
     breadcrumbs?: Snippet;
     actions?: Snippet<[RecapPanelControls]>;
+    reason?: Snippet;
     footer?: Snippet;
     transcriptPane?: Snippet<[RecapPaneProps]>;
     chatPane?: Snippet<[RecapPaneProps]>;
@@ -77,6 +78,7 @@
     onViewChange,
     breadcrumbs,
     actions,
+    reason,
     footer,
     transcriptPane,
     chatPane,
@@ -325,6 +327,7 @@
           trail={breadcrumbs === undefined}
           actions={actions ? headerActions : undefined}
           links={transcriptPane && chatPane ? headerLinks : undefined}
+          {reason}
         />
 
         <section aria-label={m.calls_recap_call_summary_label()} class="min-w-0">

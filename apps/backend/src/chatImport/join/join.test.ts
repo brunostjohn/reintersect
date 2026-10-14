@@ -138,8 +138,8 @@ const seedJoin = Effect.fn("test.seedJoin")(function* () {
   const designTeamId = yield* seedTeam(organizationId, "private");
   const opsTeamId = yield* seedTeam(organizationId, "private");
   const randomTeamId = yield* seedTeam(organizationId, "public");
+  const quietTeamId = yield* seedTeam(organizationId, "public");
 
-  yield* seedTeam(organizationId, "public");
   const chatImport = yield* db.chatImport.create({
     data: {
       organizationId,
@@ -265,7 +265,22 @@ const seedJoin = Effect.fn("test.seedJoin")(function* () {
     generalTeamId,
     designTeamId,
     opsTeamId,
+    randomTeamId,
+    quietTeamId,
   };
+});
+
+const joinedByTeam = Effect.fn("test.joinedByTeam")(function* (memberId: string) {
+  const db = yield* PrismaService;
+
+  const teamMembers = yield* db.teamMember.findMany({
+    where: { memberId },
+    select: { teamId: true, joinedAt: true },
+  });
+
+  return Object.fromEntries(
+    Array.map(teamMembers, ({ teamId, joinedAt }) => [teamId, joinedAt !== null]),
+  );
 });
 
 describe("getDiscordJoin", () => {
@@ -465,7 +480,7 @@ describe("getDiscordJoinPreview for members", () => {
 
 describe("claimDiscordJoin", () => {
   it.effect(
-    "adds the person to General and the circles they belong to and hands over their messages",
+    "joins the person to General and their circles, peeks the other public ones and hands over their messages",
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const posthog = yield* PosthogTest;
@@ -482,15 +497,14 @@ describe("claimDiscordJoin", () => {
         select: { id: true },
       });
       const memberId = members[0]?.id ?? "";
-      const teams = yield* db.teamMember.findMany({
-        where: { memberId },
-        select: { teamId: true },
-      });
 
       expect(members).toHaveLength(1);
-      expect(new Set(teams.map(({ teamId }) => teamId))).toStrictEqual(
-        new Set([seeded.generalTeamId, seeded.designTeamId]),
-      );
+      expect(yield* joinedByTeam(memberId)).toStrictEqual({
+        [seeded.generalTeamId]: true,
+        [seeded.designTeamId]: true,
+        [seeded.randomTeamId]: false,
+        [seeded.quietTeamId]: false,
+      });
       expect(
         yield* db.chatImportPerson.findUniqueOrThrow({ where: { id: seeded.personId } }),
       ).toMatchObject({
@@ -599,14 +613,14 @@ describe("claimDiscordJoin", () => {
         where: { organizationId: seeded.organizationId, userId: seeded.joinerUserId },
         select: { id: true },
       });
-      const teams = yield* db.teamMember.findMany({
-        where: { memberId: member.id },
-        select: { teamId: true },
-      });
 
-      expect(new Set(teams.map(({ teamId }) => teamId))).toStrictEqual(
-        new Set([seeded.generalTeamId, seeded.designTeamId, offsiteTeamId]),
-      );
+      expect(yield* joinedByTeam(member.id)).toStrictEqual({
+        [seeded.generalTeamId]: true,
+        [seeded.designTeamId]: true,
+        [offsiteTeamId]: true,
+        [seeded.randomTeamId]: false,
+        [seeded.quietTeamId]: false,
+      });
     }, Effect.provide(createJoinTestLayer())),
     { timeout: 30_000 },
   );
@@ -650,7 +664,7 @@ describe("claimDiscordJoin", () => {
   );
 
   it.effect(
-    "never adds a joiner to an existing private circle or to a General group holding a private channel",
+    "never adds a joiner to an existing private circle and only peeks a General group holding a private channel",
     Effect.fn(function* () {
       const db = yield* PrismaService;
 
@@ -698,14 +712,13 @@ describe("claimDiscordJoin", () => {
         where: { organizationId: seeded.organizationId, userId: seeded.joinerUserId },
         select: { id: true },
       });
-      const teams = yield* db.teamMember.findMany({
-        where: { memberId: member.id },
-        select: { teamId: true },
-      });
 
-      expect(new Set(teams.map(({ teamId }) => teamId))).toStrictEqual(
-        new Set([seeded.designTeamId]),
-      );
+      expect(yield* joinedByTeam(member.id)).toStrictEqual({
+        [seeded.designTeamId]: true,
+        [seeded.generalTeamId]: false,
+        [seeded.randomTeamId]: false,
+        [seeded.quietTeamId]: false,
+      });
     }, Effect.provide(createJoinTestLayer())),
     { timeout: 30_000 },
   );

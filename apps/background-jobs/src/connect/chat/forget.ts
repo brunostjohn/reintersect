@@ -18,7 +18,7 @@ import { SearchSyncScheduler } from "#services/searchSync";
 
 const FORGET_BATCH = 25;
 
-type ForgottenKind = "post" | "reply";
+type ForgottenKind = "post" | "reply" | "message";
 
 export interface ForgetChatPersonOptions {
   readonly peerId: string;
@@ -35,7 +35,7 @@ interface ForgetScope {
 const authoredBy = (actorId: string, kind: ForgottenKind) =>
   Match.value(kind).pipe(
     Match.when("post", () => ({ post: { is: { authorId: actorId } } })),
-    Match.when("reply", () => ({ comment: { is: { authorId: actorId } } })),
+    Match.when(Match.is("reply", "message"), () => ({ comment: { is: { authorId: actorId } } })),
     Match.exhaustive,
   );
 
@@ -226,6 +226,7 @@ const forgetAuthoredContent = Effect.fn("connect.chat.forget.content")(function*
 ) {
   const more = (count: number) => count === FORGET_BATCH;
 
+  yield* retractBatch(scope, "message").pipe(Effect.repeat({ while: more }));
   yield* retractBatch(scope, "reply").pipe(Effect.repeat({ while: more }));
   yield* retractBatch(scope, "post").pipe(Effect.repeat({ while: more }));
   yield* deleteReactionBatch(scope.actorId).pipe(Effect.repeat({ while: (count) => count > 0 }));

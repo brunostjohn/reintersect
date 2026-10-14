@@ -16,6 +16,7 @@ import { VideoMomentAttrsSchema } from "#isomorphic/video/attrs.ts";
 
 export const QUOTABLE_CONTENT_TYPES: ReadonlySet<TiptapContentType> = new Set([
   "comments",
+  "messages",
   "posts",
 ]);
 
@@ -55,7 +56,7 @@ export const QuoteVideoSourceSchema = Schema.Struct({
 export const QuoteCallSourceSchema = Schema.Struct({
   kind: Schema.Literal("call"),
   id: Schema.NonEmptyString,
-  postId: Schema.NonEmptyString,
+  postId: Schema.NullOr(Schema.NonEmptyString),
   fromSeq: Schema.Int.pipe(Schema.nonNegative()),
   toSeq: Schema.Int.pipe(Schema.nonNegative()),
   startMs: Schema.Int.pipe(Schema.nonNegative()),

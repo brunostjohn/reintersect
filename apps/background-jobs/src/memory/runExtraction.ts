@@ -26,6 +26,7 @@ import { scheduleMemoryFollowup } from "#memory/followups";
 import { gateMemoryExtraction } from "#memory/gate";
 import { mirrorScopeOperations } from "#memory/mirrorScopes";
 import { applyNearDuplicates } from "#memory/nearDuplicates";
+import { type Rescope, rescopeOperations } from "#memory/rescopeOperations";
 import { OPENROUTER_ROUTE } from "#memory/route";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
@@ -83,11 +84,13 @@ export interface RunMemoryExtractionOptions<E, R> {
   readonly advanceCursor: Effect.Effect<void, E, R>;
   readonly analytics: MemoryExtractionAnalyticsContext;
   readonly mirror?: { readonly from: MemoryScope; readonly to: ReadonlyArray<MemoryScope> };
+  readonly rescope?: Rescope;
   readonly now: Date;
   readonly organizationId: string;
   readonly owner: Option.Option<MemoryConversationOwner>;
   readonly route?: MemoryModelRoute;
   readonly routeFallbackReason?: MemorySubscriptionFallbackReason;
+  readonly scopeKinds?: ReadonlyArray<MemoryScopeKind>;
   readonly source: MemoryExtractionSource;
 }
 
@@ -98,8 +101,10 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
   now,
   organizationId,
   owner,
+  rescope,
   route = OPENROUTER_ROUTE,
   routeFallbackReason,
+  scopeKinds,
   source,
 }: RunMemoryExtractionOptions<E, R>) {
   const agentMemory = yield* AgentMemory;
@@ -121,16 +126,24 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
   }
 
   const startedAt = yield* Clock.currentTimeMillis;
-  const attempt = yield* attemptMemoryExtraction({ now, source, route });
+  const attempt = yield* attemptMemoryExtraction({
+    now,
+    source,
+    route,
+    trigger: analytics.trigger,
+  });
   const { dropped, issues } = attempt.decoded;
+  const scoped = rescopeOperations(
+    Array.filter(
+      attempt.decoded.operations,
+      ({ memory }) => scopeKinds === undefined || Array.contains(scopeKinds, memory.scope.kind),
+    ),
+    rescope,
+  );
   const operations =
     mirror === undefined
-      ? attempt.decoded.operations
-      : yield* mirrorScopeOperations({
-          ...mirror,
-          operations: attempt.decoded.operations,
-          organizationId,
-        });
+      ? scoped
+      : yield* mirrorScopeOperations({ ...mirror, operations: scoped, organizationId });
   const near = yield* applyNearDuplicates({ operations, organizationId });
   const written = near.operations;
   const recorded = yield* agentMemory.record({
@@ -165,7 +178,7 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
     },
   );
   yield* Effect.forEach(
-    recorded.touchedScopes,
+    Array.filter(recorded.touchedScopes, ({ kind }) => kind !== "pair"),
     (scope) =>
       memoryScheduling
         .scheduleProfileRefresh({ organizationId, scopeKey: scopeKey(scope) })

@@ -1,15 +1,17 @@
 <script lang="ts">
+  import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { Sidebar } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
+  import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
-  import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
   import OrgPickerHeader from "./OrgPickerHeader.svelte";
 
   interface Props {
     workspaceName?: string;
     state?: "populated" | "loading" | "error" | "empty";
     logos?: boolean;
+    theme?: StoryTheme;
   }
 
   const props: Props = $props();
@@ -37,8 +39,6 @@
       members: { createdAt: 1, notifications: [{}] },
     },
   ]);
-
-  setActiveCircleContext();
 
   const stateDetails = () => {
     if (state === "loading") return { type: "unknown" as const };
@@ -75,7 +75,9 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <Sidebar.Provider class="min-h-72 w-72 bg-background text-foreground">
-    <OrgPickerHeader />
-  </Sidebar.Provider>
+  <PrimitiveStoryFrame theme={props.theme} width="narrow" class="w-72 border-0 p-0">
+    <Sidebar.Provider class="min-h-72 w-72 bg-background text-foreground">
+      <OrgPickerHeader />
+    </Sidebar.Provider>
+  </PrimitiveStoryFrame>
 </QueryClientProvider>

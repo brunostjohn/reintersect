@@ -124,10 +124,16 @@ export interface CallHeaderTextOptions {
   readonly level: CallHeadingLevel;
 }
 
+const callHomeText = (call: AgentCall) =>
+  Option.match(call.postId, {
+    onNone: () => "in a direct conversation",
+    onSome: (postId) => `in conversation ${postId}`,
+  });
+
 export const callHeaderText = ({ call, level }: CallHeaderTextOptions) =>
   [
     heading(level, call.title),
-    `Call id ${call.id} in conversation ${call.postId}, ${callWhen(call)}. Created by ${call.organizer}. ${call.url}`,
+    `Call id ${call.id} ${callHomeText(call)}, ${callWhen(call)}. Created by ${call.organizer}. ${call.url}`,
     peopleSentence(call),
     ...degradedNote(call),
   ]

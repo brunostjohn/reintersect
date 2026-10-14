@@ -525,7 +525,7 @@ jobs:
 
   run-unit-test-shards:
     name: Unit tests 🧪 (${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
-    timeout-minutes: 25
+    timeout-minutes: 40
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && github.actor != 'dependabot[bot]' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
@@ -534,8 +534,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shardIndex: [1, 2, 3, 4, 5, 6, 7, 8]
-        shardTotal: [8]
+        shardIndex: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shardTotal: [12]
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍

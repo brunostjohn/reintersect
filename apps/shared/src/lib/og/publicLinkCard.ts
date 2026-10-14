@@ -6,21 +6,16 @@ import type {
   PublicLinkOfKind,
   PublicLinkOgCard,
   PublicLinkOgInputs,
-  PublicLinkOgTitle,
 } from "./publicLinkTypes";
 import { m } from "@reintersect/copy/messages";
-import { Array, Match, Number, Option, String } from "effect";
-import { connectCircleLabel } from "$lib/connectOg";
+import { Array, Match, Number, Option } from "effect";
 import { paletteColor } from "$lib/initials";
 import { publicLinkExcerpt } from "$lib/publicLinks/summary";
 import { connectCardFace, connectCardTile } from "./connectCardParts";
 import { passportOgMap } from "./passportOgMap";
+import { chatConversationOgCard, chatMessageOgCard } from "./publicChatCard";
 import { publicLinkOgPeople } from "./publicLinkOgPeople";
-
-interface TitleScale {
-  readonly steps: ReadonlyArray<{ readonly characters: number; readonly size: number }>;
-  readonly floor: number;
-}
+import { nonEmpty, ogTitle, type TitleScale, workspaceWithCircle } from "./publicLinkOgText";
 
 const POST_TITLE_SCALE: TitleScale = {
   steps: [
@@ -47,10 +42,6 @@ const NAME_TITLE_SCALE: TitleScale = {
   floor: 64,
 };
 
-const WORKSPACE_BESIDE_CIRCLE_LIMIT = 18;
-
-const ELLIPSIS = "…";
-
 const DECIDED_DATE = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -58,41 +49,6 @@ const DECIDED_DATE = new Intl.DateTimeFormat("en-US", {
 });
 
 const COUNT = new Intl.NumberFormat("en-US");
-
-const ogTitle = (text: string, { steps, floor }: TitleScale) => {
-  const { length } = Array.fromIterable(text);
-
-  return Option.match(
-    Array.findFirst(steps, ({ characters }) => length <= characters),
-    {
-      onNone: (): PublicLinkOgTitle => ({ text, size: floor, balance: false }),
-      onSome: ({ size }): PublicLinkOgTitle => ({ text, size, balance: true }),
-    },
-  );
-};
-
-const nonEmpty = (text: string | null) =>
-  Option.getOrNull(
-    Option.filter(Option.map(Option.fromNullable(text), String.trim), String.isNonEmpty),
-  );
-
-const workspaceBesideCircle = (name: string) => {
-  const characters = Array.fromIterable(name);
-
-  if (characters.length <= WORKSPACE_BESIDE_CIRCLE_LIMIT) return name;
-
-  return `${Array.join(Array.take(characters, WORKSPACE_BESIDE_CIRCLE_LIMIT - 1), "").trimEnd()}${ELLIPSIS}`;
-};
-
-const workspaceWithCircle = ({ workspace, circle }: PublicLinkEncoded) =>
-  Option.match(Option.fromNullable(circle), {
-    onNone: () => workspace.name,
-    onSome: ({ name, emoji }) =>
-      m.public_links_viewer_workspace_circle({
-        workspace: workspaceBesideCircle(workspace.name),
-        circle: connectCircleLabel({ circleName: name, circleEmoji: emoji }),
-      }),
-  });
 
 const answerSteps = (turn: PublicChatTurnWire) =>
   turn._tag === "assistant"
@@ -196,6 +152,9 @@ export const publicLinkOgCard = (
         map: passportOgMap(passport),
         people: { faces, label: null },
       }),
+      chatMessage: (message): PublicLinkOgCard => chatMessageOgCard({ link: message, tile, faces }),
+      chatConversation: (conversation): PublicLinkOgCard =>
+        chatConversationOgCard({ link: conversation, tile, faces }),
     }),
   );
 };

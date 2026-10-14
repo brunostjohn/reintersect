@@ -16,7 +16,12 @@ const meMember = vi.hoisted(() => ({
   stale: false,
 }));
 
+const memberCount = vi.hoisted(() => ({
+  current: undefined as { count: number; capped: boolean } | undefined,
+}));
+
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: () => meMember }));
+vi.mock("$lib/hooks/useCircle.svelte", () => ({ useCircleMemberCount: () => memberCount }));
 vi.mock("$lib/components/teams/bookmarks/CircleBookmarks.svelte", () => ({
   default: () => undefined,
 }));
@@ -27,8 +32,8 @@ vi.mock("$lib/components/connect/roster/ChatRosterSidebar.svelte", () => ({
   default: () => undefined,
 }));
 vi.mock("$lib/components/ui/AvatarWrapper.svelte", () => ({ default: () => undefined }));
-vi.mock("$lib/prefetches/useOrgMembersPrefetchIntent.svelte", () => ({
-  useOrgMembersPrefetchIntent: () => ({ attach: () => undefined }),
+vi.mock("$lib/prefetches/useCircleMembersPrefetchIntent.svelte", () => ({
+  useCircleMembersPrefetchIntent: () => ({ attach: () => undefined }),
 }));
 
 const members = [
@@ -51,6 +56,7 @@ afterEach(() => {
   meMember.current = undefined;
   meMember.incomplete = true;
   meMember.stale = false;
+  memberCount.current = undefined;
 });
 
 test("shows cached circle members beside loaded bookmarks while detail is incomplete", () => {
@@ -66,6 +72,7 @@ test("shows cached circle members beside loaded bookmarks while detail is incomp
     canManageBookmarks: true,
     members,
     membersLoading: true,
+    viewerJoined: true,
     slug: "product",
     teamId: "circle-1",
   });
@@ -85,6 +92,7 @@ test("keeps an empty pending roster in the skeleton state", () => {
     canManageBookmarks: false,
     members: [] as unknown as Members,
     membersLoading: true,
+    viewerJoined: true,
     slug: "product",
     teamId: "circle-1",
   });
@@ -92,4 +100,111 @@ test("keeps an empty pending roster in the skeleton state", () => {
   const roster = screen.getByRole("list", { name: m.circles_sidebar_members_label() });
   expect(roster.querySelectorAll("li[aria-hidden='true']")).toHaveLength(3);
   expect(screen.queryByRole("button", { name: m.circles_sidebar_add_member() })).toBeNull();
+});
+
+test("leaves a viewer who is only peeking out of the members", () => {
+  meMember.current = {
+    id: "self",
+    user: { firstName: "Ada", lastName: "Lovelace", name: "Ada Lovelace" },
+  };
+  meMember.incomplete = false;
+
+  render(TeamSidebar, {
+    bookmarks,
+    canAddMembers: false,
+    canManageBookmarks: false,
+    members,
+    viewerJoined: false,
+    slug: "product",
+    teamId: "circle-1",
+  });
+
+  const roster = screen.getByRole("list", { name: m.circles_sidebar_members_label() });
+
+  expect(screen.queryByText("Ada Lovelace")).toBeNull();
+  expect(screen.getByText("Grace Hopper")).toBeTruthy();
+  expect(roster.querySelectorAll("li")).toHaveLength(1);
+  expect(roster.getAttribute("aria-busy")).toBe("false");
+});
+
+test("does not wait for the viewer's profile when they have not joined", () => {
+  render(TeamSidebar, {
+    bookmarks,
+    canAddMembers: false,
+    canManageBookmarks: false,
+    members,
+    viewerJoined: false,
+    slug: "product",
+    teamId: "circle-1",
+  });
+
+  const roster = screen.getByRole("list", { name: m.circles_sidebar_members_label() });
+
+  expect(roster.getAttribute("aria-busy")).toBe("false");
+  expect(roster.querySelectorAll("li[aria-hidden='true']")).toHaveLength(0);
+});
+
+const crowd = Array.from({ length: 12 }, (_, index) => ({
+  id: `circle-member-crowd-${index}`,
+  memberId: `member-crowd-${index}`,
+  member: {
+    id: `member-crowd-${index}`,
+    user: { firstName: "Teammate", lastName: `${index}`, name: `Teammate ${index}` },
+  },
+})) as unknown as Members;
+
+const renderCrowd = (viewerJoined: boolean) =>
+  render(TeamSidebar, {
+    bookmarks,
+    canAddMembers: false,
+    canManageBookmarks: false,
+    members: crowd,
+    viewerJoined,
+    slug: "product",
+    teamId: "circle-1",
+  });
+
+test("links to the circle's members settings when more people joined than the roster shows", () => {
+  memberCount.current = { count: 40, capped: false };
+
+  renderCrowd(false);
+
+  const seeAll = screen.getByRole("link", {
+    name: m.circles_sidebar_members_see_all({ count: 40 }),
+  });
+
+  expect(seeAll.getAttribute("href")).toMatch(/\/settings\/circle\/product\/members$/);
+  expect(screen.getByText("Teammate 11")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
+});
+
+test("says a capped count when the circle has more members than the count reads", () => {
+  memberCount.current = { count: 99, capped: true };
+
+  renderCrowd(false);
+
+  expect(
+    screen.getByRole("link", { name: m.circles_sidebar_members_see_all_capped({ count: 99 }) }),
+  ).toBeTruthy();
+});
+
+test("leaves the link out when the roster already shows everyone", () => {
+  memberCount.current = { count: 13, capped: false };
+  meMember.current = {
+    id: "self",
+    user: { firstName: "Ada", lastName: "Lovelace", name: "Ada Lovelace" },
+  };
+  meMember.incomplete = false;
+
+  renderCrowd(true);
+
+  expect(
+    screen.queryByRole("link", { name: m.circles_sidebar_members_see_all({ count: 13 }) }),
+  ).toBeNull();
+});
+
+test("waits for the count before offering the link", () => {
+  renderCrowd(false);
+
+  expect(document.querySelector("[data-team-sidebar-show-more]")).toBeNull();
 });

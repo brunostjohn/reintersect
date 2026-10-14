@@ -118,7 +118,7 @@
           {#each nextItems as item (item.id)}
             <SetupChecklistItem
               {item}
-              onSelect={(selected) => checklist.select(selected)}
+              onSelect={(selected, event) => checklist.select(selected, event)}
               onSkip={(id) => checklist.skip(id)}
             />
           {/each}
@@ -179,9 +179,10 @@
     background-clip: text;
     mix-blend-mode: plus-lighter;
     pointer-events: none;
+    will-change: opacity;
     animation-duration: 18s;
     animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
+    animation-iteration-count: 2;
     animation-direction: alternate;
   }
 

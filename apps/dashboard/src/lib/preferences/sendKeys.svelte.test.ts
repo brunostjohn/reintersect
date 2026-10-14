@@ -122,6 +122,23 @@ describe("SendKeyPreferencesStore", () => {
     expect(sendKeys.sendsOnEnter("comments")).toBe(false);
   });
 
+  it("sends circle chat on Enter by default and follows the messages preference", () => {
+    const sendKeys = new SendKeyPreferencesStore(USER_ID);
+
+    expect(sendKeys.sendsOnEnter("circleChat")).toBe(true);
+
+    sendKeys.set("messages", "mod-enter");
+
+    expect(sendKeys.sendsOnEnter("circleChat")).toBe(false);
+  });
+
+  it("never sends circle chat on Enter on a phone", () => {
+    setPhoneViewport(true);
+    const sendKeys = new SendKeyPreferencesStore(USER_ID);
+
+    expect(sendKeys.sendsOnEnter("circleChat")).toBe(false);
+  });
+
   it("sends the agent composer on Enter on desktop, whatever is stored", () => {
     const sendKeys = new SendKeyPreferencesStore(USER_ID);
 

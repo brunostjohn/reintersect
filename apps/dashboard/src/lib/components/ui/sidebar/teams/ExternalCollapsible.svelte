@@ -2,14 +2,25 @@
   import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { Array, Option } from "effect";
+  import { untrack } from "svelte";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import { hasHiddenNews, sidebarExternal } from "$lib/components/circlesAll/circleRanking";
+  import { useCircleSignals } from "$lib/components/circlesAll/circleSignals.svelte";
+  import {
+    EXTERNAL_CIRCLES_SEARCH,
+    externalFilterFrom,
+  } from "$lib/components/circlesAll/circlesAllUrl";
   import { useConnectFlag } from "$lib/components/connect/useConnectFlag.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
+  import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions, useUnreadCounts } from "$lib/hooks";
   import CreateCircle from "./CreateCircle.svelte";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
 
-  const membershipsQuery = useZeroQuery(() => queries.circles.myCircles());
+  const circles = useCircleSignals();
   const connectedQuery = useZeroQuery(() => queries.connect.mine());
   const unread = useUnreadCounts();
   const orgPermissions = useOrgPermissions();
@@ -19,18 +30,40 @@
   const canCreate = $derived(
     connectFlag.flagValue === true && orgPermissions.hasRole(["admin", "owner"]),
   );
+  const signalsById = $derived(new Map(circles.signals.map((signal) => [signal.teamId, signal])));
+  const externalKey = $derived(
+    circles.signals
+      .filter(({ team }) => team.external)
+      .map(({ teamId, pinPosition }) => `${teamId}:${pinPosition}`)
+      .join("|"),
+  );
+  const ranked = $derived.by(() => {
+    void page.url.pathname;
+    void externalKey;
+
+    return untrack(() =>
+      sidebarExternal({ signals: circles.signals, currentTeamId: circles.currentTeamId }),
+    );
+  });
   const rows = $derived(
     connectedQuery.loading
       ? []
-      : (membershipsQuery.current ?? []).flatMap((membership) => {
-          const { team } = membership;
-          if (!team?.external) return [];
-
-          const connectPeer = connectedQuery.current?.find(({ id }) => id === team.id)?.connectPeer;
-
-          return [{ connectPeer, membership, team }];
-        }),
+      : Array.filterMap(ranked.top, ({ teamId }) =>
+          Option.map(Option.fromNullable(signalsById.get(teamId)), (signal) => ({
+            signal,
+            connectPeer: connectedQuery.current?.find(({ id }) => id === teamId)?.connectPeer,
+          })),
+        ),
   );
+  const hiddenNews = $derived(
+    hasHiddenNews({
+      signals: circles.signals,
+      shownTeamIds: rows.map(({ signal }) => signal.teamId),
+      external: true,
+    }),
+  );
+  const allCirclesPath = resolve("/circles/all");
+  const seeAllHref = `${allCirclesPath}${EXTERNAL_CIRCLES_SEARCH}`;
 </script>
 
 {#if rows.length > 0 || canCreate}
@@ -40,18 +73,29 @@
     testId="externalSidebar"
   >
     <Sidebar.Menu>
-      {#each rows as { connectPeer, membership, team } (membership.id)}
+      {#each rows as { connectPeer, signal } (signal.teamId)}
+        {@const { membership, team } = signal}
         <TeamsCollapsible
           {connectPeer}
           isOwner={membership.role === "owner"}
           {team}
           lastSeenActivityId={membership.lastSeenActivityId}
+          chatReadEntryId={membership.chatReadEntryId}
           notificationMode={membership.notificationMode}
           notificationsMutedAt={membership.notificationsMutedAt}
           notificationsMutedUntil={membership.notificationsMutedUntil}
           notificationCount={counts[team.id] ?? 0}
         />
       {/each}
+      {#if ranked.seeAll}
+        <SidebarSeeMoreRow
+          href={seeAllHref}
+          label={m.sidebar_circles_see_more()}
+          active={page.url.pathname === allCirclesPath && externalFilterFrom(page.url.searchParams)}
+          newsLabel={hiddenNews ? m.circles_sidebar_hidden_activity() : undefined}
+          testId="externalSeeAllRow"
+        />
+      {/if}
       {#if canCreate}
         <CreateCircle external showMenuTrigger />
       {/if}

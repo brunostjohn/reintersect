@@ -6,11 +6,16 @@
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import Hourglass from "@lucide/svelte/icons/hourglass";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
   import Mail from "@lucide/svelte/icons/mail";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import Phone from "@lucide/svelte/icons/phone";
+  import PhoneIncoming from "@lucide/svelte/icons/phone-incoming";
+  import PhoneMissed from "@lucide/svelte/icons/phone-missed";
+  import Reply from "@lucide/svelte/icons/reply";
   import Share2 from "@lucide/svelte/icons/share-2";
   import Unplug from "@lucide/svelte/icons/unplug";
 
@@ -23,13 +28,18 @@
     "call-reminder": Phone,
     "call-scheduled": CalendarPlus,
     "call-moved": CalendarClock,
+    "call-missed": PhoneMissed,
     "call-nudge": Phone,
+    "call-ringing": PhoneIncoming,
     "call-recap-send": Mail,
     "call-started": Phone,
     "call-summary-ready": AudioLines,
+    "chat-inline-reply": Reply,
     "connect-call-started": Phone,
     "connect-call-summary-ready": AudioLines,
     "app-stream-activity": Blocks,
+    "conversation-loop-changes": ListChecks,
+    "conversation-waiting-on-you": Hourglass,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
     "new-post-activity": MessageCircleReply,
@@ -48,6 +58,7 @@
     "call-summary-ready",
     "connect-call-started",
     "connect-call-summary-ready",
+    "conversation-loop-changes",
   ]);
 </script>
 

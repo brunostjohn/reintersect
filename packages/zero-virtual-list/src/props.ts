@@ -106,6 +106,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   toStartRow: (row: TRow) => TStartRow;
   getRowKey: (row: TRow) => RowKey;
   groupEndKey?: (row: TRow) => RowKey | undefined;
+  hiddenRowKeys?: ReadonlySet<RowKey>;
   compareRows?: (a: TRow, b: TRow) => number;
   shouldHoldLiveRow?: (current: TRow | undefined, incoming: TRow) => boolean;
   mergeHeldLiveRow?: (current: TRow, incoming: TRow) => TRow;
@@ -117,6 +118,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   itemSize: number;
   estimateRowSize?: (row: TRow) => number;
   overscan?: number;
+  pinnedRowKeys?: ReadonlyArray<RowKey>;
   viewportInsetTop?: number;
   viewportInsetBottom?: number;
   endInset?: number;

@@ -24,6 +24,7 @@ import {
   ReindexCirclesInMeilisearch,
   ReindexCommentsInMeilisearch,
   ReindexDecisionsInMeilisearch,
+  ReindexDirectMessagesInMeilisearch,
   ReindexEntitiesInMeilisearch,
   ReindexImportedMessagesInMeilisearch,
   ReindexLinksInMeilisearch,
@@ -70,6 +71,10 @@ const REBUILDS: ReadonlyArray<IndexRebuild> = [
   { index: "links", run: ReindexLinksInMeilisearch.run({}, Option.none()) },
   { index: "importedMessages", run: ReindexImportedMessagesInMeilisearch.run({}, Option.none()) },
   { index: "calls", run: ReindexCallsInMeilisearch.run({}, Option.none()) },
+  {
+    index: "directMessages",
+    run: ReindexDirectMessagesInMeilisearch.run({}, Option.none()),
+  },
 ];
 
 const IndexedPageLog = Schema.Tuple(

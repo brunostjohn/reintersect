@@ -57,6 +57,38 @@ describe("makeCallQuoteNode", () => {
     expect(Either.getOrNull(decodeQuoteAttrs(node.attrs))?.source).toEqual(source);
   });
 
+  it("decodes a quote of a 1:1 call, which has no conversation", () => {
+    const pairSource = { ...source, postId: null };
+    const node = makeCallQuoteNode({ source: pairSource, turns });
+
+    expect(Either.getOrNull(decodeQuoteAttrs(node.attrs))?.source).toStrictEqual(pairSource);
+  });
+
+  it("still decodes a stored quote that names a conversation to the same value", () => {
+    const stored = {
+      source: {
+        kind: "call",
+        id: "call-1",
+        postId: "post-1",
+        fromSeq: 4,
+        toSeq: 6,
+        startMs: 872_000,
+        spokenAt: 1_790_000_872_000,
+      },
+      anchor: { exact: "no launch before the audit", prefix: "", suffix: "", start: 0 },
+    };
+
+    expect(Either.getOrNull(decodeQuoteAttrs(stored))).toStrictEqual(stored);
+  });
+
+  it("refuses a call quote whose conversation is an empty string", () => {
+    const node = makeCallQuoteNode({ source, turns });
+
+    expect(
+      Either.isLeft(decodeQuoteAttrs({ ...node.attrs, source: { ...source, postId: "" } })),
+    ).toBe(true);
+  });
+
   it("clips the anchor to the longest text an anchor may hold", () => {
     const node = makeCallQuoteNode({ source, turns: [{ name: "Grace", text: "a".repeat(2500) }] });
 

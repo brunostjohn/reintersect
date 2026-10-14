@@ -9,6 +9,7 @@
   import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useMemoryExtrasFeature } from "$lib/hooks";
+  import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
   import { visibleCategories } from "$lib/search/categories";
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
   import { createMeiliSearchRunner } from "$lib/search/meiliSearch.svelte";
@@ -32,6 +33,7 @@
   const selection = useSelectResult();
   const memoryExtras = useMemoryExtrasFeature();
   const callsFlag = useCallsFlag();
+  const circleChatFlag = useCircleChatFlag();
   const searchesQuery = useZeroQuery(() =>
     paletteState.everOpened
       ? queries.searches({ limit: FRECENCY_RECENT_LIMIT, surface: "palette" })
@@ -42,6 +44,7 @@
 
   const agentsEnabled = $derived(selection.agent.enabled === true);
   const callsEnabled = $derived(callsFlag.flagValue === true);
+  const directMessagesEnabled = $derived(circleChatFlag.flagValue === true);
   const askDisabled = $derived(selection.agent.ready && !selection.agent.hasModel);
   const categories = $derived(visibleCategories({ agentsEnabled, callsEnabled }));
   const category = $derived(
@@ -64,6 +67,7 @@
     category: () => category,
     memoryExtras: () => memoryExtras.current && agentsEnabled,
     callsEnabled: () => callsEnabled,
+    directMessagesEnabled: () => directMessagesEnabled,
     enabled: () => paletteState.open,
     circles: () => (circlesQuery.current ?? []).flatMap(({ team }) => (team ? [team] : [])),
   });
@@ -80,7 +84,7 @@
   const answer =
     untrack(() => answerOverride) ??
     useSearchAnswer({
-      enabled: () => memoryExtras.current && engine.final && category === "everything",
+      enabled: () => memoryExtras.current && category === "everything",
       query: () => paletteState.query,
     });
 

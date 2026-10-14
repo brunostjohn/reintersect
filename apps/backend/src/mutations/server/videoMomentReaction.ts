@@ -54,13 +54,20 @@ const resolveVideoMomentTarget = Effect.fn("videoMomentReaction.resolveTarget")(
         .run(builder.teamMessageBoardPostComment.where("id", "=", locationId).related("post").one())
         .pipe(
           Effect.andThen(Option.fromNullable),
-          Effect.andThen((comment) => Option.fromNullable(comment.post)),
-          Effect.tap((post) => requireAccessibleTeam(ctx, post.teamId)),
+          Effect.andThen((comment) =>
+            Option.fromNullable(comment.teamId).pipe(
+              Option.orElse(() =>
+                Option.map(Option.fromNullable(comment.post), ({ teamId }) => teamId),
+              ),
+              Option.map((teamId) => ({ teamId, postId: comment.postId })),
+            ),
+          ),
+          Effect.tap(({ teamId }) => requireAccessibleTeam(ctx, teamId)),
           Effect.map(
-            (post): VideoMomentTarget => ({
+            ({ teamId, postId }): VideoMomentTarget => ({
               location: "reply",
-              postId: post.id,
-              circleId: post.teamId,
+              postId,
+              circleId: teamId,
             }),
           ),
         ),

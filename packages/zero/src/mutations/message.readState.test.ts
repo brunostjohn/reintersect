@@ -9,10 +9,10 @@ import {
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit } from "effect";
+import { Duration, Effect, Equal, Exit } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
-import { NotAllowedException } from "#effect/errors";
+import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { messageClientMutators } from "#mutations/index";
 
 const brunoCtx = {
@@ -308,6 +308,113 @@ describe("[zero.client] message.mute and message.unmute", () => {
             }),
           ),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] message.mute with a duration", () => {
+  const findInbound = Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    return yield* db.memberChatConversation.findUniqueOrThrow({ where: inboundFromFabia });
+  });
+
+  it.effect(
+    "mutes for the circle presets, keeps no end for indefinite or a bare mute, and unmute clears both",
+    Effect.fn(
+      function* () {
+        yield* Effect.forEach(
+          [
+            { preset: "one_hour" as const, duration: Duration.hours(1) },
+            { preset: "eight_hours" as const, duration: Duration.hours(8) },
+            { preset: "one_day" as const, duration: Duration.days(1) },
+            { preset: "one_week" as const, duration: Duration.days(7) },
+            { preset: "indefinite" as const, duration: null },
+            { preset: undefined, duration: null },
+          ],
+          Effect.fn(function* ({ preset, duration }) {
+            yield* runMutator(messageClientMutators.mute, {
+              args: { fromMemberId: FABIA_MEMBER_ID, conversationId: createId(), preset },
+              ctx: brunoCtx,
+            });
+
+            const conversation = yield* findInbound;
+            const mutedAt = conversation.notificationsMutedAt?.getTime() ?? null;
+            const expectedUntil =
+              duration === null || mutedAt === null
+                ? null
+                : new Date(mutedAt + Duration.toMillis(duration));
+
+            expect(mutedAt).not.toBeNull();
+            expect(conversation.notificationsMutedUntil).toEqual(expectedUntil);
+          }),
+          { discard: true },
+        );
+
+        yield* runMutator(messageClientMutators.mute, {
+          args: { fromMemberId: FABIA_MEMBER_ID, conversationId: createId(), preset: "one_day" },
+          ctx: brunoCtx,
+        });
+        yield* runMutator(messageClientMutators.unmute, {
+          args: { fromMemberId: FABIA_MEMBER_ID },
+          ctx: brunoCtx,
+        });
+
+        const unmuted = yield* findInbound;
+
+        expect(unmuted.notificationsMutedAt).toBeNull();
+        expect(unmuted.notificationsMutedUntil).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "mutes until a typed time inside 30 days and refuses one in the past or past 30 days",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const rejected = Exit.fail(
+          new InvalidArgumentException({
+            message: "A timed mute needs a time in the next 30 days",
+            argumentName: "until",
+          }),
+        );
+        const typed = Date.now() + Duration.toMillis(Duration.days(3));
+
+        const refused = yield* Effect.forEach(
+          [Date.now() - 60_000, Date.now() + Duration.toMillis(Duration.days(31))],
+          (until) =>
+            runMutator(messageClientMutators.mute, {
+              args: {
+                fromMemberId: FABIA_MEMBER_ID,
+                conversationId: createId(),
+                preset: "custom",
+                until,
+              },
+              ctx: brunoCtx,
+            }).pipe(Effect.exit),
+        );
+
+        expect(refused.every((exit) => Equal.equals(exit, rejected))).toBe(true);
+        expect(yield* db.memberChatConversation.findUnique({ where: inboundFromFabia })).toBeNull();
+
+        yield* runMutator(messageClientMutators.mute, {
+          args: {
+            fromMemberId: FABIA_MEMBER_ID,
+            conversationId: createId(),
+            preset: "custom",
+            until: typed,
+          },
+          ctx: brunoCtx,
+        });
+
+        const conversation = yield* findInbound;
+
+        expect(conversation.notificationsMutedAt).not.toBeNull();
+        expect(conversation.notificationsMutedUntil).toEqual(new Date(typed));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

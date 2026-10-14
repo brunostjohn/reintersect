@@ -6,6 +6,7 @@ import {
   conversationRowId,
   conversationRun,
   edgeState,
+  entryListTarget,
   eventLinks,
   flowWindow,
   hasVideoTokens,
@@ -232,6 +233,38 @@ describe("landingOffset", () => {
     expect(
       landingOffset({ target: center, start: 4900, size: 100, viewport: 800, max: 4500 }),
     ).toBe(4500);
+  });
+});
+
+describe("landing on the end of a list", () => {
+  const end = { key: "row", placement: "end" } as const;
+
+  it("scrolls as far as the list goes, whatever the last row's size", () => {
+    expect(landingOffset({ target: end, start: 4900, size: 100, viewport: 800, max: 4200 })).toBe(
+      4200,
+    );
+    expect(landingOffset({ target: end, start: 0, size: 60, viewport: 800, max: 4200 })).toBe(4200);
+  });
+
+  it("stays at the top of a list shorter than its viewport", () => {
+    expect(landingOffset({ target: end, start: 300, size: 60, viewport: 800, max: -440 })).toBe(0);
+  });
+});
+
+describe("entryListTarget", () => {
+  const rows = [{ id: "first" }, { id: "last" }];
+  const keyOf = ({ id }: { readonly id: string }) => id;
+
+  it("aims at the end of the last row for a list that opens on its newest row", () => {
+    expect(entryListTarget({ rows, entry: "end", keyOf })).toStrictEqual({
+      key: "last",
+      placement: "end",
+    });
+  });
+
+  it("aims nowhere for a list that opens at its start, and for an empty list", () => {
+    expect(entryListTarget({ rows, entry: "start", keyOf })).toBeNull();
+    expect(entryListTarget({ rows: [], entry: "end", keyOf })).toBeNull();
   });
 });
 

@@ -1,14 +1,20 @@
 import type { MemoryScope, RetrievedMemory } from "@reintersect/agent-memory";
 import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { Tool } from "ai";
-import type { CircleAgentToolCapabilities, CircleAudience } from "./toolkitTypes";
+import type {
+  CircleAgentToolCapabilities,
+  CircleAudience,
+  DirectAgentToolOffers,
+} from "./toolkitTypes";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import {
   ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
+  BRUNO_TEAM_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
   FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -23,7 +29,7 @@ import {
 } from "@reintersect/effect/services";
 import { ServerZero } from "@reintersect/zero/server";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { jsonSchema, tool } from "ai";
+import { asSchema, jsonSchema, tool } from "ai";
 import {
   Array,
   Deferred,
@@ -50,6 +56,8 @@ import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { CircleAgentCheckBackScheduling } from "./checkBackTypes";
 import { TOOL_TIMEOUT } from "./ledgerTools";
 import { buildCircleAgentTools } from "./toolkit";
+import { CircleAgentToolPlace } from "./toolkitTypes";
+import { CIRCLE_AGENT_ACTION_STORE } from "./turnState";
 
 const TEST_TIMEOUT = { timeout: 30_000 };
 
@@ -63,6 +71,8 @@ const READ_TOOLS = [
   "ListCircleBookmarks",
   "GetConversations",
   "GetConversation",
+  "ReadCircleChat",
+  "ReadAppLog",
   "ViewLink",
   "FindInLink",
   "ViewAsset",
@@ -245,15 +255,13 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
 }: BuildToolsOptions) {
   return yield* buildCircleAgentTools({
     turnId: "turn-1",
-    mode,
+    place: CircleAgentToolPlace.Circle({ audience, mode, agentReply: AGENT_REPLY }),
     capabilities,
-    audience,
     memoryPermissions: yield* memoryPermissions(scopes, connectedCircle),
     currentUser: BRUNO,
     connections,
     outcomeTools: outcomeToolsFor(mode, capabilities.decisions),
     callTools: CALL_TOOLS,
-    agentReply: AGENT_REPLY,
     timeZone: null,
     inputModalities: ["text"],
     onLimitReached: Effect.void,
@@ -354,8 +362,10 @@ describe("buildCircleAgentTools tool names", () => {
         "ListCircleBookmarks",
         "ListEmojis",
         "LookupEmoji",
+        "ReadAppLog",
         "ReadCallChat",
         "ReadCallTranscript",
+        "ReadCircleChat",
         "Reply",
         "ScheduleCall",
         "ScheduleCheckBack",
@@ -391,8 +401,10 @@ describe("buildCircleAgentTools tool names", () => {
         "ListEmojis",
         "LookupEmoji",
         "PinToCircle",
+        "ReadAppLog",
         "ReadCallChat",
         "ReadCallTranscript",
+        "ReadCircleChat",
         "Remember",
         "Reply",
         "ScheduleCall",
@@ -439,9 +451,12 @@ describe("buildCircleAgentTools tool names", () => {
     Effect.gen(function* () {
       const tools = yield* buildCircleAgentTools({
         turnId: "turn-1",
-        mode: "explicit",
+        place: CircleAgentToolPlace.Circle({
+          audience: ALL_HANDS_AUDIENCE,
+          mode: "explicit",
+          agentReply: AGENT_REPLY,
+        }),
         capabilities: NO_CAPABILITIES,
-        audience: ALL_HANDS_AUDIENCE,
         memoryPermissions: yield* memoryPermissions([WORKSPACE_SCOPE, CIRCLE_SCOPE]),
         currentUser: BRUNO,
         connections: Option.some({
@@ -452,7 +467,6 @@ describe("buildCircleAgentTools tool names", () => {
         }),
         outcomeTools: outcomeToolsFor("explicit", false),
         callTools: { ...CALL_TOOLS, CancelCall: stubTool() },
-        agentReply: AGENT_REPLY,
         timeZone: null,
         inputModalities: [],
         onLimitReached: Effect.void,
@@ -662,15 +676,17 @@ describe("buildCircleAgentTools tool timeout", () => {
 
       const tools = yield* buildCircleAgentTools({
         turnId: "turn-1",
-        mode: "implicit",
+        place: CircleAgentToolPlace.Circle({
+          audience: ALL_HANDS_AUDIENCE,
+          mode: "implicit",
+          agentReply: AGENT_REPLY,
+        }),
         capabilities: ALL_CAPABILITIES,
-        audience: ALL_HANDS_AUDIENCE,
         memoryPermissions: yield* memoryPermissions([WORKSPACE_SCOPE, CIRCLE_SCOPE]),
         currentUser: BRUNO,
         connections: Option.none(),
         outcomeTools,
         callTools: CALL_TOOLS,
-        agentReply: AGENT_REPLY,
         timeZone: null,
         inputModalities: [],
         onLimitReached: Effect.void,
@@ -683,4 +699,265 @@ describe("buildCircleAgentTools tool timeout", () => {
       expect(tools.StayQuiet).toBe(outcomeTools.StayQuiet);
     }).pipe(Effect.provide(withoutDatabase({}))),
   );
+});
+
+const BRUNO_AND_FABIA = Audience.Pair({
+  memberIds: [BRUNO_MEMBER_ID, FABIA_MEMBER_ID],
+  allowedCircleIds: [ALL_HANDS_TEAM_ID],
+  sourceMessageId: "dm-source-message",
+});
+
+const PAIR_SCOPE: MemoryScope = {
+  kind: "pair",
+  organizationId: REINTERSECT_ORG_ID,
+  memberAId: BRUNO_MEMBER_ID,
+  memberBId: FABIA_MEMBER_ID,
+};
+
+const NO_DIRECT_OFFERS: DirectAgentToolOffers = {
+  memoryWrites: false,
+  connections: false,
+  scheduleCall: false,
+};
+
+const DIRECT_OUTCOME_TOOLS = { Reply: stubTool(), StayQuiet: stubTool() };
+
+interface BuildDirectToolsOptions {
+  readonly capabilities: CircleAgentToolCapabilities;
+  readonly offers?: DirectAgentToolOffers;
+  readonly connections?: Option.Option<Record<string, Tool>>;
+  readonly tools?: Record<string, Tool>;
+}
+
+const buildDirectTools = Effect.fn("test.buildDirectTools")(function* ({
+  capabilities,
+  offers = NO_DIRECT_OFFERS,
+  connections = Option.none(),
+  tools = {},
+}: BuildDirectToolsOptions) {
+  return yield* buildCircleAgentTools({
+    turnId: "dm-turn-1",
+    place: CircleAgentToolPlace.Direct({
+      audience: BRUNO_AND_FABIA,
+      offers,
+      tools,
+      store: CIRCLE_AGENT_ACTION_STORE,
+    }),
+    capabilities,
+    memoryPermissions: yield* memoryPermissions([WORKSPACE_SCOPE, CIRCLE_SCOPE, PAIR_SCOPE]),
+    currentUser: BRUNO,
+    connections,
+    outcomeTools: DIRECT_OUTCOME_TOOLS,
+    callTools: CALL_TOOLS,
+    timeZone: null,
+    inputModalities: ["text"],
+    onLimitReached: Effect.void,
+  });
+});
+
+const shownInput = (target: Tool | undefined) =>
+  Effect.promise(async () =>
+    JSON.stringify(target === undefined ? null : await asSchema(target.inputSchema).jsonSchema),
+  );
+
+describe("buildCircleAgentTools in a direct conversation", () => {
+  it.effect("names direct messages and the pair's memory to a direct conversation only", () =>
+    Effect.gen(function* () {
+      const direct = yield* buildDirectTools({
+        capabilities: ALL_CAPABILITIES,
+        offers: { memoryWrites: true, connections: false, scheduleCall: false },
+      });
+      const circle = yield* buildTools({
+        mode: "explicit",
+        capabilities: ALL_CAPABILITIES,
+        connections: Option.none(),
+      });
+
+      expect(yield* shownInput(direct.SearchReintersect)).toContain("directMessage");
+      expect(yield* shownInput(direct.SearchMemories)).toContain('"pair"');
+      expect(yield* shownInput(direct.Remember)).toContain('"pair"');
+      expect(yield* shownInput(circle.SearchReintersect)).not.toContain("directMessage");
+      expect(yield* shownInput(circle.SearchMemories)).not.toContain('"pair"');
+      expect(yield* shownInput(circle.Remember)).not.toContain('"pair"');
+      expect(yield* shownInput(circle.Remember)).toContain('"workspace"');
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("offers every read, the memory reads and the outcomes with every action off", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildDirectTools({
+        capabilities: ALL_CAPABILITIES,
+        connections: CONNECTIONS,
+      });
+
+      expect(sortedNames(tools)).toStrictEqual(
+        Array.sort(
+          [...READ_TOOLS, ...MEMORY_READ_TOOLS, ...MEMORY_EXTRAS_TOOLS, "Reply", "StayQuiet"],
+          Order.string,
+        ),
+      );
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("offers the reads alone when memory is off", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildDirectTools({ capabilities: NO_CAPABILITIES });
+
+      expect(sortedNames(tools)).toStrictEqual(
+        Array.sort([...READ_TOOLS, "Reply", "StayQuiet"], Order.string),
+      );
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("adds exactly the tools of each action that is switched on", () =>
+    Effect.gen(function* () {
+      const namesWith = (offers: DirectAgentToolOffers) =>
+        Effect.map(
+          buildDirectTools({ capabilities: ALL_CAPABILITIES, offers, connections: CONNECTIONS }),
+          (tools) => Array.difference(Object.keys(tools), [...READ_TOOLS, "Reply", "StayQuiet"]),
+        );
+      const reads = [...MEMORY_READ_TOOLS, ...MEMORY_EXTRAS_TOOLS];
+
+      expect(Array.sort(yield* namesWith(NO_DIRECT_OFFERS), Order.string)).toStrictEqual(
+        Array.sort(reads, Order.string),
+      );
+      expect(
+        Array.sort(yield* namesWith({ ...NO_DIRECT_OFFERS, memoryWrites: true }), Order.string),
+      ).toStrictEqual(Array.sort([...reads, ...MEMORY_WRITE_TOOLS], Order.string));
+      expect(
+        Array.sort(yield* namesWith({ ...NO_DIRECT_OFFERS, connections: true }), Order.string),
+      ).toStrictEqual(Array.sort([...reads, ...CONNECTION_TOOLS], Order.string));
+      expect(
+        Array.sort(yield* namesWith({ ...NO_DIRECT_OFFERS, scheduleCall: true }), Order.string),
+      ).toStrictEqual(Array.sort([...reads, "ScheduleCall"], Order.string));
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("offers the direct conversation's own tools as given, without wrapping them", () =>
+    Effect.gen(function* () {
+      const reminder = stubTool();
+      const tools = yield* buildDirectTools({
+        capabilities: NO_CAPABILITIES,
+        tools: { SetReminder: reminder },
+      });
+
+      expect(tools.SetReminder).toBe(reminder);
+      expect(sortedNames(tools)).toStrictEqual(
+        Array.sort([...READ_TOOLS, "Reply", "SetReminder", "StayQuiet"], Order.string),
+      );
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("never offers a pin, a check back or an excluded tool, whatever is switched on", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildDirectTools({
+        capabilities: ALL_CAPABILITIES,
+        offers: { memoryWrites: true, connections: true, scheduleCall: true },
+        connections: CONNECTIONS,
+      });
+
+      expect(
+        Array.intersection(Object.keys(tools), [
+          "PinToCircle",
+          "ScheduleCheckBack",
+          ...NEVER_INCLUDED,
+        ]),
+      ).toStrictEqual([]);
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect(
+    "applies the pair audience when a read tool executes",
+    () =>
+      Effect.gen(function* () {
+        const tools = yield* buildDirectTools({ capabilities: NO_CAPABILITIES });
+
+        const opened = yield* callTool(tools.GetConversation, {
+          conversationId: ALL_HANDS_DISCUSSION_POST_ID,
+          includeReplies: false,
+        });
+        const refused = yield* Effect.flip(
+          callTool(tools.GetConversation, { conversationId: testPostId(0), includeReplies: false }),
+        );
+        const circles = yield* callTool(tools.GetCircles, {});
+        const bookmarks = yield* Effect.flip(
+          callTool(tools.ListCircleBookmarks, { circleId: BRUNO_TEAM_ID }),
+        );
+
+        expect(opened).toMatchObject({ id: ALL_HANDS_DISCUSSION_POST_ID });
+        expect(refused).toContain("ConversationNotFoundError");
+        expect(circles).toMatchObject({ circles: [{ id: ALL_HANDS_TEAM_ID }] });
+        expect(bookmarks).toContain("ToolExecutionFailedError");
+      }).pipe(Effect.provide(withSeededDatabase)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect("lists emoji from the workspace and the shared circles only", () => {
+    const findMany = vi.fn((_query: { readonly where: { readonly AND: ReadonlyArray<unknown> } }) =>
+      Effect.succeed([]),
+    );
+
+    return Effect.gen(function* () {
+      const tools = yield* buildDirectTools({ capabilities: NO_CAPABILITIES });
+
+      yield* callTool(tools.ListEmojis, {});
+
+      expect(findMany.mock.calls[0]?.[0].where.AND[0]).toStrictEqual({
+        OR: [{ teamId: null }, { teamId: { in: [ALL_HANDS_TEAM_ID] } }],
+      });
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          toolServices({}),
+          Layer.succeed(PrismaService, { customEmoji: { findMany } } as never),
+        ),
+      ),
+    );
+  });
+
+  it.effect("searches the pair, workspace and shared circle memory, and no other scope", () => {
+    const retrieve = vi.fn((_request: { readonly scopes: ReadonlyArray<MemoryScope> }) =>
+      Effect.succeed([
+        memoryFact("memory-member", MEMBER_SCOPE),
+        memoryFact("memory-circle", CIRCLE_SCOPE),
+        memoryFact("memory-other-circle", { ...CIRCLE_SCOPE, teamId: FRENS_TEAM_ID }),
+        memoryFact("memory-pair", PAIR_SCOPE),
+        memoryFact("memory-other-pair", { ...PAIR_SCOPE, memberBId: "someone-else" }),
+      ]),
+    );
+    const forMemories = vi.fn(() => Effect.succeed([]));
+
+    return Effect.gen(function* () {
+      const tools = yield* buildDirectTools({ capabilities: ALL_CAPABILITIES });
+
+      const result = yield* callTool(tools.SearchMemories, { query: "what did we agree" });
+      const personal = yield* Effect.flip(
+        callTool(tools.SearchMemories, { query: "what did we agree", scope: "personal" }),
+      );
+      const outside = yield* Effect.flip(
+        callTool(tools.SearchMemories, {
+          query: "what did we agree",
+          scope: "circle",
+          circleId: FRENS_TEAM_ID,
+        }),
+      );
+
+      expect(retrieve).toHaveBeenCalledTimes(1);
+      expect(retrieve.mock.calls[0]?.[0].scopes).toStrictEqual([
+        WORKSPACE_SCOPE,
+        CIRCLE_SCOPE,
+        PAIR_SCOPE,
+      ]);
+      expect(forMemories).toHaveBeenCalledWith(
+        expect.objectContaining({ scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE, PAIR_SCOPE] }),
+      );
+      expect(result).toMatchObject({
+        facts: [{ memoryId: "memory-circle" }, { memoryId: "memory-pair" }],
+      });
+      expect(JSON.stringify(result)).not.toContain("memory-member");
+      expect(JSON.stringify(result)).not.toContain("memory-other");
+      expect(personal).toContain("never anyone's personal memory");
+      expect(outside).toContain("Not both people");
+    }).pipe(Effect.provide(withoutDatabase({ retrieve, relations: { forMemories } })));
+  });
 });

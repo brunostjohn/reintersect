@@ -1,5 +1,5 @@
 import type { CallSummary } from "@reintersect/calls";
-import type { CallStatus } from "@reintersect/database/generatedClient";
+import type { CallRingOutcome, CallStatus } from "@reintersect/database/generatedClient";
 import { createId } from "@paralleldrive/cuid2";
 import {
   type BackgroundJobs,
@@ -16,8 +16,10 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { displayNameForParticipant } from "@reintersect/effect/calls";
 import { LiveKit } from "@reintersect/effect/services";
-import { ConfigProvider, Effect, Layer } from "effect";
+import { makeCallQuoteNode } from "@reintersect/tiptap/isomorphic";
+import { Array, ConfigProvider, Effect, Layer, Order } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 
 export const LIVEKIT_TEST_URL = "wss://livekit.test";
@@ -108,7 +110,7 @@ export const seedCall = Effect.fn("test.seedCall")(function* ({
     update: {},
   });
 
-  return yield* db.call.create({
+  const call = yield* db.call.create({
     data: {
       id: callId,
       organizationId: REINTERSECT_ORG_ID,
@@ -124,6 +126,132 @@ export const seedCall = Effect.fn("test.seedCall")(function* ({
       roomName: `call_${callId}`,
     },
   });
+
+  return { ...call, teamId, postId: ownPostId };
+});
+
+export interface SeedDmCallOptions {
+  readonly callId: string;
+  readonly status: CallStatus;
+  readonly callerId: string;
+  readonly calleeId: string;
+  readonly ringOutcome?: CallRingOutcome | null;
+  readonly startedAt?: Date | null;
+  readonly presentMemberCount?: number;
+}
+
+export const seedDmCall = Effect.fn("test.seedDmCall")(function* ({
+  callId,
+  status,
+  callerId,
+  calleeId,
+  ringOutcome = null,
+  startedAt = null,
+  presentMemberCount = 0,
+}: SeedDmCallOptions) {
+  const db = yield* PrismaService;
+
+  const [dmMemberAId, dmMemberBId] = Array.sort([callerId, calleeId], Order.string);
+
+  return yield* db.call.create({
+    data: {
+      id: callId,
+      organizationId: REINTERSECT_ORG_ID,
+      dmMemberAId,
+      dmMemberBId,
+      ringOutcome,
+      createdById: callerId,
+      status,
+      startedAt,
+      presentCount: presentMemberCount,
+      presentMemberCount,
+      shareToken: `${callId}-share`,
+      roomName: `call_${callId}`,
+    },
+  });
+});
+
+const DM_CALL_LINE_ORIGIN_MS = 1_790_000_000_000;
+
+const DM_CALL_LINE_START_MS = 4000;
+
+export const DM_CALL_LINE = "So we agree, no launch before the audit.";
+
+export interface SeedDmCallLineOptions {
+  readonly callerId: string;
+  readonly calleeId: string;
+}
+
+export const seedDmCallLine = Effect.fn("test.seedDmCallLine")(function* ({
+  callerId,
+  calleeId,
+}: SeedDmCallLineOptions) {
+  const db = yield* PrismaService;
+
+  const callId = createId();
+
+  yield* seedDmCall({
+    callId,
+    status: "live",
+    callerId,
+    calleeId,
+    ringOutcome: "answered",
+    startedAt: new Date(DM_CALL_LINE_ORIGIN_MS),
+    presentMemberCount: 1,
+  });
+  yield* db.call.update({
+    where: { id: callId },
+    data: { timelineOriginMs: BigInt(DM_CALL_LINE_ORIGIN_MS) },
+  });
+
+  const speaker = yield* db.callParticipant.create({
+    data: {
+      callId,
+      kind: "member",
+      identity: `member:${callerId}`,
+      memberId: callerId,
+      present: true,
+    },
+    include: {
+      member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
+    },
+  });
+  const listen = yield* db.callListenSession.create({
+    data: { callId, runId: createId(), startedAt: new Date(DM_CALL_LINE_ORIGIN_MS) },
+  });
+
+  yield* db.callTranscriptSegment.create({
+    data: {
+      callId,
+      transcriptVersion: 0,
+      seq: 0,
+      participantId: speaker.id,
+      listenSessionId: listen.id,
+      trackSid: "TR_mic",
+      startMs: DM_CALL_LINE_START_MS,
+      endMs: DM_CALL_LINE_START_MS + 3000,
+      text: DM_CALL_LINE,
+      wordCount: DM_CALL_LINE.split(" ").length,
+    },
+  });
+
+  const source = {
+    kind: "call",
+    id: callId,
+    postId: null,
+    fromSeq: 0,
+    toSeq: 0,
+    startMs: DM_CALL_LINE_START_MS,
+    spokenAt: DM_CALL_LINE_ORIGIN_MS + DM_CALL_LINE_START_MS,
+  } as const;
+  const speakerName = displayNameForParticipant(speaker);
+
+  return {
+    callId,
+    source,
+    speakerName,
+    quote: makeCallQuoteNode({ source, turns: [{ name: speakerName, text: DM_CALL_LINE }] }),
+  };
 });
 
 export interface SummarizedCallAttendee {

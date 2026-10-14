@@ -1,12 +1,31 @@
 import type { TypingScope } from "@reintersect/effect/schema";
+import type {
+  AgentConversationViewingSignalOptions,
+  CircleChatViewingSignalOptions,
+  FocusSignalOptions,
+  MessageViewingSignalOptions,
+  OnlinePulseOptions,
+  OnlineSignalOptions,
+  PublishSignalOptions,
+  RemoveSignalOptions,
+  TypingSignalOptions,
+  ViewingSignalOptions,
+  WriteSignalOptions,
+} from "#services/types";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import {
   ActivityInvalidationSchema,
   activityScopeKey,
   agentConversationViewingRedisKey,
+  circleChatViewingRedisKey,
   memberFocusedRedisKey,
   messageViewingRedisKey,
+  ONLINE_RELEASE_GRACE,
+  ONLINE_SCOPE_KEY,
+  ONLINE_TTL,
   orgActivityChannel,
+  orgIdleRedisKey,
+  orgOnlineRedisKey,
   presenceInstanceMember,
   REALTIME_ACTIVITY_FOCUS_TTL,
   REALTIME_ACTIVITY_VIEWING_TTL,
@@ -16,67 +35,6 @@ import {
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
-
-interface ActivityActor {
-  memberId: string;
-  connectionId: string;
-}
-
-interface TypingSignalOptions {
-  scope: TypingScope;
-  actor: ActivityActor;
-  orgId: string;
-  /**
-   * Skip the org invalidation publish. Used for heartbeat refreshes where the
-   * typer set did not change; TTL-expiry drift is healed by the broker's
-   * periodic self-heal instead.
-   */
-  silent?: boolean;
-}
-
-interface ViewingSignalOptions {
-  postId: string;
-  actor: ActivityActor;
-  orgId: string;
-  /**
-   * Skip the org invalidation publish. Used for heartbeat refreshes where the
-   * viewer set did not change; TTL-expiry drift is healed by subscribers'
-   * periodic self-heal instead.
-   */
-  silent?: boolean;
-}
-
-interface MessageViewingSignalOptions {
-  memberId: string;
-  actor: ActivityActor;
-}
-
-interface AgentConversationViewingSignalOptions {
-  conversationId: string;
-  actor: ActivityActor;
-}
-
-interface FocusSignalOptions {
-  actor: ActivityActor;
-}
-
-interface WriteSignalOptions {
-  key: string;
-  actor: ActivityActor;
-  ttl: Duration.Duration;
-}
-
-interface PublishSignalOptions extends WriteSignalOptions {
-  orgId: string;
-  scopeKey: string;
-}
-
-interface RemoveSignalOptions {
-  key: string;
-  actor: ActivityActor;
-  orgId: string;
-  scopeKey: string;
-}
 
 /** `memberId:connectionId` instance members → distinct member ids. */
 const distinctMemberIds = (instances: readonly string[]): string[] =>
@@ -293,6 +251,24 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
           },
         ),
 
+        pulseCircleChatViewing: Effect.fn("realtimeActivity.pulseCircleChatViewing")(function* ({
+          teamId,
+          actor,
+        }: CircleChatViewingSignalOptions) {
+          yield* writeSignal({
+            key: circleChatViewingRedisKey(teamId),
+            actor,
+            ttl: REALTIME_ACTIVITY_VIEWING_TTL,
+          });
+        }),
+
+        stopCircleChatViewing: Effect.fn("realtimeActivity.stopCircleChatViewing")(function* ({
+          teamId,
+          actor,
+        }: CircleChatViewingSignalOptions) {
+          yield* removeSignal({ key: circleChatViewingRedisKey(teamId), actor });
+        }),
+
         /** Record (or heartbeat) that one dashboard connection is focused. */
         pulseFocused: Effect.fn("realtimeActivity.pulseFocused")(function* ({
           actor,
@@ -312,6 +288,86 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
             key: memberFocusedRedisKey(actor.memberId),
             actor,
           });
+        }),
+
+        pulseOnline: Effect.fn("realtimeActivity.pulseOnline")(function* ({
+          actor,
+          orgId,
+          idle,
+          silent,
+        }: OnlinePulseOptions) {
+          const now = yield* Clock.currentTimeMillis;
+          const instance = presenceInstanceMember(actor);
+          const onlineKey = orgOnlineRedisKey(orgId);
+          const idleKey = orgIdleRedisKey(orgId);
+          const coarseExpiry = Duration.toSeconds(Duration.times(ONLINE_TTL, 2));
+          const invalidation = yield* encodeInvalidation({ scopeKey: ONLINE_SCOPE_KEY }).pipe(
+            Effect.orDie,
+          );
+
+          yield* tryRedis("pulse online", async () => {
+            const transaction = connection
+              .multi()
+              .zadd(onlineKey, now, instance)
+              .expire(onlineKey, coarseExpiry);
+            const withIdle = idle
+              ? transaction.zadd(idleKey, now, instance).expire(idleKey, coarseExpiry)
+              : transaction.zrem(idleKey, instance);
+            const withPublish = silent
+              ? withIdle
+              : withIdle.publish(orgActivityChannel(orgId), invalidation);
+            await withPublish.exec();
+          });
+        }),
+
+        releaseOnline: Effect.fn("realtimeActivity.releaseOnline")(function* ({
+          actor,
+          orgId,
+        }: OnlineSignalOptions) {
+          const now = yield* Clock.currentTimeMillis;
+          const instance = presenceInstanceMember(actor);
+          const expiringScore =
+            now - Duration.toMillis(ONLINE_TTL) + Duration.toMillis(ONLINE_RELEASE_GRACE);
+          yield* tryRedis("release online", async () => {
+            await connection
+              .multi()
+              .zadd(orgOnlineRedisKey(orgId), "XX", "LT", expiringScore, instance)
+              .zadd(orgIdleRedisKey(orgId), "XX", "LT", expiringScore, instance)
+              .exec();
+          });
+        }),
+
+        hideOnline: Effect.fn("realtimeActivity.hideOnline")(function* ({
+          actor,
+          orgId,
+        }: OnlineSignalOptions) {
+          const instance = presenceInstanceMember(actor);
+          const invalidation = yield* encodeInvalidation({ scopeKey: ONLINE_SCOPE_KEY }).pipe(
+            Effect.orDie,
+          );
+
+          yield* tryRedis("hide online", async () => {
+            await connection
+              .multi()
+              .zrem(orgOnlineRedisKey(orgId), instance)
+              .zrem(orgIdleRedisKey(orgId), instance)
+              .publish(orgActivityChannel(orgId), invalidation)
+              .exec();
+          });
+        }),
+
+        onlinePresence: Effect.fn("realtimeActivity.onlinePresence")(function* (orgId: string) {
+          const onlineInstances = yield* liveInstances(orgOnlineRedisKey(orgId), ONLINE_TTL);
+          const idleInstances = new Set(yield* liveInstances(orgIdleRedisKey(orgId), ONLINE_TTL));
+          const memberIds = distinctMemberIds(onlineInstances);
+          const activeMemberIds = new Set(
+            distinctMemberIds(onlineInstances.filter((instance) => !idleInstances.has(instance))),
+          );
+
+          return {
+            memberIds,
+            idleMemberIds: memberIds.filter((memberId) => !activeMemberIds.has(memberId)),
+          };
         }),
 
         /**

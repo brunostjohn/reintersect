@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { toast } from "svelte-sonner";
 import { useZeroQuery } from "$lib/components/zero";
 import { APIClient, eq } from "$lib/effect";
-import { useCirclePermissions } from "$lib/hooks/useCirclePermissions.svelte";
+import { hasCurrentRole } from "$lib/hooks/rolePermissions";
 
 type DeletableCall = Pick<
   CallRecord,
@@ -15,13 +15,17 @@ type DeletableCall = Pick<
 >;
 
 interface RecapDeleteInputs {
-  readonly teamSlug: string;
+  readonly teamSlug: string | null;
   readonly memberId: string | undefined;
   readonly call: DeletableCall | null;
 }
 
 export const useRecapDelete = (inputs: () => RecapDeleteInputs) => {
-  const permissions = useCirclePermissions(() => ({ slug: inputs().teamSlug }));
+  const circleMemberQuery = useZeroQuery(() => {
+    const { teamSlug } = inputs();
+
+    return teamSlug === null ? undefined : queries.circles.meMember({ teamSlug });
+  });
   const deleterQuery = useZeroQuery(() => {
     const memberId = inputs().call?.recapDeletedById;
 
@@ -52,7 +56,11 @@ export const useRecapDelete = (inputs: () => RecapDeleteInputs) => {
 
     if (call === null || call.status !== "ended" || call.recapDeletedAt !== null) return false;
 
-    return call.createdById === memberId || permissions.hasRole(["owner", "admin"]);
+    return (
+      call.createdById === memberId ||
+      inputs().teamSlug === null ||
+      hasCurrentRole(circleMemberQuery.current?.role, ["owner", "admin"])
+    );
   });
   const deletedBy = $derived(
     deleterQuery.current ? userDisplayName(deleterQuery.current.user) : null,

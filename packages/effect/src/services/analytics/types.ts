@@ -5,9 +5,21 @@ import type { AIProviderCause, ModelOauthError } from "#errors/index";
 import type { RasterImageMimeType } from "#imageVariants/index";
 import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
+import type { ActivityDoneVia, ActivityReason, ActivitySnoozePreset } from "#schema/activity";
 import type { CallLiveItemKind } from "#schema/callLive";
+import type {
+  ConversationCorrectionKind,
+  ConversationPhase,
+  ConversationStatusCause,
+  ProactiveCase,
+  ProactiveFeedback,
+  TeamKind,
+} from "#schema/circleChat";
+import type { SettableCircleJoinPolicy } from "#schema/circleJoinPolicy";
 import type { ConnectChatProvider } from "#schema/connect";
 import type { ConnectPeerKind } from "#schema/connectViewAuthor";
+import type { MemberProfileField } from "#schema/memberProfile";
+import type { MemberPresenceOverride, MemberStatusDuration } from "#schema/memberStatus";
 import type { ReasoningEffort } from "#schema/modelDetails";
 import type { NotificationAnalyticsType } from "#schema/notification";
 import type { ReactionEmojiKind } from "#schema/reactionKey";
@@ -16,7 +28,8 @@ import type {
   ReferenceKind,
   ReferenceProviderSlug,
 } from "#schema/referenceContexts";
-import type { PublicLinkKind } from "#types/publicLinkKind";
+import type { TimeInputSource } from "#schema/timeInput";
+import type { PublicLinkKind, PublicLinkShape } from "#types/publicLinkKind";
 
 export type AnalyticsPropertyValue =
   | string
@@ -150,11 +163,13 @@ export interface BackendAnalyticsEventProperties {
     latency_ms: number;
     had_memory: boolean;
     had_quote: boolean;
+    setting: "conversation" | "chat";
   };
   reference_context_failed: {
     provider: ReferenceProviderSlug;
     kind: ReferenceKind;
     failure: "invariant" | "generation" | "timeout";
+    setting: "conversation" | "chat";
   };
   agent_attachment_upload_completed: {
     attachment_id: string;
@@ -316,11 +331,89 @@ export interface BackendAnalyticsEventProperties {
     target_circle_id: string;
     circle_visibility: string;
     circle_external: boolean;
+    circle_kind: TeamKind;
     source?: "chat_import";
     provider?: ChatImportProviderValue;
   };
   circle_banner_updated: {
     target_circle_id: string;
+  };
+  circle_emoji_changed: {
+    target_circle_id: string;
+  };
+  circle_kind_changed: {
+    from_kind: TeamKind;
+    to_kind: TeamKind;
+    via: "settings" | "connect";
+  };
+  circle_join_policy_changed: {
+    from_policy: SettableCircleJoinPolicy;
+    to_policy: SettableCircleJoinPolicy;
+  };
+  circle_chat_message_sent: {
+    message_id: string;
+    filed: boolean;
+    has_inline_reply: boolean;
+    attachment_count: number;
+    quote_count: number;
+  };
+  circle_chat_message_deleted: {
+    message_id: string;
+    deleted_by: ConversationContentDeletedBy;
+  };
+  circle_chat_correction_made: {
+    correction_id: string;
+    kind: CircleChatCorrectionKind;
+    message_count: number;
+  };
+  circle_chat_agreed_confirmed: {
+    conversation_id: string;
+    decision_run_id: string;
+    has_agreed_message: boolean;
+  };
+  circle_chat_status_proposal_resolved: {
+    status_id: string;
+    accepted: boolean;
+    phase: ConversationPhase;
+  };
+  circle_chat_custom_status_created: {
+    status_id: string;
+    phase: ConversationPhase;
+    has_icon: boolean;
+  };
+  circle_chat_proactive_feedback: {
+    proactive_id: string;
+    proactive_case: ProactiveCase;
+    feedback: ProactiveFeedback | "dismissed";
+  };
+
+  circle_chat_conversation_started: {
+    conversation_id: string;
+    message_count: number;
+    pass: "place" | "recheck" | "agent_mention" | "call_topics";
+    pipeline?: "frontier" | "cascade";
+  };
+  circle_chat_status_changed: {
+    conversation_id: string;
+    from_phase: ConversationPhase;
+    to_phase: ConversationPhase;
+    cause: ConversationStatusCause;
+    waiting_on_room: boolean;
+    latency_ms?: number;
+  };
+  circle_chat_agreed_detected: {
+    conversation_id: string;
+    source: "chat" | "call";
+    trigger?: "candidate" | "signal";
+    latency_ms?: number;
+  };
+  circle_chat_proactive_posted: {
+    proactive_id: string;
+    conversation_id: string;
+    proactive_case: ProactiveCase;
+  };
+  circle_chat_status_proposals_created: {
+    proposal_count: number;
   };
   custom_emoji_added: {
     custom_emoji_id: string;
@@ -371,6 +464,37 @@ export interface BackendAnalyticsEventProperties {
   };
   circle_member_left: {
     target_circle_id: string;
+  };
+  circle_joined: {
+    target_circle_id: string;
+    source: "message" | "reaction" | "explicit";
+  };
+  circle_unjoined: {
+    target_circle_id: string;
+  };
+  circle_pinned: {
+    target_circle_id: string;
+    pin_count: number;
+  };
+  circle_unpinned: {
+    target_circle_id: string;
+    pin_count: number;
+  };
+  circle_pin_moved: {
+    target_circle_id: string;
+    method?: "drag" | "menu";
+  };
+  person_pinned: {
+    target_member_id: string;
+    pin_count: number;
+  };
+  person_unpinned: {
+    target_member_id: string;
+    pin_count: number;
+  };
+  person_pin_moved: {
+    target_member_id: string;
+    method?: "drag" | "menu";
   };
   circle_member_role_updated: {
     target_circle_id: string;
@@ -473,6 +597,86 @@ export interface BackendAnalyticsEventProperties {
   dm_sent: {
     message_id: string;
     target_member_id: string;
+    has_inline_reply: boolean;
+    attachment_count: number;
+  };
+  promise_detected: {
+    promise_id: string;
+    source: PromiseAnalyticsSource;
+    has_due: boolean;
+  };
+  promise_done: {
+    promise_id: string;
+    source: PromiseAnalyticsSource;
+    via: PromiseDoneAnalyticsVia;
+  };
+  promise_revised: {
+    promise_id: string;
+    source: PromiseAnalyticsSource;
+    due_changed: boolean;
+    has_due: boolean;
+  };
+  promise_withdrawn: {
+    promise_id: string;
+    source: PromiseAnalyticsSource;
+    by: PromiseWithdrawnAnalyticsBy;
+  };
+  promise_rechecked: {
+    promise_id: string;
+    source: PromiseAnalyticsSource;
+    phase: PromiseRecheckAnalyticsPhase;
+    verdict: PromiseRecheckAnalyticsVerdict;
+    outcome: PromiseRecheckAnalyticsOutcome;
+    messages: number;
+  };
+  promise_reopened: {
+    promise_id: string;
+    source: PromiseAnalyticsSource;
+    closed_by: PromiseReopenedAnalyticsClosedBy;
+  };
+  dm_move_requested: {
+    move_request_id: string;
+    message_count: number;
+  };
+  dm_move_resolved: {
+    move_request_id: string;
+    approved: boolean;
+    message_count: number;
+  };
+  follow_up_set: {
+    follow_up_id: string;
+    kind: FollowUpAnalyticsKind;
+    message_kind: "dm" | "circle_chat";
+    source?: TimeInputSource;
+  };
+  dm_agent_mentioned: {
+    message_id: string;
+    trigger: DmAgentTrigger;
+  };
+  dm_agent_turn_completed: {
+    turn_id: string;
+    outcome: DmAgentTurnOutcome;
+    model_provider?: string;
+    step_count: number;
+    tool_call_count: number;
+    connection_action_count: number;
+    memory_write_count: number;
+    mention_count: number;
+    duration_ms: number;
+    connections_available: boolean;
+    resumed_after_write: boolean;
+  };
+  dm_agent_action_taken: {
+    turn_id: string;
+    toolkit_slug: string;
+    effect: "read" | "write";
+    status: "succeeded" | "failed" | "unknown";
+  };
+  dm_agent_reaction_removed: {
+    message_id: string;
+    emoji: string;
+    emoji_kind: ReactionEmojiKind;
+    by_message_author: boolean;
   };
   post_reaction_added: {
     anchored: boolean;
@@ -595,7 +799,7 @@ export interface BackendAnalyticsEventProperties {
   circle_agent_turn_completed: {
     turn_id: string;
     post_id: string;
-    source: "post" | "reply";
+    source: "post" | "reply" | "inline_reply";
     trigger: CircleAgentTrigger;
     outcome: CircleAgentTurnOutcome;
     failure_reason?: CircleAgentTurnFailureReason;
@@ -643,6 +847,23 @@ export interface BackendAnalyticsEventProperties {
       | "disabled_by_member";
   };
   agent_initiations_toggled: {
+    enabled: boolean;
+  };
+  member_status_set: {
+    status: MemberPresenceOverride | "online";
+    duration: MemberStatusDuration | null;
+    source: TimeInputSource | null;
+  };
+  member_custom_status_set: {
+    has_text: boolean;
+    duration: MemberStatusDuration | null;
+    source: TimeInputSource | null;
+  };
+  member_custom_status_cleared: Record<never, never>;
+  member_profile_updated: {
+    fields: readonly MemberProfileField[];
+  };
+  member_dnd_call_rings_toggled: {
     enabled: boolean;
   };
   workspace_agent_chat_auto_share_changed: {
@@ -1061,7 +1282,7 @@ export interface BackendAnalyticsEventProperties {
     duration_ms: number;
   };
   post_hint_generated: {
-    post_id: string;
+    post_id: string | null;
     reply_id: string;
     status: "answered" | "none" | "failed";
     citation_count: number;
@@ -1181,6 +1402,19 @@ export interface BackendAnalyticsEventProperties {
     call_id: string;
     lead_minutes: number;
   };
+  dm_call_started: {
+    call_id: string;
+  };
+  dm_call_ring_outcome: {
+    call_id: string;
+    outcome: DmCallRingOutcome;
+    ring_seconds: number;
+  };
+  dm_call_ended: {
+    call_id: string;
+    duration_bucket: DmCallDurationBucket;
+    off_record: boolean;
+  };
   call_invite_sent: {
     call_id: string;
     kind: "invite" | "cancel" | "moved";
@@ -1231,7 +1465,9 @@ export interface BackendAnalyticsEventProperties {
   public_link_stopped: PublicLinkSourceEventProperties & {
     stopped_by: "sharer" | "admin";
   };
-  public_link_opened: PublicLinkEventProperties;
+  public_link_opened: PublicLinkEventProperties & {
+    link_shape: PublicLinkShape;
+  };
   public_link_conversion_started: PublicLinkEventProperties;
   public_link_workspace_created: PublicLinkEventProperties & {
     target_workspace_id: string;
@@ -1468,6 +1704,18 @@ export interface BackendAnalyticsEventProperties {
     access?: string;
   };
   api_key_revoked: { api_key_id: string };
+  api_key_deleted: { api_key_id: string };
+  activity_item_done: {
+    reason: ActivityReason;
+    via: ActivityDoneVia;
+  };
+  activity_item_snoozed: {
+    preset: ActivitySnoozePreset | null;
+    source: TimeInputSource;
+  };
+  home_brief_feedback: {
+    useful: boolean;
+  };
   notification_created: {
     notification_id: string;
     notification_type: NotificationAnalyticsType;
@@ -1598,6 +1846,10 @@ export interface BackendAnalyticsEventProperties {
     circles_widened: number;
     private_threads: number;
     private_threads_included: number;
+    chat_circles?: number;
+    conversation_circles?: number;
+    existing_circles?: number;
+    kinds_changed?: number;
   };
   import_circles_proposed: {
     import_id: string;
@@ -1621,6 +1873,10 @@ export interface BackendAnalyticsEventProperties {
     naming_ms: number;
     escalation_ms: number;
     assemble_ms: number;
+    chat_circles?: number;
+    conversation_circles?: number;
+    existing_matches?: number;
+    kind_questions?: number;
   };
   import_circles_created: {
     import_id: string;
@@ -1678,7 +1934,7 @@ export interface BackendAnalyticsEventProperties {
     parts_deleted: number;
   };
   import_messages_completed: {
-    history_mode: "archive";
+    history_mode: "archive" | "chat";
     import_id: string;
     provider: ChatImportProviderValue;
     circles: number;
@@ -1694,6 +1950,17 @@ export interface BackendAnalyticsEventProperties {
     circles: number;
     threads: number;
     replies: number;
+    chat_messages?: number;
+  };
+  import_structure_completed: {
+    import_id: string;
+    provider: ChatImportProviderValue;
+    circles: number;
+    messages: number;
+    messages_structured: number;
+    conversations: number;
+    spent_usd: number;
+    duration_ms: number;
   };
   import_reply_chains_classified: {
     import_id: string;
@@ -1954,7 +2221,7 @@ export type AgentTurnWaitHoldKind = "monitor" | "agent" | "workflow";
 
 export type AgentTurnWaitEndReason = "settled" | "limit" | "stopped" | "ended" | "interrupted";
 
-export type AgentMemoryScopeKind = "member" | "circle" | "workspace" | "repository";
+export type AgentMemoryScopeKind = "member" | "circle" | "workspace" | "repository" | "pair";
 
 export type AgentMemoryKind =
   | "personal"
@@ -1974,7 +2241,8 @@ export type AgentMemorySourceKind =
   | "decision"
   | "call"
   | "manual"
-  | "connector";
+  | "connector"
+  | "directMessage";
 
 export type AgentMemoryExtractionMode = "personal" | "work";
 
@@ -2000,7 +2268,9 @@ export type AgentMemoryExtractionTrigger =
   | "backfill"
   | "coding_session"
   | "connector"
-  | "call";
+  | "call"
+  | "smalltalk"
+  | "direct_message";
 
 export type AgentCodingSessionHost = "claudeCode" | "cursor" | "codex" | "opencode" | "other";
 
@@ -2013,9 +2283,10 @@ export type AgentMemoryForgetSurface =
   | "circle_settings"
   | "transcript"
   | "agent_tool"
-  | "circle_agent";
+  | "circle_agent"
+  | "dm_agent";
 
-export type AgentMemoryRememberSurface = "agent_conversation" | "circle_agent";
+export type AgentMemoryRememberSurface = "agent_conversation" | "circle_agent" | "dm_agent";
 
 export type AgentMemoryConsolidationSkipReason = "unchanged";
 
@@ -2072,7 +2343,62 @@ export type CircleAgentTurnOutcome =
   | "pointer"
   | "call";
 
+export type DmAgentTrigger = "mention" | "inline_reply" | "edit";
+
+export type DmAgentTurnOutcome =
+  | "answer"
+  | "run"
+  | "handoff"
+  | "call"
+  | "reaction"
+  | "report"
+  | "no_model"
+  | "paused"
+  | "failed";
+
 export type CallScheduleSource = "app" | "agent";
+
+export type DmCallRingOutcome = "answered" | "declined" | "missed";
+
+export type PromiseAnalyticsSource = "dm" | "circleChat" | "call";
+
+export type PromiseDoneAnalyticsVia = "button" | "activity" | "recheck";
+
+export type PromiseWithdrawnAnalyticsBy = "owner" | "counterpart";
+
+export type PromiseRecheckAnalyticsPhase = "due" | "overdue" | "idle";
+
+export type PromiseRecheckAnalyticsVerdict =
+  | "stands"
+  | "moved"
+  | "closed"
+  | "done"
+  | "not_a_promise";
+
+export type PromiseRecheckAnalyticsOutcome =
+  | "applied"
+  | "stood"
+  | "nothing_new"
+  | "under_cutoff"
+  | "invalid"
+  | "failed";
+
+export type PromiseReopenedAnalyticsClosedBy = "reintersect" | "person";
+
+export type FollowUpAnalyticsKind = "noReplyBy" | "remindMe";
+
+export type DmCallDurationBucket =
+  | "under_1m"
+  | "1m_to_5m"
+  | "5m_to_15m"
+  | "15m_to_30m"
+  | "30m_to_60m"
+  | "over_60m";
+
+export type CircleChatCorrectionKind = Exclude<
+  ConversationCorrectionKind,
+  "confirm_agreed" | "delete_conversation" | "remove_status"
+>;
 
 export type CallChatParticipantKind = "member" | "guest" | "external";
 
@@ -2080,7 +2406,7 @@ export type CallQuoteSource = "transcript" | "chat" | "summary";
 
 interface CallQuotePostedBase {
   call_id: string;
-  destination: "conversation" | "chat";
+  destination: "conversation" | "chat" | "dm";
   participant_kind: "member" | "guest";
 }
 
@@ -2276,5 +2602,6 @@ interface PublicLinkEventProperties {
 }
 
 interface PublicLinkSourceEventProperties extends PublicLinkEventProperties {
+  link_shape: PublicLinkShape;
   target_source_id: string;
 }

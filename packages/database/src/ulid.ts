@@ -76,6 +76,9 @@ export const withUlidTimestamp = (ulid: string, timeMs: number): string => {
   return `${encodeTime(timeMs)}${ulid.slice(TIME_LENGTH)}`;
 };
 
+export const ulidJustBefore = (ulid: string): string =>
+  withUlidTimestamp(ulid, decodeUlidTime(ulid) - 1);
+
 export const buildSortPath = (parentSortPath: string | null, id: string): string =>
   parentSortPath === null ? id : `${parentSortPath}${id}`;
 

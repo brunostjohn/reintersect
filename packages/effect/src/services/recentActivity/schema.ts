@@ -1,4 +1,5 @@
 import { Duration, Schema } from "effect";
+import { CircleViewSchema } from "#schema/realtimeActivity";
 
 export const RECENT_ACTIVITY_CAP = 150;
 export const RECENT_ACTIVITY_TTL = Duration.days(30);
@@ -21,6 +22,9 @@ export const RECENT_ACTIVITY_KINDS = [
   "dmSent",
   "dmViewed",
   "agentConversationViewed",
+  "chatMessageSent",
+  "chatMessageEdited",
+  "circleViewed",
 ] as const;
 
 export const PUBLIC_RECENT_ACTIVITY_KINDS = [
@@ -32,6 +36,9 @@ export const PUBLIC_RECENT_ACTIVITY_KINDS = [
   "reactionGiven",
   "dmSent",
   "dmViewed",
+  "chatMessageSent",
+  "chatMessageEdited",
+  "circleViewed",
 ] as const;
 
 export const RecentActivityKind = Schema.Literal(...RECENT_ACTIVITY_KINDS);
@@ -71,6 +78,22 @@ const AgentConversationViewed = Schema.Struct({
   kind: Schema.Literal("agentConversationViewed"),
   conversationId: Schema.String,
 });
+const ChatMessageSent = Schema.Struct({
+  kind: Schema.Literal("chatMessageSent"),
+  messageId: Schema.String,
+  teamId: Schema.String,
+  postId: Schema.NullOr(Schema.String),
+});
+const ChatMessageEdited = Schema.Struct({
+  kind: Schema.Literal("chatMessageEdited"),
+  messageId: Schema.String,
+  teamId: Schema.String,
+});
+const CircleViewed = Schema.Struct({
+  kind: Schema.Literal("circleViewed"),
+  teamId: Schema.String,
+  view: CircleViewSchema,
+});
 
 export const RecentActivityEvent = Schema.Union(
   PostCreated,
@@ -82,6 +105,9 @@ export const RecentActivityEvent = Schema.Union(
   DmSent,
   DmViewed,
   AgentConversationViewed,
+  ChatMessageSent,
+  ChatMessageEdited,
+  CircleViewed,
 );
 export type RecentActivityEvent = typeof RecentActivityEvent.Type;
 
@@ -100,6 +126,9 @@ export const RecentActivityEntry = Schema.Union(
   stamped(DmSent),
   stamped(DmViewed),
   stamped(AgentConversationViewed),
+  stamped(ChatMessageSent),
+  stamped(ChatMessageEdited),
+  stamped(CircleViewed),
 );
 export type RecentActivityEntry = typeof RecentActivityEntry.Type;
 

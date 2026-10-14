@@ -7,9 +7,11 @@ import {
   ReintersectReplySchema,
 } from "@reintersect/api";
 import { resolveActorAvatarUrl, S3Service } from "@reintersect/effect/services";
-import { actorIdentity } from "@reintersect/effect/utils";
+import { actorIdentity, conversationTitleText } from "@reintersect/effect/utils";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { normalizeDocumentEmojis } from "@reintersect/tiptap/server";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, pipe, Schema } from "effect";
+import { documentText } from "./documentTraversal";
 import { internalError } from "./errors";
 
 const validateResponse = <A, I>(schema: Schema.Schema<A, I>, value: I) =>
@@ -76,10 +78,17 @@ export const toReintersectCircle = Effect.fn("reintersectApi.dto.circle")(functi
   });
 });
 
+const conversationTitleDocument = ({ title, aiGeneratedTitle }: ConversationRow) =>
+  pipe(
+    Option.liftPredicate(documentText(title), (written) => written.trim() === ""),
+    Option.flatMap(() => conversationTitleText({ written: undefined, machine: aiGeneratedTitle })),
+    Option.match({ onNone: () => title, onSome: (machine) => textDocument(machine) }),
+  );
+
 export const toReintersectConversationSummary = Effect.fn("reintersectApi.dto.conversationSummary")(
   function* (row: ConversationRow) {
     const [author, title] = yield* Effect.all(
-      [toReintersectAuthor(row.author), storedDocument(row.title)],
+      [toReintersectAuthor(row.author), storedDocument(conversationTitleDocument(row))],
       { concurrency: 2 },
     );
 

@@ -22,12 +22,10 @@
 </script>
 
 {#if sub}
-  <div class="flex flex-col gap-3">
-    <p
-      class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 data-[fs-error]:text-destructive"
-    >
+  <section class="@container/plan" aria-labelledby="billing-plan-heading">
+    <h2 id="billing-plan-heading" class="mb-3 text-[15px] font-medium">
       {m.billing_plan_heading()}
-    </p>
+    </h2>
 
     {#if isUnsubscribedTrial}
       <Trial {sub} />
@@ -36,5 +34,5 @@
     {:else if isCartographer}
       <Cartographer {isAnnual} {sub} />
     {/if}
-  </div>
+  </section>
 {/if}

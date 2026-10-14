@@ -6,8 +6,10 @@
   import Bot from "@lucide/svelte/icons/bot";
   import Copy from "@lucide/svelte/icons/copy";
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import Flag from "@lucide/svelte/icons/flag";
   import Gavel from "@lucide/svelte/icons/gavel";
   import Link2Off from "@lucide/svelte/icons/link-2-off";
+  import MessageSquare from "@lucide/svelte/icons/message-square";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
   import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
@@ -49,6 +51,9 @@
     agentChat: Bot,
     passport: BookUser,
     callRecap: Phone,
+    chatMessage: MessageSquare,
+    chatConversation: MessagesSquare,
+    chatOutcome: Flag,
   };
   const KIND_LABELS = {
     post: () => m.public_links_row_kind_post(),
@@ -56,11 +61,17 @@
     agentChat: () => m.public_links_row_kind_chat({ nounTitle: agentNoun.title }),
     passport: () => m.public_links_row_kind_passport(),
     callRecap: () => m.public_links_row_kind_recap(),
+    chatMessage: () => m.public_links_row_kind_message(),
+    chatConversation: () => m.public_links_row_kind_post(),
+    chatOutcome: () => m.public_links_row_kind_outcome(),
   };
   const MENU_ICONS = { idle: Ellipsis, running: LoaderCircle, completed: Check, failed: X };
 
-  const KindIcon = $derived(KIND_ICONS[item.kind]);
-  const kindLabel = $derived(KIND_LABELS[item.kind]());
+  const rowKind = $derived(
+    item.kind === "chatConversation" && item.shape === "outcome" ? "chatOutcome" : item.kind,
+  );
+  const KindIcon = $derived(KIND_ICONS[rowKind]);
+  const kindLabel = $derived(KIND_LABELS[rowKind]());
   const snapshotAt = $derived(new Date(item.snapshotAt));
   const timestamp = useTimestamp(() => ({ time: snapshotAt }));
   const timeLabel = $derived(

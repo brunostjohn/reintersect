@@ -83,7 +83,7 @@ export class ViewerLanding {
 
   arrive(target: ViewerListTarget) {
     const scroller = this.#options.scrollElement();
-    if (scroller !== null && this.#inView(target, scroller)) {
+    if (target.placement !== "end" && scroller !== null && this.#inView(target, scroller)) {
       this.#finish(target);
       return;
     }

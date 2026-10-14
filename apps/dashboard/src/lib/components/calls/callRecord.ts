@@ -1,9 +1,8 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
-import type { JSONContent } from "@tiptap/core";
 import type { FrontendAnalyticsEventProperties } from "$lib/analytics/types";
 import { m } from "@reintersect/copy/messages";
-import { contentToPlainText } from "@reintersect/tiptap-svelte";
+import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
 
 export type CallRecord = QueryResultType<typeof queries.calls.forPost>[number];
 
@@ -35,11 +34,11 @@ export const callTitle = (call: TitledCall, conversationTitle: string) =>
 export const callSubtitle = (call: TitledCall, conversationTitle: string) =>
   ownTitle(call) === undefined ? undefined : conversationTitle;
 
-export const plainPostTitle = (title: unknown) => {
+export const plainPostTitle = (title: unknown, aiGeneratedTitle?: string | null) => {
   try {
-    return (
-      contentToPlainText(title as JSONContent, "title").trim() ||
-      m.common_labels_untitled_conversation()
+    return conversationTitleLabel(
+      { title, aiGeneratedTitle },
+      m.common_labels_untitled_conversation(),
     );
   } catch {
     return m.common_labels_untitled_conversation();

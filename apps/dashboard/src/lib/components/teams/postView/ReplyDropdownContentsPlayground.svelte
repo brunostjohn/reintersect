@@ -10,7 +10,7 @@
 <script lang="ts">
   import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
   import type { PostDecisionModel } from "./postDecisionState.svelte";
-  import type { ConversationEventReply } from "./types";
+  import type { FiledReply } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu, setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -128,7 +128,7 @@
         authorId: memberAuthorId,
         author: { id: memberAuthorId, kind: "member" },
         triggeredByMemberId: null,
-      } as unknown as ConversationEventReply;
+      } as unknown as FiledReply;
     }
 
     return {
@@ -137,7 +137,7 @@
       author: { id: STORY_AGENT_ACTOR_ID, kind: "agent" },
       triggeredByMemberId:
         agentTriggeredBy === "viewer" ? STORY_ZERO_SESSION.memberId : STORY_OTHER_MEMBER_ID,
-    } as unknown as ConversationEventReply;
+    } as unknown as FiledReply;
   });
   const authorName = $derived.by(() => {
     if (agentTriggeredBy !== undefined) return m.common_labels_reintersect();

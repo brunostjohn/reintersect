@@ -5,13 +5,17 @@
   import Agents from "$lib/components/ui/sidebar/agents/Agents.svelte";
   import { Favourites } from "$lib/components/ui/sidebar/favourites";
   import OrgPickerHeader from "$lib/components/ui/sidebar/OrgPickerHeader.svelte";
+  import { DOCKED_SIDEBAR_CLASS } from "$lib/components/ui/sidebar/pane";
   import People from "$lib/components/ui/sidebar/people/People.svelte";
   import StaticItems from "$lib/components/ui/sidebar/StaticItems.svelte";
+  import { SidebarSectionList } from "$lib/components/ui/sidebar/sections";
   import { SetupChecklist } from "$lib/components/ui/sidebar/setup";
   import ExternalCollapsible from "$lib/components/ui/sidebar/teams/ExternalCollapsible.svelte";
   import Teams from "$lib/components/ui/sidebar/teams/Teams.svelte";
   import UserFooter from "$lib/components/ui/sidebar/UserFooter.svelte";
   import { useFeatureFlag } from "$lib/hooks";
+
+  const sidebar = Sidebar.useSidebar();
 
   const agentsFlag = useFeatureFlag(
     () => "agents",
@@ -19,10 +23,7 @@
   );
 </script>
 
-<Sidebar.Root
-  class="h-full desktop:border-none"
-  sidebarClass="bg-background desktop:bg-transparent desktop:lg:pt-8 desktop:not-selectable desktop:!border-none desktop:!border-transparent"
->
+<Sidebar.Root collapsible={sidebar.isMobile ? "offcanvas" : "none"} class={DOCKED_SIDEBAR_CLASS}>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <!-- biome-ignore lint/a11y/useKeyWithClickEvents: links inside are the keyboard path; this only observes their clicks -->
   <div class="contents" onclick={keepCallOnLinkClick}>
@@ -30,13 +31,23 @@
     <ActivityViewport>
       <StaticItems />
       <!-- <Lists /> -->
-      <Favourites />
-      <Teams />
-      <ExternalCollapsible />
-      {#if agentsFlag.flagValue}
-        <Agents />
-      {/if}
-      <People />
+      <SidebarSectionList>
+        {#snippet section(key)}
+          {#if key === "favourites"}
+            <Favourites />
+          {:else if key === "circles"}
+            <Teams />
+          {:else if key === "external"}
+            <ExternalCollapsible />
+          {:else if key === "agents"}
+            {#if agentsFlag.flagValue}
+              <Agents />
+            {/if}
+          {:else if key === "people"}
+            <People />
+          {/if}
+        {/snippet}
+      </SidebarSectionList>
       <!-- <Projects /> -->
     </ActivityViewport>
     <SetupChecklist />

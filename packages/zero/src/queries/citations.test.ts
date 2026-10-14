@@ -10,6 +10,7 @@ import {
   DECISION_DEMO_PUSHBACK_REPLY_ID,
   FABIA_MEMBER_ID,
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  FABIA_TEAM_ID,
   FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -28,6 +29,7 @@ interface CitationContext {
 const PRIVATE_CIRCLE_REPLY_ID = "citation-fabia-only-reply";
 const CITED_DECISION_ID = "citation-decision";
 const CITED_DECISION_RUN_ID = "citation-decision-run";
+const CHAT_MESSAGE_ID = "citation-chat-message";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
@@ -49,6 +51,9 @@ interface QueryCitedSourceOptions {
 
 const queryCitedSource = ({ ctx, kind, ref }: QueryCitedSourceOptions) =>
   runZQL(citationQueries.citedSource.fn({ args: { kind, ref }, ctx }));
+
+const queryCitedMessage = (ctx: CitationContext, ref: string) =>
+  runZQL(citationQueries.citedMessage.fn({ args: { ref }, ctx }));
 
 const sandboxContextFor = Effect.fn("sandboxContextFor")(function* (userId: string) {
   const db = yield* PrismaService;
@@ -75,6 +80,28 @@ const createPrivateCircleReply = Effect.gen(function* () {
       postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
       authorId: FABIA_MEMBER_ID,
       content: validParagraphContent,
+    },
+  });
+});
+
+const createUnfiledChatMessage = Effect.fn("createUnfiledChatMessage")(function* (teamId: string) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostComment.create({
+    data: {
+      id: CHAT_MESSAGE_ID,
+      teamId,
+      filing: "pending",
+      authorId: BRUNO_MEMBER_ID,
+      content: validParagraphContent,
+    },
+  });
+  yield* db.circleStreamEntry.create({
+    data: {
+      id: `${CHAT_MESSAGE_ID}-entry`,
+      teamId,
+      kind: "message",
+      messageId: CHAT_MESSAGE_ID,
     },
   });
 });
@@ -374,6 +401,60 @@ describe("citations.citedSource resolution note", () => {
       });
 
       expect(decision).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("citations.citedMessage", () => {
+  it.effect(
+    "resolves an unfiled chat message with its circle and stream entry for a circle member",
+    () =>
+      Effect.gen(function* () {
+        yield* createUnfiledChatMessage(ALL_HANDS_TEAM_ID);
+
+        const message = yield* queryCitedMessage(brunoContext, CHAT_MESSAGE_ID);
+
+        expect(message?.id).toBe(CHAT_MESSAGE_ID);
+        expect(message?.postId).toBeNull();
+        expect(message?.team?.id).toBe(ALL_HANDS_TEAM_ID);
+        expect(message?.team?.slug).toBeTruthy();
+        expect(message?.streamEntry?.id).toBe(`${CHAT_MESSAGE_ID}-entry`);
+        expect(message?.author?.member?.user?.id).toBe(BRUNO_USER_ID);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect("hides an unfiled chat message from a member outside its circle", () =>
+    Effect.gen(function* () {
+      yield* createUnfiledChatMessage(FABIA_TEAM_ID);
+
+      const forCircleMember = yield* queryCitedMessage(fabiaContext, CHAT_MESSAGE_ID);
+      const forOutsider = yield* queryCitedMessage(brunoContext, CHAT_MESSAGE_ID);
+
+      expect(forCircleMember?.id).toBe(CHAT_MESSAGE_ID);
+      expect(forOutsider).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides an unfiled chat message from a member of another workspace", () =>
+    Effect.gen(function* () {
+      yield* createUnfiledChatMessage(ALL_HANDS_TEAM_ID);
+      const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
+
+      const message = yield* queryCitedMessage(sandboxContext, CHAT_MESSAGE_ID);
+
+      expect(message).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("resolves a filed reply with its conversation and no stream entry", () =>
+    Effect.gen(function* () {
+      const message = yield* queryCitedMessage(brunoContext, DECISION_DEMO_PUSHBACK_REPLY_ID);
+
+      expect(message?.postId).toBe(DECISION_DEMO_POST_ID);
+      expect(message?.repliesToId).toBe(DECISION_DEMO_LET_IT_RIDE_REPLY_ID);
+      expect(message?.post?.team?.slug).toBeTruthy();
+      expect(message?.streamEntry).toBeFalsy();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

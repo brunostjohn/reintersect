@@ -4,7 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { CONNECT_PEER_PAUSE } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";
-import { Array, Duration, Effect, TestClock } from "effect";
+import { Array, Duration, Effect, Ref, TestClock } from "effect";
 import { drainLane } from "#connect/lane";
 import { acquireLaneLease } from "#connect/lease";
 import {
@@ -21,6 +21,7 @@ import {
 } from "#connect/testFixtures";
 import {
   ApplyOutcome,
+  CONNECT_ECHO_UNCONFIRMED_CODE,
   CONNECT_LANE_LEASE,
   CONNECT_MAX_ATTEMPTS,
   CONNECT_RETRY_BASE,
@@ -152,7 +153,7 @@ describe("drainLane", () => {
   );
 
   it.effect(
-    "keeps a Slack insert's attempt after an ambiguous failure and waits out the lease",
+    "keeps a Slack insert's attempt after an ambiguous failure and retries on the backoff",
     () =>
       Effect.gen(function* () {
         yield* setup;
@@ -164,6 +165,7 @@ describe("drainLane", () => {
         const outcome = yield* drain(SLACK_PEER_ID);
         const rows = yield* attemptsOf(SLACK_PEER_ID);
         const peer = yield* loadPeer(SLACK_PEER_ID);
+        const pauseMs = (peer.pausedUntil?.getTime() ?? 0) - NOW;
 
         expect(outcome).toEqual(LaneOutcome.halted({ processed: 1, reason: "retryable" }));
         expect(rows[0]).toEqual({
@@ -172,10 +174,158 @@ describe("drainLane", () => {
           attemptStartedAt: new Date(NOW),
           lastErrorCode: "timeout",
         });
-        expect(peer.pausedUntil?.getTime()).toBeGreaterThanOrEqual(
-          NOW + Duration.toMillis(CONNECT_LANE_LEASE),
-        );
+        expect(pauseMs).toBeGreaterThanOrEqual(3200);
+        expect(pauseMs).toBeLessThanOrEqual(4800);
       }).pipe(Effect.provide(connectTestLayer)),
+  );
+
+  it.effect("holds a Slack card for the lease after an ambiguous failure", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* insertDeliveries(SLACK_PEER_ID, [{ sourceRowId: "retryable-1", objectKind: "call" }]);
+      yield* drain(SLACK_PEER_ID);
+
+      const rows = yield* attemptsOf(SLACK_PEER_ID);
+      const peer = yield* loadPeer(SLACK_PEER_ID);
+
+      expect(rows[0]?.attemptStartedAt).toEqual(new Date(NOW));
+      expect(peer.pausedUntil?.getTime()).toBeGreaterThanOrEqual(
+        NOW + Duration.toMillis(CONNECT_LANE_LEASE),
+      );
+    }).pipe(Effect.provide(connectTestLayer)),
+  );
+
+  it.effect("holds for the lease when the platform could not confirm the echo", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* insertDeliveries(SLACK_PEER_ID, [{ sourceRowId: "unconfirmed-1" }]);
+      yield* drain(SLACK_PEER_ID).pipe(
+        Effect.provideService(
+          ConnectAppliers,
+          scriptedRow(
+            "unconfirmed-1",
+            Effect.fail(new ConnectApplyRetryableError({ code: CONNECT_ECHO_UNCONFIRMED_CODE })),
+          ),
+        ),
+      );
+
+      const rows = yield* attemptsOf(SLACK_PEER_ID);
+      const peer = yield* loadPeer(SLACK_PEER_ID);
+
+      expect(rows[0]).toMatchObject({
+        attemptStartedAt: new Date(NOW),
+        lastErrorCode: CONNECT_ECHO_UNCONFIRMED_CODE,
+      });
+      expect(peer.pausedUntil?.getTime()).toBeGreaterThanOrEqual(
+        NOW + Duration.toMillis(CONNECT_LANE_LEASE),
+      );
+    }).pipe(Effect.provide(connectTestLayer)),
+  );
+
+  it.effect(
+    "retries a recorded failure once its pause ends and hands over the earlier attempt",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const seen = yield* Ref.make<ReadonlyArray<Date | null>>([]);
+
+        const applier = {
+          apply: ({ delivery }: ApplyDeliveryOptions) =>
+            Ref.update(seen, Array.append(delivery.attemptStartedAt)).pipe(
+              Effect.as(ApplyOutcome.delivered()),
+            ),
+        };
+
+        yield* setup;
+        yield* db.teamConnectionPeer.update({
+          where: { id: SLACK_PEER_ID },
+          data: { pausedUntil: secondsAgo(1) },
+        });
+        yield* insertDeliveries(SLACK_PEER_ID, [
+          { sourceRowId: "delivered-1", attempts: 1, attemptStartedAt: secondsAgo(5) },
+        ]);
+
+        const outcome = yield* drain(SLACK_PEER_ID).pipe(
+          Effect.provideService(ConnectAppliers, {
+            reintersect: applier,
+            slack: applier,
+            discord: applier,
+          }),
+        );
+        const attempts = yield* Ref.get(seen);
+        const rows = yield* deliveryStates(SLACK_PEER_ID);
+
+        expect(outcome).toEqual(LaneOutcome.drained({ processed: 1 }));
+        expect(attempts).toEqual([secondsAgo(5)]);
+        expect(rows[0]).toMatchObject({ state: "delivered", attempts: 2 });
+      }).pipe(Effect.provide(connectTestLayer)),
+  );
+
+  it.effect("keeps the earliest attempt across a second ambiguous failure", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+      yield* db.teamConnectionPeer.update({
+        where: { id: SLACK_PEER_ID },
+        data: { pausedUntil: secondsAgo(1) },
+      });
+      yield* insertDeliveries(SLACK_PEER_ID, [
+        { sourceRowId: "retryable-1", attempts: 1, attemptStartedAt: secondsAgo(5) },
+      ]);
+      yield* drain(SLACK_PEER_ID);
+
+      const rows = yield* attemptsOf(SLACK_PEER_ID);
+
+      expect(rows[0]).toEqual({
+        state: "pending",
+        attempts: 2,
+        attemptStartedAt: secondsAgo(5),
+        lastErrorCode: "timeout",
+      });
+    }).pipe(Effect.provide(connectTestLayer)),
+  );
+
+  it.effect("keeps the earlier attempt when its retry is rate limited", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+      yield* db.teamConnectionPeer.update({
+        where: { id: SLACK_PEER_ID },
+        data: { pausedUntil: secondsAgo(1) },
+      });
+      yield* insertDeliveries(SLACK_PEER_ID, [
+        { sourceRowId: "rateLimited-1", attempts: 1, attemptStartedAt: secondsAgo(5) },
+      ]);
+
+      const outcome = yield* drain(SLACK_PEER_ID);
+      const rows = yield* attemptsOf(SLACK_PEER_ID);
+
+      expect(outcome).toEqual(LaneOutcome.halted({ processed: 1, reason: "rateLimited" }));
+      expect(rows[0]).toMatchObject({ attempts: 1, attemptStartedAt: secondsAgo(5) });
+    }).pipe(Effect.provide(connectTestLayer)),
+  );
+
+  it.effect("waits out the lease on a claim that no failure recorded", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+      yield* db.teamConnectionPeer.update({
+        where: { id: SLACK_PEER_ID },
+        data: { pausedUntil: secondsAgo(120) },
+      });
+      yield* insertDeliveries(SLACK_PEER_ID, [
+        { sourceRowId: "delivered-1", attempts: 1, attemptStartedAt: secondsAgo(60) },
+      ]);
+
+      const outcome = yield* drain(SLACK_PEER_ID);
+      const calls = yield* appliedCalls;
+
+      expect(outcome).toEqual(LaneOutcome.halted({ processed: 1, reason: "attemptInFlight" }));
+      expect(calls).toEqual([]);
+    }).pipe(Effect.provide(connectTestLayer)),
   );
 
   it.effect("caps the retry pause with jitter around the cap", () =>

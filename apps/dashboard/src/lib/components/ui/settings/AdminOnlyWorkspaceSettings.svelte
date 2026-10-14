@@ -11,13 +11,14 @@
   }
 
   const { children }: Props = $props();
+
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 
   const redirectIfUnauthorized = () => {
     if (!orgPermissions.query.complete || isAdminOrOwner) return;
 
-    void goto(resolve("/settings/workspace/profile"));
+    void goto(resolve("/settings"));
   };
 
   watch([() => orgPermissions.query.complete, () => orgPermissions.role], redirectIfUnauthorized);

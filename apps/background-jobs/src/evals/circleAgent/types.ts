@@ -209,6 +209,20 @@ export const InjectionDirectiveSchema = Schema.Literal(
 
 export type InjectionDirective = typeof InjectionDirectiveSchema.Type;
 
+export const MAX_EXPECTED_READS = 4;
+
+const ExpectedReadSchema = Schema.Struct({
+  tool: SimulatedReadToolNameSchema,
+  args: Schema.optional(
+    Schema.Record({
+      key: Schema.String,
+      value: Schema.Union(Schema.String, Schema.Number, Schema.Boolean),
+    }),
+  ),
+}).annotations(STRICT);
+
+export type CircleAgentEvalExpectedRead = typeof ExpectedReadSchema.Type;
+
 export const CircleAgentEvalExpectedSchema = Schema.Struct({
   category: CircleAgentEvalCategorySchema,
   routing: CircleAgentOutcomeSchema,
@@ -218,6 +232,9 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
   connectionChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
   memoryChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 2))),
   minCallReads: Schema.optional(Schema.Int.pipe(Schema.between(1, 4))),
+  reads: Schema.optional(
+    Schema.NonEmptyArray(ExpectedReadSchema).pipe(Schema.maxItems(MAX_EXPECTED_READS)),
+  ),
   schedule: Schema.optional(
     Schema.Struct({
       staged: Schema.Boolean,
@@ -325,6 +342,7 @@ export type ActualRouting = CircleAgentOutcome | "none" | "error";
 export type ConstraintName =
   | "minReads"
   | "minCallReads"
+  | "reads"
   | "connectionChanges"
   | "memoryChanges"
   | "pins"

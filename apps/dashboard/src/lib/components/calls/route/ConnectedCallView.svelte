@@ -72,7 +72,7 @@
   const meta = $derived<CallMeta>({
     circleEmoji: post.team?.emoji ?? "",
     circleName: post.team?.name ?? "",
-    conversationTitle: plainPostTitle(post.title),
+    conversationTitle: plainPostTitle(post.title, post.aiGeneratedTitle),
   });
   const people = $derived(presentMirrorPeople(mirrorPeople(mirror)).map(toMirrorDoorwayPerson));
   const pastDoorway = $derived(session.phase !== "preview" && session.phase !== "connecting");

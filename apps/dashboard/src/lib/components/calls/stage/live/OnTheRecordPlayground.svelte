@@ -2,6 +2,7 @@
   import type { CallTranscriptLine } from "$lib/components/calls/types";
   import type { RecordDestination } from "./onTheRecord.svelte";
   import type { RecordTrim } from "./recordDraft";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { onMount } from "svelte";
   import LiveStoryStage from "./LiveStoryStage.svelte";
@@ -17,9 +18,10 @@
     answer?: StoryAnswer;
     trim?: RecordTrim;
     post?: RecordDestination;
+    pair?: boolean;
   }
 
-  const { transcript, answer = "posted", trim, post }: Props = $props();
+  const { transcript, answer = "posted", trim, post, pair = false }: Props = $props();
 
   const ANSWER_MS = 900;
 
@@ -33,8 +35,11 @@
     transcript: () => transcript,
     target: () => ({
       callId: "call-story",
-      postId: "post-story",
+      postId: pair ? null : "post-story",
       timelineOriginMs: RECORD_TIMELINE_ORIGIN_MS,
+      conversationCopy: pair
+        ? { post: m.calls_dm_record_post(), posted: m.calls_dm_record_posted() }
+        : undefined,
       actions: { postToConversation: settle },
     }),
     dropInChat: settle,

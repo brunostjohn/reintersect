@@ -5,6 +5,7 @@ import {
   deleteCurrentPost,
   fillEditor,
   isolatedTest,
+  openCircleComposer,
   settlePendingServerMutations,
   shortId,
   type TestCircle,
@@ -17,6 +18,7 @@ interface DraftFixtures {
 const test = isolatedTest.extend<DraftFixtures>({
   circle: async ({ adminPage, workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -25,16 +27,6 @@ const test = isolatedTest.extend<DraftFixtures>({
     await circle.deleteCircle();
   },
 });
-
-const openComposer = async (page: Page) => {
-  await page.getByTestId("circleComposerButton").click();
-  await page.getByRole("dialog").waitFor();
-};
-
-const openGlobalComposer = async (page: Page) => {
-  await page.getByRole("button", { name: /New Conversation/ }).click();
-  await page.getByRole("dialog").waitFor();
-};
 
 const typeDraft = async (page: Page, title: string, body: string) => {
   await fillEditor({ locator: page.getByTestId("titleEditor"), text: title });
@@ -77,7 +69,7 @@ test.describe("Post drafts", () => {
   });
 
   test("closing meaningful work offers Cancel, Discard, and Save", async ({ adminPage }) => {
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await expect(adminPage.getByTestId("saveDraftButton")).toHaveCount(0);
 
     await typeDraft(adminPage, "Prompt journey", "This body is meaningful.");
@@ -97,12 +89,12 @@ test.describe("Post drafts", () => {
     await adminPage.getByTestId("discardDraftAction").click();
     await expect(adminPage.getByRole("dialog")).not.toBeVisible();
 
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await expect(adminPage.getByTestId("titleEditor")).not.toContainText("Prompt journey");
   });
 
   test("blank and circle-only compositions close without a prompt", async ({ adminPage }) => {
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
 
     await adminPage.keyboard.press("Escape");
     await expect(adminPage.getByRole("dialog")).not.toBeVisible();
@@ -110,14 +102,14 @@ test.describe("Post drafts", () => {
   });
 
   test("clicking outside keeps the composition local without prompting", async ({ adminPage }) => {
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await typeDraft(adminPage, "Local close title", "Local close body.");
 
     await adminPage.mouse.click(4, 4);
 
     await expect(adminPage.getByRole("dialog")).not.toBeVisible();
     await expect(adminPage.getByTestId("composerClosePrompt")).not.toBeVisible();
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await expect(adminPage.getByTestId("titleEditor")).toContainText("Local close title");
     await expect(adminPage.getByTestId("contentEditor")).toContainText("Local close body.");
 
@@ -130,14 +122,14 @@ test.describe("Post drafts", () => {
     adminPage,
     circle,
   }) => {
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await typeDraft(adminPage, "Server saved title", "Server saved body.");
 
     await adminPage.getByTestId("saveDraftButton").click();
     await expect(adminPage.getByRole("dialog")).not.toBeVisible();
     await awaitServerMutations(adminPage);
 
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await expect(adminPage.getByTestId("titleEditor")).not.toContainText("Server saved title");
     await expect(adminPage.getByTestId("contentEditor")).not.toContainText("Server saved body.");
     await expect(adminPage.getByRole("dialog").getByText(circle.name)).toBeVisible();
@@ -147,7 +139,7 @@ test.describe("Post drafts", () => {
   });
 
   test("saving from the close prompt closes after optimistic acceptance", async ({ adminPage }) => {
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await typeDraft(adminPage, "Prompt saved title", "Prompt saved body.");
 
     await adminPage.getByRole("button", { name: "Close composer" }).click();
@@ -159,7 +151,7 @@ test.describe("Post drafts", () => {
     await expect(adminPage.getByRole("dialog")).not.toBeVisible();
     await awaitServerMutations(adminPage);
 
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await expect(adminPage.getByTestId("titleEditor")).not.toContainText("Prompt saved title");
   });
 
@@ -172,7 +164,7 @@ test.describe("Post drafts", () => {
     const replacementTitle = `Replacement composition ${shortId()}`;
     const replacementBody = `Replacement body ${shortId()}`;
 
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await typeDraft(adminPage, publishedTitle, publishedBody);
 
     const dialog = adminPage.getByRole("dialog");
@@ -180,7 +172,10 @@ test.describe("Post drafts", () => {
     await expect(dialog).not.toBeVisible();
     await expect(adminPage).toHaveURL(new RegExp(`/circles/${circle.slug}/conversation/.+`));
 
-    await openGlobalComposer(adminPage);
+    const publishedUrl = adminPage.url();
+    await adminPage.goBack();
+    await expect(adminPage).toHaveURL(`/circles/${circle.slug}`);
+    await openCircleComposer(adminPage);
     await expect(adminPage.getByTestId("titleEditor")).toHaveText("");
     await expect(adminPage.getByTestId("contentEditor")).toHaveText("");
     await expect(dialog.getByText(circle.name)).toBeVisible();
@@ -189,7 +184,7 @@ test.describe("Post drafts", () => {
     await adminPage.mouse.click(4, 4);
     await expect(dialog).not.toBeVisible();
 
-    await openGlobalComposer(adminPage);
+    await openCircleComposer(adminPage);
     await expect(adminPage.getByTestId("titleEditor")).toContainText(replacementTitle);
     await expect(adminPage.getByTestId("contentEditor")).toContainText(replacementBody);
     await expect(adminPage.getByTestId("titleEditor")).not.toContainText(publishedTitle);
@@ -198,6 +193,9 @@ test.describe("Post drafts", () => {
     await adminPage.getByRole("button", { name: "Close composer" }).click();
     await adminPage.getByTestId("discardDraftAction").click();
     await expect(dialog).not.toBeVisible();
+
+    await awaitServerMutations(adminPage);
+    await adminPage.goto(publishedUrl, { waitUntil: "load" });
     await expect(adminPage.getByTestId("postTitle").getByText(publishedTitle)).toBeVisible();
     await expect(adminPage.getByTestId("postContent").getByText(publishedBody)).toBeVisible();
 
@@ -211,7 +209,7 @@ test.describe("Post drafts", () => {
     circle,
   }) => {
     await fulfillSimilarSearch(adminPage, circle);
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await typeDraft(adminPage, "Quarterly planning notes", "First pass at the roadmap.");
     await expect(
       adminPage.getByRole("link", { name: /Related quarterly planning discussion/ }),
@@ -258,13 +256,13 @@ test.describe("Post drafts", () => {
 
   test("saved draft content stays intact through the close transition", async ({ adminPage }) => {
     const savedTitle = "Saved close transition";
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await typeDraft(adminPage, savedTitle, "Saved close transition body.");
     await adminPage.getByTestId("saveDraftButton").click();
     await expect(adminPage.getByRole("dialog")).not.toBeVisible();
     await awaitServerMutations(adminPage);
 
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await typeDraft(adminPage, "Working close transition", "Working close transition body.");
     await adminPage.mouse.click(4, 4);
     await expect(adminPage.getByRole("dialog")).not.toBeVisible();
@@ -286,7 +284,7 @@ test.describe("Post drafts", () => {
   });
 
   test("local work survives a reload and restores into the composer", async ({ adminPage }) => {
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await typeDraft(adminPage, "Reload survivor", "Still here after reload.");
 
     await expect
@@ -300,7 +298,7 @@ test.describe("Post drafts", () => {
       .toBe(true);
     await adminPage.reload({ waitUntil: "load" });
 
-    await openComposer(adminPage);
+    await openCircleComposer(adminPage);
     await expect(adminPage.getByTestId("titleEditor")).toContainText("Reload survivor");
     await expect(adminPage.getByTestId("contentEditor")).toContainText("Still here after reload.");
   });

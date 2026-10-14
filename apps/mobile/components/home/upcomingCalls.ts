@@ -47,7 +47,10 @@ export interface OrderUpcomingOptions {
 
 export const orderUpcoming = ({ calls, mirrors, nowMs }: OrderUpcomingOptions) => {
   const entries = [
-    ...Array.map(calls, (call): UpcomingEntry => ({ kind: "call", call })),
+    ...Array.map(
+      Array.filter(calls, ({ postId }) => postId !== null),
+      (call): UpcomingEntry => ({ kind: "call", call }),
+    ),
     ...Array.map(mirrors, (call): UpcomingEntry => ({ kind: "mirror", call })),
   ];
 

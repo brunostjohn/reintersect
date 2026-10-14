@@ -1,12 +1,12 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
-import { getConversationPermalink } from "@reintersect/effect/schema";
+import { getChatMessagePermalink, getConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
-import { Effect } from "effect";
+import { Array, Effect, Option } from "effect";
 
 export interface WriteBackMention {
-  readonly postId: string;
+  readonly postId: string | null;
   readonly title: string;
   readonly url: string;
 }
@@ -22,6 +22,14 @@ const MENTION_POST_SELECT = {
 
 type MentionPost = Prisma.TeamMessageBoardPostGetPayload<{ select: typeof MENTION_POST_SELECT }>;
 
+const CHAT_MENTION_SELECT = {
+  replyId: true,
+  teamId: true,
+  team: { select: { name: true, slug: true } },
+} satisfies Prisma.ReferenceOccurrenceSelect;
+
+type ChatMention = Prisma.ReferenceOccurrenceGetPayload<{ select: typeof CHAT_MENTION_SELECT }>;
+
 const writeBackMention = Effect.fn("memory.writeBack.mention")(function* (post: MentionPost) {
   const title = post.aiGeneratedTitle ?? (yield* convertToMarkdown("title", post.title));
 
@@ -31,6 +39,17 @@ const writeBackMention = Effect.fn("memory.writeBack.mention")(function* (post: 
     url: getConversationPermalink({ origin: appUrl, postId: post.id, teamSlug: post.team.slug }),
   } satisfies WriteBackMention;
 });
+
+const chatMention = ({ replyId, team }: ChatMention) =>
+  Option.all({ messageId: Option.fromNullable(replyId), circle: Option.fromNullable(team) }).pipe(
+    Option.map(
+      ({ circle, messageId }): WriteBackMention => ({
+        postId: null,
+        title: `${circle.name} chat`,
+        url: getChatMessagePermalink({ origin: appUrl, teamSlug: circle.slug, messageId }),
+      }),
+    ),
+  );
 
 export interface WriteBackMentionsOptions {
   readonly externalRef: string;
@@ -57,6 +76,24 @@ export const writeBackMentions = Effect.fn("memory.writeBack.mentions")(function
     orderBy: { createdAt: "asc" },
     take: WRITE_BACK_MAX_MENTIONS,
   });
+  const chats = yield* db.referenceOccurrence.findMany({
+    where: {
+      organizationId,
+      externalRef,
+      sourceKind: "reply",
+      postId: null,
+      teamId: { in: [...linkedTeamIds] },
+      team: { is: { orgId: organizationId } },
+    },
+    select: CHAT_MENTION_SELECT,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  const conversations = yield* Effect.forEach(rows, ({ post }) => writeBackMention(post));
 
-  return yield* Effect.forEach(rows, ({ post }) => writeBackMention(post));
+  const firstPerCircle = Array.dedupeWith(chats, (left, right) => left.teamId === right.teamId);
+
+  return Array.take(
+    [...conversations, ...Array.filterMap(firstPerCircle, chatMention)],
+    WRITE_BACK_MAX_MENTIONS,
+  );
 });

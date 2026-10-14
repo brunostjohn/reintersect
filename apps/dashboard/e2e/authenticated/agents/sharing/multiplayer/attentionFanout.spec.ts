@@ -6,9 +6,8 @@ import {
 } from "$e2e/authenticated/agents/helpers";
 import {
   createSharedEchoConversation,
-  notificationFeedItem,
   openSharedConversation,
-  sharedAgentTest as test,
+  sharedAgentActivityTest as test,
 } from "$e2e/authenticated/agents/sharing/helpers";
 import {
   getAgentNotifications,
@@ -17,6 +16,13 @@ import {
   shortId,
   waitForGenerationSettled,
 } from "$e2e/fixtures";
+import {
+  activityLive,
+  activityRow,
+  createActivityItem,
+  findActivityItem,
+  openActivity,
+} from "$e2e/fixtures/activity";
 
 const SUPPRESSION_WINDOW_MS = 10_000;
 
@@ -103,13 +109,33 @@ test.describe("attention fan-out", () => {
       ),
     ).toHaveLength(0);
 
-    const feedItem = notificationFeedItem(userPage, subject);
-    await expect(feedItem).toBeVisible({ timeout: 15_000 });
-    await feedItem.getByText(subject).click();
+    const [attention] = await attentionRowsFor(
+      workspaceActors.user.memberId,
+      "agent-needs-attention-shared",
+      conversationId,
+    );
+    expect(attention?.subject).toBe(subject);
 
-    await expect(userPage).toHaveURL(new RegExp(`/agents/${conversationId}$`), {
-      timeout: 15_000,
-    });
+    const userActivityItem = () =>
+      findActivityItem({
+        memberId: workspaceActors.user.memberId,
+        subjectKind: "agentChat",
+        subjectId: conversationId,
+      });
+    await expect
+      .poll(userActivityItem, { timeout: 30_000 })
+      .toMatchObject({ tier: "needsYou", reason: "agentNeedsInput" });
+    const item = await userActivityItem();
+    if (item === null) throw new Error("The question left no Activity item");
+
+    await openActivity({ page: userPage, tab: "needsYou" });
+    const row = activityRow(userPage, item.id);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.click();
+
+    await expect(userPage).toHaveURL((url) => url.searchParams.get("item") === item.id);
+    const conversation = activityLive(userPage, "agent");
+    await expect(conversation).toBeVisible({ timeout: 15_000 });
 
     await expect
       .poll(
@@ -124,8 +150,30 @@ test.describe("attention fan-out", () => {
         { timeout: 30_000 },
       )
       .toBe(0);
+    expect(await userActivityItem()).toMatchObject({
+      state: "new",
+      tier: "needsYou",
+      reason: "agentNeedsInput",
+    });
 
-    const resolver = userPage.locator("svelte=ClientToolResolver").first();
+    const ownerActivityItem = () =>
+      findActivityItem({
+        memberId: workspaceActors.admin.memberId,
+        subjectKind: "agentChat",
+        subjectId: conversationId,
+      });
+    const ownerQuestion = await createActivityItem({
+      memberId: workspaceActors.admin.memberId,
+      reason: "agentQuestion",
+      subjectId: conversationId,
+      subjectKind: "agentChat",
+      verb: "answer",
+    });
+
+    await openActivity({ page: adminPage, tab: "needsYou" });
+    await expect(activityRow(adminPage, ownerQuestion.id)).toBeVisible({ timeout: 15_000 });
+
+    const resolver = conversation.locator("svelte=ClientToolResolver").first();
     await expect(resolver).toBeVisible({ timeout: 15_000 });
     await expect(resolver.getByText("Which environment should I target?")).toBeVisible();
 
@@ -136,6 +184,12 @@ test.describe("attention fan-out", () => {
         timeout: 30_000,
       })
       .toBe("output-available");
+    await expect.poll(userActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
+    await expect(activityRow(userPage, item.id)).toHaveCount(0, { timeout: 15_000 });
+    await expect.poll(ownerActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
+    await expect(activityRow(adminPage, ownerQuestion.id)).toHaveCount(0, { timeout: 15_000 });
+
+    await openSharedConversation(adminPage, conversationId);
 
     await expect(sendMessageButton(userPage)).toBeVisible({ timeout: 30_000 });
     await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 30_000 });

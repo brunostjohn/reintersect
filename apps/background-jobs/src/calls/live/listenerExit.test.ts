@@ -3,6 +3,7 @@ import type {
   ListenerCall,
   ListenerExitReason,
   ListenerRedispatch,
+  ListeningCall,
   RoomSession,
   SegmentWriter,
 } from "#calls/live/types";
@@ -36,7 +37,7 @@ const NOW_MS = Date.parse("2026-09-25T10:00:00.000Z");
 
 const TestLayer = AnalyticsTestLayer.pipe(Layer.provideMerge(CallTestLayer));
 
-const listenerCall = (callId: string): ListenerCall => ({
+const circleCallFor = (callId: string): ListenerCall => ({
   callId,
   roomName: `call_${callId}`,
   organizationId: REINTERSECT_ORG_ID,
@@ -45,6 +46,11 @@ const listenerCall = (callId: string): ListenerCall => ({
   teamSlug: "all-hands",
   createdByMemberId: BRUNO_MEMBER_ID,
   createdByUserId: `${callId}-user`,
+});
+
+const listenerCall = (callId: string): ListeningCall => ({
+  ...circleCallFor(callId),
+  circle: Option.some(circleCallFor(callId)),
 });
 
 const idleWriter: SegmentWriter = {

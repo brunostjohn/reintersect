@@ -4,7 +4,12 @@ import type { MentionPinnedItem } from "./pinnedItems";
 import type { MentionSearchFn, MentionSearchOptions } from "./searchContext";
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
-import { highlightSubsequence, MentionSuggestionState } from "./suggestionState.svelte";
+import {
+  highlightSubsequence,
+  MENTION_DEFAULT_CIRCLES_LIMIT,
+  MENTION_DEFAULT_PEOPLE_LIMIT,
+  MentionSuggestionState,
+} from "./suggestionState.svelte";
 
 const person = { id: "member-1", type: "person" as const, text: "Fabia Becaus" };
 
@@ -17,13 +22,30 @@ const reintersect: MentionPinnedItem = {
 };
 
 describe("MentionSuggestionState", () => {
-  it("highlights a case-insensitive subsequence", () => {
-    const highlighted = highlightSubsequence("Fabia Becaus", "fbc");
-    expect(highlighted.filter(({ matched }) => matched).map(({ character }) => character)).toEqual([
-      "F",
-      "b",
-      "c",
+  it("highlights a case-insensitive subsequence as matched and unmatched runs", () => {
+    expect(highlightSubsequence("Fabia Becaus", "fbc")).toEqual([
+      { text: "F", matched: true },
+      { text: "a", matched: false },
+      { text: "b", matched: true },
+      { text: "ia Be", matched: false },
+      { text: "c", matched: true },
+      { text: "aus", matched: false },
     ]);
+  });
+
+  it("joins adjacent matched characters into one run", () => {
+    expect(highlightSubsequence("Fabia", "fab")).toEqual([
+      { text: "Fab", matched: true },
+      { text: "ia", matched: false },
+    ]);
+  });
+
+  it("returns the whole text as one unmatched run when the query is not a subsequence", () => {
+    expect(highlightSubsequence("Fabia Becaus", "fbz")).toEqual([
+      { text: "Fabia Becaus", matched: false },
+    ]);
+    expect(highlightSubsequence("Fabia", "")).toEqual([{ text: "Fabia", matched: false }]);
+    expect(highlightSubsequence("", "fab")).toEqual([]);
   });
 
   it("owns keyboard selection and filter transitions", () => {
@@ -172,6 +194,34 @@ describe("MentionSuggestionState", () => {
     state.runSearch("", search, () => ({ items: [person, circle], loading: false }));
 
     expect(state.items).toEqual([person]);
+  });
+
+  it("caps the defaults to the first people and circles the adapter ranked", () => {
+    const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+    const search = vi.fn(async () => []);
+    const people = Array.from({ length: 40 }, (_, index) => ({
+      id: `member-${index}`,
+      type: "person" as const,
+      text: `Person ${index}`,
+    }));
+    const circles = Array.from({ length: 20 }, (_, index) => ({
+      id: `circle-${index}`,
+      type: "circle" as const,
+      text: `Circle ${index}`,
+    }));
+
+    state.runSearch("", search, () => ({ items: [...people, ...circles], loading: false }));
+
+    expect(state.items).toEqual([
+      reintersect,
+      ...people.slice(0, MENTION_DEFAULT_PEOPLE_LIMIT),
+      ...circles.slice(0, MENTION_DEFAULT_CIRCLES_LIMIT),
+    ]);
+
+    state.typeFilter = "circle";
+    state.runSearch("", search, () => ({ items: [...people, ...circles], loading: false }));
+
+    expect(state.items).toEqual(circles.slice(0, MENTION_DEFAULT_CIRCLES_LIMIT));
   });
 
   it("shows a skeleton until default items are complete", () => {

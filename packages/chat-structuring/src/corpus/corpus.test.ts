@@ -1,0 +1,342 @@
+import { Array, Duration, HashSet, Option } from "effect";
+import { describe, expect, it } from "vitest";
+import { SMALLTALK } from "#contract/index";
+import {
+  type ChatScript,
+  defineScript,
+  goldLabels,
+  isEventKind,
+  type ScriptEvent,
+  scriptMessages,
+} from "#script/index";
+import { initialStatus, replayStatus, type StatusEvidence } from "#status/index";
+import {
+  ACKS_AND_TURN_TAKING,
+  CALL_MID_CONVERSATION,
+  CORPUS,
+  CORRECTION_STORM,
+  corpusById,
+  LAUNCH_WEEK_TANGLE,
+  LONG_PASTE_AND_GALLERY,
+  REOPENED_DECISION,
+  ROOM_QUESTIONS,
+  RUN_TO_DONE,
+  SAME_PEOPLE_NEARBY_TOPICS,
+  SAME_TOPIC_TWO_CIRCLES,
+  SMALLTALK_FRIDAY,
+  STUCK_AGREED,
+  WAITING_ON_KAI,
+} from "./index.ts";
+
+const SIZES = [
+  { id: LAUNCH_WEEK_TANGLE.id, source: LAUNCH_WEEK_TANGLE, messages: 80, conversations: 5 },
+  { id: ACKS_AND_TURN_TAKING.id, source: ACKS_AND_TURN_TAKING, messages: 60, conversations: 4 },
+  { id: RUN_TO_DONE.id, source: RUN_TO_DONE, messages: 50, conversations: 2 },
+  {
+    id: SAME_PEOPLE_NEARBY_TOPICS.id,
+    source: SAME_PEOPLE_NEARBY_TOPICS,
+    messages: 113,
+    conversations: 4,
+  },
+  { id: STUCK_AGREED.id, source: STUCK_AGREED, messages: 109, conversations: 5 },
+  { id: WAITING_ON_KAI.id, source: WAITING_ON_KAI, messages: 111, conversations: 5 },
+  { id: REOPENED_DECISION.id, source: REOPENED_DECISION, messages: 111, conversations: 4 },
+  {
+    id: SAME_TOPIC_TWO_CIRCLES.id,
+    source: SAME_TOPIC_TWO_CIRCLES,
+    messages: 110,
+    conversations: 6,
+  },
+  { id: CALL_MID_CONVERSATION.id, source: CALL_MID_CONVERSATION, messages: 109, conversations: 4 },
+  { id: SMALLTALK_FRIDAY.id, source: SMALLTALK_FRIDAY, messages: 116, conversations: 2 },
+  {
+    id: LONG_PASTE_AND_GALLERY.id,
+    source: LONG_PASTE_AND_GALLERY,
+    messages: 111,
+    conversations: 4,
+  },
+  { id: CORRECTION_STORM.id, source: CORRECTION_STORM, messages: 112, conversations: 6 },
+  { id: ROOM_QUESTIONS.id, source: ROOM_QUESTIONS, messages: 19, conversations: 2 },
+];
+
+const DAY_MS = Duration.toMillis(Duration.days(1));
+
+const RESOURCE_WORK = {
+  open: "started",
+  in_progress: "started",
+  merged: "succeeded",
+  done: "succeeded",
+  closed: "failed",
+  canceled: "failed",
+} as const;
+
+const workOf = (event: ScriptEvent, conversation: string): Option.Option<StatusEvidence> => {
+  if (event.kind === "agentRun" && event.conversation === conversation) {
+    return Option.some({
+      _tag: "Work",
+      atMs: event.atMs,
+      workId: event.runId,
+      source: "agentRun",
+      state: event.state,
+    });
+  }
+  if (event.kind === "resource" && event.conversation === conversation) {
+    return Option.some({
+      _tag: "Work",
+      atMs: event.atMs,
+      workId: event.reference,
+      source: event.resource,
+      state: RESOURCE_WORK[event.state],
+    });
+  }
+
+  return Option.none();
+};
+
+const byId = (id: string) => Option.getOrThrow(corpusById(id));
+
+const longGapResumptions = (script: ChatScript, gapMs: number) => {
+  const all = scriptMessages(script);
+
+  return Array.filter(all, (message, index) => {
+    const previous = Array.findLast(
+      Array.take(all, index),
+      (earlier) => message.gold !== SMALLTALK && earlier.gold === message.gold,
+    );
+
+    return Option.exists(previous, (earlier) => message.atMs - earlier.atMs >= gapMs);
+  });
+};
+
+describe("corpus", () => {
+  it.each(SIZES)("$id decodes and validates", ({ source, messages, conversations }) => {
+    const script = defineScript(source);
+
+    expect(scriptMessages(script)).toHaveLength(messages);
+    expect(script.conversations).toHaveLength(conversations);
+  });
+
+  it.each(CORPUS)("$id gives every conversation gold messages", (script: ChatScript) => {
+    const golds = HashSet.fromIterable(goldLabels(script).values());
+
+    expect(Array.filter(script.conversations, ({ key }) => !HashSet.has(golds, key))).toEqual([]);
+  });
+
+  it("holds thirteen scripts and about 1,200 messages", () => {
+    const total = Array.reduce(CORPUS, 0, (sum, script) => sum + scriptMessages(script).length);
+
+    expect(CORPUS).toHaveLength(13);
+    expect(total).toBeGreaterThanOrEqual(1150);
+    expect(total).toBeLessThanOrEqual(1250);
+  });
+
+  it("finds scripts by id", () => {
+    expect(Option.map(corpusById("run-to-done"), ({ title }) => title)).toEqual(
+      Option.some("Run, PR merged, Done"),
+    );
+    expect(corpusById("missing")).toEqual(Option.none());
+    expect(HashSet.size(HashSet.fromIterable(Array.map(CORPUS, ({ id }) => id)))).toBe(
+      CORPUS.length,
+    );
+  });
+
+  it("scripts one recheck mistake and one person-fixed mistake in launch week", () => {
+    const script = defineScript(LAUNCH_WEEK_TANGLE);
+
+    expect(Array.map(script.mistakes, ({ fixedBy }) => fixedBy).sort()).toEqual([
+      "person",
+      "recheck",
+    ]);
+  });
+
+  it("interleaves all five launch conversations inside the first minute", () => {
+    const firstMinute = Array.filter(
+      scriptMessages(defineScript(LAUNCH_WEEK_TANGLE)),
+      ({ atMs, gold }) => atMs <= 60_000 && gold !== "smalltalk",
+    );
+
+    expect(HashSet.size(HashSet.fromIterable(Array.map(firstMinute, ({ gold }) => gold)))).toBe(5);
+  });
+
+  it("has long-gap resumptions whose gold is the old conversation", () => {
+    const resumedAfter = (gapMs: number) =>
+      Array.map(
+        Array.flatMap(CORPUS, (script) => longGapResumptions(script, gapMs)),
+        ({ id }) => id,
+      );
+
+    expect(resumedAfter(2 * DAY_MS)).toContain("k098");
+    expect(resumedAfter(20 * 3_600_000)).toEqual(expect.arrayContaining(["k098", "d086"]));
+  });
+});
+
+describe("corpus coverage", () => {
+  it("keeps a drifting reply in its parent's conversation and marks the new topic", () => {
+    const drifts = Array.flatMap(CORPUS, (script) => {
+      const gold = goldLabels(script);
+
+      return Array.filter(
+        scriptMessages(script),
+        ({ startsNewTopic, replyToId }) => startsNewTopic === true && replyToId !== undefined,
+      ).map(({ id, gold: own, replyToId }) => ({ id, own, parent: gold.get(replyToId ?? "") }));
+    });
+
+    expect(drifts.length).toBeGreaterThanOrEqual(3);
+    expect(Array.every(drifts, ({ own, parent }) => own === parent)).toBe(true);
+  });
+
+  it("keeps the same four people in every nearby-topic conversation", () => {
+    const script = byId("same-people-nearby-topics");
+    const authorsOf = (key: string) =>
+      HashSet.fromIterable(
+        Array.map(
+          Array.filter(scriptMessages(script), ({ gold }) => gold === key),
+          ({ authorId }) => authorId,
+        ),
+      );
+
+    for (const { key } of script.conversations) {
+      expect(HashSet.size(authorsOf(key))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("lets an Agreed item sit untouched for days before the stuck nudge", () => {
+    const script = byId("stuck-agreed");
+    const [agreed] = script.expectations.agreed;
+    const speaks = Array.filter(
+      script.expectations.proactive,
+      ({ case: kind, speak }) => kind === "stuck" && speak,
+    );
+
+    expect(Array.map(speaks, ({ atMs }) => atMs - (agreed?.atMs ?? 0) >= 2 * DAY_MS)).toEqual([
+      true,
+    ]);
+  });
+
+  it("leaves a question to Kai unanswered for hours, then answered by Kai", () => {
+    const script = byId("waiting-on-kai");
+    const messages = scriptMessages(script);
+    const answer = Array.findFirst(messages, ({ id }) => id === "w082");
+    const question = Array.findFirst(messages, ({ id }) => id === "w006");
+
+    expect(Option.map(answer, ({ authorId, replyToId }) => [authorId, replyToId])).toEqual(
+      Option.some(["kai", "w006"]),
+    );
+    expect(
+      Option.all([answer, question]).pipe(Option.map(([a, q]) => a.atMs - q.atMs >= 3_600_000)),
+    ).toEqual(Option.some(true));
+  });
+
+  it("asks the room, pings a person and mentions anyone without asking", () => {
+    const script = byId("room-questions");
+    const waits = Array.filter(script.expectations.status, ({ phase }) => phase === "waiting");
+
+    expect(Array.map(waits, ({ waitingOn }) => waitingOn)).toEqual([[], ["kai"], ["kai"], [], []]);
+  });
+
+  it("publishes a Decision and reopens it days later", () => {
+    const script = byId("reopened-decision");
+    const decisions = Array.filter(script.events, isEventKind("decision"));
+    const reopens = Array.filter(
+      script.expectations.proactive,
+      ({ case: kind, speak }) => kind === "reopens" && speak,
+    );
+
+    expect(decisions).toHaveLength(1);
+    expect(Array.map(reopens, ({ atMs }) => atMs - (decisions[0]?.atMs ?? 0) >= DAY_MS)).toEqual([
+      true,
+    ]);
+  });
+
+  it("puts the same topic in a public and a private circle", () => {
+    const script = byId("same-topic-two-circles");
+    const circlesWithMessages = HashSet.fromIterable(
+      Array.map(scriptMessages(script), ({ circleId }) => circleId),
+    );
+    const sameTopic = Array.filter(
+      script.expectations.proactive,
+      ({ case: kind }) => kind === "same_topic",
+    );
+
+    expect(script.circles).toHaveLength(2);
+    expect(HashSet.size(circlesWithMessages)).toBe(2);
+    expect(sameTopic.length).toBeGreaterThanOrEqual(2);
+    expect(Array.some(script.circles, ({ name }) => name.includes("private"))).toBe(true);
+  });
+
+  it("ends a call with topics for existing and new conversations, one agreed", () => {
+    const script = byId("call-mid-conversation");
+    const ended = Array.filter(
+      Array.filter(script.events, isEventKind("call")),
+      ({ state }) => state === "ended",
+    );
+    const topics = Array.flatMap(ended, (call) => call.topics);
+    const callEnd = ended[0]?.atMs ?? 0;
+    const firstMessageOf = (key: string) =>
+      Array.findFirst(scriptMessages(script), ({ gold }) => gold === key);
+    const startedAfterCall = Array.filter(topics, ({ conversation }) =>
+      Option.exists(firstMessageOf(conversation), ({ atMs }) => atMs > callEnd),
+    );
+
+    expect(topics.length).toBeGreaterThanOrEqual(3);
+    expect(Array.filter(topics, ({ agreed }) => agreed)).toHaveLength(1);
+    expect(startedAfterCall.length).toBeGreaterThanOrEqual(1);
+    expect(topics.length - startedAfterCall.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("is mostly small talk on Friday, with two real threads", () => {
+    const script = byId("smalltalk-friday");
+    const messages = scriptMessages(script);
+    const share = Array.filter(messages, ({ gold }) => gold === SMALLTALK).length / messages.length;
+
+    expect(share).toBeGreaterThanOrEqual(0.55);
+    expect(script.conversations).toHaveLength(2);
+  });
+
+  it("carries attachments of every kind, a gallery and a long paste", () => {
+    const messages = scriptMessages(byId("long-paste-and-gallery"));
+    const kinds = HashSet.fromIterable(
+      Array.flatMap(messages, ({ attachments }) => Array.map(attachments, ({ kind }) => kind)),
+    );
+    const galleries = Array.filter(
+      messages,
+      ({ attachments }) => Array.filter(attachments, ({ kind }) => kind === "image").length >= 3,
+    );
+
+    expect(Array.fromIterable(kinds).sort()).toEqual(["doc", "file", "gif", "image", "video"]);
+    expect(galleries.length).toBeGreaterThanOrEqual(1);
+    expect(Array.some(messages, ({ text }) => text.length >= 700)).toBe(true);
+  });
+
+  it("logs a correction of every structural kind in the storm", () => {
+    const actions = Array.map(
+      Array.filter(byId("correction-storm").events, isEventKind("correction")),
+      ({ correction }) => correction.action,
+    );
+
+    expect(Array.dedupe(actions).sort()).toEqual(
+      expect.arrayContaining(["merge", "move", "rename", "split", "unfile"]),
+    );
+  });
+});
+
+describe("run to done", () => {
+  it("reaches each event-driven expectation through the status machine", () => {
+    const script = defineScript(RUN_TO_DONE);
+    const evidence = Array.filterMap(script.events, (event) => workOf(event, "invite-limit"));
+    const states = Array.drop(replayStatus(initialStatus(0), evidence), 1);
+    const expected = Array.filter(
+      script.expectations.status,
+      ({ conversation, phase }) =>
+        conversation === "invite-limit" && (phase === "doing" || phase === "done"),
+    );
+
+    expect(expected).toHaveLength(2);
+
+    for (const { atMs, phase } of expected) {
+      const reached = Array.findLast(Array.zip(evidence, states), ([work]) => work.atMs <= atMs);
+
+      expect(Option.map(reached, ([, state]) => state.phase)).toEqual(Option.some(phase));
+    }
+  });
+});

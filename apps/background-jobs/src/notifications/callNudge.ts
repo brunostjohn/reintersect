@@ -143,7 +143,7 @@ export const CallNudgeNotification = createNotification({
         memberId: actor.id,
         orgId: call.organizationId,
         userId: actor.userId,
-        circleId: call.teamId,
+        circleId: call.teamId ?? undefined,
       })
       .capture("call_nudge_sent", {
         $insert_id: `nudge-${callId}-${memberId}`,

@@ -56,15 +56,16 @@ export const CallSummaryReadyNotification = createNotification({
   afterCreate: Effect.fn("CallSummaryReadyNotification.afterCreate")(function* (rows, { callId }) {
     const db = yield* PrismaService;
 
-    const call = yield* db.call
-      .findUnique({ where: { id: callId }, select: { postId: true } })
-      .pipe(Effect.map(Option.fromNullable));
+    const call = yield* db.call.findUnique({ where: { id: callId }, select: { postId: true } });
+    const postId = Option.flatMap(Option.fromNullable(call), ({ postId: found }) =>
+      Option.fromNullable(found),
+    );
 
-    if (Option.isNone(call)) return;
+    if (Option.isNone(postId)) return;
 
     yield* scheduleNotificationRelevance({
       notificationIds: Array.map(rows, ({ id }) => id),
-      postId: call.value.postId,
+      postId: postId.value,
       replyIds: [],
     });
   }),

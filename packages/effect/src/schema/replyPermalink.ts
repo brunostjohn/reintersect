@@ -83,6 +83,11 @@ export interface AgentMessagePermalinkTarget {
   messageId: string;
 }
 
+export interface ChatMessagePermalinkTarget {
+  kind: "chatMessage";
+  messageId: string;
+}
+
 export interface AssetPermalinkTarget {
   kind: "asset";
   fileUploadId: string;
@@ -97,12 +102,14 @@ export type PermalinkTarget =
   | ConversationPermalinkTarget
   | MessagePermalinkTarget
   | NotificationPermalinkTarget
-  | AgentMessagePermalinkTarget;
+  | AgentMessagePermalinkTarget
+  | ChatMessagePermalinkTarget;
 
 const CONVERSATION_PREFIX = "#conversation-";
 const MESSAGE_PREFIX = "#message-";
 const NOTIFICATION_PREFIX = "#notification-";
 const AGENT_MESSAGE_PREFIX = "#agent-";
+const CHAT_MESSAGE_PREFIX = "#chat-";
 
 export const formatConversationPermalinkHash = (postId: string) =>
   `${CONVERSATION_PREFIX}${postId}`;
@@ -114,6 +121,9 @@ export const formatNotificationPermalinkHash = (notificationId: string) =>
 
 export const formatAgentMessagePermalinkHash = (messageId: string) =>
   `${AGENT_MESSAGE_PREFIX}${messageId}`;
+
+export const formatChatMessagePermalinkHash = (messageId: string) =>
+  `${CHAT_MESSAGE_PREFIX}${messageId}`;
 
 export interface FormatAssetPermalinkHashOptions {
   fileUploadId: string;
@@ -164,6 +174,14 @@ export const parseAssetPermalinkHash = (hash: string): AssetPermalinkTarget | un
     : { kind: "asset", ...asset, replyId: reply.replyId };
 };
 
+const ID_PERMALINKS: ReadonlyArray<readonly [string, (id: string) => PermalinkTarget]> = [
+  [CONVERSATION_PREFIX, (postId) => ({ kind: "conversation", postId })],
+  [MESSAGE_PREFIX, (messageId) => ({ kind: "message", messageId })],
+  [NOTIFICATION_PREFIX, (notificationId) => ({ kind: "notification", notificationId })],
+  [AGENT_MESSAGE_PREFIX, (messageId) => ({ kind: "agentMessage", messageId })],
+  [CHAT_MESSAGE_PREFIX, (messageId) => ({ kind: "chatMessage", messageId })],
+];
+
 export const parsePermalinkHash = (hash: string): PermalinkTarget | undefined => {
   const asset = parseAssetPermalinkHash(hash);
   if (asset) return asset;
@@ -171,22 +189,11 @@ export const parsePermalinkHash = (hash: string): PermalinkTarget | undefined =>
   const reply = parseReplyPermalinkHash(hash);
   if (reply) return reply;
 
-  if (hash.startsWith(CONVERSATION_PREFIX)) {
-    const postId = hash.slice(CONVERSATION_PREFIX.length);
-    return postId ? { kind: "conversation", postId } : undefined;
-  }
-  if (hash.startsWith(MESSAGE_PREFIX)) {
-    const messageId = hash.slice(MESSAGE_PREFIX.length);
-    return messageId ? { kind: "message", messageId } : undefined;
-  }
-  if (hash.startsWith(NOTIFICATION_PREFIX)) {
-    const notificationId = hash.slice(NOTIFICATION_PREFIX.length);
-    return notificationId ? { kind: "notification", notificationId } : undefined;
-  }
-  if (hash.startsWith(AGENT_MESSAGE_PREFIX)) {
-    const messageId = hash.slice(AGENT_MESSAGE_PREFIX.length);
-    return messageId ? { kind: "agentMessage", messageId } : undefined;
-  }
+  const match = ID_PERMALINKS.find(([candidate]) => hash.startsWith(candidate));
+  if (!match) return undefined;
 
-  return undefined;
+  const [prefix, target] = match;
+  const id = hash.slice(prefix.length);
+
+  return id ? target(id) : undefined;
 };

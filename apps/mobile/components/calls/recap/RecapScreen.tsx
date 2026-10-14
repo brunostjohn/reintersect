@@ -74,7 +74,7 @@ export const RecapScreen = ({
   useEffect(() => {
     if (call === undefined || opened.current) return;
     opened.current = true;
-    if (source !== undefined) {
+    if (source !== undefined && call.postId !== null && call.teamId !== null) {
       captureMobileEvent("call_summary_opened", {
         call_id: callId,
         post_id: call.postId,

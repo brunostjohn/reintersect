@@ -23,6 +23,13 @@ const inOwnCircle = ({ circle, unsupported }: SourceTarget) =>
 const ownedByViewer = ({ ownerMemberId, viewerMemberId }: OwnedTarget) =>
   ownerMemberId === viewerMemberId;
 
+interface ChatTarget extends SourceTarget {
+  readonly chatSurface: boolean;
+}
+
+const inOwnChatCircle = ({ chatSurface, ...source }: ChatTarget) =>
+  chatSurface && inOwnCircle(source);
+
 export const canSharePublicly = ({ flagOn, workspaceEnabled, target }: CanSharePubliclyOptions) =>
   flagOn &&
   workspaceEnabled &&
@@ -32,5 +39,7 @@ export const canSharePublicly = ({ flagOn, workspaceEnabled, target }: CanShareP
       decision: inOwnCircle,
       agentChat: ownedByViewer,
       passport: ownedByViewer,
+      chatMessage: inOwnChatCircle,
+      chatConversation: inOwnChatCircle,
     }),
   );

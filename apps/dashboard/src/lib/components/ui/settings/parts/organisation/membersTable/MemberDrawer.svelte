@@ -12,9 +12,11 @@
   interface Props {
     member: WorkspaceMemberDetails;
     open?: boolean;
+    onremoved?: () => void;
+    onrolechange?: (role: string) => void;
   }
 
-  let { member, open = $bindable(false) }: Props = $props();
+  let { member, open = $bindable(false), onremoved, onrolechange }: Props = $props();
 
   const auth = useAuthContext();
   const isMe = $derived(auth.memberId === member.id);
@@ -50,6 +52,7 @@
           memberId={member.id}
           user={member.user ?? null}
           class="size-16 shrink-0"
+          presence
         />
         <div class="min-w-0">
           <Drawer.Title class="text-xl font-semibold [overflow-wrap:anywhere]"
@@ -90,7 +93,8 @@
           value={member.role}
           id={member.id}
           aria-describedby={roleBlockedReason ? `${labelId}-role-reason` : undefined}
-          class="h-11 max-w-none rounded-lg px-3 text-base"
+          class="h-11 w-full justify-between rounded-lg px-3 text-base"
+          onchanged={onrolechange}
         />
         {#if roleBlockedReason}
           <p id={`${labelId}-role-reason`} class="text-xs leading-relaxed text-muted-foreground">
@@ -123,4 +127,4 @@
   </Drawer.Content>
 </Drawer.Root>
 
-<DeleteMemberDialog {member} bind:open={removeOpen} />
+<DeleteMemberDialog {member} bind:open={removeOpen} onSuccess={onremoved} />

@@ -20,7 +20,16 @@ export interface LastCall extends Omit<LastCallRow, "endedAt"> {
   readonly endedAt: Date;
 }
 
-export type LastCallAnchor = Pick<Call, "id" | "postId" | "startedAt">;
+export type LastCallAnchor = Pick<
+  Call,
+  "id" | "postId" | "startedAt" | "dmMemberAId" | "dmMemberBId"
+>;
+
+const sameScopeWhere = ({ postId, dmMemberAId, dmMemberBId }: LastCallAnchor) =>
+  Option.match(Option.fromNullable(postId), {
+    onSome: (circlePostId) => ({ postId: circlePostId }),
+    onNone: () => ({ dmMemberAId, dmMemberBId }),
+  });
 
 const hasEnded = (row: LastCallRow): row is LastCall => row.endedAt !== null;
 
@@ -32,7 +41,7 @@ export const findLastCall = Effect.fn("calls.lastCall.find")(function* (call: La
 
   const previous = yield* db.call.findFirst({
     where: {
-      postId: call.postId,
+      ...sameScopeWhere(call),
       id: { not: call.id },
       status: "ended",
       processingStatus: "ready",

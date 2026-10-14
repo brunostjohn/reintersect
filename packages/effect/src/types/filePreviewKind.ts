@@ -39,17 +39,17 @@ const EXTENSIONS_BY_KIND: Record.ReadonlyRecord<
   ],
 };
 
+export const FILE_PREVIEW_EXTENSIONS = Record.map(EXTENSIONS_BY_KIND, (groups) =>
+  Array.flatMap(groups, String.split(" ")),
+);
+
 const KIND_BY_EXTENSION = HashMap.fromIterable(
-  Array.flatMap(Record.toEntries(EXTENSIONS_BY_KIND), ([kind, groups]) =>
-    pipe(
-      groups,
-      Array.flatMap(String.split(" ")),
-      Array.map((extension) => [extension, kind] as const),
-    ),
+  Array.flatMap(Record.toEntries(FILE_PREVIEW_EXTENSIONS), ([kind, extensions]) =>
+    Array.map(extensions, (extension) => [extension, kind] as const),
   ),
 );
 
-const TEXT_MIME_TYPES: ReadonlyArray<string> = [
+export const TEXT_MIME_TYPES: ReadonlyArray<string> = [
   "application/json",
   "application/xml",
   "application/x-yaml",
@@ -60,19 +60,19 @@ const TEXT_MIME_TYPES: ReadonlyArray<string> = [
   "application/x-sh",
 ];
 
-const DOCUMENT_MIME_TYPES: ReadonlyArray<string> = [
+export const DOCUMENT_MIME_TYPES: ReadonlyArray<string> = [
   "application/msword",
   "application/vnd.oasis.opendocument.text",
 ];
 
-const SPREADSHEET_MIME_TYPES: ReadonlyArray<string> = [
+export const SPREADSHEET_MIME_TYPES: ReadonlyArray<string> = [
   "application/vnd.ms-excel",
   "application/vnd.oasis.opendocument.spreadsheet",
   "text/csv",
   "text/tab-separated-values",
 ];
 
-const PRESENTATION_MIME_TYPES: ReadonlyArray<string> = [
+export const PRESENTATION_MIME_TYPES: ReadonlyArray<string> = [
   "application/vnd.ms-powerpoint",
   "application/vnd.oasis.opendocument.presentation",
 ];
@@ -81,9 +81,9 @@ const DELIMITED_EXTENSIONS: ReadonlyArray<string> = ["csv", "tsv"];
 
 const DELIMITED_MIME_TYPES: ReadonlyArray<string> = ["text/csv", "text/tab-separated-values"];
 
-const OOXML_PREFIX = "application/vnd.openxmlformats-officedocument.";
+export const OOXML_PREFIX = "application/vnd.openxmlformats-officedocument.";
 
-const EXTENSIONLESS_TEXT_NAMES: ReadonlyArray<string> = ["dockerfile", "makefile"];
+export const EXTENSIONLESS_TEXT_NAMES: ReadonlyArray<string> = ["dockerfile", "makefile"];
 
 const normalizedMimeType = (mimeType: string) =>
   pipe(mimeType, String.split(";"), Array.headNonEmpty, String.trim, String.toLowerCase);

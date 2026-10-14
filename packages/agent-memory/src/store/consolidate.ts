@@ -16,7 +16,7 @@ import {
 import { MEMORY_SALIENCE_RANK, scopeKey } from "#schema/index";
 import { memoryContentHash } from "./contentHash";
 import { bumpScopeRevisions } from "./profile";
-import { memoryGraphRows, memoryScopeColumns } from "./rows";
+import { memoryGraphRows, memoryPairColumns, memoryScopeColumns } from "./rows";
 import { SUPERSEDE_CHAIN_MAX_HOPS } from "./supersede";
 import { retryOnTransactionConflict } from "./transaction";
 
@@ -199,6 +199,7 @@ export const consolidateGroup = Effect.fn("agentMemory.consolidateGroup")(functi
           data: {
             id: canonicalId,
             ...memoryScopeColumns(scope),
+            ...memoryPairColumns(scope),
             organizationId,
             kind: canonical.kind,
             text: canonical.text,

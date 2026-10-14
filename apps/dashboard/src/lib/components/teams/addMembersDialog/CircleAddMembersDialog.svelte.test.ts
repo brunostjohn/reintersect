@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -13,15 +13,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@reintersect/zero", () => ({
-  mutators: { teamMember: { batchAdd: vi.fn() } },
+  CIRCLE_MEMBERS_PAGE_SIZE: 50,
+  getCircleMembersPageQuery: (args: unknown) => ({ kind: "circleMemberPage", args }),
+  mutators: { teamMember: { batchAdd: vi.fn(), remove: vi.fn(), updateRole: vi.fn() } },
   queries: {
     circles: {
-      thisCircle: (args: unknown) => ({ kind: "thisCircle", args }),
-      members: (args: unknown) => ({ kind: "circleMembers", args }),
+      findBySlug: (args: unknown) => ({ kind: "findBySlug", args }),
+      memberRow: (args: unknown) => ({ kind: "circleMemberRow", args }),
     },
-    orgs: { orgMembers: (args: unknown) => ({ kind: "orgMembers", args }) },
+    orgs: { circleInviteSearch: (args: unknown) => ({ kind: "circleInviteSearch", args }) },
   },
 }));
+
+vi.mock("@reintersect/zero/helpers", () => ({ SEARCH_TERM_MAX_LENGTH: 100 }));
 
 vi.mock("$lib/components/zero", () => ({
   useZero: () => ({ mutate: vi.fn() }),
@@ -31,6 +35,7 @@ vi.mock("$lib/components/zero", () => ({
 
     return { current: [], loading: false, stale: false };
   },
+  ZeroVirtualList: () => undefined,
 }));
 
 beforeEach(() => {
@@ -38,37 +43,53 @@ beforeEach(() => {
   addMembersDialogState.slug = null;
   mocks.getters.length = 0;
   mocks.options.length = 0;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   addMembersDialogState.open = false;
   addMembersDialogState.slug = null;
 });
 
 describe("CircleAddMembersDialog query lifecycle", () => {
-  it("keeps scoped reads alive through close and releases them after the overlay closes", async () => {
+  it("searches candidates only while a search is typed and releases them after the overlay closes", async () => {
     render(CircleAddMembersDialog);
     await tick();
 
-    const [, orgMembersGetter] = mocks.getters;
-    const [, orgMembersOptions] = mocks.options;
-    expect(orgMembersGetter?.()).toBeUndefined();
-    expect(orgMembersOptions).toEqual({ ttl: "1m" });
+    const [circleGetter, candidatesGetter] = mocks.getters;
+    const [, candidatesOptions] = mocks.options;
+    expect(circleGetter?.()).toBeUndefined();
+    expect(candidatesGetter?.()).toBeUndefined();
+    expect(candidatesOptions).toEqual({ ttl: "1m" });
 
     openAddMembersDialog("design-systems");
     await tick();
 
-    expect(orgMembersGetter?.()).toEqual({ kind: "orgMembers", args: { search: undefined } });
+    expect(circleGetter?.()).toEqual({ kind: "findBySlug", args: { teamSlug: "design-systems" } });
+    expect(candidatesGetter?.()).toBeUndefined();
+
+    await fireEvent.input(screen.getByRole("textbox"), { target: { value: " ada " } });
+
+    const searching = {
+      kind: "circleInviteSearch",
+      args: { circleSlug: "design-systems", search: "ada", limit: 50 },
+    };
+    await waitFor(() => expect(candidatesGetter?.()).toEqual(searching));
 
     addMembersDialogState.open = false;
-    expect(orgMembersGetter?.()).toEqual({ kind: "orgMembers", args: { search: undefined } });
+    expect(candidatesGetter?.()).toEqual(searching);
 
     await tick();
-    await waitFor(() => expect(orgMembersGetter?.()).toBeUndefined());
-
-    openAddMembersDialog("design-systems");
-    await tick();
-    expect(orgMembersGetter?.()).toEqual({ kind: "orgMembers", args: { search: undefined } });
+    await waitFor(() => expect(candidatesGetter?.()).toBeUndefined());
+    expect(circleGetter?.()).toBeUndefined();
   });
 });

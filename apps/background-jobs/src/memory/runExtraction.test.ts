@@ -114,15 +114,23 @@ const attempts = vi.hoisted(() => ({
   operations: [] as unknown[],
   provider: "OpenRouter",
   routes: [] as unknown[],
+  triggers: [] as unknown[],
 }));
 
 vi.mock("#memory/extractionGeneration", async () => {
   const { Effect: EffectRuntime } = await import("effect");
 
   return {
-    attemptMemoryExtraction: ({ route }: { readonly route: unknown }) =>
+    attemptMemoryExtraction: ({
+      route,
+      trigger,
+    }: {
+      readonly route: unknown;
+      readonly trigger: unknown;
+    }) =>
       EffectRuntime.sync(() => {
         attempts.routes.push(route);
+        attempts.triggers.push(trigger);
 
         return {
           billedTo: attempts.billedTo,
@@ -311,6 +319,7 @@ const resetAttempts = Effect.sync(() => {
   attempts.operations.length = 0;
   attempts.provider = "OpenRouter";
   attempts.routes.length = 0;
+  attempts.triggers.length = 0;
   near.results = [];
 });
 
@@ -329,6 +338,29 @@ describe("runMemoryExtraction", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("keeps only the scope kinds a caller allows", () =>
+    Effect.gen(function* () {
+      yield* resetAttempts;
+
+      const member = addition({ text: "Bruno St John is in Lisbon next week" });
+
+      attempts.operations.push(member, {
+        ...member,
+        memory: {
+          ...member.memory,
+          scope: { kind: "circle", organizationId: ORGANIZATION_ID, teamId: "team-smalltalk" },
+          text: "The team plans a Lisbon offsite",
+        },
+      });
+
+      const counters = yield* runExtraction({ scopeKinds: ["circle"] });
+      const extracted = yield* capturedExtraction;
+
+      expect(counters.added).toBe(1);
+      expect(extracted?.properties).toMatchObject({ circle_scope_count: 1, member_scope_count: 0 });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("keeps a caller that names no route on OpenRouter", () =>
     Effect.gen(function* () {
       yield* resetAttempts;
@@ -343,6 +375,17 @@ describe("runMemoryExtraction", () => {
         model_provider: "OpenRouter",
       });
       expect(extracted?.properties?.subscription_fallback_reason).toBeUndefined();
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("hands the extraction trigger to the model call so spend splits by chat source", () =>
+    Effect.gen(function* () {
+      yield* resetAttempts;
+      yield* runExtraction({
+        analytics: { ...ANALYTICS, sourceKind: "reply", trigger: "smalltalk" },
+      });
+
+      expect(attempts.triggers).toEqual(["smalltalk"]);
     }).pipe(Effect.provide(testLayer)),
   );
 

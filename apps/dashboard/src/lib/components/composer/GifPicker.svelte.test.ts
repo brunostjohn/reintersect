@@ -104,6 +104,22 @@ it.each([1, 2])("stops pagination when page %i is empty despite has_next", async
   expect(searchGifs).toHaveBeenCalledTimes(emptyPage);
 });
 
+it("stops paging when nothing bounds the list height", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(262);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(262);
+  vi.mocked(searchGifs).mockImplementation(({ page }) =>
+    Effect.succeed({
+      data: [{ ...gif, id: page, title: `Wave ${page}` }],
+      current_page: page,
+      has_next: page < 6,
+    }),
+  );
+  render(Host, { onPick: () => true });
+  await screen.findByRole("button", { name: "Insert Wave 1" });
+  await new Promise<void>((resolve) => setTimeout(resolve, 100));
+  expect(vi.mocked(searchGifs).mock.calls.length).toBeLessThanOrEqual(2);
+});
+
 it("keeps a large result set virtualized and crops GIFs into the fixed tiles", async () => {
   const results = Array.from({ length: 120 }, (_, index) => ({
     ...gif,
@@ -198,6 +214,15 @@ it("only requests GIFs while the GIF tab is active", async () => {
   await fireEvent.click(screen.getByRole("tab", { name: "Emoji" }));
   await waitFor(() => expect(interrupted).toHaveBeenCalledOnce());
   expect(screen.queryByPlaceholderText("Search KLIPY")).toBeNull();
+});
+
+it("drops the tab bar when emoji is the only tab", () => {
+  render(Host, { onPick: () => true, mediaPicker: true, gifs: false });
+  expect(screen.queryByRole("tablist")).toBeNull();
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(screen.queryByRole("tabpanel")).toBeNull();
+  expect(screen.getByPlaceholderText("Search for an emoji...")).toBeTruthy();
+  expect(searchGifs).not.toHaveBeenCalled();
 });
 
 it("clears emoji search and jumps to a category", async () => {

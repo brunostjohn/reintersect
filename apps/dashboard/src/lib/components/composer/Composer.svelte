@@ -1,16 +1,12 @@
 <script lang="ts">
   import type { ComposerCloseReason } from "./types";
-  import { withoutReadOnlyCopies } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { tick, untrack } from "svelte";
   import { composerState } from "$lib/components/composer/composerState.svelte";
   import PostComposerSession from "$lib/components/composer/PostComposerSession.svelte";
+  import { useComposerCircleChoices } from "$lib/components/composer/useComposerCircles.svelte";
   import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
-  import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
 
   interface ComposerSessionRef {
     handleCloseRequest: (intent?: "explicit" | "passive") => boolean;
@@ -20,12 +16,7 @@
   let sessionRef = $state<ComposerSessionRef | null>(null);
   let finalizing = false;
   const isPhone = new IsPhone();
-  const activeCircle = useActiveCircle();
-  const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
-  const connectedQuery = useZeroQuery(() => queries.connect.mine());
-  const circles = $derived(
-    withoutReadOnlyCopies(circlesQuery.current ?? [], connectedQuery.current ?? []),
-  );
+  const choices = useComposerCircleChoices();
   const sessionKey = $derived(
     composerState.source.type === "working" ? "working" : `draft:${composerState.source.draftId}`,
   );
@@ -86,18 +77,6 @@
 
     requestClose();
   };
-
-  createHotkey("Alt+N", () => {
-    if (open) {
-      composerState.open = false;
-      return;
-    }
-
-    composerState.openFrom({
-      circleId: activeCircle.circleId ?? undefined,
-      entrypoint: "keyboard_shortcut",
-    });
-  });
 </script>
 
 {#if isPhone.current}
@@ -118,7 +97,9 @@
         <PostComposerSession
           bind:this={sessionRef}
           source={composerState.source}
-          {circles}
+          circles={choices.circles}
+          chatCircleIds={choices.chatCircleIds}
+          circlesSettled={choices.settled}
           {finalizeClose}
         />
       {/key}
@@ -140,7 +121,9 @@
         <PostComposerSession
           bind:this={sessionRef}
           source={composerState.source}
-          {circles}
+          circles={choices.circles}
+          chatCircleIds={choices.chatCircleIds}
+          circlesSettled={choices.settled}
           {finalizeClose}
         />
       {/key}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
+  import type { FiledReply } from "$lib/components/teams/postView/types";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Bot from "@lucide/svelte/icons/bot";
@@ -28,7 +28,7 @@
   const phone = new IsPhone();
 
   interface Props {
-    reply: ConversationEventReply;
+    reply: FiledReply;
     isSubReply?: boolean;
     teamSlug: string;
     onDelete: () => void;

@@ -101,7 +101,7 @@ export const captureCommentReactionAdded = Effect.fn(
       comment_id: commentId,
       emoji,
       emoji_kind: emojiKind,
-      post_id: comment.value.postId,
+      post_id: comment.value.post.id,
       $set_once: { first_reaction_at: new Date() },
     }),
   );

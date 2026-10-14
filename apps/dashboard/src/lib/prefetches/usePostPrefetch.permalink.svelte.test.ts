@@ -1,25 +1,42 @@
 import {
+  CIRCLE_CHAT_PANE_PAGE_SIZE,
+  getCircleChatPaneEventsPageQuery,
   getConversationEventPageQuery,
   getInitialConversationEventPageQuery,
   queries as registeredQueries,
 } from "@reintersect/zero";
 import { flushSync } from "svelte";
 import { beforeEach, expect, test, vi } from "vitest";
+import { permalinkIslandLimit } from "./permalinkIsland";
 import { usePostPrefetch } from "./usePostPrefetch.svelte";
+
+interface NamedQuery {
+  query: { queryName: string };
+  args: unknown;
+}
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   prefetch: vi.fn((_options: () => { queries: unknown; ttl: unknown }) => ({})),
+  flag: { flagValue: false as boolean | undefined },
 }));
 
 vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
   useFeatureFlag: () => ({ flagValue: false }),
 }));
 
+vi.mock("$lib/hooks/useCircleChatFlag.svelte", () => ({ useCircleChatFlag: () => mocks.flag }));
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: mocks.read }));
 vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: mocks.prefetch }));
 
-beforeEach(() => vi.clearAllMocks());
+const queryName = (query: unknown) =>
+  query === undefined ? undefined : (query as NamedQuery).query.queryName;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.read.mockReset();
+  mocks.flag.flagValue = false;
+});
 
 test("matches the destination query identities and warms windows from a cached target", () => {
   const state = $state({
@@ -59,7 +76,7 @@ test("matches the destination query identities and warms windows from a cached t
     "query.queryName",
     "events.conversationEventByRowKey",
   );
-  expect(mocks.read.mock.calls[1]?.[0]()).toEqual(single);
+  expect(mocks.read.mock.calls[2]?.[0]()).toEqual(single);
   expect(
     options()
       .slice(3, 5)
@@ -128,4 +145,82 @@ test("matches the destination query identities and warms windows from a cached t
       .every(({ queries }) => queries === undefined),
   ).toBe(true);
   dispose();
+});
+
+test("lands a chat circle's reply in the pane with the half-page windows around it", () => {
+  const landing = { id: "pane-event-1", sortPath: "sort-1" };
+  mocks.flag.flagValue = true;
+  mocks.read.mockImplementation((getQuery: () => unknown) => ({
+    stale: false,
+    error: undefined,
+    get complete() {
+      return true;
+    },
+    get current() {
+      const name = queryName(getQuery());
+
+      if (name === "circleChat.membership") {
+        return { team: { id: "team-1", kind: "chat", external: false } };
+      }
+
+      return name === "circleChat.paneEvent" ? landing : undefined;
+    },
+  }));
+  const dispose = $effect.root(() => {
+    usePostPrefetch(() => ({
+      active: true,
+      replyId: "reply-1",
+      teamId: "team-1",
+      postId: "post-1",
+      ttl: "2m",
+    }));
+  });
+
+  try {
+    flushSync();
+    const warmed = mocks.prefetch.mock.calls
+      .map(([getOptions]) => getOptions().queries)
+      .filter((query) => query !== undefined)
+      .map((query) => JSON.stringify(query));
+    const island = permalinkIslandLimit(CIRCLE_CHAT_PANE_PAGE_SIZE);
+    const scope = { teamId: "team-1", postId: "post-1" };
+
+    expect(mocks.read.mock.calls.map(([getQuery]) => JSON.stringify(getQuery()))).toContain(
+      JSON.stringify(registeredQueries.circleChat.paneEvent({ ...scope, rowKey: "reply-1" })),
+    );
+    expect(warmed).toEqual(
+      expect.arrayContaining(
+        [
+          getCircleChatPaneEventsPageQuery({
+            ...scope,
+            dir: "backward",
+            limit: island,
+            start: landing,
+          }),
+          getCircleChatPaneEventsPageQuery({
+            ...scope,
+            dir: "forward",
+            limit: island,
+            start: landing,
+          }),
+        ].map((query) => JSON.stringify(query)),
+      ),
+    );
+    expect(warmed).not.toContain(
+      JSON.stringify(
+        getCircleChatPaneEventsPageQuery({
+          ...scope,
+          dir: "backward",
+          limit: CIRCLE_CHAT_PANE_PAGE_SIZE,
+          start: null,
+        }),
+      ),
+    );
+    expect(warmed.some((query) => query.includes("conversationEventByRowKey"))).toBe(false);
+    expect(warmed).not.toContain(
+      JSON.stringify(getInitialConversationEventPageQuery({ postId: "post-1", teamId: "team-1" })),
+    );
+  } finally {
+    dispose();
+  }
 });

@@ -4,10 +4,12 @@ import type { TurnUser } from "#ai/agentTurnContext";
 import type { CodingConversationContextValue } from "#ai/tools/coding/context";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
 import type { AgentTurnContext, AgentTurnServices } from "#ai/types";
+import type { DirectRunScope } from "#dmExtras/agent/runScope";
 import { effectStreamToolToAiSdkTool, effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
 import { CurrentAiTrace, CurrentUser, childTraceContext } from "@reintersect/effect/services";
-import { type Context, Effect, Option, Runtime, Scope, Stream, Struct } from "effect";
+import { type Context, Effect, Option, Record, Runtime, Scope, Stream, Struct } from "effect";
 import { AgentComposioSessions } from "#ai/agentSession";
+import { ToolAudience } from "#ai/tools/audience";
 import { browserScreenshotModelOutput } from "#ai/tools/coding/browserScreenshotHandler";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
@@ -36,6 +38,9 @@ import {
   withheldAgentToolNames,
 } from "#ai/tools/reintersectToolkit";
 import { AssetViewContext } from "#ai/tools/viewAsset";
+import { agentChatTools } from "#dmExtras/agent/runTools";
+import { DirectScopedToolkit, DirectScopedToolkitLive } from "#dmExtras/agent/scopedTools";
+import { DirectReadToolkit, DirectReadToolkitLive } from "#dmExtras/agent/tools";
 import { clientTools } from "./clientTools";
 import { lookupEmojiModelOutput } from "./lookupEmojiModelOutput";
 import { readFileModelOutput } from "./readFileModelOutput";
@@ -54,6 +59,7 @@ export interface AgentToolsetsOptions {
   readonly trace: Option.Option<Context.Tag.Service<typeof CurrentAiTrace>>;
   readonly runtime: Runtime.Runtime<AgentTurnServices>;
   readonly turnRuntime: Runtime.Runtime<AgentTurnServices>;
+  readonly direct: Option.Option<DirectRunScope>;
 }
 
 export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
@@ -68,6 +74,7 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
   trace,
   runtime,
   turnRuntime,
+  direct,
 }: AgentToolsetsOptions) {
   const scope = yield* Effect.scope;
   const codingToolSemaphore = yield* Effect.makeSemaphore(1);
@@ -85,17 +92,29 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
           Effect.provideService(effect, CurrentAiTrace, childTraceContext(current, toolCallId)),
       });
 
+  const withAudience = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Option.match(direct, {
+      onNone: () => effect,
+      onSome: ({ audience }) => Effect.provideService(effect, ToolAudience, audience),
+    });
+  const conversationContext = {
+    conversationId: chatId,
+    todoSemaphore,
+    memory: memoryToolContext,
+    ...Option.match(direct, {
+      onNone: () => ({}),
+      onSome: ({ audience }) => ({ emojiCircleIds: audience.allowedCircleIds }),
+    }),
+  };
+
   const tools = yield* effectToolkitToAiSdkToolset({
     toolkit: FullReintersectToolkit,
     transformToolEffect: (effect, { toolCallId }) =>
       effect.pipe(
+        withAudience,
         Effect.provideService(CurrentUser, user),
         Effect.provideService(AgentComposioSessions, sessions),
-        Effect.provideService(AgentConversationContext, {
-          conversationId: chatId,
-          todoSemaphore,
-          memory: memoryToolContext,
-        }),
+        Effect.provideService(AgentConversationContext, conversationContext),
         Effect.provideService(AssetViewContext, { codingEnabled, inputModalities }),
         withToolTrace(toolCallId),
       ),
@@ -118,6 +137,7 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
         output,
       }: Parameters<NonNullable<typeof tools.ViewAsset.toModelOutput>>[0]) =>
         viewAssetModelOutput({ codingEnabled, inputModalities, input, output }).pipe(
+          withAudience,
           Effect.provideService(CurrentUser, user),
           Runtime.runPromise(turnRuntime),
         ),
@@ -129,6 +149,7 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
         output,
       }: Parameters<NonNullable<typeof tools.RenderAssetPage.toModelOutput>>[0]) =>
         renderAssetPageModelOutput({ input, inputModalities, output }).pipe(
+          withAudience,
           Effect.provideService(CurrentUser, user),
           Runtime.runPromise(turnRuntime),
         ),
@@ -158,6 +179,36 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
         runtime,
       }).pipe(Effect.provide(ExecuteToolkitLive)),
     onFalse: () => Effect.succeed({}),
+  });
+
+  const directTools = yield* Option.match(direct, {
+    onNone: () => Effect.succeed({}),
+    onSome: ({ audience }) =>
+      effectToolkitToAiSdkToolset({
+        toolkit: DirectReadToolkit,
+        transformToolEffect: (effect, { toolCallId }) =>
+          effect.pipe(
+            Effect.provideService(ToolAudience, audience),
+            Effect.provideService(CurrentUser, user),
+            withToolTrace(toolCallId),
+          ),
+        runtime,
+      }).pipe(Effect.provide(DirectReadToolkitLive)),
+  });
+  const directVariants = yield* Option.match(direct, {
+    onNone: () => Effect.succeed({}),
+    onSome: ({ audience }) =>
+      effectToolkitToAiSdkToolset({
+        toolkit: DirectScopedToolkit,
+        transformToolEffect: (effect, { toolCallId }) =>
+          effect.pipe(
+            Effect.provideService(ToolAudience, audience),
+            Effect.provideService(CurrentUser, user),
+            Effect.provideService(AgentConversationContext, conversationContext),
+            withToolTrace(toolCallId),
+          ),
+        runtime,
+      }).pipe(Effect.provide(DirectScopedToolkitLive)),
   });
 
   const privateConversationTools = yield* Effect.if(privateConversation, {
@@ -275,20 +326,26 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
   });
 
   return {
-    agentTools: {
-      ...turnContext.composioTools,
-      ...clientTools,
-      ...turnTools,
-      ...executeTools,
-      ...privateConversationTools,
-      ...(codingEnabled && {
-        ...codingToolsForModel,
-        OpenRepository: streamingOpenRepository,
-        RunCommand: streamingRunCommand,
-        AwaitTasks: streamingAwaitTasks,
-        SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
-      }),
-    },
+    agentTools: agentChatTools({
+      direct,
+      tools: {
+        ...turnContext.composioTools,
+        ...clientTools,
+        ...turnTools,
+        ...executeTools,
+        ...privateConversationTools,
+        ...(codingEnabled && {
+          ...codingToolsForModel,
+          OpenRepository: streamingOpenRepository,
+          RunCommand: streamingRunCommand,
+          AwaitTasks: streamingAwaitTasks,
+          SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
+        }),
+      },
+      ownToolNames: [...Record.keys(turnContext.composioTools), ...Record.keys(clientTools)],
+      directTools,
+      directVariants,
+    }),
     executeTools,
     codingToolNames: new Set(Object.keys(codingToolsForModel)),
   };

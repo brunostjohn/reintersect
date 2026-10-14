@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { CUSTOM_REACTION_KEY_PREFIX } from "@reintersect/effect/schema";
 import { Array, Effect, Either, HashSet, Match, Option } from "effect";
 import { DISCORD_FOLLOW_REACTION, DISCORD_RESOLVED_REACTION } from "#connect/discord/types";
+import { anchorsResolvedConversation } from "#connect/messages/location";
 
 const isCustomEmoji = (emoji: string) => emoji.startsWith(CUSTOM_REACTION_KEY_PREFIX);
 
@@ -81,9 +82,10 @@ const acknowledgementEmoji = Effect.fn("connect.discord.acknowledgementEmoji")(f
   return acknowledged ? HashSet.make(DISCORD_FOLLOW_REACTION) : HashSet.empty<string>();
 });
 
-const resolutionEmoji = Effect.fn("connect.discord.resolutionEmoji")(function* (
-  itemObjectId: string,
-) {
+const resolutionEmoji = Effect.fn("connect.discord.resolutionEmoji")(function* ({
+  itemObjectId,
+  discordPeerId,
+}: WantedDiscordReactionsOptions) {
   const db = yield* PrismaService;
 
   const resolved = yield* db.connectReplica.count({
@@ -94,8 +96,12 @@ const resolutionEmoji = Effect.fn("connect.discord.resolutionEmoji")(function* (
       post: { is: { currentDecision: { is: { crossable: true } } } },
     },
   });
+  const checked = yield* Effect.if(resolved > 0, {
+    onTrue: () => Effect.succeed(true),
+    onFalse: () => anchorsResolvedConversation({ itemObjectId, chatPeerId: discordPeerId }),
+  });
 
-  return resolved > 0 ? HashSet.make(DISCORD_RESOLVED_REACTION) : HashSet.empty<string>();
+  return checked ? HashSet.make(DISCORD_RESOLVED_REACTION) : HashSet.empty<string>();
 });
 
 export const wantedDiscordBotReactions = Effect.fn("connect.discord.wantedBotReactions")(function* (
@@ -103,7 +109,7 @@ export const wantedDiscordBotReactions = Effect.fn("connect.discord.wantedBotRea
 ) {
   const members = yield* memberEmoji(options.itemObjectId);
   const acknowledgement = yield* acknowledgementEmoji(options);
-  const resolution = yield* resolutionEmoji(options.itemObjectId);
+  const resolution = yield* resolutionEmoji(options);
 
   return HashSet.union(HashSet.union(members, acknowledgement), resolution);
 });

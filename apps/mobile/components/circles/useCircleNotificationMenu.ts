@@ -1,13 +1,11 @@
-import type { TeamNotificationMode, TeamNotificationMutePreset } from "@reintersect/zero/mutations";
+import type { NotificationMutePreset, TeamNotificationMode } from "@reintersect/zero/mutations";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { useQuery, useZero } from "@reintersect/database/zero/react";
+import { isNotificationMuteActive } from "@reintersect/effect/schema";
 import { mutators, queries } from "@reintersect/zero";
-import { Duration } from "effect";
-import { CLOCK_HOUR_OPTIONS } from "@/lib/calendarTime";
+import { describeNotificationMute } from "@/components/notifications/notificationMute";
 import { runMutation } from "@/lib/runMutation";
-
-const ONE_DAY_MILLIS = Duration.toMillis(Duration.days(1));
 
 export const CIRCLE_NOTIFICATION_MODES: ReadonlyArray<{
   value: TeamNotificationMode;
@@ -25,34 +23,6 @@ export const CIRCLE_NOTIFICATION_MODES: ReadonlyArray<{
     value: "relevant",
   },
 ];
-
-export const CIRCLE_MUTE_PRESETS: ReadonlyArray<{
-  preset: TeamNotificationMutePreset;
-  label: string;
-}> = [
-  { label: m.circles_mute_one_hour(), preset: "one_hour" },
-  { label: m.circles_mute_eight_hours(), preset: "eight_hours" },
-  { label: m.circles_mute_one_day(), preset: "one_day" },
-  { label: m.circles_mute_one_week(), preset: "one_week" },
-  { label: m.circles_mute_indefinite(), preset: "indefinite" },
-];
-
-interface MuteWindow {
-  mutedAt: number | null;
-  mutedUntil: number | null;
-}
-
-const describeMute = ({ mutedAt, mutedUntil }: MuteWindow) => {
-  if (mutedUntil === null) return m.circles_mute_until_turned_on();
-  const long = mutedAt !== null && mutedUntil - mutedAt >= ONE_DAY_MILLIS;
-  const formatter = new Intl.DateTimeFormat(
-    undefined,
-    long
-      ? { day: "numeric", month: "short", weekday: "short" }
-      : { hour: "numeric", minute: "2-digit", ...CLOCK_HOUR_OPTIONS },
-  );
-  return m.circles_mute_until({ time: formatter.format(mutedUntil) });
-};
 
 const notificationIcon = (muted: boolean, mode: TeamNotificationMode) => {
   if (muted) return "bell-off" as const;
@@ -86,7 +56,7 @@ export const useCircleNotificationActions = ({
   const z = useZero();
   const mutedAt = membership?.notificationsMutedAt ?? null;
   const mutedUntil = membership?.notificationsMutedUntil ?? null;
-  const muted = mutedAt !== null && (mutedUntil === null || mutedUntil > Date.now());
+  const muted = isNotificationMuteActive(membership, Date.now());
   const mode: TeamNotificationMode = membership?.notificationMode === "all" ? "all" : "relevant";
 
   const setMode = (next: TeamNotificationMode) => {
@@ -96,7 +66,7 @@ export const useCircleNotificationActions = ({
     );
   };
 
-  const setMute = (preset: TeamNotificationMutePreset | null) =>
+  const setMute = (preset: NotificationMutePreset | null) =>
     runMutation(z.mutate(mutators.teamMember.setNotificationMute({ preset, teamSlug: slug })));
 
   const activeStreams = (streams ?? [])
@@ -118,7 +88,7 @@ export const useCircleNotificationActions = ({
   return {
     icon: notificationIcon(muted, mode),
     mode,
-    muteDescription: describeMute({ mutedAt, mutedUntil }),
+    muteDescription: describeNotificationMute({ mutedAt, mutedUntil }),
     muted,
     ready: membership !== undefined,
     setMode,

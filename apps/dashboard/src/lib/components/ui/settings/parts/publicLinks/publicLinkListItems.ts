@@ -10,6 +10,7 @@ import { userDisplayName } from "@reintersect/effect/clientUtils";
 import {
   agentConversationPath,
   callRecapPath,
+  chatMessagePath,
   conversationPath,
   getPublicCallRecapPermalink,
   getPublicLinkPermalink,
@@ -46,13 +47,22 @@ const linkSourceHref = ({ link, viewerMemberId }: PublicLinkItemOptions) =>
         agentConversationPath({ conversationId }),
       ),
     ),
-    Match.whenOr("post", "decision", () =>
+    Match.whenOr("post", "decision", "chatConversation", () =>
       Option.map(
         Option.all({
           postId: Option.fromNullable(link.postId),
           team: Option.fromNullable(link.team),
         }),
         ({ postId, team }) => conversationPath({ postId, teamSlug: team.slug }),
+      ),
+    ),
+    Match.when("chatMessage", () =>
+      Option.map(
+        Option.all({
+          messageId: Option.fromNullable(link.messageId),
+          team: Option.fromNullable(link.team),
+        }),
+        ({ messageId, team }) => chatMessagePath({ messageId, teamSlug: team.slug }),
       ),
     ),
     Match.when("passport", () =>
@@ -64,13 +74,17 @@ const linkSourceHref = ({ link, viewerMemberId }: PublicLinkItemOptions) =>
     Match.exhaustive,
   );
 
+const linkTitle = ({ kind, title }: PublicLinkRow) =>
+  kind === "chatMessage" && title.trim() === "" ? m.public_links_row_untitled_message() : title;
+
 export const publicLinkItem = (options: PublicLinkItemOptions) => {
   const { link, origin } = options;
 
   return {
     id: link.id,
     kind: link.kind,
-    title: link.title,
+    shape: link.shape ?? (link.kind === "chatConversation" ? "outcome" : "whole"),
+    title: linkTitle(link),
     url: getPublicLinkPermalink({ origin, kind: link.kind, token: link.token }),
     sourceHref: Option.getOrNull(linkSourceHref(options)),
     circle: link.team ? circleOf(link.team) : null,
@@ -87,11 +101,13 @@ export const publicRecapItem = (call: PublicRecapRow, origin: string) =>
     return {
       id: call.id,
       kind: "callRecap",
+      shape: "whole",
       title: recapTitle(call.title),
       url: getPublicCallRecapPermalink({ origin, token }),
-      sourceHref: call.team
-        ? callRecapPath({ teamSlug: call.team.slug, postId: call.postId, callId: call.id })
-        : null,
+      sourceHref:
+        call.team && call.postId !== null
+          ? callRecapPath({ teamSlug: call.team.slug, postId: call.postId, callId: call.id })
+          : null,
       circle: call.team ? circleOf(call.team) : null,
       sharedAt,
       snapshotAt: sharedAt,
@@ -105,6 +121,7 @@ export const workspaceRecapItem = (recap: WorkspacePublicRecap, origin: string) 
   return {
     id: recap.callId,
     kind: "callRecap",
+    shape: "whole",
     title: recapTitle(recap.title),
     url: getPublicCallRecapPermalink({ origin, token: recap.token }),
     sourceHref: null,

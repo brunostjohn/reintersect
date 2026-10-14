@@ -1,4 +1,5 @@
 import type { PublicLinkKind } from "@reintersect/effect/publicLinks";
+import type { PublicLinkShape } from "@reintersect/effect/types/publicLink";
 import type { FrontendAnalyticsEventProperties } from "$lib/analytics/types";
 
 export interface PublicLinkTeamRow {
@@ -26,6 +27,8 @@ export interface PublicLinkRow {
   readonly postId?: string | null;
   readonly agentConversationId?: string | null;
   readonly passportMemberId?: string | null;
+  readonly messageId?: string | null;
+  readonly shape?: PublicLinkShape;
   readonly createdAt: number;
   readonly snapshotAt: number;
   readonly team?: PublicLinkTeamRow | null;
@@ -34,7 +37,7 @@ export interface PublicLinkRow {
 
 export interface PublicRecapRow {
   readonly id: string;
-  readonly postId: string;
+  readonly postId: string | null;
   readonly title?: string | null;
   readonly recapShareToken?: string | null;
   readonly recapSharedAt?: number | null;

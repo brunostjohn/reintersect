@@ -32,11 +32,23 @@ export const bySlug =
   <TReturn, TPinned extends string = never>(q: Query<"team", BuilderSchema, TReturn, TPinned>) =>
     q.where("slug", "=", slug).where("orgId", "=", ctx.orgId);
 
+export const GENERAL_CIRCLE_SLUG = "general";
+
+export const inMyGeneralCircle =
+  (ctx: SessionCtx) =>
+  <TReturn, TPinned extends string = never>(q: Query<"team", BuilderSchema, TReturn, TPinned>) =>
+    hasAccess(ctx)(bySlug(ctx, GENERAL_CIRCLE_SLUG)(q));
+
 export const publicWorkspaceCircle = <TReturn>(q: Query<"team", BuilderSchema, TReturn>) =>
   q.where("visibility", "=", "public").where("external", "=", false).related("connectPeer");
 
 export const isUnconnectedCircle = ({ connectPeer }: { readonly connectPeer?: unknown }) =>
   Option.isNone(Option.fromNullable(connectPeer));
+
+export const withConnectionPeers = <TReturn>(q: Query<"team", BuilderSchema, TReturn>) =>
+  q.related("connectPeer", (peer) =>
+    peer.related("connection", (connection) => connection.related("peers").one()).one(),
+  );
 
 export const hasActiveTeamMemberBySession =
   ({ memberId, userId, orgId }: SessionCtx) =>

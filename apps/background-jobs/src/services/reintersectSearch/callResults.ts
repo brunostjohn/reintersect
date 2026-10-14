@@ -158,13 +158,17 @@ export const makeCallResultHydrator = (db: PrismaService) =>
     const circlesById = byId(circles);
 
     return HashMap.fromIterable(
-      Array.filterMap(calls, (call) =>
+      Array.filterMap(calls, ({ teamId, postId, ...call }) =>
         Option.all({
-          circle: HashMap.get(circlesById, call.teamId),
+          circle: Option.flatMap(Option.fromNullable(teamId), (id) => HashMap.get(circlesById, id)),
+          postId: Option.fromNullable(postId),
           moments: Record.get(momentsByCall, call.id),
         }).pipe(
-          Option.map(({ circle, moments }) =>
-            Tuple.make(call.id, callResult({ call, circle, moments })),
+          Option.map(({ circle, postId: circlePostId, moments }) =>
+            Tuple.make(
+              call.id,
+              callResult({ call: { ...call, postId: circlePostId }, circle, moments }),
+            ),
           ),
         ),
       ),

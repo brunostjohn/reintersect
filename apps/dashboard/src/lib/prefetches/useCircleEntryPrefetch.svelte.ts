@@ -14,6 +14,7 @@ interface CircleEntryPrefetchTarget {
 
 interface CircleEntryPrefetchOptions {
   target: CircleEntryPrefetchTarget | undefined;
+  chat?: boolean;
   ttl?: TTL;
 }
 
@@ -26,8 +27,10 @@ export const useCircleEntryPrefetch = (getOptions: () => CircleEntryPrefetchOpti
   );
   const options = $derived(getOptions());
   const target = $derived(options.target);
+  const catchUpTarget = $derived(options.chat ? undefined : target);
   const membership = useZeroQuery(
-    () => (target ? queries.circles.meMember({ teamSlug: target.circleSlug }) : undefined),
+    () =>
+      catchUpTarget ? queries.circles.meMember({ teamSlug: catchUpTarget.circleSlug }) : undefined,
     () => ({ ttl: options.ttl }),
   );
   usePrefetch(() => ({
@@ -36,31 +39,32 @@ export const useCircleEntryPrefetch = (getOptions: () => CircleEntryPrefetchOpti
   }));
   usePrefetch(() => ({
     queries:
-      target && calls.flagValue ? queries.calls.forTeam({ teamId: target.teamId }) : undefined,
+      target && calls.flagValue ? queries.calls.liveForTeam({ teamId: target.teamId }) : undefined,
     ttl: options.ttl,
   }));
   const baseline = $derived.by(() => {
     const member = membership.current;
-    if (!target || membership.stale || !member || member.teamId !== target.teamId) return;
+    if (!catchUpTarget || membership.stale || !member || member.teamId !== catchUpTarget.teamId)
+      return;
 
     return visit.prefetchBaseline({
-      ...target,
+      ...catchUpTarget,
       persistedActivityId: member.lastSeenActivityId,
     });
   });
   usePrefetch(() => ({
     queries:
-      target && memoryExtras.current && baseline === null
-        ? queries.memories.circleCore({ teamId: target.teamId })
+      catchUpTarget && memoryExtras.current && baseline === null
+        ? queries.memories.circleCore({ teamId: catchUpTarget.teamId })
         : undefined,
     ttl: options.ttl,
   }));
   usePrefetch(() => ({
     queries:
-      target && memoryExtras.current && baseline !== undefined && baseline !== null
+      catchUpTarget && memoryExtras.current && baseline !== undefined && baseline !== null
         ? queries.memories.sinceLastLook({
             afterMs: decodeUlidTime(baseline),
-            teamId: target.teamId,
+            teamId: catchUpTarget.teamId,
           })
         : undefined,
     ttl: options.ttl,

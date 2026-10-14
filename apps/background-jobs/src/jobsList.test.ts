@@ -56,6 +56,24 @@ describe("jobsToConsume", () => {
     }
   });
 
+  it("keeps direct message reference capture outside both kill switches", () => {
+    const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
+
+    expect(consumableJobIds).toContain("bind-direct-message-references");
+  });
+
+  it("keeps conversation link and resource binding outside both kill switches, registered once", () => {
+    const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
+    const registeredJobIds = Array.map(jobs, ({ id }) => id);
+    const agentMemoryJobIds = Array.map(agentMemoryJobs, ({ id }) => id);
+
+    for (const id of ["bind-post-links", "bind-post-resources"]) {
+      expect(consumableJobIds).toContain(id);
+      expect(agentMemoryJobIds).not.toContain(id);
+      expect(Array.filter(registeredJobIds, (registered) => registered === id)).toHaveLength(1);
+    }
+  });
+
   it("keeps Backfill Central available while domain processing is disabled", () => {
     const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
 

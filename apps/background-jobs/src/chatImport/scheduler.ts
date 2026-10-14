@@ -14,6 +14,7 @@ import type {
   ScheduleImportMessagesOptions,
   ScheduleImportPromotionOptions,
   ScheduleImportProposalOptions,
+  ScheduleImportStructureOptions,
   ScheduleMemberSuggestionsOptions,
   ScheduleReplyChainsOptions,
   ScheduleSlackDmPairOptions,
@@ -25,6 +26,7 @@ import { Array, Clock, Duration, Effect, Layer, Option, Order } from "effect";
 import { CHAT_IMPORT_JOB_ATTEMPTS, CHAT_IMPORT_JOB_BACKOFF } from "#chatImport/constants";
 import { ChatImportScheduling } from "#chatImport/scheduling";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
+import { bindPostLinksJob, bindPostResourcesJob } from "#memory/postBindingJobs";
 
 const IMPORTED_POST_SUMMARY_ATTEMPTS = 3;
 
@@ -42,10 +44,21 @@ const promotionKey = ({
   afterCreatedAt,
   afterId,
   restartKey,
+  phase,
+  threadChannelId,
+  threadId,
 }: ScheduleImportPromotionOptions) => {
-  const chainKey = Option.match(Option.fromNullable(restartKey), {
+  const circleKey = Option.match(Option.fromNullable(restartKey), {
     onNone: () => `${importId}-${teamId}`,
     onSome: (restart) => `${importId}-${teamId}-${restart}`,
+  });
+  const chainKey = Option.match(Option.fromNullable(phase), {
+    onNone: () => circleKey,
+    onSome: (step) =>
+      Array.join(
+        [circleKey, step, ...Array.filterMap([threadChannelId, threadId], Option.fromNullable)],
+        "-",
+      ),
   });
 
   return Option.match(
@@ -255,6 +268,10 @@ export const ChatImportSchedulerLive = Layer.effect(
           },
         });
       }),
+      bindPost: Effect.fn("chatImport.schedulePostBindings")(function* (postId: string) {
+        yield* schedule("bind-post-resources", bindPostResourcesJob(postId));
+        yield* schedule("bind-post-links", bindPostLinksJob(postId));
+      }),
       avatars: Effect.fn("chatImport.scheduleAvatars")(function* (importId: string) {
         yield* schedule("chat-import-avatars", {
           payload: { importId },
@@ -408,6 +425,20 @@ export const ChatImportSchedulerLive = Layer.effect(
           idempotencyKey: `${importId}-reply-chains-${bucket}`,
           attempts: CHAT_IMPORT_JOB_ATTEMPTS,
           backoff: CHAT_IMPORT_JOB_BACKOFF,
+        });
+      }),
+      structure: Effect.fn("chatImport.scheduleStructure")(function* ({
+        importId,
+        step,
+        delayMs,
+        restartKey,
+      }: ScheduleImportStructureOptions) {
+        yield* schedule("chat-import-structure", {
+          payload: { importId, step, ...restartPayload(restartKey) },
+          idempotencyKey: restartableKey(`${importId}-structure-${step}`, restartKey),
+          attempts: CHAT_IMPORT_JOB_ATTEMPTS,
+          backoff: CHAT_IMPORT_JOB_BACKOFF,
+          ...delayOption(delayMs),
         });
       }),
     };

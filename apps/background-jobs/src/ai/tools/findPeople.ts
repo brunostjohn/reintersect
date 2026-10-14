@@ -4,7 +4,7 @@ import { AgentMemory } from "@reintersect/agent-memory";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Array, Effect, Ref, Schema } from "effect";
+import { Effect, Ref, Schema } from "effect";
 import { promptMemoryText } from "#ai/prompts/index";
 import { AgentConversationContext, appendMemoryIds } from "#ai/tools/conversationContext";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
@@ -61,7 +61,7 @@ export const FindPeopleLive = Effect.fn("ai.FindPeopleLive")(function* ({
   const { memory } = yield* AgentConversationContext;
 
   const audience = yield* memoryAudience;
-  const scopes = Array.filter(yield* Ref.get(memory.allowedScopes), audience.allows);
+  const scopes = audience.readable(yield* Ref.get(memory.allowedScopes));
 
   if (scopes.length === 0) return { people: [] };
 

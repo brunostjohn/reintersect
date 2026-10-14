@@ -1,16 +1,18 @@
 import type { MemoryScope } from "@reintersect/agent-memory";
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
-import { AgentMemory } from "@reintersect/agent-memory";
 import { REPLY_HINT_PROMPT_VERSION } from "@reintersect/agent-memory/prompts";
 import { PrismaService } from "@reintersect/database";
 import { questionText } from "@reintersect/effect/questionGrammar";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect, Option, Schema } from "effect";
+import { Effect, HashSet, Option, pipe, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 import { memoryExtrasOn } from "#memory/extrasFlag";
+import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
 import { buildReplyHint, REPLY_HINT_MODEL } from "#memory/replyHints";
+import { retrieveCircleFirst } from "#memory/retrieveCircleFirst";
+import { connectedCircleIds } from "#services/connectedCircles";
 
 const ANSWER_REPLY_QUESTION_JOB = "answer-reply-question";
 
@@ -18,12 +20,14 @@ const REPLY_HINT_MEMORY_LIMIT = 8;
 
 const REPLY_HINT_MEMORY_HOPS = 1;
 
+const HINT_CIRCLE_SELECT = { select: { id: true, orgId: true } } as const;
+
 const HINT_REPLY_SELECT = {
   content: true,
-  postId: true,
   authorId: true,
   author: { select: { member: { select: { userId: true } } } },
-  post: { select: { teamId: true, team: { select: { orgId: true } } } },
+  team: HINT_CIRCLE_SELECT,
+  post: { select: { team: HINT_CIRCLE_SELECT } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
 export const AnswerReplyQuestion = createJob({
@@ -32,17 +36,26 @@ export const AnswerReplyQuestion = createJob({
   concurrency: 2,
   run: Effect.fn("jobs.answerReplyQuestion")(function* ({ replyId }) {
     const db = yield* PrismaService;
-    const agentMemory = yield* AgentMemory;
     const analytics = yield* AnalyticsService;
 
     const loaded = yield* db.teamMessageBoardPostComment
       .findUnique({ where: { id: replyId }, select: HINT_REPLY_SELECT })
-      .pipe(Effect.map(Option.fromNullable));
+      .pipe(
+        Effect.map((row) =>
+          Option.flatMap(Option.fromNullable(row), ({ team, post, ...message }) =>
+            pipe(
+              Option.fromNullable(team),
+              Option.orElse(() => Option.fromNullable(post?.team)),
+              Option.map((circle) => ({ ...message, circle })),
+            ),
+          ),
+        ),
+      );
 
     if (Option.isNone(loaded)) return;
 
     const reply = loaded.value;
-    const organizationId = reply.post.team.orgId;
+    const { id: teamId, orgId: organizationId } = reply.circle;
     const { member } = reply.author;
 
     if (member === null) return;
@@ -61,26 +74,34 @@ export const AnswerReplyQuestion = createJob({
 
     if (Option.isNone(question)) return;
 
-    const scopes: ReadonlyArray<MemoryScope> = [
-      { kind: "circle", organizationId, teamId: reply.post.teamId },
-      { kind: "workspace", organizationId },
-    ];
-    const memories = yield* agentMemory.retrieve({
+    const connected = HashSet.has(yield* connectedCircleIds([teamId]), teamId);
+    const publicScopes = yield* publicCircleMemoryScopes({
+      organizationId,
+      circleId: teamId,
+      connected,
+    });
+    const circleScope: MemoryScope = { kind: "circle", organizationId, teamId };
+    const memories = yield* retrieveCircleFirst({
       entityIndex: false,
       hops: REPLY_HINT_MEMORY_HOPS,
       limit: REPLY_HINT_MEMORY_LIMIT,
       query: question.value,
-      scopes,
+      ownScopes: connected ? [circleScope] : [circleScope, { kind: "workspace", organizationId }],
+      publicScopes,
       subject: { memberId: reply.authorId, orgId: organizationId, userId },
     });
     const hint = yield* buildReplyHint({
       memories,
       orgId: organizationId,
       question: question.value,
-      teamId: reply.post.teamId,
+      teamId,
     });
 
+    const postId = yield* db.teamMessageBoardPostComment
+      .findUnique({ where: { id: replyId }, select: { postId: true } })
+      .pipe(Effect.map((filed) => filed?.postId ?? null));
     const hintRow = {
+      postId,
       status: hint.status,
       answer: hint.answer,
       citations: hint.citations,
@@ -90,18 +111,18 @@ export const AnswerReplyQuestion = createJob({
 
     yield* db.postReplyHint.upsert({
       where: { replyId },
-      create: { organizationId, postId: reply.postId, replyId, ...hintRow },
+      create: { organizationId, replyId, ...hintRow },
       update: hintRow,
     });
     yield* analytics
       .forSubject({
-        circleId: reply.post.teamId,
+        circleId: teamId,
         memberId: reply.authorId,
         orgId: organizationId,
         userId,
       })
       .capture("post_hint_generated", {
-        post_id: reply.postId,
+        post_id: postId,
         reply_id: replyId,
         status: hint.status,
         citation_count: hint.citations.length,

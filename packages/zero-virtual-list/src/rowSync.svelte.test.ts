@@ -38,6 +38,7 @@ const byCreatedAt = (a: Row, b: Row) => a.createdAt - b.createdAt;
 
 const mountRowSync = () => {
   const clampedApplies: Array<() => void> = [];
+  const settles = { count: 0 };
   const state = $state({
     targetPending: false,
     compare: undefined as ((a: Row, b: Row) => number) | undefined,
@@ -66,12 +67,15 @@ const mountRowSync = () => {
         clampedApplies.push(mutate);
         mutate();
       },
+      settled: () => {
+        settles.count += 1;
+      },
     });
   });
   flushSync();
   const run = holder.run as RowRun<Row>;
   const rowSync = holder.rowSync as RowSync<Row>;
-  return { run, rowSync, state, clampedApplies, dispose };
+  return { run, rowSync, state, clampedApplies, settles, dispose };
 };
 
 const ids = (rows: readonly Row[]) => rows.map((row) => row.id);
@@ -166,6 +170,25 @@ describe("rowSync refresh", () => {
     await settle();
 
     expect(activeQueryKeys()).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("reports a settled refresh once its linger ends, so live windows can take the row back", async () => {
+    vi.useFakeTimers();
+    const mounted = mountRowSync();
+    mounted.run.seed([rowAt(0), rowAt(1)], "start");
+
+    mounted.rowSync.refresh("r1");
+    await settle();
+    zeroQueryMock.complete(singleKey("r1"), rowAt(1));
+    await settle();
+
+    expect(mounted.settles.count).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(REFRESH_LINGER_MS + 50);
+    await settle();
+
+    expect(mounted.settles.count).toBe(1);
     mounted.dispose();
   });
 

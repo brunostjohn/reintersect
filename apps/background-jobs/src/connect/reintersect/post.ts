@@ -156,6 +156,7 @@ export const applyPostInsert = Effect.fn("connect.applyPostInsert")(function* (
 
   yield* syncMirrorCopies({
     copies,
+    teamId: circle.teamId,
     location: { uploadLocation: "Post", locationId: created.postId },
   });
   yield* ensureReplica({
@@ -204,6 +205,8 @@ export const applyPostUpdate = Effect.fn("connect.applyPostUpdate")(function* (
 
   if (mirror.value.contentHash === hash) return skipped("unchanged");
 
+  const circle = yield* targetCircle(context);
+
   yield* writer.editConversation({
     tx,
     postId: mirrorPostId.value,
@@ -213,6 +216,7 @@ export const applyPostUpdate = Effect.fn("connect.applyPostUpdate")(function* (
   });
   yield* syncMirrorCopies({
     copies,
+    teamId: circle.teamId,
     location: { uploadLocation: "Post", locationId: mirrorPostId.value },
   });
   yield* db.connectReplica.update({ where: { id: mirror.value.id }, data: { contentHash: hash } });

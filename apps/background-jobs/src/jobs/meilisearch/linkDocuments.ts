@@ -64,7 +64,7 @@ const LINK_SEARCH_SELECT = {
       authorMemberId: true,
       createdAt: true,
       post: { select: { teamId: true } },
-      reply: { select: { post: { select: { teamId: true } } } },
+      reply: { select: { teamId: true, post: { select: { teamId: true } } } },
       teamBookmark: { select: { teamId: true } },
       agentConversation: {
         select: {
@@ -141,7 +141,7 @@ const readershipOf = ({
 
   return {
     memberIds: author,
-    circleIds: Array.fromNullable(post?.teamId ?? reply?.post.teamId),
+    circleIds: Array.fromNullable(post?.teamId ?? reply?.post?.teamId ?? reply?.teamId),
     sharedByMemberIds: author,
   };
 };

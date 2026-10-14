@@ -20,7 +20,9 @@
   import { cn } from "@reintersect/ui";
   import { Option } from "effect";
   import { circleDisplayName } from "./circleDraftGroup";
+  import { isExistingCircle } from "./circlePrivacy";
   import { dropKey, dropTargetOf } from "./dropTargets";
+  import { shownKind } from "./kindReason";
   import { useWorkbench } from "./workbench.svelte";
 
   interface Props {
@@ -110,6 +112,14 @@
         {#if circle.visibility === "private"}
           <span aria-hidden="true">·</span>
           {m.chat_import_circle_private()}
+        {/if}
+        {#if workbench.chat && circle.included && isExistingCircle(circle)}
+          <span aria-hidden="true">·</span>
+          {m.chat_import_card_existing()}
+        {/if}
+        {#if workbench.chat && circle.included && shownKind(circle) === "posts"}
+          <span aria-hidden="true">·</span>
+          {m.chat_import_card_conversations_only()}
         {/if}
       </span>
     </span>

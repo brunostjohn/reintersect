@@ -8,8 +8,6 @@ import type {
   AgentReplyDocumentOptions,
   MemoryLineEnding,
   ReplyActionEntry,
-  ReplyCircle,
-  ReplyMemoryEntry,
 } from "./replyTypes.ts";
 import { appUrl } from "@reintersect/effect/utils";
 import {
@@ -37,6 +35,8 @@ import {
   actionUnknownLine,
   forgotLine,
   memoryChangeFailedLine,
+  pairForgotLine,
+  pairRememberedLine,
   rememberedLine,
   toolkitDisplayName,
   UNKNOWN_TOOLKIT_NAME,
@@ -189,13 +189,13 @@ const actionBlocks = (action: ReplyActionEntry) => {
 };
 
 const memoryBlocks = (
-  { circle, fact }: ReplyMemoryEntry,
-  line: (circle: ReplyCircle, ending: MemoryLineEnding) => ReadonlyArray<JSONContent>,
+  fact: string | null,
+  line: (ending: MemoryLineEnding) => ReadonlyArray<JSONContent>,
 ) =>
   Option.match(Option.filter(Option.fromNullable(fact), isVisibleText), {
-    onNone: () => [paragraphNode(line(circle, "."))],
+    onNone: () => [paragraphNode(line("."))],
     onSome: (text) => [
-      paragraphNode(line(circle, ":")),
+      paragraphNode(line(":")),
       { type: "blockquote", content: plainTextBlocks(text) },
     ],
   });
@@ -213,8 +213,11 @@ const callBlocks = (url: string) =>
 const footerBlocks = (entry: ReplyFooterEntry) =>
   ReplyFooterEntry.$match(entry, {
     action: actionBlocks,
-    remembered: (memory) => memoryBlocks(memory, rememberedLine),
-    forgot: (memory) => memoryBlocks(memory, forgotLine),
+    remembered: ({ circle, fact }) =>
+      memoryBlocks(fact, (ending) => rememberedLine(circle, ending)),
+    forgot: ({ circle, fact }) => memoryBlocks(fact, (ending) => forgotLine(circle, ending)),
+    rememberedForPair: ({ fact }) => memoryBlocks(fact, pairRememberedLine),
+    forgotForPair: ({ fact }) => memoryBlocks(fact, pairForgotLine),
     memoryChangeFailed: ({ kind }) => [textParagraphNode(memoryChangeFailedLine(kind))],
     line: ({ text }) => [textParagraphNode(text)],
     call: ({ url }) => callBlocks(url),

@@ -39,6 +39,7 @@ export interface SlackConversation {
   readonly purpose: string;
   readonly createdAt: Option.Option<Date>;
   readonly sharedTeamIds: ReadonlyArray<string>;
+  readonly postingRestricted?: boolean;
 }
 
 export interface SlackUser {

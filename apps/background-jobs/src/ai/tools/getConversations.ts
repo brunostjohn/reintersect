@@ -1,25 +1,17 @@
-import type { EffectToolFn } from "@reintersect/effect/ai";
-import type { JSONContent } from "@tiptap/core";
 import { Tool } from "@effect/ai";
-import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
-import { getConversationPermalink } from "@reintersect/effect/schema";
+import { ConversationPhaseSchema, LOOP_PHASES } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
-import { appUrl } from "@reintersect/effect/utils";
-import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect, Option, pipe, Schema } from "effect";
-import { readableCircleWhere } from "#ai/tools/audience";
-import { EntityId, formatActorName, withSafeToolFailure } from "#ai/tools/lib";
+import { Schema } from "effect";
+import { CompactCard } from "#ai/tools/conversationCard";
+import { ConversationListStatus } from "#ai/tools/conversationListWhere";
+import { EntityId } from "#ai/tools/lib";
 
-const PAGE_SIZE = 20;
-
-export class InvalidGetConversationsCursorError extends Schema.TaggedError<InvalidGetConversationsCursorError>()(
-  "InvalidGetConversationsCursorError",
-  {
-    cursor: Schema.String,
-    message: Schema.String,
-  },
-) {}
+export {
+  GetConversationsLive,
+  InvalidGetConversationsCursorError,
+} from "#ai/tools/getConversationsLive";
 
 const CIRCLE_ID_DESCRIPTION =
   "Circle ID returned by GetCircles, or the circle id carried on a SearchReintersect result.";
@@ -32,7 +24,7 @@ const CircleId = EntityId.pipe(
 );
 
 const CURSOR_DESCRIPTION =
-  "The nextCursor value returned by the previous GetConversations call with the same circle selection.";
+  "The nextCursor value returned by the previous GetConversations call with the same circle selection and filters.";
 
 const Cursor = EntityId.pipe(
   Schema.annotations({
@@ -40,6 +32,11 @@ const Cursor = EntityId.pipe(
     jsonSchema: { type: "string", description: CURSOR_DESCRIPTION },
   }),
 );
+
+const STATUS_DESCRIPTION =
+  "Optional status filter. needsMe: someone is waiting on the current user, in any phase. waitingOnMe: the conversation is in the waiting phase and waits on the current user. waitingOnOthers: the current user takes part and the conversation waits on someone else, not them. agreed: in the agreed phase. agentWorking: an agent run is working on it right now. doneSince: moved to done since changedSince, or since the start of this week (Monday, UTC) when changedSince is omitted.";
+
+const PHASE_DESCRIPTION = `One phase of the loop: ${LOOP_PHASES.join(", ")}.`;
 
 export const GetConversations = Tool.make("GetConversations", {
   parameters: {
@@ -51,6 +48,22 @@ export const GetConversations = Tool.make("GetConversations", {
       }),
       Schema.optional,
     ),
+    status: Schema.optional(
+      ConversationListStatus.annotations({ description: STATUS_DESCRIPTION }),
+    ),
+    phases: Schema.Array(
+      ConversationPhaseSchema.annotations({ description: PHASE_DESCRIPTION }),
+    ).pipe(
+      Schema.maxItems(LOOP_PHASES.length),
+      Schema.annotations({
+        description: "Optional phases to include. Omit to include every phase.",
+      }),
+      Schema.optional,
+    ),
+    changedSince: Schema.optional(Schema.Date).annotations({
+      description:
+        "Optional ISO 8601 time. Only conversations whose status changed or that got a new message after it, for catching someone up.",
+    }),
     cursor: Schema.Union(
       Cursor,
       Schema.Null.pipe(
@@ -75,7 +88,7 @@ export const GetConversations = Tool.make("GetConversations", {
     ),
   },
   description:
-    "Browse recent conversations newest first across the current workspace or selected circles. Use SearchReintersect instead when the user describes a topic, phrase, or name.",
+    "Browse conversations by latest message, newest first, across the current workspace or selected circles. Each one says where it stands: its phase and status, who it waits on and why, what was agreed, and how many questions are open. Use status needsMe or waitingOnMe for what is waiting on the user, waitingOnOthers for what they are waiting on, agreed for what was agreed, agentWorking for what an agent is doing, and doneSince for what got done; pass changedSince to catch someone up on what moved since a time. Use SearchReintersect instead when the user describes a topic, phrase, or name, and GetConversation to read one.",
   dependencies: [CurrentUser, PrismaService],
   success: Schema.Struct({
     conversations: Schema.Array(
@@ -91,6 +104,16 @@ export const GetConversations = Tool.make("GetConversations", {
           slug: Schema.String,
         }),
         createdAt: Schema.Date,
+        lastMessageAt: Schema.Date.annotations({
+          description:
+            "When the latest message arrived, or when it was posted if it has no status.",
+        }),
+        fromChat: Schema.Boolean.annotations({
+          description: "True when Reintersect gathered it from the circle chat.",
+        }),
+        card: Schema.NullOr(CompactCard).annotations({
+          description: "Where the conversation stands, or null for one without a status.",
+        }),
         url: Schema.String,
       }),
     ),
@@ -108,99 +131,3 @@ export const GetConversations = Tool.make("GetConversations", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
-
-export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(function* ({
-  circleIds,
-  cursor,
-  limit,
-}: Tool.Parameters<typeof GetConversations>): EffectToolFn<typeof GetConversations> {
-  const currentUser = yield* CurrentUser;
-  const db = yield* PrismaService;
-
-  const circleWhere = yield* readableCircleWhere(currentUser);
-  const pageSize = limit ?? PAGE_SIZE;
-  const selectedCircleIds = circleIds?.length ? Array.from(circleIds) : undefined;
-  const where = {
-    team: {
-      ...circleWhere,
-      ...(selectedCircleIds && { id: { in: selectedCircleIds } }),
-    },
-  };
-
-  yield* pipe(
-    cursor,
-    Option.fromNullable,
-    Option.match({
-      onNone: () => Effect.void,
-      onSome: (conversationCursor) =>
-        withSafeToolFailure(
-          db.teamMessageBoardPost.findFirst({
-            where: { id: conversationCursor, ...where },
-            select: { id: true },
-          }),
-        ).pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.asVoid,
-          Effect.catchTag(
-            "NoSuchElementException",
-            () =>
-              new InvalidGetConversationsCursorError({
-                cursor: conversationCursor,
-                message:
-                  "The conversation cursor is invalid for this selection. Use nextCursor from the previous page with the same circle selection.",
-              }),
-          ),
-        ),
-    }),
-  );
-
-  const conversations = yield* db.teamMessageBoardPost
-    .findMany({
-      where,
-      select: {
-        id: true,
-        title: true,
-        aiGeneratedSummary: true,
-        author: { select: ACTOR_IDENTITY_SELECT },
-        team: {
-          select: {
-            emoji: true,
-            id: true,
-            name: true,
-            slug: true,
-          },
-        },
-        createdAt: true,
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: pageSize + 1,
-      cursor: cursor ? { id: cursor } : undefined,
-      skip: cursor ? 1 : 0,
-    })
-    .pipe(
-      Effect.andThen((rows) =>
-        Effect.forEach(rows, ({ id, title, author, team, createdAt, aiGeneratedSummary }) =>
-          convertToPlainText("title", title as JSONContent).pipe(
-            Effect.map((titleText) => ({
-              id,
-              title: titleText,
-              summary: aiGeneratedSummary,
-              authorName: formatActorName(author),
-              circle: team,
-              createdAt,
-              url: getConversationPermalink({ origin: appUrl, postId: id, teamSlug: team.slug }),
-            })),
-          ),
-        ),
-      ),
-      withSafeToolFailure,
-    );
-
-  const page = conversations.slice(0, pageSize);
-
-  return {
-    conversations: page,
-    hasMore: conversations.length > pageSize,
-    nextCursor: conversations.length > pageSize ? page.at(-1)?.id : undefined,
-  };
-});

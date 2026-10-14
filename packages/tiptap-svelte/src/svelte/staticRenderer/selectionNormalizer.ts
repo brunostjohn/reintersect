@@ -15,6 +15,7 @@ interface DocumentSelectionState {
   containers: Set<HTMLElement>;
   listener: () => void;
   selectedMentions: Set<HTMLElement>;
+  ranged: boolean;
 }
 
 const documentSelectionStates = new WeakMap<Document, DocumentSelectionState>();
@@ -93,7 +94,8 @@ const findSelectionContainer = (
 const syncDocumentSelection = (doc: Document, state: DocumentSelectionState) => {
   clearSelectedMentions(state);
   const selection = doc.getSelection();
-  if (!(selection && !selection.isCollapsed && selection.rangeCount === 1)) return;
+  state.ranged = selection !== null && !selection.isCollapsed;
+  if (!(selection && state.ranged && selection.rangeCount === 1)) return;
 
   const current = selection.getRangeAt(0);
   const container = findSelectionContainer(state, current);
@@ -117,21 +119,20 @@ const syncDocumentSelection = (doc: Document, state: DocumentSelectionState) => 
  */
 export const registerReadOnlyMentionSelection = (container: HTMLElement): (() => void) => {
   const doc = container.ownerDocument;
-  let state = documentSelectionStates.get(doc);
-  if (!state) {
-    const nextState: DocumentSelectionState = {
-      containers: new Set(),
-      listener: () => syncDocumentSelection(doc, nextState),
-      selectedMentions: new Set(),
-    };
-    state = nextState;
+  const existing = documentSelectionStates.get(doc);
+  const state: DocumentSelectionState = existing ?? {
+    containers: new Set(),
+    listener: () => syncDocumentSelection(doc, state),
+    selectedMentions: new Set(),
+    ranged: false,
+  };
+  if (!existing) {
     documentSelectionStates.set(doc, state);
     doc.addEventListener("selectionchange", state.listener);
   }
 
   state.containers.add(container);
-  const selection = doc.getSelection();
-  if (selection && !selection.isCollapsed) state.listener();
+  if (!existing || state.ranged) state.listener();
 
   return () => {
     const currentState = documentSelectionStates.get(doc);

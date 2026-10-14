@@ -1,3 +1,9 @@
+<script module lang="ts">
+  const MEMBER_SEARCH_RESULTS_LIMIT = 30;
+
+  const MEMBER_SEARCH_EXISTING_LIMIT = 10;
+</script>
+
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
@@ -8,11 +14,11 @@
   import { m } from "@reintersect/copy/messages";
   import { profileName, userDisplayName } from "@reintersect/effect/clientUtils";
   import { Badge, Command, type CommandRef, cn, Popover } from "@reintersect/ui";
+  import { Array } from "effect";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
   type OrgMember = QueryResultType<typeof queries.orgs.orgMembers>[number];
   type OrgMemberWithUser = OrgMember & { user: NonNullable<OrgMember["user"]> };
-  type CircleMember = QueryResultType<typeof queries.circles.members>[number];
 
   interface StagedMember {
     memberId: string;
@@ -25,7 +31,7 @@
     orgMembers: OrgMember[];
     loading: boolean;
     filteredResults: OrgMember[];
-    matchingExistingMembers: CircleMember[];
+    matchingExistingMembers: OrgMember[];
     onSelect: (member: OrgMember) => void;
     onConfirm: () => void;
     class?: string;
@@ -93,6 +99,10 @@
   };
 
   const hasResults = $derived(filteredResults.length > 0 || matchingExistingMembers.length > 0);
+  const shownResults = $derived(Array.take(filteredResults, MEMBER_SEARCH_RESULTS_LIMIT));
+  const shownExistingMembers = $derived(
+    Array.take(matchingExistingMembers, MEMBER_SEARCH_EXISTING_LIMIT),
+  );
 </script>
 
 <Popover.Root bind:open={popoverOpen}>
@@ -167,7 +177,7 @@
       {#if hasResults}
         <Command.Root shouldFilter={false} bind:commandRef>
           <Command.List>
-            {#each filteredResults as member (member.id)}
+            {#each shownResults as member (member.id)}
               <Command.Item
                 value={member.id}
                 onSelect={() => {
@@ -181,25 +191,27 @@
                   memberId={member.id}
                   user={member.user ?? null}
                   class="size-6"
+                  presence
                 />
                 <span>
                   {userDisplayName(member.user)}
                 </span>
               </Command.Item>
             {/each}
-            {#if matchingExistingMembers.length > 0}
+            {#if shownExistingMembers.length > 0}
               <Command.Separator />
               <Command.Group heading={m.circles_add_members_already_in_circle()}>
-                {#each matchingExistingMembers as teamMember (teamMember.id)}
-                  <Command.Item value={`existing-${teamMember.id}`} class="opacity-50" disabled>
+                {#each shownExistingMembers as member (member.id)}
+                  <Command.Item value={`existing-${member.id}`} class="opacity-50" disabled>
                     <AvatarWrapper
                       sizes="24px"
-                      memberId={teamMember.member?.id ?? ""}
-                      user={teamMember.member?.user ?? null}
+                      memberId={member.id}
+                      user={member.user ?? null}
                       class="size-6"
+                      presence
                     />
                     <span>
-                      {userDisplayName(teamMember.member?.user)}
+                      {userDisplayName(member.user)}
                     </span>
                   </Command.Item>
                 {/each}

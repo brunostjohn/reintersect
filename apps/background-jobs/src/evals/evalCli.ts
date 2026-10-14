@@ -61,6 +61,11 @@ import {
   slackCommandWithModel,
   slackCommandWithoutModel,
 } from "#evals/slack/commands/cli";
+import {
+  STRUCTURING_EVAL_USAGE,
+  structuringCommandWithModel,
+  structuringCommandWithoutModel,
+} from "#evals/structuring/commands/cli";
 import { EvalSubscriptionLive } from "#evals/subscriptionLayer";
 
 type WithoutModelRequirements = FileSystem.FileSystem | Path.Path | HttpClient.HttpClient;
@@ -166,6 +171,14 @@ const domains: readonly EvalDomain[] = [
     usage: CHAT_IMPORT_EVAL_USAGE,
     withoutModel: chatImportCommandWithoutModel,
     withModel: chatImportCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "structuring",
+    usage: STRUCTURING_EVAL_USAGE,
+    withoutModel: structuringCommandWithoutModel,
+    withModel: structuringCommandWithModel,
     withSubscription: () => Option.none(),
     withBenchmark: () => Option.none(),
   },

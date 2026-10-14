@@ -8,7 +8,10 @@ import type {
 import type { NotificationEpisodeWindow } from "./notificationEpisodeWindow";
 import type { Notification, NotificationEpisodeFollowUp } from "./types";
 import { Clock, Effect, Option } from "effect";
-import { NotificationEpisodeChangedError } from "./notificationEpisode";
+import {
+  NotificationEpisodeChangedError,
+  RECONCILE_NOTIFICATION_EPISODE_SCHEDULE,
+} from "./notificationEpisode";
 import {
   completeNotificationEpisodeDigestWindow,
   deliverNotificationEpisodes,
@@ -176,5 +179,10 @@ export const runNotificationEpisodeDigest = Effect.fn("notifications.runEpisodeD
   const now = yield* Clock.currentTimeMillis;
   if (now < window.deadlineAt) return;
 
-  yield* digestNotificationEpisodeWindow({ ...context, window });
+  yield* digestNotificationEpisodeWindow({ ...context, window }).pipe(
+    Effect.retry({
+      schedule: RECONCILE_NOTIFICATION_EPISODE_SCHEDULE,
+      while: (error) => error instanceof NotificationEpisodeChangedError,
+    }),
+  );
 });

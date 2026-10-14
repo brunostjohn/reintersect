@@ -1,0 +1,739 @@
+---
+title: "Circle chat ML contract"
+description: "The task contract between the circle chat product and the separate training repo: shapes, tasks, routing seam, data, golden set, privacy, training plan and evaluation."
+---
+
+Written 2026-10-09 for training work in a separate repo, run in parallel with the product build.
+The product (reintersect/reintersect, flag `circle-chat`) ships on API models first and assumes no
+trained model exists. This page fixes the contract between the two sides so a trained component
+can be swapped in per task without product changes.
+
+The product's implementation of this contract lives in `packages/chat-structuring/src/contract/`,
+and every placement log row carries `STRUCTURING_CONTRACT_VERSION`. Product decisions are in the
+[circle chat brief](/architecture/circle-chat-brief), and the product-side pipeline that calls these
+tasks is in [Circle chat](/architecture/circle-chat#structuring-pipeline).
+
+<Note>
+Amended 2026-10-10, before ML milestone 1: `assign` now returns `"new:<k>"` keys plus a
+`newConversations` list, so one batch can say that two messages start the same new conversation.
+See §4.2.
+</Note>
+
+<Note>
+Amended 2026-10-11 (contract version `2026-10-11.1`): a thirteenth task, `promise`, finds
+commitments in DMs, circle chat and call transcripts. See §4.7.
+</Note>
+
+<Note>
+Amended 2026-10-12 (contract version `2026-10-12.1`): the `promise` task can re-date, reword, take
+back or release an earlier promise. Its input gains the open promises and its output gains keys,
+`replaces` and `withdrawals`. See §4.7.
+</Note>
+
+<Note>
+Amended 2026-10-12 (contract version `2026-10-12.2`): a fourteenth task, `promise_check`, re-reads
+one stored promise before its owner is reminded about it. See §4.8.
+</Note>
+
+<Note>
+Amended 2026-10-12, no contract version change: DMs are training data, like circles. Every DM
+model call (`settled`, `promise` and `promise_check`) is logged with its exact input, both answers
+and its outcome, and exports in four new feeds: `dm-messages`, `dm-tasks`, `dm-pair-states` and
+`promise-events`. A deleted DM is tombstoned with kind `dmMessage`. See §5.4.
+</Note>
+
+<Note>
+Amended 2026-10-12, no contract version change: removals and deletions are kept as labels. A
+removed reaction, a deleted conversation, an overridden model answer, a status removed from a
+circle and every proactive feedback are logged rather than lost, and status proposals and
+consolidation log every run. A `line` may not restate its card's title (product check
+`restatesTitle`). See §5.5.
+</Note>
+
+<Note>
+Amended 2026-10-13, no contract version change: every workspace's data is training data unless an
+admin opts out. Imported Slack and Discord history, Slack- and Discord-connected circles, Connect
+content from other Reintersect workspaces (unless that workspace opted out) and every DM now
+export; counsel cleared it. The export is append-only with a cursor per feed, a deleted message is
+redacted inside the rows that read it rather than dropping them, and seven feeds are new:
+`message-updates`, `message-acts`, `placement-inputs`, `circle-tasks`, `circle-statuses`,
+`proactive` and `why-lines`. See §5.4 and §7.
+</Note>
+
+## 1. The product in one paragraph
+
+Every circle becomes a group chat. In the background Reintersect:
+
+- files messages into **conversations** (interleaved, rarely clean breaks);
+- titles each conversation and keeps a one-line "where it stands";
+- assigns a **status** from the loop: Discussing, Waiting on \{person\}, Agreed, Decided (only with
+  a Decision record), Doing, Done, Quiet, plus generated per-circle statuses pinned to those phases;
+- detects when something sounds **agreed**;
+- speaks up rarely, in four cases: a message reopens a Decision, the same topic is live in another
+  circle, a question is unanswered and it knows the answer, or a loop is stuck.
+
+People can correct anything (move, merge, split, rename, override status), and every correction is
+a label. Labels appear within seconds and can be refined a few messages later.
+
+## 2. Decisions already made
+
+| Topic | Decision |
+| --- | --- |
+| Training data | **Opt-out**: every workspace is used for training unless an admin opts out. Only opt-outs and deletions remove data (§7). |
+| Golden set | **A teacher model labels, humans audit**: a frontier model labels everything, and humans settle disagreements plus a random audit. |
+| Latency | **Seconds, refined later.** Most messages are placed within 1-2 s. Unclear ones resolve in a 20-45 s batch. A re-check a few messages later can move a label, and labels may move during the first minute. |
+| Product without a trained model | Tiers 0 to 3 below run on rules, embeddings, a hand-weighted feature scorer, and API LLMs. Every trained component is optional and comes with a fallback. |
+
+## 3. Architecture the trained models plug into
+
+```text
+message arrives
+  │
+  ├─ Tier 0  rules (product, never ML)
+  │     explicit: thread root / pane reply → that conversation (hard-pinned, see §4.6)
+  │     inline reply → strong prior for the parent's conversation; override only to NEW
+  │     exact external key (one PR, issue or full URL) used by exactly one live card → that card
+  │     emoji-only / reaction-only → small talk or the replied message's conversation
+  │
+  ├─ Tier 1  ACT + LINK  (encoder; trained component #1)
+  │     act tags every message (question, proposal, agreement, …, addressees)
+  │     link scores the message against every live conversation card + up to 6 retrieved dormant cards (cap 20) + NEW + SMALLTALK
+  │     confident and clear margin → assign (provisional = false)
+  │
+  ├─ Tier 2  ASSIGN  (LLM; batched, 10 messages or 20-45 s of quiet)
+  │     low-margin messages, conversation-level assignment with lookahead
+  │
+  ├─ Tier 3  re-check  (same ASSIGN task, more lookahead, on provisional ones)
+  │
+  └─ per conversation, debounced:  TITLE, LINE, STATUS, SETTLED
+     rare / batch:                 STATUS_PROPOSAL, nightly CONSOLIDATE
+     proactive candidates:         REOPENS, SAME_TOPIC, ANSWERABLE  (+ STUCK is a pure rule)
+```
+
+**Statuses are mostly rules over the `act` tags and product events:**
+
+- **Waiting on X:** a `question` or `request` act addressed to X with no answer from X yet. Keyed
+  off the ACT tag plus addressee, never punctuation (§4.6).
+- **Agreed:** a proposal followed by agreement or acknowledgement from other participants, or 👍
+  reactions. The SETTLED task confirms it.
+- **Doing / Done:** agent run live or finished, linked PR open or merged, a commitment or completion
+  act.
+- **Quiet:** time.
+
+So the LLM does less and less, and the act tagger carries a lot of weight.
+
+## 4. The contract
+
+Every task is JSON in and JSON out, workspace-isolated, and runs on one circle at a time.
+
+**Encoder tasks** use the Hugging Face text-embeddings-inference (TEI) style:
+
+- `/rerank` for LINK: the query is the message plus context, the texts are the candidate cards.
+- `/predict` for ACT: sequence classification.
+
+Verify TEI's ModernBERT support. A plain HTTP service with the same JSON shapes is fine.
+
+**Generative tasks** use OpenAI-compatible `chat/completions` with `response_format: json_schema`.
+Changing the base URL and model id is then the whole integration.
+
+### 4.1 Shared shapes
+
+```ts
+interface ChatMessage {
+  id: string;
+  authorId: string;            // stable within a window; pseudonymised in training exports
+  authorKind: "member" | "agent" | "app" | "external";
+  createdAt: string;           // ISO 8601; windows are ordered by this, not arrival
+  editedAt?: string;           // ISO 8601, set when the text was edited after sending
+  text: string;                // plain text; mentions "@Name", references "[ref:github:pr:2062]", custom emoji ":name:"
+  replyToId?: string;          // Discord-style inline reply
+  threadRootId?: string;       // explicit thread / pane
+  mentions: string[];          // member ids
+  references: string[];        // normalised reference keys
+  attachments: { kind: "image" | "video" | "file" | "doc" | "gif"; name?: string; caption?: string }[];
+  reactions: { emoji: string; actorIds: string[] }[];
+  source: "native" | "slack" | "discord";
+}
+
+interface ConversationCard {
+  id: string;
+  title: string;
+  line: string;                // "where it stands"
+  status: string;              // status id from the circle's status set
+  explicit: boolean;           // started from a thread or pane
+  participants: { id: string; messageCount: number; lastAt: string }[];
+  openQuestions: { messageId: string; askedBy: string; addressedTo: string[] }[];
+  waitingOn: string[];
+  references: string[];
+  lastMessages: ChatMessage[]; // ≤ 3
+  messageCount: number;
+  lastActivityAt: string;
+  createdAt?: string;          // when the conversation started (contract 2026-10-10.5)
+}
+
+interface StatusSet {
+  statuses: { id: string; label: string; phase: "discussing" | "waiting" | "agreed" | "decided" | "doing" | "done" | "quiet" }[];
+}
+```
+
+### 4.2 Tasks
+
+| Task | Input | Output | Latency (p95) | Volume |
+| --- | --- | --- | --- | --- |
+| `act` | message + 3 preceding stream messages | `{ acts: Act[], addressedTo: string[], confidence }` where `Act` is one of question, answer, proposal, agreement, disagreement, acknowledgement, commitment, completion, status_update, request, smalltalk, other | 50 ms GPU / 150 ms CPU | every message |
+| `link` | message + 3 preceding messages, candidate cards + NEW + SMALLTALK | a score per candidate (listwise, calibrated) | 50 ms GPU / 150 ms CPU for ≤ 20 candidates | every message not settled by rules |
+| `assign` | live cards, recent stream window (≤ 40 messages), target message ids (≤ 10), lookahead messages | per target `{ messageId, conversation: existingId \| "new:<k>" \| "smalltalk", confidence }`, plus `newConversations: [{ key, titleHint }]` | 3 s | about 20-40% of messages |
+| `title` | card + its messages | `{ title }`, ≤ 60 chars, sentence case, specific, no trailing period | 5 s | per conversation, debounced |
+| `line` | card + latest messages + events | `{ line }`, ≤ 90 chars, present tense, names people | 5 s | per conversation, debounced |
+| `status` | card + latest messages + events + StatusSet | `{ statusId, waitingOn: string[], evidenceMessageIds: string[], confidence }` | 5 s | per conversation change |
+| `settled` | card + messages since the last proposal | `{ agreed: boolean, statement, evidenceMessageIds, confidence }` | 5 s | candidates from act rules, or agreement signals (agreement words or emoji, an agreeing reaction, a short affirmative reply); the logged input carries the `ask` that triggered it |
+| `status_proposal` | a circle's last N conversations + current StatusSet | `{ proposals: { label, phase, exampleConversationIds }[] }` | batch | weekly per circle |
+| `reopens` | message + nearest Decisions (retrieved) | `{ relation: "reopens" \| "contradicts" \| "consistent" \| "unrelated", decisionId, evidence }` | 5 s | candidates only |
+| `same_topic` | card A + card B (different circles) | `{ relation: "same" \| "related" \| "different", confidence }` | 5 s | candidates only |
+| `answerable` | question + retrieved memory and Decisions | `{ answerable: boolean, answer?, citations: string[] }` | 10 s | unanswered questions after a delay |
+| `consolidate` | a circle's day of messages + assignments | `{ merges, splits, renames }` | batch | nightly |
+| `promise` | source (`dm`, `circleChat` or `call`), now, people, each person's time zone, ≤ 8 targets of `{ message, context ≤ 3, canChange, canRelease }`, ≤ 12 open promises by alias | `{ promises: [{ key, messageId, ownerId, counterpartIds, text, due: { date, time } \| null, confidence, replaces }], withdrawals: [{ messageId, promise, confidence }] }` | 5 s | messages the act tagger marks `commitment`, and lines that could change or release an open promise (§4.7) |
+| `promise_check` | source, now, people, each person's time zone, one stored promise, and 1 to 44 messages: ≤ 3 before its line, its line, and the newest 40 said since, with a count of any left out | `{ verdict, evidenceMessageId, text, due, kind, confidence }` | not latency-bound (runs up to 2 h before the due time) | one per promise coming due, one more if it goes overdue after something new was said, and at most one a day for an undated promise (§4.8) |
+
+**The `assign` output** (amended 2026-10-13):
+
+```ts
+interface AssignOutput {
+  assignments: {
+    messageId: string;
+    conversation: string; // an existing conversation id, "new:<k>", or "smalltalk"
+    confidence: number;
+    promise: "none" | "commitment" | "change" | "release" | "completion";
+    promiseConfidence: number;
+  }[];
+  newConversations: { key: string; titleHint: string }[]; // one entry per k used above
+}
+```
+
+- Every target that names the same `new:<k>` starts the same new conversation, so one batch can
+  say that two messages open one conversation together.
+- Each `k` used in `assignments` appears exactly once in `newConversations`. `titleHint` is a hint
+  for that conversation's first title; the `title` task still writes the real one.
+- This replaces the earlier per-target `conversationId | "new"` with `newTitleHint?`, which could
+  not tie two targets to one new conversation.
+- `promise` says what the message does to a promise between people: its author commits to
+  something, moves or backs out of their own promise, lets someone off theirs, or says theirs is
+  done. It is the door to the `promise` task in circle chat (a confident act other than `none`
+  sends the line), and every answer, `none` included, is logged to `MessageActLog` under path
+  `promise` as training data. The `promise` task still decides what was promised, to whom and by
+  when.
+- The product's frontier prompt speaks in short aliases (cards `C1`, new conversations `N1`) and
+  maps them to this shape. A trained model should return this shape directly.
+
+**Product-side guarantees**
+
+- Explicit assignments (thread or pane) and human corrections are never sent for reassignment.
+- Candidate cards are sent in a stable order so they cache as a prefix.
+- Names are pseudonymised in exports but not at inference time.
+
+### 4.3 Routing seam (product side)
+
+Each task has a provider entry: `{ task, provider: "openrouter" | "reintersect-ml" | "rules", model, promptVersion, shadow?: { provider, model } }`.
+
+- `shadow` runs a second provider on the same input and logs both outputs; nothing it returns is
+  shown.
+- That is how a trained component earns its place: shadow, compare on the golden set and live
+  corrections, then flip.
+
+### 4.4 Amendment 2026-10-10: dormant-card retrieval for long-gap resumptions
+
+Decided by Bruno, from the ML session's data analysis. Long-gap continuations are common:
+- 7.6% of replies arrive 2h or more after the previous message;
+- 3.9% arrive 24h or more after it;
+- 1.3% arrive 7d or more after it;
+- 48% of threads with replies resume after a gap of 2h or more.
+
+Scoring only against live cards would file every resumption as NEW.
+
+1. **Candidates for `link` and `assign`:** the live cards plus the **top 6 dormant cards of the circle**. Dormant cards are retrieved by hybrid search (Meilisearch + Voyage, already in the product) over card title, line and references. Ranking is boosted by:
+   - participant overlap with the message author;
+   - open questions addressed to the author;
+   - Waiting on the author.
+
+   The total is capped at 20 cards, plus NEW and SMALLTALK.
+2. **No age or status limit.** Quiet, Done and Decided conversations are all retrievable. A revived Done thread is the "reopens a Decision" case.
+3. **Cards carry their age.** Cards serialised for `link` and `assign` render `lastActivityAt` relative to the message (for example "last active 3 days ago"). The title and line must be kept fresh, because the card is the only long-term memory either tier sees.
+4. **Log retrieval provenance.** For each placement, log which candidates came from retrieval (`candidateSource: live | retrieved`) and their `retrievalRank`, so retrieval recall@6 can be measured offline.
+
+**Serving for the `reintersect-ml` provider (spike result):**
+- Modal, scale-to-zero, on an L4 GPU at fp16.
+- About 57 ms for 10 cards × 320 tokens.
+- About 7.5 s cold start, so the product provider must tolerate a cold start. During a cold start the route falls back to the configured shadow or primary provider; it never shows an error.
+
+### 4.5 Amendment 2026-10-10: batch-shaped LINK and ACT
+
+Decided by Bruno with the ML session.
+
+1. **Product batching.** An adaptive micro-batch per circle flushes when 8 messages are waiting, 600 ms after the newest unplaced one, or 2 s after the first, whichever comes first (amended 2026-10-13 from a fixed 1 s, `LINK_BATCH_QUIET` and `LINK_BATCH_MAX_WAIT` in `chat-structuring/window/linkBatch.ts`). A lone message in a quiet circle goes out after 600 ms, and a burst typed with gaps under 600 ms stays one batch for up to 2 s. This applies to the rules → LINK/ACT path; tier-2 ASSIGN batching is unchanged.
+2. **Request shape.** One call carries `targets[]` and **one shared `cards[]`** for the circle (live + retrieved dormant, cap 20), plus NEW and SMALLTALK. Each target is `{ message, context }`, where `context` is at most 3 preceding stream messages.
+3. **In-batch dependencies via `new:\<j>` pseudo-cards.**
+   - Each target is also scored against pseudo-cards built from the earlier targets in the same batch (`j` = target index), so a later message can say "same conversation as target j", whatever j resolves to. This mirrors the amended ASSIGN output's `new:\<k>`.
+   - **LINK response:** per target, calibrated scores over cards + `new:\<j>` + NEW + SMALLTALK. The product resolves `new:\<j>` chains after the batch.
+   - **ACT response:** per target, independent.
+4. **Placement log.** Each row records `batchId`, the target's `batchPosition`, and the in-batch pseudo-card choice when one was taken (`inBatchRef`). That way training replays match what was known at placement time.
+
+**Wire shapes** (contract version `2026-10-10.5`; the machine-readable schema is
+`packages/chat-structuring/schemas/contract.schema.json`, generated with
+`pnpm --filter @reintersect/chat-structuring contract:schema`):
+
+```ts
+interface CandidateCard extends ConversationCard {
+  candidateSource: "live" | "retrieved";
+  retrievalRank?: number;      // present exactly when candidateSource = "retrieved"
+}
+
+interface PlacementTarget { message: ChatMessage; context: ChatMessage[] } // context ≤ 3
+
+interface ActInput  { targets: PlacementTarget[] }                          // ≤ 8 targets
+interface ActOutput { results: { messageId: string; acts: Act[]; addressedTo: string[]; confidence: number }[] }
+
+interface LinkInput  { targets: PlacementTarget[]; cards: CandidateCard[] } // cards ≤ 20, retrieved ≤ 6
+interface LinkOutput { results: { messageId: string; scores: { candidate: string; score: number }[] }[] }
+// candidate: a card id, "new:<j>" (an earlier target in this batch), "new" or "smalltalk"
+```
+
+### 4.6 Amendment 2026-10-10: assignment unit, pinning, reference anchors and long messages
+
+Decided by Bruno, from the ML session's edge-case survey of our workspace data.
+
+1. **Gold and assignment unit: reply continuity.** A message belongs where the reply chain carries
+   it. Topic drift inside one chain is handled by CONSOLIDATE splits, not by reassigning messages.
+   Labelers also mark each message that **starts a new topic**, so splits have gold too.
+2. **Pinning.**
+   - Thread roots and pane replies are **hard-pinned**: never sent for reassignment, never moved by
+     the machine.
+   - An inline reply (a reply to one specific message) is a **strong prior** for the parent's
+     conversation, not a pin. The model may override it **only to NEW**, at a high threshold. In
+     the survey, 11 of 15 hand-checked topic drifts happened inside nested replies.
+3. **Tier 0 reference anchors.**
+   - Anchor only on an **exact external key**: a specific PR, a specific issue, or a full
+     normalised URL, used by exactly one live conversation.
+   - A reference to a Reintersect conversation is a **related** signal for LINK, never an
+     assignment. It meant "see also" in 87% of the surveyed cases.
+   - A bare hostname never anchors.
+4. **Long messages.** The doc-card rule applies to **every** message, not only conversation
+   openings (the survey found inline replies up to 35k characters). Models see the head of the
+   text plus the doc card's caption, never the full body.
+5. **Small additions.** `ChatMessage.editedAt` is optional (§4.1). Windows are ordered by
+   `createdAt`, because Connect mirrors can arrive late.
+6. **Waiting on** keys off the `act` tag plus addressee, never punctuation. A `?` marked a real
+   question only about half the time.
+
+### 4.7 Amendment 2026-10-11: the `promise` task
+
+Decided by Bruno with the DM parity build. A promise is a commitment one person makes to another
+("I'll send the deck Friday"). One extractor serves three sources: 1:1 DMs, circle chat messages and
+call transcripts. It is the thirteenth task in `StructuringTaskSchema` and runs through the same
+route seam as the other twelve (`AI_STRUCTURING_PROMISE_{PROVIDER,MODEL,REASONING}`, default
+`openai/gpt-6-luna` at low reasoning).
+
+1. **Candidates come from the act tagger.** Only messages tagged `commitment` are sent, each with at
+   most 3 preceding messages as context. DMs run after each quiet window of a pair; circle chat runs
+   from a one-minute cursor sweep; a call runs once its summary is ready, over the transcript turns of
+   member speakers.
+2. **Dates are worked out by the model but checked in code.** The input carries `at` (now) and each
+   person's IANA time zone; every message line shows its local weekday and time. The model returns a
+   local `date` (`YYYY-MM-DD`) and optional `time` (`HH:MM`); the product resolves it in the owner's
+   time zone (17:00 when no time is given) and keeps it only when it falls after the message and
+   within a year.
+3. **The owner is the author.** `ownerId` must be the author of the target message, and
+   `counterpartIds` must come from the people list without the owner. In a DM the counterpart is
+   always the other person, whatever the model says.
+4. **Promises never touch Waiting on.** In circle chat a promise with a due time is its own chip;
+   `waitingOn` stays reply-based, so the same obligation never shows twice.
+
+5. **A later line can change an earlier promise (amended 2026-10-12).** The input lists the open
+   promises in scope under aliases (`P1`, `P2`, at most 12, newest first), never by row id, and
+   each target says which of them its author may change (`canChange`: the author owns them) or
+   release (`canRelease`: they were made to the author). Scope is the DM pair, the circle
+   conversation, or the call, and the promise must have been said before the target.
+   - **Re-date or reword:** the model returns a promise entry on the changing line that states the
+     promise as it now stands, with `replaces` naming the earlier promise: a stored alias, or the
+     `key` (`N1`, `N2`) of an entry it returned for an earlier target by the same person. The due
+     resolves against the changing line's time.
+   - **Take back or release:** an entry in `withdrawals` on the line that does it. The owner takes
+     back; a person the promise was made to releases. Nobody else can.
+   - **Code decides what stands.** The model returns every step, and the product applies them in
+     target order under the same confidence cut-off as a new promise (0.7): a change under it is
+     ignored and the earlier promise stands. A promise made to several people closes only when
+     each of them has released it; inside one call only a sole counterpart's release drops a
+     promise made in that call.
+   - **Checks that trigger the repair call:** an alias the target was not given, a re-date of
+     someone else's promise, a release by someone the promise was not made to, a reference to a
+     line that is not earlier, a due before the changing line.
+6. **More lines reach the model.** Besides `commitment` lines, a line is a target when its author
+   has something to change and it carries a change cue (`PROMISE_CHANGE`: "actually", "instead",
+   "can't", "scratch that"), when something was made to its author and it carries a release cue
+   (`PROMISE_RELEASE`: "no need", "don't need it any more", "don't bother") with no timing cue
+   (`PROMISE_NOT_RELEASE`: "no need to rush", "no need to reply", "don't need it today"), or when
+   the owner acknowledges a release in the three lines before it. A day or a time alone is not a
+   cue. Whole versus part cannot be told by a word list, so "don't bother with the cover page"
+   reaches the model, and the prompt tells it that dropping part of a promise is not a release.
+   The three lexicons live in `src/acts/lexicon.ts`. This is the `cue` setting of the worker's
+   change gate (`PROMISE_CHANGE_GATE`), the one production runs. The `open` setting is built and
+   off: every later line by someone with an open promise to change or release is a target, cue or
+   not. The task and its answer are the same under both; only the targets differ. Neither setting
+   lets the task mark a promise done, which is `promise_check`'s verdict (§4.8).
+
+**Wire shapes** (machine-readable schema: `contract.schema.json`, regenerated with
+`pnpm --filter @reintersect/chat-structuring contract:schema`):
+
+```ts
+interface PromiseInput {
+  source: "dm" | "circleChat" | "call";
+  at: string;                         // ISO 8601, now
+  people: Record<string, string>;     // id -> display name
+  timeZones: Record<string, string>;  // id -> IANA zone, when known
+  targets: PromiseTarget[];           // 1 to 8
+  openPromises: OpenPromise[];        // 0 to 12, the ones some target may change or release
+}
+
+interface PromiseTarget {
+  message: ChatMessage;
+  context: ChatMessage[];             // ≤ 3
+  canChange: string[];                // aliases the author owns
+  canRelease: string[];               // aliases that were made to the author
+}
+
+interface OpenPromise {
+  alias: string;                      // "P1", "P2", …; the only name a stored promise has here
+  ownerId: string;
+  counterpartIds: string[];
+  text: string;
+  dueAt: string | null;               // ISO 8601
+  saidAt: string;                     // ISO 8601, the line that states it now
+}
+
+interface PromiseOutput {
+  promises: {
+    key: string;                      // "N1", "N2", …, unique in the answer
+    messageId: string;                // a target message id
+    ownerId: string;                  // the author of that message
+    counterpartIds: string[];         // from people, never the owner
+    text: string;                     // ≤ 200 chars, starts with a verb, no trailing period
+    due: { date: string; time: string | null } | null; // owner's local date and time
+    confidence: number;
+    replaces: string | null;          // "P1" or an earlier "N1" this entry re-dates or rewords
+  }[];
+  withdrawals: {
+    messageId: string;                // the target that takes back or releases
+    promise: string;                  // "P1" or an earlier "N1"
+    confidence: number;
+  }[];
+}
+```
+
+### 4.8 Amendment 2026-10-12: the `promise_check` task
+
+Decided by Bruno after the first promise eval: before a promise comes due, Reintersect re-reads
+what was said since and takes a second, harder look at the promise itself. The eval measures push
+quality on the notices that would still fire after this re-read.
+
+1. **One promise, one verdict.** The task is asked about a single stored promise, with no cue
+   filter: every message said in its scope since the promise is eligible and only the cap trims.
+   The scope is the two people's DM, the conversation the promise's line is in now (unfiled lines
+   of a circle count as one), or, for a call, the pair's DM or the call's conversation. For a
+   promise made on a call, its own line and context are the transcript turns the extractor saw.
+2. **Verdicts.** `stands` (a real promise, nothing changes it), `moved` (its owner re-dated or
+   reworded it; `text` and `due` state it as it now stands, and `due: null` means it no longer
+   has a date), `closed` (its owner took it back, or a person it was made to released it), `done`
+   (the owner did it or showed it, or a person it was made to confirmed it) and `not_a_promise`
+   (the line never was a commitment; `kind` is `joke`, `conditional` or `noise`).
+3. **Authority is code.** `moved`, `closed` and `done` must cite one message said after the
+   promise. A move must cite the owner's line. A close or a done must cite a line by the owner or
+   by a person the promise was made to. `not_a_promise` is refused once the owner has re-dated or
+   reworded the promise. Each failed check triggers the one repair call; an answer that still
+   fails is no answer.
+4. **Doubt means it stands.** Cut-offs: `moved` 0.7, `closed` 0.85, `done` 0.85, `not_a_promise`
+   0.9. Under its cut-off a verdict is ignored. A failed call, a malformed answer and a refused
+   write all leave the promise open, and its notice fires.
+5. **Route.** `STRUCTURING_FRONTIER_MODEL` at medium reasoning, overridable with
+   `AI_STRUCTURING_PROMISE_CHECK_PROVIDER`, `_MODEL` and `_REASONING`. It always runs with AI
+   privacy on.
+
+Messages show what is attached (`[attached: file contract.pdf]`); a link already arrives in the
+message text as a reference. The prompt prints every time in the owner's time zone and never
+shows the promise's row id.
+
+```ts
+interface PromiseCheckInput {
+  source: "dm" | "circleChat" | "call";
+  at: string;                         // ISO 8601, now
+  people: Record<string, string>;     // id -> display name
+  timeZones: Record<string, string>;  // id -> IANA zone, when known
+  promise: {
+    ownerId: string;
+    counterpartIds: string[];
+    text: string;
+    dueAt: string | null;             // ISO 8601
+    saidAt: string;                   // ISO 8601, the line that states it now
+    messageId: string | null;         // that line's id in messages, when it is there
+    changed: boolean;                 // true once its owner re-dated or reworded it
+  };
+  messages: ChatMessage[];            // oldest first, 1 to 44
+  omitted: number;                    // messages since the promise that did not fit
+}
+
+interface PromiseCheckOutput {
+  verdict: "stands" | "moved" | "closed" | "done" | "not_a_promise";
+  evidenceMessageId: string | null;   // required for moved, closed and done; null for stands
+  text: string | null;                // moved only, ≤ 200 chars
+  due: { date: string; time: string | null } | null; // moved only, owner's local date and time
+  kind: "joke" | "conditional" | "noise" | null;     // not_a_promise only
+  confidence: number;
+}
+```
+
+## 5. Data
+
+### 5.1 Public datasets
+
+| Dataset | Licence | Commercial training | Use |
+| --- | --- | --- | --- |
+| Ubuntu IRC disentanglement, Kummerfeld et al. 2019 (77,563 messages, reply links; +4 channels ALTA 2023) | CC BY 4.0 (data), ISC (code) | Yes, with attribution | **Benchmark first**: reproduce the conversation-level assignment setup (Takada & Mori 2026: Gemini 2.5 Pro 61.3 exact-match F1, GPT-4.1 47.5, qwen3-32b 46.9). LINK pretraining. Part of the ASSIGN mix. [Repository](https://github.com/jkkummerfeld/irc-disentanglement), [paper](https://ceur-ws.org/Vol-4178/paper2.pdf) |
+| AMI meeting corpus | CC BY 4.0 | Yes | Dialogue acts, decisions and action items → ACT, SETTLED, call topic segmentation. [Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) |
+| ICSI meetings (Edinburgh copy) | CC BY 4.0 | Yes (not the LDC copy) | Dialogue acts → ACT. [Corpus](https://groups.inf.ed.ac.uk/ami/icsi/) |
+| Molweni (Ubuntu-derived discourse relations) | Unverified | Check the LICENSE | ACT and link structure. [Repository](https://github.com/HIT-SCIR/Molweni) |
+| Software Slack chats, Chatterjee MSR 2020 (38,955 conversations, automatic labels) | Zenodo "other-open" | Risky | Eval only, if at all. [Zenodo](https://zenodo.org/records/3763432) |
+| DISCO (Discord, 28,712 conversations, automatic labels) | Zenodo + Discord terms | No | Eval only, if at all. [Zenodo](https://zenodo.org/records/5886240) |
+| MeetingBank, DialogSum, QMSum | Licences conflict | Verify | TITLE / LINE summaries, if verified |
+| Reddit dumps, Stack Exchange dump, SAMSum (NC-ND), Discord Unveiled | Terms forbid it / NC | **No** | Don't touch |
+
+### 5.2 Our data: the actual moat
+
+| Source | Labels it gives | Notes |
+| --- | --- | --- |
+| Existing conversations with replies (internal workspace) | Gold threads | Internal replies have a 51 s median gap, so they read like chat. |
+| **Synthetic interleaves** of those threads | Gold ASSIGN labels for free | Recipe in §5.3. |
+| Published Decisions with quoted replies | SETTLED positives + evidence ids | 85 Decisions eval fixtures exist too (`apps/background-jobs/src/evals/decisions`). |
+| Conversation events (agent run started, call ended, resolved, linked PR merged) | Weak STATUS labels | `TeamMessageBoardPostEvent`, `PostResource`. |
+| `PostLink` (mention, memory, similar) with `dismissedAt` | SAME_TOPIC positives and negatives | |
+| After launch: pane replies, inline replies, thread roots | Gold ASSIGN | Explicit signals. |
+| After launch: corrections (move, unfile, merge, split, rename, status override, dismiss or confirm Agreed) | The best labels there are | Logged with before and after. |
+| After launch: the placement log | Teacher vs tier disagreements | §5.4. |
+
+Existing assets in the product repo:
+
+- Reply-chain eval: 154 hand-written cases, precision floor 0.9
+  (`apps/background-jobs/src/evals/chatImport/replyChains`).
+- Slack grouping eval with a synthetic workspace generator, at channel level only.
+- Title fixtures (4).
+- Eval CLI: `pnpm evals`.
+
+None of these are message-level gold for team chat. **That gap is the first real ML work.**
+
+### 5.3 Synthetic interleave recipe
+
+1. Take conversations from the same circle whose replies overlap in time, or re-time them so they
+   overlap. Use the real distribution of gaps between messages.
+2. Render the opening of each conversation as a chat message. Drop the title (chat has none). A long
+   body becomes a `doc` attachment with a caption, which matches the new tray.
+3. Turn each reply into a `ChatMessage`. Keep the reply links and reactions.
+4. Inject small talk and acknowledgements. Until real chat exists, sample them from internal DMs
+   (pseudonymised).
+5. **Hard negatives:** pair threads with the same participants on nearby topics (embedding
+   similarity above 0.6), and include short acknowledgements ("yeah", "+1", "on it") whose correct
+   conversation depends only on timing and turn-taking.
+6. Labels: thread id → conversation id; small talk → SMALLTALK.
+
+Synthetic chat is cleaner than real chat. **Never report quality on synthetic data alone.**
+
+### 5.4 Exports from the product (what your repo consumes)
+
+Nightly, append-only JSONL to R2, with a deletion feed. Each workspace and feed keeps a cursor; the
+first run backfilled all history and every later run appends only rows that arrived since. A run
+writes `v1/<feed>/ws=<hmac(workspace)>/run=<ulid>/part-NNNN.jsonl.gz` and a `manifest.json` beside
+them listing the parts (key, rows, bytes, sha256, first and last cursor) and the cursor before and
+after the run. Files are never rewritten or expired. Read every manifest, dedupe each feed on `id`
+(a crashed run can repeat a part), and for `message-acts` and `circle-statuses`, which export a row
+again whenever it changes, keep the latest `updatedAt`. See
+[Exports](/architecture/circle-chat#exports) for the scope, redaction and pseudonymisation.
+
+| Feed | Contents |
+| --- | --- |
+| `messages/` | `ChatMessage` rows per circle window (`window` is the circle and day), plus `timedReactions` with each reaction's time. Pseudonymised author ids are stable per workspace; names in text are per-window `Person N` placeholders. `source` is `native`, `slack` or `discord`. |
+| `message-updates/` | Edits (the message as it now reads) and reaction adds and removals, with times, for chat messages and DMs, after the message was first written. |
+| `message-acts/` | Act tags and pseudonymised addressees per message from the link, status and promise paths, with `rulesVersion` (the assign prompt version for `promise`). |
+| `placements/` | One row per placement: messageId, tier, the rule that fired, candidates `[{ conversationId, features, score }]`, chosen, the raw answer before the inline-reply prior, confidence, provisional, the move decision, the calls (first answer, alias errors, repair), model, promptVersion, latencyMs, costUsd, shadow outputs. |
+| `placement-inputs/` | Exactly what each placement call saw: the stream window, lookahead, labels and candidate cards. Joins to `placements/` on `requestKey`. |
+| `corrections/` | kind, actor role (not identity), before, after, createdAt. Renames carry `fromTitle` and `toTitle`; card corrections carry the `cardRevision` they overrode. A correction's person rows in `placements/` carry `overridesPlacementId`, the machine placement row the person overrode, so every correction joins to the exact machine output. |
+| `cards/` | conversation card snapshots at each status change, with who or what made it: `source`, a pseudonymised `actorId` for a person, `cause` (person, rules, model, a run, a PR, Linear, a Decision, a call, the quiet sweep or a reopening message), `waitingOnRoom`, and for a model change the `cardTaskRequestKey` and `cardTask` that join to `card-tasks/`, plus `confidence`, `promptVersion` and `rulesVersion`. Hand-set and detected statuses are told apart by `source` and `cause`. |
+| `card-tasks/` | One row per card-task run per role, from `CardTaskLog`: task (title, line, status, settled, status_proposal, proactive), role, cardRevision, provider, pipeline, model, promptVersion, rulesVersion, contractVersion, the exact serialised input, the first answer and its problems, the output and its problems, outcome, latencyMs, costUsd. Joins to `corrections/` on the card and `cardRevision`. The `proactive` rows are the proactive verdicts. |
+| `circle-tasks/` | One row per `status_proposal` or `consolidate` run, from `CircleTaskLog`, with the input, both answers, what code kept (`reviewed`) and the outcome. |
+| `circle-statuses/` | Each circle status as proposed, accepted, renamed, dismissed or removed, with `proposedLabel` and the `requestKey` that joins to `circle-tasks/`. |
+| `events/` | agent runs, calls, PR / Linear state changes and Decisions, each with its conversation id. |
+| `proactive/` | Every proactive note Reintersect spoke and every helpful, unhelpful or dismiss from a person, kept after an admin deletes the note. |
+| `why-lines/` | Every model-decided why line under a reference: the exact input, the output, the status and reason. |
+| `dm-messages/` | DM messages as `ChatMessage` rows, with the pseudonymised `pair`. The `window` is the pair and the day, so names in the text are per-pair-day `Person N` placeholders. |
+| `dm-tasks/` | One row per DM model call (`settled` in a DM, `promise` from a DM, circle chat or call, and `promise_check`), from `DmTaskLog`. Each row has the task and its source, the exact serialised input (message texts as the call read them), `messageIds`, the `aliases` map from the prompt's `P1` to promise ids, the first answer and its problems, the final answer, the problems after repair, `repaired`, provider, model, reasoning, promptName, promptVersion, contractVersion, confidence, latencyMs and costUsd. `outcome` is `applied`, `belowCutoff`, `ignoredChange` (a re-date, reword, take-back or release under its cut-off), `repairFailed`, `skipped` (a valid answer that code refused) or `failed`. `decision` says what was written. |
+| `dm-pair-states/` | `DmPairStateRun` snapshots of a DM pair's waiting-on and Agreed state: one per structuring run (`source: machine`, with `requestKey`, `settledTaskLogId` and the window's `messageIds`), and one when a person clears Agreed (`source: person`, the pseudonymised `actorId`). A person snapshot keeps the revision of the state it changed, so order a pair's snapshots by `createdAt`. A `dm-tasks` row's `pairStateRevision` is the state the call read. |
+| `promise-events/` | Every promise's history, from any source, in one feed: `created` (the promise as first stated, with `taskLogId`), `revised`, `withdrawn` and `released` (with the text and due before and after), `done`, `dropped` and `reopened` (by a person, or by Reintersect from a re-read, with the close evidence; a reopen keeps the evidence the promise row forgets), `lineDeleted`, and `checked` (each re-read's applied verdict, the model's own verdict and confidence even under the cut-off, and the cited line). Rows join to `dm-tasks` by `taskLogId`. |
+| `deletions/` | message, conversation and DM message (`dmMessage`) tombstones. Anything listed here must leave every training set by the next retrain; the bucket files themselves are never rewritten. |
+
+**Left out or redacted before export:**
+
+- Opted-out workspaces, which export only their deletions, and content that reached another
+  workspace through Connect from an opted-out workspace.
+- Deleted content. A deleted message, DM or conversation is left out of the feeds whose subject it
+  is. Any other row that read it stays, with the deleted ids and text replaced by `[deleted]`; when
+  a row read a deleted message its payload can't point to (an alias prompt, Jev's state), its model
+  payloads are `null` and `redacted` is `true`.
+
+### 5.5 Logs behind the exports
+
+What the product keeps for training, by table. Server-only unless marked.
+
+| Table | What a row holds |
+| --- | --- |
+| `CardTaskLog` | One row per card task per role: `task`, `role`, `cardRevision`, `postId` (null once the conversation is deleted) and `conversationId` (kept), provider, pipeline, model, `promptVersion`, `rulesVersion`, `contractVersion`, the exact `input` (the status and settled inputs include the card `state` and `timedReactions` the rules read; settled adds `agreementCleared`), `firstOutput` and `firstProblems` before the repair, the final `output` and `problems`, `repaired`, `outcome`, `fallbackReason`, latency, cost, and `lineRetryAt` when a short line was queued for one regeneration (the regeneration is a line-only run whose row has its own request key). `outcome` is `applied`, `overridden` (a valid answer the card didn't take: a status phase the card didn't end on, an Agreed it didn't record, or one Jev rejected, with `fallbackReason` `jev_rejected`), `skipped_person`, `stale`, `logged` (shadow), `failed` or `unavailable`. |
+| `CircleTaskLog` | One row per `status_proposal` or `consolidate` run, retries included: request key, `day` (consolidation), provider, model, reasoning, prompt name and version, `rulesVersion`, `contractVersion`, `privacy`, `postIds` and `messageIds` read, the `aliases` map from `C1`/`M1` to ids, the `input` as read, `firstOutput` and `firstProblems`, `output` and `problems`, `repaired`, `reviewed` (what code kept), `outcome` (`applied` once proposals are written, `logged` or `failed`), latency, cost. A proposed `CircleStatus` (Zero) keeps `proposedLabel` and `requestKey`, so a later rename or review joins to the run. |
+| `ConversationStatusChange` (Zero) | Each status change. `postId` goes null when the conversation is deleted; `conversationId` keeps it. Removing a circle status writes no row here (see `remove_status`). |
+| `ConversationCorrection` | Kinds gain `start_conversation` (starting a conversation from a message, formerly logged as `move`), `delete_conversation` (a person deleted the conversation: the unfiled `messageIds`, `fromPhase`, `fromStatusId`, `cardRevision`) and `remove_status` (a person removed a circle status: one row per conversation that wore it, with `fromStatusId`, `fromStatusLabel`, `fromPhase` equal to `toPhase`, `cardRevision`). `post.edit` on a chat conversation writes a `rename`. `dismiss_agreed` carries `fromPhase`, `agreedStatement` and the proposal and evidence ids in `messageIds`; `confirm_agreed` carries `agreedStatement`. `move`, `unfile`, `split` and `start_conversation` carry the source card's `cardRevision`. Every `delete_conversation` has person rows in `MessagePlacementLog` with `overridesPlacementId`. |
+| `CommentReactionRemoval` | A reaction a person removed: `commentId`, `reactionId`, `emoji`, `anchor`, the reactor (`reactorMemberId` or `reactorActorId`), `removedByMemberId`, `reactedAt`, `removedAt`. Deleted with its message. |
+| `ProactiveFeedbackEvent` | Every feedback or dismissal on a proactive message: `proactiveId`, `messageId`, `kind`, `postId`, `memberId`, `feedback`, `dismissed`, `createdAt`. Survives an admin deleting the note (`proactiveMessageId` goes null). |
+
+Once a part is exported and listed in its manifest, its `PlacementInputSnapshot` rows are deleted
+and its `CardTaskLog`, `CircleTaskLog`, `DmTaskLog` and `ReferenceContextRun` rows get `archiveKey`,
+the object that holds them. Thirty days later the export nulls their heavy JSON (inputs, outputs and
+first answers; a `proactive` card task keeps its output) and stamps `archivedAt`, so the bucket is
+the only full copy of an old model call.
+
+## 6. Golden set: teacher plus human audit
+
+1. **Unit:** reply continuity, and labelers also mark messages that start a new topic (§4.6).
+   **Sample windows** of 200-500 messages each. Stratify by circle activity, interleaving density
+   (concurrent live conversations) and kind (native, imported, connected).
+2. **Two teacher runs** per window with full lookahead (offline, so the whole window is visible),
+   using two different frontier models. Candidates: `openai/gpt-6-sol`,
+   `anthropic/claude-sonnet-5.5`, a Gemini Pro-class model. Use batch APIs.
+3. **Where the runs agree**, the label is accepted, and a random 5% gets a human audit. **Where they
+   disagree**, humans adjudicate with set-based annotation: drag messages into groups. Trained
+   non-experts are shown to be fine for this (Gouravajhala et al., ALTA 2023).
+4. **Measure the ceiling.** Two humans independently label one 500-message window. On IRC,
+   inter-annotator exact-match F1 is only 43-52, so know ours.
+5. **Status gold:** snapshot conversations at random times and record status, waiting-on and
+   evidence ids. Same teacher-plus-audit flow.
+6. **Target for v1:** about 10k messages and about 1k status snapshots, in roughly 10-20 human
+   hours.
+7. **Freeze** v1 as the regression set. Add to it monthly, and never train on it.
+
+The product's first golden windows come from the internal workspace during the dogfood period,
+while the cascade runs in shadow.
+
+## 7. Privacy and legal (binding)
+
+- **Opt-out training** makes Reintersect a controller for the training purpose (EDPB Opinion
+  28/2024). The ToS covers first-party training, so every workspace is trained on unless an admin
+  opts out (`STRUCTURING_EXPORT_ORG_OPT_OUTS`); an opted-out workspace exports only its deletions.
+- **Slack, Discord and Connect content is training data.** Counsel cleared imported Slack and
+  Discord history, Slack- and Discord-connected circles and mirrored authors on 2026-10-13. Content
+  that reached a circle through Connect from another Reintersect workspace is included unless that
+  workspace opted out. `STRUCTURING_SOURCES_ALLOWED` on the product side still switches off
+  structuring Slack-connected circles at inference time.
+- **Pseudonymise** names and ids in training exports, using stable placeholders per window. This
+  also helps the model generalise.
+- **Cross-workspace leakage:** heads that score and tag may train across workspaces. Heads that
+  generate text (title, line, answerable, consolidate renames) can memorise another workspace's
+  words. Train them on internal, synthetic and scrubbed data. Plant canary strings and test for
+  memorisation before every release.
+- **Deletion:** honour `deletions/` at every retrain, and keep a retrain cadence of 30 days or less
+  once customer data is in the mix. The export never rewrites a file, so dropping deleted ids is the
+  training repo's job. Forgetting a memory or deleting a call recap deletes nothing from training
+  data; deleting a chat conversation is a correction label, not a deletion.
+
+## 8. Training plan
+
+### Stage 1: encoder (the cheapest "smarter")
+
+- **Model:** ModernBERT-base (about 150M parameters, Apache 2.0, 8k context;
+  [arXiv 2412.13663](https://arxiv.org/abs/2412.13663)).
+- **Heads:**
+  - **LINK:** a cross-encoder with a listwise softmax over candidates. NEW and SMALLTALK are
+    pseudo-cards. Input: `[MSG] message + 3 preceding [SEP] [CARD] serialised card`.
+  - **ACT:** multi-label over the act set, plus an addressee head that points to the reply author,
+    the mentioned people or everyone.
+- **Data:**
+  - Ubuntu IRC converted to message-vs-conversation candidates;
+  - synthetic interleaves;
+  - teacher-labelled real windows;
+  - AMI and ICSI dialogue acts mapped to our act set.
+- **Compute:** under 1 H200-hour per run. Export to ONNX and serve on CPU or a small GPU.
+- **Ship bar:** at equal or better golden-set exact-match F1, the cascade with the encoder must cut
+  tier-2 escalations by at least 30% against the hand-weighted feature scorer, and ACT macro-F1 must
+  be at least 0.8.
+
+### Stage 2: our own multi-task 4B model (distilled)
+
+- **Base:** Qwen3.5-4B or Gemma 4 E4B (both reported Apache 2.0 as of 2026; verify).
+- **Tasks:** assign, title, line, status, settled, reopens, same_topic, answerable. One base model
+  with a LoRA per task, served by vLLM multi-LoRA.
+- **Data:** about 150-200k examples.
+  - 40% ASSIGN: Ubuntu IRC, synthetic, and teacher-labelled real.
+  - 25% TITLE / LINE.
+  - 20% STATUS.
+  - 15% SETTLED / REOPENS: the Decisions fixtures expanded by the teacher, plus AMI.
+  - Distil with rationales ("distilling step-by-step", Hsieh et al. 2023), which roughly halves
+    the data needed.
+- **Training:** LoRA r=32-64 on all linear layers (or full fine-tuning; 4B fits easily). Learning
+  rate 1-2e-4, sequence length 8k, packing, 2 epochs.
+  - Compute: about 8-10 H200-hours per run; ablations and evals about 60-100 GPU-hours
+    (\$250-550).
+  - Teacher labels: about \$500-1,500 at batch prices.
+  - **Total under \$2.5k.**
+- **Do it when two of these hold:**
+  - API spend on structuring passes about \$3k a month;
+  - the best API model plateaus on the golden set with at least 50k corrected labels;
+  - labels must appear in under 300 ms;
+  - an enterprise customer forbids third-party processors.
+- **H200 rental, Oct 2026:**
+
+  | Provider | Price per GPU-hour |
+  | --- | --- |
+  | Vast | about \$2-2.6 |
+  | RunPod | \$3.59 community / \$4.59 secure |
+  | Together | \$3.99 reserved |
+  | Nebius | \$5.40 (spot from \$0.79) |
+  | CoreWeave | about \$6.31 |
+
+  One GPU is enough for everything above. An 8×H200 node only pays off for continued pretraining
+  or larger models.
+
+## 9. Evaluation
+
+| Task | Headline metric | Also report | Floor |
+| --- | --- | --- | --- |
+| ASSIGN | **Exact-match conversation F1** | 1-1, VI, Shen-F, per-message accuracy at arrival and after re-check, small-talk P/R, unfiled rate | Beat the API cascade |
+| ACT | Macro-F1 | Per-act confusion matrix, addressee accuracy | 0.8 |
+| STATUS | Macro-F1 | Waiting-on person accuracy, evidence precision, lag behind the triggering event | Beat the API cascade |
+| SETTLED | **Precision** | Recall, evidence supports the statement | Precision ≥ 0.9 |
+| REOPENS, SAME_TOPIC, ANSWERABLE | **Precision** (a false positive is public) | Rate per 1k messages | Precision ≥ 0.9 |
+| TITLE / LINE | Judge score (pinned `openai/gpt-5.6-sol`, low reasoning; never Sonnet as judge), calibrated against human ratings | Factual consistency, staleness | No regression |
+| Generative heads | Canary memorisation test | | Zero canaries reproduced |
+| Online | Corrections per 100 messages, status overrides, Agreed confirm rate | | Trend down |
+
+- VI and 1-1 sit in the 90s even for weak systems. **Never ship on them.**
+- Users only correct what they notice, so audit a random sample of accepted placements every week.
+
+## 10. Milestones and who owns what
+
+| # | Product repo (this build) | Your training repo |
+| --- | --- | --- |
+| 1 | Publishes this contract; `ChatMessage` / `ConversationCard` serialisers; routing seam with `rules` and `openrouter` providers | Reproduce the Ubuntu IRC conversation-level assignment benchmark with API models; build the synthetic interleave generator on an internal export |
+| 2 | Shadow-mode dogfood: placement log, nightly R2 exports, deletion manifest | Teacher pipeline + adjudication tool → golden set v1 |
+| 3 | Visible structuring on the API cascade; corrections logged | Stage 1 encoder; ONNX/TEI endpoint |
+| 4 | The `reintersect-ml` provider in the routing seam; shadow comparisons in the eval CLI | Ship bar met → flip LINK/ACT |
+| 5 | Nothing new | Stage 2 4B model when the triggers hold |
+
+## 11. Open questions for the training repo
+
+1. Export transport: R2 JSONL (proposed) or read access to a replica?
+2. Hosting for the encoder endpoint: Railway CPU service, a serverless GPU (Modal, Together,
+   Fireworks), or TEI on a small GPU?
+3. Adjudication tool: Label Studio, or a small custom page inside your repo?
+4. Should pseudonymisation keep role hints (member, agent, external) and circle names, or strip
+   both?

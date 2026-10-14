@@ -15,7 +15,11 @@ import {
 
 const memory = vi.hoisted(() => ({
   candidateTexts: [] as Array<string>,
+  confirmedScopes: [] as Array<ReadonlyArray<unknown>>,
   written: {} as Record<string, ReadonlyArray<string>>,
+}));
+const publicCircles = vi.hoisted(() => ({
+  requests: [] as Array<{ readonly organizationId: string; readonly exceptCircleId: string }>,
 }));
 const extras = vi.hoisted(() => ({ enabled: true }));
 
@@ -23,6 +27,13 @@ vi.mock("@reintersect/tiptap/server", async () => {
   const { Effect: EffectModule } = await import("effect");
 
   return {
+    conversationTitlePlainText: ({
+      title,
+      aiGeneratedTitle,
+    }: {
+      readonly title: { readonly text?: string };
+      readonly aiGeneratedTitle: string | null;
+    }) => EffectModule.succeed(title.text?.trim() || aiGeneratedTitle?.trim() || ""),
     convertToPlainText: (_kind: string, document: { readonly text?: string }) =>
       EffectModule.succeed(document.text ?? ""),
   };
@@ -38,12 +49,38 @@ vi.mock("#memory/extrasFlag", async () => {
   };
 });
 
+vi.mock("#memory/publicCircleScopes", async () => {
+  const { Effect: EffectModule } = await import("effect");
+
+  return {
+    publicCirclesWithMemory: (options: {
+      readonly organizationId: string;
+      readonly exceptCircleId: string;
+    }) =>
+      EffectModule.sync(() => {
+        publicCircles.requests.push(options);
+
+        return [{ kind: "circle", organizationId: options.organizationId, teamId: "design" }];
+      }),
+  };
+});
+
 vi.mock("@reintersect/agent-memory", async () => {
   const { Effect: EffectModule } = await import("effect");
 
   return {
-    confirmQueryEntities: ({ names }: { readonly names: ReadonlyArray<string> }) =>
-      EffectModule.succeed(names.flatMap((text) => memory.written[text] ?? [])),
+    confirmQueryEntities: ({
+      names,
+      scopes,
+    }: {
+      readonly names: ReadonlyArray<string>;
+      readonly scopes: ReadonlyArray<unknown>;
+    }) =>
+      EffectModule.sync(() => {
+        memory.confirmedScopes.push(scopes);
+
+        return names.flatMap((text) => memory.written[text] ?? []);
+      }),
     queryEntityCandidates: (text: string) => {
       memory.candidateTexts.push(text);
 
@@ -96,7 +133,9 @@ const layerFor = (
   post: unknown = {},
 ) => {
   memory.candidateTexts = [];
+  memory.confirmedScopes = [];
   memory.written = written;
+  publicCircles.requests = [];
 
   return Layer.mergeAll(
     Layer.succeed(MeilisearchService, {} as never),
@@ -111,6 +150,7 @@ const layerFor = (
                   content: { text: POST_BODY },
                   teamId: "circle",
                   title: { text: POST_TITLE },
+                  aiGeneratedTitle: null,
                   team: { orgId: "org" },
                 },
           ),
@@ -168,6 +208,61 @@ describe("scoreRecipients", () => {
         }),
       ),
     ),
+  );
+
+  it.effect(
+    "confirms names against this circle, the workspace and the workspace's public circles",
+    () =>
+      Effect.gen(function* () {
+        yield* scoreRecipients({ postId: POST_ID, recipients: ["bruno"], replyIds: [] });
+
+        expect(publicCircles.requests).toStrictEqual([
+          { organizationId: "org", exceptCircleId: "circle" },
+        ]);
+        expect(memory.confirmedScopes).toStrictEqual([
+          [
+            { kind: "circle", organizationId: "org", teamId: "circle" },
+            { kind: "workspace", organizationId: "org" },
+            { kind: "circle", organizationId: "org", teamId: "design" },
+          ],
+        ]);
+      }).pipe(
+        Effect.provide(
+          layerFor({
+            written: { [POST_TEXT]: ["zero sync"] },
+            owned: [{ scopeKey: "member:bruno", normalizedName: "zero sync" }],
+          }),
+        ),
+      ),
+  );
+
+  it.effect(
+    "reads public circles without asking whether the circle is connected, since it stores only a score",
+    () =>
+      Effect.gen(function* () {
+        const scores = yield* scoreRecipients({
+          postId: POST_ID,
+          recipients: ["bruno"],
+          replyIds: ["reply-1"],
+        });
+
+        expect(scores).toStrictEqual([{ memberId: "bruno", relevance: 1 }]);
+        expect(Object.keys(scores[0] ?? {})).toStrictEqual(["memberId", "relevance"]);
+        expect(memory.confirmedScopes.length).toBeGreaterThan(0);
+        expect(
+          memory.confirmedScopes.every((scopes) =>
+            scopes.some((scope) => JSON.stringify(scope).includes('"teamId":"design"')),
+          ),
+        ).toBe(true);
+      }).pipe(
+        Effect.provide(
+          layerFor({
+            replyTexts: ["meilisearch keeps the index warm"],
+            written: { "meilisearch keeps the index warm": ["meilisearch"] },
+            owned: [{ scopeKey: "member:bruno", normalizedName: "meilisearch" }],
+          }),
+        ),
+      ),
   );
 
   it.effect("counts an entity once when both sources name it", () =>

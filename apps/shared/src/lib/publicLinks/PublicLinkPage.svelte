@@ -9,6 +9,7 @@
   import { page } from "$app/state";
   import ConnectViewerFrame from "$lib/connectViewer/ConnectViewerFrame.svelte";
   import PublicChatView from "$lib/publicLinks/chat/PublicChatView.svelte";
+  import PublicConversationView from "$lib/publicLinks/conversation/PublicConversationView.svelte";
   import { postBeacon } from "$lib/recapOpen";
   import { viewerCallQueryOptions } from "$lib/workspaceBanner/viewerCallQuery";
   import WorkspaceBanner from "$lib/workspaceBanner/WorkspaceBanner.svelte";
@@ -16,6 +17,7 @@
   import { PUBLIC_LINK_THEME_COLOR } from "./meta";
   import PublicDecisionView from "./PublicDecisionView.svelte";
   import PublicLinkMasthead from "./PublicLinkMasthead.svelte";
+  import PublicMessageView from "./PublicMessageView.svelte";
   import PublicPassportView from "./PublicPassportView.svelte";
   import PublicPostView from "./PublicPostView.svelte";
   import { snapshotSources } from "./snapshotSources";
@@ -66,6 +68,10 @@
           <PublicPostView {link} />
         {:else if link.kind === "decision"}
           <PublicDecisionView {link} />
+        {:else if link.kind === "chatMessage"}
+          <PublicMessageView {link} />
+        {:else if link.kind === "chatConversation"}
+          <PublicConversationView {link} />
         {:else}
           <PublicChatView {link} />
         {/if}

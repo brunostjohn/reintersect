@@ -53,6 +53,7 @@ model MemberAgentConversation {
   initiatedFromPostId     String?
   initiatedFromReply      TeamMessageBoardPostComment?                 @relation("ConversationInitiatedFromReply", fields: [initiatedFromReplyId], references: [id], onDelete: SetNull)
   initiatedFromReplyId    String?
+  initiatedFromDirectMessageId String?
   postExecutionEvent      TeamMessageBoardPostEvent?
   summaries               MemberAgentConversationSummary[]
   copiedFromId            String?
@@ -82,9 +83,11 @@ model MemberAgentConversation {
   @@index([lastRespondedById])
   @@index([copiedFromId])
   @@index([initiatedFromPostId, createdAt(sort: Desc)])
+  @@index([initiatedFromDirectMessageId])
   @@index([initiatedFromReplyId, purpose, parentId, deletedAt, createdAt, id], map: "AgentConversation_initiatedFromReplyId_purpose_idx")
   @@index([purpose, parentId, deletedAt, createdAt(sort: Desc), id], map: "AgentConversation_purpose_parentId_deletedAt_createdAt_idx")
   @@index([memberId, purpose, createdAt(sort: Desc), id], map: "AgentConversation_memberId_purpose_createdAt_idx")
+  @@index([memberId, parentId, deletedAt, lastRespondedAt(sort: Desc), id], map: "AgentConversation_memberId_lastRespondedAt_idx")
 }
 
 enum AgentCodingSandboxState {
@@ -608,7 +611,7 @@ model MemberAgentConversationEvent {
   queuedMessage      MemberAgentConversationQueuedMessage?
 
   @@unique([conversationId, sortPath])
-  @@index([parentId])
+  @@index([parentId, id])
   @@index([conversationId, parentId, sortPath(sort: Desc), id], map: "AgentConversationEvent_conversationId_parentId_sortPath_idx")
 }
 

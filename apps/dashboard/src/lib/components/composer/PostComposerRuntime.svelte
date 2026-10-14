@@ -8,6 +8,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { BeforePostStrip, draftText, useBeforePost } from "$lib/components/composer/beforePost";
   import ComposerFrame from "$lib/components/composer/ComposerFrame.svelte";
+  import { composerCircleId } from "$lib/components/composer/composerCircles";
   import {
     createComposerPersistence,
     getComposerSeed,
@@ -31,10 +32,12 @@
   interface Props {
     source: ResolvedComposerSource;
     circles: NonNullable<QueryResultType<typeof queries.circles.myCircles>>;
+    chatCircleIds: ReadonlyArray<string>;
+    circlesSettled: boolean;
     finalizeClose: (reason: ComposerCloseReason) => void;
   }
 
-  const { source, circles, finalizeClose }: Props = $props();
+  const { source, circles, chatCircleIds, circlesSettled, finalizeClose }: Props = $props();
 
   const isPhone = new IsPhone();
   const auth = useAuthContext();
@@ -78,9 +81,12 @@
 
   let frameRef = $state<ReturnType<typeof ComposerFrame> | null>(null);
 
-  const selectedCircle = $derived(
-    circles.find(({ team }) => team?.id === persistence.teamId)?.team,
+  const circleId = $derived(
+    source.type === "working"
+      ? composerCircleId({ requestedId: persistence.teamId, circles, chatCircleIds })
+      : persistence.teamId,
   );
+  const selectedCircle = $derived(circles.find(({ team }) => team?.id === circleId)?.team);
   const selectedConnection = useCircleConnection(() => selectedCircle?.id);
   const similarConversations = createSimilarConversationsSearch({
     title: titleEditor,
@@ -116,8 +122,14 @@
   const { saveAsDraft } = persistence;
   const canSaveDraft = $derived(saveAsDraft?.canSave ?? false);
 
-  const handleCircleSelect = (circleId: string) => {
+  $effect(() => {
+    if (!circlesSettled || circleId === persistence.teamId) return;
+
     persistence.teamId = circleId;
+  });
+
+  const handleCircleSelect = (pickedId: string) => {
+    persistence.teamId = pickedId;
     if (!isPhone.current) titleEditor.focus();
   };
   const shareGate = useMentionShareGate({
@@ -146,7 +158,8 @@
   {titleEditor}
   {contentEditor}
   {circles}
-  selectedCircleId={persistence.teamId}
+  selectedCircleId={circleId}
+  chatCirclesHidden={chatCircleIds.length > 0}
   onCircleSelect={handleCircleSelect}
   primaryLabel={m.common_actions_post()}
   primaryDisabled={!isSubmittable}

@@ -6,6 +6,7 @@ import {
   type ScheduleCallCapOptions,
   type ScheduleCallFinalizeSideEffectOptions,
   type ScheduleCallListenSideEffectOptions,
+  type SettleDmCallSideEffectOptions,
 } from "@reintersect/effect/calls";
 import { Clock, Effect, Layer, Match } from "effect";
 import { CallScheduling } from "#calls/scheduling";
@@ -79,6 +80,10 @@ export const CallSideEffectsLive = Layer.effect(
         scheduling
           .schedulePublicRecapRevalidation({ callIds: [callId], delayMs: 0 })
           .pipe(logEnqueueFailure("invalidatePublicPages", callId)),
+      settleDmCall: ({ callId }: SettleDmCallSideEffectOptions) =>
+        scheduling
+          .scheduleDmCallSettle({ callId, trigger: "ended", delayMs: 0 })
+          .pipe(logEnqueueFailure("settleDmCall", callId)),
     });
   }),
 );

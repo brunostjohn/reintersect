@@ -1,4 +1,3 @@
-import type { JSONContent } from "@tiptap/core";
 import type {
   ReintersectSearchCircle,
   ReintersectSearchResult,
@@ -9,24 +8,22 @@ import {
   getCirclePermalink,
   getConversationPermalink,
   getPersonPermalink,
-  getReplyPermalink,
 } from "@reintersect/effect/schema";
 import { CallSummaryDocumentKindSchema } from "@reintersect/effect/types";
 import { actorIdentity, appUrl, userDisplayName } from "@reintersect/effect/utils";
-import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Schema } from "effect";
-import { sharedRepliesOnly } from "#ai/tools/audience";
-import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import {
   callIdOfHit,
   collapseCallHits,
   makeCallResultHydrator,
 } from "#services/reintersectSearch/callResults";
+import { makeDirectMessageResultHydrator } from "#services/reintersectSearch/directMessageResults";
 import { collapseFileHits, fileIdOfHit } from "#services/reintersectSearch/fileHits";
 import { makeFileResultHydrator } from "#services/reintersectSearch/fileResults";
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
 import { makeImportedMessageResultHydrator } from "#services/reintersectSearch/importedMessageResults";
+import { makeMessageResultHydrator } from "#services/reintersectSearch/messageResults";
 
 const FormattedHit = Schema.Struct({
   caption: Schema.optional(Schema.String),
@@ -101,85 +98,74 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
   const hydrateFiles = makeFileResultHydrator(db);
   const hydrateImportedMessages = makeImportedMessageResultHydrator(db);
   const hydrateCalls = makeCallResultHydrator(db);
+  const hydrateDirectMessages = makeDirectMessageResultHydrator(db);
+  const hydrateMessages = makeMessageResultHydrator(db);
 
   return Effect.fn("ai.reintersectSearch.hydrate")(function* ({
     circles,
     hits,
     subject,
   }: HydrateSearchResultsOptions) {
-    const sharedOnly = yield* sharedRepliesOnly;
-
-    const [conversations, decisions, people, replies, filesById, importedMessagesById, callsById] =
-      yield* Effect.all([
-        db.teamMessageBoardPost.findMany({
-          where: {
-            id: { in: idsForIndex(hits, "posts") },
-            team: activeCircleWhere(subject),
-          },
-          select: {
-            id: true,
-            createdAt: true,
-            teamId: true,
-            author: { select: ACTOR_IDENTITY_SELECT },
-          },
-        }),
-        db.teamMessageBoardPostDecision.findMany({
-          where: {
-            currentForPost: { isNot: null },
-            id: { in: idsForIndex(hits, "decisions") },
-            post: { team: activeCircleWhere(subject) },
-          },
-          select: {
-            id: true,
-            createdAt: true,
-            postId: true,
-            summaryText: true,
-            titleText: true,
-            post: { select: { teamId: true } },
-          },
-        }),
-        db.member.findMany({
-          where: {
-            id: { in: idsForIndex(hits, "members") },
-            deactivated: false,
-            organizationId: subject.orgId,
-          },
-          select: {
-            id: true,
-            subtitle: true,
-            user: { select: { firstName: true, lastName: true, name: true } },
-          },
-        }),
-        db.teamMessageBoardPostComment.findMany({
-          where: {
-            id: { in: idsForIndex(hits, "comments") },
-            post: { team: activeCircleWhere(subject) },
-            ...(sharedOnly ? CONNECT_SHARED_REPLY_WHERE : {}),
-          },
-          select: {
-            id: true,
-            createdAt: true,
-            author: { select: ACTOR_IDENTITY_SELECT },
-            post: { select: { id: true, teamId: true, title: true } },
-            repliesToId: true,
-          },
-        }),
-        hydrateFiles({ circles, hits, subject }),
-        hydrateImportedMessages({ circles, hits, subject }),
-        hydrateCalls({ circles, hits, subject }),
-      ]);
-
-    const resolvedReplies = yield* Effect.forEach(replies, (reply) =>
-      convertToPlainText("title", reply.post.title as JSONContent).pipe(
-        Effect.map((conversationTitle) => ({ ...reply, conversationTitle })),
-      ),
-    );
+    const [
+      conversations,
+      decisions,
+      people,
+      messagesById,
+      filesById,
+      importedMessagesById,
+      callsById,
+      directMessagesById,
+    ] = yield* Effect.all([
+      db.teamMessageBoardPost.findMany({
+        where: {
+          id: { in: idsForIndex(hits, "posts") },
+          team: activeCircleWhere(subject),
+        },
+        select: {
+          id: true,
+          createdAt: true,
+          teamId: true,
+          author: { select: ACTOR_IDENTITY_SELECT },
+        },
+      }),
+      db.teamMessageBoardPostDecision.findMany({
+        where: {
+          currentForPost: { isNot: null },
+          id: { in: idsForIndex(hits, "decisions") },
+          post: { team: activeCircleWhere(subject) },
+        },
+        select: {
+          id: true,
+          createdAt: true,
+          postId: true,
+          summaryText: true,
+          titleText: true,
+          post: { select: { teamId: true } },
+        },
+      }),
+      db.member.findMany({
+        where: {
+          id: { in: idsForIndex(hits, "members") },
+          deactivated: false,
+          organizationId: subject.orgId,
+        },
+        select: {
+          id: true,
+          subtitle: true,
+          user: { select: { firstName: true, lastName: true, name: true } },
+        },
+      }),
+      hydrateMessages({ circles, hits, subject }),
+      hydrateFiles({ circles, hits, subject }),
+      hydrateImportedMessages({ circles, hits, subject }),
+      hydrateCalls({ circles, hits, subject }),
+      hydrateDirectMessages({ hits, subject }),
+    ]);
 
     const circlesById = byId(circles);
     const conversationsById = byId(conversations);
     const decisionsById = byId(decisions);
     const peopleById = byId(people);
-    const repliesById = byId(resolvedReplies);
 
     return pipe(
       collapseCallHits(collapseFileHits(hits)),
@@ -234,8 +220,8 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
                   ),
                   id: conversation.id,
                   title: excerpt(
-                    hit.betterTitle,
                     hit.titleWithoutMarkdown,
+                    hit.betterTitle,
                     "Untitled conversation",
                   ),
                   url: getConversationPermalink({
@@ -246,37 +232,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
                 })),
               ),
             ),
-            Match.when("comments", () =>
-              pipe(
-                Option.all({
-                  circle: pipe(
-                    HashMap.get(repliesById, hit.id),
-                    Option.flatMap((reply) => HashMap.get(circlesById, reply.post.teamId)),
-                  ),
-                  reply: HashMap.get(repliesById, hit.id),
-                }),
-                Option.map(({ circle, reply }) => ({
-                  kind: "reply" as const,
-                  authorName: actorIdentity(reply.author).name,
-                  circle: circleContext(circle),
-                  conversationId: reply.post.id,
-                  conversationTitle: reply.conversationTitle,
-                  createdAt: reply.createdAt,
-                  excerpt: excerpt(
-                    hit._formatted?.contentWithoutMarkdown,
-                    hit.contentWithoutMarkdown,
-                  ),
-                  id: reply.id,
-                  url: getReplyPermalink({
-                    origin: appUrl,
-                    parentReplyId: reply.repliesToId,
-                    postId: reply.post.id,
-                    replyId: reply.id,
-                    teamSlug: circle.slug,
-                  }),
-                })),
-              ),
-            ),
+            Match.when("comments", () => HashMap.get(messagesById, hit.id)),
             Match.when("decisions", () =>
               pipe(
                 Option.all({
@@ -309,6 +265,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
               ),
             ),
             Match.when("importedMessages", () => HashMap.get(importedMessagesById, hit.id)),
+            Match.when("directMessages", () => HashMap.get(directMessagesById, hit.id)),
             Match.when("calls", () =>
               Option.flatMap(callIdOfHit(hit), (id) => HashMap.get(callsById, id)),
             ),

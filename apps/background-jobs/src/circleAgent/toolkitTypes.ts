@@ -1,11 +1,12 @@
 import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { CurrentUser } from "@reintersect/effect/services";
 import type { Tool as AiSdkTool, ToolSet } from "ai";
-import type { Data, Effect, Option } from "effect";
-import type { Audience } from "#ai/tools/audience";
+import type { Effect, Option } from "effect";
+import type { Audience, PairAudience } from "#ai/tools/audience";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
 import type { CircleAgentReplyTarget } from "./contextTypes";
-import { Context } from "effect";
+import type { AgentActionStore } from "./ledgerTypes";
+import { Context, Data } from "effect";
 
 export interface CircleAgentToolCapabilities {
   readonly memory: boolean;
@@ -25,17 +26,46 @@ export interface ScheduleCallToolOptions {
   readonly connectedCircle: boolean;
 }
 
+export interface CircleAgentToolOffers {
+  readonly memoryWrites: boolean;
+  readonly connections: boolean;
+  readonly pin: boolean;
+  readonly checkBack: boolean;
+  readonly scheduleCall: boolean;
+}
+
+export type DirectAgentToolOffers = Pick<
+  CircleAgentToolOffers,
+  "memoryWrites" | "connections" | "scheduleCall"
+>;
+
+export type CircleAgentToolPlace = Data.TaggedEnum<{
+  Circle: {
+    readonly audience: CircleAudience;
+    readonly mode: CircleAgentTrigger;
+    readonly agentReply: CircleAgentReplyTarget;
+  };
+  Direct: {
+    readonly audience: PairAudience;
+    readonly offers: DirectAgentToolOffers;
+    readonly tools: ToolSet;
+    readonly store: AgentActionStore;
+  };
+}>;
+
+export const CircleAgentToolPlace = Data.taggedEnum<CircleAgentToolPlace>();
+
+export type CirclePlace = Data.TaggedEnum.Value<CircleAgentToolPlace, "Circle">;
+
 export interface BuildCircleAgentToolsOptions {
   readonly turnId: string;
-  readonly mode: CircleAgentTrigger;
+  readonly place: CircleAgentToolPlace;
   readonly capabilities: CircleAgentToolCapabilities;
-  readonly audience: CircleAudience;
   readonly memoryPermissions: AgentMemoryToolContextValue;
   readonly currentUser: Context.Tag.Service<typeof CurrentUser>;
   readonly connections: Option.Option<Record<string, AiSdkTool>>;
   readonly outcomeTools: ToolSet;
   readonly callTools: ToolSet;
-  readonly agentReply: CircleAgentReplyTarget;
   readonly timeZone: string | null;
   readonly inputModalities: ReadonlyArray<string>;
   readonly onLimitReached: Effect.Effect<void>;

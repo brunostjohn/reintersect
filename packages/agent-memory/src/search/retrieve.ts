@@ -208,6 +208,7 @@ export const retrieveMemories = Effect.fn("agentMemory.retrieve")(function* ({
     limit,
     nowMillis,
     queryEntities: confirmed,
+    scopes,
     subject,
   });
 });

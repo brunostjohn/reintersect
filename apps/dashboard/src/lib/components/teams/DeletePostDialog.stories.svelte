@@ -11,3 +11,4 @@
 
 <Story name="Author" args={{ viewerIsAuthor: true }} />
 <Story name="Admin not author" />
+<Story name="Derived from chat" args={{ fromChat: true }} />

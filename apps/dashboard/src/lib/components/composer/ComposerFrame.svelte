@@ -4,9 +4,9 @@
   import type { queries } from "@reintersect/zero";
   import type { Snippet } from "svelte";
   import type { EmojiPick } from "$lib/customEmoji";
+  import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Paperclip from "@lucide/svelte/icons/paperclip";
-  import Send from "@lucide/svelte/icons/send";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
@@ -25,6 +25,7 @@
     contentEditor: TiptapController;
     circles: NonNullable<QueryResultType<typeof queries.circles.myCircles>>;
     selectedCircleId: string | null;
+    chatCirclesHidden: boolean;
     onCircleSelect: (circleId: string) => void;
     primaryLabel: string;
     primaryDisabled: boolean;
@@ -40,6 +41,7 @@
     contentEditor,
     circles,
     selectedCircleId,
+    chatCirclesHidden,
     onCircleSelect,
     primaryLabel,
     primaryDisabled,
@@ -84,7 +86,7 @@
         class="relative flex min-w-0 items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top)+1rem)]"
       >
         <Drawer.Close
-          class="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-accent hover:text-foreground active:bg-muted"
+          class="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted"
           aria-label={m.common_a11y_close_composer()}
         >
           <X class="size-5" />
@@ -205,6 +207,7 @@
   <TeamSelector
     {circles}
     {selectedCircleId}
+    {chatCirclesHidden}
     {compact}
     bind:this={teamSelectorRef}
     onSelect={onCircleSelect}
@@ -224,7 +227,7 @@
       {#if primaryPending}
         <LoaderCircle class="size-5 animate-spin" />
       {:else}
-        <Send class="size-5" />
+        <ArrowUp class="size-5" />
       {/if}
     {:else}
       {#if primaryPending}

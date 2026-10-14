@@ -31,7 +31,7 @@
 
 <CircleSettingsPage
   {slug}
-  title={m.common_labels_apps()}
+  title={m.settings_circle_webhooks_title()}
   description={m.settings_circle_apps_description()}
 >
   {#if !streamsQuery.stale && streamsQuery.error}
@@ -39,7 +39,7 @@
       class="flex min-h-40 items-center justify-center rounded-xl border border-muted-foreground/20 px-4 text-center"
     >
       <p class="text-sm text-muted-foreground" role="alert">
-        {m.circles_apps_load_failed()}
+        {m.settings_circle_webhooks_load_failed()}
       </p>
     </div>
   {:else if loading}
@@ -67,7 +67,7 @@
     </div>
   {:else}
     <ul
-      aria-label={m.circles_apps_label()}
+      aria-label={m.settings_circle_webhooks_title()}
       class="divide-y divide-border/70 overflow-hidden rounded-xl border border-muted-foreground/20"
     >
       <li>

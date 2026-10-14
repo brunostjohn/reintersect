@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Sidebar, setIsPhoneContext } from "@reintersect/ui";
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
+  import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import AgentItem from "$lib/components/ui/sidebar/agents/AgentItem.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
-  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import { useSidebarSections } from "$lib/preferences";
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
@@ -73,40 +74,25 @@
   setIsPhoneContext();
   useSidebarSections().bindUser(SESSION.userId);
 
-  const mutationResult = () => ({
-    client: Promise.resolve({ type: "success" }),
-    server: Promise.resolve({ type: "success" }),
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: "static", refetchOnWindowFocus: false } },
   });
 
-  const materialize = () => ({
-    current: undefined,
-    details: { type: "complete" },
-    destroy: () => undefined,
-    updateTTL: () => undefined,
-  });
-
-  setContext(ZERO_CONTEXT_KEY, {
-    clientID: "storybook",
-    context: SESSION,
-    current: {
-      preload: () => ({ complete: Promise.resolve(), cleanup: () => undefined }),
-    },
-    mutate: mutationResult,
-    destroyView: () => undefined,
-    materialize,
-  });
+  setStoryZero(() => ({ current: undefined, details: COMPLETE }), undefined, SESSION);
 </script>
 
-<div class="w-72 bg-background p-2 text-foreground">
-  <Sidebar.Provider class="min-h-0">
-    <Sidebar.Content class="max-h-64">
-      <SidebarSection sectionKey="agents" label="Agents">
-        <Sidebar.Menu>
-          {#each conversations as agent (agent.id)}
-            <AgentItem agent={agent as never} />
-          {/each}
-        </Sidebar.Menu>
-      </SidebarSection>
-    </Sidebar.Content>
-  </Sidebar.Provider>
-</div>
+<QueryClientProvider client={queryClient}>
+  <div class="w-72 bg-background p-2 text-foreground">
+    <Sidebar.Provider class="min-h-0">
+      <Sidebar.Content class="max-h-64">
+        <SidebarSection sectionKey="agents" label="Agents">
+          <Sidebar.Menu>
+            {#each conversations as agent (agent.id)}
+              <AgentItem agent={agent as never} />
+            {/each}
+          </Sidebar.Menu>
+        </SidebarSection>
+      </Sidebar.Content>
+    </Sidebar.Provider>
+  </div>
+</QueryClientProvider>

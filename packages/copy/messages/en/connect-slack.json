@@ -12,5 +12,14 @@
   "connect_slack_view_in_full": "View in full",
   "connect_slack_notice_connected": "This channel is now connected to {workspace}'s {circle} circle on Reintersect. Each message here opens a conversation their team can see; reply in threads to keep it together. To remove your own messages from Reintersect, use `/reintersect forget-me`.",
   "connect_slack_notice_follow_along": "Follow along on Reintersect",
-  "connect_slack_notice_disconnected": "This channel is no longer connected to {workspace}'s {circle} circle on Reintersect. Messages here stay in Slack and are no longer shared."
+  "connect_slack_notice_disconnected": "This channel is no longer connected to {workspace}'s {circle} circle on Reintersect. Messages here stay in Slack and are no longer shared.",
+  "connect_slack_inbound_unshowable": "A Slack message Reintersect can't show.",
+  "connect_slack_inbound_open": "Open it in Slack.",
+  "connect_slack_file_unnamed": "A Slack file",
+  "connect_slack_file_too_large": "{name} is too large to copy. Open it in Slack.",
+  "connect_slack_file_unavailable": "{name} couldn't be copied. Open it in Slack.",
+  "connect_slack_file_uncopyable": "{name} is a file Reintersect can't copy. Open it in Slack.",
+  "connect_slack_file_uncopyable_unnamed": "A file Reintersect can't copy. Open it in Slack.",
+  "connect_slack_files_uncopied": "{count, plural, one {{count} file} other {{count} files}} couldn't be copied. Open it in Slack.",
+  "connect_slack_file_pending": "{name} is still copying from Slack."
 }

@@ -10,7 +10,7 @@ import {
 } from "@reintersect/database";
 import { Effect } from "effect";
 import { BRUNO_CTX, createAllDbsLayer, runZQL } from "#__test__/index";
-import { notificationQueries } from "#queries/notifications";
+import { NOTIFICATIONS_TOUCHING_MY_WORK_LIMIT, notificationQueries } from "#queries/notifications";
 
 const PAGE = { dir: "backward", limit: 500, start: null } as const;
 
@@ -111,6 +111,24 @@ describe("notifications.touchingMyWork", () => {
         const rows = yield* touchingMyWork(true);
 
         expect(rows.map(({ id }) => id)).toStrictEqual([archived]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "caps the leading run at the newest rows",
+    () =>
+      Effect.gen(function* () {
+        const start = Date.parse("2026-09-01T10:00:00.000Z");
+        const seeded = yield* Effect.forEach(
+          Array.from({ length: NOTIFICATIONS_TOUCHING_MY_WORK_LIMIT + 2 }, (_, index) => index),
+          (index) =>
+            seedNotification({ relevance: 0.9, createdAt: new Date(start + index * 60_000) }),
+        );
+
+        const rows = yield* touchingMyWork();
+
+        expect(rows.map(({ id }) => id)).toStrictEqual(seeded.slice(2).reverse());
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

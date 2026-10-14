@@ -1,4 +1,5 @@
 import type { ActorIdentityKind } from "@reintersect/effect/clientUtils";
+import type { Component } from "svelte";
 import type { FromAdapter } from "#svelte/adapters/reactiveQuery.ts";
 
 export interface MentionTargetArgs {
@@ -50,6 +51,7 @@ export interface PostMentionCircleData {
 
 export interface PostMentionData {
   readonly title: unknown;
+  readonly aiGeneratedTitle?: string | null;
   readonly content: unknown;
   readonly createdAt: number | null;
   readonly replyCount: number;
@@ -89,4 +91,23 @@ export interface MentionDataAdapter {
   readonly usePost: FromAdapter<PostMentionData, MentionTargetArgs>;
   readonly useCircle: FromAdapter<CircleMentionData, MentionTargetArgs>;
   readonly useAgentConversation: FromAdapter<AgentConversationMentionData, MentionTargetArgs>;
+}
+
+export interface PersonCardExtraProps {
+  readonly memberId: string;
+  readonly class?: string;
+}
+
+export interface PersonCardExtras {
+  readonly avatarBadge: Component<Pick<PersonCardExtraProps, "memberId">>;
+  readonly avatarFaceClass: string;
+  readonly details: Component<PersonCardExtraProps>;
+}
+
+export interface CircleCardExtraProps {
+  readonly slug: string;
+}
+
+export interface CircleCardExtras {
+  readonly card: Component<CircleCardExtraProps>;
 }

@@ -113,6 +113,24 @@ describe("useCircleNotificationMute", () => {
     cleanup();
   });
 
+  it("waits out a mute longer than the browser timer limit without spinning", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const { circleMute, cleanup } = createCircleMute({
+      notificationsMutedAt: Date.now(),
+      notificationsMutedUntil: Date.now() + 29 * day,
+    });
+
+    await vi.advanceTimersByTimeAsync(25 * day);
+    flushSync();
+    expect(circleMute.isMuted).toBe(true);
+    expect(vi.getTimerCount()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(4 * day);
+    flushSync();
+    expect(circleMute.isMuted).toBe(false);
+    cleanup();
+  });
+
   it("clears an active expiry timer on teardown", () => {
     const { cleanup } = createCircleMute({
       notificationsMutedAt: Date.now(),
@@ -134,10 +152,26 @@ describe("useCircleNotificationMute", () => {
       notificationsMutedUntil: null,
     });
 
-    await expect(circleMute.setMute("one_hour")).resolves.toBe(true);
+    await expect(circleMute.setMute({ preset: "one_hour" })).resolves.toBe(true);
     expect(zeroMock.setNotificationMute).toHaveBeenCalledWith({
       preset: "one_hour",
       teamSlug: "all-hands",
+    });
+    cleanup();
+  });
+
+  it("forwards a typed mute time to the mutation", async () => {
+    const { circleMute, cleanup } = createCircleMute({
+      notificationsMutedAt: null,
+      notificationsMutedUntil: null,
+    });
+    const until = Date.now() + 3 * 60 * 60 * 1000;
+
+    await expect(circleMute.setMute({ preset: "custom", until })).resolves.toBe(true);
+    expect(zeroMock.setNotificationMute).toHaveBeenCalledWith({
+      preset: "custom",
+      teamSlug: "all-hands",
+      until,
     });
     cleanup();
   });
@@ -153,7 +187,7 @@ describe("useCircleNotificationMute", () => {
       notificationsMutedUntil: null,
     });
 
-    await circleMute.setMute("eight_hours");
+    await circleMute.setMute({ preset: "eight_hours" });
     await Promise.resolve();
 
     expect(zeroMock.standardErrorHandler).toHaveBeenCalledOnce();

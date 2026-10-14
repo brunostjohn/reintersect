@@ -30,6 +30,7 @@
     className,
   )}
   aria-hidden={!skeleton.showSkeleton}
+  data-shimmer-paused={skeleton.showSkeleton ? undefined : ""}
   {...restProps}
   {@attach syncShimmerPhase}
 ></svelte:element>

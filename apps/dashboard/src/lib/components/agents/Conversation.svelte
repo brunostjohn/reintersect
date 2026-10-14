@@ -17,6 +17,7 @@
   import { provideConversationDisclosure } from "$lib/components/agents/disclosure";
   import { useConversationAttention } from "$lib/components/agents/hooks";
   import { setComposerSendContext } from "$lib/components/agents/mdx/composerSendContext";
+  import { conversationTitle } from "$lib/components/agents/model";
   import {
     ConversationPanel,
     ConversationPanelDrawer,
@@ -29,6 +30,7 @@
     provideActivityNavigator,
   } from "$lib/components/agents/panel/activity";
   import { PreviewNavigator, providePreviewNavigator } from "$lib/components/agents/panel/browser";
+  import PaneMotionGroup from "$lib/components/agents/panel/PaneMotionGroup.svelte";
   import {
     PaneMotion,
     paneGroupContentWidth,
@@ -66,7 +68,7 @@
     ts.title = core.conversationMissing
       ? m.agents_conversation_not_found_page_title()
       : m.agents_conversation_page_title({
-          title: core.convo.current?.title ?? m.common_labels_new_chat(),
+          title: conversationTitle(core.convo.current?.title),
         });
   });
 
@@ -75,6 +77,7 @@
     conversationId: () => core.conversationId,
     conversationReady: () => core.conversationConfirmed || core.conversationReady,
     lastRespondedAt: () => core.convo.current?.lastRespondedAt ?? undefined,
+    opened: () => true,
   });
 
   setComposerSendContext(core.composerSend);
@@ -139,6 +142,7 @@
         !listController.openingPending &&
         !listController.navigationPending &&
         (listController.total > 0 || listController.complete)),
+    "agents.conversation",
   );
   let panelPane = $state<ReturnType<typeof Resizable.Pane> | null>(null);
   let panelPaneElement = $state<HTMLElement | null>(null);
@@ -238,12 +242,7 @@
     </div>
   {:else}
     <div class="relative h-full w-full">
-      <Resizable.PaneGroup
-        direction="horizontal"
-        onLayoutChange={panel.rememberLayout}
-        data-pane-animating={paneMotion.direction}
-        ontransitionend={paneMotion.ontransitionend}
-      >
+      <PaneMotionGroup motion={paneMotion} onLayoutChange={panel.rememberLayout}>
         <Resizable.Pane
           order={1}
           defaultSize={showSidePanel ? 100 - panelDefaultSize : 100}
@@ -277,7 +276,7 @@
             <ConversationPanel {core} {panel} clampWidth={paneMotion.contentWidth} />
           </Resizable.Pane>
         {/if}
-      </Resizable.PaneGroup>
+      </PaneMotionGroup>
       {#if showSidePanel && showDesktopTopbar}
         <div
           data-desktop-titlebar-controls
@@ -291,24 +290,8 @@
       <ConversationPanelDrawer
         {core}
         {panel}
-        title={core.convo.current?.title ?? m.common_labels_new_chat()}
+        title={conversationTitle(core.convo.current?.title)}
       />
     {/if}
   {/if}
 </main>
-
-<style>
-  main :global([data-pane-animating] > [data-pane]) {
-    transition-property: flex-grow;
-  }
-
-  main :global([data-pane-animating="open"] > [data-pane]) {
-    transition-duration: 220ms;
-    transition-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
-  }
-
-  main :global([data-pane-animating="close"] > [data-pane]) {
-    transition-duration: 180ms;
-    transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
-  }
-</style>

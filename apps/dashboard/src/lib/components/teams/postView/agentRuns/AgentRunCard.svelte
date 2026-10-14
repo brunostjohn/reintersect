@@ -34,8 +34,8 @@
 
   interface Props {
     run: ExecuteRun;
-    postId: string;
-    teamId: string;
+    postId?: string;
+    teamId?: string;
     onDelete: (conversationId: string) => void;
     live?: boolean;
     surface?: "post" | "reply";

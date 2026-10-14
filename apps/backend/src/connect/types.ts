@@ -2,6 +2,7 @@ import type {
   ConnectPeerKind,
   ConnectPeerStatus,
   SlackReplyBlock,
+  TeamKind,
 } from "@reintersect/effect/schema";
 
 export interface OwnPeer {
@@ -14,6 +15,12 @@ export interface OwnPeer {
 }
 
 export type ConnectActingSide = "host" | "peer";
+
+export interface CircleKindChange {
+  readonly teamId: string;
+  readonly from: TeamKind;
+  readonly to: TeamKind;
+}
 
 export interface KeyedConnection {
   readonly id: string;

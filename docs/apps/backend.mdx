@@ -86,7 +86,7 @@ sign-in.
 | --- | --- |
 | `rpc.ts`, `handlers.ts` | `ConnectRPC` at `/rpc/connect` (`PaidRpcMiddleware`) and its handlers, plus `ConnectInviteApiLive` |
 | `access.ts`, `flag.ts` | `requireConnectAccess` (the `connect` flag), `assertCircleAdmin` (an enabled owner or admin membership of the circle), `loadConnectionForAdmin(connectionId)` (the caller's own peer row, then that check) and `loadHostConnectionForAdmin`; `connectEnabled` reads the `connect` PostHog flag |
-| `peers.ts`, `invite.ts`, `join.ts`, `backfill.ts`, `zeroTransaction.ts` | Host connection creation, invites, joining as a Reintersect peer (the mirrored circle is created with `teamServerMutators.create` inside the same Prisma transaction), backfill rows, disconnect and retry |
+| `peers.ts`, `invite.ts`, `join.ts`, `backfill.ts` | Host connection creation, invites, joining as a Reintersect peer (the mirrored circle is created with `teamServerMutators.create` inside the same Prisma transaction through `runZeroInPrismaTransaction` from `src/zero/effect/prismaTransaction.ts`), backfill rows, disconnect and retry |
 | `deliveries.ts` | `cancelPendingDeliveries`, which cancels a peer's pending incoming rows on a disconnect or when a paused chat peer is replaced |
 | `rateLimit.ts`, `serviceUnavailable.ts` | `consumeConnectBudget`, the one token-bucket check behind every Connect budget (429 `RateLimitError` when exhausted, 503 when the store fails), and `serviceUnavailable`, which logs the failing tag and answers 503 |
 | `link.ts`, `avatar.ts`, `avatarApi.ts` | Read-only link keys (`readOnlyUrl` on the share app's `shareUrl` origin, `verifyReadOnlyKey`, only for a connection with a chat peer through `READ_ONLY_LINK_CONNECTION_WHERE`) and rotation; the public avatar endpoint |
@@ -713,19 +713,40 @@ sent whole in one JSON response.
 
 ## Search answer
 
-`src/routes/searchAnswer.ts` serves `POST /search/answer` behind the paid middleware. It backs the
-dashboard search box's one sentence answer and stays silent with a 204 whenever it cannot answer:
-the `memoryExtras` flag is off for the person, subscription routing is off, the member has no
-subscription model route, retrieval returned neither a fact nor a passage, or the model failed or
-replied `NO_ANSWER`. Every other failure is logged and answered the same way, so the search box
-never sees a 500 from this route. The model call has no timeout of its own: the answer is its own
-request, fired only once the palette's results are final, so a slow answer never holds the results
-back, and an earlier cap dropped the slow tail as silently as a real `NO_ANSWER`. The backend
-server's idle timeout still ends a request that sends nothing for too long.
+`src/routes/searchAnswer.ts` serves `POST /search/answer` behind the paid middleware and answers
+with one JSON `SearchAnswer`; the mobile search screen uses it. `src/routes/searchAnswerStream.ts`
+serves `POST /search/answer/stream`, which the dashboard palette uses. Both stay silent with a 204
+whenever they cannot answer: subscription routing is off, the `memoryExtras` flag is off for the
+person, the member has no subscription model route, or retrieval returned neither a fact nor a
+passage. Every other failure before an answer starts is logged and answered the same way, so the
+search box never sees a 500 from these routes. The JSON route also answers 204 when the model
+failed or replied `NO_ANSWER`.
+
+Both routes share `prepareSearchAnswer` (`src/searchAnswer/prepare.ts`). It reads the routing
+kill switch first, then runs the flag check, `resolveSubscriptionRoute` and
+`searchAnswerRetrieval` concurrently, failing fast on the first gate that says no (the reason lands
+on the `search.answer.prepare` span as `search.answer.skipped`). A member without a subscription
+route therefore costs at most the retrieval work done before the route resolved, which is
+interrupted.
+
+The stream is Server-Sent Events built by `searchAnswerEvents` (`src/searchAnswer/events.ts`), one
+`SearchAnswerEventSchema` frame per `data:` line plus the shared heartbeat: `{ kind: "sources" }`
+as soon as the headers go out (retrieval found something, so an answer is coming), then exactly one
+of `{ kind: "answer", answer }` or `{ kind: "none" }` (the model failed or replied `NO_ANSWER`).
+Generation waits until `SEARCH_ANSWER_SETTLE` (one second) has passed since the request arrived
+(`search.answer.settle` span). The palette fires the request 350 ms after the last keystroke, so the
+model only starts once the question has been still for about 1.35 s, about the same as the old
+client dwell; a member who types on aborts the request, Bun interrupts the handler fiber, and no
+model call is made. The model call has no timeout of its own, since an earlier cap dropped the slow
+tail as silently as a real `NO_ANSWER`, and the heartbeat keeps the server's idle timeout from
+closing a stream while a slow model writes.
 
 `src/searchAnswer/retrieval.ts` owns the evidence: `searchAnswerRetrieval` reads the circle ids the
-member belongs to, then runs three sources concurrently over the member, circle, and workspace
-scopes: `AgentMemory.retrieve`, `searchAgentMessages` over the `agentMessages` index with the
+member belongs to, then runs its sources concurrently over the member, circle, and workspace
+scopes. Each source's follow-up read starts as soon as that source returns rather than after the
+slowest one: the decision provenance for the retrieved memories (`search.memoryDecisions`) and the
+circle slugs for the matched posts (`search.answer.postTargets`). The sources are
+`AgentMemory.retrieve`, `searchAgentMessages` over the `agentMessages` index with the
 member's access filter, `searchCalls` over the `calls` index with the member's circles (up to four
 call moments, cited as conversations of kind `call` that link to the recap), and
 `AgentMemory.entities.findPeople` for the topic. Person work lives in
@@ -1513,7 +1534,9 @@ Three Zero server overrides carry the call gestures and reactions:
   (`src/mutations/server/quoteValidation.ts`) returns `{count, callQuotes}` and dispatches a
   `call` quote source to `validateCallQuote` (`src/mutations/server/callQuoteValidation.ts`). It
   requires the call's circle to have the session as an active member ("Quotes must reference a call
-  you can read"), then `verifyCallQuote` reads the segments with `seq` from `fromSeq` to `toSeq` of
+  you can read"), then the transcript check (`verifyCallQuoteInTransaction` in a mutator, through
+  ZQL on the mutator's transaction; `verifyCallQuote` through Prisma only for the call chat's HTTP
+  route) reads the segments with `seq` from `fromSeq` to `toSeq` of
   the summarised transcript version (`summaryTranscriptVersion ?? transcriptVersion`) and checks
   that the source's `postId` is the call's, `spokenAt` is within one second of
   `timelineOriginMs + startMs` (or is `null` when the call has no timeline origin, and only then),
@@ -1535,7 +1558,16 @@ Three Zero server overrides carry the call gestures and reactions:
   `callMessage` (`source: "chat"`), and `callSummary` (`source: "summary"`) quote as a
   `PostedCallQuote`, and `comment.create` and `post.create` capture one `call_quote_posted` with
   `destination: "conversation"` and that `source` (plus `turn_count` for a transcript quote) per
-  quote (`captureCallQuotesPosted`, `$insert_id: quote-<messageId>-<index>`).
+  quote (`captureCallQuotesPosted`, `$insert_id: quote-<messageId>-<index>`). A 1:1 call's quote
+  never passes `validateCallQuote`, since it has no circle. `message.create` and `message.edit`
+  run `validateDmQuotes` (`src/mutations/server/dmQuoteValidation.ts`) on the quotes a DM adds and
+  store the content it returns, with anchors canonicalised as in a reply. A `call` quote must be
+  of the call between the sender and the recipient and pass `verifyCallQuote`
+  (`validateDmCallQuote`; a 1:1 source's `postId` is `null`, like the call's). `callMessage` and
+  `callSummary` quotes are refused ("Quotes must reference a call you can read"). Every other
+  quote, including one that does not decode, goes through `validateQuotes` as the sender and
+  again as the recipient, so a `post`, `reply` or `video` quote is stored only when both can read
+  the source. `message.create` captures `call_quote_posted` with `destination: "dm"`.
 - **Do it.** `ai.executePost` accepts an optional `call` window (`ExecuteCallWindowSchema`: `echoId`
   of 1 to 200 characters, `fromMs >= 0`, `toMs > fromMs`). `requireCallDoItPost` first checks
   through Prisma that the caller is an active member of the conversation's circle, answering
@@ -1594,8 +1626,9 @@ cannot: they replace the placeholder share token, insert `callInvite` rows and, 
 defer the `call-scheduled` notification, the reminder 10 minutes before the start and the invite
 emails. The `calls.cancel` override is the authority for cancelling: it checks the caller with
 `loadCallForMember` and `canEndCall`, then cancels with a Prisma `updateMany` guarded by
-`status: "scheduled", startedAt: null`, and fails with `CallNotScheduledError` when a join won the
-race. The optimistic client write only updates the local view. It then defers cancellation emails
+`status: "scheduled", startedAt: null` and by `OR: [{ teamId: { not: null } }, { scheduledFor: { not: null } }]`,
+so a ringing 1:1 call can never be cancelled this way, and fails with `CallNotScheduledError` when a
+join won the race. The optimistic client write only updates the local view. It then defers cancellation emails
 for invites that were sent and removes the call's notifications. The `calls.reschedule` override
 replays the client move and, when `scheduleSequence` changed, defers the `moved` invite emails, the
 reminder for the new start (`scheduleCallReminder`, deduplicated per start time), the `call-moved`
@@ -1622,13 +1655,18 @@ server overrides live in `src/mutations/server/publicLinks.ts`.
 | --- | --- |
 | `snapshot/index.ts` | `buildPublicLinkSnapshot` (per kind, then the 2 MB `PUBLIC_LINK_SNAPSHOT_MAX_BYTES` cap, `PublicLinkTooLargeError`) and `writePublicLinkSnapshot` (the post-commit upsert, retried on connection and conflict errors; on final failure it deletes the link carrying that token) |
 | `snapshot/viewContext.ts`, `snapshot/viewMedia.ts` | `publicViewContext`, the `ViewContext` the Connect loaders run over for a public post or decision (`publicPostId`, the public `ViewLinks`), `publicLinkMedia` (the media manifest) and `withoutVideoPlayback` |
-| `snapshot/post.ts`, `snapshot/decision.ts` | The post snapshot (`viewConversationFor` plus up to 1000 replies, `PUBLIC_POST_REPLY_LIMIT`) and the decision snapshot |
+| `snapshot/post.ts`, `snapshot/decision.ts` | The post snapshot (`viewConversationFor` plus up to 1000 replies, `PUBLIC_POST_REPLY_LIMIT`) and the decision snapshot, which reads the post under `PUBLIC_POST_WHERE` and hands a conversation Reintersect made from chat to `snapshot/chatDecision.ts` |
+| `snapshot/chatRows.ts` | The public rule for chat content and its loaders: `VISIBLE_MESSAGE_WHERE` (not internal, not under an internal parent, any author), `PUBLIC_POST_WHERE` (a written post, or a made conversation with at least one public message; never an app stream post or a merged one), `loadPublicConversationEvents` (the latest `PUBLIC_CHAT_MESSAGE_LIMIT` = 1000 events and how many earlier messages were left out), `countPublicMessages`, `loadPublicMessage`, `loadQuotedMessages` |
+| `snapshot/chatMessage.ts`, `snapshot/chatConversation.ts`, `snapshot/chatDecision.ts` | The chat message snapshot, the chat conversation snapshot (`whole` or `outcome`; `no_conversation` when a made conversation has no public message) and the Decision of a made conversation |
+| `snapshot/chatFreeze.ts`, `snapshot/chatBody.ts`, `snapshot/chatFiles.ts`, `snapshot/chatQuotes.ts`, `snapshot/chatRuns.ts` | `freezeChat` (rows to `PublicChatMessage` values and one resources bundle over a closed scope), `publicChatBody` (what each node kind becomes in public), the message's own uploads and the manifest rows that name their message, quote resources built in memory, and one-line run cards. `chatBody.ts` calls `m.*`, so it is in the copy audit's `REFERENCE_ONLY_FILES` too |
+| `snapshot/conversationCard.ts`, `snapshot/conversationItems.ts` | The conversation card (`toPublicCard`: title, where it stands, status, Agreed and who agreed, Decision, open questions, people) and the timeline items between messages (calls once, the current Decision's event, runs, the Agreed moment by time) |
+| `readChat.ts`, `liveQuotes.ts`, `messageLinks.ts` | Read-time pruning for chat links (`pruneChatMessage`, `pruneChatConversation`: a conversation keeps only messages still filed in it, and drops the files, videos, reactions, reference lines, reply lines, open questions and quotes that came from the rest), the shared quote helpers, the link queries the delete hooks use (`messagePublicLinks`, `postMessagePublicLinks`), and `revalidateCorrectedPublicLinks`, which circle chat corrections call after a move |
 | `snapshot/chat.ts`, `snapshot/chatSteps.ts`, `snapshot/chatMedia.ts` | The agent chat snapshot: completed turns, category-level step titles from `public-links-steps.json` merged by `mergeChatParts`, and the chat's files, mentions and custom emoji. All three call `m.*`, so they are in the copy audit's `REFERENCE_ONLY_FILES` |
 | `snapshot/passport.ts` | The passport snapshot: the bearer's passport through `passportFor` (flag, cache, compute), scrubbed by `scrubPassport` from `@reintersect/effect/publicLinks` with the link's `includePeople` and the token as salt (capped at `PUBLIC_PASSPORT_NODE_LIMIT` nodes), shown people without an active member profile hidden by `hideInactivePassportPeople`, avatars made absolute on the Apollo CDN (`publicCdnPrefix`, `absoluteCdnUrl` in `viewContext.ts`), and the node count that becomes `sourceCountAtSnapshot`. A bearer who is inactive or has no passport fails with `PublicLinkNotShareableError` `no_passport`. `snapshot/index.ts` provides `AgentMemory` for this branch, since the Zero server runtime has none |
-| `liveness.ts` | `resolveLiveLink`, the one read gate (token shape, workspace switch, a circle that is neither external nor Connect-peered, sharer active and still able to read the source; for a passport, the sharer is the bearer, the `passport` flag is on and the cached eligibility verdict is not `0`, a missing verdict reading as live without computing; else 404 `PublicLinkUnavailableError`), and `requireCurrentSnapshot` (503 while the snapshot row is missing or belongs to another token). `sharerCanRead` matches every kind exhaustively |
+| `liveness.ts` | `resolveLiveLink`, the one read gate (token shape, workspace switch, a circle that is neither external nor Connect-peered, sharer active and still able to read the source; a chat message that is not internal and not under an internal thread; a chat conversation that is not merged into another; for a post, decision or conversation link on a conversation Reintersect made, at least one public message left; for a passport, the sharer is the bearer, the `passport` flag is on and the cached eligibility verdict is not `0`, a missing verdict reading as live without computing; else 404 `PublicLinkUnavailableError`), and `requireCurrentSnapshot` (503 while the snapshot row is missing or belongs to another token). `sharerCanRead` matches every kind exhaustively |
 | `read.ts` | `readPublicLink`: decode the payload, honour deletes (including shown passport people who are no longer active members), add the live workspace, circle and sharer |
 | `passportPeople.ts` | `hideInactivePassportPeople`: with people shown, looks up which member ids on a passport are still active in the workspace and hides the rest with `hidePassportPeople` (empty name, no avatar, the token-salted face seed), at freeze and on every read |
-| `files.ts` | `servePublicLinkFile`: only manifest files that are still live (`loadVisibleFiles` under `publicViewVisibility` for posts and decisions, a message attachment of the conversation for chats, never for a passport, whose manifest is empty), presigned for an hour, cached `private` for 50 minutes |
+| `files.ts` | `servePublicLinkFile`: only manifest files that are still live (`loadVisibleFiles` under `publicViewVisibility` for posts and decisions; for chat message and chat conversation links, an upload still attached to the public message its manifest row names, still referenced by it and, for a conversation link, still filed in that conversation; a message attachment of the conversation for agent chats; never for a passport, whose manifest is empty), presigned for an hour, cached `private` for 50 minutes |
 | `opened.ts`, `start.ts`, `claim.ts` | The open beacon, the conversion start, and the signup claim (`claimPublicLink`, `bindPublicLinkClaim`, `consumePublicLinkClaim`) |
 | `viewer.ts` | `readPublicLinkViewer` for `GET /share-viewer/public-link/:token` |
 | `adminRecaps.ts` | `listWorkspacePublicRecaps` (cursor pages), `countWorkspacePublicLinks` and `stopWorkspacePublicRecap` |
@@ -1666,13 +1704,20 @@ and captures `public_link_workspace_created`.
 **Server overrides.** `publicLinks.create` and `rotate` refuse with `PublicLinksDisabledError` while
 the workspace switch is off, replay the client effect, then `freezePublicLink` mints the token,
 builds the snapshot and swaps the placeholder in the same transaction and defers the snapshot write,
-the revalidation and the capture. `org.setPublicLinksEnabled` records `sharedBefore` and, when the
+the revalidation and the capture. For a chat message or chat conversation link `freezePublicLink`
+first calls `requireCircleChatFlag`, so those kinds fail with `CircleChatUnavailableError` while
+`circle-chat` is off. For a post link it calls `refusePostLinkInChatCircle` instead, which refuses
+with `PublicLinkNotShareableError` `chat_circle` in a chat circle while `circle-chat` is on. The
+snapshot's title (a message's public words, a conversation's card title) replaces the row's title
+in the same write. The captures carry `link_shape`. `org.setPublicLinksEnabled` records `sharedBefore` and, when the
 value changed, defers `revokeWorkspacePublicLinks({ organizationId, sharedBefore })` in both
 directions (switching on sweeps leftovers from a failed revoke, with zero counts captured), and
 `calls.shareRecap` refuses while it is off. The invalidation hooks on
-`post.delete`, `comment.delete`, `decision.remove`, `ai.deleteConversation`, `team.delete`,
+`post.delete`, `comment.delete` (filed replies through `postMessagePublicLinks`, messages with no
+conversation through `messagePublicLinks` in `deleteUnfiledChatMessage`), `decision.remove`, `ai.deleteConversation`, `team.delete`,
 `team.transitionToPrivate`, `teamMember.remove`, `teamMember.leave` and `org.removeMember` read the
-affected links before the write and queue revalidation after commit; see
+affected links before the write and queue revalidation after commit, and circle chat corrections
+that move messages call `revalidateCorrectedPublicLinks`; see
 [Public links: Invalidation](/architecture/public-links#invalidation).
 
 ## Realtime activity RPC
@@ -1800,7 +1845,10 @@ before the client effect. It decodes the key with `ReactionKeyFromString` and, f
 key, requires a `customEmoji` row with that id in the caller's workspace, removed rows included so
 people can still join an existing reaction. Anything else fails `InvalidArgumentException` on
 `emoji`. The resulting kind is captured as `emoji_kind` on `post_reaction_added`,
-`comment_reaction_added` and `agent_message_reaction_added`.
+`comment_reaction_added` and `agent_message_reaction_added`. `messageReaction.deleteAgent` removes
+Reintersect's reaction from a DM message for either person in the DM; its override replays the
+client effect and captures `dm_agent_reaction_removed` (`emoji_kind`, `by_message_author`) after
+commit.
 
 `src/mutations/server/customEmoji.ts` overrides `addAlias` and `removeAlias` to capture
 `custom_emoji_alias_added` and `custom_emoji_alias_removed` after commit with the scope, the target
@@ -1844,10 +1892,13 @@ passes the result to `scheduleReplyAssistance` (`src/circleAgent/schedule.ts`): 
 the `circle-agent` flag on (`circleAgentEnabled`, `src/circleAgent/flag.ts`, always on in local
 dev), it schedules `circle-agent-turn`; otherwise it schedules the `answer-reply-question` hint as
 before, so a triggering reply never gets both. Post create schedules the turn after its existing
-deferred steps. The trigger runs on comment create and post create only: edits never trigger a turn
-and never skip the hint, and comment edit schedules the reply hint exactly as before when the
-edited text looks like a question. Both create events record `circle_agent_trigger` when a trigger
-fired.
+deferred steps through `scheduleOpeningPostTurn`. Board replies build their trigger source with
+`boardReplySource` (`src/circleAgent/replySource.ts`). Edits trigger only when they add the mention
+(`circleAgentEditTrigger`, `addsReintersectMention`): post edit and comment edit then schedule
+exactly what create would, under the same idempotency key, and a chat message edit goes through
+`scheduleChatEditAssistance` (`src/circleChat/agentMention.ts`). Any other edit schedules the reply
+hint as before when the edited text looks like a question. Both create events record
+`circle_agent_trigger` when a trigger fired; edits record no event of their own.
 
 Post create, post edit, comment create and comment edit run `rejectAgentBlock`, which refuses
 member-authored content that carries an `agentBlock` with `InvalidArgumentException` ("Only
@@ -2108,10 +2159,12 @@ owns their imported history.
 5. **Claim.** For someone who is not a member, `ClaimDiscordJoin` requires a billable subscription,
    adds the member (or reactivates them), and runs `claimChatImportPeople` for the person with
    `inviteStatus: "joined"`, which recounts `joinedCount` and hands their imported posts and replies
-   to them like an email claim (below). `completeMemberJoin` then runs with `publicCircles: "skip"`
-   and the `discordPersonCircles` list, so it adds them to exactly the preview's circles. Every other
-   join keeps the default `publicCircles: "join"`, which also adds every public circle of the
-   workspace. For an active member with a `memberMatch` person, the claim skips the link and
+   to them like an email claim (below). `completeMemberJoin` then runs with the
+   `discordPersonCircles` list, so they join exactly the preview's circles, and like every other join
+   it also joins the `everyone` and `default` circles and gives them a peek (`joinedAt` null) of
+   every other public circle, so they can read those circles and their memory. Members who claimed
+   before peeks were added here get theirs from the `public-circle-peek-rows`
+   [Backfill Central](/reference/backfill-central#public-circle-peeks) definition. For an active member with a `memberMatch` person, the claim skips the link and
    allow-list checks, claims with `inviteStatus: "alreadyMember"`, and changes no membership or
    circles; without such a person it returns the workspace untouched. The claim then sets the active
    workspace and captures `import_join_claimed` (`circles`, `messages`, `already_member`). The

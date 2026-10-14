@@ -8,6 +8,7 @@ import { DbError, MemberHasNoAccessToAssetError } from "#errors/index";
 import { CurrentOrgAndMember, OrgMiddlewareLive } from "#middleware/index";
 import { imageRouteSource, missingRenderedImage, presignUploadInline } from "#routes/assetFile";
 import { resolveGifImage } from "#routes/gifImage";
+import { getMemberBanner } from "#routes/memberBanner";
 import { assetResponse, presignAssetObject } from "#utils/assetPresign";
 import {
   requestedVariantSelector,
@@ -71,6 +72,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         return assetResponse({ url, pending: resolved.pending, query });
       }),
     )
+    .handle("getMemberBanner", () => getMemberBanner)
     .handle(
       "getImage",
       Effect.fn("asset.getImage")(function* () {

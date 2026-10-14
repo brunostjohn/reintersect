@@ -42,17 +42,20 @@
 
   let editorRoot: HTMLDivElement | null = $state(null);
   let editorContainer: HTMLDivElement | null = $state(null);
-  let focusedOnce = $state(false);
+  let selectedOnce = $state(false);
 
   $effect(() => {
-    if (!controller.isAttached || focusedOnce) return;
+    if (!controller.isAttached || selectedOnce) return;
 
     const { editor } = controller;
-    const markFocused = () => (focusedOnce = true);
+    const markSelected = () => {
+      if (!editor.state.selection.empty) queueMicrotask(() => (selectedOnce = true));
+    };
 
-    editor.on("focus", markFocused);
+    markSelected();
+    editor.on("selectionUpdate", markSelected);
     return () => {
-      editor.off("focus", markFocused);
+      editor.off("selectionUpdate", markSelected);
     };
   });
 
@@ -136,7 +139,7 @@
 </script>
 
 <div bind:this={editorRoot} {...rest} class="w-full {className}">
-  {#if controller.isAttached && controller.editable && controller.hasDefaultExtensions && !disableBubbleMenu && !isPhone.current && (controller.type === "posts" || controller.type === "comments")}
+  {#if selectedOnce && controller.isAttached && controller.editable && controller.hasDefaultExtensions && !disableBubbleMenu && !isPhone.current && (controller.type === "posts" || controller.type === "comments" || controller.type === "messages")}
     <BubbleMenuWrapper
       editor={controller.editor}
       onlyText
@@ -154,7 +157,7 @@
     <TableEdgeAdd editor={controller.editor} />
   {/if}
 
-  {#if focusedOnce && controller.isAttached && controller.editable && !disableLinkBubbleMenu && !isPhone.current}
+  {#if selectedOnce && controller.isAttached && controller.editable && !disableLinkBubbleMenu && !isPhone.current}
     <LinkBubbleMenu
       editor={controller.editor}
       appendTo={getBubbleMenuAppendTarget}

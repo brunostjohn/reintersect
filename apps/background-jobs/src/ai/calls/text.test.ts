@@ -119,7 +119,7 @@ const ASSESS_SUMMARY: AgentCallSummary = {
 
 const ENDED: AgentCall = {
   id: "call-1",
-  postId: "post-1",
+  postId: Option.some("post-1"),
   title: "Retry budget review",
   url: "https://app.reintersect.com/circles/payments/conversation/post-1/call/call-1/summary",
   status: "ended",

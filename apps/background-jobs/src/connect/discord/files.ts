@@ -7,7 +7,12 @@ import { FileSystem, HttpClient, HttpClientRequest } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
-import { DiscordConnect, discordMessageUrl, S3Service } from "@reintersect/effect/services";
+import {
+  DiscordApi,
+  DiscordConnect,
+  discordMessageUrl,
+  S3Service,
+} from "@reintersect/effect/services";
 import { paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
 import { Array, Duration, Effect, Either, Match, Option, Stream } from "effect";
 import { DISCORD_CDN_HOSTS } from "#chatImport/discord/files/constants";
@@ -17,8 +22,10 @@ import {
 } from "#chatImport/discord/files/errors";
 import { slackFileNode } from "#chatImport/promotionContent";
 import { retryable } from "#connect/apply";
+import { fileLine, stagedLine } from "#connect/chat/standInInbound";
 import { optionalDiscordRead } from "#connect/discord/content";
 import { targetFileOwner } from "#connect/fileOwner";
+import { CONNECT_FILE_STAGING_CONCURRENCY } from "#connect/types";
 
 export const DISCORD_CONNECT_FILE_MAX_BYTES = 25 * 1024 * 1024;
 
@@ -27,6 +34,12 @@ export const DISCORD_CONNECT_FILE_TIMEOUT = Duration.seconds(25);
 const EXPIRED_STATUSES: ReadonlyArray<number> = [403, 404];
 
 const FALLBACK_MIMETYPE = "application/octet-stream";
+
+const SPOILER_FILE_PREFIX = "SPOILER_";
+
+const IMAGE_MIMETYPE_PREFIX = "image/";
+
+const { AttachmentFlags } = DiscordApi;
 
 type FileGap = "tooLarge" | "unavailable";
 
@@ -57,6 +70,48 @@ const gapLine = ({ gap, name, location }: GapLineOptions) => {
     ]),
     fileUploadId: Option.none(),
   } satisfies ChatStagedAttachment;
+};
+
+const isSpoiler = ({ filename, flags }: DiscordAttachment) =>
+  filename.startsWith(SPOILER_FILE_PREFIX) ||
+  // biome-ignore lint/suspicious/noBitwiseOperators: Discord attachment flags are a bitfield
+  (flags & AttachmentFlags.IsSpoiler) !== 0;
+
+const linkedLine = (text: string, location: DiscordMessageUrlOptions) =>
+  stagedLine(fileLine(text, Option.some(discordMessageUrl(location))));
+
+const spoilerText = (spoilers: Array.NonEmptyReadonlyArray<DiscordAttachment>) => {
+  if (spoilers.length > 1) return m.connect_discord_file_spoilers({ count: spoilers.length });
+
+  const { contentType } = Array.headNonEmpty(spoilers);
+
+  return Option.exists(contentType, (type) => type.startsWith(IMAGE_MIMETYPE_PREFIX))
+    ? m.connect_discord_file_spoiler_image()
+    : m.connect_discord_file_spoiler_file();
+};
+
+const spoilerLines = (
+  spoilers: ReadonlyArray<DiscordAttachment>,
+  location: DiscordMessageUrlOptions,
+): ReadonlyArray<ChatStagedAttachment> =>
+  Array.match(spoilers, {
+    onEmpty: () => [],
+    onNonEmpty: (hidden) => [linkedLine(spoilerText(hidden), location)],
+  });
+
+const forwardedLines = (
+  { wire }: DiscordInboundMessage,
+  location: DiscordMessageUrlOptions,
+): ReadonlyArray<ChatStagedAttachment> => {
+  const count = Array.reduce(
+    wire.messageSnapshots,
+    0,
+    (total, { message }) => total + message.attachments.length,
+  );
+
+  return count > 0
+    ? [linkedLine(m.connect_discord_inbound_forward_attachments({ count }), location)]
+    : [];
 };
 
 interface FetchCdnFileOptions {
@@ -239,25 +294,37 @@ export interface StageDiscordFilesOptions {
 }
 
 export const stageDiscordFiles = Effect.fn("connect.discord.stageFiles")(function* ({
-  message: { wire },
+  message,
   guildId,
   targetPeer,
   createdByMemberId,
 }: StageDiscordFilesOptions) {
-  if (!Array.isNonEmptyReadonlyArray(wire.attachments)) return [];
+  const { wire } = message;
+  const location = { guildId, channelId: wire.channelId, messageId: wire.id };
+  const [copyable, spoilers] = Array.partition(wire.attachments, isSpoiler);
+  const lines = [...spoilerLines(spoilers, location), ...forwardedLines(message, location)];
+
+  if (!Array.isNonEmptyReadonlyArray(copyable)) return lines;
 
   const owner = yield* targetFileOwner(targetPeer, createdByMemberId);
 
   if (Option.isNone(owner)) {
     yield* Effect.logWarning("No member can own Discord files", { peerId: targetPeer.id });
 
-    return [];
+    return [
+      ...Array.map(copyable, (attachment) =>
+        gapLine({ gap: "unavailable", name: attachment.filename || attachment.id, location }),
+      ),
+      ...lines,
+    ];
   }
 
   const { orgId, memberId } = owner.value;
-  const location = { guildId, channelId: wire.channelId, messageId: wire.id };
-
-  return yield* Effect.forEach(wire.attachments, (attachment) =>
-    stageAttachment({ attachment, location, orgId, memberId }),
+  const staged = yield* Effect.forEach(
+    copyable,
+    (attachment) => stageAttachment({ attachment, location, orgId, memberId }),
+    { concurrency: CONNECT_FILE_STAGING_CONCURRENCY },
   );
+
+  return [...staged, ...lines];
 });

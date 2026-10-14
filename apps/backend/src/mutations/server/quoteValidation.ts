@@ -16,7 +16,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
+import { hasActiveTeamMemberBySession, inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import { Array, Effect, Match, Option, pipe } from "effect";
 import { canonicalizeAnchor } from "#mutations/server/anchorCanonicalization";
 import { loadCallMessageQuoteContent } from "#mutations/server/callMessageQuoteValidation";
@@ -79,7 +79,12 @@ const loadQuoteSourceContent = Effect.fn("quoteValidation.loadSourceContent")(fu
       tx.run(
         builder.teamMessageBoardPostComment
           .where("id", "=", source.id)
-          .whereExists("post", inAccessibleTeamBySession(ctx))
+          .where(({ or, exists }) =>
+            or(
+              exists("post", inAccessibleTeamBySession(ctx)),
+              exists("team", hasActiveTeamMemberBySession(ctx)),
+            ),
+          )
           .one(),
       ),
     ),

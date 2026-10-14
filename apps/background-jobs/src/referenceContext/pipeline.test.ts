@@ -129,6 +129,7 @@ describe("decideReferenceContext", () => {
         reason: null,
         decidedBy: "gate",
         line: null,
+        prompt: null,
         wire: null,
       });
     }).pipe(Effect.provide(failingGeneration)),
@@ -183,6 +184,11 @@ describe("decideReferenceContext", () => {
         costUsd: 0.0004,
       });
       expect(outcome.wire).toStrictEqual(written({ quote: QUOTE, memoryKey: "m1" }));
+      expect(outcome.prompt).toMatchObject({
+        circleName: WEB_INPUT.host.circleName,
+        today: WEB_INPUT.today,
+        transcript: WEB_INPUT.transcript,
+      });
     }).pipe(
       Effect.provide(stubGeneration(Effect.succeed(written({ quote: QUOTE, memoryKey: "m1" })))),
     ),

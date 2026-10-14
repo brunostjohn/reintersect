@@ -4,10 +4,11 @@ import { PrismaClientService, PrismaService } from "@reintersect/database";
 import {
   AgentEnvironmentEncryption,
   AnalyticsService,
+  RedisClientService,
   S3Service,
   Slack,
 } from "@reintersect/effect/services";
-import { Context, Deferred, Effect, Layer, Logger } from "effect";
+import { Context, Deferred, Effect, Layer, Logger, Stream } from "effect";
 import { beforeEach, vi } from "vitest";
 import { ConnectLive } from "#connect/live";
 import { DbObjectsDriftError } from "#dbObjectsCheck";
@@ -36,6 +37,9 @@ const stubs = (drainStarted: Deferred.Deferred<void>) =>
     Layer.succeed(Slack, {} as never),
     Layer.succeed(AgentEnvironmentEncryption, {} as never),
     Layer.succeed(S3Service, {} as never),
+    Layer.succeed(RedisClientService, {
+      subscribe: () => Effect.succeed({ subscribe: Effect.succeed(Stream.never) }),
+    } as never),
     Layer.succeed(HttpClient.HttpClient, {} as never),
     FileSystem.layerNoop({}),
   );

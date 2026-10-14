@@ -43,13 +43,23 @@ const storyMutateRaw = (mutate: StoryZeroMutate) => (request: StoryMutateRequest
   ),
 });
 
-const STORY_SESSION = {
+export interface StoryZeroSession {
+  readonly memberId: string;
+  readonly orgId: string;
+  readonly userId: string;
+}
+
+const STORY_SESSION: StoryZeroSession = {
   memberId: "member-story",
   orgId: "organization-story",
   userId: "user-story",
 };
 
-export const setStoryZero = (viewFor: StoryZeroViewFor, mutate?: StoryZeroMutate) => {
+export const setStoryZero = (
+  viewFor: StoryZeroViewFor,
+  mutate?: StoryZeroMutate,
+  session: Partial<StoryZeroSession> = {},
+) => {
   // biome-ignore lint/complexity/useMaxParams: needs to match the internals
   const materialize = (
     _query: unknown,
@@ -70,11 +80,18 @@ export const setStoryZero = (viewFor: StoryZeroViewFor, mutate?: StoryZeroMutate
 
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",
-    context: STORY_SESSION,
+    context: { ...STORY_SESSION, ...session },
     current: { preload: () => ({ cleanup: () => undefined, complete: Promise.resolve() }) },
     destroyView: () => undefined,
     materialize,
-    mutate: () => undefined,
+    mutate: () => ({
+      client: Promise.resolve(MUTATION_SUCCESS),
+      server: Promise.resolve(MUTATION_SUCCESS),
+    }),
+    tryMutate: () => ({
+      client: Promise.resolve(MUTATION_SUCCESS),
+      server: Promise.resolve(MUTATION_SUCCESS),
+    }),
     ...(mutate ? { mutateRaw: storyMutateRaw(mutate) } : {}),
   });
   setContext<ZeroMutationErrorReporter>(Symbol.for("zero-mutation-reporter"), () => undefined);

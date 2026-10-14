@@ -283,11 +283,16 @@ describe("crons", () => {
       "28 22 * * *",
       "30 22 * * *",
       "33 22 * * *",
+      "36 22 * * *",
       "40 22 * * *",
       "45 22 * * *",
       "50 22 * * *",
       "0 23 * * *",
       "10 23 * * *",
+      "20 23 * * *",
+      "30 23 * * *",
+      "40 23 * * 0",
+      "50 23 * * *",
     ]);
     expect(nightlyCrons.every(({ opts }) => opts.attempts === 6)).toBe(true);
     expect(nightlyCrons.every(({ opts }) => opts.backoff?.delay === 60_000)).toBe(true);
@@ -333,7 +338,7 @@ describe("crons", () => {
     );
   });
 
-  it("keeps the agent recovery sweeps, poll closures, the resource resolver, the video reconcile and the model limit sweep as local development crons", () => {
+  it("keeps the agent recovery sweeps, poll closures, the resource resolver, the video reconcile, the model limit sweep, the chat structuring sweep and the activity sweep as local development crons", () => {
     expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
       "recover-backfills",
       "process-poll-closures",
@@ -344,6 +349,8 @@ describe("crons", () => {
       "resolve-connector-resources",
       "reconcile-video-assets",
       "sweep-model-limit-schedules",
+      "sweep-chat-structuring",
+      "sweep-activity",
     ]);
   });
 

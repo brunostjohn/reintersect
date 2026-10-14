@@ -4,12 +4,15 @@ import { PrismaService } from "@reintersect/database";
 import { connectViewReferenceKey } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe, Record } from "effect";
-import { referenceContextHostKey, SHAREABLE_REFERENCE_CONTEXT_WHERE } from "#exports/memorySync";
+import {
+  REFERENCE_CONTEXT_POST_HOST_KEY,
+  SHAREABLE_REFERENCE_CONTEXT_WHERE,
+} from "#exports/memorySync";
 import { referenceLink } from "#memory/referenceLink";
 
 export interface LoadSharedReferenceWhyOptions {
   readonly commentId: string | null;
-  readonly postId: string;
+  readonly postId: string | null;
   readonly references: ReadonlyArray<ExternalReferenceAttrs>;
 }
 
@@ -25,8 +28,9 @@ export const loadSharedReferenceWhy = Effect.fn("referenceContext.sharedWhy")(fu
 
   const rows = yield* db.referenceContext.findMany({
     where: {
-      postId,
-      hostKey: referenceContextHostKey(commentId),
+      ...(commentId === null
+        ? { postId, hostKey: REFERENCE_CONTEXT_POST_HOST_KEY }
+        : { commentId }),
       ...SHAREABLE_REFERENCE_CONTEXT_WHERE,
     },
     select: { externalRef: true, line: true, provider: true, quote: true },

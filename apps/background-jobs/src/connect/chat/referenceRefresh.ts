@@ -1,4 +1,4 @@
-import type { ConnectOp } from "@reintersect/database/generatedClient";
+import type { ConnectObjectKind, ConnectOp } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
 import {
   CONNECT_CHAT_PEER_KINDS,
@@ -12,7 +12,7 @@ const COALESCING_OPS: ReadonlyArray<ConnectOp> = ["insert", "update", "backfill"
 
 export interface RefreshChatReferenceCardsOptions {
   readonly commentId: string | null;
-  readonly postId: string;
+  readonly postId: string | null;
 }
 
 export const refreshChatReferenceCards = Effect.fn("connect.chat.refreshReferenceCards")(
@@ -20,8 +20,12 @@ export const refreshChatReferenceCards = Effect.fn("connect.chat.refreshReferenc
     const db = yield* PrismaService;
 
     const now = yield* Clock.currentTimeMillis;
-    const objectKind = commentId === null ? "post" : "reply";
+    const objectKinds: ReadonlyArray<ConnectObjectKind> =
+      commentId === null ? ["post"] : ["reply", "message"];
     const sourceRowId = commentId ?? postId;
+
+    if (sourceRowId === null) return 0;
+
     const replicas = yield* db.connectReplica.findMany({
       where: {
         state: "live",
@@ -32,13 +36,16 @@ export const refreshChatReferenceCards = Effect.fn("connect.chat.refreshReferenc
           status: { in: [...CONNECT_RECEIVING_PEER_STATUSES] },
         },
         object: {
-          kind: objectKind,
+          kind: { in: [...objectKinds] },
           originRowId: sourceRowId,
           retractedAt: null,
           originPeer: { status: { in: [...CONNECT_RECEIVING_PEER_STATUSES] } },
         },
       },
-      select: { peerId: true, object: { select: { connectionId: true, originPeerId: true } } },
+      select: {
+        peerId: true,
+        object: { select: { kind: true, connectionId: true, originPeerId: true } },
+      },
     });
 
     if (!Array.isNonEmptyReadonlyArray(replicas)) return 0;
@@ -46,7 +53,7 @@ export const refreshChatReferenceCards = Effect.fn("connect.chat.refreshReferenc
     const queued = yield* db.connectDelivery.findMany({
       where: {
         sourceRowId,
-        objectKind,
+        objectKind: { in: [...objectKinds] },
         state: "pending",
         attemptStartedAt: null,
         op: { in: [...COALESCING_OPS] },
@@ -68,10 +75,10 @@ export const refreshChatReferenceCards = Effect.fn("connect.chat.refreshReferenc
         connectionId: object.connectionId,
         sourcePeerId: object.originPeerId,
         targetPeerId: peerId,
-        objectKind,
+        objectKind: object.kind,
         op: "update" as const,
         sourceRowId,
-        sourceRootId: postId,
+        sourceRootId: postId ?? sourceRowId,
       })),
     });
 

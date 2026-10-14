@@ -11,6 +11,7 @@ import {
 const test = base.extend<{ pollCircle: TestCircle }>({
   pollCircle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],

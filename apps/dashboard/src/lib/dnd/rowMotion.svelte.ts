@@ -99,13 +99,15 @@ export const createRowMotion = (
     );
   };
 
+  const order = $derived(orderedIds().join("\n"));
+
   $effect.pre(() => {
-    orderedIds();
+    void order;
     frame.previous = untrack(measure);
   });
 
   $effect(() => {
-    orderedIds();
+    void order;
     if (!ready()) {
       frame.armed = false;
       return;

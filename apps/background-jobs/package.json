@@ -58,6 +58,10 @@
       "types": "./src/exports/memory.ts",
       "default": "./src/exports/memory.ts"
     },
+    "./modelContracts": {
+      "types": "./src/exports/modelContracts.ts",
+      "default": "./src/exports/modelContracts.ts"
+    },
     "./emoji": {
       "types": "./src/exports/emoji.ts",
       "default": "./src/exports/emoji.ts"
@@ -198,15 +202,17 @@
     "vitest": "catalog:"
   },
   "dependencies": {
-    "@reintersect/discord-export": "workspace:*",
-    "@reintersect/chat-import": "workspace:*",
-    "@livekit/rtc-node": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
     "@hyzyla/pdfium": "catalog:",
+    "@livekit/rtc-node": "catalog:",
     "@lokesh.dhakar/quantize": "1.4.0",
     "@reintersect/agent-memory": "workspace:*",
+    "@reintersect/chat-import": "workspace:*",
+    "@reintersect/chat-structuring": "workspace:*",
+    "@reintersect/copy": "workspace:*",
     "@reintersect/decisions": "workspace:*",
+    "@reintersect/discord-export": "workspace:*",
     "@reintersect/sandbox-image": "workspace:*",
     "@reintersect/slack-export": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
@@ -217,7 +223,6 @@
     "sharp": "0.35.4",
     "smol-toml": "catalog:",
     "unpdf": "1.8.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "@reintersect/copy": "workspace:*"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

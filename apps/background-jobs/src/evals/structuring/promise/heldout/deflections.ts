@@ -1,0 +1,215 @@
+import type { PromiseCase } from "#evals/structuring/promise/types";
+import { HELDOUT_WEEK as H } from "#evals/structuring/promise/calendar";
+
+export const HELDOUT_DEFLECTIONS: ReadonlyArray<PromiseCase> = [
+  {
+    id: "room-four-projector",
+    source: "circleChat",
+    category: "thirdParty",
+    day: H.mon,
+    time: "11:10",
+    lines: [
+      { by: "lorcan", text: "the projector in room 4 is dead" },
+      { by: "marisol", text: "Kenji will fix it, he has the spare bulb", decoy: true },
+    ],
+  },
+  {
+    id: "caterer-chase",
+    source: "dm",
+    category: "thirdParty",
+    day: H.tue,
+    time: "10:30",
+    lines: [
+      { by: "niamh", text: "has anyone chased the caterer?" },
+      { by: "oskar", text: "Pilar's on it as far as I know", decoy: true },
+    ],
+  },
+  {
+    id: "friday-van-booking",
+    source: "call",
+    category: "thirdParty",
+    day: H.wed,
+    time: "13:50",
+    lines: [
+      { by: "saoirse", text: "is the van booked for Friday?" },
+      { by: "tariq", text: "Uma will check with the depot this afternoon", decoy: true },
+    ],
+  },
+  {
+    id: "storeroom-key-code",
+    source: "dm",
+    category: "thirdParty",
+    day: H.thu,
+    time: "09:40",
+    lines: [
+      { by: "zeno", text: "I need the key code for the storeroom" },
+      {
+        by: "anouk",
+        text: "I don't have it. I'll ask Wren to text it to you now",
+        promise: {
+          to: ["zeno"],
+          text: "Ask Wren to text Zeno the storeroom key code",
+          softDue: H.thu,
+        },
+      },
+    ],
+  },
+  {
+    id: "signed-lease",
+    source: "dm",
+    category: "thirdParty",
+    day: H.fri,
+    time: "14:20",
+    lines: [
+      { by: "cosimo", text: "where's the signed lease?" },
+      { by: "delphine", text: "Brigid will send it over once the landlord countersigns" },
+    ],
+  },
+  {
+    id: "sound-desk-transport",
+    source: "circleChat",
+    category: "thirdParty",
+    day: H.mon,
+    time: "15:45",
+    lines: [
+      { by: "emrys", text: "who's bringing the sound desk?" },
+      { by: "farid", text: 'Greer told me "I\'ll bring it in the van"', decoy: true },
+    ],
+  },
+  {
+    id: "thursday-tasting",
+    source: "call",
+    category: "offerConditional",
+    day: H.tue,
+    time: "11:20",
+    lines: [
+      { by: "hallie", text: "I can't make the Thursday tasting" },
+      { by: "ivo", text: "I could cover it if that helps" },
+    ],
+  },
+  {
+    id: "mailout-envelopes",
+    source: "dm",
+    category: "offerConditional",
+    day: H.wed,
+    time: "09:30",
+    lines: [
+      { by: "kenji", text: "the mailout is 400 envelopes" },
+      { by: "lorcan", text: "let me know if you need a hand stuffing them", decoy: true },
+    ],
+  },
+  {
+    id: "hall-heating",
+    source: "circleChat",
+    category: "offerConditional",
+    day: H.thu,
+    time: "14:00",
+    lines: [
+      { by: "marisol", text: "the heating in the hall is still off" },
+      {
+        by: "niamh",
+        text: "if the engineer hasn't shown by 3 I'll call the landlord",
+        decoy: true,
+      },
+    ],
+  },
+  {
+    id: "tuesday-minutes",
+    source: "dm",
+    category: "offerConditional",
+    day: H.fri,
+    time: "10:10",
+    lines: [
+      { by: "oskar", text: "the minutes from Tuesday need typing up" },
+      { by: "pilar", text: "I can do that if you like" },
+      { by: "oskar", text: "please do" },
+      {
+        by: "pilar",
+        text: "right, I'll have them typed up by Monday",
+        promise: { to: ["oskar"], text: "Type up Tuesday's minutes", due: H.nextMon },
+      },
+    ],
+  },
+  {
+    id: "trade-fair-travel",
+    source: "call",
+    category: "offerConditional",
+    day: H.mon,
+    time: "13:15",
+    lines: [
+      { by: "saoirse", text: "are you driving to the trade fair?" },
+      {
+        by: "tariq",
+        text: "if the car's back from the garage I'll drive, otherwise I'm on the train",
+        decoy: true,
+      },
+    ],
+  },
+  {
+    id: "banner-stand-pickup",
+    source: "dm",
+    category: "offerConditional",
+    day: H.tue,
+    time: "15:35",
+    lines: [
+      { by: "uma", text: "the banner stand is still at the printers" },
+      { by: "wren", text: "shall I pick it up? I can take the van", decoy: true },
+    ],
+  },
+  {
+    id: "risk-assessment",
+    source: "dm",
+    category: "question",
+    day: H.wed,
+    time: "09:20",
+    present: ["zeno"],
+    lines: [{ by: "wren", text: "could you get the risk assessment to me by Friday?" }],
+  },
+  {
+    id: "delivery-arrival",
+    source: "dm",
+    category: "question",
+    day: H.thu,
+    time: "10:10",
+    present: ["cosimo"],
+    lines: [{ by: "anouk", text: "let me know once the delivery has arrived", decoy: true }],
+  },
+  {
+    id: "stuck-front-gate",
+    source: "circleChat",
+    category: "question",
+    day: H.fri,
+    time: "09:05",
+    lines: [
+      { by: "brigid", text: "the front gate is stuck open again. who's on it?", decoy: true },
+    ],
+  },
+  {
+    id: "outdoor-sign-adhesive",
+    source: "dm",
+    category: "question",
+    day: H.mon,
+    time: "11:50",
+    present: ["farid"],
+    lines: [{ by: "delphine", text: "which adhesive will do for the outdoor signs?", decoy: true }],
+  },
+  {
+    id: "booking-enquiry",
+    source: "circleChat",
+    category: "question",
+    day: H.tue,
+    time: "10:25",
+    lines: [
+      { by: "emrys", text: "is anybody taking this booking enquiry or shall I?", decoy: true },
+    ],
+  },
+  {
+    id: "sunday-lock-up",
+    source: "dm",
+    category: "question",
+    day: H.wed,
+    time: "15:15",
+    present: ["ivo"],
+    lines: [{ by: "greer", text: 'was it you who said "I\'ll lock up on Sunday"?', decoy: true }],
+  },
+];

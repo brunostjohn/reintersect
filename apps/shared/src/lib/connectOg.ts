@@ -6,6 +6,7 @@ import type { ConnectOgState } from "$lib/og/connectTypes";
 import { m } from "@reintersect/copy/messages";
 import {
   CONNECT_JOIN_PATH,
+  CONNECT_MESSAGE_PARAM,
   CONNECT_REPLY_PARAM,
   type ConnectCallRecapPathOptions,
   type ConnectConversationPathOptions,
@@ -30,6 +31,12 @@ export const ConnectInviteToken = ConnectKey;
 export const connectReplyParam = (searchParams: URLSearchParams) =>
   Option.filter(
     Option.fromNullable(searchParams.get(CONNECT_REPLY_PARAM)),
+    Schema.is(ConnectItemId),
+  );
+
+export const connectMessageParam = (searchParams: URLSearchParams) =>
+  Option.filter(
+    Option.fromNullable(searchParams.get(CONNECT_MESSAGE_PARAM)),
     Schema.is(ConnectItemId),
   );
 

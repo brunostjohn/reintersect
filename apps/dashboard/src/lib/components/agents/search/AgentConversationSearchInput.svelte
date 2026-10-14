@@ -36,7 +36,7 @@
     bind:value
     {placeholder}
     aria-label={placeholder}
-    class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
+    class="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:appearance-none"
   >
 
   {#if value.length > 0}

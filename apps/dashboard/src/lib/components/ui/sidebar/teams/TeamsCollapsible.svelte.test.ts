@@ -3,11 +3,12 @@ import type { queries } from "@reintersect/zero";
 import type { ComponentProps } from "svelte";
 import type TeamsCollapsible from "./TeamsCollapsible.svelte";
 import { m } from "@reintersect/copy/messages";
-import { cleanup, render } from "@testing-library/svelte";
+import { cleanup, render, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 import TeamsCollapsibleHarness from "./TeamsCollapsibleHarness.test.svelte";
 import TeamsCollapsiblePlayground from "./TeamsCollapsiblePlayground.svelte";
 
@@ -18,7 +19,10 @@ type AmbientActivityRows = NonNullable<
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
-vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
+vi.mock("$app/state", () => ({
+  navigating: { to: null },
+  page: { url: new URL("http://localhost/"), state: {} },
+}));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 
 const SESSION = { memberId: "member-me", orgId: "org-1", userId: "user-me" };
@@ -33,17 +37,21 @@ const TEAM = {
   image: null,
   imageTransformedAt: null,
   visibility: "public",
+  joinPolicy: "open",
   external: false,
   postCount: 1,
   eventCount: 1,
   orgId: SESSION.orgId,
   latestActivityId: null,
+  kind: "posts",
+  latestStreamEntryId: null,
   messageBoardActivity: undefined,
 } satisfies RowProps["team"];
 
 const ROW_PROPS = {
   isOwner: false,
   lastSeenActivityId: null,
+  chatReadEntryId: null,
   notificationCount: 0,
   notificationMode: "all",
   notificationsMutedAt: null,
@@ -127,6 +135,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -197,6 +206,14 @@ const setup = async (overrides: Partial<RowProps> = {}, mobile = false) => {
   };
   const activePrefetches = () =>
     circlePrefetches.filter((handle) => handle.cleanup.mock.calls.length === 0);
+  const rowBody = () => {
+    const body = view
+      .getByTestId("circleButton")
+      .closest<HTMLElement>('[data-sidebar="menu-item"]');
+    if (body === null) throw new Error("Expected a circle row body");
+
+    return body;
+  };
 
   return {
     activePrefetches,
@@ -204,6 +221,7 @@ const setup = async (overrides: Partial<RowProps> = {}, mobile = false) => {
     intersect,
     materializedQueryNames,
     observer,
+    rowBody,
     rowProps,
     sidebar,
     view,
@@ -254,9 +272,9 @@ test("warms circle entry data on intent, not while warming visible activity", as
 
   expect(fixture.materializedQueryNames).not.toContain("circles.meMember");
 
-  const row = fixture.view.getByTestId("circleButton").closest("li");
-  if (row === null) throw new Error("Expected a circle row");
-  row.dispatchEvent(new Event("pointerenter", { bubbles: true }));
+  fixture.view
+    .getByTestId("circleButton")
+    .dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   await tick();
 
   expect(fixture.materializedQueryNames).toContain("circles.meMember");
@@ -270,6 +288,33 @@ test.each([
   await fixture.intersect(true);
 
   expect(fixture.activePrefetches()).toHaveLength(0);
+});
+
+test.each([
+  { name: "unread activity", overrides: { notificationCount: 2, notificationsMutedAt: 1 } },
+  { name: "nothing new", overrides: { notificationsMutedAt: 1 } },
+])("puts a crossed bell in the badge slot of a muted circle with $name", async ({ overrides }) => {
+  const fixture = await setup(overrides);
+  const badges = fixture.rowBody().querySelectorAll('[data-sidebar="menu-badge"]');
+
+  expect(badges).toHaveLength(1);
+  expect(badges[0]?.textContent?.trim()).toBe("");
+  expect(
+    within(fixture.rowBody()).getByLabelText(m.common_status_notifications_muted()),
+  ).toBeTruthy();
+  expect(fixture.view.queryByText(m.common_labels_new_activity())).toBeNull();
+});
+
+test("brings the count back once a timed mute has run out", async () => {
+  const fixture = await setup({
+    notificationCount: 2,
+    notificationsMutedAt: 1,
+    notificationsMutedUntil: 2,
+  });
+  const badge = fixture.rowBody().querySelector('[data-sidebar="menu-badge"]');
+
+  expect(badge?.textContent?.trim()).toBe("2");
+  expect(fixture.view.queryByLabelText(m.common_status_notifications_muted())).toBeNull();
 });
 
 test.each([false, true])(
@@ -303,15 +348,15 @@ test("responds to arriving activity without restarting an already warm circle", 
 });
 
 test.each([
-  { enter: "pointerenter", exit: "pointerleave", pointerType: "mouse" },
-  { enter: "focusin", exit: "focusout", pointerType: "mouse" },
-  { enter: "pointerdown", exit: "pointerup", pointerType: "touch" },
+  { name: "a resting pointer", enter: "pointermove", exit: "pointerleave", pointerType: "mouse" },
+  { name: "focus", enter: "focusin", exit: "focusout", pointerType: "mouse" },
+  { name: "a touch press", enter: "pointerdown", exit: "pointerup", pointerType: "touch" },
 ])(
-  "preserves $enter intent independently of activity visibility",
+  "preserves intent from $name independently of activity visibility",
   async ({ enter, exit, pointerType }) => {
+    vi.useFakeTimers();
     const fixture = await setup({ notificationCount: 2 });
-    const row = fixture.view.getByTestId("circleButton").closest("li");
-    if (row === null) throw new Error("Expected a circle row");
+    const body = fixture.rowBody();
 
     const dispatch = (type: string) => {
       const event = new Event(type, { cancelable: true });
@@ -319,11 +364,14 @@ test.each([
         pointerType: { value: pointerType },
         isPrimary: { value: true },
         button: { value: 0 },
+        movementX: { value: 3 },
+        movementY: { value: 0 },
       });
-      row.dispatchEvent(event);
+      body.dispatchEvent(event);
     };
 
     dispatch(enter);
+    vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
     await tick();
     expect(fixture.activePrefetches()).toHaveLength(1);
     await fixture.intersect(true);

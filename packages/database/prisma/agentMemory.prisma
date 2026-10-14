@@ -3,6 +3,7 @@ enum AgentMemoryScopeKind {
   circle
   workspace
   repository
+  pair
 }
 
 enum AgentMemoryKind {
@@ -26,6 +27,7 @@ enum AgentMemorySourceKind {
   connector
   call
   fileUpload
+  directMessage
 }
 
 enum AgentCodingSessionHost {
@@ -78,6 +80,10 @@ model AgentMemory {
   repositoryId        String?
   repositoryFullName  String?
   repositoryAvailable Boolean                    @default(true)
+  pairMemberAId       String?
+  pairMemberA         Member?                    @relation("AgentMemoryPairMemberA", fields: [pairMemberAId], references: [id], onDelete: Cascade)
+  pairMemberBId       String?
+  pairMemberB         Member?                    @relation("AgentMemoryPairMemberB", fields: [pairMemberBId], references: [id], onDelete: Cascade)
   kind                AgentMemoryKind
   text                String
   salience            AgentMemorySalience        @default(useful)
@@ -122,6 +128,8 @@ model AgentMemory {
   @@index([teamId, createdAt(sort: Desc)])
   @@index([teamId, scopeKind, supersededAt, forgottenAt, retiredAt, createdAt(sort: Desc), id], map: "AgentMemory_teamId_scopeKind_current_createdAt_idx")
   @@index([organizationId, repositoryId, createdAt(sort: Desc)])
+  @@index([pairMemberAId, pairMemberBId, createdAt(sort: Desc)])
+  @@index([pairMemberBId])
   @@index([supersededById])
   @@index([forgottenByMemberId])
 }
@@ -225,6 +233,8 @@ model AgentMemoryProvenance {
   callSegmentSeq        Int?
   callSegmentStartMs    Int?
   fileUploadId          String?
+  memberChatMessageId   String?
+  memberChatMessage     MemberChatMessage?                       @relation(fields: [memberChatMessageId], references: [id], onDelete: Cascade)
   quote                 String?
   observedAt            DateTime
   createdAt             DateTime                                 @default(now())
@@ -241,6 +251,7 @@ model AgentMemoryProvenance {
   @@index([replyId])
   @@index([callId, callTranscriptVersion])
   @@index([decisionId])
+  @@index([memberChatMessageId])
   @@index([codingCommandId])
   @@index([codingSessionId])
   @@index([callId])

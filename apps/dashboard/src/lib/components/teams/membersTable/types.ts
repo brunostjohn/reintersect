@@ -1,15 +1,12 @@
-import type { QueryResultType, TeamRole } from "@reintersect/database/zero";
-import type { queries } from "@reintersect/zero";
-
-export type CircleMember = QueryResultType<typeof queries.circles.members>[number];
-export type CircleMemberUser = NonNullable<NonNullable<CircleMember["member"]>["user"]>;
+import type { TeamRole } from "@reintersect/database/zero";
+import type { MemberRowUser } from "$lib/components/ui/settings/parts/members/types";
 
 export interface MemberDrawerDetails {
-  email: string;
-  firstName: string;
-  lastName: string;
-  memberId: string;
-  memberRole: TeamRole;
-  subtitle?: string | null;
-  user: CircleMemberUser;
+  readonly email: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly memberId: string;
+  readonly memberRole: TeamRole;
+  readonly subtitle?: string | null;
+  readonly user: MemberRowUser;
 }

@@ -3,6 +3,7 @@ import type { ConnectDelivery, TeamConnectionPeer } from "@reintersect/database/
 import type { ConnectChatProvider } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { TitleVoiceInput } from "#chatImport/types";
+import type { ChatMessageLocation } from "#connect/messages/types";
 import type { ApplyConnection, MirrorResult } from "#connect/reintersect/types";
 import { Data, Duration, type Effect, type Option } from "effect";
 
@@ -178,6 +179,11 @@ export interface ChatResolutionConversation {
   readonly rootObjectId: string;
 }
 
+export interface ChatConversationAnchor {
+  readonly objectId: string;
+  readonly location: ChatMessageLocation;
+}
+
 export interface ChatConversationLookup {
   readonly targetPeerId: string;
   readonly rootPostId: string;
@@ -192,7 +198,7 @@ export interface ChatResolvedCard {
 
 export interface ChatResolutionMessage<Conversation, Rendering> {
   readonly objectId: string;
-  readonly conversation: Conversation;
+  readonly conversation: Option.Option<Conversation>;
   readonly rendering: Rendering;
   readonly postable: boolean;
 }
@@ -217,11 +223,21 @@ export interface ChatResolutionPort<
   readonly conversation: (
     lookup: ChatConversationLookup,
   ) => Effect.Effect<Option.Option<Conversation>, FindE, FindR>;
+  readonly anchorOnMessage: (anchor: ChatConversationAnchor) => Conversation;
   readonly renderResolved: (card: ChatResolvedCard) => Rendering;
   readonly renderReopened: (viewUrl: string) => Rendering;
   readonly upsert: (
     message: ChatResolutionMessage<Conversation, Rendering>,
   ) => Effect.Effect<ChatBotMessageResult, PostE, PostR>;
+  readonly setResolvedReaction: (
+    reaction: ChatResolvedReaction<Conversation>,
+  ) => Effect.Effect<void, ReactE, ReactR>;
+}
+
+export interface ChatResolutionRetraction<Conversation, RemoveE, RemoveR, ReactE, ReactR> {
+  readonly context: ChatResolutionContext;
+  readonly anchorOnMessage: (anchor: ChatConversationAnchor) => Conversation;
+  readonly remove: (location: ChatMessageLocation) => Effect.Effect<void, RemoveE, RemoveR>;
   readonly setResolvedReaction: (
     reaction: ChatResolvedReaction<Conversation>,
   ) => Effect.Effect<void, ReactE, ReactR>;

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
-import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import {
+  ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+} from "@reintersect/database";
 import { BadRequestError, NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Exit, Layer } from "effect";
@@ -147,6 +154,48 @@ describe("associateUploads", () => {
       expect(updatedFile?.locationId).toBe(postId);
       expect(updatedImage?.uploadLocation).toBe("Post");
       expect(updatedImage?.locationId).toBe(postId);
+    }, Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "places uploads in the circle and message they were attached to",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const postFile = yield* createFileUpload();
+      const commentFile = yield* createFileUpload();
+
+      yield* runInServerTransaction(
+        associateUploads(
+          BRUNO_MEMBER_ID,
+          "Post",
+          ALL_HANDS_DISCUSSION_POST_ID,
+          createContentWithFile(postFile.id),
+        ),
+      );
+      yield* runInServerTransaction(
+        associateUploads(
+          BRUNO_MEMBER_ID,
+          "Comment",
+          ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+          createContentWithFile(commentFile.id),
+        ),
+      );
+
+      const placement = { teamId: true, commentId: true } as const;
+      const placedPostFile = yield* db.fileUpload.findUniqueOrThrow({
+        where: { id: postFile.id },
+        select: placement,
+      });
+      const placedCommentFile = yield* db.fileUpload.findUniqueOrThrow({
+        where: { id: commentFile.id },
+        select: placement,
+      });
+
+      expect(placedPostFile).toStrictEqual({ teamId: ALL_HANDS_TEAM_ID, commentId: null });
+      expect(placedCommentFile).toStrictEqual({
+        teamId: ALL_HANDS_TEAM_ID,
+        commentId: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+      });
     }, Effect.provide(testLayer)),
   );
 

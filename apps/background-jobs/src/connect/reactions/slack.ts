@@ -5,6 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { Slack } from "@reintersect/effect/services";
 import { shortcodeToUnicode, unicodeToShortcode } from "@reintersect/slack-export";
 import { Array, Effect, Either, HashSet, Match, Option, pipe } from "effect";
+import { anchorsResolvedConversation } from "#connect/messages/location";
 import { registeredReactionItem, registerReaction } from "#connect/reactions/objects";
 import { loadSourceReaction, slackReactionName } from "#connect/reactions/source";
 import { ReactionItem } from "#connect/reactions/types";
@@ -20,6 +21,7 @@ const REACTION_REFUSALS: ReadonlyArray<string> = [
   "too_many_emoji",
   "too_many_reactions",
   "not_reactable",
+  "no_reaction",
 ];
 
 const skipped = (reason: string) => ApplyOutcome.skipped({ reason });
@@ -138,9 +140,10 @@ const acknowledgementNames = Effect.fn("connect.reactions.slack.acknowledgementN
   return acknowledged ? HashSet.make(SLACK_FOLLOW_REACTION) : HashSet.empty<string>();
 });
 
-const resolutionNames = Effect.fn("connect.reactions.slack.resolutionNames")(function* (
-  itemObjectId: string,
-) {
+const resolutionNames = Effect.fn("connect.reactions.slack.resolutionNames")(function* ({
+  itemObjectId,
+  slackPeerId,
+}: WantedBotReactionsOptions) {
   const db = yield* PrismaService;
 
   const resolved = yield* db.connectReplica.count({
@@ -151,15 +154,19 @@ const resolutionNames = Effect.fn("connect.reactions.slack.resolutionNames")(fun
       post: { is: { currentDecision: { is: { crossable: true } } } },
     },
   });
+  const checked = yield* Effect.if(resolved > 0, {
+    onTrue: () => Effect.succeed(true),
+    onFalse: () => anchorsResolvedConversation({ itemObjectId, chatPeerId: slackPeerId }),
+  });
 
-  return resolved > 0 ? HashSet.make(SLACK_RESOLVED_REACTION) : HashSet.empty<string>();
+  return checked ? HashSet.make(SLACK_RESOLVED_REACTION) : HashSet.empty<string>();
 });
 
 export const wantedBotReactions = Effect.fn("connect.reactions.slack.wantedBotReactions")(
   function* (options: WantedBotReactionsOptions) {
     const members = yield* reintersectSlackNames(options.itemObjectId);
     const acknowledgement = yield* acknowledgementNames(options);
-    const resolution = yield* resolutionNames(options.itemObjectId);
+    const resolution = yield* resolutionNames(options);
 
     return HashSet.union(HashSet.union(members, acknowledgement), resolution);
   },

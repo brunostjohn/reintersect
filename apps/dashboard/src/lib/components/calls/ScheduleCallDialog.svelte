@@ -71,7 +71,9 @@
 
   const post = useZeroQuery(() => (open ? queries.posts.reference({ postId }) : undefined));
   const conversationTitle = $derived(
-    post.current ? plainPostTitle(post.current.title) : m.calls_schedule_name_placeholder(),
+    post.current
+      ? plainPostTitle(post.current.title, post.current.aiGeneratedTitle)
+      : m.calls_schedule_name_placeholder(),
   );
 
   const inviteEmails = $derived(

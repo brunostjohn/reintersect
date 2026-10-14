@@ -22,7 +22,7 @@
 
 {#if sub?.status === "trialing" && trialEndLabel && daysRemaining !== null}
   <Card.Root
-    class="dark relative overflow-hidden border-brand-700/30 light:border-0 light:shadow-lg light:ring-1 light:ring-black/10 bg-background/80 text-sm shadow-none"
+    class="dark relative overflow-hidden rounded-xl border-brand-700/30 light:border-0 light:shadow-lg light:ring-1 light:ring-black/10 bg-background/80 text-sm shadow-none"
   >
     <div
       class="pointer-events-none absolute inset-0 opacity-70 [background-image:radial-gradient(circle_at_center,hsl(var(--foreground)/0.14)_1px,transparent_1px),radial-gradient(circle_at_center,rgba(144,104,247,0.2)_1px,transparent_1px)] [background-position:0_0,14px_18px] [background-size:28px_28px,44px_44px]"
@@ -32,12 +32,14 @@
       <Card.Title class="flex items-center gap-2">
         <Telescope class="size-5" />{m.billing_plan_trial_title()}
       </Card.Title>
-      <Card.Description class="max-w-[70%]">
+      <Card.Description class="@md/plan:max-w-[70%]">
         {m.billing_plan_trial_description()}
       </Card.Description>
     </Card.Header>
 
-    <Card.Footer class="relative flex w-full items-end justify-between gap-4 pt-6">
+    <Card.Footer
+      class="relative flex w-full flex-col items-start gap-4 pt-6 @md/plan:flex-row @md/plan:items-end @md/plan:justify-between"
+    >
       <div class="flex items-start gap-3 text-muted-foreground">
         <CalendarClock class="mt-0.5 size-5 shrink-0 text-brand-500" />
         <p class="text-sm">
@@ -49,11 +51,15 @@
       </div>
 
       {#if isAdminOrOwner}
-        <Button type="button" class="ml-auto shrink-0" href="/settings/workspace/billing/subscribe">
+        <Button
+          type="button"
+          class="shrink-0 @md/plan:ml-auto"
+          href="/settings/workspace/billing/subscribe"
+        >
           {m.common_actions_start_subscription()}
         </Button>
       {:else}
-        <p class="ml-auto text-right text-sm text-primary/50">
+        <p class="text-sm text-primary/50 @md/plan:ml-auto @md/plan:text-right">
           {m.billing_plan_trial_ask_admin()}
         </p>
       {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ChatImportMethod, ChatImportProvider } from "$lib/components/chatImport/types";
   import type { CirclesDraft } from "./circlesDraft.svelte";
+  import type { ExistingCircle } from "./types";
   import type { WorkbenchStateOptions } from "./workbenchState.svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { m } from "@reintersect/copy/messages";
@@ -34,8 +35,12 @@
     editable: boolean;
     windowDays: number;
     connectNotes?: boolean;
+    chat?: boolean;
+    existingCircles?: readonly ExistingCircle[];
     initial?: WorkbenchStateOptions;
   }
+
+  const NO_EXISTING_CIRCLES: readonly ExistingCircle[] = [];
 
   const {
     draft,
@@ -44,6 +49,8 @@
     editable,
     windowDays,
     connectNotes = false,
+    chat = false,
+    existingCircles = NO_EXISTING_CIRCLES,
     initial,
   }: Props = $props();
 
@@ -55,6 +62,8 @@
       editable: () => editable,
       windowDays: () => windowDays,
       connectNotes: () => connectNotes,
+      chat: () => chat,
+      existingCircles: () => existingCircles,
       initial: untrack(() => initial),
     }),
   );

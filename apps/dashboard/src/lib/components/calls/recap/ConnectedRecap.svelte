@@ -31,7 +31,9 @@
   const z = useZero();
   const appShell = useAppShellContext();
 
-  const conversationTitle = $derived(plainPostTitle(mirror.post?.title));
+  const conversationTitle = $derived(
+    plainPostTitle(mirror.post?.title, mirror.post?.aiGeneratedTitle),
+  );
   const call = $derived(
     recapFromMirror({ mirror, conversationTitle, memberId: z.context?.memberId }),
   );

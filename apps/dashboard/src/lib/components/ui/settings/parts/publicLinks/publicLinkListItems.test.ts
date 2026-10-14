@@ -98,6 +98,67 @@ describe("publicLinkItem", () => {
     ]);
   });
 
+  it("maps a chat message and both shapes of a conversation to their URLs and sources", () => {
+    const items = [
+      link({
+        id: "link-message",
+        kind: "chatMessage",
+        title: "Shipping Thursday works.",
+        postId: null,
+        messageId: "message-1",
+      }),
+      link({ id: "link-conversation", kind: "chatConversation", shape: "whole" }),
+      link({ id: "link-outcome", kind: "chatConversation", shape: "outcome" }),
+    ].map((row) => publicLinkItem({ link: row, origin: ORIGIN, viewerMemberId: VIEWER }));
+
+    expect(
+      items.map(({ id, kind, shape, url, sourceHref }) => ({ id, kind, shape, url, sourceHref })),
+    ).toEqual([
+      {
+        id: "link-message",
+        kind: "chatMessage",
+        shape: "whole",
+        url: `${ORIGIN}/message/${TOKEN}`,
+        sourceHref: "/circles/product#chat-message-1",
+      },
+      {
+        id: "link-conversation",
+        kind: "chatConversation",
+        shape: "whole",
+        url: `${ORIGIN}/conversation/${TOKEN}`,
+        sourceHref: "/circles/product/conversation/post-1",
+      },
+      {
+        id: "link-outcome",
+        kind: "chatConversation",
+        shape: "outcome",
+        url: `${ORIGIN}/conversation/${TOKEN}`,
+        sourceHref: "/circles/product/conversation/post-1",
+      },
+    ]);
+  });
+
+  it("names a message that has no text and keeps a message in a circle you cannot open", () => {
+    const untitled = publicLinkItem({
+      link: link({
+        id: "link-file-only",
+        kind: "chatMessage",
+        title: "  ",
+        postId: null,
+        messageId: "message-2",
+        team: null,
+      }),
+      origin: ORIGIN,
+      viewerMemberId: VIEWER,
+    });
+
+    expect(untitled).toMatchObject({
+      title: m.public_links_row_untitled_message(),
+      sourceHref: null,
+      circle: null,
+    });
+  });
+
   it("opens only your own passport in Reintersect", () => {
     const passportHref = (viewerMemberId: string | undefined) =>
       publicLinkItem({
@@ -166,6 +227,7 @@ describe("publicRecapItem", () => {
     expect(Option.getOrThrow(item)).toEqual({
       id: "call-1",
       kind: "callRecap",
+      shape: "whole",
       title: "Weekly sync",
       url: `${ORIGIN}/call/recap-token`,
       sourceHref: "/circles/product/conversation/post-9/call/call-1/summary",
@@ -192,6 +254,7 @@ describe("workspaceRecapItem", () => {
     expect(workspaceRecapItem(workspaceRecap(), ORIGIN)).toEqual({
       id: "call-7",
       kind: "callRecap",
+      shape: "whole",
       title: "Board prep",
       url: `${ORIGIN}/call/recap-token`,
       sourceHref: null,

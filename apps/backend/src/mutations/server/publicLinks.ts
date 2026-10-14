@@ -1,19 +1,26 @@
 import type { PublicLink } from "@reintersect/database/generatedClient";
+import type { SessionCtx } from "@reintersect/zero/helpers";
 import { invalidatePublicLinks } from "@reintersect/background-jobs";
 import { generateShareToken } from "@reintersect/effect/calls";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { PublicLinksDisabledError } from "@reintersect/effect/errors";
+import { PublicLinkNotShareableError, PublicLinksDisabledError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
-import { inAccessibleTeamBySession, ownedAgentConversation } from "@reintersect/zero/helpers";
+import {
+  hasActiveTeamMemberBySession,
+  inAccessibleTeamBySession,
+  ownedAgentConversation,
+} from "@reintersect/zero/helpers";
 import {
   CreatePublicLinkArgsSchema,
   publicLinkClientMutators,
   RotatePublicLinkArgsSchema,
   StopPublicLinkArgsSchema,
 } from "@reintersect/zero/mutations";
-import { Effect, Option } from "effect";
+import { Array, Effect, Option } from "effect";
+import { requireCircleChatFlag } from "#circleChat/availability";
+import { circleChatEnabled } from "#circleChat/flag";
 import { buildPublicLinkSnapshot, writePublicLinkSnapshot } from "#publicLinks/snapshot/index";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -29,14 +36,37 @@ const requirePublicLinksEnabled = Effect.fn("publicLinks.requireEnabled.server")
   if (!organization.publicLinksEnabled) return yield* new PublicLinksDisabledError();
 });
 
+const CHAT_KINDS: ReadonlyArray<PublicLink["kind"]> = ["chatMessage", "chatConversation"];
+
+interface CircleShareOptions {
+  readonly teamId: string;
+  readonly ctx: SessionCtx;
+}
+
+const refusePostLinkInChatCircle = Effect.fn("publicLinks.refusePostLinkInChatCircle.server")(
+  function* ({ teamId, ctx }: CircleShareOptions) {
+    const tx = yield* TransactionService;
+
+    const team = yield* tx.run(builder.team.where("id", "=", teamId).one());
+
+    if (team?.kind !== "chat") return;
+
+    const chatOn = yield* circleChatEnabled({ orgId: ctx.orgId, userId: ctx.userId });
+
+    if (chatOn) return yield* new PublicLinkNotShareableError({ reason: "chat_circle" });
+  },
+);
+
 interface FreezePublicLinkOptions {
   readonly id: string;
   readonly placeholder: string;
+  readonly ctx: SessionCtx;
 }
 
 const freezePublicLink = Effect.fn("publicLinks.freeze.server")(function* ({
   id,
   placeholder,
+  ctx,
 }: FreezePublicLinkOptions) {
   const tx = yield* TransactionService;
 
@@ -44,12 +74,22 @@ const freezePublicLink = Effect.fn("publicLinks.freeze.server")(function* ({
 
   if (link === undefined || link.token !== placeholder) return Option.none();
 
+  yield* Effect.transposeMapOption(
+    Option.filter(Option.fromNullable(link.teamId), () => Array.contains(CHAT_KINDS, link.kind)),
+    (teamId) => requireCircleChatFlag({ teamId, ctx }),
+  );
+  yield* Effect.transposeMapOption(
+    Option.filter(Option.fromNullable(link.teamId), () => link.kind === "post"),
+    (teamId) => refusePostLinkInChatCircle({ teamId, ctx }),
+  );
+
   const token = yield* generateShareToken;
-  const { json, media, sourceCount } = yield* buildPublicLinkSnapshot({ link, token });
+  const { json, media, sourceCount, title } = yield* buildPublicLinkSnapshot({ link, token });
 
   yield* tx.mutate.publicLink.update({
     id,
     token,
+    title: Option.getOrElse(title, () => link.title),
     sourceCountAtSnapshot: Option.getOrElse(sourceCount, () => link.sourceCountAtSnapshot),
   });
   yield* defer(writePublicLinkSnapshot({ publicLinkId: id, token, json, media }));
@@ -57,29 +97,28 @@ const freezePublicLink = Effect.fn("publicLinks.freeze.server")(function* ({
   return Option.some(link);
 });
 
+type LinkEventSource = Pick<
+  PublicLink,
+  "id" | "kind" | "postId" | "agentConversationId" | "passportMemberId" | "messageId" | "shape"
+>;
+
 const linkEventProperties = ({
   id,
   kind,
   postId,
   agentConversationId,
   passportMemberId,
-}: Pick<PublicLink, "id" | "kind" | "postId" | "agentConversationId" | "passportMemberId">) => ({
+  messageId,
+  shape,
+}: LinkEventSource) => ({
   link_kind: kind,
+  link_shape: shape,
   target_link_id: id,
-  target_source_id: postId ?? agentConversationId ?? passportMemberId ?? "",
+  target_source_id: postId ?? agentConversationId ?? passportMemberId ?? messageId ?? "",
 });
 
 const shareEventProperties = (
-  link: Pick<
-    PublicLink,
-    | "id"
-    | "kind"
-    | "postId"
-    | "agentConversationId"
-    | "passportMemberId"
-    | "includeReplies"
-    | "includePeople"
-  >,
+  link: LinkEventSource & Pick<PublicLink, "includeReplies" | "includePeople">,
 ) => ({
   ...linkEventProperties(link),
   include_replies: link.includeReplies,
@@ -95,7 +134,7 @@ export const publicLinkServerMutators = {
       yield* requirePublicLinksEnabled(ctx.orgId);
       yield* publicLinkClientMutators.create.effect({ args: { id, token, ...restArgs }, ctx });
 
-      const frozen = yield* freezePublicLink({ id, placeholder: token });
+      const frozen = yield* freezePublicLink({ id, placeholder: token, ctx });
 
       if (Option.isNone(frozen)) return;
 
@@ -119,7 +158,7 @@ export const publicLinkServerMutators = {
 
       yield* publicLinkClientMutators.rotate.effect({ args: { id, token, ...restArgs }, ctx });
 
-      const frozen = yield* freezePublicLink({ id, placeholder: token });
+      const frozen = yield* freezePublicLink({ id, placeholder: token, ctx });
 
       if (Option.isNone(frozen)) return;
 
@@ -147,6 +186,9 @@ export const publicLinkServerMutators = {
           .where(({ cmp, exists, or }) =>
             or(
               exists("post", inAccessibleTeamBySession(ctx)),
+              exists("message", (message) =>
+                message.whereExists("team", hasActiveTeamMemberBySession(ctx)),
+              ),
               exists("agentConversation", ownedAgentConversation(ctx)),
               cmp("passportMemberId", "=", ctx.memberId),
             ),

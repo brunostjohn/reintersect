@@ -1,9 +1,9 @@
 import type { MemoryScope, MemorySubject } from "@reintersect/agent-memory";
 import type { CircleAgentMemory } from "./contextTypes";
-import { AgentMemory } from "@reintersect/agent-memory";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Array, Duration, Effect, HashSet, pipe } from "effect";
 import { promptMemoryText } from "#ai/prompts/index";
+import { retrieveCircleFirst } from "#memory/retrieveCircleFirst";
 import { connectedCircleScopes, crossableMemoryIds } from "#services/connectedCircles";
 
 export const CIRCLE_AGENT_MEMORY_LIMIT = 6;
@@ -33,6 +33,7 @@ interface PrefetchMemoriesOptions {
   readonly subject: MemorySubject;
   readonly circleId: string;
   readonly connected: HashSet.HashSet<string>;
+  readonly publicScopes: ReadonlyArray<MemoryScope>;
   readonly query: string;
   readonly sensitiveValues: ReadonlyArray<string>;
 }
@@ -41,18 +42,18 @@ export const prefetchCircleAgentMemories = ({
   subject,
   circleId,
   connected,
+  publicScopes,
   query,
   sensitiveValues,
 }: PrefetchMemoriesOptions) =>
   Effect.gen(function* () {
-    const agentMemory = yield* AgentMemory;
-
-    const retrieved = yield* agentMemory.retrieve({
+    const retrieved = yield* retrieveCircleFirst({
       entityIndex: false,
       hops: CIRCLE_AGENT_MEMORY_HOPS,
       limit: CIRCLE_AGENT_MEMORY_LIMIT,
       query: query.slice(0, MEMORY_QUERY_MAX_CHARS),
-      scopes: circleMemoryScopes({ orgId: subject.orgId, circleId, connected }),
+      ownScopes: circleMemoryScopes({ orgId: subject.orgId, circleId, connected }),
+      publicScopes,
       subject,
     });
     const memories = yield* Effect.if(HashSet.has(connected, circleId), {

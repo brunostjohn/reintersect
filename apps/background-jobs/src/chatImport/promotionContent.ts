@@ -135,7 +135,7 @@ interface MessageDocumentOptions {
   readonly files: ReadonlyArray<PromotionFile>;
 }
 
-const messageDocument = ({ type, message, files }: MessageDocumentOptions) => {
+export const messageDocument = ({ type, message, files }: MessageDocumentOptions) => {
   const section = fileSection(message.id, files);
   const body = message.content?.content ?? [];
   const fallback = textDocument(plainParagraphs(message.plainText)).content ?? [];

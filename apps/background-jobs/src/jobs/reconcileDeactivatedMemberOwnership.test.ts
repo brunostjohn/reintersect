@@ -29,6 +29,9 @@ const makePrismaLayer = ({
   teamExists = true,
 }: MakePrismaLayerOptions = {}) => {
   const deleteTeam = vi.fn(() => Effect.void);
+  const createTombstones = vi.fn(() => Effect.void);
+  const purgeSnapshots = vi.fn(() => Effect.void);
+  const purgeContextRuns = vi.fn(() => Effect.void);
   const lockRow = vi.fn(() => Effect.succeed([]));
   const updateTeamMember = vi.fn(() => Effect.void);
   const ownershipQueries = [...ownedTeamIds, null];
@@ -47,6 +50,13 @@ const makePrismaLayer = ({
     .mockReturnValue(Effect.succeed(null));
   const layer = Layer.succeed(PrismaService, {
     call: { findMany: vi.fn(() => Effect.succeed([{ id: "ended-call" }])) },
+    circleStreamEntry: {
+      findMany: vi.fn(() => Effect.succeed([{ messageId: "message-id" }, { messageId: null }])),
+    },
+    structuringTombstone: { createMany: createTombstones },
+    placementInputSnapshot: { deleteMany: purgeSnapshots },
+    referenceContextRun: { deleteMany: purgeContextRuns },
+    teamMessageBoardPost: { findMany: vi.fn(() => Effect.succeed([{ id: "post-id" }])) },
     $queryRawUnsafe: lockRow,
     $transaction: (effect: Effect.Effect<unknown>) => effect,
     notification: { findMany: vi.fn(() => Effect.succeed([])) },
@@ -58,7 +68,15 @@ const makePrismaLayer = ({
     },
   } as never);
 
-  return { deleteTeam, layer, lockRow, updateTeamMember };
+  return {
+    createTombstones,
+    deleteTeam,
+    layer,
+    lockRow,
+    purgeContextRuns,
+    purgeSnapshots,
+    updateTeamMember,
+  };
 };
 
 describe("reconcile deactivated member ownership job", () => {
@@ -104,7 +122,8 @@ describe("reconcile deactivated member ownership job", () => {
   });
 
   it.effect("deletes a circle without a successor and cleans its artifacts", () => {
-    const { deleteTeam, layer } = makePrismaLayer();
+    const { createTombstones, deleteTeam, layer, purgeContextRuns, purgeSnapshots } =
+      makePrismaLayer();
 
     return Effect.gen(function* () {
       const meilisearch = yield* MeilisearchTest;
@@ -112,6 +131,25 @@ describe("reconcile deactivated member ownership job", () => {
 
       yield* ReconcileDeactivatedMemberOwnership.run(payload, Option.none());
 
+      const tombstoned = { organizationId: "org-id", teamId: "team-id", deletedAt: new Date(0) };
+
+      expect(createTombstones).toHaveBeenNthCalledWith(1, {
+        data: [{ ...tombstoned, entityId: "message-id", kind: "message" }],
+        skipDuplicates: true,
+      });
+      expect(createTombstones).toHaveBeenNthCalledWith(2, {
+        data: [{ ...tombstoned, entityId: "post-id", kind: "conversation" }],
+        skipDuplicates: true,
+      });
+      expect(purgeSnapshots).toHaveBeenNthCalledWith(1, {
+        where: { messageIds: { hasSome: ["message-id"] } },
+      });
+      expect(purgeSnapshots).toHaveBeenNthCalledWith(2, {
+        where: { postIds: { hasSome: ["post-id"] } },
+      });
+      expect(purgeContextRuns).toHaveBeenCalledExactlyOnceWith({
+        where: { inputMessageIds: { hasSome: ["message-id"] } },
+      });
       expect(deleteTeam).toHaveBeenCalledExactlyOnceWith({ where: { id: "team-id" } });
       expect((yield* meilisearch.getCircles).deleted).toEqual(["team-id"]);
       expect(yield* scheduling.getScheduled).toContainEqual({

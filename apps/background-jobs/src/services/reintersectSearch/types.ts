@@ -12,6 +12,7 @@ export const ReintersectSearchKind = Schema.Literal(
   "circle",
   "conversation",
   "decision",
+  "directMessage",
   "file",
   "importedMessage",
   "person",
@@ -64,6 +65,18 @@ export interface ReintersectCallSearchResult {
   readonly url: string;
 }
 
+export interface ReintersectChatMessageSearchResult {
+  readonly kind: "chatMessage";
+  readonly authorName: string;
+  readonly circle: ReintersectSearchCircleContext;
+  readonly conversationId?: string;
+  readonly conversationTitle?: string;
+  readonly createdAt: Date;
+  readonly excerpt: string;
+  readonly link: string;
+  readonly messageId: string;
+}
+
 export interface ReintersectCircleSearchResult {
   readonly kind: "circle";
   readonly description: string | null;
@@ -96,6 +109,15 @@ export interface ReintersectDecisionSearchResult {
   readonly url: string;
 }
 
+export interface ReintersectDirectMessageSearchResult {
+  readonly kind: "directMessage";
+  readonly authorName: string;
+  readonly createdAt: Date;
+  readonly excerpt: string;
+  readonly id: string;
+  readonly url: string;
+}
+
 export interface ReintersectFilePartMatch {
   readonly excerpt: string;
   readonly kind: typeof AssetPartKindSchema.Type;
@@ -114,6 +136,7 @@ export interface ReintersectFileSearchResult {
   readonly fileName: string;
   readonly id: string;
   readonly mediaCategory: FilePreviewKind;
+  readonly messageId?: string;
   readonly part?: ReintersectFilePartMatch;
   readonly source: AssetSource;
   readonly url: string;
@@ -156,9 +179,11 @@ export interface ReintersectImportedMessageSearchResult {
 
 export type ReintersectSearchResult =
   | ReintersectCallSearchResult
+  | ReintersectChatMessageSearchResult
   | ReintersectCircleSearchResult
   | ReintersectConversationSearchResult
   | ReintersectDecisionSearchResult
+  | ReintersectDirectMessageSearchResult
   | ReintersectFileSearchResult
   | ReintersectPersonSearchResult
   | ReintersectImportedMessageSearchResult

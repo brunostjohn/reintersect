@@ -88,8 +88,7 @@ const makeLayer = (upload: SummaryUpload | null, updated = 1) => {
         findUnique: vi.fn(() =>
           Effect.succeed({
             id: "reply-1",
-            postId: "post-1",
-            post: { teamId: "team-2", team: { orgId: "org-1" } },
+            post: { id: "post-1", teamId: "team-2", team: { orgId: "org-1" } },
           }),
         ),
       },

@@ -1,5 +1,7 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { SendSurface } from "#svelte/editor/editorExtensions/sendBehaviorContext.ts";
+import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { m } from "@reintersect/copy/messages";
 import {
@@ -13,10 +15,12 @@ import {
   PasteMentionLinks,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
+import { LinkHoverPreview } from "#svelte/editor/editorExtensions/linkHoverPreview.ts";
 import { PasteCallClip } from "#svelte/editor/editorExtensions/pasteCallClip.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks.ts";
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
+import { PasteReferenceMenu } from "#svelte/editor/editorExtensions/pasteReferenceMenu.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
@@ -36,6 +40,10 @@ import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 import { EditorMention } from "#svelte/nodes/mention/editorExtension.ts";
 import { getMentionAdapter } from "#svelte/nodes/mention/index.ts";
+import { Poll } from "#svelte/nodes/poll/extension.ts";
+import { createQuote } from "#svelte/nodes/quote/extension.ts";
+import { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
+import { getSvelteTableExtensions } from "#svelte/nodes/table/extension.ts";
 import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
 import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
 import { richTextStarterKit } from "#svelte/readOnlyPresets/starterKits.ts";
@@ -48,6 +56,11 @@ export interface MessagesPresetConfig {
   onEscapeEnd?: () => void;
   onEmptyEscape?: () => boolean;
   onSend?: () => void;
+  sendSurface?: SendSurface;
+  slashCommands?: SlashMenuItem[];
+  tables?: boolean;
+  polls?: boolean;
+  quotes?: boolean;
   contexts: Contexts;
 }
 
@@ -59,19 +72,30 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     onEscapeEnd,
     onEmptyEscape,
     onSend,
+    sendSurface = "messages",
+    slashCommands = [],
+    tables = false,
+    polls = false,
+    quotes = false,
     contexts,
   } = config;
+  const referenceAdapter = getExternalReferenceAdapter(contexts);
+  const resolveLink = getMentionAdapter(contexts)?.resolveLink;
+  const menuLabel =
+    slashCommands.length > 0
+      ? m.editor_slash_block_commands_label()
+      : m.editor_slash_insert_reference_label();
 
   return [
     EditorIdExtension.configure({
       editorId,
     }),
-    ...(getExternalReferenceAdapter(contexts)?.searchQueryOptions
+    ...(slashCommands.length > 0 || referenceAdapter?.searchQueryOptions
       ? [
           SlashCommandExtension.configure({
             contexts,
-            items: [],
-            menuLabel: m.editor_slash_insert_reference_label(),
+            items: slashCommands,
+            menuLabel,
             dismissWhenEmpty: true,
           }),
         ]
@@ -84,7 +108,10 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     PasteImageLinks.configure({ adapter: getImageLinkAdapter(contexts) }),
     richTextLink(),
     createCodeBlock(contexts),
+    ...(quotes ? [createQuote(contexts)] : []),
     typography(),
+    ...(tables ? getSvelteTableExtensions() : []),
+    ...(polls ? [Poll.configure({ contexts })] : []),
     FileNode.configure({ contexts }),
     FilePlaceholder.configure({ contexts }),
     ImagePlaceholder.configure({ contexts }),
@@ -94,9 +121,15 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     EditorMention.configure({ contexts }),
     VideoMoment.configure({ contexts }),
     ExternalReference.configure({ contexts }),
-    PasteCallClip.configure({ adapter: getExternalReferenceAdapter(contexts) }),
-    PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
-    PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
+    PasteCallClip.configure({ adapter: referenceAdapter }),
+    ReferenceBlock.configure({ contexts }),
+    PasteReferenceMenu.configure({ contexts }),
+    PasteExternalReferenceLinks.configure({ adapter: referenceAdapter, urls: false }),
+    PasteMentionLinks.configure({
+      resolveLink,
+      deferToReferences: (url) => referenceAdapter?.parseAppUrl?.(url) !== undefined,
+    }),
+    LinkHoverPreview.configure({ contexts }),
     FileHandler.configure({
       surface: "messages",
       allowedMimeTypes: [],
@@ -112,6 +145,6 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
       onEscapeStart,
       onEscapeEnd,
     }),
-    sendBehavior.configure({ contexts, surface: "messages", onSend }),
+    sendBehavior.configure({ contexts, surface: sendSurface, onSend }),
   ];
 };

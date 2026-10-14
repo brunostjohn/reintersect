@@ -4,6 +4,7 @@ import { sanitizeViewerDocument } from "@reintersect/tiptap/server";
 import { Effect, HashMap, Option, Order } from "effect";
 import { DbError } from "#errors/index";
 import { loadViewPostCallIds } from "./viewCallRefs";
+import { loadConversationOpening, loadMessageActivity } from "./viewChatConversations";
 import { loadViewContext } from "./viewContext";
 import { loadViewDocumentScope } from "./viewDocument";
 import { loadViewParticipants } from "./viewPeople";
@@ -36,7 +37,7 @@ export const viewConversationFor = Effect.fn("connect.view.conversationFor")(fun
       Effect.andThen(Option.fromNullable),
       Effect.catchTag("NoSuchElementException", () => Effect.fail(conversationNotFound())),
     );
-  const [replies, participants, callIds] = yield* Effect.all(
+  const [replies, participants, callIds, opening, messages] = yield* Effect.all(
     [
       db.teamMessageBoardPostComment
         .aggregate({
@@ -47,9 +48,21 @@ export const viewConversationFor = Effect.fn("connect.view.conversationFor")(fun
         .pipe(Effect.mapError(dbFailure("Failed to count the shared replies"))),
       loadViewParticipants({ postIds: [postId], context }),
       loadViewPostCallIds({ visibility, postId }),
+      loadConversationOpening({ context, postId }).pipe(Effect.when(() => post.fromChat)),
+      loadMessageActivity({ context, postIds: [postId] }).pipe(Effect.when(() => post.fromChat)),
     ],
-    { concurrency: 3 },
+    { concurrency: 5 },
   );
+  const activity = Option.match(Option.flatMap(messages, HashMap.get(postId)), {
+    onNone: () => ({
+      count: post.fromChat ? 0 : replies._count._all,
+      latest: post.fromChat ? null : replies._max.createdAt,
+    }),
+    onSome: ({ count, latest }) => ({
+      count: Math.max(count - 1, 0),
+      latest: Option.getOrNull(latest),
+    }),
+  });
 
   const scope = yield* loadViewDocumentScope({
     context,
@@ -75,8 +88,9 @@ export const viewConversationFor = Effect.fn("connect.view.conversationFor")(fun
   const base = yield* toViewConversationBase({
     post,
     context,
-    lastActivityAt: Order.max(Order.Date)(post.createdAt, replies._max.createdAt ?? post.createdAt),
-    replyCount: replies._count._all,
+    lastActivityAt: Order.max(Order.Date)(post.createdAt, activity.latest ?? post.createdAt),
+    replyCount: activity.count,
+    starter: Option.flatten(opening),
   });
 
   return {

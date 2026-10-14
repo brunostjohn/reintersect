@@ -20,7 +20,7 @@ export const CLOSE_REFERENCE_PASTE: ReferencePasteMeta = { action: "close" };
 export const referencePasteKey = new PluginKey<OpenReferencePaste | null>("referencePaste");
 
 const holdsPastedLink = (doc: ProseMirrorNode, { from, href, to }: OpenReferencePaste) => {
-  if (to <= from || to > doc.content.size) return false;
+  if (to <= from || to > doc.content.size || doc.resolve(to).textOffset > 0) return false;
 
   const { content } = doc.slice(from, to);
   const textNode = content.childCount === 1 ? content.firstChild : undefined;
@@ -36,14 +36,17 @@ export const referencePasteState: StateField<OpenReferencePaste | null> = {
     if (meta) return meta.action === "open" ? meta.open : null;
     if (!open) return null;
 
-    const { mapping, selection } = transaction;
-    const mapped = { ...open, from: mapping.map(open.from, -1), to: mapping.map(open.to, 1) };
-    if (transaction.docChanged && !holdsPastedLink(transaction.doc, mapped)) return null;
-    if (selection.from < mapped.from || selection.to > mapped.to) return null;
+    const { mapping } = transaction;
+    const mapped = { ...open, from: mapping.map(open.from, -1), to: mapping.map(open.to, -1) };
 
-    return mapped;
+    return transaction.docChanged && !holdsPastedLink(transaction.doc, mapped) ? null : mapped;
   },
 };
+
+export const hasLeftReferencePaste = (
+  { from, to }: OpenReferencePaste,
+  { selection }: EditorState,
+) => selection.from < from || selection.to > to;
 
 export const canOpenReferencePaste = ({ schema, selection, storedMarks }: EditorState) => {
   const { $from, empty } = selection;

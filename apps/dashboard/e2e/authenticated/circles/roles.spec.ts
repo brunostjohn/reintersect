@@ -16,6 +16,7 @@ test.describe("Circle roles", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: testUser.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -47,6 +48,7 @@ test.describe("Circle roles", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: testUser.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -85,6 +87,7 @@ test.describe("Circle roles", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: testUser.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -126,6 +129,7 @@ test.describe("Circle roles", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: testUser.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -139,7 +143,9 @@ test.describe("Circle roles", () => {
 
     await testUserPage.goto(`/settings/circle/${circle.slug}`, { waitUntil: "load" });
     await expect(testUserPage).toHaveURL(`/settings/circle/${circle.slug}`);
-    await expect(testUserPage.getByText(circle.name, { exact: true }).first()).toBeVisible();
+    await expect(
+      testUserPage.getByText(circle.name, { exact: true }).filter({ visible: true }).first(),
+    ).toBeVisible();
 
     await setCircleMemberRole({
       page: adminPage,
@@ -174,6 +180,7 @@ test.describe("Circle roles", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: testUser.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -214,13 +221,14 @@ test.describe("Circle roles", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: testUser.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
 
     // Owner (admin user) leaves the circle
-    await leaveCircle({ page: adminPage, slug: circle.slug });
+    await leaveCircle({ page: adminPage, slug: circle.slug, kind: circle.kind });
 
     // testUser should now be the owner and able to see settings
     await testUserPage.goto(circle.url, { waitUntil: "load" });
@@ -240,6 +248,7 @@ test.describe("Circle roles", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: testUser.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,

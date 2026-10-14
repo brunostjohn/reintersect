@@ -9,8 +9,10 @@ import {
 } from "$lib/components/ui/settings/parts/developer/apiKeyFormSchema";
 import {
   API_KEY_MASK,
+  countApiKeyRows,
   deriveApiKeyTableRow,
   deriveApiKeyTableRows,
+  filterApiKeyRows,
   formatApiKeyDate,
   getApiKeyStatus,
   getNextApiKeyExpiryAt,
@@ -94,7 +96,7 @@ describe("API key table derivation", () => {
     expect(getNextApiKeyExpiryAt([{ expiresAt: null, id: "never" }], NOW)).toBeNull();
   });
 
-  it("decodes member scope and excludes invalid or differently scoped metadata", () => {
+  it("decodes member scope and excludes soft-deleted, invalid or differently scoped keys", () => {
     const scoped = scopeApiKeysToMember(
       [
         {
@@ -105,6 +107,11 @@ describe("API key table derivation", () => {
         {
           id: "other-workspace",
           metadata: JSON.stringify({ access: "read", memberId: OTHER_MEMBER_ID }),
+        },
+        {
+          id: "soft-deleted",
+          deletedAt: NOW - 1,
+          metadata: JSON.stringify({ access: "read", memberId: MEMBER_ID }),
         },
         { id: "unscoped", metadata: null },
         { id: "invalid", metadata: "{not-json}" },
@@ -128,11 +135,73 @@ describe("API key table derivation", () => {
     } as const;
 
     expect(deriveApiKeyTableRow(source, NOW)).toMatchObject({
-      lastUsed: "Never",
+      lastUsed: "Never used",
       lastUsedAt: null,
       name: "Reports",
     });
     expect(source.name).toBe("  Reports  ");
+  });
+
+  it("describes last use and an upcoming expiry only while the key is live", () => {
+    const live = deriveApiKeyTableRow(
+      {
+        access: "read",
+        id: "live",
+        lastRequest: "2025-01-21T17:30:00.000Z",
+        expiresAt: "2025-02-01T00:00:00.000Z",
+      },
+      NOW,
+    );
+    const expired = deriveApiKeyTableRow(
+      { access: "read", id: "expired", expiresAt: "2025-01-01T00:00:00.000Z" },
+      NOW,
+    );
+    const revoked = deriveApiKeyTableRow(
+      { access: "read", id: "revoked", enabled: false, expiresAt: "2025-02-01T00:00:00.000Z" },
+      NOW,
+    );
+
+    expect(live).toMatchObject({
+      lastUsed: "Last used 21 Jan 2025",
+      expires: "Expires 01 Feb 2025",
+      status: "Active",
+    });
+    expect(expired.expires).toBeUndefined();
+    expect(revoked.expires).toBeUndefined();
+  });
+});
+
+describe("API key list filters", () => {
+  const rows = deriveApiKeyTableRows(
+    [
+      { access: "read", id: "reports", name: "Reports" },
+      { access: "readWrite", id: "deploy", name: "Deployments" },
+      { access: "read", id: "old", name: "Old reports", enabled: false },
+      { access: "readWrite", id: "temp", name: "Temporary", expiresAt: NOW - 1 },
+    ],
+    NOW,
+  );
+  const ids = (filters: Parameters<typeof filterApiKeyRows>[1]) =>
+    filterApiKeyRows(rows, filters).map(({ id }) => id);
+
+  it("filters by status, access and a case-insensitive name search", () => {
+    expect(ids({ status: "active", access: null, term: "" })).toEqual(["reports", "deploy"]);
+    expect(ids({ status: "revoked", access: null, term: "" })).toEqual(["old"]);
+    expect(ids({ status: "expired", access: null, term: "" })).toEqual(["temp"]);
+    expect(ids({ status: "all", access: "read", term: "" })).toEqual(["reports", "old"]);
+    expect(ids({ status: "all", access: null, term: "  REPORTS " })).toEqual(["reports", "old"]);
+    expect(ids({ status: "active", access: "readWrite", term: "report" })).toEqual([]);
+  });
+
+  it("counts every status and access level", () => {
+    expect(countApiKeyRows(rows)).toEqual({
+      all: 4,
+      active: 2,
+      expired: 1,
+      revoked: 1,
+      read: 2,
+      readWrite: 2,
+    });
   });
 });
 

@@ -145,6 +145,7 @@
   useLocalEditorDraft({
     scope: "reply",
     id: () => post.id,
+    teamId: () => post.teamId,
     controller: tiptap,
     targetReplyId: () => composer.floatingTargetId,
     onRestoreTarget: (id) => composer.restoreTarget(id),

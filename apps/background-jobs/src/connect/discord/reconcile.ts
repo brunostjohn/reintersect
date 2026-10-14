@@ -22,7 +22,7 @@ export interface FindWebhookEchoOptions {
   readonly threadId: Option.Option<string>;
   readonly attemptStartedAt: Date;
   readonly username: string;
-  readonly content: string;
+  readonly contents: ReadonlyArray<string>;
 }
 
 const isAfter = (id: string, cursor: string) => BigInt(id) > BigInt(cursor);
@@ -57,7 +57,7 @@ export const findWebhookEcho = Effect.fn("connect.discord.findWebhookEcho")(func
   threadId,
   attemptStartedAt,
   username,
-  content,
+  contents,
 }: FindWebhookEchoOptions) {
   const discord = yield* DiscordConnect;
 
@@ -78,12 +78,13 @@ export const findWebhookEcho = Effect.fn("connect.discord.findWebhookEcho")(func
     onSome: (thread) =>
       discord.messages({ channelId: thread, after, limit: DISCORD_ECHO_PAGE_SIZE }),
   });
+  const wanted = Array.map(contents, String.trim);
   const echo = Array.findFirst(
     candidates,
     (message) =>
       Option.contains(message.webhookId, webhookId.value) &&
       message.author.username === username &&
-      String.trim(message.content) === String.trim(content),
+      Array.contains(wanted, String.trim(message.content)),
   );
 
   yield* Effect.annotateCurrentSpan({ "connect.discord.echoFound": Option.isSome(echo) });

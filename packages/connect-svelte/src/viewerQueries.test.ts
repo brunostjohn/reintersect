@@ -1,6 +1,7 @@
 import { guestRecapFixture } from "@reintersect/recap-svelte/fixtures";
 import { QueryClient } from "@tanstack/svelte-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CHAT_ROWS, OPENING_MESSAGE } from "./viewerChatStoryFixtures";
 import {
   ViewerRequestError,
   ViewerTimeoutError,
@@ -9,6 +10,8 @@ import {
 } from "./viewerFailure";
 import {
   viewerCallRecapQuery,
+  viewerChatPaging,
+  viewerChatQuery,
   viewerCircleQuery,
   viewerConversationQuery,
   viewerConversationsQuery,
@@ -18,7 +21,7 @@ import {
   viewerReplyPaging,
 } from "./viewerQueries";
 import { ACTIVE_CIRCLE, CONVERSATION_REPLIES, CONVERSATIONS } from "./viewerStoryFixtures";
-import { storyConversationPage, storyReplyPage } from "./viewerStoryPaging";
+import { storyChatPage, storyConversationPage, storyReplyPage } from "./viewerStoryPaging";
 
 const API = "https://share.test/connect/conn_story/key_story/api/";
 
@@ -49,20 +52,35 @@ const requestedUrls = (fetch: ReturnType<typeof stubFetch>) =>
 
 const client = () => new QueryClient();
 
+const readFromChatless = <TPage extends { readonly items: ReadonlyArray<object> }>(
+  page: TPage,
+) => ({
+  ...page,
+  items: page.items.map((item) => ({ ...item, fromChat: false })),
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("viewerCircleQuery", () => {
   it("reads the circle through the link's viewer API and keeps the wire shape", async () => {
+    const fetch = stubFetch({ status: 200, body: { ...ACTIVE_CIRCLE, surface: "chat" } });
+
+    const circle = await client().fetchQuery(viewerCircleQuery({ apiUrl: API, fetch, ...LINK }));
+
+    expect(circle).toEqual({ ...ACTIVE_CIRCLE, surface: "chat" });
+    expect(requestedUrls(fetch).map(({ pathname }) => pathname)).toEqual([
+      "/connect/conn_story/key_story/api/circle",
+    ]);
+  });
+
+  it("reads a circle from a backend that predates chat as a conversations circle", async () => {
     const fetch = stubFetch({ status: 200, body: ACTIVE_CIRCLE });
 
     const circle = await client().fetchQuery(viewerCircleQuery({ apiUrl: API, fetch, ...LINK }));
 
-    expect(circle).toEqual(ACTIVE_CIRCLE);
-    expect(requestedUrls(fetch).map(({ pathname }) => pathname)).toEqual([
-      "/connect/conn_story/key_story/api/circle",
-    ]);
+    expect(circle).toEqual({ ...ACTIVE_CIRCLE, surface: "conversations" });
   });
 
   it("fails with the response status and the backend's error tag", async () => {
@@ -169,8 +187,22 @@ describe("viewerConversationsQuery", () => {
       viewerConversationsQuery({ apiUrl: API, fetch, around: null, ...LINK }),
     );
 
-    expect(data.pages).toEqual([page]);
+    expect(data.pages).toEqual([readFromChatless(page)]);
     expect(requestedUrls(fetch).map(({ search }) => search)).toEqual(["?limit=25"]);
+  });
+
+  it("keeps the chat mark on a conversation Reintersect made from the chat", async () => {
+    const page = storyConversationPage({
+      conversations: CONVERSATIONS.map((conversation) => ({ ...conversation, fromChat: true })),
+      param: {},
+    });
+    const fetch = stubFetch({ status: 200, body: page });
+
+    const data = await client().fetchInfiniteQuery(
+      viewerConversationsQuery({ apiUrl: API, fetch, around: null, ...LINK }),
+    );
+
+    expect(data.pages).toEqual([page]);
   });
 
   it("falls back to the head window when the restore anchor is gone", async () => {
@@ -184,7 +216,7 @@ describe("viewerConversationsQuery", () => {
       viewerConversationsQuery({ apiUrl: API, fetch, around: "post_gone", ...LINK }),
     );
 
-    expect(data.pages).toEqual([page]);
+    expect(data.pages).toEqual([readFromChatless(page)]);
     expect(requestedUrls(fetch).map(({ searchParams }) => searchParams.get("around"))).toEqual([
       "post_gone",
       null,
@@ -224,6 +256,120 @@ describe("viewerRepliesQuery", () => {
 
     expect(viewerQueryFailure(failure)).toBe("missing");
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("viewerChatQuery", () => {
+  const CHAT_PATH = "/connect/conn_story/key_story/api/chat";
+  const requested = (fetch: ReturnType<typeof stubFetch>) =>
+    requestedUrls(fetch).map(({ pathname, search }) => `${pathname}${search}`);
+
+  it("asks for the newest window of the chat with the chat page size", async () => {
+    const page = storyChatPage({ rows: CHAT_ROWS, param: {} });
+    const fetch = stubFetch({ status: 200, body: page });
+
+    const data = await client().fetchInfiniteQuery(
+      viewerChatQuery({ apiUrl: API, fetch, around: null, conversation: null, ...LINK }),
+    );
+
+    expect(data.pages).toEqual([page]);
+    expect(requested(fetch)).toEqual([`${CHAT_PATH}?limit=50`]);
+  });
+
+  it("opens a window around a linked message", async () => {
+    const around = OPENING_MESSAGE.messageId;
+    const page = storyChatPage({ rows: CHAT_ROWS, param: { around } });
+    const fetch = stubFetch({ status: 200, body: page });
+
+    const data = await client().fetchInfiniteQuery(
+      viewerChatQuery({ apiUrl: API, fetch, around, conversation: null, ...LINK }),
+    );
+
+    expect(data.pages[0]?.anchorId).toBe(around);
+    expect(requested(fetch)).toEqual([`${CHAT_PATH}?around=${around}&limit=50`]);
+  });
+
+  it("falls back to the newest window when the linked message is gone or hidden", async () => {
+    const page = storyChatPage({ rows: CHAT_ROWS, param: {} });
+    const fetch = stubFetch(
+      { status: 404, body: { _tag: "ConnectViewItemNotFoundError", kind: "message" } },
+      { status: 200, body: page },
+    );
+
+    const data = await client().fetchInfiniteQuery(
+      viewerChatQuery({ apiUrl: API, fetch, around: "message_gone", conversation: null, ...LINK }),
+    );
+
+    expect(data.pages).toEqual([page]);
+    expect(requested(fetch)).toEqual([
+      `${CHAT_PATH}?around=message_gone&limit=50`,
+      `${CHAT_PATH}?limit=50`,
+    ]);
+  });
+
+  it("limits the window to one conversation, and keeps that limit in the fallback", async () => {
+    const page = storyChatPage({ rows: CHAT_ROWS, param: {}, entry: "start" });
+    const fetch = stubFetch(
+      { status: 404, body: { _tag: "ConnectViewItemNotFoundError", kind: "message" } },
+      { status: 200, body: page },
+      { status: 200, body: page },
+    );
+    const queryClient = client();
+
+    await queryClient.fetchInfiniteQuery(
+      viewerChatQuery({
+        apiUrl: API,
+        fetch,
+        around: "message_gone",
+        conversation: "post_stall",
+        ...LINK,
+      }),
+    );
+    await queryClient.fetchInfiniteQuery(
+      viewerChatQuery({ apiUrl: API, fetch, around: null, conversation: "post_stall", ...LINK }),
+    );
+
+    expect(requested(fetch)).toEqual([
+      `${CHAT_PATH}?around=message_gone&conversation=post_stall&limit=50`,
+      `${CHAT_PATH}?conversation=post_stall&limit=50`,
+      `${CHAT_PATH}?conversation=post_stall&limit=50`,
+    ]);
+  });
+
+  it("keeps the circle chat, a conversation and a linked message in separate caches", () => {
+    const endpoint = { apiUrl: API, fetch: stubFetch(), ...LINK };
+    const keys = [
+      viewerChatQuery({ ...endpoint, around: null, conversation: null }),
+      viewerChatQuery({ ...endpoint, around: "message_1", conversation: null }),
+      viewerChatQuery({ ...endpoint, around: null, conversation: "post_stall" }),
+    ].map(({ queryKey }) => JSON.stringify(queryKey));
+
+    expect(new Set(keys).size).toBe(3);
+  });
+
+  it("reports a conversation this link doesn't share as missing, without a retry", async () => {
+    const fetch = stubFetch({ status: 404, body: { _tag: "NotFoundError", message: "gone" } });
+
+    const failure = await client()
+      .fetchInfiniteQuery(
+        viewerChatQuery({ apiUrl: API, fetch, around: null, conversation: "post_gone", ...LINK }),
+      )
+      .catch((error: unknown) => error);
+
+    expect(viewerQueryFailure(failure)).toBe("missing");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("never refetches because the window regained focus", () => {
+    const options = viewerChatQuery({
+      apiUrl: API,
+      fetch: stubFetch(),
+      around: null,
+      conversation: null,
+      ...LINK,
+    });
+
+    expect(options.refetchOnWindowFocus).toBe(false);
   });
 });
 
@@ -288,6 +434,23 @@ describe("viewer paging", () => {
       direction: "older",
     });
     expect(paging.getPreviousPageParam({ ...page, newerCursor: null })).toBeUndefined();
+  });
+
+  it("pages the chat toward newer rows and back toward older ones", () => {
+    const paging = viewerChatPaging("message_1");
+    const page = storyChatPage({ rows: CHAT_ROWS, param: {} });
+
+    expect(paging.initialPageParam).toEqual({ around: "message_1" });
+    expect(viewerChatPaging(null).initialPageParam).toEqual({});
+    expect(paging.getNextPageParam({ ...page, nextCursor: "c_next" })).toEqual({
+      cursor: "c_next",
+      direction: "forward",
+    });
+    expect(paging.getPreviousPageParam({ ...page, previousCursor: "c_prev" })).toEqual({
+      cursor: "c_prev",
+      direction: "backward",
+    });
+    expect(paging.getNextPageParam({ ...page, nextCursor: null })).toBeUndefined();
   });
 
   it("pages replies forward and backward from a permalink", () => {

@@ -61,7 +61,7 @@ export class RecapDebrief {
     this.#sources = useZeroQuery(() => {
       const { callId, teamId } = this.#inputs();
 
-      return this.#memoryIds.length === 0
+      return teamId === null || this.#memoryIds.length === 0
         ? undefined
         : queries.calls.debriefSources({ callId, teamId, memoryIds: this.#memoryIds });
     });

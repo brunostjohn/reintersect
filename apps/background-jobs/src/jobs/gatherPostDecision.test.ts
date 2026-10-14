@@ -18,7 +18,7 @@ import { createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Layer, Option, TestClock } from "effect";
 import { vi } from "vitest";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
-import { decisionGatherVersion } from "#decisions/firewall";
+import { decisionGatherVersion, gatheredUnderFirewall } from "#decisions/firewall";
 import { DecisionPipelineScheduler } from "#services/decisionPipeline";
 import { GatherPostDecision } from "./gatherPostDecision";
 
@@ -149,7 +149,48 @@ const connectCircle = Effect.flatMap(PrismaService, (db) =>
   }),
 );
 
-const gatheredConversation = (connected: boolean) =>
+type ConversationOrigin = "written" | "fromChat" | "fromChatNothingCrosses";
+
+interface ChatBornOptions {
+  readonly postId: string;
+  readonly nothingCrosses: boolean;
+}
+
+const makeChatBorn = Effect.fn("test.makeChatBorn")(function* ({
+  postId,
+  nothingCrosses,
+}: ChatBornOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.update({
+    where: { id: postId },
+    data: { fromChat: true, authorId: CIRCLE_AGENT_ACTOR_ID },
+  });
+  yield* Effect.when(
+    db.teamMessageBoardPostComment.updateMany({
+      where: { postId, authorId: BRUNO_MEMBER_ID },
+      data: { internal: true },
+    }),
+    () => nothingCrosses,
+  );
+
+  const messages = yield* db.teamMessageBoardPostComment.findMany({
+    where: { postId },
+    select: { id: true },
+  });
+
+  yield* db.circleStreamEntry.createMany({
+    data: messages.map(({ id }) => ({
+      id: `entry-${id}`,
+      teamId: TEAM_ID,
+      kind: "message" as const,
+      messageId: id,
+    })),
+    skipDuplicates: true,
+  });
+});
+
+const gatheredConversation = (connected: boolean, origin: ConversationOrigin = "written") =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const writer = yield* CircleTimelineWriter;
@@ -203,6 +244,10 @@ const gatheredConversation = (connected: boolean) =>
     });
 
     yield* reply({ postId, text: UNDER_AGENT_NOTE, minutes: 20, repliesToId: agent.commentId });
+    yield* Effect.when(
+      makeChatBorn({ postId, nothingCrosses: origin === "fromChatNothingCrosses" }),
+      () => origin !== "written",
+    );
     yield* db.teamMessageBoardPostDecisionRun.create({
       data: { id: RUN_ID, postId, requestedByMemberId: BRUNO_MEMBER_ID },
     });
@@ -357,6 +402,51 @@ describe("GatherPostDecision", () => {
       expect(conversation).not.toContain(AGENT_NOTE);
       expect(conversation).toContain(UNDER_AGENT_NOTE);
       expect(conversation).toContain("circle fact about Launch");
+      expect(conversation).toContain("workspace fact about Launch");
+    }).pipe(Effect.provide(gatherLayer(retrieve)));
+  });
+
+  it.effect(
+    "gathers a conversation from chat under the firewall where the chat is mirrored",
+    () => {
+      const retrieve = vi.fn(retrieveSeededMemories);
+
+      return Effect.gen(function* () {
+        const { conversation, gatherVersion } = yield* gatheredConversation(true, "fromChat");
+
+        expect(gatherVersion).toBe(decisionGatherVersion(true));
+        expect(gatheredUnderFirewall(gatherVersion)).toBe(true);
+        expect(retrieve.mock.calls[0]?.[0]?.scopes).toStrictEqual([CIRCLE_SCOPE]);
+        expect(conversation).toContain(SHARED_REPLY);
+        expect(conversation).not.toContain(INTERNAL_NOTE);
+        expect(conversation).not.toContain(UNDER_INTERNAL_NOTE);
+        expect(conversation).not.toContain(AGENT_NOTE);
+        expect(conversation).not.toContain(UNDER_AGENT_NOTE);
+        expect(conversation).not.toContain("workspace fact");
+      }).pipe(Effect.provide(gatherLayer(retrieve)));
+    },
+  );
+
+  it.effect("gathers a conversation from chat in the open when none of its messages cross", () =>
+    Effect.gen(function* () {
+      const { gatherVersion } = yield* gatheredConversation(true, "fromChatNothingCrosses");
+
+      expect(gatherVersion).toBe(decisionGatherVersion(false));
+      expect(gatheredUnderFirewall(gatherVersion)).toBe(false);
+    }).pipe(Effect.provide(gatherLayer(retrieveSeededMemories))),
+  );
+
+  it.effect("gathers a conversation from chat as before in a circle without a connection", () => {
+    const retrieve = vi.fn(retrieveSeededMemories);
+
+    return Effect.gen(function* () {
+      const { conversation, gatherVersion } = yield* gatheredConversation(false, "fromChat");
+
+      expect(gatherVersion).toBe(decisionGatherVersion(false));
+      expect(retrieve.mock.calls[0]?.[0]?.scopes).toStrictEqual([CIRCLE_SCOPE, WORKSPACE_SCOPE]);
+      expect(conversation).toContain(SHARED_REPLY);
+      expect(conversation).toContain(INTERNAL_NOTE);
+      expect(conversation).not.toContain(AGENT_NOTE);
       expect(conversation).toContain("workspace fact about Launch");
     }).pipe(Effect.provide(gatherLayer(retrieve)));
   });

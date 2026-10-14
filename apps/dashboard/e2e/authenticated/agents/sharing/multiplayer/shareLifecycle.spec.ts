@@ -1,13 +1,14 @@
 import { expect } from "@playwright/test";
+import { m } from "@reintersect/copy/messages";
 import { messageRows, sendAgentPrompt, sendMessageButton } from "$e2e/authenticated/agents/helpers";
 import {
   conversationListRow,
   createEchoConversation,
   createSharedEchoConversation,
-  notificationFeedItem,
   openSharedConversation,
   selfUnreadDot,
   shareCommitButton,
+  sharedAgentActivityTest,
   sidebarConversationItem,
   sidebarConversationMenuItem,
   sidebarConversationOrder,
@@ -21,131 +22,172 @@ import {
   getMemberShareGrants,
   getParticipantMemberIds,
   getReadState,
+  settlePendingServerMutations,
   shortId,
   waitForGenerationSettled,
 } from "$e2e/fixtures";
+import {
+  activityLive,
+  activityRow,
+  activityRowReason,
+  findActivityItem,
+  openActivity,
+} from "$e2e/fixtures/activity";
+import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 
 test.describe("share lifecycle", () => {
-  test("share, discover, participate, and unread dot variants", async ({
-    adminPage,
-    userPage,
-    workspaceActors,
-  }) => {
-    test.slow();
+  sharedAgentActivityTest(
+    "share, discover, participate, and unread dot variants",
+    async ({ adminPage, userPage, workspaceActors }) => {
+      sharedAgentActivityTest.slow();
 
-    const title = `Share journey ${shortId()}`;
-    const { conversationId } = await createSharedEchoConversation({
-      page: adminPage,
-      granteeName: workspaceActors.user.name,
-      title,
-    });
+      const title = `Share journey ${shortId()}`;
+      const { conversationId } = await createSharedEchoConversation({
+        page: adminPage,
+        granteeName: workspaceActors.user.name,
+        title,
+      });
 
-    await userPage.goto("/agents/all?filter=sharedWithMe", { waitUntil: "load" });
-    await expect(conversationListRow(userPage, conversationId)).toBeVisible({ timeout: 15_000 });
-    await expect(sidebarConversationItem(userPage, conversationId)).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(
-      teammateUnreadDot(sidebarConversationMenuItem(userPage, conversationId)),
-    ).toBeVisible({ timeout: 15_000 });
+      await userPage.goto("/agents/all?filter=sharedWithMe", { waitUntil: "load" });
+      await expect(conversationListRow(userPage, conversationId)).toBeVisible({ timeout: 15_000 });
+      await expect(sidebarConversationItem(userPage, conversationId)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(
+        teammateUnreadDot(sidebarConversationMenuItem(userPage, conversationId)),
+      ).toBeVisible({ timeout: 15_000 });
 
-    await expect
-      .poll(
-        async () => {
-          const rows = await getAgentNotifications(
-            workspaceActors.user.memberId,
-            "agent-conversation-shared",
-          );
+      await expect
+        .poll(
+          async () => {
+            const rows = await getAgentNotifications(
+              workspaceActors.user.memberId,
+              "agent-conversation-shared",
+            );
 
-          return rows.filter((row) => row.body === title).length;
-        },
-        { timeout: 30_000 },
-      )
-      .toBe(1);
+            return rows.filter((row) => row.body === title).length;
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(1);
 
-    await userPage.goto("/", { waitUntil: "load" });
+      const userActivityItem = () =>
+        findActivityItem({
+          memberId: workspaceActors.user.memberId,
+          subjectKind: "agentChat",
+          subjectId: conversationId,
+        });
+      await expect
+        .poll(userActivityItem, { timeout: 30_000 })
+        .toMatchObject({ tier: "worthKnowing", reason: "agentShared" });
+      const item = await userActivityItem();
+      if (item === null) throw new Error("The share left no Activity item");
 
-    const feedItem = notificationFeedItem(userPage, title);
-    await expect(feedItem).toBeVisible({ timeout: 15_000 });
-    await expect(feedItem).toContainText("shared an agent conversation with you.");
+      await openActivity({ page: userPage, tab: "worthKnowing" });
 
-    await adminPage.goto("/agents", { waitUntil: "load" });
+      const sharedRow = activityRow(userPage, item.id);
+      await expect(sharedRow).toBeVisible({ timeout: 15_000 });
+      await expect(activityRowReason(sharedRow)).toHaveText(
+        m.activity_reason_agent_shared({ name: workspaceActors.admin.firstName }),
+      );
+      await expect(userPage).toHaveURL((url) => url.searchParams.get("item") === item.id, {
+        timeout: 15_000,
+      });
+      await expect(activityLive(userPage, "agent")).toBeVisible({ timeout: 15_000 });
+      await expect
+        .poll(
+          async () => {
+            const rows = await getAgentNotifications(
+              workspaceActors.user.memberId,
+              "agent-conversation-shared",
+            );
 
-    await openSharedConversation(userPage, conversationId);
+            return rows.filter((row) => row.body === title).length;
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(0);
+      expect((await userActivityItem())?.state).not.toBe("done");
 
-    await expect
-      .poll(
-        async () => {
-          const rows = await getAgentNotifications(
-            workspaceActors.user.memberId,
-            "agent-conversation-shared",
-          );
+      await userPage.reload({ waitUntil: "load" });
+      await expect(activityLive(userPage, "agent")).toBeVisible({ timeout: 30_000 });
+      await waitForAppStartup(userPage);
+      await settlePendingServerMutations(userPage);
+      expect((await userActivityItem())?.state).not.toBe("done");
 
-          return rows.filter((row) => row.body === title).length;
-        },
-        { timeout: 30_000 },
-      )
-      .toBe(0);
+      await userPage.goto("/", { waitUntil: "load" });
+      await openActivity({ page: userPage, tab: "worthKnowing", itemId: item.id });
+      await expect(activityLive(userPage, "agent")).toBeVisible({ timeout: 15_000 });
+      await expect.poll(userActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
+      await expect(activityRow(userPage, item.id)).toHaveCount(0, { timeout: 15_000 });
 
-    const reply = `Grantee reply ${shortId()}`;
-    await sendAgentPrompt(userPage, reply);
-    await expect(userPage.locator("blockquote").getByText(reply)).toBeVisible({
-      timeout: 30_000,
-    });
-    await waitForGenerationSettled(conversationId);
-    await expect
-      .poll(() => getParticipantMemberIds(conversationId), { timeout: 30_000 })
-      .toContain(workspaceActors.user.memberId);
-    await expect
-      .poll(
-        async () =>
-          (await getConversationParticipation(conversationId, workspaceActors.user.memberId))
-            ?.sharedReplyAt,
-        { timeout: 30_000 },
-      )
-      .toBeTruthy();
+      await adminPage.goto("/agents", { waitUntil: "load" });
 
-    await expect(sidebarConversationItem(userPage, conversationId)).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(
-      userPage.getByTestId("agentsSidebar").locator('[data-testid="agentButton"]').first(),
-    ).toHaveAttribute("href", `/agents/${conversationId}`);
+      await openSharedConversation(userPage, conversationId);
 
-    const adminItem = sidebarConversationMenuItem(adminPage, conversationId);
-    await expect(teammateUnreadDot(adminItem)).toBeVisible({ timeout: 15_000 });
-    await expect(selfUnreadDot(adminItem)).toHaveCount(0);
+      const reply = `Grantee reply ${shortId()}`;
+      await sendAgentPrompt(userPage, reply);
+      await expect(userPage.locator("blockquote").getByText(reply)).toBeVisible({
+        timeout: 30_000,
+      });
+      await waitForGenerationSettled(conversationId);
+      await expect
+        .poll(() => getParticipantMemberIds(conversationId), { timeout: 30_000 })
+        .toContain(workspaceActors.user.memberId);
+      await expect
+        .poll(
+          async () =>
+            (await getConversationParticipation(conversationId, workspaceActors.user.memberId))
+              ?.sharedReplyAt,
+          { timeout: 30_000 },
+        )
+        .toBeTruthy();
 
-    await adminPage.goto(`/agents/${conversationId}`, { waitUntil: "load" });
-    await expect(messageRows(adminPage)).toHaveCount(4, { timeout: 15_000 });
-    await expect(
-      messageRows(adminPage).nth(0).getByText(workspaceActors.admin.name, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      messageRows(adminPage).nth(2).getByText(workspaceActors.user.name, { exact: true }),
-    ).toBeVisible();
-    await expect(teammateUnreadDot(adminItem)).toHaveCount(0, { timeout: 15_000 });
+      await expect(sidebarConversationItem(userPage, conversationId)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(
+        userPage.getByTestId("agentsSidebar").locator('[data-testid="agentButton"]').first(),
+      ).toHaveAttribute("href", `/agents/${conversationId}`);
 
-    await userPage.goto("/agents/all", { waitUntil: "load" });
+      const adminItem = sidebarConversationMenuItem(adminPage, conversationId);
+      await expect(teammateUnreadDot(adminItem)).toBeVisible({ timeout: 15_000 });
+      await expect(selfUnreadDot(adminItem)).toHaveCount(0);
 
-    const userRow = conversationListRow(userPage, conversationId);
-    await expect(userRow).toBeVisible({ timeout: 15_000 });
-    await userRow.getByRole("button", { name: "Conversation actions" }).click();
-    await userPage.getByRole("menuitem", { name: "Mark as unread" }).click();
+      await adminPage.goto(`/agents/${conversationId}`, { waitUntil: "load" });
+      await expect(messageRows(adminPage)).toHaveCount(4, { timeout: 15_000 });
+      await expect(
+        messageRows(adminPage).nth(0).getByText(workspaceActors.admin.name, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        messageRows(adminPage).nth(2).getByText(workspaceActors.user.name, { exact: true }),
+      ).toBeVisible();
+      await expect(teammateUnreadDot(adminItem)).toHaveCount(0, { timeout: 15_000 });
 
-    await expect(selfUnreadDot(userRow)).toBeVisible({ timeout: 15_000 });
-    await expect(teammateUnreadDot(userRow)).toHaveCount(0);
-    await expect
-      .poll(
-        async () =>
-          (await getReadState(workspaceActors.user.memberId, conversationId))?.markedUnreadAt,
-        { timeout: 30_000 },
-      )
-      .toBeTruthy();
+      await userPage.goto("/agents/all", { waitUntil: "load" });
 
-    await userPage.goto("/", { waitUntil: "load" });
-    await expect(notificationFeedItem(userPage, title)).toHaveCount(0, { timeout: 15_000 });
-  });
+      const userRow = conversationListRow(userPage, conversationId);
+      await expect(userRow).toBeVisible({ timeout: 15_000 });
+      await userRow.getByRole("button", { name: "Conversation actions" }).click();
+      await userPage.getByRole("menuitem", { name: "Mark as unread" }).click();
+
+      await expect(selfUnreadDot(userRow)).toBeVisible({ timeout: 15_000 });
+      await expect(teammateUnreadDot(userRow)).toHaveCount(0);
+      await expect
+        .poll(
+          async () =>
+            (await getReadState(workspaceActors.user.memberId, conversationId))?.markedUnreadAt,
+          { timeout: 30_000 },
+        )
+        .toBeTruthy();
+
+      const sharedNotifications = await getAgentNotifications(
+        workspaceActors.user.memberId,
+        "agent-conversation-shared",
+      );
+      expect(sharedNotifications.filter((row) => row.body === title)).toHaveLength(0);
+    },
+  );
 
   test("a shared conversation climbs the sidebar only once the grantee has replied", async ({
     adminPage,

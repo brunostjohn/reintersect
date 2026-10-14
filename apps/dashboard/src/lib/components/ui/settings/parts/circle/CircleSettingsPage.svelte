@@ -9,6 +9,9 @@
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
+  import { preloadRouteCode } from "$lib/prefetches/routeCode";
+  import { useCircleSettingsPrefetch } from "$lib/prefetches/settings/useCircleSettingsPrefetch.svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
   const BACK_CLASS =
     "mb-6 hidden h-8 max-w-full items-center gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex";
@@ -19,10 +22,11 @@
     description?: string;
     back?: { href: string; label: string };
     heading?: Snippet;
+    actions?: Snippet;
     children: Snippet;
   }
 
-  const { slug, title, description, back, heading, children }: Props = $props();
+  const { slug, title, description, back, heading, actions, children }: Props = $props();
 
   const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
   const circle = $derived(
@@ -30,6 +34,16 @@
   );
   const circleConnection = useCircleConnection(() => circle?.id);
   const counterpart = $derived(circleConnection.identity?.counterpart);
+  const overviewHref = $derived(`/settings/circle/${slug}`);
+  const overviewIntent = usePrefetchIntent(() =>
+    preloadRouteCode({ route: "/settings/circle/[slug]", href: overviewHref }),
+  );
+
+  useCircleSettingsPrefetch(() => ({
+    slug: overviewIntent.active ? slug : undefined,
+    tab: "overview",
+    ttl: INTENT_PREFETCH_TTL,
+  }));
 
   const returnToOverview = () => {
     void goto(`/settings/circle/${slug}`, { state: { ...page.state } });
@@ -52,6 +66,7 @@
         type="button"
         aria-label={m.settings_circle_page_back_to_overview()}
         onclick={returnToOverview}
+        {@attach overviewIntent.attach}
         class={BACK_CLASS}
       >
         <ChevronLeft class="size-3.5 shrink-0" />
@@ -79,15 +94,24 @@
       </button>
     {/if}
 
-    <div>
-      <header class="mb-6 min-w-0">
-        {#if heading}
-          {@render heading()}
-        {:else}
-          <h1 class="text-xl font-semibold tracking-[-0.02em]">{title}</h1>
-          {#if description}
-            <p class="mt-1.5 text-[13px] text-muted-foreground sm:text-[13.5px]">{description}</p>
+    <div class="@container/settings">
+      <header
+        class="mb-6 flex min-w-0 flex-col gap-4 @sm/settings:flex-row @sm/settings:items-center @sm/settings:justify-between"
+      >
+        <div class="min-w-0">
+          {#if heading}
+            {@render heading()}
+          {:else}
+            <h1 class="text-xl font-semibold tracking-[-0.02em]">{title}</h1>
+            {#if description}
+              <p class="mt-1.5 text-[13px] text-muted-foreground sm:text-[13.5px]">
+                {description}
+              </p>
+            {/if}
           {/if}
+        </div>
+        {#if actions}
+          <div class="shrink-0 self-start @sm/settings:self-auto">{@render actions()}</div>
         {/if}
       </header>
       {@render children()}

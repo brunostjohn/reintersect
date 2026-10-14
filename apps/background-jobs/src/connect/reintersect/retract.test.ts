@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
+import { createUlid } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
+import { createOriginUpload } from "#connect/copies/testFixtures";
 import {
   appendSourceReply,
   applyToGuest,
@@ -145,6 +147,54 @@ describe("applyDelete", () => {
         0,
       );
       expect(replica.state).toBe("retracted");
+    }).pipe(Effect.provide(reintersectApplyLayer)),
+  );
+
+  it.effect("keeps a chat message and its files when the conversation it was filed in goes", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const writer = yield* CircleTimelineWriter;
+
+      yield* seedConnectedCircles;
+
+      const { sourcePostId, mirrorPostId } = yield* mirrorPost("Plan");
+      const filed = yield* mirrorReply({
+        postId: sourcePostId,
+        text: "In the thread",
+        minutes: 20,
+      });
+
+      yield* db.circleStreamEntry.create({
+        data: {
+          id: createUlid(minutesAgo(20).getTime()),
+          teamId: GUEST_TEAM_ID,
+          kind: "message",
+          messageId: filed.mirrorId,
+        },
+      });
+      yield* createOriginUpload({
+        id: "retract-chat-file",
+        kind: "file",
+        location: { uploadLocation: "Comment", locationId: filed.mirrorId },
+        orgId: SANDBOX_ORG_ID,
+        memberId: GUEST_MEMBER_ID,
+      });
+      yield* inTransaction((tx) => writer.deleteConversation({ tx, postId: sourcePostId }));
+
+      const outcome = yield* applyToGuest(sourcePostId, "delete");
+      const message = yield* db.teamMessageBoardPostComment.findUnique({
+        where: { id: filed.mirrorId },
+        select: { postId: true },
+      });
+      const upload = yield* db.fileUpload.findUniqueOrThrow({
+        where: { id: "retract-chat-file" },
+        select: { status: true },
+      });
+
+      expect(outcome).toEqual(ApplyOutcome.delivered());
+      expect(yield* db.teamMessageBoardPost.findUnique({ where: { id: mirrorPostId } })).toBeNull();
+      expect(message).toEqual({ postId: null });
+      expect(upload).toEqual({ status: "Uploaded" });
     }).pipe(Effect.provide(reintersectApplyLayer)),
   );
 

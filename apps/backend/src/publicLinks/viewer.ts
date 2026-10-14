@@ -11,6 +11,7 @@ import {
 } from "@reintersect/database";
 import {
   agentConversationPath,
+  chatMessagePath,
   conversationPath,
   getOpenInWorkspacePermalink,
 } from "@reintersect/effect/schema";
@@ -24,9 +25,12 @@ const WORKSPACE_HOME_PATH = "/";
 
 const PASSPORT_PATH = "/passport";
 
+const SOURCE_CIRCLE_SELECT = { slug: true, name: true, emoji: true } satisfies Prisma.TeamSelect;
+
 const READABLE_SOURCE_SELECT = {
   agentConversationId: true,
-  post: { select: { id: true, team: { select: { slug: true, name: true, emoji: true } } } },
+  post: { select: { id: true, mergedIntoPostId: true, team: { select: SOURCE_CIRCLE_SELECT } } },
+  message: { select: { id: true, team: { select: SOURCE_CIRCLE_SELECT } } },
 } satisfies Prisma.PublicLinkSelect;
 
 interface InAppTargetOptions {
@@ -38,9 +42,17 @@ interface InAppTargetOptions {
 const inAppTarget = ({ kind, title, source }: InAppTargetOptions) =>
   Option.fromNullable(source.post).pipe(
     Option.map((post) => ({
-      path: `${conversationPath({ postId: post.id, teamSlug: post.team.slug })}${kind === "decision" ? "#decision" : ""}`,
+      path: `${conversationPath({ postId: post.mergedIntoPostId ?? post.id, teamSlug: post.team.slug })}${kind === "decision" ? "#decision" : ""}`,
       circle: { name: post.team.name, emoji: post.team.emoji },
     })),
+    Option.orElse(() =>
+      Option.flatMap(Option.fromNullable(source.message), ({ id, team }) =>
+        Option.map(Option.fromNullable(team), ({ slug, name, emoji }) => ({
+          path: chatMessagePath({ teamSlug: slug, messageId: id }),
+          circle: { name, emoji },
+        })),
+      ),
+    ),
     Option.orElse(() =>
       Option.map(Option.fromNullable(source.agentConversationId), (conversationId) => ({
         path: agentConversationPath({ conversationId }),
@@ -65,6 +77,7 @@ const readableSourceTarget = Effect.fn("publicLinks.viewer.sourceTarget")(functi
       id: link.id,
       OR: [
         { post: { team: teamAccessibleBy(session) } },
+        { message: { team: teamAccessibleBy(session) } },
         { agentConversation: agentConversationAccessibleBy(session) },
       ],
     },
@@ -111,7 +124,9 @@ export const readPublicLinkViewer = Effect.fn("publicLinks.viewer.read")(functio
   const session = { memberId: member.id, orgId: link.organizationId, userId };
   const target = yield* Match.value(link.kind).pipe(
     Match.when("passport", () => Effect.succeed(passportTarget({ link, session }))),
-    Match.whenOr("post", "decision", "agentChat", () => readableSourceTarget({ link, session })),
+    Match.whenOr("post", "decision", "agentChat", "chatMessage", "chatConversation", () =>
+      readableSourceTarget({ link, session }),
+    ),
     Match.exhaustive,
   );
 

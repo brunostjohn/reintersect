@@ -109,7 +109,7 @@ it("shows neither badge while the calls load or fail", () => {
   expect(screen.queryByText(/calls?$/)).toBeNull();
 });
 
-it("reads the circle's hosted calls once however many conversations are listed", () => {
+it("reads only the circle's live calls once and each listed conversation's own calls", () => {
   const materialized: (string | undefined)[] = [];
 
   render(LiveCallPillPlayground, {
@@ -118,8 +118,14 @@ it("reads the circle's hosted calls once however many conversations are listed",
     onMaterialize: (queryName) => materialized.push(queryName),
   });
 
-  expect(materialized.filter((name) => name === "calls.mirrorsForTeam")).toHaveLength(1);
-  expect(materialized).not.toContain("calls.mirrorsForPost");
+  const count = (name: string) => materialized.filter((queryName) => queryName === name).length;
+
+  expect(count("calls.liveForTeam")).toBe(1);
+  expect(count("calls.liveMirrorsForTeam")).toBe(1);
+  expect(count("calls.statesForPost")).toBe(3);
+  expect(count("calls.mirrorsForPost")).toBe(3);
+  expect(materialized).not.toContain("calls.forTeam");
+  expect(materialized).not.toContain("calls.mirrorsForTeam");
   expect(screen.getAllByText("Live call · 2")).toHaveLength(1);
 });
 

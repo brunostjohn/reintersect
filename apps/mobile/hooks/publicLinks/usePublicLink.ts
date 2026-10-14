@@ -21,6 +21,8 @@ const sourceIdOf = (source: PublicLinkSource) =>
       decision: ({ postId }) => postId,
       agentChat: ({ conversationId }) => conversationId,
       passport: ({ memberId }) => memberId,
+      chatMessage: ({ messageId }) => messageId,
+      chatConversation: ({ postId }) => postId,
     }),
   );
 

@@ -5,7 +5,15 @@ import type { PublicLinkListItem, PublicLinksSettingsSurface } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Array, Predicate } from "effect";
 import { useRouter } from "expo-router";
-import { BookUser, Bot, Ellipsis, Gavel, MessagesSquare, Phone } from "lucide-react-native";
+import {
+  BookUser,
+  Bot,
+  Ellipsis,
+  Gavel,
+  MessageSquare,
+  MessagesSquare,
+  Phone,
+} from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { Icon } from "@/components/native/Icon";
@@ -26,6 +34,8 @@ const KIND_ICONS = {
   decision: Gavel,
   agentChat: Bot,
   passport: BookUser,
+  chatMessage: MessageSquare,
+  chatConversation: MessagesSquare,
   callRecap: Phone,
 } satisfies Record<PublicLinkListKind, LucideIcon>;
 
@@ -55,6 +65,8 @@ export const PublicLinkRow = ({
     decision: () => m.public_links_row_kind_decision(),
     agentChat: () => m.public_links_row_kind_chat({ nounTitle: agentNoun.title }),
     passport: () => m.public_links_row_kind_passport(),
+    chatMessage: () => m.public_links_row_kind_message(),
+    chatConversation: () => m.public_links_row_kind_post(),
     callRecap: () => m.public_links_row_kind_recap(),
   } satisfies Record<PublicLinkListKind, () => string>;
   const circleLabel =

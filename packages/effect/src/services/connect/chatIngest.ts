@@ -5,6 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
 import { CONNECT_RECEIVING_PEER_STATUSES } from "#schema/connect";
 import { revokeChatInstallation } from "./chatPeers";
+import { wakeConnectDrain } from "./wake";
 
 interface LoadChannelPeersOptions {
   readonly provider: ConnectChatProvider;
@@ -100,7 +101,7 @@ export const ingestChatEvent = Effect.fn("connect.chat.ingest")(function* ({
     "connect.chat.event.id": eventId,
   });
 
-  return yield* db.$transaction(
+  const stored = yield* db.$transaction(
     Effect.gen(function* () {
       const chatPeers = yield* Effect.transposeMapOption(channelId, (chatChannelId) =>
         loadChannelPeers({ provider, installationIds, channelId: chatChannelId }),
@@ -119,7 +120,7 @@ export const ingestChatEvent = Effect.fn("connect.chat.ingest")(function* ({
         skipDuplicates: true,
       });
 
-      if (count === 0) return "duplicate" as const;
+      if (count === 0) return { outcome: "duplicate" as const, queued: 0 };
 
       const deliveries = yield* Effect.transposeMapOption(
         Option.all({ route, chatPeers }),
@@ -136,7 +137,11 @@ export const ingestChatEvent = Effect.fn("connect.chat.ingest")(function* ({
         ),
       );
 
-      return "accepted" as const;
+      return { outcome: "accepted" as const, queued: Option.getOrElse(deliveries, () => 0) };
     }),
   );
+
+  yield* Effect.when(Effect.forkDaemon(wakeConnectDrain), () => stored.queued > 0);
+
+  return stored.outcome;
 });

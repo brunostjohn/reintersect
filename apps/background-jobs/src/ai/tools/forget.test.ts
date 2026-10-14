@@ -38,6 +38,8 @@ const SCOPE_KEYS: Record<string, string> = {
   "memory-workspace": `workspace:${USER.orgId}`,
   "memory-own": `member:${USER.memberId}`,
   "memory-other-circle": "circle:circle-2",
+  "memory-pair": "pair:member-1:member-2",
+  "memory-other-pair": "pair:member-1:member-3",
 };
 
 interface MemoryWhere {
@@ -196,6 +198,88 @@ describe("Forget under a circle audience", () => {
       expect(capture).not.toHaveBeenCalled();
       expect(scheduleMemorySync).not.toHaveBeenCalled();
       expect(scheduleProfileRefresh).not.toHaveBeenCalled();
+    }),
+  );
+});
+
+const IN_PAIR = Effect.provideService(
+  ToolAudience,
+  Audience.Pair({
+    memberIds: ["member-2", USER.memberId],
+    allowedCircleIds: ["circle-1"],
+    sourceMessageId: "dm-message-1",
+  }),
+);
+
+describe("Forget under a pair audience", () => {
+  it.effect("forgets a fact remembered for the two people, asking for that pair's scope", () =>
+    Effect.gen(function* () {
+      const { capture, forget, layer } = makeStubs(["memory-pair"]);
+
+      const result = yield* ForgetLive({ memoryId: "memory-pair" }).pipe(
+        IN_PAIR,
+        Effect.provide(layer),
+      );
+
+      expect(result).toStrictEqual({ forgotten: true });
+      expect(forget).toHaveBeenCalledWith({
+        memoryIds: ["memory-pair"],
+        reason: null,
+        subject: USER,
+        surface: "dm_agent",
+        scopes: [
+          {
+            kind: "pair",
+            organizationId: USER.orgId,
+            memberAId: USER.memberId,
+            memberBId: "member-2",
+          },
+        ],
+      });
+      expect(capture).toHaveBeenCalledWith(
+        "agent_memory_forgotten",
+        expect.objectContaining({ forget_surface: "dm_agent" }),
+      );
+    }),
+  );
+
+  it.effect("refuses every fact outside the pair's own memory exactly like a missing one", () =>
+    Effect.gen(function* () {
+      const outside = [
+        "memory-1",
+        "memory-workspace",
+        "memory-own",
+        "memory-other-circle",
+        "memory-other-pair",
+      ];
+      const { capture, forget, layer, scheduleMemorySync } = makeStubs([
+        ...outside,
+        "memory-missing",
+      ]);
+      const forgetInPair = (memoryId: string) =>
+        ForgetLive({ memoryId }).pipe(IN_PAIR, Effect.provide(layer));
+
+      const missing = yield* forgetInPair("memory-missing");
+      const refused = yield* Effect.forEach(outside, forgetInPair);
+
+      expect(missing).toStrictEqual({ forgotten: false });
+      expect(refused).toStrictEqual(outside.map(() => missing));
+      expect(forget).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+      expect(scheduleMemorySync).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("never asks for a pair's scope from an agent chat or a circle turn", () =>
+    Effect.gen(function* () {
+      const { forget, layer } = makeStubs(["memory-pair"]);
+
+      yield* ForgetLive({ memoryId: "memory-pair" }).pipe(Effect.provide(layer));
+      yield* ForgetLive({ memoryId: "memory-1" }).pipe(IN_CIRCLE, Effect.provide(layer));
+
+      expect(forget).toHaveBeenCalledTimes(2);
+      expect(forget).toHaveBeenNthCalledWith(1, expect.objectContaining({ scopes: [] }));
+      expect(forget).toHaveBeenNthCalledWith(2, expect.objectContaining({ scopes: [] }));
     }),
   );
 });

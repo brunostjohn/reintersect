@@ -1,8 +1,38 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/zero";
+import type { WithMemberId, WithOrgId } from "#helpers/index";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import { hasAccess, hasAccessToTeam, withActorIdentity } from "#helpers/index";
+
+export const CIRCLE_LIVE_CALLS_LIMIT = 20;
+
+export const inDmCallPair =
+  (ctx: WithMemberId & WithOrgId) =>
+  <TReturn, TPinned extends string = never>(q: Query<"call", LiveSchema, TReturn, TPinned>) =>
+    q
+      .where("organizationId", "=", ctx.orgId)
+      .where(({ or, cmp }) =>
+        or(cmp("dmMemberAId", "=", ctx.memberId), cmp("dmMemberBId", "=", ctx.memberId)),
+      );
+
+export const visibleCall =
+  (ctx: WithMemberId & WithOrgId) =>
+  <TReturn, TPinned extends string = never>(q: Query<"call", LiveSchema, TReturn, TPinned>) =>
+    q.where(({ or, and, cmp, exists }) =>
+      or(
+        exists("team", hasAccess(ctx)),
+        and(
+          cmp("organizationId", "=", ctx.orgId),
+          or(cmp("dmMemberAId", "=", ctx.memberId), cmp("dmMemberBId", "=", ctx.memberId)),
+        ),
+      ),
+    );
+
+export const sortedCallPair = (first: string, second: string) =>
+  first < second
+    ? { dmMemberAId: first, dmMemberBId: second }
+    : { dmMemberAId: second, dmMemberBId: first };
 
 export const callQueries = {
   forPost: defineQuery(
@@ -19,10 +49,17 @@ export const callQueries = {
         .related("invites")
         .related("createdBy", (q) => q.related("user").one()),
   ),
+  statesForPost: defineQuery(
+    Schema.Struct({ postId: Schema.String, teamId: Schema.String }),
+    ({ args: { postId, teamId }, ctx }) =>
+      builder.call
+        .where("postId", "=", postId)
+        .where("status", "!=", "cancelled")
+        .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
+        .orderBy("createdAt", "desc"),
+  ),
   byId: defineQuery(Schema.Struct({ callId: Schema.String }), ({ args: { callId }, ctx }) =>
-    builder.call
-      .where("id", "=", callId)
-      .whereExists("team", hasAccess(ctx))
+    visibleCall(ctx)(builder.call.where("id", "=", callId))
       .related("participants", (q) =>
         q.related("member", (m) => m.related("user").one()).related("actor", withActorIdentity),
       )
@@ -46,7 +83,15 @@ export const callQueries = {
             ),
           ),
         )
-        .whereExists("team", hasAccess(ctx))
+        .where(({ or, and, cmp, exists }) =>
+          or(
+            exists("team", hasAccess(ctx)),
+            and(
+              cmp("scheduledFor", "IS NOT", null),
+              or(cmp("dmMemberAId", "=", ctx.memberId), cmp("dmMemberBId", "=", ctx.memberId)),
+            ),
+          ),
+        )
         .orderBy("scheduledFor", "asc")
         .related("post")
         .related("team")
@@ -64,11 +109,47 @@ export const callQueries = {
       .related("team")
       .one(),
   ),
+  dmReference: defineQuery(Schema.Struct({ callId: Schema.String }), ({ args: { callId }, ctx }) =>
+    inDmCallPair(ctx)(builder.call.where("id", "=", callId)).one(),
+  ),
+  ringingForMe: defineQuery(Schema.Struct({}), ({ ctx }) =>
+    inDmCallPair(ctx)(builder.call)
+      .where("createdById", "!=", ctx.memberId)
+      .where("ringOutcome", "IS", null)
+      .where("scheduledFor", "IS", null)
+      .where("status", "IN", ["scheduled", "live"])
+      .orderBy("createdAt", "desc")
+      .related("createdBy", (q) => q.related("user").one()),
+  ),
+  dmOpen: defineQuery(
+    Schema.Struct({ partnerMemberId: Schema.String }),
+    ({ args: { partnerMemberId }, ctx }) => {
+      const pair = sortedCallPair(ctx.memberId, partnerMemberId);
+
+      return builder.call
+        .where("organizationId", "=", ctx.orgId)
+        .where("dmMemberAId", "=", pair.dmMemberAId)
+        .where("dmMemberBId", "=", pair.dmMemberBId)
+        .where("status", "IN", ["scheduled", "live"])
+        .where(({ or, cmp }) => or(cmp("status", "=", "live"), cmp("scheduledFor", "IS", null)))
+        .orderBy("createdAt", "desc")
+        .related("participants", (q) => q.related("member", (m) => m.related("user").one()))
+        .one();
+    },
+  ),
   forTeam: defineQuery(Schema.Struct({ teamId: Schema.String }), ({ args: { teamId }, ctx }) =>
     builder.call
       .where("teamId", "=", teamId)
       .where("status", "!=", "cancelled")
       .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+  ),
+  liveForTeam: defineQuery(Schema.Struct({ teamId: Schema.String }), ({ args: { teamId }, ctx }) =>
+    builder.call
+      .where("teamId", "=", teamId)
+      .where("status", "=", "live")
+      .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
+      .orderBy("startedAt", "desc")
+      .limit(CIRCLE_LIVE_CALLS_LIMIT),
   ),
   mirrorsForPost: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }),
@@ -87,6 +168,16 @@ export const callQueries = {
         .where("teamId", "=", teamId)
         .where("status", "!=", "cancelled")
         .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+  ),
+  liveMirrorsForTeam: defineQuery(
+    Schema.Struct({ teamId: Schema.String }),
+    ({ args: { teamId }, ctx }) =>
+      builder.connectCallMirror
+        .where("teamId", "=", teamId)
+        .where("status", "=", "live")
+        .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
+        .orderBy("startedAt", "desc")
+        .limit(CIRCLE_LIVE_CALLS_LIMIT),
   ),
   mirrorById: defineQuery(
     Schema.Struct({ mirrorId: Schema.String }),
@@ -135,6 +226,8 @@ export const callQueries = {
 
 export type CallForPostResult = QueryResultType<typeof callQueries.forPost>;
 export type CallByIdResult = QueryResultType<typeof callQueries.byId>;
+export type RingingCallsResult = QueryResultType<typeof callQueries.ringingForMe>;
+export type DmOpenCallResult = QueryResultType<typeof callQueries.dmOpen>;
 export type UpcomingCallsResult = QueryResultType<typeof callQueries.upcomingForMember>;
 export type CallReferenceResult = QueryResultType<typeof callQueries.reference>;
 export type CallMirrorsForPostResult = QueryResultType<typeof callQueries.mirrorsForPost>;

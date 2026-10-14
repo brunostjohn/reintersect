@@ -35,6 +35,7 @@
     zeroRows?: boolean;
     recents?: boolean;
     hasModel?: boolean;
+    decision?: unknown;
   }
 
   const {
@@ -46,6 +47,7 @@
     zeroRows = true,
     recents = true,
     hasModel = true,
+    decision,
   }: Props = $props();
 
   const ZERO_MUTATION_REPORTER_KEY = Symbol.for("zero-mutation-reporter");
@@ -81,6 +83,7 @@
     if (queryName === "searches") return recents ? STORY_RECENT_SEARCHES : [];
     if (queryName === "people.myPeople") return STORY_PEOPLE;
     if (queryName === "circles.myCircles") return STORY_CIRCLES;
+    if (queryName === "decisions.currentForPost") return decision;
     if (queryName === "posts.reference" || queryName === "posts.thisPost") {
       return STORY_ZERO_MENTION_POST;
     }

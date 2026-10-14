@@ -43,6 +43,7 @@ export type {
   createReactiveContext,
   ViewportFrameMeasurement,
 };
+export { formatTimestamp } from "#lib/hooks/timestampFormat.js";
 export {
   applyViewportFrame,
   containViewportPan,

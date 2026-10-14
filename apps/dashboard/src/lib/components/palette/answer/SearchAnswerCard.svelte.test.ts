@@ -1,6 +1,6 @@
 import type { SearchAnswer } from "@reintersect/backend/schema";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import SearchAnswerCard from "./SearchAnswerCardHarness.test.svelte";
 
 const TRUNCATED_SNIPPET =
@@ -102,6 +102,14 @@ const answer = (overrides: Partial<SearchAnswer> = {}): SearchAnswer => ({
   ...overrides,
 });
 
+class TestResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal("ResizeObserver", TestResizeObserver);
+
 beforeAll(async () => {
   await import("$lib/components/agents/mdx/AgentMarkdown.svelte");
 }, 60_000);
@@ -135,13 +143,114 @@ describe("SearchAnswerCard", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("says the answer is on the way without drawing it yet", () => {
+    render(SearchAnswerCard, { answer: null, query: QUERY, retry, state: "answering" });
+
+    expect(screen.getByRole("region", { name: "Answer" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent?.trim()).toBe("Finding the answer…");
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(document.querySelectorAll(".shimmer-block")).toHaveLength(2);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
   it("offers a retry when the answer failed", async () => {
     render(SearchAnswerCard, { answer: null, query: QUERY, retry, state: "error" });
 
     expect(screen.getByText("Couldn't answer that. Try again.")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await fireEvent.click(screen.getByRole("option", { name: "Try again" }));
 
     expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("retries from the keyboard", async () => {
+    render(SearchAnswerCard, { answer: null, query: QUERY, retry, state: "error" });
+
+    const root = document.querySelector("[data-command-root]");
+
+    assert(root);
+    await fireEvent.keyDown(root, { key: "ArrowDown" });
+
+    expect(screen.getByRole("option", { name: "Try again" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+
+    await fireEvent.keyDown(root, { key: "Enter" });
+
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("walks the answer and its citations with the arrow keys, scrolls each into view and opens it on Enter", async () => {
+    render(SearchAnswerCard, { answer: answer(), onOpen, query: QUERY, retry, state: "populated" });
+
+    const root = document.querySelector("[data-command-root]");
+    const options = screen.getAllByRole("option");
+
+    assert(root);
+    await fireEvent.keyDown(root, { key: "ArrowDown" });
+    await fireEvent.keyDown(root, { key: "ArrowDown" });
+    await fireEvent.keyDown(root, { key: "ArrowDown" });
+
+    expect(options.map((option) => option.getAttribute("aria-selected"))).toEqual([
+      "false",
+      "false",
+      "true",
+    ]);
+    await vi.waitFor(() => {
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(options[2]);
+    });
+
+    capture.mockClear();
+    await fireEvent.keyDown(root, { key: "Enter" });
+
+    expect(capture).toHaveBeenCalledExactlyOnceWith("search_answer_clicked", {
+      citation_kind: "conversation",
+      position: 1,
+      query_length: QUERY.length,
+      search_surface: "palette",
+    });
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("scrolls a long answer with the arrows, then moves on at its edge", async () => {
+    render(SearchAnswerCard, { answer: answer(), onOpen, query: QUERY, retry, state: "populated" });
+
+    const [prose, firstSource] = screen.getAllByRole("option");
+    const viewport = prose?.closest("[data-scroll-area-viewport]");
+    const scrollBy = vi.fn();
+    const box = (top: number, bottom: number) =>
+      ({ top, bottom, left: 0, right: 0, x: 0, y: top, width: 0, height: bottom - top }) as DOMRect;
+
+    assert(prose && firstSource && viewport instanceof HTMLElement);
+    viewport.scrollBy = scrollBy;
+    vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(box(0, 200));
+    const proseBox = vi.spyOn(prose, "getBoundingClientRect").mockReturnValue(box(0, 300));
+
+    await fireEvent.keyDown(prose, { key: "ArrowDown" });
+
+    expect(prose.getAttribute("aria-selected")).toBe("true");
+
+    await fireEvent.keyDown(prose, { key: "ArrowDown" });
+
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 48, behavior: "smooth" });
+    expect(prose.getAttribute("aria-selected")).toBe("true");
+
+    proseBox.mockReturnValue(box(-100, 200));
+    await fireEvent.keyDown(prose, { key: "ArrowDown" });
+
+    expect(scrollBy).toHaveBeenCalledOnce();
+    expect(firstSource.getAttribute("aria-selected")).toBe("true");
+
+    await fireEvent.keyDown(prose, { key: "ArrowUp" });
+    await fireEvent.keyDown(prose, { key: "ArrowUp" });
+
+    expect(prose.getAttribute("aria-selected")).toBe("true");
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: -48, behavior: "smooth" });
+
+    capture.mockClear();
+    await fireEvent.keyDown(prose, { key: "Enter" });
+
+    expect(capture).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("shows the answer with a chip per citation", () => {
@@ -150,7 +259,8 @@ describe("SearchAnswerCard", () => {
     expect(screen.getByText("Billing sits with the platform circle.")).toBeTruthy();
     expect(screen.getByText("The platform circle owns billing and invoicing.")).toBeTruthy();
     expect(screen.getByText("Billing handover")).toBeTruthy();
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+    expect(screen.getAllByRole("option").map((option) => option.getAttribute("href"))).toEqual([
+      null,
       "/circles/platform/conversation/billing",
       "/circles/platform/conversation/post-1",
     ]);
@@ -163,7 +273,9 @@ describe("SearchAnswerCard", () => {
 
     render(SearchAnswerCard, { answer: withoutPermalink, query: QUERY, retry, state: "populated" });
 
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getAllByRole("option").map((option) => option.getAttribute("href"))).toEqual([
+      null,
+    ]);
     expect(screen.getByText("No source to open.")).toBeTruthy();
   });
 
@@ -213,7 +325,7 @@ describe("SearchAnswerCard", () => {
     expect(screen.getByRole("heading", { name: DECISION_TITLE })).toBeTruthy();
     expect(screen.queryByRole("list")).toBeNull();
 
-    await fireEvent.click(screen.getByRole("link", { name: /Open the conversation/ }));
+    await fireEvent.click(screen.getByRole("option", { name: /Open the conversation/ }));
 
     expect(capture).toHaveBeenCalledExactlyOnceWith("search_answer_clicked", {
       citation_kind: "decision",
@@ -314,7 +426,7 @@ describe("SearchAnswerCard", () => {
     expect(capture).not.toHaveBeenCalled();
   });
 
-  it("renders a link citation as a plain title link beside its snippet", () => {
+  it("renders a link citation as a row that opens the page in a new tab", () => {
     render(SearchAnswerCard, {
       answer: answer({ citations: [linkCitation] }),
       onOpen,
@@ -323,7 +435,7 @@ describe("SearchAnswerCard", () => {
       state: "populated",
     });
 
-    const link = screen.getByRole("link", { name: /Revenue recovery/ });
+    const link = screen.getByRole("option", { name: /Revenue recovery/ });
 
     expect(link.getAttribute("href")).toBe(linkCitation.url);
     expect(link.getAttribute("target")).toBe("_blank");
@@ -347,7 +459,7 @@ describe("SearchAnswerCard", () => {
     );
     capture.mockClear();
 
-    await fireEvent.click(screen.getByRole("link", { name: /Revenue recovery/ }));
+    await fireEvent.click(screen.getByRole("option", { name: /Revenue recovery/ }));
 
     expect(capture).toHaveBeenCalledExactlyOnceWith("search_answer_clicked", {
       citation_kind: "link",
@@ -362,7 +474,7 @@ describe("SearchAnswerCard", () => {
     render(SearchAnswerCard, { answer: answer(), onOpen, query: QUERY, retry, state: "populated" });
     capture.mockClear();
 
-    await fireEvent.click(screen.getAllByRole("link")[1]);
+    await fireEvent.click(screen.getAllByRole("option")[2]);
 
     expect(capture).toHaveBeenCalledExactlyOnceWith("search_answer_clicked", {
       citation_kind: "conversation",
@@ -412,10 +524,10 @@ describe("SearchAnswerCard", () => {
     );
 
     capture.mockClear();
-    const links = screen.getAllByRole("link");
+    const links = screen.getAllByRole("option");
 
-    await fireEvent.click(links[0]);
-    await fireEvent.click(links[2]);
+    await fireEvent.click(links[1]);
+    await fireEvent.click(links[3]);
 
     expect(capture.mock.calls.map(([, properties]) => properties.citation_kind)).toEqual([
       "call",

@@ -22,9 +22,26 @@ export interface AppendReplyOptions extends TimelineWrite {
   readonly content: JSONContent;
   readonly createdAt: Date;
   readonly repliesToId?: string | null;
+  readonly replyToMessageId?: string | null;
   readonly internal?: boolean;
   readonly commentId?: string;
   readonly eventId?: string;
+}
+
+export interface AppendChatMessageOptions extends TimelineWrite {
+  readonly teamId: string;
+  readonly authorActorId: string;
+  readonly content: JSONContent;
+  readonly createdAt: Date;
+  readonly eventId: string;
+  readonly postId: string | null;
+  readonly replyToMessageId: string | null;
+}
+
+export interface AppendedReply {
+  readonly commentId: string;
+  readonly eventId: string;
+  readonly createdAt: Date;
 }
 
 export interface AppendCallEventOptions extends TimelineWrite {

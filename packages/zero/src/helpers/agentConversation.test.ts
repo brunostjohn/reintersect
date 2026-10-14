@@ -8,12 +8,13 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { Array, Effect, Order } from "effect";
+import { createAllDbsLayer, queryJoins, runZQL } from "#__test__/index";
 import { builder } from "#builder";
 import {
   accessibleAgentConversation,
   accessibleAgentConversationById,
+  accessibleNarrowedAgentConversation,
   ownedAgentConversation,
   writableAgentConversation,
 } from "#helpers/index";
@@ -227,6 +228,56 @@ describe("accessibleAgentConversation", () => {
       const fabiaIds = yield* accessibleIds(fabiaCtx);
 
       expect(fabiaIds).not.toContain(brunoConversationId);
+    }, Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+});
+
+const relatedIds = (ctx: typeof brunoCtx) =>
+  runZQL(accessibleNarrowedAgentConversation(ctx)(builder.memberAgentConversation)).pipe(
+    Effect.map((rows) =>
+      Array.sort(
+        Array.map(rows, ({ id }) => id),
+        Order.string,
+      ),
+    ),
+  );
+
+describe("accessibleNarrowedAgentConversation", () => {
+  it("keeps every join of both share arms conversation-driven", () => {
+    const joins = queryJoins(
+      accessibleNarrowedAgentConversation(brunoCtx)(builder.memberAgentConversation),
+    );
+    const flipAt = (path: string) => joins.find((join) => join.path === path)?.flip;
+
+    expect(flipAt("memberAgentConversation>sharedWithMembers")).toBe(false);
+    expect(flipAt("memberAgentConversation>sharedWithCircles")).toBe(false);
+    expect(flipAt("memberAgentConversation>sharedWithCircles>team")).toBe(false);
+    expect(flipAt("memberAgentConversation>sharedWithCircles>team>teamMembers")).toBe(false);
+  });
+
+  it.effect(
+    "grants exactly what the planned check grants",
+    Effect.fn(function* () {
+      const { brunoConversationId, austinConversationId } = yield* seedConversations();
+
+      yield* grantMember({
+        conversationId: brunoConversationId,
+        memberId: FABIA_MEMBER_ID,
+        permission: "read",
+      });
+      yield* grantCircle({ conversationId: austinConversationId, teamId: FRENS_TEAM_ID });
+
+      yield* Effect.forEach(
+        [brunoCtx, fabiaCtx, austinCtx],
+        (ctx) =>
+          Effect.gen(function* () {
+            const planned = yield* accessibleIds(ctx);
+
+            expect(yield* relatedIds(ctx)).toEqual(Array.sort(planned, Order.string));
+          }),
+        { discard: true },
+      );
     }, Effect.provide(layer())),
     { timeout: 30_000 },
   );

@@ -1,12 +1,13 @@
 import type {
+  AgentMemory,
   ConfirmQueryEntitiesOptions,
   MemoryScope,
   MemorySubject,
   RetrievedMemory,
 } from "@reintersect/agent-memory";
 import type { CallHit } from "@reintersect/effect/services";
+import type { LiveMemoryReach } from "./memoryReach";
 import {
-  AgentMemory,
   confirmQueryEntities,
   MEMORY_SOURCE_LINK_SELECT,
   memorySourceLabel,
@@ -17,7 +18,14 @@ import {
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { type MeilisearchService, searchCalls } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe } from "effect";
+import { retrieveCircleFirst } from "#memory/retrieveCircleFirst";
 import { ECHO_MEMORY_LIMIT, ECHO_PAST_CALL_LIMIT } from "./constants";
+import {
+  liveMemoryReachCache,
+  liveOwnScopes,
+  liveReadableCircleIds,
+  liveReadableScopes,
+} from "./memoryReach";
 
 const MILLIS_PER_MINUTE = 60_000;
 
@@ -80,6 +88,7 @@ export interface PastCallDetails {
 }
 
 export interface EchoGateReads {
+  readonly memoryReach: (teamId: string) => Effect.Effect<LiveMemoryReach>;
   readonly confirmEntities: (
     options: ConfirmEchoEntitiesOptions,
   ) => Effect.Effect<ReadonlyArray<string>>;
@@ -100,16 +109,17 @@ export interface EchoGateReads {
   ) => Effect.Effect<Option.Option<PastCallDetails>>;
 }
 
-const echoScopes = ({ organizationId, teamId }: EchoCircle): ReadonlyArray<MemoryScope> => [
-  { kind: "circle", organizationId, teamId },
-  { kind: "workspace", organizationId },
-];
+interface OpenCommitmentsQueryOptions {
+  readonly memberId: string;
+  readonly organizationId: string;
+  readonly scopes: ReadonlyArray<MemoryScope>;
+}
 
 const openCommitmentsQuery = Effect.fn("calls.live.echoReads.openCommitments")(function* ({
   memberId,
   organizationId,
-  teamId,
-}: OpenCommitmentsForOptions) {
+  scopes,
+}: OpenCommitmentsQueryOptions) {
   const db = yield* PrismaService;
 
   const now = new Date(yield* Clock.currentTimeMillis);
@@ -117,7 +127,7 @@ const openCommitmentsQuery = Effect.fn("calls.live.echoReads.openCommitments")(f
   return yield* db.agentMemory.findMany({
     where: {
       organizationId,
-      scopeKey: { in: echoScopes({ organizationId, teamId }).map(scopeKey) },
+      scopeKey: { in: Array.map(scopes, scopeKey) },
       kind: "commitment",
       aboutMemberId: memberId,
       keptAt: null,
@@ -130,17 +140,23 @@ const openCommitmentsQuery = Effect.fn("calls.live.echoReads.openCommitments")(f
   });
 });
 
+interface NewestProvenanceQueryOptions {
+  readonly memoryId: string;
+  readonly circleIds: ReadonlyArray<string>;
+}
+
 const newestProvenanceQuery = Effect.fn("calls.live.echoReads.newestProvenance")(function* ({
   memoryId,
-  teamId,
-}: NewestProvenanceOptions) {
+  circleIds,
+}: NewestProvenanceQueryOptions) {
   const db = yield* PrismaService;
 
+  const readable = { teamId: { in: [...circleIds] } };
   const link = yield* db.agentMemoryProvenance.findFirst({
     where: {
       memoryId,
       conversationId: null,
-      OR: [{ postId: null, callId: null }, { post: { teamId } }, { call: { teamId } }],
+      OR: [{ postId: null, callId: null }, { post: readable }, { call: readable }],
     },
     orderBy: { createdAt: "desc" },
     select: MEMORY_SOURCE_LINK_SELECT,
@@ -181,7 +197,16 @@ const pastCallMinutesQuery = Effect.fn("calls.live.echoReads.pastCallMinutes")(f
         post: { select: { aiGeneratedTitle: true, team: { select: { slug: true } } } },
       },
     })
-    .pipe(Effect.map(Option.fromNullable));
+    .pipe(
+      Effect.map((row) =>
+        Option.flatMap(Option.fromNullable(row), ({ postId, post, ...rest }) =>
+          Option.map(
+            Option.all({ postId: Option.fromNullable(postId), post: Option.fromNullable(post) }),
+            (scope) => ({ ...rest, ...scope }),
+          ),
+        ),
+      ),
+    );
 
   if (Option.isNone(found)) return Option.none<PastCallDetails>();
 
@@ -218,7 +243,7 @@ const pastCallMinutesQuery = Effect.fn("calls.live.echoReads.pastCallMinutes")(f
 
 export const echoGateReadsLive = Effect.gen(function* () {
   const context = yield* Effect.context<AgentMemory | MeilisearchService | PrismaService>();
-  const agentMemory = yield* AgentMemory;
+  const reaches = yield* liveMemoryReachCache;
 
   const bestEffort =
     <F>(label: string, fallback: () => F) =>
@@ -234,27 +259,40 @@ export const echoGateReadsLive = Effect.gen(function* () {
         ),
       );
 
+  const memoryReach = (teamId: string) => reaches.get(teamId);
+
   return {
+    memoryReach,
     confirmEntities: ({ nameForms, text, ...circle }) =>
-      confirmQueryEntities({
-        entityIndex: false,
-        nameForms,
-        names: queryEntityCandidates(text),
-        organizationId: circle.organizationId,
-        scopes: echoScopes(circle),
-      }).pipe(bestEffort("entities", () => Array.empty<string>())),
+      memoryReach(circle.teamId).pipe(
+        Effect.flatMap((reach) =>
+          confirmQueryEntities({
+            entityIndex: false,
+            nameForms,
+            names: queryEntityCandidates(text),
+            organizationId: circle.organizationId,
+            scopes: liveReadableScopes(circle, reach),
+          }),
+        ),
+        bestEffort("entities", () => Array.empty<string>()),
+      ),
     retrieveMemories: ({ entities, query, subject, ...circle }) =>
-      agentMemory
-        .retrieveKeyword({
-          confirmedEntities: entities,
-          entityIndex: false,
-          excludeKept: true,
-          limit: ECHO_MEMORY_LIMIT,
-          query,
-          scopes: echoScopes(circle),
-          subject,
-        })
-        .pipe(bestEffort("memories", () => Array.empty<RetrievedMemory>())),
+      memoryReach(circle.teamId).pipe(
+        Effect.flatMap((reach) =>
+          retrieveCircleFirst({
+            confirmedEntities: entities,
+            entityIndex: false,
+            excludeKept: true,
+            keywordOnly: true,
+            limit: ECHO_MEMORY_LIMIT,
+            query,
+            ownScopes: liveOwnScopes(circle, reach),
+            publicScopes: reach.publicScopes,
+            subject,
+          }),
+        ),
+        bestEffort("memories", () => Array.empty<RetrievedMemory>()),
+      ),
     searchPastCalls: ({ callId, organizationId, query, teamId }) =>
       searchCalls({
         access: { circleIds: [teamId], orgId: organizationId },
@@ -271,12 +309,22 @@ export const echoGateReadsLive = Effect.gen(function* () {
         ),
         bestEffort("past calls", () => Array.empty<CallHit>()),
       ),
-    openCommitmentsFor: (options) =>
-      openCommitmentsQuery(options).pipe(
+    openCommitmentsFor: ({ memberId, ...circle }) =>
+      memoryReach(circle.teamId).pipe(
+        Effect.flatMap((reach) =>
+          openCommitmentsQuery({
+            memberId,
+            organizationId: circle.organizationId,
+            scopes: liveOwnScopes(circle, reach),
+          }),
+        ),
         bestEffort("open commitments", () => Array.empty<OpenCommitment>()),
       ),
-    newestProvenance: (options) =>
-      newestProvenanceQuery(options).pipe(
+    newestProvenance: ({ memoryId, teamId }) =>
+      memoryReach(teamId).pipe(
+        Effect.flatMap((reach) =>
+          newestProvenanceQuery({ memoryId, circleIds: liveReadableCircleIds(teamId, reach) }),
+        ),
         bestEffort("a memory source", () => Option.none<EchoCitation>()),
       ),
     pastCallMinutes: (options) =>

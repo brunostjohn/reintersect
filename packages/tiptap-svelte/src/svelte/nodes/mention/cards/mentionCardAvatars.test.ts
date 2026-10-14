@@ -143,22 +143,20 @@ describe("mention card avatars", () => {
     expect(legacy?.getAttribute("src")).toBe(IMAGE_URL);
   });
 
-  it("draws the mark with no image and no author link for an agent post author", () => {
+  it("drops the byline for a conversation Reintersect derived from chat", () => {
     const target = render(PostMentionCard, {
       authorId: "reintersect",
       authorName: "Reintersect",
       authorImageUrl: IMAGE_URL,
       authorKind: "agent" as const,
-      postTitle: "Launch",
+      postTitle: "Weekly planning call moved to Tuesday at 10am",
       href: "/circles/launch/conversation/post-1",
     });
 
-    const mark = target.querySelector('[data-testid="reintersect-mark-avatar"]');
-
-    expect(mark).not.toBeNull();
+    expect(target.querySelector('[data-testid="reintersect-mark-avatar"]')).toBeNull();
     expect(target.querySelector("img")).toBeNull();
-    expect(mark?.closest("a")?.hasAttribute("href")).toBe(false);
-    expect(mark?.closest("a")?.textContent).toContain("Reintersect");
+    expect(target.textContent).not.toContain("Reintersect");
+    expect(target.textContent).toContain("Weekly planning call moved to Tuesday at 10am");
   });
 
   it("puts the reply author rung on the rendered image", () => {

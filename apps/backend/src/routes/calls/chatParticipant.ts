@@ -20,7 +20,7 @@ export const loadMemberChatParticipant = Effect.fn("calls.loadMemberChatParticip
     organizationId: auth.org.id,
   });
 
-  yield* assertCircleWritableViaPrisma(call.teamId);
+  yield* Effect.transposeMapOption(Option.fromNullable(call.teamId), assertCircleWritableViaPrisma);
 
   const participant = yield* ensureParticipant({
     callId,

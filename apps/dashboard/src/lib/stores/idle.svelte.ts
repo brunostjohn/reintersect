@@ -12,7 +12,7 @@ const ACTIVITY_EVENTS = [
   "focus",
 ] as const;
 
-export type IdleTimeoutMs = 1000 | 5000 | 60_000;
+export type IdleTimeoutMs = 1000 | 5000 | 60_000 | 600_000;
 
 const createThreshold = (timeout: IdleTimeoutMs) =>
   new IsIdle({
@@ -27,6 +27,7 @@ export class IdleStore {
     1000: createThreshold(1000),
     5000: createThreshold(5000),
     60000: createThreshold(60_000),
+    600000: createThreshold(600_000),
   };
 
   track(timeout: IdleTimeoutMs) {

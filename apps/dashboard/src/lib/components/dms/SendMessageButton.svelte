@@ -1,5 +1,5 @@
 <script lang="ts">
-  import SendHorizonal from "@lucide/svelte/icons/send-horizonal";
+  import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import { m } from "@reintersect/copy/messages";
   import { Button, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import { Shortcut } from "$lib/components";
@@ -35,7 +35,7 @@
         class="ml-auto h-8 w-8 rounded-full bg-brand-500/70 text-white transition-all hover:bg-brand-500"
         disabled={!readyToSend}
       >
-        <SendHorizonal />
+        <ArrowUp />
       </Button>
     {/snippet}
   </Tooltip.Trigger>

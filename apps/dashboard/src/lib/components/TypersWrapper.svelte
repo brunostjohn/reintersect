@@ -15,9 +15,10 @@
     typers?: string[];
     class?: string;
     containerClass?: string;
+    inPlace?: boolean;
   }
 
-  const { typers = [], class: className, containerClass }: Props = $props();
+  const { typers = [], class: className, containerClass, inPlace = false }: Props = $props();
 
   const activeTyperIds = $derived(
     dev && typers.length === 0 ? typingIndicatorDevTools.forcedMemberIds : typers,
@@ -79,4 +80,4 @@
   const typingMembers = $derived(agentTyping ? [...members, agent] : members);
 </script>
 
-<TypingIndicator members={typingMembers} class={className} {containerClass} />
+<TypingIndicator members={typingMembers} class={className} {containerClass} {inPlace} />

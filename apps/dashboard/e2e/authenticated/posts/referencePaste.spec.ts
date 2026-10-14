@@ -102,7 +102,7 @@ test.describe("pasting a link into a conversation", () => {
     await expect(referenceBlocks(textbox)).toHaveCount(0);
   });
 
-  test("typing right after the paste keeps the link and types through", async ({
+  test("typing right after the paste lands the chip and types on after it", async ({
     adminPage,
     circle,
   }) => {
@@ -113,9 +113,11 @@ test.describe("pasting a link into a conversation", () => {
     await adminPage.keyboard.type("x");
 
     await expect(referencePasteMenu(adminPage)).toBeHidden();
-    await expect(linkTo(textbox, EFFECT_URL)).toHaveText(EFFECT_URL);
-    await expect(textbox).toContainText(`${EFFECT_URL}x`);
-    await expect(referenceChips(textbox)).toHaveCount(0);
+    const chip = referenceChips(textbox);
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toHaveAttribute("data-url", EFFECT_URL);
+    await expect(linkTo(textbox, EFFECT_URL)).toHaveCount(0);
+    await expect(textbox).toHaveText(/x$/u);
   });
 
   test("one undo after a chip brings the plain link back", async ({ adminPage, circle }) => {

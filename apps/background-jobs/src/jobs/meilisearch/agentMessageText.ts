@@ -4,7 +4,7 @@ import type { JSONContent } from "@tiptap/core";
 import { scrubSecretShapes } from "@reintersect/agent-memory";
 import { assistantTextParts } from "@reintersect/database/agentTranscript/prisma";
 import { neutralizeSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
-import { convertToPlainText } from "@reintersect/tiptap/server";
+import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect } from "effect";
 import { assistantText } from "#memory/transcript";
 
@@ -29,4 +29,13 @@ export const postBodyText = convertSafely("meilisearch.postMessageText", "posts"
 
 export const replyBodyText = convertSafely("meilisearch.replyMessageText", "comments");
 
-export const messageTitleText = convertSafely("meilisearch.agentMessageTitleText", "title");
+interface MessageTitleSource {
+  readonly title: JSONContent;
+  readonly aiGeneratedTitle: string | null;
+}
+
+export const messageTitleText = Effect.fn("meilisearch.agentMessageTitleText")(function* (
+  conversation: MessageTitleSource,
+) {
+  return safeMessageText(yield* conversationTitlePlainText(conversation));
+});

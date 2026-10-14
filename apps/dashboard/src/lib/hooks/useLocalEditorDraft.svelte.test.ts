@@ -1,7 +1,7 @@
 import type { AuthContext } from "$lib/components/authGuard/types";
 import type { LocalEditorDraftScope } from "./useLocalEditorDraft.svelte";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
 import LocalEditorDraftHarness from "./LocalEditorDraftHarness.test.svelte";
 import {
@@ -9,6 +9,85 @@ import {
   stashLocalEditorDraft,
   sweepStaleLocalEditorDrafts,
 } from "./useLocalEditorDraft.svelte";
+
+interface DraftTargetArgs {
+  scope: string;
+  targetId: string;
+}
+
+interface FakeRemoteRow {
+  targetId: string;
+  content: unknown;
+  targetReplyId: string | null;
+  internal: boolean | null;
+  updatedAt: number;
+}
+
+interface RecordedMutation {
+  mutatorName: string;
+  args: Record<string, unknown> & DraftTargetArgs;
+}
+
+const remote = $state<{
+  complete: boolean;
+  optimistic: boolean;
+  serverOutcome: "success" | "error";
+  rows: Record<string, FakeRemoteRow | undefined>;
+}>({ complete: false, optimistic: true, serverOutcome: "success", rows: {} });
+const mutations: RecordedMutation[] = [];
+
+const rowKey = ({ scope, targetId }: DraftTargetArgs) => `${scope}:${targetId}`;
+
+const applyOptimistically = ({ mutatorName, args }: RecordedMutation) => {
+  if (mutatorName === "editorDraft.clear") {
+    remote.rows[rowKey(args)] = undefined;
+    return;
+  }
+
+  remote.rows[rowKey(args)] = {
+    targetId: args.targetId,
+    content: args.content,
+    targetReplyId: (args.targetReplyId as string | null | undefined) ?? null,
+    internal: (args.internal as boolean | undefined) ?? null,
+    updatedAt: Date.now(),
+  };
+};
+
+const fakeZero = {
+  tryMutate: (mutation: RecordedMutation) => {
+    mutations.push(mutation);
+    if (remote.optimistic) applyOptimistically(mutation);
+
+    return {
+      client: Promise.resolve({ type: "success" }),
+      server: Promise.resolve({ type: remote.serverOutcome }),
+    };
+  },
+};
+
+vi.mock("@reintersect/zero", () => ({
+  queries: { drafts: { editor: (args: DraftTargetArgs) => ({ args }) } },
+  mutators: {
+    editorDraft: {
+      save: (args: DraftTargetArgs) => ({ mutatorName: "editorDraft.save", args }),
+      clear: (args: DraftTargetArgs) => ({ mutatorName: "editorDraft.clear", args }),
+    },
+  },
+}));
+
+vi.mock("$lib/components/zero", () => ({
+  useZero: () => fakeZero,
+  useZeroQuery: (request: () => { args: DraftTargetArgs } | undefined) => ({
+    get current() {
+      const active = request();
+      return active === undefined ? undefined : remote.rows[rowKey(active.args)];
+    },
+    get complete() {
+      return request() !== undefined && remote.complete;
+    },
+    stale: false,
+  }),
+}));
 
 const doc = (text: string) => ({
   type: "doc",
@@ -36,7 +115,7 @@ const createAuthStub = (initialOrgId = "org1") => {
 const mounted: Array<ReturnType<typeof mount>> = [];
 
 const mountHarness = (
-  props: { scope: LocalEditorDraftScope; initialId: string },
+  props: { scope: LocalEditorDraftScope; initialId: string; sync?: boolean },
   auth = createAuthStub(),
 ) => {
   const component = mount(LocalEditorDraftHarness, {
@@ -63,6 +142,7 @@ const storedDraft = (key: string) => {
         updatedAt?: number;
         targetReplyId?: string | null;
         internal?: boolean;
+        syncedAt?: number;
       });
 };
 
@@ -72,6 +152,17 @@ const storedText = (key: string) => {
     | undefined;
   return content?.content?.[0]?.content?.[0]?.text;
 };
+
+const mutationsNamed = (mutatorName: string) =>
+  mutations.filter((mutation) => mutation.mutatorName === mutatorName);
+
+beforeEach(() => {
+  remote.complete = false;
+  remote.optimistic = true;
+  remote.serverOutcome = "success";
+  remote.rows = {};
+  mutations.splice(0);
+});
 
 afterEach(async () => {
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
@@ -340,6 +431,194 @@ describe("useLocalEditorDraft", () => {
 
     expect(component.editorText()).toBe("new format");
     expect(localStorage.getItem("drafts::org1::member1::postReply::item2")).not.toBeNull();
+  });
+});
+
+describe("synced editor drafts", () => {
+  const MINUTE_MS = 60_000;
+  const FIFTEEN_DAYS_MS = 15 * 24 * 60 * MINUTE_MS;
+  const personKey = "org1::member1::message::personA";
+
+  const seedLocal = (draft: Record<string, unknown>) =>
+    localStorage.setItem(`drafts::${personKey}`, JSON.stringify(draft));
+
+  const seedRemote = (text: string, updatedAt: number) => {
+    const row = { targetId: "personA", content: doc(text), targetReplyId: null, internal: null };
+    remote.rows["message:personA"] = { ...row, updatedAt };
+  };
+
+  const settleServer = async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+  };
+
+  beforeEach(() => {
+    remote.complete = true;
+  });
+
+  it("restores the local copy first, then takes a newer remote draft", () => {
+    remote.complete = false;
+    seedLocal({ content: doc("typed on this laptop"), updatedAt: Date.now() - 10 * MINUTE_MS });
+    const updatedAt = Date.now() - MINUTE_MS;
+    seedRemote("typed on my phone", updatedAt);
+
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+    expect(component.editorText()).toBe("typed on this laptop");
+
+    flushSync(() => {
+      remote.complete = true;
+    });
+
+    expect(component.editorText()).toBe("typed on my phone");
+    expect(storedText(personKey)).toBe("typed on my phone");
+    expect(storedDraft(personKey)?.syncedAt).toBe(updatedAt);
+    expect(mutations).toEqual([]);
+  });
+
+  it("keeps a newer local draft over an older remote one and saves it", () => {
+    seedLocal({ content: doc("newer on this laptop"), updatedAt: Date.now() - MINUTE_MS });
+    seedRemote("older on my phone", Date.now() - 10 * MINUTE_MS);
+
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+
+    expect(component.editorText()).toBe("newer on this laptop");
+    expect(mutationsNamed("editorDraft.save")).toMatchObject([
+      { args: { scope: "message", targetId: "personA", teamId: "team1" } },
+    ]);
+  });
+
+  it("brings a remote draft into an empty composer", () => {
+    seedRemote("started on my phone", Date.now() - MINUTE_MS);
+
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+
+    expect(component.editorText()).toBe("started on my phone");
+  });
+
+  it("saves after 1.5s idle, and every 5s at most while typing continues", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const component = mountHarness({ scope: "message", initialId: "personA" });
+
+      component.insertText("h");
+      vi.advanceTimersByTime(1400);
+      expect(mutationsNamed("editorDraft.save")).toHaveLength(0);
+      vi.advanceTimersByTime(100);
+      expect(mutationsNamed("editorDraft.save")).toHaveLength(1);
+
+      for (const letter of ["e", "l", "l", "o", " ", "!"]) {
+        component.insertText(letter);
+        vi.advanceTimersByTime(1000);
+      }
+
+      expect(mutationsNamed("editorDraft.save")).toHaveLength(2);
+      vi.advanceTimersByTime(1500);
+      expect(mutationsNamed("editorDraft.save")).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears the remote draft the moment the composer empties on send", async () => {
+    seedRemote("about to send", Date.now() - MINUTE_MS);
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+
+    flushSync(() => component.clear());
+
+    expect(mutationsNamed("editorDraft.clear")).toMatchObject([
+      { args: { scope: "message", targetId: "personA" } },
+    ]);
+    expect(mutationsNamed("editorDraft.save")).toHaveLength(0);
+
+    await unmountHarness(component);
+    expect(storedText(personKey)).toBeUndefined();
+  });
+
+  it("does not overwrite unsaved typing when another device saves", () => {
+    seedRemote("first version", Date.now() - 10 * MINUTE_MS);
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+
+    component.insertText("still typing ");
+    flushSync(() => seedRemote("from my phone", Date.now()));
+
+    expect(component.editorText()).toContain("still typing");
+    expect(component.editorText()).toContain("first version");
+  });
+
+  it("takes another device's newer draft while this composer is untouched", () => {
+    seedRemote("first version", Date.now() - 10 * MINUTE_MS);
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+
+    flushSync(() => seedRemote("from my phone", Date.now()));
+
+    expect(component.editorText()).toBe("from my phone");
+  });
+
+  it("empties an untouched composer when another device sends the message", () => {
+    seedRemote("sent from my phone", Date.now() - MINUTE_MS);
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+
+    flushSync(() => {
+      remote.rows["message:personA"] = undefined;
+    });
+
+    expect(component.editorText()).toBe("");
+    expect(storedText(personKey)).toBeUndefined();
+  });
+
+  it("keeps the text when the server rejects a save", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      remote.serverOutcome = "error";
+      const component = mountHarness({ scope: "message", initialId: "personA" });
+
+      component.insertText("keep me");
+      vi.advanceTimersByTime(1500);
+      flushSync();
+      await settleServer();
+      flushSync(() => {
+        remote.rows["message:personA"] = undefined;
+      });
+
+      expect(component.editorText()).toBe("keep me");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores and clears a remote draft older than two weeks", () => {
+    seedRemote("long forgotten", Date.now() - FIFTEEN_DAYS_MS);
+
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+
+    expect(component.editorText()).toBe("");
+    expect(mutationsNamed("editorDraft.clear")).toHaveLength(1);
+  });
+
+  it("drops a local draft older than two weeks when the composer opens", () => {
+    seedLocal({ content: doc("long forgotten"), updatedAt: Date.now() - FIFTEEN_DAYS_MS });
+
+    const component = mountHarness({ scope: "message", initialId: "personA" });
+
+    expect(component.editorText()).toBe("");
+    expect(storedText(personKey)).toBeUndefined();
+  });
+
+  it("keeps a draft for a chat that does not exist yet on this device", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const component = mountHarness({ scope: "agentPrompt", initialId: "newchat", sync: false });
+
+      component.insertText("not sent yet");
+      vi.advanceTimersByTime(6000);
+      await unmountHarness(component);
+
+      expect(mutations).toEqual([]);
+      expect(storedText("org1::member1::agentPrompt::newchat")).toBe("not sent yet");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

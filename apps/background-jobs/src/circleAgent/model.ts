@@ -124,18 +124,26 @@ const candidateRoute = Effect.fn("circleAgent.model.candidate")(function* ({
 }: CandidateRouteOptions) {
   const services = yield* Effect.context<MemorySubscriptionServices>();
 
-  if (UserModelCredentials.isFixtureModelId(candidate.modelId)) return Option.none<ResolvedModel>();
-
-  const models = yield* UserModelCredentials.listUserModels({
-    provider: candidate.provider,
-    userId,
-  }).pipe(
-    Effect.map(({ models: listed }) => listed),
-    Effect.catchTags({
-      ModelCredentialsMissingError: () => Effect.succeed(Array.empty<ModelDetails>()),
-      GenericError: () => Effect.succeed(Array.empty<ModelDetails>()),
-    }),
-  );
+  const models = yield* Effect.if(UserModelCredentials.isFixtureModelId(candidate.modelId), {
+    onTrue: () =>
+      Effect.map(UserModelCredentials.agentFixtureModelsEnabled, (enabled) =>
+        Array.filter(
+          UserModelCredentials.FIXTURE_MODEL_DETAILS,
+          (model) => enabled && model.provider === candidate.provider,
+        ),
+      ),
+    onFalse: () =>
+      UserModelCredentials.listUserModels({
+        provider: candidate.provider,
+        userId,
+      }).pipe(
+        Effect.map(({ models: listed }) => listed),
+        Effect.catchTags({
+          ModelCredentialsMissingError: () => Effect.succeed(Array.empty<ModelDetails>()),
+          GenericError: () => Effect.succeed(Array.empty<ModelDetails>()),
+        }),
+      ),
+  });
 
   return Option.map(
     Array.findFirst(models, (model) => model.id === candidate.modelId),

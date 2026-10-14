@@ -7,7 +7,7 @@ import type {
   MemoryScopeHandle,
 } from "@reintersect/agent-memory";
 import type { RenderedMemoryEntry } from "#memory/types";
-import { AgentMemory } from "@reintersect/agent-memory";
+import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { Array, Effect, HashMap, Match, Option, pipe } from "effect";
 
 const MEMORY_DEDUP_FACT_LIMIT = 12;
@@ -21,10 +21,11 @@ export interface MemoryHandleMaps {
   readonly circleHandles: HashMap.HashMap<string, string>;
   readonly memberHandles: HashMap.HashMap<string, string>;
   readonly repositoryHandles: HashMap.HashMap<string, string>;
+  readonly pairHandles?: HashMap.HashMap<string, string>;
 }
 
 const scopeHandle = (
-  { circleHandles, memberHandles, repositoryHandles }: MemoryHandleMaps,
+  { circleHandles, memberHandles, repositoryHandles, pairHandles }: MemoryHandleMaps,
   scope: MemoryScope,
 ): Option.Option<MemoryScopeHandle> =>
   Match.value(scope).pipe(
@@ -45,6 +46,13 @@ const scopeHandle = (
           repositoryHandle,
         })),
       workspace: () => Option.some({ kind: "workspace" as const }),
+      pair: (pairScope) =>
+        Option.map(
+          Option.flatMap(Option.fromNullable(pairHandles), (handles) =>
+            HashMap.get(handles, scopeKey(pairScope)),
+          ),
+          (circleHandle) => ({ kind: "circle" as const, circleHandle }),
+        ),
     }),
   );
 

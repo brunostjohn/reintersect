@@ -24,8 +24,15 @@ content overflows and hides it when everything fits. Native overlay scrollbars a
 `scrollbar-gutter` alone do not provide that persistent overflow cue.
 
 For a virtualized list that needs a direct viewport reference, compose `ScrollArea.PrimitiveRoot`,
-`ScrollArea.Viewport`, and `ScrollArea.Scrollbar`. The DM list extends 24px behind the
-composer, while its scrollbar track ends above that overlap.
+`ScrollArea.Viewport`, and `ScrollArea.Scrollbar`.
+
+The circle chat and DM lists are the exception: they scroll natively. Their content height keeps
+changing as estimated rows get measured, and a script-positioned thumb visibly jitters through
+every correction. The scroller ends at the composer's top edge, so the native thumb never runs
+under the floating composer. The bottom fade is a mask on the scroller that leaves a 16px lane on
+the scrollbar side unmasked, and it stays on at the end of the chat as an opaque mask so leaving
+the bottom never adds a compositing layer. `circleChat/chat/chatScroller.svelte.ts` in the
+dashboard holds the shared class, mask and inset math.
 
 The mobile DM editor uses a stable 8rem maximum scroll-viewport height before and after keyboard
 focus. Its toolbar and send controls stay outside that viewport. Avoid a `dvh`-based phone editor
@@ -65,8 +72,8 @@ cap that changes the draft height again while the keyboard is opening.
   `@reintersect/ui/components/Select`
 - `@reintersect/ui/isMobile`, `@reintersect/ui/useTimestamp`, `@reintersect/ui/useActionFeedback`,
   `@reintersect/ui/useEmojiColour`, `@reintersect/ui/useClipboard`, `@reintersect/ui/clipboard`,
-  `@reintersect/ui/attachments`, `@reintersect/ui/relativeAge`, `@reintersect/ui/overflowFade`, and
-  `@reintersect/ui/usePrefetchIntent`
+  `@reintersect/ui/attachments`, `@reintersect/ui/relativeAge`, `@reintersect/ui/timeOfDay`,
+  `@reintersect/ui/overflowFade`, and `@reintersect/ui/usePrefetchIntent`
 
 Each `components/<Name>` subpath points at a one-line module in `src/lib/components/leaves/` that
 re-exports one component as its default (`import Button from "@reintersect/ui/components/Button"`).
@@ -92,8 +99,9 @@ page like that is far more script than it renders. `./isMobile` (`setIsPhoneCont
 browser, so a server render and its hydration frame are both untinted; the dashboard regenerates
 the map with `apps/dashboard/scripts/generateEmojiColourMaps.ts`), `./useClipboard` (`UseClipboard`), `./clipboard`
 (`copyTextToClipboard`), `./attachments` (`syncShimmerPhase`, `startShimmerSweep`),
-`./relativeAge`, `./overflowFade` and `./serverFaces` (`provideServerFaces`, `useServerFaces`) are the
-same kind of leaf for hooks, helpers, attachments and contexts;
+`./relativeAge`, `./timeOfDay` (`timeOfDay`, the 12-hour "6:02 PM" a chat row prints, shared with the
+Connect and public chat viewers), `./overflowFade` and `./serverFaces` (`provideServerFaces`,
+`useServerFaces`) are the same kind of leaf for hooks, helpers, attachments and contexts;
 `cn` and `mergeProps` come from `./utils`. A leaf's module graph must not reach the root,
 `./components`, `components/ui/index.ts` or `hooks/index.ts` barrels: `Timestamp` imports
 `useTimestamp` and `BlurhashCanvas` imports `useBlurhash` from their own files for that reason,
@@ -130,6 +138,9 @@ them; the dashboard still has its own `LogoOnly` and `LogoWithText`.
 
 `Tooltip.Content` uses an opaque black surface with white text in both themes. Tooltip callers
 should keep that surface rather than applying glass, background-opacity, or backdrop-filter overrides.
+`Tooltip.Content` renders through a portal to the document body, so a tooltip always stacks above
+page chrome such as the circle topbar; callers don't wrap it in `Tooltip.Portal`, and pass
+`portalProps` only to change the target or turn the portal off.
 
 The `Chart` namespace (`Chart.Container`, `Chart.Tooltip`, `Chart.ChartConfig`) is shadcn-svelte's chart wrapper vendored verbatim from the upstream registry; charts themselves come from `layerchart`, and `Chart.Container` resolves series colors from the `--chart-1`…`--chart-5` tokens defined in `config/tailwind-config/styles.css`. When adapting a shadcn chart block, copy its LayerChart `props` unchanged — the shadcn look (rounded band bars, `curveNatural` splines, 0.4-opacity areas, tween motion) lives entirely in those props, not in the wrapper. LayerChart 2.x ships Tailwind v4 `@layer` syntax; the dashboard's `postcss.config.js` unwraps `@layer` at-rules for layerchart files only, so the library styles work under the workspace's Tailwind v3.
 
@@ -155,11 +166,24 @@ and load-status ring.
 heading (a person mention, the Connect join headline) without breaking hydration; see
 [Facehash rendering constraints](/packages/facehash#rendering-constraints).
 
+With no `imageUrl`, no `loading` and no server faces there is nothing to probe, so `FacehashAvatar`
+skips the Bits UI avatar and renders plain spans with the same classes and the same
+`data-avatar-root`, `data-avatar-fallback` and `data-status` attributes the probed path ends in.
+`avatar/avatarClasses.ts` holds the root and fallback classes both paths share. The result is
+identical on screen and costs a fraction of the mount, which matters in virtual lists where most
+people have no photo. An image this session has already loaded (outside server-face hosts) skips
+the Bits UI root the same way: it paints the known-loaded `<img>` inside a plain root span carrying
+the same classes, `data-avatar-root` and `data-status`, so a remounted chat row or sidebar row
+never re-creates the probe for a face it has already shown. Only that root's generated `id` is
+missing.
+
 `FacehashAvatar` also takes optional `srcset` and `sizes` for avatar variant ladders. The Bits UI avatar probe only loads `src`, so while a `srcset` applies the probe `src` is its first candidate, the smallest rung. The probe loads only that smallest candidate; the rendered `<img>` picks by `sizes` and may fetch a larger rung. Once an image loads, the applied `srcset` is frozen for that `imageUrl` so a later prop change cannot swap it mid-view. The first error with a `srcset` drops it and retries the bare `imageUrl`; only a failure of that bare URL falls back to the Facehash.
+
+`FacehashAvatar` takes an optional `badge` snippet for a corner mark such as the dashboard's presence dot. With a badge the root stops clipping (`overflow-visible`) and drops its `ring-1`. The face moves into a frame span (`data-avatar-frame`) that extends one ring width (`--avatar-ring-width`, 1px) past the root on every side, paints the ring as its own border, and takes `faceClass`; an inner span clips the face to the root's radius. The badge renders after the frame inside the root, so it can overhang the circle without changing the avatar's size, and a mask passed in `faceClass` cuts the face and the ring together. The ring cannot stay a box-shadow on the root: a mask on a child never reaches its parent's shadow, a mask on the root would also hide the badge, and `mask-clip: no-clip` (which would keep an outer shadow) is not supported in Safari. Mask geometry written in the root's percentages must shift by the frame's extra ring width, as `PRESENCE_CUTOUT_CLASS` does. The structure only changes when a badge is passed; keep passing it while the mark is hidden so the image never remounts.
 
 `ImageCropper.Root` takes an optional `maxOutputSize`: `getCroppedImg` scales the cropped canvas down so its longest side fits (`capOutputDimensions`) before encoding. The dashboard caps avatars and workspace logos at 512 and circle banners at 2560, the largest widths their variant ladders need.
 
-`BlobatarAvatar` is its counterpart for AI agents. It renders a deterministic blobatar creature on a transparent ground, with no disc and no ring, so an agent stays tellable apart from a person at a glance. It takes `id`, an optional `name` used as the accessible label, and `loading`. Its body colour comes from facehash's `DEFAULT_COLORS` via `stringHash`, so the same id produces the same colour whichever mark renders it, and the eyes use facehash's black ink. Agents have no stored avatar image today, so unlike `FacehashAvatar` it has no `imageUrl` branch. Passing `animate` (`"hover"` or `"always"`) switches it from the default `<img>` to inline SVG with a seeded idle loop; motion cannot reach inside an image document, so the mode is the element rather than a flag. Every idle channel multiplies by `--mo-amp`, which is `0` at rest. On hover-capable fine pointers the wrapper (`.blobatar-avatar`) also pauses every animation of a non-`always` face until something wakes it. At zero amplitude every keyframe resolves to the neutral pose, so the pause is invisible, and it stops a page of idle faces from forcing a style recalc on every frame: before it, the agents page idled at about 35fps on a 120Hz display. A paused animation keeps its phase, so waking still never restarts the loop. `.mo-root:hover` wakes the creature itself, raising `--mo-amp` to `1` and resuming play. Waking it from an ancestor needs two declarations on the group hover. The first raises the amplitude and has to target `.mo-root`: `--mo-amp` is a registered property with `inherits: true`, but `.mo-root` declares `--mo-amp: 0` **on itself**, and a direct declaration always beats an inherited value, so setting it on an ancestor does nothing at all. The override has to match the `.mo-root` element from the group, as in `[@media(hover:hover)]:group-hover/agent:[&_.mo-root]:[--mo-amp:1]`, which resolves to three classes against `.mo-root`'s one. The second resumes play with `--blobatar-play: running`, an unregistered property that inherits, so setting it on the wrapper is enough, as in `[@media(hover:hover)]:group-hover/agent:[--blobatar-play:running]`. `AgentAvatar` and `MentionVisual` both set the pair. `always` faces, the generating state, are outside the pause and keep running. None of it applies to a static blobatar: that is an `<img>`, and nothing outside it can reach in.
+`BlobatarAvatar` is its counterpart for AI agents. It renders a deterministic blobatar creature on a transparent ground, with no disc and no ring, so an agent stays tellable apart from a person at a glance. It takes `id`, an optional `name` used as the accessible label, and `loading`. Its body colour comes from facehash's `DEFAULT_COLORS` via `stringHash`, so the same id produces the same colour whichever mark renders it, and the eyes use facehash's black ink. Agents have no stored avatar image today, so unlike `FacehashAvatar` it has no `imageUrl` branch. Passing `animate` (`"hover"` or `"always"`) switches it from the default `<img>` to inline SVG with a seeded idle loop; motion cannot reach inside an image document, so the mode is the element rather than a flag. Every idle channel multiplies by `--mo-amp`, which is `0` at rest. On hover-capable fine pointers the wrapper (`.blobatar-avatar`) also pauses every animation of a non-`always` face until something wakes it. At zero amplitude every keyframe resolves to the neutral pose, so the pause is invisible, and it stops a page of idle faces from forcing a style recalc on every frame: before it, the agents page idled at about 35fps on a 120Hz display. A paused transform animation still counts as current, so Chromium keeps a compositor layer for every paused `g.mo-bob` and its path: a chat page with a sidebar of agents carried about 30 of them. Once `--mo-amp` settles at exactly `0`, a `@container style(--mo-amp: 0)` rule therefore drops the animation names of a non-`always` face, so a resting face holds no layer at all. Waking raises the amplitude above zero on the next frame, the loops start again from their seeded phases and ramp in with the amplitude transition, and leaving lets the transition ease back to zero before the names drop, so neither edge shows a jump. Browsers without style queries keep the paused loops. `.mo-root:hover` wakes the creature itself, raising `--mo-amp` to `1` and resuming play. Waking it from an ancestor needs two declarations on the group hover. The first raises the amplitude and has to target `.mo-root`: `--mo-amp` is a registered property with `inherits: true`, but `.mo-root` declares `--mo-amp: 0` **on itself**, and a direct declaration always beats an inherited value, so setting it on an ancestor does nothing at all. The override has to match the `.mo-root` element from the group, as in `[@media(hover:hover)]:group-hover/agent:[&_.mo-root]:[--mo-amp:1]`, which resolves to three classes against `.mo-root`'s one. The second resumes play with `--blobatar-play: running`, an unregistered property that inherits, so setting it on the wrapper is enough, as in `[@media(hover:hover)]:group-hover/agent:[--blobatar-play:running]`. `AgentAvatar` and `MentionVisual` both set the pair. `always` faces, the generating state, are outside the pause and keep running. None of it applies to a static blobatar: that is an `<img>`, and nothing outside it can reach in.
 
 Like `FacehashAvatar`, `BlobatarAvatar` renders only phrasing elements: a `<span>` root (the
 `flex` class keeps its box), a `tag="span"` skeleton while loading, and an `<img>` or `<svg>`
@@ -219,7 +243,12 @@ The sheet supports `Item`, `Separator`, `Group`, `GroupHeading`, and `ContextOnl
 `Sub` choices open tall nested drawers with the standard handle and a back button.
 The parent remains open underneath; dismissing or swiping down the nested drawer returns to it.
 Set `Sub.mobileTitle` to label the option screen and `SubContent.mobileDescription` for optional
-explanatory text shown only in the mobile drawer. `RadioGroup` and `RadioItem` use native
+explanatory text shown only in the mobile drawer. `Sub.onOpenChange` reports the submenu (or nested
+drawer) opening and closing, for a host that resets in-place navigation when it closes. `Item` and
+`SubTrigger` forward `aria-label` and `data-*` attributes in both presentations. Both sheets size
+from `--viewport-height` (the visible viewport the root layout publishes, falling back to `100dvh`),
+so with the phone keyboard open a sheet that hosts a text field, such as the natural time field,
+shrinks to the space above the keyboard instead of pushing its top out of view. `RadioGroup` and `RadioItem` use native
 radio inputs within these screens; an `aria-label` on `RadioItem` reaches that input, so a
 shortened visible label can keep its full accessible name in both presentations. Items become native buttons with
 44px minimum height, keep their disabled and mode-specific selection behavior, and close by
@@ -227,6 +256,13 @@ default. `closeOnSelect={false}` keeps the sheet open. Use `Item.deferSelectUnti
 dismissal, scrolling, and safe-area padding. Downward gestures may start over the actions; scrollable content keeps its normal scrolling until it reaches the top. It has no visible title or close button. Drawers disable animations, transitions, and page scaling
 when reduced motion is requested. Desktop positioning and custom `child`
 rendering are not used by the sheet; ordinary `children` define its action list.
+
+One `Root` and `Area` can serve a whole list. `DropdownContextMenu.Button` anchors the dropdown to
+the button that was clicked, and on mount it only claims the anchor when the current one is
+disconnected, so rows that mount while a shared menu is open (a virtual list scrolling under it)
+never move the menu. The dashboard's circle chat and Conversations lists work this way through
+`ListRowMenu` (`apps/dashboard/src/lib/components/circleChat/listRowMenu.svelte.ts`), which keeps
+the open row, the menu's contents for it and the focus to return to on close.
 
 Conversation, reply, run, and circle-header menus share this presentation. Sidebar menus retain their existing presentation. Their sharing actions stay directly
 accessible, with native sharing omitted on unsupported browsers. Keep a conditional group's
@@ -352,6 +388,38 @@ wins depends on stylesheet order; `!important` settles it. Leave `fade-in-0` / `
 `animate-none` would remove the `animationend` the presence layer waits for, and the surface would
 vanish instead of fading.
 
+### Drawer layer
+
+`Drawer.Content` renders the sheet inside a `[data-drawer-layer]` wrapper: `fixed inset-0`,
+`overflow: clip`, `contain: paint` and `pointer-events: none`, with the sheet taking pointer events
+back. Vaul slides a fixed sheet in with `translateY`, and Chrome counts the off-screen part of a
+fixed, translated box in the document's scrollable overflow (a 390x844 phone measured a scroll
+height of 1620 at the start of a nested sheet's entrance). `overflow: hidden` on the body stops
+people from scrolling, not code, so any `scrollIntoView` or `focus()` inside the sheet during its
+500 ms entrance (a `Command` selecting its first option, an input, a focus trap) scrolled the page
+behind it, which then eased back as the sheet rose. Paint containment makes the wrapper the sheet's
+containing block, so the sheet's overflow stays clipped to the viewport and the document never
+grows. The wrapper sits at `z-50` above the drawer overlay, and a `z-*` class on `Content` only
+orders the sheet inside it.
+
+The portal mounts the wrapper for every rendered `Drawer.Content`, open or not, because the
+presence gate lives inside vaul's `Content`. A `:not(:has([data-vaul-drawer]))` rule hides it while
+no sheet is inside, which keeps it through the 500 ms exit; gating it on `open` would unmount the
+sheet before its exit animation ends. A phone list whose rows each render a `Drawer.Content` gets
+one hidden wrapper per row; revisit if such a surface shows up in a profile. The dashboard's circle
+chat topic chips avoid that by mounting their why card's `Drawer.Content` only once the chat row is
+live or the card is open; the other status chips in its views still mount one per row.
+
+### Hover card motion
+
+`HoverCard.Content` carries the same enter and exit classes as `Popover.Content`: `animate-in` and
+`animate-out` with a fade, a zoom from 95%, and a `slide-in-from-*-2` slide from the side facing the
+trigger. Neither primitive reduces that motion on its own. A `motion-safe:` variant passed through
+`class` does not remove the base zoom or slide, because tailwind-merge only dedupes classes whose
+variants match, so under reduced motion the base classes still apply. A surface that must only fade
+under reduced motion has to override the base zoom and slide explicitly, with the same
+stylesheet-order caveat as the full-viewport dialog transforms above.
+
 ### Responsive dialogs
 
 `ResponsiveDialog` (also exported as `ResponsiveDrawer` — the same namespace under two names)
@@ -437,9 +505,20 @@ still reset on close.
 
 ### Hooks
 
-`src/lib/hooks/index.ts` exports `ViewportFrame`, `applyViewportFrame`, `measureViewportFrame`, `containViewportPan`, `KeyboardInset`, `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `usePrefetchIntent`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
+`src/lib/hooks/index.ts` exports `ViewportFrame`, `applyViewportFrame`, `measureViewportFrame`, `containViewportPan`, `KeyboardInset`, `formatTimestamp`, `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `usePrefetchIntent`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
 
-`usePrefetchIntent(onIntent?)` tracks hover, focus within the attached element, and primary pointer presses. Attach `intent.attach` and read `intent.active`; cleanup releases every listener and state. Its leaf export is `@reintersect/ui/usePrefetchIntent`. Dashboard and editor navigation share this DOM behavior, while queries, route loading, and prefetch TTLs stay with the application.
+`formatTimestamp({ time, currentTime, format, includeTime })` is the pure formatter behind
+`useTimestamp`. `Timestamp` with `live={false}` calls it against the current time and renders a
+plain `<p><time>` with no clock and, as it always has, no tooltip; it recomputes when `time` changes
+or when `live` drops back to `false`, so a row leaving its live band never shows an older relative
+label than it just had. `live` (the default) mounts `LiveTimestamp`, which owns the tooltip, the
+ticking store and the full-date label, computed only while the tooltip is open. Callers that want a
+tooltip on a static time wrap it themselves and pass the trigger props through, which `Timestamp`
+spreads onto the `<p>` (the circle chat's `ChatTimestamp` does this with a 700ms delay). A virtual
+list row renders the static form until it is live, and both forms print the same text, so the
+upgrade changes no pixels.
+
+`usePrefetchIntent({ onIntent?, restMs?, budget? })` tracks hover, focus within the attached element, and primary pointer presses. Attach `intent.attach` and read `intent.active`; cleanup releases every listener, state and budget lease. With `restMs` 0 (the default, used by the editor) hover arms on `pointerenter`. With `restMs` above 0 hover arms only after the pointer rests that long following real movement inside the element (a `pointermove` with non-zero movement), so a list scrolling under a still pointer never arms; primary `pointerdown` and `focusin` still arm at once, and touch never arms hover. A `budget` (`PrefetchIntentLeases`, an LRU pool of a fixed capacity shared across owners) leases a slot while the intent is active and revokes the oldest owner when a newer one overflows it. Its leaf export is `@reintersect/ui/usePrefetchIntent`. Queries, route loading, rest, budget and prefetch TTLs stay with the application: the dashboard wraps it with a 150 ms rest and a two-slot budget.
 
 `useActionFeedback` owns inline async action states (`idle`, `running`, `completed`, `failed`). Use `tooltips` as the state copy source, `runningMinDuration` to keep short async actions from flickering, and `completedDuration` / `failedDuration` for transient end-state dwell times.
 
@@ -739,7 +818,7 @@ or the backend; `VideoAssetPlayer` in `@reintersect/tiptap-svelte` binds it to d
 | --- | --- |
 | `loadMediaElements`, `mediaElementsLoaded` | Memoized dynamic import of `@mux/mux-video`, `media-chrome`, and `media-chrome/menu`. Browser-only, because both define custom elements; a failed load clears the memo so the next mount retries. |
 | `VideoController` | Rune-backed state attached to the media element: `currentTimeMs` (animation-frame throttled), `durationMs`, `paused`, `ended`, `seeking`, `ready`. `seekTo(ms, { play })` queues until metadata loads, `play()` swallows autoplay rejections, and `onFirstPlay` fires once. |
-| `VideoSurface` | The aspect-ratio box. `phase` is `pending`, `uploading`, `preparing`, `ready`, `errored`, or `unavailable`. `ready` with a playback id and tokens renders `<media-controller>` with `<mux-video>` and `VideoControls`; `ready` with a `src` plays that plain file in a `<video>` (`preload="metadata"`, `startAtMs` as a `#t=` fragment) under the same controls, and wins over a playback id (the Screen Studio embed uses it); every other phase renders `VideoStatusPoster`. Snippets `overlay`, `markers`, `frame`, and `below`. `frame` renders inside `<media-controller>` as a `pointer-events-none absolute inset-0 z-[15]` layer, only in the ready branch. The box always reserves its size, so nothing shifts when the phase changes. |
+| `VideoSurface` | The aspect-ratio box. `phase` is `pending`, `uploading`, `preparing`, `ready`, `errored`, or `unavailable`. `ready` with a playback id and tokens renders `<media-controller>` with `<mux-video>` and `VideoControls`; `ready` with a `src` plays that plain file in a `<video>` (`preload="metadata"`, `startAtMs` as a `#t=` fragment) under the same controls, and wins over a playback id (the Screen Studio embed uses it); every other phase renders `VideoStatusPoster`. `deferMedia` keeps a ready video on its poster backdrop (the same pixels it shows while the media elements load) without mounting `<media-controller>`, so a list can mount many players cheaply and arm them later. Snippets `overlay`, `markers`, `frame`, and `below`. `frame` renders inside `<media-controller>` as a `pointer-events-none absolute inset-0 z-[15]` layer, only in the ready branch. The box always reserves its size, so nothing shifts when the phase changes. |
 | `VideoControls` | The control bar. Desktop and phone layouts; `timeRangeOverlay` hosts the reaction markers over the time range. |
 | `VideoStatusPoster` | Non-ready phases: poster or blurhash, shimmer text while working, one line plus Remove when errored and `canRemove` is set. |
 | `VideoPauseOverlay` | "Reply at m:ss" plus quick reactions and an optional `picker` snippet, as an in-player `overlay` or a `bar` below the player on phones. Without `picker` it renders the built-in `EmojiPicker` in its popover (a drawer on phones), imported lazily the first time the picker opens. Reacting does not resume playback. |
@@ -799,7 +878,8 @@ when present and otherwise own their provider, so `FileDownload` needs no contex
 Standalone images retain their own collection. Only the provider that creates a gallery
 renders and closes its viewer. Tiptap uses
 the shared registration class through an adapter that resolves document image attributes.
-All agent groups retain the existing `agent_chat` gallery analytics.
+Agent groups keep the `agent_chat` gallery analytics; the dashboard `ImageGallery` takes a
+`source` prop, and circle chat (the attachment tray and Files) passes `circle_chat`.
 
 `gallery.find({ fileId, page? })` returns the registered item for a file (a document page's
 `document.fileId`, or an image's own optional `fileId`), taking the 1-based `page` against the
@@ -814,13 +894,13 @@ cards register their `fileId` so a deep link can find them.
 The viewer owns PhotoSwipe, pinch and click zoom, panning, preloading, blurhash fallback,
 light/dark styling, focus restoration, and swipe-synchronized thumbnails. Multi-image
 thumbnail rails are visible on mobile and desktop and eagerly render their sources; side arrows require a desktop pointer. Navigation wraps at either end. Missing dimensions are resolved only for the active slide and its immediate wrapped neighbors; completed measurements are reused for the same occurrence and source.
-Analytics identifies the source as `read_only`, `editor`, or `agent_chat` without recording
-image URLs or file names.
+Analytics identifies the source as `read_only`, `editor`, `agent_chat`, or `circle_chat` without
+recording image URLs or file names.
 
 Focus restoration retains the opener for the viewer session rather than reading the
 caller's reactive request during teardown, when that request may already be cleared.
 
-Every lightbox zooms from its card (280 ms open, 220 ms close, `cubic-bezier(0.23, 1, 0.32, 1)`)
+Every lightbox zooms from its card (280 ms open, 220 ms close, `cubic-bezier(0.3, 0, 0, 1)`)
 while PhotoSwipe fades its own backdrop, so the host stays transparent. Reduced motion switches to a
 150 ms fade instead of PhotoSwipe's hard cut. The header, arrows, caption and thumbnails share one
 chrome layer that fades on the opening and closing animation starts. Document pages never show
@@ -828,8 +908,13 @@ text as a loading state: an unrendered page is its `placeholderSrc` (the card sn
 `DocumentPages.usePlaceholder` receives from `PdfCard`) or its strip thumbnail, scaled up as an
 image slide, else a muted page-shaped slide. A centred spinner marks the pending page, and the
 page render starts when the opening animation ends. Once the render decodes, it fades in over the
-placeholder in 180 ms without rebuilding the slide. Cropped document cards use top-aligned thumb
-bounds to match their `object-top` crop. DOM slides (PPTX) mount only after PhotoSwipe connects
+placeholder in 180 ms without rebuilding the slide. Cropped thumbnails are measured by `thumbCrop`:
+document cards anchor to the top to match their `object-top` crop, and any `<img>` thumbnail with
+`object-fit: cover` whose box differs from the image's aspect anchors at its computed
+`object-position`, so a photo grows out of exactly the crop its tile shows and closes back into it.
+`bindCroppedThumbBounds` hands PhotoSwipe only the uncropped cover rectangle (no `innerRect`), so
+PhotoSwipe never runs its own cropped zoom: its two crop containers animate in separately timed
+transitions, which let the crop slide sideways across the photo. DOM slides (PPTX) mount only after PhotoSwipe connects
 their host to the slide: the PPTX renderer re-measures text two frames after rendering and drops
 shapes whose host is detached at that point. Corners stay continuous with the card:
 `bindCornerMorph` reads the radii of the nearest rounded clipping ancestor for the corners the
@@ -838,12 +923,17 @@ placeholder has presented. Every slide's zoom-wrap
 sits permanently inside a viewport-sized `pswp-corner-window` (overflow hidden) and a
 `pswp-corner-content` layer, wrapped once on `afterSetContent` and never re-attached, because
 re-parenting would replay descendant CSS animations. At rest both are identity. For a cropped zoom
-the window scales to the card crop with elliptical radii while the content counter-scales, so
-PhotoSwipe's coordinates are unchanged. Transform only, no `clip-path` and no layout animation.
-The window's x scale and radius transition in the same style recalc as PhotoSwipe's own
-transitions. Its y scale (the `scale` property) and the counter-scale follow as sampled WAAPI
-keyframes of the same easing, and the window's bottom never passes the page's settled bottom, so
-the bottom edge moves monotonically. Uncropped images transition their own radius, compensated by the start
+the window alone does the cropping: it starts on the card crop with elliptical radii while the
+content counter-transforms, so PhotoSwipe's coordinates are unchanged, and travels (translate and
+scale, in viewport coordinates, since the slide holder no longer moves) to the slide's settled image
+rectangle as its radii ease to zero. The crop therefore morphs over the whole animation and ends
+exactly on the image. The window's transform and the counter-transform are transform-only sampled
+WAAPI keyframes of the viewer's easing, so they run on the compositor next to PhotoSwipe's zoom-wrap
+transition; the radii are a separate keyframe animation, because a `border-radius` keyframe would
+pull the window's movement onto the main thread and let it fall behind the photo whenever the page
+is busy. Both start on the frame PhotoSwipe sets the zoom-wrap's target transform. No `clip-path`
+and no layout animation.
+Uncropped images transition their own radius, compensated by the start
 scale. Reduced-motion fades only hide the snapshot.
 
 `<html>` carries `data-lightbox="open"` from PhotoSwipe's `firstZoomPan` (before the zoom's first
@@ -909,7 +999,7 @@ headers, `GenericFileRow`, palette file rows, MDX file downloads and composer ra
 ## File preview
 
 `@reintersect/ui/file-preview` renders inline previews for uploaded files in posts, comments,
-DMs and agent chat. It exports `FilePreview`, `GenericFileRow`, `DocumentDialog`, the types
+DMs and agent chat. It exports `FilePreview`, `FileCard`, `GenericFileRow`, `DocumentDialog`, the types
 `FilePreviewUrls`, `FilePreviewSource`, `FilePreviewGallery`, `FilePreviewFile`,
 `CodeFileContent`, `CodeFilePreviewBlock`, `FilePreviewOutcome` and `FilePreviewAnalytics`, the analytics adapter
 (`setFilePreviewAnalytics`, `getFilePreviewAnalytics`, `reportFilePreviewOutcome`),
@@ -990,6 +1080,20 @@ snapshot set its own height, capped at that 3:2 box, while idle, loading, too-la
 cards keep the box so the layout changes once. `PresentationCard` uses the deck's slide aspect
 and `SpreadsheetCard` the rendered rows. PDF, iWork, DOCX and ODT snapshots fill the box with the
 top of the first page scaled to the card width.
+
+### Variants
+
+`variant` picks the box the PDF, iWork, presentation, spreadsheet and document cards draw:
+
+| Variant | Box |
+| --- | --- |
+| `card` (default) | A header row (icon, name, tag, kind, size, pages, actions) over the snapshot in a 3:2 box. |
+| `tile` | A 64px row with the snapshot as a 36px thumbnail, used by agent message attachments (`MessageAttachmentTile`). |
+| `preview` | `FileCard`: a fixed 160px card with the snapshot in a 16:9 inset, then the name, and the type tag beside the size. Failure reads "Preview unavailable" under the type icon, and actions sit in the snapshot's top-right corner, shown on hover or focus (on touch only when the card cannot open). Spreadsheets draw their grid at half scale. Gallery cards open with the `settle` motion, as tiles do. |
+
+`FileCard` is exported for callers that draw the same card around their own content: the circle
+chat tray uses it for pasted-text excerpts and for files with nothing to preview, so every file in
+a message shares one card.
 
 ### Analytics
 

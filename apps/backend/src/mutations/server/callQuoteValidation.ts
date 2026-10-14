@@ -6,9 +6,11 @@ import { groupTranscriptSegments } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { displayNameForParticipant } from "@reintersect/effect/calls";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { canonicalDmPair } from "@reintersect/effect/schema";
 import {
   type CallQuoteTurn,
   callQuoteTurns,
+  hasQuotedMediaNodes,
   type QuoteCallSource,
   snapToWordBoundaries,
 } from "@reintersect/tiptap/isomorphic";
@@ -39,8 +41,8 @@ interface QuotedSegment {
 }
 
 interface QuotedCall {
-  readonly postId: string;
-  readonly timelineOriginMs: bigint | null;
+  readonly postId: string | null;
+  readonly timelineOriginMs: bigint | number | null;
 }
 
 export interface CallQuoteMatchOptions {
@@ -192,7 +194,58 @@ export const verifyCallQuote = Effect.fn("callQuoteValidation.verify")(function*
   return { source: "transcript" as const, callId: source.id, turnCount: turns.length };
 });
 
-const unreadableCallQuote = () =>
+type ParticipantUser = NonNullable<CallParticipantDisplaySource["member"]>["user"];
+
+interface SyncedParticipant extends Pick<CallParticipantDisplaySource, "kind" | "guestName"> {
+  readonly member?: { readonly user?: ParticipantUser | undefined } | undefined;
+}
+
+export const syncedParticipantDisplay = ({
+  kind,
+  guestName,
+  member,
+}: SyncedParticipant): CallParticipantDisplaySource => ({
+  kind,
+  guestName,
+  member: Option.getOrNull(Option.map(Option.fromNullable(member?.user), (user) => ({ user }))),
+});
+
+const verifyCallQuoteInTransaction = Effect.fn("callQuoteValidation.verifyInTransaction")(
+  function* ({ quote, source }: VerifyCallQuoteOptions) {
+    const tx = yield* TransactionService;
+
+    const mismatch = () => new CallQuoteMismatchError({ callId: source.id });
+    const turns = yield* callQuoteTurns(quote).pipe(Effect.mapError(mismatch));
+    const call = yield* tx
+      .run(builder.call.where("id", "=", source.id).one())
+      .pipe(Effect.flatMap((row) => Option.fromNullable(row).pipe(Effect.mapError(mismatch))));
+    const rows = yield* tx.run(
+      builder.callTranscriptSegment
+        .where("callId", "=", source.id)
+        .where("transcriptVersion", "=", call.summaryTranscriptVersion ?? call.transcriptVersion)
+        .where("seq", ">=", source.fromSeq)
+        .where("seq", "<=", source.toSeq)
+        .orderBy("seq", "asc")
+        .related("participant", (participant) =>
+          participant.related("member", (member) => member.related("user").one()).one(),
+        ),
+    );
+    const segments = Array.filterMap(rows, ({ participant, ...segment }) =>
+      Option.map(Option.fromNullable(participant), (speaker) => ({
+        ...segment,
+        participant: syncedParticipantDisplay(speaker),
+      })),
+    );
+
+    if (segments.length !== rows.length || !callQuoteMatches({ source, turns, call, segments })) {
+      return yield* mismatch();
+    }
+
+    return { source: "transcript" as const, callId: source.id, turnCount: turns.length };
+  },
+);
+
+export const unreadableCallQuote = () =>
   new InvalidArgumentException({
     argumentName: "content",
     message: "Quotes must reference a call you can read",
@@ -226,7 +279,48 @@ export const validateCallQuote = Effect.fn("callQuoteValidation.validate")(funct
       Effect.flatMap((row) => Option.fromNullable(row).pipe(Effect.mapError(unreadableCallQuote))),
     );
 
-  return yield* verifyCallQuote({ quote, source }).pipe(
+  return yield* verifyCallQuoteInTransaction({ quote, source }).pipe(
+    Effect.catchTag("CallQuoteMismatchError", () => Effect.fail(unmatchedCallTranscript())),
+  );
+});
+
+interface ValidateDmCallQuoteOptions extends VerifyCallQuoteOptions {
+  readonly partnerMemberId: string;
+  readonly ctx: SessionCtx;
+}
+
+const quotedMedia = () =>
+  new InvalidArgumentException({
+    argumentName: "content",
+    message: "Quotes cannot contain files or images",
+  });
+
+export const validateDmCallQuote = Effect.fn("callQuoteValidation.validateDm")(function* ({
+  quote,
+  source,
+  partnerMemberId,
+  ctx,
+}: ValidateDmCallQuoteOptions) {
+  const tx = yield* TransactionService;
+
+  const [dmMemberAId, dmMemberBId] = canonicalDmPair(ctx.memberId, partnerMemberId);
+
+  if (hasQuotedMediaNodes(quote)) return yield* quotedMedia();
+
+  yield* tx
+    .run(
+      builder.call
+        .where("id", "=", source.id)
+        .where("organizationId", "=", ctx.orgId)
+        .where("dmMemberAId", "=", dmMemberAId)
+        .where("dmMemberBId", "=", dmMemberBId)
+        .one(),
+    )
+    .pipe(
+      Effect.flatMap((row) => Option.fromNullable(row).pipe(Effect.mapError(unreadableCallQuote))),
+    );
+
+  return yield* verifyCallQuoteInTransaction({ quote, source }).pipe(
     Effect.catchTag("CallQuoteMismatchError", () => Effect.fail(unmatchedCallTranscript())),
   );
 });
@@ -238,7 +332,7 @@ export type PostedCallQuote =
 interface CaptureCallQuotesPostedOptions {
   readonly session: AnalyticsSession;
   readonly messageId: string;
-  readonly destination: "conversation" | "chat";
+  readonly destination: "conversation" | "chat" | "dm";
   readonly participantKind: "member" | "guest";
   readonly callQuotes: ReadonlyArray<PostedCallQuote>;
 }

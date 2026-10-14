@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { expectPostsSurface } from "$e2e/fixtures/circleSurface";
 import { shortId } from "$e2e/fixtures/shortId";
 import { fillEditor } from "$e2e/fixtures/tiptap";
 
@@ -56,7 +57,11 @@ export const makeComment = async ({
 
   const content = rawContent ?? `E2E comment ${shortId()}`;
 
-  const composer = page.getByTestId("post-floating-composer");
+  const composer = await expectPostsSurface({
+    page,
+    postsOnly: page.getByTestId("post-floating-composer"),
+    action: "replying through the post composer",
+  });
 
   const replyToPostButton = composer.getByRole("button", {
     name: "Reply to post instead",
@@ -94,6 +99,12 @@ export const makeThreadReply = async ({
   await expect(page).toHaveURL(/\/circles\/[^/]+\/conversation\/[^/]+/);
 
   const content = rawContent ?? `E2E thread reply ${shortId()}`;
+
+  await expectPostsSurface({
+    page,
+    postsOnly: page.getByTestId("post-floating-composer"),
+    action: "replying in a thread",
+  });
 
   const parentReply = locateReply(page, parentCommentText);
   const replyButton = parentReply

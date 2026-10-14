@@ -1,4 +1,5 @@
 import type { PublicChatTurnSchema, PublicLinkEncoded } from "@reintersect/effect/types/publicLink";
+import type { PublicChatPhase } from "$lib/publicLinks/conversation/statusText";
 import type { ConnectCardImages, ConnectCardTile } from "./connectTypes";
 import type { RecapCardFace } from "./types";
 
@@ -86,11 +87,52 @@ export interface PublicLinkOgPassportCard {
   readonly people: PublicLinkOgPeople;
 }
 
+export interface PublicLinkOgStatus {
+  readonly phase: PublicChatPhase;
+  readonly label: string;
+  readonly tone: string;
+}
+
+export interface PublicLinkOgMessageCard {
+  readonly kind: "chatMessage";
+  readonly header: PublicLinkOgHeader;
+  readonly text: PublicLinkOgTitle;
+  readonly context: string | null;
+  readonly people: PublicLinkOgPeople;
+}
+
+export interface PublicLinkOgConversationCard {
+  readonly kind: "chatConversation";
+  readonly header: PublicLinkOgHeader;
+  readonly status: PublicLinkOgStatus;
+  readonly title: PublicLinkOgTitle;
+  readonly stands: string | null;
+  readonly people: PublicLinkOgPeople;
+}
+
+export interface PublicLinkOgOutcomeLine {
+  readonly agreed: boolean;
+  readonly label: string;
+  readonly text: string;
+}
+
+export interface PublicLinkOgOutcomeCard {
+  readonly kind: "chatOutcome";
+  readonly header: PublicLinkOgHeader;
+  readonly status: PublicLinkOgStatus;
+  readonly title: PublicLinkOgTitle;
+  readonly line: PublicLinkOgOutcomeLine | null;
+  readonly people: PublicLinkOgPeople;
+}
+
 export type PublicLinkOgCard =
   | PublicLinkOgPostCard
   | PublicLinkOgDecisionCard
   | PublicLinkOgChatCard
-  | PublicLinkOgPassportCard;
+  | PublicLinkOgPassportCard
+  | PublicLinkOgMessageCard
+  | PublicLinkOgConversationCard
+  | PublicLinkOgOutcomeCard;
 
 export interface PublicLinkOgPerson {
   readonly id: string;

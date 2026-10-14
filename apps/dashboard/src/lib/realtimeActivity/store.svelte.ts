@@ -1,15 +1,23 @@
-import type { ActivitySnapshot, ActivityState, TypingScope } from "@reintersect/effect/schema";
+import type {
+  ActivitySnapshot,
+  ActivityState,
+  CircleViewing,
+  TypingScope,
+} from "@reintersect/effect/schema";
 import {
   activityScopeKey,
+  circleViewingKey,
   OBSERVED_ACTIVITY_POSTS_CAP,
   WATCHED_ACTIVITY_TYPING_SCOPES_CAP,
 } from "@reintersect/effect/schema";
 import { Duration, Effect } from "effect";
 import { watch } from "runed";
-import { createContext, onDestroy } from "svelte";
+import { onDestroy } from "svelte";
 import { dev } from "$app/environment";
 import { RealtimeActivityConnection } from "$lib/realtimeActivity/connection";
+import { OnlinePresence } from "$lib/realtimeActivity/onlinePresence.svelte";
 import { useIsIdle } from "$lib/stores/idle.svelte";
+import { setRealtimeActivityStore, useRealtimeActivity } from "./context";
 
 const ACTIVITY_STATE_RESEND_DELAY = Duration.seconds(2);
 const TYPING_REFRESH = Duration.seconds(2);
@@ -17,6 +25,7 @@ const TYPING_IDLE = Duration.seconds(5);
 const IDLE_CLOSE = Duration.seconds(10);
 const MIN_TYPING_DISPLAY = Duration.seconds(1);
 const USER_IDLE_TIMEOUT_MS = 60_000;
+const AWAY_IDLE_TIMEOUT_MS = 600_000;
 
 /**
  * The single typing scope this client is currently typing in. A user can only
@@ -68,6 +77,7 @@ export class RealtimeActivityStore {
   #focusBlurTimer: ReturnType<typeof setTimeout> | null = null;
   #focused = document.visibilityState === "visible" && document.hasFocus();
   #idle = useIsIdle(USER_IDLE_TIMEOUT_MS);
+  #away = useIsIdle(AWAY_IDLE_TIMEOUT_MS);
   #stopIdleTracking: () => void;
   #connection = new RealtimeActivityConnection({
     getDesiredState: () => this.#desiredState,
@@ -77,6 +87,7 @@ export class RealtimeActivityStore {
     onStreamClosed: () => this.#handleStreamClosed(),
   });
   #observedPostRefs = new Map<string, number>();
+  #presence = new OnlinePresence(() => this.#handleOnlineChange(), this.#away);
   #warnedObservedPostCap = false;
   #warnedTypingScopeCap = false;
   #notificationStreamReady = false;
@@ -84,6 +95,8 @@ export class RealtimeActivityStore {
   #typingClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #typingFirstSeenAt = new Map<string, number>();
   #viewingAgentConversationRefs = new Map<string, number>();
+  #viewingCircleRefs = new Map<string, number>();
+  #viewingCircles = new Map<string, CircleViewing>();
   #viewingDmRefs = new Map<string, number>();
   #viewingPostRefs = new Map<string, number>();
   #watchedTypingRefs = new Map<string, number>();
@@ -106,6 +119,11 @@ export class RealtimeActivityStore {
         },
         { lazy: true },
       );
+      watch(
+        () => this.#presence.idle,
+        () => this.#queueActivityStateSend(),
+        { lazy: true },
+      );
     });
   }
 
@@ -123,7 +141,12 @@ export class RealtimeActivityStore {
 
     this.#clearActiveTyping();
     this.#clearSnapshots();
+    this.#presence.dispose();
     this.#connection.dispose();
+  }
+
+  get presence() {
+    return this.#presence;
   }
 
   registerObservedPost(postId: string) {
@@ -158,6 +181,15 @@ export class RealtimeActivityStore {
 
   registerViewingAgentConversation(conversationId: string) {
     return this.#registerInterest(this.#viewingAgentConversationRefs, conversationId);
+  }
+
+  registerViewingCircle(target: CircleViewing) {
+    const key = circleViewingKey(target);
+
+    this.#viewingCircles.set(key, target);
+    return this.#registerInterest(this.#viewingCircleRefs, key, () => {
+      this.#viewingCircles.delete(key);
+    });
   }
 
   /**
@@ -304,6 +336,11 @@ export class RealtimeActivityStore {
   }
 
   #handleSnapshot(snapshot: ActivitySnapshot) {
+    if (snapshot.kind === "onlineSnapshot" || snapshot.kind === "onlineChanged") {
+      this.#presence.apply(snapshot);
+      return;
+    }
+
     if (snapshot.kind === "typingSnapshot") {
       this.#handleTypingSnapshot(snapshot.scope, snapshot.memberIds);
       return;
@@ -376,8 +413,10 @@ export class RealtimeActivityStore {
       this.#viewingPostRefs.size > 0 ||
       this.#viewingDmRefs.size > 0 ||
       this.#viewingAgentConversationRefs.size > 0 ||
+      this.#viewingCircleRefs.size > 0 ||
       this.#activeTyping !== null ||
-      this.#focusLeaseActive
+      this.#focusLeaseActive ||
+      this.#presence.online
     );
   }
 
@@ -397,6 +436,11 @@ export class RealtimeActivityStore {
 
   get #currentViewingAgentConversationId(): string | null {
     const [first] = this.#viewingAgentConversationRefs.keys();
+    return first ?? null;
+  }
+
+  get #currentViewingCircle() {
+    const [first] = this.#viewingCircles.values();
     return first ?? null;
   }
 
@@ -466,12 +510,15 @@ export class RealtimeActivityStore {
   get #desiredState(): ActivityState {
     return {
       focused: this.#focusLeaseActive,
+      online: this.#presence.online,
+      idle: this.#presence.idle,
       observedPostIds: this.#observedPostIds,
       watchedTypingScopes: firstN(
         this.#watchedTypingScopes.values(),
         WATCHED_ACTIVITY_TYPING_SCOPES_CAP,
       ),
       viewingPostId: document.visibilityState === "visible" ? this.#currentViewingPostId : null,
+      viewingCircle: document.visibilityState === "visible" ? this.#currentViewingCircle : null,
       viewingDmMemberId: this.#focusLeaseActive ? this.#currentViewingDmMemberId : null,
       viewingAgentConversationId: this.#focusLeaseActive
         ? this.#currentViewingAgentConversationId
@@ -504,6 +551,15 @@ export class RealtimeActivityStore {
     this.#sendActivityState();
   }
 
+  #handleOnlineChange() {
+    this.#queueActivityStateSend();
+    if (this.#hasDesiredState) {
+      this.#ensureConnected();
+      return;
+    }
+    this.#scheduleIdleCloseIfUnused();
+  }
+
   #handleListenerReady() {
     this.#flushPendingActivityState();
     const active = this.#activeTyping;
@@ -511,13 +567,11 @@ export class RealtimeActivityStore {
   }
 }
 
-const [useRealtimeActivity, setStoreContext] = createContext<RealtimeActivityStore>();
-
 /** Creates the store, owns its lifecycle, and provides it to descendants. */
 export const setRealtimeActivityContext = () => {
   const store = new RealtimeActivityStore();
   onDestroy(() => store.dispose());
-  return setStoreContext(store);
+  return setRealtimeActivityStore(store);
 };
 
 export { useRealtimeActivity };

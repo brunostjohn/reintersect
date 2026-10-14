@@ -1,0 +1,315 @@
+import type { ActivityReasonEntry } from "@reintersect/effect/schema";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { Effect, Exit } from "effect";
+import { NoSuchElementException } from "effect/Cause";
+import { createAllDbsLayer, runMutator, runTransaction } from "#__test__/index";
+import {
+  ActivitySnoozeInvalidError,
+  activityItemClientMutators,
+  clearActivityItemOnAct,
+  clearActivityOnChatReply,
+} from "#mutations/activityItem";
+
+const BRUNO_CTX = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+const FABIA_CTX = { ...BRUNO_CTX, memberId: FABIA_MEMBER_ID };
+
+const AT = new Date("2026-10-11T09:00:00Z");
+
+const HOUR_MS = 3_600_000;
+
+const DAY_MS = 24 * HOUR_MS;
+
+const SUBJECT_KEY = `conversation:${ALL_HANDS_DISCUSSION_POST_ID}`;
+
+const WAITING: ActivityReasonEntry = {
+  reason: "waitingOnYou",
+  tier: "needsYou",
+  actorId: FABIA_MEMBER_ID,
+  at: AT.getTime(),
+  sourceKey: "n-waiting",
+  target: null,
+  verb: "answer",
+};
+
+const seedItem = Effect.gen(function* () {
+  const db = yield* PrismaService;
+  const id = createId();
+
+  yield* db.activityItem.create({
+    data: {
+      id,
+      memberId: BRUNO_MEMBER_ID,
+      subjectKey: SUBJECT_KEY,
+      subjectKind: "conversation",
+      subjectId: ALL_HANDS_DISCUSSION_POST_ID,
+      tier: "needsYou",
+      reason: "waitingOnYou",
+      reasonActorId: FABIA_MEMBER_ID,
+      reasonAt: AT,
+      reasons: [WAITING],
+      sourceKeys: [WAITING.sourceKey],
+      primaryVerb: "answer",
+      lastEventAt: AT,
+    },
+  });
+
+  return id;
+});
+
+const itemById = (id: string) =>
+  Effect.flatMap(PrismaService, (db) => db.activityItem.findUniqueOrThrow({ where: { id } }));
+
+const withDbs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(Effect.provide(createAllDbsLayer({ seed: true })));
+
+describe("[zero.client] activity mutators", () => {
+  it.effect(
+    "marks an item done and undoes it",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+
+          yield* runMutator(activityItemClientMutators.done, {
+            args: { id, via: "keyboard" },
+            ctx: BRUNO_CTX,
+          });
+          expect((yield* itemById(id)).state).toBe("done");
+
+          yield* runMutator(activityItemClientMutators.undone, { args: { id }, ctx: BRUNO_CTX });
+          expect(yield* itemById(id)).toMatchObject({ state: "new", doneAt: null });
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "refuses another member's item",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+
+          const result = yield* runMutator(activityItemClientMutators.done, {
+            args: { id, via: "button" },
+            ctx: FABIA_CTX,
+          }).pipe(Effect.exit);
+
+          expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+          expect((yield* itemById(id)).state).toBe("new");
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "snoozes until a time and rejects one outside the next 30 days",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+
+          const invalid = yield* runMutator(activityItemClientMutators.snooze, {
+            args: { id, preset: "tomorrow", until: null },
+            ctx: BRUNO_CTX,
+          }).pipe(Effect.exit);
+
+          expect(Exit.isFailure(invalid)).toBe(true);
+          expect(invalid).toStrictEqual(
+            Exit.fail(
+              new ActivitySnoozeInvalidError({
+                id,
+                message: "The snooze time must be in the next 30 days",
+              }),
+            ),
+          );
+
+          yield* runMutator(activityItemClientMutators.snooze, {
+            args: { id, preset: "untilReply", until: null },
+            ctx: BRUNO_CTX,
+          });
+          expect(yield* itemById(id)).toMatchObject({
+            state: "snoozed",
+            snoozeUntilReply: true,
+            snoozedReason: "waitingOnYou",
+          });
+
+          yield* runMutator(activityItemClientMutators.unsnooze, { args: { id }, ctx: BRUNO_CTX });
+          expect((yield* itemById(id)).state).toBe("new");
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "snoozes until a typed time without a preset, inside the next 30 days only",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+          const now = Date.now();
+          const rejected = new ActivitySnoozeInvalidError({
+            id,
+            message: "The snooze time must be in the next 30 days",
+          });
+
+          const refusals = yield* Effect.forEach(
+            [now - 60_000, now + 31 * DAY_MS, null],
+            (refused) =>
+              runMutator(activityItemClientMutators.snooze, {
+                args: { id, preset: null, until: refused },
+                ctx: BRUNO_CTX,
+              }).pipe(Effect.exit),
+          );
+
+          expect(refusals).toStrictEqual([
+            Exit.fail(rejected),
+            Exit.fail(rejected),
+            Exit.fail(rejected),
+          ]);
+          expect((yield* itemById(id)).state).toBe("new");
+
+          const until = now + 2 * HOUR_MS;
+
+          yield* runMutator(activityItemClientMutators.snooze, {
+            args: { id, preset: null, until },
+            ctx: BRUNO_CTX,
+          });
+          expect(yield* itemById(id)).toMatchObject({
+            state: "snoozed",
+            snoozedUntil: new Date(until),
+            snoozeUntilReply: false,
+          });
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "marks an item seen without clearing it",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+
+          yield* runMutator(activityItemClientMutators.markSeen, { args: { id }, ctx: BRUNO_CTX });
+
+          expect(yield* itemById(id)).toMatchObject({
+            state: "seen",
+            tier: "needsYou",
+            newCount: 0,
+          });
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("[zero.client] clearActivityItemOnAct", () => {
+  it.effect(
+    "clears the member's needs-you item when they reply",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+
+          yield* runTransaction(
+            clearActivityItemOnAct({
+              memberId: BRUNO_MEMBER_ID,
+              subjectKey: SUBJECT_KEY,
+              act: "reply",
+            }),
+          );
+
+          expect((yield* itemById(id)).state).toBe("done");
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+const DOC = { type: "doc", content: [{ type: "paragraph" }] };
+
+const REPLIED: ActivityReasonEntry = {
+  reason: "repliedToYou",
+  tier: "needsYou",
+  actorId: FABIA_MEMBER_ID,
+  at: AT.getTime(),
+  sourceKey: "n-replied",
+  target: null,
+  verb: "reply",
+};
+
+const seedChatMessageItem = Effect.fn("test.seedChatMessageItem")(function* (
+  postId: string | null,
+) {
+  const db = yield* PrismaService;
+  const id = createId();
+
+  const author = yield* db.actor.findFirstOrThrow({
+    where: { memberId: FABIA_MEMBER_ID },
+    select: { id: true },
+  });
+  const message = yield* db.teamMessageBoardPostComment.create({
+    data: { postId, teamId: ALL_HANDS_TEAM_ID, authorId: author.id, content: DOC },
+    select: { id: true },
+  });
+
+  yield* db.activityItem.create({
+    data: {
+      id,
+      memberId: BRUNO_MEMBER_ID,
+      subjectKey: `chatMessage:${message.id}`,
+      subjectKind: "chatMessage",
+      subjectId: message.id,
+      circleId: ALL_HANDS_TEAM_ID,
+      tier: "needsYou",
+      reason: "repliedToYou",
+      reasonActorId: FABIA_MEMBER_ID,
+      reasonAt: AT,
+      reasons: [REPLIED],
+      sourceKeys: [REPLIED.sourceKey],
+      primaryVerb: "reply",
+      target: message.id,
+      lastEventAt: AT,
+    },
+  });
+
+  return id;
+});
+
+describe("[zero.client] clearActivityOnChatReply", () => {
+  it.effect(
+    "clears an item about a chat message when the member replies in its conversation",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const filed = yield* seedChatMessageItem(ALL_HANDS_DISCUSSION_POST_ID);
+          const unfiled = yield* seedChatMessageItem(null);
+
+          yield* runTransaction(
+            clearActivityOnChatReply({
+              memberId: BRUNO_MEMBER_ID,
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              replyToMessageId: null,
+            }),
+          );
+
+          expect((yield* itemById(filed)).state).toBe("done");
+          expect((yield* itemById(unfiled)).state).toBe("new");
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});

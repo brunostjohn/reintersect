@@ -29,6 +29,7 @@ export {
   type FollowSoftOptions,
   useFollowSoft,
 } from "./followSoft.svelte";
+export { type ListSettling, provideListSettling, useListSettling } from "./listSettling";
 export { provideRowSync, RowSync, type RowSyncApi, useRowSync } from "./rowSync.svelte";
 export { provideRowUpgrades, RowUpgrades, useRowUpgrades } from "./rowUpgrades.svelte";
 export {

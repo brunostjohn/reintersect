@@ -189,6 +189,18 @@ describe("GetMeilisearchJWT search rules versioning", () => {
     }),
   );
 
+  it.effect("scopes direct messages to the ones the member is part of", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub();
+
+      const { token } = yield* GetMeilisearchJWT().pipe(Effect.provide(infraStub(redisStub)));
+
+      expect(searchRulesOf(token).directMessages).toEqual({
+        filter: `orgId = "${ORG_ID}" AND participantMemberIds = "${MEMBER_ID}"`,
+      });
+    }),
+  );
+
   it("keeps the versioned key inside the shared Redis hash slot", () => {
     expect(meilisearchTokenKey(MEMBER_ID)).not.toBe(LEGACY_TOKEN_KEY);
     expect(meilisearchTokenKey(MEMBER_ID)).toContain("{meilisearchTokens}");

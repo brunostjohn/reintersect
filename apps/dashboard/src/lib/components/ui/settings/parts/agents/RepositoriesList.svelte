@@ -50,7 +50,7 @@
 </script>
 
 <section class="overflow-hidden rounded-xl border border-muted-foreground/20">
-  <header class="flex items-start justify-between gap-3 px-4 py-4 sm:px-5">
+  <header class="flex items-center justify-between gap-3 px-4 py-4 sm:px-5">
     <div class="min-w-0">
       <h2 class="text-sm font-medium">{m.common_labels_repositories()}</h2>
       <p class="mt-px text-[13px] text-muted-foreground">
@@ -58,7 +58,7 @@
       </p>
     </div>
     {#if status === "ready" && rows.length > 0}
-      <p class="mt-px shrink-0 text-xs leading-tight tabular-nums text-muted-foreground">
+      <p class="shrink-0 text-xs leading-tight tabular-nums text-muted-foreground">
         {countLabel}
       </p>
     {/if}

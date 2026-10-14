@@ -31,7 +31,7 @@
 
 {#if sheet}
   <Drawer.Content
-    class="h-[92dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] outline-none"
+    class="h-[calc(var(--viewport-height,100dvh)*0.92)] max-h-[calc(var(--viewport-height,100dvh)-env(safe-area-inset-top)-0.75rem)] outline-none"
   >
     <div
       class="flex shrink-0 items-center gap-2 border-b px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
@@ -48,7 +48,7 @@
       <Drawer.Description class="sr-only">{m.ui_action_sheet_sub_description()}</Drawer.Description>
     {/if}
     <div
-      class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-3 pb-[max(0.5rem,var(--viewport-safe-bottom,env(safe-area-inset-bottom)))]"
     >
       {#if mobileDescription}
         <Drawer.Description class="px-3 pb-3 text-sm leading-relaxed text-muted-foreground"

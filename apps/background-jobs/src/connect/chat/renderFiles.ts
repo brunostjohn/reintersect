@@ -24,7 +24,8 @@ import {
   String,
 } from "effect";
 import { documentNodes } from "#connect/chat/renderReferences";
-import { loadSharedIds } from "#connect/sharedScope";
+import { withUrlSearch } from "#connect/messages/links";
+import { loadViewerSharedIds } from "#connect/messages/viewable";
 
 const MEDIA_NODE_TYPES: ReadonlyArray<unknown> = ["image", "file", "video"];
 
@@ -51,6 +52,7 @@ const stringAttr = (attrs: JSONContent["attrs"], name: string) =>
 const UPLOAD_LOCATIONS = {
   post: "Post",
   reply: "Comment",
+  message: "Comment",
 } as const satisfies Record<Outgoing["kind"], UploadLocation>;
 
 const referencedMediaIds = (documents: ReadonlyArray<JSONContent>) =>
@@ -118,7 +120,9 @@ const fileResource = ({ base, origin, row, viewUrl, cardUrl }: FileResourceOptio
       Option.some<ChatFileResource>({
         ...shared,
         kind: "video",
-        url: cardUrl(`${viewUrl}${videoMomentSearch({ fileUploadId: row.id, timeMs: 0 })}`),
+        url: cardUrl(
+          withUrlSearch(viewUrl, videoMomentSearch({ fileUploadId: row.id, timeMs: 0 })),
+        ),
         posterUrl: Option.getOrNull(jpegRung({ base, origin, row })),
         durationMs: row.videoAsset?.durationMs ?? null,
       }),
@@ -157,9 +161,8 @@ const sharedLocationMedia = Effect.fn("connect.chat.sharedFileLocations")(functi
 }: SharedLocationsOptions) {
   const db = yield* PrismaService;
 
-  const shared = yield* loadSharedIds({
-    sourcePeer: context.sourcePeer,
-    targetPeerId: context.targetPeer.id,
+  const shared = yield* loadViewerSharedIds({
+    context,
     ids: Array.dedupe(Array.filterMap(rows, ({ locationId }) => Option.fromNullable(locationId))),
   });
   const ids = HashSet.toValues(shared);

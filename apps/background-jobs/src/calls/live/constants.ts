@@ -42,6 +42,8 @@ export const ECHO_FLAG_CACHE_CAPACITY = 256;
 
 export const ROOM_RELATIONSHIP_TTL = Duration.minutes(1);
 
+export const LIVE_MEMORY_REACH_TTL = Duration.minutes(1);
+
 export const KEPT_PHRASES = [
   "i sent",
   "i've sent",

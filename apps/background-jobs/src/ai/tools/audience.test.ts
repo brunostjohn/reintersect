@@ -12,12 +12,13 @@ import {
 } from "@reintersect/database";
 import { AnalyticsService, CurrentUser, MeilisearchService } from "@reintersect/effect/services";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Effect, Layer, Option, Order } from "effect";
+import { Array, Effect, Layer, Option, Order, pipe } from "effect";
 import { vi } from "vitest";
 import { loadCircleAudience } from "#circleAgent/circleAudience";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { searchResultId } from "#testFixtures/searchResults";
 import { Audience, readableCircleWhere, ToolAudience } from "./audience";
 import { GetCirclesLive } from "./getCircles";
 import { GetConversationLive } from "./getConversation";
@@ -97,12 +98,26 @@ describe("read tools under the default caller audience", () => {
           where: activeCircleWhere(BRUNO),
           select: { id: true },
         });
-        const expectedConversations = yield* db.teamMessageBoardPost.findMany({
-          where: { team: activeCircleWhere(BRUNO) },
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          select: { id: true },
-          take: 50,
+        const readablePosts = yield* db.teamMessageBoardPost.findMany({
+          where: { team: activeCircleWhere(BRUNO), mergedIntoPostId: null },
+          select: { id: true, createdAt: true, card: { select: { lastMessageAt: true } } },
         });
+        const expectedConversations = pipe(
+          readablePosts,
+          Array.sort(
+            Order.reverse(
+              Order.combine(
+                Order.mapInput(
+                  Order.Date,
+                  ({ card, createdAt }: (typeof readablePosts)[number]) =>
+                    card?.lastMessageAt ?? createdAt,
+                ),
+                Order.mapInput(Order.string, ({ id }: (typeof readablePosts)[number]) => id),
+              ),
+            ),
+          ),
+          Array.take(50),
+        );
         const conversations = yield* asBruno(GetConversationsLive({ limit: 50 }));
 
         expect(yield* circleIds).toEqual(sortedIds(expectedCircles));
@@ -253,7 +268,7 @@ describe("ReintersectSearch under a circle audience", () => {
       return Effect.gen(function* () {
         const asCaller = yield* searchAsBruno(federatedSearch);
 
-        expect(Array.map(asCaller.results, ({ id }) => id)).toEqual([
+        expect(Array.map(asCaller.results, searchResultId)).toEqual([
           ALL_HANDS_DISCUSSION_POST_ID,
           testPostId(0),
         ]);
@@ -264,7 +279,7 @@ describe("ReintersectSearch under a circle audience", () => {
 
         const inCircle = yield* searchAsBruno(federatedSearch).pipe(inAllHands);
 
-        expect(Array.map(inCircle.results, ({ id }) => id)).toEqual([ALL_HANDS_DISCUSSION_POST_ID]);
+        expect(Array.map(inCircle.results, searchResultId)).toEqual([ALL_HANDS_DISCUSSION_POST_ID]);
         expect(filterFor(federatedSearch, "posts")).toBe(
           `orgId = "${REINTERSECT_ORG_ID}" AND teamId IN ["${ALL_HANDS_TEAM_ID}"]`,
         );

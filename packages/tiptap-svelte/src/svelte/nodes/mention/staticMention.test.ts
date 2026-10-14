@@ -93,7 +93,7 @@ describe("StaticMention", () => {
     expect(titleElement?.className).toContain("max-w-[60ch]");
     expect(titleElement?.className).toContain("truncate");
     expect(chip?.querySelector("[role='img']")?.getAttribute("aria-label")).toBe(
-      `Post mention: Product Circle, ${title}`,
+      `Conversation mention: Product Circle, ${title}`,
     );
     expect(chip?.dataset.mentionContext).toBe("Product Circle");
     expect(chip?.dataset.text).toBe(title);

@@ -13,6 +13,7 @@ import { finalizeChatImport, isReadyToFinalize } from "#chatImport/finalize";
 import { moveMemoryTrack } from "#chatImport/memoryTrack";
 import { completeMessagesIfDone } from "#chatImport/messagesTrack";
 import { ChatImportScheduling } from "#chatImport/scheduling";
+import { restartStalledStructure } from "#chatImport/structure/sweep";
 import { restartStalledArchiveIndexes } from "#chatImport/sweepArchiveIndex";
 import { restartStalledPromotions } from "#chatImport/sweepPromotions";
 import {
@@ -252,6 +253,7 @@ export const runChatImportSweep = Effect.gen(function* () {
   const tokenRevocationsRestarted = yield* restartTokenRevocations(tick);
   const discordHistoryRestarted = yield* restartStalledDiscordHistory(tick);
   const discordLeavesScheduled = yield* scheduleOwedDiscordLeaves(tick);
+  const structureRestarted = yield* restartStalledStructure(tick);
 
   yield* Effect.annotateCurrentSpan({
     "slack_import.sweep.files_restarted": filesRestarted,
@@ -273,5 +275,6 @@ export const runChatImportSweep = Effect.gen(function* () {
     "slack_import.sweep.token_revocations_restarted": tokenRevocationsRestarted,
     "chat_import.sweep.discord_history_restarted": discordHistoryRestarted,
     "chat_import.sweep.discord_leaves_scheduled": discordLeavesScheduled,
+    "chat_import.sweep.structure_restarted": structureRestarted,
   });
 }).pipe(Effect.withSpan("chatImport.sweep"));

@@ -61,10 +61,10 @@ const entryFindings = (entry: Entry, references: ReadonlySet<string> | undefined
   ];
 };
 
-const repeats = (
-  entries: ReadonlyArray<Entry>,
-  group: (entry: Entry) => string,
-  report: (entry: Entry, first: Entry) => Finding | undefined,
+const repeats = <A>(
+  entries: ReadonlyArray<A>,
+  group: (entry: A) => string,
+  report: (entry: A, first: A) => Finding | undefined,
 ) =>
   pipe(
     Array.groupBy(entries, group),
@@ -97,6 +97,17 @@ export const validateCatalog = (options: CatalogOptions): ReadonlyArray<Finding>
           context: "listed file is missing",
         }),
       ),
+    ...repeats(
+      options.listed,
+      (path) => path,
+      (path) =>
+        finding({
+          path: options.settingsPath,
+          line: 1,
+          text: path,
+          context: "file is listed twice",
+        }),
+    ),
     ...options.files
       .filter((file) => !options.listed.includes(file.path))
       .map((file) =>

@@ -13,7 +13,7 @@ const EXPORT_ROW_LIMIT = 10_000;
 export interface RecapExportOptions {
   readonly zero: ReturnType<typeof useZero>["current"];
   readonly callId: string;
-  readonly teamId: string;
+  readonly teamId: string | null;
   readonly transcriptVersion: number;
   readonly people: ReadonlyMap<string, RecapPerson>;
 }

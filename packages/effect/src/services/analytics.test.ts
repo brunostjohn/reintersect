@@ -98,6 +98,7 @@ describe("AnalyticsService", () => {
           target_circle_id: "circle_2",
           circle_visibility: "private",
           circle_external: false,
+          circle_kind: "chat",
         });
 
       const [event] = yield* posthog.getCapturedEvents;

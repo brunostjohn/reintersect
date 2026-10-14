@@ -115,7 +115,7 @@ const ReplyCardInner = ({
           </NativeContextMenu>
           <CommentReactions
             commentId={reply.id}
-            postId={reply.postId}
+            postId={post.id}
             reactions={reply.reactions}
             className={cn("-mt-1 px-3 pb-2.5", isSubreply && "pl-11")}
           />

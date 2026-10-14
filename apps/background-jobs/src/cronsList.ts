@@ -77,6 +77,23 @@ const dailyAt = ({ hour, minute, timeZone }: DailyAtOptions) => ({
   timeZone,
 });
 
+interface WeeklyAtOptions extends DailyAtOptions {
+  readonly weekday: number;
+}
+
+const weeklyAt = ({ weekday, hour, minute, timeZone }: WeeklyAtOptions) => ({
+  cron: Cron.make({
+    days: [],
+    hours: [hour],
+    minutes: [minute],
+    months: [],
+    tz: DateTime.zoneUnsafeMakeNamed(timeZone),
+    weekdays: [weekday],
+  }),
+  pattern: `${minute} ${hour} * * ${weekday}`,
+  timeZone,
+});
+
 type CronJobEntryFor<Job extends Jobs> = Job extends Jobs
   ? {
       readonly jobId: Job["id"];
@@ -87,7 +104,8 @@ type CronJobEntryFor<Job extends Jobs> = Job extends Jobs
       readonly schedule:
         | ReturnType<typeof dailyAt>
         | ReturnType<typeof everyHours>
-        | ReturnType<typeof everyMinutes>;
+        | ReturnType<typeof everyMinutes>
+        | ReturnType<typeof weeklyAt>;
       readonly schedulerId: string;
     }
   : never;
@@ -254,6 +272,27 @@ const frequentCrons = [
     schedule: everyHours({ hours: 1, minute: 55, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "connect-conversion-transitions-hourly",
   },
+  {
+    jobId: "sweep-chat-structuring",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-chat-structuring-frequent",
+  },
+  {
+    jobId: "sweep-dm-extras",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-dm-extras-frequent",
+  },
+  {
+    jobId: "sweep-activity",
+    opts: { attempts: 3, backoff: { delay: 2000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-activity-frequent",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [
@@ -363,6 +402,13 @@ export const nightlyCrons = [
     schedulerId: "reindex-calls-in-meilisearch-nightly",
   },
   {
+    jobId: "reindex-direct-messages-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 36, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-direct-messages-in-meilisearch-nightly",
+  },
+  {
     jobId: "reindex-assets-in-meilisearch",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
@@ -396,6 +442,34 @@ export const nightlyCrons = [
     payload: { unsyncedOnly: false },
     schedule: dailyAt({ hour: 23, minute: 10, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "connect-chat-roster-reconcile-nightly",
+  },
+  {
+    jobId: "consolidate-circle-structure",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 23, minute: 20, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "consolidate-circle-structure-nightly",
+  },
+  {
+    jobId: "extract-circle-chat-smalltalk-memory",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { trigger: "sweep" },
+    schedule: dailyAt({ hour: 23, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "extract-circle-chat-smalltalk-memory-nightly",
+  },
+  {
+    jobId: "propose-circle-statuses",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: weeklyAt({ weekday: 0, hour: 23, minute: 40, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "propose-circle-statuses-weekly",
+  },
+  {
+    jobId: "export-structuring-training-data",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 23, minute: 50, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "export-structuring-training-data-nightly",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
@@ -463,6 +537,20 @@ export const localDevelopmentCrons = [
     payload: { forceDue: false },
     schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-model-limit-schedules",
+  },
+  {
+    jobId: "sweep-chat-structuring",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-chat-structuring-frequent",
+  },
+  {
+    jobId: "sweep-activity",
+    opts: { attempts: 3, backoff: { delay: 2000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-activity-frequent",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

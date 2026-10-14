@@ -25,12 +25,14 @@ export interface ReplacePostOccurrencesOptions {
   readonly messages: ReadonlyArray<MessageReferences>;
   readonly organizationId: string;
   readonly postId: string;
+  readonly teamId: string;
 }
 
 export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.replace")(function* ({
   messages,
   organizationId,
   postId,
+  teamId,
 }: ReplacePostOccurrencesOptions) {
   const db = yield* PrismaService;
 
@@ -52,7 +54,14 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
     Effect.gen(function* () {
       const stored = yield* db.referenceOccurrence.findMany({
         where: { postId, sourceKind: { in: ["post", "reply"] } },
-        select: { id: true, externalRef: true, provider: true, sourceId: true, sourceKind: true },
+        select: {
+          id: true,
+          externalRef: true,
+          provider: true,
+          sourceId: true,
+          sourceKind: true,
+          reply: { select: { postId: true } },
+        },
       });
 
       yield* Effect.forEach(
@@ -77,19 +86,29 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
               sourceId,
               postId,
               replyId,
+              teamId,
               authorMemberId,
               form,
               position,
             },
-            update: { provider, postId, replyId, authorMemberId, form, position },
+            update: { provider, postId, replyId, teamId, authorMemberId, form, position },
           }),
         { discard: true },
       );
 
-      const gone = Array.filter(stored, (row) => !HashSet.has(currentKeys, occurrenceKey(row)));
+      const gone = Array.filter(
+        stored,
+        (row) =>
+          !HashSet.has(currentKeys, occurrenceKey(row)) &&
+          (row.sourceKind === "post" || row.reply?.postId === postId),
+      );
 
       yield* db.referenceOccurrence.deleteMany({
-        where: { id: { in: Array.map(gone, ({ id }) => id) } },
+        where: {
+          id: { in: Array.map(gone, ({ id }) => id) },
+          postId,
+          OR: [{ sourceKind: "post" }, { reply: { is: { postId } } }],
+        },
       });
 
       return { previous: stored, removed: gone };
@@ -124,10 +143,11 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
 export interface PruneReferenceContextsOptions {
   readonly blocks: ReadonlyArray<BlockOccurrence>;
   readonly postId: string;
+  readonly hostKeys: ReadonlyArray<string>;
 }
 
 export const pruneReferenceContexts = Effect.fn("memory.referenceOccurrences.pruneContexts")(
-  function* ({ blocks, postId }: PruneReferenceContextsOptions) {
+  function* ({ blocks, postId, hostKeys }: PruneReferenceContextsOptions) {
     const db = yield* PrismaService;
 
     const kept = HashSet.fromIterable(
@@ -136,7 +156,7 @@ export const pruneReferenceContexts = Effect.fn("memory.referenceOccurrences.pru
       ),
     );
     const contexts = yield* db.referenceContext.findMany({
-      where: { postId },
+      where: { postId, hostKey: { in: [...hostKeys] } },
       select: { id: true, externalRef: true, hostKey: true },
     });
     const stale = Array.filterMap(contexts, ({ externalRef, hostKey, id }) =>

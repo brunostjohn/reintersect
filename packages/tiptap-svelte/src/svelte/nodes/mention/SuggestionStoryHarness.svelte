@@ -23,7 +23,9 @@
     | "pinnedNoModel"
     | "typedConversion"
     | "resolving"
-    | "resolvesLater";
+    | "resolvesLater"
+    | "crowded"
+    | "crowdedTyped";
 
   interface Props {
     mode: StoryMode;
@@ -44,6 +46,20 @@
     { id: "member-reina", type: "person", text: "Reina Okafor", subtitle: "Design systems" },
     { id: "member-ada", type: "person", text: "Ada Lovelace", subtitle: "Platform" },
   ];
+  const crowd: MentionSuggestionItem[] = [
+    ...Array.from({ length: 500 }, (_, index) => ({
+      id: `member-crowd-${index}`,
+      type: "person" as const,
+      text: `Teammate ${index + 1} Okafor`,
+      subtitle: "Workspace member",
+    })),
+    ...Array.from({ length: 300 }, (_, index) => ({
+      id: `circle-crowd-${index}`,
+      type: "circle" as const,
+      text: `Project ${index + 1}`,
+      emoji: "🧭",
+    })),
+  ];
   const QUERIES: Record<StoryMode, string> = {
     loading: "",
     error: "project",
@@ -55,8 +71,11 @@
     typedConversion: "",
     resolving: "",
     resolvesLater: "",
+    crowded: "",
+    crowdedTyped: "okafor",
   };
   const RESOLVE_DELAY_MS = 1200;
+  const CROWDED_SEARCH_LIMIT = 40;
 
   const pinnedMode = $derived(
     mode === "pinned" ||
@@ -65,6 +84,7 @@
       mode === "typedConversion",
   );
   const resolvingMode = $derived(mode === "resolving" || mode === "resolvesLater");
+  const crowdedMode = $derived(mode === "crowded" || mode === "crowdedTyped");
   const reintersect: MentionPinnedItem = $derived({
     id: REINTERSECT_MENTION_ID,
     type: "reintersect",
@@ -98,11 +118,19 @@
       items: [
         ...(mode === "populated" ? items : []),
         ...(pinnedMode || resolvingMode ? people : []),
+        ...(crowdedMode ? crowd : []),
       ],
       loading: mode === "loading",
     }),
     search: (query) => {
       if (mode === "error") return Promise.reject(new Error("Story search unavailable"));
+      if (crowdedMode) {
+        return Promise.resolve(
+          crowd
+            .filter((item) => item.text.toLowerCase().includes(query.toLowerCase()))
+            .slice(0, CROWDED_SEARCH_LIMIT),
+        );
+      }
       return Promise.resolve(
         people.filter((person) => person.text.toLowerCase().startsWith(query.toLowerCase())),
       );

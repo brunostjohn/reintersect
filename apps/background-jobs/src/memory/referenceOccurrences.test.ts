@@ -93,7 +93,49 @@ const replySource = {
 } as const;
 
 const replace = (...messages: ReadonlyArray<MessageReferences>) =>
-  replacePostOccurrences({ messages, organizationId: REINTERSECT_ORG_ID, postId: POST_ID });
+  replacePostOccurrences({
+    messages,
+    organizationId: REINTERSECT_ORG_ID,
+    postId: POST_ID,
+    teamId: ALL_HANDS_TEAM_ID,
+  });
+
+const CHAT_MESSAGE_ID = "reference-occurrences-chat-message";
+
+const chatSource = {
+  authorMemberId: FABIA_MEMBER_ID,
+  sourceId: CHAT_MESSAGE_ID,
+  sourceKind: "reply",
+} as const;
+
+const seedUnfiledChatShare = Effect.fn("test.seedUnfiledChatShare")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostComment.create({
+    data: {
+      id: CHAT_MESSAGE_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      postId: null,
+      filing: "pending",
+      authorId: FABIA_MEMBER_ID,
+      content: document,
+    },
+  });
+  yield* db.referenceOccurrence.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      provider: ARTICLE.provider,
+      externalRef: ARTICLE.externalRef,
+      sourceKind: "reply",
+      sourceId: CHAT_MESSAGE_ID,
+      replyId: CHAT_MESSAGE_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      authorMemberId: FABIA_MEMBER_ID,
+      form: "link",
+      position: 0,
+    },
+  });
+});
 
 const stored = Effect.fn("test.stored")(function* () {
   const db = yield* PrismaService;
@@ -150,6 +192,62 @@ describe("replacePostOccurrences", () => {
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
+
+  it.effect(
+    "scopes every occurrence to the conversation's circle",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread();
+        yield* replace(
+          message(postSource, [PULL_REQUEST, "chip"]),
+          message(replySource, [GUIDE, "link"]),
+        );
+
+        const rows = yield* db.referenceOccurrence.findMany({
+          where: { postId: POST_ID },
+          select: { teamId: true },
+        });
+
+        expect(Array.map(rows, ({ teamId }) => teamId)).toEqual([
+          ALL_HANDS_TEAM_ID,
+          ALL_HANDS_TEAM_ID,
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "attaches a chat message's share to the conversation it is filed into without a second row",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread();
+        yield* seedUnfiledChatShare();
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: CHAT_MESSAGE_ID },
+          data: { postId: POST_ID, filing: "machine" },
+        });
+        yield* replace(message(chatSource, [ARTICLE, "link"]));
+
+        expect(
+          yield* db.referenceOccurrence.findMany({
+            where: { sourceId: CHAT_MESSAGE_ID },
+            select: { postId: true, replyId: true, teamId: true, externalRef: true },
+          }),
+        ).toEqual([
+          {
+            postId: POST_ID,
+            replyId: CHAT_MESSAGE_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            externalRef: ARTICLE.externalRef,
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
 });
 
 describe("pruneReferenceContexts", () => {
@@ -181,6 +279,7 @@ describe("pruneReferenceContexts", () => {
             { commentId: REPLY_ID, externalRef: GUIDE.externalRef, provider: "Web" },
           ],
           postId: POST_ID,
+          hostKeys: ["post", REPLY_ID],
         });
 
         expect(
@@ -193,6 +292,98 @@ describe("pruneReferenceContexts", () => {
           { externalRef: PULL_REQUEST.externalRef, hostKey: "post" },
           { externalRef: GUIDE.externalRef, hostKey: REPLY_ID },
         ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the line of a message filed into the conversation after the run loaded it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread();
+        yield* seedUnfiledChatShare();
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: CHAT_MESSAGE_ID },
+          data: { postId: POST_ID, filing: "machine" },
+        });
+        yield* db.referenceContext.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            postId: POST_ID,
+            commentId: CHAT_MESSAGE_ID,
+            hostKey: CHAT_MESSAGE_ID,
+            provider: ARTICLE.provider,
+            externalRef: ARTICLE.externalRef,
+          },
+        });
+
+        yield* pruneReferenceContexts({
+          blocks: [],
+          postId: POST_ID,
+          hostKeys: ["post", REPLY_ID],
+        });
+
+        expect(
+          yield* db.referenceContext.findMany({
+            where: { postId: POST_ID },
+            select: { hostKey: true },
+          }),
+        ).toEqual([{ hostKey: CHAT_MESSAGE_ID }]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("replacePostOccurrences delete guard", () => {
+  it.effect(
+    "leaves a share whose message is no longer filed in the conversation",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread();
+        yield* seedUnfiledChatShare();
+        yield* db.referenceOccurrence.updateMany({
+          where: { sourceId: CHAT_MESSAGE_ID },
+          data: { postId: POST_ID },
+        });
+
+        yield* replace(message(postSource), message(replySource));
+
+        expect(
+          yield* db.referenceOccurrence.findMany({
+            where: { sourceId: CHAT_MESSAGE_ID },
+            select: { postId: true, externalRef: true },
+          }),
+        ).toEqual([{ postId: POST_ID, externalRef: ARTICLE.externalRef }]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "still removes a share its filed message no longer holds",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread();
+        yield* seedUnfiledChatShare();
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: CHAT_MESSAGE_ID },
+          data: { postId: POST_ID, filing: "machine" },
+        });
+        yield* db.referenceOccurrence.updateMany({
+          where: { sourceId: CHAT_MESSAGE_ID },
+          data: { postId: POST_ID },
+        });
+
+        yield* replace(message(chatSource));
+
+        expect(yield* db.referenceOccurrence.count({ where: { sourceId: CHAT_MESSAGE_ID } })).toBe(
+          0,
+        );
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

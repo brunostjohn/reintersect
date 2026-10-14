@@ -1,7 +1,14 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 
-export type UpcomingCall = QueryResultType<typeof queries.calls.upcomingForMember>[number];
+export type UpcomingCallRow = QueryResultType<typeof queries.calls.upcomingForMember>[number];
+
+export type UpcomingCall = UpcomingCallRow & { readonly postId: string };
+
+export type UpcomingPairCall = UpcomingCallRow & {
+  readonly dmMemberAId: string;
+  readonly dmMemberBId: string;
+};
 
 export type UpcomingMirror = QueryResultType<typeof queries.calls.upcomingMirrorsForMember>[number];
 
@@ -15,4 +22,9 @@ interface UpcomingMirrorEntry {
   readonly call: UpcomingMirror;
 }
 
-export type UpcomingEntry = UpcomingOwnEntry | UpcomingMirrorEntry;
+interface UpcomingPairEntry {
+  readonly kind: "pair";
+  readonly call: UpcomingPairCall;
+}
+
+export type UpcomingEntry = UpcomingOwnEntry | UpcomingMirrorEntry | UpcomingPairEntry;

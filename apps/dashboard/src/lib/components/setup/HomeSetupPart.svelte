@@ -14,7 +14,7 @@
     items: readonly SetupItem[];
     expanded: boolean;
     onToggle: () => void;
-    onSelect: (item: SetupItem) => void;
+    onSelect: (item: SetupItem, event: MouseEvent) => void;
     onSkip: (id: SetupItemId) => void;
   }
 

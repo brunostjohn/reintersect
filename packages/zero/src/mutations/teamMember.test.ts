@@ -14,13 +14,16 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { initialChatReadEntryId } from "@reintersect/database/circleChat";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { Duration, Effect, Exit, Option } from "effect";
+import { Duration, Effect, Equal, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { BRUNO_CTX, createAllDbsLayer, runMutator } from "#__test__/index";
 import {
   AlreadyExistsException,
+  EveryoneCircleException,
+  InvalidArgumentException,
   NoActionsOnYourselfException,
   NotAllowedException,
 } from "#effect/errors";
@@ -1514,6 +1517,50 @@ describe("[zero.client] teamMember notification mute", () => {
   );
 
   it.effect(
+    "should mute until a typed time inside 30 days and refuse one in the past or past 30 days",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const findMember = db.teamMember
+          .findFirst({ where: { memberId: BRUNO_MEMBER_ID, team: { slug: "all-hands" } } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const rejected = Exit.fail(
+          new InvalidArgumentException({
+            message: "A timed mute needs a time in the next 30 days",
+            argumentName: "until",
+          }),
+        );
+
+        const typed = Date.now() + Duration.toMillis(Duration.days(3));
+        const refused = yield* Effect.forEach(
+          [Date.now() - 60_000, Date.now() + Duration.toMillis(Duration.days(31))],
+          (until) =>
+            runMutator(teamMemberClientMutators.setNotificationMute, {
+              args: { teamSlug: "all-hands", preset: "custom", until },
+              ctx,
+            }).pipe(Effect.exit),
+        );
+
+        expect(refused.every((exit) => Equal.equals(exit, rejected))).toBe(true);
+        expect((yield* findMember).notificationsMutedAt).toBeNull();
+
+        const result = yield* runMutator(teamMemberClientMutators.setNotificationMute, {
+          args: { teamSlug: "all-hands", preset: "custom", until: typed },
+          ctx,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const teamMember = yield* findMember;
+
+        expect(teamMember.notificationsMutedAt).not.toBeNull();
+        expect(teamMember.notificationsMutedUntil).toEqual(new Date(typed));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should clear both mute timestamps",
     Effect.fn(
       function* () {
@@ -1891,18 +1938,51 @@ describe("[zero.client] teamMember.leave", () => {
   );
 
   it.effect(
-    "should fail when trying to leave a public team",
+    "lets the owner of a public circle un-join without handing it over or deleting it",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
 
-        // Make frens team public first
+        yield* db.team.update({ where: { id: BRUNO_TEAM_ID }, data: { visibility: "public" } });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: BRUNO_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const membership = yield* db.teamMember
+          .findFirst({ where: { teamId: BRUNO_TEAM_ID, memberId: BRUNO_MEMBER_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const team = yield* db.team.findFirst({ where: { id: BRUNO_TEAM_ID } });
+
+        expect(membership).toMatchObject({ disabled: false, joinedAt: null, role: "owner" });
+        expect(team).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaving a public circle returns you to peeking and keeps your access",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
         yield* db.team.update({
           where: { id: FRENS_TEAM_ID },
           data: { visibility: "public" },
         });
+        yield* db.teamMember.updateMany({
+          where: { teamId: FRENS_TEAM_ID, memberId: AUSTIN_MEMBER_ID },
+          data: { pinPosition: "a0" },
+        });
 
-        // Austin is Admin in frens team
         const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
           args: { teamId: FRENS_TEAM_ID },
           ctx: {
@@ -1912,9 +1992,18 @@ describe("[zero.client] teamMember.leave", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(
-          Exit.fail(new NotAllowedException({ message: "Cannot leave a public team" })),
-        );
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const membership = yield* db.teamMember
+          .findFirst({ where: { teamId: FRENS_TEAM_ID, memberId: AUSTIN_MEMBER_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(membership).toMatchObject({
+          disabled: false,
+          joinedAt: null,
+          pinPosition: null,
+          role: "admin",
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -1934,6 +2023,142 @@ describe("[zero.client] teamMember.leave", () => {
         }).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] teamMember.leave on everyone's circle", () => {
+  it.effect(
+    "refuses to let anyone leave the circle everyone in the workspace is in",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public", joinPolicy: "everyone" },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: FRENS_TEAM_ID },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new EveryoneCircleException({
+              message: "Everyone in the workspace stays in this circle",
+            }),
+          ),
+        );
+
+        const membership = yield* db.teamMember
+          .findFirst({ where: { teamId: FRENS_TEAM_ID, memberId: AUSTIN_MEMBER_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(membership).toMatchObject({ disabled: false });
+        expect(membership.joinedAt).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] teamMember chat read markers", () => {
+  const setLatestEntry = (latestStreamEntryId: string | null) =>
+    Effect.flatMap(PrismaService, (db) =>
+      db.team.update({ where: { id: BRUNO_TEAM_ID }, data: { latestStreamEntryId } }),
+    );
+
+  const markerOf = (memberId: string) =>
+    Effect.flatMap(PrismaService, (db) =>
+      db.teamMember
+        .findUniqueOrThrow({
+          where: { teamId_memberId: { teamId: BRUNO_TEAM_ID, memberId } },
+          select: { chatReadEntryId: true },
+        })
+        .pipe(Effect.map(({ chatReadEntryId }) => chatReadEntryId)),
+    );
+
+  it.effect(
+    "starts a member added to a circle without messages at the moment they were added",
+    Effect.fn(
+      function* () {
+        const createdAt = Date.now();
+
+        yield* setLatestEntry(null);
+        yield* runMutator(teamMemberClientMutators.add, {
+          args: { createdAt, id: createId(), teamSlug: "bruno-only", memberId: FABIA_MEMBER_ID },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(yield* markerOf(FABIA_MEMBER_ID)).toBe(
+          initialChatReadEntryId({ latestStreamEntryId: null, at: createdAt }),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "starts a member added to a circle with messages at its newest entry",
+    Effect.fn(
+      function* () {
+        const createdAt = Date.now();
+        const latest = deterministicUlid(createdAt - 60_000, "bruno-only-latest");
+
+        yield* setLatestEntry(latest);
+        yield* runMutator(teamMemberClientMutators.add, {
+          args: { createdAt, id: createId(), teamSlug: "bruno-only", memberId: FABIA_MEMBER_ID },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(yield* markerOf(FABIA_MEMBER_ID)).toBe(latest);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "starts batch-added and re-enabled members of a circle without messages at the moment they were added",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const createdAt = Date.now();
+
+        yield* setLatestEntry(null);
+        yield* db.teamMember.create({
+          data: {
+            id: createId(),
+            teamId: BRUNO_TEAM_ID,
+            memberId: AUSTIN_MEMBER_ID,
+            role: "member",
+            disabled: true,
+            chatReadEntryId: null,
+          },
+        });
+        yield* runMutator(teamMemberClientMutators.batchAdd, {
+          args: {
+            createdAt,
+            slug: "bruno-only",
+            members: [
+              { id: createId(), memberId: FABIA_MEMBER_ID, role: "member" },
+              { id: createId(), memberId: AUSTIN_MEMBER_ID, role: "member" },
+            ],
+          },
+          ctx: BRUNO_CTX,
+        });
+
+        const expected = initialChatReadEntryId({ latestStreamEntryId: null, at: createdAt });
+
+        expect(yield* markerOf(FABIA_MEMBER_ID)).toBe(expected);
+        expect(yield* markerOf(AUSTIN_MEMBER_ID)).toBe(expected);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

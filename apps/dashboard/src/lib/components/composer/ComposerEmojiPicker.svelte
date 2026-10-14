@@ -27,9 +27,14 @@
 
   const isPhone = useIsPhone();
 
+  const label = $derived(
+    onPickGif ? m.editor_media_picker_label() : m.common_actions_insert_emoji(),
+  );
+
   let picked = $state(false);
   let escaped = $state(false);
   let triggerElement = $state<HTMLButtonElement | null>(null);
+  let drawerContent = $state<HTMLElement | null>(null);
 
   const handlePick = (pick: EmojiPick) => {
     picked = true;
@@ -50,6 +55,11 @@
   const preserveEditorFocus = (event: Event) => event.preventDefault();
   const triggerProps = (props: Record<string, unknown>) =>
     mergeProps(props, { onpointerdown: preserveEditorFocus, onmousedown: preserveEditorFocus });
+
+  const keepKeyboardDown = (event: Event) => {
+    event.preventDefault();
+    requestAnimationFrame(() => drawerContent?.focus({ preventScroll: true }));
+  };
 
   const handleCloseAutoFocus = (event: Event) => {
     if (picked || escaped) event.preventDefault();
@@ -72,11 +82,14 @@
       {/snippet}
     </Drawer.Trigger>
     <Drawer.Content
-      class="pointer-events-auto h-[min(27.75rem,90%)] max-h-[90%] overflow-clip pb-[max(0.5rem,var(--viewport-safe-bottom,0px))]"
+      bind:ref={drawerContent}
+      tabindex={-1}
+      class="pointer-events-auto h-[min(27.75rem,90%)] max-h-[90%] overflow-clip pb-[max(0.5rem,var(--viewport-safe-bottom,0px))] focus:outline-none"
       aria-describedby={undefined}
+      onOpenAutoFocus={onPickGif ? undefined : keepKeyboardDown}
       onCloseAutoFocus={handleCloseAutoFocus}
     >
-      <Drawer.Title class="sr-only">{m.editor_media_picker_label()}</Drawer.Title>
+      <Drawer.Title class="sr-only">{label}</Drawer.Title>
       <div class="flex min-h-0 flex-col overflow-hidden px-2 pt-4">
         <ComposerMediaPicker
           fullWidth
@@ -95,7 +108,8 @@
       {/snippet}
     </Popover.Trigger>
     <Popover.Content
-      class="pointer-events-auto w-fit p-0"
+      class="pointer-events-auto flex max-h-[var(--bits-popover-content-available-height)] w-fit flex-col p-0"
+      aria-label={label}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onCloseAutoFocus={handleCloseAutoFocus}
       onEscapeKeydown={(event) => (escaped = !event.defaultPrevented)}

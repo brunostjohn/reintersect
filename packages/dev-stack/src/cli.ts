@@ -2,7 +2,7 @@ import { Console, Effect } from "effect";
 import { syncDatabase } from "#database";
 import { destroyAllStacks } from "#destroy-all";
 import { printLease, printStackStatus, printUrls, printValue } from "#display";
-import { e2eServices, runE2e } from "#e2e";
+import { e2eBuild, e2eServices, runE2e } from "#e2e";
 import { runGarbageCollection } from "#gc";
 import { inspectStackHealth } from "#health";
 import { execInStack, stackLogs, stackLogsJson, tunnelStack } from "#operations";
@@ -40,7 +40,16 @@ Advanced commands:
 
 const lifecycleCommands = new Set(["attach", "dev", "reset", "restart", "start", "tail", "up"]);
 const inspectionCommands = new Set(["logs", "status", "urls"]);
-const taskCommands = new Set(["destroy", "e2e", "e2e-services", "exec", "gc", "sync", "tunnel"]);
+const taskCommands = new Set([
+  "destroy",
+  "e2e",
+  "e2e-build",
+  "e2e-services",
+  "exec",
+  "gc",
+  "sync",
+  "tunnel",
+]);
 
 const parseProfiles = (args: ReadonlyArray<string>) =>
   args.flatMap((arg, index) => {
@@ -198,6 +207,7 @@ const runTaskCommand = Effect.fn("devStack.runTaskCommand")(function* (
     return yield* execInStack(runtime, separator >= 0 ? args.slice(separator + 1) : args);
   }
   if (command === "e2e") return yield* runE2e(runtime, args);
+  if (command === "e2e-build") return yield* e2eBuild(runtime);
   if (command === "e2e-services") return yield* e2eServices(runtime);
   if (command === "gc") {
     const unsupported = unsupportedOption(args, ["--dry-run", "--json"]);

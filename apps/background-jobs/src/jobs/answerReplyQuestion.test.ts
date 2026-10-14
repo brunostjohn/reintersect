@@ -2,7 +2,7 @@ import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
-import { BRUNO_MEMORY_ID, PrismaService } from "@reintersect/database";
+import { BRUNO_MEMORY_ID, PrismaService, SANDBOX_ORG_ID } from "@reintersect/database";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { MeilisearchTest, MeilisearchTestLayer, PosthogTest } from "@reintersect/effect/test";
 import {
@@ -17,6 +17,7 @@ import { AnswerReplyQuestion } from "#jobs/answerReplyQuestion";
 
 const POST_ID = "reply-hint-post";
 const REPLY_ID = "reply-hint-reply";
+const CHAT_MESSAGE_ID = "reply-hint-chat-message";
 const DECISION_ID = "reply-hint-decision";
 const MEMORY_ID = "mem0replyhintdecision01";
 const QUESTION = "How long is the digest window?";
@@ -114,6 +115,20 @@ const seedThread = Effect.fn("test.seedThread")(function* (
   });
 });
 
+const seedUnfiledMessage = Effect.fn("test.seedUnfiledMessage")(function* (text: string) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostComment.create({
+    data: {
+      id: CHAT_MESSAGE_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      filing: "pending",
+      authorId: BRUNO_MEMBER_ID,
+      content: doc(text),
+    },
+  });
+});
+
 const seedDecisionMemory = Effect.fn("test.seedDecisionMemory")(function* () {
   const db = yield* PrismaService;
 
@@ -158,13 +173,167 @@ const seedDecisionMemory = Effect.fn("test.seedDecisionMemory")(function* () {
   });
 });
 
-const storedHint = Effect.fn("test.storedHint")(function* () {
+const DESIGN_TEAM_ID = "reply-hint-design-public";
+const DESIGN_POST_ID = "reply-hint-design-post";
+const DESIGN_MEMORY_ID = "mem0replyhintdesign0001";
+const HIDDEN_TEAM_ID = "reply-hint-hidden-private";
+const HIDDEN_MEMORY_ID = "mem0replyhinthidden0001";
+const ELSEWHERE_TEAM_ID = "reply-hint-sandbox-public";
+const ELSEWHERE_MEMORY_ID = "mem0replyhintsandbox001";
+
+interface CircleMemoryOptions {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly teamId: string;
+  readonly text: string;
+  readonly contentHash: string;
+}
+
+const circleMemory = Effect.fn("test.circleMemory")(function* ({
+  id,
+  organizationId,
+  teamId,
+  text,
+  contentHash,
+}: CircleMemoryOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.agentMemory.create({
+    data: {
+      id,
+      organizationId,
+      scopeKind: "circle",
+      scopeKey: `circle:${teamId}`,
+      teamId,
+      kind: "knowledge",
+      text,
+      salience: "core",
+      contentHash,
+      extractionVersion: "test",
+      createdAt: new Date(MEMORY_CREATED_AT),
+    },
+  });
+});
+
+const seedOtherCircles = Effect.fn("test.seedOtherCircles")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.team.createMany({
+    data: [
+      {
+        id: DESIGN_TEAM_ID,
+        name: "Design",
+        slug: "design",
+        emoji: "🎨",
+        orgId: REINTERSECT_ORG_ID,
+        visibility: "public",
+      },
+      {
+        id: HIDDEN_TEAM_ID,
+        name: "Hidden",
+        slug: "hidden",
+        emoji: "🔒",
+        orgId: REINTERSECT_ORG_ID,
+        visibility: "private",
+      },
+      {
+        id: ELSEWHERE_TEAM_ID,
+        name: "Elsewhere",
+        slug: "elsewhere",
+        emoji: "🏝️",
+        orgId: SANDBOX_ORG_ID,
+        visibility: "public",
+      },
+    ],
+  });
+  yield* db.teamMember.create({
+    data: { teamId: DESIGN_TEAM_ID, memberId: BRUNO_MEMBER_ID, role: "member", joinedAt: null },
+  });
+  yield* db.teamMessageBoardPost.create({
+    data: {
+      id: DESIGN_POST_ID,
+      teamId: DESIGN_TEAM_ID,
+      authorId: BRUNO_MEMBER_ID,
+      title: doc("Design digests"),
+      content: doc("Design moved its digest window."),
+    },
+  });
+  yield* circleMemory({
+    id: DESIGN_MEMORY_ID,
+    organizationId: REINTERSECT_ORG_ID,
+    teamId: DESIGN_TEAM_ID,
+    text: "The Design circle digests new conversations on six hour windows.",
+    contentHash: "a1d3e5c7b9f1a3c5e7d9b1f3a5c7e9d1",
+  });
+  yield* db.agentMemoryProvenance.create({
+    data: {
+      memoryId: DESIGN_MEMORY_ID,
+      sourceKind: "post",
+      sourceKey: `post:${DESIGN_POST_ID}`,
+      postId: DESIGN_POST_ID,
+      observedAt: new Date(MEMORY_CREATED_AT),
+    },
+  });
+  yield* circleMemory({
+    id: HIDDEN_MEMORY_ID,
+    organizationId: REINTERSECT_ORG_ID,
+    teamId: HIDDEN_TEAM_ID,
+    text: "The Hidden circle digests new conversations on two hour windows.",
+    contentHash: "b2e4f6a8c0d2e4f6a8b0c2d4e6f8a0b2",
+  });
+  yield* circleMemory({
+    id: ELSEWHERE_MEMORY_ID,
+    organizationId: SANDBOX_ORG_ID,
+    teamId: ELSEWHERE_TEAM_ID,
+    text: "The Elsewhere circle digests new conversations on one hour windows.",
+    contentHash: "c3f5a7b9d1e3f5a7c9b1d3e5f7a9c1e3",
+  });
+});
+
+const hitFor = (id: string, teamId: string) => ({
+  ...MEMORY_HIT,
+  id,
+  kind: "knowledge",
+  scopeKey: `circle:${teamId}`,
+});
+
+const connectAllHands = Effect.fn("test.connectAllHands")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamConnection.create({
+    data: {
+      status: "active",
+      peers: {
+        create: [
+          {
+            kind: "reintersect",
+            role: "host",
+            status: "active",
+            teamId: ALL_HANDS_TEAM_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            displayName: "Reintersect",
+          },
+          { kind: "slack", role: "peer", status: "active", displayName: "Rocicorp" },
+        ],
+      },
+    },
+  });
+});
+
+const storedHint = Effect.fn("test.storedHint")(function* (replyId: string = REPLY_ID) {
   const db = yield* PrismaService;
 
   return yield* db.postReplyHint
     .findUnique({
-      where: { replyId: REPLY_ID },
-      select: { status: true, answer: true, citations: true, promptVersion: true, modelId: true },
+      where: { replyId },
+      select: {
+        postId: true,
+        status: true,
+        answer: true,
+        citations: true,
+        promptVersion: true,
+        modelId: true,
+      },
     })
     .pipe(Effect.map(Option.fromNullable));
 });
@@ -193,6 +362,7 @@ describe("AnswerReplyQuestion", () => {
         expect(model.calls).toBe(1);
         expect(Option.isSome(hint)).toBe(true);
         expect(Option.getOrThrow(hint)).toMatchObject({
+          postId: POST_ID,
           status: "answered",
           answer: "Digest windows are four hours.",
           modelId: "openai/gpt-6-luna",
@@ -212,6 +382,67 @@ describe("AnswerReplyQuestion", () => {
           status: "answered",
           citation_count: 1,
         });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "answers an unfiled chat message from its circle and keeps the hint off any conversation",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+        const posthog = yield* PosthogTest;
+
+        model.calls = 0;
+        model.text = `Digest windows are four hours [m:${MEMORY_ID}].`;
+        yield* seedThread(doc("Shipped"));
+        yield* seedDecisionMemory();
+        yield* seedUnfiledMessage(QUESTION);
+        yield* meilisearch.setSearchResponses([[MEMORY_HIT]]);
+
+        yield* AnswerReplyQuestion.run({ replyId: CHAT_MESSAGE_ID }, Option.none());
+
+        const hint = yield* storedHint(CHAT_MESSAGE_ID);
+        const filters = (yield* meilisearch.getSearchRequests).map(({ filter }) => String(filter));
+        const generated = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "post_hint_generated",
+        );
+
+        expect(model.calls).toBe(1);
+        expect(filters.length).toBeGreaterThan(0);
+        expect(filters.every((filter) => filter.includes(`circle:${ALL_HANDS_TEAM_ID}`))).toBe(
+          true,
+        );
+        expect(Option.getOrThrow(hint)).toMatchObject({
+          postId: null,
+          status: "answered",
+          answer: "Digest windows are four hours.",
+        });
+        expect(Option.getOrThrow(hint).citations).toMatchObject([
+          { kind: "decision", decisionId: DECISION_ID, postId: POST_ID },
+        ]);
+        expect(generated).toHaveLength(1);
+        expect(generated[0]?.properties).toMatchObject({
+          post_id: null,
+          reply_id: CHAT_MESSAGE_ID,
+          status: "answered",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "writes nothing for an unfiled chat message that is not a question",
+    () =>
+      Effect.gen(function* () {
+        model.calls = 0;
+        model.text = "Digest windows are four hours.";
+        yield* seedUnfiledMessage("Shipped the digest change");
+
+        yield* AnswerReplyQuestion.run({ replyId: CHAT_MESSAGE_ID }, Option.none());
+
+        expect(model.calls).toBe(0);
+        expect(yield* storedHint(CHAT_MESSAGE_ID)).toStrictEqual(Option.none());
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
@@ -329,6 +560,79 @@ describe("AnswerReplyQuestion", () => {
           answer: null,
           citations: [],
         });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "answers from another public circle's memory with a working source link, and nothing private",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        model.calls = 0;
+        model.text = `Design digests on six hour windows [m:${DESIGN_MEMORY_ID}] [m:${HIDDEN_MEMORY_ID}].`;
+        yield* seedThread(doc(QUESTION));
+        yield* seedOtherCircles();
+        yield* meilisearch.setSearchResponses([
+          [
+            hitFor(DESIGN_MEMORY_ID, DESIGN_TEAM_ID),
+            hitFor(HIDDEN_MEMORY_ID, HIDDEN_TEAM_ID),
+            hitFor(ELSEWHERE_MEMORY_ID, ELSEWHERE_TEAM_ID),
+          ],
+        ]);
+
+        yield* AnswerReplyQuestion.run({ replyId: REPLY_ID }, Option.none());
+
+        const filters = (yield* meilisearch.getSearchRequests).map(({ filter }) => String(filter));
+        const hint = Option.getOrThrow(yield* storedHint());
+
+        expect(filters.length).toBeGreaterThan(0);
+        expect(filters.some((filter) => filter.includes(`circle:${DESIGN_TEAM_ID}`))).toBe(true);
+        expect(
+          filters.some(
+            (filter) =>
+              filter.includes(`circle:${ALL_HANDS_TEAM_ID}`) && !filter.includes(DESIGN_TEAM_ID),
+          ),
+        ).toBe(true);
+        expect(filters.some((filter) => filter.includes(HIDDEN_TEAM_ID))).toBe(false);
+        expect(filters.some((filter) => filter.includes(ELSEWHERE_TEAM_ID))).toBe(false);
+        expect(model.calls).toBe(1);
+        expect(hint.status).toBe("answered");
+        expect(hint.citations).toMatchObject([
+          { kind: "memory", memoryId: DESIGN_MEMORY_ID, permalink: expect.any(String) },
+        ]);
+        expect(JSON.stringify(hint.citations)).toContain(DESIGN_POST_ID);
+        expect(JSON.stringify(hint.citations)).not.toContain(HIDDEN_MEMORY_ID);
+        expect(JSON.stringify(hint.citations)).not.toContain(ELSEWHERE_MEMORY_ID);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads no other circle's memory when the circle is connected",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        model.calls = 0;
+        model.text = `Digest windows are four hours [m:${MEMORY_ID}].`;
+        yield* seedThread(doc(QUESTION));
+        yield* seedDecisionMemory();
+        yield* seedOtherCircles();
+        yield* connectAllHands();
+        yield* meilisearch.setSearchResponses([[MEMORY_HIT]]);
+
+        yield* AnswerReplyQuestion.run({ replyId: REPLY_ID }, Option.none());
+
+        const filters = (yield* meilisearch.getSearchRequests).map(({ filter }) => String(filter));
+
+        expect(filters.length).toBeGreaterThan(0);
+        expect(filters.every((filter) => filter.includes(`circle:${ALL_HANDS_TEAM_ID}`))).toBe(
+          true,
+        );
+        expect(filters.some((filter) => filter.includes(DESIGN_TEAM_ID))).toBe(false);
+        expect(filters.some((filter) => filter.includes("workspace:"))).toBe(false);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

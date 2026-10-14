@@ -30,7 +30,7 @@ export const sendAsMember = Effect.fn("calls.sendAsMember")(function* ({
 
   const callQuotes = yield* validateCallChatQuotes({ body: options.body, callId: options.call.id });
   const message = yield* postChatMessage(options);
-  const session = analytics.sessionFromAuth(auth, { circleId: options.call.teamId });
+  const session = analytics.sessionFromAuth(auth, { circleId: options.call.teamId ?? undefined });
 
   yield* session.capture("call_chat_message_sent", {
     call_id: options.call.id,
@@ -59,7 +59,7 @@ export const sendAsGuest = Effect.fn("calls.sendAsGuest")(function* (options: Se
   const message = yield* postGuestChatMessage({ ...options, nowMs });
   const subject = yield* loadMemberSubject({
     memberId: options.call.createdById,
-    circleId: options.call.teamId,
+    circleId: options.call.teamId ?? undefined,
   });
 
   yield* Option.match(subject, {

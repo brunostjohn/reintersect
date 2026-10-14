@@ -62,41 +62,31 @@ const hasAccessToMessage = Effect.fn("files.hasAccessToMessage")(function* ({
   return true;
 });
 
-const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
-  id,
-  policy,
-}: LocationAccessOptions) {
-  const db = yield* PrismaService;
+interface CircleAccessOptions {
+  readonly teamId: string;
+  readonly policy: FileLocationAccessPolicy;
+  readonly notFound: NotFoundError;
+}
 
-  const post = yield* db.teamMessageBoardPost
-    .findFirst({
-      where: { id },
-      select: { teamId: true },
-    })
-    .pipe(
-      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
-      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
-      Effect.flatMap(Effect.fromNullable),
-      Effect.catchTag("NoSuchElementException", () =>
-        Effect.fail(
-          new NotFoundError({ message: "Post not found, or you don't have access to it" }),
-        ),
-      ),
-    );
+const hasAccessToCircle = Effect.fn("files.hasAccessToCircle")(function* ({
+  teamId,
+  policy,
+  notFound,
+}: CircleAccessOptions) {
+  const db = yield* PrismaService;
 
   if (policy.kind === "live") return true;
   if (policy.kind === "circles") {
-    return yield* Effect.if(policy.circleIds.includes(post.teamId), {
+    return yield* Effect.if(policy.circleIds.includes(teamId), {
       onTrue: () => Effect.succeed(true),
-      onFalse: () =>
-        new NotFoundError({ message: "Post not found, or you don't have access to it" }),
+      onFalse: () => notFound,
     });
   }
 
   yield* db.teamMember
     .findFirst({
       where: {
-        teamId: post.teamId,
+        teamId,
         memberId: policy.memberId,
         disabled: false,
       },
@@ -113,31 +103,54 @@ const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
   return true;
 });
 
+const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
+  id,
+  policy,
+}: LocationAccessOptions) {
+  const db = yield* PrismaService;
+
+  const notFound = new NotFoundError({ message: "Post not found, or you don't have access to it" });
+  const post = yield* db.teamMessageBoardPost
+    .findFirst({
+      where: { id },
+      select: { teamId: true },
+    })
+    .pipe(
+      Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
+      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+      Effect.flatMap(Effect.fromNullable),
+      Effect.catchTag("NoSuchElementException", () => Effect.fail(notFound)),
+    );
+
+  return yield* hasAccessToCircle({ teamId: post.teamId, policy, notFound });
+});
+
 const hasAccessToComment = Effect.fn("files.hasAccessToComment")(function* ({
   id,
   policy,
 }: LocationAccessOptions) {
   const db = yield* PrismaService;
 
+  const notFound = new NotFoundError({
+    message: "Comment not found, or you don't have access to it",
+  });
   const comment = yield* db.teamMessageBoardPostComment
     .findFirst({
       where: { id },
-      select: { postId: true },
+      select: { postId: true, teamId: true },
     })
     .pipe(
       Effect.tapError(() => Effect.annotateCurrentSpan({ "db.error": true })),
       Effect.mapError(() => new GenericError({ message: "Internal server error" })),
       Effect.flatMap(Effect.fromNullable),
-      Effect.catchTag("NoSuchElementException", () =>
-        Effect.fail(
-          new NotFoundError({ message: "Comment not found, or you don't have access to it" }),
-        ),
-      ),
+      Effect.catchTag("NoSuchElementException", () => Effect.fail(notFound)),
     );
 
   if (policy.kind === "live") return true;
+  if (comment.postId !== null) return yield* hasAccessToPost({ id: comment.postId, policy });
+  if (comment.teamId === null) return yield* notFound;
 
-  return yield* hasAccessToPost({ id: comment.postId, policy });
+  return yield* hasAccessToCircle({ teamId: comment.teamId, policy, notFound });
 });
 
 const hasAccessToPostDraft = Effect.fn("files.hasAccessToPostDraft")(function* ({

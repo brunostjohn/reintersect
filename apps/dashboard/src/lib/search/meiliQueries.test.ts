@@ -6,6 +6,16 @@ import {
   PALETTE_RANKING_SCORE_THRESHOLD,
 } from "./meiliQueries";
 
+const DIRECT_MESSAGE_FIELDS = [
+  "id",
+  "authorMemberId",
+  "recipientMemberId",
+  "authorName",
+  "text",
+  "createdAt",
+  "editedAt",
+];
+
 const base = {
   q: "launch",
   showRankingScore: true,
@@ -182,6 +192,13 @@ const keywordPayloads = {
     attributesToRetrieve: IMPORTED_MESSAGE_FIELDS,
     showMatchesPosition: true,
   },
+  directMessages: {
+    ...base,
+    indexUid: "directMessages",
+    attributesToRetrieve: DIRECT_MESSAGE_FIELDS,
+    showMatchesPosition: true,
+    federationOptions: { weight: 0.9 },
+  },
 };
 
 const generalWeights = {
@@ -196,6 +213,7 @@ const generalWeights = {
   links: 0.38,
   importedMessages: 0.7,
   calls: 0.4,
+  directMessages: 0.9,
 } as const;
 
 const withGeneralWeight = <Index extends keyof typeof keywordPayloads>(index: Index) => ({
@@ -212,6 +230,7 @@ describe("buildPaletteQueries", () => {
       localRuntime: true,
       memoryExtras: true,
       callsEnabled: true,
+      directMessagesEnabled: false,
     });
 
     expect(queries).toEqual([
@@ -239,6 +258,7 @@ describe("buildPaletteQueries", () => {
         localRuntime: false,
         memoryExtras: true,
         callsEnabled: true,
+        directMessagesEnabled: false,
       }),
     ).toEqual([
       { ...keywordPayloads.posts, hybrid: { embedder: "posts-text", semanticRatio: 0 } },
@@ -255,6 +275,7 @@ describe("buildPaletteQueries", () => {
         localRuntime: false,
         memoryExtras: true,
         callsEnabled: true,
+        directMessagesEnabled: false,
       }).map((query) => query.hybrid),
     ).toEqual([
       { embedder: "posts-text", semanticRatio: 0.5 },
@@ -280,6 +301,7 @@ describe("buildPaletteQueries", () => {
         localRuntime: true,
         memoryExtras: true,
         callsEnabled: true,
+        directMessagesEnabled: false,
       }).every((query) => query.federationOptions === undefined),
     ).toBe(true);
   });
@@ -301,6 +323,7 @@ describe("buildPaletteQueries", () => {
         localRuntime: true,
         memoryExtras: true,
         callsEnabled: true,
+        directMessagesEnabled: false,
       }),
     ).toEqual(expected);
   });
@@ -313,6 +336,7 @@ describe("buildPaletteQueries", () => {
       localRuntime: false,
       memoryExtras: false,
       callsEnabled: false,
+      directMessagesEnabled: false,
     });
 
     expect(queries.filter((query) => "distinct" in query)).toEqual([
@@ -328,6 +352,7 @@ describe("buildPaletteQueries", () => {
       localRuntime: true,
       memoryExtras: false,
       callsEnabled: true,
+      directMessagesEnabled: false,
     });
 
     expect(queries.filter((query) => "distinct" in query)).toEqual([
@@ -344,6 +369,7 @@ describe("buildPaletteQueries", () => {
       localRuntime: true,
       memoryExtras: false,
       callsEnabled: true,
+      directMessagesEnabled: false,
     });
 
     expect(calls).toEqual(keywordPayloads.calls);
@@ -362,6 +388,7 @@ describe("buildPaletteQueries", () => {
         localRuntime: false,
         memoryExtras: true,
         callsEnabled: true,
+        directMessagesEnabled: false,
       });
 
     expect(hybridOf("calls")).toEqual([
@@ -387,8 +414,57 @@ describe("buildPaletteQueries", () => {
         localRuntime: true,
         memoryExtras: true,
         callsEnabled: false,
+        directMessagesEnabled: false,
       }),
     ).toEqual([]);
+  });
+
+  it("searches direct messages from everything when they are on", () => {
+    const queries = buildPaletteQueries({
+      query: "launch",
+      category: "everything",
+      mode: "hybrid",
+      localRuntime: false,
+      memoryExtras: false,
+      callsEnabled: false,
+      directMessagesEnabled: true,
+    });
+    const directMessages = queries.find(({ indexUid }) => indexUid === "directMessages");
+
+    expect(directMessages).toEqual({
+      ...keywordPayloads.directMessages,
+      hybrid: { embedder: EMBEDDER_NAME_BY_INDEX.directMessages, semanticRatio: 0.5 },
+    });
+    expect(directMessages?.attributesToRetrieve).not.toContain("orgId");
+    expect(directMessages?.attributesToRetrieve).not.toContain("participantMemberIds");
+    expect(directMessages).not.toHaveProperty("filter");
+  });
+
+  it.each([
+    "everything",
+    "conversations",
+    "people",
+    "circles",
+    "decisions",
+    "files",
+    "calls",
+    "links",
+    "agentChats",
+  ] as const)("never queries direct messages from %s while they are off", (category) => {
+    const indexesFor = (query: string, mode: "keyword" | "hybrid") =>
+      buildPaletteQueries({
+        query,
+        category,
+        mode,
+        localRuntime: false,
+        memoryExtras: true,
+        callsEnabled: true,
+        directMessagesEnabled: false,
+      }).map(({ indexUid }) => indexUid);
+
+    expect(indexesFor("launch", "keyword")).not.toContain("directMessages");
+    expect(indexesFor("launch", "hybrid")).not.toContain("directMessages");
+    expect(indexesFor("", "keyword")).not.toContain("directMessages");
   });
 
   it("builds nothing for agent chats when memory extras are off", () => {
@@ -400,6 +476,7 @@ describe("buildPaletteQueries", () => {
         localRuntime: true,
         memoryExtras: false,
         callsEnabled: true,
+        directMessagesEnabled: false,
       }),
     ).toEqual([]);
   });
@@ -477,6 +554,7 @@ describe("blank category queries", () => {
       localRuntime: false,
       memoryExtras: true,
       callsEnabled: true,
+      directMessagesEnabled: false,
     });
 
     expect(queries.map((query) => query.sort?.[0])).toEqual(sorts);

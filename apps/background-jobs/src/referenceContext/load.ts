@@ -1,6 +1,10 @@
 import type { Prisma } from "@reintersect/database";
-import type { ReferenceContextDecisionInput } from "#referenceContext/pipeline";
-import type { ReferenceContextBody, ReferenceContextRecordInput } from "#referenceContext/types";
+import type {
+  LoadedReferenceContext,
+  ReferenceContextBody,
+  ReferenceContextHostRow,
+  ReferenceContextRecordInput,
+} from "#referenceContext/types";
 import { PrismaService } from "@reintersect/database";
 import {
   parseReintersectAgentRef,
@@ -11,12 +15,23 @@ import {
 } from "@reintersect/effect/schema";
 import { referenceContextRevision, WebPages } from "@reintersect/effect/services";
 import { Array, Clock, Duration, Effect, Option } from "effect";
+import { conversationsHaveDiscordContent } from "#ai/discordPrivacy";
 import { referenceContextHostKey } from "#exports/memorySync";
+import { renderChatWindow } from "#referenceContext/chatWindow";
 import { referenceContextDailyCap } from "#referenceContext/config";
 import { connectedLinkedRecord, referenceNodeTitle } from "#referenceContext/connected";
+import {
+  loadReferenceContextHost,
+  referenceContextCapWhere,
+  referenceContextWhere,
+} from "#referenceContext/host";
 import { gatherContextMemory } from "#referenceContext/memoryContext";
 import { renderContextTranscript } from "#referenceContext/transcript";
-import { connectedCirclePeerId, hostCrossesConnection } from "#services/connectedCircles";
+import {
+  chatMessageCrossesConnection,
+  connectedCirclePeerId,
+  hostCrossesConnection,
+} from "#services/connectedCircles";
 
 const WORKSPACE_CAP_WINDOW = Duration.hours(24);
 
@@ -119,40 +134,30 @@ const recordBody = Effect.fn("referenceContext.load.body")(function* (webPageId:
   return Option.map(content, ({ source, text }): ReferenceContextBody => ({ source, text }));
 });
 
-const HOST_AUTHOR_SELECT = {
-  member: { select: { id: true, userId: true } },
-} satisfies Prisma.ActorSelect;
-
-type HostAuthor = Prisma.ActorGetPayload<{ select: typeof HOST_AUTHOR_SELECT }>;
-
-const memberOf = (author: HostAuthor) =>
-  Option.map(Option.fromNullable(author.member), ({ id, userId }) => ({ memberId: id, userId }));
-
-interface HostAuthorMemberOptions {
-  readonly commentId: string | null;
-  readonly postAuthor: HostAuthor;
-}
-
-const hostAuthorMember = Effect.fn("referenceContext.load.hostAuthor")(function* ({
-  commentId,
-  postAuthor,
-}: HostAuthorMemberOptions) {
-  const db = yield* PrismaService;
-
-  if (commentId === null) return memberOf(postAuthor);
-
-  const comment = yield* db.teamMessageBoardPostComment
-    .findUnique({ where: { id: commentId }, select: { author: { select: HOST_AUTHOR_SELECT } } })
-    .pipe(Effect.map(Option.fromNullable));
-
-  return Option.flatMap(comment, ({ author }) => memberOf(author));
-});
-
 export interface LoadReferenceContextOptions {
   readonly commentId: string | null;
   readonly externalRef: string;
-  readonly postId: string;
+  readonly postId: string | null;
 }
+
+interface RenderHostTranscriptOptions {
+  readonly host: ReferenceContextHostRow;
+  readonly sharedOnly: boolean;
+}
+
+const renderHostTranscript = ({ host, sharedOnly }: RenderHostTranscriptOptions) =>
+  host.kind === "chat"
+    ? renderChatWindow({ commentId: host.commentId, sharedOnly })
+    : Effect.zipWith(
+        renderContextTranscript({
+          hostKey: referenceContextHostKey(host.commentId),
+          postId: host.postId,
+          sharedOnly,
+        }),
+        conversationsHaveDiscordContent([host.postId]),
+        (rendered, discordContent) =>
+          Option.map(rendered, (transcript) => ({ ...transcript, discordContent })),
+      );
 
 export const loadReferenceContext = Effect.fn("referenceContext.load")(function* ({
   commentId,
@@ -164,27 +169,18 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
   const now = yield* Clock.currentTimeMillis;
   const dailyCap = yield* referenceContextDailyCap;
   const hostKey = referenceContextHostKey(commentId);
-  const post = yield* db.teamMessageBoardPost
-    .findUnique({
-      where: { id: postId },
-      select: {
-        author: { select: HOST_AUTHOR_SELECT },
-        team: { select: { id: true, name: true, orgId: true } },
-      },
-    })
-    .pipe(Effect.map(Option.fromNullable));
+  const loadedHost = yield* loadReferenceContextHost({ commentId, postId });
 
-  if (Option.isNone(post)) return Option.none<ReferenceContextDecisionInput>();
+  if (Option.isNone(loadedHost)) return Option.none<LoadedReferenceContext>();
 
-  const { team } = post.value;
-  const hostAuthor = yield* hostAuthorMember({ commentId, postAuthor: post.value.author });
-
-  if (Option.isNone(hostAuthor)) return Option.none<ReferenceContextDecisionInput>();
-
-  const { memberId: authorId, userId: authorUserId } = hostAuthor.value;
+  const host = loadedHost.value;
+  const { team } = host;
   const circlePeerId = yield* connectedCirclePeerId(team.id);
   const hostCrosses = yield* Effect.if(Option.isSome(circlePeerId), {
-    onTrue: () => hostCrossesConnection({ postId, commentId }),
+    onTrue: () =>
+      host.kind === "chat"
+        ? chatMessageCrossesConnection(host.commentId)
+        : hostCrossesConnection({ postId: host.postId, commentId }),
     onFalse: () => Effect.succeed(false),
   });
   const connectedPeerId = Option.filter(circlePeerId, () => hostCrosses);
@@ -195,18 +191,23 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
       select: REFERENCE_RECORD_SELECT,
     })
     .pipe(Effect.map(Option.fromNullable));
-  const rendered = yield* renderContextTranscript({ hostKey, postId, sharedOnly: connected });
+  const rendered = yield* renderHostTranscript({ host, sharedOnly: connected });
 
   if (Option.isNone(record) || Option.isNone(rendered)) {
-    return Option.none<ReferenceContextDecisionInput>();
+    return Option.none<LoadedReferenceContext>();
   }
 
+  const where = referenceContextWhere(host, externalRef);
   const prior = yield* db.referenceContext.findUnique({
-    where: { postId_hostKey_externalRef: { postId, hostKey, externalRef } },
+    where,
     select: { attempts: true, reason: true, recordRevision: true, status: true },
   });
   const generatedCount = yield* db.referenceContext.count({
-    where: { postId, generatedAt: { not: null }, NOT: { hostKey, externalRef } },
+    where: {
+      ...referenceContextCapWhere(host),
+      generatedAt: { not: null },
+      NOT: { hostKey, externalRef },
+    },
   });
   const generatedLast24h = yield* db.referenceContext.count({
     where: {
@@ -221,31 +222,32 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
       Effect.asSome(connectedLinkedRecord({ externalRef, hostPeerId, teamId: team.id })),
   });
   const memory = yield* gatherContextMemory({
-    authorMemberId: authorId,
+    authorMemberId: host.authorMemberId,
     connectedPeerId,
     organizationId: team.orgId,
     record: { externalRef, title: record.value.title, url: record.value.url },
     teamId: team.id,
     threadHead: rendered.value.transcript,
-    userId: authorUserId,
+    userId: host.authorUserId,
   });
 
-  return Option.some<ReferenceContextDecisionInput>({
+  return Option.some<LoadedReferenceContext>({
     body,
     currentRevision: referenceRecordRevision(record.value),
     dailyCap,
     details: Option.getOrUndefined(referenceDetailsOfRecord(record.value)),
+    discordContent: rendered.value.discordContent,
     generatedCount,
     generatedLast24h,
     host: {
-      authorMemberId: authorId,
-      authorUserId,
+      authorMemberId: host.authorMemberId,
+      authorUserId: host.authorUserId,
       circleName: team.name,
       commentId,
       connected,
       hostKey,
       organizationId: team.orgId,
-      postId,
+      postId: host.postId,
       teamId: team.id,
     },
     linked: Option.getOrUndefined(linked),
@@ -258,5 +260,7 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
     record: record.value,
     today: new Date(now).toISOString().slice(0, ISO_DAY_LENGTH),
     transcript: rendered.value.transcript,
+    transcriptMessageIds: rendered.value.messageIds,
+    where,
   });
 });

@@ -47,6 +47,48 @@
 
 <Story
   asChild
+  name="Chat, Slack channel"
+  play={async ({ canvasElement }) => {
+    const slot = within(canvasElement).getByTestId("connect-viewer-chat-reply-slot");
+
+    await expect(slot).toHaveTextContent(
+      "Reply in Slack. Your message shows up here under your name.",
+    );
+  }}
+>
+  <ViewerStoryFrame><ViewerComposerSlot provider="slack" surface="chat" /></ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Chat, Discord channel"
+  play={async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        "Reply in Discord. Your message shows up here under your name.",
+      ),
+    ).toBeVisible();
+  }}
+>
+  <ViewerStoryFrame><ViewerComposerSlot provider="discord" surface="chat" /></ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Chat, another workspace"
+  play={async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        "Messages from your workspace show up here under each author's name.",
+      ),
+    ).toBeVisible();
+  }}
+>
+  <ViewerStoryFrame><ViewerComposerSlot provider={null} surface="chat" /></ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
   name="Phone width"
   globals={PHONE_VIEWPORT}
   play={async ({ canvasElement }) => {

@@ -47,6 +47,7 @@ export const useReintersectMention = (surface: ReintersectMentionSurface | undef
     if (surface === undefined) return;
     captureMobileEvent("reintersect_mention_inserted", {
       mention_surface: surface,
+      editing: false,
       method: "picked",
       model_ready: blockedBy === null,
     });

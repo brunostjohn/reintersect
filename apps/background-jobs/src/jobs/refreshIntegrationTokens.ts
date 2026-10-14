@@ -8,6 +8,7 @@ import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Either, Option, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { createJob } from "#lib/jobs/index";
+import { clearReconnectedIntegrations } from "#notifications/integrationActivity";
 
 const TOKENLESS_PROVIDER = IntegrationProvider.Granola;
 
@@ -134,6 +135,9 @@ export const RefreshIntegrationTokens = createJob({
     );
 
     const lostAccess = yield* noticeLostWorkspaceAccess(now);
+    yield* clearReconnectedIntegrations.pipe(
+      logAndIgnoreFailure({ label: "RefreshIntegrationTokensJob.clearReconnected" }),
+    );
 
     yield* Effect.logInfo("Refreshed integration tokens close to expiry", {
       due: due.length,

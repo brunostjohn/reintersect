@@ -1,8 +1,15 @@
 import type { ConnectDelivery } from "@reintersect/database/generatedClient";
 import type { Outgoing } from "#connect/slack/render";
+import type { SlackDeliveryContext } from "#connect/slack/types";
 import { PrismaService } from "@reintersect/database";
-import { Array, Duration, Effect, Option, pipe, Schema } from "effect";
+import { Slack } from "@reintersect/effect/services";
+import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
 import { ensureObject, ensureReplica } from "#connect/replicas";
+import {
+  CONNECT_ECHO_UNCONFIRMED_CODE,
+  CONNECT_LANE_LEASE,
+  ConnectApplyRetryableError,
+} from "#connect/types";
 
 const SLACK_ECHO_CLOCK_SKEW = Duration.minutes(1);
 
@@ -130,6 +137,61 @@ export const adoptEcho = Effect.fn("connect.slack.adoptEcho")(function* ({
     db.connectReplica.update({
       where: { id: replicaId },
       data: { ...mirrored, state: "live" },
+      select: { id: true },
+    }),
+  );
+
+  return Option.isSome(echo);
+});
+
+export interface AdoptLandedEchoOptions {
+  readonly context: Pick<SlackDeliveryContext, "delivery" | "token" | "channelId">;
+  readonly replicaId: string;
+  readonly threadTs: Option.Option<string>;
+}
+
+export const adoptLandedEcho = Effect.fn("connect.slack.adoptLandedEcho")(function* ({
+  context: { delivery, token, channelId },
+  replicaId,
+  threadTs,
+}: AdoptLandedEchoOptions) {
+  const db = yield* PrismaService;
+  const slack = yield* Slack;
+
+  const now = yield* Clock.currentTimeMillis;
+  const attempted = Option.filter(
+    Option.fromNullable(delivery.attemptStartedAt),
+    (startedAt) => now - startedAt.getTime() < Duration.toMillis(CONNECT_LANE_LEASE),
+  );
+
+  if (Option.isNone(attempted)) return false;
+
+  const recent = yield* slack.recentMessages({
+    token,
+    channelId,
+    threadTs,
+    since: new Date(attempted.value.getTime() - Duration.toMillis(SLACK_ECHO_CLOCK_SKEW)),
+  });
+  const marker = mirrorBlockId(delivery.id);
+  const echo = Array.findFirst(recent.messages, ({ blockIds }) => Array.contains(blockIds, marker));
+
+  yield* Effect.annotateCurrentSpan({
+    "connect.slack.echoLanded": Option.isSome(echo),
+    "connect.slack.echoWindowComplete": !recent.hasMore,
+  });
+
+  if (Option.isNone(echo) && recent.hasMore) {
+    return yield* new ConnectApplyRetryableError({ code: CONNECT_ECHO_UNCONFIRMED_CODE });
+  }
+
+  yield* Effect.transposeMapOption(echo, (landed) =>
+    db.connectReplica.update({
+      where: { id: replicaId },
+      data: {
+        chatMessageId: landed.ts,
+        chatAnchorId: Option.getOrElse(landed.threadTs, () => landed.ts),
+        state: "live",
+      },
       select: { id: true },
     }),
   );

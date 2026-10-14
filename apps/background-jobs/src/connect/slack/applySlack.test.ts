@@ -4,7 +4,7 @@ import type {
   ConnectOp,
   Prisma,
 } from "@reintersect/database/generatedClient";
-import type { SlackBotUser } from "@reintersect/effect/services";
+import type { SlackBotUser, SlackFileInfo } from "@reintersect/effect/services";
 import { BunFileSystem } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
@@ -16,7 +16,13 @@ import {
 } from "@reintersect/effect/errors";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
 import { makeSlackStub, PosthogTest, S3TestLayer } from "@reintersect/effect/test";
-import { textDocument } from "@reintersect/tiptap/isomorphic";
+import {
+  documentNode,
+  paragraphNode,
+  textDocument,
+  textNode,
+} from "@reintersect/tiptap/isomorphic";
+import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import {
   Array,
@@ -31,6 +37,7 @@ import {
   TestClock,
 } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
+import { fileLine, noticeLine } from "#connect/chat/standInInbound";
 import { reactionCopyId, slackReactionKey } from "#connect/reactions/copies";
 import { SlackOriginApplier } from "#connect/slack/applySlack";
 import {
@@ -49,6 +56,7 @@ const INSTALLATION_ID = "slack-apply-installation";
 const CHANNEL_ID = "C123";
 const BOT_USER_ID = "UBOT";
 const AARON = "U1";
+const SLACK_DOMAIN = "acme";
 
 interface SlackCall {
   readonly method: string;
@@ -63,6 +71,11 @@ class SlackCalls extends Context.Tag("test/SlackCalls")<
 class ReactionFailure extends Context.Tag("test/ReactionFailure")<
   ReactionFailure,
   Ref.Ref<Option.Option<SlackError>>
+>() {}
+
+class FileOverride extends Context.Tag("test/FileOverride")<
+  FileOverride,
+  Ref.Ref<Partial<SlackFileInfo>>
 >() {}
 
 const slackUser = (id: string): SlackBotUser => ({
@@ -86,6 +99,7 @@ const slackLayer = Layer.effect(
   Effect.gen(function* () {
     const calls = yield* SlackCalls;
     const reactionFailure = yield* ReactionFailure;
+    const fileOverride = yield* FileOverride;
 
     const record = (method: string, options: unknown) =>
       Ref.update(calls, Array.append({ method, options }));
@@ -100,15 +114,19 @@ const slackLayer = Layer.effect(
         ),
       fileInfo: (options) =>
         record("fileInfo", options).pipe(
-          Effect.as({
-            id: options.fileId,
-            name: "plan.png",
-            mimetype: "image/png",
-            size: 4,
-            urlPrivateDownload: Option.some(`https://files.slack.com/${options.fileId}`),
-            isExternal: false,
-            mode: Option.none(),
-          }),
+          Effect.zipRight(Ref.get(fileOverride)),
+          Effect.map(
+            (override): SlackFileInfo => ({
+              id: options.fileId,
+              name: "plan.png",
+              mimetype: "image/png",
+              size: 4,
+              urlPrivateDownload: Option.some(`https://files.slack.com/${options.fileId}`),
+              isExternal: false,
+              mode: Option.none(),
+              ...override,
+            }),
+          ),
         ),
       downloadPrivateFile: (options) =>
         record("downloadPrivateFile", options).pipe(
@@ -125,6 +143,7 @@ const slackLayer = Layer.effect(
     Layer.mergeAll(
       Layer.effect(SlackCalls, Ref.make<ReadonlyArray<SlackCall>>([])),
       Layer.effect(ReactionFailure, Ref.make(Option.none<SlackError>())),
+      Layer.effect(FileOverride, Ref.make<Partial<SlackFileInfo>>({})),
     ),
   ),
 );
@@ -139,18 +158,26 @@ const EncryptionLayer = AgentEnvironmentEncryption.Default.pipe(
   ),
 );
 
-const testLayer = SlackOriginApplier.DefaultWithoutDependencies.pipe(
-  Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
-  Layer.provideMerge(
-    Layer.mergeAll(
-      BackgroundJobsTestLayer,
-      slackLayer,
-      EncryptionLayer,
-      S3TestLayer,
-      BunFileSystem.layer,
+const originLayer = <Hooks>(hooks: Layer.Layer<Hooks>) =>
+  SlackOriginApplier.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        BackgroundJobsTestLayer,
+        slackLayer,
+        EncryptionLayer,
+        S3TestLayer,
+        BunFileSystem.layer,
+        hooks,
+      ),
     ),
-  ),
-  Layer.provideMerge(createAllDbsLayer({ seed: true })),
+    Layer.provideMerge(createAllDbsLayer({ seed: true })),
+  );
+
+const testLayer = originLayer(Layer.empty);
+
+const chatTestLayer = originLayer(
+  Layer.succeed(CircleChatFlag, CircleChatFlag.of({ isEnabled: () => Effect.succeed(true) })),
 );
 
 const BASE_SECONDS = Math.floor((NOW - 30 * 60_000) / 1000);
@@ -1004,5 +1031,356 @@ describe("SlackOriginApplier", () => {
         ]),
       );
     }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+const knowDomain = Effect.flatMap(PrismaService, (db) =>
+  db.connectChatInstallation.update({
+    where: { id: INSTALLATION_ID },
+    data: { externalWorkspaceDomain: SLACK_DOMAIN },
+  }),
+);
+
+const permalink = (ts: string) =>
+  `https://${SLACK_DOMAIN}.slack.com/archives/${CHANNEL_ID}/p${ts.replace(".", "")}`;
+
+const standIn = (href: Option.Option<string>) =>
+  noticeLine({
+    sentence: "A Slack message Reintersect can't show.",
+    action: "Open it in Slack.",
+    href,
+  });
+
+const hostContent = (ts: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const { host } = yield* replicasFor(ts);
+    const conversation = yield* Effect.transposeMapOption(Option.fromNullable(host.postId), (id) =>
+      db.teamMessageBoardPost.findUniqueOrThrow({ where: { id }, select: { content: true } }),
+    );
+    const reply = yield* Effect.transposeMapOption(Option.fromNullable(host.commentId), (id) =>
+      db.teamMessageBoardPostComment.findUniqueOrThrow({
+        where: { id },
+        select: { content: true },
+      }),
+    );
+
+    return Option.getOrThrow(Option.orElse(conversation, () => reply)).content;
+  });
+
+interface ChangedOptions {
+  readonly eventId: string;
+  readonly ts: string;
+  readonly message: { readonly [field: string]: unknown };
+}
+
+const change = ({ eventId, ts, message }: ChangedOptions) =>
+  deliver({
+    eventId,
+    sourceRowId: ts,
+    op: "update",
+    event: {
+      type: "message",
+      subtype: "message_changed",
+      channel: CHANNEL_ID,
+      ts: tsAt(20),
+      message: { ts, ...message },
+    },
+  });
+
+const TOMBSTONE = {
+  user: "USLACKBOT",
+  subtype: "tombstone",
+  text: "This message was deleted.",
+};
+
+describe("SlackOriginApplier readable messages", () => {
+  it.effect("stands in for a message with nothing Reintersect can show, linked to Slack", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* knowDomain;
+
+      const blocksOnly = tsAt(0);
+      const unfurlOnly = tsAt(1);
+      const forwardOnly = tsAt(2);
+      const base = { type: "message", channel: CHANNEL_ID, user: AARON, text: "" };
+
+      const outcomes = yield* Effect.forEach(
+        [
+          {
+            ...base,
+            ts: blocksOnly,
+            blocks: [{ type: "section", text: { type: "mrkdwn", text: "*Deploy finished*" } }],
+          },
+          {
+            ...base,
+            ts: unfurlOnly,
+            attachments: [{ title: "Launch plan", title_link: "https://example.com/plan" }],
+          },
+          {
+            ...base,
+            ts: forwardOnly,
+            attachments: [{ is_share: true, author_name: "Mara", text: "Shipping on Thursday." }],
+          },
+        ],
+        (event) => deliver({ eventId: `Ev-${event.ts}`, event, sourceRowId: event.ts }),
+      );
+
+      expect(outcomes).toEqual(Array.replicate(ApplyOutcome.delivered(), 3));
+      expect(yield* hostContent(blocksOnly)).toEqual(
+        documentNode([standIn(Option.some(permalink(blocksOnly)))]),
+      );
+      expect(yield* hostContent(unfurlOnly)).toEqual(
+        documentNode([standIn(Option.some(permalink(unfurlOnly)))]),
+      );
+      expect(yield* hostContent(forwardOnly)).toEqual(
+        documentNode([standIn(Option.some(permalink(forwardOnly)))]),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("stands in without a link when the workspace's Slack address is unknown", () =>
+    Effect.gen(function* () {
+      yield* setup;
+
+      const ts = tsAt(0);
+
+      yield* post({ ts, text: "" });
+
+      expect(yield* hostContent(ts)).toEqual(
+        textDocument("A Slack message Reintersect can't show."),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("stands in for an edit that empties a message and steps aside for the next", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* knowDomain;
+
+      const ts = tsAt(0);
+
+      yield* post({ ts, text: "Shipping on Thursday." });
+      yield* change({
+        eventId: "Ev-emptied",
+        ts,
+        message: { user: AARON, text: "", edited: { user: AARON, ts: tsAt(1) } },
+      });
+
+      expect(yield* hostContent(ts)).toEqual(documentNode([standIn(Option.some(permalink(ts)))]));
+
+      yield* change({
+        eventId: "Ev-refilled",
+        ts,
+        message: { user: AARON, text: "Shipping on Friday.", edited: { user: AARON, ts: tsAt(2) } },
+      });
+
+      expect(yield* hostContent(ts)).toEqual(textDocument("Shipping on Friday."));
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("names a file Slack will not hand over and keeps its line through an edit", () =>
+    Effect.gen(function* () {
+      const fileOverride = yield* FileOverride;
+
+      yield* setup;
+      yield* knowDomain;
+      yield* Ref.set(fileOverride, { name: "roadmap.gdoc", isExternal: true });
+
+      const ts = tsAt(0);
+      const line = fileLine(
+        "roadmap.gdoc is a file Reintersect can't copy. Open it in Slack.",
+        Option.some(permalink(ts)),
+      );
+
+      yield* post({ ts, text: "The plan", files: ["F1"] });
+
+      expect(yield* hostContent(ts)).toEqual(
+        documentNode([paragraphNode([textNode("The plan")]), line]),
+      );
+
+      yield* change({
+        eventId: "Ev-file-edit",
+        ts,
+        message: {
+          user: AARON,
+          text: "The plan, revised",
+          subtype: "file_share",
+          files: [{ id: "F1" }],
+          edited: { user: AARON, ts: tsAt(1) },
+        },
+      });
+
+      expect(yield* hostContent(ts)).toEqual(
+        documentNode([paragraphNode([textNode("The plan, revised")]), line]),
+      );
+      expect(yield* slackCalls("downloadPrivateFile")).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a copied file when the text beside it is edited", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* knowDomain;
+
+      const ts = tsAt(0);
+
+      yield* post({ ts, text: "The plan", files: ["F1"] });
+
+      const before = yield* hostContent(ts);
+
+      yield* change({
+        eventId: "Ev-upload-edit",
+        ts,
+        message: {
+          user: AARON,
+          text: "The plan, revised",
+          subtype: "file_share",
+          files: [{ id: "F1" }],
+          edited: { user: AARON, ts: tsAt(1) },
+        },
+      });
+
+      const after = yield* hostContent(ts);
+
+      expect(Array.map(after.content ?? [], ({ type }) => type)).toEqual(["paragraph", "image"]);
+      expect(Array.last(after.content ?? [])).toEqual(Array.last(before.content ?? []));
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps the replies of a thread parent that Slack replaced with a tombstone", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+
+      const parentTs = tsAt(0);
+      const replyTs = tsAt(3);
+      const laterTs = tsAt(6);
+
+      yield* post({ ts: parentTs, text: "Shipping on Thursday." });
+      yield* post({ ts: replyTs, text: "Thanks!", threadTs: parentTs });
+
+      const before = yield* replicasFor(parentTs);
+      const outcome = yield* change({ eventId: "Ev-tombstone", ts: parentTs, message: TOMBSTONE });
+      const after = yield* replicasFor(parentTs);
+      const later = yield* post({ ts: laterTs, text: "Still here.", threadTs: parentTs });
+      const conversation = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+        where: { id: before.host.postId ?? "" },
+        select: { title: true, content: true, comments: { select: { id: true } } },
+      });
+      const reply = yield* replicasFor(replyTs);
+      const laterReply = yield* replicasFor(laterTs);
+
+      expect(outcome).toEqual(ApplyOutcome.delivered());
+      expect(after.object.retractedAt).toBeNull();
+      expect(after.host.state).toBe("live");
+      expect(conversation.title).toEqual(textDocument("Deleted by Acme"));
+      expect(conversation.content).toEqual(textDocument("Deleted by Acme"));
+      expect(later).toEqual(ApplyOutcome.delivered());
+      expect(conversation.comments).toHaveLength(2);
+      expect(Array.map(conversation.comments, ({ id }) => id)).toEqual(
+        expect.arrayContaining([reply.host.commentId, laterReply.host.commentId]),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("removes the conversation when Slack reports the parent itself as deleted", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+
+      const parentTs = tsAt(0);
+
+      yield* post({ ts: parentTs, text: "Shipping on Thursday." });
+      yield* post({ ts: tsAt(3), text: "Thanks!", threadTs: parentTs });
+
+      const before = yield* replicasFor(parentTs);
+      const outcome = yield* deliver({
+        eventId: "Ev-parent-delete",
+        sourceRowId: parentTs,
+        op: "delete",
+        event: {
+          type: "message",
+          subtype: "message_deleted",
+          channel: CHANNEL_ID,
+          ts: tsAt(5),
+          deleted_ts: parentTs,
+          previous_message: { ts: parentTs, user: AARON, text: "Shipping on Thursday." },
+        },
+      });
+      const after = yield* replicasFor(parentTs);
+      const conversation = yield* db.teamMessageBoardPost.findUnique({
+        where: { id: before.host.postId ?? "" },
+      });
+
+      expect(outcome).toEqual(ApplyOutcome.delivered());
+      expect(after.object.retractedAt).not.toBeNull();
+      expect(after.host.state).toBe("retracted");
+      expect(conversation).toBeNull();
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("deletes a tombstoned parent that has no replies in Reintersect", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+
+      const parentTs = tsAt(0);
+
+      yield* post({ ts: parentTs, text: "Shipping on Thursday." });
+
+      const before = yield* replicasFor(parentTs);
+      const outcome = yield* change({ eventId: "Ev-tombstone", ts: parentTs, message: TOMBSTONE });
+      const after = yield* replicasFor(parentTs);
+      const conversation = yield* db.teamMessageBoardPost.findUnique({
+        where: { id: before.host.postId ?? "" },
+      });
+
+      expect(outcome).toEqual(ApplyOutcome.delivered());
+      expect(after.object.retractedAt).not.toBeNull();
+      expect(after.host.state).toBe("retracted");
+      expect(conversation).toBeNull();
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("deletes a tombstoned chat message and leaves its replies as loose messages", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+
+      const parentTs = tsAt(0);
+      const replyTs = tsAt(3);
+
+      yield* post({ ts: parentTs, text: "Shipping on Thursday." });
+      yield* post({ ts: replyTs, text: "Thanks!", threadTs: parentTs });
+
+      const before = yield* replicasFor(parentTs);
+      const reply = yield* replicasFor(replyTs);
+      const threaded = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+        where: { id: reply.host.commentId ?? "" },
+        select: { replyToMessageId: true },
+      });
+      const outcome = yield* change({ eventId: "Ev-tombstone", ts: parentTs, message: TOMBSTONE });
+      const after = yield* replicasFor(parentTs);
+      const parent = yield* db.teamMessageBoardPostComment.findUnique({
+        where: { id: before.host.commentId ?? "" },
+      });
+      const loose = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+        where: { id: reply.host.commentId ?? "" },
+        select: { content: true, replyToMessageId: true },
+      });
+
+      expect(threaded.replyToMessageId).toBe(before.host.commentId);
+      expect(outcome).toEqual(ApplyOutcome.delivered());
+      expect(after.object.retractedAt).not.toBeNull();
+      expect(after.host.state).toBe("retracted");
+      expect(parent).toBeNull();
+      expect(loose).toEqual({ content: textDocument("Thanks!"), replyToMessageId: null });
+    }).pipe(Effect.provide(chatTestLayer)),
   );
 });

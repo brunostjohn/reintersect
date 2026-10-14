@@ -1,10 +1,8 @@
 import type { DiscordConvertContext } from "@reintersect/discord-export";
 import type { DiscordError } from "@reintersect/effect/errors";
 import type { DiscordConnectChannel, DiscordRole } from "@reintersect/effect/services";
-import type { ChatConvertedInbound } from "#connect/chat/types";
 import type { DiscordInboundBase, DiscordInboundMessage } from "#connect/discord/event";
 import { PrismaService } from "@reintersect/database";
-import { convertDiscordMessage } from "@reintersect/discord-export";
 import {
   classifyDiscordDeliveryFailure,
   computeChannelPermissions,
@@ -13,9 +11,8 @@ import {
   hasPermissions,
 } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option } from "effect";
-import { toDiscordMessage } from "#chatImport/discord/crawl/toDiscordMessage";
 import { mentionedChatPeople } from "#connect/chat/mentions";
-import { contentHash } from "#connect/transform";
+import { convertDiscordWire } from "#connect/discord/inboundKinds";
 import { ConnectApplyRateLimitedError, ConnectApplyRetryableError } from "#connect/types";
 
 const CHANNEL_MENTION = /<#(\d+)>/g;
@@ -177,18 +174,11 @@ export const convertDiscordInbound = Effect.fn("connect.discord.convert")(functi
   const discord = yield* DiscordConnect;
 
   const context = yield* loadConvertContext(base, message);
-  const converted = yield* convertDiscordMessage(
-    toDiscordMessage(message.wire, { cdnBaseUrl: discord.cdnBaseUrl }),
-    context,
-  );
-  const body = Option.match(converted.content, {
-    onNone: () => [],
-    onSome: (document) => document.content ?? [],
-  });
 
-  return {
-    body,
-    plainText: converted.plainText,
-    hash: contentHash(body),
-  } satisfies ChatConvertedInbound;
+  return yield* convertDiscordWire({
+    wire: message.wire,
+    context,
+    cdnBaseUrl: discord.cdnBaseUrl,
+    guildId: base.discord.guildId,
+  });
 });

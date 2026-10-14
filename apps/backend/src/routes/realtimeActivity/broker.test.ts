@@ -3,21 +3,41 @@ import type { ConnectionState } from "./connections";
 import { NodeSdk } from "@effect/opentelemetry";
 import { describe, expect, it } from "@effect/vitest";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { activityScopeKey, orgActivityChannel } from "@reintersect/effect/schema";
+import {
+  activityScopeKey,
+  memberStatusScopeKey,
+  ONLINE_SCOPE_KEY,
+  orgActivityChannel,
+} from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
-import { Duration, Effect, Layer, Mailbox, Option, TestClock } from "effect";
+import { type Context, Duration, Effect, Layer, Mailbox, Option, TestClock } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
+import {
+  type OnlineAccess,
+  RealtimeActivityAccessCache,
+} from "#services/realtimeActivityAccessCache";
 import { makeActivityBroker } from "./broker";
 import { actorFor } from "./connections";
 
-const ORG_ID = "org1";
+const ORG_ID = "realtime-activity-broker-test-org";
 const POST_ID = "post1";
 const OTHER_POST_ID = "post2";
 const FLUSH_INTERVAL = Duration.millis(100);
 const SELF_HEAL_INTERVAL = Duration.seconds(15);
 
-const BrokerTestLayer = RealtimeActivityService.Default.pipe(Layer.provideMerge(RedisTestLayer));
+const onlineAccessByMemberId = new Map<string, OnlineAccess>();
+
+const AccessCacheStub = Layer.succeed(RealtimeActivityAccessCache, {
+  forgetOnlineAccess: () => Effect.void,
+  onlineAccess: (state: ConnectionState) =>
+    Effect.sync(() => onlineAccessByMemberId.get(state.memberId) ?? "visible"),
+} as unknown as Context.Tag.Service<typeof RealtimeActivityAccessCache>);
+
+const BrokerTestLayer = Layer.merge(
+  RealtimeActivityService.Default.pipe(Layer.provideMerge(RedisTestLayer)),
+  AccessCacheStub,
+);
 const makeBrokerOtelTestLayer = (spanExporter: InMemorySpanExporter) =>
   Layer.merge(
     BrokerTestLayer,
@@ -26,6 +46,8 @@ const makeBrokerOtelTestLayer = (spanExporter: InMemorySpanExporter) =>
       spanProcessor: new SimpleSpanProcessor(spanExporter),
     })),
   );
+
+const ONLINE_INVALIDATION = JSON.stringify({ scopeKey: ONLINE_SCOPE_KEY });
 
 const postScope = { kind: "post", postId: POST_ID } as const;
 const otherPostScope = { kind: "post", postId: OTHER_POST_ID } as const;
@@ -36,6 +58,8 @@ interface MakeConnectionOptions {
   readonly watchedTypingScopes?: readonly TypingScope[];
   readonly observedPostIds?: readonly string[];
   readonly viewingPostId?: string | null;
+  readonly online?: boolean;
+  readonly idle?: boolean;
 }
 
 const makeConnection = Effect.fn("realtimeActivity.brokerTest.makeConnection")(function* ({
@@ -44,6 +68,8 @@ const makeConnection = Effect.fn("realtimeActivity.brokerTest.makeConnection")(f
   watchedTypingScopes = [],
   observedPostIds = [],
   viewingPostId = null,
+  online = false,
+  idle = false,
 }: MakeConnectionOptions) {
   const mailbox = yield* Mailbox.make<ActivityStreamEvent>();
   return {
@@ -51,7 +77,11 @@ const makeConnection = Effect.fn("realtimeActivity.brokerTest.makeConnection")(f
     connectionId,
     focused: false,
     lastSentTyping: new Map(),
+    lastSentOnline: null,
     lastSentViewing: new Map(),
+    online,
+    idle,
+    invisible: false,
     mailbox,
     memberId,
     observedPostIds: new Set(observedPostIds),
@@ -63,6 +93,8 @@ const makeConnection = Effect.fn("realtimeActivity.brokerTest.makeConnection")(f
     lastRecordedViewingPostId: null,
     lastRecordedDmMemberId: null,
     lastRecordedAgentConversationId: null,
+    lastRecordedCircleView: null,
+    viewingChatTeamId: null,
     watchedTypingScopes: new Map(
       watchedTypingScopes.map((scope) => [activityScopeKey(scope, memberId), scope]),
     ),
@@ -81,6 +113,14 @@ const expectNoSnapshot = Effect.fn("realtimeActivity.brokerTest.expectNoSnapshot
   const snapshot = yield* state.mailbox.take.pipe(Effect.timeoutOption(Duration.zero));
   expect(Option.isNone(snapshot)).toBe(true);
 });
+
+const waitForRedis = <E, R>(check: Effect.Effect<boolean, E, R>) =>
+  check.pipe(
+    Effect.tap((done) =>
+      done ? Effect.void : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))),
+    ),
+    Effect.repeat({ until: (done) => done, times: 200 }),
+  );
 
 const flushBroker = Effect.fn("realtimeActivity.brokerTest.flushBroker")(function* () {
   yield* Effect.yieldNow();
@@ -390,4 +430,304 @@ describe("realtime activity broker", () => {
       expect(selfHealSpans.every((span) => span.parentSpanContext === undefined)).toBe(true);
     }).pipe(Effect.provide(makeBrokerOtelTestLayer(spanExporter)));
   });
+
+  it.effect("sends online connections a snapshot, then only the changes", () =>
+    Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const activity = yield* RealtimeActivityService;
+      const alice = yield* makeConnection({
+        connectionId: "conn-alice",
+        memberId: "alice",
+        online: true,
+      });
+      const bob = yield* makeConnection({ connectionId: "conn-bob", memberId: "bob" });
+      const carol = yield* makeConnection({ connectionId: "conn-carol", memberId: "carol" });
+
+      yield* activity.pulseOnline({ actor: actorFor(alice), orgId: ORG_ID, idle: false });
+      yield* broker.attach(alice);
+      yield* publishInvalidation(ONLINE_INVALIDATION);
+      yield* flushBroker();
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineSnapshot",
+        memberIds: ["alice"],
+        idleMemberIds: [],
+      });
+
+      yield* broker.attach(bob);
+      yield* activity.pulseOnline({ actor: actorFor(carol), orgId: ORG_ID, idle: false });
+      yield* flushBroker();
+
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: ["carol"],
+        offlineMemberIds: [],
+        idleMemberIds: [],
+        activeMemberIds: [],
+      });
+      yield* expectNoSnapshot(bob);
+    }).pipe(Effect.provide(BrokerTestLayer)),
+  );
+
+  it.effect("reports a released connection offline only once its grace lapses", () =>
+    Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const activity = yield* RealtimeActivityService;
+      const alice = yield* makeConnection({
+        connectionId: "conn-alice",
+        memberId: "alice",
+        online: true,
+      });
+      const carol = yield* makeConnection({ connectionId: "conn-carol", memberId: "carol" });
+      const dave = yield* makeConnection({ connectionId: "conn-dave", memberId: "dave" });
+
+      yield* activity.pulseOnline({ actor: actorFor(alice), orgId: ORG_ID, idle: false });
+      yield* activity.pulseOnline({ actor: actorFor(carol), orgId: ORG_ID, idle: false });
+      yield* broker.attach(alice);
+      yield* publishInvalidation(ONLINE_INVALIDATION);
+      yield* flushBroker();
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineSnapshot",
+        memberIds: ["alice", "carol"],
+        idleMemberIds: [],
+      });
+
+      yield* activity.releaseOnline({ actor: actorFor(carol), orgId: ORG_ID });
+      yield* TestClock.adjust(Duration.seconds(9));
+      yield* activity.pulseOnline({ actor: actorFor(dave), orgId: ORG_ID, idle: false });
+      yield* flushBroker();
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: ["dave"],
+        offlineMemberIds: [],
+        idleMemberIds: [],
+        activeMemberIds: [],
+      });
+
+      yield* TestClock.adjust(Duration.seconds(2));
+      yield* publishInvalidation(ONLINE_INVALIDATION);
+      yield* flushBroker();
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: [],
+        offlineMemberIds: ["carol"],
+        idleMemberIds: [],
+        activeMemberIds: [],
+      });
+    }).pipe(Effect.provide(BrokerTestLayer)),
+  );
+
+  it.effect("keeps a reloading member online across the release grace", () =>
+    Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const activity = yield* RealtimeActivityService;
+      const alice = yield* makeConnection({
+        connectionId: "conn-alice",
+        memberId: "alice",
+        online: true,
+      });
+      const carolBefore = yield* makeConnection({
+        connectionId: "conn-carol-1",
+        memberId: "carol",
+      });
+      const carolAfter = yield* makeConnection({ connectionId: "conn-carol-2", memberId: "carol" });
+      const dave = yield* makeConnection({ connectionId: "conn-dave", memberId: "dave" });
+
+      yield* activity.pulseOnline({ actor: actorFor(alice), orgId: ORG_ID, idle: false });
+      yield* activity.pulseOnline({ actor: actorFor(carolBefore), orgId: ORG_ID, idle: false });
+      yield* broker.attach(alice);
+      yield* publishInvalidation(ONLINE_INVALIDATION);
+      yield* flushBroker();
+      yield* expectNextSnapshot(alice);
+
+      yield* activity.releaseOnline({ actor: actorFor(carolBefore), orgId: ORG_ID });
+      yield* activity.pulseOnline({ actor: actorFor(carolAfter), orgId: ORG_ID, idle: false });
+      yield* flushBroker();
+      yield* TestClock.adjust(Duration.seconds(11));
+      yield* activity.pulseOnline({ actor: actorFor(dave), orgId: ORG_ID, idle: false });
+      yield* flushBroker();
+
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: ["dave"],
+        offlineMemberIds: [],
+        idleMemberIds: [],
+        activeMemberIds: [],
+      });
+    }).pipe(Effect.provide(BrokerTestLayer)),
+  );
+
+  it.effect("does no online work for an org whose attached connections are all offline", () => {
+    const spanExporter = new InMemorySpanExporter();
+    return Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const activity = yield* RealtimeActivityService;
+      const alice = yield* makeConnection({ connectionId: "conn-alice", memberId: "alice" });
+      const bob = yield* makeConnection({ connectionId: "conn-bob", memberId: "bob" });
+
+      yield* activity.pulseOnline({
+        actor: actorFor(bob),
+        orgId: ORG_ID,
+        idle: false,
+        silent: true,
+      });
+      yield* broker.attach(alice);
+      yield* broker.attach(bob);
+      yield* Effect.yieldNow();
+      spanExporter.reset();
+
+      yield* TestClock.adjust(Duration.seconds(40));
+      yield* Effect.yieldNow();
+
+      const spanNames = spanExporter.getFinishedSpans().map((span) => span.name);
+      expect(spanNames).toContain("realtimeActivity.broker.selfHealOrg");
+      expect(spanNames).not.toContain("realtimeActivity.broker.flushPending");
+      expect(spanNames).not.toContain("realtimeActivity.broker.refreshOnlineWatchers");
+      expect(spanNames).not.toContain("realtimeActivity.onlinePresence");
+      yield* expectNoSnapshot(alice);
+      yield* expectNoSnapshot(bob);
+    }).pipe(Effect.provide(makeBrokerOtelTestLayer(spanExporter)));
+  });
+
+  it.effect("reports a lapsed member offline through the self-heal alone", () =>
+    Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const activity = yield* RealtimeActivityService;
+      const alice = yield* makeConnection({
+        connectionId: "conn-alice",
+        memberId: "alice",
+        online: true,
+      });
+      const carol = yield* makeConnection({ connectionId: "conn-carol", memberId: "carol" });
+
+      yield* activity.pulseOnline({
+        actor: actorFor(alice),
+        orgId: ORG_ID,
+        idle: false,
+        silent: true,
+      });
+      yield* activity.pulseOnline({
+        actor: actorFor(carol),
+        orgId: ORG_ID,
+        idle: false,
+        silent: true,
+      });
+      yield* broker.attach(alice);
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineSnapshot",
+        memberIds: ["alice", "carol"],
+        idleMemberIds: [],
+      });
+
+      yield* activity.releaseOnline({ actor: actorFor(carol), orgId: ORG_ID });
+      yield* TestClock.adjust(SELF_HEAL_INTERVAL);
+      yield* TestClock.adjust(SELF_HEAL_INTERVAL);
+      yield* Effect.yieldNow();
+
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: [],
+        offlineMemberIds: ["carol"],
+        idleMemberIds: [],
+        activeMemberIds: [],
+      });
+    }).pipe(Effect.provide(BrokerTestLayer)),
+  );
+
+  it.effect("tells watchers when a member goes idle and comes back", () =>
+    Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const activity = yield* RealtimeActivityService;
+      const alice = yield* makeConnection({
+        connectionId: "conn-alice",
+        memberId: "alice",
+        online: true,
+      });
+      const carol = yield* makeConnection({ connectionId: "conn-carol", memberId: "carol" });
+
+      yield* activity.pulseOnline({ actor: actorFor(carol), orgId: ORG_ID, idle: true });
+      yield* broker.attach(alice);
+      yield* publishInvalidation(ONLINE_INVALIDATION);
+      yield* flushBroker();
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineSnapshot",
+        memberIds: ["carol"],
+        idleMemberIds: ["carol"],
+      });
+
+      yield* activity.pulseOnline({ actor: actorFor(carol), orgId: ORG_ID, idle: false });
+      yield* flushBroker();
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: [],
+        offlineMemberIds: [],
+        idleMemberIds: [],
+        activeMemberIds: ["carol"],
+      });
+
+      yield* activity.pulseOnline({ actor: actorFor(carol), orgId: ORG_ID, idle: true });
+      yield* flushBroker();
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: [],
+        offlineMemberIds: [],
+        idleMemberIds: ["carol"],
+        activeMemberIds: [],
+      });
+    }).pipe(Effect.provide(BrokerTestLayer)),
+  );
+
+  it.effect("withdraws a member who chooses to appear offline and keeps them watching", () =>
+    Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const activity = yield* RealtimeActivityService;
+      const alice = yield* makeConnection({
+        connectionId: "conn-alice",
+        memberId: "alice",
+        online: true,
+      });
+      const carol = yield* makeConnection({
+        connectionId: "conn-carol",
+        memberId: "carol",
+        online: true,
+      });
+
+      yield* activity.pulseOnline({ actor: actorFor(alice), orgId: ORG_ID, idle: false });
+      yield* activity.pulseOnline({ actor: actorFor(carol), orgId: ORG_ID, idle: false });
+      yield* broker.attach(alice);
+      yield* broker.attach(carol);
+      yield* publishInvalidation(ONLINE_INVALIDATION);
+      yield* flushBroker();
+      yield* expectNextSnapshot(alice);
+      yield* expectNextSnapshot(carol);
+
+      onlineAccessByMemberId.set("carol", "hidden");
+      yield* publishInvalidation(JSON.stringify({ scopeKey: memberStatusScopeKey("carol") }));
+      yield* flushBroker();
+      yield* waitForRedis(
+        activity
+          .onlinePresence(ORG_ID)
+          .pipe(Effect.map(({ memberIds }) => !memberIds.includes("carol"))),
+      );
+      onlineAccessByMemberId.delete("carol");
+      yield* publishInvalidation(ONLINE_INVALIDATION);
+      yield* flushBroker();
+
+      expect(carol).toMatchObject({ online: true, invisible: true });
+      expect(yield* expectNextSnapshot(alice)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: [],
+        offlineMemberIds: ["carol"],
+        idleMemberIds: [],
+        activeMemberIds: [],
+      });
+      expect(yield* expectNextSnapshot(carol)).toStrictEqual({
+        kind: "onlineChanged",
+        onlineMemberIds: [],
+        offlineMemberIds: ["carol"],
+        idleMemberIds: [],
+        activeMemberIds: [],
+      });
+      expect((yield* activity.onlinePresence(ORG_ID)).memberIds).toStrictEqual(["alice"]);
+    }).pipe(Effect.provide(BrokerTestLayer)),
+  );
 });

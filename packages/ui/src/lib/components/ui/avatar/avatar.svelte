@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Avatar as AvatarPrimitive } from "bits-ui";
+  import { AVATAR_ROOT_CLASS } from "#lib/components/ui/avatar/avatarClasses.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -9,8 +10,4 @@
   }: AvatarPrimitive.RootProps = $props();
 </script>
 
-<AvatarPrimitive.Root
-  bind:ref
-  class={cn("relative flex size-10 shrink-0 select-none overflow-hidden rounded-full", className)}
-  {...restProps}
-/>
+<AvatarPrimitive.Root bind:ref class={cn(AVATAR_ROOT_CLASS, className)} {...restProps} />

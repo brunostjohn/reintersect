@@ -194,7 +194,7 @@
     </Drawer.Trigger>
   </Drawer.Root>
 {:else}
-  <HoverCard.Root bind:open={() => open, setOpen} openDelay={700} closeDelay={120}>
+  <HoverCard.Root bind:open={() => open, setOpen} openDelay={750} closeDelay={120}>
     <HoverCard.Trigger>
       {#snippet child(_trigger)}
         {@render mentionTrigger(_trigger.props)}

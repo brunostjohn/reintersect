@@ -164,7 +164,7 @@ export const updateDiscordBotMessage = Effect.fn("connect.discord.updateBotMessa
 
 interface BotEchoOptions {
   readonly context: DiscordDeliveryContext;
-  readonly conversation: DiscordConversation;
+  readonly conversation: Option.Option<DiscordConversation>;
   readonly rendering: DiscordBotRendering;
 }
 
@@ -175,9 +175,11 @@ const findBotEcho = Effect.fn("connect.discord.findBotEcho")(function* ({
 }: BotEchoOptions) {
   const discord = yield* DiscordConnect;
 
-  const thread = Option.orElse(conversation.threadId, () =>
-    Option.liftPredicate(conversation.anchorId, () => context.forumLike),
-  );
+  const thread = Option.match(conversation, {
+    onNone: () => Option.some(context.channelId),
+    onSome: ({ threadId, anchorId }) =>
+      Option.orElse(threadId, () => Option.liftPredicate(anchorId, () => context.forumLike)),
+  });
   const attempt = Option.fromNullable(context.delivery.attemptStartedAt);
 
   if (Option.isNone(thread) || Option.isNone(attempt)) return Option.none<string>();
@@ -207,7 +209,7 @@ const findBotEcho = Effect.fn("connect.discord.findBotEcho")(function* ({
 export interface UpsertDiscordBotMessageOptions {
   readonly context: DiscordDeliveryContext;
   readonly objectId: string;
-  readonly conversation: DiscordConversation;
+  readonly conversation: Option.Option<DiscordConversation>;
   readonly rootPostId: string;
   readonly rendering: DiscordBotRendering;
   readonly postable: boolean;
@@ -217,7 +219,7 @@ interface RecordBotMessageOptions {
   readonly replicaId: string;
   readonly messageId: string;
   readonly anchorId: string;
-  readonly threadId: string;
+  readonly threadId: string | null;
   readonly hash: string;
 }
 
@@ -279,7 +281,9 @@ export const upsertDiscordBotMessage = Effect.fn("connect.discord.upsertBotMessa
   if (!postable) return DiscordBotMessageResult.Skipped({ reason: CONNECT_NOT_POSTABLE_CODE });
 
   const pending = yield* ensureReplica(key);
-  const threadId = yield* ensureDiscordThread({ context, conversation, rootPostId });
+  const threadId = yield* Effect.transposeMapOption(conversation, (opened) =>
+    ensureDiscordThread({ context, conversation: opened, rootPostId }),
+  );
   const echo = yield* Effect.transposeMapOption(existing, () =>
     findBotEcho({ context, conversation, rendering }),
   ).pipe(Effect.map(Option.flatten));
@@ -288,7 +292,7 @@ export const upsertDiscordBotMessage = Effect.fn("connect.discord.upsertBotMessa
     onNone: () =>
       discord
         .createBotMessage({
-          channelId: threadId,
+          channelId: Option.getOrElse(threadId, () => context.channelId),
           embeds: rendering.embeds,
           components: rendering.components,
           allowedMentions: NO_MENTIONS,
@@ -299,8 +303,11 @@ export const upsertDiscordBotMessage = Effect.fn("connect.discord.upsertBotMessa
   yield* recordBotMessage({
     replicaId: pending.id,
     messageId,
-    anchorId: conversation.anchorId,
-    threadId,
+    anchorId: Option.match(conversation, {
+      onNone: () => messageId,
+      onSome: ({ anchorId }) => anchorId,
+    }),
+    threadId: Option.getOrNull(threadId),
     hash: rendering.hash,
   });
 

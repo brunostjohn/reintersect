@@ -58,6 +58,13 @@
       href: undefined,
     },
   };
+  const derivedConversation: ReintersectPostData = {
+    ...agentConversation,
+    id: "post_4",
+    title: { type: "doc", content: [{ type: "paragraph" }] },
+    aiGeneratedTitle: "Weekly planning call moved to Tuesday at 10am",
+    href: "/circles/product/conversation/post_4",
+  };
   const slackPeerConversation: ReintersectPostData = {
     ...conversation,
     id: "post_2",
@@ -175,6 +182,10 @@
 <Story
   name="Conversation by the agent"
   args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, data: { post: agentConversation } }}
+/>
+<Story
+  name="Conversation derived from chat"
+  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, data: { post: derivedConversation } }}
 />
 <Story
   name="Conversation by a Slack peer"

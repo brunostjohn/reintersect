@@ -1,7 +1,9 @@
 import type { ThreadPromotionPlan } from "#chatImport/promotionPlan";
 import { PrismaService } from "@reintersect/database";
+import { writeConversationSurface } from "@reintersect/database/circleChat/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
-import { Array, Duration, Effect, Equal, Order, Schema } from "effect";
+import { surfaceTitle } from "@reintersect/zero/mutations";
+import { Array, Duration, Effect, Equal, Option, Order, Schema } from "effect";
 import { uploadedFileKeys } from "#chatImport/promotionPlan";
 
 const PROMOTION_TRANSACTION_TIMEOUT = Duration.seconds(30);
@@ -24,6 +26,7 @@ interface WriteThreadPromotionOptions {
   readonly teamId: string;
   readonly plan: ThreadPromotionPlan;
   readonly promotedAt: Date;
+  readonly materialize?: boolean;
 }
 
 export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")(function* ({
@@ -31,6 +34,7 @@ export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")
   teamId,
   plan,
   promotedAt,
+  materialize = false,
 }: WriteThreadPromotionOptions) {
   const db = yield* PrismaService;
 
@@ -95,6 +99,7 @@ export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")
           id: comment.id,
           content: comment.content,
           postId,
+          teamId,
           createdAt: comment.createdAt,
           updatedAt: comment.createdAt,
           authorId: comment.authorId,
@@ -111,11 +116,18 @@ export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")
           replyId: comment.id,
         })),
       });
+      yield* writeConversationSurface({
+        postId,
+        title: surfaceTitle({ title: plan.title, aiGeneratedTitle: null }),
+        feedEventId: Option.some(postEventId),
+      });
       yield* Effect.when(
         db.$executeRaw(Prisma.sql`
           UPDATE "fileUploads" AS f
           SET "uploadLocation" = v.upload_location::"UploadLocation",
             "locationId" = v.location_id,
+            "teamId" = ${teamId},
+            "commentId" = CASE WHEN v.upload_location = 'Comment' THEN v.location_id END,
             "updatedAt" = (now() AT TIME ZONE 'UTC')
           FROM unnest(
             ${Array.map(uploads, ({ fileUploadId }) => fileUploadId)}::text[],
@@ -130,7 +142,11 @@ export const writeThreadPromotion = Effect.fn("chatImport.writeThreadPromotion")
         UPDATE "ChatArchiveMessage" AS m
         SET "postId" = v.post_id,
           "commentId" = v.comment_id,
-          "promotedAt" = ${promotedAt}::timestamp(3)
+          "promotedAt" = ${promotedAt}::timestamp(3),
+          "materializedAt" = CASE
+            WHEN ${materialize} THEN ${promotedAt}::timestamp(3)
+            ELSE m."materializedAt"
+          END
         FROM unnest(
           ${messageIds}::text[],
           ${[postId, ...Array.map(comments, () => null)]}::text[],

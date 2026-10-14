@@ -3,6 +3,7 @@ import type {
   ViewConversationSummary,
   ViewEventRow,
   ViewerEdgeState,
+  ViewerListEntry,
   ViewerListTarget,
   ViewerNeighbour,
   ViewerRun,
@@ -17,7 +18,7 @@ const LANDING_INSET_PX = 16;
 
 const FLOW_WINDOW_ROWS = 100;
 
-const dedupeById = <TRow extends { readonly id: string }>(rows: ReadonlyArray<TRow>) => {
+export const dedupeById = <TRow extends { readonly id: string }>(rows: ReadonlyArray<TRow>) => {
   const seen = new Set<string>();
 
   return Array.filter(rows, ({ id }) => {
@@ -134,6 +135,7 @@ export interface LandingOffsetOptions {
 export const landingOffset = ({ target, start, size, viewport, max }: LandingOffsetOptions) => {
   const offset = Match.value(target).pipe(
     Match.when({ placement: "offset" }, ({ offset: within }) => start + within),
+    Match.when({ placement: "end" }, () => max),
     Match.when(
       () => size + LANDING_INSET_PX * 2 >= viewport,
       () => start - LANDING_INSET_PX,
@@ -164,6 +166,20 @@ export const flowWindow = ({ count, anchor }: FlowWindowOptions) => {
 
   return { from, to: Math.min(count, from + FLOW_WINDOW_ROWS) };
 };
+
+export interface EntryListTargetOptions<TRow> {
+  readonly rows: ReadonlyArray<TRow>;
+  readonly entry: ViewerListEntry;
+  readonly keyOf: (row: TRow) => string;
+}
+
+export const entryListTarget = <TRow>({ rows, entry, keyOf }: EntryListTargetOptions<TRow>) =>
+  Option.getOrNull(
+    Option.map(
+      Option.filter(Array.last(rows), () => entry === "end"),
+      (last): ViewerListTarget => ({ key: keyOf(last), placement: "end" }),
+    ),
+  );
 
 export const hasVideoTokens = (resources: ReadonlyArray<ViewResources>) =>
   Array.some(resources, ({ videos }) => Record.some(videos, ({ tokens }) => tokens !== null));

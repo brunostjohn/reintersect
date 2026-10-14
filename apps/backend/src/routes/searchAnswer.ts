@@ -1,17 +1,13 @@
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { AgentMemory } from "@reintersect/agent-memory";
-import {
-  resolveSubscriptionRoute,
-  subscriptionRoutingEnabled,
-} from "@reintersect/background-jobs/memory";
 import { AiObservabilityFromConfig } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { Api } from "#api";
-import { memoryExtrasEnabled } from "#memoryExtrasFlag";
 import { CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
+import { searchAnswerStreamHandler } from "#routes/searchAnswerStream";
 import { searchSettledHandler } from "#routes/searchSettled";
 import { searchAnswerText } from "#searchAnswer/generation";
-import { searchAnswerRetrieval } from "#searchAnswer/retrieval";
+import { prepareSearchAnswer } from "#searchAnswer/prepare";
 
 const nothingToAnswer = HttpServerResponse.empty({ status: 204 });
 
@@ -23,42 +19,13 @@ export const searchAnswerHandler = HttpApiBuilder.handler(
     function* ({ payload: { query } }) {
       const { member, org, user } = yield* CurrentPaid;
 
-      const extrasEnabled = yield* memoryExtrasEnabled({ org, user });
-      const routingEnabled = yield* subscriptionRoutingEnabled;
+      const prepared = yield* prepareSearchAnswer({ memberId: member.id, org, query, user });
 
-      if (!(extrasEnabled && routingEnabled)) return nothingToAnswer;
+      if (Option.isNone(prepared)) return nothingToAnswer;
 
-      const { route } = yield* resolveSubscriptionRoute({
-        turnModelId: undefined,
-        turnProvider: undefined,
-        userId: user.id,
-      });
+      const answer = yield* searchAnswerText({ ...prepared.value, orgId: org.id, query });
 
-      if (route.kind !== "subscription") return nothingToAnswer;
-
-      const sources = yield* searchAnswerRetrieval({
-        memberId: member.id,
-        orgId: org.id,
-        query,
-        userId: user.id,
-      });
-
-      if (sources.facts.length === 0 && sources.passages.length === 0) return nothingToAnswer;
-
-      const answer = yield* searchAnswerText({ orgId: org.id, query, route, sources });
-
-      if (Option.isNone(answer)) return nothingToAnswer;
-
-      yield* Effect.annotateCurrentSpan({
-        "search.answer.citations": answer.value.citations.length,
-        "search.answer.facts": sources.facts.length,
-        "search.answer.member_id": member.id,
-        "search.answer.model_provider": route.modelProvider,
-        "search.answer.passages": sources.passages.length,
-        "search.answer.people": sources.people.length,
-      });
-
-      return answer.value;
+      return Option.getOrElse(answer, () => nothingToAnswer);
     },
     (effect) =>
       effect.pipe(
@@ -74,6 +41,7 @@ export const searchAnswerHandler = HttpApiBuilder.handler(
 export const SearchApiLive = HttpApiBuilder.group(Api, "Search", (handlers) =>
   handlers
     .handle("searchAnswer", searchAnswerHandler)
+    .handle("searchAnswerStream", searchAnswerStreamHandler)
     .handle("searchSettled", searchSettledHandler),
 ).pipe(
   Layer.provide(PaidMiddlewareLive),

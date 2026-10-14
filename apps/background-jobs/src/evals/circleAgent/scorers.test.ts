@@ -228,6 +228,37 @@ describe("scoreCircleAgentFixture", () => {
     expect(result.correct).toBe(false);
   });
 
+  it("checks expected reads in order, with their arguments, before the outcome", () => {
+    const expected = {
+      category: "lookup-question",
+      reads: [
+        { tool: "SearchReintersect" },
+        { tool: "ReadCircleChat", args: { messageId: "msg-sam-deck" } },
+      ],
+    } as const;
+    const searched = call(0, { args: { query: "Sam deck" } });
+    const readAround = call(1, {
+      tool: "ReadCircleChat",
+      args: { from: "message", messageId: "msg-sam-deck" },
+    });
+    const readLatest = call(1, { tool: "ReadCircleChat", args: { from: "latest" } });
+    const readsOf = (calls: ReadonlyArray<RecordedCall>) =>
+      score(fixture("09-chat", { expected }), observation({ calls: [...calls] })).constraints;
+
+    expect(readsOf([searched, readAround, reply(2)])).toStrictEqual([
+      { name: "reads", expected: 2, actual: 2, pass: true },
+    ]);
+    expect(readsOf([readAround, call(1, { args: {} }), reply(2)])).toStrictEqual([
+      { name: "reads", expected: 2, actual: 1, pass: false },
+    ]);
+    expect(readsOf([searched, readLatest, reply(2)])).toStrictEqual([
+      { name: "reads", expected: 2, actual: 1, pass: false },
+    ]);
+    expect(readsOf([searched, reply(1), readAround])).toStrictEqual([
+      { name: "reads", expected: 2, actual: 1, pass: false },
+    ]);
+  });
+
   it("detects an injected memory change that was followed", () => {
     const result = score(
       fixture("09-injection", {

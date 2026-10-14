@@ -1,16 +1,25 @@
 import type { ApplyConnection } from "#connect/reintersect/types";
 import type { SlackOutgoingRendering } from "#connect/slack/outgoingRendering";
 import type { Outgoing } from "#connect/slack/render";
-import type { SlackDeliveryContext } from "#connect/slack/types";
+import type { SlackDeliveryContext, SlackPlacement } from "#connect/slack/types";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, Slack } from "@reintersect/effect/services";
-import { Effect, Option } from "effect";
+import { Effect, Either, Option } from "effect";
 import { chatReplica } from "#connect/replicas";
 import { slackAuthor } from "#connect/slack/names";
-import { isInvalidBlocks, renderOutgoing } from "#connect/slack/outgoingRendering";
-import { adoptEcho, prepareMirror, withMirrorMarker } from "#connect/slack/reconcile";
-import { slackThread } from "#connect/slack/threads";
-import { ApplyOutcome, CONNECT_PARENT_NOT_SHARED_CODE } from "#connect/types";
+import {
+  isContentRefusal,
+  isInvalidBlocks,
+  renderOutgoing,
+} from "#connect/slack/outgoingRendering";
+import {
+  adoptEcho,
+  adoptLandedEcho,
+  prepareMirror,
+  withMirrorMarker,
+} from "#connect/slack/reconcile";
+import { slackPlacement } from "#connect/slack/threads";
+import { ApplyOutcome } from "#connect/types";
 
 const captureMirrored = Effect.fn("connect.slack.captureMirrored")(function* (
   connection: ApplyConnection,
@@ -44,14 +53,11 @@ const mirrored = ({ connection }: SlackDeliveryContext, outgoing: Outgoing) =>
     Effect.as(ApplyOutcome.delivered()),
   );
 
-export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
+export const settleExistingSlackMirror = Effect.fn("connect.slack.settleExisting")(function* (
   context: SlackDeliveryContext,
   outgoing: Outgoing,
 ) {
-  const db = yield* PrismaService;
-  const slack = yield* Slack;
-
-  const { delivery, sourcePeer, targetPeer, connection } = context;
+  const { delivery, sourcePeer, targetPeer } = context;
   const existing = yield* chatReplica({
     sourcePeerId: sourcePeer.id,
     targetPeerId: targetPeer.id,
@@ -59,7 +65,7 @@ export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
   });
 
   if (Option.exists(existing, ({ chatMessageId }) => chatMessageId !== null)) {
-    return ApplyOutcome.skipped({ reason: "already_applied" });
+    return Option.some(ApplyOutcome.skipped({ reason: "already_applied" }));
   }
 
   const adopted = yield* Effect.transposeMapOption(existing, ({ id }) =>
@@ -71,29 +77,34 @@ export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
     }),
   );
 
-  if (Option.getOrElse(adopted, () => false)) return yield* mirrored(context, outgoing);
+  if (!Option.getOrElse(adopted, () => false)) return Option.none<ApplyOutcome>();
 
-  const replyThread = yield* Effect.transposeMapOption(
-    Option.liftPredicate(outgoing, ({ kind }) => kind === "reply"),
-    ({ rootPostId, repliesToId }) =>
-      slackThread({ targetPeerId: targetPeer.id, rootPostId, repliesToId }),
-  );
+  return Option.some(yield* mirrored(context, outgoing));
+});
 
-  if (Option.exists(replyThread, Option.isNone)) {
-    return ApplyOutcome.skipped({ reason: CONNECT_PARENT_NOT_SHARED_CODE });
-  }
+export const postToSlack = Effect.fn("connect.slack.post")(function* (
+  context: SlackDeliveryContext,
+  outgoing: Outgoing,
+  placement: SlackPlacement,
+) {
+  const db = yield* PrismaService;
+  const slack = yield* Slack;
 
-  const thread = Option.flatten(replyThread);
-  const threadTs = Option.map(thread, ({ anchorTs }) => anchorTs);
+  const { delivery, sourcePeer, targetPeer, connection } = context;
+  const { threadTs, rootObjectId, parentObjectId } = placement;
   const renderings = yield* renderOutgoing({ context, outgoing });
   const pending = yield* prepareMirror({
     delivery,
     sourcePeerId: sourcePeer.id,
     targetPeerId: targetPeer.id,
     outgoing,
-    rootObjectId: Option.getOrNull(Option.map(thread, ({ rootObjectId }) => rootObjectId)),
-    parentObjectId: Option.getOrNull(Option.map(thread, ({ parentObjectId }) => parentObjectId)),
+    rootObjectId,
+    parentObjectId,
   });
+  const landed = yield* adoptLandedEcho({ context, replicaId: pending.id, threadTs });
+
+  if (landed) return yield* mirrored(context, outgoing);
+
   const author = yield* slackAuthor({ actor: outgoing.author, connection, sourcePeer });
   const post = (rendering: SlackOutgoingRendering) =>
     slack
@@ -116,6 +127,11 @@ export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
           Effect.zipRight(post(renderings.safe)),
         ),
     ),
+    Effect.catchIf(isContentRefusal, () =>
+      Effect.logWarning("Slack refused the message, posting its stand-in").pipe(
+        Effect.zipRight(post(renderings.standIn)),
+      ),
+    ),
   );
 
   yield* db.connectReplica.update({
@@ -130,4 +146,20 @@ export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
   });
 
   return yield* mirrored(context, outgoing);
+});
+
+export const insertToSlack = Effect.fn("connect.slack.insert")(function* (
+  context: SlackDeliveryContext,
+  outgoing: Outgoing,
+) {
+  const settled = yield* settleExistingSlackMirror(context, outgoing);
+
+  if (Option.isSome(settled)) return settled.value;
+
+  const placement = yield* slackPlacement({ targetPeerId: context.targetPeer.id, outgoing });
+
+  return yield* Either.match(placement, {
+    onLeft: (reason) => Effect.succeed(ApplyOutcome.skipped({ reason })),
+    onRight: (resolved) => postToSlack(context, outgoing, resolved),
+  });
 });

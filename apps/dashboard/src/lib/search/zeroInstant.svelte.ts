@@ -13,13 +13,14 @@ import type {
   SearchResult,
 } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { hasActorIdentitySource } from "@reintersect/effect/clientUtils";
+import { conversationHasByline, hasActorIdentitySource } from "@reintersect/effect/clientUtils";
 import { filePreviewKind } from "@reintersect/effect/types";
 import { queries } from "@reintersect/zero";
 import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
 import { Match, Option } from "effect";
 import { Debounced } from "runed";
 import { useZeroQuery } from "$lib/components/zero";
+import { conversationRowTitle } from "$lib/conversationTitle";
 import { actorAvatarUrl, actorIdentity } from "$lib/identity/actorIdentity";
 import { toolkitLogoUrl } from "$lib/utils";
 import { categoryIncludesKind } from "./categories";
@@ -50,6 +51,7 @@ interface CircleSource {
 interface PostSource {
   readonly id: string;
   readonly teamId: string;
+  readonly title?: unknown;
   readonly aiGeneratedTitle: string | null;
   readonly team?: CircleSource;
   readonly author?: ActorIdentitySource;
@@ -154,18 +156,26 @@ const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
     Option.getOrNull,
   );
 
-export const postResultOf = (post: PostSource): PostSearchResult => ({
-  key: resultKey("post", post.id),
-  kind: "post",
-  id: post.id,
-  title: post.aiGeneratedTitle || UNTITLED_POST,
-  context: post.team?.name ?? "",
-  teamId: post.teamId,
-  circleSlug: post.team?.slug ?? "",
-  circleEmoji: post.team?.emoji ?? null,
-  circleName: post.team?.name ?? "",
-  author: searchAuthorOf(post.author),
-});
+const postTitleOf = (post: PostSource) =>
+  Option.getOrElse(conversationRowTitle(post), () => UNTITLED_POST);
+
+export const postResultOf = (post: PostSource): PostSearchResult => {
+  const derived = !conversationHasByline(post.author?.kind);
+
+  return {
+    key: resultKey("post", post.id),
+    kind: "post",
+    id: post.id,
+    title: postTitleOf(post),
+    context: post.team?.name ?? "",
+    teamId: post.teamId,
+    circleSlug: post.team?.slug ?? "",
+    circleEmoji: post.team?.emoji ?? null,
+    circleName: post.team?.name ?? "",
+    author: derived ? null : searchAuthorOf(post.author),
+    derived,
+  };
+};
 
 export const decisionResultOf = ({
   decision,
@@ -188,7 +198,7 @@ export const decisionResultOfPost = (post: PostSource): DecisionSearchResult => 
   key: resultKey("decision", post.id),
   kind: "decision",
   id: post.id,
-  title: post.aiGeneratedTitle || UNTITLED_POST,
+  title: postTitleOf(post),
   context: post.team?.name ?? "",
   teamId: post.teamId,
   postId: post.id,

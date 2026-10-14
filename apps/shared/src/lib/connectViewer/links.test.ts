@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   connectConversationPagePath,
+  connectMessagePagePath,
   connectStartUrl,
   connectViewerApiUrl,
   connectViewerSignInPath,
@@ -71,6 +72,17 @@ describe("connectConversationPagePath", () => {
     );
     expect(connectConversationPagePath({ ...VIEW, postId: "post_1", replyId: null })).toBe(
       "/connect/cmconnect7k2m9x/q3Vb8Zp1-xY_4mT0/c/post_1",
+    );
+  });
+});
+
+describe("connectMessagePagePath", () => {
+  it("keeps a linked message in the query, where the server and the sign-in return can read it", () => {
+    expect(connectMessagePagePath({ ...VIEW, messageId: "message_2" })).toBe(
+      "/connect/cmconnect7k2m9x/q3Vb8Zp1-xY_4mT0?message=message_2",
+    );
+    expect(connectMessagePagePath({ ...VIEW, messageId: null })).toBe(
+      "/connect/cmconnect7k2m9x/q3Vb8Zp1-xY_4mT0",
     );
   });
 });

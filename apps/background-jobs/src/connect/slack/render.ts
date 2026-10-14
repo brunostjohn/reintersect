@@ -10,11 +10,12 @@ import { actorIdentity, deriveConnectKey, shareUrl } from "@reintersect/effect/u
 import { documentNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
 import { Effect, Either, Match, Option, pipe } from "effect";
 import { deliveryPolicy } from "#connect/policy";
+import { CONNECT_CHAT_CONVERSATION_CODE, CONNECT_CHAT_MESSAGE_CODE } from "#connect/types";
 
 export interface Outgoing {
-  readonly kind: "post" | "reply";
+  readonly kind: "post" | "reply" | "message";
   readonly originRowId: string;
-  readonly rootPostId: string;
+  readonly rootPostId: string | null;
   readonly repliesToId: string | null;
   readonly title: Option.Option<JSONContent>;
   readonly content: JSONContent;
@@ -28,6 +29,7 @@ const SOURCE_POST_SELECT = {
   title: true,
   content: true,
   appStreamId: true,
+  fromChat: true,
   author: { select: ACTOR_IDENTITY_SELECT },
   connectReplica: ORIGIN_SELECT,
 } satisfies Prisma.TeamMessageBoardPostSelect;
@@ -36,12 +38,12 @@ const SOURCE_REPLY_SELECT = {
   id: true,
   content: true,
   internal: true,
-  postId: true,
   repliesToId: true,
-  post: { select: { appStreamId: true, author: { select: { kind: true } } } },
+  post: { select: { id: true, appStreamId: true, author: { select: { kind: true } } } },
   repliesTo: { select: { author: { select: ACTOR_IDENTITY_SELECT } } },
   author: { select: ACTOR_IDENTITY_SELECT },
   connectReplica: ORIGIN_SELECT,
+  streamEntry: { select: { id: true } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
 type LoadOutgoingOptions = Pick<ApplyDeliveryOptions, "delivery" | "sourcePeer">;
@@ -68,7 +70,7 @@ const decide = ({ options: { delivery, sourcePeer }, source, outgoing }: DecideO
     }),
   );
 
-const withReplyingTo = (content: JSONContent, repliedToName: Option.Option<string>) =>
+export const withReplyingTo = (content: JSONContent, repliedToName: Option.Option<string>) =>
   Option.match(repliedToName, {
     onNone: () => content,
     onSome: (name) =>
@@ -84,6 +86,10 @@ const loadPost = Effect.fn("connect.slack.loadPost")(function* (options: LoadOut
   const post = yield* db.teamMessageBoardPost
     .findUnique({ where: { id: options.delivery.sourceRowId }, select: SOURCE_POST_SELECT })
     .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.exists(post, ({ fromChat }) => fromChat)) {
+    return Either.left(CONNECT_CHAT_CONVERSATION_CODE);
+  }
 
   return decide({
     options,
@@ -111,7 +117,17 @@ const loadReply = Effect.fn("connect.slack.loadReply")(function* (options: LoadO
 
   const reply = yield* db.teamMessageBoardPostComment
     .findUnique({ where: { id: options.delivery.sourceRowId }, select: SOURCE_REPLY_SELECT })
-    .pipe(Effect.map(Option.fromNullable));
+    .pipe(
+      Effect.map((row) =>
+        Option.flatMap(Option.fromNullable(row), ({ post, ...filed }) =>
+          Option.map(Option.fromNullable(post), (root) => ({ ...filed, post: root })),
+        ),
+      ),
+    );
+
+  if (Option.exists(reply, ({ streamEntry }) => streamEntry !== null)) {
+    return Either.left(CONNECT_CHAT_MESSAGE_CODE);
+  }
 
   return decide({
     options,
@@ -125,7 +141,7 @@ const loadReply = Effect.fn("connect.slack.loadReply")(function* (options: LoadO
     outgoing: Option.map(reply, (row) => ({
       kind: "reply" as const,
       originRowId: row.id,
-      rootPostId: row.postId,
+      rootPostId: row.post.id,
       repliesToId: row.repliesToId,
       title: Option.none(),
       content: withReplyingTo(
@@ -146,13 +162,18 @@ export const loadOutgoing = (options: LoadOutgoingOptions) =>
 export interface ConversationViewUrlOptions {
   readonly connection: ApplyConnection;
   readonly sourcePeerId: string;
+  readonly rootPostId: string | null;
+}
+
+interface HostMirrorPostIdOptions {
+  readonly connection: ApplyConnection;
   readonly rootPostId: string;
 }
 
 export const hostMirrorPostId = Effect.fn("connect.slack.hostMirrorPostId")(function* ({
   connection,
   rootPostId,
-}: Omit<ConversationViewUrlOptions, "sourcePeerId">) {
+}: HostMirrorPostIdOptions) {
   const db = yield* PrismaService;
 
   const source = yield* db.connectReplica.findUnique({
@@ -180,10 +201,12 @@ export const conversationViewUrl = Effect.fn("connect.slack.conversationViewUrl"
   rootPostId,
 }: ConversationViewUrlOptions) {
   const key = deriveConnectKey({ nonce: connection.linkNonce, connectionId: connection.id });
-  const hostPostId = yield* Effect.if(sourcePeerId === connection.hostPeerId, {
-    onTrue: () => Effect.succeedSome(rootPostId),
-    onFalse: () => hostMirrorPostId({ connection, rootPostId }),
-  });
+  const hostPostId = yield* Effect.transposeMapOption(Option.fromNullable(rootPostId), (postId) =>
+    Effect.if(sourcePeerId === connection.hostPeerId, {
+      onTrue: () => Effect.succeedSome(postId),
+      onFalse: () => hostMirrorPostId({ connection, rootPostId: postId }),
+    }),
+  ).pipe(Effect.map(Option.flatten));
 
   return Option.match(hostPostId, {
     onNone: () => connectViewUrl({ shareUrl, connectionId: connection.id, key }),

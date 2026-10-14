@@ -4,8 +4,9 @@ import { PrismaService } from "@reintersect/database";
 import { messageViewingRedisKey, REALTIME_ACTIVITY_VIEWING_TTL } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { activeNotificationMuteWhere } from "#lib/notifications/notificationMute";
 import {
   inline,
   NOTIFICATION_EXCERPT_MAX_LENGTH,
@@ -15,7 +16,7 @@ import { readLivePresenceInstances } from "#lib/notifications/redis";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
 
-const isRecipientViewingConversation = Effect.fn(
+export const isRecipientViewingConversation = Effect.fn(
   "NewDirectMessageNotification.isRecipientViewingConversation",
 )(function* (senderId: string, recipientId: string) {
   const instances = yield* readLivePresenceInstances(
@@ -25,6 +26,16 @@ const isRecipientViewingConversation = Effect.fn(
 
   return instances.some((instance) => instance.split(":", 1)[0] === recipientId);
 });
+
+const recipientIsViewing = (senderId: string, recipientId: string) =>
+  isRecipientViewingConversation(senderId, recipientId).pipe(
+    Effect.catchTag("RedisError", (cause) =>
+      Effect.logWarning("Failed to check direct-message viewing presence", {
+        cause,
+        recipientId,
+      }).pipe(Effect.as(false)),
+    ),
+  );
 
 const docContainsNodeType = (node: JSONContent, type: string): boolean =>
   node.type === type || (node.content ?? []).some((child) => docContainsNodeType(child, type));
@@ -59,7 +70,11 @@ export const NewDirectMessageNotification = createNotification({
       select: { toMemberId: true },
     });
 
-    return message && message.toMemberId !== actorId ? [message.toMemberId] : [];
+    if (!message || message.toMemberId === actorId) return [];
+
+    const viewing = yield* recipientIsViewing(actorId, message.toMemberId);
+
+    return viewing ? [] : [message.toMemberId];
   }),
   filterAlertRecipients: Effect.fn("NewDirectMessageNotification.filterAlertRecipients")(function* (
     memberIds,
@@ -71,21 +86,20 @@ export const NewDirectMessageNotification = createNotification({
     const [recipientId] = memberIds;
     if (!(actorId && recipientId)) return [];
 
-    const conversation = yield* db.memberChatConversation.findUnique({
-      where: { fromMemberId_toMemberId: { fromMemberId: actorId, toMemberId: recipientId } },
-      select: { notificationsMutedAt: true },
+    const now = yield* Clock.currentTimeMillis;
+    const mutedConversation = yield* db.memberChatConversation.findFirst({
+      where: {
+        fromMemberId: actorId,
+        toMemberId: recipientId,
+        ...activeNotificationMuteWhere(new Date(now)),
+      },
+      select: { id: true },
     });
-    if (conversation?.notificationsMutedAt) return [];
+    if (mutedConversation) return [];
 
-    const isViewing = yield* isRecipientViewingConversation(actorId, recipientId).pipe(
-      Effect.catchAll((cause) =>
-        Effect.logWarning("Failed to check direct-message viewing presence", {
-          cause,
-          recipientId,
-        }).pipe(Effect.as(false)),
-      ),
-    );
-    return isViewing ? [] : [recipientId];
+    const viewing = yield* recipientIsViewing(actorId, recipientId);
+
+    return viewing ? [] : [recipientId];
   }),
   create: Effect.fn("NewDirectMessageNotification.create")(function* ({ messageId }, { actorId }) {
     const db = yield* PrismaService;

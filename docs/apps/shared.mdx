@@ -24,8 +24,9 @@ change all three, so they live here instead, on their own origin, with no sessio
 | `/` | `+server.ts` redirects (307) to `https://reintersect.com`. |
 | `/call/[id]` | The public call recap, cached with ISR. `+page.server.ts` only holds what reads private configuration: the ISR config, the share origin and the recap's permalink (`getPublicCallRecapPermalink`), and the image origin (`loadSharedRecapPage` in `src/lib/server/recapPage.ts`). It never calls the backend and never touches `url`. The universal `+page.ts` loads everything else into the TanStack Query cache: the recap chrome (`GET /call-recap/:token`: the call, participants and summary), and nothing else (see [The recap page](#the-recap-page)). `+page.svelte` renders every state from that cache: the recap itself with `GuestRecapView` from `@reintersect/recap-svelte` under `MetaTags` from `svelte-meta-tags` (title, description, canonical URL, Open Graph, and a Twitter `summary_large_image` card pointing at the image below), or a missing, still being written or failed page. The page title is `{title} \| Reintersect` and the Open Graph and Twitter titles are `{title}`, matching the page heading: the call's own title, or "Call with {workspace}" without one (`sharedRecapTitle` in `src/lib/recapFacts.ts`). Guests never see the circle or the conversation title. The description is the summary's leading sentences, cut to 200 characters (`src/lib/recapMeta.ts`). |
 | `/call/[id]/og.png` | The 1200×630 sharing image for that recap (`src/lib/server/recapOg.ts`), cached with ISR. |
-| `/connect/[connectionId=connectId]/[key=connectKey]` | The Connect read-only circle index, server rendered and never cached, or the sign-in gate without a viewer session. Its `?/start` form action is "Bring your team" (see [Viewer sign-in](#viewer-sign-in)). See [Connect viewer](#connect-viewer). |
-| `/connect/[connectionId=connectId]/[key=connectKey]/c/[postId=connectPostId]` | One shared conversation with its replies; `?reply=<id>` is a reply permalink. Never cached. |
+| `/connect/[connectionId=connectId]/[key=connectKey]` | The Connect read-only circle: its chat for a chat circle, otherwise its conversation index, server rendered and never cached, or the sign-in gate without a viewer session. `?message=<id>` opens the chat on that message. Its `?/start` form action is "Bring your team" (see [Viewer sign-in](#viewer-sign-in)). See [Connect viewer](#connect-viewer). |
+| `/connect/[connectionId=connectId]/[key=connectKey]/conversations` | A chat circle's conversation index (the Conversations tab). Never cached. |
+| `/connect/[connectionId=connectId]/[key=connectKey]/c/[postId=connectPostId]` | One shared conversation with its replies, or a conversation from chat with its messages; `?reply=<id>` is a reply permalink. Never cached. |
 | `/connect/[connectionId=connectId]/[key=connectKey]/c/[postId=connectPostId]/call/[callId=connectPostId]` | The summary of a call on that conversation, in the guest recap view; its `og.png` is the call's recap card. Never cached. See [Connect viewer](#connect-viewer). |
 | `/connect/[connectionId=connectId]/[key=connectKey]/auth` | The viewer sign-in landing: `?handoff=` redeems a sign-in started in this browser and sets the session cookie, or remembers who isn't in the channel; `?gate=not_member\|pending\|failed` renders that gate state. See [Viewer sign-in](#viewer-sign-in). |
 | `/connect/[connectionId=connectId]/[key=connectKey]/auth/begin` | `GET`: remembers the page to return to, sets the browser's sign-in nonce cookie and redirects 303 to the backend's sign-in begin route with the nonce's hash. |
@@ -538,8 +539,9 @@ the page frame.
 
 | Route | Loads | Renders |
 | --- | --- | --- |
-| `/connect/[connectionId=connectId]/[key=connectKey]` | `viewerCircleQuery` and the first page of `viewerConversationsQuery` (25 newest, `around: null`) | `ViewerShell` (circle variant) around `ViewerIndex` |
-| `.../c/[postId=connectPostId]` | `viewerCircleQuery`, `viewerConversationQuery` and the first window of `viewerRepliesQuery`, `around` the `?reply=` id | `ViewerShell` (conversation variant) around `ViewerConversation` |
+| `/connect/[connectionId=connectId]/[key=connectKey]` | `viewerCircleQuery`, then the newest window of `viewerChatQuery` when `surface` is `chat`, otherwise the first page of `viewerConversationsQuery` (25 newest, `around: null`). `?message=<id>` prefetches `viewerChatQuery` `around` that message alongside the circle and shows the chat on any circle that loads, so a message link keeps opening after a circle stops being chat | `ConnectViewerChat` (`ViewerShell` chat variant around `ViewerChat`) or `ConnectViewerIndex` (`ViewerShell` circle variant around `ViewerIndex`) |
+| `.../conversations` | `viewerCircleQuery` and the first page of `viewerConversationsQuery` | The Conversations tab of a chat circle; a conversations circle redirects 307 to the circle |
+| `.../c/[postId=connectPostId]` | `viewerCircleQuery`, `viewerConversationQuery` and the first window of `viewerRepliesQuery`, `around` the `?reply=` id; for a header with `fromChat: true`, also `viewerChatQuery` with `conversation` set | `ViewerShell` (conversation variant) around `ViewerConversation`, or `ViewerChatConversation` for a conversation from chat |
 | `.../c/[postId=connectPostId]/call/[callId=connectPostId]` | `viewerCallRecapQuery` | `GuestRecapView` from `@reintersect/recap-svelte` with `apolloRecapImages`, outside the viewer frame (`+page@.svelte`) |
 
 The matchers in `src/params` (`connectId`, `connectKey`, `connectPostId`, from the schemas in
@@ -696,7 +698,9 @@ The server half lives in `src/lib/server/connectViewer/` (`cookie.ts`, `proxy.ts
   `httpOnly`, `SameSite=Lax`, SvelteKit's default `Secure`, path `/connect/<connectionId>` (so it
   reaches only that connection's pages), expiring with the session (30 days). A short-lived
   `rc_view_return_<connectionId>` (10 minutes) remembers which viewer page to come back to; only
-  paths under the link's own home are accepted. `rc_view_signin_<connectionId>` (10 minutes) holds
+  paths under the link's own home are accepted (`VIEWER_RETURN_SUFFIX`: the home itself,
+  `/conversations`, a conversation and its call summary, each with an optional query, so a
+  `?message=` link survives sign-in). `rc_view_signin_<connectionId>` (10 minutes) holds
   the random nonce of a sign-in this browser started, and `rc_view_as_<connectionId>` (10 minutes)
   the name of someone the backend found outside the channel; both share the session cookie's path
   and flags.
@@ -715,8 +719,11 @@ also logged as a warning with its reason. With `?gate=` it reads
   `gate?purpose=page` and renders that outcome, naming a not-member only from that cookie.
 - **Proxy.** `/connect/<id>/<key>/api/<path>` (`api/[...path]/+server.ts`) reads the cookie and
   forwards to `<backend>/connect/view/<id>/<key>/<path>` with `Authorization: Bearer <token>`.
-  It allows only the viewer's own calls (`GET` of `circle`, `gate`, `conversations`, a
-  conversation, its replies and a call summary, and `POST opened`) and answers anything else 404.
+  It allows only the viewer's own calls (`GET` of `circle`, `gate`, `chat`, `conversations`, a
+  conversation, its replies and a call summary, and `POST opened`; `VIEWER_READ_PATH` and
+  `VIEWER_WRITE_PATH` in `proxy.ts`) and answers anything else 404. A new viewer read has to be
+  added to that list, or it answers 404 here while every component test, which fakes the fetch
+  above the proxy, stays green; `e2e/connect/chat.spec.ts` reads the chat through it.
   Every answer is `Cache-Control: private, no-store`; a timeout (8 seconds) answers 504, an
   unreachable backend 503 and an unreadable answer 502. Server renders reach it through
   SvelteKit's `fetch`, which carries the cookie, so the server HTML and the browser make the same
@@ -835,13 +842,14 @@ seeds an open, an expired and a used invite (`e2e/fixtures/connectJoinSeed.ts`).
 
 ## Public links
 
-A public link is a frozen snapshot of a post, a decision, an agent chat or a member's passport that
+A public link is a frozen snapshot of a post, a decision, a chat message, a chat conversation (whole
+or only its outcome), an agent chat or a member's passport that
 anyone can read; the product rules, the backend and the invalidation are in
 [Public links](/architecture/public-links).
 This app serves the pages, the cards, the embed and oEmbed.
 
 **Routes and data.** `[kind=publicLinkKind]` matches the segments in `PUBLIC_LINK_SEGMENTS`
-(`post`, `decision`, `chat`, `passport`) and `[token=publicLinkToken]` uses `isPublicLinkTokenShape`, so any
+(`post`, `decision`, `chat`, `passport`, `message`, `conversation`) and `[token=publicLinkToken]` uses `isPublicLinkTokenShape`, so any
 other shape is the app's plain 404. The page and the embed share `loadPublicLinkPage`
 (`src/lib/server/publicLinkPage.ts`), which reads `GET /public-links/:token` on the server through
 `readSharedPublicLink` (`publicLinkApi.ts`: plain `HttpClient` plus
@@ -873,6 +881,22 @@ fetches:
   shared without replies. The frozen reply page seeds a TanStack infinite query that never fetches
   (`snapshotRepliesQuery`), and a `#reply-<id>` hash anchors the reply after mount.
 - `PublicDecisionView`: `ViewerDecision` with `variant="page"` and a "From" line naming the post.
+- `PublicMessageView`: one `ViewerChatMessage` from connect-svelte, the same row a connected circle
+  shows, with the conversation's title as its topic and a screen-reader heading naming the author.
+- `PublicConversationView` (`src/lib/publicLinks/conversation/`): `PublicConversationHeader`
+  (title, where it stands, `PublicStatusChip`, faces, message count), `PublicOutcome` (Agreed and
+  who agreed, the Decision as a `ViewerDecision` card, and on an outcome link the open questions
+  and people), then for a whole conversation connect-svelte's `ViewerVirtualList` over the frozen
+  rows (a run proven at both ends, so it never pages; the server renders the first 100 rows).
+  `chatMessages/messageView.ts` maps the snapshot to the viewer's row types (`chatMessageView`,
+  `conversationRows`, `conversationEvents`; a reply whose parent is outside the snapshot becomes
+  an `offPage` reply line, "Replied to" and the author), and `PublicChatRow` renders one row: the
+  viewer's day separator at the content edge (`inset={false}`, so it lines up with the page's
+  other sections; it is also the messages' top rule) when the day changes, then
+  `ViewerChatMessage` or a `PublicChatItemRow` line for a
+  call, run, the Decision or the Agreed moment. `conversationTarget` turns `#chat-<id>` or
+  `?message=<id>` into the list's landing target after hydration. The snapshot holds at most 1,000
+  messages.
 - `PublicChatView` (`src/lib/publicLinks/chat/`): the transcript under the masthead. The turns
   render through connect-svelte's `ViewerVirtualList` (a run that
   is proven at both ends, so it never pages); the server renders the first window, 100 turns. Each
@@ -953,9 +977,18 @@ the card.
 **The embed.** `/embed/[kind]/[token]` renders `PublicLinkEmbedCard` alone (`csr = false`, no
 banner, no beacon): a 188px-high card with the workspace and circle line, the title, an excerpt,
 facts, up to three faces and the Reintersect mark, all one link that opens the page in a new tab.
-The excerpt, facts and faces come from `src/lib/publicLinks/summary.ts`. A passport has no circle
+The excerpt, facts and faces come from `src/lib/publicLinks/summary.ts`. A shared message is
+titled "A message from \<name>" with its words as the excerpt; a conversation is titled by the card
+title in its snapshot (`publicLinkTitle`, which the head tags and OG cards read too); a whole
+conversation's excerpt is where it stands, or none, never a message, and its facts are the status,
+the message count and the last day; an outcome's excerpt is the Agreed statement, then where it stands, and its status fact
+carries the accent mark. A passport has no circle
 line and no excerpt; its facts are the "Passport" stamp and the circles, people and things counts,
 and its faces are the sharer plus the people chapter only when `showPeople` is on.
+With no client script, a face or logo that fails to load can't swap to its fallback, so the load
+(`loadEmbedImages`, `src/lib/server/embedImages.ts`) fetches the workspace logo and the three faces
+first, with a 2 second limit each, and the card draws only the ones that answered with an image;
+the rest print the workspace initials or the Facehash, never a broken image.
 It is the only frameable path (see [Robots and headers](#robots-and-headers)). `?theme=light` or
 `?theme=dark` picks the theme. A malformed embed URL or a failed load renders the card's own state
 (`PublicLinkEmbedState`) from `+error.svelte`, never the full-page screen.
@@ -1252,7 +1285,17 @@ arguments>`.
   external circle in the Reintersect workspace with 40 conversations and a thread of 60 shared
   replies plus one internal reply, connected through an active connection with a fixed link nonce,
   and a second circle behind a revoked connection. The rows are written before the connection
-  exists, so no Connect capture runs, and the setup deletes and recreates them.
+  exists, so no Connect capture runs, and the setup deletes and recreates them. Both circles, and
+  the ones `seedGatedConnection` makes unless a spec asks otherwise, are `kind: "posts"`: circle
+  chat is on by default in e2e, so a circle seeded without a kind would open on the chat. The chat
+  circle is its own seed (`e2e/fixtures/connectChatSeed.ts`, ids in `connectChatData.ts`): a
+  `kind: "chat"` circle with 80 messages, one internal message and one written by Reintersect's
+  agent (neither may reach the page), a conversation Reintersect derived with three filed messages,
+  a Slack peer with a roster row and a viewer session. It imports no path alias, so the same seed
+  can be run against a dev stack for a hand test:
+  `pnpm stack exec -- node_modules/.bin/bun -e 'const seed = await import("./apps/shared/e2e/fixtures/connectChatSeed.ts"); await seed.seedSharedConnectChat();'`,
+  then the `rc_view_e2e-share-chat` cookie with `CONNECT_CHAT_VIEWER_TOKEN` signs a browser in
+  without Slack.
 - **Specs.** The server HTML carries the recap's summary and none of the seeded transcript or chat,
   and hydration shifts nothing (Chromium's layout-shift entries); a plain link and old `?segment=`
   and `?message=` permalinks show the summary without a single transcript or chat request; through
@@ -1268,7 +1311,13 @@ arguments>`.
   a card's title opens its conversation and records a second view, the permalinked reply stays
   in view, scrolling to the end loads older conversations, a rotated key and an unshared
   conversation answer 404, a malformed link answers 404 with the dead-link page, and the revoked
-  connection stays readable as an archive without the call to action.
+  connection stays readable as an archive without the call to action. The viewer on a chat circle
+  (`e2e/connect/chat.spec.ts`), through the real proxy and backend: the page opens on the newest
+  messages in order without the internal and agent messages, scrolling up pages through the
+  proxy's chat read, a `?message=` link opens the chat on that message's own window, a link to a
+  message that stays home shows the notice and the chat, a filed message's label opens the
+  conversation's page, the Conversations tab lists the derived conversation, and signing in with
+  the fake Slack from `/conversations` lands back on it.
 - **Projects.** `chromium` and `authenticated chromium` run on every PR; `firefox` and `webkit`
   (anonymous specs) join for PRs into `main`, like the dashboard's release projects.
 - **CI.** `run-shared-e2e-tests` in `pr.yml` works like the dashboard's E2E job, behind the same

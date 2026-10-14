@@ -807,6 +807,38 @@ describe("[zero.server] post.create", () => {
   );
 });
 
+const brunoDeleteCtx = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const replyWithUploads = Effect.gen(function* () {
+  const commentId = createId();
+
+  const created = yield* runMutator(commentServerMutators.create, {
+    args: {
+      id: commentId,
+      postId: testPostId(0),
+      content: validParagraphContent,
+      createdAt: EVENT_TEST_TIME,
+      eventId: createUlid(EVENT_TEST_TIME),
+      threadSubscriberId: createId(),
+      postSubscriberId: createId(),
+    },
+    ctx: brunoDeleteCtx,
+  }).pipe(Effect.exit);
+  expect(Exit.isSuccess(created)).toBe(true);
+
+  const postUpload = yield* createFileUpload({ uploadLocation: "Post", locationId: testPostId(0) });
+  const commentUpload = yield* createFileUpload({
+    uploadLocation: "Comment",
+    locationId: commentId,
+  });
+
+  return { commentId, postUpload, commentUpload };
+});
+
 describe("[zero.server] post.delete", () => {
   it.effect(
     "should capture post deleted analytics with team id as circle id",
@@ -879,47 +911,50 @@ describe("[zero.server] post.delete", () => {
         // Comments cascade-delete with the post at the DB level, so their
         // uploads are unreachable by the time post.delete runs unless we
         // snapshot them first. This guards against the regression.
-        const ctx = {
-          memberId: BRUNO_MEMBER_ID,
-          orgId: REINTERSECT_ORG_ID,
-          userId: BRUNO_USER_ID,
-        };
-        const commentId = createId();
+        const db = yield* PrismaService;
 
-        const createCommentResult = yield* runMutator(commentServerMutators.create, {
-          args: {
-            id: commentId,
-            postId: testPostId(0),
-            content: validParagraphContent,
-            createdAt: EVENT_TEST_TIME,
-            eventId: createUlid(EVENT_TEST_TIME),
-            threadSubscriberId: createId(),
-            postSubscriberId: createId(),
-          },
-          ctx,
-        }).pipe(Effect.exit);
-        expect(Exit.isSuccess(createCommentResult)).toBe(true);
+        yield* db.team.update({ where: { id: FRENS_TEAM_ID }, data: { kind: "posts" } });
 
-        const postUpload = yield* createFileUpload({
-          uploadLocation: "Post",
-          locationId: testPostId(0),
-        });
-        const commentUpload = yield* createFileUpload({
-          uploadLocation: "Comment",
-          locationId: commentId,
-        });
+        const { postUpload, commentUpload } = yield* replyWithUploads;
 
         const result = yield* runMutator(postServerMutators.delete, {
           args: { postId: testPostId(0), teamSlug: "frens" },
-          ctx,
+          ctx: brunoDeleteCtx,
         }).pipe(Effect.exit);
         expect(Exit.isSuccess(result)).toBe(true);
 
-        const db = yield* PrismaService;
         const updatedPost = yield* db.fileUpload.findUnique({ where: { id: postUpload.id } });
         const updatedComment = yield* db.fileUpload.findUnique({ where: { id: commentUpload.id } });
         expect(updatedPost?.status).toBe("MarkedForDeletion");
         expect(updatedComment?.status).toBe("MarkedForDeletion");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "keeps the uploads of chat messages it returns to the stream",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { commentId, postUpload, commentUpload } = yield* replyWithUploads;
+
+        const result = yield* runMutator(postServerMutators.delete, {
+          args: { postId: testPostId(0), teamSlug: "frens" },
+          ctx: brunoDeleteCtx,
+        }).pipe(Effect.exit);
+        expect(Exit.isSuccess(result)).toBe(true);
+
+        const message = yield* db.teamMessageBoardPostComment.findUnique({
+          where: { id: commentId },
+        });
+        const updatedPost = yield* db.fileUpload.findUnique({ where: { id: postUpload.id } });
+        const updatedComment = yield* db.fileUpload.findUnique({ where: { id: commentUpload.id } });
+        expect(message).toMatchObject({ postId: null, teamId: FRENS_TEAM_ID });
+        expect(updatedPost?.status).toBe("MarkedForDeletion");
+        expect(updatedComment?.status).toBe("Uploaded");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

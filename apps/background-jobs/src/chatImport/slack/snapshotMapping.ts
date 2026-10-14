@@ -70,6 +70,10 @@ export const conversationToSnapshotChannel = (
   kind: "text",
   categoryName: null,
   sourceParentId: null,
+  ...Option.match(Option.fromNullable(conversation.postingRestricted), {
+    onNone: () => ({}),
+    onSome: (postingRestricted) => ({ postingRestricted }),
+  }),
 });
 
 export const conversationToSweepChannel = (

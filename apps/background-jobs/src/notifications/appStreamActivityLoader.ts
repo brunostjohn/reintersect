@@ -89,14 +89,17 @@ export const loadAppStreamEpisode = Effect.fn("AppStreamActivityNotification.loa
       ),
       pipe(
         Option.fromNullable(latestReply),
-        Option.map(
-          (reply): AppStreamEpisodeLatest => ({
-            content: reply.content,
-            kind: "reply",
-            occurredAt: reply.createdAt,
-            postId: reply.post.id,
-            title: reply.post.aiGeneratedTitle ?? "",
-          }),
+        Option.flatMap((reply) =>
+          Option.map(
+            Option.fromNullable(reply.post),
+            (post): AppStreamEpisodeLatest => ({
+              content: reply.content,
+              kind: "reply",
+              occurredAt: reply.createdAt,
+              postId: post.id,
+              title: post.aiGeneratedTitle ?? "",
+            }),
+          ),
         ),
       ),
     ]);
@@ -108,7 +111,7 @@ export const loadAppStreamEpisode = Effect.fn("AppStreamActivityNotification.loa
       Array.union(
         pipe(
           repliesByPost,
-          Array.map(({ postId }) => postId),
+          Array.filterMap(({ postId }) => Option.fromNullable(postId)),
         ),
       ),
     );

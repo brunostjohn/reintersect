@@ -26,6 +26,9 @@ export interface ConnectionState {
   userId: string;
   /** Whether this dashboard connection currently owns browser focus. */
   focused: boolean;
+  online: boolean;
+  idle: boolean;
+  invisible: boolean;
   /** Validated post ids the client renders previews for. */
   observedPostIds: ReadonlySet<string>;
   /** Validated post the client has open in a full post view (and is visible). */
@@ -34,10 +37,12 @@ export interface ConnectionState {
   viewingDmMemberId: string | null;
   /** Validated agent conversation the client currently has open and visible. */
   viewingAgentConversationId: string | null;
+  viewingChatTeamId: string | null;
   /** Last targets written to the member's recent activity; blur and refocus never re-record. */
   lastRecordedViewingPostId: string | null;
   lastRecordedDmMemberId: string | null;
   lastRecordedAgentConversationId: string | null;
+  lastRecordedCircleView: string | null;
   /** Typing scopes the client wants snapshots for, keyed by scope key. Validated. */
   watchedTypingScopes: Map<string, TypingScope>;
   /**
@@ -50,8 +55,16 @@ export interface ConnectionState {
   lastSentTyping: Map<string, readonly string[]>;
   /** Change suppression: last sent viewing member ids per post id. */
   lastSentViewing: Map<string, readonly string[]>;
+  lastSentOnline: OnlinePresenceView | null;
   mailbox: Mailbox.Mailbox<ActivityStreamEvent>;
 }
+
+export interface OnlinePresenceView {
+  readonly memberIds: ReadonlySet<string>;
+  readonly idleMemberIds: ReadonlySet<string>;
+}
+
+export const advertisesOnline = (state: ConnectionState) => state.online && !state.invisible;
 
 export const actorFor = (state: ConnectionState) => ({
   memberId: state.memberId,
@@ -74,17 +87,23 @@ const makeState = (
   orgId,
   userId,
   focused: false,
+  online: false,
+  idle: false,
+  invisible: false,
   observedPostIds: new Set(),
   viewingPostId: null,
   viewingDmMemberId: null,
   viewingAgentConversationId: null,
+  viewingChatTeamId: null,
   lastRecordedViewingPostId: null,
   lastRecordedDmMemberId: null,
   lastRecordedAgentConversationId: null,
+  lastRecordedCircleView: null,
   watchedTypingScopes: new Map(),
   activeTyping: null,
   lastSentTyping: new Map(),
   lastSentViewing: new Map(),
+  lastSentOnline: null,
   mailbox,
 });
 
@@ -127,12 +146,21 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
     const removeEphemeralState = Effect.fn("realtimeActivity.removeEphemeralState")(function* (
       state: ConnectionState,
     ) {
-      const { focused, viewingPostId, viewingDmMemberId, viewingAgentConversationId } = state;
+      const {
+        focused,
+        online,
+        viewingPostId,
+        viewingDmMemberId,
+        viewingAgentConversationId,
+        viewingChatTeamId,
+      } = state;
       // Cleanup failures are repaired by TTL. Advance heartbeat-owned state
       // first so a closing connection can never renew a stale signal.
       state.focused = false;
+      state.online = false;
       state.viewingDmMemberId = null;
       state.viewingAgentConversationId = null;
+      state.viewingChatTeamId = null;
 
       yield* broker.detach(state);
       yield* stopActiveTyping(state).pipe(
@@ -187,12 +215,35 @@ export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnection
             ),
           );
       }
+      if (viewingChatTeamId) {
+        yield* activity
+          .stopCircleChatViewing({ teamId: viewingChatTeamId, actor: actorFor(state) })
+          .pipe(
+            Effect.catchAll((cause) =>
+              Effect.logError(
+                "Failed to stop realtime activity circle chat viewing during cleanup",
+                {
+                  cause,
+                },
+              ),
+            ),
+          );
+      }
       if (focused) {
         yield* activity
           .stopFocused({ actor: actorFor(state) })
           .pipe(
             Effect.catchAll((cause) =>
               Effect.logError("Failed to stop realtime activity focus during cleanup", { cause }),
+            ),
+          );
+      }
+      if (online) {
+        yield* activity
+          .releaseOnline({ actor: actorFor(state), orgId: state.orgId })
+          .pipe(
+            Effect.catchAll((cause) =>
+              Effect.logError("Failed to release online presence during cleanup", { cause }),
             ),
           );
       }

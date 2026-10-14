@@ -35,14 +35,19 @@ const CONTENT = {
   ],
 };
 
+const PLAIN_CONTENT = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "No links here" }] }],
+};
+
 const mounted: Array<ReturnType<typeof mount>> = [];
 
-const render = (type: PresetType, interactive: boolean) => {
+const render = (type: PresetType, interactive: boolean, content: object = CONTENT) => {
   mounted.push(
     mount(MaybeStaticContent, {
       target: document.body,
       props: {
-        content: CONTENT,
+        content,
         type,
         config: {},
         memoKey: `link-preview-${type}-${interactive}`,
@@ -75,5 +80,9 @@ describe("MaybeStaticContent link preview", () => {
 
   it.each<PresetType>(["messages", "title", "agentPrompt"])("skips the host for %s", (type) => {
     expect(render(type, true)).toBeNull();
+  });
+
+  it("skips the host when the content holds no links", () => {
+    expect(render("comments", true, PLAIN_CONTENT)).toBeNull();
   });
 });

@@ -25,6 +25,17 @@ export const SlackExportChannelSchema = Schema.Struct({
   members: lenient(Schema.Array(Schema.String)),
   topic: lenient(TextValueSchema),
   purpose: lenient(TextValueSchema),
+  is_read_only: lenient(Schema.Boolean),
+  properties: lenient(
+    Schema.Struct({
+      posting_restricted_to: lenient(
+        Schema.Struct({
+          type: lenient(Schema.Array(Schema.String)),
+          user: lenient(Schema.Array(Schema.String)),
+        }),
+      ),
+    }),
+  ),
 });
 
 export const SlackExportUserSchema = Schema.Struct({

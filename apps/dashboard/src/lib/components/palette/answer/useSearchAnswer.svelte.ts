@@ -1,9 +1,9 @@
 import { Debounced, resource } from "runed";
-import { askSearch } from "$lib/effect/askSearch";
+import { HYBRID_DEBOUNCE_MS } from "$lib/search/meiliQueries";
 import { looksLikeQuestion } from "$lib/search/questionGate.svelte";
-import { SEARCH_DWELL_MS } from "$lib/search/state.svelte";
+import { askSearchAnswer } from "./answerStream";
 
-export type SearchAnswerState = "error" | "hidden" | "loading" | "populated";
+export type SearchAnswerState = "answering" | "error" | "hidden" | "loading" | "populated";
 
 interface SearchAnswerOptions {
   readonly enabled: () => boolean;
@@ -12,7 +12,8 @@ interface SearchAnswerOptions {
 
 class AnswerStore {
   #askQuery;
-  #idleQuery;
+  #settledQuery;
+  #sourcesFor = $state<string | null>(null);
   #search;
   #answer;
   #state;
@@ -23,18 +24,23 @@ class AnswerStore {
 
       return options.enabled() && looksLikeQuestion(query) ? query : null;
     });
-    this.#idleQuery = new Debounced(() => this.#askQuery, SEARCH_DWELL_MS);
+    this.#settledQuery = new Debounced(() => this.#askQuery, HYBRID_DEBOUNCE_MS);
     this.#search = resource(
-      () => this.#idleQuery.current,
+      () => (this.#settledQuery.current === this.#askQuery ? this.#askQuery : null),
       async (askQuery, _previous, { signal }) => {
+        this.#sourcesFor = null;
+
         if (askQuery === null) return null;
 
-        const answer = await askSearch(
-          (client) => client.Search.searchAnswer({ payload: { query: askQuery } }),
+        const answer = await askSearchAnswer({
+          query: askQuery,
           signal,
-        );
+          onSources: () => {
+            this.#sourcesFor = askQuery;
+          },
+        });
 
-        return { answer: answer ?? null, query: askQuery };
+        return { answer, query: askQuery };
       },
       { lazy: true },
     );
@@ -46,9 +52,13 @@ class AnswerStore {
     this.#state = $derived.by<SearchAnswerState>(() => {
       if (this.#askQuery === null) return "hidden";
       if (this.#answer) return "populated";
-      if (this.#search.loading) return "loading";
+      if (this.#search.loading) {
+        return this.#sourcesFor === this.#askQuery ? "answering" : "loading";
+      }
 
-      return this.#search.error && this.#idleQuery.current === this.#askQuery ? "error" : "hidden";
+      return this.#search.error && this.#settledQuery.current === this.#askQuery
+        ? "error"
+        : "hidden";
     });
   }
 

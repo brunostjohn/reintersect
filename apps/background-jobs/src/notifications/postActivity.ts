@@ -2,15 +2,18 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { getReplyPermalink, UlidSchema } from "@reintersect/effect/schema";
 import { actorIdentity, appUrl } from "@reintersect/effect/utils";
-import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Duration, Effect, Array as EffectArray, Option, Schema } from "effect";
+import { Clock, Duration, Effect, Array as EffectArray, Option, Schema } from "effect";
 import { createNotificationEpisode } from "#lib/notifications/index";
 import {
+  conversationTitleParts,
   inline,
   NOTIFICATION_REPLY_MAX_LENGTH,
   notificationText,
   text,
 } from "#lib/notifications/notificationText";
+import { resolveConversationActivityRecipients } from "#notifications/circleChat/recipients";
+import { settlePaneViewedNotifications } from "#notifications/circleChat/seen";
+import { withoutChatMessageViewers } from "#notifications/circleChat/viewers";
 import { filterCircleNotificationAlertRecipients } from "#notifications/notificationRecipientEligibility";
 import {
   createPostActivityContent,
@@ -19,7 +22,6 @@ import {
 import {
   resolvePostActivityEpisodeCreators,
   resolvePostActivityEpisodeCreatorsAtInsert,
-  resolvePostActivityRecipients,
 } from "#notifications/postNotificationRecipients";
 import {
   NotificationRelevanceScheduling,
@@ -57,8 +59,8 @@ export const PostActivityNotification = createNotificationEpisode({
     teamId: Schema.String,
   }),
   digest: () => POST_ACTIVITY_SCHEDULE,
-  membersToNotify: (payload, { actorId }) =>
-    resolvePostActivityRecipients({ ...payload, actorId, excludedMemberIds: [] }),
+  membersToNotify: ({ postId, repliesToId, replyId, teamId }, { actorId }) =>
+    resolveConversationActivityRecipients({ actorId, postId, repliesToId, replyId, teamId }),
   membersToCreate: (memberIds, { eventId, excludedMemberIds, postId }) =>
     resolvePostActivityEpisodeCreators({ eventId, excludedMemberIds, memberIds, postId }),
   membersToCreateAtInsert: (memberIds, { eventId, excludedMemberIds, postId }) =>
@@ -69,10 +71,20 @@ export const PostActivityNotification = createNotificationEpisode({
       postId,
     }),
   extractActivity: ({ eventId }) =>
-    Effect.sync(() => ({ id: eventId, occurredAt: decodeUlidTime(eventId) })),
+    Effect.map(Clock.currentTimeMillis, (observedAt) => ({
+      id: eventId,
+      occurredAt: Math.max(decodeUlidTime(eventId), observedAt),
+    })),
   extractGroupId: ({ postId }) => Effect.succeed(postId),
-  filterAlertRecipients: (memberIds: string[], { teamId }: { teamId: string }) =>
-    filterCircleNotificationAlertRecipients({ memberIds, teamId }),
+  filterAlertRecipients: (
+    memberIds: string[],
+    { replyId, teamId }: { replyId: string; teamId: string },
+  ) =>
+    filterCircleNotificationAlertRecipients({ memberIds, teamId }).pipe(
+      Effect.flatMap((eligible) =>
+        withoutChatMessageViewers({ memberIds: eligible, messageId: replyId }),
+      ),
+    ),
   createFirst: Effect.fn("PostActivityNotification.createFirst")(function* ({
     eventId,
     postId,
@@ -87,11 +99,12 @@ export const PostActivityNotification = createNotificationEpisode({
         post: { include: { team: true } },
       },
     });
+    const post = yield* Option.fromNullable(reply.post);
     const author = actorIdentity(reply.author);
     const replyAuthorFirstName = author.firstName;
-    const postTitle = yield* convertToPlainText("title", reply.post.title);
+    const title = yield* conversationTitleParts(post);
     const subject = yield* notificationText(
-      [text(`${replyAuthorFirstName} replied to "`), inline(reply.post.title), text('".')],
+      [text(`${replyAuthorFirstName} replied to "`), title.part, text('".')],
       { type: "title" },
     );
     const body = yield* notificationText([inline(reply.content)], {
@@ -120,11 +133,11 @@ export const PostActivityNotification = createNotificationEpisode({
         parentReplyId: reply.repliesToId,
         postId,
         replyId,
-        teamSlug: reply.post.team.slug,
+        teamSlug: post.team.slug,
       }),
       tags: ["circles", "posts"],
       deleteKeys: [
-        NotificationKeys.team(reply.post.team.id),
+        NotificationKeys.team(post.team.id),
         NotificationKeys.post(postId),
         ...(reply.repliesToId ? [NotificationKeys.reply(reply.repliesToId)] : []),
         NotificationKeys.reply(replyId),
@@ -134,9 +147,9 @@ export const PostActivityNotification = createNotificationEpisode({
         workflow: "new-post-activity",
         workflowVariant: "single",
         browserTag: `new-post-activity:${postId}`,
-        circleId: reply.post.team.id,
+        circleId: post.team.id,
         postId,
-        postTitle,
+        postTitle: title.plain,
         replyCount: 1,
         threadCount: 1,
         firstActivityId: eventId,
@@ -168,11 +181,20 @@ export const PostActivityNotification = createNotificationEpisode({
   }),
   afterCreate: Effect.fn("PostActivityNotification.afterCreate")(function* (
     rows,
-    { postId },
+    { postId, replyId: burstMessageId },
     { firstActivityId, throughActivityId },
   ) {
     const db = yield* PrismaService;
     const relevance = yield* NotificationRelevanceScheduling;
+
+    yield* settlePaneViewedNotifications({ rows, messageId: burstMessageId }).pipe(
+      Effect.catchAllCause((cause) =>
+        Effect.logError("Couldn't settle activity its reader had the conversation open for", {
+          cause,
+          postId,
+        }),
+      ),
+    );
 
     const enabled = yield* relevanceScoringEnabledForPost(postId);
 

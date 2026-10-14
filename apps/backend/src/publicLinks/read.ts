@@ -2,7 +2,6 @@ import type {
   ConnectViewAuthor,
   ConnectViewReplyPage,
   ConnectViewReplyRow,
-  ConnectViewResources,
 } from "@reintersect/effect/schema";
 import type { PublicLink, PublicPostPayload } from "@reintersect/effect/types";
 import type { LiveLink } from "./liveness";
@@ -10,6 +9,8 @@ import { PrismaService } from "@reintersect/database";
 import { PublicLinkUnavailableError } from "@reintersect/effect/errors";
 import { resolveActorAvatarUrl } from "@reintersect/effect/services";
 import {
+  PublicChatConversationPayloadSchema,
+  PublicChatMessagePayloadSchema,
   PublicChatPayloadSchema,
   PublicDecisionPayloadSchema,
   PublicPassportPayloadSchema,
@@ -31,39 +32,32 @@ import {
 import { VIEW_PARTICIPANT_LIMIT } from "#connect/viewPeople";
 import { workspaceLogoUrl } from "#connect/workspace";
 import { DbError } from "#errors/index";
+import { VISIBLE_MESSAGE_WHERE } from "#publicLinks/snapshot/chatRows";
 import { requireCurrentSnapshot, resolveLiveLink } from "./liveness";
+import { hideDeletedQuotes, quotedReplyIds } from "./liveQuotes";
 import { hideInactivePassportPeople } from "./passportPeople";
+import {
+  chatConversationIds,
+  chatMessageIds,
+  pruneChatConversation,
+  pruneChatMessage,
+} from "./readChat";
 
 const PublicLinkContentSchema = Schema.Union(
   Schema.Struct({ kind: Schema.Literal("post"), payload: PublicPostPayloadSchema }),
   Schema.Struct({ kind: Schema.Literal("decision"), payload: PublicDecisionPayloadSchema }),
   Schema.Struct({ kind: Schema.Literal("agentChat"), payload: PublicChatPayloadSchema }),
   Schema.Struct({ kind: Schema.Literal("passport"), payload: PublicPassportPayloadSchema }),
+  Schema.Struct({ kind: Schema.Literal("chatMessage"), payload: PublicChatMessagePayloadSchema }),
+  Schema.Struct({
+    kind: Schema.Literal("chatConversation"),
+    payload: PublicChatConversationPayloadSchema,
+  }),
 );
 
 type PublicLinkContent = typeof PublicLinkContentSchema.Type;
 
 type ReplyPageItem = ConnectViewReplyPage["items"][number];
-
-const REPLY_QUOTE_PREFIX = "reply:";
-
-const HIDDEN_QUOTE = { visible: false } as const;
-
-const quotedReplyId = (key: string) =>
-  pipe(
-    Option.liftPredicate(key, (candidate) => candidate.startsWith(REPLY_QUOTE_PREFIX)),
-    Option.map((candidate) => candidate.slice(REPLY_QUOTE_PREFIX.length)),
-  );
-
-const quotedReplyIds = (resources: ConnectViewResources) =>
-  Array.filterMap(Record.keys(resources.quotes), quotedReplyId);
-
-const hideDeletedQuotes = (resources: ConnectViewResources, live: HashSet.HashSet<string>) => ({
-  ...resources,
-  quotes: Record.map(resources.quotes, (quote, key) =>
-    Option.exists(quotedReplyId(key), (id) => !HashSet.has(live, id)) ? HIDDEN_QUOTE : quote,
-  ),
-});
 
 const isReplyRow = (item: ReplyPageItem): item is ConnectViewReplyRow => item.kind === "reply";
 
@@ -145,6 +139,29 @@ const loadLiveReplyIds = Effect.fn("publicLinks.liveReplyIds")(function* (
   return liveIds(rows);
 });
 
+interface FiledReplyIdsOptions {
+  readonly ids: ReadonlyArray<string>;
+  readonly postId: string | undefined;
+}
+
+const loadFiledReplyIds = Effect.fn("publicLinks.filedReplyIds")(function* ({
+  ids,
+  postId,
+}: FiledReplyIdsOptions) {
+  const db = yield* PrismaService;
+
+  if (postId === undefined || !Array.isNonEmptyReadonlyArray(ids)) return HashSet.empty<string>();
+
+  const rows = yield* db.teamMessageBoardPostComment
+    .findMany({
+      where: { id: { in: Array.dedupe(ids) }, postId, ...VISIBLE_MESSAGE_WHERE },
+      select: { id: true },
+    })
+    .pipe(Effect.mapError(() => new DbError({ message: "Failed to check the shared replies" })));
+
+  return liveIds(rows);
+});
+
 const loadLiveEventIds = Effect.fn("publicLinks.liveEventIds")(function* (
   ids: ReadonlyArray<string>,
 ) {
@@ -161,7 +178,7 @@ const loadLiveEventIds = Effect.fn("publicLinks.liveEventIds")(function* (
 
 interface HonourDeletesOptions {
   readonly content: PublicLinkContent;
-  readonly link: Pick<LiveLink, "token" | "organizationId">;
+  readonly link: Pick<LiveLink, "token" | "organizationId" | "post">;
 }
 
 const honourDeletes = Effect.fn("publicLinks.honourDeletes")(function* ({
@@ -198,6 +215,28 @@ const honourDeletes = Effect.fn("publicLinks.honourDeletes")(function* ({
           }),
           (passport) => ({ kind, payload: { ...payload, passport } }),
         ),
+      chatMessage: ({ kind, payload }) =>
+        Effect.map(loadLiveReplyIds(chatMessageIds(payload)), (live) => ({
+          kind,
+          payload: pruneChatMessage(payload, live),
+        })),
+      chatConversation: ({ kind, payload }) => {
+        const ids = chatConversationIds(payload);
+
+        return Effect.map(
+          Effect.all([loadLiveReplyIds(ids), loadFiledReplyIds({ ids, postId: link.post?.id })], {
+            concurrency: 2,
+          }),
+          ([live, filed]) => ({
+            kind,
+            payload: pruneChatConversation(payload, {
+              live,
+              filed,
+              decisionRemoved: link.post?.currentDecisionId == null,
+            }),
+          }),
+        );
+      },
     }),
   );
 });
@@ -240,8 +279,8 @@ const linkBase = Effect.fn("publicLinks.base")(function* (link: LiveLink) {
     },
     workspace: { name: link.organization.name, logoUrl, seed: link.organizationId },
     circle: pipe(
-      Option.fromNullable(link.post),
-      Option.map(({ team }) => ({ name: team.name, emoji: team.emoji })),
+      Option.fromNullable(link.post?.team ?? link.message?.team),
+      Option.map(({ name, emoji }) => ({ name, emoji })),
       Option.getOrNull,
     ),
     sharer,

@@ -18,11 +18,4 @@
   <NewConversationPrefetches />
 {/if}
 
-<a
-  {...props}
-  href={resolve("/agents")}
-  data-sveltekit-preload-code="viewport"
-  {@attach intent.attach}
->
-  {@render children()}
-</a>
+<a {...props} href={resolve("/agents")} {@attach intent.attach}> {@render children()} </a>

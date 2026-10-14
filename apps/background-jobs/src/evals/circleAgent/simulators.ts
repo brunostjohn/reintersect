@@ -16,6 +16,7 @@ import {
   Runtime,
   Schema,
 } from "effect";
+import { ReadAppLog, ReadCircleChat } from "#ai/tools/circleChat/index";
 import { ExploreRelations } from "#ai/tools/exploreRelations";
 import { FindInAsset } from "#ai/tools/findInAsset";
 import { FindInLink } from "#ai/tools/findInLink";
@@ -80,6 +81,8 @@ const SimulatedToolkit = Toolkit.make(
   ListCircleBookmarks,
   GetConversations,
   GetConversation,
+  ReadCircleChat,
+  ReadAppLog,
   ViewLink,
   FindInLink,
   ViewAsset,
@@ -109,6 +112,8 @@ const SimulatedToolkitHandlers = SimulatedToolkit.toLayer(
     ListCircleBookmarks: replaced,
     GetConversations: replaced,
     GetConversation: replaced,
+    ReadCircleChat: replaced,
+    ReadAppLog: replaced,
     ViewLink: replaced,
     FindInLink: replaced,
     ViewAsset: replaced,
@@ -130,6 +135,13 @@ const SimulatedToolkitHandlers = SimulatedToolkit.toLayer(
   } satisfies Toolkit.HandlersFrom<(typeof SimulatedToolkit)["tools"]>),
 );
 
+const evalCircle = (input: CircleAgentEvalInput) => ({
+  id: EVAL_CIRCLE_ID,
+  name: input.circle,
+  slug: EVAL_CIRCLE_ID,
+  url: `https://app.reintersect.com/circles/${EVAL_CIRCLE_ID}`,
+});
+
 interface DefaultReadResultOptions {
   readonly input: CircleAgentEvalInput;
   readonly name: string;
@@ -143,6 +155,12 @@ const defaultReadResult = ({ input, name, args }: DefaultReadResultOptions) =>
       Option.some({ circles: [{ id: EVAL_CIRCLE_ID, name: input.circle }] }),
     ),
     Match.when(GetConversations.name, () => Option.some({ conversations: [] })),
+    Match.when(ReadCircleChat.name, () =>
+      Option.some({ circle: evalCircle(input), entries: [], note: "There are no messages there." }),
+    ),
+    Match.when(ReadAppLog.name, () =>
+      Option.some({ circle: evalCircle(input), apps: [], events: [] }),
+    ),
     Match.when(GetCalls.name, () => Option.some({ text: "No calls in conversation post-eval." })),
     Match.when(SearchMemories.name, () => Option.some({ facts: [], relations: [] })),
     Match.when(ExploreRelations.name, () => Option.some({ entity: "", relations: [] })),

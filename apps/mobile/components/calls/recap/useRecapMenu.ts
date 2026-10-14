@@ -66,6 +66,10 @@ export const useRecapMenu = ({ recap, onRetry, onDeleted }: RecapMenuOptions) =>
 
   if (!call || teamSlug === undefined) return [];
 
+  const { postId } = call;
+
+  if (postId === null) return [];
+
   const ready = status === "ready" && summary !== null;
   const shareToken = call.recapShareToken ?? null;
   const canCreateShare = organization?.publicLinksEnabled !== false;
@@ -165,8 +169,7 @@ export const useRecapMenu = ({ recap, onRetry, onDeleted }: RecapMenuOptions) =>
       key: "copyLink",
       label: m.common_actions_copy_link(),
       icon: "link",
-      onPress: () =>
-        void copyCallLink(webRecapUrl({ callId: call.id, postId: call.postId, teamSlug })),
+      onPress: () => void copyCallLink(webRecapUrl({ callId: call.id, postId, teamSlug })),
     },
     status === "failed" && {
       key: "retry",

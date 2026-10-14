@@ -24,7 +24,7 @@ const VIEWER_AS_COOKIE_PREFIX = "rc_view_as_";
 const VIEWER_AS_TTL = Duration.minutes(10);
 
 const VIEWER_RETURN_SUFFIX =
-  /^(?:\/c\/[\w-]{1,256}(?:\/call\/[\w-]{1,256})?)?(?:\?[\w%=&.~+-]*)?$/u;
+  /^(?:\/conversations|\/c\/[\w-]{1,256}(?:\/call\/[\w-]{1,256})?)?(?:\?[\w%=&.~+-]*)?$/u;
 
 const ViewerCookieSchema = Schema.parseJson(
   Schema.Struct({

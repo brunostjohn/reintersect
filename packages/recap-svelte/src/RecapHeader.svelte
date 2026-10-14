@@ -18,9 +18,10 @@
     trail?: boolean;
     actions?: Snippet;
     links?: Snippet;
+    reason?: Snippet;
   }
 
-  const { call, heading, workspace, trail = true, actions, links }: Props = $props();
+  const { call, heading, workspace, trail = true, actions, links, reason }: Props = $props();
 
   const mounted = new RecapMounted();
 
@@ -61,6 +62,7 @@
   <div
     class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] leading-6 text-muted-foreground"
   >
+    {@render reason?.()}
     {#if trail && workspace}
       <p class="flex min-w-0 items-center gap-2">
         <span class="flex shrink-0 items-center [&>*]:size-6 [&>*]:rounded-md [&>span]:text-[10px]">

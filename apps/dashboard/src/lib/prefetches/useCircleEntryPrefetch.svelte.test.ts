@@ -50,7 +50,7 @@ test.each([null, "01K9JYS1400000000000000000"])(
     flushSync();
     expect(options()).toEqual([
       { queries: queries.appStreams.forCircle({ teamId: "team" }), ttl: "2m" },
-      { queries: queries.calls.forTeam({ teamId: "team" }), ttl: "2m" },
+      { queries: queries.calls.liveForTeam({ teamId: "team" }), ttl: "2m" },
       { queries: undefined, ttl: "2m" },
       { queries: undefined, ttl: "2m" },
     ]);
@@ -97,5 +97,29 @@ test("preserves a null visit baseline after the persisted watermark advances", (
   expect(mocks.prefetch.mock.calls[2]?.[0]().queries).toEqual(
     queries.memories.circleCore({ teamId: "team" }),
   );
+  dispose();
+});
+
+test("skips the catch-up reads for a chat circle, which never shows the catch-up strip", () => {
+  mocks.read.mockReturnValue({
+    current: { teamId: "team", lastSeenActivityId: null },
+    stale: false,
+  });
+  const dispose = $effect.root(() => {
+    useCircleEntryPrefetch(() => ({
+      target: { circleSlug: "chat", teamId: "team" },
+      chat: true,
+      ttl: "2m",
+    }));
+  });
+  flushSync();
+
+  expect(mocks.read.mock.calls.map(([getQuery]) => getQuery())).toEqual([undefined]);
+  expect(mocks.prefetch.mock.calls.map(([get]) => get())).toEqual([
+    { queries: queries.appStreams.forCircle({ teamId: "team" }), ttl: "2m" },
+    { queries: queries.calls.liveForTeam({ teamId: "team" }), ttl: "2m" },
+    { queries: undefined, ttl: "2m" },
+    { queries: undefined, ttl: "2m" },
+  ]);
   dispose();
 });

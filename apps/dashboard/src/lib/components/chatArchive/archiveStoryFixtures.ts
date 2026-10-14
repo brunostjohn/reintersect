@@ -96,6 +96,7 @@ export const storyMessage = ({
   postId: null,
   commentId: null,
   promotedAt: null,
+  materializedAt: null,
   createdAt,
   importedAt: STORY_NOW,
   author,

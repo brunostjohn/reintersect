@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { OwnConnectPeer } from "@reintersect/connect-svelte/connectIdentity";
   import type { ConnectPeerStatus } from "@reintersect/effect/schema";
+  import { deterministicUlid } from "@reintersect/database/ulid";
   import { Sidebar, setIsPhoneContext } from "@reintersect/ui";
   import { Predicate } from "effect";
   import { setContext } from "svelte";
@@ -17,7 +18,15 @@
   import ExternalCollapsible from "./ExternalCollapsible.svelte";
 
   interface Props {
-    state?: "populated" | "mixed" | "discord" | "long-names" | "loading" | "error" | "empty";
+    state?:
+      | "populated"
+      | "mixed"
+      | "discord"
+      | "long-names"
+      | "hidden-news"
+      | "loading"
+      | "error"
+      | "empty";
     admin?: boolean;
   }
 
@@ -208,13 +217,17 @@
 
     if (state === "empty") return [];
     if (state === "long-names") return [{ ...STORY_LONG_NAMES_CIRCLE, emoji: "🤝" }];
-    if (state === "mixed") return [...linked, ...DETACHED_CIRCLES, ...DISCORD_CIRCLES];
+    if (state === "mixed" || state === "hidden-news") {
+      return [...linked, ...DETACHED_CIRCLES, ...DISCORD_CIRCLES];
+    }
     if (state === "discord") return DISCORD_CIRCLES;
 
     return linked;
   });
 
-  const team = (circle: StoryExternalCircle) => ({
+  const HOUR = 60 * 60 * 1000;
+
+  const team = (circle: StoryExternalCircle, index: number) => ({
     id: circle.id,
     createdAt: 1,
     slug: circle.slug,
@@ -228,27 +241,33 @@
     postCount: 1,
     eventCount: 1,
     orgId: SESSION.orgId,
-    latestActivityId: null,
+    latestActivityId: deterministicUlid(JOINED_AT - index * HOUR, circle.id),
+    latestStreamEntryId: deterministicUlid(JOINED_AT - index * HOUR, circle.id),
     messageBoardActivity: undefined,
   });
 
   const memberships = $derived(
-    circles.map((circle) => ({
+    circles.map((circle, index) => ({
       id: `membership-${circle.id}`,
       teamId: circle.id,
       memberId: SESSION.memberId,
       role: "member",
+      createdAt: JOINED_AT,
+      joinedAt: JOINED_AT,
+      lastVisitedAt: null,
+      pinPosition: null,
       notificationMode: "all",
       notificationsMutedAt: null,
       notificationsMutedUntil: null,
       lastSeenActivityId: null,
-      team: team(circle),
+      chatReadEntryId: state === "hidden-news" && index > 2 ? "0" : null,
+      team: team(circle, index),
     })),
   );
 
   const connected = $derived(
-    circles.flatMap((circle) =>
-      circle.connectPeer ? [{ ...team(circle), connectPeer: circle.connectPeer }] : [],
+    circles.flatMap((circle, index) =>
+      circle.connectPeer ? [{ ...team(circle, index), connectPeer: circle.connectPeer }] : [],
     ),
   );
 

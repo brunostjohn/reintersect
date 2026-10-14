@@ -15,13 +15,14 @@ describe("composerState", () => {
     composerState.open = false;
   });
 
-  it("records app launches as composer shortcut usage", () => {
-    composerState.openFrom({ entrypoint: "app_shortcut" });
+  it("records where the composer opened and for which circle", () => {
+    composerState.openFrom({ circleId: "circle-launch", entrypoint: "circle_post_box" });
 
+    expect(composerState.open).toBe(true);
+    expect(composerState.takePendingCircleId()).toBe("circle-launch");
     expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("composer_opened", {
-      target_circle_id: undefined,
-      entrypoint: "app_shortcut",
-      $set_once: { used_any_shortcut: expect.any(Date) },
+      target_circle_id: "circle-launch",
+      entrypoint: "circle_post_box",
     });
   });
 
@@ -38,7 +39,7 @@ describe("composerState", () => {
   });
 
   it("queues a saved draft open while a session is active", () => {
-    composerState.openFrom({ entrypoint: "sidebar" });
+    composerState.openFrom({ entrypoint: "circle_post_box" });
     expect(composerState.source).toEqual({ type: "working" });
 
     composerState.openSavedDraft("draft-2");

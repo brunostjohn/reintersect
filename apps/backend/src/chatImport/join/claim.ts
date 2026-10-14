@@ -89,7 +89,6 @@ const joinAndClaim = Effect.fn("chatImport.join.joinAndClaim")(function* ({
     userEmail,
     userId,
     teamIds: Array.getSomes(Array.map(circles, ({ teamId }) => teamId)),
-    publicCircles: "skip",
   });
 
   return { memberId, personId: person.id, circles };

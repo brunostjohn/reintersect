@@ -4,9 +4,10 @@ import type { JSONContent } from "@tiptap/core";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { confirmQueryEntities, queryEntityCandidates, scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { convertToPlainText } from "@reintersect/tiptap/server";
+import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
 import { Context, Effect, Array as EffectArray, HashSet, Option, pipe, Record } from "effect";
 import { memoryExtrasOn } from "#memory/extrasFlag";
+import { publicCirclesWithMemory } from "#memory/publicCircleScopes";
 
 export const SCORE_NOTIFICATION_RELEVANCE_JOB = "score-notification-relevance";
 
@@ -44,6 +45,7 @@ const RELEVANCE_POST_SELECT = {
   content: true,
   teamId: true,
   title: true,
+  aiGeneratedTitle: true,
   team: { select: { orgId: true } },
 } satisfies Prisma.TeamMessageBoardPostSelect;
 
@@ -110,11 +112,13 @@ export const scheduleReplyRelevance = Effect.fn("notifications.relevance.schedul
       select: { id: true, postId: true },
       orderBy: { createdAt: "asc" },
     });
-    const conversation = EffectArray.head(replies);
+    const conversation = EffectArray.findFirst(replies, (reply) =>
+      Option.fromNullable(reply.postId),
+    );
 
     if (Option.isNone(conversation)) return;
 
-    const { postId } = conversation.value;
+    const postId = conversation.value;
 
     yield* scheduleNotificationRelevance({
       notificationIds,
@@ -126,14 +130,31 @@ export const scheduleReplyRelevance = Effect.fn("notifications.relevance.schedul
   },
 );
 
-const relevanceScopes = (post: RelevancePost): ReadonlyArray<MemoryScope> => [
-  { kind: "circle", organizationId: post.team.orgId, teamId: post.teamId },
-  { kind: "workspace", organizationId: post.team.orgId },
-];
-
-const postEntityNames = Effect.fn("notifications.relevance.postEntities")(function* (
+const relevanceScopes = Effect.fn("notifications.relevance.scopes")(function* (
   post: RelevancePost,
 ) {
+  const organizationId = post.team.orgId;
+  const publicScopes = yield* publicCirclesWithMemory({
+    organizationId,
+    exceptCircleId: post.teamId,
+  });
+
+  return [
+    { kind: "circle", organizationId, teamId: post.teamId },
+    { kind: "workspace", organizationId },
+    ...publicScopes,
+  ] satisfies ReadonlyArray<MemoryScope>;
+});
+
+interface PostEntityNamesOptions {
+  readonly post: RelevancePost;
+  readonly scopes: ReadonlyArray<MemoryScope>;
+}
+
+const postEntityNames = Effect.fn("notifications.relevance.postEntities")(function* ({
+  post,
+  scopes,
+}: PostEntityNamesOptions) {
   const db = yield* PrismaService;
 
   const organizationId = post.team.orgId;
@@ -141,12 +162,12 @@ const postEntityNames = Effect.fn("notifications.relevance.postEntities")(functi
     by: ["normalizedName"],
     where: { organizationId, memory: { provenance: { some: { postId: post.id } } } },
   });
-  const title = yield* convertToPlainText("title", post.title as JSONContent);
+  const title = yield* conversationTitlePlainText(post);
   const body = yield* convertToPlainText("posts", post.content as JSONContent);
   const written = yield* confirmQueryEntities({
     names: queryEntityCandidates([title, body].join("\n\n")),
     organizationId,
-    scopes: relevanceScopes(post),
+    scopes,
   });
 
   return HashSet.fromIterable([
@@ -155,10 +176,15 @@ const postEntityNames = Effect.fn("notifications.relevance.postEntities")(functi
   ]);
 });
 
-const replyEntityNames = Effect.fn("notifications.relevance.replyEntities")(function* (
-  post: RelevancePost,
-  replyIds: EffectArray.NonEmptyReadonlyArray<string>,
-) {
+interface ReplyEntityNamesOptions extends PostEntityNamesOptions {
+  readonly replyIds: EffectArray.NonEmptyReadonlyArray<string>;
+}
+
+const replyEntityNames = Effect.fn("notifications.relevance.replyEntities")(function* ({
+  post,
+  replyIds,
+  scopes,
+}: ReplyEntityNamesOptions) {
   const db = yield* PrismaService;
 
   const organizationId = post.team.orgId;
@@ -178,7 +204,7 @@ const replyEntityNames = Effect.fn("notifications.relevance.replyEntities")(func
   const written = yield* confirmQueryEntities({
     names: queryEntityCandidates(replyTexts.join("\n\n")),
     organizationId,
-    scopes: relevanceScopes(post),
+    scopes,
   });
 
   return HashSet.fromIterable([
@@ -191,11 +217,15 @@ const scoredEntityNames = Effect.fn("notifications.relevance.scoredEntities")(fu
   post: RelevancePost,
   replyIds: ReadonlyArray<string>,
 ) {
-  if (!EffectArray.isNonEmptyReadonlyArray(replyIds)) return yield* postEntityNames(post);
+  const scopes = yield* relevanceScopes(post);
 
-  const subject = yield* replyEntityNames(post, replyIds);
+  if (!EffectArray.isNonEmptyReadonlyArray(replyIds)) {
+    return yield* postEntityNames({ post, scopes });
+  }
 
-  return HashSet.size(subject) === 0 ? yield* postEntityNames(post) : subject;
+  const subject = yield* replyEntityNames({ post, replyIds, scopes });
+
+  return HashSet.size(subject) === 0 ? yield* postEntityNames({ post, scopes }) : subject;
 });
 
 interface RecipientEntityOptions {
@@ -217,7 +247,11 @@ const recipientEntityNames = Effect.fn("notifications.relevance.recipientEntitie
   );
   const about = yield* db.agentMemoryEntity.groupBy({
     by: ["memberId", "normalizedName"],
-    where: { organizationId, memberId: { in: [...recipients] } },
+    where: {
+      organizationId,
+      memberId: { in: [...recipients] },
+      memory: { scopeKind: { not: "pair" } },
+    },
   });
   const owned = yield* db.agentMemoryEntity.groupBy({
     by: ["scopeKey", "normalizedName"],

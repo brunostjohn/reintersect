@@ -41,7 +41,10 @@ on every notification.
 
 - `NotifyBridge` turns `onChange` into a subscribable rune. Each published field (`items`,
   `totalSize`, `range`) is its own `$derived`, so a scroll that only moves the range does not
-  invalidate consumers reading `totalSize`.
+  invalidate consumers reading `totalSize`. A bump that lands before anything has read the version
+  since the previous bump is dropped: every dependent is already dirty, so a mount that measures
+  many rows writes the version once instead of once per row. That also keeps the measuring
+  attachment from tracking the version it writes and re-running on the next bump.
 - Options are `$derived` from a thunk. Returning `null` from the thunk means "no list yet" — the
   adapter holds the instance rather than constructing one against an empty row set.
 - `observeElementOffset` and `scrollToFn` are always wrapped by `ledgerScrollIO`, so a consumer
@@ -53,6 +56,22 @@ the next measurement overwrite the correction before its native scroll event arr
 idle notification updates the core without consuming the ledger intent reserved for that event.
 Active scroll notifications retain their supplied offset; settled reads preserve horizontal RTL
 coordinates and apply the pending iOS content shift after classification.
+
+## Prepend anchoring renders the reader's rows
+
+`withPrependAnchor` captures up to four anchor rows, then runs the caller's `mutate`, which flushes.
+The core only learns the new offset from a scroll event, so a flush that rendered against the old
+offset would draw the freshly prepended page where the reader was looking. It would unmount the
+visible rows, mount a page of rows nobody sees, and swap back once the restore write's scroll event
+arrived. With synchronously available pages, the stale offset also told the pagers the reader was
+still at the run's start, so one wheel tick chained every cached page in one task.
+
+`RunesVirtualizer.anchorOffset(target)` closes that gap. While it is held, the options apply that
+picks up the new count also moves the core's offset to the anchor's estimated target (plus any held
+gesture shift) before any row renders. The restore after the flush still writes the exact target,
+because rows measured during the flush can move it. Releasing the hold resyncs the core's offset to
+`scrollTop` plus the shift, so paging, the range and the next prepend never read the pre-prepend
+offset. No `flushSync` was added; the hook runs inside the existing options-apply pre-effect.
 
 ## Remeasuring after animations
 

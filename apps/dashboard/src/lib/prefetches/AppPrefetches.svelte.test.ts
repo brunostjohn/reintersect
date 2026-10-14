@@ -1,4 +1,10 @@
-import { queries } from "@reintersect/zero";
+import type { CircleSignal } from "$lib/components/circlesAll/circleSignals";
+import {
+  CIRCLE_CHAT_PAGE_SIZE,
+  getCircleChatStreamPageQuery,
+  getInitialCircleFeedQuery,
+  queries,
+} from "@reintersect/zero";
 import { cleanup, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
@@ -7,8 +13,31 @@ import { useIdleArmed } from "$lib/hooks/useIdleArmed.svelte";
 import AppPrefetches from "./AppPrefetches.svelte";
 import CircleFeedPrefetch from "./CircleFeedPrefetch.svelte";
 
-const { queryMock, startupMock, pageSizeMock, feedQueryMock, prefetchMock } = vi.hoisted(() => ({
+const {
+  queryMock,
+  startupMock,
+  pageSizeMock,
+  feedQueryMock,
+  prefetchMock,
+  chatFlagMock,
+  signalsMock,
+  homeStateMock,
+  adminMock,
+} = vi.hoisted(() => ({
   queryMock: vi.fn(),
+  adminMock: vi.fn(() => false),
+  homeStateMock: vi.fn((): { current: unknown; complete: boolean } => ({
+    current: undefined,
+    complete: false,
+  })),
+  chatFlagMock: vi.fn((): { flagValue: boolean | undefined; resolved: boolean } => ({
+    flagValue: false,
+    resolved: true,
+  })),
+  signalsMock: vi.fn((): { signals: ReadonlyArray<unknown>; now: number } => ({
+    signals: [],
+    now: 0,
+  })),
   startupMock: vi.fn(),
   pageSizeMock: vi.fn(() => 25),
   prefetchMock: vi.fn((_options: () => { queries: unknown; ttl: string }) => ({})),
@@ -20,8 +49,17 @@ const { queryMock, startupMock, pageSizeMock, feedQueryMock, prefetchMock } = vi
 vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: prefetchMock }));
 
 vi.mock("$lib/components/zero", () => ({
-  useZeroQuery: (query: () => { args: { teamId?: string } }, options: () => { ttl: string }) =>
-    query().args?.teamId ? feedQueryMock(query, options) : queryMock(query, options),
+  useZeroQuery: (
+    query: () => { args?: { teamId?: string }; query?: { queryName?: string } } | undefined,
+    options: () => { ttl: string },
+  ) => {
+    const request = query();
+    const args = request?.args;
+
+    if (request?.query?.queryName === "home.state") return homeStateMock();
+
+    return args?.teamId ? feedQueryMock(() => ({ args }), options) : queryMock(query, options);
+  },
 }));
 vi.mock("@reintersect/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/ui")>()),
@@ -33,7 +71,14 @@ vi.mock("$lib/stores/circleFeedPageSize", () => ({ useCircleFeedPageSize: pageSi
 vi.mock("$lib/hooks", () => ({
   useIdleArmed,
   useFeatureFlag: () => ({ flagValue: false }),
-  useOrgPermissions: () => ({ hasRole: () => false }),
+  useOrgPermissions: () => ({ hasRole: adminMock }),
+}));
+vi.mock("$lib/hooks/useCircleChatFlag.svelte", () => ({ useCircleChatFlag: chatFlagMock }));
+vi.mock("$lib/components/circlesAll/circleSignals.svelte", () => ({
+  useCircleSignals: signalsMock,
+}));
+vi.mock("$lib/preferences/circleLists.svelte", () => ({
+  useCircleLists: () => ({ activeHidden: false }),
 }));
 
 afterEach(() => {
@@ -41,6 +86,10 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   feedQueryMock.mockReturnValue({ current: [] });
+  chatFlagMock.mockReturnValue({ flagValue: false, resolved: true });
+  signalsMock.mockReturnValue({ signals: [], now: 0 });
+  homeStateMock.mockReturnValue({ current: undefined, complete: false });
+  adminMock.mockReturnValue(false);
 });
 
 test("preloads circle banners without sidebar context and follows circle changes", async () => {
@@ -191,4 +240,138 @@ test("preloads preview images when background feed data arrives, without opening
   feed.current = [];
   await tick();
   expect(document.head.querySelector('link[as="image"]')).toBeNull();
+});
+
+const pinnedChatSignal = (teamId: string, slug: string) =>
+  ({
+    membership: {},
+    team: { id: teamId, slug, name: slug, emoji: "💬", kind: "chat", external: false },
+    teamId,
+    joined: true,
+    pinPosition: "a0",
+    muted: false,
+    waitingCount: 0,
+    waitingAt: null,
+    waitingTitle: null,
+    mentionCount: 0,
+    mentionAt: null,
+    unreadCount: 0,
+    hasNew: false,
+    lastActivityAt: null,
+    lastVisitedAt: null,
+    joinedAt: 0,
+  }) as unknown as CircleSignal;
+
+const prefetchedQueries = () =>
+  prefetchMock.mock.calls.flatMap(([options]) => {
+    const { queries: query } = options();
+
+    return query === undefined ? [] : [query];
+  });
+
+test("warms the chat stream of pinned chat circles instead of their legacy feed", async () => {
+  vi.useFakeTimers();
+  chatFlagMock.mockReturnValue({ flagValue: true, resolved: true });
+  signalsMock.mockReturnValue({ signals: [pinnedChatSignal("team-chat", "chat")], now: 0 });
+  startupMock.mockReturnValue({ pending: false });
+  queryMock.mockReturnValue({
+    complete: true,
+    stale: false,
+    current: [
+      {
+        id: "membership-chat",
+        team: { id: "team-chat", slug: "chat", image: null, kind: "chat", external: false },
+      },
+      {
+        id: "membership-legacy",
+        team: { id: "team-legacy", slug: "legacy", image: null, kind: "posts", external: false },
+      },
+    ],
+  });
+  render(AppPrefetches);
+  await vi.advanceTimersByTimeAsync(2000);
+  await tick();
+
+  expect(feedQueryMock).toHaveBeenCalledOnce();
+  expect(feedQueryMock.mock.calls[0]?.[0]().args).toMatchObject({ teamId: "team-legacy" });
+  expect(prefetchedQueries()).toContainEqual(
+    getCircleChatStreamPageQuery({
+      teamId: "team-chat",
+      dir: "backward",
+      limit: CIRCLE_CHAT_PAGE_SIZE,
+      start: null,
+    }),
+  );
+  expect(prefetchedQueries()).toContainEqual(
+    queries.circleChat.membership({ teamId: "team-chat" }),
+  );
+  expect(prefetchedQueries()).not.toContainEqual(
+    getInitialCircleFeedQuery({ limit: 25, teamId: "team-chat" }),
+  );
+});
+
+const HOME_NOW = Date.UTC(2026, 9, 13, 9, 41, 12);
+
+const HOUR = 60 * 60 * 1000;
+
+test("keeps Home's arrival window preloaded once startup settles under circle chat", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(HOME_NOW);
+  chatFlagMock.mockReturnValue({ flagValue: true, resolved: true });
+  const startup = $state({ pending: true });
+  const lookedAt = HOME_NOW - 2 * HOUR;
+  startupMock.mockReturnValue(startup);
+  queryMock.mockReturnValue({ complete: true, stale: false, current: [] });
+  homeStateMock.mockReturnValue({
+    complete: true,
+    current: { lastActiveAt: lookedAt, homeLookedAt: lookedAt, homeSinceAt: lookedAt - 3 * HOUR },
+  });
+  render(AppPrefetches);
+  await vi.advanceTimersByTimeAsync(2000);
+  await tick();
+
+  expect(homeStateMock).not.toHaveBeenCalled();
+
+  startup.pending = false;
+  await tick();
+  await vi.advanceTimersByTimeAsync(2000);
+  await tick();
+
+  expect(prefetchedQueries()).toEqual(
+    expect.arrayContaining([
+      queries.home.sinceStatusChanges({ since: lookedAt }),
+      queries.home.sinceAgentRuns({ since: lookedAt }),
+      queries.home.riverItems({ since: lookedAt }),
+      queries.home.aroundCircles({ since: lookedAt }),
+      queries.activity.needsYouCount(),
+    ]),
+  );
+  expect(prefetchedQueries()).not.toContainEqual(
+    queries.home.riverItems({ since: lookedAt - 3 * HOUR }),
+  );
+  expect(prefetchMock.mock.calls.every(([options]) => options().ttl === "2m")).toBe(true);
+});
+
+test("warms an admin's pending invitations only once startup has revealed and gone idle", async () => {
+  vi.useFakeTimers();
+  adminMock.mockReturnValue(true);
+  const startup = $state({ pending: true });
+  const pendingInvitations = queries.orgs.pendingInvitations({ search: undefined });
+  startupMock.mockReturnValue(startup);
+  queryMock.mockReturnValue({ complete: false, stale: false, current: [] });
+  render(AppPrefetches);
+  await vi.advanceTimersByTimeAsync(2000);
+  await tick();
+
+  expect(prefetchedQueries()).not.toContainEqual(pendingInvitations);
+
+  startup.pending = false;
+  await tick();
+
+  expect(prefetchedQueries()).not.toContainEqual(pendingInvitations);
+
+  await vi.advanceTimersByTimeAsync(2000);
+  await tick();
+
+  expect(prefetchedQueries()).toContainEqual(pendingInvitations);
 });

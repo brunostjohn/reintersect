@@ -11,7 +11,7 @@
   interface Props {
     item: SetupItem;
     variant: "chip" | "row";
-    onSelect: (item: SetupItem) => void;
+    onSelect: (item: SetupItem, event: MouseEvent) => void;
     onSkip: (id: SetupItemId) => void;
   }
 
@@ -33,7 +33,7 @@
     )}
     title={item.hint}
     data-setup-item={item.id}
-    onclick={() => onSelect(item)}
+    onclick={(event) => onSelect(item, event)}
   >
     {#if variant === "row"}
       <span class="flex size-6 shrink-0 items-center justify-center">

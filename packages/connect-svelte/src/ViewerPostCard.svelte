@@ -75,7 +75,7 @@
                 >{conversation.author.name}<AppChip /></span
               >
             {:else}
-              {m.connect_viewer_posted({ name: conversation.author.name })}
+              {conversation.author.name}
             {/if}
           </p>
           {#if conversation.author.kind === "external" && conversation.author.workspaceName !== null}

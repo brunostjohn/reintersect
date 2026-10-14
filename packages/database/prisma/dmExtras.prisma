@@ -1,0 +1,436 @@
+enum MemberPromiseSource {
+  dm
+  circleChat
+  call
+}
+
+enum MemberPromiseStatus {
+  open
+  done
+  dropped
+  withdrawn
+}
+
+enum MemberPromiseRevisionKind {
+  revised
+  withdrawn
+  released
+}
+
+enum MemberPromiseCheckVerdict {
+  stands
+  moved
+  closed
+  done
+  notPromise
+}
+
+enum MemberPromiseClosedKind {
+  joke
+  conditional
+  noise
+}
+
+enum MemberPromiseEventKind {
+  created
+  done
+  dropped
+  reopened
+  lineDeleted
+}
+
+enum DmTaskLogOutcome {
+  logged
+  applied
+  belowCutoff
+  ignoredChange
+  repairFailed
+  skipped
+  failed
+}
+
+enum DmMoveRequestStatus {
+  pending
+  approved
+  declined
+}
+
+enum FollowUpKind {
+  noReplyBy
+  remindMe
+}
+
+enum FollowUpStatus {
+  pending
+  fired
+  answered
+  cancelled
+}
+
+model MemberPromise {
+  id                String                     @id @default(cuid())
+  organizationId    String
+  ownerMemberId     String
+  owner             Member                     @relation("MemberPromiseOwner", fields: [ownerMemberId], references: [id], onDelete: Cascade)
+  counterparts      MemberPromiseCounterpart[]
+  check             MemberPromiseCheck?
+  text              String
+  dueAt             DateTime?
+  source            MemberPromiseSource
+  sourceKey         String                     @unique
+  dmMessageId       String?
+  dmMessage         MemberChatMessage?         @relation(fields: [dmMessageId], references: [id], onDelete: Cascade)
+  chatMessageId     String?
+  chatMessage       TeamMessageBoardPostComment? @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
+  callId            String?
+  call              Call?                      @relation(fields: [callId], references: [id], onDelete: Cascade)
+  teamId            String?
+  team              Team?                      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId            String?
+  pairMemberAId     String?
+  pairMemberBId     String?
+  status            MemberPromiseStatus        @default(open)
+  statusChangedAt   DateTime?
+  statusChangedById String?
+  closedEvidenceSource    MemberPromiseSource?
+  closedEvidenceMessageId String?
+  closedKind              MemberPromiseClosedKind?
+  movedFromDueAt    DateTime?
+  movedAt           DateTime?
+  dueNotifiedAt     DateTime?
+  overdueNotifiedAt DateTime?
+  confidence        Float
+  extractorVersion  String
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+
+  @@index([ownerMemberId, status, dueAt])
+  @@index([status, dueAt])
+  @@index([teamId, status, dueAt])
+  @@index([pairMemberAId, pairMemberBId, status])
+  @@index([dmMessageId])
+  @@index([chatMessageId])
+  @@index([callId])
+}
+
+model MemberPromiseCounterpart {
+  id        String        @id @default(cuid())
+  promiseId String
+  promise   MemberPromise @relation(fields: [promiseId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member        @relation("MemberPromiseCounterpart", fields: [memberId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([promiseId, memberId])
+  @@index([memberId])
+}
+
+model MemberPromiseRevision {
+  id                String                    @id @default(cuid())
+  promiseId         String
+  organizationId    String?
+  source            MemberPromiseSource?
+  teamId            String?
+  kind              MemberPromiseRevisionKind
+  changeKey         String
+  byMemberId        String
+  previousSourceKey String
+  previousText      String
+  previousDueAt     DateTime?
+  text              String?
+  dueAt             DateTime?
+  confidence        Float
+  extractorVersion  String
+  taskLogId         String?
+  createdAt         DateTime                  @default(now())
+
+  @@unique([promiseId, changeKey])
+  @@index([previousSourceKey])
+  @@index([organizationId, createdAt])
+}
+
+model MemberPromiseEvent {
+  id                      String                   @id @default(cuid())
+  promiseId               String
+  organizationId          String
+  source                  MemberPromiseSource
+  teamId                  String?
+  kind                    MemberPromiseEventKind
+  actorId                 String?
+  byReintersect           Boolean                  @default(false)
+  via                     String?
+  fromStatus              MemberPromiseStatus?
+  toStatus                MemberPromiseStatus?
+  sourceKey               String
+  lineMessageId           String?
+  ownerMemberId           String
+  counterpartMemberIds    String[]                 @default([])
+  text                    String?
+  dueAt                   DateTime?
+  confidence              Float?
+  extractorVersion        String?
+  taskLogId               String?
+  checkRunId              String?
+  closedEvidenceSource    MemberPromiseSource?
+  closedEvidenceMessageId String?
+  closedKind              MemberPromiseClosedKind?
+  createdAt               DateTime                 @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([promiseId, createdAt])
+}
+
+model MemberPromiseCheckRun {
+  id                 String                     @id @default(cuid())
+  promiseId          String
+  organizationId     String
+  source             MemberPromiseSource
+  teamId             String?
+  lineMessageId      String?
+  taskLogId          String?
+  checkKey           String
+  verdict            MemberPromiseCheckVerdict
+  modelVerdict       MemberPromiseCheckVerdict?
+  kind               String?
+  confidence         Float?
+  evidenceKey        String?
+  evidenceMessageId  String?
+  evidenceByMemberId String?
+  readThroughAt      DateTime
+  messageCount       Int
+  extractorVersion   String
+  checkedAt          DateTime
+  createdAt          DateTime                   @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([promiseId, checkedAt])
+}
+
+model MemberPromiseCheck {
+  promiseId          String                    @id
+  promise            MemberPromise             @relation(fields: [promiseId], references: [id], onDelete: Cascade)
+  checkKey           String
+  verdict            MemberPromiseCheckVerdict
+  modelVerdict       MemberPromiseCheckVerdict?
+  kind               String?
+  confidence         Float?
+  evidenceKey        String?
+  evidenceByMemberId String?
+  readThroughAt      DateTime
+  messageCount       Int
+  undoneAt           DateTime?
+  undoneById         String?
+  extractorVersion   String
+  checkedAt          DateTime
+  createdAt          DateTime                  @default(now())
+
+  @@index([checkedAt])
+}
+
+model DmPairState {
+  id                        String    @id @default(cuid())
+  organizationId            String
+  memberAId                 String
+  memberBId                 String
+  waitingOnMemberIds        String[]  @default([])
+  waitingEvidenceMessageIds String[]  @default([])
+  waitingSince              DateTime?
+  agreedMessageId           String?
+  agreedStatement           String?
+  agreedEvidenceMessageIds  String[]  @default([])
+  agreedAt                  DateTime?
+  agreedClearedAt           DateTime?
+  settledAskAt              DateTime?
+  settledHeardThroughAt     DateTime?
+  structuredAt              DateTime?
+  promisesThroughAt         DateTime?
+  promisesThroughId         String?
+  revision                  Int       @default(0)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  @@unique([memberAId, memberBId])
+  @@index([memberBId])
+}
+
+model DmPairStateRun {
+  id                        String                   @id @default(cuid())
+  organizationId            String
+  memberAId                 String
+  memberBId                 String
+  revision                  Int
+  source                    ConversationChangeSource
+  actorMemberId             String?
+  requestKey                String?
+  settledTaskLogId          String?
+  messageIds                String[]                 @default([])
+  waitingOnMemberIds        String[]                 @default([])
+  waitingEvidenceMessageIds String[]                 @default([])
+  waitingSince              DateTime?
+  agreedMessageId           String?
+  agreedStatement           String?
+  agreedEvidenceMessageIds  String[]                 @default([])
+  agreedAt                  DateTime?
+  agreedClearedAt           DateTime?
+  settledAskAt              DateTime?
+  settledHeardThroughAt     DateTime?
+  structuredAt              DateTime?
+  createdAt                 DateTime                 @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([memberAId, memberBId, revision])
+}
+
+model DmTaskLog {
+  id                String              @id @default(cuid())
+  organizationId    String
+  task              String
+  source            MemberPromiseSource
+  pass              String
+  requestKey        String
+  pairMemberAId     String?
+  pairMemberBId     String?
+  pairStateRevision Int?
+  teamId            String?
+  callId            String?
+  promiseId         String?
+  messageIds        String[]            @default([])
+  aliases           Json?
+  provider          String
+  model             String?
+  reasoning         String?
+  promptName        String
+  promptVersion     String
+  contractVersion   String
+  privacy           Boolean
+  input             Json?
+  firstOutput       Json?
+  firstProblems     String[]            @default([])
+  output            Json?
+  problems          String[]            @default([])
+  repaired          Boolean             @default(false)
+  outcome           DmTaskLogOutcome    @default(logged)
+  decision          Json?
+  confidence        Float?
+  fallbackReason    String?
+  latencyMs         Int?
+  costUsd           Float?
+  settledAt         DateTime?
+  archivedAt        DateTime?
+  archiveKey        String?
+  createdAt         DateTime            @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([requestKey])
+  @@index([promiseId])
+  @@index([archivedAt, createdAt])
+}
+
+model DmMoveRequest {
+  id                String              @id @default(cuid())
+  organizationId    String
+  requesterMemberId String
+  requester         Member              @relation("DmMoveRequestRequester", fields: [requesterMemberId], references: [id], onDelete: Cascade)
+  partnerMemberId   String
+  partner           Member              @relation("DmMoveRequestPartner", fields: [partnerMemberId], references: [id], onDelete: Cascade)
+  teamId            String
+  team              Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  messageIds        String[]
+  title             String
+  preview           Json
+  status            DmMoveRequestStatus @default(pending)
+  decidedAt         DateTime?
+  postId            String?
+  linkMessageId     String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([partnerMemberId, status])
+  @@index([requesterMemberId, status])
+  @@index([teamId])
+}
+
+model FollowUp {
+  id              String                       @id
+  organizationId  String
+  memberId        String
+  member          Member                       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  kind            FollowUpKind
+  dmMessageId     String?
+  dmMessage       MemberChatMessage?           @relation(fields: [dmMessageId], references: [id], onDelete: Cascade)
+  chatMessageId   String?
+  chatMessage     TeamMessageBoardPostComment? @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
+  partnerMemberId String?
+  teamId          String?
+  dueAt           DateTime
+  status          FollowUpStatus               @default(pending)
+  firedAt         DateTime?
+  closedAt        DateTime?
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+
+  @@index([status, dueAt])
+  @@index([memberId, status, dueAt])
+  @@index([dmMessageId])
+  @@index([chatMessageId])
+}
+
+enum DmAgentTurnStatus {
+  pending
+  acting
+  completed
+}
+
+model DmAgentTurn {
+  id                String            @id @default(cuid())
+  sourceKey         String            @unique
+  organizationId    String
+  sourceMessageId   String
+  fromMemberId      String
+  toMemberId        String
+  status            DmAgentTurnStatus @default(pending)
+  outcome           String?
+  plan              Json?
+  agentMessageId    String
+  runConversationId String            @unique
+  attempts          Int               @default(0)
+  actions           DmAgentAction[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  completedAt       DateTime?
+
+  @@index([fromMemberId, toMemberId, createdAt])
+}
+
+model DmAgentAction {
+  id              String                  @id @default(cuid())
+  turnId          String
+  turn            DmAgentTurn             @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  kind            CircleAgentActionKind
+  effect          CircleAgentActionEffect
+  toolkit         String?
+  toolName        String
+  status          CircleAgentActionStatus @default(started)
+  targetUrl       String?
+  targetRef       String?
+  failureCategory String?
+  createdAt       DateTime                @default(now())
+  completedAt     DateTime?
+
+  @@index([turnId, createdAt])
+}
+
+model DmAgentReaction {
+  id        String            @id @default(cuid())
+  messageId String
+  message   MemberChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     Actor             @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  emoji     String
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([messageId, actorId, emoji])
+  @@index([messageId, createdAt(sort: Asc)])
+  @@index([actorId])
+}

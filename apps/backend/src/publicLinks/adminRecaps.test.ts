@@ -16,7 +16,7 @@ import { PosthogTest } from "@reintersect/effect/test";
 import { Array, DateTime, Effect, Exit, Order } from "effect";
 import { BRUNO_OWNER_FABIA_MEMBER, seedInternalCircle } from "#connect/testFixtures";
 import { CurrentOrgAndMember, OrgAndMember } from "#middleware/org/definition";
-import { seedCall } from "#routes/calls/callTestFixtures";
+import { seedCall, seedDmCall } from "#routes/calls/callTestFixtures";
 import {
   countWorkspacePublicLinks,
   listWorkspacePublicRecaps,
@@ -139,6 +139,39 @@ describe("workspace public recaps", () => {
           circle: null,
         },
       ]);
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
+    "lists and stops a shared recap of a 1:1 call, with no circle to name",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const callId = createId();
+      const token = createId();
+
+      yield* seedDmCall({
+        callId,
+        status: "ended",
+        callerId: FABIA_MEMBER_ID,
+        calleeId: AUSTIN_MEMBER_ID,
+        ringOutcome: "answered",
+      });
+      yield* db.call.update({
+        where: { id: callId },
+        data: { recapShareToken: token, recapSharedAt: EARLIER, recapSharedById: FABIA_MEMBER_ID },
+      });
+
+      const listed = yield* asAdmin(listWorkspacePublicRecaps({}));
+
+      expect(listed.recaps).toMatchObject([{ callId, token, title: null, circle: null }]);
+
+      yield* asAdmin(stopWorkspacePublicRecap(callId));
+
+      const call = yield* db.call.findUniqueOrThrow({ where: { id: callId } });
+
+      expect(call.recapShareToken).toBeNull();
+      expect((yield* asAdmin(listWorkspacePublicRecaps({}))).recaps).toStrictEqual([]);
     }, Effect.provide(createPublicLinksTestLayer())),
   );
 

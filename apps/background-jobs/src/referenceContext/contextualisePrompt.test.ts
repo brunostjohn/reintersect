@@ -26,11 +26,24 @@ const INPUT = {
     },
   ],
   today: "25 September 2026",
+  setting: "conversation" as const,
 };
 
 describe("createReferenceContextPrompt", () => {
   it("renders the approved prompt", () => {
     expect(createReferenceContextPrompt(INPUT)).toMatchSnapshot();
+  });
+
+  it("frames a chat window as a stretch of the circle's chat and keeps every rule", () => {
+    const conversation = createReferenceContextPrompt(INPUT);
+    const chat = createReferenceContextPrompt({ ...INPUT, setting: "chat" });
+    const rulesOf = (prompt: string) => prompt.slice(prompt.indexOf("<instructions>"));
+
+    expect(chat).toContain("a block someone placed in a message in a circle's chat");
+    expect(chat).toContain("ends with the message that shares the item");
+    expect(chat).not.toContain("a conversation is an opening message with replies");
+    expect(chat).not.toMatch(/[\u2013\u2014]/u);
+    expect(rulesOf(chat)).toBe(rulesOf(conversation));
   });
 
   it("writes none for missing facts, text, memory and decisions", () => {

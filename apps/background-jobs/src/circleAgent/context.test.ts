@@ -11,6 +11,7 @@ import {
   FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
+  SANDBOX_ORG_ID,
   testPostId,
 } from "@reintersect/database";
 import {
@@ -31,6 +32,7 @@ import { circleAgentCheckBackSourceKey } from "./checkBackTypes";
 import { loadCircleAgentContext } from "./context";
 import { CircleAgentHandoff } from "./contextTypes";
 import { CIRCLE_AGENT_MEMORY_LIMIT } from "./memoryPrefetch";
+import { circleAgentMessage } from "./prompt";
 import { CIRCLE_AGENT_THREAD_REPLY_LIMIT, CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS } from "./transcript";
 
 const TEST_TIMEOUT = { timeout: 60_000 };
@@ -42,6 +44,50 @@ const SECRET = "sk-live-circle-agent-secret";
 const CIRCLE_SCOPE = { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: FRENS_TEAM_ID };
 
 const WORKSPACE_SCOPE = { kind: "workspace", organizationId: REINTERSECT_ORG_ID };
+
+const DESIGN_TEAM_ID = "circle-agent-design-public";
+
+const DESIGN_SCOPE = { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: DESIGN_TEAM_ID };
+
+interface CircleOptions {
+  readonly id: string;
+  readonly orgId: string;
+  readonly visibility: "public" | "private";
+}
+
+const createCircle = ({ id, orgId, visibility }: CircleOptions) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.team.create({
+      data: {
+        id,
+        name: id,
+        slug: id,
+        emoji: "💬",
+        orgId,
+        visibility,
+        agentMemories: {
+          create: {
+            organizationId: orgId,
+            scopeKind: "circle",
+            scopeKey: `circle:${id}`,
+            kind: "knowledge",
+            text: `The ${id} circle remembers its digest window.`,
+            contentHash: `${id}-memory`,
+          },
+        },
+      },
+    }),
+  );
+
+const seedOtherCircles = Effect.all([
+  createCircle({ id: DESIGN_TEAM_ID, orgId: REINTERSECT_ORG_ID, visibility: "public" }),
+  createCircle({
+    id: "circle-agent-hidden-private",
+    orgId: REINTERSECT_ORG_ID,
+    visibility: "private",
+  }),
+  createCircle({ id: "circle-agent-sandbox-public", orgId: SANDBOX_ORG_ID, visibility: "public" }),
+]);
 
 type Retrieve = (options: RetrieveOptions) => Effect.Effect<ReadonlyArray<unknown>, Error>;
 
@@ -424,6 +470,40 @@ describe("loadCircleAgentContext", () => {
   );
 
   it.live(
+    "also prefetches from the workspace's other public circles without granting them to writes",
+    () => {
+      const calls: RetrieveOptions[] = [];
+      const recording: Retrieve = (options) => {
+        calls.push(options);
+
+        return returningMemories(options);
+      };
+
+      return Effect.gen(function* () {
+        yield* seedOtherCircles;
+
+        const context = yield* loadCircleAgentContext({ turn: turnFor() });
+
+        expect(Array.map(calls, ({ scopes }) => scopes)).toEqual([
+          [CIRCLE_SCOPE, WORKSPACE_SCOPE],
+          [DESIGN_SCOPE],
+        ]);
+        expect(Array.every(calls, ({ limit }) => limit === CIRCLE_AGENT_MEMORY_LIMIT)).toBe(true);
+        expect(context.audience).toMatchObject({
+          _tag: "Circle",
+          circleId: FRENS_TEAM_ID,
+          publicMemoryScopes: [DESIGN_SCOPE],
+        });
+        expect(yield* Ref.get(context.toolConversation.memory.allowedScopes)).toEqual([
+          CIRCLE_SCOPE,
+          WORKSPACE_SCOPE,
+        ]);
+      }).pipe(Effect.provide(stubLayer(recording)));
+    },
+    TEST_TIMEOUT,
+  );
+
+  it.live(
     "continues with no memory when the prefetch fails",
     () =>
       Effect.gen(function* () {
@@ -473,6 +553,89 @@ describe("loadCircleAgentContext", () => {
         expect(yield* Ref.get(toolConversation.memory.attributionMemberId)).toBeUndefined();
         expect(toolConversation.memory.participantMemberIds).toContain(BRUNO_MEMBER_ID);
         expect(toolConversation.memory.sensitiveValues).toEqual([SECRET]);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "brings what Reintersect surfaced under replies into the model's message, never a conversation the circle can't see",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedOtherCircles;
+        yield* ensureAgentActor;
+        yield* createReply({ id: "surfaced-question", text: "Who owns the rollback?", minute: 1 });
+        yield* createReply({
+          id: "surfaced-proactive",
+          text: "This is being talked about somewhere else too.",
+          minute: 2,
+          authorId: CIRCLE_AGENT_ACTOR_ID,
+        });
+        yield* createReply({
+          id: "surfaced-source",
+          text: "@Reintersect is that hint right?",
+          minute: 3,
+        });
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: "surfaced-hidden-post",
+            teamId: "circle-agent-hidden-private",
+            authorId: BRUNO_MEMBER_ID,
+            title: doc("Rollback owner"),
+            content: doc(""),
+          },
+        });
+        yield* db.conversationCard.create({
+          data: {
+            id: "surfaced-hidden-post",
+            teamId: "circle-agent-hidden-private",
+            titleText: "Rollback owner",
+          },
+        });
+        yield* db.postReplyHint.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            postId: POST_ID,
+            replyId: "surfaced-question",
+            status: "answered",
+            answer: "Fabia owns the rollback.",
+            citations: [
+              {
+                kind: "memory",
+                memoryId: "memory-rollback",
+                memoryKind: "fact",
+                text: "Fabia owns the rollback.",
+                recordedOn: 0,
+                sourceLabel: null,
+                permalink: null,
+              },
+            ],
+            promptVersion: "test",
+            modelId: "test",
+          },
+        });
+        yield* db.proactiveMessage.create({
+          data: {
+            teamId: FRENS_TEAM_ID,
+            messageId: "surfaced-proactive",
+            kind: "same_topic",
+            relatedPostId: "surfaced-hidden-post",
+          },
+        });
+
+        const context = yield* loadCircleAgentContext({
+          turn: turnFor({ sourceReplyId: "surfaced-source" }),
+        });
+        const message = circleAgentMessage(context);
+
+        expect(message).toContain(
+          `↳ Reintersect's hint under this message, not the author's words: "Fabia owns the rollback." Sources: memory memory-rollback.`,
+        );
+        expect(message).toContain(
+          "↳ Reintersect posted this message on its own because the same topic is being discussed in another conversation.",
+        );
+        expect(message).not.toContain("surfaced-hidden-post");
       }).pipe(Effect.provide(stubLayer(returningMemories))),
     TEST_TIMEOUT,
   );
@@ -678,6 +841,33 @@ describe("loadCircleAgentContext in a connected circle", () => {
         expect(context.brief).toContain(INTERNAL_REQUEST);
         expect(context.brief).not.toContain(INTERNAL_NOTE);
       }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "reads only this circle's memory, never another public circle's",
+    () => {
+      const calls: RetrieveOptions[] = [];
+      const recording: Retrieve = (options) => {
+        calls.push(options);
+
+        return returningMemories(options);
+      };
+
+      return Effect.gen(function* () {
+        yield* connectFrens("active");
+        yield* seedConnectedThread;
+        yield* seedOtherCircles;
+
+        const context = yield* loadCircleAgentContext({ turn: connectedTurn });
+
+        expect(calls[0]?.scopes).toEqual([CIRCLE_SCOPE]);
+        expect(context.audience).toMatchObject({ _tag: "Circle", publicMemoryScopes: [] });
+        expect(yield* Ref.get(context.toolConversation.memory.allowedScopes)).toEqual([
+          CIRCLE_SCOPE,
+        ]);
+      }).pipe(Effect.provide(stubLayer(recording)));
+    },
     TEST_TIMEOUT,
   );
 

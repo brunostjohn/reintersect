@@ -12,6 +12,7 @@ test.describe("Post link sharing", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

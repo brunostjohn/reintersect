@@ -89,7 +89,7 @@
           items={itemsForPart(checklist.items, definition.id)}
           expanded={effectiveExpanded === definition.id}
           onToggle={() => togglePart(definition.id)}
-          onSelect={(item) => checklist.select(item)}
+          onSelect={(item, event) => checklist.select(item, event)}
           onSkip={(id) => checklist.skip(id)}
         />
       {/each}

@@ -1,9 +1,11 @@
 import type { ConnectSlackEventPayload } from "@reintersect/database";
 import type { ChatEventRoute } from "./types";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Option, TestClock } from "effect";
+import { Array, Deferred, Effect, Option, Ref, TestClock } from "effect";
+import { RedisClientService } from "#services/redis";
 import { ingestChatEvent } from "./chatIngest";
 import { makeChatTestDatabase } from "./chatTestDatabase";
+import { CONNECT_WAKE_CHANNEL } from "./wake";
 
 const NOW_MS = Date.parse("2026-10-04T12:00:00.000Z");
 
@@ -70,6 +72,29 @@ const ingest = (overrides: IngestOverrides = {}) =>
     revokeReason: Option.fromNullable(overrides.revoke),
   });
 
+interface WakeProbeOptions {
+  readonly queuedAtWake: () => number;
+  readonly wakes: Ref.Ref<ReadonlyArray<string>>;
+  readonly woken: Deferred.Deferred<number>;
+}
+
+const withWakeProbe =
+  ({ queuedAtWake, wakes, woken }: WakeProbeOptions) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.provideService(effect, RedisClientService, {
+      getConnection: {
+        publish: (channel: string) =>
+          Effect.runPromise(
+            Ref.update(wakes, Array.append(channel)).pipe(
+              Effect.zipRight(Deferred.succeed(woken, queuedAtWake())),
+              Effect.as(1),
+            ),
+          ),
+      },
+    } as never);
+
+const settle = Effect.forEach(Array.range(1, 20), () => Effect.yieldNow(), { discard: true });
+
 describe("ingestChatEvent", () => {
   it.effect("fans a channel event out to every receiving Reintersect peer of that provider", () => {
     const database = seededDatabase();
@@ -112,6 +137,45 @@ describe("ingestChatEvent", () => {
         { id: "Ev02", provider: "slack", installationId: "inst_1", payload: undefined },
       ]);
       expect(database.state.deliveries).toStrictEqual([]);
+    }).pipe(Effect.provide(database.layer));
+  });
+
+  it.effect("wakes the Connect drain once its deliveries are written", () => {
+    const database = seededDatabase();
+
+    return Effect.gen(function* () {
+      const wakes = yield* Ref.make<ReadonlyArray<string>>([]);
+      const woken = yield* Deferred.make<number>();
+
+      yield* ingest().pipe(
+        withWakeProbe({ queuedAtWake: () => database.state.deliveries.length, wakes, woken }),
+      );
+
+      expect(yield* Deferred.await(woken)).toBe(2);
+      expect(yield* Ref.get(wakes)).toStrictEqual([CONNECT_WAKE_CHANNEL]);
+    }).pipe(Effect.provide(database.layer));
+  });
+
+  it.effect("wakes nothing for a duplicate or an event that queues no delivery", () => {
+    const database = seededDatabase();
+
+    return Effect.gen(function* () {
+      const wakes = yield* Ref.make<ReadonlyArray<string>>([]);
+      const woken = yield* Deferred.make<number>();
+
+      const probe = withWakeProbe({
+        queuedAtWake: () => database.state.deliveries.length,
+        wakes,
+        woken,
+      });
+
+      yield* ingest().pipe(probe);
+      yield* Deferred.await(woken);
+      yield* ingest().pipe(probe);
+      yield* ingest({ eventId: "Ev02", channelId: "C0QUIET" }).pipe(probe);
+      yield* settle;
+
+      expect(yield* Ref.get(wakes)).toStrictEqual([CONNECT_WAKE_CHANNEL]);
     }).pipe(Effect.provide(database.layer));
   });
 

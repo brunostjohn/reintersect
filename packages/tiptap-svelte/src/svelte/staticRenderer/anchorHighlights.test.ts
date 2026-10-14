@@ -156,6 +156,53 @@ describe("createAnchorHighlightController", () => {
     expect(controller.resolved[0]?.range.startContainer.isConnected).toBe(true);
   });
 
+  it("registers no highlight while there is nothing to paint", () => {
+    const controller = createAnchorHighlightController({ container: makeContainer() });
+
+    controller.setEntries([]);
+    controller.setActive(null);
+    controller.setPreview(null);
+    controller.destroy();
+
+    expect(registry.size).toBe(0);
+  });
+
+  it("unregisters each highlight once its last range is removed", () => {
+    vi.useFakeTimers();
+    const container = makeContainer();
+    const controller = createAnchorHighlightController({ container });
+    const preview = document.createRange();
+    const text = container.querySelector("p")?.firstChild;
+
+    if (!text) throw new Error("missing fixture text");
+    preview.setStart(text, 0);
+    preview.setEnd(text, 5);
+
+    controller.setEntries([{ key: "a", anchor: anchorFor("world") }]);
+    controller.setActive("a");
+    controller.flash("a");
+    controller.setPreview(preview);
+
+    expect([...registry.keys()].sort()).toEqual(
+      [
+        ANCHOR_HIGHLIGHT_ACTIVE_NAME,
+        ANCHOR_HIGHLIGHT_FLASH_NAME,
+        ANCHOR_HIGHLIGHT_PREVIEW_NAME,
+      ].sort(),
+    );
+
+    vi.advanceTimersByTime(ANCHOR_HIGHLIGHT_FLASH_MS);
+    controller.setActive(null);
+
+    expect([...registry.keys()].sort()).toEqual(
+      [ANCHOR_HIGHLIGHT_NAME, ANCHOR_HIGHLIGHT_PREVIEW_NAME].sort(),
+    );
+
+    controller.destroy();
+
+    expect(registry.size).toBe(0);
+  });
+
   it("resolves without painting when CSS highlights are unsupported", () => {
     vi.unstubAllGlobals();
     const controller = createAnchorHighlightController({ container: makeContainer() });

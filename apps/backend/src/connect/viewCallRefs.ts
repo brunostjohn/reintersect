@@ -2,7 +2,7 @@ import type { CallStatus, Prisma } from "@reintersect/database/generatedClient";
 import type { ViewConversationScope, ViewVisibility } from "./viewVisibility";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
-import { Array, Effect, Order, pipe } from "effect";
+import { Array, Effect, Option, Order, pipe } from "effect";
 import { DbError } from "#errors/index";
 import { VIEW_CALL_PARTICIPANTS } from "./viewCallPeople";
 import { visibleCallWhere } from "./viewVisibility";
@@ -40,9 +40,23 @@ const VIEW_MIRROR_SELECT = {
   originPeer: { select: { status: true } },
 } satisfies Prisma.ConnectCallMirrorSelect;
 
-export type ViewCallFacts = Prisma.CallGetPayload<{ select: typeof CALL_FACT_SELECT }>;
+type CallFactsPayload = Prisma.CallGetPayload<{ select: typeof CALL_FACT_SELECT }>;
 
-export type ViewHostCallRow = Prisma.CallGetPayload<{ select: typeof VIEW_HOST_CALL_SELECT }>;
+type HostCallPayload = Prisma.CallGetPayload<{ select: typeof VIEW_HOST_CALL_SELECT }>;
+
+export interface ViewCallFacts extends Omit<CallFactsPayload, "postId"> {
+  readonly postId: string;
+}
+
+export interface ViewHostCallRow extends Omit<HostCallPayload, "postId"> {
+  readonly postId: string;
+}
+
+const conversationCall = ({ postId, ...row }: HostCallPayload) =>
+  Option.map(
+    Option.fromNullable(postId),
+    (conversationId): ViewHostCallRow => ({ ...row, postId: conversationId }),
+  );
 
 export type ViewMirrorRow = Prisma.ConnectCallMirrorGetPayload<{
   select: typeof VIEW_MIRROR_SELECT;
@@ -105,7 +119,7 @@ export const loadViewCallRows = Effect.fn("connect.view.callRows")(function* ({
     { concurrency: 2 },
   ).pipe(Effect.mapError(callsFailure));
 
-  return { calls, mirrors };
+  return { calls: Array.filterMap(calls, conversationCall), mirrors };
 });
 
 export const findViewCallRefs = (options: LoadViewCallRowsOptions) =>

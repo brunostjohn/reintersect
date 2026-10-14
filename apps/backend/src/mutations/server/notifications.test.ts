@@ -10,6 +10,7 @@ import {
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit } from "effect";
 import { createServerTestLayer, runMutator } from "#__test__/index";
+import { runInServerTransaction } from "#__test__/serverTransaction";
 import { notificationsServerMutators } from "#mutations/server/notifications";
 
 describe("[zero.server] notifications.markReadByReadKey", () => {
@@ -102,16 +103,16 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
           ],
         });
 
-        const result = yield* notificationsServerMutators.markReadByReadKey
-          .effect({
+        const result = yield* runInServerTransaction(
+          notificationsServerMutators.markReadByReadKey.effect({
             args: { readKey },
             ctx: {
               memberId: BRUNO_MEMBER_ID,
               orgId: REINTERSECT_ORG_ID,
               userId: BRUNO_USER_ID,
             },
-          })
-          .pipe(Effect.exit);
+          }),
+        ).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.succeed(undefined));
 
@@ -146,14 +147,16 @@ describe("[zero.server] notifications.markReadByReadKey", () => {
           }),
         );
 
-        yield* notificationsServerMutators.markReadByReadKey.effect({
-          args: { readKey },
-          ctx: {
-            memberId: BRUNO_MEMBER_ID,
-            orgId: REINTERSECT_ORG_ID,
-            userId: BRUNO_USER_ID,
-          },
-        });
+        yield* runInServerTransaction(
+          notificationsServerMutators.markReadByReadKey.effect({
+            args: { readKey },
+            ctx: {
+              memberId: BRUNO_MEMBER_ID,
+              orgId: REINTERSECT_ORG_ID,
+              userId: BRUNO_USER_ID,
+            },
+          }),
+        );
         expect(yield* backgroundJobs.getScheduledJobs).toHaveLength(1);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
@@ -168,6 +171,7 @@ describe("[zero.server] notifications.markReadByDeleteKey", () => {
       function* () {
         const db = yield* PrismaService;
         const backgroundJobs = yield* BackgroundJobsTest;
+
         const deleteKey = NotificationKeys.team("team-id");
         const matching = yield* db.notification.create({
           data: {

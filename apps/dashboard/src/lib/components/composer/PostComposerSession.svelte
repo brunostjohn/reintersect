@@ -20,10 +20,12 @@
   interface Props {
     source: ComposerSource;
     circles: NonNullable<QueryResultType<typeof zeroQueries.circles.myCircles>>;
+    chatCircleIds: ReadonlyArray<string>;
+    circlesSettled: boolean;
     finalizeClose: (reason: ComposerCloseReason) => void;
   }
 
-  const { source, circles, finalizeClose }: Props = $props();
+  const { source, circles, chatCircleIds, circlesSettled, finalizeClose }: Props = $props();
 
   const dismiss = () => finalizeClose("dismissed");
 
@@ -50,7 +52,14 @@
 </script>
 
 {#if resolvedSource}
-  <PostComposerRuntime bind:this={runtimeRef} source={resolvedSource} {circles} {finalizeClose} />
+  <PostComposerRuntime
+    bind:this={runtimeRef}
+    source={resolvedSource}
+    {circles}
+    {chatCircleIds}
+    {circlesSettled}
+    {finalizeClose}
+  />
 {:else if draftQuery.error}
   <DraftErrorState
     message={m.composer_draft_load_failed()}

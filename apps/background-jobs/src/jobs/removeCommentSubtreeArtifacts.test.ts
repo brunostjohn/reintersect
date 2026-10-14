@@ -36,6 +36,7 @@ describe("removeCommentSubtreeArtifacts", () => {
         },
         select: {
           id: true,
+          memberId: true,
           member: {
             select: {
               userId: true,

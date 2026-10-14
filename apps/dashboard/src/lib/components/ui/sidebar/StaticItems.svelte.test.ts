@@ -1,11 +1,27 @@
-import { getInitialNotificationsPageQuery } from "@reintersect/zero";
+import {
+  getInitialActivityNeedsYouQuery,
+  getInitialNotificationsPageQuery,
+  queries,
+} from "@reintersect/zero";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
+import { goto } from "$app/navigation";
 import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
+import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 import StaticItemsHarness from "./StaticItemsHarness.test.svelte";
 
-const mocks = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  start: vi.fn(),
+  stop: vi.fn(),
+  circleChat: { flagValue: false },
+  zeroQueries: [] as Array<() => unknown>,
+  entryPrefetch: vi.fn(),
+  homeState: { current: undefined as unknown, complete: true },
+  startupIdle: { current: true },
+}));
+
+const HOUR = 60 * 60 * 1000;
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
@@ -16,7 +32,28 @@ vi.mock("$lib/hooks", () => ({
   useFeatureFlag: () => ({ flagValue: false }),
   useOrgPermissions: () => ({ hasRole: () => false }),
 }));
-vi.mock("$lib/components/zero", () => ({ useZeroQuery: () => ({ current: [{ id: "draft" }] }) }));
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: (query: () => unknown) => {
+    mocks.zeroQueries.push(query);
+    const request = query() as { query?: { queryName?: string } } | undefined;
+
+    return request?.query?.queryName === "home.state"
+      ? mocks.homeState
+      : { current: [{ id: "draft" }] };
+  },
+}));
+vi.mock("$lib/prefetches/useActivityEntryPrefetch.svelte", () => ({
+  useActivityEntryPrefetch: mocks.entryPrefetch,
+}));
+vi.mock("$lib/hooks/useCircleChatFlag.svelte", () => ({
+  useCircleChatFlag: () => mocks.circleChat,
+}));
+vi.mock("$lib/hooks/useStartupIdle.svelte", () => ({
+  useStartupIdle: () => mocks.startupIdle,
+}));
+vi.mock("$lib/prefetches/SettingsPrefetch.svelte", async () => ({
+  default: (await import("./PrefetchProbe.test.svelte")).default,
+}));
 vi.mock("@reintersect/zero-svelte", async () => {
   const { onDestroy } = await import("svelte");
 
@@ -29,7 +66,47 @@ vi.mock("@reintersect/zero-svelte", async () => {
   };
 });
 
-afterEach(cleanup);
+const pointer = (type: string, pointerType: string, movementX = 0) => {
+  const event = new Event(type);
+  Object.defineProperty(event, "pointerType", { value: pointerType });
+  Object.defineProperty(event, "movementX", { value: movementX });
+  Object.defineProperty(event, "movementY", { value: 0 });
+
+  return event;
+};
+
+const hover = async (target: HTMLElement, pointerType = "mouse") => {
+  await fireEvent(target, pointer("pointerenter", pointerType));
+  await fireEvent(target, pointer("pointermove", pointerType, 3));
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
+  await tick();
+};
+
+const clickSettings = async (init: MouseEventInit = {}) => {
+  const view = render(StaticItemsHarness);
+  await tick();
+  const handledBeforeBrowser = vi.fn();
+  const stopNavigation = (event: MouseEvent) => {
+    handledBeforeBrowser(event.defaultPrevented);
+    event.preventDefault();
+  };
+
+  document.addEventListener("click", stopNavigation);
+  await fireEvent.click(view.getByRole("link", { name: "Settings" }), init);
+  document.removeEventListener("click", stopNavigation);
+
+  return handledBeforeBrowser;
+};
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+  mocks.circleChat.flagValue = false;
+  mocks.zeroQueries.length = 0;
+  mocks.homeState.current = undefined;
+  mocks.startupIdle.current = true;
+});
 
 test("does not preload the notification list globally", async () => {
   render(AppPrefetches);
@@ -38,16 +115,21 @@ test("does not preload the notification list globally", async () => {
   expect(mocks.start).not.toHaveBeenCalled();
 });
 
-test("warms only Home on hover and releases then rearms with a two-minute TTL", async () => {
+test("warms only Home once the pointer rests and releases then rearms with a two-minute TTL", async () => {
+  vi.useFakeTimers();
   const view = render(StaticItemsHarness);
   await tick();
   const home = view.getByRole("link", { name: "Home" });
   const drafts = view.getByRole("link", { name: "Drafts" });
 
   expect(mocks.start).not.toHaveBeenCalled();
-  await fireEvent(drafts, new Event("pointerenter"));
+  await hover(drafts);
   expect(mocks.start).not.toHaveBeenCalled();
-  await fireEvent(home, new Event("pointerenter"));
+  await fireEvent(home, pointer("pointerenter", "mouse"));
+  await fireEvent(home, pointer("pointermove", "mouse", 3));
+  expect(mocks.start).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
+  await tick();
   expect(mocks.start).toHaveBeenCalledOnce();
   expect(mocks.start.mock.calls[0]?.[0]).toEqual({
     queries: getInitialNotificationsPageQuery(),
@@ -56,20 +138,19 @@ test("warms only Home on hover and releases then rearms with a two-minute TTL", 
   expect(home.getAttribute("href")).toBe("/");
   await fireEvent(home, new Event("pointerleave"));
   expect(mocks.stop).toHaveBeenCalledOnce();
-  await fireEvent(home, new Event("pointerenter"));
+  await hover(home);
   expect(mocks.start).toHaveBeenCalledTimes(2);
   view.unmount();
   expect(mocks.stop).toHaveBeenCalledTimes(2);
 });
 
-test("keeps the notification preload through keyboard focus and ignores touch entry", async () => {
+test("keeps the notification preload through keyboard focus and ignores touch hover", async () => {
+  vi.useFakeTimers();
   const view = render(StaticItemsHarness);
   await tick();
   const home = view.getByRole("link", { name: "Home" });
-  const touch = new Event("pointerenter");
-  Object.defineProperty(touch, "pointerType", { value: "touch" });
 
-  await fireEvent(home, touch);
+  await hover(home, "touch");
   expect(mocks.start).not.toHaveBeenCalled();
   await fireEvent(home, new FocusEvent("focusin"));
   expect(mocks.start).toHaveBeenCalledOnce();
@@ -77,4 +158,137 @@ test("keeps the notification preload through keyboard focus and ignores touch en
   expect(mocks.stop).not.toHaveBeenCalled();
   await fireEvent(home, new FocusEvent("focusout"));
   expect(mocks.stop).toHaveBeenCalledOnce();
+});
+
+test("adds Activity with the needs-you count and drops the Home badge under circle chat", async () => {
+  mocks.circleChat.flagValue = true;
+  const view = render(StaticItemsHarness);
+  await tick();
+  const activity = view.getByRole("link", { name: "Activity" });
+  const home = view.getByRole("link", { name: "Home" });
+
+  expect(activity.getAttribute("href")).toBe("/activity?from=sidebar");
+  expect(activity.closest("li")?.textContent?.replace(/\s+/g, "")).toBe("Activity1");
+  expect(home.closest("li")?.textContent?.replace(/\s+/g, "")).toBe("Home");
+});
+
+test("asks what needs you only once startup has revealed and gone idle", async () => {
+  mocks.circleChat.flagValue = true;
+  mocks.startupIdle.current = false;
+  render(StaticItemsHarness);
+  await tick();
+  const requested = () => mocks.zeroQueries.map((query) => query());
+
+  expect(requested()).not.toContainEqual(queries.activity.needsYouCount());
+
+  mocks.startupIdle.current = true;
+
+  expect(requested()).toContainEqual(queries.activity.needsYouCount());
+});
+
+test("mounts the settings sidebar, still hidden, only while the Settings link has intent", async () => {
+  const view = render(StaticItemsHarness, { swap: true });
+  await tick();
+  const settings = view.getByRole("link", { name: "Settings" });
+  const settingsSidebar = () =>
+    view.queryByRole("navigation", { name: "Settings sidebar", hidden: true });
+
+  expect(settingsSidebar()).toBeNull();
+  await fireEvent(settings, new FocusEvent("focusin"));
+  await tick();
+  expect(settingsSidebar()).toBeTruthy();
+  expect(settingsSidebar()?.closest("[data-sidebar-swap-layer]")?.getAttribute("aria-hidden")).toBe(
+    "true",
+  );
+  await fireEvent(settings, new FocusEvent("focusout"));
+  await tick();
+  expect(settingsSidebar()).toBeNull();
+});
+
+test("warms Home's arrival window instead of the notification list under circle chat", async () => {
+  mocks.circleChat.flagValue = true;
+  const lookedAt = Date.now() - 2 * HOUR;
+  mocks.homeState.current = {
+    lastActiveAt: lookedAt,
+    homeLookedAt: lookedAt,
+    homeSinceAt: lookedAt - HOUR,
+  };
+  vi.useFakeTimers();
+  const view = render(StaticItemsHarness);
+  await tick();
+
+  expect(mocks.start).not.toHaveBeenCalled();
+  await hover(view.getByRole("link", { name: "Home" }));
+
+  expect(mocks.start.mock.calls.map(([options]) => options)).toEqual(
+    expect.arrayContaining([
+      { queries: queries.home.sinceStatusChanges({ since: lookedAt }), ttl: "2m" },
+      { queries: queries.home.sinceAgentRuns({ since: lookedAt }), ttl: "2m" },
+      { queries: queries.home.riverItems({ since: lookedAt }), ttl: "2m" },
+      { queries: queries.home.aroundCircles({ since: lookedAt }), ttl: "2m" },
+      { queries: queries.activity.needsYouCount(), ttl: "2m" },
+    ]),
+  );
+  expect(mocks.start.mock.calls.map(([options]) => options)).not.toContainEqual({
+    queries: queries.home.riverItems({ since: lookedAt - HOUR }),
+    ttl: "2m",
+  });
+});
+
+test("warms the Needs you list and its first item on Activity intent", async () => {
+  mocks.circleChat.flagValue = true;
+  const view = render(StaticItemsHarness);
+  await tick();
+  const mountedQueries = mocks.zeroQueries.length;
+
+  expect(mocks.entryPrefetch).not.toHaveBeenCalled();
+  await fireEvent(view.getByRole("link", { name: "Activity" }), new FocusEvent("focusin"));
+
+  expect(mocks.zeroQueries.slice(mountedQueries).map((query) => query())).toContainEqual(
+    getInitialActivityNeedsYouQuery(),
+  );
+  expect(mocks.entryPrefetch).toHaveBeenCalledOnce();
+  expect(mocks.start).not.toHaveBeenCalled();
+});
+
+test("warms what Settings paints first only while its link has intent", async () => {
+  const view = render(StaticItemsHarness);
+  await tick();
+  const settings = view.getByRole("link", { name: "Settings" });
+
+  expect(view.queryByTestId("prefetch-probe")).toBeNull();
+  await fireEvent(settings, new FocusEvent("focusin"));
+  expect(view.getByTestId("prefetch-probe")).toBeTruthy();
+  await fireEvent(settings, new FocusEvent("focusout"));
+  expect(view.queryByTestId("prefetch-probe")).toBeNull();
+});
+
+test("Settings is a link to the settings route", async () => {
+  const view = render(StaticItemsHarness);
+  await tick();
+
+  expect(view.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+  expect(view.queryByRole("button", { name: "Settings" })).toBeNull();
+});
+
+test("a plain click on Settings navigates in place and remembers where to return", async () => {
+  const handledBeforeBrowser = await clickSettings();
+
+  expect(handledBeforeBrowser).toHaveBeenCalledExactlyOnceWith(true);
+  expect(goto).toHaveBeenCalledExactlyOnceWith("/settings", {
+    state: { settingsReturnMeToUrl: "/agents" },
+  });
+});
+
+test.each([
+  ["the command key", { metaKey: true }],
+  ["the control key", { ctrlKey: true }],
+  ["the shift key", { shiftKey: true }],
+  ["the option key", { altKey: true }],
+  ["the middle button", { button: 1 }],
+])("a click on Settings with %s is left to the browser", async (_label, init) => {
+  const handledBeforeBrowser = await clickSettings(init);
+
+  expect(handledBeforeBrowser).toHaveBeenCalledExactlyOnceWith(false);
+  expect(goto).not.toHaveBeenCalled();
 });

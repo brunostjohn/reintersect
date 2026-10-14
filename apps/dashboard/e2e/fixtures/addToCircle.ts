@@ -1,6 +1,7 @@
 import type { TeamRole } from "@reintersect/database";
 import type { TestCircle } from "./db";
 import { expect, type Page } from "@playwright/test";
+import { expectPostsSurface } from "./circleSurface";
 import { awaitServerMutations } from "./serverMutations";
 
 interface RemoveMemberFromCircleOptions {
@@ -17,16 +18,13 @@ export const removeMemberFromCircle = async ({
   await page.goto(`/settings/circle/${circleSlug}/members`, { waitUntil: "load" });
   await expect(page).toHaveURL(`/settings/circle/${circleSlug}/members`);
 
-  const table = page.getByRole("table");
-  await expect(table.getByText(memberEmail)).toBeVisible();
-
-  const row = page.getByRole("row").filter({ hasText: memberEmail });
+  const row = page.locator("[data-member-row]").filter({ hasText: memberEmail });
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Manage Member" }).click();
+  await row.getByRole("button", { name: /^Actions for / }).click();
 
-  await page.getByRole("menuitem", { name: "Remove member" }).click();
+  await page.getByRole("menuitem", { name: "Remove from circle…" }).click();
 
-  await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove from circle" }).click();
 
   await expect(row).toHaveCount(0, { timeout: 15_000 });
 };
@@ -55,9 +53,14 @@ export const addMemberToCircle = async ({
 }: AddMemberToCircleOptions) => {
   // Navigate to the circle page and open the add-members dialog from the members list.
   await page.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
-  await expect(page.locator("#team-wrapper")).toBeVisible();
 
-  await page.locator("#team-wrapper").getByRole("button", { name: "Add member" }).click();
+  const circleHeader = await expectPostsSurface({
+    page,
+    postsOnly: page.locator("#team-wrapper"),
+    action: "adding members from the circle header",
+  });
+
+  await circleHeader.getByRole("button", { name: "Add member" }).click();
 
   const dialog = page.getByRole("dialog", { name: /Add people/i });
   await expect(dialog).toBeVisible();
@@ -86,10 +89,10 @@ export const addMemberToCircle = async ({
 
   // Verify all members were added via settings page
   await page.goto(`/settings/circle/${circleSlug}/members`, { waitUntil: "load" });
-  const membersTable = page.getByRole("table");
+  const membersList = page.getByRole("list", { name: "Members", exact: true });
   for (const member of members) {
     if (member.expectEmail) {
-      await expect(membersTable.getByText(member.expectEmail)).toBeVisible({ timeout: 30_000 });
+      await expect(membersList.getByText(member.expectEmail)).toBeVisible({ timeout: 30_000 });
     }
   }
 };
@@ -111,11 +114,11 @@ export const setCircleMemberRole = async ({
 
   await circle.navigateToSettings({ page, section: "members" });
 
-  const row = page.getByRole("row").filter({ hasText: memberEmail });
+  const row = page.locator("[data-member-row]").filter({ hasText: memberEmail });
   await expect(row).toBeVisible({ timeout: 30_000 });
 
-  const roleCell = row.getByRole("cell").nth(2);
-  await roleCell.locator("button").first().click();
+  const roleTrigger = row.getByRole("button", { name: /^Role for / });
+  await roleTrigger.click();
   await page.getByRole("option", { name: displayRole }).click();
 
   if (role === "owner") {
@@ -125,6 +128,6 @@ export const setCircleMemberRole = async ({
     await expect(alertDialog).not.toBeVisible();
   }
 
-  await expect(roleCell.locator("button").first()).toContainText(displayRole);
+  await expect(row.getByText(displayRole, { exact: true }).filter({ visible: true })).toBeVisible();
   await awaitServerMutations(page);
 };

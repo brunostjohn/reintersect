@@ -20,6 +20,7 @@ import {
   MemoryFactOutput,
   MemoryRelationOutput,
   MemoryScopeArgument,
+  type ResolveScopeOptions,
   resolveScope,
   toMemoryFactOutput,
   toMemoryRelationOutput,
@@ -29,6 +30,7 @@ import {
   RepositoryFullName,
   resolveRepositoryArgument,
 } from "#ai/tools/memoryRepository";
+import { retrieveCircleFirst } from "#memory/retrieveCircleFirst";
 import { GithubCoding } from "#services/githubCoding";
 
 const DEFAULT_LIMIT = 10;
@@ -136,7 +138,8 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
   repository,
   limit,
   depth,
-}: Tool.Parameters<typeof SearchMemories>): EffectToolFn<typeof SearchMemories> {
+}: Omit<Tool.Parameters<typeof SearchMemories>, "scope"> &
+  Partial<Pick<ResolveScopeOptions, "scope">>): EffectToolFn<typeof SearchMemories> {
   const user = yield* CurrentUser;
   const agentMemory = yield* AgentMemory;
   const { memory } = yield* AgentConversationContext;
@@ -145,39 +148,57 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
   const granted = yield* Ref.get(memory.allowedScopes);
   const resolvedRepositoryId = yield* resolveRepositoryArgument({ repository, repositoryId });
 
+  const publicCircle = Option.filter(
+    audience.publicCircle(presentArgument(circleId)),
+    () => scope === "circle",
+  );
   const requested: ReadonlyArray<MemoryScope> = yield* Option.match(Option.fromNullable(scope), {
     onNone: () =>
-      withRepositoryDefault({ context: memory, granted, repositoryId: resolvedRepositoryId }),
-    onSome: (named) =>
-      resolveScope({
-        scope: named,
-        circleId: presentArgument(circleId),
-        repositoryId: resolvedRepositoryId,
+      withRepositoryDefault({
         context: memory,
-        verify: "cached",
-      }).pipe(
-        Effect.tap((resolved) => grantResolvedScope(memory, resolved)),
-        Effect.map((resolved) => [resolved]),
-      ),
+        granted: audience.readable(granted),
+        repositoryId: resolvedRepositoryId,
+      }),
+    onSome: (named) =>
+      Option.match(publicCircle, {
+        onSome: (readable) => Effect.succeed([readable]),
+        onNone: () =>
+          resolveScope({
+            scope: named,
+            circleId: presentArgument(circleId),
+            repositoryId: resolvedRepositoryId,
+            context: memory,
+            verify: "cached",
+          }).pipe(
+            Effect.tap((resolved) => grantResolvedScope(memory, resolved)),
+            Effect.map((resolved) => [resolved]),
+          ),
+      }),
   });
   const scopes = Array.filter(requested, audience.allows);
 
   if (scopes.length === 0) return { facts: [], relations: [] };
 
+  const [ownScopes, publicScopes] = Array.partition(
+    scopes,
+    (candidate) =>
+      candidate.kind === "circle" && Option.isSome(audience.publicCircle(candidate.teamId)),
+  );
   const subject = { memberId: user.memberId, orgId: user.orgId, userId: user.userId };
   const retrieved = yield* withSafeToolFailure(
-    agentMemory.retrieve({
+    retrieveCircleFirst({
       entity: presentArgument(entity),
       hops: depth ?? DEFAULT_DEPTH,
       limit: limit ?? DEFAULT_LIMIT,
       query,
-      scopes,
+      ownScopes,
+      publicScopes,
       subject,
     }),
   );
   const facts = Array.filter(retrieved, (fact) => audience.allows(fact.scope));
   const relations = yield* agentMemory.relations
-    .forMemories({ memoryIds: facts.map(({ id }) => id), subject })
+    .forMemories({ memoryIds: facts.map(({ id }) => id), subject, scopes })
     .pipe(
       Effect.catchAllCause((cause) =>
         Effect.logWarning("Could not read the relations on the facts a search returned", {

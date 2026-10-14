@@ -40,7 +40,6 @@
     "generate-pwa-assets": "pwa-assets-generator"
   },
   "dependencies": {
-    "@reintersect/chat-import": "workspace:*",
     "@better-auth/api-key": "catalog:",
     "@better-auth/core": "catalog:",
     "@better-auth/electron": "catalog:",
@@ -49,6 +48,8 @@
     "@better-auth/sso": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@better-fetch/fetch": "catalog:",
+    "@reintersect/chat-import": "workspace:*",
+    "@reintersect/chat-structuring": "workspace:*",
     "@reintersect/discord-export": "workspace:*",
     "@reintersect/slack-export": "workspace:*",
     "better-auth": "catalog:",
@@ -101,6 +102,7 @@
     "@playwright/test": "catalog:",
     "@qwik.dev/partytown": "catalog:",
     "@reintersect/agent-markdown-svelte": "workspace:*",
+    "@reintersect/agent-memory": "workspace:*",
     "@reintersect/backend": "workspace:*",
     "@reintersect/background-jobs": "workspace:*",
     "@reintersect/calls": "workspace:*",

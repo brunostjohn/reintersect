@@ -34,10 +34,8 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
     Array.filter(({ visibility }) => visibility === "public"),
     Array.map(({ teamId }) => teamId),
   );
-  const sourceMembers = Array.flatMap(circles, ({ teamId, visibility, memberSourceIds }) =>
-    visibility === "private"
-      ? Array.map(memberSourceIds, (sourceUserId) => ({ teamId, sourceUserId }))
-      : [],
+  const sourceMembers = Array.flatMap(circles, ({ teamId, joinedSourceIds }) =>
+    Array.map(joinedSourceIds, (sourceUserId) => ({ teamId, sourceUserId })),
   );
 
   yield* Effect.annotateCurrentSpan({
@@ -58,7 +56,7 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
       }
 
       yield* db.team.createMany({
-        data: Array.map(circles, ({ teamId, name, emoji, slug, visibility }) => ({
+        data: Array.map(circles, ({ teamId, name, emoji, slug, visibility, kind }) => ({
           id: teamId,
           name,
           emoji,
@@ -68,6 +66,7 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
           createdAt,
           postCount: 0,
           eventCount: 0,
+          ...(kind === null ? {} : { kind }),
         })),
       });
       yield* db.teamMember.createMany({
@@ -86,7 +85,7 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
         .$executeRaw(
           Prisma.sql`
             INSERT INTO "TeamMember"
-              ("id", "teamId", "memberId", "role", "disabled", "notificationMode", "createdAt", "updatedAt")
+              ("id", "teamId", "memberId", "role", "disabled", "notificationMode", "joinedAt", "createdAt", "updatedAt")
             SELECT
               circle.team_id || '_' || m."id",
               circle.team_id,
@@ -94,6 +93,7 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
               'member'::"TeamRole",
               false,
               'all'::"TeamNotificationMode",
+              NULL,
               ${createdAt}::timestamp(3),
               ${createdAt}::timestamp(3)
             FROM unnest(${publicTeamIds}::text[]) AS circle(team_id)
@@ -106,7 +106,7 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
         .$executeRaw(
           Prisma.sql`
             INSERT INTO "TeamMember"
-              ("id", "teamId", "memberId", "role", "disabled", "notificationMode", "createdAt", "updatedAt")
+              ("id", "teamId", "memberId", "role", "disabled", "notificationMode", "joinedAt", "createdAt", "updatedAt")
             SELECT
               source.team_id || '_' || source.member_id,
               source.team_id,
@@ -114,6 +114,7 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
               'member'::"TeamRole",
               false,
               'all'::"TeamNotificationMode",
+              ${createdAt}::timestamp(3),
               ${createdAt}::timestamp(3),
               ${createdAt}::timestamp(3)
             FROM (
@@ -129,7 +130,8 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
                 AND m."organizationId" = ${orgId}
                 AND m."deactivated" = false
             ) AS source
-            ON CONFLICT ("teamId", "memberId") DO NOTHING
+            ON CONFLICT ("teamId", "memberId") DO UPDATE SET "joinedAt" = EXCLUDED."joinedAt"
+            WHERE "TeamMember"."joinedAt" IS NULL
           `,
         )
         .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(sourceMembers)));

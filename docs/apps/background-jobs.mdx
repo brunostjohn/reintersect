@@ -173,12 +173,20 @@ rules are in [Auth: Waitlist and workspace access](/architecture/auth#waitlist-a
 
 [Backfill Central](/reference/backfill-central) exposes discovery, previews, durable execution,
 progress, controls, and recovery through seven generic Retool RPCs. Definitions cover page renders,
-image transforms, video file-node rewrites, failed video ingests, agent memory and agent transcripts;
-each supports all-product or selected-workspace scope.
+image transforms, video file-node rewrites, failed video ingests, agent memory, agent transcripts
+and the four circle chat rollout backfills; each supports all-product or selected-workspace scope.
+`everyone-circles`, `dm-upload-links`, `circle-chat-surfaces` and `activity-items` fill the rows
+that predate circles at scale, the direct message tray and circle chat; their order is in
+[Circle chat: Rollout](/architecture/circle-chat#rollout).
+`app-stream-log` gives app events that arrived before the app log table existed their log rows, one
+app stream per record; see [App event log](/reference/backfill-central#app-event-log).
 `agent-transcripts` converts assistant messages still stored as one `message` JSON into the
 transcript tiers once, after the tiers migration and worker deploy; its discovery, per-record
 transaction, skips and rerun behaviour are in
 [Agent transcripts](/reference/backfill-central#agent-transcripts).
+`circle-chat-unfiled-memory` remembers a chat circle's unfiled history older than live small talk
+memory's first look back, one throttled window at a time; see
+[Unfiled chat memory](/reference/backfill-central#unfiled-chat-memory).
 
 `run-backfill` executes persisted runs under a renewed Redis mutex. `recover-backfills` runs every
 minute in both local and deployed cron registries. `BackfillRunnerLive` captures the worker's
@@ -193,8 +201,10 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 
 `ConnectLive` (`src/connect/live.ts`) is a long-running scoped layer merged into the worker beside
 `NotificationsLive`. It delivers pending `ConnectDelivery` rows lane by lane, one lane per target
-peer, through the Reintersect, Slack and Discord appliers. It runs in poll-only mode (`ConnectWakePollOnly`,
-a jittered 5-second pass): the capture triggers send no `NOTIFY`, so the poll is the only wake-up.
+peer, through the Reintersect, Slack and Discord appliers. A pass runs on every wake
+(`ConnectWakeLive` in `src/connect/wake.ts` subscribes to the Redis channel the backend and the
+worker publish to after a commit) and on a jittered 5-second timer that is only the safety net for
+a lost wake; see [Wakes](/architecture/connect#wakes).
 `DbObjectsGateLive` gates the drain at boot: when the live database objects drift from the registry
 reference, the drain never starts, the drift is logged and sent to Sentry, and the rest of the
 worker still boots. The `connect` and `discord-connect` PostHog flags gate product surfaces only,
@@ -212,11 +222,12 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 
 | Module | Role |
 | --- | --- |
-| `connect/drain.ts`, `lane.ts`, `lease.ts`, `outcomes.ts`, `types.ts`, `appliers.ts` | Lane selection, the 5-minute per-peer lease row in `ConnectLaneLease` (renewed before every row), strict id order per lane (500 ms between rows for a Discord target, `CONNECT_LANE_SPACING`), retry, rate-limit, echo and peer-terminal outcomes (a peer-terminal pause lasts `CONNECT_PEER_PAUSE`), and the `ConnectAppliers` layer (`reintersect`, `slack`, `discord`) |
+| `connect/drain.ts`, `wake.ts`, `lane.ts`, `lease.ts`, `outcomes.ts`, `timing.ts`, `types.ts`, `appliers.ts` | The Redis wake subscription, lane selection, the 5-minute per-peer lease row in `ConnectLaneLease` (renewed before every row), strict id order per lane with no spacing of its own, one lane per peer that re-arms on a wake, a self-wake when a rate-limit or retry pause ends, retry, rate-limit, echo and peer-terminal outcomes (a peer-terminal pause lasts `CONNECT_PEER_PAUSE`), the per-row latency measurement, and the `ConnectAppliers` layer (`reintersect`, `slack`, `discord`) |
 | `connect/apply.ts` | The plumbing the appliers share: `loadApplyConnection` (row-terminal `connection_missing` or `connection_secret_missing`), `inApplyTransaction` (`markConnectApply`, the `FOR UPDATE SKIP LOCKED` delivery lock, `not_pending`) and the single `prismaApplyFailures` map |
 | `connect/applyReintersect.ts`, `policy.ts`, `sharedScope.ts`, `transform.ts`, `actors.ts`, `replicas.ts`, `reintersect/*` | Applying a delivery to a Reintersect peer: policy skips, the shared-document scope and content transform, external actors, objects and replicas (parent mapping, `parent_not_shared` skips, `parent_pending` and `parent_unavailable`), follow-up jobs |
 | `connect/copies/*`, `fileOwner.ts` | File copies for Reintersect peers: staging outside the apply transaction (`stageCopies`, deterministic `connectCopyId`, server-side object copies, video rows that reuse the origin's Mux asset, moment linking by playback id), attaching and releasing copies inside it (`syncMirrorCopies`, `releaseCopies`), and the post-commit asset sync and transform jobs. `targetFileOwner` picks the member that owns copies and Slack files. |
 | `connect/chat/*` | The provider-neutral chat core both chat bridges call: placement and the burst rule (`placement.ts`, `burst.ts`), the inbound write (`write.ts`), provisional titles and message documents (`content.ts`), staged uploads (`files.ts`), the burst follow-up and generated titles (`burstFollowUp.ts`, `title.ts`, `titleSource.ts`), mention mapping (`mentions.ts`), imported actor adoption (`adopt.ts`), reference card refresh (`referenceRefresh.ts`), forget-me (`forget.ts`, `forgetMemories.ts`), roster sync (`roster.ts` dispatching to `slack/roster.ts` and `discord/roster.ts`, `rosterScheduler.ts`), the resolution reply (`resolution.ts` behind a small provider port), the title and conversion-notice job factories and schedulers (`jobs.ts`, `conversionNotice.ts`) and the provider-neutral card data (`renderScope.ts`, `renderReferences.ts`, `renderFiles.ts`, `renderResources.ts`). See [Connect: Chat peers](/architecture/connect#chat-peers) |
+| `connect/messages/*` | Connect 1:1 in chat circles: the chat-circle decision and the optional flag and structuring hooks (`hooks.ts`), inbound placement and the chat message write with its thread filing (`placement.ts`, `write.ts`), the outgoing message loader, where a message lands on the channel and what an update does (`outgoing.ts`, `location.ts`, `updates.ts`), the chat-conversation check for call cards (`conversations.ts`), and the structuring window follow-up (`structuring.ts`). Slack and Discord post them through `slack/messages.ts` and `discord/messages.ts`; Discord's inbound chat write is `discord/inboundMessages.ts`. See [Connect: Chat circles](/architecture/connect#chat-circles) |
 | `connect/slack/*` | The Slack bridge: inbound apply (the Slack placement input, the `eyes` reaction hook in `burstFollowUp.ts`, files, reactions), outbound delivery and rendering with the block-marker echo adoption in `reconcile.ts`, Slack card data for the renderer (`outgoingRendering.ts`: full and safe renderings and the `invalid_blocks` fallback; `renderScope.ts`, `renderResources.ts`, `renderReferences.ts`, `renderQuotes.ts` on top of the `chat/` card data; Slack permalinks in `permalinks.ts`), the roster adapter (`roster.ts`), the bot token in `token.ts`, the resolution port and `white_check_mark` on a resolved conversation (`resolution.ts`, `resolutionMessage.ts`) |
 | `connect/discord/*` | The Discord bridge: inbound apply (`applyDiscord.ts`, `event.ts`, `inboundThreads.ts`, `content.ts`, `actors.ts`, `files.ts`, `inboundReactions.ts`), outbound delivery (`deliverDiscord.ts`, `insert.ts`, `render.ts`, `threads.ts`, `names.ts`), the webhook and its re-creation and the shared resource cleanup (`webhook.ts`: `finalizeDiscordPeerResources`), echo adoption (`reconcile.ts`), bot cards for resolutions and calls (`botMessage.ts`, `cards.ts`, `resolution.ts`, `calls.ts`, `callSummary.ts`, `summaryCard.ts`), the roster adapter (`roster.ts`), the shared log-and-continue rule for Discord failures (`failures.ts`), the conversion notice (`notices.ts`) and the Gateway runtime in `gateway/` (lease, session store, caches, routing, catch-up, roster hooks). See [Connect: Discord peer](/architecture/connect#discord-peer) |
 | `connect/decisionCard.ts`, `systemActor.ts` | Decision card deliveries and the connection's system actor |
@@ -367,6 +378,9 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `RecordUserSignupInMarketing`
 - `RecoverBackfills`
 - `ReExtractEditedMessage`
+- `RefreshConversationCard` (`refresh-conversation-card`, payload
+  `{ teamId, postId, deadlineAt, restartKey }`): runs `runCardRefresh` once the conversation's
+  quiet window (15 s, at most 90 s) is due. See `src/circleChat/JOBS.md`.
 - `RefreshIntegrationTokens`
 - `RefreshMemoryProfile`
 - `RefreshReferenceContexts`
@@ -473,6 +487,9 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   notification to the organiser instead (once per call, only when a guest who joined has no recap yet).
 - `SendCallReminder`: at reminder time, queues `call-reminder` and emails delivered, uncancelled
   invites; exits quietly when the call is no longer scheduled for the payload's `scheduledForMs`.
+  A planned 1:1 call has no invites: it queues `call-reminder` once per person of the pair who has
+  not declined (`recipientMemberId`, keyed `<callId>-<scheduledForMs>-<memberId>`), with the content
+  from `notifications/pairCallContent.ts`.
   Behind `memoryExtras` the in-app body gains a "Last time: …" line from `callLastTimeLine`; the
   email never does. Captures `call_reminder_sent` with `invite_count` and `last_time_source`.
 - `SendMagicLinkEmail`
@@ -485,6 +502,13 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   `youre_in_sent` (key `waitlist:<waitlistId>:youre_in_sent:<sentAt ms>`). Skips everything in local
   development, and logs and exits when the row is missing or not accepted.
 - `StopCodingSandbox`
+- `StructureChatBatch` (`structure-chat-batch`, payload `{ teamId, deadlineAt, restartKey, more,
+  wait }`, concurrency 4): circle chat tier 2 in shadow, logging only. See `src/circleChat/JOBS.md`.
+- `StructureChatPlace` (`structure-chat-place`, same payload): the circle chat placement pass once
+  the circle's place window is due, with `-wait-{n}` and `-more-{n}` continuations and the
+  follow-ups. See `src/circleChat/JOBS.md`.
+- `StructureChatRecheck` (`structure-chat-recheck`, payload
+  `{ teamId, placeRequestKey, messageIds, wait }`): the re-check 50 s after a place pass.
 - `SummarizeCall` (`summarize-call`, payload `{ callId }`, concurrency 2): exits unless the call is
   still `summarizing`, reads the persisted live transcript (`loadPersistedTranscript` in
   `src/calls/transcriptSnapshot.ts`) and marks the call `skipped` when it has no segments, builds
@@ -495,6 +519,8 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   `sync-call-transcript-to-meilisearch`. The model is `AI_CALL_SUMMARY_MODEL`, falling back to the
   memory summary model.
 - `SummarizeDocument`
+- `SweepChatStructuring` (`sweep-chat-structuring`, payload `{}`, concurrency 1, every 5 minutes):
+  restarts stalled circle chat place and card windows and moves idle conversations to Quiet.
 - `SweepExpiredCodingSandboxes`
 - `SweepModelLimitSchedules` (`sweep-model-limit-schedules`, payload `{ forceDue }`, concurrency 1,
   always on, every minute): enqueues the model window warm-ups that are due. See
@@ -747,6 +773,7 @@ maps the code. Everything lives in `src/calls/live/`:
 | `headline.ts`, `headlineStore.ts` | `cleanHeadline`, `clipAtWord` and `keepHeadline`; the `::headline` key and the `Call.liveHeadline` columns (`storeHeadline`, `clearHeadline`) |
 | `away.ts` | `makeAwayTracker`: who is stepped out, from the `away_until` participant attribute |
 | `hookEchoes.ts` | `shareHookEchoes` publishes hook echoes to member identities; `makeGuestGreeter` calls `onGuestJoined` once per guest identity per run |
+| `memoryReach.ts` | `liveMemoryReachCache`: per circle, whether it is connected and which public circles it may read (`publicCircleMemoryScopes`), probed once and kept for `LIVE_MEMORY_REACH_TTL` (a minute), circle only when the probe fails. `echoReads.ts` exposes it as `memoryReach` and reads entities, memories (own first through `retrieveCircleFirst`), citations and open commitments through it; kept-promise matching uses only the circle and workspace. See [Calls: Memory reach](/architecture/calls#memory-reach) |
 | `absentSeat.ts` | `absentSeatHooks`: the memory-backed `onMinute` (nudges, then Who's missing) and `onGuestJoined` |
 | `absent.ts`, `absentReads.ts` | Who is absent (circle members minus seated members, away members marked) and their entities and `owns` / `maintains` ownerships. The memory read runs once per member (`MEMBER_MEMORY_ROWS_PER_MEMBER` rows each, four at a time) so one busy member cannot crowd out another, and it excludes `call_note` rows. `nudgeable` filters candidates through `filterCircleNotificationAlertRecipients` (active, unmuted circle members) before any budget is claimed |
 | `nudgeGate.ts`, `nudge.ts` | `decideNudges`, the deterministic gate (at most two per minute); `sendNudges` spends the budget through `spendNudge` from `@reintersect/effect/calls`, which claims, schedules `call-nudge` and hands the budget back on any exit but success, interruption included |
@@ -1698,9 +1725,11 @@ The jobs behind [web and Reintersect references](/architecture/references) and t
 | --- | --- | --- |
 | `crawl-web-page` | `{ normalizedUrl, trigger, requestedBy?, force? }` | The only egress to the open web. Concurrency 4, two attempts with a 30 second backoff, deduplicated per url. Reuses a fresh, terminal, or exhausted page; otherwise fetches through `LinkFetcher`, reads the body through Firecrawl or Readability (PDFs through `assets/pdfText.ts`), stores the image and the host's favicon and schedules their transforms, records the crawl or its closed failure, fans the page out to every workspace record, then schedules the `links` sync and a context refresh for each. When the content hash changed it derives the page's sections (`webPages/deriveWebPageParts.ts`) and queues `summarize-web-page`; a failure there is logged and left to the nightly sweep. Captures `web_reference_resolved`. `WebPageCrawlSchedulerLive` in `src/services/webPageCrawlScheduler.ts` enqueues it for the backend and the worker. |
 | `transform-image` (`link`, `favicon`) | `{ target: { _tag: "link", webPageId } }` or `{ _tag: "favicon", faviconId }` | Renders the page image and favicon ladders; see [Image transforms](#image-transforms). |
-| `bind-post-resources` | `{ postId }` | Per message of the conversation: collects chips, blocks, and link marks, classifies them, keeps the strongest form per ref, caps at 20 in document order, ensures a record for each (web records stay placeholders here), upserts `PostResource` only for chips, blocks, and provider link marks, replaces the message's `ReferenceOccurrence` set, schedules `write-reference-context` for every block and prunes the context rows of blocks that are gone, and schedules the `links` sync for web refs whose occurrences changed. Runs for every workspace; only `scheduleMentionWriteBacks` stays behind `memoryExtras`. |
+| `bind-post-resources` | `{ postId }` | Per message of the conversation: collects chips, blocks, and link marks, classifies them, keeps the strongest form per ref, caps at 20 in document order, ensures a record for each (web records stay placeholders here), upserts `PostResource` only for chips, blocks, and provider link marks, replaces the message's `ReferenceOccurrence` set (every row stamped with the conversation's `teamId`), schedules `write-reference-context` for every block and prunes the context rows of blocks that are gone (only on the hosts this run loaded, so a message filed in mid-run keeps its line), and schedules the `links` sync for web refs whose occurrences changed. Runs for every workspace; only `scheduleMentionWriteBacks` (`memory/mentionWriteBacks.ts`, shared with `bind-chat-message-references`) stays behind `memoryExtras`. Runs outside the decision and agent memory switches, like `bind-post-links`, so a filed message's links reach the Links tab and reference shares with memory processing off. |
 | `bind-agent-message-references` | `{ conversationId, assistantMessageId }` | Scheduled from `ai/finalizeAssistantResponse.ts` once the assistant message is persisted, deduplicated per message, three attempts. Reads the `<Cite url>` tags and the rendered web search sources (`agentCitedUrls` in `exports/ai/webSearch.ts`), keeps allowed web urls up to 20, seeds each page with the search's title and date, resolves it with `trigger: "agent"`, writes the record, replaces the message's `agent_message` occurrences with form `cite` or `search_source`, and schedules the `links` sync. |
-| `write-reference-context` | `{ postId, commentId, externalRef }` | Concurrency 4, three attempts, a ten second delay, deduplicated per post, host, and ref for 30 seconds. Upserts the `ReferenceContext` row, runs `decideReferenceContext` (gates, one generation, invariants, quote grounding), and writes the status and reason, plus the line, quote, model, prompt version, revision, and time when the model ran. In a connected circle it reads only shared material and sets `crossable` on the line it writes, and when the line a host message shows changes (or a web page's row is first decided) it queues a coalesced Slack edit through `refreshSlackReferenceCards` in the same transaction as the row write; see [the why-line firewall](/architecture/external-references#the-block). Captures `reference_context_written` or `reference_context_failed`. |
+| `bind-direct-message-references` | `{ messageId }` | Scheduled from `apps/backend/src/dmExtras/hooks.ts` when a direct message carrying a link, chip, or block is sent and on every direct message edit, three attempts. The DM agent turn also runs the same function for the asking message before the model starts, so a link in the question is readable in that turn. Collects chips, blocks, and link marks with the conversation extractor, keeps the strongest form per ref, caps at 20, ensures a record for each, and upserts `direct_message` occurrences carrying `directMessageId`, removing the ones the message no longer holds. It writes no `PostResource`, reference context, or provider write-back and schedules no `links` sync: Reintersect can open the page only for those two people (`sharedWithPair` in `ai/tools/linkAccess.ts`), and the link never enters link search. Runs outside the decision and agent memory switches. |
+| `bind-chat-message-references` | `{ messageId }` | Scheduled through `chatMessageReferencesJob` (`circleChat/references/job.ts`, exported as `CHAT_MESSAGE_REFERENCES_JOB`) from the backend's `deferMessageSent` when an unfiled chat message holding a link, chip, or block is sent, from `editUnfiledChatMessage`, and from a Connect mirror's unfiled `MessageCreated` and `ReplyEdited`; 2 s delay, debounced per message, three attempts. Binds an unfiled circle chat message the way `bind-post-resources` binds a conversation's messages: extracts, ensures a record for each ref, and replaces the message's `reply` occurrences, carrying the circle's `teamId` and no `postId`. Queues the `links` sync for web refs whose occurrences changed and, behind `memoryExtras`, the mention write-back for added or removed provider refs. Last, it schedules `write-reference-context { commentId, externalRef, postId: null }` for every block under its canonical ref (the backend's send-time scheduling in `circleChat/referenceContexts.ts` uses the raw ref and shares the `reference-context:comment:<id>:<ref>` deduplication id, so a block whose ref didn't change runs once) and deletes the message's context rows for refs it no longer holds as a block. A filed message, a reply outside a circle chat, or a missing message is left alone, since `bind-post-resources` owns it and upserts the same row. Runs outside the decision and agent memory switches. |
+| `write-reference-context` | `{ postId, commentId, externalRef }` | `postId` is `null` for an unfiled chat message. Scheduled by `bind-post-resources` for every block, by `refresh-reference-contexts`, and by the backend when a circle chat message carrying a block is sent (`apps/backend/src/circleChat/referenceContexts.ts`, through the exported `referenceContextJob` and `referenceBlockRefs`). Concurrency 4, three attempts, a ten second delay, deduplicated for 30 seconds per post and ref for a post body and per message and ref for a message (`reference-context:comment:<commentId>:<ref>`), so filing a message keeps its key. The job resolves the host from the database rather than the payload: a message's current conversation wins, and an unfiled message reads the chat window instead of a conversation transcript. Upserts the `ReferenceContext` row (keyed on `commentId` and `externalRef` for a message, `postId`, `hostKey`, and `externalRef` for a post body), runs `decideReferenceContext` (gates, one generation, invariants, quote grounding), and writes the status and reason, plus the line, quote, model, prompt version, revision, and time when the model ran. In a connected circle it reads only shared material and sets `crossable` on the line it writes, and when the line a host message shows changes (or a web page's row is first decided) it queues a coalesced Slack edit through `refreshSlackReferenceCards` in the same transaction as the row write; see [the why-line firewall](/architecture/external-references#the-block). Captures `reference_context_written` or `reference_context_failed`. |
 | `refresh-reference-contexts` | `{ organizationId, externalRef }` | Delayed and deduplicated per ref. Re-queues up to 50 context rows of the ref that are pending or at an older record revision. Scheduled from `memory/connectorResourceResolve.ts`, `connectorResourceFetch.ts`, the backend's `resolveAndPersist`, and the crawl's fan-out. |
 | `sync-link-to-meilisearch` | `{ organizationId, externalRef }` | Concurrency 2. Builds the record's `links` document from `jobs/meilisearch/linkDocuments.ts`, retries once without the thumbnail after an embedding failure, and deletes the document when nothing readable shares the link, the crawl failed, or the record is gone. |
 | `summarize-web-page` | `{ webPageId }` | Three attempts with exponential backoff, removed on final failure, deduplicated as `web-summary:<webPageId>:<version>` by `WebPageSummarySchedulerLive` (`src/services/webPageSummaryScheduler.ts`, tag in `webPageSummaryScheduling.ts`, wired in `src/index.ts`). `webPages/summarizeWebPage.ts` re-derives the sections when they are missing or stale, summarises them through the `summarizeDocument` generator (locally at 1 KiB or less), persists `summaryText`, `summaryShort`, `summaryModel`, and `summarizedVersion` only while the version still matches, and schedules the `links` sync for every workspace record of the page. Does nothing under `IN_PLAYWRIGHT` beyond deriving sections. |
@@ -1710,12 +1739,21 @@ The jobs behind [web and Reintersect references](/architecture/references) and t
 reasoning, caps), `gates.ts`, `transcript.ts`, `projection.ts`, `memoryContext.ts`, `connected.ts`
 (the connected-circle reads: `sharedConversationIds`, `connectedLinkedRecord`,
 `referenceNodeTitle`), `contextualisePrompt.ts`, `generate.ts`, `invariants.ts`, `quote.ts`,
-`load.ts`, and `pipeline.ts`,
-whose `decideReferenceContext` is pure over its inputs so the eval replays it unchanged. `load.ts`
-resolves the host message's author through its `Actor` (the comment's author when the host is a
-reply, else the post's) and loads nothing when that actor has no member, so an app-authored host
-never gets a line and memory retrieval always has a person to scope by. `sharedWhy.ts`
-(`loadSharedReferenceWhy`) reads a host message's shareable lines for the Slack renderer. The `links`
+`load.ts`, `host.ts`, `chatWindow.ts`, and `pipeline.ts`,
+whose `decideReferenceContext` is pure over its inputs so the eval replays it unchanged. `host.ts`
+resolves the host as a post body, a reply in a conversation, or an unfiled chat message, from the
+comment's current `postId`, and gives the row's unique key and the cap scope (the post, or the
+message alone for chat). `load.ts` resolves the host message's author through its `Actor` and
+loads nothing when that actor has no member, so an app-authored host never gets a line and memory
+retrieval always has a person to scope by. For a chat host, `chatWindow.ts` reads the circle's
+stream up to the message (`REFERENCE_CONTEXT_CHAT_WINDOW` messages, mirrored chat only in a
+connected circle), ends the transcript with the host, takes the thread-substance prose from the
+host and the five messages before it, and flags Discord content for AI privacy. The chat setting
+renders a chat-window `<context>` paragraph with the same rules and is versioned on its own
+(`REFERENCE_CONTEXT_CHAT_PROMPT_VERSION`, prompt name `reference-context-chat`), so the
+conversation prompt and the `links` baseline stay unchanged. `sharedWhy.ts`
+(`loadSharedReferenceWhy`) reads a host message's shareable lines for the Slack renderer, by the
+message alone when the host is a message. The `links`
 eval domain in `src/evals/links` (see its `README.md` and the `ai-evals` skill) replays the crawl
 mapping and the state lines without a model and grades the context lines against a fixture corpus.
 
@@ -2231,7 +2269,8 @@ emails, or commit messages.
 
 `ReintersectToolkit` (`src/ai/tools/reintersectToolkit.ts`) holds the read tools shared with the
 backend MCP server: `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`,
-and `GetConversation`. `ListCircleBookmarks` lists a circle's pinned sidebar links, folder-grouped
+`GetConversation`, `ReadCircleChat` and `ReadAppLog`. The two chat readers live in
+`src/ai/tools/circleChat/` (see [AI: reading a circle's chat and Apps log](/architecture/ai#reading-a-circles-chat-and-apps-log)). `ListCircleBookmarks` lists a circle's pinned sidebar links, folder-grouped
 with their exact URLs, through `loadAccessibleCircleBookmarks` in `src/services/circleBookmarks.ts`,
 and fails with a safe message when the caller cannot access the circle.
 
@@ -2981,7 +3020,10 @@ Usage and `costUsd` come from the final usage chunk, and every attempt is captur
 (256 texts by default, four batches at a time) with float encoding, retries transient failures on
 a `makeModelRetrySchedule` schedule, checks that each batch returned one embedding per text in
 order, and returns the vectors in input order with `inputTokens` and `costUsd`. Every failure is one
-`EmbeddingError`.
+`EmbeddingError`. Each batch reports itself through `AiObservability.captureEmbedding` as an
+`$ai_embedding` event, success or failure, with the batch's token count, the cost OpenRouter
+reported, the latency including retries, and `observability.spanName` and `properties`, so every
+embedding call shows up in the AI cost views. The texts themselves are never captured.
 
 ## Chat import pipeline
 
@@ -2995,6 +3037,10 @@ complete, so an earlier attachment finalizer cannot leave an otherwise finished 
 Existing post jobs can finish;
 the promotion and folding details below describe that existing work. No existing posts are deleted.
 `import_messages_completed` records `history_mode: "archive"` for the new archive import flow.
+
+That paragraph describes an import in archive mode, which is what every import is while the
+`circle-chat` flag is off. With the flag on, the proposal puts the import in chat mode; see
+[Importing into chat circles](#importing-into-chat-circles).
 
 The chat import brings a team's Slack workspace or Discord server into Reintersect. It is one
 pipeline with two providers: `ChatImport.provider` (`slack` or `discord`) picks the adapter for the
@@ -3126,6 +3172,87 @@ The `chat-import reply-chains` eval domain measures the questions on a synthetic
 `compare` diffs two artifacts. `src/evals/chatImport/replyChains/baselines/README.md` has the
 corpus, metrics, decision rule and recorded baselines.
 
+### Importing into chat circles
+
+`ChatImport.historyMode` is `archive` or `chat`. The proposal job sets it once, from the
+`circle-chat` flag of the workspace (`chatImport/chatMode.ts`), and every later step reads the
+stored value, so an import keeps the mode it was proposed in. Archive mode writes exactly what the
+section above describes. Chat mode adds the steps below.
+
+**Channel type.** Each channel gets a proposed type, `chat` or `posts` (shown as "Conversations
+only"), stored on `ChatImportChannel.proposedKind` with `kindSource` saying what decided it. The
+order is fixed (`decideChannelKind` in [`@reintersect/chat-import`](/packages/chat-import#channel-type)):
+the provider's own channel kind, then Slack's posting restriction, then the shape of recent
+messages, then the name, then one closed question to the escalation model
+(`chatImport/channelKind/propose.ts`), and chat when nothing decides. A failed model call leaves the
+channel as chat. Slack shape evidence comes from the export (`chatImport/slack/inspect.ts`, up to 45
+day files or 300 messages per channel) and the posting restriction from the export or the API
+snapshot. Conversations-only channels are kept out of chat groups by the grouping pipeline
+(`conversationChannelIds`).
+
+**Existing circles.** `chatImport/matching/` proposes importing into a circle the workspace already
+has (`planCircleMatches`): a circle connected to the channel through Connect, the circle an earlier
+import of the same workspace used, a circle with the same name, or one with a similar name and
+shared members. A chat channel is never matched to a conversations-only circle and a private
+channel is never matched to a public circle; the circle that was passed over is recorded in
+`ChatImportGroup.matchFacts` so the wizard can say why. The admin accepts the match, picks another
+circle or asks for a new one (`chatImport.confirmCircles`, which stores the final type on
+`ChatImportGroup.kind`). The import never changes an existing circle's type, visibility or members.
+
+**History.** After the messages track, `scheduleImportFollowUps` schedules one
+`promote-chat-import-threads` chain per circle instead of the archive follow-ups:
+
+| Circle | What the chain writes |
+| --- | --- |
+| Chat circle | `chatImport/chat/`: archive rows become chat messages 200 at a time (`writeChatChunk`), with the original author or stand-in, original time, inline replies for Slack thread replies and Discord replies, attachments, Slack reactions and edits. Then Discord threads and folded channels inside the window are filed as conversations through `applyStructuring` |
+| Conversations-only circle | The existing promotion: threads become conversations, and in a conversations-like channel every top-level message does. `chat-import-fold` still folds channels here |
+
+`writeChatChunk` locks the circle and refuses unless it is a chat circle, so no import path can put
+a chat message into a conversations-only circle. Message ids are derived from the source identity,
+so a retry, a restart and a second import write nothing twice; a message Connect already mirrored
+into the circle is skipped by its provider id. A row that became a chat message or part of a
+conversation gets `ChatArchiveMessage.materializedAt` and leaves the archive view, the archive
+search index and the archive memory windows. Imported entries never move a circle's
+`latestStreamEntryId` or a member's read position; a circle with no chat yet gets both set to its
+newest imported entry, so it sorts by its real history and shows nothing as unread.
+
+**Age.** The window is unchanged (30 or 90 days by plan, counted from the newest message). Inside
+it, a chat circle gets live chat, memory and structure. A thread starter older than the window with
+a reply inside it becomes a chat message without memory. A folded channel whose newest message is
+inside the window becomes one conversation with its whole history; one that is older stays in the
+archive. Nothing else older than the window is imported, as before.
+
+**Memory.** `planChatImportMemory` adds a `chat` unit per circle, source channel and day of chat
+history. It is extracted with the raw chat source, in the circle scope only, with provenance on the
+imported messages (`chatImport/memoryChat.ts`).
+
+**Structure backfill.** When every circle's history is written, `startStructureBackfill` queues
+`chat-import-structure`, a chain of short steps (`chatImport/structure/`):
+
+- Order: the newest week of every circle first, most recently active circle first, then the week
+  before, back to 90 days. Inside a week, oldest message first.
+- A step takes the circle lock, steps aside when the circle has live messages waiting, places ten
+  imported messages with the primary placement pipeline only, logs before it applies, and resumes
+  from the log after a crash. Conversations from up to 48 hours after the batch stay candidates, so
+  a conversation that crosses a week boundary continues backwards instead of splitting.
+- After each week the conversations it touched get one card refresh. Statuses follow history: a
+  conversation idle for five days is Quiet as of that day, status rows carry their evidence time,
+  and participants of an imported Agreed conversation get the nudge dismissed. Notification
+  scheduling is replaced with a no-op for all of it. The refreshed conversations and their messages
+  are then written to the search index (`chatImport/chat/search.ts`, best effort), as are Discord
+  threads and folded channels when they are filed.
+- No spend bound: the chain sorts the whole history window and never pauses. `structureSpentUsd`
+  sums what its model calls cost, and `import_structure_completed` reports it as `spent_usd`.
+- The run finishes after the import is marked completed; finalize does not wait for it. The hourly
+  sweep restarts a stalled chain. A step that fails all its attempts marks its batch as tried and
+  moves on five minutes later.
+
+The proactive sweep skips a conversation whose newest message is imported history.
+
+The `chat-import channel-kind` eval measures the type decision on hand-written workspaces:
+`validate` checks the corpus and the rules without a model call, and `run` asks the model for the
+channels the rules cannot settle.
+
 ### Attempts and terminal states
 
 Every chat import job other than the hourly sweep is enqueued with `CHAT_IMPORT_JOB_ATTEMPTS` (3)
@@ -3147,6 +3274,7 @@ job id has its own BullMQ queue, and each job ends in a known state once its att
 | `chat-import-extras` | 2 | Extras track `failed` |
 | `chat-import-files` | 2 | Logged; the sweep restarts the chain while files are pending, otherwise the files track settles |
 | `promote-chat-import-threads` | 2 | Logged; the sweep restarts stalled promotions (see [Locks and transaction failures](#locks-and-transaction-failures)) |
+| `chat-import-structure` | 2 | The batch is logged as tried and the next step runs five minutes later |
 | `chat-import-fold` | 2 | `releaseFailedFold` sets the channel back to `keep` and reschedules promotion |
 | `chat-import-materialize-dms` | 2 | None; it only fans out pair jobs |
 | `chat-import-materialize-dm-pair` | 2 | Logged; the sweep restarts stalled pairs |
@@ -4493,6 +4621,16 @@ longer matches the connection's nonce because the host rotated the link.
 pauses keep the peer `active` and only set `pausedUntil`, so the drain picks them up again without
 these crons.
 
+`export-structuring-training-data-nightly` (`src/jobs/exportStructuringTrainingData.ts`, 23:50 in
+`nightlyCrons`, payload `{}`, concurrency 1) writes the circle chat structuring training export
+through `runStructuringExport` (`src/circleChat/export/`). It is append-only: each workspace and feed
+keeps a cursor in `StructuringExportCursor`, the first run backfills all history, and later runs
+append only the rows that arrived since, so a missed night catches up and a rerun writes nothing new.
+It reads one table at a time in small throttled pages, then archives the heavy model payloads of
+exported rows once they are 30 days old. Without the `STRUCTURING_EXPORT_R2_*` bucket or
+`STRUCTURING_EXPORT_HMAC_SECRET` it logs a warning and returns. See
+[Exports](/architecture/circle-chat#exports) for the layout, throttling, archive and redaction.
+
 The backend's Better Auth subscription hook schedules
 `connect-pause-organization { organizationId }` when a workspace's subscription lapses and
 `connect-resume-organization { organizationId }` when it becomes active again (from
@@ -5114,6 +5252,12 @@ entrypoints the dashboard imports at runtime:
   `CONNECTOR_IMPORT_JOB_OPTIONS` and `connectorImportKey` so the backend enqueues the first
   connector import page with the same retry policy and idempotency key family the worker uses for
   every later page.
+- `@reintersect/background-jobs/modelContracts`: the prompt builders and answer schemas of the
+  structured chat tasks (assign, the card tasks, the direct conversation Agreed prompt, promises
+  and the promise re-read, the proactive and periodic tasks, the Home brief) and the Agreed Jev
+  state and questions (`src/exports/modelContracts.ts`). The e2e fake model server in
+  `apps/dashboard/e2e/fakeSlack` builds real prompts with them in its unit tests, so a prompt or
+  schema change that the fake cannot answer fails there before it fails a spec.
 
 ## Public links
 

@@ -145,7 +145,7 @@ export const CircleAppStreamsList = ({
     <>
       {details.type === "error" ? (
         <ListError
-          message={m.circles_apps_load_failed()}
+          message={m.settings_circle_webhooks_load_failed()}
           action={{ label: m.common_actions_retry(), onPress: onRetry }}
         />
       ) : null}

@@ -1,11 +1,11 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, TeamKindSchema } from "@reintersect/effect/schema";
 import { Array, Effect, HashMap, HashSet, Match, Option, Predicate, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { isPrivateThreadKind } from "#chatImport/privacy";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
-import { isAdminOrOwner } from "#helpers/index";
+import { isAdminOrOwner, isTeamMember } from "#helpers/index";
 import { confirmGroupPrivacy } from "#mutations/chatImportPrivacy";
 
 export const CHAT_IMPORT_GROUP_NAME_MAX_LENGTH = 80;
@@ -97,6 +97,7 @@ const SlackCircleGroupSchema = Schema.Struct({
     Schema.maxItems(CHAT_IMPORT_WIDENED_CHANNELS_MAX),
   ),
   target: SlackCircleTargetSchema,
+  kind: Schema.optional(TeamKindSchema),
 });
 
 export const ConfirmSlackCirclesArgsSchema = Schema.Struct({
@@ -108,6 +109,56 @@ export const ConfirmSlackCirclesArgsSchema = Schema.Struct({
   ),
   skippedChannelIds: Schema.Array(Schema.String),
 });
+
+type ConfirmedCircleKind = typeof TeamKindSchema.Type;
+
+interface ConfirmedKindGroup {
+  readonly groupId: string;
+  readonly target: typeof SlackCircleTargetSchema.Type;
+  readonly kind?: ConfirmedCircleKind | undefined;
+}
+
+interface ProposedKindGroup {
+  readonly id: string;
+  readonly teamId: string | null;
+  readonly kind: ConfirmedCircleKind | null;
+}
+
+interface ConfirmedKindsOptions {
+  readonly chat: boolean;
+  readonly groups: ReadonlyArray<ConfirmedKindGroup>;
+  readonly proposed: ReadonlyArray<ProposedKindGroup>;
+  readonly teams: ReadonlyArray<{ readonly id: string; readonly kind: ConfirmedCircleKind }>;
+}
+
+export const confirmedKinds = ({ chat, groups, proposed, teams }: ConfirmedKindsOptions) => {
+  const proposedById = HashMap.fromIterable(
+    Array.map(proposed, (group) => [group.id, group] as const),
+  );
+  const teamKinds = HashMap.fromIterable(Array.map(teams, ({ id, kind }) => [id, kind] as const));
+
+  return HashMap.fromIterable(
+    Array.map(chat ? groups : [], ({ groupId, target, kind }) => {
+      const proposal = HashMap.get(proposedById, groupId);
+      const keepsMatch =
+        target._tag === "existing" &&
+        Option.exists(proposal, ({ teamId }) => teamId === target.teamId);
+      const confirmed =
+        target._tag === "existing"
+          ? Option.getOrElse(HashMap.get(teamKinds, target.teamId), () => "chat" as const)
+          : (kind ??
+            Option.getOrElse(
+              Option.flatMapNullable(proposal, (group) => group.kind),
+              () => "chat" as const,
+            ));
+
+      return [
+        groupId,
+        { kind: confirmed, ...(keepsMatch ? {} : { matchSource: null, matchFacts: null }) },
+      ] as const;
+    }),
+  );
+};
 
 const circleTargetColumns = Match.type<typeof SlackCircleTargetSchema.Type>().pipe(
   Match.tag("existing", ({ teamId }) => ({ teamId, createSlug: null })),
@@ -276,7 +327,12 @@ export const chatImportClientMutators = {
         Array.dedupe,
       );
       const workspaceTeams = yield* tx.run(
-        builder.team.where("id", "IN", existingTeamIds).where("orgId", "=", ctx.orgId),
+        builder.team
+          .where("id", "IN", existingTeamIds)
+          .where("orgId", "=", ctx.orgId)
+          .where(({ cmp, exists, or }) =>
+            or(cmp("visibility", "=", "public"), exists("teamMembers", isTeamMember(ctx))),
+          ),
       );
 
       yield* Effect.fail(
@@ -295,6 +351,12 @@ export const chatImportClientMutators = {
         channelsById,
         teams: workspaceTeams,
       });
+      const groupKinds = confirmedKinds({
+        chat: chatImport.historyMode === "chat",
+        groups,
+        proposed: existingGroups,
+        teams: workspaceTeams,
+      });
       const confirmedGroups = Array.map(
         Array.zip(groups, privacy),
         (
@@ -308,6 +370,7 @@ export const chatImportClientMutators = {
           position,
           confirmed: true,
           ...circleTargetColumns(target),
+          ...Option.getOrElse(HashMap.get(groupKinds, groupId), () => ({})),
           createVisibility,
           widenedChannelIds: [...widenedChannelIds],
           updatedAt: createdAt,
@@ -404,6 +467,7 @@ export const chatImportClientMutators = {
         proposalGroups: importGroups,
         skippedChannels,
         privacy,
+        groupKinds,
       };
     }),
   ),

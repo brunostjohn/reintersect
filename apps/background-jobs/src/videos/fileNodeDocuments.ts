@@ -23,7 +23,7 @@ export interface LocatedDocument {
 interface DocumentRow {
   readonly content: JSONContent;
   readonly updatedAt: Date;
-  readonly postId?: string;
+  readonly postId?: string | null;
 }
 
 const locatedAs = (contentType: TiptapContentType) => (row: DocumentRow | null) =>

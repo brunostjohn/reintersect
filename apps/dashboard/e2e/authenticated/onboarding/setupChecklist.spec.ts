@@ -113,7 +113,7 @@ test.describe("home setup and the sidebar nudge", () => {
     await expect.poll(() => openChipIds(setup)).toEqual(OPEN_CHIP_ORDER);
 
     const firstPost = openChip(setup, "first-post");
-    await expect(firstPost).toContainText("Create a conversation in");
+    await expect(firstPost).toContainText("Say hi in");
     await expect(firstPost.locator('span[aria-hidden="true"]')).toHaveText(/💬/);
     await expect(firstPost).toContainText("General");
     await expect(firstPost).toHaveAttribute("href", "/circles/general");

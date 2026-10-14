@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { registerReadOnlyMentionSelection, selectTripleClickedBlock } from "./selectionNormalizer";
 
 const setup = () => {
@@ -73,6 +73,44 @@ describe("read-only mention selection", () => {
     expect(selection.focusNode).toBe(mention.parentNode);
     expect(mention.getAttribute("data-rei-selected")).toBe("");
     unregister();
+  });
+
+  it("registers without reading the selection while nothing is selected", () => {
+    const { container } = setup();
+    const sibling = document.createElement("div");
+    document.body.append(sibling);
+    const unregisterSibling = registerReadOnlyMentionSelection(sibling);
+    const getSelection = vi.spyOn(document, "getSelection");
+
+    const unregister = registerReadOnlyMentionSelection(container);
+
+    expect(getSelection).not.toHaveBeenCalled();
+    getSelection.mockRestore();
+    unregister();
+    unregisterSibling();
+  });
+
+  it("expands a selection that was already active when its container registers", () => {
+    const { afterText, container, labelText, mention, selection } = setup();
+    const sibling = document.createElement("div");
+    document.body.append(sibling);
+    const unregisterSibling = registerReadOnlyMentionSelection(sibling);
+    const range = document.createRange();
+    range.setStart(labelText, 1);
+    range.setEnd(afterText, afterText.data.indexOf("after") + 3);
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+
+    expect(selection.getRangeAt(0).startContainer).toBe(labelText);
+
+    const unregister = registerReadOnlyMentionSelection(container);
+
+    expect(selection.getRangeAt(0).startContainer).toBe(mention.parentNode);
+    expect(mention.getAttribute("data-rei-selected")).toBe("");
+    selection.removeAllRanges();
+    document.dispatchEvent(new Event("selectionchange"));
+    unregister();
+    unregisterSibling();
   });
 
   it("expands a selection that ends inside a reference block to the whole block", () => {

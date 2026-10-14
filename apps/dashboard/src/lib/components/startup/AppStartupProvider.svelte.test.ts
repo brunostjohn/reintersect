@@ -2,6 +2,7 @@ import { cleanup, render } from "@testing-library/svelte";
 import { createRawSnippet, flushSync } from "svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useZeroQuery } from "$lib/components/zero";
+import { APP_STARTUP_TIMEOUT_MS } from "$lib/stores/appStartup.svelte";
 import AppStartupProvider from "./AppStartupProvider.svelte";
 
 interface QueryState {
@@ -17,6 +18,10 @@ type QueryStates = Record<string, QueryState>;
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: vi.fn() }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 vi.mock("svelte/motion", () => ({ prefersReducedMotion: { current: true } }));
+vi.mock("$lib/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/constants")>()),
+  dev: true,
+}));
 
 const frames: FrameRequestCallback[] = [];
 const SESSION = { memberId: "member-self", orgId: "org-self", userId: "user-self" };
@@ -34,7 +39,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const queryNameFor = (query: unknown) => {
@@ -186,4 +193,42 @@ test("does not release from stale cached identity or navigation results", () => 
   fixture.finishMount();
 
   expect(fixture.view.getByTestId("app-startup")).toBeTruthy();
+});
+
+interface WarnSpy {
+  readonly mock: { readonly calls: ReadonlyArray<ReadonlyArray<unknown>> };
+}
+
+const startupWarnings = (warn: WarnSpy) =>
+  warn.mock.calls.filter(([message]) => String(message).startsWith("[appStartup]"));
+
+test("names the checks still pending when the startup timeout reveals the app", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const fixture = setup(setRenderableCircle);
+  fixture.finishMount();
+
+  expect(startupWarnings(warn)).toEqual([]);
+
+  vi.advanceTimersByTime(APP_STARTUP_TIMEOUT_MS);
+  flushSync();
+
+  expect(startupWarnings(warn)).toEqual([
+    ["[appStartup] Startup timed out; checks still pending", ["shell"]],
+  ]);
+});
+
+test("does not warn when the app reveals before the timeout", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const fixture = setup((queries) => {
+    setCachedIdentity(queries);
+    setRenderableCircle(queries);
+  });
+  fixture.finishMount();
+
+  vi.advanceTimersByTime(APP_STARTUP_TIMEOUT_MS);
+  flushSync();
+
+  expect(startupWarnings(warn)).toEqual([]);
 });

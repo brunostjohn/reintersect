@@ -318,12 +318,42 @@ describe("fake OpenRouter", () => {
     expect(single.data[0]?.embedding).toEqual(vectors[0]);
   });
 
-  it("refuses chat requests that are not Slack circle grouping", async () => {
+  it("refuses a chat request it has no answer for with a 400 the worker will not retry", async () => {
     const response = await post("/chat/completions", {
       model: "reintersect-e2e/unknown",
       messages: [{ role: "user", content: "Write a title" }],
     });
 
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: {
+        code: 400,
+        message:
+          "The e2e model has no answer for model reintersect-e2e/unknown, schema name none, schema keys []",
+      },
+    });
+  });
+
+  it("answers a structured chat task over HTTP in the shape the OpenRouter client decodes", async () => {
+    const response = await post("/chat/completions", {
+      model: "reintersect-e2e/same_topic",
+      messages: [{ role: "user", content: "Compare the two conversations." }],
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "generateObject",
+          schema: { type: "object", properties: { relation: {}, confidence: {} } },
+          strict: true,
+        },
+      },
+    });
+    const completion = Schema.decodeUnknownSync(Completion)(await response.json());
+
+    expect(completion.model).toBe("reintersect-e2e/same_topic");
+    expect(completion.usage.cost).toBeGreaterThan(0);
+    expect(JSON.parse(completion.choices[0].message.content)).toEqual({
+      relation: "different",
+      confidence: 0.95,
+    });
   });
 });

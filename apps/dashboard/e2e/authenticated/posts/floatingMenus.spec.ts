@@ -18,6 +18,7 @@ const test = isolatedTest.extend<Record<never, never>, FloatingMenuWorkerFixture
   circle: [
     async ({ workspaceActors }, use) => {
       const circle = await createCircle({
+        kind: "posts",
         organizationId: workspaceActors.workspace.id,
         ownerMemberId: workspaceActors.admin.memberId,
         members: [{ memberId: workspaceActors.user.memberId }],
@@ -70,7 +71,9 @@ const clickViewportBottomRight = async (page: Page) => {
 
 const replaceEditorText = async (editor: Locator, text: string) => {
   await editor.click();
+  await editor.press("ControlOrMeta+a");
   await editor.fill(text);
+  await expect(editor).toHaveText(text);
 };
 
 const expectEditorMenusInView = async ({

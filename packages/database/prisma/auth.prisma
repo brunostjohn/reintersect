@@ -175,6 +175,12 @@ model AgentEnvironmentVariableSecret {
   updatedAt      DateTime                 @updatedAt
 }
 
+enum MemberPresenceOverride {
+  idle
+  dnd
+  invisible
+}
+
 model Member {
   id                                            String                                    @id @default(cuid())
   organizationId                                String
@@ -191,8 +197,17 @@ model Member {
   setupChecklistDismissedAt                     DateTime?
   setupChecklistCompletedAt                     DateTime?
   setupSkippedItems                             String[]                                  @default([])
+  presenceOverride                              MemberPresenceOverride?
+  presenceOverrideUntil                         DateTime?
+  customStatusEmoji                             String?
+  customStatusText                              String?
+  customStatusUntil                             DateTime?
+  dndCallsRing                                  Boolean                                   @default(true)
+  inCallSince                                   DateTime?
+  sortName                                      String                                    @default("")
   createdAt                                     DateTime                                  @default(now())
   updatedAt                                     DateTime                                  @updatedAt
+  profile                                       MemberProfile?
   teamMessageBoardPostEvents                    TeamMessageBoardPostEvent[]
   teamMember                                    TeamMember[]
   fromChatMessages                              MemberChatMessage[]                       @relation("fromMember")
@@ -201,7 +216,9 @@ model Member {
   toConversations                               MemberChatConversation[]                  @relation("toMember")
   isFavourite                                   MemberFavourite[]                         @relation(name: "person")
   favourites                                    MemberFavourite[]                         @relation(name: "owner")
-  conversationNudgeDismissals                   MemberConversationNudgeDismissal[]
+  personPins                                    MemberPersonPin[]                         @relation("MemberPersonPinOwner")
+  pinnedBy                                      MemberPersonPin[]                         @relation("MemberPersonPinTarget")
+  conversationNudgeDismissals                  MemberConversationNudgeDismissal[]
   messageReactions                              MemberChatMessageReaction[]
   notifications                                 Notification[]
   polls                                         Poll[]
@@ -236,6 +253,7 @@ model Member {
   integrationConnections                        IntegrationConnection[]
   installedWorkspaceIntegrations                WorkspaceIntegration[]
   postDrafts                                    PostDraft[]
+  editorDrafts                                  EditorDraft[]
   agentMemories                                 AgentMemory[]                             @relation("AgentMemoryScopeMember")
   forgottenAgentMemories                        AgentMemory[]                             @relation("AgentMemoryForgottenBy")
   agentMemoryEntities                           AgentMemoryEntity[]
@@ -249,6 +267,8 @@ model Member {
   dismissedPostLinks                            PostLink[]
   createdCalls                                  Call[]                                    @relation("CallCreatedBy")
   endedCalls                                    Call[]                                    @relation("CallEndedBy")
+  dmCallsAsA                                    Call[]                                    @relation("CallDmMemberA")
+  dmCallsAsB                                    Call[]                                    @relation("CallDmMemberB")
   callParticipants                              CallParticipant[]
   sentCallInvites                               CallInvite[]
   addedCustomEmojis                             CustomEmoji[]
@@ -272,13 +292,46 @@ model Member {
   claimedActors                                 Actor[]                                   @relation("ActorClaimedBy")
   createdPublicLinks                            PublicLink[]                              @relation("PublicLinkCreatedBy")
   passportPublicLink                            PublicLink?                               @relation("PublicLinkPassport")
+  conversationMemberships                       ConversationMember[]
+  conversationStatusChanges                     ConversationStatusChange[]
+  reviewedCircleStatuses                        CircleStatus[]                            @relation("CircleStatusReviewedBy")
+  dismissedProactiveMessages                    ProactiveMessage[]                        @relation("ProactiveMessageDismissedBy")
+  proactiveMessageFeedback                      ProactiveMessage[]                        @relation("ProactiveMessageFeedbackBy")
+  activityItems                                 ActivityItem[]                            @relation("ActivityItemMember")
+  activityReasonItems                           ActivityItem[]                            @relation("ActivityItemReasonActor")
+  activityState                                 MemberActivityState?
+  homeBriefs                                    MemberBrief[]
 
+  memberPromisesOwned                           MemberPromise[]                           @relation("MemberPromiseOwner")
+  memberPromiseCounterparts                     MemberPromiseCounterpart[]                @relation("MemberPromiseCounterpart")
+  dmMoveRequestsMade                            DmMoveRequest[]                           @relation("DmMoveRequestRequester")
+  dmMoveRequestsReceived                        DmMoveRequest[]                           @relation("DmMoveRequestPartner")
+  followUps                                     FollowUp[]
+  agentMemoriesPairA                            AgentMemory[]                             @relation("AgentMemoryPairMemberA")
+  agentMemoriesPairB                            AgentMemory[]                             @relation("AgentMemoryPairMemberB")
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])
+  @@index([organizationId, deactivated, sortName, id])
   @@index([userId, deactivated])
   @@index([organizationId, userId, deactivated])
   @@index([slug, organizationId])
   @@map("member")
+}
+
+model MemberProfile {
+  memberId     String   @id
+  member       Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  bio          String?
+  bannerImage  String?
+  bannerAccent String?
+  links        String[] @default([])
+  phone        String?
+  email        String?
+  shareEmail   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([bannerImage])
 }
 
 model Invitation {
@@ -408,6 +461,8 @@ model Apikey {
   updatedAt           DateTime  @updatedAt
   permissions         String?
   metadata            String?
+  deletedAt           DateTime?
+  deletedByMemberId   String?
 
   @@index([configId])
   @@index([userId])

@@ -1,6 +1,12 @@
 import type { CirclesDraft } from "./circlesDraft.svelte";
 import type { SourceCopy } from "./sourceCopy";
-import type { CircleVisibility, DropTarget, NewCircleOptions } from "./types";
+import type {
+  CircleKind,
+  CircleVisibility,
+  DropTarget,
+  ExistingCircle,
+  NewCircleOptions,
+} from "./types";
 import type { PickerRequest, WorkbenchState } from "./workbenchState.svelte";
 import { m } from "@reintersect/copy/messages";
 import { Array, Match, Option, pipe } from "effect";
@@ -202,6 +208,28 @@ export class WorkbenchActions {
           : m.chat_import_made_public({ circle }),
     );
   };
+
+  setKind = (key: string, kind: CircleKind) => {
+    const circle = this.circleName(key);
+
+    return this.#commit(
+      () => this.#draft.setKind(key, kind),
+      () =>
+        kind === "chat"
+          ? m.chat_import_kind_set_chat({ circle })
+          : m.chat_import_kind_set_posts({ circle }),
+    );
+  };
+
+  setDestination = (key: string, destination: Option.Option<ExistingCircle>) =>
+    this.#commit(
+      () => this.#draft.setDestination(key, destination),
+      () =>
+        Option.match(destination, {
+          onNone: () => m.chat_import_destination_set_new({ circle: this.circleName(key) }),
+          onSome: ({ name }) => m.chat_import_destination_set_existing({ circle: name }),
+        }),
+    );
 
   makePublic = (key: string) => {
     if (Array.isEmptyReadonlyArray(this.#draft.overview.unwidenedIn(key))) {

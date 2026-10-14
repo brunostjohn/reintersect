@@ -209,7 +209,11 @@
         "postId",
         "createdAt",
         "authorKind",
-        "appStreamId"
+        "appStreamId",
+        "conversationId",
+        "kind",
+        "streamKey",
+        "smallTalk"
       ],
       "searchableAttributes": ["contentWithoutMarkdown", "authorName"],
       "sortableAttributes": ["createdAt"],
@@ -225,12 +229,16 @@
         "content",
         "contentMarkdown",
         "contentWithoutMarkdown",
+        "conversationId",
         "createdAt",
         "id",
+        "kind",
         "orgId",
         "parentId",
         "post",
         "postId",
+        "smallTalk",
+        "streamKey",
         "teamId"
       ]
     },
@@ -1152,6 +1160,62 @@
         "indexingFragments": {
           "text": {
             "value": "Represent the document for retrieval: {% if doc.kind == \"turn\" %}Said on the call {{doc.title}}{% if doc.speakerName %} by {{doc.speakerName}}{% endif %}{% endif %}{% if doc.kind == \"chat\" %}Written in the chat of the call {{doc.title}}{% if doc.speakerName %} by {{doc.speakerName}}{% endif %}{% endif %}{% if doc.kind == \"summary\" %}From the summary of the call {{doc.title}}{% endif %}{% if doc.kind == \"call\" %}The call {{doc.title}}{% endif %}: {{doc.text | truncatewords: 150}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "directMessages",
+    "settings": {
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "participantMemberIds",
+        "authorMemberId",
+        "recipientMemberId",
+        "createdAt"
+      ],
+      "searchableAttributes": ["text", "authorName"],
+      "sortableAttributes": ["createdAt"],
+      "displayedAttributes": [
+        "authorMemberId",
+        "authorName",
+        "createdAt",
+        "editedAt",
+        "id",
+        "orgId",
+        "recipientMemberId",
+        "text"
+      ]
+    },
+    "embedder": {
+      "name": "directMessages-text",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A direct message from {{doc.authorName}}: {{doc.text | truncatewords: 120}}"
           }
         },
         "searchFragments": {

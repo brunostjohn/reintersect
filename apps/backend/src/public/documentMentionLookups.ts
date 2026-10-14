@@ -1,6 +1,7 @@
 import type { ReintersectApiPrincipal } from "@reintersect/api";
 import type { IdMentionOccurrence, MentionOccurrence, ResolvedMention } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { conversationTitleText } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { documentText } from "./documentTraversal";
 import { internalError } from "./errors";
@@ -144,7 +145,13 @@ export const loadDocumentMentionLookups = Effect.fn("reintersectApi.document.loa
                 contextLabel: conversation.team.name,
                 emoji: conversation.team.emoji,
                 id: conversation.id,
-                text: documentText(conversation.title).trim() || "Untitled conversation",
+                text: Option.getOrElse(
+                  conversationTitleText({
+                    written: documentText(conversation.title),
+                    machine: conversation.aiGeneratedTitle,
+                  }),
+                  () => "Untitled conversation",
+                ),
                 type: "conversation",
               } satisfies ResolvedMention,
             ] as const,

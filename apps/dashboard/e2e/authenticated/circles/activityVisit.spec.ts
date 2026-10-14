@@ -17,6 +17,7 @@ interface ActivityVisitFixtures {
 const test = isolatedTest.extend<ActivityVisitFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -53,7 +54,9 @@ test.describe("Circle activity visits", () => {
     const fixtureActivityPreview = userPage
       .getByRole("link")
       .filter({ hasText: activityPost.title });
-    await expect(fixtureActivityPreview.getByText("New post", { exact: true })).toBeVisible();
+    await expect(
+      fixtureActivityPreview.getByText("New conversation", { exact: true }),
+    ).toBeVisible();
     await awaitServerMutations(userPage);
 
     await activityPost.navigateTo({ page: userPage });

@@ -5,6 +5,11 @@
   import { setContext } from "svelte";
   import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import {
+    STORY_ACTIVE,
+    STORY_PINNED,
+    storyMembership,
+  } from "$lib/components/circlesAll/circlesStoryFixtures";
 
   interface Props {
     children: Snippet;
@@ -22,8 +27,13 @@
   setContext(AUTH_CTX_KEY, SESSION);
   setContext(MUTATION_REPORTER_KEY, () => undefined);
   setIsPhoneContext();
+  const memberships = [...STORY_PINNED, ...STORY_ACTIVE].map(storyMembership);
+
   setStoryZero(
-    () => ({ current: undefined, details: COMPLETE }),
+    (queryName) => ({
+      current: queryName === "circles.myCircles" ? memberships : undefined,
+      details: COMPLETE,
+    }),
     () => Promise.resolve(),
   );
 </script>

@@ -3,7 +3,7 @@ import { Effect, Option } from "effect";
 
 export interface LoadMemberSubjectOptions {
   readonly memberId: string;
-  readonly circleId: string;
+  readonly circleId?: string | null;
 }
 
 export const loadMemberSubject = Effect.fn("calls.loadMemberSubject")(function* ({
@@ -27,6 +27,6 @@ export const loadMemberSubject = Effect.fn("calls.loadMemberSubject")(function* 
     memberId,
     userId,
     orgId: organizationId,
-    circleId,
+    circleId: circleId ?? undefined,
   }));
 });

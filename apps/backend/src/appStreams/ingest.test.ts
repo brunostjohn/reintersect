@@ -189,9 +189,14 @@ describe("AppStreamIngest", () => {
           sortPath: second.eventId,
           replyId: commentId,
         });
-        expect(comment).toMatchObject({ authorId: second.actorId, repliesToId: null });
+        expect(comment).toMatchObject({
+          authorId: second.actorId,
+          repliesToId: null,
+          teamId: stream.teamId,
+        });
         expect(comment.createdAt.getTime()).toBe(decodeUlidTime(second.eventId));
         expect(team).toMatchObject({ postCount: 0, latestActivityId: null });
+        expect(yield* db.conversationCard.count({ where: { id: post.id } })).toBe(0);
         expect(yield* db.teamMessageBoardActivity.count({ where: { postId: post.id } })).toBe(0);
         expect(yield* db.teamMessageBoardEvent.count({ where: { postId: post.id } })).toBe(0);
         expect(yield* db.appStream.findUniqueOrThrow({ where: { id: stream.id } })).toMatchObject({
@@ -339,6 +344,65 @@ describe("AppStreamIngest", () => {
         expect(firstPost.createdAt.getTime()).toBe(Date.UTC(2026, 8, 24));
         expect(secondPost.createdAt.getTime()).toBeGreaterThan(firstPost.createdAt.getTime());
         expect(updatedStream.lastEventAt).toEqual(secondPost.createdAt);
+      }),
+    ),
+  );
+
+  it.effect("logs one row per event, for the event that starts a thread and each later one", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const stream = yield* createStream;
+        const event = markdownEvent({ threadKey: Option.some("deploy:log") });
+        const started = yield* ingestEvent(stream, event);
+        const appended = yield* ingestEvent(stream, event);
+        const standalone = yield* ingestEvent(stream, markdownEvent());
+        const log = yield* db.appStreamLogEntry.findMany({
+          where: { teamId: stream.teamId },
+          orderBy: { id: "asc" },
+        });
+
+        expect(log).toEqual(
+          [
+            { ...started, commentId: null },
+            { ...appended, commentId: Option.getOrThrow(appended.commentId) },
+            { ...standalone, commentId: null },
+          ].map(({ eventId, postId, commentId }) => ({
+            id: eventId,
+            teamId: stream.teamId,
+            appStreamId: stream.id,
+            postId,
+            commentId,
+            createdAt: new Date(decodeUlidTime(eventId)),
+          })),
+        );
+        expect(appended.postId).toBe(started.postId);
+      }),
+    ),
+  );
+
+  it.effect("keeps log ids in arrival order across the streams of one circle", () =>
+    withTestLayer(
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(Date.UTC(2026, 8, 24));
+        const stream = yield* createStream;
+        const sibling = yield* db.appStream.create({
+          data: { id: createId(), teamId: stream.teamId, name: "Alerts" },
+        });
+        const arrivals = yield* Effect.forEach(
+          [stream, sibling, stream, sibling, stream, sibling],
+          (target) => ingestEvent(target, markdownEvent()),
+        );
+        const log = yield* db.appStreamLogEntry.findMany({
+          where: { teamId: stream.teamId },
+          orderBy: { id: "asc" },
+          select: { id: true },
+        });
+
+        expect(log.map(({ id }) => id)).toEqual(arrivals.map(({ eventId }) => eventId));
       }),
     ),
   );

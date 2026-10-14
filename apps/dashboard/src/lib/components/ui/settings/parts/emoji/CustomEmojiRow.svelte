@@ -1,16 +1,14 @@
 <script lang="ts">
   import type { CustomEmojiRecord } from "@reintersect/tiptap-svelte";
-  import type { CustomEmojiAliasActions } from "./types";
+  import type { CustomEmojiAdder, CustomEmojiAliasActions } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { CUSTOM_EMOJI_NAME_MAX_LENGTH } from "@reintersect/effect/schema";
   import { isStandardEmojiShortcode } from "@reintersect/tiptap/isomorphic/emoji";
   import { Badge, Timestamp } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
-  import { queries } from "@reintersect/zero";
-  import { Array, Option } from "effect";
+  import { Option } from "effect";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
   import { useCustomEmojiStore } from "$lib/customEmoji";
   import CustomEmojiAliases from "./CustomEmojiAliases.svelte";
   import CustomEmojiMeaningEditor from "./CustomEmojiMeaningEditor.svelte";
@@ -20,14 +18,15 @@
     normalizeCustomEmojiName,
     validateCustomEmojiName,
   } from "./customEmojiName";
+  import { useCustomEmojiNameCheck } from "./customEmojiNameCheck.svelte";
 
   interface Props {
     row: CustomEmojiRecord;
+    addedBy: CustomEmojiAdder | undefined;
     renaming: boolean;
     editingMeaning: boolean;
     addingAlias: boolean;
     savingMeaning: boolean;
-    takenNames: ReadonlySet<string>;
     aliasActions: CustomEmojiAliasActions;
     onStartRename: () => void;
     onCancelRename: () => void;
@@ -40,11 +39,11 @@
 
   const {
     row,
+    addedBy,
     renaming,
     editingMeaning,
     addingAlias,
     savingMeaning,
-    takenNames,
     aliasActions,
     onStartRename,
     onCancelRename,
@@ -56,28 +55,23 @@
   }: Props = $props();
 
   const store = useCustomEmojiStore();
-  const addedByQuery = useZeroQuery(() =>
-    row.addedByMemberId === null
-      ? undefined
-      : queries.people.person({ memberId: row.addedByMemberId }),
-  );
 
   let draft = $state("");
 
   const manageable = $derived(store.canManage(row));
   const shortcode = $derived(`:${row.name}:`);
-  const addedBy = $derived(addedByQuery.current?.user);
   const addedByName = $derived(userDisplayName(addedBy, ""));
   const draftChanged = $derived(normalizeCustomEmojiName(draft) !== row.name);
-  const renameTakenNames = $derived(
-    new Set(Array.filter([...takenNames], (name) => !row.aliases.includes(name))),
-  );
+  const nameCheck = useCustomEmojiNameCheck(() => ({
+    draft: renaming && draftChanged ? draft : undefined,
+    ownerId: row.id,
+  }));
   const draftIssue = $derived(
     draftChanged
       ? validateCustomEmojiName({
           name: draft,
-          takenNames: renameTakenNames,
           isReserved: isStandardEmojiShortcode,
+          isTaken: nameCheck.isTaken,
         })
       : Option.none(),
   );
@@ -93,7 +87,7 @@
       onCancelRename();
       return;
     }
-    if (Option.isSome(draftIssue)) return;
+    if (Option.isSome(draftIssue) || nameCheck.pending) return;
 
     onRename(normalizeCustomEmojiName(draft));
   };
@@ -163,7 +157,6 @@
         {row}
         {manageable}
         adding={addingAlias}
-        {takenNames}
         onCancel={aliasActions.onCancelAddAlias}
         onAdd={(name) => aliasActions.onAddAlias(row, name)}
         onRemove={(name) => aliasActions.onRemoveAlias(row, name)}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider } from "#__test__/index";
 import { seedWelcomePost } from "#workspace/seedWelcomePost";
@@ -42,7 +43,15 @@ const createWorkspace = Effect.gen(function* () {
   return member;
 });
 
-const createGeneralCircle = Effect.fn("test.createGeneralCircle")(function* (memberId: string) {
+interface GeneralCircleOptions {
+  readonly memberId: string;
+  readonly kind: "chat" | "posts";
+}
+
+const createGeneralCircle = Effect.fn("test.createGeneralCircle")(function* ({
+  memberId,
+  kind,
+}: GeneralCircleOptions) {
   const db = yield* PrismaService;
 
   const team = yield* db.team.create({
@@ -53,6 +62,7 @@ const createGeneralCircle = Effect.fn("test.createGeneralCircle")(function* (mem
       emoji: "💬",
       orgId: ORGANIZATION_ID,
       visibility: "public",
+      kind,
     },
   });
 
@@ -71,14 +81,123 @@ const seedOwnerWelcomePost = seedWelcomePost({
 
 describe("workspace.seedWelcomePost", () => {
   it.effect(
-    "publishes the welcome post in the General circle and subscribes the owner",
+    "posts Reintersect's welcome as a chat message at the top of a chat General, filed as its own conversation",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
         const bgJobs = yield* BackgroundJobsTest;
 
         const member = yield* createWorkspace;
-        const { team, teamMember } = yield* createGeneralCircle(member.id);
+        const { team } = yield* createGeneralCircle({ memberId: member.id, kind: "chat" });
+
+        yield* seedOwnerWelcomePost;
+
+        const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
+          where: { teamId: team.id },
+        });
+
+        expect(post).toMatchObject({
+          authorId: CIRCLE_AGENT_ACTOR_ID,
+          aiGeneratedTitle: "Welcome to Northwind",
+          fromChat: true,
+          seeded: true,
+          commentCount: 1,
+          promotedAt: null,
+        });
+        expect(post.id.startsWith("welcome-to-northwind-")).toBe(true);
+
+        const message = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
+          where: { teamId: team.id },
+        });
+
+        expect(message).toMatchObject({
+          postId: post.id,
+          authorId: CIRCLE_AGENT_ACTOR_ID,
+          filing: "explicit",
+          internal: false,
+        });
+
+        const text = JSON.stringify(message.content);
+
+        expect(text).toContain("Welcome to Northwind!");
+        expect(text).not.toMatch(/—|\bRei\b|\bpost\b/u);
+
+        const entry = yield* db.circleStreamEntry.findFirstOrThrow({ where: { teamId: team.id } });
+
+        expect(entry).toMatchObject({ kind: "message", messageId: message.id });
+
+        const replyEvent = yield* db.teamMessageBoardPostEvent.findFirstOrThrow({
+          where: { rootPostId: post.id },
+        });
+
+        expect(replyEvent).toMatchObject({ kind: "reply", replyId: message.id });
+
+        const card = yield* db.conversationCard.findUniqueOrThrow({ where: { id: post.id } });
+
+        expect(card).toMatchObject({
+          teamId: team.id,
+          titleText: "Welcome to Northwind",
+          titleSource: "machine",
+          phase: "discussing",
+        });
+
+        const seededTeam = yield* db.team.findUniqueOrThrow({ where: { id: team.id } });
+
+        expect(seededTeam.latestStreamEntryId).toBe(entry.id);
+        expect(seededTeam.latestActivityId).toBe(replyEvent.id);
+        expect(seededTeam.postCount).toBe(0);
+        expect(yield* db.teamMessageBoardEvent.count({ where: { teamId: team.id } })).toBe(0);
+        expect(yield* db.teamMessageBoardPostSubscriber.count({})).toBe(0);
+        expect(yield* db.conversationMember.count({ where: { postId: post.id } })).toBe(0);
+        expect(
+          yield* db.actor.findUniqueOrThrow({ where: { id: CIRCLE_AGENT_ACTOR_ID } }),
+        ).toMatchObject({ kind: "agent" });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+
+        expect(jobs.filter((job) => job.jobId === "sync-post-to-meilisearch")).toHaveLength(1);
+        expect(jobs.filter((job) => job.jobId === "sync-comment-to-meilisearch")).toHaveLength(1);
+        expect(jobs.filter((job) => job.jobId === "create-comment-notifications")).toHaveLength(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: false })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "keeps one welcome message when the seed runs twice in a chat General",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const member = yield* createWorkspace;
+        const { team } = yield* createGeneralCircle({ memberId: member.id, kind: "chat" });
+
+        yield* seedOwnerWelcomePost;
+        yield* seedOwnerWelcomePost;
+
+        expect(yield* db.teamMessageBoardPost.count({ where: { teamId: team.id } })).toBe(1);
+        expect(yield* db.teamMessageBoardPostComment.count({ where: { teamId: team.id } })).toBe(1);
+        expect(yield* db.circleStreamEntry.count({ where: { teamId: team.id } })).toBe(1);
+        expect(yield* db.conversationCard.count({ where: { teamId: team.id } })).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: false })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "publishes the welcome post in a posts-only General and subscribes the owner",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const member = yield* createWorkspace;
+        const { team, teamMember } = yield* createGeneralCircle({
+          memberId: member.id,
+          kind: "posts",
+        });
 
         yield* seedOwnerWelcomePost;
 
@@ -136,13 +255,13 @@ describe("workspace.seedWelcomePost", () => {
   );
 
   it.effect(
-    "keeps one welcome post when the seed runs twice",
+    "keeps one welcome post when the seed runs twice in a posts-only General",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
 
         const member = yield* createWorkspace;
-        const { team } = yield* createGeneralCircle(member.id);
+        const { team } = yield* createGeneralCircle({ memberId: member.id, kind: "posts" });
 
         yield* seedOwnerWelcomePost;
         yield* seedOwnerWelcomePost;
@@ -169,7 +288,7 @@ describe("workspace.seedWelcomePost", () => {
         const db = yield* PrismaService;
 
         const member = yield* createWorkspace;
-        const { team } = yield* createGeneralCircle(member.id);
+        const { team } = yield* createGeneralCircle({ memberId: member.id, kind: "posts" });
 
         yield* seedOwnerWelcomePost;
 

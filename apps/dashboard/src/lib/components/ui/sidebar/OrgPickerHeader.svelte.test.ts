@@ -49,6 +49,19 @@ test("opens the palette from the sidebar search button", async () => {
   expect(mocks.openFrom).toHaveBeenCalledExactlyOnceWith({ entrypoint: "sidebar" });
 });
 
+test("offers no compose button beside search", async () => {
+  const view = render(OrgPickerHeaderPlayground, {
+    props: { state: "populated" },
+  });
+  await tick();
+
+  expect(view.queryByRole("button", { name: "New Conversation" })).toBeNull();
+  expect(view.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Switch workspace",
+    "Search",
+  ]);
+});
+
 test("keeps search in the mobile header instead of duplicating it in the sidebar", async () => {
   const mediaQuery = window.matchMedia("");
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

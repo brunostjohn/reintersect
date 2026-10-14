@@ -24,7 +24,7 @@ const fixture = vi.hoisted(
   }),
 );
 
-vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn(() => Promise.resolve()) }));
 
 vi.mock("$app/state", () => ({ page: { url: new URL("https://app.test/circles/product") } }));
 
@@ -35,15 +35,26 @@ vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
 
 vi.mock("@reintersect/zero", () => ({
   queries: {
-    circles: { thisCircle: (args: unknown) => ({ name: "circles.thisCircle", args }) },
+    circles: {
+      thisCircle: (args: unknown) => ({ name: "circles.thisCircle", args }),
+      meMember: (args: unknown) => ({ name: "circles.meMember", args }),
+    },
     connect: { forCircle: (args: unknown) => ({ name: "connect.forCircle", args }) },
   },
-  mutators: { teamMember: { setNotificationMode: (args: unknown) => ({ args }) } },
+  mutators: {
+    teamMember: {
+      setNotificationMode: (args: unknown) => ({ args }),
+      leave: (args: unknown) => ({ args }),
+    },
+    circleMembership: { join: (args: unknown) => ({ args }) },
+  },
 }));
 
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: (query: () => StoryQuery | undefined) => ({
     get current() {
+      if (query()?.name === "circles.meMember") return { joinedAt: 1 };
+
       return query()?.name === "connect.forCircle" ? fixture.connection : fixture.circle;
     },
     get notFound() {
@@ -51,6 +62,18 @@ vi.mock("$lib/components/zero", () => ({
     },
   }),
   useZeroMutation: () => ({ isPending: false, mutate: vi.fn() }),
+}));
+
+vi.mock("$lib/components/circlesAll/circlePins.svelte", () => ({
+  useCirclePins: () => ({
+    full: false,
+    isPinned: () => false,
+    isPending: () => false,
+    canMove: () => false,
+    pin: vi.fn(),
+    unpin: vi.fn(),
+    move: vi.fn(),
+  }),
 }));
 
 vi.mock("$lib/hooks", () => ({
@@ -64,8 +87,11 @@ vi.mock("$lib/components/connect/useConnectFlag.svelte", () => ({
   useConnectFlag: () => ({ flagValue: fixture.connectFlag }),
 }));
 
-vi.mock("$lib/prefetches/useOrgMembersPrefetchIntent.svelte", () => ({
-  useOrgMembersPrefetchIntent: () => ({ active: false, attach: () => () => undefined }),
+vi.mock("$lib/prefetches/settings/useSettingsRoutePrefetch.svelte", () => ({
+  useSettingsRoutePrefetch: () => undefined,
+}));
+vi.mock("$lib/prefetches/useCircleMembersPrefetchIntent.svelte", () => ({
+  useCircleMembersPrefetchIntent: () => ({ active: false, attach: () => () => undefined }),
 }));
 
 vi.mock("$lib/components/favourites/useFavourites.svelte", () => ({
@@ -104,7 +130,7 @@ describe("CircleActions", () => {
 
   it.each([
     [m.circles_actions_circle_settings(), "/settings/circle/product"],
-    ["Add an app stream", "/settings/circle/product/apps?new=1"],
+    ["Add an app stream", "/settings/circle/product/webhooks?new=1"],
   ])("dismisses the owning navigation before %s", async (label, destination) => {
     const onNavigate = vi.fn();
     render(CircleActionsTest, { props: { menu: "dropdown", onNavigate } });

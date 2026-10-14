@@ -35,20 +35,22 @@
 
 {#snippet suggestionRows()}
   {#each suggestedEntries as entry (entry.person.id)}
-    <PersonRow
-      {entry}
-      draft={suggested}
-      suggestion={review.rowSuggestion(entry.person.id)}
-      menuSlot
-      onMenu={hasMenu(entry) ? () => undefined : undefined}
-    />
+    <li>
+      <PersonRow
+        {entry}
+        draft={suggested}
+        suggestion={review.rowSuggestion(entry.person.id)}
+        menuSlot
+        onMenu={hasMenu(entry) ? () => undefined : undefined}
+      />
+    </li>
   {/each}
 {/snippet}
 
 <Story asChild name="Statuses">
   <ul class="w-[560px] divide-y divide-border/50 rounded-xl border border-border/70">
     {#each draft.entries as entry (entry.person.id)}
-      <PersonRow {entry} {draft} />
+      <li><PersonRow {entry} {draft} /></li>
     {/each}
   </ul>
 </Story>
@@ -56,20 +58,22 @@
 <Story asChild name="Phone width">
   <ul class="w-[343px] divide-y divide-border/50 rounded-xl border border-border/70">
     {#each draft.entries as entry (entry.person.id)}
-      <PersonRow {entry} {draft} />
+      <li><PersonRow {entry} {draft} /></li>
     {/each}
   </ul>
 </Story>
 
 <Story asChild name="Suggestion">
   <ul class="@container/people w-[560px] rounded-xl border border-border/70">
-    <PersonRow
-      entry={single}
-      draft={suggested}
-      suggestion={review.rowSuggestion("grace")}
-      menuSlot
-      onMenu={() => undefined}
-    />
+    <li>
+      <PersonRow
+        entry={single}
+        draft={suggested}
+        suggestion={review.rowSuggestion("grace")}
+        menuSlot
+        onMenu={() => undefined}
+      />
+    </li>
   </ul>
 </Story>
 

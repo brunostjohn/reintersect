@@ -9,9 +9,10 @@
 
   interface Props {
     viewerIsAuthor?: boolean;
+    fromChat?: boolean;
   }
 
-  const { viewerIsAuthor = false }: Props = $props();
+  const { viewerIsAuthor = false, fromChat = false }: Props = $props();
 
   const queryClient = new QueryClient();
   const session = { memberId: "member-story", orgId: "org-story", userId: "user-story" };
@@ -31,7 +32,8 @@
       postId="post-story"
       teamSlug="design"
       {authorId}
-      authorName="Ana Lima"
+      authorName={fromChat ? "Reintersect" : "Ana Lima"}
+      authorKind={fromChat ? "agent" : "member"}
     />
   </div>
 </QueryClientProvider>

@@ -77,9 +77,11 @@ export const absentSeatHooks = ({
 
     if (absent.length === 0) return Array.empty<CallEchoWire>();
 
+    const reach = yield* reads.memoryReach(teamId);
     const topics = yield* absentReads.topicsFor({
       call,
       memberIds: Array.map(absent, ({ memberId }) => memberId),
+      reach,
       text,
     });
     const withTopics = Array.map(

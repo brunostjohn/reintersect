@@ -42,18 +42,135 @@ flowchart TD
 
 `apps/backend/src/rpc.ts` owns RPC routing. Notification streaming uses Redis pub/sub and `NotificationRPCLive` in `apps/backend/src/routes/notifications.ts`. Realtime activity streaming uses `RealtimeActivityRPC` in `apps/backend/src/routes/realtimeActivity` and the shared `@reintersect/effect/schema` activity schemas. The activity stream includes an explicit `activityReady` acknowledgement after server-side listener registration and initial state reconciliation; clients must wait for it before sending commands.
 
-Viewing presence has three lanes. Post viewing is broadcast back to clients as `viewingSnapshot`
-events. Direct-message viewing and agent-conversation viewing are write-only: clients report them,
-nothing is published, and only background jobs read them — from `messageViewingRedisKey` and
-`agentConversationViewingRedisKey` — to decide whether a notification would interrupt someone who
-is already looking at the thing. Both are gated on the client's focus lease, so a backgrounded or
-idle tab counts as away.
+Viewing presence has five lanes. Post viewing is broadcast back to clients as `viewingSnapshot`
+events. Direct-message, agent-conversation and circle chat viewing are write-only: nothing is
+published, and only background jobs read them, from `messageViewingRedisKey`,
+`agentConversationViewingRedisKey` and `circleChatViewingRedisKey`, to decide whether a
+notification would interrupt someone who is already looking at the thing. All three are gated on
+the client's focus lease, so a backgrounded or idle tab counts as away.
+
+Circle viewing (`viewingCircle: { teamId, view }`) is never broadcast. `CircleViewPage` registers
+it for the circle chat and for Conversations, Board, Table, Files and the Apps log, and Activity's
+live pane registers the `chat` view while it shows a circle chat (`useActivityViewing`, which also
+registers DM viewing for a DM shown there). The server authorises it with the same membership
+check as the `circle` typing scope (`resolveViewingCircle` in `circleViewing.ts`), and, like post
+viewing, the client sends it only while the tab is visible.
+Every view feeds recent activity. The circle chat lane is derived from it on the server: while the
+view is `chat` and the connection holds the focus lease, `syncViewingChatPresence` keeps the
+connection in `circleChatViewingRedisKey(teamId)`, the 15 s heartbeat refreshes it, and changing
+the view, losing focus or closing the socket removes it. Conversations, Board, Table, Files and
+the Apps log never count as watching the chat. The circle chat's conversation side pane registers
+post viewing for the open Conversation through `usePostPresence`, so the pane is a viewer like the
+legacy post page was. Post viewing is sent whenever the tab is visible, so the worker counts a pane
+viewer only while the same connection is also in the member's focused set
+(`conversationPaneViewerIds` in `notifications/circleChat/viewers.ts`).
 
 The same resolved viewing targets feed the member's recent activity stack (`RecentActivity` in
 `@reintersect/effect`, read by the agent's `GetRecentActivity` tool). `viewingRecorder.ts` records a
-post, direct message, or agent conversation the first time a connection resolves it and latches the
-id on the `ConnectionState`; a target that drops to null and comes back is not recorded again, while
-moving to a different target and back records each move. A reconnect starts with empty latches, so
-the current page is recorded once more and the read side collapses the repeat.
+post, direct message, agent conversation, or circle view the first time a connection resolves it and
+latches it on the `ConnectionState` (a circle view latches on `{teamId}:{view}`); a target that drops
+to null and comes back is not recorded again, while moving to a different target and back records
+each move. The lanes latch independently, so opening the side pane over the circle chat records the
+post view without re-recording the chat. A reconnect starts with empty latches, so the current page
+is recorded once more and the read side collapses the repeat.
+
+## Member presence
+
+The green dot on a member's avatar means they have Reintersect open on the web or the desktop app
+and have looked at it recently. It rides the same `/wsrpc/activity` connection as typing and
+viewing; there is no separate socket, table, or job.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `OnlinePresence` | `apps/dashboard/src/lib/realtimeActivity/onlinePresence.svelte.ts` | Claims online while the app is open, reports idle after ten quiet minutes, and holds the org's online and idle member ids. Composed by `RealtimeActivityStore`. |
+| `providePresence`, `usePresence`, `PresenceDirectory` | `apps/dashboard/src/lib/presence` | The (app) layout starts tracking and provides the reader; `PresenceStatusSync` (inside `ZeroInit`) feeds it the viewer's own status row from `people.meMember` at once and everyone else's from `people.memberStatuses` once startup has revealed and the app is idle (`useStartupIdle`). Avatars read `presenceOf(memberId)` or `isOnline(memberId)`. Without a provider there are no dots. |
+| `presence` prop | `AvatarWrapper`, `RowAvatar`, `ActorAvatar` | Opts one avatar into the dot. Member identities only. |
+| `ActivityState.online`, `ActivityState.idle` | `@reintersect/effect/schema` | The client's claims. Optional, so clients that never report presence (mobile) never receive it. |
+| `pulseOnline`, `releaseOnline`, `hideOnline`, `onlinePresence` | `RealtimeActivityService` | The Redis online and idle leases, their release, the immediate withdrawal for appear offline, and the read (prune expired, then `ZRANGE`). |
+| `onlineAccess`, `forgetOnlineAccess` | `RealtimeActivityAccessCache` | The member check behind every online claim and lease refresh (`denied`, `hidden` or `visible`), cached 30 s like the other activity checks. |
+| `online.ts`, broker `online` scope | `apps/backend/src/routes/realtimeActivity` | Per-connection snapshot then deltas, fanned out by the org broker. |
+
+How it flows:
+
+1. A tab is online for as long as the app is open, hidden or not, so the activity socket stays
+   up and the member only goes offline when the socket or its lease is gone. After ten minutes
+   without input (`useIsIdle(600_000)`, which also covers a hidden tab) it reports `idle: true`,
+   and any input or the tab becoming visible again reports active.
+2. The backend writes `memberId:connectionId` into the org sorted set
+   `reintersect::presence::org::{orgId}::online`, scored by the last pulse, and publishes the
+   `online` scope on the org activity channel. The existing 15 s connection refresh renews the
+   lease while the socket is open and the tab says online; that refresh is the heartbeat. A member
+   with several tabs or devices is online while any lease is live.
+3. A lease lives `ONLINE_TTL` (45 s, three refreshes, the same ratio as the focus lease), so the
+   leases of a crashed backend process lapse on their own. A laptop that sleeps with the tab open
+   keeps its socket, and so its lease, until Bun reaps the silent socket (its default WebSocket
+   idle timeout is 120 s; the RPC client pings every 10 s while awake), then goes through step 4,
+   so it reads offline after roughly two and a half minutes. Every read prunes expired
+   entries and every write refreshes the key's expiry, so the set never outgrows the org's open
+   connections.
+4. When a connection closes or reports offline, `releaseOnline` rescores its lease to expire
+   `ONLINE_RELEASE_GRACE` (10 s) later instead of deleting it (`ZADD XX LT`, so it never extends
+   or resurrects one). A reload or reconnect lands inside the grace, so nobody's dot blinks. The
+   viewer keeps its dots through its own reconnect too; the first event on the new stream is an
+   `onlineSnapshot` that replaces them. The
+   broker's 15 s self-heal is what reports someone offline, so a closed tab goes grey after about
+   10 to 28 s.
+5. Online connections are indexed under the broker's `online` scope. A connection that comes
+   online gets one `onlineSnapshot` with every online member id (itself included); after that it
+   only gets `onlineChanged` deltas, computed against what that connection was last sent, and
+   nothing when the set did not change. The read is two Redis commands (prune expired entries,
+   then `ZRANGE`) per org per flush, however many members are watching. The member list is built
+   once per read and shared by every watcher.
+
+### Member status
+
+A member can also choose a status (`Member.presenceOverride`: idle, do not disturb, appear offline,
+each until a time or forever). Automatic idle and appear offline travel over this channel; manual
+idle and do not disturb reach other people through Zero member rows, and the dashboard combines
+both in `resolveMemberPresence`.
+
+- **Automatic idle.** A connection's `idle` flag lives on its `ConnectionState`. While it is online
+  and visible the backend writes the same instance into `reintersect::presence::org::{orgId}::idle`
+  as well as the online set, or removes it when active, in one `MULTI`. The 15 s server refresh renews
+  both, so a hidden tab whose timers Chrome throttles to once a minute never has to heartbeat: it
+  sends one `SetActivityState` when it goes idle and the server keeps that state until the next
+  change or the socket closes. A member is idle only when every live lease is idle; one active tab
+  or device keeps them online. `onlineSnapshot` carries `idleMemberIds`, and `onlineChanged` carries
+  `idleMemberIds` (now idle) and `activeMemberIds` (back from idle while still online). Both are
+  optional, so older dashboards ignore them and keep showing idle members as online. A tab frozen
+  before it could report idle stays online until its socket dies.
+- **Appear offline.** The backend reads the member's override with the active-member check
+  (`RealtimeActivityAccessCache.onlineAccess` returns `hidden` while an `invisible` override is
+  live). A hidden connection keeps `online` (it is still indexed under the `online` scope and gets
+  everyone else's snapshots) but holds no lease, so its member id never reaches another connection.
+  When the override changes, the `member.setPresenceOverride` server mutator publishes
+  `member:<memberId>:status` on the org activity channel after commit. Every org broker indexes its
+  online connections under their member's status key, forgets that member's cached access, and
+  reruns the lease refresh: hiding removes the instances at once (`hideOnline`, no release grace) and
+  publishes `online`, and showing again pulses with a publish. Self-heal skips these keys. A missed
+  invalidation is repaired by the 15 s refresh and the 30 s cache, and an `until` that passes shows
+  the member again on the next refresh. The `invisible` value itself is on the member row, which
+  teammates' Zero caches hold, so it tells them a status was chosen but never whether the member
+  is connected.
+- **Do not disturb** changes nothing here; see
+  [Notifications](/architecture/notifications#do-not-disturb) for how it gates alerts.
+
+Privacy: the set is keyed by the session's organization from `OrgRpcMiddleware`, and member ids
+are per organization, so presence never crosses organizations. Guests and Connect viewers have no
+member in the organization and never get a dot. The middleware does not check `deactivated` and
+caches membership, so online also goes through `RealtimeActivityAccessCache.isActiveMember`
+(`activeSessionMemberWhere`), like every other activity signal: when a tab claims online, and on
+every 15 s lease refresh. A denied claim stays offline and gets no snapshot. A refresh that is
+denied releases the lease and stops delivery (`offerOnline` sends nothing to a connection that is
+not online). A removed member's open tab therefore stops showing as online and stops receiving
+the org's presence within about 45 s (one refresh plus the 30 s cache). If the member check
+itself fails, that refresh is skipped and the lease keeps its remaining TTL.
+
+The dot is a cutout, not a ring: `PresenceDot` sits in `FacehashAvatar`'s `badge` slot and
+`PRESENCE_CUTOUT_CLASS` masks the face and its ring behind it, so the gap shows whatever surface is
+behind the avatar (hover rows, thread blocks, the desktop app's translucent sidebar) without per-surface
+colours. Overlapping face stacks use `FaceStack`'s own badge cutout instead (the circle top bar).
+Presence is not shown on typing indicators, reaction lists, inline mentions, your own footer
+avatar, or 16px stacks.
 
 The process-local activity broker coalesces Redis invalidations for 100 ms, but schedules a flush only after an invalidation arrives; idle organizations do not run a polling loop. Background broker work uses independent root spans so completed flush and self-heal spans are released instead of remaining attached to the request that started the org broker. These spans remain available in both Sentry and Axiom.

@@ -10,6 +10,7 @@ import { ConnectViewApi } from "#api";
 import { CONNECT_VIEWER_ROSTER_RECHECK } from "#connect/viewAuth/session";
 import { seedRosterMember, seedViewerSession } from "#connect/viewAuth/testFixtures";
 import { ConnectViewApiLive } from "./viewApi";
+import { seedChatConversation, seedChatMessage } from "./viewChatFixtures";
 import { minutesAfterBase, seedConnection, seedPost } from "./viewTestFixtures";
 
 const SLACK_SLUG_POST_ID =
@@ -103,6 +104,67 @@ describe("connect view HTTP paths", () => {
   );
 });
 
+describe("connect view chat route", () => {
+  it.scopedLive(
+    "pages the chat, opens one conversation and resolves a link to one message",
+    Effect.fn(function* () {
+      const request = yield* makeViewClient;
+
+      const { teamId, connectionId, key, headers } = yield* seedSignedInViewer;
+
+      const conversation = yield* seedChatConversation({
+        teamId,
+        title: "Launch date",
+        createdAt: minutesAfterBase(0),
+      });
+      const loose = yield* seedChatMessage({
+        teamId,
+        authorId: BRUNO_MEMBER_ID,
+        createdAt: minutesAfterBase(1),
+        text: "Morning all",
+      });
+      const filed = yield* seedChatMessage({
+        teamId,
+        authorId: BRUNO_MEMBER_ID,
+        createdAt: minutesAfterBase(2),
+        text: "Thursday works",
+        postId: conversation.id,
+      });
+
+      const base = `/connect/view/${connectionId}/${key}/chat`;
+      const tail = yield* request(`${base}?limit=1`, { headers });
+      const older = yield* request(`${base}?limit=1&cursor=${filed.entryId}&direction=backward`, {
+        headers,
+      });
+      const around = yield* request(`${base}?around=${loose.id}`, { headers });
+      const opened = yield* request(`${base}?conversation=${conversation.id}`, { headers });
+      const missing = yield* request(`${base}?around=unknown-message`, { headers });
+      const hidden = yield* request(`${base}?conversation=unknown-conversation`, { headers });
+
+      expect(tail.status).toBe(200);
+      expect(yield* body(tail)).toMatchObject({
+        items: [{ kind: "message", id: filed.entryId, messageId: filed.id }],
+        previousCursor: filed.entryId,
+        nextCursor: null,
+        anchorId: null,
+      });
+      expect(yield* body(older)).toMatchObject({
+        items: [{ kind: "message", id: loose.entryId, conversation: null }],
+      });
+      expect(yield* body(around)).toMatchObject({ anchorId: loose.id });
+      expect(yield* body(opened)).toMatchObject({
+        items: [
+          { messageId: filed.id, conversation: { id: conversation.id, title: "Launch date" } },
+        ],
+      });
+      expect(missing.status).toBe(404);
+      expect(yield* body(missing)).toEqual({ _tag: "ConnectViewItemNotFoundError", kind: "reply" });
+      expect(hidden.status).toBe(404);
+      expect(yield* body(hidden)).toMatchObject({ _tag: "NotFoundError" });
+    }, Effect.provide(createTestLayer())),
+  );
+});
+
 describe("connect view session", () => {
   it.scopedLive(
     "answers 401 on every JSON route without a session and 200 with one",
@@ -129,6 +191,7 @@ describe("connect view session", () => {
         [`${base}/conversations/${post.id}`, {}],
         [`${base}/conversations/${post.id}/replies`, {}],
         [`${base}/conversations/${post.id}/calls/unknown`, {}],
+        [`${base}/chat`, {}],
         [`${base}/start`, { method: "POST" }],
         [`${base}/opened`, opened],
       ];
@@ -143,7 +206,9 @@ describe("connect view session", () => {
       expect(yield* Effect.forEach(signedOut, body)).toEqual(
         routes.map(() => ({ _tag: "ConnectViewSignInRequiredError" })),
       );
-      expect(signedIn.map(({ status }) => status)).toEqual([200, 200, 200, 200, 404, 200, 204]);
+      expect(signedIn.map(({ status }) => status)).toEqual([
+        200, 200, 200, 200, 404, 200, 200, 204,
+      ]);
     }, Effect.provide(createTestLayer())),
   );
 

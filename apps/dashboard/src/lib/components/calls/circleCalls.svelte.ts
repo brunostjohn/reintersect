@@ -1,6 +1,6 @@
 import type { CallStateInput } from "./callCardState";
 import { queries } from "@reintersect/zero";
-import { Array } from "effect";
+import { Array, Option, pipe } from "effect";
 import { getContext, setContext } from "svelte";
 import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
 import { useZeroQuery } from "$lib/components/zero";
@@ -18,9 +18,9 @@ const visibleNow = <TCall extends CallStateInput>(calls: readonly TCall[]) => {
 export class CircleCalls {
   readonly #teamId: () => string | null;
   readonly #flag;
-  readonly #query;
+  readonly #liveQuery;
   readonly #connection;
-  readonly #mirrorQuery;
+  readonly #liveMirrorQuery;
 
   constructor(teamId: () => string | null) {
     this.#teamId = teamId;
@@ -28,20 +28,18 @@ export class CircleCalls {
       () => "calls",
       () => ({ inDevValue: true, fallbackValue: false }),
     );
-    this.#query = useZeroQuery(() => {
-      const id = teamId();
+    this.#liveQuery = useZeroQuery(() => {
+      const id = this.callsTeamId;
 
-      return this.#flag.flagValue && id !== null
-        ? queries.calls.forTeam({ teamId: id })
-        : undefined;
+      return id === null ? undefined : queries.calls.liveForTeam({ teamId: id });
     });
     this.#connection = useCircleConnection(() =>
       this.#flag.flagValue ? (teamId() ?? undefined) : undefined,
     );
-    this.#mirrorQuery = useZeroQuery(() => {
-      const id = this.#mirrorTeamId;
+    this.#liveMirrorQuery = useZeroQuery(() => {
+      const id = this.mirrorsTeamId;
 
-      return id === null ? undefined : queries.calls.mirrorsForTeam({ teamId: id });
+      return id === null ? undefined : queries.calls.liveMirrorsForTeam({ teamId: id });
     });
   }
 
@@ -57,20 +55,58 @@ export class CircleCalls {
     return hostsMirrors ? this.#teamId() : null;
   });
 
-  readonly #visibleByPost = $derived.by(() =>
-    Array.groupBy(
-      visibleNow([...(this.#query.current ?? []), ...(this.#mirrorQuery.current ?? [])]),
-      ({ postId }) => postId,
-    ),
-  );
+  readonly #live = $derived.by(() => [
+    ...(this.#liveQuery.current ?? []),
+    ...(this.#liveMirrorQuery.current ?? []),
+  ]);
+
+  get callsTeamId() {
+    return this.#flag.flagValue ? this.#teamId() : null;
+  }
+
+  get mirrorsTeamId() {
+    return this.#mirrorTeamId;
+  }
 
   liveForPost = (postId: string) =>
-    this.#visibleByPost[postId]?.find(({ status }) => status === "live");
-
-  countForPost = (postId: string) => this.#visibleByPost[postId]?.length ?? 0;
+    pipe(
+      this.#live,
+      Array.findFirst((call) => call.postId === postId && call.status === "live"),
+      Option.getOrUndefined,
+    );
 }
 
 export const provideCircleCalls = (teamId: () => string | null) =>
   setContext(CIRCLE_CALLS_CTX_KEY, new CircleCalls(teamId));
 
 export const useCircleCalls = () => getContext<CircleCalls | undefined>(CIRCLE_CALLS_CTX_KEY);
+
+export const usePostCallCount = (postId: () => string) => {
+  const circleCalls = useCircleCalls();
+
+  if (circleCalls === undefined) return { current: 0 };
+
+  const callsQuery = useZeroQuery(() => {
+    const teamId = circleCalls.callsTeamId;
+
+    return teamId === null ? undefined : queries.calls.statesForPost({ postId: postId(), teamId });
+  });
+  const mirrorsQuery = useZeroQuery(() => {
+    const teamId = circleCalls.mirrorsTeamId;
+
+    return teamId === null ? undefined : queries.calls.mirrorsForPost({ postId: postId(), teamId });
+  });
+
+  const count = $derived(
+    Array.filter(
+      visibleNow([...(callsQuery.current ?? []), ...(mirrorsQuery.current ?? [])]),
+      (call) => call.postId === postId(),
+    ).length,
+  );
+
+  return {
+    get current() {
+      return count;
+    },
+  };
+};

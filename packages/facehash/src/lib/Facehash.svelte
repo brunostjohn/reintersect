@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { HTMLAttributes } from "svelte/elements";
+  import type { FacehashDetail } from "./detail";
 
   export type Intensity3D = "none" | "subtle" | "medium" | "dramatic";
   export type Variant = "gradient" | "solid";
@@ -56,12 +57,15 @@
      * Only used when variant="gradient".
      */
     gradientOverlayClass?: string;
+
+    detail?: FacehashDetail;
   }
 </script>
 
 <script lang="ts">
   import { DEFAULT_COLORS } from "./core/colors";
   import { stringHash } from "./core/hash";
+  import { useFacehashDetail } from "./detail";
   import { FACE_VIEWBOXES, FACES } from "./faces/index";
 
   const UNITS_PER_PX = 2.5;
@@ -107,6 +111,7 @@
     colors,
     colorClasses,
     gradientOverlayClass,
+    detail,
     class: className,
     style,
     ...restProps
@@ -133,6 +138,9 @@
   });
 
   let preset = $derived(INTENSITY_PRESETS[intensity3d]);
+
+  const contextDetail = useFacehashDetail();
+  let light = $derived((detail ?? contextDetail) === "light");
 
   let layout = $derived.by(() => {
     const faceHeight = (FACE_WIDTH * faceData.viewBox.height) / faceData.viewBox.width;
@@ -177,24 +185,30 @@
       return [rotatedX / w, rotatedY / w];
     };
 
+    const linearizedAt = (centerU: number, centerV: number) => {
+      const [px, py] = project(centerU, centerV);
+      const [xx, xy] = project(centerU + 1, centerV);
+      const [yx, yy] = project(centerU, centerV + 1);
+      const a = xx - px;
+      const b = xy - py;
+      const c = yx - px;
+      const d = yy - py;
+      const e = px - (a * centerU + c * centerV);
+      const f = py - (b * centerU + d * centerV);
+
+      return `translate(50 50) matrix(${a.toFixed(5)} ${b.toFixed(5)} ${c.toFixed(5)} ${d.toFixed(5)} ${e.toFixed(4)} ${f.toFixed(4)}) translate(-50 -50)`;
+    };
+
+    if (light) {
+      return [{ clip: null, transform: linearizedAt(0, 0) }];
+    }
+
     const step = TILE_SPAN / TILE_GRID;
     const out = [];
     for (let row = 0; row < TILE_GRID; row++) {
       for (let col = 0; col < TILE_GRID; col++) {
         const clipX = TILE_ORIGIN + col * step;
         const clipY = TILE_ORIGIN + row * step;
-        const centerU = clipX + step / 2 - 50;
-        const centerV = clipY + step / 2 - 50;
-
-        const [px, py] = project(centerU, centerV);
-        const [xx, xy] = project(centerU + 1, centerV);
-        const [yx, yy] = project(centerU, centerV + 1);
-        const a = xx - px;
-        const b = xy - py;
-        const c = yx - px;
-        const d = yy - py;
-        const e = px - (a * centerU + c * centerV);
-        const f = py - (b * centerU + d * centerV);
 
         out.push({
           clip: {
@@ -202,7 +216,7 @@
             y: clipY - TILE_OVERLAP,
             size: step + TILE_OVERLAP * 2,
           },
-          transform: `translate(50 50) matrix(${a.toFixed(5)} ${b.toFixed(5)} ${c.toFixed(5)} ${d.toFixed(5)} ${e.toFixed(4)} ${f.toFixed(4)}) translate(-50 -50)`,
+          transform: linearizedAt(clipX + step / 2 - 50, clipY + step / 2 - 50),
         });
       }
     }
@@ -217,13 +231,13 @@
       face: (faceOuter * faceData.viewBox.width) / FACE_WIDTH,
       text: CALIBRATED_TEXT_WEIGHT[tiltClass] ?? 0,
       softX:
-        intensity3d === "none"
+        intensity3d === "none" || light
           ? 0
           : CALIBRATED_SOFT_BASE +
             CALIBRATED_SOFT_TILT *
               Math.abs(Math.sin(faceData.rotation.y * preset.rotateRange * RADIANS)),
       softY:
-        intensity3d === "none"
+        intensity3d === "none" || light
           ? 0
           : CALIBRATED_SOFT_BASE +
             CALIBRATED_SOFT_TILT *

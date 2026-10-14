@@ -14,6 +14,7 @@
     normalizeCustomEmojiName,
     validateCustomEmojiAlias,
   } from "./customEmojiName";
+  import { useCustomEmojiNameCheck } from "./customEmojiNameCheck.svelte";
 
   interface Props {
     row: CustomEmojiRecord;
@@ -21,36 +22,30 @@
     open: boolean;
     focusInput: boolean;
     hiddenCount: number;
-    takenNames: ReadonlySet<string>;
     chip: Snippet<[alias: string, touch?: boolean]>;
     onOpenChange: (open: boolean) => void;
     onAdd: (name: string) => void;
   }
 
-  const {
-    row,
-    manageable,
-    open,
-    focusInput,
-    hiddenCount,
-    takenNames,
-    chip,
-    onOpenChange,
-    onAdd,
-  }: Props = $props();
+  const { row, manageable, open, focusInput, hiddenCount, chip, onOpenChange, onAdd }: Props =
+    $props();
 
   const isPhone = new IsPhone();
 
   let draft = $state("");
   let input = $state<HTMLInputElement | null>(null);
 
+  const nameCheck = useCustomEmojiNameCheck(() => ({
+    draft: draft.length > 0 ? draft : undefined,
+  }));
+
   const aliasesFull = $derived(row.aliases.length >= CUSTOM_EMOJI_ALIAS_LIMIT);
   const draftIssue = $derived(
     draft.length > 0
       ? validateCustomEmojiAlias({
           name: draft,
-          takenNames,
           isReserved: isStandardEmojiShortcode,
+          isTaken: nameCheck.isTaken,
           aliasCount: row.aliases.length,
         })
       : Option.none(),
@@ -86,7 +81,7 @@
   const handleKeydown = (event: KeyboardEvent) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      save();
+      nameCheck.whenSettled(save);
     }
     if (event.key === "Escape") {
       event.preventDefault();
@@ -97,7 +92,7 @@
 
   const handleSubmit = (event: SubmitEvent) => {
     event.preventDefault();
-    save();
+    nameCheck.whenSettled(save);
   };
 
   const handleOpenAutoFocus = (event: Event) => {

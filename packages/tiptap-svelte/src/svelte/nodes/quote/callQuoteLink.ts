@@ -5,7 +5,7 @@ export const CALL_QUOTE_RECAP_SOURCE = "citation";
 
 export interface CallQuoteRecapRow {
   readonly id: string;
-  readonly postId: string;
+  readonly postId: string | null;
   readonly team?: { readonly slug: string } | null;
 }
 
@@ -13,7 +13,7 @@ export const callQuoteRecapHref = (
   call: CallQuoteRecapRow | null | undefined,
   source: QuoteCallSource,
 ) =>
-  call?.team
+  call?.team && call.postId !== null
     ? callRecapPath({
         teamSlug: call.team.slug,
         postId: call.postId,

@@ -3,6 +3,7 @@ import {
   awaitServerMutations,
   conversationWith,
   createCircle,
+  dmMessage,
   fillEditor,
   isolatedTest,
   settlePendingServerMutations,
@@ -26,6 +27,7 @@ interface MentionFixtures {
 const test = isolatedTest.extend<MentionFixtures>({
   circle: async ({ workspaceActors, adminPage }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -234,7 +236,7 @@ test.describe("mentions", () => {
     try {
       await mockMention({ page, target: mentionTarget });
       await circle.navigateTo({ page });
-      await page.getByRole("button", { name: "New post", exact: true }).tap();
+      await page.getByRole("button", { name: "New conversation", exact: true }).tap();
       const input = page.getByTestId("contentEditor").getByRole("textbox");
       await input.tap();
       await input.pressSequentially("/");
@@ -562,7 +564,7 @@ test.describe("mentions", () => {
     const messageText = ` message mention ${shortId()}`;
     await adminPage.locator("body").getByRole("textbox").last().pressSequentially(messageText);
     await adminPage.getByTestId("sendMessageButton").click();
-    const message = adminPage.getByTestId("messageGroup").filter({ hasText: messageText });
+    const message = dmMessage(adminPage, messageText);
     await expect(
       message.getByRole("link", { name: `Person mention: ${mentionTarget.name}` }),
     ).toBeVisible();

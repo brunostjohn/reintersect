@@ -25,10 +25,14 @@ import {
   ReferenceContextGenerationFailedError,
   WriteReferenceContext,
 } from "#jobs/writeReferenceContext";
-import { REFERENCE_CONTEXT_PROMPT_VERSION } from "#referenceContext/contextualisePrompt";
+import {
+  REFERENCE_CONTEXT_CHAT_PROMPT_VERSION,
+  REFERENCE_CONTEXT_PROMPT_VERSION,
+} from "#referenceContext/contextualisePrompt";
 import {
   ReferenceContextGeneration,
   ReferenceContextGenerationError,
+  type ReferenceContextGenerationInput,
 } from "#referenceContext/generate";
 import { mirrorToSlack, seedConnectedCircle } from "#testFixtures/connectedCircles";
 
@@ -78,15 +82,17 @@ const written = (overrides: Partial<ReferenceContextOutput> = {}): ReferenceCont
 interface ModelStub {
   calls: number;
   answer: Effect.Effect<ReferenceContextOutput, ReferenceContextGenerationError>;
+  inputs?: ReferenceContextGenerationInput[];
 }
 
 const generationLayer = (stub: ModelStub) =>
   Layer.succeed(
     ReferenceContextGeneration,
     ReferenceContextGeneration.make({
-      generate: () =>
+      generate: (input) =>
         Effect.suspend(() => {
           stub.calls += 1;
+          stub.inputs?.push(input);
 
           return Effect.map(stub.answer, (output) => ({ costUsd: 0.0004, model: MODEL, output }));
         }),
@@ -198,12 +204,79 @@ const storedRow = Effect.flatMap(PrismaService, (db) =>
   db.referenceContext.findUniqueOrThrow({ where: WHERE }),
 );
 
+const contextRuns = Effect.flatMap(PrismaService, (db) =>
+  db.referenceContextRun.findMany({
+    orderBy: { createdAt: "asc" },
+    select: {
+      status: true,
+      reason: true,
+      model: true,
+      promptVersion: true,
+      recordRevision: true,
+      input: true,
+      output: true,
+      inputMessageIds: true,
+    },
+  }),
+);
+
 const capturedContextEvents = Effect.map(PosthogTest, (posthog) => posthog.getCapturedEvents).pipe(
   Effect.flatten,
   Effect.map(Array.filter(({ event }) => event.startsWith("reference_context_"))),
 );
 
 const run = WriteReferenceContext.run(PAYLOAD, Option.none());
+
+const CHAT_MESSAGE_ID = "write-context-chat-message";
+const CHAT_EARLIER_ID = "write-context-chat-earlier";
+const CHAT_HOST_TEXT = "Sharing the page on stalled jobs.";
+const CHAT_AT = Date.UTC(2020, 0, 6, 12);
+
+const seedChat = Effect.fn("test.seedChatWriteContext")(function* (earlier: string) {
+  const db = yield* PrismaService;
+
+  yield* seed(THREAD);
+  yield* Effect.forEach(
+    [
+      { id: CHAT_EARLIER_ID, text: earlier, at: CHAT_AT - 60_000 },
+      { id: CHAT_MESSAGE_ID, text: CHAT_HOST_TEXT, at: CHAT_AT },
+    ],
+    ({ id, text, at }) =>
+      Effect.zipRight(
+        db.teamMessageBoardPostComment.create({
+          data: {
+            id,
+            postId: null,
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: BRUNO_MEMBER_ID,
+            content: doc(text),
+            createdAt: new Date(at),
+          },
+        }),
+        db.circleStreamEntry.create({
+          data: {
+            id: `${id}-entry`,
+            teamId: ALL_HANDS_TEAM_ID,
+            kind: "message",
+            messageId: id,
+            createdAt: new Date(at),
+          },
+        }),
+      ),
+    { discard: true },
+  );
+});
+
+const runChat = WriteReferenceContext.run(
+  { postId: null, commentId: CHAT_MESSAGE_ID, externalRef: PAGE_REF },
+  Option.none(),
+);
+
+const chatRow = Effect.flatMap(PrismaService, (db) =>
+  db.referenceContext.findUniqueOrThrow({
+    where: { commentId_externalRef: { commentId: CHAT_MESSAGE_ID, externalRef: PAGE_REF } },
+  }),
+);
 
 const deliveries = Effect.flatMap(PrismaService, (db) =>
   db.connectDelivery.findMany({
@@ -247,6 +320,21 @@ describe("WriteReferenceContext", () => {
           provider: "Web",
           commentId: null,
         });
+        expect(yield* contextRuns).toEqual([
+          {
+            status: "ready",
+            reason: null,
+            model: MODEL,
+            promptVersion: REFERENCE_CONTEXT_PROMPT_VERSION,
+            recordRevision: CURRENT_REVISION,
+            input: expect.objectContaining({
+              setting: "conversation",
+              transcript: expect.any(String),
+            }),
+            output: expect.objectContaining({ decision: "write", line: LINE }),
+            inputMessageIds: [],
+          },
+        ]);
         expect(events.map(({ event, properties }) => ({ event, properties }))).toEqual([
           {
             event: "reference_context_written",
@@ -421,6 +509,7 @@ describe("WriteReferenceContext", () => {
         memberId: BRUNO_MEMBER_ID,
         organizationId: REINTERSECT_ORG_ID,
         provider: "web",
+        setting: "conversation",
         teamId: ALL_HANDS_TEAM_ID,
         userId: BRUNO_USER_ID,
       });
@@ -446,6 +535,9 @@ describe("WriteReferenceContext", () => {
           recordRevision: CURRENT_REVISION,
           line: null,
         });
+        expect(yield* contextRuns).toMatchObject([
+          { status: "failed", reason: "generation", output: null, input: expect.any(Object) },
+        ]);
         expect(yield* capturedContextEvents).toEqual([]);
 
         yield* WriteReferenceContext.onFinalFailure?.(PAYLOAD, Cause.fail(failure)) ?? Effect.void;
@@ -636,6 +728,115 @@ describe("WriteReferenceContext", () => {
         expect(yield* deliveries).toMatchObject([
           { op: "update", sourceRowId: POST_ID, targetPeerId: circle.slackPeerId },
         ]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "writes an unfiled chat message's line from the chat around it, keyed on the message",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()), inputs: [] };
+
+      return Effect.gen(function* () {
+        yield* seedChat(THREAD);
+        yield* runChat;
+
+        const row = yield* chatRow;
+        const events = yield* capturedContextEvents;
+
+        expect(stub.calls).toBe(1);
+        expect(stub.inputs?.[0]?.prompt).toMatchObject({ setting: "chat" });
+        expect(stub.inputs?.[0]?.prompt.transcript).toContain(THREAD);
+        expect(stub.inputs?.[0]?.prompt.transcript).toContain(
+          `(this message shares the link): ${CHAT_HOST_TEXT}`,
+        );
+        expect(stub.inputs?.[0]?.prompt.transcript.indexOf(THREAD)).toBeLessThan(
+          stub.inputs?.[0]?.prompt.transcript.indexOf(CHAT_HOST_TEXT) ?? 0,
+        );
+        expect(row).toMatchObject({
+          postId: null,
+          commentId: CHAT_MESSAGE_ID,
+          hostKey: CHAT_MESSAGE_ID,
+          status: "ready",
+          line: LINE,
+          promptVersion: REFERENCE_CONTEXT_CHAT_PROMPT_VERSION,
+          crossable: false,
+        });
+        expect(yield* contextRuns).toMatchObject([
+          {
+            status: "ready",
+            promptVersion: REFERENCE_CONTEXT_CHAT_PROMPT_VERSION,
+            inputMessageIds: expect.arrayContaining([CHAT_EARLIER_ID, CHAT_MESSAGE_ID]),
+          },
+        ]);
+        expect(events.map(({ event, properties }) => ({ event, properties }))).toEqual([
+          {
+            event: "reference_context_written",
+            properties: expect.objectContaining({ decision: "write", setting: "chat" }),
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips a chat message whose surrounding chat says nothing the item could speak to",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        yield* seedChat("Morning.");
+        yield* runChat;
+
+        expect(stub.calls).toBe(0);
+        expect(yield* chatRow).toMatchObject({
+          postId: null,
+          status: "skipped",
+          reason: "thread_too_thin",
+        });
+        expect(yield* contextRuns).toEqual([]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps one line when the message is filed before its job runs",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedChat(THREAD);
+        yield* runChat;
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: CHAT_MESSAGE_ID },
+          data: { postId: POST_ID },
+        });
+        yield* db.referenceContext.updateMany({
+          where: { commentId: CHAT_MESSAGE_ID },
+          data: { postId: POST_ID },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: {
+            id: `${CHAT_MESSAGE_ID}-event`,
+            replyId: CHAT_MESSAGE_ID,
+            rootPostId: POST_ID,
+            sortPath: "a",
+          },
+        });
+        yield* runChat;
+
+        expect(stub.calls).toBe(1);
+        expect(
+          yield* db.referenceContext.findMany({
+            where: { commentId: CHAT_MESSAGE_ID },
+            select: { postId: true, status: true },
+          }),
+        ).toStrictEqual([{ postId: POST_ID, status: "ready" }]);
       }).pipe(Effect.provide(testLayer(stub)));
     },
     { timeout: 60_000 },

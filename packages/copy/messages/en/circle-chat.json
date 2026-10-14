@@ -1,0 +1,22 @@
+{
+  "circle_chat_status_phase": "{phase, select, discussing {Discussing} waiting {Waiting} agreed {Agreed} decided {Decided} doing {Doing} done {Done} other {Quiet}}",
+  "circle_chat_status_waiting_on": "Waiting on {name}",
+  "circle_chat_status_waiting_on_you": "Waiting on you",
+  "circle_chat_status_waiting_on_group": "Waiting on {name} and {count, plural, one {{count} other} other {{count} others}}",
+  "circle_chat_status_waiting_on_you_group": "Waiting on you and {count, plural, one {{count} other} other {{count} others}}",
+  "circle_chat_status_waiting_for_answer": "Waiting for an answer",
+  "circle_chat_status_cause": "{cause, select, rules {Spotted in the messages} model {Read from the conversation} run_started {An agent run started} run_finished {An agent run finished} pull_request {A linked pull request changed} linear {A linked Linear issue changed} decision_published {A Decision was published} call_agreed {Agreed on a call} quiet_sweep {Nothing new for 5 days} reopened {A new message reopened it} other {Set by hand}}",
+  "circle_chat_status_set_by_reintersect": "Set by Reintersect",
+  "circle_chat_status_set_by": "Set by {name}",
+  "circle_chat_status_set_by_you": "Set by you",
+  "circle_chat_status_set_by_person": "Set by a person",
+  "circle_chat_status_why_label": "Why this status",
+  "circle_chat_smart_line_why_label": "Where it stands",
+  "circle_chat_smart_line_pending": "Creating description…",
+  "circle_chat_why_jump": "Jump to message",
+  "circle_chat_machine_written": "Written by Reintersect",
+  "circle_chat_label_open": "Open {title}",
+  "circle_chat_switch_tag_focus": "Focus on {title}",
+  "circle_chat_kind": "{kind, select, message {Message} call {Call} agentRun {{agent} run} pullRequest {Pull request} decision {Decision} writeUp {Write-up} video {Video} other {Screenshots}}",
+  "circle_chat_loop_chip": "{kind, select, waitingOnYou {{count} waiting on you} agreed {{count} agreed} new {{count} new} other {{count} done}}"
+}

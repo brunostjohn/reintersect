@@ -555,6 +555,33 @@ describe("quotes", () => {
     }),
   );
 
+  it.effect("reads a 1:1 call quote held in a direct message", () =>
+    Effect.gen(function* () {
+      const content: JSONContent = {
+        type: "doc",
+        content: [
+          quoteNode({
+            source: {
+              kind: "call",
+              id: "call-1",
+              postId: null,
+              fromSeq: 4,
+              toSeq: 4,
+              startMs: 83_000,
+              spokenAt: null,
+            },
+            anchor: { exact: "Ship Friday", prefix: "", suffix: "", start: 0 },
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Ship Friday" }] }],
+          }),
+        ],
+      };
+
+      expect(yield* convertToPlainText("messages", content)).toBe(
+        "> Quoting the call at 1:23:\n> Ship Friday",
+      );
+    }),
+  );
+
   it.effect("renders quoted lines in markdown", () =>
     Effect.gen(function* () {
       expect(yield* convertToMarkdown("comments", quotedReplyContent)).toBe(

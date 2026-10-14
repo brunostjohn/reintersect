@@ -7,6 +7,7 @@ import type {
 import { connectStartPath } from "@reintersect/connect-svelte/start";
 import { CONNECT_VIEW_OPENED_FROM_PARAM } from "@reintersect/effect/schema/connectView";
 import {
+  CONNECT_MESSAGE_PARAM,
   CONNECT_REPLY_PARAM,
   connectConversationPath,
   connectViewPath,
@@ -84,6 +85,18 @@ export const connectConversationPagePath = ({
   return replyId === null
     ? path
     : `${path}?${new URLSearchParams({ [CONNECT_REPLY_PARAM]: replyId })}`;
+};
+
+export interface ConnectMessagePageOptions extends ConnectViewPathOptions {
+  readonly messageId: string | null;
+}
+
+export const connectMessagePagePath = ({ messageId, ...view }: ConnectMessagePageOptions) => {
+  const path = connectViewPath(view);
+
+  return messageId === null
+    ? path
+    : `${path}?${new URLSearchParams({ [CONNECT_MESSAGE_PARAM]: messageId })}`;
 };
 
 export interface ViewerConversationTargetOptions {

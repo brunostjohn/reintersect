@@ -66,14 +66,18 @@ require confirmation and positioning before reveal; cached partial feed rows nev
 Circle settings retain their resolved membership permission check. An errored dependency can
 settle its check so the route can show its
 error state. Offline detection or an eight-second timeout after the authenticated provider mounts
-releases the overlay if readiness cannot complete. The ready overlay fades out over 150 ms;
+releases the overlay if readiness cannot complete. Every check registers with a name
+(`useAppStartupReady(read, name)`; the shell's is `shell`), and when the timeout fires in
+development or Playwright the provider warns `[appStartup] Startup timed out; checks still pending`
+with the names still false, so an e2e trace shows which route held the overlay. The ready overlay fades out over 150 ms;
 reduced motion removes that fade. Reveal happens once per authenticated app
 mount; later navigation uses the route's ordinary loading states.
 
 Read markers, viewing presence, visit writes, and shown/viewed analytics on mounted content wait
 until the startup overlay releases. A prefetch warms cache rows but does not mark content read or
-claim that it was shown. After reveal, Composer and CommandPalette mount on first open or after
-idle arming; neither holds first reveal.
+claim that it was shown. After reveal, Composer and CommandPalette mount on first open or on the
+first idle callback requested after the reveal (`useIdleArmed` with an arm-after gate), so their
+mount never lands in the same flush as the reveal; neither holds first reveal.
 
 ## Agent chat devtools
 
@@ -160,6 +164,45 @@ Do not reintroduce `<svelte:window onkeydown={...} />` for app shortcuts — glo
 ## Shared UI
 
 `packages/ui` owns shared Svelte components and hooks. Apps should import from `@reintersect/ui`, `@reintersect/ui/components`, `@reintersect/ui/utils`, `@reintersect/ui/emoji`, or `@reintersect/ui/emojiPicker` rather than reaching into source files.
+
+### Natural time input
+
+Every "when" choice that is not a call date uses one field: `lib/components/time/WhenField.svelte`
+over `parseWhen` in `time/whenTime.ts`. Activity snooze, "Remind me about this" in chat and DM
+menus, the status duration submenus, the custom status "Clear after" menu, the Mute submenu
+(`notifications/NotificationMuteMenuItem`, shared by the circle bell, the circle actions menu, the
+DM header and person row menus and their phone sheets, taking any `NotificationMute` store: the
+circle's `useCircleNotificationMute` or the person's `usePersonMuteState`), the All circles and
+All people bulk Mute menus, and the unwired notification "Remind me later" all render it; the call step-out picker keeps its own form but reads text through the same parser
+(`parseStepOutTime` binds `MAX_AWAY_MS`).
+
+- `parseWhen(text, { now, maxMs })` returns `empty`, `unparsed`, `past`, `tooFar` or `ready`. Bare
+  numbers are minutes, `2h`, `3 days` and `1w` are durations, "until 5" and "at 9" are the next
+  occurrence of that hour, and anything else goes through chrono-node with forward dates. A day
+  with no time ("tomorrow", "next friday", "until Friday") lands at `SNOOZE_MORNING_HOUR`; a phrase
+  that implies part of the day ("tomorrow evening") keeps chrono's hour.
+- `formatWhen` previews in the viewer's locale with a 12-hour clock: "Today, 5:00 PM",
+  "Tomorrow, 9:00 AM", a short weekday within six days, then the date.
+- The field takes the site's maximum as a `Duration` (`ACTIVITY_SNOOZE_MAX_MS`,
+  `FOLLOW_UP_MAX_HORIZON`, `MEMBER_STATUS_UNTIL_MAX`, `NOTIFICATION_MUTE_MAX_HORIZON`), the site's label, placeholder and too-far
+  copy, a `pick` snippet that renders the parsed time as the host's own menu item, and the presets
+  as children. Enter clicks that item, so the host's menu closes and selects exactly as a preset
+  would, including the phone action sheet.
+- Every host is a `DropdownContextMenu` whose `Content` has a `mobileAccessibleLabel` (or a `Sub`
+  inside one), so on phones the field and its presets open in a bottom sheet rather than a floating
+  dropdown: the Activity snooze button, the account menu's Availability durations (which step
+  through the presences in place inside one nested drawer), the custom status "Clear after" menu,
+  the Mute submenus and bulk bars, and the chat "Remind me about this" submenu. Never host the field
+  in a bare Bits `Dropdown`.
+- Inside Bits menus the input stops every key except Escape and Tab from reaching the menu, so
+  letters and Space never drive typeahead or select. ArrowDown moves to the first option, ArrowUp
+  on it returns, and a letter typed on an option goes back to the input. While the input has focus,
+  pointer moves over options are marked handled and pointer leaves are stopped, so Bits never moves
+  focus to the hovered item or the menu content; hovered options get a CSS highlight instead. The
+  input focuses itself on open and on pointer entry, except on phones.
+- Sends carry `source: "preset" | "typed"` to the mutators so the existing snooze, follow-up and
+  status events record it; the windows are re-checked with `isFutureWithin` from
+  `@reintersect/effect/schema` on the server.
 
 ## Styling
 

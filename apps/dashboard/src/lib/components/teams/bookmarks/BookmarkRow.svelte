@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLLiAttributes } from "svelte/elements";
+  import type { CircleBookmarkSurface } from "$lib/analytics";
   import type { BookmarkRow } from "./types";
   import type { CircleBookmarksState } from "./useCircleBookmarks.svelte";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
@@ -25,6 +26,8 @@
     canManage: boolean;
     state: CircleBookmarksState;
     folders: ReadonlyArray<BookmarkRow>;
+    surface?: CircleBookmarkSurface;
+    actionsVisible?: boolean;
     onMoveToFolder?: (id: string, folderId: string | null) => void;
   }
 
@@ -35,6 +38,8 @@
     canManage,
     state: bookmarks,
     folders,
+    surface = "sidebar",
+    actionsVisible = false,
     onMoveToFolder,
     class: className,
     ...rest
@@ -54,7 +59,7 @@
     analytics.capture("circle_bookmark_opened", {
       target_circle_id: teamId,
       bookmark_id: row.id,
-      bookmark_surface: "sidebar",
+      bookmark_surface: surface,
     });
   };
 </script>
@@ -88,7 +93,7 @@
               <Button
                 {...dropdownProps}
                 variant="ghost"
-                class={cn(BOOKMARK_ROW_ACTION_CLASS, menuOpen && "opacity-100")}
+                class={cn(BOOKMARK_ROW_ACTION_CLASS, (menuOpen || actionsVisible) && "opacity-100")}
                 aria-label={m.common_a11y_actions_for({ name: row.name })}
               >
                 <Ellipsis />

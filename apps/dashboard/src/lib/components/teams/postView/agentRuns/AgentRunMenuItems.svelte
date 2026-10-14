@@ -30,8 +30,8 @@
 
   interface Props {
     run: ExecuteRun;
-    postId: string;
-    teamId: string;
+    postId?: string;
+    teamId?: string;
     phase: RunPhase;
     onStop: () => void;
     onDelete: () => void;
@@ -60,6 +60,7 @@
   const runPath = $derived(resolve(`/agents/${run.id}`));
   const terminal = $derived(isTerminalRunPhase(phase));
   const canInsertIntoReply = $derived(replyComposer?.available === true);
+  const fromPost = $derived(postId !== undefined && teamId !== undefined);
 
   const viewerTeamIds = $derived(
     new Set((myCircles.current ?? []).map(({ teamId: circleTeamId }) => circleTeamId)),
@@ -117,7 +118,7 @@
   };
 
   const runAgain = () => {
-    if (runAgainModel === undefined) return;
+    if (runAgainModel === undefined || postId === undefined || teamId === undefined) return;
 
     void executePost({
       postId,
@@ -143,7 +144,7 @@
     </DropdownContextMenu.Item>
   {/if}
 
-  {#if terminal && agentAvailable && circleWritable.current && !providerGate.blocked}
+  {#if terminal && fromPost && agentAvailable && circleWritable.current && !providerGate.blocked}
     <DropdownContextMenu.Item
       closeOnSelect
       disabled={runAgainModel === undefined}

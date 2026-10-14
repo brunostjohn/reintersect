@@ -84,6 +84,11 @@ export const searchAnswerText = Effect.fn("search.answer.generate")(function* ({
 
   if (answer.length === 0 || answer === NO_ANSWER) return Option.none<SearchAnswer>();
 
+  yield* Effect.annotateCurrentSpan({
+    "search.answer.citations": citations.length,
+    "search.answer.model_provider": route.modelProvider,
+  });
+
   return Option.some<SearchAnswer>({
     answer,
     citations,

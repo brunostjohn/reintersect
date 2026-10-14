@@ -10,18 +10,25 @@
   import { m } from "@reintersect/copy/messages";
   import { cn, Tooltip } from "@reintersect/ui";
 
+  type ChipKind = "post" | "decision" | "message" | "outcome";
+
   interface Props {
-    kind: "post" | "decision";
+    kind: ChipKind;
     size: MetaChipSize;
     onOpen?: () => void;
   }
 
+  const HINTS = {
+    post: () => m.public_links_chip_hint_post(),
+    decision: () => m.public_links_chip_hint_decision(),
+    message: () => m.public_links_chip_hint_message(),
+    outcome: () => m.public_links_chip_hint_outcome(),
+  } satisfies Record<ChipKind, () => string>;
+
   const { kind, size, onOpen }: Props = $props();
 
   const chipClass = $derived(cn(QUALIFIER_CHIP_CLASS, META_CHIP_SIZE_CLASS[size]));
-  const hint = $derived(
-    kind === "post" ? m.public_links_chip_hint_post() : m.public_links_chip_hint_decision(),
-  );
+  const hint = $derived(HINTS[kind]());
 </script>
 
 {#snippet content()}
@@ -32,6 +39,7 @@
 {#if onOpen}
   <Tooltip.Root delayDuration={800}>
     <Tooltip.Trigger
+      data-testid="public-link-chip"
       class={cn(
         chipClass,
         "relative transition-colors after:absolute after:-inset-2 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -44,5 +52,5 @@
     <Tooltip.Content>{m.public_links_chip_manage()}</Tooltip.Content>
   </Tooltip.Root>
 {:else}
-  <span class={chipClass} title={hint}> {@render content()} </span>
+  <span class={chipClass} title={hint} data-testid="public-link-chip"> {@render content()} </span>
 {/if}

@@ -1,5 +1,7 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -12,6 +14,9 @@ import {
 import {
   documentNode,
   makeAgentBlockNode,
+  paragraphNode,
+  reintersectMentionNode,
+  textNode,
   textParagraphNode,
 } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
@@ -46,6 +51,28 @@ const ctx = {
   orgId: REINTERSECT_ORG_ID,
   userId: BRUNO_USER_ID,
 };
+
+const MENTION_BODY = documentNode([
+  paragraphNode([reintersectMentionNode(), textNode(" summarise the launch plan")]),
+]);
+
+const MENTION_BODY_AGAIN = documentNode([
+  paragraphNode([reintersectMentionNode(), textNode(" summarise the launch plan again")]),
+]);
+
+const editOpeningPost = (content: JSONContent) =>
+  runMutator(postServerMutators.edit, {
+    args: { id: testPostId(0), title: updatedTitleContent, content },
+    ctx,
+  });
+
+const scheduledTurns = Effect.gen(function* () {
+  const bgJobs = yield* BackgroundJobsTest;
+
+  const scheduled = yield* bgJobs.getScheduledJobs;
+
+  return scheduled.filter((job) => job.jobId === "circle-agent-turn");
+});
 
 describe("[zero.server] post.edit", () => {
   it.effect(
@@ -230,6 +257,50 @@ describe("[zero.server] post.edit", () => {
         expect(after.title).toEqual(before.title);
         expect(after.content).toEqual(before.content);
         expect(after.editedAt).toEqual(before.editedAt);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] post.edit — circle agent", () => {
+  it.effect(
+    "answers at the top level when an edit adds a mention to the opening post",
+    Effect.fn(
+      function* () {
+        yield* editOpeningPost(MENTION_BODY);
+
+        expect(yield* scheduledTurns).toEqual([
+          expect.objectContaining({
+            idempotencyKey: `circle-agent-post-${testPostId(0)}`,
+            payload: {
+              postId: testPostId(0),
+              sourceReplyId: null,
+              triggeredByMemberId: BRUNO_MEMBER_ID,
+              mode: "explicit",
+              repliesToId: null,
+            },
+          }),
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "starts nothing new when an edit keeps the mention, or has none",
+    Effect.fn(
+      function* () {
+        yield* editOpeningPost(updatedContent);
+
+        expect(yield* scheduledTurns).toEqual([]);
+
+        yield* editOpeningPost(MENTION_BODY);
+        yield* editOpeningPost(MENTION_BODY_AGAIN);
+
+        expect(yield* scheduledTurns).toHaveLength(1);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

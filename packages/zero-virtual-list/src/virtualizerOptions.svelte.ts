@@ -1,8 +1,9 @@
-import type { RunesVirtualizerOptions } from "@reintersect/virtual-svelte";
+import type { Range, RunesVirtualizerOptions } from "@reintersect/virtual-svelte";
 import type { CompositeRows } from "./composite.svelte";
 import type { EffectiveViewport } from "./effectiveViewport.svelte";
 import type { InitialAnchor } from "./props";
 import type { RowKey } from "./types";
+import { defaultRangeExtractor } from "@reintersect/virtual-svelte";
 import { syntheticKeyOf } from "./types";
 
 export interface EdgeInsets {
@@ -24,6 +25,7 @@ export interface ListGeometryInputs<TRow> extends RowEstimateOptions<TRow> {
   initialAnchor: InitialAnchor | undefined;
   edgeInsets: () => EdgeInsets;
   stationaryReader?: () => boolean;
+  pinnedRowKeys?: () => ReadonlyArray<RowKey> | undefined;
 }
 
 export const DEFAULT_OVERSCAN = 5;
@@ -34,6 +36,20 @@ interface KeyMemo {
   tailIndices: readonly number[];
   keyAt: (index: number) => RowKey;
 }
+
+interface PinMemo {
+  indexes: readonly number[];
+  rangeExtractor: (range: Range) => number[];
+}
+
+const withPinnedIndexes = (indexes: readonly number[]) => (range: Range) => {
+  const start = Math.max(range.startIndex - range.overscan, 0);
+  const end = Math.min(range.endIndex + range.overscan, range.count - 1);
+  const before = indexes.filter((index) => index < start);
+  const after = indexes.filter((index) => index > end && index < range.count);
+  const base = defaultRangeExtractor(range);
+  return before.length === 0 && after.length === 0 ? base : [...before, ...base, ...after];
+};
 
 export const createRowEstimate = <TRow>({
   rows,
@@ -49,7 +65,32 @@ export const createRowEstimate = <TRow>({
 };
 
 export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
-  const state: { keyMemo: KeyMemo | null } = { keyMemo: null };
+  const state: { keyMemo: KeyMemo | null; pinMemo: PinMemo | null } = {
+    keyMemo: null,
+    pinMemo: null,
+  };
+  const pinnedRangeExtractor = (keys: ReadonlyArray<RowKey> | undefined) => {
+    if (keys === undefined || keys.length === 0) return undefined;
+
+    const loaded = keys.flatMap((key) => {
+      const index = inputs.rows.indexOfKey(key);
+      return index === undefined ? [] : [index];
+    });
+    if (loaded.length === 0) return undefined;
+
+    const indexes = [...new Set(loaded)].sort((a, b) => a - b);
+    const previous = state.pinMemo;
+    if (
+      previous !== null &&
+      previous.indexes.length === indexes.length &&
+      previous.indexes.every((index, at) => index === indexes[at])
+    ) {
+      return previous.rangeExtractor;
+    }
+
+    state.pinMemo = { indexes, rangeExtractor: withPinnedIndexes(indexes) };
+    return state.pinMemo.rangeExtractor;
+  };
   const estimateSize = createRowEstimate(inputs);
   const estimatedContent = (count: number) =>
     inputs.estimateRowSize === undefined
@@ -84,6 +125,7 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
     const { top: paddingStart, bottom: paddingEnd } = inputs.edgeInsets();
     const overscan = inputs.overscan() ?? DEFAULT_OVERSCAN;
     const stationaryReader = inputs.stationaryReader?.() ?? false;
+    const rangeExtractor = pinnedRangeExtractor(inputs.pinnedRowKeys?.());
     return {
       count,
       getScrollElement: inputs.getScrollElement,
@@ -97,6 +139,7 @@ export const createOptionsThunk = <TRow>(inputs: ListGeometryInputs<TRow>) => {
       paddingEnd,
       overscan,
       stationaryReader,
+      ...(rangeExtractor === undefined ? {} : { rangeExtractor }),
       ...(endAnchored
         ? {
             initialOffset: () =>

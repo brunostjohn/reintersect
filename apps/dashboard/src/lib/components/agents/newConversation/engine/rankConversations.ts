@@ -6,9 +6,8 @@ import type {
   UnfinishedConversationRow,
   UnfinishedRepository,
 } from "./types.ts";
-import { m } from "@reintersect/copy/messages";
 import { Array, Duration, Option, Order, pipe, Schema } from "effect";
-import { todosFromConversationRow } from "$lib/components/agents/model";
+import { conversationTitle, todosFromConversationRow } from "$lib/components/agents/model";
 import { isConversationDismissed } from "./memory.ts";
 
 export const CONTINUITY_ROW_CAP = 4;
@@ -82,7 +81,7 @@ const toCandidateRow = (
   return {
     fields: {
       conversationId: row.id,
-      title: row.title ?? m.common_labels_new_chat(),
+      title: conversationTitle(row.title),
       lastMessageAt: row.lastMessageAt,
       isRunning,
       hasError: row.hasError,

@@ -1,20 +1,29 @@
-import type { DiscordReplyTarget } from "@reintersect/tiptap/server";
+import type { DiscordReplyTarget, ViewerDocumentScope } from "@reintersect/tiptap/server";
 import type { JSONContent } from "@tiptap/core";
 import type { DiscordDeliveryContext, DiscordOutgoing } from "#connect/discord/types";
 import { PrismaService } from "@reintersect/database";
+import { DiscordRequestError } from "@reintersect/effect/errors";
 import { withConnectViewOpenedFrom } from "@reintersect/effect/schema";
 import {
   convertToPlainText,
   sanitizeViewerDocument,
   tiptapToDiscord,
 } from "@reintersect/tiptap/server";
-import { Effect, HashMap, Option } from "effect";
+import { Array, Effect, HashMap, Option } from "effect";
 import { loadChatUserIds } from "#connect/chat/mentions";
 import { loadChatRenderResources } from "#connect/chat/renderResources";
 import { loadChatDocumentScope } from "#connect/chat/renderScope";
+import { renderWithinBudget } from "#connect/chat/standInClip";
+import { withConversationLinks, withMomentLinks } from "#connect/chat/standInLinks";
+import { repairBeforeSanitize } from "#connect/chat/standInRepair";
+import { hasVisibleContent, messageStandIn, standInDocument } from "#connect/chat/standIns";
 import { discordReplyTarget, discordThreadName, discordUserIdOf } from "#connect/discord/names";
-import { conversationViewUrl } from "#connect/slack/render";
+import { loadDiscordMessageLinks, withQuoteAuthors } from "#connect/discord/renderQuotes";
+import { outgoingViewUrl } from "#connect/messages/links";
+import { loadQuoteResources } from "#connect/slack/renderQuotes";
 import { contentHash } from "#connect/transform";
+
+const CONTENT_REFUSAL_CODES: ReadonlyArray<number | null> = [50_006, 50_035];
 
 export const discordCardUrl = (url: string) =>
   withConnectViewOpenedFrom({ url, from: "discord_card" });
@@ -77,22 +86,38 @@ export const renderDiscordOutgoing = Effect.fn("connect.discord.renderOutgoing")
   outgoing,
   replyingTo,
 }: RenderDiscordOutgoingOptions) {
-  const viewUrl = yield* conversationViewUrl({
+  const viewUrl = yield* outgoingViewUrl({
     connection: context.connection,
     sourcePeerId: context.sourcePeer.id,
-    rootPostId: outgoing.rootPostId,
+    outgoing,
   });
+  const standInUrl = discordCardUrl(viewUrl);
+  const repaired = repairBeforeSanitize(outgoing.content);
+  const repairedTitle = Option.map(outgoing.title, repairBeforeSanitize);
   const scoped = yield* loadChatDocumentScope({
     context,
-    documents: [...Option.toArray(outgoing.title), outgoing.content],
+    documents: [...Option.toArray(repairedTitle), repaired],
     cardUrl: discordCardUrl,
   });
+  const links = yield* loadDiscordMessageLinks({ context, rowIds: scoped.conversationIds });
 
-  const content = sanitizeViewerDocument(scoped.scope, outgoing.content);
-  const title = Option.map(outgoing.title, (document) =>
-    sanitizeViewerDocument(scoped.scope, document),
-  );
-  const documents = [...Option.toArray(title), content];
+  const scope = {
+    ...scoped.scope,
+    conversationUrl: (postId) =>
+      Option.getOrElse(HashMap.get(links, postId), () => scoped.scope.conversationUrl(postId)),
+  } satisfies ViewerDocumentScope;
+  const title = Option.map(repairedTitle, (document) => sanitizeViewerDocument(scope, document));
+  const shownTitle = Option.filter(title, () => !context.forumLike);
+  const shown = standInDocument({
+    document: withConversationLinks({
+      document: sanitizeViewerDocument(scope, repaired),
+      conversationUrl: scope.conversationUrl,
+    }),
+    viewUrl: standInUrl,
+    provider: "discord",
+    titled: Option.exists(shownTitle, hasVisibleContent),
+  });
+  const documents = [...Option.toArray(title), shown];
 
   const resources = yield* loadChatRenderResources({
     context,
@@ -103,25 +128,64 @@ export const renderDiscordOutgoing = Effect.fn("connect.discord.renderOutgoing")
     cardUrl: discordCardUrl,
   });
   const discordUserIds = yield* loadChatUserIds({ chatPeerId: context.targetPeer.id, documents });
-  const threadName = yield* Effect.transposeMapOption(title, plainThreadName);
-  const rendering = tiptapToDiscord({
-    type: outgoing.kind === "post" ? "posts" : "comments",
-    content,
-    title: context.forumLike ? undefined : Option.getOrUndefined(title),
-    viewUrl,
-    resources,
-    discordUserId: ({ id }) => HashMap.get(discordUserIds, id),
-    replyingTo: Option.getOrUndefined(replyingTo),
+  const quotes = yield* loadQuoteResources({
+    context,
+    documents: [shown],
+    links,
+    cardUrl: discordCardUrl,
   });
+  const threadName = yield* Effect.transposeMapOption(title, plainThreadName);
+  const type = outgoing.kind === "post" ? "posts" : "comments";
+  const rendering = renderWithinBudget({
+    document: withMomentLinks({
+      document: withQuoteAuthors({ document: shown, quotes }),
+      viewUrl,
+      files: resources.files,
+    }),
+    provider: "discord",
+    viewUrl: standInUrl,
+    render: (content) =>
+      tiptapToDiscord({
+        type,
+        content,
+        title: Option.getOrUndefined(shownTitle),
+        viewUrl,
+        resources,
+        discordUserId: ({ id }) => HashMap.get(discordUserIds, id),
+        replyingTo: Option.getOrUndefined(replyingTo),
+      }),
+  });
+  const standIn = tiptapToDiscord({ type, content: messageStandIn(standInUrl), viewUrl });
 
   return {
     content: rendering.content,
     allowedMentionUserIds: rendering.allowedMentionUserIds,
     threadName,
     hash: contentHash({ content: rendering.content, threadName: Option.getOrNull(threadName) }),
+    standIn: { content: standIn.content, allowedMentionUserIds: standIn.allowedMentionUserIds },
   };
 });
 
 export type DiscordOutgoingRendering = Effect.Effect.Success<
   ReturnType<typeof renderDiscordOutgoing>
 >;
+
+export type DiscordOutgoingBody = Pick<
+  DiscordOutgoingRendering,
+  "content" | "allowedMentionUserIds"
+>;
+
+const isContentRefusal = (error: unknown) =>
+  error instanceof DiscordRequestError && Array.contains(CONTENT_REFUSAL_CODES, error.code);
+
+export const sendOrStandIn = <A, E, R>(
+  rendering: DiscordOutgoingRendering,
+  send: (body: DiscordOutgoingBody) => Effect.Effect<A, E, R>,
+) =>
+  send(rendering).pipe(
+    Effect.catchIf(isContentRefusal, () =>
+      Effect.logWarning("Discord refused the message, sending its stand-in").pipe(
+        Effect.zipRight(send(rendering.standIn)),
+      ),
+    ),
+  );

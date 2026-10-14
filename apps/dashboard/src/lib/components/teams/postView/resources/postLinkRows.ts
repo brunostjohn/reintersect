@@ -1,7 +1,7 @@
 import type { PostLinkRowData } from "./PostLinkResourceRow.svelte";
 import { m } from "@reintersect/copy/messages";
 import { conversationPath } from "@reintersect/effect/schema";
-import { getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
+import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
 import { Array } from "effect";
 
 const FALLBACK_TITLE = m.common_labels_untitled_conversation();
@@ -11,6 +11,7 @@ const KIND_RANK: Record<PostLinkRowData["kind"], number> = { mention: 0, memory:
 export interface LinkedPostShape {
   readonly id: string;
   readonly title: unknown;
+  readonly aiGeneratedTitle?: string | null;
   readonly teamId: string;
   readonly team?: { readonly emoji: string; readonly name: string; readonly slug: string };
 }
@@ -52,7 +53,7 @@ export const postLinkRow = ({
       reason,
       score: score ?? 0,
       teamId: post.teamId,
-      title: getPostMentionDisplayLabel(post.title, FALLBACK_TITLE),
+      title: conversationTitleLabel(post, FALLBACK_TITLE),
       toPostId,
     },
   ];

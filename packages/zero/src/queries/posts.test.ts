@@ -613,3 +613,35 @@ describe("posts.thisPost resources", () => {
     { timeout: 30_000 },
   );
 });
+
+describe("posts.authoredInGeneralByMe", () => {
+  it.effect(
+    "finds the member's own conversation in General, never a seeded one or one elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const inGeneral = () =>
+          runZQL(postQueries.authoredInGeneralByMe.fn({ args: {}, ctx: brunoSession }));
+
+        yield* db.teamMessageBoardPost.update({
+          where: { id: testPostId(0) },
+          data: { authorId: BRUNO_MEMBER_ID, seeded: false },
+        });
+
+        expect(yield* inGeneral()).toBeUndefined();
+
+        yield* db.team.update({ where: { id: FRENS_TEAM_ID }, data: { slug: "general" } });
+
+        expect((yield* inGeneral())?.authorId).toBe(BRUNO_MEMBER_ID);
+
+        yield* db.teamMessageBoardPost.updateMany({
+          where: { teamId: FRENS_TEAM_ID, authorId: BRUNO_MEMBER_ID },
+          data: { seeded: true },
+        });
+
+        expect(yield* inGeneral()).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});

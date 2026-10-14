@@ -53,12 +53,18 @@ frozen for the rest of that run.
 Related-memory gathering searches the conversation topic through `AgentMemory.retrieve`, using
 bounded title, post, and closeout text. The closeout includes the resolution note and the anchor
 reply, or the latest reply when no anchor is present. It requests at most 32 candidates without
-graph expansion, under the resolver's identity and the current circle and workspace scopes, and
-retains at most eight facts after revalidation and provenance filtering.
+graph expansion, under the resolver's identity and the current circle and workspace scopes, plus
+the workspace's other public circles that hold memory when the circle is neither connected nor
+external (`publicCircleMemoryScopes`), and retains at most eight facts after revalidation and
+provenance filtering. Retrieval and the final eight are own first (`retrieveCircleFirst` and
+`circleFirst`): public-circle facts fill the slots the circle and workspace leave empty, or two of
+the eight when those fill them.
 The database rechecks those exact scopes, current status, expiry, and access after search. Memories
 with any provenance from the current post are excluded, including earlier generated Decisions.
 Each accepted memory must have earlier shared provenance outside private agent conversations and
-other circles; its ID, kind, observed date, and source kind accompany the complete fact.
+other circles, where the public circles read count as this circle; its ID, kind, observed date,
+and source kind accompany the complete fact. Under the Connect firewall only the circle's own
+scope is read.
 
 The optional lookup has a three-second budget and returns no background on timeout or a typed
 lookup failure. Whole facts and their metadata must fit within the existing 1,200-character

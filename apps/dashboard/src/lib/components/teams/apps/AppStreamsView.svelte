@@ -64,7 +64,7 @@
     return Boolean(
       listController && !listController.openingPending && !listController.navigationPending,
     );
-  });
+  }, "appStreams");
 
   const selectedId = $derived(scope?.appStreamId ?? null);
   const selectedStream = $derived(streams.find((stream) => stream.id === selectedId));
@@ -84,7 +84,7 @@
   }));
   const visit = useAppStreamVisit(() => ({
     teamId,
-    stream: selectedId,
+    streams: selectedId === null ? null : [selectedId],
     unseen: streamsQuery.complete && unseen.complete ? unseen.counts : undefined,
     throughActivityAt,
   }));

@@ -2,7 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/sv
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { analytics } from "$lib/analytics";
 import ActivityViewportPlayground from "./ActivityViewportPlayground.svelte";
+import ActivityViewportSwapHarness from "./ActivityViewportSwapHarness.test.svelte";
 import { getActivityTargets } from "./activityTargets";
+import { afterNextPaint } from "./sidebarSwapNavigation.ts";
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 
@@ -51,22 +53,26 @@ afterEach(() => {
 });
 
 describe("sidebar offscreen activity", () => {
-  it("prioritizes unread in both directions, centers the destination, and keeps read markers", async () => {
+  it("prioritizes unread in both directions, leads with the nearer one, centers the destination, and keeps read markers", async () => {
     const { container } = render(ActivityViewportPlayground);
     const viewport = container.querySelector<HTMLElement>('[data-sidebar="content"]');
     if (!viewport) throw new Error("Missing viewport");
 
-    await fireEvent.click(await screen.findByRole("button", { name: "Show new activity below" }));
-    expect(scrollTo).toHaveBeenCalledWith({ top: 646, behavior: "smooth" });
+    const above = await screen.findByRole("button", { name: "Show new activity above" });
+
+    expect(screen.queryByRole("button", { name: "Show new activity below" })).toBeNull();
+    await fireEvent.click(above);
+    expect(scrollTo).toHaveBeenCalledWith({ top: -2, behavior: "smooth" });
     expect(getActivityTargets(viewport).above?.node.dataset.sidebarActivity).toBe("circle:2");
     expect(getActivityTargets(viewport).below?.node.dataset.sidebarActivity).toBe("circle:20");
     expect(document.activeElement).toBe(
-      getActivityTargets(viewport).below?.node.querySelector("button"),
+      getActivityTargets(viewport).above?.node.querySelector("button"),
     );
     expect(analytics.capture).toHaveBeenCalledWith("sidebar_activity_navigation_requested", {
-      direction: "below",
+      direction: "above",
       strength: "unread",
     });
+    expect(getActivityTargets(viewport).above?.unread).toBe(true);
     expect(getActivityTargets(viewport).below?.unread).toBe(true);
   });
 
@@ -74,11 +80,14 @@ describe("sidebar offscreen activity", () => {
     const { container } = render(ActivityViewportPlayground);
     const viewport = container.querySelector<HTMLElement>('[data-sidebar="content"]');
     if (!viewport) throw new Error("Missing viewport");
-    const unread = viewport.querySelector<HTMLElement>('[data-sidebar-activity="circle:20"]');
-    if (!unread) throw new Error("Missing unread");
-    unread.dataset.sidebarUnread = "false";
+    for (const id of ["circle:2", "circle:20"]) {
+      const unread = viewport.querySelector<HTMLElement>(`[data-sidebar-activity="${id}"]`);
+      if (!unread) throw new Error(`Missing ${id}`);
+      unread.dataset.sidebarUnread = "false";
+    }
 
     await screen.findByRole("button", { name: "Show new activity below" });
+    expect(getActivityTargets(viewport).above?.node.dataset.sidebarActivity).toBe("circle:0");
     expect(getActivityTargets(viewport).below?.node.dataset.sidebarActivity).toBe("circle:12");
     const ambient = viewport.querySelector<HTMLElement>('[data-sidebar-activity="circle:12"]');
     if (!ambient) throw new Error("Missing ambient");
@@ -88,11 +97,12 @@ describe("sidebar offscreen activity", () => {
     if (!duplicate) throw new Error("Missing duplicate");
     duplicate.dataset.sidebarActivity = "circle:23";
     duplicate.dataset.sidebarAmbient = "true";
-    vi.spyOn(duplicate, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 88, 288, 32));
+    duplicate.getBoundingClientRect = () => new DOMRect(0, 88, 288, 32);
 
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /activity below/ })).toBeNull(),
     );
+    expect(await screen.findByRole("button", { name: "Show new activity above" })).toBeTruthy();
   });
 
   it("uses instant scrolling for reduced motion and removes indicators when activity is in view", async () => {
@@ -109,6 +119,37 @@ describe("sidebar offscreen activity", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /activity (above|below)/ })).toBeNull(),
     );
+  });
+
+  it("follows the scroll partway but always rests fully in view when activity sits just past the fold", async () => {
+    const { container } = render(ActivityViewportPlayground, { state: "fold", frame: "phone" });
+    const viewport = container.querySelector<HTMLElement>('[data-sidebar="content"]');
+    if (!viewport) throw new Error("Missing viewport");
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 288, 480);
+
+    const below = await screen.findByRole("button", { name: "Show new activity below" });
+    const arrival = () => Number(below.style.getPropertyValue("--pill-arrival"));
+
+    await waitFor(() => expect(arrival()).toBe(1));
+    await fireEvent.scroll(viewport);
+    expect(arrival()).toBeCloseTo(20 / 48);
+    await waitFor(() => expect(arrival()).toBe(1));
+  });
+
+  it("stops reading the rows while settings covers the app side and reads them again on return", async () => {
+    const { container, rerender } = render(ActivityViewportSwapHarness, { inSettings: true });
+    const pillSlot = () =>
+      container.querySelector('[data-activity-pill="above"]')?.parentElement ?? null;
+
+    await afterNextPaint();
+    await afterNextPaint();
+
+    expect(pillSlot()?.getAttribute("aria-hidden")).toBe("true");
+
+    await rerender({ inSettings: false });
+
+    expect(await screen.findByRole("button", { name: "Show new activity above" })).toBeTruthy();
+    expect(pillSlot()?.hasAttribute("aria-hidden")).toBe(false);
   });
 
   it.each(["empty", "loading", "error"] as const)(

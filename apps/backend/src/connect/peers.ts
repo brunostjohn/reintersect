@@ -11,7 +11,7 @@ import {
 } from "@reintersect/effect/errors";
 import { CONNECT_LIVE_PEER_STATUSES } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { freezeRoster } from "@reintersect/effect/services/connect";
+import { freezeRoster, wakeConnectDrain } from "@reintersect/effect/services/connect";
 import { mintConnectToken } from "@reintersect/effect/utils";
 import { Clock, Effect, Match, Option } from "effect";
 import { finalizeChatPeerDisconnect } from "#connect/chat/lifecycle";
@@ -206,6 +206,8 @@ export const retryDeadDeliveries = Effect.fn("connect.retryDeadDeliveries")(func
       },
     })
     .pipe(Effect.mapError(dbFailure("Failed to retry the dead deliveries")));
+
+  yield* Effect.when(Effect.forkDaemon(wakeConnectDrain), () => count > 0);
 
   return { retried: count };
 });

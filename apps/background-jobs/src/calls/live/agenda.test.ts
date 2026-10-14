@@ -57,6 +57,7 @@ const AGENDA: CallAgendaWire = { builtAt: BUILT_AT, items: [OWNER, VENDOR] };
 const TALK = [spoken(4, "Okay so on billing, Grace owns the billing migration from now on.")];
 
 const reads: EchoGateReads = {
+  memoryReach: () => Effect.dieMessage("unused"),
   confirmEntities: () => Effect.succeed([]),
   retrieveMemories: () => Effect.dieMessage("unused"),
   searchPastCalls: () => Effect.dieMessage("unused"),

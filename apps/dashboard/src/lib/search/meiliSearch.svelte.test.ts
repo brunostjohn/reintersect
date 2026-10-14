@@ -37,6 +37,19 @@ const memberHit = (id: string) => ({
   _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 0.5 },
 });
 
+const directMessageHit = {
+  id: "dm-1",
+  authorMemberId: "member-2",
+  recipientMemberId: "member-1",
+  authorName: "Alex Morgan",
+  text: "Ada sent the contract back",
+  createdAt: 1_785_578_400,
+  _federation: { indexUid: "directMessages", queriesPosition: 0, weightedRankingScore: 0.6 },
+};
+
+const queriedIndexes = (call: number) =>
+  mocks.multiSearch.mock.calls[call]?.[0].queries.map(({ indexUid }) => indexUid);
+
 const respondWith = (ids: string[]) => Promise.resolve({ hits: ids.map(memberHit) });
 
 const hangUntilAborted = (init: MultiSearchInit) =>
@@ -53,17 +66,24 @@ const mount = () => {
     category: "people" as SearchCategory,
     memoryExtras: true,
     callsEnabled: true,
+    directMessagesEnabled: false,
     enabled: true,
   });
   const created: { runner?: ReturnType<typeof createMeiliSearchRunner> } = {};
 
   const dispose = $effect.root(() => {
     created.runner = createMeiliSearchRunner({
-      auth: () => ({ meilisearchToken: "token-1", orgId: "org-1", userId: "user-1" }),
+      auth: () => ({
+        meilisearchToken: "token-1",
+        orgId: "org-1",
+        userId: "user-1",
+        memberId: "member-1",
+      }),
       query: () => state.query,
       category: () => state.category,
       memoryExtras: () => state.memoryExtras,
       callsEnabled: () => state.callsEnabled,
+      directMessagesEnabled: () => state.directMessagesEnabled,
       enabled: () => state.enabled,
     });
   });
@@ -248,6 +268,68 @@ describe("createMeiliSearchRunner", () => {
 
     expect(mocks.multiSearch).toHaveBeenCalledTimes(1);
     expect(runner.keyword.current).toEqual([]);
+
+    dispose();
+  });
+
+  it("never queries the direct messages index while direct messages are off", async () => {
+    mocks.multiSearch.mockImplementation(() => respondWith(["a"]));
+
+    const { state, dispose } = mount();
+
+    state.category = "everything";
+    type(state, "ada");
+    await vi.advanceTimersByTimeAsync(HYBRID_DEBOUNCE_MS);
+
+    expect(mocks.multiSearch).toHaveBeenCalledTimes(2);
+    expect(queriedIndexes(0)).not.toContain("directMessages");
+    expect(queriedIndexes(1)).not.toContain("directMessages");
+
+    dispose();
+  });
+
+  it("searches direct messages once they are on and names the other person", async () => {
+    mocks.localRuntime = true;
+    mocks.multiSearch.mockImplementation(() => Promise.resolve({ hits: [directMessageHit] }));
+
+    const { runner, state, dispose } = mount();
+
+    state.category = "everything";
+    state.directMessagesEnabled = true;
+    type(state, "ada");
+    await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
+
+    expect(queriedIndexes(0)).toContain("directMessages");
+    expect(runner.keyword.current).toEqual([
+      expect.objectContaining({
+        key: "directMessage:dm-1",
+        partnerId: "member-2",
+        mine: false,
+      }),
+    ]);
+
+    dispose();
+  });
+
+  it("re-runs without direct messages when they go off", async () => {
+    mocks.localRuntime = true;
+    mocks.multiSearch.mockImplementation(() => respondWith(["a"]));
+
+    const { state, dispose } = mount();
+
+    state.category = "everything";
+    state.directMessagesEnabled = true;
+    type(state, "ada");
+    await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
+
+    expect(queriedIndexes(0)).toContain("directMessages");
+
+    state.directMessagesEnabled = false;
+    flushSync();
+    await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
+
+    expect(mocks.multiSearch).toHaveBeenCalledTimes(2);
+    expect(queriedIndexes(1)).not.toContain("directMessages");
 
     dispose();
   });

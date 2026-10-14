@@ -1,38 +1,131 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
-  import { Button, Skeleton } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import ProfileForm from "$lib/components/ui/settings/parts/user/ProfileForm.svelte";
-  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { SkeletonContext } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
+  import AutosaveField from "$lib/components/ui/settings/parts/fields/AutosaveField.svelte";
+  import SettingsListError from "$lib/components/ui/settings/parts/list/SettingsListError.svelte";
+  import { HiddenJoinOfferNotice } from "$lib/components/ui/settings/parts/organisation/domain";
+  import SettingsPageShell from "$lib/components/ui/settings/parts/SettingsPageShell.svelte";
+  import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
+  import ProfileCardSection from "./ProfileCardSection.svelte";
+  import ProfilePhotoRow from "./ProfilePhotoRow.svelte";
+  import ProfileSkeleton from "./ProfileSkeleton.svelte";
+
+  type ProfileField = "firstName" | "lastName" | "subtitle";
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const workspaceQuery = useZeroQuery(() => queries.orgs.current());
+
+  let failed = $state<Record<ProfileField, boolean>>({
+    firstName: false,
+    lastName: false,
+    subtitle: false,
+  });
+
+  const markFields = (args: Partial<Record<ProfileField, string>>, value: boolean) => {
+    failed = {
+      firstName: args.firstName === undefined ? failed.firstName : value,
+      lastName: args.lastName === undefined ? failed.lastName : value,
+      subtitle: args.subtitle === undefined ? failed.subtitle : value,
+    };
+  };
+
+  const updateProfile = useZeroMutation(() => ({
+    mutator: mutators.member.updateProfile,
+    errorMessage: m.settings_user_profile_update_failed(),
+    onMutate: (args) => markFields(args, false),
+    onError: (_failure, args) => markFields(args, true),
+    onServerFailure: (_failure, args) => markFields(args, true),
+  }));
+
+  const me = $derived(meMemberQuery.current);
+  const workspaceName = $derived(workspaceQuery.current?.name ?? m.common_labels_workspace());
+  const saveFailure = (field: ProfileField) =>
+    failed[field] ? m.settings_user_profile_save_failed() : undefined;
+  const requireName = (message: string) => (value: string) =>
+    value.length === 0 ? message : undefined;
 </script>
 
-<SettingPartContainer
+<SettingsPageShell
   title={m.common_labels_profile()}
   description={m.settings_user_profile_description()}
 >
-  {#if meMemberQuery.error}
-    <div class="space-y-3" role="alert">
-      <p class="text-sm text-muted-foreground">{m.common_feedback_settings_load_failed()}</p>
-      <Button variant="outline" onclick={() => meMemberQuery.refetch()}
-        >{m.common_actions_retry()}</Button
-      >
-    </div>
-  {:else if meMemberQuery.stale || meMemberQuery.loading}
-    <div class="space-y-5" role="status" aria-busy="true" aria-label={m.common_status_loading()}>
-      <Skeleton class="size-16 rounded-full" />
-      <Skeleton class="h-4 w-28" />
-      <Skeleton class="h-10 w-full" />
-      <Skeleton class="h-4 w-40" />
-      <Skeleton class="h-10 w-full" />
-    </div>
-  {:else if meMemberQuery.notFound}
-    <p class="text-sm text-muted-foreground" role="status">
+  {#if meMemberQuery.error && !me}
+    <SettingsListError
+      message={m.common_feedback_settings_load_failed()}
+      onretry={() => meMemberQuery.refetch()}
+    />
+  {:else if !(me || meMemberQuery.notFound)}
+    <SkeletonContext group="settings-profile" timeToShowMs={300}>
+      <ProfileSkeleton />
+    </SkeletonContext>
+  {:else if !me}
+    <p class="text-[13px] text-muted-foreground" role="status">
       {m.common_feedback_settings_unavailable()}
     </p>
-  {:else if meMemberQuery.current}
-    <ProfileForm query={meMemberQuery.current} />
+  {:else}
+    <section class="mb-10" aria-labelledby="profile-you-heading">
+      <h2 id="profile-you-heading" class="mb-3 text-[15px] font-medium">
+        {m.settings_user_profile_you_heading()}
+      </h2>
+      <div class="@container overflow-hidden rounded-xl border border-muted-foreground/20">
+        <ProfilePhotoRow memberId={me.id} user={me.user ?? {}} />
+        <fieldset class="@container/name-row border-t border-border/70 px-4 py-3 @sm:px-5">
+          <legend class="sr-only">{m.settings_user_profile_name_title()}</legend>
+          <div class="grid gap-x-3 @[28rem]/name-row:grid-cols-2">
+            <AutosaveField
+              id="profile-first-name"
+              label={m.settings_user_profile_first_name()}
+              value={me.user?.firstName ?? ""}
+              autocomplete="given-name"
+              sharedLine
+              failure={saveFailure("firstName")}
+              validate={requireName(m.settings_user_profile_first_name_required())}
+              onsave={(firstName) => void updateProfile.mutate({ firstName })}
+            />
+            <AutosaveField
+              id="profile-last-name"
+              label={m.settings_user_profile_last_name()}
+              value={me.user?.lastName ?? ""}
+              autocomplete="family-name"
+              sharedLine
+              failure={saveFailure("lastName")}
+              validate={requireName(m.settings_user_profile_last_name_required())}
+              onsave={(lastName) => void updateProfile.mutate({ lastName })}
+            />
+          </div>
+          <p class="min-h-6 pt-1 text-pretty text-[13px] leading-5 text-muted-foreground">
+            {m.settings_user_profile_name_hint()}
+          </p>
+        </fieldset>
+      </div>
+    </section>
+
+    <section aria-labelledby="profile-workspace-heading">
+      <h2 id="profile-workspace-heading" class="mb-3 text-[15px] font-medium">
+        {m.settings_user_profile_workspace_heading({ workspace: workspaceName })}
+      </h2>
+      <div class="overflow-hidden rounded-xl border border-muted-foreground/20 px-4 py-3 @sm:px-5">
+        <AutosaveField
+          id="profile-title"
+          label={m.settings_user_profile_title_label()}
+          value={me.subtitle ?? ""}
+          hint={m.settings_user_profile_title_hint({ workspace: workspaceName })}
+          placeholder={m.settings_user_profile_title_placeholder()}
+          autocomplete="organization-title"
+          failure={saveFailure("subtitle")}
+          onsave={(subtitle) => void updateProfile.mutate({ subtitle })}
+        />
+      </div>
+    </section>
+
+    <ProfileCardSection
+      memberId={me.id}
+      person={me}
+      signInEmail={me.user?.email ?? ""}
+      {workspaceName}
+    />
   {/if}
-</SettingPartContainer>
+
+  <HiddenJoinOfferNotice />
+</SettingsPageShell>

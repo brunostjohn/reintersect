@@ -5,9 +5,11 @@
   import type { ExecuteSource } from "$lib/analytics/types";
   import type { ConversationListController } from "$lib/components/teams/postView/types";
   import { m } from "@reintersect/copy/messages";
+  import { conversationHasByline } from "@reintersect/effect/clientUtils";
   import { NotificationKeys } from "@reintersect/effect/schema";
   import { getQuoteSources } from "@reintersect/tiptap/isomorphic";
   import {
+    conversationTitleContent,
     MaybeStaticContent,
     provideDecisionContext,
     READ_ONLY_RICH_TEXT_CONFIG,
@@ -126,9 +128,11 @@
     if (!client) return;
 
     return preloadQuoteSources(quoteSources, (source) =>
-      client.preload(queries.citations.citedSource({ kind: source.kind, ref: source.id }), {
-        ttl: "2m",
-      }),
+      source.kind === "reply"
+        ? client.preload(queries.citations.citedMessage({ ref: source.id }), { ttl: "2m" })
+        : client.preload(queries.citations.citedSource({ kind: source.kind, ref: source.id }), {
+            ttl: "2m",
+          }),
     );
   });
 
@@ -173,6 +177,8 @@
   const canEditPost = $derived(isOwnPost && circleConnection.writable);
   const postAuthor = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
   const authorName = $derived(postAuthor.name);
+  const byline = $derived(conversationHasByline(postAuthor.kind));
+  const titleContent = $derived(conversationTitleContent(post, m.common_labels_untitled_post()));
   const presence = usePostPresence(() => post.id, { viewing: true });
   let resolveDialogOpen = $state(false);
   const openResolveDialog = () => {
@@ -224,6 +230,7 @@
         controller.navigationFailed ||
         (!(controller.openingPending || controller.navigationPending) &&
           (hasRows || controller.complete))),
+    "post.replies",
   );
   const startCovered = $derived(
     (permalink.id !== null && controller?.provenStart !== true) ||
@@ -302,6 +309,7 @@
       {teamSlug}
       authorId={post.authorId}
       {authorName}
+      authorKind={postAuthor.kind}
       redirectToCircleAfterDelete
     />
   {/if}
@@ -310,7 +318,9 @@
     <DropdownContextMenu.Area disabled={isEditing} shouldOpen={shouldOpenRichContentContextMenu}>
       <div class="flex flex-col gap-6">
         <div class="flex items-center justify-between">
-          <Author {post} {teamSlug} />
+          {#if byline}
+            <Author {post} {teamSlug} />
+          {/if}
           <div class="ml-auto flex items-center gap-2">
             <PostPublicLink bind:this={publicLink} {post} />
             <Timestamp time={post.createdAt} />
@@ -330,6 +340,7 @@
             originalContent={post.content as JSONContent}
             postId={post.id}
             teamId={post.teamId}
+            external={post.team?.external === true}
             {titleEditKey}
             {contentEditKey}
           />
@@ -337,8 +348,8 @@
           <div bind:this={titleRef}>
             <MaybeStaticContent
               {...testIdProps("postTitle")}
-              content={post.title as unknown as JSONContent}
-              memoKey={`${post.id}:title:${post.updatedAt}`}
+              content={titleContent}
+              memoKey={`${post.id}:title:${post.updatedAt}:${post.aiGeneratedTitle ?? ""}`}
               type="title"
               config={READ_ONLY_TITLE_CONFIG}
               class="text-2xl font-semibold tracking-tight sm:text-3xl"

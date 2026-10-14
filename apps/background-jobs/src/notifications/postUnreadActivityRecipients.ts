@@ -1,7 +1,10 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect } from "effect";
-import { ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE } from "#notifications/notificationRecipientEligibility";
+import {
+  ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
+  JOINED_TEAM_MEMBER_WHERE,
+} from "#notifications/notificationRecipientEligibility";
 
 interface GetPostUnreadActivityTeamMemberIdsOptions {
   actorId: string;
@@ -44,7 +47,7 @@ export const getPostUnreadActivityTeamMemberIds = Effect.fn("PostUnreadActivity.
         memberId: { not: actorId },
         teamId,
         OR: [
-          { notificationMode: "all" },
+          { notificationMode: "all", ...JOINED_TEAM_MEMBER_WHERE },
           followsPost(postId),
           participatesInPost(postId),
           { memberId: { in: Array.fromIterable(mentionedMemberIds) } },

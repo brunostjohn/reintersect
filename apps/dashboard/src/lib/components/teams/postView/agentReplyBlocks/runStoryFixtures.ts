@@ -22,7 +22,15 @@ export const RUN_STORY_POST_ID = "agentreplyrunstorypost";
 
 export const RUN_STORY_TEAM_ID = "agentreplyrunstoryteam";
 
+export const RUN_STORY_DIRECT_MESSAGE_ID = "agentreplyrunstorydirectmessage";
+
 export const RUN_STORY_REQUESTER_NAME = "Maya Okafor";
+
+export const RUN_STORY_PARTNER_NAME = "Theo Lindqvist";
+
+export type RunStoryOrigin = "post" | "direct";
+
+export type RunStoryAsker = "viewer" | "partner";
 
 export const RUN_STORY_TITLE = "Draft incident timeline";
 
@@ -98,6 +106,7 @@ const row = (now: number, overrides: Record<string, unknown>) => ({
   mutes: undefined,
   initiatedFromPostId: RUN_STORY_POST_ID,
   initiatedFromPost: { id: RUN_STORY_POST_ID, teamId: RUN_STORY_TEAM_ID },
+  initiatedFromDirectMessageId: null,
   createdAt: now - RUN_DURATION_MS,
   modelId: "claude-opus-5-5",
   modelProvider: "AnthropicClaudeCode",
@@ -177,17 +186,53 @@ const agentFields = (agent: ConversationType) =>
     ? { conversationType: agent, modelId: "gpt-5.6-sol", modelProvider: "OpenAICodex" }
     : { conversationType: agent };
 
+const DIRECT_ORIGIN = {
+  initiatedFromPostId: null,
+  initiatedFromPost: undefined,
+  initiatedFromDirectMessageId: RUN_STORY_DIRECT_MESSAGE_ID,
+};
+
+const PARTNER_ASKED = {
+  memberId: "member-partner",
+  member: {
+    id: "member-partner",
+    user: {
+      id: "user-partner",
+      name: RUN_STORY_PARTNER_NAME,
+      firstName: "Theo",
+      lastName: "Lindqvist",
+      image: null,
+    },
+  },
+};
+
 interface RunStoryViewOptions {
   state: RunStoryState;
   now: number;
   agent?: ConversationType;
+  origin?: RunStoryOrigin;
+  asker?: RunStoryAsker;
 }
 
-export const runStoryView = ({ state, now, agent = "reintersect" }: RunStoryViewOptions) => {
+export const runStoryView = ({
+  state,
+  now,
+  agent = "reintersect",
+  origin = "post",
+  asker = "viewer",
+}: RunStoryViewOptions) => {
   const run = runRow(state, now);
 
   return {
-    current: run === undefined ? undefined : { ...run, ...agentFields(agent) },
+    current:
+      run === undefined
+        ? undefined
+        : {
+            ...run,
+            ...agentFields(agent),
+            ...(origin === "direct" ? DIRECT_ORIGIN : {}),
+            ...(asker === "partner" ? PARTNER_ASKED : {}),
+          },
     details: runDetails(state),
   };
 };

@@ -1,0 +1,170 @@
+enum ActivitySubjectKind {
+  conversation
+  chatMessage
+  dm
+  agentChat
+  call
+  decision
+  promise
+  integration
+  appStream
+  moveRequest
+}
+
+enum ActivityTier {
+  needsYou
+  worthKnowing
+}
+
+enum ActivityState {
+  new
+  seen
+  done
+  snoozed
+}
+
+enum ActivityReason {
+  waitingOnYou
+  mentioned
+  repliedToYou
+  agreed
+  decided
+  decisionReview
+  inConversation
+  followingCircle
+  agentNeedsInput
+  agentFinished
+  agentApproval
+  agentQuestion
+  agentChanges
+  agentDone
+  agentFailed
+  agentStarted
+  agentShared
+  callSoon
+  callLive
+  callSummary
+  callRecapToSend
+  callScheduled
+  callMoved
+  callMissed
+  direct
+  appActivity
+  appAssigned
+  integrationLost
+  promiseDue
+  promiseOverdue
+  promiseTheirs
+  moveRequested
+  followUp
+  agentAnswered
+  movedFromDm
+}
+
+enum ActivityVerb {
+  reply
+  answer
+  makeDecision
+  readDecision
+  join
+  callBack
+  review
+  openSummary
+  approve
+  retry
+  readRecap
+  sendRecap
+  reconnect
+  markDone
+  nudge
+  openChat
+  openApp
+}
+
+enum MemberBriefStatus {
+  pending
+  ready
+}
+
+model ActivityItem {
+  id               String              @id @default(cuid())
+  memberId         String
+  member           Member              @relation("ActivityItemMember", fields: [memberId], references: [id], onDelete: Cascade)
+  subjectKey       String
+  subjectKind      ActivitySubjectKind
+  subjectId        String
+  circleId         String?
+  circle           Team?               @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  postId           String?
+  card             ConversationCard?   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  title            String?
+  titleByMachine   Boolean             @default(false)
+  agentKind        ConversationType?
+  tier             ActivityTier
+  reason           ActivityReason
+  reasonActorId    String?
+  reasonActor      Member?             @relation("ActivityItemReasonActor", fields: [reasonActorId], references: [id], onDelete: SetNull)
+  reasonAt         DateTime
+  reasons          Json                @default("[]")
+  sourceKeys       String[]            @default([])
+  deleteKeys       String[]            @default([])
+  primaryVerb      ActivityVerb?
+  target           String?
+  urgency          Int                 @default(0)
+  state            ActivityState       @default(new)
+  snoozedUntil     DateTime?
+  snoozeUntilReply Boolean             @default(false)
+  snoozedReason    ActivityReason?
+  seenAt           DateTime?
+  doneAt           DateTime?
+  lastEventAt      DateTime
+  newCount         Int                 @default(1)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([memberId, subjectKey])
+  @@index([memberId, tier, state, urgency(sort: Desc), reasonAt(sort: Desc)])
+  @@index([memberId, state, lastEventAt(sort: Desc)])
+  @@index([state, snoozedUntil])
+  @@index([urgency, state])
+  @@index([sourceKeys], type: Gin)
+  @@index([deleteKeys], type: Gin)
+  @@index([circleId])
+  @@index([postId])
+  @@index([reasonActorId])
+}
+
+model MemberActivityState {
+  memberId      String    @id
+  member        Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  lastActiveAt  DateTime
+  awayStartedAt DateTime?
+  awayEndedAt   DateTime?
+  homeLookedAt  DateTime?
+  homeSinceAt   DateTime?
+  caughtUpAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model MemberBrief {
+  id              String            @id @default(cuid())
+  memberId        String
+  member          Member            @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  windowStartedAt DateTime
+  windowEndedAt   DateTime
+  status          MemberBriefStatus @default(pending)
+  sentences       Json              @default("[]")
+  model           String?
+  promptVersion   String?
+  fallback        Boolean           @default(false)
+  useful          Boolean?
+  feedbackAt      DateTime?
+  costUsd         Float?
+  latencyMs       Int?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([memberId, windowEndedAt])
+  @@index([memberId, createdAt(sort: Desc)])
+}

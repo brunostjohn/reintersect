@@ -1,68 +1,192 @@
 <script lang="ts">
+  import Eye from "@lucide/svelte/icons/eye";
+  import EyeOff from "@lucide/svelte/icons/eye-off";
   import { m } from "@reintersect/copy/messages";
-  import { Sidebar } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
+  import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
+  import { Array, Option } from "effect";
+  import { untrack } from "svelte";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import { analytics } from "$lib/analytics";
+  import { useCircleDiscover } from "$lib/components/circlesAll/circleDiscover.svelte";
   import {
-    CreateCircle,
-    TeamsCollapsible,
-    TeamsEmptyState,
-    TeamsError,
-    TeamsSkeleton,
-  } from "$lib/components/ui/sidebar/teams";
-  import { useZeroQuery } from "$lib/components/zero";
+    hasHiddenNews,
+    isPinned,
+    joinedNothing,
+    PIN_ORDER,
+    sidebarCircles,
+    sidebarPeeks,
+  } from "$lib/components/circlesAll/circleRanking";
+  import { useCircleSignals } from "$lib/components/circlesAll/circleSignals.svelte";
+  import { externalFilterFrom } from "$lib/components/circlesAll/circlesAllUrl";
+  import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
+  import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
+  import { useZeroMutation } from "$lib/components/zero";
   import { useOrgPermissions, useUnreadCounts } from "$lib/hooks";
+  import { useCircleLists } from "$lib/preferences/circleLists.svelte";
+  import CirclesAllPrefetch from "$lib/prefetches/CirclesAllPrefetch.svelte";
+  import CreateCircle from "./CreateCircle.svelte";
+  import PinnedCircles from "./PinnedCircles.svelte";
+  import { PinnedCircleDnd } from "./pinnedCircleDnd.svelte";
+  import TeamsCollapsible from "./TeamsCollapsible.svelte";
+  import TeamsEmptyState from "./TeamsEmptyState.svelte";
+  import TeamsError from "./TeamsError.svelte";
+  import TeamsSkeleton from "./TeamsSkeleton.svelte";
 
-  const teamsQuery = useZeroQuery(() => queries.circles.myCircles());
-  const memberships = $derived((teamsQuery.current ?? []).filter(({ team }) => !team?.external));
+  const circles = useCircleSignals();
   const unread = useUnreadCounts();
-  const counts = $derived(unread.circleCounts);
-
+  const lists = useCircleLists();
   const orgPermissions = useOrgPermissions();
 
   let createNewOpen = $state(false);
 
   const isAdmin = $derived(orgPermissions.hasRole(["admin", "owner"]));
+  const counts = $derived(unread.circleCounts);
+  const signalsById = $derived(new Map(circles.signals.map((signal) => [signal.teamId, signal])));
+  const membershipKey = $derived(
+    circles.signals
+      .map(
+        ({ teamId, joined, pinPosition, muted }) => `${teamId}:${joined}:${pinPosition}:${muted}`,
+      )
+      .join("|"),
+  );
+  const pinned = $derived(Array.sort(Array.filter(circles.signals, isPinned), PIN_ORDER));
+  const pinnedDnd = new PinnedCircleDnd(() => pinned);
+  const ranked = $derived.by(() => {
+    void page.url.pathname;
+    void membershipKey;
+    void lists.activeHidden;
+
+    return untrack(() =>
+      sidebarCircles({
+        signals: circles.signals,
+        now: circles.now,
+        currentTeamId: circles.currentTeamId,
+        activeHidden: lists.activeHidden,
+      }),
+    );
+  });
+  const nothingJoined = $derived(circles.signals.length > 0 && joinedNothing(circles.signals));
+  const discover = useCircleDiscover(() => ({
+    signals: circles.signals,
+    now: circles.now,
+    enabled: nothingJoined,
+  }));
+  const rankedPeeks = $derived.by(() => {
+    void page.url.pathname;
+    void membershipKey;
+    void discover.infos.size;
+
+    return untrack(() =>
+      nothingJoined
+        ? sidebarPeeks({
+            signals: circles.signals,
+            currentTeamId: circles.currentTeamId,
+            order: discover.order,
+          })
+        : [],
+    );
+  });
+  const live = (rows: ReadonlyArray<{ readonly teamId: string }>) =>
+    Array.filterMap(rows, ({ teamId }) => Option.fromNullable(signalsById.get(teamId)));
+  const active = $derived(
+    Array.filter(live(ranked.active), ({ joined }) => joined || !nothingJoined),
+  );
+  const peeks = $derived(live(rankedPeeks));
+  const hiddenNews = $derived(
+    hasHiddenNews({
+      signals: circles.signals,
+      shownTeamIds: [...active, ...peeks].map(({ teamId }) => teamId),
+      external: false,
+    }),
+  );
+  const join = useZeroMutation(() => ({
+    mutator: mutators.circleMembership.join,
+    errorMessage: m.circles_join_failed(),
+    key: (args: { teamId: string }) => args.teamId,
+  }));
+  const hasCircles = $derived(circles.signals.some(({ team }) => !team.external));
+  const allCirclesHref = resolve("/circles/all");
+
+  const toggleActive = () => {
+    const hidden = !lists.activeHidden;
+
+    lists.setActiveHidden(hidden);
+    analytics.capture("sidebar_active_toggled", { hidden });
+  };
 </script>
 
 <SidebarSection
   sectionKey="circles"
   label={m.common_labels_circles()}
-  loading={teamsQuery.incompleteWithData}
+  loading={circles.incompleteWithData}
   loadingLabel={m.sidebar_circles_loading()}
   testId="circlesSidebar"
 >
-  <Sidebar.Menu>
-    {#if teamsQuery.error}
-      <TeamsError onRetry={() => teamsQuery.refetch()} />
-    {:else if memberships.length}
-      {#each memberships as membership (membership.id)}
-        {@const {
-            lastSeenActivityId,
-            notificationMode,
-            notificationsMutedAt,
-            notificationsMutedUntil,
-            team,
-          } = membership}
-        {#if team}
-          <TeamsCollapsible
-            isOwner={membership.role === "owner"}
-            {team}
-            {lastSeenActivityId}
-            {notificationMode}
-            {notificationsMutedAt}
-            {notificationsMutedUntil}
-            notificationCount={counts[team.id] ?? 0}
-          />
-        {/if}
+  <Sidebar.Menu {@attach pinnedDnd.gaps}>
+    {#if circles.error}
+      <TeamsError onRetry={() => circles.refetch()} />
+    {:else if hasCircles || pinned.length > 0}
+      <PinnedCircles dnd={pinnedDnd} {counts} />
+      {#each active as signal (signal.teamId)}
+        {@const { membership, team } = signal}
+        <TeamsCollapsible
+          isOwner={membership.role === "owner"}
+          {team}
+          lastSeenActivityId={membership.lastSeenActivityId}
+          chatReadEntryId={membership.chatReadEntryId}
+          notificationMode={membership.notificationMode}
+          notificationsMutedAt={membership.notificationsMutedAt}
+          notificationsMutedUntil={membership.notificationsMutedUntil}
+          notificationCount={counts[team.id] ?? 0}
+        />
       {/each}
-    {:else if teamsQuery.notFound || teamsQuery.current?.length}
+      {#each peeks as signal (signal.teamId)}
+        {@const { membership, team } = signal}
+        <TeamsCollapsible
+          isOwner={membership.role === "owner"}
+          {team}
+          lastSeenActivityId={membership.lastSeenActivityId}
+          chatReadEntryId={membership.chatReadEntryId}
+          notificationMode={membership.notificationMode}
+          notificationsMutedAt={membership.notificationsMutedAt}
+          notificationsMutedUntil={membership.notificationsMutedUntil}
+          notificationCount={0}
+          joinPending={join.isPendingFor(team.id)}
+          onJoin={() => void join.mutate({ teamId: team.id })}
+        />
+      {/each}
+      <SidebarSeeMoreRow
+        href={allCirclesHref}
+        label={m.sidebar_circles_see_more()}
+        active={page.url.pathname === allCirclesHref && !externalFilterFrom(page.url.searchParams)}
+        newsLabel={hiddenNews ? m.circles_sidebar_hidden_activity() : undefined}
+        menuLabel={m.circles_sidebar_all_circles_options()}
+        testId="allCirclesRow"
+      >
+        {#snippet menu()}
+          <DropdownContextMenu.Item onSelect={toggleActive}>
+            {#if lists.activeHidden}
+              <Eye class="mr-2 size-4" />
+              <span>{m.circles_sidebar_show_active()}</span>
+            {:else}
+              <EyeOff class="mr-2 size-4" />
+              <span>{m.circles_sidebar_hide_active()}</span>
+            {/if}
+          </DropdownContextMenu.Item>
+        {/snippet}
+        {#snippet prefetch()}
+          <CirclesAllPrefetch signals={circles.signals} />
+        {/snippet}
+      </SidebarSeeMoreRow>
+    {:else if circles.notFound || !circles.loading}
       <TeamsEmptyState {isAdmin} onClickCreateCircle={() => (createNewOpen = true)} />
     {:else}
       <TeamsSkeleton />
     {/if}
     {#if isAdmin}
-      <CreateCircle bind:open={createNewOpen} showMenuTrigger={memberships.length > 0} />
+      <CreateCircle bind:open={createNewOpen} showMenuTrigger={hasCircles} />
     {/if}
   </Sidebar.Menu>
 </SidebarSection>

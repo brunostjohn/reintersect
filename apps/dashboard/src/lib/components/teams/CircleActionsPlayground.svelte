@@ -124,7 +124,11 @@
     member: muted ? MUTED_MEMBER : UNMUTED_MEMBER,
     teamSlug: STORY_CIRCLE.slug,
   }));
-  const circleRead = useCircleReadState(() => ({ isUnread: unread, teamId: STORY_CIRCLE.id }));
+  const circleRead = useCircleReadState(() => ({
+    isUnread: unread,
+    teamId: STORY_CIRCLE.id,
+    chatEntryId: null,
+  }));
 </script>
 
 <QueryClientProvider client={queryClient}>

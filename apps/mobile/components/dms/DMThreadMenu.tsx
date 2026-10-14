@@ -1,4 +1,5 @@
 import type { Conversation } from "@/components/dms/dmContext";
+import type { NotificationMuteControls } from "@/components/notifications/notificationMute";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { useZero } from "@reintersect/database/zero/react";
@@ -7,6 +8,8 @@ import { mutators } from "@reintersect/zero";
 import * as Clipboard from "expo-clipboard";
 import { Stack } from "expo-router";
 import { useRef } from "react";
+import { personMuteRequest, personMuteState } from "@/components/dms/personMute";
+import { notificationMuteToolbarMenu } from "@/components/notifications/notificationMuteToolbarMenu";
 import { useFavouriteActions } from "@/hooks/useFavouriteActions";
 import { awaitAgentMutation } from "@/lib/agents/mutation";
 import { DASHBOARD_URL } from "@/lib/constants";
@@ -26,7 +29,7 @@ export const DMThreadMenu = ({ partnerId, conversation }: DMThreadMenuProps) => 
   const favourited = favourites.ready && favourites.rowFor(favourite) !== undefined;
   const pending = useRef(false);
   const unread = (conversation?.unreadCount ?? 0) > 0 || conversation?.markedUnreadAt != null;
-  const muted = conversation?.notificationsMutedAt != null;
+  const { muted, muteDescription } = personMuteState(conversation, Date.now());
 
   const settle = async (action: () => Promise<void>) => {
     if (pending.current) return;
@@ -63,16 +66,12 @@ export const DMThreadMenu = ({ partnerId, conversation }: DMThreadMenuProps) => 
       );
     });
 
-  const toggleMute = () =>
-    void settle(() =>
-      awaitAgentMutation(
-        zero.mutate(
-          muted
-            ? mutators.message.unmute({ fromMemberId: partnerId })
-            : mutators.message.mute({ conversationId: createId(), fromMemberId: partnerId }),
-        ),
-      ),
-    );
+  const muteControls: NotificationMuteControls = {
+    muted,
+    muteDescription,
+    setMute: (preset) =>
+      void settle(() => awaitAgentMutation(zero.mutate(personMuteRequest(partnerId, preset)))),
+  };
 
   const copyLink = () =>
     void settle(async () => {
@@ -112,15 +111,7 @@ export const DMThreadMenu = ({ partnerId, conversation }: DMThreadMenuProps) => 
           >
             {unread ? m.common_actions_mark_as_read() : m.common_actions_mark_as_unread()}
           </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction
-            icon={muted ? NATIVE_ICONS.bell : NATIVE_ICONS["bell-off"]}
-            iconRenderingMode="template"
-            onPress={toggleMute}
-          >
-            {muted
-              ? m.common_actions_unmute_notifications()
-              : m.common_actions_mute_notifications()}
-          </Stack.Toolbar.MenuAction>
+          {notificationMuteToolbarMenu(muteControls)}
         </Stack.Toolbar.Menu>
       </Stack.Toolbar.Menu>
     </Stack.Toolbar>

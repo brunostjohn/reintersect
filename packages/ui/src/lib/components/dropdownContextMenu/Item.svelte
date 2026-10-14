@@ -34,6 +34,8 @@
     onlyContextMenu?: boolean;
     destructive?: boolean;
     describedBy?: string;
+    "aria-label"?: string;
+    [dataAttribute: `data-${string}`]: string | boolean | undefined;
   }
 
   let {
@@ -60,11 +62,13 @@
     onlyContextMenu = false,
     destructive = false,
     describedBy = undefined,
+    ...rest
   }: Props = $props();
 </script>
 
 {#if sheet && ((contextOrDropdown === "contextMenu" && !onlyDropdown) || (contextOrDropdown === "dropdownMenu" && !onlyContextMenu))}
   <button
+    {...rest}
     type="button"
     disabled={contextOrDropdown === "contextMenu"
       ? (contextMenuDisabled ?? disabled)
@@ -96,6 +100,7 @@
   </button>
 {:else if !sheet && contextOrDropdown === "contextMenu" && !onlyDropdown}
   <ContextMenu.Item
+    {...rest}
     disabled={contextMenuDisabled ?? disabled}
     textValue={contextMenuTextValue ?? textValue}
     onSelect={contextMenuOnSelect ?? onSelect}
@@ -108,6 +113,7 @@
   </ContextMenu.Item>
 {:else if !sheet && contextOrDropdown === "dropdownMenu" && !onlyContextMenu}
   <Dropdown.Item
+    {...rest}
     disabled={dropdownDisabled ?? disabled}
     textValue={dropdownTextValue ?? textValue}
     onSelect={dropdownOnSelect ?? onSelect}

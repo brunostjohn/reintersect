@@ -167,6 +167,26 @@ describe("stack environment", () => {
     expect(environment).not.toHaveProperty("AI_SLACK_CIRCLE_PROPOSAL_MODEL");
   });
 
+  it("keeps every chat model call on the fake servers, whatever the shell inherited", () => {
+    const environment = createE2eEnvironment(lease, {
+      AI_KEY: "live-openrouter-key",
+      TYPESAFE_API_KEY: "live-typesafe-key",
+      TYPESAFE_BASE_URL: "https://api.typesafe.ai",
+      AI_STRUCTURING_ASSIGN_MODEL: "openai/gpt-6.1-sol",
+      AI_STRUCTURING_PLACEMENT_PRIMARY: "cascade",
+      STRUCTURING_VISIBILITY: "shadow",
+    });
+
+    expect(environment.AI_KEY).toBe("e2e-openrouter-key");
+    expect(environment.TYPESAFE_API_KEY).toBe("e2e-typesafe-key");
+    expect(environment.TYPESAFE_BASE_URL).toBe(`${environment.SLACK_API_BASE_URL}/__typesafe`);
+    expect(environment.AI_STRUCTURING_ASSIGN_MODEL).toBe("reintersect-e2e/assign");
+    expect(environment.AI_STRUCTURING_TIER2_MODEL).toBe("reintersect-e2e/assign-tier2");
+    expect(environment.AI_STRUCTURING_PROMISE_CHECK_MODEL).toBe("reintersect-e2e/promise_check");
+    expect(environment.AI_STRUCTURING_PLACEMENT_PRIMARY).toBe("frontier");
+    expect(environment.STRUCTURING_VISIBILITY).toBe("visible");
+  });
+
   it("gives the E2E backend and worker the E2E share app's origin", () => {
     const environment = createE2eEnvironment(lease, {
       STACK_SHARED_URL: "https://shared.inherited.reintersect.local:1355",

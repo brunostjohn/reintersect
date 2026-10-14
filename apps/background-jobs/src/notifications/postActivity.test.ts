@@ -4,7 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID, CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/effect/schema";
 import { AiObservabilityTestLayer, S3TestLayer } from "@reintersect/effect/test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, TestClock } from "effect";
 import { afterEach, beforeEach, vi } from "vitest";
 import { PostActivityNotification } from "#notifications/postActivity";
 import {
@@ -244,6 +244,17 @@ describe("PostActivityNotification", () => {
       expect(yield* postActivityDefinition.extractActivity(basePayload)).toEqual({
         id: activityIds[0],
         occurredAt: 1000,
+      });
+    }),
+  );
+
+  it.effect("starts a late-filed message's quiet window when the worker sees it", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1_801_000);
+
+      expect(yield* postActivityDefinition.extractActivity(basePayload)).toEqual({
+        id: activityIds[0],
+        occurredAt: 1_801_000,
       });
     }),
   );

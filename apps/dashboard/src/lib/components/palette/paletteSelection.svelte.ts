@@ -1,8 +1,9 @@
 import type { PalettePhase } from "$lib/search/state.svelte";
-import type { FileSearchResult, SearchResult } from "$lib/search/types";
+import type { FileSearchResult, ReplySearchResult, SearchResult } from "$lib/search/types";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import {
+  chatMessagePath,
   formatMessagePermalinkHash,
   formatReplyPermalinkHash,
   videoMomentSearch,
@@ -70,14 +71,18 @@ const fileDestination = (result: FileSearchResult) =>
           result.part && PAGED_PART_KINDS.has(result.part.kind) ? result.part.number : undefined,
       });
 
+const replyDestination = ({ id, postId, parentReplyId, circleSlug, chat }: ReplySearchResult) => {
+  if (!circleSlug) return undefined;
+  if (chat || postId === undefined) return chatMessagePath({ messageId: id, teamSlug: circleSlug });
+
+  return `${conversationPath(circleSlug, postId)}${formatReplyPermalinkHash({ replyId: id, parentReplyId })}`;
+};
+
 export const destinationOf = (result: SearchResult) =>
   Match.value(result).pipe(
     Match.discriminatorsExhaustive("kind")({
       post: ({ id, circleSlug }) => (circleSlug ? conversationPath(circleSlug, id) : undefined),
-      reply: ({ id, postId, parentReplyId, circleSlug }) =>
-        circleSlug
-          ? `${conversationPath(circleSlug, postId)}${formatReplyPermalinkHash({ replyId: id, parentReplyId })}`
-          : undefined,
+      reply: replyDestination,
       decision: ({ postId, circleSlug }) =>
         circleSlug ? conversationPath(circleSlug, postId) : undefined,
       member: ({ id }) => resolve(`/people/${id}`),
@@ -124,6 +129,8 @@ export const destinationOf = (result: SearchResult) =>
         postId
           ? conversationPath(circleSlug, postId)
           : `${resolve(`/circles/${circleSlug}/${provider}`)}${formatMessagePermalinkHash(id)}`,
+      directMessage: ({ id, partnerId }) =>
+        `${resolve(`/people/${partnerId}`)}${formatMessagePermalinkHash(id)}`,
       action: () => undefined,
       askAgent: () => undefined,
     }),
@@ -133,7 +140,7 @@ export const selectionRecordOf = (result: SearchResult) =>
   Match.value(result).pipe(
     Match.discriminatorsExhaustive("kind")({
       post: ({ id }) => ({ type: "post" as const, postId: id }),
-      reply: ({ postId }) => ({ type: "post" as const, postId }),
+      reply: ({ postId }) => (postId ? { type: "post" as const, postId } : null),
       decision: ({ decisionId, postId }) => ({
         type: "decision" as const,
         postId,
@@ -154,6 +161,7 @@ export const selectionRecordOf = (result: SearchResult) =>
       callTurn: ({ postId }) => ({ type: "post" as const, postId }),
       link: () => ({ type: "link" as const }),
       importedMessage: ({ postId }) => (postId ? { type: "post" as const, postId } : null),
+      directMessage: () => null,
       action: ({ id }) => ({ type: "action" as const, actionId: id }),
       askAgent: () => null,
     }),

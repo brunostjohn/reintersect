@@ -138,8 +138,7 @@ const PrismaLayer = Layer.succeed(PrismaService, {
       Effect.succeed([
         {
           id: "comment-1",
-          post: { team: { orgId: "org-1" }, teamId: "team-2" },
-          postId: "post-2",
+          post: { id: "post-2", team: { orgId: "org-1" }, teamId: "team-2" },
         },
       ]),
     ),

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { Effect } from "effect";
+import { initialChatReadEntryId } from "@reintersect/database/circleChat";
+import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
+import { Clock, Effect } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { completeMemberJoin } from "#workspaceDomains/memberJoin";
 
@@ -51,6 +53,72 @@ const seedJoiningWorkspace = Effect.fn("test.seedJoiningWorkspace")(function* ()
   });
 
   return { memberId, organizationId, privateTeamId, publicTeamId, userEmail, userId };
+});
+
+const seedPolicyCircles = Effect.fn("test.seedPolicyCircles")(function* (organizationId: string) {
+  const db = yield* PrismaService;
+
+  const everyoneTeamId = createId();
+  const defaultTeamId = createId();
+
+  yield* db.team.createMany({
+    data: [
+      {
+        id: everyoneTeamId,
+        name: "General",
+        slug: "general",
+        emoji: "💬",
+        visibility: "public",
+        joinPolicy: "everyone",
+        orgId: organizationId,
+      },
+      {
+        id: defaultTeamId,
+        name: "Onboarding",
+        slug: "onboarding",
+        emoji: "👋",
+        visibility: "public",
+        joinPolicy: "default",
+        orgId: organizationId,
+      },
+    ],
+  });
+
+  return { everyoneTeamId, defaultTeamId };
+});
+
+const seedOpenGenerals = Effect.fn("test.seedOpenGenerals")(function* (organizationId: string) {
+  const db = yield* PrismaService;
+
+  const oldest = createId();
+  const newer = createId();
+  const general = {
+    name: "General",
+    slug: "general",
+    emoji: "💬",
+    visibility: "public" as const,
+    orgId: organizationId,
+  };
+
+  yield* db.team.createMany({
+    data: [
+      { ...general, id: oldest, createdAt: new Date("2026-01-01T00:00:00.000Z") },
+      { ...general, id: newer, createdAt: new Date("2026-02-01T00:00:00.000Z") },
+    ],
+  });
+
+  return { oldest, newer };
+});
+
+const joinedAtByTeam = Effect.fn("test.joinedAtByTeam")(function* (memberId: string) {
+  const db = yield* PrismaService;
+
+  const teamMembers = yield* db.teamMember.findMany({
+    where: { memberId },
+    select: { teamId: true, joinedAt: true },
+  });
+
+  return new Map(teamMembers.map(({ teamId, joinedAt }) => [teamId, joinedAt !== null]));
 });
 
 describe("completeMemberJoin", () => {
@@ -117,43 +185,15 @@ describe("completeMemberJoin", () => {
 
         const teamMembers = yield* db.teamMember.findMany({
           where: { memberId },
-          select: { teamId: true, notificationMode: true },
+          select: { teamId: true, notificationMode: true, joinedAt: true },
         });
 
         expect(teamMembers.map((teamMember) => teamMember.teamId).sort()).toEqual(
           [privateTeamId, publicTeamId].sort(),
         );
         expect(teamMembers.every((teamMember) => teamMember.notificationMode === "all")).toBe(true);
-      },
-      Effect.provide(createServerTestLayer({ seed: true })),
-    ),
-    { timeout: 30_000 },
-  );
-
-  it.effect(
-    "adds only the listed circles when the join skips the public ones",
-    Effect.fn(
-      function* () {
-        const db = yield* PrismaService;
-
-        const { memberId, organizationId, privateTeamId, userEmail, userId } =
-          yield* seedJoiningWorkspace();
-
-        yield* completeMemberJoin({
-          memberId,
-          userId,
-          userEmail,
-          organizationId,
-          teamIds: [privateTeamId],
-          publicCircles: "skip",
-        });
-
-        const teamMembers = yield* db.teamMember.findMany({
-          where: { memberId },
-          select: { teamId: true },
-        });
-
-        expect(teamMembers).toEqual([{ teamId: privateTeamId }]);
+        expect(teamMembers.find(({ teamId }) => teamId === privateTeamId)?.joinedAt).not.toBeNull();
+        expect(teamMembers.find(({ teamId }) => teamId === publicTeamId)?.joinedAt).toBeNull();
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),
@@ -260,6 +300,178 @@ describe("completeMemberJoin", () => {
         expect(reactivated.notificationMode).toBe("relevant");
         expect(reactivated.notificationsMutedAt).toEqual(new Date("2030-01-01T00:00:00.000Z"));
         expect(reactivated.notificationsMutedUntil).toEqual(new Date("2030-01-08T00:00:00.000Z"));
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "joins the everyone and default circles and peeks the other public ones",
+    Effect.fn(
+      function* () {
+        const { memberId, organizationId, privateTeamId, publicTeamId, userEmail, userId } =
+          yield* seedJoiningWorkspace();
+        const { everyoneTeamId, defaultTeamId } = yield* seedPolicyCircles(organizationId);
+
+        yield* completeMemberJoin({ memberId, userId, userEmail, organizationId });
+
+        const joined = yield* joinedAtByTeam(memberId);
+
+        expect(joined.get(everyoneTeamId)).toBe(true);
+        expect(joined.get(defaultTeamId)).toBe(true);
+        expect(joined.get(publicTeamId)).toBe(false);
+        expect(joined.has(privateTeamId)).toBe(false);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "joins the oldest public General while no circle is everyone's yet",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { memberId, organizationId, privateTeamId, publicTeamId, userEmail, userId } =
+          yield* seedJoiningWorkspace();
+        const invited = yield* seedJoiningWorkspace();
+        const generals = yield* seedOpenGenerals(organizationId);
+        const invitedGenerals = yield* seedOpenGenerals(invited.organizationId);
+
+        yield* completeMemberJoin({ memberId, userId, userEmail, organizationId });
+        yield* completeMemberJoin({
+          memberId: invited.memberId,
+          userId: invited.userId,
+          userEmail: invited.userEmail,
+          organizationId: invited.organizationId,
+          teamIds: [invited.privateTeamId],
+        });
+
+        const joined = yield* joinedAtByTeam(memberId);
+        const invitedJoins = yield* joinedAtByTeam(invited.memberId);
+        const policies = yield* db.team.findMany({
+          where: { slug: "general", orgId: { in: [organizationId, invited.organizationId] } },
+          select: { joinPolicy: true },
+        });
+
+        expect(joined.get(generals.oldest)).toBe(true);
+        expect(joined.get(generals.newer)).toBe(false);
+        expect(joined.get(publicTeamId)).toBe(false);
+        expect(joined.has(privateTeamId)).toBe(false);
+        expect(Object.fromEntries(invitedJoins)).toEqual({
+          [invitedGenerals.oldest]: true,
+          [invitedGenerals.newer]: false,
+          [invited.publicTeamId]: false,
+          [invited.privateTeamId]: true,
+        });
+        expect(policies.map(({ joinPolicy }) => joinPolicy)).toEqual([
+          "open",
+          "open",
+          "open",
+          "open",
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "leaves an open General as a peek once a circle is everyone's",
+    Effect.fn(
+      function* () {
+        const { memberId, organizationId, userEmail, userId } = yield* seedJoiningWorkspace();
+        const { oldest, newer } = yield* seedOpenGenerals(organizationId);
+        const { everyoneTeamId } = yield* seedPolicyCircles(organizationId);
+
+        yield* completeMemberJoin({ memberId, userId, userEmail, organizationId });
+
+        const joined = yield* joinedAtByTeam(memberId);
+
+        expect(joined.get(everyoneTeamId)).toBe(true);
+        expect(joined.get(oldest)).toBe(false);
+        expect(joined.get(newer)).toBe(false);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "joins a peeking membership when its circle is one new members join",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { memberId, organizationId, userEmail, userId } = yield* seedJoiningWorkspace();
+        const { defaultTeamId } = yield* seedPolicyCircles(organizationId);
+
+        yield* db.teamMember.create({
+          data: {
+            id: createId(),
+            teamId: defaultTeamId,
+            memberId,
+            role: "member",
+            disabled: false,
+            joinedAt: null,
+          },
+        });
+
+        yield* completeMemberJoin({ memberId, userId, userEmail, organizationId });
+
+        const joined = yield* joinedAtByTeam(memberId);
+
+        expect(joined.get(defaultTeamId)).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "starts the member's chat read marker at each public circle's newest message, or when they joined",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { memberId, organizationId, publicTeamId, userEmail, userId } =
+          yield* seedJoiningWorkspace();
+        const busyTeamId = createId();
+        const latestStreamEntryId = createUlid(Date.parse("2026-10-01T09:00:00.000Z"));
+
+        yield* db.team.create({
+          data: {
+            id: busyTeamId,
+            name: "Launch",
+            slug: "launch",
+            emoji: "🚀",
+            visibility: "public",
+            orgId: organizationId,
+            latestStreamEntryId,
+          },
+        });
+
+        const before = yield* Clock.currentTimeMillis;
+
+        yield* completeMemberJoin({ memberId, userId, userEmail, organizationId });
+
+        const after = yield* Clock.currentTimeMillis;
+        const markers = yield* db.teamMember.findMany({
+          where: { memberId },
+          select: { teamId: true, chatReadEntryId: true },
+        });
+        const markerOf = (teamId: string) =>
+          markers.find((marker) => marker.teamId === teamId)?.chatReadEntryId ?? null;
+        const quiet = markerOf(publicTeamId) ?? "";
+        const joinedAt = decodeUlidTime(quiet);
+
+        expect(markers).toHaveLength(2);
+        expect(markerOf(busyTeamId)).toBe(latestStreamEntryId);
+        expect(quiet).toBe(initialChatReadEntryId({ latestStreamEntryId: null, at: joinedAt }));
+        expect(joinedAt).toBeGreaterThanOrEqual(before);
+        expect(joinedAt).toBeLessThanOrEqual(after);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),

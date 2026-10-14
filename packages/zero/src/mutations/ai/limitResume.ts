@@ -1,10 +1,11 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { activitySubjectKey, Cuid2Schema } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import { writableAgentConversationById } from "#helpers/index";
+import { clearActivityItemOnAct } from "#mutations/activityItem";
 import { StoredJsonValue } from "./messageParts.ts";
 
 const RESUME_AFTER_RESET_GRACE_MS = 60_000;
@@ -111,6 +112,11 @@ export const aiLimitResumeClientMutators = {
         id: limited.segmentId,
         part,
         updatedAt: now,
+      });
+      yield* clearActivityItemOnAct({
+        memberId,
+        subjectKey: activitySubjectKey("agentChat", conversationId),
+        act: "retry",
       });
 
       return Option.some({ failedStreamId: limited.card.data.failedStreamId, resetsAt, resumeAt });

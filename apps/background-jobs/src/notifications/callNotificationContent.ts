@@ -1,4 +1,5 @@
 import { PrismaService } from "@reintersect/database";
+import { circleCallOf } from "@reintersect/effect/calls";
 import { Effect, Option } from "effect";
 import { callConversationTitle, callPermalink } from "#calls/display";
 
@@ -9,7 +10,7 @@ export const loadCallNotificationContent = Effect.fn("CallNotification.loadConte
 ) {
   const db = yield* PrismaService;
 
-  const call = yield* db.call.findUnique({
+  const found = yield* db.call.findUnique({
     where: { id: callId },
     include: {
       post: { select: { id: true, title: true, aiGeneratedTitle: true } },
@@ -17,7 +18,11 @@ export const loadCallNotificationContent = Effect.fn("CallNotification.loadConte
       createdBy: { include: { user: true } },
     },
   });
-  if (call === null) return Option.none();
+  const circleCall = Option.flatMap(Option.fromNullable(found), circleCallOf);
+
+  if (Option.isNone(circleCall)) return Option.none();
+
+  const call = circleCall.value;
 
   const conversationTitle = yield* callConversationTitle(call.post);
   const callTitle = call.title?.trim() || undefined;

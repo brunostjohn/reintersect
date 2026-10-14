@@ -6,7 +6,7 @@
 </script>
 
 <Card.Root
-  class="dark relative overflow-hidden light:border-0 light:shadow-lg light:ring-1 light:ring-black/10"
+  class="dark relative overflow-hidden rounded-xl light:border-0 light:shadow-lg light:ring-1 light:ring-black/10"
 >
   <LaserFlow
     class="absolute inset-0"

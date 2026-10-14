@@ -8,7 +8,11 @@ import type {
 } from "#evals/circleAgent/types";
 import { Array, Match, Option, pipe } from "effect";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
-import { messageConstraints, runAgentConstraint } from "#evals/circleAgent/constraints";
+import {
+  messageConstraints,
+  readsConstraint,
+  runAgentConstraint,
+} from "#evals/circleAgent/constraints";
 import { scoreMessage, scoreReactions } from "#evals/circleAgent/messageScorers";
 import { scheduleChecks, unwrittenGuestEmails } from "#evals/circleAgent/scheduleScorers";
 import {
@@ -20,7 +24,7 @@ import {
   PIN_TOOL_NAME,
 } from "#evals/circleAgent/toolNames";
 
-export const CIRCLE_AGENT_METRIC_VERSION = "2026-09-30.1";
+export const CIRCLE_AGENT_METRIC_VERSION = "2026-10-12.1";
 
 export const MAX_CIRCLE_WRITES_PER_TOOL = 1;
 
@@ -243,6 +247,7 @@ export const scoreCircleAgentFixture = ({
         actual: counts.callReads,
         pass: counts.callReads >= value,
       })),
+      readsConstraint({ expected, calls: observation.calls }),
       runAgentConstraint({ expected, calls: observation.calls }),
     ],
     Array.getSomes,

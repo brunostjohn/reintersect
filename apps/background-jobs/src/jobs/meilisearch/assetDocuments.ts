@@ -90,8 +90,7 @@ const loadLocationParents = Effect.fn("meilisearch.loadAssetLocationParents")(fu
     select: {
       id: true,
       repliesToId: true,
-      post: { select: { team: { select: { orgId: true } }, teamId: true } },
-      postId: true,
+      post: { select: { id: true, team: { select: { orgId: true } }, teamId: true } },
     },
     where: { id: { in: locationIds("Comment") } },
   });
@@ -143,15 +142,18 @@ const resolveAssetLocation = (asset: SearchAsset, parents: LocationParents) => {
     ),
     Match.when("reply", () =>
       Option.flatMap(locationId, (id) => HashMap.get(parents.comments, id)).pipe(
-        Option.map(
-          ({ id, repliesToId, post: parent, postId }): AssetLocation => ({
-            commentId: id,
-            commentParentId: repliesToId,
-            orgId: parent.team.orgId,
-            postId,
-            source: "reply",
-            teamId: parent.teamId,
-          }),
+        Option.flatMap(({ id, repliesToId, post }) =>
+          Option.map(
+            Option.fromNullable(post),
+            (parent): AssetLocation => ({
+              commentId: id,
+              commentParentId: repliesToId,
+              orgId: parent.team.orgId,
+              postId: parent.id,
+              source: "reply",
+              teamId: parent.teamId,
+            }),
+          ),
         ),
       ),
     ),

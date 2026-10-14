@@ -45,4 +45,11 @@
       --blobatar-play: running;
     }
   }
+
+  @container style(--mo-amp: 0) {
+    .blobatar-avatar :global(.mo-root:not(.mo-always)),
+    .blobatar-avatar :global(.mo-root:not(.mo-always) *) {
+      animation-name: none;
+    }
+  }
 </style>

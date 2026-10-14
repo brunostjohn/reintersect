@@ -3,11 +3,11 @@
   import { m } from "@reintersect/copy/messages";
   import { RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { Array, Match, Option } from "effect";
+  import { ListOrigin, pageScrollIO, revealWithin } from "$lib/components/pageRows";
   import { isMenuKey } from "./menuTargets";
   import NavOption from "./NavOption.svelte";
   import NewCircleDialog from "./NewCircleDialog.svelte";
   import NewCircleOption from "./NewCircleOption.svelte";
-  import { ListOrigin, pageScrollIO, revealWithin } from "./pageScroll.svelte";
   import { useWorkbench } from "./workbench.svelte";
   import { clampIndex, entryKey, entryView, NAV_ROW_PX, navSlots, viewKey } from "./workbenchView";
 

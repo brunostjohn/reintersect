@@ -9,6 +9,11 @@ import { SYSTEM_MESSAGE_TAG, stripSystemMetadata } from "@reintersect/effect/uti
 import { APICallError, simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { Array, Option, pipe } from "effect";
+import {
+  CIRCLE_REPLY_FIXTURE_MODEL_ID,
+  circleReplyDelayMs,
+  circleReplyStep,
+} from "#ai/fixtureCircleReply";
 import { LONG_CODING_TURN_ANSWER, LONG_CODING_TURN_STEPS } from "#ai/fixtureLongCodingTurn";
 import { COMPACTION_REQUEST_KIND } from "#ai/prompts/index";
 
@@ -267,6 +272,34 @@ const SCRIPTED_FIXTURES: Record<string, () => FixtureScript> = {
   }),
 };
 
+const circleReplyChunks = (options: LanguageModelV4CallOptions) => {
+  const message = promptText(options.prompt);
+  const toolResults = toolResultsThisTurn(options.prompt);
+  const step = circleReplyStep({
+    message,
+    toolResults,
+    offers: (toolName) => offersTool(options, toolName),
+  });
+
+  return {
+    initialDelayInMs: toolResults === 0 ? circleReplyDelayMs(message) : 0,
+    chunkDelayInMs: 20,
+    chunks:
+      step._tag === "ToolCall"
+        ? [
+            STREAM_START,
+            {
+              type: "tool-call" as const,
+              toolCallId: step.toolCallId,
+              toolName: step.toolName,
+              input: step.input,
+            },
+            TOOL_FINISH,
+          ]
+        : [STREAM_START, ...textParts("fixturetext", step.text), FINISH],
+  };
+};
+
 interface FixtureStreamOptions {
   modelId: string;
   options: LanguageModelV4CallOptions;
@@ -286,6 +319,8 @@ const fixtureChunks = ({ modelId, options }: FixtureStreamOptions) => {
   const scripted = SCRIPTED_FIXTURES[modelId];
 
   if (scripted) return scripted();
+
+  if (modelId === CIRCLE_REPLY_FIXTURE_MODEL_ID) return circleReplyChunks(options);
 
   if (modelId === "fixture:long-coding-turn") {
     return {

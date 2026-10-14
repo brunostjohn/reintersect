@@ -52,6 +52,8 @@ const messageContent = (tail = ""): JSONContent => ({
   ],
 });
 
+const mutedConversationQueries: unknown[] = [];
+
 const makePrismaLayer = ({
   content = messageContent(),
   createManyAndReturn = vi.fn(),
@@ -63,8 +65,11 @@ const makePrismaLayer = ({
 } = {}) =>
   Layer.succeed(PrismaService, {
     memberChatConversation: {
-      findUnique: () =>
-        Effect.succeed(mutedAt === undefined ? null : { notificationsMutedAt: mutedAt }),
+      findFirst: (query: unknown) => {
+        mutedConversationQueries.push(query);
+
+        return Effect.succeed(mutedAt === undefined ? null : { id: "conversation-muted" });
+      },
     },
     memberChatMessage: {
       findFirst: () => Effect.succeed({ toMemberId: RECIPIENT_ID }),
@@ -145,6 +150,25 @@ describe("NewDirectMessageNotification recipients", () => {
 
       expect(findFirst).toHaveBeenCalledTimes(2);
       expect(publications).toStrictEqual([]);
+    }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
+  });
+
+  it.effect("leaves out a recipient who has the DM open, so they get no item either", () => {
+    const prismaLayer = Layer.succeed(PrismaService, {
+      memberChatMessage: { findFirst: () => Effect.succeed({ toMemberId: RECIPIENT_ID }) },
+    } as never);
+
+    return Effect.gen(function* () {
+      const membersToNotify = NewDirectMessageNotification.membersToNotify(
+        { messageId: MESSAGE_ID },
+        { actorId: SENDER_ID },
+      );
+
+      expect(yield* membersToNotify).toStrictEqual([RECIPIENT_ID]);
+
+      yield* addViewingPresence(RECIPIENT_ID, yield* Clock.currentTimeMillis);
+
+      expect(yield* membersToNotify).toStrictEqual([]);
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
 
@@ -290,6 +314,32 @@ describe("NewDirectMessageNotification transient delivery", () => {
       expect(createManyAndReturn).not.toHaveBeenCalled();
       expect(publications).toStrictEqual([]);
       expect(yield* webPush.getSentNotifications).toStrictEqual([]);
+    }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
+  });
+
+  it.effect("asks only for a running mute, so an ended timed mute lets the alert through", () => {
+    mutedConversationQueries.length = 0;
+    const prismaLayer = makePrismaLayer();
+
+    return Effect.gen(function* () {
+      yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID }),
+      });
+
+      expect(mutedConversationQueries).toStrictEqual([
+        {
+          where: {
+            fromMemberId: SENDER_ID,
+            toMemberId: RECIPIENT_ID,
+            notificationsMutedAt: { not: null },
+            OR: [
+              { notificationsMutedUntil: null },
+              { notificationsMutedUntil: { gt: expect.any(Date) } },
+            ],
+          },
+          select: { id: true },
+        },
+      ]);
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
 

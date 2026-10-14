@@ -231,3 +231,126 @@ describe("CallStartedNotification", () => {
     },
   );
 });
+
+const PARTNER_ID = "member-partner";
+
+const livePairCall = callRecord({
+  teamId: null,
+  postId: null,
+  post: null,
+  team: null,
+  dmMemberAId: CALL_CREATOR_ID,
+  dmMemberBId: PARTNER_ID,
+  status: "live",
+  scheduledFor: new Date("2026-09-24T22:00:00.000Z"),
+  timeZone: "America/Los_Angeles",
+  title: null,
+  participants: [{ memberId: PARTNER_ID }],
+});
+
+const pairPeople = [
+  {
+    id: CALL_CREATOR_ID,
+    timeZone: null,
+    user: {
+      name: "Ada Lovelace",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      image: null,
+      imageTransformedAt: null,
+    },
+  },
+  {
+    id: PARTNER_ID,
+    timeZone: "America/New_York",
+    user: {
+      name: "Grace Hopper",
+      firstName: "Grace",
+      lastName: "Hopper",
+      image: null,
+      imageTransformedAt: null,
+    },
+  },
+];
+
+const pairPayload = { callId: CALL_ID, startedByMemberId: CALL_CREATOR_ID, excludedMemberIds: [] };
+
+const pairPrisma = (
+  call: object | null,
+  createManyAndReturn = vi.fn(() => Effect.succeed([])),
+) => ({
+  teamMember: { findMany: () => Effect.succeed([]) },
+  call: { findUnique: () => Effect.succeed(call), findFirst: () => Effect.succeed(call) },
+  member: {
+    count: () => Effect.succeed(1),
+    findMany: () => Effect.succeed(pairPeople),
+  },
+  notification: { createManyAndReturn },
+});
+
+describe("CallStartedNotification for a planned call between two people", () => {
+  it.effect("tells the other person, and nobody when the call was not planned", () =>
+    Effect.gen(function* () {
+      const planned = yield* notification
+        .membersToNotify(pairPayload, { actorId: CALL_CREATOR_ID })
+        .pipe(Effect.provide(callNotificationTestLayer(pairPrisma(livePairCall))));
+      const fromPartner = yield* notification
+        .membersToNotify({ ...pairPayload, startedByMemberId: PARTNER_ID }, { actorId: PARTNER_ID })
+        .pipe(Effect.provide(callNotificationTestLayer(pairPrisma(livePairCall))));
+      const rung = yield* notification
+        .membersToNotify(pairPayload, { actorId: CALL_CREATOR_ID })
+        .pipe(Effect.provide(callNotificationTestLayer(pairPrisma(null))));
+
+      expect(planned).toStrictEqual([PARTNER_ID]);
+      expect(fromPartner).toStrictEqual([CALL_CREATOR_ID]);
+      expect(rung).toStrictEqual([]);
+    }),
+  );
+
+  it.effect("names who started it and opens the call, in the reader's own time zone", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+
+    return Effect.gen(function* () {
+      yield* notification.run(pairPayload, { actorId: CALL_CREATOR_ID });
+
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            memberId: PARTNER_ID,
+            subject: "Ada started your call",
+            body: "Planned for Thu, Sep 24, 6:00 PM EDT.",
+            deleteKeys: [NotificationKeys.call(CALL_ID)],
+            readKeys: [
+              NotificationKeys.call(CALL_ID),
+              NotificationKeys.conversation(CALL_CREATOR_ID),
+            ],
+            redirectUrl: expect.stringContaining(`/people/${CALL_CREATOR_ID}/call/${CALL_ID}`),
+            data: expect.objectContaining({
+              workflow: "call-started",
+              partnerMemberId: CALL_CREATOR_ID,
+              actor: { id: CALL_CREATOR_ID, firstName: "Ada", lastName: "Lovelace" },
+            }),
+          }),
+        ],
+      });
+    }).pipe(
+      Effect.provide(callNotificationTestLayer(pairPrisma(livePairCall, createManyAndReturn))),
+    );
+  });
+
+  it.effect("stays quiet once the call is no longer live", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+
+    return Effect.gen(function* () {
+      yield* notification.run(pairPayload, { actorId: CALL_CREATOR_ID });
+
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    }).pipe(
+      Effect.provide(
+        callNotificationTestLayer(
+          pairPrisma({ ...livePairCall, status: "ended" }, createManyAndReturn),
+        ),
+      ),
+    );
+  });
+});

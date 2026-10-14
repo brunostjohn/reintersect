@@ -10,11 +10,12 @@ const replyDocument = (text: string) => ({
 });
 
 test.describe("Settings — API keys", () => {
-  test("uses a read-write key for a live SDK reply lifecycle, then revokes it", async ({
+  test("uses a read-write key for a live SDK reply lifecycle, then revokes and deletes it", async ({
     adminPage: page,
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       name: `Public API journey ${shortId()}`,
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -55,12 +56,12 @@ test.describe("Settings — API keys", () => {
       await expect(saveDialog).not.toBeVisible();
 
       const keyRow = page
-        .getByRole("row")
+        .locator("[data-api-key-row]")
         .filter({ has: page.getByText(keyName, { exact: true }) });
       await expect(keyRow).toBeVisible({ timeout: 30_000 });
       await expect(keyRow).toContainText("Read and write");
-      await expect(keyRow).toContainText("Active");
-      await expect(keyRow.getByRole("cell").nth(1)).toContainText("••••••••••••");
+      await expect(keyRow).not.toContainText("Revoked");
+      await expect(keyRow.locator("code")).toContainText("••••");
       await expect(keyRow).not.toContainText(apiKey);
 
       const client = createReintersectClient({
@@ -101,12 +102,18 @@ test.describe("Settings — API keys", () => {
 
         await page.goto("/settings/developer/api-keys");
         await expect(keyRow).toBeVisible({ timeout: 30_000 });
-        await keyRow.getByRole("button", { name: `Revoke ${keyName}` }).click();
+        await keyRow.getByRole("button", { name: `Actions for ${keyName}` }).click();
+        await page.getByRole("menuitem", { name: "Revoke key" }).click();
 
         const revokeDialog = page.getByRole("alertdialog", { name: "Revoke API key?" });
         await expect(revokeDialog).toBeVisible();
         await revokeDialog.getByRole("button", { name: "Revoke key" }).click();
         await expect(revokeDialog).not.toBeVisible();
+        await expect(keyRow).toHaveCount(0, { timeout: 30_000 });
+
+        await page.getByRole("button", { name: "Filter: Active" }).click();
+        await page.getByRole("menuitemradio", { name: /^Revoked/ }).click();
+        await expect(page).toHaveURL((url) => url.searchParams.get("status") === "revoked");
         await expect(keyRow).toContainText("Revoked", { timeout: 30_000 });
 
         const afterRevocation = await client.identity.whoami();
@@ -114,6 +121,15 @@ test.describe("Settings — API keys", () => {
         expect(afterRevocation.data).toBeNull();
         expect(afterRevocation.error).toBeInstanceOf(ReintersectApiKeyInvalidError);
         expect(afterRevocation.error?._tag).toBe("ReintersectApiKeyInvalidError");
+
+        await keyRow.getByRole("button", { name: `Actions for ${keyName}` }).click();
+        await page.getByRole("menuitem", { name: "Delete key" }).click();
+
+        const deleteDialog = page.getByRole("alertdialog", { name: "Delete API key?" });
+        await expect(deleteDialog).toBeVisible();
+        await deleteDialog.getByRole("button", { name: "Delete key" }).click();
+        await expect(deleteDialog).not.toBeVisible();
+        await expect(keyRow).toHaveCount(0, { timeout: 30_000 });
       } finally {
         await client.close();
       }

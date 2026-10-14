@@ -12,6 +12,7 @@ import AppStartupInteractions from "./AppStartupInteractions.svelte";
 const mocks = vi.hoisted(() => ({
   startup: undefined as { pending: boolean } | undefined,
   idle: undefined as { current: boolean } | undefined,
+  armAfter: undefined as (() => boolean) | undefined,
   composerMounted: vi.fn(),
   paletteMounted: vi.fn(),
 }));
@@ -20,11 +21,12 @@ const idle = $state({ current: false });
 
 vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => mocks.startup }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
-vi.mock("$lib/stores/activeCircle.svelte", () => ({
-  useActiveCircle: () => ({ circleId: "circle-test" }),
-}));
 vi.mock("$lib/hooks", () => ({
-  useIdleArmed: () => mocks.idle,
+  IDLE_ARM_TIMEOUT_MS: 2000,
+  useIdleArmed: (_timeoutMs: number, armAfter: () => boolean) => {
+    mocks.armAfter = armAfter;
+    return mocks.idle;
+  },
   useIsDesktop: () => ({ current: false }),
 }));
 vi.mock("$lib/components/composer/Composer.svelte", () => ({
@@ -46,6 +48,7 @@ beforeEach(() => {
   idle.current = false;
   mocks.startup = startup;
   mocks.idle = idle;
+  mocks.armAfter = undefined;
   composerState.open = false;
   paletteState.close();
   dialogHandoff.settle();
@@ -66,27 +69,39 @@ const keydown = (key: string, modifiers: KeyboardEventInit = {}) => {
   return event;
 };
 
-test("keeps app shortcuts disabled until startup releases", () => {
-  render(AppStartupInteractions);
+const mod = () => (detectPlatform() === "mac" ? { metaKey: true } : { ctrlKey: true });
 
-  const shiftN = keydown("N", { shiftKey: true });
-  const mod = detectPlatform() === "mac" ? { metaKey: true } : { ctrlKey: true };
-  const modK = keydown("k", mod);
-
-  expect(composerState.open).toBe(false);
-  expect(paletteState.open).toBe(false);
-  expect(shiftN.defaultPrevented).toBe(false);
-  expect(modK.defaultPrevented).toBe(false);
-
+const releaseStartup = () => {
   if (!mocks.startup) throw new Error("Expected startup context");
   mocks.startup.pending = false;
   flushSync();
+};
 
-  expect(keydown("N", { shiftKey: true }).defaultPrevented).toBe(true);
-  expect(composerState.open).toBe(true);
-  expect(keydown("k", mod).defaultPrevented).toBe(true);
+test("keeps app shortcuts disabled until startup releases", () => {
+  render(AppStartupInteractions);
+
+  const modK = keydown("k", mod());
+
+  expect(paletteState.open).toBe(false);
+  expect(modK.defaultPrevented).toBe(false);
+
+  releaseStartup();
+  composerState.open = true;
+  flushSync();
+
+  expect(keydown("k", mod()).defaultPrevented).toBe(true);
   expect(composerState.open).toBe(false);
   expect(paletteState.open).toBe(true);
+});
+
+test("never opens the composer from Shift+N", () => {
+  render(AppStartupInteractions);
+  releaseStartup();
+
+  const shiftN = keydown("N", { shiftKey: true });
+
+  expect(shiftN.defaultPrevented).toBe(false);
+  expect(composerState.open).toBe(false);
 });
 
 test("defers open portal components and preserves their queued state", () => {
@@ -96,9 +111,7 @@ test("defers open portal components and preserves their queued state", () => {
   expect(mocks.composerMounted).not.toHaveBeenCalled();
   expect(mocks.paletteMounted).not.toHaveBeenCalled();
 
-  if (!mocks.startup) throw new Error("Expected startup context");
-  mocks.startup.pending = false;
-  flushSync();
+  releaseStartup();
 
   expect(mocks.composerMounted).toHaveBeenCalledOnce();
 
@@ -106,5 +119,23 @@ test("defers open portal components and preserves their queued state", () => {
   paletteState.open = true;
   flushSync();
 
+  expect(mocks.paletteMounted).toHaveBeenCalledOnce();
+});
+
+test("arms the idle mount only once startup has released", () => {
+  render(AppStartupInteractions);
+
+  expect(mocks.armAfter?.()).toBe(false);
+
+  releaseStartup();
+
+  expect(mocks.armAfter?.()).toBe(true);
+  expect(mocks.composerMounted).not.toHaveBeenCalled();
+  expect(mocks.paletteMounted).not.toHaveBeenCalled();
+
+  idle.current = true;
+  flushSync();
+
+  expect(mocks.composerMounted).toHaveBeenCalledOnce();
   expect(mocks.paletteMounted).toHaveBeenCalledOnce();
 });

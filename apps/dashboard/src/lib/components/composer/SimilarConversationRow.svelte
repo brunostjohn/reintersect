@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SimilarConversationHit } from "$lib/components/composer/similarConversationsQuery";
   import { resolve } from "$app/paths";
+  import { conversationHitTitle } from "$lib/search/conversationHit";
 
   interface Props {
     hit: SimilarConversationHit;
@@ -22,6 +23,6 @@
     {hit.circle.name}
   </span>
   <span class="truncate text-sm text-foreground">
-    {hit.titleWithoutMarkdown || hit.betterTitle}
+    {conversationHitTitle(hit)}
   </span>
 </a>

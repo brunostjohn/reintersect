@@ -1,5 +1,5 @@
 import type { Prisma } from "@reintersect/database";
-import type { CircleMember, ListenerCall } from "./types";
+import type { CircleMember, ListenerCall, ListeningCall } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { displayNameForParticipant } from "@reintersect/effect/calls";
 import { userDisplayName } from "@reintersect/effect/utils";
@@ -38,23 +38,37 @@ export const loadListenerCall = Effect.fn("calls.listener.loadCall")(function* (
   return pipe(
     Option.fromNullable(row),
     Option.filter((call) => call.status === "live"),
-    Option.map(
-      (call): ListenerCall => ({
+    Option.map((call): ListeningCall => {
+      const base = {
         callId: call.id,
         roomName: call.roomName,
         organizationId: call.organizationId,
-        teamId: call.teamId,
-        postId: call.postId,
-        teamSlug: call.team.slug,
         createdByMemberId: call.createdById,
         createdByUserId: call.createdBy.userId,
-      }),
-    ),
+      };
+
+      return {
+        ...base,
+        circle: Option.map(
+          Option.all({
+            teamId: Option.fromNullable(call.teamId),
+            postId: Option.fromNullable(call.postId),
+            team: Option.fromNullable(call.team),
+          }),
+          ({ teamId, postId, team }): ListenerCall => ({
+            ...base,
+            teamId,
+            postId,
+            teamSlug: team.slug,
+          }),
+        ),
+      };
+    }),
   );
 });
 
 interface KeytermsOptions {
-  readonly teamId: string;
+  readonly teamId: string | null;
   readonly participantNames: ReadonlyArray<string>;
 }
 
@@ -62,7 +76,10 @@ const keytermsFor = Effect.fn("calls.listener.keyterms")(function* ({
   teamId,
   participantNames,
 }: KeytermsOptions) {
-  const roster = yield* loadCircleMembers(teamId).pipe(
+  const roster = yield* Effect.transposeMapOption(Option.fromNullable(teamId), (circleId) =>
+    loadCircleMembers(circleId),
+  ).pipe(
+    Effect.map(Option.getOrElse(() => Array.empty<CircleMember>())),
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Could not load the workspace's names for the transcriber", cause).pipe(
         Effect.as(Array.empty<CircleMember>()),

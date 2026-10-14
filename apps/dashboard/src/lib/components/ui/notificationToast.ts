@@ -6,5 +6,8 @@ const AppStreamDigestDataSchema = Schema.Struct({
   delivery: Schema.Literal("digest"),
 });
 
+const CallRingingDataSchema = Schema.Struct({ workflow: Schema.Literal("call-ringing") });
+
 export const shouldPresentNotificationToast = (delivery: Pick<NotificationDelivery, "data">) =>
-  Option.isNone(Schema.decodeUnknownOption(AppStreamDigestDataSchema)(delivery.data));
+  Option.isNone(Schema.decodeUnknownOption(AppStreamDigestDataSchema)(delivery.data)) &&
+  Option.isNone(Schema.decodeUnknownOption(CallRingingDataSchema)(delivery.data));

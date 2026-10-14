@@ -1,4 +1,5 @@
 import type { Prisma } from "@reintersect/database";
+import { Option } from "effect";
 
 export const CALL_SELECT = {
   id: true,
@@ -40,7 +41,25 @@ export const CALL_SELECT = {
   },
 } satisfies Prisma.CallSelect;
 
-export type MemoryCall = Prisma.CallGetPayload<{ select: typeof CALL_SELECT }>;
+type MemoryCallPayload = Prisma.CallGetPayload<{ select: typeof CALL_SELECT }>;
+
+export interface MemoryCall extends Omit<MemoryCallPayload, "teamId" | "postId" | "team" | "post"> {
+  readonly teamId: string;
+  readonly postId: string;
+  readonly team: NonNullable<MemoryCallPayload["team"]>;
+  readonly post: NonNullable<MemoryCallPayload["post"]>;
+}
+
+export const circleMemoryCall = ({ teamId, postId, team, post, ...row }: MemoryCallPayload) =>
+  Option.map(
+    Option.all({
+      teamId: Option.fromNullable(teamId),
+      postId: Option.fromNullable(postId),
+      team: Option.fromNullable(team),
+      post: Option.fromNullable(post),
+    }),
+    (scope): MemoryCall => ({ ...row, ...scope }),
+  );
 
 export const SEGMENT_SELECT = {
   id: true,
@@ -83,7 +102,18 @@ export const MIRROR_CALL_SELECT = {
   },
 } satisfies Prisma.CallSelect;
 
-export type MirrorCall = Prisma.CallGetPayload<{ select: typeof MIRROR_CALL_SELECT }>;
+type MirrorCallPayload = Prisma.CallGetPayload<{ select: typeof MIRROR_CALL_SELECT }>;
+
+export interface MirrorCall extends Omit<MirrorCallPayload, "teamId" | "postId"> {
+  readonly teamId: string;
+  readonly postId: string;
+}
+
+export const circleMirrorCall = ({ teamId, postId, ...row }: MirrorCallPayload) =>
+  Option.map(
+    Option.all({ teamId: Option.fromNullable(teamId), postId: Option.fromNullable(postId) }),
+    (scope): MirrorCall => ({ ...row, ...scope }),
+  );
 
 export type MirrorParticipant = MirrorCall["participants"][number];
 

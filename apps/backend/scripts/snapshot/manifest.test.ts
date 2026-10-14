@@ -125,6 +125,22 @@ describe("snapshot manifest", () => {
     );
   });
 
+  it("writes messages, calls and circles before the promises and follow-ups that point at them", () => {
+    const order = SNAPSHOT_TABLES.map((entry) => entry.table);
+
+    expect(order.indexOf("MemberChatMessage")).toBeLessThan(order.indexOf("MemberPromise"));
+    expect(order.indexOf("TeamMessageBoardPostComment")).toBeLessThan(
+      order.indexOf("MemberPromise"),
+    );
+    expect(order.indexOf("Call")).toBeLessThan(order.indexOf("MemberPromise"));
+    expect(order.indexOf("Team")).toBeLessThan(order.indexOf("MemberPromise"));
+    expect(order.indexOf("MemberPromise")).toBeLessThan(order.indexOf("MemberPromiseCounterpart"));
+    expect(order.indexOf("MemberChatMessage")).toBeLessThan(order.indexOf("FollowUp"));
+    expect(order.indexOf("TeamMessageBoardPostComment")).toBeLessThan(order.indexOf("FollowUp"));
+    expect(order.indexOf("Team")).toBeLessThan(order.indexOf("DmMoveRequest"));
+    expect(order.indexOf("member")).toBeLessThan(order.indexOf("DmPairState"));
+  });
+
   it("keeps the export free of write statements", async () => {
     const source = await readFile(join(snapshotDirectory, "export.ts"), "utf8");
 

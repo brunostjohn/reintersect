@@ -1,0 +1,170 @@
+<script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
+  import type { Snippet } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+  import type { ConversationCard, StatusHistoryItem } from "$lib/components/circleChat/types";
+  import type { PanePlacement } from "./ConversationPaneLayout.svelte";
+  import type { PaneAgreement, PaneDecision } from "./paneRows";
+  import { m } from "@reintersect/copy/messages";
+  import { cn, Skeleton } from "@reintersect/ui";
+  import ConversationTitleInput from "$lib/components/circleChat/corrections/ConversationTitleInput.svelte";
+  import {
+    MachineText,
+    SmartLine,
+    StatusChip,
+    statusChipLabel,
+  } from "$lib/components/circleChat/primitives";
+  import PaneActions from "./PaneActions.svelte";
+  import PaneDecisionJump from "./PaneDecisionJump.svelte";
+  import PanePeople from "./PanePeople.svelte";
+  import PaneSections from "./PaneSections.svelte";
+  import PaneStatusHistory from "./PaneStatusHistory.svelte";
+  import { panePeople } from "./paneRows";
+
+  interface Props {
+    card: ConversationCard | null;
+    history: ReadonlyArray<StatusHistoryItem>;
+    agreement: PaneAgreement | null;
+    decision: PaneDecision | null;
+    decisionJump: (() => void) | null;
+    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>> | undefined;
+    teamSlug: string;
+    placement: PanePlacement;
+    ready?: boolean;
+    renaming: boolean;
+    actionsPending: boolean;
+    writable: boolean;
+    closeButton: Snippet;
+    menu: Snippet;
+    publicChip?: Snippet;
+    anchor: Attachment<HTMLElement>;
+    onrenamed: () => void;
+    onjump: (messageId: string) => void;
+    reason?: Snippet;
+    actions?: Snippet;
+    leading?: Snippet;
+  }
+
+  const {
+    card,
+    history,
+    agreement,
+    decision,
+    decisionJump,
+    post,
+    teamSlug,
+    placement,
+    ready = true,
+    renaming,
+    actionsPending,
+    writable,
+    closeButton,
+    menu,
+    publicChip,
+    anchor,
+    onrenamed,
+    onjump,
+    reason,
+    actions,
+    leading,
+  }: Props = $props();
+
+  const people = $derived(card === null ? [] : panePeople(card));
+  const decided = $derived(decision !== null && card?.status.phase === "decided");
+  const showHistory = $derived(history.length > (decided ? 0 : 1));
+  const titleClass = "text-[15px] font-semibold leading-5 [text-wrap:pretty]";
+</script>
+
+<div class="flex min-w-0 items-center gap-2" {@attach anchor} data-pane-header-title-row="">
+  {@render leading?.()}
+  {#if placement === "drawer"}
+    {@render closeButton()}
+  {/if}
+
+  <div class="min-w-0 flex-1" data-pane-header-title="">
+    {#if card === null}
+      <Skeleton class="h-4 w-3/4" />
+    {:else if renaming}
+      <ConversationTitleInput postId={card.postId} title={card.title} onclose={onrenamed} />
+    {:else if card.titleSource === "machine"}
+      <h2 class="min-w-0">
+        <MachineText wrap class={cn(titleClass, "text-primary")}>
+          <span class="line-clamp-2">{card.title}</span>
+        </MachineText>
+      </h2>
+    {:else}
+      <h2 class={cn(titleClass, "line-clamp-2 text-primary")}>{card.title}</h2>
+    {/if}
+  </div>
+
+  {@render actions?.()}
+  {#if card !== null}
+    <div class="flex shrink-0" data-pane-header-menu="">
+      {@render menu()}
+    </div>
+  {/if}
+
+  {#if placement === "side"}
+    {@render closeButton()}
+  {/if}
+</div>
+
+<div
+  class={cn("flex min-w-0 flex-col gap-2", placement === "drawer" ? "px-2" : "pr-2")}
+  data-pane-header-rows={card === null ? undefined : ""}
+>
+  {#if card === null}
+    <Skeleton class="h-3 w-1/2" />
+    <div class="flex items-center gap-2" aria-hidden="true">
+      <Skeleton class="h-5 w-24 rounded-sm" />
+      <Skeleton class="ms-auto h-6 w-16 rounded-full" />
+    </div>
+  {:else}
+    <div class="flex min-w-0 flex-col [&:not(:has(>*))]:hidden">
+      <SmartLine
+        text={card.whereStands}
+        why={card.whereStandsWhy}
+        size="pane"
+        pending={card.linePending}
+        {onjump}
+      />
+    </div>
+
+    <div class="flex min-h-7 min-w-0 items-center gap-1">
+      {#if reason}
+        {@render reason()}
+      {:else if decision && decided}
+        <PaneDecisionJump {decision} label={statusChipLabel(card.status)} onjump={decisionJump} />
+      {:else}
+        <StatusChip status={card.status} size="row" class="min-w-0" {onjump} />
+      {/if}
+      {#if showHistory}
+        <PaneStatusHistory {history} {agreement} {onjump} />
+      {/if}
+      {@render publicChip?.()}
+      <PanePeople {people} class="ms-auto" />
+    </div>
+
+    {#if decision && !decided}
+      <PaneDecisionJump
+        {decision}
+        label={m.common_labels_decision()}
+        onjump={decisionJump}
+        class="max-w-full self-start"
+      />
+    {/if}
+
+    {#if actionsPending}
+      <div class="h-7" aria-hidden="true"></div>
+    {:else if post && writable}
+      <div class="flex min-w-0 flex-col [&:not(:has(>*>*))]:hidden">
+        <PaneActions {post} {teamSlug} />
+      </div>
+    {/if}
+
+    {#if post && ready}
+      <PaneSections {post} {teamSlug} />
+    {/if}
+  {/if}
+</div>

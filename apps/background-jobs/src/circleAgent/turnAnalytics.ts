@@ -34,7 +34,7 @@ export interface CaptureCircleAgentTurnOptions {
   readonly startedAt: number;
 }
 
-const countWrites = (
+export const countWrites = (
   actions: ReadonlyArray<CircleAgentActionRecord>,
   kinds: ReadonlyArray<CircleAgentActionRecord["kind"]>,
 ) =>
@@ -45,7 +45,7 @@ const countWrites = (
     ),
   );
 
-const toolkitSlug = (action: CircleAgentActionRecord) =>
+export const toolkitSlug = (action: CircleAgentActionRecord) =>
   Match.value(action.kind).pipe(
     Match.when("connection", () => Option.getOrElse(action.toolkit, () => UNKNOWN_TOOLKIT_SLUG)),
     Match.whenOr("remember", "forget", () => MEMORY_TOOLKIT_SLUG),
@@ -68,7 +68,24 @@ const replyMentionCount = Effect.fn("circleAgent.analytics.mentions")(function* 
   });
 });
 
-const actionStatus = (status: CircleAgentActionRecord["status"]) =>
+const turnSource = Effect.fn("circleAgent.analytics.source")(function* (
+  sourceReplyId: string | null,
+) {
+  const db = yield* PrismaService;
+
+  if (sourceReplyId === null) return "post" as const;
+
+  const reply = yield* db.teamMessageBoardPostComment.findUnique({
+    where: { id: sourceReplyId },
+    select: { replyToMessage: { select: { author: { select: { kind: true } } } } },
+  });
+
+  return reply?.replyToMessage?.author.kind === "agent"
+    ? ("inline_reply" as const)
+    : ("reply" as const);
+});
+
+export const actionStatus = (status: CircleAgentActionRecord["status"]) =>
   status === "started" ? "unknown" : status;
 
 interface CaptureTurnEventsOptions extends CaptureCircleAgentTurnOptions {
@@ -84,9 +101,10 @@ const captureTurnEvents = Effect.fn("circleAgent.analytics.events")(function* ({
 }: CaptureTurnEventsOptions) {
   const analytics = yield* AnalyticsService;
 
-  const [actions, mentions, now] = yield* Effect.all([
+  const [actions, mentions, source, now] = yield* Effect.all([
     listActions(turn.id),
     replyMentionCount(turn.agentReplyId),
+    turnSource(turn.sourceReplyId),
     Clock.currentTimeMillis,
   ]);
   const session = analytics.forSubject({
@@ -99,7 +117,7 @@ const captureTurnEvents = Effect.fn("circleAgent.analytics.events")(function* ({
   yield* session.capture("circle_agent_turn_completed", {
     turn_id: turn.id,
     post_id: turn.postId,
-    source: turn.sourceReplyId === null ? "post" : "reply",
+    source,
     trigger: turn.trigger,
     outcome: summary.outcome,
     failure_reason: Option.getOrUndefined(summary.failureReason),

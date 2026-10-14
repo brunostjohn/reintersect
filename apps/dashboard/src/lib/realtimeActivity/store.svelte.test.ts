@@ -321,6 +321,100 @@ describe("RealtimeActivityStore DM viewing", () => {
   });
 });
 
+describe("RealtimeActivityStore circle viewing", () => {
+  const board = { teamId: "team-1", view: "board" } as const;
+  const table = { teamId: "team-1", view: "table" } as const;
+
+  const setVisibility = async (visibilityState: DocumentVisibilityState) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: visibilityState,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    flushSync();
+    await Promise.resolve();
+  };
+
+  it("sends the viewed circle view only while the tab is visible", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    const unregister = store.registerViewingCircle(board);
+    flushSync();
+    await Promise.resolve();
+
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+
+    await setVisibility("hidden");
+    await setVisibility("visible");
+
+    expect(sentActivityStates().map(({ viewingCircle }) => viewingCircle)).toStrictEqual([
+      board,
+      null,
+      board,
+    ]);
+
+    unregister();
+    flushSync();
+    await Promise.resolve();
+
+    expect(sentActivityStates().at(-1)?.viewingCircle).toBeNull();
+    expect(connectionMock.options?.hasDesiredState()).toBe(false);
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("moves to the next view when the previous one unregisters", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    const unregisterBoard = store.registerViewingCircle(board);
+    const unregisterTable = store.registerViewingCircle(table);
+    flushSync();
+    await Promise.resolve();
+
+    expect(sentActivityStates().at(-1)?.viewingCircle).toStrictEqual(board);
+
+    unregisterBoard();
+    flushSync();
+    await Promise.resolve();
+
+    expect(sentActivityStates().at(-1)?.viewingCircle).toStrictEqual(table);
+
+    unregisterTable();
+    flushSync();
+    await Promise.resolve();
+
+    expect(sentActivityStates().at(-1)?.viewingCircle).toBeNull();
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("keeps a circle view until its last registration is removed", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    const unregisterFirst = store.registerViewingCircle(board);
+    const unregisterSecond = store.registerViewingCircle({ ...board });
+    flushSync();
+    await Promise.resolve();
+
+    unregisterFirst();
+    flushSync();
+    await Promise.resolve();
+
+    expect(sentActivityStates().at(-1)?.viewingCircle).toStrictEqual(board);
+
+    unregisterSecond();
+    flushSync();
+    await Promise.resolve();
+
+    expect(sentActivityStates().at(-1)?.viewingCircle).toBeNull();
+
+    store.dispose();
+    cleanup();
+  });
+});
+
 describe("RealtimeActivityStore focused presence", () => {
   it("advertises focus only while the notification stream is ready", async () => {
     connectionMock.runRpc.mockReturnValue(true);
@@ -573,6 +667,81 @@ describe("RealtimeActivityStore activity state resend", () => {
     unregisterFirst();
     unregisterSecond();
     store.dispose();
+    cleanup();
+  });
+});
+
+describe("RealtimeActivityStore online presence", () => {
+  it("holds the connection and reports online only while presence is tracked", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+
+    expect(connectionMock.options?.getDesiredState().online).toBe(false);
+    expect(connectionMock.options?.hasDesiredState()).toBe(false);
+
+    const stop = store.presence.track();
+    await Promise.resolve();
+
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(connectionMock.ensureConnected).toHaveBeenCalled();
+    expect(sentActivityStates().at(-1)?.online).toBe(true);
+
+    stop();
+    await Promise.resolve();
+
+    expect(connectionMock.options?.hasDesiredState()).toBe(false);
+    expect(sentActivityStates().at(-1)?.online).toBe(false);
+
+    store.dispose();
+    cleanup();
+  });
+
+  it("reports idle after ten quiet minutes and active again on input", async () => {
+    connectionMock.runRpc.mockReturnValue(true);
+    const { cleanup, store } = makeStore();
+    const stop = store.presence.track();
+    await Promise.resolve();
+
+    expect(sentActivityStates().at(-1)).toMatchObject({ online: true, idle: false });
+
+    vi.advanceTimersByTime(600_000);
+    flushSync();
+    await Promise.resolve();
+
+    expect(store.presence.idle).toBe(true);
+    expect(connectionMock.options?.hasDesiredState()).toBe(true);
+    expect(sentActivityStates().at(-1)).toMatchObject({ online: true, idle: true });
+
+    window.dispatchEvent(new Event("pointermove"));
+    flushSync();
+    await Promise.resolve();
+
+    expect(store.presence.idle).toBe(false);
+    expect(sentActivityStates().at(-1)).toMatchObject({ online: true, idle: false });
+
+    stop();
+    store.dispose();
+    cleanup();
+  });
+
+  it("keeps dots through a reconnect until the next snapshot replaces them", () => {
+    const { cleanup, store } = makeStore();
+    const stop = store.presence.track();
+
+    connectionMock.options?.onSnapshot({ kind: "onlineSnapshot", memberIds: ["member-2"] });
+    expect(store.presence.isOnline("member-2")).toBe(true);
+
+    connectionMock.options?.onStreamClosed();
+    expect(store.presence.isOnline("member-2")).toBe(true);
+
+    connectionMock.options?.onSnapshot({ kind: "onlineSnapshot", memberIds: ["member-3"] });
+    expect(store.presence.isOnline("member-2")).toBe(false);
+    expect(store.presence.isOnline("member-3")).toBe(true);
+
+    store.dispose();
+    expect(store.presence.isOnline("member-3")).toBe(false);
+
+    stop();
     cleanup();
   });
 });

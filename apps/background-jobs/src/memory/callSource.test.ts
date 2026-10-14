@@ -14,7 +14,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Array, Effect, Layer, Option } from "effect";
-import { CALL_SELECT } from "#memory/callSelect";
+import { CALL_SELECT, circleMemoryCall } from "#memory/callSelect";
 import { buildCallMemorySource } from "#memory/callSource";
 
 const CURRENT_DATE = "2026-09-23";
@@ -211,7 +211,9 @@ const seedCall = Effect.fn("test.seedCall")(function* ({
     })),
   });
 
-  return yield* db.call.findUniqueOrThrow({ where: { id: callId }, select: CALL_SELECT });
+  return yield* db.call
+    .findUniqueOrThrow({ where: { id: callId }, select: CALL_SELECT })
+    .pipe(Effect.flatMap(circleMemoryCall));
 });
 
 const connectAllHandsAsPeer = Effect.fn("test.connectAllHandsAsPeer")(function* (

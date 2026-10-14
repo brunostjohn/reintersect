@@ -1,30 +1,56 @@
+<script module lang="ts">
+  const EXISTING_MEMBER_ROW_HEIGHT = 48;
+
+  const LIST_TTL = "1m";
+</script>
+
 <script lang="ts">
-  import type { QueryResultType, TeamRole } from "@reintersect/database/zero";
+  import type { TeamRole } from "@reintersect/database/zero";
+  import type { CircleMemberPageRow } from "@reintersect/zero";
+  import type { JoinedAtStartRow } from "$lib/components/ui/settings/parts/circle/members/types";
+  import type { ZeroVirtualListController } from "$lib/components/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { AlertDialog, buttonVariants, ScrollArea, Select } from "@reintersect/ui";
-  import { mutators, type queries } from "@reintersect/zero";
+  import { AlertDialog, Button, buttonVariants, ScrollArea, Select } from "@reintersect/ui";
+  import {
+    CIRCLE_MEMBERS_PAGE_SIZE,
+    getCircleMembersPageQuery,
+    mutators,
+    queries,
+  } from "@reintersect/zero";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { useZero } from "$lib/components/zero";
+  import { useZero, ZeroVirtualList } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
-
-  type CircleMember = QueryResultType<typeof queries.circles.members>[number];
 
   interface Props {
     slug: string;
     circleName: string;
-    existingMembers: CircleMember[];
-    loading: boolean;
   }
 
-  const { slug, circleName = "", existingMembers, loading }: Props = $props();
+  const { slug, circleName = "" }: Props = $props();
 
+  const headingId = $props.id();
   const z = useZero();
 
+  let controller = $state.raw<ZeroVirtualListController<CircleMemberPageRow, JoinedAtStartRow>>();
+  let scrollElement = $state<HTMLDivElement | null>(null);
   let pendingRemoveMemberId = $state<string | null>(null);
   let isRemoving = $state(false);
+  let openRoleMemberId = $state<string | null>(null);
+  let retryEpoch = $state(0);
+
+  const pinnedRowKeys = $derived(openRoleMemberId === null ? [] : [openRoleMemberId]);
+  const hasRows = $derived((controller?.loadedRows.length ?? 0) > 0);
+  const knownEmpty = $derived(
+    controller?.complete === true && controller.error === undefined && !hasRows,
+  );
+
+  const trackRoleMenu = (memberId: string, open: boolean) => {
+    if (open) openRoleMemberId = memberId;
+    else if (openRoleMemberId === memberId) openRoleMemberId = null;
+  };
 
   const handleRoleChange = async (memberId: string, role: string) => {
     const { client, server } = z.mutate(
@@ -38,21 +64,23 @@
 
     try {
       await client;
+      controller?.refresh(memberId);
     } catch (error) {
       standardErrorHandler(m.common_feedback_update_role_failed(), error);
     }
   };
 
   const handleRemoveMember = async () => {
-    if (!pendingRemoveMemberId || isRemoving) return;
+    const memberId = pendingRemoveMemberId;
+
+    if (!memberId || isRemoving) return;
     isRemoving = true;
 
     try {
-      const { client, server } = z.mutate(
-        mutators.teamMember.remove({ teamSlug: slug, memberId: pendingRemoveMemberId }),
-      );
+      const { client, server } = z.mutate(mutators.teamMember.remove({ teamSlug: slug, memberId }));
       server.catch(standardErrorHandlerFactory(m.common_feedback_remove_member_failed()));
       await client;
+      controller?.remove([memberId]);
     } catch (error) {
       standardErrorHandler(m.common_feedback_remove_member_failed(), error);
     } finally {
@@ -99,32 +127,60 @@
   </AlertDialog.Content>
 </AlertDialog.Root>
 
-{#if existingMembers.length > 0 || loading}
-  <div class="flex flex-col gap-2">
-    <p class="text-sm font-medium text-muted-foreground">
-      {m.circles_add_members_existing_heading({ circleName })}
-    </p>
-    {#if existingMembers.length > 0}
-      <ScrollArea.Root class="-mr-4 max-h-60" scrollbarYClasses="mr-0">
-        <div class="flex flex-col gap-1 pr-4">
-          {#each existingMembers as teamMember (teamMember.id)}
-            <div class="flex items-center justify-between rounded-md py-1.5">
-              <div class="flex items-center gap-2">
+<div class={["flex flex-col gap-2", knownEmpty && "hidden"]}>
+  <p id={headingId} class="text-sm font-medium text-muted-foreground">
+    {m.circles_add_members_existing_heading({ circleName })}
+  </p>
+  <ScrollArea.PrimitiveRoot class="relative -mr-4 max-h-60 overflow-hidden">
+    <ScrollArea.Viewport
+      bind:ref={scrollElement}
+      class="h-full max-h-[inherit] w-full rounded-[inherit]"
+    >
+      <!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: the label applies once loaded rows make this a list -->
+      <div
+        role={hasRows ? "list" : undefined}
+        aria-labelledby={hasRows ? headingId : undefined}
+        class="w-full"
+      >
+        <ZeroVirtualList
+          bind:controller
+          getScrollElement={() => scrollElement}
+          listContextParams={{ slug, retryEpoch }}
+          getSingleQuery={({ id }) => ({
+            query: queries.circles.memberRow({ circleSlug: slug, memberId: id }),
+            options: { ttl: LIST_TTL },
+          })}
+          toStartRow={({ id, joinedAt }) => ({ id, joinedAt: joinedAt ?? 0 })}
+          getPageQuery={({ limit, start, dir }) => ({
+            query: getCircleMembersPageQuery({ circleSlug: slug, dir, limit, start }),
+            options: { ttl: LIST_TTL },
+          })}
+          getRowKey={({ memberId }) => memberId}
+          {pinnedRowKeys}
+          pageSize={CIRCLE_MEMBERS_PAGE_SIZE}
+          itemSize={EXISTING_MEMBER_ROW_HEIGHT}
+        >
+          {#snippet children(teamMember)}
+            <!-- biome-ignore lint/a11y/useSemanticElements: virtual list row wrappers sit between the list and its rows -->
+            <div role="listitem" class="flex h-12 items-center justify-between gap-2 pr-4">
+              <div class="flex min-w-0 items-center gap-2">
                 <AvatarWrapper
                   sizes="32px"
-                  memberId={teamMember.member?.id ?? ""}
+                  memberId={teamMember.memberId}
                   user={teamMember.member?.user ?? null}
-                  class="size-8"
+                  class="size-8 shrink-0"
+                  presence
                 />
-                <span class="text-sm">
+                <span class="min-w-0 truncate text-sm">
                   {userDisplayName(teamMember.member?.user)}
                 </span>
               </div>
-              <div class="flex items-center gap-1.5">
+              <div class="flex shrink-0 items-center gap-1.5">
                 <Select.Root
                   type="single"
                   value={teamMember.role}
                   disabled={teamMember.role === "owner"}
+                  onOpenChange={(open) => trackRoleMenu(teamMember.memberId, open)}
                   onValueChange={(role) => handleRoleChange(teamMember.memberId, role)}
                 >
                   <Select.Trigger class="h-7 w-24 text-xs disabled:opacity-50">
@@ -146,14 +202,33 @@
                 </button>
               </div>
             </div>
-          {/each}
-        </div>
-      </ScrollArea.Root>
-    {:else}
-      <div class="flex items-center gap-2 py-2 text-sm text-muted-foreground" role="status">
-        <LoaderCircle class="size-4 animate-spin" />
-        {m.circles_add_members_loading_existing()}
+          {/snippet}
+
+          {#snippet listSkeleton()}
+            <div class="flex items-center gap-2 py-2 text-sm text-muted-foreground" role="status">
+              <LoaderCircle class="size-4 animate-spin" />
+              {m.circles_add_members_loading_existing()}
+            </div>
+          {/snippet}
+
+          {#snippet edgeIndicator()}
+            <LoaderCircle class="size-4 animate-spin text-muted-foreground" />
+          {/snippet}
+
+          {#snippet error()}
+            <div
+              class="flex items-center justify-between gap-2 py-1.5 pr-4 text-sm text-muted-foreground"
+              role="alert"
+            >
+              <span class="min-w-0">{m.circles_members_load_failed()}</span>
+              <Button size="sm" variant="outline" onclick={() => (retryEpoch += 1)}>
+                {m.common_actions_try_again()}
+              </Button>
+            </div>
+          {/snippet}
+        </ZeroVirtualList>
       </div>
-    {/if}
-  </div>
-{/if}
+    </ScrollArea.Viewport>
+    <ScrollArea.Scrollbar orientation="vertical" class="mr-0" />
+  </ScrollArea.PrimitiveRoot>
+</div>

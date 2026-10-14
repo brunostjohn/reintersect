@@ -61,8 +61,12 @@ Rules:
   trust caller-submitted ownership, prefix, permissions, or workspace identifiers.
 - Creating a key requires an active member in the current paid workspace.
 - New keys use the `rei_` prefix and the approved expiration choices enforced by the current hooks.
-- Keys are immutable after creation. Revocation sets `enabled: false`; do not delete the record or
-  rewrite its scope.
+- Keys are immutable after creation and are never physically removed: the before hook refuses
+  Better Auth's `/api-key/delete`. Revocation sets `enabled: false`. "Delete key" in settings is a
+  soft delete through the Zero mutator `apiKey.softDelete`, allowed only for the member's own
+  revoked or expired keys (`apiKeyLifecycle` in `@reintersect/effect/schema`, the rule the
+  dashboard status uses); it sets `deletedAt`, `deletedByMemberId` and `enabled: false`, and
+  `developer.apiKeys` leaves those rows out. Nothing ever rewrites a key's scope.
 - Read authorization accepts `read` and `readWrite`. Write authorization requires exact
   `readWrite`.
 - Reveal the raw secret only in the creation response. Never persist it in frontend state longer
@@ -83,8 +87,8 @@ endpoint or a trigger-maintained duplicate model.
   access, status, and timestamps.
 - Never spread raw synchronized rows into UI props or log/forward the stored key/hash, raw metadata,
   permissions, counters, or rate-limit internals.
-- Key creation and revocation remain session-authenticated Better Auth operations; listing remains
-  a reactive Zero query.
+- Key creation and revocation remain session-authenticated Better Auth operations; soft deletion
+  is a member-scoped Zero mutation, and listing remains a reactive Zero query.
 
 Whenever API-key columns or metadata change, update and test the Prisma model, generated Zero
 schema, query scope, strict dashboard derivation, types, and UI together.
@@ -129,7 +133,8 @@ Add focused coverage for the boundary being changed:
 - strict metadata decoding and excess-property rejection;
 - server-owned member scope and paid/active membership checks;
 - read versus `readWrite` authorization;
-- immutable update and revoke-only behavior;
+- immutable update, revoke-only updates, the refused hard delete, and soft delete limited to the
+  owner's inactive keys;
 - expiration and prefix normalization;
 - ownership concealment for keys outside the current member identity;
 - direct `apikey` Zero synchronization and user/member display scoping;

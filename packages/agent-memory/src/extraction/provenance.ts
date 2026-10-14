@@ -51,5 +51,9 @@ export const provenanceSourceFor = ({
         externalUrl: entry.externalUrl,
         connectorResourceId: entry.connectorResourceId,
       }),
+      directMessage: (entry) => ({
+        sourceKind: "directMessage" as const,
+        memberChatMessageId: entry.memberChatMessageId,
+      }),
     }),
   );

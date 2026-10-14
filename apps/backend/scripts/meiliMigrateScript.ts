@@ -182,6 +182,7 @@ console.log("Decisions added to MeiliSearch");
 
 console.log("Getting all comments");
 const allComments = await prisma.teamMessageBoardPostComment.findMany({
+  where: { postId: { not: null } },
   include: {
     post: { include: { team: { select: { orgId: true } } } },
   },

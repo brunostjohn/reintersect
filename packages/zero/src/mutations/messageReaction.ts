@@ -1,4 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -70,6 +71,32 @@ export const messageReactionClientMutators = {
       yield* tx.mutate.memberChatMessageReaction.delete({
         id: reaction.id,
       });
+    }),
+  ),
+  deleteAgent: defineEffectMutator(
+    Schema.Struct({
+      emoji: Schema.String,
+      messageId: Schema.String,
+    }),
+    Effect.fn("messageReaction.deleteAgent.client")(function* ({
+      args: { emoji, messageId },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+
+      yield* findLockedAccessibleMessage({ messageId, ctx });
+
+      const reaction = yield* tx
+        .run(
+          builder.dmAgentReaction
+            .where("messageId", "=", messageId)
+            .where("actorId", "=", CIRCLE_AGENT_ACTOR_ID)
+            .where("emoji", "=", emoji)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx.mutate.dmAgentReaction.delete({ id: reaction.id });
     }),
   ),
 };

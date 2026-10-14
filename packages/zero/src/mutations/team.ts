@@ -1,9 +1,26 @@
+import { connectionKindLock, initialChatReadEntryId } from "@reintersect/database/circleChat";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { CircleKindLockedByConnectionError } from "@reintersect/effect/errors";
+import {
+  Cuid2Schema,
+  isEveryoneCircle,
+  isReservedCircleSlug,
+  SettableCircleJoinPolicySchema,
+  type TeamKind,
+  TeamKindSchema,
+} from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashMap, Option, Predicate, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { AlreadyExistsException } from "#effect/errors";
+import {
+  AlreadyExistsException,
+  EveryoneCircleException,
+  InvalidArgumentException,
+  NotAllowedException,
+} from "#effect/errors";
+import { withConnectionPeers } from "#helpers/index";
+import { SetCircleKindArgsSchema } from "#mutations/circleChat/schemas";
+import { logCircleTombstones } from "#mutations/circleChat/serverHooks";
 import {
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
@@ -11,9 +28,19 @@ import {
 
 export const TEAM_DESCRIPTION_MAX_LENGTH = 500;
 
+const CONNECTION_KIND_LOCK_MESSAGES = {
+  chat: "Connected circles stay chat while the connection is live",
+  posts: "Forum and media channels need a conversations circle",
+} satisfies Record<TeamKind, string>;
+
 export const CircleDescriptionSchema = Schema.NullOr(
   Schema.Trim.pipe(Schema.maxLength(TEAM_DESCRIPTION_MAX_LENGTH)),
 );
+
+export const UpdateCircleEmojiArgsSchema = Schema.Struct({
+  id: Cuid2Schema,
+  emoji: Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(32)),
+});
 
 const CIRCLE_SLUG_ATTEMPTS = 50;
 
@@ -29,8 +56,10 @@ export const freeCircleSlug = Effect.fn("team.freeCircleSlug")(function* ({
   const tx = yield* TransactionService;
 
   const free = yield* Effect.findFirst(
-    Array.map(Array.range(1, CIRCLE_SLUG_ATTEMPTS), (suffix) =>
-      suffix === 1 ? slug : `${slug}-${suffix}`,
+    pipe(
+      Array.range(1, CIRCLE_SLUG_ATTEMPTS),
+      Array.map((suffix) => (suffix === 1 ? slug : `${slug}-${suffix}`)),
+      Array.filter((candidate) => !isReservedCircleSlug(candidate)),
     ),
     (candidate) =>
       tx
@@ -71,6 +100,10 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
   const team = yield* tx
     .run(builder.team.where("id", "=", teamId).one())
     .pipe(Effect.andThen(Option.fromNullable));
+  const chatReadEntryId = initialChatReadEntryId({
+    latestStreamEntryId: team.latestStreamEntryId,
+    at: createdAt,
+  });
 
   const existingByMemberId = pipe(
     existingTeamMembers,
@@ -88,6 +121,8 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
           id,
           disabled: false,
           lastSeenActivityId: team.latestActivityId,
+          chatReadEntryId,
+          joinedAt: null,
           updatedAt: createdAt,
         })),
       ),
@@ -104,7 +139,10 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
       disabled: false,
       role: "member" as const,
       notificationMode: "all" as const,
+      chatNotificationMode: "conversations" as const,
       lastSeenActivityId: team.latestActivityId,
+      chatReadEntryId,
+      joinedAt: null,
       createdAt,
       updatedAt: createdAt,
     })),
@@ -128,6 +166,7 @@ export const teamClientMutators = {
       teamMemberId: Cuid2Schema,
       visibility: Schema.Literal("public", "private"),
       external: Schema.optional(Schema.Boolean),
+      kind: Schema.optional(TeamKindSchema),
       createdAt: Schema.Int,
     }),
     Effect.fn("team.create.client")(function* ({
@@ -139,11 +178,20 @@ export const teamClientMutators = {
         teamMemberId,
         visibility,
         external = false,
+        kind = "chat",
         createdAt,
       },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
+
+      yield* Effect.fail(
+        new InvalidArgumentException({
+          message: "This slug is reserved",
+          argumentName: "slug",
+        }),
+      ).pipe(Effect.when(() => isReservedCircleSlug(slug)));
+
       const existingTeam = yield* tx
         .run(builder.team.where("slug", "=", slug).where("orgId", "=", orgId).one())
         .pipe(Effect.map(Option.fromNullable));
@@ -163,9 +211,11 @@ export const teamClientMutators = {
         emoji,
         orgId,
         visibility,
+        joinPolicy: "open",
         external,
         postCount: 0,
         eventCount: 0,
+        kind,
       });
 
       yield* tx.mutate.teamMember.insert({
@@ -175,6 +225,9 @@ export const teamClientMutators = {
         role: "owner",
         disabled: false,
         notificationMode: "all",
+        chatNotificationMode: "conversations",
+        chatReadEntryId: initialChatReadEntryId({ latestStreamEntryId: null, at: createdAt }),
+        joinedAt: createdAt,
         createdAt,
         updatedAt: createdAt,
       });
@@ -200,6 +253,18 @@ export const teamClientMutators = {
       });
     }),
   ),
+  updateEmoji: defineEffectMutator(
+    UpdateCircleEmojiArgsSchema,
+    Effect.fn("team.updateEmoji.client")(function* ({ args: { id, emoji }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const team = yield* findLockedAccessibleTeamById({ teamId: id, ctx, access: "admin" });
+
+      yield* tx.mutate.team.update({ id, emoji }).pipe(Effect.when(() => team.emoji !== emoji));
+
+      return { previousEmoji: team.emoji };
+    }),
+  ),
   delete: defineEffectMutator(
     Schema.Struct({
       slug: Schema.String,
@@ -213,6 +278,12 @@ export const teamClientMutators = {
         ctx,
         access: "admin",
       });
+
+      if (isEveryoneCircle(team)) {
+        return yield* new EveryoneCircleException({
+          message: "Everyone in the workspace is in this circle, so it can't be deleted",
+        });
+      }
 
       const circleEmoji = yield* tx.run(
         builder.customEmoji.where("teamId", "=", team.id).where("deletedAt", "IS", null),
@@ -243,6 +314,7 @@ export const teamClientMutators = {
       yield* tx.mutate.customEmoji
         .updateMany(removedEmoji)
         .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(removedEmoji)));
+      yield* logCircleTombstones(team.id);
       yield* tx.mutate.team.delete({
         id: team.id,
       });
@@ -256,7 +328,13 @@ export const teamClientMutators = {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
-      yield* findLockedAccessibleTeamById({ teamId, ctx, access: "admin" });
+      const team = yield* findLockedAccessibleTeamById({ teamId, ctx, access: "admin" });
+
+      if (isEveryoneCircle(team)) {
+        return yield* new EveryoneCircleException({
+          message: "Everyone in the workspace is in this circle, so it stays public",
+        });
+      }
 
       const nonAdminNonOwnerMembers = yield* tx.run(
         builder.teamMember.where("teamId", "=", teamId).where("role", "NOT IN", ["owner", "admin"]),
@@ -273,6 +351,7 @@ export const teamClientMutators = {
           Array.map((id) => ({
             id,
             disabled: true,
+            pinPosition: null,
             updatedAt: now,
           })),
         ),
@@ -281,7 +360,67 @@ export const teamClientMutators = {
       yield* tx.mutate.team.update({
         id: teamId,
         visibility: "private",
+        joinPolicy: "open",
       });
+    }),
+  ),
+  setJoinPolicy: defineEffectMutator(
+    Schema.Struct({
+      teamId: Cuid2Schema,
+      joinPolicy: SettableCircleJoinPolicySchema,
+    }),
+    Effect.fn("team.setJoinPolicy.client")(function* ({ args: { teamId, joinPolicy }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const team = yield* findLockedAccessibleTeamById({ teamId, ctx, access: "admin" });
+
+      if (team.joinPolicy === "everyone") {
+        return yield* new EveryoneCircleException({
+          message: "Everyone in the workspace is already in this circle",
+        });
+      }
+      if (team.visibility !== "public") {
+        return yield* new NotAllowedException({
+          message: "Only public circles can be joined by new members",
+        });
+      }
+
+      yield* tx.mutate.team
+        .update({ id: teamId, joinPolicy })
+        .pipe(Effect.when(() => team.joinPolicy !== joinPolicy));
+
+      return { teamId, joinPolicy, previousPolicy: team.joinPolicy };
+    }),
+  ),
+  setKind: defineEffectMutator(
+    SetCircleKindArgsSchema,
+    Effect.fn("team.setKind.client")(function* ({ args: { teamId, kind }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const team = yield* findLockedAccessibleTeamById({ teamId, ctx, access: "admin" });
+      const connected = yield* tx.run(
+        withConnectionPeers(builder.team.where("id", "=", teamId)).one(),
+      );
+
+      const conflict = pipe(
+        Option.fromNullable(connected),
+        Option.flatMap(connectionKindLock),
+        Option.filter((required) => required !== kind),
+      );
+
+      if (Option.isSome(conflict)) {
+        return yield* new CircleKindLockedByConnectionError({
+          teamId,
+          requiredKind: conflict.value,
+          message: CONNECTION_KIND_LOCK_MESSAGES[conflict.value],
+        });
+      }
+
+      yield* tx.mutate.team
+        .update({ id: teamId, kind })
+        .pipe(Effect.when(() => team.kind !== kind));
+
+      return { teamId, kind, previousKind: team.kind };
     }),
   ),
   transitionToPublic: defineEffectMutator(

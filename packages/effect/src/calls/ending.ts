@@ -6,8 +6,10 @@ import { AnalyticsService } from "#services/analytics/index";
 import { writeCallEvent } from "./activity";
 import { loadMemberSubject } from "./analytics";
 import { CALL_NEVER_JOINED_MS } from "./constants";
-import { deleteRoomBestEffort } from "./participants";
+import { deleteRoomBestEffort, syncMembersInCall } from "./participants";
+import { captureDmCallEnded } from "./ring";
 import { lockCallForUpdate } from "./rows";
+import { circleScopeOf, isDmCall } from "./scope";
 import { CallSideEffects, invalidateCallInvitePages } from "./sideEffects";
 
 const OPEN_STATUSES: ReadonlyArray<CallStatus> = ["scheduled", "live"];
@@ -74,14 +76,17 @@ export const markCallEnded = Effect.fn("calls.markCallEnded")(function* ({
         liveHeadlineAt: null,
       } as const;
 
+      const circle = circleScopeOf(locked);
       const ended = yield* db.call.updateMany({
         where: { id: callId, status: { in: [...OPEN_STATUSES] } },
         data,
       });
-      yield* db.teamMessageBoardPost.updateMany({
-        where: { id: locked.postId, liveCallId: callId },
-        data: { liveCallId: null },
-      });
+      yield* Effect.transposeMapOption(circle, ({ postId }) =>
+        db.teamMessageBoardPost.updateMany({
+          where: { id: postId, liveCallId: callId },
+          data: { liveCallId: null },
+        }),
+      );
       yield* db.callParticipantSession.updateMany({
         where: { callId, leftAt: null },
         data: { leftAt: now, leftReason: "callEnded" },
@@ -90,16 +95,18 @@ export const markCallEnded = Effect.fn("calls.markCallEnded")(function* ({
         where: { callId, present: true },
         data: { present: false, lastLeftAt: now },
       });
-      yield* Effect.when(
-        writeCallEvent({
-          kind: "callEnded",
-          callId,
-          postId: locked.postId,
-          teamId: locked.teamId,
-          actor: endingActor({ endedById, endedByActorId }),
-          atMs: nowMs,
-        }),
-        () => started,
+      yield* syncMembersInCall({ callId, nowMs });
+      yield* Effect.transposeMapOption(
+        Option.filter(circle, () => started),
+        ({ postId, teamId }) =>
+          writeCallEvent({
+            kind: "callEnded",
+            callId,
+            postId,
+            teamId,
+            actor: endingActor({ endedById, endedByActorId }),
+            atMs: nowMs,
+          }),
       );
 
       const joined = yield* db.callParticipant.findMany({
@@ -142,6 +149,11 @@ export const markCallEnded = Effect.fn("calls.markCallEnded")(function* ({
         end_reason: reason,
       }),
   });
+  yield* Effect.when(
+    captureDmCallEnded({ call: result.call, endedById }),
+    () => isDmCall(result.call) && result.call.ringOutcome === "answered",
+  );
+  yield* Effect.when(sideEffects.settleDmCall({ callId }), () => isDmCall(result.call));
 
   return { claimed: true, call: result.call };
 });

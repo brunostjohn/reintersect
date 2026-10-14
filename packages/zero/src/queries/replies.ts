@@ -7,6 +7,7 @@ import {
   hasAccessToTeam,
   inAccessiblePost,
   inAccessibleTeam,
+  inMyGeneralCircle,
   myCommentSub,
   withActorIdentity,
 } from "#helpers/index";
@@ -78,6 +79,14 @@ export const repliesQueries = {
         .whereExists("post", inAccessibleTeam(ctx), { flip: false })
         .orderBy("createdAt", "desc")
         .limit(limit ?? AUTHORED_BY_ME_REPLIES_DEFAULT_LIMIT),
+  ),
+  authoredInGeneralByMe: defineQuery(Schema.Struct({}), ({ ctx }) =>
+    builder.teamMessageBoardPostComment
+      .where("authorId", "=", ctx.memberId)
+      .where("internal", "=", false)
+      .whereExists("team", inMyGeneralCircle(ctx))
+      .orderBy("createdAt", "desc")
+      .one(),
   ),
   latestOwnInPost: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }),

@@ -21,6 +21,7 @@ interface AppStreamFixtures {
 const test = isolatedTest.extend<AppStreamFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,

@@ -1,7 +1,7 @@
 import type { BackfillScope } from "#backfills/cli";
 import { PrismaService } from "@reintersect/database";
 import { LivePrismaLayer } from "@reintersect/effect/services";
-import { Console, Effect, Layer, Option } from "effect";
+import { Clock, Console, Effect, Layer, Option } from "effect";
 import { enqueueWorkspaceBackfill, organizationSlug, runBackfillCli } from "#backfills/cli";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 
@@ -10,13 +10,15 @@ const USAGE = "Usage: pnpm db:backfill:post-bindings -- --org=<workspace-slug> |
 const enqueueBackfill = Effect.fn("postBindingsBackfill.enqueue")(function* (scope: BackfillScope) {
   const schedule = yield* BackgroundJobs;
 
+  const queuedAt = yield* Clock.currentTimeMillis;
+
   return yield* enqueueWorkspaceBackfill({
     ...scope,
     verb: "bind",
     enqueue: ({ id, name }) =>
       schedule("backfill-post-bindings", {
         payload: { organizationId: id },
-        idempotencyKey: `backfill-post-bindings-${id}`,
+        idempotencyKey: `backfill-post-bindings-${id}-${queuedAt}`,
         attempts: 3,
         backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
       }).pipe(Effect.zipRight(Console.log(`Queued the post binding backfill for ${name}`))),

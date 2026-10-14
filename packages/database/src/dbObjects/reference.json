@@ -31,6 +31,42 @@
       "definition": "CREATE TRIGGER connect_capture_call_update AFTER UPDATE OF status, title, \"scheduledFor\", \"durationMinutes\", \"timeZone\", \"startedAt\", \"endedAt\", \"shareToken\", \"presentCount\", \"processingStatus\", degraded, summary, \"recapDeletedAt\" ON public.\"Call\" FOR EACH ROW WHEN (((old.status IS DISTINCT FROM new.status) OR (old.title IS DISTINCT FROM new.title) OR (old.\"scheduledFor\" IS DISTINCT FROM new.\"scheduledFor\") OR (old.\"durationMinutes\" IS DISTINCT FROM new.\"durationMinutes\") OR (old.\"timeZone\" IS DISTINCT FROM new.\"timeZone\") OR (old.\"startedAt\" IS DISTINCT FROM new.\"startedAt\") OR (old.\"endedAt\" IS DISTINCT FROM new.\"endedAt\") OR (old.\"shareToken\" IS DISTINCT FROM new.\"shareToken\") OR (old.\"presentCount\" IS DISTINCT FROM new.\"presentCount\") OR (old.\"processingStatus\" IS DISTINCT FROM new.\"processingStatus\") OR (old.degraded IS DISTINCT FROM new.degraded) OR (old.summary IS DISTINCT FROM new.summary) OR (old.\"recapDeletedAt\" IS DISTINCT FROM new.\"recapDeletedAt\"))) EXECUTE FUNCTION connect_capture_call()"
     },
     {
+      "name": "connect_capture_card_merge_update",
+      "table": "TeamMessageBoardPost",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_card_merge_update AFTER UPDATE OF \"mergedIntoPostId\" ON public.\"TeamMessageBoardPost\" FOR EACH ROW WHEN ((old.\"mergedIntoPostId\" IS DISTINCT FROM new.\"mergedIntoPostId\")) EXECUTE FUNCTION connect_capture_card_merge()"
+    },
+    {
+      "name": "connect_capture_card_write",
+      "table": "ConversationCard",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_card_write AFTER INSERT OR UPDATE ON public.\"ConversationCard\" FOR EACH ROW EXECUTE FUNCTION connect_capture_card()"
+    },
+    {
+      "name": "connect_capture_circle_status_write",
+      "table": "CircleStatus",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_circle_status_write AFTER INSERT OR UPDATE ON public.\"CircleStatus\" FOR EACH ROW EXECUTE FUNCTION connect_capture_circle_status()"
+    },
+    {
+      "name": "connect_capture_filing_update",
+      "table": "TeamMessageBoardPostComment",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_filing_update AFTER UPDATE OF \"postId\", filing ON public.\"TeamMessageBoardPostComment\" FOR EACH ROW WHEN (((new.\"teamId\" IS NOT NULL) AND ((old.\"postId\" IS DISTINCT FROM new.\"postId\") OR (old.filing IS DISTINCT FROM new.filing)))) EXECUTE FUNCTION connect_capture_filing()"
+    },
+    {
+      "name": "connect_capture_message_delete",
+      "table": "TeamMessageBoardPostComment",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_message_delete AFTER DELETE ON public.\"TeamMessageBoardPostComment\" FOR EACH ROW WHEN (((old.\"postId\" IS NULL) AND (old.\"teamId\" IS NOT NULL))) EXECUTE FUNCTION connect_capture_message()"
+    },
+    {
+      "name": "connect_capture_message_update",
+      "table": "TeamMessageBoardPostComment",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_message_update AFTER UPDATE OF content, \"postId\" ON public.\"TeamMessageBoardPostComment\" FOR EACH ROW WHEN (((old.content IS DISTINCT FROM new.content) OR ((new.\"postId\" IS NOT NULL) AND (old.\"postId\" IS DISTINCT FROM new.\"postId\") AND (new.filing = 'corrected'::\"MessageFiling\")))) EXECUTE FUNCTION connect_capture_message()"
+    },
+    {
       "name": "connect_capture_post_delete",
       "table": "TeamMessageBoardPost",
       "enabled": "O",
@@ -97,6 +133,18 @@
       "definition": "CREATE TRIGGER connect_capture_reply_update AFTER UPDATE OF content ON public.\"TeamMessageBoardPostComment\" FOR EACH ROW WHEN ((old.content IS DISTINCT FROM new.content)) EXECUTE FUNCTION connect_capture_reply()"
     },
     {
+      "name": "connect_capture_status_change_insert",
+      "table": "ConversationStatusChange",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_status_change_insert AFTER INSERT ON public.\"ConversationStatusChange\" FOR EACH ROW EXECUTE FUNCTION connect_capture_status_change()"
+    },
+    {
+      "name": "connect_capture_stream_message_insert",
+      "table": "CircleStreamEntry",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_stream_message_insert AFTER INSERT ON public.\"CircleStreamEntry\" FOR EACH ROW WHEN (((new.kind = 'message'::\"CircleStreamEntryKind\") AND (new.\"messageId\" IS NOT NULL))) EXECUTE FUNCTION connect_capture_stream_message()"
+    },
+    {
       "name": "member_actor_profile_insert_trigger",
       "table": "Actor",
       "enabled": "O",
@@ -107,6 +155,24 @@
       "table": "user",
       "enabled": "O",
       "definition": "CREATE TRIGGER member_actor_profile_update_trigger AFTER UPDATE OF name, \"firstName\", \"lastName\" ON public.\"user\" FOR EACH ROW WHEN ((((old.name IS DISTINCT FROM new.name) OR (old.\"firstName\" IS DISTINCT FROM new.\"firstName\")) OR (old.\"lastName\" IS DISTINCT FROM new.\"lastName\"))) EXECUTE FUNCTION member_actor_profile_update()"
+    },
+    {
+      "name": "member_sort_name_on_member",
+      "table": "member",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER member_sort_name_on_member BEFORE INSERT OR UPDATE OF \"userId\" ON public.member FOR EACH ROW EXECUTE FUNCTION member_sort_name_fill()"
+    },
+    {
+      "name": "member_sort_name_on_user",
+      "table": "user",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER member_sort_name_on_user AFTER UPDATE OF name, \"firstName\", \"lastName\" ON public.\"user\" FOR EACH ROW WHEN (((old.name IS DISTINCT FROM new.name) OR (old.\"firstName\" IS DISTINCT FROM new.\"firstName\") OR (old.\"lastName\" IS DISTINCT FROM new.\"lastName\"))) EXECUTE FUNCTION member_sort_name_follow_user()"
+    },
+    {
+      "name": "reference_occurrence_latest_on_change",
+      "table": "ReferenceOccurrence",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER reference_occurrence_latest_on_change AFTER INSERT OR DELETE OR UPDATE OF \"teamId\", \"externalRef\", \"createdAt\" ON public.\"ReferenceOccurrence\" FOR EACH ROW EXECUTE FUNCTION reference_occurrence_latest_follow()"
     }
   ],
   "functions": [
@@ -117,6 +183,26 @@
     {
       "name": "connect_capture_call_participant",
       "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_call_participant()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_team_id text;\n  v_post_id text;\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  SELECT \"teamId\", \"postId\" INTO v_team_id, v_post_id FROM \"Call\" WHERE \"id\" = NEW.\"callId\";\n\n  IF FOUND THEN\n    PERFORM connect_enqueue_coalesced(v_team_id, 'call', NEW.\"callId\", v_post_id, 'reintersect');\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "connect_capture_card",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_card()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_person boolean := false;\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'UPDATE' THEN\n    v_person := (NEW.\"titleSource\" = 'person' AND OLD.\"titleText\" IS DISTINCT FROM NEW.\"titleText\")\n      OR (NEW.\"phaseSource\" = 'person'\n        AND (OLD.\"phaseChangedAt\" IS DISTINCT FROM NEW.\"phaseChangedAt\"\n          OR OLD.\"circleStatusId\" IS DISTINCT FROM NEW.\"circleStatusId\"));\n  END IF;\n\n  PERFORM connect_enqueue_structure(NEW.\"teamId\", 'card', NEW.\"id\", v_person);\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "connect_capture_card_merge",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_card_merge()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF EXISTS (SELECT 1 FROM \"ConversationCard\" WHERE \"id\" = NEW.\"id\") THEN\n    PERFORM connect_enqueue_structure(NEW.\"teamId\", 'card', NEW.\"id\", true);\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "connect_capture_circle_status",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_circle_status()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  PERFORM connect_enqueue_structure(NEW.\"teamId\", 'circleStatus', NEW.\"id\", true);\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "connect_capture_filing",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_filing()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF NOT EXISTS (SELECT 1 FROM \"CircleStreamEntry\" WHERE \"messageId\" = NEW.\"id\") THEN\n    RETURN NULL;\n  END IF;\n\n  PERFORM connect_enqueue_structure(NEW.\"teamId\", 'filing', NEW.\"id\", NEW.\"filing\" = 'corrected');\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "connect_capture_message",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_message()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    IF NOT EXISTS (SELECT 1 FROM \"Actor\" WHERE \"id\" = OLD.\"authorId\")\n      OR NOT EXISTS (SELECT 1 FROM \"Team\" WHERE \"id\" = OLD.\"teamId\") THEN\n      RETURN NULL;\n    END IF;\n\n    PERFORM connect_enqueue_chat_message(OLD.\"teamId\", OLD.\"id\", 'delete');\n\n    RETURN NULL;\n  END IF;\n\n  IF EXISTS (SELECT 1 FROM \"CircleStreamEntry\" WHERE \"messageId\" = NEW.\"id\") THEN\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'slack');\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'discord');\n\n    IF OLD.\"content\" IS DISTINCT FROM NEW.\"content\" THEN\n      PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'reintersect');\n    END IF;\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
     },
     {
       "name": "connect_capture_post",
@@ -136,19 +222,35 @@
     },
     {
       "name": "connect_capture_reply_reaction",
-      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_reply_reaction()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_id text;\n  v_item_id text;\n  v_post_id text;\n  v_team_id text;\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    IF (OLD.\"createdByTeamMemberId\" IS NOT NULL\n      AND NOT EXISTS (SELECT 1 FROM \"TeamMember\" WHERE \"id\" = OLD.\"createdByTeamMemberId\"))\n    OR (OLD.\"actorId\" IS NOT NULL\n      AND NOT EXISTS (SELECT 1 FROM \"Actor\" WHERE \"id\" = OLD.\"actorId\")) THEN\n      RETURN NULL;\n    END IF;\n\n    v_id := OLD.\"id\";\n    v_item_id := OLD.\"commentId\";\n  ELSE\n    v_id := NEW.\"id\";\n    v_item_id := NEW.\"commentId\";\n  END IF;\n\n  SELECT post.\"teamId\", post.\"id\" INTO v_team_id, v_post_id\n  FROM \"TeamMessageBoardPostComment\" reply\n  JOIN \"TeamMessageBoardPost\" post ON post.\"id\" = reply.\"postId\"\n  WHERE reply.\"id\" = v_item_id;\n\n  IF FOUND THEN\n    PERFORM connect_enqueue(v_team_id, 'reaction', v_id, v_post_id, lower(TG_OP)::\"ConnectOp\");\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_reply_reaction()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_id text;\n  v_item_id text;\n  v_post_id text;\n  v_team_id text;\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    IF (OLD.\"createdByTeamMemberId\" IS NOT NULL\n      AND NOT EXISTS (SELECT 1 FROM \"TeamMember\" WHERE \"id\" = OLD.\"createdByTeamMemberId\"))\n    OR (OLD.\"actorId\" IS NOT NULL\n      AND NOT EXISTS (SELECT 1 FROM \"Actor\" WHERE \"id\" = OLD.\"actorId\")) THEN\n      RETURN NULL;\n    END IF;\n\n    v_id := OLD.\"id\";\n    v_item_id := OLD.\"commentId\";\n  ELSE\n    v_id := NEW.\"id\";\n    v_item_id := NEW.\"commentId\";\n  END IF;\n\n  SELECT coalesce(post.\"teamId\", reply.\"teamId\"), coalesce(post.\"id\", reply.\"id\")\n  INTO v_team_id, v_post_id\n  FROM \"TeamMessageBoardPostComment\" reply\n  LEFT JOIN \"TeamMessageBoardPost\" post ON post.\"id\" = reply.\"postId\"\n  WHERE reply.\"id\" = v_item_id AND (reply.\"postId\" IS NOT NULL OR reply.\"teamId\" IS NOT NULL);\n\n  IF FOUND THEN\n    PERFORM connect_enqueue(v_team_id, 'reaction', v_id, v_post_id, lower(TG_OP)::\"ConnectOp\");\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
     },
     {
       "name": "connect_capture_skipped",
       "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_skipped()\n RETURNS boolean\n LANGUAGE sql\n STABLE\nAS $function$\nSELECT coalesce(current_setting('reintersect.connect_apply', true), '') = 'on'\n  OR coalesce(current_setting('reintersect.connect_capture', true), '') = 'off'\n$function$\n"
     },
     {
+      "name": "connect_capture_status_change",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_status_change()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  PERFORM connect_enqueue_structure(NEW.\"teamId\", 'card', NEW.\"postId\", false);\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "connect_capture_stream_message",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_stream_message()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  PERFORM connect_enqueue_chat_message(NEW.\"teamId\", NEW.\"messageId\", 'insert');\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
       "name": "connect_enqueue",
       "definition": "CREATE OR REPLACE FUNCTION public.connect_enqueue(p_team_id text, p_kind \"ConnectObjectKind\", p_row_id text, p_root_id text, p_op \"ConnectOp\")\n RETURNS void\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  INSERT INTO \"ConnectDelivery\" (\"connectionId\", \"sourcePeerId\", \"targetPeerId\", \"objectKind\", \"op\", \"sourceRowId\", \"sourceRootId\")\n  SELECT source.\"connectionId\", source.\"id\", target.\"id\", p_kind, p_op, p_row_id, p_root_id\n  FROM \"TeamConnectionPeer\" source\n  JOIN \"TeamConnectionPeer\" target\n    ON target.\"connectionId\" = source.\"connectionId\"\n    AND target.\"id\" <> source.\"id\"\n    AND target.\"status\" IN ('active', 'paused')\n  WHERE source.\"teamId\" = p_team_id AND source.\"status\" IN ('active', 'paused');\nEND;\n$function$\n"
     },
     {
+      "name": "connect_enqueue_chat_message",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_enqueue_chat_message(p_team_id text, p_row_id text, p_op \"ConnectOp\")\n RETURNS void\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  INSERT INTO \"ConnectDelivery\" (\"connectionId\", \"sourcePeerId\", \"targetPeerId\", \"objectKind\", \"op\", \"sourceRowId\", \"sourceRootId\")\n  SELECT source.\"connectionId\", source.\"id\", target.\"id\", 'message', p_op, p_row_id, p_row_id\n  FROM \"TeamConnectionPeer\" source\n  JOIN \"TeamConnectionPeer\" target\n    ON target.\"connectionId\" = source.\"connectionId\"\n    AND target.\"id\" <> source.\"id\"\n    AND target.\"status\" IN ('active', 'paused')\n  WHERE source.\"teamId\" = p_team_id AND source.\"status\" IN ('active', 'paused');\nEND;\n$function$\n"
+    },
+    {
       "name": "connect_enqueue_coalesced",
       "definition": "CREATE OR REPLACE FUNCTION public.connect_enqueue_coalesced(p_team_id text, p_kind \"ConnectObjectKind\", p_row_id text, p_root_id text, p_target_kind \"ConnectPeerKind\")\n RETURNS void\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  INSERT INTO \"ConnectDelivery\" (\"connectionId\", \"sourcePeerId\", \"targetPeerId\", \"objectKind\", \"op\", \"sourceRowId\", \"sourceRootId\")\n  SELECT source.\"connectionId\", source.\"id\", target.\"id\", p_kind, 'update'::\"ConnectOp\", p_row_id, p_root_id\n  FROM \"TeamConnectionPeer\" source\n  JOIN \"TeamConnectionPeer\" target\n    ON target.\"connectionId\" = source.\"connectionId\"\n    AND target.\"id\" <> source.\"id\"\n    AND target.\"status\" IN ('active', 'paused')\n    AND (p_target_kind IS NULL OR target.\"kind\" = p_target_kind)\n  WHERE source.\"teamId\" = p_team_id\n    AND source.\"status\" IN ('active', 'paused')\n    AND NOT EXISTS (\n      SELECT 1 FROM \"ConnectDelivery\" queued\n      WHERE queued.\"targetPeerId\" = target.\"id\"\n        AND queued.\"sourceRowId\" = p_row_id\n        AND queued.\"objectKind\" = p_kind\n        AND queued.\"sourcePeerId\" = source.\"id\"\n        AND queued.\"state\" = 'pending'\n        AND queued.\"attemptStartedAt\" IS NULL\n        AND queued.\"op\" IN ('insert', 'update', 'backfill')\n    );\nEND;\n$function$\n"
+    },
+    {
+      "name": "connect_enqueue_structure",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_enqueue_structure(p_team_id text, p_kind \"ConnectObjectKind\", p_row_id text, p_person boolean)\n RETURNS void\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  INSERT INTO \"ConnectDelivery\" (\"connectionId\", \"sourcePeerId\", \"targetPeerId\", \"objectKind\", \"op\", \"sourceRowId\", \"sourceRootId\")\n  SELECT source.\"connectionId\", source.\"id\", target.\"id\", p_kind, 'update'::\"ConnectOp\", p_row_id, p_row_id\n  FROM \"TeamConnectionPeer\" source\n  JOIN \"Team\" team ON team.\"id\" = source.\"teamId\" AND team.\"kind\" = 'chat'\n  JOIN \"TeamConnectionPeer\" target\n    ON target.\"connectionId\" = source.\"connectionId\"\n    AND target.\"id\" <> source.\"id\"\n    AND target.\"kind\" = 'reintersect'\n    AND target.\"status\" IN ('active', 'paused')\n    AND (source.\"role\" = 'host' OR (p_person AND target.\"role\" = 'host'))\n  WHERE source.\"teamId\" = p_team_id\n    AND source.\"kind\" = 'reintersect'\n    AND source.\"status\" IN ('active', 'paused')\n    AND NOT EXISTS (\n      SELECT 1 FROM \"ConnectDelivery\" queued\n      WHERE queued.\"targetPeerId\" = target.\"id\"\n        AND queued.\"sourceRowId\" = p_row_id\n        AND queued.\"objectKind\" = p_kind\n        AND queued.\"sourcePeerId\" = source.\"id\"\n        AND queued.\"state\" = 'pending'\n        AND queued.\"attemptStartedAt\" IS NULL\n    );\nEND;\n$function$\n"
     },
     {
       "name": "member_actor_profile_insert",
@@ -157,6 +259,30 @@
     {
       "name": "member_actor_profile_update",
       "definition": "CREATE OR REPLACE FUNCTION public.member_actor_profile_update()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  UPDATE \"Actor\" a SET \"displayName\" = COALESCE(NULLIF(btrim(NEW.\"name\"), ''), NULLIF(concat_ws(' ', NULLIF(btrim(NEW.\"firstName\"), ''), NULLIF(btrim(NEW.\"lastName\"), '')), ''), 'Unknown member')\n  FROM \"member\" m\n  WHERE a.\"memberId\" = m.\"id\" AND m.\"userId\" = NEW.\"id\" AND a.\"kind\" = 'member';\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "member_sort_name",
+      "definition": "CREATE OR REPLACE FUNCTION public.member_sort_name(p_name text, p_first_name text, p_last_name text)\n RETURNS text\n LANGUAGE sql\n IMMUTABLE\nAS $function$\nSELECT lower(coalesce(\n  nullif(btrim(regexp_replace(p_name, '\\s+', ' ', 'g')), ''),\n  nullif(btrim(regexp_replace(coalesce(p_first_name, '') || ' ' || coalesce(p_last_name, ''), '\\s+', ' ', 'g')), ''),\n  'Unknown member'\n))\n$function$\n"
+    },
+    {
+      "name": "member_sort_name_fill",
+      "definition": "CREATE OR REPLACE FUNCTION public.member_sort_name_fill()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  NEW.\"sortName\" := coalesce(\n    (SELECT member_sort_name(u.\"name\", u.\"firstName\", u.\"lastName\") FROM \"user\" u WHERE u.\"id\" = NEW.\"userId\"),\n    ''\n  );\n\n  RETURN NEW;\nEND;\n$function$\n"
+    },
+    {
+      "name": "member_sort_name_follow_user",
+      "definition": "CREATE OR REPLACE FUNCTION public.member_sort_name_follow_user()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_sort_name text := member_sort_name(NEW.\"name\", NEW.\"firstName\", NEW.\"lastName\");\nBEGIN\n  UPDATE \"member\" SET \"sortName\" = v_sort_name\n  WHERE \"userId\" = NEW.\"id\" AND \"sortName\" IS DISTINCT FROM v_sort_name;\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "reference_occurrence_latest_follow",
+      "definition": "CREATE OR REPLACE FUNCTION public.reference_occurrence_latest_follow()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF TG_OP <> 'INSERT' THEN\n    PERFORM reference_occurrence_refresh_latest(OLD.\"teamId\", OLD.\"externalRef\");\n  END IF;\n\n  IF TG_OP <> 'DELETE' THEN\n    PERFORM reference_occurrence_refresh_latest(NEW.\"teamId\", NEW.\"externalRef\");\n\n    IF NEW.\"teamId\" IS NULL AND NEW.\"latestInCircle\" THEN\n      UPDATE \"ReferenceOccurrence\" SET \"latestInCircle\" = false WHERE \"id\" = NEW.\"id\";\n    END IF;\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "reference_occurrence_refresh_latest",
+      "definition": "CREATE OR REPLACE FUNCTION public.reference_occurrence_refresh_latest(p_team_id text, p_external_ref text)\n RETURNS integer\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_updated integer;\nBEGIN\n  IF p_team_id IS NULL THEN\n    RETURN 0;\n  END IF;\n\n  IF p_external_ref IS NOT NULL THEN\n    PERFORM pg_advisory_xact_lock(\n      hashtext('reference_occurrence_latest'),\n      hashtext(p_team_id || ':' || p_external_ref)\n    );\n  END IF;\n\n  UPDATE \"ReferenceOccurrence\" AS share\n  SET \"latestInCircle\" = stale.\"latest\"\n  FROM reference_occurrence_stale_latest(p_team_id, p_external_ref) AS stale\n  WHERE share.\"id\" = stale.\"id\";\n\n  GET DIAGNOSTICS v_updated = ROW_COUNT;\n\n  RETURN v_updated;\nEND;\n$function$\n"
+    },
+    {
+      "name": "reference_occurrence_stale_latest",
+      "definition": "CREATE OR REPLACE FUNCTION public.reference_occurrence_stale_latest(p_team_id text, p_external_ref text)\n RETURNS TABLE(id text, latest boolean)\n LANGUAGE sql\n STABLE\nAS $function$\nSELECT ranked.\"id\", ranked.\"latest\"\nFROM (\n  SELECT\n    share.\"id\",\n    share.\"latestInCircle\",\n    row_number() OVER (\n      PARTITION BY share.\"externalRef\"\n      ORDER BY share.\"createdAt\" DESC, share.\"id\" DESC\n    ) = 1 AS \"latest\"\n  FROM \"ReferenceOccurrence\" AS share\n  WHERE share.\"teamId\" = p_team_id\n    AND (p_external_ref IS NULL OR share.\"externalRef\" = p_external_ref)\n) AS ranked\nWHERE ranked.\"latestInCircle\" IS DISTINCT FROM ranked.\"latest\"\n$function$\n"
     }
   ],
   "checks": [
@@ -164,6 +290,16 @@
       "name": "Actor_shape_check",
       "table": "Actor",
       "definition": "CHECK ((((kind = 'member'::\"ActorKind\") AND (\"memberId\" = id) AND (\"appStreamId\" IS NULL) AND (\"personaKey\" IS NULL)) OR ((kind = 'app'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NOT NULL) AND (\"personaKey\" IS NOT NULL)) OR ((kind = 'imported'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"personaKey\" IS NULL) AND (\"displayName\" IS NOT NULL)) OR ((kind = 'agent'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"personaKey\" IS NULL)) OR ((kind = 'external'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"personaKey\" IS NULL) AND (\"sourcePeerId\" IS NOT NULL) AND (\"externalUserId\" IS NOT NULL) AND (\"displayName\" IS NOT NULL))))"
+    },
+    {
+      "name": "AgentMemory_pair_scope_check",
+      "table": "AgentMemory",
+      "definition": "CHECK ((((\"scopeKind\" <> 'pair'::\"AgentMemoryScopeKind\") AND (\"pairMemberAId\" IS NULL) AND (\"pairMemberBId\" IS NULL)) OR ((\"scopeKind\" = 'pair'::\"AgentMemoryScopeKind\") AND (\"pairMemberAId\" IS NOT NULL) AND (\"pairMemberBId\" IS NOT NULL) AND ((\"pairMemberAId\" COLLATE \"C\") < (\"pairMemberBId\" COLLATE \"C\")) AND (\"memberId\" IS NULL) AND (\"teamId\" IS NULL) AND (\"repositoryId\" IS NULL))))"
+    },
+    {
+      "name": "Call_scope_check",
+      "table": "Call",
+      "definition": "CHECK ((((\"teamId\" IS NOT NULL) AND (\"postId\" IS NOT NULL) AND (\"dmMemberAId\" IS NULL) AND (\"dmMemberBId\" IS NULL) AND (\"ringOutcome\" IS NULL)) OR ((\"teamId\" IS NULL) AND (\"postId\" IS NULL) AND (\"dmMemberAId\" IS NOT NULL) AND (\"dmMemberBId\" IS NOT NULL) AND ((\"dmMemberAId\" COLLATE \"C\") < (\"dmMemberBId\" COLLATE \"C\")))))"
     }
   ],
   "partialIndexes": [

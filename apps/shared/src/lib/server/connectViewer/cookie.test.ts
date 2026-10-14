@@ -96,6 +96,9 @@ describe("viewerReturnPath", () => {
     `${HOME}/c/post_1/call/call_1`,
     `${HOME}?from=slack_card`,
     `${HOME}/c/post_1?reply=reply_2&from=discord_card`,
+    `${HOME}/conversations`,
+    `${HOME}?message=message_1`,
+    `${HOME}?video=file_1&t=83&message=message_1&from=slack_card`,
   ])("returns a reader to %s after sign-in", (candidate) => {
     expect(viewerReturnPath({ view: VIEW, candidate })).toEqual(Option.some(candidate));
   });
@@ -108,6 +111,8 @@ describe("viewerReturnPath", () => {
     `${HOME}/start`,
     `${HOME}//evil.example`,
     `${HOME}/c/post_1#x`,
+    `${HOME}/conversations/extra`,
+    `${HOME}/conversationsx`,
   ])("never returns a reader to %s", (candidate) => {
     expect(viewerReturnPath({ view: VIEW, candidate })).toEqual(Option.none());
   });

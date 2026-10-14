@@ -220,7 +220,7 @@
   </AlertDialog.Content>
 </AlertDialog.Root>
 
-<div class="flex items-start justify-between gap-4 pb-4">
+<div class="flex items-center justify-between gap-4 pb-4">
   <div class="min-w-0">
     <h2 class="text-sm font-medium">
       {variableScope === "workspace"

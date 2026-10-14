@@ -2,7 +2,6 @@
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import Pencil from "@lucide/svelte/icons/pencil";
   import Search from "@lucide/svelte/icons/search";
   import { m } from "@reintersect/copy/messages";
   import { Button, Dropdown, IsTabletOrBelow, Sidebar, Skeleton, Tooltip } from "@reintersect/ui";
@@ -17,12 +16,9 @@
   import { resolve } from "$app/paths";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
-  import { composerState } from "$lib/components/composer";
   import { paletteState } from "$lib/components/palette/paletteState.svelte";
-  import Shortcut from "$lib/components/Shortcut.svelte";
   import NewOrgDialog from "$lib/components/ui/sidebar/NewOrgDialog.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useActiveCircle } from "$lib/stores/activeCircle.svelte";
   import { dev, wrapApollo } from "$lib/utils";
 
   const thisOrg = useZeroQuery(() => queries.orgs.current());
@@ -70,18 +66,9 @@
 
   const sidebar = Sidebar.useSidebar();
   const isTabletOrBelow = new IsTabletOrBelow();
-  const activeCircle = useActiveCircle();
 
   const closeMobileSidebar = () => {
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
-  };
-
-  const openComposer = () => {
-    closeMobileSidebar();
-    composerState.openFrom({
-      circleId: activeCircle.circleId ?? undefined,
-      entrypoint: "sidebar",
-    });
   };
 
   const openPalette = () => {
@@ -193,31 +180,6 @@
             >
               {formatForDisplay("Mod+K")}
             </kbd>
-          </Tooltip.Content>
-        </Tooltip.Root>
-
-        <Tooltip.Root>
-          <Tooltip.Trigger>
-            {#snippet child({ props })}
-              <Button
-                {...props}
-                class="size-[30px] shrink-0 rounded-full bg-brand-600 p-0 text-white hover:bg-brand-700 [&_svg]:size-[15px]"
-                aria-label={m.sidebar_header_new_conversation()}
-                aria-keyshortcuts="Shift+N"
-                onclick={openComposer}
-              >
-                <Pencil strokeWidth={1.75} />
-              </Button>
-            {/snippet}
-          </Tooltip.Trigger>
-          <Tooltip.Content side="bottom" class="flex items-center gap-2">
-            {m.sidebar_header_new_conversation()}
-            <Shortcut
-              shift
-              keys="N"
-              iconClass="size-3.5"
-              class="gap-1 border border-border bg-transparent px-1.5 py-1 text-foreground/80"
-            />
           </Tooltip.Content>
         </Tooltip.Root>
       {/if}

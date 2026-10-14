@@ -15,6 +15,8 @@
     pendingAttachmentPreviews,
   } from "$lib/components/agents/model";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { MEMBER_NAME_LINK_CLASS, MemberHoverCard } from "$lib/components/identity";
+  import ChatStatusMarker from "$lib/components/memberStatus/ChatStatusMarker.svelte";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useRowInteractive } from "$lib/hooks";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
@@ -105,8 +107,17 @@
   {:else}
     {#if hasBubble || attachmentViews.length > 0}
       {#if showAuthor && author !== undefined}
-        <span class="text-muted-foreground mr-14 max-w-[75%] truncate text-[11px]">
-          {authorDisplayName(author)}
+        <span class="text-muted-foreground mr-14 flex max-w-[75%] items-center gap-1 text-[11px]">
+          <span class="min-w-0 truncate">
+            <MemberHoverCard
+              memberId={author.memberId}
+              live={interactive.ready}
+              class={MEMBER_NAME_LINK_CLASS}
+            >
+              {authorDisplayName(author)}
+            </MemberHoverCard>
+          </span>
+          <ChatStatusMarker memberId={author.memberId} live={interactive.ready} size="xs" />
         </span>
 
         <div class="flex w-full flex-row items-start justify-end gap-2">
@@ -135,12 +146,19 @@
           </div>
 
           <div class="flex max-h-12 items-center self-stretch">
-            <RowAvatar
-              sizes="24px"
+            <MemberHoverCard
               memberId={author.memberId}
-              user={author}
-              class="size-6 shrink-0"
-            />
+              live={interactive.ready}
+              decorative
+              class="flex size-6 shrink-0 rounded-full"
+            >
+              <RowAvatar
+                sizes="24px"
+                memberId={author.memberId}
+                user={author}
+                class="size-6 shrink-0"
+              />
+            </MemberHoverCard>
           </div>
         </div>
 

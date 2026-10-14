@@ -22,6 +22,7 @@ test.describe
 
     test.beforeAll(async ({ workspaceActors }) => {
       circleResource = await createCircle({
+        kind: "posts",
         organizationId: workspaceActors.workspace.id,
         ownerMemberId: workspaceActors.admin.memberId,
         members: [{ memberId: workspaceActors.user.memberId }],

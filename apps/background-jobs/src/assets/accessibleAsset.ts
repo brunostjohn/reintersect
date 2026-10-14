@@ -5,7 +5,7 @@ import {
   type FileLocationAccessPolicy,
 } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
-import { Audience, ToolAudience } from "#ai/tools/audience";
+import { Audience, type PairAudience, pairMessageWhere, ToolAudience } from "#ai/tools/audience";
 import { withSafeToolFailure } from "#ai/tools/lib";
 
 export const ASSET_ID_DESCRIPTION =
@@ -15,6 +15,29 @@ export class AssetNotFoundError extends Schema.TaggedError<AssetNotFoundError>()
   "AssetNotFoundError",
   { assetId: Schema.String, guidance: Schema.String, message: Schema.String },
 ) {}
+
+interface PairMessageFileOptions {
+  readonly file: { readonly uploadLocation: string | null; readonly locationId: string | null };
+  readonly pair: PairAudience;
+}
+
+const sentBetweenPair = Effect.fn("ai.loadAccessibleAsset.sentBetweenPair")(function* ({
+  file,
+  pair,
+}: PairMessageFileOptions) {
+  const db = yield* PrismaService;
+
+  if (file.uploadLocation !== "Message" || file.locationId === null) return false;
+
+  const message = yield* withSafeToolFailure(
+    db.memberChatMessage.findFirst({
+      where: { id: file.locationId, ...pairMessageWhere(pair) },
+      select: { id: true },
+    }),
+  );
+
+  return message !== null;
+});
 
 export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function* (assetId: string) {
   const audience = yield* ToolAudience;
@@ -30,6 +53,10 @@ export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function*
   const policy = Audience.$match(audience, {
     Caller: (): FileLocationAccessPolicy => ({ kind: "member", memberId: currentUser.memberId }),
     Circle: ({ allowedCircleIds }): FileLocationAccessPolicy => ({
+      kind: "circles",
+      circleIds: allowedCircleIds,
+    }),
+    Pair: ({ allowedCircleIds }): FileLocationAccessPolicy => ({
       kind: "circles",
       circleIds: allowedCircleIds,
     }),
@@ -74,6 +101,14 @@ export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function*
     "file.id": asset.id,
     "file.upload_location": asset.uploadLocation ?? "unassociated",
   });
+
+  const inPairConversation = yield* Audience.$match(audience, {
+    Caller: () => Effect.succeed(false),
+    Circle: () => Effect.succeed(false),
+    Pair: (pair) => sentBetweenPair({ file: asset, pair }),
+  });
+
+  if (inPairConversation) return asset;
 
   yield* assertFileLocationAccess({ file: asset, policy }).pipe(
     Effect.catchTags({

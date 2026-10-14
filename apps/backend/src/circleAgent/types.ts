@@ -22,10 +22,24 @@ export interface CircleAgentReplySource {
   readonly authorKind: ActorKind;
   readonly content: JSONContent;
   readonly threadRoot: Option.Option<CircleAgentThreadRoot>;
+  readonly inlineReplyAuthorKind: Option.Option<ActorKind>;
   readonly sharedAcrossConnection: boolean;
 }
 
 export type CircleAgentSource = CircleAgentPostSource | CircleAgentReplySource;
+
+export interface CircleAgentEditSource {
+  readonly source: CircleAgentSource;
+  readonly previousContent: JSONContent;
+}
+
+export interface BoardReplySourceOptions {
+  readonly id: string;
+  readonly postId: string;
+  readonly content: JSONContent;
+  readonly internal: boolean;
+  readonly repliesToId: string | null | undefined;
+}
 
 export interface CircleAgentTriggered {
   readonly mode: CircleAgentTriggerMode;
@@ -58,11 +72,20 @@ export interface ReplyAssistanceMember {
   readonly userId: string;
 }
 
-export interface ScheduleReplyAssistanceOptions {
+export interface ScheduleOpeningPostTurnOptions {
   readonly trigger: Option.Option<CircleAgentTriggered>;
   readonly member: ReplyAssistanceMember;
   readonly postId: string;
+}
+
+export interface ScheduleQuestionHintOptions {
   readonly replyId: string;
   readonly plainText: string;
   readonly updatedAt: number;
+}
+
+export interface ScheduleReplyAssistanceOptions extends ScheduleQuestionHintOptions {
+  readonly trigger: Option.Option<CircleAgentTriggered>;
+  readonly member: ReplyAssistanceMember;
+  readonly postId: string;
 }

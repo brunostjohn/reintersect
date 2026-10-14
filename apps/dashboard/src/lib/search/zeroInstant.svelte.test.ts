@@ -198,6 +198,38 @@ describe("createZeroInstantSource", () => {
     ).toBeNull();
   });
 
+  it("titles a conversation derived from chat by its machine title and drops the byline", () => {
+    expect(
+      postResultOf({
+        id: "p5",
+        teamId: team.id,
+        title: { type: "doc", content: [{ type: "paragraph" }] },
+        aiGeneratedTitle: "Weekly planning call moved to Tuesday at 10am",
+        team,
+        author: { id: "reintersect", kind: "agent", displayName: "Reintersect" },
+      }),
+    ).toMatchObject({
+      title: "Weekly planning call moved to Tuesday at 10am",
+      author: null,
+      derived: true,
+    });
+  });
+
+  it("keeps the written title over the machine title for an instant post result", () => {
+    expect(
+      postResultOf({
+        id: "p6",
+        teamId: team.id,
+        title: {
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Design review" }] }],
+        },
+        aiGeneratedTitle: "Design review for the palette rows",
+        team,
+      }),
+    ).toMatchObject({ title: "Design review", derived: false });
+  });
+
   it("keeps an external author's picture and origin for an instant post result", () => {
     expect(
       postResultOf({

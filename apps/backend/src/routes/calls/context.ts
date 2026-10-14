@@ -12,6 +12,7 @@ import {
 } from "@reintersect/database";
 import {
   callLiveTopicsKey,
+  circleCallOf,
   findLastCall,
   loadCallForMember,
   summaryHandlesByParticipant,
@@ -121,7 +122,7 @@ const newestSource = (provenance: ReadonlyArray<SourceLinkRow>) =>
   });
 
 interface OpenCommitmentsOptions {
-  readonly call: Pick<Call, "id" | "teamId">;
+  readonly call: Pick<Call, "id"> & { readonly teamId: string };
   readonly nowMs: number;
   readonly subject: MemorySubject;
 }
@@ -215,7 +216,8 @@ const ownSummaryHandles = Effect.fn("calls.context.ownHandles")(function* ({
 });
 
 interface LastCallOptions {
-  readonly call: Pick<Call, "id" | "postId" | "startedAt"> & {
+  readonly call: Pick<Call, "id" | "startedAt" | "dmMemberAId" | "dmMemberBId"> & {
+    readonly postId: string;
     readonly team: { readonly slug: string };
   };
   readonly memberId: string;
@@ -297,15 +299,20 @@ export const callContextFor = Effect.fn("calls.context")(function* ({
   const analytics = yield* AnalyticsService;
 
   const nowMs = yield* Clock.currentTimeMillis;
-  const { call } = yield* loadCallForMember({
+  const { call: loaded } = yield* loadCallForMember({
     callId,
     memberId: auth.member.id,
     organizationId: auth.org.id,
   });
-  const topics = yield* liveTopics(call.id);
+  const topics = yield* liveTopics(loaded.id);
   const extrasEnabled = yield* memoryExtrasEnabled({ org: auth.org, user: auth.user });
+  const circleCall = circleCallOf(loaded);
 
-  if (!extrasEnabled) return { ...EMPTY_CALL_CONTEXT, topics } satisfies CallContext;
+  if (!extrasEnabled || Option.isNone(circleCall)) {
+    return { ...EMPTY_CALL_CONTEXT, topics } satisfies CallContext;
+  }
+
+  const call = circleCall.value;
 
   const subject = { memberId: auth.member.id, orgId: auth.org.id, userId: auth.user.id };
   const [settled, open, lastCall, related] = yield* Effect.all(

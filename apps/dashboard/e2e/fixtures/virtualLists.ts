@@ -1,6 +1,7 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
+import { markContextOff } from "$e2e/fixtures/circleChatSwitch";
 import { waitForCircleSidebar } from "$e2e/fixtures/circles";
 import { test as base } from "$e2e/fixtures/users";
 
@@ -465,6 +466,7 @@ export const newVirtualContext = async (
     ...overrides,
   });
   await interceptPicsum(context);
+  await markContextOff(context);
   return context;
 };
 

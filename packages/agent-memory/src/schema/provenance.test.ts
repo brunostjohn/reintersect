@@ -86,6 +86,10 @@ const sources: ReadonlyArray<{ readonly source: MemorySource; readonly key: stri
     source: { sourceKind: "fileUpload", fileUploadId: "upl_7", revision: 2, postId: POST_ID },
     key: "fileUpload:upl_7:r2",
   },
+  {
+    source: { sourceKind: "directMessage", memberChatMessageId: "dm_31" },
+    key: "directMessage:dm_31",
+  },
 ];
 
 describe("sourceKey", () => {

@@ -27,6 +27,8 @@ vi.mock("./PostComposerRuntime.svelte", () => ({ default: () => undefined }));
 
 const props = () => ({
   circles: [],
+  chatCircleIds: [],
+  circlesSettled: true,
   finalizeClose: mocks.finalizeClose,
   source: { type: "draft" as const, draftId: "draft-id" },
 });

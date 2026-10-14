@@ -5,6 +5,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException, NotAllowedException } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
+import { joinCircle } from "#mutations/circleMembership";
 import { assertCircleWritable, findLockedAccessiblePost } from "#mutations/lockedEntities";
 import { assertReactionRemovable } from "#mutations/reactionRemoval";
 
@@ -42,6 +43,7 @@ export const postReactionClientMutators = {
       const post = yield* findLockedAccessiblePost({ postId, ctx });
 
       yield* assertCircleWritable(post.teamId);
+      yield* joinCircle({ teamId: post.teamId, ctx, source: "reaction" });
 
       const teamMember = yield* sessionTeamMember({ teamId: post.teamId, ctx });
 

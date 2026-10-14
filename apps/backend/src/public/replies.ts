@@ -7,7 +7,7 @@ import {
   ReintersectApiReplyNotOwnedError,
 } from "@reintersect/api/errors";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
-import { Effect, Option, pipe } from "effect";
+import { Array, Effect, Option, pipe } from "effect";
 import { loadAccessibleReply, requireCursor } from "#public/access";
 import { toReintersectReply } from "#public/dto";
 import { internalError, reintersectApiErrorFields } from "#public/errors";
@@ -142,13 +142,18 @@ export const loadReplyPage = Effect.fn("reintersectApi.replies.loadPage")(functi
 
   return yield* db.teamMessageBoardPostComment
     .findMany({
-      where: parent,
+      where: { ...parent, postId: parent.postId ?? { not: null } },
       include: { author: { select: ACTOR_IDENTITY_SELECT } },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: limit + 1,
       ...prismaCursor(cursor),
     })
     .pipe(
+      Effect.map(
+        Array.filterMap((row) =>
+          Option.map(Option.fromNullable(row.postId), (postId) => ({ ...row, postId })),
+        ),
+      ),
       Effect.catchTag("PrismaConnectionError", () =>
         Effect.fail(internalError("The replies could not be loaded.")),
       ),

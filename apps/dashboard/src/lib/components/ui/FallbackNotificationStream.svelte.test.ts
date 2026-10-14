@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   reconcilePushNotifications: vi.fn(),
   refreshActiveReadKey: vi.fn(),
   setNotificationStreamReady: vi.fn(),
+  silencesAlert: vi.fn<(callRing: boolean) => boolean>(),
   startSubscription: vi.fn(),
   streamWaiting: true,
   callbacks: undefined as NotificationSubscriptionOptions | undefined,
@@ -131,6 +132,9 @@ vi.mock("$lib/pushNotifications", () => ({
     },
   }),
 }));
+vi.mock("$lib/presence", () => ({
+  usePresence: () => ({ silencesAlert: mocks.silencesAlert }),
+}));
 vi.mock("$lib/realtimeActivity", () => ({
   useRealtimeActivity: () => ({
     setNotificationStreamReady: mocks.setNotificationStreamReady,
@@ -204,6 +208,7 @@ describe("FallbackNotificationStream", () => {
       },
     );
     mocks.streamWaiting = true;
+    mocks.silencesAlert.mockReturnValue(false);
     mocks.getBrowserNotificationIds.mockResolvedValue([]);
     mocks.reconcilePushNotifications.mockResolvedValue({ activeIds: [] });
     TestNotification.permission = "granted";
@@ -427,6 +432,44 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.notification).not.toHaveBeenCalled();
     expect(mocks.wakeUp).toHaveBeenCalledOnce();
     expect(mocks.toast).toHaveBeenCalledOnce();
+  });
+
+  it("records but does not toast a focused notification during do not disturb", async () => {
+    mocks.focus = true;
+    mocks.silencesAlert.mockReturnValue(true);
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(delivery);
+
+    expect(mocks.silencesAlert).toHaveBeenCalledWith(false);
+    expect(mocks.notifyReceived).toHaveBeenCalledWith(delivery.readKeys);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("shows no system notification and asks for no attention during do not disturb", async () => {
+    mocks.isDesktop = true;
+    mocks.silencesAlert.mockReturnValue(true);
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(delivery);
+    await tick();
+
+    expect(mocks.nativeCreate).not.toHaveBeenCalled();
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.dockBounce).not.toHaveBeenCalled();
+    expect(activePrefetchTargets()).toEqual([delivery.redirectUrl]);
+  });
+
+  it("asks whether do not disturb lets a call ring through", async () => {
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent({ ...delivery, notificationType: "call-ringing" });
+
+    expect(mocks.silencesAlert).toHaveBeenCalledWith(true);
+    await vi.waitFor(() => expect(mocks.notification).toHaveBeenCalledOnce());
   });
 
   it("bridges the stream's contexts into the toast it presents", async () => {

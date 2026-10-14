@@ -39,10 +39,16 @@ export interface ReplyMemoryEntry {
   readonly fact: string | null;
 }
 
+export interface ReplyPairMemoryEntry {
+  readonly fact: string | null;
+}
+
 export type ReplyFooterEntry = Data.TaggedEnum<{
   action: ReplyActionEntry;
   remembered: ReplyMemoryEntry;
   forgot: ReplyMemoryEntry;
+  rememberedForPair: ReplyPairMemoryEntry;
+  forgotForPair: ReplyPairMemoryEntry;
   memoryChangeFailed: { readonly kind: MemoryChangeKind };
   line: { readonly text: string };
   call: { readonly url: string };

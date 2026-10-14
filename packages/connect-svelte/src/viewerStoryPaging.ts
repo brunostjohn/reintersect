@@ -1,12 +1,16 @@
 // i18n-ignore-file: story fixture content stands in for user-authored posts and names
 import type {
+  ViewChatRow,
   ViewConversationSummary,
+  ViewerChatPageParam,
   ViewerIndexPageParam,
+  ViewerListEntry,
   ViewerReplyPageParam,
   ViewReplyRow,
   ViewResources,
 } from "./types";
-import { Array, Match } from "effect";
+import { Array, Match, Option } from "effect";
+import { chatTargetKey } from "./viewerChat";
 import { EMPTY_VIEWER_RESOURCES } from "./viewerResources";
 import { CONVERSATIONS, RESOLVED_EVENT, storySortPath, storyThread } from "./viewerStoryFixtures";
 
@@ -107,6 +111,38 @@ export const storyReplyPage = ({
     previousCursor: page.startCursor,
     nextCursor: page.endCursor,
     anchorId: page.anchorId,
+    resources,
+  };
+};
+
+export interface StoryChatPageOptions {
+  readonly rows: ReadonlyArray<ViewChatRow>;
+  readonly param: ViewerChatPageParam;
+  readonly entry?: ViewerListEntry;
+  readonly resources?: ViewResources;
+}
+
+export const storyChatPage = ({
+  rows,
+  param,
+  entry = "end",
+  resources = EMPTY_VIEWER_RESOURCES,
+}: StoryChatPageOptions) => {
+  const newest = entry === "end" && param.around === undefined && param.cursor === undefined;
+  const page = storyWindow({
+    ids: Array.map(rows, ({ id }) => id),
+    around: Option.getOrUndefined(
+      Option.flatMap(Option.fromNullable(param.around), (around) => chatTargetKey(rows, around)),
+    ),
+    cursor: newest ? String(rows.length) : param.cursor,
+    towardEnd: !newest && param.direction !== "backward",
+  });
+
+  return {
+    items: rows.slice(page.start, page.end),
+    previousCursor: page.startCursor,
+    nextCursor: page.endCursor,
+    anchorId: page.anchorId === null ? null : (param.around ?? null),
     resources,
   };
 };

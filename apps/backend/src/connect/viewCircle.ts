@@ -7,6 +7,7 @@ import { presignAssetObject } from "#utils/assetPresign";
 import { resolveBannerVariant } from "#utils/assetVariants";
 import { loadViewContext } from "./viewContext";
 import { loadViewMembers, loadViewRecentAuthors, viewPeers } from "./viewPeople";
+import { loadViewSurface } from "./viewSurface";
 import { visibleDecisionWhere, visiblePostsWhere } from "./viewVisibility";
 import { workspaceLogoUrl } from "./workspace";
 
@@ -47,27 +48,35 @@ export const loadViewCircle = Effect.fn("connect.view.circle")(function* (
   const context = yield* loadViewContext(target);
   const { circle, visibility } = context;
 
-  const [conversationCount, decisionCount, hostWorkspaceLogoUrl, bannerUrl, people, recentAuthors] =
-    yield* Effect.all(
-      [
-        db.teamMessageBoardPost
-          .count({ where: visiblePostsWhere(visibility) })
-          .pipe(Effect.mapError(countFailure)),
-        db.teamMessageBoardPost
-          .count({
-            where: {
-              ...visiblePostsWhere(visibility),
-              currentDecision: { is: visibleDecisionWhere(visibility) },
-            },
-          })
-          .pipe(Effect.mapError(countFailure)),
-        workspaceLogoUrl(circle.org.logo),
-        viewBannerUrl(circle),
-        loadViewMembers(context),
-        loadViewRecentAuthors(context),
-      ],
-      { concurrency: 6 },
-    );
+  const [
+    conversationCount,
+    decisionCount,
+    hostWorkspaceLogoUrl,
+    bannerUrl,
+    people,
+    recentAuthors,
+    surface,
+  ] = yield* Effect.all(
+    [
+      db.teamMessageBoardPost
+        .count({ where: visiblePostsWhere(visibility) })
+        .pipe(Effect.mapError(countFailure)),
+      db.teamMessageBoardPost
+        .count({
+          where: {
+            ...visiblePostsWhere(visibility),
+            currentDecision: { is: visibleDecisionWhere(visibility) },
+          },
+        })
+        .pipe(Effect.mapError(countFailure)),
+      workspaceLogoUrl(circle.org.logo),
+      viewBannerUrl(circle),
+      loadViewMembers(context),
+      loadViewRecentAuthors(context),
+      loadViewSurface(context),
+    ],
+    { concurrency: 7 },
+  );
 
   return {
     connectionId: context.connectionId,
@@ -92,5 +101,6 @@ export const loadViewCircle = Effect.fn("connect.view.circle")(function* (
     endedAt: Option.getOrNull(Option.map(context.endedAt, DateTime.unsafeMake)),
     conversationCount,
     decisionCount,
+    surface,
   } satisfies ConnectViewCircle;
 });

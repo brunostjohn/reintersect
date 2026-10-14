@@ -149,9 +149,12 @@ export const listWorkspacePublicRecaps = Effect.fn("publicLinks.adminRecaps.list
             Option.flatMap((sharerId) => HashMap.get(sharersById, sharerId)),
             Option.getOrNull,
           ),
-          circle: Array.isNonEmptyArray(team.teamMembers)
-            ? { name: team.name, emoji: team.emoji }
-            : null,
+          circle: pipe(
+            Option.fromNullable(team),
+            Option.filter(({ teamMembers }) => Array.isNonEmptyArray(teamMembers)),
+            Option.map(({ name, emoji }) => ({ name, emoji })),
+            Option.getOrNull,
+          ),
         }),
       ),
   );
@@ -198,7 +201,7 @@ export const stopWorkspacePublicRecap = Effect.fn("publicLinks.adminRecaps.stop"
   if (Option.isNone(stopped)) return;
 
   yield* analytics
-    .sessionFromAuth(admin, { circleId: stopped.value.teamId })
+    .sessionFromAuth(admin, { circleId: stopped.value.teamId ?? undefined })
     .capture("call_recap_unshared", { call_id: callId });
   yield* invalidatePublicRecaps({ callIds: [callId] });
 });

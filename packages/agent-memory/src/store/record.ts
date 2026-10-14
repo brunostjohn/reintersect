@@ -18,6 +18,7 @@ import {
   MEMORY_PROVENANCE_SELECT,
   MEMORY_ROW_SELECT,
   memoryGraphRows,
+  memoryPairColumns,
   memoryProvenanceColumns,
   memoryScopeColumns,
   toMemoryRecordedRow,
@@ -94,6 +95,7 @@ const prepareOperation = ({
     row: {
       id,
       ...memoryScopeColumns(memory.scope),
+      ...memoryPairColumns(memory.scope),
       organizationId,
       kind: memory.kind,
       text: memory.text,

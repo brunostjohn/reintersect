@@ -27,8 +27,14 @@ export interface OnTheRecordActions {
   postToConversation(node: JSONContent): Promise<boolean>;
 }
 
+interface RecordConversationCopy {
+  readonly post: string;
+  readonly posted: string;
+}
+
 export interface RecordTarget extends RecordQuoteTarget {
   readonly actions: OnTheRecordActions;
+  readonly conversationCopy?: RecordConversationCopy;
 }
 
 export interface OnTheRecordOptions {
@@ -90,6 +96,10 @@ export class OnTheRecord {
 
   get destination() {
     return this.#destination;
+  }
+
+  get conversationCopy() {
+    return this.#options.target()?.conversationCopy;
   }
 
   get empty() {

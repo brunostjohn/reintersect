@@ -44,6 +44,7 @@ export const makeSlackStub = (overrides: Partial<SlackService> = {}) =>
     reactionsAdd: unexpected("reactionsAdd"),
     reactionsRemove: unexpected("reactionsRemove"),
     reactionsGet: unexpected("reactionsGet"),
+    recentMessages: unexpected("recentMessages"),
     fileInfo: unexpected("fileInfo"),
     ...overrides,
   }) satisfies SlackService;

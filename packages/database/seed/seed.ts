@@ -813,6 +813,7 @@ export const seed = async (db: PrismaClient) => {
     data: {
       id: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
       postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      teamId: ALL_HANDS_TEAM_ID,
       authorId: fabiaMember.id,
       content: {
         type: "doc",
@@ -856,6 +857,7 @@ export const seed = async (db: PrismaClient) => {
       {
         id: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
         postId: DECISION_DEMO_POST_ID,
+        teamId: ALL_HANDS_TEAM_ID,
         authorId: austinMember.id,
         content: textDocument([
           "I think the most important thing given how short we are on man-hours is that we just let it ride and ignore this. I think it'll sort itself out.",
@@ -865,6 +867,7 @@ export const seed = async (db: PrismaClient) => {
       {
         id: DECISION_DEMO_PUSHBACK_REPLY_ID,
         postId: DECISION_DEMO_POST_ID,
+        teamId: ALL_HANDS_TEAM_ID,
         authorId: brunoMember.id,
         repliesToId: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
         content: textDocument([
@@ -875,6 +878,7 @@ export const seed = async (db: PrismaClient) => {
       {
         id: DECISION_DEMO_ACTIVATION_REPLY_ID,
         postId: DECISION_DEMO_POST_ID,
+        teamId: ALL_HANDS_TEAM_ID,
         authorId: austinMember.id,
         repliesToId: DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
         content: textDocument([
@@ -1096,6 +1100,7 @@ export const seed = async (db: PrismaClient) => {
         ],
       },
       postId: ALL_HANDS_DISCUSSION_POST_ID,
+      teamId: ALL_HANDS_TEAM_ID,
       authorId: authors[authorIndex],
       createdAt: commentTime,
       updatedAt: commentTime,

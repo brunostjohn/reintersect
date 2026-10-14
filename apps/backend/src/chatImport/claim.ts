@@ -85,7 +85,9 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
 
               return pipe(
                 Array.map(posts, ({ id }) => id),
-                Array.appendAll(Array.map(comments, ({ postId }) => postId)),
+                Array.appendAll(
+                  Array.filterMap(comments, ({ postId }) => Option.fromNullable(postId)),
+                ),
                 HashSet.fromIterable,
                 Array.fromIterable,
               );

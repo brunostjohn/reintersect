@@ -2,7 +2,11 @@ import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotificationKeySchema } from "@reintersect/effect/schema";
 import { defer } from "@reintersect/effect/utils";
-import { notificationsClientMutators } from "@reintersect/zero/mutations";
+import {
+  clearActivityOnConversationOpen,
+  markChatConversationOpened,
+  notificationsClientMutators,
+} from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, pipe, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -68,6 +72,8 @@ export const notificationsServerMutators = {
         select: { id: true },
       });
 
+      yield* clearActivityOnConversationOpen({ memberId: ctx.memberId, readKey });
+      yield* markChatConversationOpened({ ctx, readKey });
       yield* schedule("queue-push-notification-dismissals", {
         payload: {
           userId: ctx.userId,

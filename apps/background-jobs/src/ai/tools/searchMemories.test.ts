@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { GenericError } from "@reintersect/effect/errors";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Effect, Layer, Option, Ref } from "effect";
+import { Effect, JSONSchema, Layer, Option, Ref, Schema } from "effect";
 import { vi } from "vitest";
 import {
   AgentConversationContext,
@@ -12,7 +12,7 @@ import {
 import { GithubCoding } from "#services/githubCoding";
 import { Audience, ToolAudience } from "./audience";
 import { MEMORY_POLICY_GUIDANCE } from "./memoryLib";
-import { SearchMemoriesLive } from "./searchMemories";
+import { SearchMemories, SearchMemoriesLive } from "./searchMemories";
 
 const USER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
 const CONVERSATION_ID = "conversation-1";
@@ -96,7 +96,7 @@ const makeStubs = ({
       }),
     );
 
-    return { forMemories, layer, record, retrieve };
+    return { allowedScopes, forMemories, layer, record, retrieve };
   });
 
 describe("SearchMemories", () => {
@@ -130,7 +130,11 @@ describe("SearchMemories", () => {
         Effect.provide(layer),
       );
 
-      expect(forMemories).toHaveBeenCalledWith({ memoryIds: ["memory-1"], subject: USER });
+      expect(forMemories).toHaveBeenCalledWith({
+        memoryIds: ["memory-1"],
+        subject: USER,
+        scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE],
+      });
       expect(result.relations).toStrictEqual([
         {
           subject: "Reintersect",
@@ -275,6 +279,31 @@ const EVERY_SCOPE = [
 
 const factIn = (id: string, scope: MemoryScope) => ({ ...FACT, id, scope });
 
+const PUBLIC_CIRCLE_SCOPE: MemoryScope = { ...CIRCLE_SCOPE, teamId: "circle-public" };
+
+const IN_CIRCLE_WITH_PUBLIC = Effect.provideService(
+  ToolAudience,
+  Audience.Circle({
+    allowedCircleIds: ["circle-1"],
+    circleId: "circle-1",
+    sourcePostId: "post-1",
+    sourceReplyId: Option.none(),
+    publicMemoryScopes: [{ kind: "circle", organizationId: USER.orgId, teamId: "circle-public" }],
+  }),
+);
+
+describe("SearchMemories parameters", () => {
+  it("does not offer the pair scope to a caller outside a direct conversation", () => {
+    const decode = Schema.decodeUnknownEither(SearchMemories.parametersSchema);
+
+    expect(decode({ query: "what did we agree", scope: "pair" })._tag).toBe("Left");
+    expect(decode({ query: "what did we agree", scope: "circle" })._tag).toBe("Right");
+    expect(JSON.stringify(JSONSchema.make(SearchMemories.parametersSchema))).not.toContain(
+      '"pair"',
+    );
+  });
+});
+
 describe("SearchMemories under a circle audience", () => {
   it.effect("searches only the circle and the workspace and hands back no sources", () =>
     Effect.gen(function* () {
@@ -333,7 +362,7 @@ describe("SearchMemories under a circle audience", () => {
 
       expect(personal.guidance).toBe(MEMORY_POLICY_GUIDANCE.personalInCircle);
       expect(repository.guidance).toBe(MEMORY_POLICY_GUIDANCE.repositoryInCircle);
-      expect(otherCircle.guidance).toBe(MEMORY_POLICY_GUIDANCE.circleOutsideConversation);
+      expect(otherCircle.guidance).toBe(MEMORY_POLICY_GUIDANCE.circleOutsideCircle);
       expect(retrieve).not.toHaveBeenCalled();
     }),
   );
@@ -350,6 +379,75 @@ describe("SearchMemories under a circle audience", () => {
       expect(retrieve).toHaveBeenCalledWith(
         expect.objectContaining({ scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE] }),
       );
+    }),
+  );
+});
+
+describe("SearchMemories under a circle audience with public circles", () => {
+  it.effect("also searches the public circles it was handed, and grants none of them", () =>
+    Effect.gen(function* () {
+      const { allowedScopes, layer, retrieve } = yield* makeStubs({
+        retrieved: [
+          factIn("memory-circle", CIRCLE_SCOPE),
+          factIn("memory-public", PUBLIC_CIRCLE_SCOPE),
+          factIn("memory-other-circle", OTHER_CIRCLE_SCOPE),
+        ],
+      });
+
+      const result = yield* SearchMemoriesLive({ query: "how do deploys work" }).pipe(
+        IN_CIRCLE_WITH_PUBLIC,
+        Effect.provide(layer),
+      );
+
+      expect(retrieve).toHaveBeenCalledTimes(2);
+      expect(retrieve).toHaveBeenCalledWith(
+        expect.objectContaining({ scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE] }),
+      );
+      expect(retrieve).toHaveBeenCalledWith(
+        expect.objectContaining({ scopes: [PUBLIC_CIRCLE_SCOPE] }),
+      );
+      expect(result.facts.map(({ memoryId, circleId }) => ({ memoryId, circleId }))).toStrictEqual([
+        { memoryId: "memory-circle", circleId: "circle-1" },
+        { memoryId: "memory-public", circleId: "circle-public" },
+      ]);
+      expect(result.facts.every(({ learnedIn, url }) => !(learnedIn || url))).toBe(true);
+      expect(yield* Ref.get(allowedScopes)).toStrictEqual([WORKSPACE_SCOPE, CIRCLE_SCOPE]);
+    }),
+  );
+
+  it.effect("searches a public circle it is asked for by name without granting it", () =>
+    Effect.gen(function* () {
+      const { allowedScopes, layer, retrieve } = yield* makeStubs({
+        retrieved: [factIn("memory-public", PUBLIC_CIRCLE_SCOPE)],
+      });
+
+      const result = yield* SearchMemoriesLive({
+        query: "what did design settle",
+        scope: "circle",
+        circleId: "circle-public",
+      }).pipe(IN_CIRCLE_WITH_PUBLIC, Effect.provide(layer));
+
+      expect(retrieve).toHaveBeenCalledTimes(1);
+      expect(retrieve).toHaveBeenCalledWith(
+        expect.objectContaining({ scopes: [PUBLIC_CIRCLE_SCOPE] }),
+      );
+      expect(result.facts.map(({ memoryId }) => memoryId)).toStrictEqual(["memory-public"]);
+      expect(yield* Ref.get(allowedScopes)).toStrictEqual([WORKSPACE_SCOPE, CIRCLE_SCOPE]);
+    }),
+  );
+
+  it.effect("still refuses a circle that is neither its own nor public", () =>
+    Effect.gen(function* () {
+      const { layer, retrieve } = yield* makeStubs();
+
+      const refused = yield* SearchMemoriesLive({
+        query: "what did they settle",
+        scope: "circle",
+        circleId: "circle-2",
+      }).pipe(Effect.flip, IN_CIRCLE_WITH_PUBLIC, Effect.provide(layer));
+
+      expect(refused.guidance).toBe(MEMORY_POLICY_GUIDANCE.circleOutsideCircle);
+      expect(retrieve).not.toHaveBeenCalled();
     }),
   );
 });

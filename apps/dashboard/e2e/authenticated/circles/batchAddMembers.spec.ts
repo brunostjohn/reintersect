@@ -8,6 +8,7 @@ test.describe("Batch add members to circle", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -36,6 +37,7 @@ test.describe("Batch add members to circle", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -69,6 +71,7 @@ test.describe("Batch add members to circle", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -112,6 +115,7 @@ test.describe("Batch add members to circle", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -150,8 +154,12 @@ test.describe("Batch add members to circle", () => {
     await dialog.getByRole("button", { name: "Close" }).click();
 
     await adminPage.goto(`/settings/circle/${circle.slug}/members`, { waitUntil: "load" });
-    const membersTable = adminPage.getByRole("table");
-    await expect(membersTable.getByText(workspaceActors.user.email)).not.toBeVisible();
+    await expect(
+      adminPage.locator(`[data-member-row="${workspaceActors.admin.memberId}"]`),
+    ).toBeVisible();
+    await expect(
+      adminPage.locator("[data-member-row]").filter({ hasText: workspaceActors.user.email }),
+    ).toHaveCount(0);
     await circle.deleteCircle();
   });
 });

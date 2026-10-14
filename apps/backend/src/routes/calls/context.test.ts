@@ -932,6 +932,60 @@ describe("callContextFor", () => {
     }).pipe(provide),
   );
 
+  it.effect("brings in circle chat messages, filed or not, but not the call's own", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+
+      const callId = createId();
+      const otherPostId = createId();
+      const chatLink = (messageId: string) => `${appUrl}/circles/all-hands#chat-${messageId}`;
+      const chatMessage = (messageId: string, conversation: Record<string, string>) => ({
+        kind: "chatMessage",
+        messageId,
+        authorName: "Bruno",
+        circle: ALL_HANDS_CIRCLE,
+        createdAt: new Date(NOW_MS - HOUR_MS),
+        excerpt: `Grant note ${messageId}`,
+        link: chatLink(messageId),
+        ...conversation,
+      });
+
+      yield* seedCall({ callId, status: "live", startedAt: new Date(NOW_MS - HOUR_MS) });
+      yield* seedTopics(callId);
+
+      state.searchResults = [
+        chatMessage("filed", { conversationId: otherPostId, conversationTitle: "Pricing page" }),
+        chatMessage("own", { conversationId: `${callId}-post`, conversationTitle: "Launch plan" }),
+        chatMessage("unfiled", {}),
+      ];
+
+      const context = yield* callContextFor({ callId, auth: FABIA_AUTH });
+
+      expect(context.related).toStrictEqual([
+        {
+          id: "filed",
+          kind: "reply",
+          title: "Pricing page",
+          quote: "Grant note filed",
+          circleName: "All Hands",
+          circleEmoji: "👩‍💻",
+          permalink: chatLink("filed"),
+          at: NOW_MS - HOUR_MS,
+        },
+        {
+          id: "unfiled",
+          kind: "reply",
+          title: "All Hands",
+          quote: "Grant note unfiled",
+          circleName: "All Hands",
+          circleEmoji: "👩‍💻",
+          permalink: chatLink("unfiled"),
+          at: NOW_MS - HOUR_MS,
+        },
+      ]);
+    }).pipe(provide),
+  );
+
   it.effect("refuses someone outside the call's circle before reading anything", () =>
     Effect.gen(function* () {
       const callId = createId();

@@ -262,9 +262,11 @@ the stage and the call: `memory_extraction_initial`, `memory_extraction_repair`,
 `memory_profile_initial`. Each carries a prompt reference (`memory-extraction-initial`,
 `memory-profile-initial`, and so on) versioned by `EXTRACTION_PROMPT_VERSION` or
 `PROFILE_PROMPT_VERSION`, plus `feature: "agent-memory"`, `memory_stage`, `memory_call`,
-`memory_mode`, `memory_source_kind`, `reasoning_effort`, `pipeline_version`, and
+`memory_mode`, `memory_source_kind`, `memory_trigger`, `reasoning_effort`, `pipeline_version`, and
 `retry_policy_version`. Filter on `memory_call: "repair"` to see how often the wire contract needed
-a second pass.
+a second pass. Chat sources all extract as `memory_source_kind: "circle_conversation"`, so split
+their spend by `memory_trigger`: `post` for a filed conversation, `smalltalk` for unfiled circle
+chat, `direct_message` for a DM pair, and `backfill` for imports and backfills.
 
 A memory call runs either on Reintersect's OpenRouter key or on the member's own Claude Code or
 Codex subscription, so `feature: "agent-memory"` alone no longer isolates spend. `cost.ts` prices

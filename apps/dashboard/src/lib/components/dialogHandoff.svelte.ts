@@ -4,14 +4,14 @@ import { paletteState } from "$lib/components/palette/paletteState.svelte";
 type HandoffOrigin = "palette" | "composer";
 
 interface OpenComposerFromPaletteOptions {
-  readonly circleId?: string;
+  readonly circleId: string;
 }
 
 const createDialogHandoff = () => {
   let origin = $state<HandoffOrigin | null>(null);
 
   return {
-    openComposerFromPalette({ circleId }: OpenComposerFromPaletteOptions = {}) {
+    openComposerFromPalette({ circleId }: OpenComposerFromPaletteOptions) {
       origin = "palette";
       paletteState.open = false;
       composerState.openFrom({ circleId, entrypoint: "palette" });

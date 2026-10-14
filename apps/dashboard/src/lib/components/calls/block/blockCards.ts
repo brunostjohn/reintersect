@@ -4,6 +4,8 @@ import type { CallRecord } from "$lib/components/calls/callRecord";
 import { Array, Option, Order, pipe } from "effect";
 import { deriveCallCardState } from "$lib/components/calls/callCardState";
 
+export const CALLS_BLOCK_SHOWN = 3;
+
 type VisibleCardState = Exclude<CallCardState, "hidden">;
 
 export type CallsBlockCard =
@@ -68,3 +70,8 @@ export const callsBlockCards = ({ calls, mirrors, nowMs }: CallsBlockCardsOption
   );
 
 export const isLiveCard = ({ state }: CallsBlockCard) => state === "live" || state === "live_empty";
+
+export const shownCallsBlockCards = (cards: readonly CallsBlockCard[], expanded: boolean) =>
+  expanded
+    ? cards
+    : Array.filter(cards, (card, index) => index < CALLS_BLOCK_SHOWN || isLiveCard(card));

@@ -16,6 +16,7 @@ import {
   shortId,
   waitForGenerationSettled,
 } from "$e2e/fixtures";
+import { createWorkspaceActors } from "$e2e/fixtures/workspaceActors";
 
 export const SHARED_ACTIVE_URL = "/agents/ltcvsharedactive";
 export const SHARED_INVITE_URL = "/agents/ltcvsharedinvite";
@@ -37,6 +38,21 @@ export const sharedAgentTest = isolatedTest.extend<{ modelAuth: undefined }>({
   ],
 });
 
+export const sharedAgentActivityTest = sharedAgentTest.extend({
+  workspaceActors: [
+    async ({ playwright }, use, workerInfo) => {
+      const { actors, cleanup } = await createWorkspaceActors({
+        apiRequest: playwright.request,
+        circleChat: "workerOn",
+        workerIndex: workerInfo.workerIndex,
+      });
+      await use(actors);
+      await cleanup();
+    },
+    { scope: "worker" },
+  ],
+});
+
 export const sharePill = (page: Page) =>
   page.getByRole("button", { name: "Share conversation", exact: true });
 
@@ -51,11 +67,16 @@ export const shareAccessRow = (page: Page, name: string) =>
 export const stopSharingButton = (page: Page, name: string) =>
   page.getByRole("button", { name: `Stop sharing with ${name}` });
 
-export const filterSegment = (page: Page, name: RegExp | string) =>
-  page.locator('fieldset[aria-label="Filter conversations"]').getByRole("button", { name });
+export const agentFilterTrigger = (page: Page) => page.getByRole("button", { name: /^Filter: / });
+
+export const chooseAgentFilter = async (page: Page, name: RegExp | string) => {
+  await agentFilterTrigger(page).click();
+  await page.getByRole("menuitemradio", { name }).click();
+  await expect(page.getByRole("menu")).toBeHidden();
+};
 
 export const conversationListRow = (page: Page, conversationId: string) =>
-  page.locator(`a[data-testid="agentConversationRow"][href="/agents/${conversationId}"]`);
+  page.locator(`[data-testid="agentConversationRow"][data-conversation-id="${conversationId}"]`);
 
 export const sidebarConversationItem = (page: Page, conversationId: string) =>
   page.locator(`[data-testid="agentButton"][href="/agents/${conversationId}"]`);
@@ -92,9 +113,6 @@ export const mutedBadge = (scope: Locator | Page) => scope.getByLabel("Notificat
 
 export const messageActionButton = (scope: Locator, label: string) =>
   scope.locator(`button[aria-label="${label}"]`);
-
-export const notificationFeedItem = (page: Page, text: string | RegExp) =>
-  page.getByTestId("notificationItem").filter({ hasText: text });
 
 export const stageShareEntry = async (page: Page, granteeName: string) => {
   const [searchTerm] = granteeName.split(" ");

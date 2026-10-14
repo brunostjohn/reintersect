@@ -162,6 +162,15 @@ export const canonicalResolvedRef = Effect.fn("connectorResources.canonical.reso
   },
 );
 
+interface ReferenceContextHostFields {
+  readonly commentId: string | null;
+  readonly hostKey: string;
+  readonly postId: string | null;
+}
+
+const referenceContextHostIdentity = ({ commentId, hostKey, postId }: ReferenceContextHostFields) =>
+  commentId ?? `${postId}:${hostKey}`;
+
 export interface MigrateConnectorResourceOptions {
   readonly from: string;
   readonly organizationId: string;
@@ -215,20 +224,33 @@ export const migrateConnectorResourceRef = Effect.fn("connectorResources.canonic
 
     const contexts = yield* db.referenceContext.findMany({
       where: { organizationId, externalRef: from },
-      select: { id: true, postId: true, hostKey: true },
+      select: { id: true, commentId: true, postId: true, hostKey: true },
     });
     const occupiedHosts = yield* db.referenceContext.findMany({
       where: {
         organizationId,
         externalRef: to,
-        postId: { in: Array.dedupe(Array.map(contexts, ({ postId }) => postId)) },
+        OR: [
+          {
+            commentId: {
+              in: Array.dedupe(
+                Array.filterMap(contexts, ({ commentId }) => Option.fromNullable(commentId)),
+              ),
+            },
+          },
+          {
+            commentId: null,
+            postId: {
+              in: Array.dedupe(
+                Array.filterMap(contexts, ({ postId }) => Option.fromNullable(postId)),
+              ),
+            },
+          },
+        ],
       },
-      select: { postId: true, hostKey: true },
+      select: { commentId: true, postId: true, hostKey: true },
     });
-    const occupiedHostKeys = Array.map(
-      occupiedHosts,
-      ({ hostKey, postId }) => `${postId}:${hostKey}`,
-    );
+    const occupiedHostKeys = Array.map(occupiedHosts, referenceContextHostIdentity);
 
     yield* db.referenceContext.updateMany({
       where: {
@@ -236,7 +258,7 @@ export const migrateConnectorResourceRef = Effect.fn("connectorResources.canonic
           in: pipe(
             contexts,
             Array.filter(
-              ({ hostKey, postId }) => !Array.contains(occupiedHostKeys, `${postId}:${hostKey}`),
+              (context) => !Array.contains(occupiedHostKeys, referenceContextHostIdentity(context)),
             ),
             Array.map(({ id }) => id),
           ),

@@ -29,6 +29,7 @@
     !panel.open && "invisible transition-[visibility] duration-[180ms] motion-reduce:transition-none",
   )}
   style:width={clampWidth === undefined ? undefined : `${clampWidth}px`}
+  data-pane-motion-host=""
 >
   <PanelTabStrip {core} {panel} {dnd} />
   <div class="relative min-h-0 flex-1">

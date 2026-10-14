@@ -1,6 +1,14 @@
-import type { SlackThread } from "#connect/slack/types";
-import { Effect, Option } from "effect";
+import type { Outgoing } from "#connect/slack/render";
+import type { SlackPlacement, SlackThread } from "#connect/slack/types";
+import { Effect, Either, Option } from "effect";
 import { mapToTarget } from "#connect/replicas";
+import { CONNECT_PARENT_NOT_SHARED_CODE } from "#connect/types";
+
+export const SLACK_TOP_LEVEL: SlackPlacement = {
+  threadTs: Option.none(),
+  rootObjectId: null,
+  parentObjectId: null,
+};
 
 export interface SlackThreadOptions {
   readonly targetPeerId: string;
@@ -37,4 +45,38 @@ export const slackThread = Effect.fn("connect.slack.thread")(function* ({
     }),
     anchorTs,
   });
+});
+
+export interface SlackPlacementOptions {
+  readonly targetPeerId: string;
+  readonly outgoing: Outgoing;
+}
+
+export const slackPlacement = Effect.fn("connect.slack.placement")(function* ({
+  targetPeerId,
+  outgoing,
+}: SlackPlacementOptions) {
+  const rootPostId = Option.filter(
+    Option.fromNullable(outgoing.rootPostId),
+    () => outgoing.kind === "reply",
+  );
+
+  if (Option.isNone(rootPostId)) return Either.right<SlackPlacement>(SLACK_TOP_LEVEL);
+
+  const thread = yield* slackThread({
+    targetPeerId,
+    rootPostId: rootPostId.value,
+    repliesToId: outgoing.repliesToId,
+  });
+
+  return Either.fromOption(
+    Option.map(
+      thread,
+      ({ anchorTs, ...objects }): SlackPlacement => ({
+        threadTs: Option.some(anchorTs),
+        ...objects,
+      }),
+    ),
+    () => CONNECT_PARENT_NOT_SHARED_CODE,
+  );
 });

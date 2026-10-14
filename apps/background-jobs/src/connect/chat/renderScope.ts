@@ -12,7 +12,8 @@ import {
 } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { callViewUrl } from "#connect/calls/links";
-import { loadSharedIds, loadSharedScope } from "#connect/sharedScope";
+import { loadViewableIds, loadViewerSharedIds } from "#connect/messages/viewable";
+import { loadSharedScope } from "#connect/sharedScope";
 import { conversationViewUrl } from "#connect/slack/render";
 
 export const connectionRootUrl = ({ connection }: ChatScopeContext) =>
@@ -53,7 +54,7 @@ const sharedDecisions = Effect.fn("connect.chat.sharedDecisions")(function* ({
 }: ScopeDocumentsOptions) {
   const db = yield* PrismaService;
 
-  const { sourcePeer, targetPeer } = context;
+  const { sourcePeer } = context;
   const ids = referencedDecisionIds(documents);
 
   if (!Array.isNonEmptyReadonlyArray(ids) || sourcePeer.teamId === null) return [];
@@ -62,9 +63,8 @@ const sharedDecisions = Effect.fn("connect.chat.sharedDecisions")(function* ({
     where: { id: { in: [...ids] }, crossable: true, post: { teamId: sourcePeer.teamId } },
     select: SCOPE_DECISION_SELECT,
   });
-  const shared = yield* loadSharedIds({
-    sourcePeer,
-    targetPeerId: targetPeer.id,
+  const shared = yield* loadViewerSharedIds({
+    context,
     ids: Array.dedupe(Array.map(rows, ({ postId }) => postId)),
   });
 
@@ -92,9 +92,8 @@ const sharedVideoIds = Effect.fn("connect.chat.sharedVideoIds")(function* ({
   const located = Array.filterMap(files, ({ id, locationId }) =>
     Option.map(Option.fromNullable(locationId), (location) => ({ id, location })),
   );
-  const shared = yield* loadSharedIds({
-    sourcePeer: context.sourcePeer,
-    targetPeerId: context.targetPeer.id,
+  const shared = yield* loadViewerSharedIds({
+    context,
     ids: Array.map(located, ({ location }) => location),
   });
 
@@ -143,13 +142,14 @@ export const loadChatDocumentScope = Effect.fn("connect.chat.documentScope")(fun
   const db = yield* PrismaService;
 
   const { connection, sourcePeer, targetPeer } = context;
+  const referenced = referencedConversationIds(documents);
   const shared = yield* loadSharedScope({ sourcePeer, targetPeerId: targetPeer.id, documents });
+  const viewable = yield* loadViewableIds({ context, ids: referenced });
   const decisions = yield* sharedDecisions({ context, documents });
   const videos = yield* sharedVideoIds({ context, documents });
 
-  const conversationIds = Array.filter(referencedConversationIds(documents), (id) =>
-    HashSet.has(shared.sharedIds, id),
-  );
+  const sharedIds = HashSet.union(shared.sharedIds, viewable);
+  const conversationIds = Array.filter(referenced, (id) => HashSet.has(sharedIds, id));
   const posts = yield* db.teamMessageBoardPost.findMany({
     where: { id: { in: [...conversationIds] } },
     select: { id: true },
@@ -181,7 +181,7 @@ export const loadChatDocumentScope = Effect.fn("connect.chat.documentScope")(fun
   return {
     scope: {
       teamId: shared.teamId,
-      sharedIds: HashSet.union(shared.sharedIds, videos),
+      sharedIds: HashSet.union(sharedIds, videos),
       calls: HashMap.fromIterable(calls),
       decisions: HashMap.fromIterable(
         Array.map(

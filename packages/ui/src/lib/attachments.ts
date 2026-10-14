@@ -1,35 +1,26 @@
 import type { Attachment } from "svelte/attachments";
 
-const SHIMMER_KEYFRAMES = "tw-shimmer";
+const SHIMMER_KEYFRAMES = new Set(["tw-shimmer", "tw-shimmer-slide"]);
+const SHIMMER_MS = 2000;
 
-const isShimmerAnimation = (animation: Animation): animation is CSSAnimation =>
-  "animationName" in animation && (animation as CSSAnimation).animationName === SHIMMER_KEYFRAMES;
+const phaseShimmer = (node: HTMLElement, delayFor: () => number) => {
+  const apply = () => node.style.setProperty("--shimmer-delay", `${delayFor()}ms`);
 
-const phaseShimmerAnimations = (node: HTMLElement, phase: (animation: Animation) => void) => {
-  if (typeof node.getAnimations !== "function") return;
-
-  const sync = () => {
-    for (const animation of node.getAnimations({ subtree: true })) {
-      if (isShimmerAnimation(animation)) phase(animation);
-    }
+  const reapply = (event: AnimationEvent) => {
+    if (event.target === node && SHIMMER_KEYFRAMES.has(event.animationName)) apply();
   };
 
-  sync();
-  node.addEventListener("animationstart", sync);
+  apply();
+  node.addEventListener("animationstart", reapply);
 
-  return () => node.removeEventListener("animationstart", sync);
+  return () => {
+    node.removeEventListener("animationstart", reapply);
+    node.style.removeProperty("--shimmer-delay");
+  };
 };
 
 export const syncShimmerPhase: Attachment<HTMLElement> = (node) =>
-  phaseShimmerAnimations(node, (animation) => {
-    animation.startTime = 0;
-  });
+  phaseShimmer(node, () => -(performance.now() % SHIMMER_MS));
 
 export const startShimmerSweep: Attachment<HTMLElement> = (node) =>
-  phaseShimmerAnimations(node, (animation) => {
-    const duration = animation.effect?.getComputedTiming().duration;
-
-    if (typeof duration !== "number") return;
-
-    animation.currentTime = duration / 2;
-  });
+  phaseShimmer(node, () => -SHIMMER_MS / 2);

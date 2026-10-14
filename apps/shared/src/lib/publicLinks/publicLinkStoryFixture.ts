@@ -437,14 +437,22 @@ export const PUBLIC_LINK_STORY_FIXTURES = {
   post: {
     ...linkBase(CONVERSATION.title),
     kind: "post",
-    payload: { conversation: CONVERSATION, replies: replyPage(CONVERSATION_REPLIES) },
+    payload: {
+      conversation: { ...CONVERSATION, fromChat: false },
+      replies: replyPage(CONVERSATION_REPLIES),
+    },
   },
   postWithoutReplies: {
     ...linkBase(CONVERSATION.title),
     link: { title: CONVERSATION.title, snapshotAt: SNAPSHOT_AT, includeReplies: false },
     kind: "post",
     payload: {
-      conversation: { ...CONVERSATION, replyCount: 0, participants: [CONVERSATION.author] },
+      conversation: {
+        ...CONVERSATION,
+        fromChat: false,
+        replyCount: 0,
+        participants: [CONVERSATION.author],
+      },
       replies: null,
     },
   },
@@ -454,6 +462,7 @@ export const PUBLIC_LINK_STORY_FIXTURES = {
     payload: {
       conversation: {
         ...LONG_CONVERSATION,
+        fromChat: false,
         title: LONG_POST_TITLE,
         content: prose(...LONG_POST_PARAGRAPHS),
         fileIds: [],

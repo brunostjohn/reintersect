@@ -3,7 +3,7 @@ import type { Paid } from "#middleware/index";
 import { COUNTERPART_PROMISE_TAG } from "@reintersect/agent-memory";
 import { keepCounterpartPromise } from "@reintersect/background-jobs";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { loadCallForMember } from "@reintersect/effect/calls";
+import { loadCallForMember, requireCircleScope } from "@reintersect/effect/calls";
 import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Clock, Effect, Option } from "effect";
 import { CallPromiseNotFoundError } from "./errors";
@@ -27,13 +27,15 @@ export const markCallPromiseKept = Effect.fn("calls.markPromiseKept")(function* 
     organizationId: auth.org.id,
   });
 
-  yield* assertCircleWritableViaPrisma(call.teamId);
+  const { teamId, postId } = yield* requireCircleScope(call);
+
+  yield* assertCircleWritableViaPrisma(teamId);
 
   const promiseWhere = {
     id: memoryId,
     organizationId: auth.org.id,
     scopeKind: "circle",
-    teamId: call.teamId,
+    teamId,
     kind: "commitment",
     tag: COUNTERPART_PROMISE_TAG,
     ...AGENT_MEMORY_CURRENT_WHERE,
@@ -64,7 +66,7 @@ export const markCallPromiseKept = Effect.fn("calls.markPromiseKept")(function* 
       source: {
         sourceKind: "call",
         callId,
-        postId: call.postId,
+        postId,
         transcriptVersion: call.summaryTranscriptVersion ?? call.transcriptVersion,
         segment: null,
       },
@@ -76,7 +78,7 @@ export const markCallPromiseKept = Effect.fn("calls.markPromiseKept")(function* 
       memberId: auth.member.id,
       orgId: auth.org.id,
       userId: auth.user.id,
-      circleId: call.teamId,
+      circleId: teamId,
     },
     via: "tap",
   }).pipe(

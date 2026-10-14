@@ -25,13 +25,30 @@ describe("joinWindowOpen", () => {
 });
 
 describe("canEndCall", () => {
-  const call = { createdById: "mem_creator" };
+  const call = {
+    createdById: "mem_creator",
+    teamId: "team_1",
+    dmMemberAId: null,
+    dmMemberBId: null,
+  };
+  const dmCall = {
+    createdById: "mem_a",
+    teamId: null,
+    dmMemberAId: "mem_a",
+    dmMemberBId: "mem_b",
+  };
 
   it("allows the creator and circle owners or admins", () => {
     expect(canEndCall({ call, memberId: "mem_creator", teamRole: "member" })).toBe(true);
     expect(canEndCall({ call, memberId: "mem_other", teamRole: "admin" })).toBe(true);
     expect(canEndCall({ call, memberId: "mem_other", teamRole: "owner" })).toBe(true);
     expect(canEndCall({ call, memberId: "mem_other", teamRole: "member" })).toBe(false);
+  });
+
+  it("allows either person in a DM call and nobody else", () => {
+    expect(canEndCall({ call: dmCall, memberId: "mem_a", teamRole: null })).toBe(true);
+    expect(canEndCall({ call: dmCall, memberId: "mem_b", teamRole: null })).toBe(true);
+    expect(canEndCall({ call: dmCall, memberId: "mem_c", teamRole: "owner" })).toBe(false);
   });
 });
 

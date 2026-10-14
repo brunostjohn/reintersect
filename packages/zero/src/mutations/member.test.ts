@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
@@ -377,9 +379,9 @@ describe("[zero.client] member.dismissSetupChecklist", () => {
 });
 
 describe("[zero.client] member.completeSetupChecklist", () => {
-  for (const proof of ["post", "reply"] as const) {
+  for (const proof of ["conversation", "chat message", "reply"] as const) {
     it.effect(
-      `rejects missing conversation evidence, then completes after a ${proof} is saved`,
+      `rejects missing evidence from General, then completes after a ${proof} there`,
       Effect.fn(
         function* () {
           const db = yield* PrismaService;
@@ -389,6 +391,7 @@ describe("[zero.client] member.completeSetupChecklist", () => {
             where: { id: BRUNO_MEMBER_ID },
             data: { setupSkippedItems: skippedItems },
           });
+          yield* db.team.update({ where: { id: FRENS_TEAM_ID }, data: { slug: "general" } });
           yield* db.teamMessageBoardPost.updateMany({
             where: { authorId: BRUNO_MEMBER_ID },
             data: { seeded: true },
@@ -396,6 +399,14 @@ describe("[zero.client] member.completeSetupChecklist", () => {
           yield* db.teamMessageBoardPostComment.updateMany({
             where: { authorId: BRUNO_MEMBER_ID },
             data: { authorId: FABIA_MEMBER_ID },
+          });
+          yield* db.teamMessageBoardPostComment.create({
+            data: {
+              teamId: ALL_HANDS_TEAM_ID,
+              authorId: BRUNO_MEMBER_ID,
+              content: validParagraphContent,
+              filing: "pending",
+            },
           });
 
           const rejected = yield* runMutator(memberClientMutators.completeSetupChecklist, {
@@ -409,7 +420,7 @@ describe("[zero.client] member.completeSetupChecklist", () => {
               Exit.fail(
                 new InvalidArgumentException({
                   argumentName: "completedAt",
-                  message: "A published post or reply is required to complete setup",
+                  message: "A message in General is required to complete setup",
                 }),
               ),
             ),
@@ -418,20 +429,30 @@ describe("[zero.client] member.completeSetupChecklist", () => {
             yield* db.member.count({ where: { setupChecklistCompletedAt: { not: null } } }),
           ).toBe(0);
 
-          if (proof === "post") {
-            yield* db.teamMessageBoardPost.update({
+          const saveProof = {
+            conversation: db.teamMessageBoardPost.update({
               where: { id: testPostId(0) },
               data: { authorId: BRUNO_MEMBER_ID, seeded: false },
-            });
-          } else {
-            yield* db.teamMessageBoardPostComment.create({
+            }),
+            "chat message": db.teamMessageBoardPostComment.create({
+              data: {
+                teamId: FRENS_TEAM_ID,
+                authorId: BRUNO_MEMBER_ID,
+                content: validParagraphContent,
+                filing: "pending",
+              },
+            }),
+            reply: db.teamMessageBoardPostComment.create({
               data: {
                 postId: testPostId(0),
+                teamId: FRENS_TEAM_ID,
                 authorId: BRUNO_MEMBER_ID,
                 content: validParagraphContent,
               },
-            });
-          }
+            }),
+          }[proof];
+
+          yield* saveProof;
           yield* runMutator(memberClientMutators.completeSetupChecklist, {
             args: { completedAt: DISMISSED_AT, skippedItems },
             ctx: BRUNO_CTX,

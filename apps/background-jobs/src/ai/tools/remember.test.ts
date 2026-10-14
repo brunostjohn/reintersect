@@ -321,6 +321,15 @@ describe("Remember", () => {
     expect(schema.properties.share?.description).toContain("asked for this to be shared");
   });
 
+  it("does not offer the pair scope to a caller outside a direct conversation", () => {
+    const decode = Schema.decodeUnknownEither(Remember.parametersSchema);
+    const fact = { text: "We agreed on Thursdays.", kind: "knowledge" };
+
+    expect(decode({ ...fact, scope: "pair" })._tag).toBe("Left");
+    expect(decode({ ...fact, scope: "workspace" })._tag).toBe("Right");
+    expect(JSON.stringify(JSONSchema.make(Remember.parametersSchema))).not.toContain('"pair"');
+  });
+
   it.effect("refuses a due date on a kind that cannot carry one", () =>
     Effect.gen(function* () {
       const { layer, record } = yield* makeStubs();
@@ -807,6 +816,42 @@ describe("Remember under a circle audience", () => {
     }),
   );
 
+  it.effect("refuses a public circle it can read but not write, and grants nothing", () =>
+    Effect.gen(function* () {
+      const { allowedScopes, capture, layer, record } = yield* makeStubs({
+        conversationId: null,
+        privateConversation: false,
+      });
+
+      const refused = yield* RememberLive({
+        text: "Design reviews happen on Tuesdays.",
+        kind: "knowledge",
+        scope: "circle",
+        circleId: "circle-public",
+      }).pipe(
+        Effect.flip,
+        Effect.provideService(
+          ToolAudience,
+          Audience.Circle({
+            allowedCircleIds: ["circle-1"],
+            circleId: "circle-1",
+            sourcePostId: "post-1",
+            sourceReplyId: Option.some("reply-1"),
+            publicMemoryScopes: [
+              { kind: "circle", organizationId: USER.orgId, teamId: "circle-public" },
+            ],
+          }),
+        ),
+        Effect.provide(layer),
+      );
+
+      expect(refused.guidance).toBe(MEMORY_POLICY_GUIDANCE.rememberOutsideCircle);
+      expect(record).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+      expect(yield* Ref.get(allowedScopes)).toStrictEqual([WORKSPACE_SCOPE, CIRCLE_SCOPE]);
+    }),
+  );
+
   it.effect("leaves the analytics surface unset for the caller", () =>
     Effect.gen(function* () {
       const { capture, layer } = yield* makeStubs({ privateConversation: false });
@@ -821,6 +866,122 @@ describe("Remember under a circle audience", () => {
         "agent_memory_remembered_manually",
         expect.not.objectContaining({ remember_surface: expect.anything() }),
       );
+    }),
+  );
+});
+
+const PAIR_SCOPE: MemoryScope = {
+  kind: "pair",
+  organizationId: USER.orgId,
+  memberAId: USER.memberId,
+  memberBId: "member-2",
+};
+
+const inPair = Effect.provideService(
+  ToolAudience,
+  Audience.Pair({
+    memberIds: [USER.memberId, "member-2"],
+    allowedCircleIds: ["circle-1"],
+    sourceMessageId: "dm-message-1",
+  }),
+);
+
+describe("Remember under a pair audience", () => {
+  it.effect("writes to the pair's own scope, sourced from the message that asked", () =>
+    Effect.gen(function* () {
+      const { allowedScopes, capture, layer, record } = yield* makeStubs({
+        conversationId: null,
+        privateConversation: false,
+      });
+
+      yield* Ref.set(allowedScopes, [WORKSPACE_SCOPE, CIRCLE_SCOPE, PAIR_SCOPE]);
+
+      const result = yield* RememberLive({
+        text: "The launch review moved to Thursdays.",
+        kind: "knowledge",
+        scope: "pair",
+      }).pipe(inPair, Effect.provide(layer));
+
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "pair",
+      });
+      expect(record).toHaveBeenCalledWith(
+        recordedMemory({
+          scope: PAIR_SCOPE,
+          provenance: [
+            {
+              source: { sourceKind: "directMessage", memberChatMessageId: "dm-message-1" },
+              authorMemberId: USER.memberId,
+              observedAt: expect.any(Date),
+              quote: null,
+            },
+          ],
+        }),
+      );
+      expect(capture).toHaveBeenCalledWith(
+        "agent_memory_remembered_manually",
+        expect.objectContaining({ scope_kind: "pair", remember_surface: "dm_agent" }),
+      );
+    }),
+  );
+
+  it.effect("refuses every scope but the pair's own, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { allowedScopes, capture, layer, record } = yield* makeStubs({
+        conversationId: null,
+        privateConversation: false,
+      });
+      const refusal = (args: Parameters<typeof RememberLive>[0]) =>
+        RememberLive(args).pipe(Effect.flip, inPair, Effect.provide(layer));
+
+      yield* Ref.set(allowedScopes, [WORKSPACE_SCOPE, CIRCLE_SCOPE, PAIR_SCOPE]);
+
+      const failures = yield* Effect.all([
+        refusal({ text: "Deploys run from dev.", kind: "knowledge", scope: "workspace" }),
+        refusal({ text: "Bruno likes tea.", kind: "preference", scope: "personal" }),
+        refusal({
+          text: "Deploys run from dev.",
+          kind: "knowledge",
+          scope: "circle",
+          circleId: "circle-1",
+        }),
+        refusal({
+          text: "The indexer is written in Rust.",
+          kind: "knowledge",
+          scope: "repository",
+          repositoryId: "904812",
+        }),
+      ]);
+
+      expect(failures.map(({ guidance }) => guidance)).toStrictEqual(
+        failures.map(() => MEMORY_POLICY_GUIDANCE.rememberOutsidePair),
+      );
+      expect(record).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("refuses the pair scope from an agent chat and from a circle turn", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs({ privateConversation: false });
+      const pairFact = {
+        text: "We agreed on Thursdays.",
+        kind: "knowledge",
+        scope: "pair",
+      } as const;
+      const refused = RememberLive(pairFact).pipe(Effect.flip);
+
+      const fromChat = yield* refused.pipe(Effect.provide(layer));
+      const fromCircle = yield* refused.pipe(
+        inCircle(Option.some("reply-1")),
+        Effect.provide(layer),
+      );
+
+      expect(fromChat.guidance).toBe(MEMORY_POLICY_GUIDANCE.pairOutsideDirect);
+      expect(fromCircle.guidance).toBe(MEMORY_POLICY_GUIDANCE.rememberOutsideCircle);
+      expect(record).not.toHaveBeenCalled();
     }),
   );
 });

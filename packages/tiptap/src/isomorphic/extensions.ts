@@ -91,12 +91,15 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     options.type === "posts" || options.type === "comments"
       ? [ReferenceBlock().baseNodeCreate(), Poll().baseNodeCreate(), ...getTableExtensions()]
       : [];
+  const messageBlockExtensions =
+    options.type === "messages" ? [ReferenceBlock().baseNodeCreate()] : [];
   const agentBlockExtensions = options.type === "comments" ? [AgentBlock().baseNodeCreate()] : [];
   const textExtensions = [
     starterKit,
     Mention().baseNodeCreate(),
     ExternalReference().baseNodeCreate(),
     ...referenceBlockExtensions,
+    ...messageBlockExtensions,
     ...agentBlockExtensions,
     ReadOnlyEmoji,
     CustomEmoji().baseNodeCreate(),

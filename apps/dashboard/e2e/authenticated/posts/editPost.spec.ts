@@ -15,6 +15,7 @@ test.describe("Editing posts", () => {
 
   test.beforeAll(async ({ workspaceActors }) => {
     circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

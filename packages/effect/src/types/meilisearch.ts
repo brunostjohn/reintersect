@@ -82,11 +82,17 @@ export interface DecisionsIndexDocument {
   decidedAt: number;
 }
 
+export type CommentKind = "chat" | "reply";
+
 export interface CommentsIndexDocument {
   id: string;
   orgId: string;
   teamId: string;
-  postId: string;
+  postId: string | null;
+  conversationId: string | null;
+  kind: CommentKind;
+  streamKey: string | null;
+  smallTalk: boolean;
   parentId?: string;
   author?: string;
   authorName?: string;
@@ -96,7 +102,7 @@ export interface CommentsIndexDocument {
   appStreamId?: string;
   appStreamName?: string;
   circle: string;
-  post: string;
+  post?: string;
   createdAt: number;
   content: JsonValue;
   contentMarkdown: string;
@@ -107,7 +113,7 @@ export interface MemoriesIndexDocument {
   id: string;
   orgId: string;
   scopeKey: string;
-  scopeKind: "member" | "circle" | "workspace" | "repository";
+  scopeKind: "member" | "circle" | "workspace" | "repository" | "pair";
   memberId: string | null;
   teamId: string | null;
   repositoryId: string | null;
@@ -129,7 +135,7 @@ export interface EntitiesIndexDocument {
   id: string;
   orgId: string;
   scopeKey: string;
-  scopeKind: "member" | "circle" | "workspace" | "repository";
+  scopeKind: "member" | "circle" | "workspace" | "repository" | "pair";
   name: string;
   normalizedName: string;
   type: string;
@@ -263,6 +269,18 @@ export interface AgentMessagesIndexDocument {
   parentReplyId: string | null;
 }
 
+export interface DirectMessagesIndexDocument {
+  id: string;
+  orgId: string;
+  participantMemberIds: ReadonlyArray<string>;
+  authorMemberId: string;
+  recipientMemberId: string;
+  authorName: string;
+  text: string;
+  createdAt: number;
+  editedAt: number | null;
+}
+
 export interface AgentConversationsIndexDocument {
   id: string;
   orgId: string;
@@ -336,7 +354,9 @@ export interface PostsSearchDocument
 }
 
 export interface CommentsSearchDocument
-  extends Omit<CommentsIndexDocument, "author" | "circle" | "post"> {
+  extends Omit<CommentsIndexDocument, "author" | "circle" | "post" | "postId" | "conversationId"> {
+  postId: string;
+  conversationId: string;
   author?: MembersIndexDocument | null;
   circle: CirclesIndexDocument;
   post: Omit<PostsIndexDocument, "authorName">;
@@ -356,7 +376,8 @@ export type MeiliIndexDocument =
   | AgentConversationsIndexDocument
   | LinksIndexDocument
   | ImportedMessagesIndexDocument
-  | CallsIndexDocument;
+  | CallsIndexDocument
+  | DirectMessagesIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -380,6 +401,7 @@ export type MeiliIndexByName = {
   links: LinksIndexDocument;
   importedMessages: ImportedMessagesIndexDocument;
   calls: CallsIndexDocument;
+  directMessages: DirectMessagesIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
@@ -408,6 +430,7 @@ const [
   links,
   importedMessages,
   calls,
+  directMessages,
 ] = MEILISEARCH_INDEX_DEFINITIONS;
 
 export const EMBEDDER_NAME_BY_INDEX = {
@@ -425,4 +448,5 @@ export const EMBEDDER_NAME_BY_INDEX = {
   links: links.embedder.name,
   importedMessages: importedMessages.embedder.name,
   calls: calls.embedder.name,
+  directMessages: directMessages.embedder.name,
 } satisfies MeiliEmbedderNameByIndex;

@@ -16,4 +16,5 @@ export {
   toFoldBotMessage,
 } from "./messages.ts";
 export { SlackExportMessageSchema } from "./schema.ts";
+export { slackShapeMessages } from "./shape.ts";
 export { dayFileMayOverlap } from "./window.ts";

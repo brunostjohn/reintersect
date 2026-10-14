@@ -16,9 +16,15 @@
     core: ConversationCore;
     listController?: ZeroVirtualListController<AgentEventRow>;
     awayFromBottom?: boolean;
+    composerAutofocus?: boolean;
   }
 
-  let { core, listController = $bindable(), awayFromBottom = $bindable(false) }: Props = $props();
+  let {
+    core,
+    listController = $bindable(),
+    awayFromBottom = $bindable(false),
+    composerAutofocus,
+  }: Props = $props();
 
   provideConversationVideo();
 
@@ -26,6 +32,9 @@
   let endSentinel = $state<HTMLDivElement | null>(null);
   let bottomInset = $state(176);
   let contentUnderBlur = $state(false);
+  let prompt = $state<ReturnType<typeof PromptInput>>();
+
+  export const focusComposer = () => prompt?.focus();
 
   $effect(() => {
     const container = containerRef;
@@ -129,5 +138,5 @@
     onScrollToEnd={() => listController?.scrollToEnd()}
   />
 
-  <PromptInput {core} bind:bottomInset />
+  <PromptInput bind:this={prompt} {core} bind:bottomInset autofocus={composerAutofocus} />
 </div>

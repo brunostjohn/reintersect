@@ -1,4 +1,5 @@
 import type { ConnectReplica } from "@reintersect/database/generatedClient";
+import type { JSONContent } from "@tiptap/core";
 import type {
   ChatApplyResult,
   ChatConvertedInbound,
@@ -9,8 +10,9 @@ import type { ApplyContext } from "#connect/reintersect/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Match, Option } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
-import { attachmentNodes, conversationTitle, messageDocument } from "#connect/chat/content";
+import { conversationTitle, messageDocument } from "#connect/chat/content";
 import { attachStaged } from "#connect/chat/files";
+import { type InboundLines, keptOnEdit } from "#connect/chat/standInInbound";
 import { ChatBurstFollowUp } from "#connect/chat/types";
 import { delivered, mirrorEventId, skipped, targetCircle } from "#connect/reintersect/mirror";
 import { MirrorFollowUp } from "#connect/reintersect/types";
@@ -24,6 +26,7 @@ export interface WriteInboundOptions {
   readonly authorActorId: string;
   readonly converted: ChatConvertedInbound;
   readonly staged: ReadonlyArray<ChatStagedAttachment>;
+  readonly standIn: JSONContent;
 }
 
 export const withoutBurst = (mirror: ChatApplyResult["mirror"]): ChatApplyResult => ({
@@ -48,7 +51,7 @@ interface ConversationPlacement {
 }
 
 const writeConversation = Effect.fn("connect.chat.writeConversation")(function* (
-  { context, createdAt, authorActorId, converted, staged }: WriteInboundOptions,
+  { context, createdAt, authorActorId, converted, staged, standIn }: WriteInboundOptions,
   { objectId, anchorId, title: titleText, retitle }: ConversationPlacement,
 ) {
   const writer = yield* CircleTimelineWriter;
@@ -75,6 +78,7 @@ const writeConversation = Effect.fn("connect.chat.writeConversation")(function* 
     type: "posts",
     converted,
     attachments: stagedNodes(staged),
+    standIn,
   });
   const created = yield* writer.createConversation({
     tx,
@@ -92,7 +96,11 @@ const writeConversation = Effect.fn("connect.chat.writeConversation")(function* 
     postId: created.postId,
     contentHash: converted.hash,
   });
-  yield* attachStaged({ staged, uploadLocation: "Post", locationId: created.postId });
+  yield* attachStaged({
+    staged,
+    teamId: circle.teamId,
+    location: { uploadLocation: "Post", locationId: created.postId },
+  });
 
   return {
     mirror: delivered(
@@ -109,7 +117,7 @@ interface ReplyPlacement {
 }
 
 const writeReply = Effect.fn("connect.chat.writeReply")(function* (
-  { context, createdAt, authorActorId, converted, staged }: WriteInboundOptions,
+  { context, createdAt, authorActorId, converted, staged, standIn }: WriteInboundOptions,
   { objectId, rootObjectId, joinedBurst }: ReplyPlacement,
 ) {
   const writer = yield* CircleTimelineWriter;
@@ -139,10 +147,12 @@ const writeReply = Effect.fn("connect.chat.writeReply")(function* (
   }
 
   const postId = root.value;
+  const circle = yield* targetCircle(context);
   const content = yield* messageDocument({
     type: "comments",
     converted,
     attachments: stagedNodes(staged),
+    standIn,
   });
   const created = yield* writer.appendReply({
     tx,
@@ -159,7 +169,11 @@ const writeReply = Effect.fn("connect.chat.writeReply")(function* (
     commentId: created.commentId,
     contentHash: converted.hash,
   });
-  yield* attachStaged({ staged, uploadLocation: "Comment", locationId: created.commentId });
+  yield* attachStaged({
+    staged,
+    teamId: circle.teamId,
+    location: { uploadLocation: "Comment", locationId: created.commentId },
+  });
 
   return {
     mirror: delivered(
@@ -189,6 +203,7 @@ export interface WriteEditOptions {
   readonly messageId: string;
   readonly converted: ChatConvertedInbound;
   readonly editedAt: Date;
+  readonly lines: InboundLines;
 }
 
 export const writeEdit = Effect.fn("connect.chat.writeEdit")(function* ({
@@ -196,6 +211,7 @@ export const writeEdit = Effect.fn("connect.chat.writeEdit")(function* ({
   messageId,
   converted,
   editedAt,
+  lines,
 }: WriteEditOptions) {
   const db = yield* PrismaService;
   const writer = yield* CircleTimelineWriter;
@@ -220,7 +236,8 @@ export const writeEdit = Effect.fn("connect.chat.writeEdit")(function* ({
     const content = yield* messageDocument({
       type: "posts",
       converted,
-      attachments: attachmentNodes(current.content),
+      attachments: keptOnEdit(current.content, lines.originUrl),
+      standIn: lines.standIn,
     });
 
     yield* writer.editConversation({ tx, postId, content, editedAt });
@@ -238,7 +255,8 @@ export const writeEdit = Effect.fn("connect.chat.writeEdit")(function* ({
   const content = yield* messageDocument({
     type: "comments",
     converted,
-    attachments: attachmentNodes(current.content),
+    attachments: keptOnEdit(current.content, lines.originUrl),
+    standIn: lines.standIn,
   });
 
   yield* writer.editReply({ tx, commentId, content, editedAt });

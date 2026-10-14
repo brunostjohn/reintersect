@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { getDefaultMentionItems } from "./defaultMentionItems";
+import { getDefaultMentionItems, getRankedDefaultMentionItems } from "./defaultMentionItems";
+
+const person = (id: string, name: string, position?: string) => ({
+  id,
+  user: { name },
+  pinnedBy: position === undefined ? null : { position },
+});
+
+const circle = (id: string, name: string, pinPosition?: string) => ({
+  pinPosition: pinPosition ?? null,
+  team: { id, name },
+});
 
 describe("getDefaultMentionItems", () => {
   it("lists displayable people before available circles", () => {
@@ -54,6 +65,45 @@ describe("getDefaultMentionItems", () => {
         text: "General",
         type: "circle",
       },
+    ]);
+  });
+});
+
+describe("getRankedDefaultMentionItems", () => {
+  it("puts pins first in pin order, then frecent picks, then everyone else as listed", () => {
+    const scores: Record<string, number> = {
+      "member:member-frecent": 40,
+      "member:member-sometimes": 5,
+      "circle:circle-frecent": 12,
+    };
+    const items = getRankedDefaultMentionItems({
+      circles: [
+        circle("circle-plain", "Plain"),
+        circle("circle-frecent", "Frecent"),
+        circle("circle-pinned", "Pinned", "a0"),
+      ],
+      imageResolver: () => undefined,
+      people: [
+        person("member-plain", "Plain Person"),
+        person("member-sometimes", "Sometimes Picked"),
+        person("member-pinned-second", "Second Pin", "a1"),
+        person("member-frecent", "Often Picked"),
+        person("member-pinned-first", "First Pin", "a0"),
+        person("member-later", "Later Person"),
+      ],
+      frecency: { scoreFor: (key) => scores[key] ?? 0 },
+    });
+
+    expect(items.map(({ type, id }) => `${type}:${id}`)).toEqual([
+      "person:member-pinned-first",
+      "person:member-pinned-second",
+      "person:member-frecent",
+      "person:member-sometimes",
+      "person:member-plain",
+      "person:member-later",
+      "circle:circle-pinned",
+      "circle:circle-frecent",
+      "circle:circle-plain",
     ]);
   });
 });

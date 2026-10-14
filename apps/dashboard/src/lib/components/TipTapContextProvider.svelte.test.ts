@@ -85,7 +85,7 @@ vi.mock("$lib/externalReferences/useExternalReferences", () => ({
   useExternalReferences: vi.fn(),
 }));
 vi.mock("$lib/hooks", () => ({ useMemoryExtrasFeature: () => ({ current: false }) }));
-vi.mock("$lib/mentions/defaultMentionItems", () => ({ getDefaultMentionItems: vi.fn() }));
+vi.mock("$lib/mentions/defaultMentionItems", () => ({ getRankedDefaultMentionItems: vi.fn() }));
 vi.mock("$lib/mentions/resolveMentionLink", () => ({ useResolveMentionLink: vi.fn() }));
 vi.mock("$lib/mentions/searchMentions", () => ({
   createMentionInstant: vi.fn(),
@@ -100,7 +100,7 @@ vi.mock("$lib/search/frecency.svelte", () => ({
   FRECENCY_RECENT_LIMIT: 5,
 }));
 vi.mock("$lib/useImageLinkPaste", () => ({ useImageLinkPaste: vi.fn() }));
-vi.mock("$lib/utils", () => ({ toolkitLogoUrl: vi.fn(), wrapApollo: vi.fn() }));
+vi.mock("$lib/utils", () => ({ dev: false, toolkitLogoUrl: vi.fn(), wrapApollo: vi.fn() }));
 vi.mock("$lib/video/useVideoAdapter", () => ({ provideVideoAdapter: vi.fn() }));
 vi.mock("$lib/video/videoUploadProvider", () => ({ makeVideoUploadProvider: vi.fn() }));
 

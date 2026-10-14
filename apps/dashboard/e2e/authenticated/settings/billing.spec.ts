@@ -1,14 +1,24 @@
 import { expect } from "@playwright/test";
 import {
+  awaitServerMutations,
   completeStripeCheckout,
   createTestUserWithoutWorkspace,
   createTestWorkspace,
-  makePostThroughUI,
   markWorkspaceStripeSubscriptionActive,
+  shortId,
   isolatedTest as test,
 } from "$e2e/fixtures";
 import { createAuthenticatedSession, signOutAuthenticatedSession } from "$e2e/fixtures/authSession";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
+import {
+  chatComposer,
+  openCircleChat,
+  sendChatMessage,
+  streamMessage,
+} from "$e2e/fixtures/circleChat";
+import { expectCircleOpen } from "$e2e/fixtures/circleSurface";
+
+const GENERAL_CIRCLE = { url: "/circles/general" };
 
 test.describe("billing trials", () => {
   test("trial plan card opens the subscription signup page", async ({ adminPage: page }) => {
@@ -44,12 +54,8 @@ test.describe("billing trials", () => {
     const page = await context.newPage();
 
     try {
-      await page.goto("/circles/general", { waitUntil: "load" });
-      await expect(page.locator("#team-wrapper").getByText("General", { exact: true })).toBeVisible(
-        {
-          timeout: 30_000,
-        },
-      );
+      await page.goto(GENERAL_CIRCLE.url, { waitUntil: "load" });
+      await expectCircleOpen({ page, name: "General", chatCircle: true });
       await expect(page.getByText("Trial ending soon")).toBeVisible();
       await page.getByRole("link", { name: "Start subscription" }).click();
 
@@ -65,22 +71,17 @@ test.describe("billing trials", () => {
       await expect(page.getByText(/Billed annually/)).toBeVisible();
       await expect(page.getByRole("button", { name: "Go to Stripe" })).toBeVisible();
 
-      await page.goto("/circles/general", { waitUntil: "load" });
-      await expect(page.locator("#team-wrapper").getByText("General", { exact: true })).toBeVisible(
-        {
-          timeout: 30_000,
-        },
-      );
+      await openCircleChat({ page, circle: GENERAL_CIRCLE });
+      await expectCircleOpen({ page, name: "General", chatCircle: true });
       await expect(page.getByText("Trial ending soon")).toBeHidden();
 
-      await makePostThroughUI({
-        page,
-        circle: "general",
-        postTitle: "Paid trial conversion post",
-        postContent:
-          "Paid workspaces can still create conversations after subscribing from a trial.",
-        redirectToCircleAfterCreate: true,
-      });
+      const message = `Paid workspaces can still write after subscribing ${shortId()}`;
+      await sendChatMessage({ composer: chatComposer(page), text: message });
+      await expect(streamMessage(page, message)).toBeVisible();
+      await awaitServerMutations(page);
+
+      await openCircleChat({ page, circle: GENERAL_CIRCLE });
+      await expect(streamMessage(page, message)).toBeVisible({ timeout: 30_000 });
     } finally {
       await context.close();
       await signOutAuthenticatedSession(session.requestContext);

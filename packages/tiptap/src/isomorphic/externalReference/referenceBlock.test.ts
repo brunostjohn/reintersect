@@ -89,16 +89,13 @@ describe("referenceBlock serialization", () => {
 });
 
 describe("referenceBlock validation", () => {
-  it.each(["posts", "comments"] as const)("accepts a block in %s", (type) => {
+  it.each(["posts", "comments", "messages"] as const)("accepts a block in %s", (type) => {
     expect(Either.isRight(decodeDocument({ type, document }))).toBe(true);
   });
 
-  it.each(["messages", "decisions", "agentPrompt", "title"] as const)(
-    "rejects a block in %s",
-    (type) => {
-      expect(Either.isLeft(decodeDocument({ type, document }))).toBe(true);
-    },
-  );
+  it.each(["decisions", "agentPrompt", "title"] as const)("rejects a block in %s", (type) => {
+    expect(Either.isLeft(decodeDocument({ type, document }))).toBe(true);
+  });
 
   it("rejects a block whose attrs do not decode", () => {
     const invalid = {

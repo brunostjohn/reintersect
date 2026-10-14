@@ -1,0 +1,108 @@
+import type { ActivityEntry, ActivityMode } from "./types";
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import ActivityDetailHarness from "./ActivityDetailHarness.test.svelte";
+
+const mocks = vi.hoisted(() => ({ viewingDms: [] as string[] }));
+
+vi.mock("$lib/realtimeActivity", () => ({
+  useRealtimeActivity: () => ({
+    registerViewingDm: (partnerId: string) => {
+      mocks.viewingDms.push(partnerId);
+
+      return () => {
+        mocks.viewingDms.splice(mocks.viewingDms.indexOf(partnerId), 1);
+      };
+    },
+  }),
+}));
+
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => undefined }));
+
+vi.mock("./activitySubject.svelte", () => ({
+  useNamedActivityEntry: (source: () => ActivityEntry) => ({
+    get current() {
+      return source();
+    },
+  }),
+}));
+
+vi.mock("./ActivityThing.svelte", async () => ({
+  default: (await import("./ActivityThingProbe.test.svelte")).default,
+}));
+
+vi.mock("./ActivityPreview.svelte", () => ({ default: () => undefined }));
+
+vi.mock("./ActivityBack.svelte", () => ({ default: () => undefined }));
+
+vi.mock("./ActivityHeaderActions.svelte", () => ({ default: () => undefined }));
+
+vi.mock("./ActivityReasonLine.svelte", () => ({ default: () => undefined }));
+
+const dmEntry = (partnerId: string): ActivityEntry => ({
+  id: `item-${partnerId}`,
+  subjectKind: "dm",
+  subjectId: partnerId,
+  tier: "needsYou",
+  reason: "direct",
+  actor: null,
+  agentKind: null,
+  circle: null,
+  postId: null,
+  phase: null,
+  title: null,
+  titleByMachine: false,
+  verb: "reply",
+  target: null,
+  state: "new",
+  newCount: 1,
+  urgency: 0,
+  reasonAt: 1000,
+  lastEventAt: 1000,
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
+  mocks.viewingDms.splice(0);
+});
+
+const mountDetail = (mode: ActivityMode) => {
+  const detail = mount(ActivityDetailHarness, {
+    props: { initialEntry: dmEntry("member-maya"), mode },
+    target: document.body,
+  });
+  flushSync();
+
+  return detail;
+};
+
+describe("ActivityDetail viewing", () => {
+  it("doesn't count a row that is only being previewed as viewing it", async () => {
+    const detail = mountDetail("preview");
+
+    expect(mocks.viewingDms).toStrictEqual([]);
+
+    await unmount(detail);
+  });
+
+  it("counts the live pane as viewing, and lets go when it closes", async () => {
+    const detail = mountDetail("live");
+
+    expect(mocks.viewingDms).toStrictEqual(["member-maya"]);
+
+    await unmount(detail);
+
+    expect(mocks.viewingDms).toStrictEqual([]);
+  });
+
+  it("releases the previous row when another one goes live", async () => {
+    const detail = mountDetail("live");
+
+    detail.select(dmEntry("member-theo"));
+    flushSync();
+
+    expect(mocks.viewingDms).toStrictEqual(["member-theo"]);
+
+    await unmount(detail);
+  });
+});

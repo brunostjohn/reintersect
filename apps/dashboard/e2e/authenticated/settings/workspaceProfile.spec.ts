@@ -2,8 +2,8 @@ import { expect } from "@playwright/test";
 import { shortId, test } from "$e2e/fixtures";
 import { setSubTitle } from "$e2e/fixtures/settings";
 
-test.describe("Settings — Workspace Profile (subtitle)", () => {
-  test("user can update their subtitle and it appears in the sidebar", async ({
+test.describe("Settings — Profile title in this workspace", () => {
+  test("user can update their title and it appears in the sidebar", async ({
     testUserPage: page,
     testUser,
   }) => {
@@ -17,7 +17,7 @@ test.describe("Settings — Workspace Profile (subtitle)", () => {
     ).toBeVisible();
   });
 
-  test("user can clear their subtitle and it disappears from the sidebar", async ({
+  test("user can clear their title and it disappears from the sidebar", async ({
     testUserPage: page,
     testUser,
   }) => {

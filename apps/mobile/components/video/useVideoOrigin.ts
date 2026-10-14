@@ -13,14 +13,16 @@ export const useVideoOrigin = (fileUploadId: string) => {
     upload?.uploadLocation === "Post" && locationId !== null
       ? { postId: locationId, threadRootId: null, replyId: null, parentReplyId: null }
       : null;
-  const replyTarget: VideoMomentReplyTarget | null = reply
-    ? {
-        postId: reply.postId,
-        threadRootId: reply.repliesToId ?? reply.id,
-        replyId: reply.id,
-        parentReplyId: reply.repliesToId ?? null,
-      }
-    : null;
+  const replyPostId = reply?.postId ?? null;
+  const replyTarget: VideoMomentReplyTarget | null =
+    reply && replyPostId !== null
+      ? {
+          postId: replyPostId,
+          threadRootId: reply.repliesToId ?? reply.id,
+          replyId: reply.id,
+          parentReplyId: reply.repliesToId ?? null,
+        }
+      : null;
 
   return { upload, target: postTarget ?? replyTarget };
 };

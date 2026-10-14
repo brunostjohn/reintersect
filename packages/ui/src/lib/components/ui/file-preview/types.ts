@@ -9,7 +9,7 @@ import type {
 
 export type FilePreviewSource = ImageGallerySource;
 
-export type FilePreviewVariant = "card" | "tile";
+export type FilePreviewVariant = "card" | "tile" | "preview";
 
 export type FilePreviewTrigger = "auto" | "click" | "citation" | "deep_link";
 

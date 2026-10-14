@@ -20,7 +20,7 @@ test.describe("Message display", () => {
       page: adminPage,
     });
 
-    const partnerHeader = adminPage.locator("svelte=MessagePartner");
+    const partnerHeader = adminPage.getByTestId("dmPartner");
     await expect(partnerHeader.getByText(workspaceActors.user.firstName)).toBeVisible();
   });
 });

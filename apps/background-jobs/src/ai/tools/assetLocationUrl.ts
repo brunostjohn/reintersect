@@ -2,11 +2,13 @@ import type { AccessibleAsset } from "#assets/accessibleAsset";
 import { PrismaService } from "@reintersect/database";
 import {
   getAgentConversationPermalink,
+  getChatMessagePermalink,
   getConversationPermalink,
   getReplyPermalink,
 } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Match } from "effect";
+import { Effect, Match, Option, pipe } from "effect";
+import { isChatMessage, MESSAGE_LINK_SELECT } from "#ai/tools/conversationReplies";
 
 export const assetLocationUrl = Effect.fn("ai.ViewAsset.assetUrl")(function* (
   asset: AccessibleAsset,
@@ -37,23 +39,36 @@ export const assetLocationUrl = Effect.fn("ai.ViewAsset.assetUrl")(function* (
         .findUnique({
           where: { id: locationId },
           select: {
-            id: true,
-            postId: true,
-            repliesToId: true,
-            post: { select: { team: { select: { slug: true } } } },
+            ...MESSAGE_LINK_SELECT,
+            team: { select: { slug: true } },
+            post: { select: { id: true, team: { select: { slug: true } } } },
           },
         })
         .pipe(
-          Effect.map((reply) =>
-            reply === null
-              ? appUrl
-              : getReplyPermalink({
-                  origin: appUrl,
-                  parentReplyId: reply.repliesToId,
-                  postId: reply.postId,
-                  replyId: reply.id,
-                  teamSlug: reply.post.team.slug,
-                }),
+          Effect.map((message) =>
+            pipe(
+              Option.fromNullable(message),
+              Option.flatMap((found) =>
+                isChatMessage(found)
+                  ? Option.map(Option.fromNullable(found.team ?? found.post?.team), ({ slug }) =>
+                      getChatMessagePermalink({
+                        origin: appUrl,
+                        teamSlug: slug,
+                        messageId: found.id,
+                      }),
+                    )
+                  : Option.map(Option.fromNullable(found.post), (post) =>
+                      getReplyPermalink({
+                        origin: appUrl,
+                        parentReplyId: found.repliesToId,
+                        postId: post.id,
+                        replyId: found.id,
+                        teamSlug: post.team.slug,
+                      }),
+                    ),
+              ),
+              Option.getOrElse(() => appUrl),
+            ),
           ),
         ),
     ),

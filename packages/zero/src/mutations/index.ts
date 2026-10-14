@@ -1,5 +1,7 @@
 import type {} from "@reintersect/effect";
 import { defineMutators } from "@reintersect/database/zero";
+import { briefClientMutators, homeClientMutators } from "#mutations/activityHome";
+import { activityItemClientMutators } from "#mutations/activityItem";
 import {
   AddMessageReactionArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
@@ -66,6 +68,7 @@ import {
   upsertParticipant,
   upsertTranscriptRows,
 } from "#mutations/ai/index";
+import { apiKeyClientMutators } from "#mutations/apiKey";
 import {
   AppConversationEngagementSignalSchema,
   appConversationClientMutators,
@@ -93,6 +96,11 @@ import {
   UnshareCallRecapArgsSchema,
 } from "#mutations/calls";
 import {
+  callDmClientMutators,
+  DeclineDmCallArgsSchema,
+  StartDmCallArgsSchema,
+} from "#mutations/calls.dm";
+import {
   CHAT_IMPORT_FOLDS_MAX,
   CHAT_IMPORT_GROUPS_MAX,
   ConfirmSlackCirclesArgsSchema,
@@ -105,6 +113,17 @@ import {
   SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
 } from "#mutations/chatImport";
 import { circleAgentMutators } from "#mutations/circleAgent";
+import {
+  CircleChatFlag,
+  CircleChatServerLog,
+  circleChatClientMutators,
+  circleChatSystemMutators,
+  createChatConversation,
+  insertConversationSurface,
+  insertStreamEntry,
+  surfaceTitle,
+} from "#mutations/circleChat/index";
+import { circleMembershipClientMutators } from "#mutations/circleMembership";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
 import { assertCommentDeletable } from "#mutations/comment.utils";
@@ -127,6 +146,12 @@ import {
   RemoveDecisionArgsSchema,
 } from "#mutations/decision";
 import {
+  dmClientMutators,
+  followUpClientMutators,
+  promiseClientMutators,
+} from "#mutations/dmExtras/index";
+import { editorDraftClientMutators } from "#mutations/editorDraft";
+import {
   AddFavouriteArgsSchema,
   type FavouriteTarget,
   FavouriteTargetSchema,
@@ -140,6 +165,7 @@ import {
   findLockedAccessiblePostWithTeam,
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
+  findLockedCircleMessage,
   findLockedCommentPost,
   findLockedDeletablePostByTeamSlug,
   findLockedOwnedPostByTeamSlug,
@@ -151,6 +177,7 @@ import {
   type SetupItemSlug,
   SetupItemSlugSchema,
 } from "#mutations/member";
+import { memberProfileClientMutators } from "#mutations/memberProfile";
 import { messageCoreClientMutators } from "#mutations/message";
 import { messageReadStateClientMutators } from "#mutations/message.readState";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
@@ -174,6 +201,7 @@ import {
   RenamePanelTabArgsSchema,
   ReorderPanelTabArgsSchema,
 } from "#mutations/panelTab";
+import { personPinClientMutators } from "#mutations/personPin";
 import { pollClientMutators } from "#mutations/poll";
 import {
   isValidPositionKey,
@@ -207,6 +235,7 @@ import {
   freeCircleSlug,
   TEAM_DESCRIPTION_MAX_LENGTH,
   teamClientMutators,
+  UpdateCircleEmojiArgsSchema,
 } from "#mutations/team";
 import {
   AddTeamBookmarkArgsSchema,
@@ -215,11 +244,7 @@ import {
   teamBookmarkClientMutators,
   UpdateTeamBookmarkArgsSchema,
 } from "#mutations/teamBookmark";
-import {
-  type TeamNotificationMode,
-  type TeamNotificationMutePreset,
-  teamMemberClientMutators,
-} from "#mutations/teamMember";
+import { type TeamNotificationMode, teamMemberClientMutators } from "#mutations/teamMember";
 import {
   type PostNotificationPreference,
   type PostNotificationPreferenceAction,
@@ -259,8 +284,14 @@ export const messageClientMutators = {
 };
 
 const __clientMutators = {
+  activity: activityItemClientMutators,
   ai: aiClientMutators,
-  calls: callClientMutators,
+  apiKey: apiKeyClientMutators,
+  brief: briefClientMutators,
+  home: homeClientMutators,
+  calls: { ...callClientMutators, ...callDmClientMutators },
+  circleChat: circleChatClientMutators,
+  circleMembership: circleMembershipClientMutators,
   appConversation: appConversationClientMutators,
   appStream: appStreamClientMutators,
   comment: commentClientMutators,
@@ -268,16 +299,22 @@ const __clientMutators = {
   conversationNudges: conversationNudgeClientMutators,
   customEmoji: customEmojiClientMutators,
   decision: decisionClientMutators,
+  dm: dmClientMutators,
+  editorDraft: editorDraftClientMutators,
   favourite: favouriteClientMutators,
+  followUp: followUpClientMutators,
   integrations: integrationsClientMutators,
   member: memberClientMutators,
+  memberProfile: memberProfileClientMutators,
   message: messageClientMutators,
   messageReaction: messageReactionClientMutators,
   notifications: notificationsClientMutators,
   org: orgClientMutators,
   panelTab: panelTabClientMutators,
+  personPin: personPinClientMutators,
   post: postClientMutators,
   postDraft: postDraftClientMutators,
+  promise: promiseClientMutators,
   reviewComment: reviewCommentClientMutators,
   postReaction: postReactionClientMutators,
   publicLinks: publicLinkClientMutators,
@@ -294,9 +331,26 @@ const __clientMutators = {
 export type ClientMutatorsUntouched = typeof __clientMutators;
 
 export const clientMutators = defineMutators(__clientMutators);
+export type * from "#mutations/circleChat/types";
 export { isPrivateThreadKind } from "#chatImport/privacy";
+export * from "#mutations/activityHome";
+export * from "#mutations/activityItem";
+export * from "#mutations/apiKey";
 export { privacyCounts } from "#mutations/chatImportPrivacy";
-export { TimeZoneSchema } from "#mutations/member";
+export * from "#mutations/circleChat/schemas";
+export * from "#mutations/circleMembership";
+export { commentSubtreeReplyIds } from "#mutations/comment";
+export * from "#mutations/dmExtras/index";
+export {
+  CustomStatusArgsSchema,
+  PresenceOverrideArgsSchema,
+  requireStatusUntil,
+  TimeZoneSchema,
+} from "#mutations/member";
+export * from "#mutations/memberProfile";
+export * from "#mutations/message.call";
+export * from "#mutations/notificationMute";
+export * from "#mutations/personPin";
 export {
   findLockedPoll,
   PollDeadlineArgsSchema,
@@ -304,6 +358,7 @@ export {
   PollResponseArgsSchema,
   pollClientMutators,
 } from "#mutations/poll";
+export { markChatConversationOpened } from "#mutations/postSubscriberRead";
 export {
   AddFavouriteArgsSchema,
   AddMessageReactionArgsSchema,
@@ -339,6 +394,8 @@ export {
   CHAT_IMPORT_FOLDS_MAX,
   CHAT_IMPORT_GROUPS_MAX,
   CircleAgentModelArgsSchema,
+  CircleChatFlag,
+  CircleChatServerLog,
   CircleDescriptionSchema,
   COMPACT_COMMAND_TEXT,
   CompactConversationArgsSchema,
@@ -349,18 +406,23 @@ export {
   CreatePublicLinkArgsSchema,
   CreateVideoMomentReactionArgsSchema,
   callClientMutators,
+  callDmClientMutators,
   chatConversationTitle,
   chatImportClientMutators,
   circleAgentMutators,
+  circleChatClientMutators,
+  circleChatSystemMutators,
   commentReactionClientMutators,
   compactCommandContent,
   consumeBankedCompaction,
   conversationNudgeClientMutators,
+  createChatConversation,
   customEmojiClientMutators,
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
   DecisionRemovalTargetChangedError,
+  DeclineDmCallArgsSchema,
   DeleteVideoMomentReactionArgsSchema,
   DisconnectWorkspaceIntegrationArgsSchema,
   DismissConversationNudgeArgsSchema,
@@ -372,6 +434,7 @@ export {
   EnqueueMessageArgsSchema,
   ExecutePostArgsSchema,
   ExecutePostNotFoundError,
+  editorDraftClientMutators,
   executeConversationTitle,
   type FavouriteTarget,
   FavouriteTargetSchema,
@@ -380,6 +443,7 @@ export {
   findLockedAccessiblePostWithTeam,
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
+  findLockedCircleMessage,
   findLockedCommentPost,
   findLockedDeletablePostByTeamSlug,
   findLockedOwnedPostByTeamSlug,
@@ -393,7 +457,9 @@ export {
   ImportWindowNotAllowedError,
   InviteToCallArgsSchema,
   insertCompactionRows,
+  insertConversationSurface,
   insertSteerRows,
+  insertStreamEntry,
   integrationsClientMutators,
   isFinalizedAttachmentFor,
   isGenerationActive,
@@ -475,6 +541,7 @@ export {
   SLACK_BOT_FEED_MAX_HUMAN_AUTHORS,
   SLACK_BOT_FEED_MIN_BOT_SHARE,
   SLACK_BOT_FEED_MIN_SAMPLED_MESSAGES,
+  StartDmCallArgsSchema,
   StartGenerationArgsSchema,
   SteerGenerationArgsSchema,
   StopPublicLinkArgsSchema,
@@ -482,15 +549,16 @@ export {
   searchesClientMutators,
   settledCopiedAssistantMessage,
   stampSharedReply,
+  surfaceTitle,
   TEAM_DESCRIPTION_MAX_LENGTH,
   type TeamNotificationMode,
-  type TeamNotificationMutePreset,
   teamBookmarkClientMutators,
   teamClientMutators,
   teamMemberClientMutators,
   UnlinkCircleConnectorArgsSchema,
   UnlinkWorkspaceConnectorArgsSchema,
   UnshareCallRecapArgsSchema,
+  UpdateCircleEmojiArgsSchema,
   UpdateTeamBookmarkArgsSchema,
   UpgradeTranscriptsArgsSchema,
   upsertMessageAttachments,

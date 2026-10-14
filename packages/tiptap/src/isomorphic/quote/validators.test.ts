@@ -58,8 +58,30 @@ describe("Quote validation", () => {
     }),
   );
 
-  it.effect("rejects quotes outside posts and comments", () =>
-    Effect.forEach(["messages", "agentPrompt"] as const, (type) =>
+  it.effect("accepts a quote of a 1:1 call in a direct message", () =>
+    Effect.gen(function* () {
+      const document = documentWith(
+        quoteNode({
+          source: {
+            kind: "call",
+            id: "call-1",
+            postId: null,
+            fromSeq: 4,
+            toSeq: 4,
+            startMs: 872_000,
+            spokenAt: 1_790_000_872_000,
+          },
+          anchor,
+          content: [quotedParagraph],
+        }),
+      );
+
+      expect(yield* validateTiptapDocument({ type: "messages", document })).toEqual(document);
+    }),
+  );
+
+  it.effect("rejects quotes outside posts, comments and direct messages", () =>
+    Effect.forEach(["agentPrompt"] as const, (type) =>
       validateTiptapDocument({
         type,
         document: documentWith(quoteNode({ source, anchor, content: [quotedParagraph] })),

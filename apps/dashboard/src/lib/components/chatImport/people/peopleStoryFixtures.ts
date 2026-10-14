@@ -69,6 +69,14 @@ export const storyMember = ({ id, name, email }: StoryMemberOptions) => ({
   setupChecklistDismissedAt: null,
   setupChecklistCompletedAt: null,
   setupSkippedItems: [],
+  presenceOverride: null,
+  presenceOverrideUntil: null,
+  customStatusEmoji: null,
+  customStatusText: null,
+  customStatusUntil: null,
+  dndCallsRing: true,
+  inCallSince: null,
+  sortName: name.toLowerCase(),
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
   user: {
@@ -126,6 +134,50 @@ export const STORY_PEOPLE_MANY = Array.makeBy(600, (index) =>
     displayName: `Teammate ${index + 1}`,
     isGuest: index % 17 === 0,
     matchedMemberId: index % 11 === 0 ? `m-${index}` : null,
+  }),
+);
+
+const LARGE_COUNT = 2000;
+
+const largeId = (index: number) => `teammate-${String(index).padStart(4, "0")}`;
+
+const largeSuggestion = (index: number) =>
+  index % 11 !== 0 && index % 23 === 5
+    ? suggesting(
+        storyMember({
+          id: `m-${largeId(index)}`,
+          name: `Teammate ${index + 1} Hopper`,
+          email: `${largeId(index)}@acme.com`,
+        }),
+      )
+    : {};
+
+export const STORY_PEOPLE_LARGE = Array.makeBy(LARGE_COUNT, (index) =>
+  storyPerson({
+    id: largeId(index),
+    displayName: `Teammate ${index + 1}`,
+    isAdmin: index % 97 === 1,
+    isGuest: index % 17 === 0,
+    matchedMemberId: index % 11 === 0 ? `m-${largeId(index)}` : null,
+    ...(index % 41 === 3 ? { email: null } : {}),
+    ...largeSuggestion(index),
+  }),
+);
+
+const largeInviteStatus = (index: number) => {
+  if (index % 29 === 2) return "failed";
+  if (index % 13 === 0) return "alreadyMember";
+  if (index % 4 === 3) return "notInvited";
+
+  return "invited";
+};
+
+export const STORY_PEOPLE_LARGE_REVIEWED = Array.makeBy(LARGE_COUNT, (index) =>
+  storyPerson({
+    id: largeId(index),
+    displayName: `Teammate ${index + 1}`,
+    isGuest: index % 17 === 0,
+    inviteStatus: largeInviteStatus(index),
   }),
 );
 

@@ -106,7 +106,7 @@ export const setCallOffRecord = Effect.fn("calls.offRecord.set")(function* ({
   );
   yield* Effect.when(
     analytics
-      .sessionFromAuth(auth, { circleId: call.teamId })
+      .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })
       .capture("call_off_record_toggled", { call_id: callId, on: offRecord }),
     () => toggled.changed,
   );

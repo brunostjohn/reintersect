@@ -28,6 +28,8 @@ const ASSET_LABELS = { image: "Image", file: "File", video: "Video" } as const;
 
 const PARAGRAPH_BREAK = /\n{2,}/u;
 
+const WEB_URL = /^https?:\/\//u;
+
 const attr = (node: JSONContent, key: string) =>
   pipe(
     Option.fromNullable(node.attrs?.[key]),
@@ -44,6 +46,11 @@ const isAssetNode = (type: string): type is keyof typeof ASSET_LABELS =>
 
 const peerCopy = (copies: PeerCopies, originId: Option.Option<string>) =>
   Option.flatMap(originId, (id) => HashMap.get(copies.targets, id));
+
+const isRemoteImage = (node: JSONContent) =>
+  node.type === "image" &&
+  Option.isNone(attr(node, "id")) &&
+  Option.exists(attr(node, "src"), (src) => WEB_URL.test(src));
 
 const transformNode =
   (copies: PeerCopies) =>
@@ -65,6 +72,10 @@ const transformNode =
           ],
           onSome: (assetId) => [{ ...node, attrs: { ...node.attrs, assetId } }],
         }),
+      ),
+      Match.when(
+        () => isRemoteImage(node),
+        () => [node],
       ),
       Match.when(isAssetNode, (type) =>
         Option.match(peerCopy(copies, attr(node, "id")), {

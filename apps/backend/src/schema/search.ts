@@ -70,6 +70,14 @@ export const SearchAnswerSchema = Schema.Struct({
 
 export type SearchAnswer = typeof SearchAnswerSchema.Type;
 
+export const SearchAnswerEventSchema = Schema.Union(
+  Schema.Struct({ kind: Schema.Literal("sources") }),
+  Schema.Struct({ kind: Schema.Literal("answer"), answer: SearchAnswerSchema }),
+  Schema.Struct({ kind: Schema.Literal("none") }),
+);
+
+export type SearchAnswerEvent = typeof SearchAnswerEventSchema.Type;
+
 export const CallDecisionCitationSchema = Schema.Struct({
   kind: Schema.Literal("call"),
   memoryId: Schema.String,

@@ -1,10 +1,12 @@
 import type { WebReferenceTarget } from "@reintersect/effect/schema";
+import type { PairAudience } from "#ai/tools/audience";
 import type { WebPageSection } from "#webPages/types";
 import { PrismaService } from "@reintersect/database";
 import { linkHostname } from "@reintersect/effect/links";
 import { parseWebReferenceUrl, webRef } from "@reintersect/effect/schema";
 import { CurrentUser, WebReferences } from "@reintersect/effect/services";
 import { Array, Effect, Either, Option } from "effect";
+import { Audience, pairMessageWhere, readableCircleWhere, ToolAudience } from "#ai/tools/audience";
 import { withSafeToolFailure } from "#ai/tools/lib";
 import { webPageSections } from "#webPages/sections";
 
@@ -77,6 +79,48 @@ const unreadyNote = Effect.fn("ai.links.unready")(function* (
     );
 });
 
+interface SharedWithPairOptions {
+  readonly externalRef: string;
+  readonly pair: PairAudience;
+}
+
+const sharedWithPair = Effect.fn("ai.links.sharedWithPair")(function* ({
+  externalRef,
+  pair,
+}: SharedWithPairOptions) {
+  const currentUser = yield* CurrentUser;
+  const db = yield* PrismaService;
+
+  const team = yield* readableCircleWhere(currentUser);
+  const occurrence = yield* withSafeToolFailure(
+    db.referenceOccurrence.findFirst({
+      where: {
+        organizationId: currentUser.orgId,
+        externalRef,
+        OR: [
+          { post: { team } },
+          { reply: { OR: [{ post: { team } }, { team }] } },
+          { teamBookmark: { team } },
+          { sourceKind: "direct_message", directMessage: pairMessageWhere(pair) },
+        ],
+      },
+      select: { id: true },
+    }),
+  );
+
+  return occurrence !== null;
+});
+
+const readableByAudience = (externalRef: string) =>
+  Effect.flatMap(
+    ToolAudience,
+    Audience.$match({
+      Caller: () => Effect.succeed(true),
+      Circle: () => Effect.succeed(true),
+      Pair: (pair) => sharedWithPair({ externalRef, pair }),
+    }),
+  );
+
 export const loadReadableLink = Effect.fn("ai.links.load")(function* (url: string) {
   const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
@@ -85,19 +129,18 @@ export const loadReadableLink = Effect.fn("ai.links.load")(function* (url: strin
 
   if (target === undefined) return Either.left(INVALID_URL_NOTE);
 
+  const externalRef = webRef(target.identifier);
   const resource = yield* withSafeToolFailure(
     db.connectorResource.findUnique({
       where: {
-        organizationId_externalRef: {
-          organizationId: currentUser.orgId,
-          externalRef: webRef(target.identifier),
-        },
+        organizationId_externalRef: { organizationId: currentUser.orgId, externalRef },
       },
       select: { provider: true, webPage: { select: LINK_PAGE_SELECT } },
     }),
   );
 
   if (resource === null || resource.provider !== "Web") return Either.left(NOT_A_REFERENCE_NOTE);
+  if (!(yield* readableByAudience(externalRef))) return Either.left(NOT_A_REFERENCE_NOTE);
 
   const page =
     resource.webPage ??

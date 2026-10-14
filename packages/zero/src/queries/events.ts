@@ -239,6 +239,7 @@ export const eventQueries = {
               .related("latestDecisionRun")
               .related("topCommenters", topCommenters)
               .related("memberAgentConversations", executeConversationsChip(ctx))
+              .related("connectReplica")
               .related("activity", (q) =>
                 (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
                   .where("actorId", "!=", ctx.memberId)
@@ -269,6 +270,7 @@ export const eventQueries = {
             .related("latestDecisionRun")
             .related("topCommenters", topCommenters)
             .related("memberAgentConversations", executeConversationsChip(ctx))
+            .related("connectReplica")
             .related("activity", (q) =>
               (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
                 .where("actorId", "!=", ctx.memberId)
@@ -298,6 +300,7 @@ export const eventQueries = {
             .related("latestDecisionRun")
             .related("topCommenters", topCommenters)
             .related("memberAgentConversations", executeConversationsChip(ctx))
+            .related("connectReplica")
             .related("activity", (q) =>
               (afterActivityId === undefined ? q : q.where("id", ">", afterActivityId))
                 .where("actorId", "!=", ctx.memberId)

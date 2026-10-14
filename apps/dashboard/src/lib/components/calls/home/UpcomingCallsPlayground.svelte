@@ -1,9 +1,12 @@
 <script lang="ts">
   import type { OwnConnectPeer } from "@reintersect/connect-svelte/connectIdentity";
   import type { CallsStoryQueryState } from "$lib/components/calls/block/storyCalls";
-  import type { UpcomingCall, UpcomingMirror } from "./types";
+  import type { UpcomingCall, UpcomingCallRow, UpcomingMirror } from "./types";
   import { Match } from "effect";
+  import { setContext } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { STORY_VIEWER_MEMBER_ID } from "$lib/components/calls/block/callFixtures";
   import UpcomingCalls from "./UpcomingCalls.svelte";
 
   interface ConnectedStoryCircle {
@@ -12,7 +15,7 @@
   }
 
   interface Props {
-    calls?: readonly UpcomingCall[];
+    calls?: readonly (UpcomingCall | UpcomingCallRow)[];
     mirrors?: readonly UpcomingMirror[];
     connected?: readonly ConnectedStoryCircle[];
     state?: CallsStoryQueryState;
@@ -35,6 +38,19 @@
       Match.exhaustive,
     );
 
+  setContext(AUTH_CTX_KEY, {
+    memberId: STORY_VIEWER_MEMBER_ID,
+    orgId: "organization-story",
+    userId: "user-story",
+    featurebaseHash: undefined,
+    featurebaseToken: undefined,
+    intercomHash: undefined,
+    intercomToken: undefined,
+    meilisearchToken: undefined,
+    usesPublicEmailDomain: false,
+    activeSubscription: undefined,
+    subscriptions: [],
+  });
   setStoryZero((queryName) =>
     Match.value(queryName).pipe(
       Match.when("calls.upcomingForMember", () => rows(calls)),

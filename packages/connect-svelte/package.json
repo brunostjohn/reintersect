@@ -33,6 +33,41 @@
       "svelte": "./src/leaves/ViewerConversation.ts",
       "default": "./src/leaves/ViewerConversation.ts"
     },
+    "./components/ViewerChat": {
+      "types": "./src/leaves/ViewerChat.ts",
+      "svelte": "./src/leaves/ViewerChat.ts",
+      "default": "./src/leaves/ViewerChat.ts"
+    },
+    "./components/ViewerChatConversation": {
+      "types": "./src/leaves/ViewerChatConversation.ts",
+      "svelte": "./src/leaves/ViewerChatConversation.ts",
+      "default": "./src/leaves/ViewerChatConversation.ts"
+    },
+    "./components/ViewerChatList": {
+      "types": "./src/leaves/ViewerChatList.ts",
+      "svelte": "./src/leaves/ViewerChatList.ts",
+      "default": "./src/leaves/ViewerChatList.ts"
+    },
+    "./components/ViewerChatRows": {
+      "types": "./src/leaves/ViewerChatRows.ts",
+      "svelte": "./src/leaves/ViewerChatRows.ts",
+      "default": "./src/leaves/ViewerChatRows.ts"
+    },
+    "./components/ViewerChatMessage": {
+      "types": "./src/leaves/ViewerChatMessage.ts",
+      "svelte": "./src/leaves/ViewerChatMessage.ts",
+      "default": "./src/leaves/ViewerChatMessage.ts"
+    },
+    "./components/ViewerChatCard": {
+      "types": "./src/leaves/ViewerChatCard.ts",
+      "svelte": "./src/leaves/ViewerChatCard.ts",
+      "default": "./src/leaves/ViewerChatCard.ts"
+    },
+    "./components/ViewerChatDaySeparator": {
+      "types": "./src/leaves/ViewerChatDaySeparator.ts",
+      "svelte": "./src/leaves/ViewerChatDaySeparator.ts",
+      "default": "./src/leaves/ViewerChatDaySeparator.ts"
+    },
     "./components/ViewerVirtualList": {
       "types": "./src/leaves/ViewerVirtualList.ts",
       "svelte": "./src/leaves/ViewerVirtualList.ts",
@@ -147,6 +182,11 @@
       "types": "./src/viewerQueries.ts",
       "svelte": "./src/viewerQueries.ts",
       "default": "./src/viewerQueries.ts"
+    },
+    "./chat": {
+      "types": "./src/viewerChat.ts",
+      "svelte": "./src/viewerChat.ts",
+      "default": "./src/viewerChat.ts"
     },
     "./opened": {
       "types": "./src/viewerOpened.ts",

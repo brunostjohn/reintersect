@@ -92,6 +92,7 @@ describe("memoryProvenanceColumns", () => {
       externalUrl: null,
       connectorResourceId: null,
       fileUploadId: "upl_7",
+      memberChatMessageId: null,
       callId: null,
       callTranscriptVersion: null,
       callSegmentSeq: null,
@@ -101,6 +102,24 @@ describe("memoryProvenanceColumns", () => {
       authorMemberId: "mem_41",
       quote: null,
       observedAt: OBSERVED_AT,
+    });
+  });
+
+  it("writes a direct message source with only its message column", () => {
+    expect(
+      memoryProvenanceColumns({
+        source: { sourceKind: "directMessage", memberChatMessageId: "dm_9" },
+        authorMemberId: "mem_41",
+        observedAt: OBSERVED_AT,
+        quote: null,
+      }),
+    ).toMatchObject({
+      memberChatMessageId: "dm_9",
+      postId: null,
+      replyId: null,
+      conversationId: null,
+      sourceKind: "directMessage",
+      sourceKey: "directMessage:dm_9",
     });
   });
 

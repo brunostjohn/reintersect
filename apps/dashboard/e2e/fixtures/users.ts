@@ -7,8 +7,7 @@ import { test as base } from "$e2e/fixtures/extendedTest";
 import { settlePendingServerMutations } from "$e2e/fixtures/serverMutations";
 import { createWorkspaceActors, type WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 
-export const loginAs = async (browser: Browser, email: string): Promise<Page> => {
-  const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
+export const signInThroughUI = async (context: BrowserContext, email: string): Promise<Page> => {
   const page = await context.newPage();
 
   await page.goto("/auth");
@@ -22,6 +21,9 @@ export const loginAs = async (browser: Browser, email: string): Promise<Page> =>
 
   return page;
 };
+
+export const loginAs = async (browser: Browser, email: string): Promise<Page> =>
+  signInThroughUI(await browser.newContext(DESKTOP_CONTEXT_OPTIONS), email);
 
 interface TestUser {
   email: string;

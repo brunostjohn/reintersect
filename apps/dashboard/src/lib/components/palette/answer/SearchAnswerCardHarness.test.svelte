@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ComponentProps } from "svelte";
-  import { setIsPhoneContext } from "@reintersect/ui";
+  import { Command, setIsPhoneContext } from "@reintersect/ui";
   import SearchAnswerCard from "./SearchAnswerCard.svelte";
 
   type Props = ComponentProps<typeof SearchAnswerCard>;
@@ -10,4 +10,6 @@
   setIsPhoneContext();
 </script>
 
-<SearchAnswerCard {...props} />
+<Command.Root shouldFilter={false}>
+  <SearchAnswerCard {...props} />
+</Command.Root>

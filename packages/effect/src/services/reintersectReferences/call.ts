@@ -12,7 +12,23 @@ export const CALL_REFERENCE_SELECT = {
   post: { select: { title: true, aiGeneratedTitle: true } },
 } satisfies Prisma.CallSelect;
 
-export type CallReferenceRow = Prisma.CallGetPayload<{ select: typeof CALL_REFERENCE_SELECT }>;
+type CallReferencePayload = Prisma.CallGetPayload<{ select: typeof CALL_REFERENCE_SELECT }>;
+
+export interface CallReferenceRow extends Omit<CallReferencePayload, "postId" | "teamId" | "post"> {
+  readonly postId: string;
+  readonly teamId: string;
+  readonly post: NonNullable<CallReferencePayload["post"]>;
+}
+
+export const circleCallReferenceRow = ({ postId, teamId, post, ...row }: CallReferencePayload) =>
+  Option.map(
+    Option.all({
+      postId: Option.fromNullable(postId),
+      teamId: Option.fromNullable(teamId),
+      post: Option.fromNullable(post),
+    }),
+    (scope): CallReferenceRow => ({ ...row, ...scope }),
+  );
 
 export interface CallReferenceDetailsOptions {
   readonly call: CallReferenceRow;

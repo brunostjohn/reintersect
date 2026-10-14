@@ -10,10 +10,36 @@ import { CircleAgentScheduling } from "#circleAgent/scheduling";
 import {
   AgentDecisionRunMissingError,
   AgentWriteAccessLostError,
+  type AgentWriteTurn,
   type PostAgentReplyOptions,
   type StartCircleDecisionOptions,
 } from "#circleAgent/writeTypes";
 import { MAX_MENTION_RECIPIENTS } from "#exports/mentionNotifications";
+
+const agentReplyPlacement = Effect.fn("circleAgent.replyPlacement")(function* (
+  turn: AgentWriteTurn,
+) {
+  const db = yield* PrismaService;
+
+  const chatTrigger = yield* Effect.transposeMapOption(
+    Option.fromNullable(turn.sourceReplyId),
+    (id) =>
+      db.teamMessageBoardPostComment.findFirst({
+        where: {
+          id,
+          repliesToId: null,
+          author: { kind: "member" },
+          streamEntry: { isNot: null },
+        },
+        select: { id: true },
+      }),
+  ).pipe(Effect.map(Option.flatMap(Option.fromNullable)));
+
+  return Option.match(chatTrigger, {
+    onNone: () => ({ repliesToId: turn.threadRootId, replyToMessageId: undefined }),
+    onSome: ({ id }) => ({ repliesToId: null, replyToMessageId: id }),
+  });
+});
 
 export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* ({
   turn,
@@ -23,21 +49,24 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
   const zero = yield* ServerZero;
   const scheduling = yield* CircleAgentScheduling;
 
-  yield* Effect.annotateCurrentSpan({
-    "circle_agent.post_id": turn.postId,
-    "circle_agent.reply_id": turn.agentReplyId,
-  });
   yield* ensureAgentActor;
 
   const lost = new AgentWriteAccessLostError({ postId: turn.postId, memberId: member.memberId });
   const createdAt = yield* Clock.currentTimeMillis;
+  const { repliesToId, replyToMessageId } = yield* agentReplyPlacement(turn);
 
+  yield* Effect.annotateCurrentSpan({
+    "circle_agent.post_id": turn.postId,
+    "circle_agent.reply_id": turn.agentReplyId,
+    "circle_agent.inline_reply": replyToMessageId !== undefined,
+  });
   yield* zero
     .runMutator(circleAgentMutators.postReply, {
       args: {
         id: turn.agentReplyId,
         postId: turn.postId,
-        repliesToId: turn.threadRootId,
+        repliesToId,
+        replyToMessageId,
         content,
         createdAt,
         eventId: createUlid(createdAt),
@@ -53,7 +82,7 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
 
   yield* scheduling.scheduleReplyFollowUps({
     commentId: turn.agentReplyId,
-    repliesToId: turn.threadRootId,
+    repliesToId,
     mentionedMemberIds: pipe(getMentionedPersonIds(content), Array.take(MAX_MENTION_RECIPIENTS)),
   });
   yield* scheduling

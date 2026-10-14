@@ -192,12 +192,14 @@ export const attributeQuotes = Effect.fn("memory.quoteAttribution")(function* ({
       ...posts.map((post) =>
         originEntry({ author: post.author, key: sourceKey({ kind: "post", id: post.id }), post }),
       ),
-      ...replies.map((reply) =>
-        originEntry({
-          author: reply.author,
-          key: sourceKey({ kind: "reply", id: reply.id }),
-          post: reply.post,
-        }),
+      ...Array.filterMap(replies, (reply) =>
+        Option.map(Option.fromNullable(reply.post), (post) =>
+          originEntry({
+            author: reply.author,
+            key: sourceKey({ kind: "reply", id: reply.id }),
+            post,
+          }),
+        ),
       ),
     ]),
   );

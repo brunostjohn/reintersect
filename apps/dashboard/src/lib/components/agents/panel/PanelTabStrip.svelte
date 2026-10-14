@@ -29,7 +29,9 @@
       onReorder: (intent) => panel.reorder(intent),
     });
 
-  const motion = createRowMotion(() => dnd.orderedTabs.map(({ id }) => id), { axis: "x" });
+  const motion = createRowMotion(() => dnd.orderedTabs.map(({ id, title }) => `${id}:${title}`), {
+    axis: "x",
+  });
 
   const EDGE_MARGIN = 24;
 
@@ -153,18 +155,6 @@
 </div>
 
 <style>
-  @property --panel-tab-fade-start {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-
-  @property --panel-tab-fade-end {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-
   .panel-tab-strip {
     scrollbar-width: none;
     mask-image: linear-gradient(

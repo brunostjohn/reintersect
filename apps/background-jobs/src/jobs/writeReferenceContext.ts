@@ -9,14 +9,19 @@ import {
 } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Cause, Clock, Data, Effect, Equal, Layer, Option, Schema } from "effect";
-import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
+import { withAiPrivacyWhen } from "#ai/discordPrivacy";
 import { refreshChatReferenceCards } from "#connect/chat/referenceRefresh";
-import { referenceContextHostKey } from "#exports/memorySync";
+import { REFERENCE_CONTEXT_POST_HOST_KEY } from "#exports/memorySync";
 import { createJob } from "#lib/jobs/index";
-import { REFERENCE_CONTEXT_PROMPT_VERSION } from "#referenceContext/contextualisePrompt";
+import { REFERENCE_CONTEXT_PROMPTS } from "#referenceContext/contextualisePrompt";
 import { ReferenceContextGeneration } from "#referenceContext/generate";
 import { loadReferenceContext } from "#referenceContext/load";
-import { decideReferenceContext, REFERENCE_PROVIDER_SLUGS } from "#referenceContext/pipeline";
+import {
+  decideReferenceContext,
+  REFERENCE_PROVIDER_SLUGS,
+  referenceContextSetting,
+} from "#referenceContext/pipeline";
+import { recordReferenceContextRun } from "#referenceContext/runs";
 
 const WRITE_REFERENCE_CONTEXT_JOB = "write-reference-context";
 
@@ -30,6 +35,7 @@ export class ReferenceContextGenerationFailedError extends Schema.TaggedError<Re
     memberId: Schema.String,
     organizationId: Schema.String,
     provider: ReferenceProviderSlugSchema,
+    setting: Schema.Literal("conversation", "chat"),
     teamId: Schema.String,
     userId: Schema.String,
   },
@@ -76,10 +82,17 @@ const slackCardChanged = ({ after, before, webPage }: SlackCardChangeOptions) =>
   !Equal.equals(shownLine(before), shownLine(after));
 
 const WriteReferenceContextPayload = Schema.Struct({
-  postId: Schema.String,
+  postId: Schema.NullOr(Schema.String),
   commentId: Schema.NullOr(Schema.String),
   externalRef: Schema.String,
 });
+
+type WriteReferenceContextPayloadType = typeof WriteReferenceContextPayload.Type;
+
+const payloadHostWhere = ({ commentId, externalRef, postId }: WriteReferenceContextPayloadType) =>
+  commentId === null
+    ? { postId, hostKey: REFERENCE_CONTEXT_POST_HOST_KEY, externalRef }
+    : { commentId, externalRef };
 
 const WriteReferenceContextJob = createJob({
   id: WRITE_REFERENCE_CONTEXT_JOB,
@@ -94,31 +107,32 @@ const WriteReferenceContextJob = createJob({
     if (Option.isNone(loaded)) return;
 
     const input = loaded.value;
-    const { currentRevision, host, prior, record } = input;
-    const where = { postId_hostKey_externalRef: { postId, hostKey: host.hostKey, externalRef } };
+    const { currentRevision, discordContent, host, prior, record, transcriptMessageIds, where } =
+      input;
     const provider = REFERENCE_PROVIDER_SLUGS[record.provider];
+    const setting = referenceContextSetting(host);
 
     const stored = yield* db.referenceContext.upsert({
       where,
       create: {
         organizationId: host.organizationId,
-        postId,
+        postId: host.postId,
         commentId,
         hostKey: host.hostKey,
         provider: record.provider,
         externalRef,
       },
       update: {},
-      select: { line: true, quote: true, status: true },
+      select: { id: true, line: true, quote: true, status: true },
     });
 
-    const outcome = yield* decideReferenceContext(input).pipe(withDiscordContentPrivacy([postId]));
+    const outcome = yield* decideReferenceContext(input).pipe(withAiPrivacyWhen(discordContent));
     const attempts = prior?.recordRevision === currentRevision ? { increment: 1 } : 1;
     const commitWithSlackRefresh = <A, E, R>(write: Effect.Effect<A, E, R>, after: StoredLine) =>
       db.$transaction(
         write.pipe(
           Effect.zipRight(
-            refreshChatReferenceCards({ commentId, postId }).pipe(
+            refreshChatReferenceCards({ commentId, postId: host.postId }).pipe(
               Effect.when(
                 () =>
                   host.connected &&
@@ -148,17 +162,29 @@ const WriteReferenceContextJob = createJob({
     }
 
     const failure = generationFailureOf(outcome);
+    const recordRun = recordReferenceContextRun({
+      referenceContextId: stored.id,
+      organizationId: host.organizationId,
+      promptVersion: REFERENCE_CONTEXT_PROMPTS[setting].version,
+      recordRevision: currentRevision,
+      inputMessageIds: transcriptMessageIds,
+      outcome,
+    });
 
     if (Option.isSome(failure)) {
-      yield* db.referenceContext.update({
-        where,
-        data: {
-          status: "failed",
-          reason: failure.value,
-          attempts,
-          recordRevision: currentRevision,
-        },
-      });
+      yield* db.$transaction(
+        db.referenceContext
+          .update({
+            where,
+            data: {
+              status: "failed",
+              reason: failure.value,
+              attempts,
+              recordRevision: currentRevision,
+            },
+          })
+          .pipe(Effect.zipLeft(recordRun)),
+      );
 
       return yield* new ReferenceContextGenerationFailedError({
         failure: failure.value,
@@ -166,6 +192,7 @@ const WriteReferenceContextJob = createJob({
         memberId: host.authorMemberId,
         organizationId: host.organizationId,
         provider,
+        setting,
         teamId: host.teamId,
         userId: host.authorUserId,
       });
@@ -174,21 +201,23 @@ const WriteReferenceContextJob = createJob({
     const generatedAt = new Date(yield* Clock.currentTimeMillis);
 
     yield* commitWithSlackRefresh(
-      db.referenceContext.update({
-        where,
-        data: {
-          status: outcome.status,
-          reason: outcome.reason,
-          line: outcome.line,
-          quote: outcome.quote,
-          crossable: host.connected && outcome.line !== null,
-          model: outcome.model,
-          promptVersion: REFERENCE_CONTEXT_PROMPT_VERSION,
-          recordRevision: currentRevision,
-          generatedAt,
-          attempts,
-        },
-      }),
+      db.referenceContext
+        .update({
+          where,
+          data: {
+            status: outcome.status,
+            reason: outcome.reason,
+            line: outcome.line,
+            quote: outcome.quote,
+            crossable: host.connected && outcome.line !== null,
+            model: outcome.model,
+            promptVersion: REFERENCE_CONTEXT_PROMPTS[setting].version,
+            recordRevision: currentRevision,
+            generatedAt,
+            attempts,
+          },
+        })
+        .pipe(Effect.zipLeft(recordRun)),
       { line: outcome.line, quote: outcome.quote, status: outcome.status },
     );
 
@@ -200,6 +229,7 @@ const WriteReferenceContextJob = createJob({
           provider,
           kind: outcome.kind,
           failure: "invariant",
+          setting,
         }),
       onFalse: () =>
         session.capture("reference_context_written", {
@@ -213,40 +243,41 @@ const WriteReferenceContextJob = createJob({
           latency_ms: outcome.latencyMs ?? 0,
           had_memory: outcome.memoryKey !== null,
           had_quote: outcome.quote !== null,
+          setting,
         }),
     });
   }),
-  onFinalFailure: Effect.fn("jobs.writeReferenceContext.onFinalFailure")(function* (
-    { commentId, externalRef, postId },
-    cause,
-  ) {
-    const db = yield* PrismaService;
-    const analytics = yield* AnalyticsService;
+  onFinalFailure: Effect.fn("jobs.writeReferenceContext.onFinalFailure")(
+    function* (payload, cause) {
+      const db = yield* PrismaService;
+      const analytics = yield* AnalyticsService;
 
-    const failed = Option.filter(
-      Cause.failureOption(cause),
-      Schema.is(ReferenceContextGenerationFailedError),
-    );
+      const failed = Option.filter(
+        Cause.failureOption(cause),
+        Schema.is(ReferenceContextGenerationFailedError),
+      );
 
-    if (Option.isNone(failed)) return;
+      if (Option.isNone(failed)) return;
 
-    const { failure, kind, memberId, organizationId, provider, teamId, userId } = failed.value;
+      const { failure, kind, memberId, organizationId, provider, setting, teamId, userId } =
+        failed.value;
 
-    yield* db.referenceContext.updateMany({
-      where: { postId, hostKey: referenceContextHostKey(commentId), externalRef },
-      data: { status: "failed", reason: failure },
-    });
-    yield* analytics
-      .forSubject(
-        analyticsSubject({
-          authorMemberId: memberId,
-          authorUserId: userId,
-          organizationId,
-          teamId,
-        }),
-      )
-      .capture("reference_context_failed", { provider, kind, failure });
-  }),
+      yield* db.referenceContext.updateMany({
+        where: payloadHostWhere(payload),
+        data: { status: "failed", reason: failure },
+      });
+      yield* analytics
+        .forSubject(
+          analyticsSubject({
+            authorMemberId: memberId,
+            authorUserId: userId,
+            organizationId,
+            teamId,
+          }),
+        )
+        .capture("reference_context_failed", { provider, kind, failure, setting });
+    },
+  ),
 });
 
 export const WriteReferenceContext = {

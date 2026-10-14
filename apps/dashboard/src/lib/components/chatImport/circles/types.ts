@@ -40,22 +40,67 @@ export type CircleDraftChannel = Pick<
   | "activeDaysInWindow"
   | "activityProbedAt"
   | "sharedWithTeamIds"
+> &
+  Partial<Pick<ChatImportChannelRow, "proposedKind" | "kindSource">>;
+
+export type CircleTeamSource = Pick<
+  NonNullable<ChatImportGroupRow["team"]>,
+  "id" | "name" | "emoji" | "visibility" | "kind"
 >;
 
 export type CircleDraftGroupSource = Pick<
   ChatImportGroupRow,
   "id" | "name" | "emoji" | "isGeneral" | "proposedReason" | "teamId" | "createVisibility"
->;
+> &
+  Partial<Pick<ChatImportGroupRow, "kind" | "matchSource">> & {
+    readonly matchFacts?: unknown;
+    readonly team?: CircleTeamSource | undefined;
+  };
+
+export type CircleOrigin = "proposal" | "user";
+
+export type CircleVisibility = "public" | "private";
+
+export type CircleKind = "chat" | "posts";
+
+export type CircleMatchSource = NonNullable<ChatImportGroupRow["matchSource"]>;
+
+export type PassedOverReason = "postsOnly" | "wouldWiden";
+
+export interface PassedOverCircle {
+  readonly name: string;
+  readonly reason: PassedOverReason;
+}
+
+export interface ExistingCircle {
+  readonly id: string;
+  readonly name: string;
+  readonly emoji: string;
+  readonly visibility: CircleVisibility;
+  readonly kind: CircleKind;
+  readonly joined: boolean;
+}
+
+export interface NewCircleShape {
+  readonly name: string;
+  readonly emoji: string;
+  readonly visibility: CircleVisibility;
+  readonly kind: CircleKind | null;
+}
+
+export interface CircleProposalNotes {
+  readonly kind: CircleKind | null;
+  readonly matchTeamId: string | null;
+  readonly matchSource: CircleMatchSource | null;
+  readonly passedOver: PassedOverCircle | null;
+}
 
 export interface CirclesDraftSource {
   readonly groups: readonly CircleDraftGroupSource[];
   readonly channels: readonly CircleDraftChannel[];
   readonly windowDays: number;
+  readonly chat?: boolean;
 }
-
-export type CircleOrigin = "proposal" | "user";
-
-export type CircleVisibility = "public" | "private";
 
 export interface NewCircleOptions {
   readonly name: string;
@@ -74,6 +119,9 @@ export interface CircleDraftGroup {
   readonly origin: CircleOrigin;
   readonly visibility: CircleVisibility;
   readonly widened: ReadonlySet<string>;
+  readonly kind: CircleKind | null;
+  readonly asNew: NewCircleShape | null;
+  readonly notes: CircleProposalNotes | null;
 }
 
 export interface ThreadCircle {

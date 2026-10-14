@@ -6,7 +6,7 @@ import {
   TABLE_NODE_TYPES,
   TiptapContentTypeSchema,
 } from "@reintersect/tiptap/isomorphic";
-import { getSchema } from "@tiptap/core";
+import { flattenExtensions, getSchema } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import { getPresetExtensions } from "./presets";
 
@@ -97,6 +97,46 @@ describe("editor presets", () => {
       expect(extensions.map(({ name }) => name)).not.toContain("tablePaste");
     },
   );
+
+  it("adds tables, polls and the circle chat send surface to the messages preset on request", () => {
+    const extensions = getPresetExtensions("messages", new Map(), {
+      tables: true,
+      polls: true,
+      sendSurface: "circleChat",
+    });
+    const schema = getSchema(extensions);
+    const sendBehavior = extensions.find(({ name }) => name === "sendBehavior");
+
+    expect(tableSpecs(schema).map(({ name }) => name)).toEqual([...TABLE_NODE_TYPES]);
+    expect(schema.nodes.poll).toBeDefined();
+    expect(sendBehavior?.options.surface).toBe("circleChat");
+  });
+
+  it("keeps polls, quotes and the messages send surface in the default messages preset", () => {
+    const extensions = getPresetExtensions("messages", new Map(), {});
+    const sendBehavior = extensions.find(({ name }) => name === "sendBehavior");
+    const schema = getSchema(extensions);
+
+    expect(schema.nodes.poll).toBeUndefined();
+    expect(schema.nodes.quote).toBeUndefined();
+    expect(sendBehavior?.options.surface).toBe("messages");
+  });
+
+  it("adds quotes and their attributed paste to the messages preset on request", () => {
+    const extensions = getPresetExtensions("messages", new Map(), { quotes: true });
+    const quote = getSchema(extensions).nodes.quote?.spec;
+    const commentQuote = getSchema(
+      getPresetExtensions("comments", new Map(), { allowUploads: false }),
+    ).nodes.quote?.spec;
+
+    expect(quote).toBeDefined();
+    expect({ content: quote?.content, group: quote?.group, atom: quote?.atom }).toEqual({
+      content: commentQuote?.content,
+      group: commentQuote?.group,
+      atom: commentQuote?.atom,
+    });
+    expect(flattenExtensions(extensions).map(({ name }) => name)).toContain("quotePaste");
+  });
 
   it("keeps tables out of a comments preset that turns them off", () => {
     const extensions = getPresetExtensions("comments", new Map(), {

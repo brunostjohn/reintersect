@@ -8,6 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
 import {
@@ -18,6 +19,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer, validParagraphContent } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, Option, Ref } from "effect";
+import { ensureAgentActor } from "#circleAgent/actor";
 import { CircleAgentScheduling, type CircleAgentSchedulingService } from "#circleAgent/scheduling";
 import { postAgentReply, startCircleDecision } from "#circleAgent/writes";
 import { AgentWriteAccessLostError, type AgentWriteTurn } from "#circleAgent/writeTypes";
@@ -117,6 +119,44 @@ const seedTopLevelReply = Effect.gen(function* () {
   return reply.id;
 });
 
+const seedChatMessage = Effect.fn("test.seedChatMessage")(function* (authorId: string) {
+  const db = yield* PrismaService;
+
+  const createdAt = new Date();
+  const message = yield* db.teamMessageBoardPostComment.create({
+    data: {
+      teamId: ALL_HANDS_TEAM_ID,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      authorId,
+      content: validParagraphContent,
+      createdAt,
+    },
+  });
+
+  yield* db.circleStreamEntry.create({
+    data: {
+      id: createUlid(createdAt.getTime()),
+      teamId: ALL_HANDS_TEAM_ID,
+      kind: "message",
+      messageId: message.id,
+      createdAt,
+    },
+  });
+
+  return message.id;
+});
+
+const writtenAnswer = Effect.fn("test.writtenAnswer")(function* (replyId: string) {
+  const db = yield* PrismaService;
+
+  const reply = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+    where: { id: replyId },
+  });
+  const event = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({ where: { replyId } });
+
+  return { reply, event };
+});
+
 const capturedNamed = (event: string) =>
   Effect.gen(function* () {
     const posthog = yield* PosthogTest;
@@ -176,6 +216,7 @@ describe("postAgentReply", () => {
         });
 
         expect(reply.repliesToId).toBe(threadRootId);
+        expect(reply.replyToMessageId).toBeNull();
         expect(yield* Ref.get(calls)).toStrictEqual([
           {
             method: "scheduleReplyFollowUps",
@@ -343,6 +384,88 @@ describe("postAgentReply", () => {
         );
         expect(reply).toBeNull();
         expect(yield* Ref.get(calls)).toStrictEqual([]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 30_000 },
+  );
+});
+
+describe("postAgentReply in circle chat", () => {
+  it.effect(
+    "answers a message the mention job filed with an inline reply to it",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make<ReadonlyArray<SchedulingCall>>([]);
+        const askedId = yield* seedChatMessage(FABIA_MEMBER_ID);
+        const turn = turnFor({ sourceReplyId: askedId, threadRootId: null });
+
+        yield* postAgentReply({ turn, member: fabia, content: validParagraphContent }).pipe(
+          Effect.provide(schedulingStub({ calls })),
+        );
+
+        const { reply, event } = yield* writtenAnswer(turn.agentReplyId);
+
+        expect(reply.postId).toBe(ALL_HANDS_LAUNCH_RETRO_POST_ID);
+        expect(reply.replyToMessageId).toBe(askedId);
+        expect(reply.repliesToId).toBeNull();
+        expect(event.parentId).toBeNull();
+        expect(yield* Ref.get(calls)).toStrictEqual([
+          {
+            method: "scheduleReplyFollowUps",
+            options: { commentId: turn.agentReplyId, repliesToId: null, mentionedMemberIds: [] },
+          },
+        ]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "answers a pane message inline at the top level instead of nesting under it",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make<ReadonlyArray<SchedulingCall>>([]);
+        const askedId = yield* seedChatMessage(FABIA_MEMBER_ID);
+        const turn = turnFor({ sourceReplyId: askedId, threadRootId: askedId });
+
+        yield* postAgentReply({ turn, member: fabia, content: validParagraphContent }).pipe(
+          Effect.provide(schedulingStub({ calls })),
+        );
+
+        const { reply, event } = yield* writtenAnswer(turn.agentReplyId);
+
+        expect(reply.postId).toBe(ALL_HANDS_LAUNCH_RETRO_POST_ID);
+        expect(reply.replyToMessageId).toBe(askedId);
+        expect(reply.repliesToId).toBeNull();
+        expect(event.parentId).toBeNull();
+        expect(event.sortPath).toBe(event.id);
+        expect(yield* Ref.get(calls)).toStrictEqual([
+          {
+            method: "scheduleReplyFollowUps",
+            options: { commentId: turn.agentReplyId, repliesToId: null, mentionedMemberIds: [] },
+          },
+        ]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps a check back in its thread instead of answering its own promise inline",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make<ReadonlyArray<SchedulingCall>>([]);
+
+        yield* ensureAgentActor;
+
+        const promiseId = yield* seedChatMessage(CIRCLE_AGENT_ACTOR_ID);
+        const turn = turnFor({ sourceReplyId: promiseId, threadRootId: promiseId });
+
+        yield* postAgentReply({ turn, member: fabia, content: validParagraphContent }).pipe(
+          Effect.provide(schedulingStub({ calls })),
+        );
+
+        const { reply } = yield* writtenAnswer(turn.agentReplyId);
+
+        expect(reply.replyToMessageId).toBeNull();
+        expect(reply.repliesToId).toBe(promiseId);
       }).pipe(Effect.provide(TestLayer)),
     { timeout: 30_000 },
   );

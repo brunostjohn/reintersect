@@ -225,8 +225,10 @@ describe("planCircles", () => {
         name: requestedSlug,
         emoji: "🧭",
         requestedSlug,
+        kind: null,
         visibility: "public" as const,
         memberSourceIds: [],
+        joinedSourceIds: [],
       })),
       takenSlugs: ["launch", "launch-2"],
     });
@@ -243,14 +245,35 @@ describe("planCircles", () => {
           name: "Busy",
           emoji: "🧭",
           requestedSlug: "busy",
+          kind: null,
           visibility: "private",
           memberSourceIds: [],
+          joinedSourceIds: [],
         },
       ],
       takenSlugs: circleSlugCandidates("busy"),
     });
 
     expect(planned?.slug).toBe("busy-group-busy");
+  });
+
+  it("never plans the reserved all slug, even when nothing else holds it", () => {
+    const planned = planCircles({
+      circles: Array.map(["all", "All"], (requestedSlug, index) => ({
+        groupId: `group-${index}`,
+        name: requestedSlug,
+        emoji: "🧭",
+        requestedSlug,
+        kind: null,
+        visibility: "public" as const,
+        memberSourceIds: [],
+        joinedSourceIds: [],
+      })),
+      takenSlugs: [],
+    });
+
+    expect(Array.map(planned, ({ slug }) => slug)).toEqual(["all-2", "All-2"]);
+    expect(circleSlugCandidates("all")).not.toContain("all");
   });
 });
 
@@ -846,6 +869,26 @@ describe("runChatImportCreateCircles privacy", () => {
           memberIds: [AUSTIN_MEMBER_ID, BRUNO_MEMBER_ID].sort(),
         });
       }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("joins a public circle's channel members and lets everyone else peek", () =>
+    Effect.gen(function* () {
+      yield* seedImport({ groups: [createGroup("launch", "public")], optionsConfirmed: false });
+      yield* seedSources([
+        { id: "launch", groupId: "group-000", isPrivate: false, members: ["U_BRUNO", "U_GHOST"] },
+      ]);
+      yield* runChatImportCreateCircles(IMPORT_ID);
+
+      const groups = yield* loadGroups;
+      const members = groups[0]?.team?.teamMembers ?? [];
+      const joined = (memberId: string) =>
+        members.find((member) => member.memberId === memberId)?.joinedAt != null;
+
+      expect(groups[0]?.team?.visibility).toBe("public");
+      expect(joined(AUSTIN_MEMBER_ID)).toBe(true);
+      expect(joined(BRUNO_MEMBER_ID)).toBe(true);
+      expect(joined(FABIA_MEMBER_ID)).toBe(false);
+    }).pipe(Effect.provide(testLayer)),
   );
 
   it.effect("keeps a circle public when the admin widened every private channel in it", () =>

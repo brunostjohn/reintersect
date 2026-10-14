@@ -27,7 +27,8 @@ export const chatImportQueries = {
       .related("groups", (group) =>
         group
           .orderBy("position", "asc")
-          .related("channels", (channel) => channel.orderBy("name", "asc")),
+          .related("channels", (channel) => channel.orderBy("name", "asc"))
+          .related("team"),
       )
       .related("channels", (channel) => channel.orderBy("name", "asc"))
       .related("exportParts", (part) => part.orderBy("createdAt", "asc"))

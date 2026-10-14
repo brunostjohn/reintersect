@@ -140,7 +140,7 @@ export const dismissCallItem = Effect.fn("calls.items.dismiss")(function* ({
   if (!changed) return;
 
   yield* analytics
-    .sessionFromAuth(auth, { circleId: call.teamId })
+    .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })
     .capture("call_live_item_dismissed", { call_id: callId, kind: item.kind });
   yield* Effect.forEach(
     retracted,
@@ -206,7 +206,7 @@ export const reassignCallItem = Effect.fn("calls.items.reassign")(function* ({
   }
 
   yield* analytics
-    .sessionFromAuth(auth, { circleId: call.teamId })
+    .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })
     .capture("call_live_item_reassigned", { call_id: callId, kind: item.kind });
   yield* publishLiveItem({ call, itemId });
 });

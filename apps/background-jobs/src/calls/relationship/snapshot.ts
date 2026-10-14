@@ -117,7 +117,7 @@ const counterpartRelationship = Effect.fn("calls.relationship.counterpart")(func
     key: counterpart.normalizedName,
     name: counterpart.name,
     callCount,
-    lastCall: lastCall === null ? null : relationshipCall(lastCall),
+    lastCall: Option.getOrNull(Option.flatMap(Option.fromNullable(lastCall), relationshipCall)),
     theirPromises: relationshipPromises({
       rows: promises.theirs,
       today,

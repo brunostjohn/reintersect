@@ -349,11 +349,13 @@ conversation is unread, `UnreadDot` renders the brand accent dot the circle rows
 the white teammate dot, so an agent-opened conversation is never mistaken for someone else's reply.
 Opening the conversation writes the read state and the dot clears with every other unread dot.
 
-`queries.ai.conversations` also accepts an optional `filter: "running" | "failed"` arg mapping to
-`ongoingStreamId IS NOT NULL OR generationRequestedAt IS NOT NULL` / `hasError = true`; `/agents/all` drives it from a `filter` URL
-param and shows live counts in its All / Running / Failed filter tabs through
-`getAgentConversationsFilterCountQuery` (bounded at
-`AGENT_CONVERSATION_FILTER_COUNT_LIMIT`, clamped to "99+" in the UI). An unread filter is
+`queries.ai.conversations` also accepts an optional `filter` arg (`running`, `failed`,
+`sharedWithMe`, `sharedByMe`, `archived`); `running` maps to
+`ongoingStreamId IS NOT NULL OR generationRequestedAt IS NOT NULL` and `failed` to `hasError = true`.
+`/agents/all` drives it from a `filter` URL param through a filter menu beside the search box
+(`AgentFilterMenu`, the compact menu with radio items), whose items show live counts through
+`getAgentConversationsFilterCountQuery` (bounded at `AGENT_CONVERSATION_FILTER_COUNT_LIMIT`,
+clamped to "99+" in the UI, muted, never red). An unread filter is
 deliberately absent: unread derives from comparing `lastRespondedAt` against the member's
 `readStates.lastReadAt`, a cross-table column comparison ZQL cannot express. Deletion is the
 `ai.deleteConversation` client mutator writing `deletedAt` (soft delete, no server override: the
@@ -364,27 +366,34 @@ override, for one reason: it runs the shared client mutator and then defers
 `scheduleAgentConversationMessagesSync`, so a rename reaches the `agentConversations` search
 document. The scope check is still the client mutator's.
 
-Above the filter tabs, `/agents/all` carries a search box. It debounces 200 ms, asks Meilisearch for
+Beside the filter menu, `/agents/all` carries a search box. It debounces 200 ms, asks Meilisearch for
 `agentConversations` ids through `searchAgentConversationIds` (30 hits, hybrid on
 `agentConversations-text` at a `0.4` semantic ratio outside the local runtime and keyword only
 inside it), and hands them to `AgentConversationSearchResults`, which reads
 `queries.ai.conversationsByIds` and renders the Zero rows in the order the search returned, dropping
 an id the member can no longer read. A non-empty term replaces the virtualized list entirely, so the
-filter tabs apply to the browse list only. A failed search shows a Try again that bumps the same
+filter menu applies to the browse list only. A failed search shows a Try again that bumps the same
 retry epoch the list uses.
 
-Both conversation lists (the `/agents/all` row and the sidebar item) identify a conversation with
-a blobatar seeded on `conversation.id`, rendered through
-`$lib/components/agents/AgentAvatar.svelte`. Conversations have no agent, persona, or avatar record
-to seed from; the id is the only stable per-conversation identifier, and `modelId` or
-`modelProvider` would collapse the whole list onto two or three creatures. Because the mark now owns
-the left of the row, the responding spinner, the failure warning, and the unread dot all sit on the
-right, sharing one line with a time-of-day timestamp, and `ConversationStatusIcon` renders nothing
-when a conversation is idle. Status is icon-only: the row keeps "Responding" and "Last response
-failed" as assistive text without visible labels. `/agents/all` renders the rows inside one bordered
-container whose day strips carry the date, so each row repeats only the time; hairlines separate
-same-day neighbours. The creature animates while the row is hovered and continuously while the
-conversation is generating.
+The sidebar item identifies a conversation with a blobatar seeded on `conversation.id`, rendered
+through `$lib/components/agents/rows/AgentAvatar.svelte`. Conversations have no agent, persona, or
+avatar record to seed from; the id is the only stable per-conversation identifier.
+
+The `/agents/all` row (`$lib/components/agents/all/AgentChatRow.svelte`) starts its title with an
+inline status glyph instead: the responding spinner, the failure warning, or the agent kind's mark
+while idle, keeping "Responding" and "Last reply failed" as assistive text. The page title, the
+group labels and the row text share one left edge; the list sits in a `-mx-3` wrapper so the row's
+hover fill reaches outward rather than indenting the text. Its first line holds the title; the
+share faces, the mute bell, the compact time and the "…" sit centred across both lines, and on
+phones the "…" (and a long press) opens the action sheet. The row publishes its composed hover
+colour as `--row-surface`, which `AvatarStack` uses for its cut-out rings, and both fade with the
+same 150 ms `transition` so the "+N" disc never changes ahead of the row. The second line, always present and
+muted, says what the
+agent did (`agentOutcome`): the current step while it runs, the failure, the pull request it opened
+(with a link out), the latest live summary, the step count, and only then the message count. The
+list queries (`conversations`, `listedConversation`, `conversationsByIds`) relate the coding
+sandbox's repositories and the latest non-deleted summary for that line. Rows group by recency
+(Today, Yesterday, This week, Earlier) on space alone, and the "…" menu is always visible.
 
 ### Two transforms, deliberately separate
 
@@ -589,13 +598,17 @@ sandbox credential is read only on contents.
 ### Recent activity
 
 `GetRecentActivity` gives the agent what the person has recently done in the app: the
-Conversations they opened, wrote, edited, or reacted to, the direct messages they read or sent, and
-their recent searches. The stack itself is the `RecentActivity` service in `@reintersect/effect`
+Conversations they opened, wrote, edited, or reacted to, the circle chats and circle views
+(Conversations, Board, Table, Files, Apps log) they opened, the chat messages they sent or edited,
+the direct messages they read or sent, and their recent searches. The stack itself is the `RecentActivity` service in `@reintersect/effect`
 (see the package doc): a per-member Redis list, capped at 150 entries, written in batches, and
 never durable. The backend writes it from two places. Server mutators for posts, replies, reactions,
-and direct messages call `activity.record(...)` inside `defer(...)`, so an entry lands only after
-the transaction commits. Presence writes the view kinds: `applyActivityState` already resolves the
-access-validated `viewingPostId`, `viewingDmMemberId`, and `viewingAgentConversationId` for a
+direct messages, circle chat sends (`circleChat.send` records `chatMessageSent` with the circle and
+the Conversation it was filed in, if any) and unfiled chat edits (`chatMessageEdited`; a filed chat
+edit goes through `comment.edit` and stays `replyEdited`) call `activity.record(...)` inside
+`defer(...)`, so an entry lands only after the transaction commits and never carries content.
+Presence writes the view kinds: `applyActivityState` already resolves the access-validated
+`viewingPostId`, `viewingDmMemberId`, `viewingAgentConversationId`, and `viewingCircle` for a
 connection, and `viewingRecorder.ts` records a target the first time it appears and latches it on
 the `ConnectionState`, so blur, a hidden tab, and refocus on the same target never re-record.
 Searches are not written at all; the tool merges the member's recent `SearchQuery` rows at read
@@ -603,15 +616,24 @@ time.
 
 The tool hydrates minimal refs on read through the same access predicates the other read tools
 use (`activeCircleWhere`, own-side DM rows, active members), so a deleted post or a revoked circle
-simply disappears from the answer. Consecutive repeats of one target collapse into a single entry
-with a `count`, every entry carries a permalink, a short snippet, an ISO timestamp, and a relative
-time, and the response includes `now`. Agent conversation views are stored but excluded from the
+simply disappears from the answer. Chat messages load by id through either their Conversation's
+circle (filed) or their own circle (unfiled), so unfiled messages and reactions on them survive; a
+send or edit resolves to the message's current Conversation (card title and phase) or `null` while
+unfiled, with a `#chat-` permalink, and a reaction on an unfiled message comes back as a
+`chatMessage` target. A Conversation made from chat (`fromChat`) is titled by its card, and any
+carded Conversation carries its `phase`. A circle view carries the circle, the view, and the
+view's URL. Consecutive repeats of one target collapse into a single entry with a `count`; sends
+to one circle collapse while they sit within `CHAT_SEND_COLLAPSE_WINDOW` (ten minutes) of the
+newest. Every entry carries a permalink, a short snippet where there is text, an ISO timestamp,
+and a relative time, and the response includes `now`. Agent conversation views are stored but excluded from the
 output until there is a use for them.
 
 The dashboard reads the same list through `AgentsRPC.ListRecentActivity` for the new-conversation
 empty state (see "New conversation suggestions" below). That read returns raw entries, newest
-first and capped at fifty, including agent conversation views, and the dashboard hydrates post ids
-through `posts.recent` because Zero already syncs the posts the member can see.
+first, filtered to the kinds the suggestions read (post created, edited, viewed, and reply created)
+before the cap of fifty, so circle views and chat sends never crowd out post ids and a client built
+before a newer kind existed never receives one it cannot decode. The dashboard and mobile hydrate
+those post ids through `posts.recent` because Zero already syncs the posts the member can see.
 
 The tool and its prompt section exist only in private conversations: the requester owns the
 conversation, nobody else has replied in it, and no member or circle share grant exists. That is
@@ -1420,10 +1442,15 @@ is off for the workspace and for assistant-published outputs (`agentAttachmentSo
 **Posts.** Circle conversations and their replies run the same extraction core, gated by the one
 `agent-memory` flag like everything else. Triggers are the post summary job and comment create and
 edit, on a five minute debounce with its own cursor over post events. The drift check
-(`memory/postWindow.ts`) rewinds that cursor only for a real edit: a post or a reply whose
-`editedAt` is later than the last extraction (and no later than a backfill cutoff) moves the cursor
-back to the root or to the event just before that reply, so the run reads it again. `updatedAt` is
-not an edit signal, because mirrored and app-stream replies bump the post's `updatedAt`, and
+(`memory/postWindow.ts`) rewinds that cursor only for a real change: a post whose `editedAt` is
+later than the last extraction (and no later than a backfill cutoff), or a person's rename of the
+conversation, moves the cursor back to the root. At or behind the cursor, a reply that was edited, a
+new reply from anyone but Reintersect (a thread reply sorts under its older parent), or a message
+filed into the conversation since the last run moves it to the event just before that reply, so
+the run reads it again. "Filed in" means an applied primary placement into this conversation after
+the last run with none before it, or a machine or corrected filing with no placement row at all,
+which is how a Connect mirror files. `updatedAt` is not a change signal, because mirrored and
+app-stream replies bump the post's `updatedAt`, placement touches messages it leaves in place, and
 Prisma's `@updatedAt` moves on decision runs, call events, call mirrors and imported file commits.
 The post summary job checks the flag before scheduling; the comment mutators in `apps/backend`
 schedule unconditionally, because the backend evaluates no flags, and the job handler's own check
@@ -1536,9 +1563,12 @@ rows, and a judge that does not answer keeps the last run's rows.
 
 **Post links.** `bind-post-links { postId, derived }` keeps `PostLink` rows between conversations:
 `mention` rows from the post ids a post or its replies link, mention or quote (a quoted reply links
-its conversation), and, behind `memoryExtras`,
+its conversation), resolving only targets in the post's own circle or in a circle that one of its
+writers can open while still an active member of the post's circle, and, behind `memoryExtras`,
 derived `memory` rows for conversations that share a current memory and `similar` rows the same judge
-confirmed from the search index. Deriving replaces its own undismissed rows per kind and never links
+confirmed from the search index. The job runs outside the agent memory switch so `mention` rows
+always land; its derived pass reads `AGENT_MEMORY_PROCESSING_ENABLED` itself and is skipped while the
+switch is off. Deriving replaces its own undismissed rows per kind and never links
 a pair that is already linked. A member who can manage either post dismisses a link with
 `mutators.post.dismissLink`, which stamps `dismissedAt` and `dismissedById` so the next run does not
 bring it back, and captures `post_link_dismissed`. The dashboard reads resources and links together
@@ -1559,6 +1589,12 @@ closed, skips Linear quietly when the stored scope lacks `comments:create`, bind
 back as a `write_back` `PostResource`, and captures `connector_write_back_posted` for the member who
 installed the integration. GitHub comments go out on the per-repository token from
 `sandboxCredential`, Linear comments on the refreshed workspace token.
+
+**Mentioned in.** `writeBackMentions` (`memory/writeBackMentions.ts`) lists the conversations
+bound to the reference in a linked circle (`PostResource` with `boundBy: post`), then one line per
+linked circle whose chat holds an unfiled message sharing it, titled `<circle name> chat` and
+linking to the first such message (`getChatMessagePermalink`), ten lines at most. Once that message
+is filed, its occurrence carries the conversation and the line becomes the conversation's.
 
 **The Reintersect mark before the heading.** `writeBackTitlePrefix` in `memory/writeBackEmoji.ts`
 resolves one prefix per provider before the body renders, and `renderWriteBackComment` puts it in
@@ -1626,7 +1662,14 @@ answers with the opener rule in `@reintersect/effect/clientUtils` until then. Th
 schedule `answer-reply-question { replyId }` behind it, so a reply that asks nothing never reaches
 the queue.
 
-The job retrieves up to eight memories from the post's circle and the workspace only, never a
+In circle chat the same job runs for chat messages, unfiled ones included (see
+[circle agent](/architecture/circle-agent)), and the dashboard shows the result as a quiet
+"Reintersect might know" line under the question in the stream and the pane. `PostReplyHint.postId`
+is null while the message is unfiled, and moves and unfiling repoint it instead of deleting the
+row, so the hint follows its message.
+
+The job retrieves up to eight memories from the message's circle (its own `teamId`, falling back to
+its conversation's circle for an older board reply without one) and the workspace only, never a
 member scope, and keeps only the ones grounded in what was asked. `groundedReplyMemories`
 (`apps/background-jobs/src/memory/replyHints.ts`) tokenises the reply without its chips, drops
 stopwords and every token that spells one of the names the reply mentions, folds plurals, and keeps
@@ -1822,7 +1865,7 @@ so editing them needs no republish.
 
 `AGENT_MEMORY_PROCESSING_ENABLED` (default true) is the operations kill switch. Like
 `DECISION_PROCESSING_ENABLED`, it removes the memory jobs (extraction, profiles, the Decisions
-mirror, posts, the bind and backfill jobs, reinforcement, the connector record resolver, the nightly consolidation, and the nightly repository availability sweep; the two
+mirror, posts, the backfill jobs, reinforcement, the connector record resolver, the nightly consolidation, and the nightly repository availability sweep; the two
 Meilisearch index jobs stay in the search group) from the worker's consumption list at startup, so work queues up instead of being dropped and resumes when the worker restarts with it
 back on. Backfill Central itself remains available; an `agent-memory` run only bypasses the gate
 when its explicit `overrideFeatureGates` parameter is true. It is not a product toggle: memory itself is always on, with no member, workspace, or
@@ -1937,6 +1980,52 @@ the first unseen reply. `ai/tools/getConversation.ts` declares the tool and its 
 other readers share with it: `resolveReply`, `REPLY_SELECT`, and the `ConversationNotFoundError`
 and `InvalidConversationReplyCursorError` leaves. `ReadConversation` imports `resolveReply` and
 `ConversationNotFoundError` from there.
+
+#### Reading a circle's chat and Apps log
+
+`ReadCircleChat` and `ReadAppLog` live in `ai/tools/circleChat/`. Both are on `ReintersectToolkit`,
+so MCP clients, the personal agent and the harness get them, and on `SharedAgentToolkit` and
+`READ_TOOL_NAMES` in `circleAgent/toolkitTools.ts`, which the circle agent, the DM agent and runs
+started from a direct message share.
+
+`ReadCircleChat` reads a circle's `CircleStreamEntry` stream in id order, oldest first: every
+message, including unfiled ones (`postId` null), call entries, and the anchors where conversations
+started. `from` picks the start:
+
+| `from` | Starts | Default `direction` |
+| --- | --- | --- |
+| `latest` | at the newest entry, reading back | `before` |
+| `lastRead` | after the caller's `TeamMember.chatReadEntryId`, with `unreadCount` (entries after it, without the caller's own messages) | `after` |
+| `time` | at `since`, compared with the entry's `createdAt` | `after` |
+| `message` | at `messageId`, a message id or a stream entry id (the keys the `#chat-` permalink accepts) | `around` |
+
+A `lastRead` read whose watermark is null reads the latest page with a note instead. `limit` is 1
+to 100, 30 by default. Each message carries its author, `sentAt`, plain text with asset markers
+bounded at 1,200 characters (`truncated` when cut), its inline `replyTo` (id, author and a
+140-character excerpt), its `conversation` (id, title, phase and the circle status label) or `null`
+while unfiled, a reactions summary with custom emoji named as shortcodes, its attachments
+(`assetId`, name and kind), the notes Reintersect surfaced under it as `surfaced` (a hint, why it
+posted on its own, why a reference matters; see `loadSurfacedNotes` in `ai/tools/surfacedNotes.ts`)
+and a `getChatMessagePermalink` link. `beforeCursor` and `afterCursor`
+are stream entry ids that page with `from: message`. The circle is `circleId`, else the circle of
+`messageId`, else the circle a Circle audience answers in, else `CircleReadInputError`.
+
+Access mirrors `GetConversation`: `readableCircleWhere` limits circles to the caller's active
+memberships and, for a Circle or Pair audience, to its `allowedCircleIds`. A circle outside that
+fails `CircleUnavailableError` and a message outside it `ChatMessageNotFoundError`, neither saying
+whether it exists. Under `sharedRepliesOnly`, messages are held to `CONNECT_SHARED_REPLY_WHERE`,
+conversation anchors to `CONNECT_SHARED_POST_WHERE`, call entries are dropped and an inline reply
+to a hidden message loses its `replyTo`.
+
+`ReadAppLog` reads `AppStreamLogEntry` rows newest first, optionally narrowed by `appStreamId` or
+`since`, paging with `cursor`. Each event carries its app, time, thread title, a 400-character
+summary of the post or reply it logged, `conversationId`, `movedToChat` (the thread's
+`promotedAt`) and, when moved, `chatLink` to the thread's stream entry. The result also lists the
+circle's apps. It refuses with `CircleUnavailableError` under `sharedRepliesOnly`, because app
+events never cross a connection.
+
+Neither tool records a product analytics event: they are reads, and MCP already captures every
+tool call.
 
 ### Write path
 
@@ -2535,7 +2624,12 @@ content array when that part carries one), adds `prompt_cache_key` and `prompt_c
 model `Config` type, and types `cache_write_tokens` on the finish part's usage metadata. The runtime
 already spreads the model config into the request body unchanged.
 
-Memory extraction is the only caller today. `createMemoryExtractionPrompt` and
+Memory extraction and circle chat structuring use it. Structuring sends every call this way
+(`circleChat/prompts/cache.ts`): the instructions, or for placement the instructions plus the
+Conversations section, are the prefix, keyed per circle or conversation; see
+[Cost](/architecture/circle-chat#cost). A prefix under 1,024 tokens is never cached, and explicit
+mode turns off OpenAI's automatic writes, so those calls stop paying the write premium.
+`createMemoryExtractionPrompt` and
 `createMemoryExtractionRepairPrompt` return `{ instructions, input }`, where `instructions` is
 exactly `memoryExtractionInstructions(mode)` and `input` opens with the blank line that used to
 separate them, so the model reads the same text as before with a part boundary after the
@@ -3261,7 +3355,7 @@ The CLIs bring their own file, search, shell, and web tools, so `buildHarnessToo
 
 | Group | Tools |
 | --- | --- |
-| Workspace knowledge | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `CheckConnections`, `ReportProgress`, `ViewAsset`, `FindInAsset`, `ViewLink`, `FindInLink`, `RenderAssetPage`, `LookupEmoji`, `ListEmojis`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` |
+| Workspace knowledge | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `ReadCircleChat`, `ReadAppLog`, `CheckConnections`, `ReportProgress`, `ViewAsset`, `FindInAsset`, `ViewLink`, `FindInLink`, `RenderAssetPage`, `LookupEmoji`, `ListEmojis`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` |
 | Memory | `MEMORY_TOOL_NAMES` when memory is available, `MEMORY_EXTRAS_TOOL_NAMES` when memory extras are on |
 | Private conversations only | `GetRecentActivity` |
 | Repositories and publishing | `ListRepositories`, `OpenRepository`, `CommitChanges`, `SubmitDraftPullRequest`, `CheckPullRequest`, `MarkPullRequestReady`, `ClosePullRequest`, `DownloadAsset`, `PublishFiles` |

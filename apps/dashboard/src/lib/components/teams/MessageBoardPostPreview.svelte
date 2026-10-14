@@ -6,8 +6,10 @@
   import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
   import { m } from "@reintersect/copy/messages";
   import { decisionSummaryDocument } from "@reintersect/decisions";
+  import { conversationHasByline } from "@reintersect/effect/clientUtils";
   import { conversationPath } from "@reintersect/effect/schema";
   import {
+    conversationTitleContent,
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
     READ_ONLY_TITLE_CONFIG,
@@ -77,6 +79,8 @@
 
   const activityVisit = useCircleActivityVisitContext();
   const author = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
+  const byline = $derived(conversationHasByline(author.kind));
+  const titleContent = $derived(conversationTitleContent(post, m.common_labels_untitled_post()));
   const decision = $derived(post.currentDecision);
   const decisionSummary = $derived(
     decisionSummaryDocument(decision?.document as JSONContent | undefined),
@@ -195,34 +199,38 @@
         class:hover:border-muted-foreground={!expandComments}
       >
         <div class="mb-4 flex items-center gap-2 p-4 pb-0 sm:p-6 sm:pb-0">
-          <ActorAvatar
-            identity={author}
-            sizes="(min-width: 640px) 40px, 36px"
-            class="size-9 sm:size-10"
-          />
-          <div class="flex min-w-0 flex-col gap-1">
-            <p class="truncate text-sm leading-none tracking-tighter sm:text-base">
-              {#if author.kind === "app"}
-                <span class="inline-flex items-center gap-1.5">{author.name}<AppChip /></span>
-              {:else}
-                <IdentityName
-                  name={author.name ? m.circles_post_preview_posted({ name: author.name }) : undefined}
-                />
-              {/if}
-            </p>
-            {#if author.kind === "external" && author.workspaceName !== null}
-              <ExternalAuthorSubtitle
-                workspaceName={author.workspaceName}
-                peerKind={author.peerKind}
-                variant="subtitle"
-                class="tracking-tighter"
-              />
-            {:else if author.subtitle}
-              <p class="text-xs leading-none tracking-tighter text-muted-foreground">
-                {author.subtitle}
+          {#if byline}
+            <ActorAvatar
+              identity={author}
+              sizes="(min-width: 640px) 40px, 36px"
+              class="size-9 sm:size-10"
+            />
+            <div class="flex min-w-0 flex-col gap-1">
+              <p class="truncate text-sm leading-none tracking-tighter sm:text-base">
+                {#if author.kind === "app"}
+                  <span class="inline-flex items-center gap-1.5">{author.name}<AppChip /></span>
+                {:else}
+                  <IdentityName
+                    name={author.name
+                      ? m.circles_post_preview_posted({ name: author.name })
+                      : undefined}
+                  />
+                {/if}
               </p>
-            {/if}
-          </div>
+              {#if author.kind === "external" && author.workspaceName !== null}
+                <ExternalAuthorSubtitle
+                  workspaceName={author.workspaceName}
+                  peerKind={author.peerKind}
+                  variant="subtitle"
+                  class="tracking-tighter"
+                />
+              {:else if author.subtitle}
+                <p class="text-xs leading-none tracking-tighter text-muted-foreground">
+                  {author.subtitle}
+                </p>
+              {/if}
+            </div>
+          {/if}
           <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             {#if ambientActivityLabel}
               <Badge variant="secondary" class="rounded-full font-medium">
@@ -252,8 +260,8 @@
         </div>
 
         <MaybeStaticContent
-          content={post.title as unknown as JSONContent}
-          memoKey={`${post.id}:title:${post.updatedAt}`}
+          content={titleContent}
+          memoKey={`${post.id}:title:${post.updatedAt}:${post.aiGeneratedTitle ?? ""}`}
           type="title"
           config={READ_ONLY_TITLE_CONFIG}
           class="mb-2 px-4 text-xl font-semibold tracking-tight sm:px-6 sm:text-2xl"
@@ -351,6 +359,7 @@
       {teamSlug}
       authorId={post.authorId}
       authorName={author.name}
+      authorKind={author.kind}
     />
   {/if}
 

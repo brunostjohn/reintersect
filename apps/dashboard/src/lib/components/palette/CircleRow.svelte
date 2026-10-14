@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { CircleSearchResult, SearchResult } from "$lib/search/types";
   import { m } from "@reintersect/copy/messages";
+  import CircleHoverCardHost from "$lib/components/circleAbout/CircleHoverCardHost.svelte";
+  import { CircleHover } from "$lib/components/circleAbout/circleHover.svelte";
   import PaletteRow from "./PaletteRow.svelte";
   import SnippetText from "./SnippetText.svelte";
 
@@ -10,9 +12,11 @@
   }
 
   const { result, onSelect }: Props = $props();
+
+  const circleHover = new CircleHover();
 </script>
 
-<PaletteRow {result} {onSelect}>
+<PaletteRow {result} {onSelect} {@attach circleHover.attach}>
   {#snippet leading()}
     <span aria-hidden="true" class="text-base leading-none">{result.emoji ?? "#"}</span>
   {/snippet}
@@ -29,3 +33,5 @@
     {/if}
   {/snippet}
 </PaletteRow>
+
+<CircleHoverCardHost slug={result.slug} {circleHover} />

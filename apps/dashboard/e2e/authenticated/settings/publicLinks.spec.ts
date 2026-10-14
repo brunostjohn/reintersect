@@ -189,6 +189,7 @@ test.describe("personal public links settings", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -229,7 +230,7 @@ ownWorkspaceTest.describe("workspace public links settings", () => {
 
       const organizationId = ownWorkspace.workspace.id;
       const { memberId } = ownWorkspace.admin;
-      const circle = await createCircle({ organizationId, ownerMemberId: memberId });
+      const circle = await createCircle({ kind: "posts", organizationId, ownerMemberId: memberId });
       const post = await createPost({ authorMemberId: memberId, circle });
       const recap = await createSharedRecap({ circle, post, memberId, organizationId });
       const link = await sharePostPublicly(page, post);

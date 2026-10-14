@@ -43,6 +43,7 @@ Notifications must be correct about recipients and durable enough for both realt
 | --- | --- |
 | `apps/background-jobs/src/lib/notifications` | Notification helpers and utility functions. |
 | `apps/background-jobs/src/notificationsList.ts` | Register notification definitions. |
+| `apps/background-jobs/src/lib/notifications/activityClassifier.ts` | Place the kind in Activity: its subject, tier, reason and verb, or `NONE` when it has no Activity item. `ACTIVITY_KINDS` covers every registered id, so typecheck fails until the new kind is placed. Only needs-you kinds push for workspaces on the `circle-chat` flag. |
 | `apps/background-jobs/src/exports/services/notifications.ts` | Queue service used by producers. |
 | `apps/backend/src/routes/notifications.ts` | Realtime Redis subscription and RPC stream implementation. |
 
@@ -90,5 +91,6 @@ decode jobs enqueued by the previous producer version during rolling deployments
 - `readKeys` is explicit. Use `[]` only when no destination should auto-read it.
 - UI can render the notification state.
 - Foreground toast and workflow-icon rendering recognize the new workflow.
+- The kind has an `ACTIVITY_KINDS` entry and a classifier test case.
 - Tests cover at least one non-recipient.
 - Retryable source orchestration has scheduling and enqueue-failure coverage.

@@ -189,6 +189,7 @@
                     memberId={person.memberId}
                     user={person.user}
                     class="size-6 shrink-0"
+                    presence
                   />
                   <span class="min-w-0 truncate">{person.user?.name}</span>
                 </Command.Item>

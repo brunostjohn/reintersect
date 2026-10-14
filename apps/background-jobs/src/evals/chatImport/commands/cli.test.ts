@@ -38,6 +38,18 @@ describe("chat-import eval CLI routing", () => {
     expect(routes("matching", [])).toEqual({ withoutModel: true, withModel: false });
   });
 
+  it("validates the channel kind corpus without a model and runs it with one", () => {
+    expect(routes("channel-kind", ["validate"])).toEqual({ withoutModel: true, withModel: false });
+    expect(routes("channel-kind", ["run", "--runs=1"])).toEqual({
+      withoutModel: false,
+      withModel: true,
+    });
+    expect(routes("channel-kind", ["run", "--runs=9"])).toEqual({
+      withoutModel: true,
+      withModel: false,
+    });
+  });
+
   it("leaves commands it does not own unrouted", () => {
     expect(routes("grouping", ["run"])).toEqual({ withoutModel: false, withModel: false });
   });

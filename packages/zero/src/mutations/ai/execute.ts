@@ -92,7 +92,7 @@ export const aiExecuteClientMutators = {
         purpose: "execute",
         conversationType,
         initiatedFromPostId: post.id,
-        title: executeConversationTitle(post.title as JSONContent),
+        title: executeConversationTitle(post.title as JSONContent, post.aiGeneratedTitle),
         modelProvider,
         modelId,
         reasoningEffort,

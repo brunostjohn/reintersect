@@ -4,6 +4,7 @@ import { Context, JSONSchema, Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { CodingToolkit } from "#ai/tools/coding/tools";
 import { ScheduleCall } from "#circleAgent/scheduleCallTool";
+import { DirectScopedToolkit } from "#dmExtras/agent/scopedTools";
 import {
   AgentOnlyReintersectToolkit,
   ExecuteToolkit,
@@ -64,6 +65,7 @@ const tools = [
       .concat([ScheduleCall as unknown as ToolDefinition])
       .map((tool) => [tool.name, tool] as const),
   ).values(),
+  ...toolsOf(DirectScopedToolkit),
 ];
 
 const referencedNode = (root: JsonSchemaNode, node: JsonSchemaNode) => {

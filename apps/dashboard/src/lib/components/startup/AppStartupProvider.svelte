@@ -6,6 +6,7 @@
   import { analytics } from "$lib/analytics";
   import { hasResolvedTarget } from "$lib/components/favourites/favouriteTarget";
   import { useZeroQuery } from "$lib/components/zero";
+  import { dev } from "$lib/constants";
   import { APP_STARTUP_TIMEOUT_MS, provideAppStartup } from "$lib/stores/appStartup.svelte";
   import AppStartupScreen from "./AppStartupScreen.svelte";
 
@@ -38,6 +39,7 @@
       ) &&
       (hasNavigation ||
         navigation.every((query) => !query.stale && (query.complete || query.error !== undefined))),
+    "shell",
   );
   let mounted = $state(false);
 
@@ -50,9 +52,17 @@
     });
   };
 
+  const timeOut = () => {
+    if (dev && startup.pending) {
+      // biome-ignore lint/suspicious/noConsole: dev and e2e runs must name the checks that held the overlay to its timeout
+      console.warn("[appStartup] Startup timed out; checks still pending", startup.pendingNames);
+    }
+    reveal("timeout");
+  };
+
   onMount(() => {
     const frame = requestAnimationFrame(() => (mounted = true));
-    const timeout = window.setTimeout(() => reveal("timeout"), APP_STARTUP_TIMEOUT_MS);
+    const timeout = window.setTimeout(timeOut, APP_STARTUP_TIMEOUT_MS);
     const stopOffline = on(window, "offline", () => reveal("offline"));
     if (!navigator.onLine) reveal("offline");
 

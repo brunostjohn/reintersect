@@ -1,3 +1,4 @@
+import type { BackendAnalyticsEventProperties } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, Resend } from "@reintersect/effect/services";
 import { dev, shareUrl } from "@reintersect/effect/utils";
@@ -49,6 +50,35 @@ const reminderSubject = Effect.fn("SendCallReminderJob.subject")(function* (
   );
 });
 
+interface ReminderSentOptions {
+  readonly call: ReminderSubjectCall;
+  readonly scheduledForMs: number;
+  readonly inviteCount: number;
+  readonly lastTimeSource: BackendAnalyticsEventProperties["call_reminder_sent"]["last_time_source"];
+}
+
+const captureReminderSent = Effect.fn("SendCallReminderJob.captureSent")(function* ({
+  call,
+  scheduledForMs,
+  inviteCount,
+  lastTimeSource,
+}: ReminderSentOptions) {
+  const analytics = yield* AnalyticsService;
+
+  yield* analytics
+    .forSubject({
+      userId: call.createdBy.userId,
+      orgId: call.organizationId,
+      memberId: call.createdById,
+    })
+    .capture("call_reminder_sent", {
+      $insert_id: `call-reminder-sent-${call.id}-${scheduledForMs}`,
+      call_id: call.id,
+      invite_count: inviteCount,
+      last_time_source: lastTimeSource,
+    });
+});
+
 export const SendCallReminder = createJob({
   id: "send-call-reminder",
   payload: Schema.Struct({
@@ -58,7 +88,6 @@ export const SendCallReminder = createJob({
   run: Effect.fn("SendCallReminderJob.run")(function* ({ callId, scheduledForMs }) {
     const db = yield* PrismaService;
     const notify = yield* Notifications;
-    const analytics = yield* AnalyticsService;
 
     const call = yield* db.call.findUnique({
       where: { id: callId },
@@ -97,26 +126,50 @@ export const SendCallReminder = createJob({
       });
     }
 
-    const readOnly = yield* assertCircleWritableViaPrisma(call.teamId).pipe(
+    const { teamId, postId } = call;
+    const declinedMemberIds = Array.filterMap(call.participants, ({ memberId }) =>
+      Option.fromNullable(memberId),
+    );
+
+    if (teamId === null || postId === null) {
+      yield* Effect.forEach(
+        Array.difference(
+          Array.filterMap([call.dmMemberAId, call.dmMemberBId], Option.fromNullable),
+          declinedMemberIds,
+        ),
+        (recipientMemberId) =>
+          notify("call-reminder", {
+            payload: { callId, declinedMemberIds: [], recipientMemberId },
+            idempotencyKey: `${callId}-${scheduledForMs}-${recipientMemberId}`,
+          }),
+        { discard: true },
+      );
+
+      return yield* captureReminderSent({
+        call,
+        scheduledForMs,
+        inviteCount: 0,
+        lastTimeSource: "none",
+      });
+    }
+
+    const readOnly = yield* assertCircleWritableViaPrisma(teamId).pipe(
       Effect.as(false),
       Effect.catchTag("ConnectCircleReadOnlyError", () =>
         Effect.logInfo("Skipping call reminder for a call in a read-only copy", {
           callId,
-          teamId: call.teamId,
+          teamId,
         }).pipe(Effect.as(true)),
       ),
     );
 
     if (readOnly) return;
 
-    const declinedMemberIds = Array.filterMap(call.participants, ({ memberId }) =>
-      Option.fromNullable(memberId),
-    );
     const invites = Array.filter(call.invites, ({ rsvp }) => rsvp !== "declined");
     const subject = yield* reminderSubject(call);
     const lastTime = yield* Option.match(subject, {
       onNone: () => Effect.succeedNone,
-      onSome: (member) => callLastTimeLine({ call, subject: member }),
+      onSome: (member) => callLastTimeLine({ call: { ...call, teamId, postId }, subject: member }),
     });
     const lastTimeLine = Option.getOrUndefined(
       Option.map(lastTime, ({ text }) => `Last time: ${text}`),
@@ -178,20 +231,14 @@ export const SendCallReminder = createJob({
       );
     }
 
-    yield* analytics
-      .forSubject({
-        userId: call.createdBy.userId,
-        orgId: call.organizationId,
-        memberId: call.createdById,
-      })
-      .capture("call_reminder_sent", {
-        $insert_id: `call-reminder-sent-${callId}-${scheduledForMs}`,
-        call_id: callId,
-        invite_count: invites.length,
-        last_time_source: Option.match(lastTime, {
-          onNone: () => "none" as const,
-          onSome: ({ source }) => source,
-        }),
-      });
+    yield* captureReminderSent({
+      call,
+      scheduledForMs,
+      inviteCount: invites.length,
+      lastTimeSource: Option.match(lastTime, {
+        onNone: () => "none" as const,
+        onSome: ({ source }) => source,
+      }),
+    });
   }),
 });

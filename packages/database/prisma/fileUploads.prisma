@@ -30,6 +30,12 @@ model FileUpload {
   searches                    SearchQuery[]                      @relation("searchesFile")
   chatImportFile              ChatImportFile?
   chatArchiveFiles            ChatArchiveMessageFile[]
+  teamId                      String?
+  team                        Team?                              @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  commentId                   String?
+  comment                     TeamMessageBoardPostComment?       @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  memberChatMessageId         String?
+  memberChatMessage           MemberChatMessage?                 @relation(fields: [memberChatMessageId], references: [id], onDelete: SetNull)
   createdAt                   DateTime                           @default(now())
   updatedAt                   DateTime                           @updatedAt
 
@@ -38,6 +44,9 @@ model FileUpload {
   @@index([uploadLocation, locationId, status])
   @@index([agentConversationId])
   @@index([status, transformRevision, createdAt])
+  @@index([teamId, status, createdAt(sort: Desc)])
+  @@index([commentId])
+  @@index([memberChatMessageId])
   @@map("fileUploads")
 }
 

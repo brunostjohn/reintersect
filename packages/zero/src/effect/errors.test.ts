@@ -1,9 +1,14 @@
 import { assert, describe, expect, it } from "@effect/vitest";
 import { ApplicationError } from "@reintersect/database/zero";
+import {
+  CircleChatUnavailableError,
+  CircleKindLockedByConnectionError,
+} from "@reintersect/effect/errors";
 import { Cause, Exit, Option, Schema } from "effect";
 import { mutationFailure } from "#server/failure";
 import {
   AlreadyExistsException,
+  EveryoneCircleException,
   GenerationInProgressException,
   InternalServerError,
   InvalidArgumentException,
@@ -19,7 +24,18 @@ describe("mutationError", () => {
     new AlreadyExistsException({ entityName: "postDraft", message: "Draft id is not available" }),
     new NotAllowedException({ message: "You can only modify your own comments" }),
     new NoActionsOnYourselfException({ message: "Cannot remove yourself" }),
+    new EveryoneCircleException({ message: "Everyone in the workspace stays in this circle" }),
     new GenerationInProgressException({ message: "A reply is already being generated" }),
+    new CircleChatUnavailableError({
+      teamId: "team",
+      reason: "posts",
+      message: "This circle is set to posts only",
+    }),
+    new CircleKindLockedByConnectionError({
+      teamId: "team",
+      requiredKind: "chat",
+      message: "Connected circles stay chat while the connection is live",
+    }),
   ])("preserves the safe $_tag payload and private Effect failure", (failure) => {
     const exit = Exit.fail(failure);
     assert(Exit.isFailure(exit));

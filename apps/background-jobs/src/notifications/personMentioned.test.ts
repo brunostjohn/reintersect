@@ -46,6 +46,7 @@ const makePrismaLayer = ({ teamMemberId }: PrismaMockOptions = {}) => {
     Effect.succeed(teamMemberId ? { memberId: teamMemberId } : null),
   );
   const layer = Layer.succeed(PrismaService, {
+    circleStreamEntry: { findUnique: () => Effect.succeed(null) },
     teamMember: { findFirst: teamMemberFindFirst },
   } as never);
   return { layer, teamMemberFindFirst };
@@ -106,6 +107,44 @@ describe("mention notification recipients", () => {
         },
         select: { memberId: true },
       });
+      expect(teamMemberFindFirst).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("falls back to the circle of an unfiled chat message", () => {
+    const teamMemberFindFirst = vi.fn(({ where }: { where: { team: object } }) =>
+      Effect.succeed("comments" in where.team ? { memberId: "member-2" } : null),
+    );
+    const layer = Layer.succeed(PrismaService, {
+      circleStreamEntry: { findUnique: () => Effect.succeed(null) },
+      teamMember: { findFirst: teamMemberFindFirst },
+    } as never);
+
+    return Effect.gen(function* () {
+      expect(
+        yield* resolveCommentMentionRecipients({
+          commentId: "comment-1",
+          actorId: "member-1",
+          mentionedMemberId: "member-2",
+        }),
+      ).toEqual(["member-2"]);
+      expect(teamMemberFindFirst).toHaveBeenCalledTimes(2);
+      expect(teamMemberFindFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            team: {
+              comments: {
+                some: {
+                  id: "comment-1",
+                  authorId: "member-1",
+                  postId: null,
+                  OR: [{ triggeredByMemberId: null }, { triggeredByMemberId: { not: "member-2" } }],
+                },
+              },
+            },
+          }),
+        }),
+      );
     }).pipe(Effect.provide(layer));
   });
 });
@@ -181,30 +220,31 @@ interface MentionSourceOptions {
 const mentionSourceLayer = ({
   commentAuthor = ADA,
   triggeredByMember = null,
-}: MentionSourceOptions = {}) =>
-  Layer.succeed(PrismaService, {
+}: MentionSourceOptions = {}) => {
+  const post = () =>
+    Effect.succeed({
+      id: "post-1",
+      title: paragraph([{ type: "text", text: "Launch " }, CUSTOM_EMOJI]),
+      content: paragraph([{ type: "text", text: "Post body" }]),
+      author: ADA,
+      team: { id: "team-1", name: "Circle", slug: "circle", orgId: "org-1" },
+      comments: [
+        {
+          content: paragraph([{ type: "text", text: "Reply body" }]),
+          repliesToId: null,
+          author: commentAuthor,
+          triggeredByMember,
+        },
+      ],
+    });
+
+  return Layer.succeed(PrismaService, {
     member: {
       findUniqueOrThrow: () => Effect.succeed(mentionPerson("member-2", "Fabia")),
     },
-    teamMessageBoardPost: {
-      findFirstOrThrow: () =>
-        Effect.succeed({
-          id: "post-1",
-          title: paragraph([{ type: "text", text: "Launch " }, CUSTOM_EMOJI]),
-          content: paragraph([{ type: "text", text: "Post body" }]),
-          author: ADA,
-          team: { id: "team-1", name: "Circle", slug: "circle", orgId: "org-1" },
-          comments: [
-            {
-              content: paragraph([{ type: "text", text: "Reply body" }]),
-              repliesToId: null,
-              author: commentAuthor,
-              triggeredByMember,
-            },
-          ],
-        }),
-    },
+    teamMessageBoardPost: { findFirst: post, findFirstOrThrow: post },
   } as never);
+};
 
 const makeRelevanceScheduling = () => {
   const scheduled: Array<ScheduleNotificationRelevanceOptions> = [];

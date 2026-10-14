@@ -42,6 +42,7 @@ export class ParkPager<TRow, TStartRow> {
   readonly #options: ParkPagerOptions<TRow, TStartRow>;
   readonly #latchTimers = new Set<ReturnType<typeof setTimeout>>();
   #latchTick = $state(0);
+  #reclaimTick = $state(0);
   #errorLatch: string | null = null;
   #held: HeldPark<TStartRow> | null = null;
   #generation = 0;
@@ -87,6 +88,7 @@ export class ParkPager<TRow, TStartRow> {
     });
 
     $effect(() => {
+      void this.#reclaimTick;
       const active = args;
       if (active === null) return;
       if (query.stale || query.details?.type !== "complete") return;
@@ -119,6 +121,10 @@ export class ParkPager<TRow, TStartRow> {
     $effect(() => () => {
       for (const timer of this.#latchTimers) clearTimeout(timer);
     });
+  }
+
+  reclaimRows() {
+    this.#reclaimTick += 1;
   }
 
   #viewportInLiveSlice(range: VisibleRange) {

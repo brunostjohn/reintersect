@@ -68,7 +68,32 @@ export const CALL_SEGMENT_SELECT = {
   text: true,
 } as const satisfies Prisma.CallTranscriptSegmentSelect;
 
-export type CallTranscriptRow = Prisma.CallGetPayload<{ select: typeof CALL_TRANSCRIPT_SELECT }>;
+type CallTranscriptPayload = Prisma.CallGetPayload<{ select: typeof CALL_TRANSCRIPT_SELECT }>;
+
+export interface CallTranscriptRow
+  extends Omit<CallTranscriptPayload, "teamId" | "postId" | "team" | "post"> {
+  readonly teamId: string;
+  readonly postId: string;
+  readonly team: NonNullable<CallTranscriptPayload["team"]>;
+  readonly post: NonNullable<CallTranscriptPayload["post"]>;
+}
+
+export const circleCallTranscriptRow = ({
+  teamId,
+  postId,
+  team,
+  post,
+  ...row
+}: CallTranscriptPayload) =>
+  Option.map(
+    Option.all({
+      teamId: Option.fromNullable(teamId),
+      postId: Option.fromNullable(postId),
+      team: Option.fromNullable(team),
+      post: Option.fromNullable(post),
+    }),
+    (scope): CallTranscriptRow => ({ ...row, ...scope }),
+  );
 
 export type CallSegmentRow = Prisma.CallTranscriptSegmentGetPayload<{
   select: typeof CALL_SEGMENT_SELECT;

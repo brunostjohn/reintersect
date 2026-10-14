@@ -22,7 +22,14 @@ export type ExternalReferenceProvider = ExternalReferenceTarget["provider"];
 
 export type ReferenceInsertSource = "paste_url" | "paste_identifier" | "paste_recap" | "search";
 
-export type ReferenceInsertMethod = "keyboard" | "pointer" | "escape" | "outside" | "typed_through";
+export type ReferenceInsertMethod =
+  | "keyboard"
+  | "pointer"
+  | "typing"
+  | "away"
+  | "escape"
+  | "outside"
+  | "typed_through";
 
 export interface ReferenceInsertedEvent {
   provider: ExternalReferenceProvider;
@@ -111,6 +118,7 @@ export interface ReintersectPostData {
   readonly id: string;
   readonly teamId?: string;
   readonly title: unknown;
+  readonly aiGeneratedTitle?: string | null;
   readonly content: unknown;
   readonly createdAt: number;
   readonly replyCount: number;
@@ -136,6 +144,7 @@ export interface ReintersectDecisionParticipantData {
 export interface ReintersectDecisionPostData {
   readonly teamId?: string;
   readonly title: unknown;
+  readonly aiGeneratedTitle?: string | null;
   readonly currentDecisionId: string | null;
   readonly circle: ReintersectCircleData | undefined;
 }
@@ -166,6 +175,7 @@ export interface ReintersectCallData {
   readonly status: string;
   readonly title: string | null;
   readonly postTitle: unknown;
+  readonly postAiGeneratedTitle?: string | null;
   readonly startedAt: number | null;
   readonly scheduledFor: number | null;
   readonly durationSeconds: number | null;

@@ -1,0 +1,17 @@
+{
+  "circle_about_label": "About {name}",
+  "circle_about_title": "About",
+  "circle_about_close": "Close About",
+  "circle_about_members": "{count, plural, one {{count} member} other {{count} members}}",
+  "circle_about_members_capped": "{count}+ members",
+  "circle_about_join": "Join",
+  "circle_about_load_failed": "Couldn't load this circle.",
+  "circle_about_description_more": "Show more",
+  "circle_about_description_less": "Show less",
+  "circle_about_add_description": "Add a description",
+  "circle_about_bookmarks_empty": "No bookmarks yet",
+  "circle_about_bookmarks_count": "{count, plural, one {{count} bookmark} other {{count} bookmarks}}",
+  "circle_about_members_see_all": "{count, plural, one {See {count} member} other {See all {count} members}}",
+  "circle_about_members_see_all_capped": "See all {count}+ members",
+  "circle_about_section_connected": "Connected to"
+}

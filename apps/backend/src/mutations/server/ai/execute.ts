@@ -9,6 +9,7 @@ import { inAccessibleTeam } from "@reintersect/zero/helpers";
 import { aiExecuteClientMutators, ExecutePostArgsSchema } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, HashSet, Option, Schema } from "effect";
+import { deferConversationStatusEvent } from "#circleChat/statusEvents";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { guardAgentRollout } from "./agentRollout.ts";
 import { AgentUserContentSchema } from "./contentSchemas.ts";
@@ -161,6 +162,12 @@ export const aiExecuteServerMutators = {
 
       const session = analytics.sessionFromCtx(ctx, { circleId: share.teamId });
 
+      yield* deferConversationStatusEvent({
+        teamId: share.teamId,
+        postId: args.postId,
+        event: { _tag: "Run", runId: args.conversationId, state: "started" },
+        atMs: startedAt.getTime(),
+      });
       yield* defer(
         withScheduleRollback(
           scheduleJob("run-generation", {

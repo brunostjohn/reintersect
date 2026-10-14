@@ -22,6 +22,7 @@ import {
 import { DISCORD_EMBED_TITLE_MAX_CHARS } from "#connect/discord/cards";
 import { clipText } from "#connect/discord/names";
 import { discordConversation, isForumLikeChannel } from "#connect/discord/threads";
+import { isChatConversation } from "#connect/messages/conversations";
 import { ensureObject } from "#connect/replicas";
 import { ApplyOutcome, CONNECT_PARENT_NOT_SHARED_CODE } from "#connect/types";
 
@@ -82,12 +83,16 @@ export const applyCallToDiscord = Effect.fn("connect.discord.applyCall")(functio
     rootPostId: call.postId,
     repliesToId: null,
   });
+  const inChannel = yield* Effect.if(Option.isNone(conversation), {
+    onTrue: () => isChatConversation(call.postId),
+    onFalse: () => Effect.succeed(false),
+  });
 
-  if (Option.isNone(conversation)) {
+  if (Option.isNone(conversation) && !inChannel) {
     return ApplyOutcome.skipped({ reason: CONNECT_PARENT_NOT_SHARED_CODE });
   }
 
-  const { rootObjectId } = conversation.value;
+  const rootObjectId = Option.getOrNull(Option.map(conversation, (found) => found.rootObjectId));
   const object = yield* ensureObject({
     connectionId: delivery.connectionId,
     originPeerId: sourcePeer.id,
@@ -104,7 +109,7 @@ export const applyCallToDiscord = Effect.fn("connect.discord.applyCall")(functio
   const result = yield* upsertDiscordBotMessage({
     context,
     objectId: object.id,
-    conversation: conversation.value,
+    conversation,
     rootPostId: call.postId,
     rendering: renderDiscordCallCard({
       call,

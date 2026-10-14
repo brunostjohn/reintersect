@@ -48,11 +48,19 @@ const findReadPostSubscriptions = vi.fn(() =>
   Effect.succeed<Array<{ teamMember: { memberId: string } }>>([]),
 );
 const lockPostWatermarks = vi.fn(() => Effect.succeed([]));
+const findActivity = vi.fn(() =>
+  Effect.succeed<{ reply: { streamEntry: { id: string; teamId: string } | null } | null } | null>(
+    null,
+  ),
+);
 
 const PrismaLayer = Layer.succeed(PrismaService, {
   $queryRaw: lockPostWatermarks,
   teamMember: {
     findMany,
+  },
+  teamMessageBoardPostEvent: {
+    findUnique: findActivity,
   },
   notification: {
     findMany: findNotifications,
@@ -133,6 +141,7 @@ describe("generic post notification recipients", () => {
       expect(findMany).toHaveBeenNthCalledWith(1, {
         where: {
           ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
+          joinedAt: { not: null },
           notificationMode: "all",
           team: { posts: { some: { id: "post-1" } } },
         },
@@ -143,7 +152,7 @@ describe("generic post notification recipients", () => {
           ...ACTIVE_UNMUTED_NOTIFICATION_MEMBER_WHERE,
           team: { posts: { some: { comments: { some: { id: "reply-1" } } } } },
           OR: [
-            { notificationMode: "all" },
+            { notificationMode: "all", joinedAt: { not: null } },
             {
               postSubscriptions: {
                 some: {
@@ -229,6 +238,35 @@ describe("generic post notification recipients", () => {
           teamMember: { memberId: { in: [OTHER_MEMBER_ID] } },
         },
         select: { teamMember: { select: { memberId: true } } },
+      });
+    }).pipe(Effect.provide(PrismaLayer));
+  });
+
+  it.effect("does not create an episode for a chat message the member has read past", () => {
+    findNotifications.mockReturnValueOnce(Effect.succeed([]));
+    findActivity.mockReturnValueOnce(
+      Effect.succeed({ reply: { streamEntry: { id: "entry-1", teamId: "team-1" } } }),
+    );
+    findMany.mockReturnValueOnce(
+      Effect.succeed([{ id: "team-member-other", memberId: OTHER_MEMBER_ID }]),
+    );
+
+    return Effect.gen(function* () {
+      expect(
+        yield* resolvePostActivityEpisodeCreators({
+          eventId: "activity-1",
+          excludedMemberIds: [],
+          memberIds: [MENTIONED_MEMBER_ID, OTHER_MEMBER_ID],
+          postId: "post-1",
+        }),
+      ).toEqual([MENTIONED_MEMBER_ID]);
+      expect(findActivity).toHaveBeenCalledWith({
+        where: { id: "activity-1" },
+        select: { reply: { select: { streamEntry: { select: { id: true, teamId: true } } } } },
+      });
+      expect(findMany).toHaveBeenCalledWith({
+        where: { teamId: "team-1", chatReadEntryId: { gte: "entry-1" } },
+        select: { id: true, memberId: true },
       });
     }).pipe(Effect.provide(PrismaLayer));
   });

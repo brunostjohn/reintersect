@@ -2,10 +2,10 @@ import type { CallListenerState } from "@reintersect/effect/schema";
 import type {
   AwayTracker,
   CircleMember,
-  ListenerCall,
   ListenerExitReason,
   ListenerRedispatch,
   ListenerState,
+  ListeningCall,
   OffRecordWatch,
   OpenedListenSession,
   RoomSession,
@@ -59,7 +59,7 @@ import { setListenerState } from "./window";
 const TRACK_UNSUBSCRIBE_GRACE = Duration.seconds(5);
 
 interface ListenOptions {
-  readonly call: ListenerCall;
+  readonly call: ListeningCall;
   readonly session: RoomSession;
   readonly listen: OpenedListenSession;
   readonly writer: SegmentWriter;
@@ -85,10 +85,15 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
 }: ListenOptions) {
   const unsubscribed = yield* Ref.make(HashMap.empty<string, Deferred.Deferred<void>>());
   const presence = yield* watchRoomPresence(session);
-  const guests = yield* makeGuestGreeter({ call, session });
+  const guests = yield* Effect.transposeMapOption(call.circle, (circleCall) =>
+    makeGuestGreeter({ call: circleCall, session }),
+  );
 
   const greet = (identity: string) =>
-    guests.greet(identity).pipe(Effect.unlessEffect(record.offRecord));
+    Option.match(guests, {
+      onNone: () => Effect.void,
+      onSome: (greeter) => greeter.greet(identity).pipe(Effect.unlessEffect(record.offRecord)),
+    });
 
   const announce = (published: CallListenerState) =>
     setListenerState({ callId: call.callId, state: published }).pipe(
@@ -279,15 +284,17 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
     );
 
   yield* announce("listening");
-  yield* Effect.fork(
-    runLiveMinutes({
-      call,
-      session,
-      listen,
-      roster: circleMembers,
-      away,
-      offRecord: record.offRecord,
-    }),
+  yield* Effect.transposeMapOption(call.circle, (circleCall) =>
+    Effect.fork(
+      runLiveMinutes({
+        call: circleCall,
+        session,
+        listen,
+        roster: circleMembers,
+        away,
+        offRecord: record.offRecord,
+      }),
+    ),
   );
   yield* session.remoteIdentities.pipe(
     Effect.map(Array.filter(({ kind }) => isGreetedKind(kind))),
@@ -308,7 +315,7 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
 });
 
 interface ListenWhileHoldingLeaseOptions {
-  readonly call: ListenerCall;
+  readonly call: ListeningCall;
   readonly redispatch: Ref.Ref<Option.Option<ListenerRedispatch>>;
 }
 
@@ -332,7 +339,10 @@ const listenWhileHoldingLease = Effect.fn("calls.listener.run")(function* ({
     Effect.catchTag("LiveKitError", () => Effect.void),
   );
 
-  const circleMembers = yield* loadCircleMembers(call.teamId).pipe(
+  const circleMembers = yield* Effect.transposeMapOption(call.circle, ({ teamId }) =>
+    loadCircleMembers(teamId),
+  ).pipe(
+    Effect.map(Option.getOrElse(() => Array.empty<CircleMember>())),
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Could not load the circle's members", cause).pipe(
         Effect.as<ReadonlyArray<CircleMember>>([]),

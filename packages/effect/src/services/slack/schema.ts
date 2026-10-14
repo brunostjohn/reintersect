@@ -113,9 +113,33 @@ const Conversation = Schema.Struct({
   shared_team_ids: TeamIds,
   connected_team_ids: TeamIds,
   internal_team_ids: TeamIds,
+  is_read_only: OptionalFlag,
+  properties: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        posting_restricted_to: Schema.optional(
+          Schema.NullOr(
+            Schema.Struct({
+              type: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+              user: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
 });
 
 type ConversationFields = Schema.Schema.Type<typeof Conversation>;
+
+const postingRestricted = (channel: ConversationFields) =>
+  flag(channel.is_read_only)
+    ? Option.some(true)
+    : Option.map(
+        Option.fromNullable(channel.properties?.posting_restricted_to),
+        ({ type, user }) =>
+          Array.isNonEmptyReadonlyArray(type ?? []) || Array.isNonEmptyReadonlyArray(user ?? []),
+      );
 
 const externalTeamIds = (channel: ConversationFields) => {
   const own = [
@@ -154,6 +178,10 @@ export const toConversation = (channel: ConversationFields): SlackConversation =
     Option.map((seconds) => new Date(seconds * 1000)),
   ),
   sharedTeamIds: externalTeamIds(channel),
+  ...Option.match(postingRestricted(channel), {
+    onNone: () => ({}),
+    onSome: (restricted) => ({ postingRestricted: restricted }),
+  }),
 });
 
 export const ConversationsMembersResponse = Schema.Struct({

@@ -52,6 +52,7 @@ import {
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
+import { updateMemberBanner } from "#routes/memberBanner";
 import { MemberRPC } from "#rpc";
 import { selectUsableSubscription, TokenHashSchema } from "#schema/index";
 import { BetterAuth } from "#services/index";
@@ -641,7 +642,8 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
           Effect.logError("Failed to handle member.updateMemberImage", { cause: e }),
         ),
       ),
-    ),
+    )
+    .handle("updateMemberBanner", updateMemberBanner),
 ).pipe(Layer.provide(PaidMiddlewareLive));
 
 interface GetFeaturebaseJWTOptions {
@@ -828,6 +830,9 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       },
       decisions: {
         filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
+      },
+      directMessages: {
+        filter: `orgId = "${org.id}" AND participantMemberIds = "${member.id}"`,
       },
       importedMessages: {
         filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,

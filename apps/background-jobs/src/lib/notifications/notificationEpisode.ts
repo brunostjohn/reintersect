@@ -2,6 +2,7 @@ import type { NotificationEpisodeReceipt } from "./notificationEpisodeReceipt";
 import type { Notification } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, HashMap, HashSet, Option, pipe, Schedule, Schema } from "effect";
+import { recordEpisodeActivity } from "./activityEpisode";
 import { captureCreatedNotifications } from "./notificationAnalytics";
 import { notificationContentFields } from "./notificationContent";
 import { readNotificationEpisodeReceipts } from "./notificationEpisodeReceipt";
@@ -59,10 +60,9 @@ export interface StoredNotificationEpisode {
   updatedAt: Date;
 }
 
-const RECONCILE_NOTIFICATION_EPISODE_SCHEDULE = Schedule.exponential(Duration.millis(5)).pipe(
-  Schedule.jittered,
-  Schedule.intersect(Schedule.recurs(3)),
-);
+export const RECONCILE_NOTIFICATION_EPISODE_SCHEDULE = Schedule.exponential(
+  Duration.millis(5),
+).pipe(Schedule.jittered, Schedule.intersect(Schedule.recurs(3)));
 
 export const decodeNotificationEpisode = Effect.fn("notifications.decodeEpisode")(function* (
   row: StoredNotificationEpisode,
@@ -226,7 +226,7 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
               : membersAllowedToOpen;
             if (revalidatedMemberIds.length === 0) return [];
 
-            return yield* db.notification.createManyAndReturn({
+            const rows = yield* db.notification.createManyAndReturn({
               data: pipe(
                 revalidatedMemberIds,
                 Array.map((memberId) => ({
@@ -238,6 +238,10 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
               ),
               skipDuplicates: true,
             });
+
+            yield* recordEpisodeActivity(rows);
+
+            return rows;
           }),
         );
     yield* captureCreatedNotifications(created);

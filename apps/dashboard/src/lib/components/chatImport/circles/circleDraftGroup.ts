@@ -7,6 +7,7 @@ import type {
 } from "./types";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
+import { RESERVED_CIRCLE_SLUGS } from "@reintersect/effect/schema";
 import { Array, HashSet, Option, Order, pipe } from "effect";
 import slugify from "slugify";
 import { NO_WIDENED } from "./circlePrivacy";
@@ -48,11 +49,12 @@ const baseSlug = (name: string) =>
 
 export const uniqueSlug = (name: string, taken: HashSet.HashSet<string>) => {
   const base = baseSlug(name);
+  const blocked = HashSet.union(taken, HashSet.fromIterable(RESERVED_CIRCLE_SLUGS));
 
   return pipe(
-    Array.range(1, HashSet.size(taken) + 1),
+    Array.range(1, HashSet.size(blocked) + 1),
     Array.map((suffix) => (suffix === 1 ? base : `${base}-${suffix}`)),
-    Array.findFirst((slug) => !HashSet.has(taken, slug)),
+    Array.findFirst((slug) => !HashSet.has(blocked, slug)),
     Option.getOrElse(() => `${base}-${createId()}`),
   );
 };
@@ -92,4 +94,7 @@ export const newCircleGroup = (name: string): CircleDraftGroup => ({
   origin: "user",
   visibility: "public",
   widened: NO_WIDENED,
+  kind: null,
+  asNew: null,
+  notes: null,
 });

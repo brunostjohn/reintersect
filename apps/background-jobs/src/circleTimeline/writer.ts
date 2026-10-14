@@ -11,13 +11,21 @@ import type {
 } from "#circleTimeline/types";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import {
+  recordConversationReply,
+  unfileStreamMessages,
+  writeConversationSurface,
+} from "@reintersect/database/circleChat/prisma";
 import { buildSortPath, subtreeRange } from "@reintersect/database/ulid";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
+import { surfaceTitle } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option } from "effect";
 import { makeAppendCallEvent } from "#circleTimeline/callEvent";
+import { makeAppendChatMessage } from "#circleTimeline/chatMessage";
 import { CircleTimelineTeamNotFoundError } from "#circleTimeline/errors";
 import { mintEventId } from "#circleTimeline/eventId";
 import { countsInFeed, makeTimelineRecords, withTransaction } from "#circleTimeline/records";
+import { recordConversationTombstone, recordMessageTombstones } from "#circleTimeline/tombstones";
 
 export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()(
   "CircleTimelineWriter",
@@ -29,6 +37,7 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
 
       const { findPost, findReply, findParentEvent, recordActivity } = makeTimelineRecords(db);
       const appendCallEvent = makeAppendCallEvent(db);
+      const withDb = Effect.provideService(PrismaService, db);
 
       const createConversation = Effect.fn("circleTimeline.createConversation")(function* ({
         teamId,
@@ -93,6 +102,11 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
             latestActivityId: eventId,
           },
         });
+        yield* writeConversationSurface({
+          postId,
+          title: surfaceTitle({ title, aiGeneratedTitle: aiGeneratedTitle ?? null }),
+          feedEventId: Option.some(eventId),
+        }).pipe(withDb);
 
         return { postId, eventId, createdAt };
       }, withTransaction);
@@ -103,6 +117,7 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
         content,
         createdAt: requestedAt,
         repliesToId,
+        replyToMessageId,
         internal,
         commentId: requestedCommentId,
         eventId: requestedEventId,
@@ -132,9 +147,11 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
           data: {
             id: commentId,
             postId,
+            teamId: post.teamId,
             authorId: authorActorId,
             content,
             repliesToId: repliesToId ?? null,
+            replyToMessageId: replyToMessageId ?? null,
             internal: internal ?? false,
             createdAt,
             updatedAt: createdAt,
@@ -170,9 +187,20 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
           replyId: commentId,
           actorId: authorActorId,
         }).pipe(Effect.when(() => countsInFeed(post)));
+        yield* recordConversationReply({
+          postId,
+          teamId: post.teamId,
+          authorActorId,
+          createdAt,
+        }).pipe(
+          withDb,
+          Effect.unless(() => internal === true),
+        );
 
         return { commentId, eventId, createdAt };
       }, withTransaction);
+
+      const appendChatMessage = makeAppendChatMessage(db, appendReply);
 
       const editConversation = Effect.fn("circleTimeline.editConversation")(function* ({
         postId,
@@ -224,11 +252,12 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
 
         const post = yield* findPost(postId);
 
+        yield* unfileStreamMessages(postId).pipe(withDb);
         yield* db.teamMessageBoardPost.delete({ where: { id: postId } });
 
         const team = yield* db.team.findUniqueOrThrow({
           where: { id: post.teamId },
-          select: { postCount: true, eventCount: true },
+          select: { orgId: true, postCount: true, eventCount: true },
         });
         const postDelta = countsInFeed(post) ? 1 : 0;
         const eventDelta = post.feedEvent === null ? 0 : 1;
@@ -240,6 +269,14 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
             eventCount: Math.max(0, team.eventCount - eventDelta),
           },
         });
+        yield* Effect.when(
+          recordConversationTombstone({
+            organizationId: team.orgId,
+            teamId: post.teamId,
+            entityId: postId,
+          }).pipe(withDb),
+          () => !post.fromChat,
+        );
       }, withTransaction);
 
       const deleteReply = Effect.fn("circleTimeline.deleteReply")(function* ({
@@ -248,18 +285,16 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
         yield* Effect.annotateCurrentSpan({ "comment.id": commentId });
 
         const reply = yield* findReply(commentId);
-        const post = yield* findPost(reply.postId);
-        const removedEvents = yield* Option.match(Option.fromNullable(reply.event), {
+        const post = yield* Effect.transposeMapOption(Option.fromNullable(reply.postId), findPost);
+        const filedEvent = Option.all({ post, event: Option.fromNullable(reply.event) });
+        const removedEvents = yield* Option.match(filedEvent, {
           onNone: () => Effect.succeed(0),
-          onSome: ({ sortPath }) => {
+          onSome: ({ post: { id: rootPostId }, event: { sortPath } }) => {
             const range = subtreeRange(sortPath);
 
             return db.teamMessageBoardPostEvent
               .count({
-                where: {
-                  rootPostId: reply.postId,
-                  sortPath: { gte: range.min, lte: range.max },
-                },
+                where: { rootPostId, sortPath: { gte: range.min, lte: range.max } },
               })
               .pipe(Effect.map((children) => children + 1));
           },
@@ -271,16 +306,21 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
           },
         });
 
+        yield* recordMessageTombstones({
+          OR: [{ id: commentId }, { repliesToId: commentId }],
+        }).pipe(withDb);
         yield* db.teamMessageBoardPostComment.delete({ where: { id: commentId } });
-        yield* db.teamMessageBoardPost.update({
-          where: { id: reply.postId },
-          data: {
-            commentCount: Math.max(0, post.commentCount - Math.max(1, removedEvents)),
-            eventCount: Math.max(0, post.eventCount - removedEvents),
-            appEventCount: Math.max(0, post.appEventCount - removedAppReplies),
-            updatedAt: post.updatedAt,
-          },
-        });
+        yield* Effect.transposeMapOption(post, (filed) =>
+          db.teamMessageBoardPost.update({
+            where: { id: filed.id },
+            data: {
+              commentCount: Math.max(0, filed.commentCount - Math.max(1, removedEvents)),
+              eventCount: Math.max(0, filed.eventCount - removedEvents),
+              appEventCount: Math.max(0, filed.appEventCount - removedAppReplies),
+              updatedAt: filed.updatedAt,
+            },
+          }),
+        );
       }, withTransaction);
 
       const tombstoneConversation = Effect.fn("circleTimeline.tombstoneConversation")(function* ({
@@ -308,11 +348,13 @@ export class CircleTimelineWriter extends Effect.Service<CircleTimelineWriter>()
           where: { id: commentId },
           data: { content },
         });
+        yield* recordMessageTombstones({ id: commentId }).pipe(withDb);
       }, withTransaction);
 
       return {
         createConversation,
         appendReply,
+        appendChatMessage,
         appendCallEvent,
         editConversation,
         renameConversation,

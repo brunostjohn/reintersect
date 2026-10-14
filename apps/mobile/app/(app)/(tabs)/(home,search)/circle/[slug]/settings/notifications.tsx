@@ -112,7 +112,7 @@ export default function CircleNotificationSettingsScreen() {
           <InsetGroup
             footer={
               (switchOverrides.get(MUTE_SWITCH_KEY) ?? muted)
-                ? m.circles_mute_until_turned_on()
+                ? m.notification_mute_until_turned_on()
                 : m.settings_circle_notifications_mute_description()
             }
           >

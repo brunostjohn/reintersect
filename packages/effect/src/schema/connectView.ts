@@ -1,10 +1,12 @@
 import { Schema } from "effect";
 import { ConnectPeerKindSchema, ConnectViewAuthorSchema } from "./connectViewAuthor";
+import { ConnectViewSurfaceSchema } from "./connectViewChat";
 import { ConnectViewReactionSchema } from "./connectViewReactions";
 import { ConnectViewDocumentSchema, ConnectViewResourcesSchema } from "./connectViewResources";
 
 export * from "./connectViewAuthor";
 export * from "./connectViewCalls";
+export * from "./connectViewChat";
 export * from "./connectViewGate";
 export * from "./connectViewMedia";
 export * from "./connectViewOpened";
@@ -40,6 +42,9 @@ export const ConnectViewCircleSchema = Schema.Struct({
   endedAt: Schema.NullOr(Schema.DateTimeUtc),
   conversationCount: Schema.Int,
   decisionCount: Schema.Int,
+  surface: Schema.optionalWith(ConnectViewSurfaceSchema, {
+    default: () => "conversations" as const,
+  }),
 });
 
 export type ConnectViewCircle = Schema.Schema.Type<typeof ConnectViewCircleSchema>;
@@ -64,6 +69,10 @@ const ConnectViewConversationBaseSchema = Schema.Struct({
   replyCount: Schema.Int,
   decision: Schema.NullOr(ConnectViewDecisionSchema),
   reactions: Schema.Array(ConnectViewReactionSchema),
+  fromChat: Schema.optionalWith(Schema.Boolean, { default: () => false }).annotations({
+    description:
+      "The conversation was made from the chat: its author is whoever wrote its first message, its body is empty and replyCount counts its messages",
+  }),
 });
 
 export const ConnectViewConversationSummarySchema = Schema.Struct({

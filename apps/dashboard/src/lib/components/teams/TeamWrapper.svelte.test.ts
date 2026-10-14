@@ -1,7 +1,11 @@
 import { m } from "@reintersect/copy/messages";
 import { cleanup, render, screen, within } from "@testing-library/svelte";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import TeamWrapperPlayground from "./TeamWrapperPlayground.svelte";
+
+const XL_QUERY = "min-width: 1280px";
+
+const viewport = { wide: true };
 
 vi.mock("$app/state", () => ({
   page: {
@@ -10,7 +14,24 @@ vi.mock("$app/state", () => ({
   },
 }));
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    matches: viewport.wide && media.includes(XL_QUERY),
+    media,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  viewport.wide = true;
+});
 
 test("renders a cached circle and its page before the detail query completes", () => {
   render(TeamWrapperPlayground, { state: "cached" });
@@ -108,4 +129,14 @@ test("shows a detail query failure instead of stale cached data", () => {
 
   expect(screen.queryByRole("heading", { name: "Product" })).toBeNull();
   expect(screen.getByText(m.circles_load_failed())).toBeTruthy();
+});
+
+test("leaves the member sidebar unmounted below the xl breakpoint", () => {
+  viewport.wide = false;
+
+  const { container } = render(TeamWrapperPlayground, { state: "populated" });
+
+  expect(container.querySelector("aside")).toBeNull();
+  expect(screen.queryByRole("list", { name: m.circles_sidebar_members_label() })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Product updated" })).toBeTruthy();
 });

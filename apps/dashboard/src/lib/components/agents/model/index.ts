@@ -43,6 +43,7 @@ export {
   nextPendingCompactionExpiry,
   toCompactionRow,
 } from "./compactionRow";
+export { conversationTitle, isUntitledConversation } from "./conversationTitle";
 export { ConversationTodoSchema, todosFromConversationRow } from "./conversationTodos";
 export { authorDisplayName, toMessageAuthor } from "./eventsToChatMessages";
 export { kickoffStartedWith } from "./executeKickoffRow";

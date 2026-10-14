@@ -13,10 +13,13 @@ import type {
   SnippetToken,
 } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { conversationHasByline } from "@reintersect/effect/clientUtils";
 import { FilePreviewKind } from "@reintersect/effect/types";
 import { Array, Match, Option, Schema } from "effect";
 import { mergeFileResults, toAssetPart } from "./assetPartHits";
 import { toCallHit } from "./callHits";
+import { conversationHitTitle } from "./conversationHit";
+import { toDirectMessage } from "./directMessageHits";
 import { toImportedMessage } from "./importedMessageHits";
 import { matchTokens, pickMatchedField } from "./snippet";
 import { resultKey } from "./types";
@@ -31,7 +34,10 @@ export type CirclesById = ReadonlyMap<string, CircleRef>;
 export interface HitsToResultsOptions {
   hits: readonly Hit[];
   circles?: CirclesById;
+  memberId?: string;
 }
+
+type HitContext = Omit<HitsToResultsOptions, "hits">;
 
 const MeiliCircle = Schema.Struct({
   id: Schema.String,
@@ -74,16 +80,19 @@ const MeiliPost = Schema.Struct({
 
 const MeiliComment = Schema.Struct({
   id: Schema.String,
-  postId: Schema.String,
+  postId: Schema.optional(Schema.NullOr(Schema.String)),
+  kind: Schema.optional(Schema.Literal("chat", "reply")),
   parentId: Schema.optional(Schema.String),
   contentWithoutMarkdown: Schema.String,
   ...MeiliAuthorFields,
   circle: MeiliCircle,
-  post: Schema.Struct({
-    id: Schema.String,
-    titleWithoutMarkdown: Schema.String,
-    betterTitle: Schema.optional(Schema.String),
-  }),
+  post: Schema.optional(
+    Schema.Struct({
+      id: Schema.String,
+      titleWithoutMarkdown: Schema.String,
+      betterTitle: Schema.optional(Schema.String),
+    }),
+  ),
 });
 
 const MeiliDecision = Schema.Struct({
@@ -137,6 +146,8 @@ const MeiliLink = Schema.Struct({
   faviconKey: Schema.optional(Schema.String),
   _formatted: Schema.optional(Schema.Struct({ excerpt: Schema.optional(Schema.String) })),
 });
+
+type MeiliCommentHit = typeof MeiliComment.Type;
 
 type MeiliAssetHit = typeof MeiliAsset.Type;
 
@@ -205,20 +216,25 @@ const searchAuthorOf = (hit: MeiliAuthorHit) =>
     Option.getOrNull,
   );
 
-const postResult = (hit: Hit, post: MeiliPostHit): PostSearchResult => ({
-  key: resultKey("post", post.id),
-  kind: "post",
-  id: post.id,
-  title: post.titleWithoutMarkdown || post.betterTitle || m.common_labels_untitled_post(),
-  context: post.circle.name,
-  teamId: post.circle.id,
-  circleSlug: post.circle.slug,
-  circleEmoji: post.circle.emoji ?? null,
-  circleName: post.circle.name,
-  author: searchAuthorOf(post),
-  decidedAt: post.decidedAt,
-  ...meiliFields(hit, snippetOf(hit, POST_SNIPPET_FIELDS)),
-});
+const postResult = (hit: Hit, post: MeiliPostHit): PostSearchResult => {
+  const derived = !conversationHasByline(post.authorKind);
+
+  return {
+    key: resultKey("post", post.id),
+    kind: "post",
+    id: post.id,
+    title: conversationHitTitle(post),
+    context: post.circle.name,
+    teamId: post.circle.id,
+    circleSlug: post.circle.slug,
+    circleEmoji: post.circle.emoji ?? null,
+    circleName: post.circle.name,
+    author: derived ? null : searchAuthorOf(post),
+    derived,
+    decidedAt: post.decidedAt,
+    ...meiliFields(hit, snippetOf(hit, POST_SNIPPET_FIELDS)),
+  };
+};
 
 const replyExcerpt = (content: string) => {
   const trimmed = content.replace(/\s+/gu, " ").trim();
@@ -228,8 +244,11 @@ const replyExcerpt = (content: string) => {
     : trimmed;
 };
 
+const isChatMessage = ({ kind, postId }: MeiliCommentHit) => kind === "chat" || !postId;
+
 const toReply = (hit: Hit) =>
   Schema.decodeUnknownOption(MeiliComment)(hit).pipe(
+    Option.filter((reply) => isChatMessage(reply) || reply.post !== undefined),
     Option.map(
       (reply): ReplySearchResult => ({
         key: resultKey("reply", reply.id),
@@ -238,9 +257,12 @@ const toReply = (hit: Hit) =>
         title: replyExcerpt(reply.contentWithoutMarkdown) || "Reply",
         context: reply.circle.name,
         teamId: reply.circle.id,
-        postId: reply.postId,
+        postId: reply.postId ?? undefined,
         parentReplyId: reply.parentId,
-        postTitle: reply.post.titleWithoutMarkdown || reply.post.betterTitle || "Untitled post",
+        postTitle: Option.getOrUndefined(
+          Option.map(Option.fromNullable(reply.post), conversationHitTitle),
+        ),
+        chat: isChatMessage(reply),
         circleSlug: reply.circle.slug,
         circleEmoji: reply.circle.emoji ?? null,
         circleName: reply.circle.name,
@@ -407,7 +429,7 @@ const toLink = (hit: Hit) =>
     ),
   );
 
-const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
+const resultOf = (hit: Hit, { circles, memberId }: HitContext) =>
   Match.value(hit._federation?.indexUid ?? "").pipe(
     Match.when("posts", () => toPost(hit)),
     Match.when("comments", () => toReply(hit)),
@@ -420,8 +442,9 @@ const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
     Match.when("calls", () => toCallHit(hit, circles)),
     Match.when("links", () => toLink(hit)),
     Match.when("importedMessages", () => toImportedMessage(hit)),
+    Match.when("directMessages", () => toDirectMessage(hit, memberId)),
     Match.orElse(() => Option.none<SearchResult>()),
   );
 
-export const hitsToResults = ({ hits, circles }: HitsToResultsOptions) =>
-  mergeFileResults(Array.filterMap(hits, (hit) => resultOf(hit, circles)));
+export const hitsToResults = ({ hits, ...context }: HitsToResultsOptions) =>
+  mergeFileResults(Array.filterMap(hits, (hit) => resultOf(hit, context)));

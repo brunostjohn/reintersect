@@ -116,7 +116,7 @@
 <Story
   name="Loading visit baseline"
   play={async ({ canvasElement }) => {
-  await expect(within(canvasElement).queryByText("New post")).not.toBeInTheDocument();
+  await expect(within(canvasElement).queryByText("New conversation")).not.toBeInTheDocument();
 }}
 >
   {@render preview(undefined)}
@@ -125,7 +125,7 @@
 <Story
   name="New post since previous visit"
   play={async ({ canvasElement }) => {
-  await expect(within(canvasElement).getByText("New post")).toBeInTheDocument();
+  await expect(within(canvasElement).getByText("New conversation")).toBeInTheDocument();
 }}
 >
   {@render preview(PREVIOUS_VISIT_ID)}
@@ -134,7 +134,7 @@
 <Story
   name="Already seen on previous visit"
   play={async ({ canvasElement }) => {
-  await expect(within(canvasElement).queryByText("New post")).not.toBeInTheDocument();
+  await expect(within(canvasElement).queryByText("New conversation")).not.toBeInTheDocument();
 }}
 >
   {@render preview(POST_EVENT_ID)}
@@ -143,7 +143,7 @@
 <Story
   name="First visit"
   play={async ({ canvasElement }) => {
-  await expect(within(canvasElement).getByText("New post")).toBeInTheDocument();
+  await expect(within(canvasElement).getByText("New conversation")).toBeInTheDocument();
 }}
 >
   {@render preview(null)}

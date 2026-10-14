@@ -8,8 +8,10 @@ import {
 import { Effect, Option } from "effect";
 import { loadViewResources } from "#connect/viewResources";
 import { toViewConversationBase, VIEW_POST_SELECT } from "#connect/viewSummary";
-import { conversationNotFound, visiblePostsWhere } from "#connect/viewVisibility";
+import { conversationNotFound } from "#connect/viewVisibility";
 import { DbError } from "#errors/index";
+import { buildChatDecisionSnapshot } from "./chatDecision";
+import { PUBLIC_POST_WHERE } from "./chatRows";
 import { publicViewContext } from "./viewContext";
 import { publicLinkMedia, withoutVideoPlayback } from "./viewMedia";
 
@@ -35,7 +37,7 @@ export const buildDecisionSnapshot = Effect.fn("publicLinks.snapshot.decision")(
   });
   const post = yield* db.teamMessageBoardPost
     .findFirst({
-      where: { id: postId, ...visiblePostsWhere(context.visibility) },
+      where: { id: postId, teamId: context.circle.id, ...PUBLIC_POST_WHERE },
       select: VIEW_POST_SELECT,
     })
     .pipe(
@@ -43,6 +45,14 @@ export const buildDecisionSnapshot = Effect.fn("publicLinks.snapshot.decision")(
       Effect.andThen(Option.fromNullable),
       Effect.catchTag("NoSuchElementException", () => Effect.fail(conversationNotFound())),
     );
+
+  if (post.fromChat) {
+    return yield* buildChatDecisionSnapshot({
+      postId,
+      organizationId: context.circle.orgId,
+      token,
+    });
+  }
 
   const base = yield* toViewConversationBase({
     post,

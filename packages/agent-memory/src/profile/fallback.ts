@@ -9,6 +9,7 @@ const HEADER_SUBJECTS = {
   circle: (displayName: string) => `The ${displayName} circle`,
   repository: (displayName: string) => displayName,
   workspace: () => "This workspace",
+  pair: () => "This direct conversation",
 } as const satisfies Record<MemoryScopeKind, (displayName: string) => string>;
 
 export interface ProfileFallbackScope {

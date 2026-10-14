@@ -1,9 +1,8 @@
-import { scrubSecretShapes } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { neutralizeSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
 import { Array, Duration, Effect, HashSet, Option, pipe } from "effect";
 import { CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS } from "#chatImport/constants";
 import { threadIdOf } from "#chatImport/threadId";
+import { safeChatText } from "#memory/rawChatSource";
 import { UNNAMED_MEMBER } from "#memory/scopes";
 import { clip } from "#memory/transcript";
 import { MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
@@ -18,9 +17,6 @@ export interface SlackMemoryWindow {
 const DAY_MS = Duration.toMillis(Duration.days(1));
 
 const WINDOW_PAGE_ROWS = 250;
-
-const safeText = (text: string) =>
-  neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
 
 interface PromotedSlackThreadsOptions {
   readonly importId: string;
@@ -134,7 +130,7 @@ const scanSlackWindowPage = Effect.fn("memory.chatArchive.windowPage")(function*
     ),
     Array.filterMap((row) =>
       pipe(
-        safeText(clip(row.plainText, CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS)),
+        safeChatText(clip(row.plainText, CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS)),
         Option.liftPredicate((text) => text.length > 0),
         Option.map(
           (text): SlackWindowMessage => ({

@@ -8,6 +8,7 @@ export const conversationNudgeQueries = {
     ({ args: { postId }, ctx }) =>
       builder.memberConversationNudgeDismissal
         .where("memberId", "=", ctx.memberId)
-        .where("postId", "=", postId),
+        .where("postId", "=", postId)
+        .where("nudge", "IN", ["decide", "execute"]),
   ),
 };

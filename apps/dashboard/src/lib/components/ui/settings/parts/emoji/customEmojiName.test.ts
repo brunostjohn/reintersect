@@ -8,8 +8,12 @@ import {
 
 const RESERVED = new Set(["smile", "thumbsup"]);
 
-const validate = (name: string, takenNames: ReadonlySet<string> = new Set()) =>
-  validateCustomEmojiName({ name, takenNames, isReserved: (candidate) => RESERVED.has(candidate) });
+const validate = (name: string, taken: ReadonlySet<string> = new Set()) =>
+  validateCustomEmojiName({
+    name,
+    isReserved: (candidate) => RESERVED.has(candidate),
+    isTaken: (candidate) => taken.has(candidate),
+  });
 
 describe("slugifyEmojiName", () => {
   it.each([
@@ -63,14 +67,18 @@ describe("validateCustomEmojiName", () => {
   it("flags names already in use", () => {
     expect(validate("goose", new Set(["goose"]))).toStrictEqual(Option.some("taken"));
   });
+
+  it("checks the normalized name against the taken names", () => {
+    expect(validate("  GOOSE ", new Set(["goose"]))).toStrictEqual(Option.some("taken"));
+  });
 });
 
 describe("validateCustomEmojiAlias", () => {
   const validateAlias = (name: string, aliasCount: number) =>
     validateCustomEmojiAlias({
       name,
-      takenNames: new Set(["goose"]),
       isReserved: (candidate) => RESERVED.has(candidate),
+      isTaken: (candidate) => candidate === "goose",
       aliasCount,
     });
 

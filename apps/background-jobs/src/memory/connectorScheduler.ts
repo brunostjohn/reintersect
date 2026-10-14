@@ -4,14 +4,11 @@ import {
   CONNECTOR_RESOURCE_SYNC_JOB_OPTIONS,
   connectorResourceResolveKey,
   connectorResourceSyncDeduplication,
-  REFERENCE_CONTEXT_DELAY_MS,
-  REFERENCE_CONTEXT_JOB_OPTIONS,
   REFERENCE_CONTEXTS_REFRESH_JOB_OPTIONS,
-  referenceContextDeduplication,
-  referenceContextHostKey,
   referenceContextsRefreshDeduplication,
   writeBackPostLinkDeduplication,
 } from "#exports/memorySync";
+import { referenceContextJob } from "#exports/referenceContexts";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import {
   CONNECTOR_IMPORT_JOB_OPTIONS,
@@ -131,16 +128,10 @@ export const ConnectorSchedulerLive = Layer.effect(
         externalRef,
         postId,
       }: ScheduleReferenceContextOptions) {
-        yield* schedule("write-reference-context", {
-          payload: { postId, commentId, externalRef },
-          ...REFERENCE_CONTEXT_JOB_OPTIONS,
-          delay: REFERENCE_CONTEXT_DELAY_MS,
-          deduplication: referenceContextDeduplication({
-            externalRef,
-            hostKey: referenceContextHostKey(commentId),
-            postId,
-          }),
-        });
+        yield* schedule(
+          "write-reference-context",
+          referenceContextJob({ commentId, externalRef, postId }),
+        );
       }),
       scheduleReferenceContextRefresh: Effect.fn("memory.scheduleReferenceContextRefresh")(
         function* ({ externalRef, organizationId }: ScheduleReferenceContextRefreshOptions) {

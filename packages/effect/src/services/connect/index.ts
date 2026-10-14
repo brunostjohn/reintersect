@@ -3,3 +3,4 @@ export type * from "./types";
 export * from "./chatIngest";
 export * from "./chatPeers";
 export * from "./roster";
+export * from "./wake";

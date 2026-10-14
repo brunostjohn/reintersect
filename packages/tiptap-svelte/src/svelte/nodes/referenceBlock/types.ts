@@ -16,7 +16,7 @@ export interface ReferenceContextData {
 }
 
 export interface ReferenceHost {
-  readonly postId: string;
+  readonly postId?: string;
   readonly hostKey: string;
   readonly contexts: () => ReadonlyMap<string, ReferenceContextData>;
 }

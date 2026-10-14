@@ -41,6 +41,7 @@ export interface ConversationPanelStateOptions {
   readonly activityEnabled: () => boolean;
   readonly canWrite: () => boolean;
   readonly isPhone?: () => boolean;
+  readonly onReviewOpened?: () => void;
 }
 
 const NO_TABS: ReadonlyArray<PanelTabRow> = [];
@@ -234,6 +235,9 @@ export class ConversationPanelState {
     this.#lastUsed.set(id, this.#useCount);
 
     if (conversationId !== undefined) this.#prefs.setActiveTab(conversationId, id);
+    if (this.#tabs.some((tab) => tab.id === id && tab.kind === "review")) {
+      this.#options.onReviewOpened?.();
+    }
   };
 
   addTab = (kind: MenuPanelTabKind) => {
@@ -297,6 +301,7 @@ export class ConversationPanelState {
 
     if (!opened) return;
 
+    this.#options.onReviewOpened?.();
     analytics.capture("agent_review_opened", {
       conversation_id: conversationId,
       agent_kind: this.#options.conversationType(),

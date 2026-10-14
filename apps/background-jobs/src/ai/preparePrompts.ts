@@ -68,11 +68,13 @@ export const makeAgentPromptVariables = ({
 export interface LoadAgentPromptContextOptions {
   chatId: string;
   memberId: string;
+  onlyCircleIds?: ReadonlyArray<string>;
 }
 
 export const loadAgentPromptContext = Effect.fn("ai.loadAgentPromptContext")(function* ({
   chatId,
   memberId,
+  onlyCircleIds,
 }: LoadAgentPromptContextOptions) {
   const db = yield* PrismaService;
 
@@ -97,7 +99,11 @@ export const loadAgentPromptContext = Effect.fn("ai.loadAgentPromptContext")(fun
         select: { id: true, name: true },
       }),
       db.teamMember.findMany({
-        where: { memberId: member.id, disabled: false },
+        where: {
+          memberId: member.id,
+          disabled: false,
+          ...(onlyCircleIds !== undefined && { teamId: { in: [...onlyCircleIds] } }),
+        },
         select: { team: { select: { id: true, name: true } } },
       }),
     ],

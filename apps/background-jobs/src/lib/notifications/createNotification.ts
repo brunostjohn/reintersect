@@ -2,6 +2,7 @@ import type { LayersProvidedByMainLive } from "#layers";
 import type { CreateNotificationContext, CreateNotificationJobOptions } from "./types";
 import { Effect, Schema } from "effect";
 import { createNotifications, runNotificationFollowUp } from "#lib/notifications/util";
+import { recordEphemeralActivity } from "./activityEphemeral";
 import { createEphemeralNotifications } from "./createEphemeralNotifications";
 
 export const createNotification = <
@@ -56,6 +57,13 @@ export const createNotification = <
         ? yield* filterAlertRecipients(members, payload, context)
         : members;
       if (ephemeral) {
+        const pushPolicy = yield* recordEphemeralActivity({
+          notificationType: id,
+          notification,
+          memberIds: members,
+          actorId: context.actorId,
+        });
+
         if (alertMemberIds.length === 0) return;
         if (!notificationWithType.ephemeralId) {
           return yield* Effect.dieMessage(
@@ -66,6 +74,7 @@ export const createNotification = <
           ...notificationWithType,
           ephemeralId: notificationWithType.ephemeralId,
           badge,
+          pushPolicy,
         });
         return;
       }

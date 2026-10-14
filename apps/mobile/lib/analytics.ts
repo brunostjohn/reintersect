@@ -271,6 +271,7 @@ export interface MobileAnalyticsEvents {
   };
   reintersect_mention_inserted: {
     mention_surface: "conversation" | "reply";
+    editing: boolean;
     method: "picked";
     model_ready: boolean;
   };

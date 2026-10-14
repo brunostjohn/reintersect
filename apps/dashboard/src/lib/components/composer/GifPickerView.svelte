@@ -32,6 +32,7 @@
   }: Props = $props();
 
   let scrollAreaRoot = $state<HTMLElement | null>(null);
+  let listContent = $state<HTMLElement | null>(null);
   let virtualizerInstance = $state<unknown>();
   const virtualizer = $derived(virtualizerInstance as VirtualizerHandle | undefined);
   const scrollViewport = $derived(
@@ -48,6 +49,10 @@
 
     const viewportSize = scrollViewport?.clientHeight ?? handle.getViewportSize();
     if (viewportSize === 0) return;
+
+    const overflowing = (scrollViewport?.scrollHeight ?? 0) > viewportSize;
+    const leavesGap = (listContent?.offsetHeight ?? 0) < viewportSize - 1;
+    if (!(overflowing || leavesGap)) return;
 
     const remaining = handle.getScrollSize() - offset - viewportSize;
     if (remaining <= viewportSize) onMore();
@@ -83,12 +88,12 @@
   });
 </script>
 
-<div class="flex h-[22.25rem] max-h-full min-h-0 flex-1 flex-col">
+<div class="flex h-[22.25rem] max-h-full min-h-0 flex-auto flex-col">
   <div class="shrink-0">
     <EmojiSearch bind:value={search} placeholder={m.editor_gifs_search()} />
   </div>
   <ScrollArea.Root bind:ref={scrollAreaRoot} class="min-h-0 flex-1" type="auto">
-    <div class="px-3 pb-3" aria-busy={loading || loadingMore}>
+    <div bind:this={listContent} class="px-3 pb-3" aria-busy={loading || loadingMore}>
       {#if unavailable}
         <p class="py-8 text-center text-sm text-muted-foreground" role="status">
           {m.editor_gifs_unavailable()}

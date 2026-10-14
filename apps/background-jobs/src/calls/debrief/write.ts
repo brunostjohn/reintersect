@@ -7,7 +7,7 @@ import { memoryExtrasOn } from "#memory/extrasFlag";
 import { CALL_DEBRIEF_JOB_ID } from "./constants";
 import { draftCallDebrief } from "./draft";
 import { callDebriefModel, openRouterCallDebriefGenerate } from "./model";
-import { DEBRIEF_CALL_SELECT, loadCallDebriefContext } from "./reads";
+import { circleDebriefCall, DEBRIEF_CALL_SELECT, loadCallDebriefContext } from "./reads";
 import { storeCallDebrief } from "./store";
 
 export interface WriteCallDebriefOptions {
@@ -24,7 +24,7 @@ export const writeCallDebrief = Effect.fn("call.debrief.write")(function* ({
 
   const found = yield* db.call
     .findUnique({ where: { id: callId }, select: DEBRIEF_CALL_SELECT })
-    .pipe(Effect.map(Option.fromNullable));
+    .pipe(Effect.map((row) => Option.flatMap(Option.fromNullable(row), circleDebriefCall)));
 
   if (Option.isNone(found)) {
     yield* Effect.logInfo("Skipped a debrief for a missing call", { callId });

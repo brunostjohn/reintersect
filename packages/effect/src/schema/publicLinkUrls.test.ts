@@ -20,12 +20,17 @@ describe("public link segments", () => {
       Option.some("decision"),
       Option.some("agentChat"),
       Option.some("passport"),
+      Option.some("chatMessage"),
+      Option.some("chatConversation"),
     ]);
   });
 
-  it.each(["agentChat", "Post", "call", "embed", ""])("knows no kind for %j", (segment) => {
-    expect(kindOfSegment(segment)).toEqual(Option.none());
-  });
+  it.each(["agentChat", "chatMessage", "Post", "call", "embed", ""])(
+    "knows no kind for %j",
+    (segment) => {
+      expect(kindOfSegment(segment)).toEqual(Option.none());
+    },
+  );
 });
 
 describe("public link paths", () => {
@@ -34,6 +39,8 @@ describe("public link paths", () => {
     ["decision", `/decision/${TOKEN}`],
     ["agentChat", `/chat/${TOKEN}`],
     ["passport", `/passport/${TOKEN}`],
+    ["chatMessage", `/message/${TOKEN}`],
+    ["chatConversation", `/conversation/${TOKEN}`],
   ] as const)("puts the %s page and its embed under the kind's segment", (kind, page) => {
     expect(publicLinkPath({ kind, token: TOKEN })).toBe(page);
     expect(publicLinkEmbedPath({ kind, token: TOKEN })).toBe(`/embed${page}`);

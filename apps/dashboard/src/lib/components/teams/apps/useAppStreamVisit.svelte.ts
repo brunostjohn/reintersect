@@ -8,7 +8,7 @@ import { useAppStartup } from "$lib/stores/appStartup.svelte";
 
 interface AppStreamVisitSource {
   readonly teamId: string | null;
-  readonly stream: string | null;
+  readonly streams: ReadonlyArray<string> | null;
   readonly unseen: ReadonlyMap<string, number> | undefined;
   readonly throughActivityAt: number | null;
 }
@@ -26,19 +26,19 @@ export const useAppStreamVisit = (source: () => AppStreamVisitSource) => {
   let baseline = $state.raw<Baseline | null>(null);
 
   const pending = $derived.by(() => {
-    const { teamId, stream, unseen, throughActivityAt } = source();
+    const { teamId, streams: chosen, unseen, throughActivityAt } = source();
     if (teamId === null || unseen === undefined) return;
 
     const streams = pipe(
       [...unseen],
-      Array.filter(([id, count]) => count > 0 && (stream === null || id === stream)),
+      Array.filter(([id, count]) => count > 0 && (chosen === null || chosen.includes(id))),
       Array.map(([id]) => id),
       Array.take(APP_STREAM_MARK_SEEN_MAX_STREAMS),
     );
     const sum = Number.sumAll(streams.map((id) => unseen.get(id) ?? 0));
 
     return {
-      key: `${teamId}:${stream ?? "all"}:${sum}:${throughActivityAt}`,
+      key: `${teamId}:${chosen?.join(",") ?? "all"}:${sum}:${throughActivityAt}`,
       teamId,
       streams,
       throughActivityAt,
@@ -48,10 +48,10 @@ export const useAppStreamVisit = (source: () => AppStreamVisitSource) => {
   const marked: { key: string | null } = { key: null };
 
   $effect.pre(() => {
-    const { teamId, stream, unseen } = source();
+    const { teamId, streams, unseen } = source();
     if (teamId === null) return;
 
-    if (stream !== null) selected.add(`${teamId}:${stream}`);
+    for (const stream of streams ?? []) selected.add(`${teamId}:${stream}`);
     if (unseen !== undefined && baseline?.teamId !== teamId) {
       baseline = { teamId, counts: new Map(unseen) };
     }

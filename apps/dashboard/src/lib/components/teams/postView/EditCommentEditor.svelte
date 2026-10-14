@@ -14,6 +14,10 @@
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import { useRowSync, useZeroMutation, useZeroQuery } from "$lib/components/zero";
+  import {
+    provideReintersectMention,
+    sealMentionPinnedItems,
+  } from "$lib/mentions/reintersectMention.svelte";
   import { provideRosterMentions } from "$lib/mentions/rosterMentionScope.svelte";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
 
@@ -38,6 +42,7 @@
   rowSync?.refresh(commentId);
 
   provideRosterMentions(() => teamId);
+  provideReintersectMention({ surface: "reply", editing: true });
   // svelte-ignore state_referenced_locally -- this prop selects create-time editor content
   const tiptap = createTiptap({
     type: "comments",
@@ -47,6 +52,7 @@
     onSend: () => void handleConfirm(),
     onContentChangeSync: () => debouncedDraftUpdate(),
   });
+  sealMentionPinnedItems();
 
   const handleAttachFile = () => {
     tiptap.editor.commands.attachFile();

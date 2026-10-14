@@ -25,6 +25,10 @@ const STORY_SESSION = {
 
 const noOp = () => undefined;
 
+const MIRROR_QUERIES = new Set(["calls.mirrorsForPost", "calls.liveMirrorsForTeam"]);
+
+const CALL_QUERIES = new Set(["calls.forPost", "calls.liveForTeam", "calls.statesForPost"]);
+
 export const setCallsStoryZero = ({
   state = () => "ready",
   calls = () => [],
@@ -34,9 +38,8 @@ export const setCallsStoryZero = ({
   onMaterialize = noOp,
 }: CallsStoryZeroOptions) => {
   const rowsFor = (queryName: string | undefined) => {
-    if (queryName === "calls.mirrorsForPost" || queryName === "calls.mirrorsForTeam")
-      return mirrors();
-    if (queryName === "calls.forPost" || queryName === "calls.forTeam") return calls();
+    if (MIRROR_QUERIES.has(queryName ?? "")) return mirrors();
+    if (CALL_QUERIES.has(queryName ?? "")) return calls();
 
     return undefined;
   };

@@ -6,7 +6,7 @@ import { AssetPartKindSchema } from "@reintersect/effect/types";
 import { Effect, Schema } from "effect";
 import { optionalArgument, withSafeToolFailure } from "#ai/tools/lib";
 import { AssetMediaCategory } from "#assets/assetDocument";
-import { ReintersectSearch, ReintersectSearchKind } from "#services/reintersectSearch/index";
+import { ReintersectSearch, type ReintersectSearchInput } from "#services/reintersectSearch/index";
 
 const CircleContext = Schema.Struct({
   emoji: Schema.String,
@@ -56,6 +56,22 @@ const SearchResult = Schema.Union(
     url: Schema.String,
   }),
   Schema.Struct({
+    kind: Schema.Literal("chatMessage"),
+    messageId: Schema.String.annotations({
+      description: "The chat message id; read the chat around it with ReadCircleChat.",
+    }),
+    circle: CircleContext,
+    link: Schema.String,
+    authorName: Schema.String,
+    createdAt: Schema.Date,
+    excerpt: Schema.String,
+    conversationId: Schema.optional(Schema.String).annotations({
+      description:
+        "Set when the message was filed into a conversation; read that with GetConversation.",
+    }),
+    conversationTitle: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("circle"),
     description: Schema.NullOr(Schema.String),
     emoji: Schema.String,
@@ -85,6 +101,16 @@ const SearchResult = Schema.Union(
     url: Schema.String,
   }),
   Schema.Struct({
+    kind: Schema.Literal("directMessage"),
+    authorName: Schema.String,
+    createdAt: Schema.Date,
+    excerpt: Schema.String,
+    id: Schema.String.annotations({
+      description: "The message id; read the messages around it with ReadDirectMessages.",
+    }),
+    url: Schema.String,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("file"),
     caption: Schema.NullOr(Schema.String),
     circle: Schema.optional(CircleContext),
@@ -94,6 +120,10 @@ const SearchResult = Schema.Union(
     fileName: Schema.String,
     id: Schema.String,
     mediaCategory: AssetMediaCategory,
+    messageId: Schema.optional(Schema.String).annotations({
+      description:
+        "Set when the file was sent in a circle chat message; read around it with ReadCircleChat.",
+    }),
     part: Schema.optional(FilePartMatch).annotations({
       description:
         "The page, sheet, slide, section, or video transcript segment of the file that matched best, when the match came from inside the file.",
@@ -163,6 +193,17 @@ const CircleId = Schema.Trim.pipe(
   }),
 );
 
+const SharedSearchKind = Schema.Literal(
+  "call",
+  "circle",
+  "conversation",
+  "decision",
+  "file",
+  "importedMessage",
+  "person",
+  "reply",
+);
+
 export const SearchReintersect = Tool.make("SearchReintersect", {
   parameters: {
     query: Schema.Trim.pipe(
@@ -174,17 +215,17 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
       }),
     ),
     kinds: Schema.Array(
-      ReintersectSearchKind.pipe(
+      SharedSearchKind.pipe(
         Schema.annotations({
           description:
-            "One result kind to include: call, circle, conversation, decision, file, importedMessage, person, or reply.",
+            "One result kind to include: call, circle, conversation, decision, file, importedMessage, person, or reply. reply also covers circle chat messages.",
         }),
       ),
     ).pipe(
       Schema.maxItems(8),
       Schema.annotations({
         description:
-          "Optional result kinds. Omit to search conversations, replies, decisions, files, calls, circles, people, and imported Slack and Discord messages together.",
+          "Optional result kinds. Omit to search conversations, replies and chat messages, decisions, files, calls, circles, people, and imported Slack and Discord messages together.",
       }),
       Schema.optional,
     ),
@@ -207,7 +248,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
     ),
   },
   description:
-    "Search accessible conversations, replies, decisions, files, calls, circles, people, and imported Slack and Discord messages in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Imported message results come from a circle's imported Slack or Discord archive, named by provider: quote the excerpt with its channel, author, and date, and when conversationId is present open that conversation with GetConversation for the full thread. Call results group up to three moments of one ended call that matched: what was said, the call chat, or items of its summary. Before quoting a moment, read around its [s<seq>] with ReadCallTranscript aroundSeq, read the chat with ReadCallChat, or open the summary with GetCall. Use this first when the user describes a topic or name instead of providing an exact ID.",
+    "Search accessible conversations, replies, circle chat messages, decisions, files, calls, circles, people, and imported Slack and Discord messages in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. Circle chat messages come back as chatMessage results, whether or not they were filed into a conversation; read the chat around one with ReadCircleChat, passing from message and its messageId. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Imported message results come from a circle's imported Slack or Discord archive, named by provider: quote the excerpt with its channel, author, and date, and when conversationId is present open that conversation with GetConversation for the full thread. Call results group up to three moments of one ended call that matched: what was said, the call chat, or items of its summary. Before quoting a moment, read around its [s<seq>] with ReadCallTranscript aroundSeq, read the chat with ReadCallChat, or open the summary with GetCall. Use this first when the user describes a topic or name instead of providing an exact ID.",
   dependencies: [CurrentUser, ReintersectSearch],
   success: Schema.Struct({
     hasMore: Schema.Boolean,
@@ -227,7 +268,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
   .annotate(Tool.OpenWorld, false);
 
 export const SearchReintersectLive = Effect.fn("ai.SearchReintersectLive")(function* (
-  input: Tool.Parameters<typeof SearchReintersect>,
+  input: ReintersectSearchInput,
 ): EffectToolFn<typeof SearchReintersect> {
   const subject = yield* CurrentUser;
   const search = yield* ReintersectSearch;

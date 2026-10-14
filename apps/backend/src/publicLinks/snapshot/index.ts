@@ -5,12 +5,16 @@ import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { PublicLinkTooLargeError } from "@reintersect/effect/errors";
 import {
+  PublicChatConversationPayloadSchema,
+  PublicChatMessagePayloadSchema,
   PublicDecisionPayloadSchema,
   PublicPassportPayloadSchema,
   PublicPostPayloadSchema,
 } from "@reintersect/effect/types";
 import { Effect, Match, Option, Schedule, Schema } from "effect";
 import { buildChatSnapshot } from "./chat";
+import { buildChatConversationSnapshot } from "./chatConversation";
+import { buildChatMessageSnapshot } from "./chatMessage";
 import { buildDecisionSnapshot } from "./decision";
 import { buildPassportSnapshot } from "./passport";
 import { buildPostSnapshot } from "./post";
@@ -29,9 +33,11 @@ export interface BuildPublicLinkSnapshotOptions {
     | "postId"
     | "agentConversationId"
     | "passportMemberId"
+    | "messageId"
     | "organizationId"
     | "includeReplies"
     | "includePeople"
+    | "shape"
   >;
   readonly token: string;
 }
@@ -45,7 +51,12 @@ export const buildPublicLinkSnapshot = Effect.fn("publicLinks.snapshot.build")(f
       Effect.flatMap(buildPostSnapshot({ link, token }), ({ payload, media }) =>
         Schema.encode(Schema.parseJson(PublicPostPayloadSchema))(payload).pipe(
           Effect.orDie,
-          Effect.map((encoded) => ({ json: encoded, media, sourceCount: Option.none<number>() })),
+          Effect.map((encoded) => ({
+            json: encoded,
+            media,
+            sourceCount: Option.none<number>(),
+            title: Option.none<string>(),
+          })),
         ),
       ),
     ),
@@ -53,7 +64,12 @@ export const buildPublicLinkSnapshot = Effect.fn("publicLinks.snapshot.build")(f
       Effect.flatMap(buildDecisionSnapshot({ link, token }), ({ payload, media }) =>
         Schema.encode(Schema.parseJson(PublicDecisionPayloadSchema))(payload).pipe(
           Effect.orDie,
-          Effect.map((encoded) => ({ json: encoded, media, sourceCount: Option.none<number>() })),
+          Effect.map((encoded) => ({
+            json: encoded,
+            media,
+            sourceCount: Option.none<number>(),
+            title: Option.none<string>(),
+          })),
         ),
       ),
     ),
@@ -62,6 +78,7 @@ export const buildPublicLinkSnapshot = Effect.fn("publicLinks.snapshot.build")(f
         json: JSON.stringify(payload),
         media,
         sourceCount: Option.none<number>(),
+        title: Option.none<string>(),
       })),
     ),
     Match.when("passport", () =>
@@ -72,9 +89,36 @@ export const buildPublicLinkSnapshot = Effect.fn("publicLinks.snapshot.build")(f
             json: encoded,
             media: [],
             sourceCount: Option.some(nodeCount),
+            title: Option.none<string>(),
           })),
         ),
       ).pipe(Effect.provide(AgentMemory.DefaultWithoutDependencies)),
+    ),
+    Match.when("chatMessage", () =>
+      Effect.flatMap(buildChatMessageSnapshot({ link, token }), ({ payload, media, title }) =>
+        Schema.encode(Schema.parseJson(PublicChatMessagePayloadSchema))(payload).pipe(
+          Effect.orDie,
+          Effect.map((encoded) => ({
+            json: encoded,
+            media,
+            sourceCount: Option.none<number>(),
+            title: Option.some(title),
+          })),
+        ),
+      ),
+    ),
+    Match.when("chatConversation", () =>
+      Effect.flatMap(buildChatConversationSnapshot({ link, token }), ({ payload, media }) =>
+        Schema.encode(Schema.parseJson(PublicChatConversationPayloadSchema))(payload).pipe(
+          Effect.orDie,
+          Effect.map((encoded) => ({
+            json: encoded,
+            media,
+            sourceCount: Option.none<number>(),
+            title: Option.some(payload.card.title),
+          })),
+        ),
+      ),
     ),
     Match.exhaustive,
   );

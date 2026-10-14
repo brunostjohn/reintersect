@@ -204,7 +204,10 @@ const appendSourceReply = ({
 
 const deliveryFor = (sourceRowId: string, op: ConnectOp) =>
   Effect.flatMap(PrismaService, (db) =>
-    db.connectDelivery.findFirstOrThrow({ where: { sourceRowId, op }, orderBy: { id: "desc" } }),
+    db.connectDelivery.findFirstOrThrow({
+      where: { sourceRowId, op, objectKind: { notIn: ["card", "filing", "circleStatus"] } },
+      orderBy: { id: "desc" },
+    }),
   );
 
 const apply = (delivery: ConnectDelivery) =>

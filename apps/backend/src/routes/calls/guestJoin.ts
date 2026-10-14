@@ -32,7 +32,7 @@ const creatorSubject = Effect.fn("calls.guestAnalyticsSubject")(function* (
     userId,
     orgId: organizationId,
     memberId: call.createdById,
-    circleId: call.teamId,
+    circleId: call.teamId ?? undefined,
   }));
 });
 

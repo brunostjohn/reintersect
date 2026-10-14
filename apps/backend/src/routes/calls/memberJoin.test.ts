@@ -1,7 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest, NotificationsTest } from "@reintersect/background-jobs/test";
-import { FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import {
+  AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+} from "@reintersect/database";
 import { LiveKitError, type MintLiveKitTokenOptions } from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test";
 import { Duration, Effect, Ref, TestClock } from "effect";
@@ -12,8 +17,90 @@ import {
   FABIA_AUTH,
   LIVEKIT_TEST_URL,
   seedCall,
+  seedDmCall,
 } from "./callTestFixtures";
 import { joinCallAsMember } from "./memberJoin";
+
+const seedRingingCall = (callId: string, ringOutcome: "declined" | "missed" | null = null) =>
+  seedDmCall({
+    callId,
+    status: "live",
+    callerId: BRUNO_MEMBER_ID,
+    calleeId: FABIA_MEMBER_ID,
+    ringOutcome,
+    startedAt: new Date(0),
+    presentMemberCount: 1,
+  });
+
+const AUSTIN_AUTH = {
+  ...FABIA_AUTH,
+  member: { ...FABIA_AUTH.member, id: AUSTIN_MEMBER_ID },
+};
+
+describe("joinCallAsMember in a DM call", () => {
+  it.effect(
+    "lets the callee in and marks the ring answered",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const callId = createId();
+
+        yield* seedRingingCall(callId);
+        yield* joinCallAsMember({ callId, auth: FABIA_AUTH });
+
+        const call = yield* db.call.findUniqueOrThrow({ where: { id: callId } });
+
+        expect(call.ringOutcome).toBe("answered");
+        expect(yield* posthog.getCapturedEvents).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              event: "dm_call_ring_outcome",
+              properties: expect.objectContaining({ call_id: callId, outcome: "answered" }),
+            }),
+          ]),
+        );
+      },
+      Effect.withConfigProvider(CallsConfigProvider),
+      Effect.provide(CallRoutesTestLayer),
+    ),
+  );
+
+  it.effect(
+    "refuses someone outside the pair",
+    Effect.fn(
+      function* () {
+        const callId = createId();
+
+        yield* seedRingingCall(callId);
+
+        const error = yield* joinCallAsMember({ callId, auth: AUSTIN_AUTH }).pipe(Effect.flip);
+
+        expect(error).toMatchObject({ _tag: "CallAccessDeniedError", callId, reason: "notMember" });
+      },
+      Effect.withConfigProvider(CallsConfigProvider),
+      Effect.provide(CallRoutesTestLayer),
+    ),
+  );
+
+  it.effect(
+    "refuses to join a ring that was already declined",
+    Effect.fn(
+      function* () {
+        const callId = createId();
+
+        yield* seedRingingCall(callId, "declined");
+
+        const error = yield* joinCallAsMember({ callId, auth: FABIA_AUTH }).pipe(Effect.flip);
+
+        expect(error).toMatchObject({ _tag: "CallNotJoinableError", callId, reason: "ended" });
+      },
+      Effect.withConfigProvider(CallsConfigProvider),
+      Effect.provide(CallRoutesTestLayer),
+    ),
+  );
+});
 
 describe("joinCallAsMember", () => {
   it.effect(

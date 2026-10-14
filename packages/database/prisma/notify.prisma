@@ -36,6 +36,7 @@ model Notification {
 
   @@unique([memberId, notificationType, activeEpisodeGroupId])
   @@index([memberId, isRead, isArchived, createdAt(sort: Desc)])
+  @@index([memberId, isRead, isArchived, notificationType, createdAt(sort: Desc), id], map: "Notification_memberId_isRead_isArchived_type_createdAt_idx")
   @@index([memberId, isRead, relevance])
   @@index([memberId, isArchived, createdAt(sort: Desc)])
   @@index([createdAt])

@@ -16,6 +16,8 @@
     class?: string;
     contextMenuClass?: string;
     dropdownClass?: string;
+    "aria-label"?: string;
+    [dataAttribute: `data-${string}`]: string | boolean | undefined;
   }
 
   const {
@@ -23,22 +25,24 @@
     class: className = undefined,
     contextMenuClass = undefined,
     dropdownClass = undefined,
+    ...rest
   }: Props = $props();
 </script>
 
 {#if sheet}
   <Drawer.Trigger
+    {...rest}
     class={cn("flex w-full min-h-11 items-center rounded-lg px-3 py-2.5 text-base text-primary outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-5 [&_svg]:shrink-0", contextOrDropdown === "contextMenu" ? (contextMenuClass ?? className) : (dropdownClass ?? className))}
   >
     {@render children?.()}
     <ChevronRight class="ml-auto" />
   </Drawer.Trigger>
 {:else if contextOrDropdown === "contextMenu"}
-  <ContextMenu.SubTrigger class={contextMenuClass ?? className}>
+  <ContextMenu.SubTrigger {...rest} class={contextMenuClass ?? className}>
     {@render children?.()}
   </ContextMenu.SubTrigger>
 {:else}
-  <Dropdown.SubTrigger class={dropdownClass ?? className}>
+  <Dropdown.SubTrigger {...rest} class={dropdownClass ?? className}>
     {@render children?.()}
   </Dropdown.SubTrigger>
 {/if}

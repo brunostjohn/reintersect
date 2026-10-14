@@ -1,5 +1,11 @@
 import { TypeSafe } from "@reintersect/effect/services";
 import { Console, Effect, Either, Option, pipe } from "effect";
+import {
+  CHANNEL_KIND_COMMAND,
+  CHANNEL_KIND_USAGE,
+  channelKindCommandWithModel,
+  channelKindCommandWithoutModel,
+} from "#evals/chatImport/channelKind/cli";
 import { MEMBER_MATCHING_USAGE, parseMatchingCommand } from "#evals/chatImport/memberMatching/args";
 import { compareMatchingArtifacts } from "#evals/chatImport/memberMatching/compare";
 import { validateMatchingSplits } from "#evals/chatImport/memberMatching/corpus/index";
@@ -16,7 +22,7 @@ import {
 
 const MATCHING_COMMAND = "matching";
 
-export const CHAT_IMPORT_EVAL_USAGE = `chat-import: ${MEMBER_MATCHING_USAGE} | ${REPLY_CHAINS_USAGE}`;
+export const CHAT_IMPORT_EVAL_USAGE = `chat-import: ${MEMBER_MATCHING_USAGE} | ${REPLY_CHAINS_USAGE} | ${CHANNEL_KIND_USAGE}`;
 
 const matchingWithoutModel = (paths: ReadonlyArray<string>) =>
   Either.match(parseMatchingCommand(paths), {
@@ -51,12 +57,16 @@ const matchingWithModel = (paths: ReadonlyArray<string>) =>
     Option.map((options) => runOnlineMatchingEval(options).pipe(Effect.provide(TypeSafe.Default))),
   );
 
-export const chatImportCommandWithoutModel = (command: string, paths: readonly string[]) =>
-  command === MATCHING_COMMAND
-    ? matchingWithoutModel(paths)
-    : replyChainsCommandWithoutModel(command, paths);
+export const chatImportCommandWithoutModel = (command: string, paths: readonly string[]) => {
+  if (command === MATCHING_COMMAND) return matchingWithoutModel(paths);
+  if (command === CHANNEL_KIND_COMMAND) return channelKindCommandWithoutModel(paths);
 
-export const chatImportCommandWithModel = (command: string, paths: readonly string[]) =>
-  command === MATCHING_COMMAND
-    ? matchingWithModel(paths)
-    : replyChainsCommandWithModel(command, paths);
+  return replyChainsCommandWithoutModel(command, paths);
+};
+
+export const chatImportCommandWithModel = (command: string, paths: readonly string[]) => {
+  if (command === MATCHING_COMMAND) return matchingWithModel(paths);
+  if (command === CHANNEL_KIND_COMMAND) return channelKindCommandWithModel(paths);
+
+  return replyChainsCommandWithModel(command, paths);
+};

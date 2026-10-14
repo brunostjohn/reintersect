@@ -7,11 +7,12 @@
   import Shortcut from "$lib/components/Shortcut.svelte";
 
   interface Props {
-    panel: ConversationPanelState;
+    panel: Pick<ConversationPanelState, "open" | "toggle">;
     class?: string;
+    [attribute: `data-${string}`]: string | undefined;
   }
 
-  const { panel, class: className }: Props = $props();
+  const { panel, class: className, ...attributes }: Props = $props();
 
   const isPhone = new IsPhone();
 </script>
@@ -20,7 +21,7 @@
   <Tooltip.Trigger>
     {#snippet child({ props })}
       <Button
-        {...mergeProps(props, { onclick: panel.toggle })}
+        {...mergeProps(props, attributes, { onclick: panel.toggle })}
         variant="ghost"
         aria-label={m.agents_panel_toggle()}
         aria-pressed={panel.open}

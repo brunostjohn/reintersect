@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { m } from "@reintersect/copy/messages";
+  import { CONNECT_ROSTER_PAGE_SIZE } from "@reintersect/zero";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, waitFor, within } from "storybook/test";
   import ChatRosterPlayground from "./ChatRosterPlayground.svelte";
@@ -33,6 +34,23 @@
         expect(canvas.getByText(m.common_feedback_no_matches_for({ query }))).toBeVisible(),
       );
     };
+
+  const pagesWhileScrolling = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const list = await within(canvasElement).findByRole("list", {
+      name: m.connect_roster_list_label_discord(),
+    });
+    const positions = () =>
+      within(list)
+        .getAllByRole("listitem")
+        .map((row) => Number(row.getAttribute("aria-posinset")));
+
+    await waitFor(() => expect(positions()).toContain(1));
+
+    list.scrollTo({ top: list.scrollHeight });
+
+    await waitFor(() => expect(Math.max(...positions())).toBeGreaterThan(CONNECT_ROSTER_PAGE_SIZE));
+    await expect(within(list).getAllByRole("listitem")[0]).toHaveAttribute("aria-setsize", "3000");
+  };
 </script>
 
 <Story name="Populated, Discord" args={{ state: "populated", provider: "discord" }} />
@@ -48,7 +66,12 @@
   args={{ state: "frozen-beside-live" }}
 />
 <Story name="Long names" args={{ state: "long-names" }} />
-<Story name="1000 people" exportName="AThousandPeople" args={{ state: "thousand" }} />
+<Story
+  name="3,000 people, paging"
+  exportName="ThreeThousandPeople"
+  args={{ state: "three-thousand" }}
+  play={pagesWhileScrolling}
+/>
 <Story name="Filter with no match" args={{ state: "populated" }} play={filterFor("zzzz")} />
 <Story name="Phone, populated" args={{ state: "populated" }} globals={phoneViewport} />
 <Story name="Phone, long names" args={{ state: "long-names" }} globals={phoneViewport} />

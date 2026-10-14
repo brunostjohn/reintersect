@@ -192,7 +192,7 @@ export const MemoryMessageIdentitySchema = Schema.Union(
   Schema.Struct({
     ...messageIdentityFields,
     kind: Schema.Literal("reply"),
-    postId: MemoryIdentifierSchema,
+    postId: Schema.NullOr(MemoryIdentifierSchema),
     replyId: MemoryIdentifierSchema,
     ...linkedRecordsField,
   }),
@@ -211,6 +211,11 @@ export const MemoryMessageIdentitySchema = Schema.Union(
     eventId: MemoryIdentifierSchema,
     externalUrl: MemoryIdentifierSchema,
     connectorResourceId: Schema.optional(MemoryIdentifierSchema),
+  }),
+  Schema.Struct({
+    ...messageIdentityFields,
+    kind: Schema.Literal("directMessage"),
+    memberChatMessageId: MemoryIdentifierSchema,
   }),
 );
 

@@ -1,0 +1,26 @@
+enum EditorDraftScope {
+  reply
+  message
+  agentPrompt
+  circleChat
+  circleChatPane
+}
+
+model EditorDraft {
+  id            String           @id
+  memberId      String
+  member        Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  scope         EditorDraftScope
+  targetId      String
+  teamId        String?
+  team          Team?            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  /// [TiptapDocument]
+  content       Json
+  targetReplyId String?
+  internal      Boolean?
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([memberId, scope, targetId])
+  @@index([memberId, updatedAt(sort: Desc)])
+  @@index([teamId])
+}

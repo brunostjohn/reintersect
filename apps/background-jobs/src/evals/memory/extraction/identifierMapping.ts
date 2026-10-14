@@ -51,7 +51,7 @@ const mapMessageIdentity = (mapId: MapId) =>
       reply: (identity): MemoryMessageIdentity => ({
         ...identity,
         authorMemberId: mapNullableId(mapId, identity.authorMemberId),
-        postId: mapId(identity.postId),
+        postId: mapNullableId(mapId, identity.postId),
         replyId: mapId(identity.replyId),
       }),
       call: (identity): MemoryMessageIdentity => ({
@@ -64,6 +64,11 @@ const mapMessageIdentity = (mapId: MapId) =>
       connector: (identity): MemoryMessageIdentity => ({
         ...identity,
         authorMemberId: mapNullableId(mapId, identity.authorMemberId),
+      }),
+      directMessage: (identity): MemoryMessageIdentity => ({
+        ...identity,
+        authorMemberId: mapNullableId(mapId, identity.authorMemberId),
+        memberChatMessageId: mapId(identity.memberChatMessageId),
       }),
     }),
   );

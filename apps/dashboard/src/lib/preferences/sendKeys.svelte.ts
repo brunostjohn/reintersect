@@ -54,7 +54,7 @@ export class SendKeyPreferencesStore {
 
   sendsOnEnter(surface: SendSurface) {
     if (surface === "agentPrompt") return !this.#isPhone.current;
-    if (surface === "messages") return this.messagesSendOnEnter;
+    if (surface === "messages" || surface === "circleChat") return this.messagesSendOnEnter;
 
     return this.repliesSendOnEnter;
   }

@@ -148,4 +148,18 @@ describe("customEmojiQueries.workspace", () => {
       expect(circleRow?.aliases).toEqual([]);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
+
+  it.effect("carries who added each emoji with their user", () =>
+    Effect.gen(function* () {
+      const { circle, workspace } = yield* seedCustomEmoji;
+
+      const rows = yield* runZQL(customEmojiQueries.workspace.fn({ args: {}, ctx: brunoCtx }));
+      const workspaceRow = rows.find(({ id }) => id === workspace.id);
+      const circleRow = rows.find(({ id }) => id === circle.id);
+
+      expect(workspaceRow?.addedByMember?.id).toBe(BRUNO_MEMBER_ID);
+      expect(workspaceRow?.addedByMember?.user?.id).toBe(BRUNO_USER_ID);
+      expect(circleRow?.addedByMember?.user?.id).toBe(FABIA_USER_ID);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
 });

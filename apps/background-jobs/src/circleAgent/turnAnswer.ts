@@ -5,13 +5,14 @@ import type {
   CircleAgentModelRouteResolution,
   CircleAgentTurnSummary,
 } from "./turnRunTypes";
+import { PrismaService } from "@reintersect/database";
 import { Effect, Either, Option } from "effect";
 import { routeAcceptsImages } from "./model";
 import { carryOutTurn } from "./turnOutcome";
 import { CircleAgentTurnSteps } from "./turnRunTypes";
 import { listActions, persistPlan } from "./turnState";
 import { movedEnding, planForEnding, runModelTurn } from "./turnSteps";
-import { agentTypingScope, withAgentTyping } from "./typing";
+import { agentTypingScopes, withAgentTyping } from "./typing";
 
 const ACCESS_LOST: CircleAgentTurnSummary = {
   outcome: "failed",
@@ -48,6 +49,32 @@ const settledSummary = (result: CircleAgentTurnResult): CircleAgentTurnSummary =
   connectionsAvailable: false,
 });
 
+interface FindChatTeamIdOptions {
+  readonly sourceReplyId: string | null;
+  readonly circleId: string;
+}
+
+const findChatTeamId = Effect.fn("circleAgent.turn.chatTeamId")(function* ({
+  sourceReplyId,
+  circleId,
+}: FindChatTeamIdOptions) {
+  const db = yield* PrismaService;
+
+  return yield* Effect.transposeMapOption(Option.fromNullable(sourceReplyId), (messageId) =>
+    db.circleStreamEntry.findFirst({
+      where: { messageId, teamId: circleId },
+      select: { teamId: true },
+    }),
+  ).pipe(
+    Effect.map(Option.flatMap((entry) => Option.fromNullable(entry?.teamId))),
+    Effect.catchAll((cause) =>
+      Effect.logWarning("Showing the agent typing on the conversation only", {
+        cause: cause._tag,
+      }).pipe(Effect.as(Option.none<string>())),
+    ),
+  );
+});
+
 interface AnswerWithModelOptions {
   readonly turn: CircleAgentClaimedTurn;
   readonly context: CircleAgentLoadedContext;
@@ -65,12 +92,23 @@ const answerWithModel = Effect.fn("circleAgent.turn.answerWithModel")(
       connectionsAvailable: modelTurn.connectionsAvailable,
     } satisfies CircleAgentTurnSummary;
   },
-  (effect, { turn }) =>
-    withAgentTyping({
-      scope: agentTypingScope(turn),
-      orgId: turn.organizationId,
-      turnId: turn.id,
-    })(effect),
+  (effect, { turn, context }) =>
+    findChatTeamId({
+      sourceReplyId: turn.sourceReplyId,
+      circleId: context.conversation.circle.id,
+    }).pipe(
+      Effect.flatMap((chatTeamId) =>
+        withAgentTyping({
+          scopes: agentTypingScopes({
+            postId: turn.postId,
+            threadRootId: turn.threadRootId,
+            chatTeamId,
+          }),
+          orgId: turn.organizationId,
+          turnId: turn.id,
+        })(effect),
+      ),
+    ),
 );
 
 interface LoadTurnContextOptions {

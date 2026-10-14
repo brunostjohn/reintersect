@@ -2,6 +2,12 @@
   import { m } from "@reintersect/copy/messages";
   import { Skeleton } from "@reintersect/ui";
 
+  interface Props {
+    framed?: boolean;
+  }
+
+  const { framed = false }: Props = $props();
+
   const rows = [
     { key: "first", shortcode: "w-20", detail: "w-44" },
     { key: "second", shortcode: "w-28", detail: "w-36" },
@@ -10,7 +16,10 @@
 </script>
 
 <div
-  class="divide-y divide-border/70"
+  class={[
+    "divide-y divide-border/70",
+    framed && "overflow-hidden rounded-xl border border-muted-foreground/20",
+  ]}
   role="status"
   aria-busy="true"
   aria-label={m.settings_workspace_emoji_loading_label()}

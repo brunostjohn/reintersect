@@ -15,6 +15,18 @@ import {
 import { looksShared, scanSharedTeams } from "./sharedChannels.ts";
 import { readWorkspaceFiles } from "./workspaceFiles.ts";
 
+const hasEntries = (values: ReadonlyArray<string> | null | undefined) =>
+  Array.isNonEmptyReadonlyArray(values ?? []);
+
+export const postingRestrictedOf = (channel: SlackExportChannel) => {
+  if (channel.is_read_only === true) return Option.some(true);
+
+  return Option.map(
+    Option.fromNullable(channel.properties?.posting_restricted_to),
+    ({ type, user }) => hasEntries(type) || hasEntries(user),
+  );
+};
+
 const toSnapshotChannel = (channel: SlackExportChannel, isPrivate: boolean): SnapshotChannel => ({
   sourceChannelId: channel.id,
   name: channel.name,
@@ -29,6 +41,10 @@ const toSnapshotChannel = (channel: SlackExportChannel, isPrivate: boolean): Sna
   kind: "text",
   categoryName: null,
   sourceParentId: null,
+  ...Option.match(postingRestrictedOf(channel), {
+    onNone: () => ({}),
+    onSome: (postingRestricted) => ({ postingRestricted }),
+  }),
 });
 
 const toSnapshotPerson = (user: SlackExportUser): SnapshotPerson => {

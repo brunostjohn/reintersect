@@ -24,6 +24,7 @@ interface FloatingComposerFixtures {
 const test = isolatedTest.extend<FloatingComposerFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],
@@ -544,6 +545,7 @@ test.describe("floating reply composer", () => {
     await editor.press("Escape");
     await expect(threadTarget(adminPage)).toHaveCount(0);
     await expect(postTarget(adminPage)).toBeHidden();
+    await awaitServerMutations(adminPage);
   });
 
   test("scopes typing indicators to the selected post or thread", async ({

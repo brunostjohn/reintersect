@@ -160,6 +160,40 @@ describe("readExportManifest", () => {
     }),
   );
 
+  it.scoped("reads who may post in a channel when the export says so", () =>
+    Effect.gen(function* () {
+      const manifest = yield* readManifest({
+        ...PART_ONE,
+        channels: [
+          { id: "C1", name: "announcements", is_read_only: true },
+          {
+            id: "C2",
+            name: "news",
+            properties: { posting_restricted_to: { type: ["admin"], user: [] } },
+          },
+          {
+            id: "C3",
+            name: "releases",
+            properties: { posting_restricted_to: { type: [], user: ["U1"] } },
+          },
+          { id: "C4", name: "open", properties: { posting_restricted_to: { type: [], user: [] } } },
+          { id: "C5", name: "unknown", properties: {} },
+        ],
+        groups: [],
+      });
+
+      expect(
+        manifest.channels.map(({ name, postingRestricted }) => [name, postingRestricted]),
+      ).toEqual([
+        ["announcements", true],
+        ["news", true],
+        ["releases", true],
+        ["open", false],
+        ["unknown", undefined],
+      ]);
+    }),
+  );
+
   it.scoped("orders team ids by how many people belong to each team", () =>
     Effect.gen(function* () {
       const manifest = yield* readManifest({

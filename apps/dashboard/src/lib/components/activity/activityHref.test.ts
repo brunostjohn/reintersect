@@ -1,0 +1,115 @@
+import type { ActivityEntry } from "./types";
+import { describe, expect, it } from "vitest";
+import { activityFullHref, activityHash, hasLiveHost } from "./activityHref";
+
+const CIRCLE = {
+  id: "circle-2",
+  name: "Launch-week tangle",
+  emoji: "🚀",
+  slug: "launch",
+  chat: true,
+};
+
+const CHAT_MESSAGE: ActivityEntry = {
+  id: "item-2",
+  subjectKind: "chatMessage",
+  subjectId: "message-1",
+  tier: "needsYou",
+  reason: "repliedToYou",
+  actor: null,
+  agentKind: null,
+  circle: CIRCLE,
+  postId: null,
+  phase: null,
+  title: "Launch-week tangle",
+  titleByMachine: false,
+  verb: "reply",
+  target: "message-1",
+  state: "new",
+  newCount: 1,
+  urgency: 0,
+  reasonAt: 1000,
+  lastEventAt: 1000,
+};
+
+describe("activityHash", () => {
+  it("lands the circle chat on a message that isn't filed", () => {
+    expect(activityHash(CHAT_MESSAGE)).toBe("#chat-message-1");
+  });
+
+  it("lands the conversation on the message once it is filed", () => {
+    expect(activityHash({ ...CHAT_MESSAGE, postId: "post-7" })).toBe("#reply-message-1");
+  });
+
+  it("lands a chat message even when the item has no target", () => {
+    expect(activityHash({ ...CHAT_MESSAGE, target: null })).toBe("#chat-message-1");
+  });
+
+  it("lands a conversation on its target reply and a direct message on its message", () => {
+    expect(
+      activityHash({
+        ...CHAT_MESSAGE,
+        subjectKind: "conversation",
+        subjectId: "post-7",
+        postId: "post-7",
+        target: "reply-9",
+      }),
+    ).toBe("#reply-reply-9");
+    expect(
+      activityHash({
+        ...CHAT_MESSAGE,
+        subjectKind: "dm",
+        subjectId: "member-ada",
+        circle: null,
+        target: "dm-3",
+      }),
+    ).toBe("#message-dm-3");
+    expect(activityHash({ ...CHAT_MESSAGE, subjectKind: "call", target: null })).toBe("");
+  });
+});
+
+describe("hasLiveHost", () => {
+  it("shows the real thing for a chat message whenever its circle is known", () => {
+    expect(hasLiveHost(CHAT_MESSAGE)).toBe(true);
+    expect(hasLiveHost({ ...CHAT_MESSAGE, postId: "post-7" })).toBe(true);
+    expect(hasLiveHost({ ...CHAT_MESSAGE, circle: null })).toBe(false);
+  });
+
+  it("never opens a chat pane in a circle where chat can't be sent", () => {
+    const postsOnly = { ...CIRCLE, chat: false };
+
+    expect(hasLiveHost({ ...CHAT_MESSAGE, circle: postsOnly })).toBe(false);
+    expect(
+      hasLiveHost({
+        ...CHAT_MESSAGE,
+        subjectKind: "conversation",
+        subjectId: "post-7",
+        postId: "post-7",
+        circle: postsOnly,
+      }),
+    ).toBe(false);
+    expect(
+      hasLiveHost({
+        ...CHAT_MESSAGE,
+        subjectKind: "conversation",
+        subjectId: "post-7",
+        postId: "post-7",
+      }),
+    ).toBe(true);
+  });
+
+  it("opens a promise you made, and leaves someone else's promise as a preview", () => {
+    const promise = { ...CHAT_MESSAGE, subjectKind: "promise" as const, circle: null };
+
+    expect(hasLiveHost({ ...promise, reason: "promiseDue" })).toBe(true);
+    expect(hasLiveHost({ ...promise, reason: "promiseOverdue" })).toBe(true);
+    expect(hasLiveHost({ ...promise, reason: "promiseTheirs" })).toBe(false);
+  });
+});
+
+describe("activityFullHref", () => {
+  it("opens the circle chat at the message", () => {
+    expect(activityFullHref(CHAT_MESSAGE)).toBe("/circles/launch#chat-message-1");
+    expect(activityFullHref({ ...CHAT_MESSAGE, circle: null })).toBeNull();
+  });
+});

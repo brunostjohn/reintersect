@@ -75,6 +75,21 @@ export const ConnectGoneSweep = createJob({
       data: { status: "gone", statusReason: "circle_deleted", pausedUntil: null },
       now,
     });
+    const hostGone = yield* endPeers({
+      where: {
+        kind: { in: [...CONNECT_CHAT_PEER_KINDS] },
+        status: { in: [...CONNECT_LIVE_PEER_STATUSES] },
+        connection: { peers: { some: { role: "host", teamId: null } } },
+      },
+      data: {
+        status: "disconnected",
+        statusReason: "disconnected_by_host",
+        pausedUntil: null,
+        disconnectedAt: now,
+        rosterFrozenAt: now,
+      },
+      now,
+    });
     const chatRevoked = yield* endPeers({
       where: {
         kind: { in: [...CONNECT_CHAT_PEER_KINDS] },
@@ -86,18 +101,20 @@ export const ConnectGoneSweep = createJob({
     });
 
     yield* Effect.forEach(
-      chatRevoked.discordPeerIds,
+      Array.appendAll(hostGone.discordPeerIds, chatRevoked.discordPeerIds),
       (peerId) => finalizeDiscordPeerResources({ peerId }),
       { discard: true },
     );
     yield* Effect.annotateCurrentSpan({
       circleGone: circleGone.peers,
       workspaceGone: workspaceGone.peers,
+      hostGone: hostGone.peers,
       chatRevoked: chatRevoked.peers,
     });
     yield* Effect.logInfo("Swept gone and revoked connect peers", {
       circleGone,
       workspaceGone,
+      hostGone,
       chatRevoked,
     });
   }),

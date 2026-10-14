@@ -3,6 +3,7 @@ import { BackgroundJobs, memoryEditDeduplication } from "@reintersect/background
 import { clampSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
+  activitySubjectKey,
   ConversationTypeSchema,
   Cuid2Schema,
   ModelProviderSchema,
@@ -22,6 +23,7 @@ import {
   applyWorkspaceAutoShare,
   bumpSharedParticipants,
   ContinueGenerationArgsSchema,
+  clearActivityItemOnAct,
   guardAgentLock,
   guardAgentModel,
   isGenerationActive,
@@ -318,6 +320,11 @@ export const aiGenerationServerMutators = {
 
       yield* stampSharedReply({ conversationId, memberId, now });
       yield* bumpSharedParticipants({ conversationId, actorMemberId: memberId, now });
+      yield* clearActivityItemOnAct({
+        memberId,
+        subjectKey: activitySubjectKey("agentChat", conversationId),
+        act: "reply",
+      });
 
       const existingMessage = yield* tx
         .run(builder.memberAgentConversationUserMessage.where("id", "=", userMessage.id).one())

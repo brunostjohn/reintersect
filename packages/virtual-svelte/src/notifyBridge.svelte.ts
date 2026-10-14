@@ -3,12 +3,17 @@ import { flushSync } from "svelte";
 export class NotifyBridge {
   #version = $state(0);
   #guarded = false;
+  #unread = false;
 
   subscribe() {
+    this.#unread = false;
     void this.#version;
   }
 
   bump() {
+    if (this.#unread) return;
+
+    this.#unread = true;
     this.#version += 1;
   }
 

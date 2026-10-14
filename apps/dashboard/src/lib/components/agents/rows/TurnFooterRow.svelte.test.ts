@@ -241,7 +241,7 @@ describe("TurnFooterRow once the turn settles", () => {
 
     expect(prefetch.options?.().queries).toBeUndefined();
 
-    await fireEvent.pointerEnter(actions, { pointerType: "mouse" });
+    await fireEvent.focusIn(actions);
 
     expect(prefetch.options?.().queries).toEqual({
       query: "turnTextSegments",

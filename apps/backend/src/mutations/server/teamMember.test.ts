@@ -21,6 +21,7 @@ import {
   MockConfigProvider,
   runMutator,
 } from "#__test__/index";
+import { seedHostCircle, seedHostConnection, seedSlackPeer } from "#connect/testFixtures";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
 
 describe("[zero.server] teamMember.add", () => {
@@ -282,6 +283,46 @@ describe("[zero.server] teamMember.leave", () => {
           expect.objectContaining({
             jobId: "remove-notifications",
             payload: { deleteKey: CreateTeamDeleteKey(BRUNO_TEAM_ID) },
+          }),
+        );
+        expect(jobs.filter(({ jobId }) => jobId === "connect-gone-sweep")).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "sweeps the connect peers when the sole owner leaves a connected circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        const teamId = yield* seedHostCircle([{ memberId: BRUNO_MEMBER_ID, role: "owner" }]);
+        const connectionId = yield* seedHostConnection(teamId);
+
+        yield* seedSlackPeer({ connectionId });
+
+        const result = yield* runMutator(teamMemberServerMutators.leave, {
+          args: { teamId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        const team = yield* db.team.findUnique({ where: { id: teamId } });
+        const jobs = yield* backgroundJobs.getScheduledJobs;
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(team).toBeNull();
+        expect(jobs).toContainEqual(
+          expect.objectContaining({
+            jobId: "connect-gone-sweep",
+            payload: {},
+            idempotencyKey: teamId,
           }),
         );
       },

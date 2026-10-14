@@ -1,5 +1,7 @@
+import type { MemoryScopeKind } from "@reintersect/agent-memory";
 import type { SlackMemoryUnit } from "#chatImport/memoryPlan";
 import type { ChatImportProvider } from "#chatImport/types";
+import type { SlackMemoryWindow } from "#memory/chatArchiveWindow";
 import type { MemoryConversationOwner, MemoryModelRoute } from "#memory/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Match, Option } from "effect";
@@ -8,6 +10,7 @@ import {
   CHAT_IMPORT_MEMORY_CONCURRENCY,
   CHAT_IMPORT_MEMORY_UNITS_PER_JOB,
 } from "#chatImport/constants";
+import { buildImportedChatMemorySource, loadChatDayMessages } from "#chatImport/memoryChat";
 import { planChatImportMemory } from "#chatImport/memoryPlan";
 import { LIVE_IMPORT_STATUSES, moveMemoryTrack } from "#chatImport/memoryTrack";
 import { importAnalyticsSession } from "#chatImport/runState";
@@ -23,6 +26,8 @@ const SEED_JOB = "seed-chat-import-memory";
 
 const UNIT_REJECTED_STATUSES = [400, 403, 413, 422];
 
+const IMPORTED_CHAT_SCOPE_KINDS: ReadonlyArray<MemoryScopeKind> = ["circle"];
+
 interface SkipSlackMemoryUnitOptions {
   readonly error: { readonly _tag: string };
   readonly importId: string;
@@ -35,6 +40,69 @@ const skipSlackMemoryUnit = ({ error, importId, unit }: SkipSlackMemoryUnitOptio
     importId,
     unit: unit.key,
   }).pipe(Effect.as(0));
+
+interface ExtractImportedChatDayOptions {
+  readonly importId: string;
+  readonly organizationId: string;
+  readonly owner: Option.Option<MemoryConversationOwner>;
+  readonly route: MemoryModelRoute;
+  readonly window: SlackMemoryWindow;
+}
+
+const extractImportedChatDay = Effect.fn("chatImport.extractChatDayMemory")(function* ({
+  importId,
+  organizationId,
+  owner,
+  route,
+  window,
+}: ExtractImportedChatDayOptions) {
+  const db = yield* PrismaService;
+
+  const messages = yield* loadChatDayMessages({ importId, window });
+
+  if (!Array.isNonEmptyReadonlyArray(messages)) return 0;
+
+  const extractedBefore = yield* db.agentMemoryProvenance.findFirst({
+    where: {
+      replyId: { in: Array.map(messages, ({ id }) => id) },
+      memory: { organizationId },
+    },
+    select: { id: true },
+  });
+
+  if (extractedBefore !== null) return 0;
+
+  const now = new Date(yield* Clock.currentTimeMillis);
+  const built = yield* buildImportedChatMemorySource({
+    currentDate: now.toISOString().slice(0, 10),
+    organizationId,
+    teamId: window.teamId,
+    messages,
+  });
+
+  if (Array.isEmptyReadonlyArray(built.source.newMessages)) return 0;
+
+  const extracted = yield* runMemoryExtraction({
+    advanceCursor: Effect.void,
+    analytics: {
+      codingConversation: false,
+      insertId: `memory-extracted-import-chat-${importId}-${window.teamId}-${window.sourceChannelId}-${window.day}`,
+      sourceKind: "reply",
+      toolEvidenceChars: 0,
+      toolEvidenceParts: 0,
+      trigger: "backfill",
+      windowTruncated: built.truncated,
+    },
+    now,
+    organizationId,
+    owner,
+    route,
+    scopeKinds: IMPORTED_CHAT_SCOPE_KINDS,
+    source: built.source,
+  });
+
+  return extracted.added;
+});
 
 interface ExtractSlackMemoryUnitOptions {
   readonly importId: string;
@@ -102,6 +170,9 @@ const extractSlackMemoryUnit = ({
 
         return extracted.added;
       }),
+    ),
+    Match.when({ kind: "chat" }, ({ window }) =>
+      extractImportedChatDay({ importId, organizationId, owner, route, window }),
     ),
     Match.exhaustive,
     Effect.catchTags({

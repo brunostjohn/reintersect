@@ -94,10 +94,12 @@ export const loadConnectedCall = Effect.fn("calls.connected.load")(function* ({
     .findUnique({ where: { id: mirror.originCallId } })
     .pipe(requireRow(notFound));
 
-  if (call.teamId !== mirror.originPeer.teamId) return yield* notFound();
+  const { teamId } = call;
+
+  if (teamId === null || teamId !== mirror.originPeer.teamId) return yield* notFound();
   if (!isReceiving(mirror.originPeer.status)) return yield* new ConnectCircleReadOnlyError();
 
-  yield* assertCircleWritableViaPrisma(call.teamId);
+  yield* assertCircleWritableViaPrisma(teamId);
 
   const linkNonce = yield* Option.match(Option.fromNullable(connection.secret), {
     onNone: () => Effect.dieMessage("A connected call's connection has no link secret"),

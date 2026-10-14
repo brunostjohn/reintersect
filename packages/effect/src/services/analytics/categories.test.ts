@@ -1,4 +1,9 @@
-import type { BackendAnalyticsEventProperties, ChatImportProviderValue } from "./types";
+import type { ConversationPhase, TeamKind } from "#schema/circleChat";
+import type {
+  BackendAnalyticsEventProperties,
+  ChatImportProviderValue,
+  DmCallDurationBucket,
+} from "./types";
 import { expectTypeOf, it } from "vitest";
 
 it("does not accept arbitrary diagnostics as product failure categories", () => {
@@ -74,6 +79,9 @@ it("does not accept arbitrary diagnostics as product failure categories", () => 
   expectTypeOf<string>().not.toExtend<BackendAnalyticsEventProperties["import_failed"]["reason"]>();
   expectTypeOf<string>().not.toExtend<
     BackendAnalyticsEventProperties["import_channel_folded"]["outcome"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["import_messages_completed"]["history_mode"]
   >();
 });
 
@@ -180,5 +188,93 @@ it("keeps workspace access to closed categories, a domain and a boolean", () => 
   expectTypeOf<BackendAnalyticsEventProperties["waitlist_joined"]>().toEqualTypeOf<{
     email_domain?: string;
     has_landing_signup: boolean;
+  }>();
+});
+
+it("keeps circle chat outcomes to identifiers, counts and closed categories", () => {
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["circle_chat_correction_made"]["kind"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["circle_chat_proactive_feedback"]["feedback"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["circle_chat_proactive_feedback"]["proactive_case"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["circle_chat_status_proposal_resolved"]["phase"]
+  >();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["circle_chat_custom_status_created"]
+  >().toEqualTypeOf<{
+    status_id: string;
+    phase: ConversationPhase;
+    has_icon: boolean;
+  }>();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["circle_kind_changed"]["to_kind"]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["circle_kind_changed"]["via"]>().toEqualTypeOf<
+    "settings" | "connect"
+  >();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["circle_created"]["circle_kind"]
+  >().toEqualTypeOf<TeamKind>();
+  expectTypeOf<BackendAnalyticsEventProperties["circle_chat_message_sent"]>().toEqualTypeOf<{
+    message_id: string;
+    filed: boolean;
+    has_inline_reply: boolean;
+    attachment_count: number;
+    quote_count: number;
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["dm_sent"]>().toEqualTypeOf<{
+    message_id: string;
+    target_member_id: string;
+    has_inline_reply: boolean;
+    attachment_count: number;
+  }>();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["dm_call_ring_outcome"]["outcome"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["dm_call_ended"]["duration_bucket"]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["dm_call_started"]>().toEqualTypeOf<{
+    call_id: string;
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["dm_call_ended"]>().toEqualTypeOf<{
+    call_id: string;
+    duration_bucket: DmCallDurationBucket;
+    off_record: boolean;
+  }>();
+});
+
+it("keeps the activity and home events to closed categories", () => {
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["activity_item_done"]["reason"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["activity_item_done"]["via"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["activity_item_snoozed"]["preset"]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["activity_item_snoozed"]["source"]>().toEqualTypeOf<
+    "preset" | "typed"
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["member_status_set"]["source"]>().toEqualTypeOf<
+    "preset" | "typed" | null
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["home_brief_feedback"]>().toEqualTypeOf<{
+    useful: boolean;
+  }>();
+});
+
+it("keeps profile updates to the closed list of field names, never their content", () => {
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["member_profile_updated"]["fields"][number]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["member_profile_updated"]>().toEqualTypeOf<{
+    fields: readonly ("banner" | "bio" | "links" | "phone" | "email" | "share_email")[];
   }>();
 });

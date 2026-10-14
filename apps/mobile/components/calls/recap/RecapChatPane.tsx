@@ -93,7 +93,7 @@ const ChatRow = ({ row, person, highlighted }: ChatRowProps) => {
 
 export interface RecapChatPaneProps {
   callId: string;
-  teamId: string;
+  teamId: string | null;
   people: ReadonlyMap<string, CallPerson>;
   header: ReactElement;
   focusMessageId: string | undefined;

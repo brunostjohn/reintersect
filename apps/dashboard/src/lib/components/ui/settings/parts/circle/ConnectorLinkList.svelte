@@ -103,7 +103,7 @@
       : "overflow-hidden"}
   >
     {#if chrome === "framed"}
-      <header class="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
+      <header class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
         <div class="min-w-0 flex-1 basis-48">
           <h2 class="text-sm font-medium">{title}</h2>
           <p class="mt-px text-[13px] text-muted-foreground">{subtitle}</p>

@@ -8,6 +8,7 @@ import { makeSlackStub, S3TestLayer } from "@reintersect/effect/test";
 import { buildExportZip } from "@reintersect/slack-export/testing";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, Layer, Option, Stream } from "effect";
+import { historyModeLayer } from "#chatImport/chatMode";
 import { ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { runExportInspect } from "#chatImport/slack/inspect";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
@@ -68,6 +69,7 @@ const layerFor = (contents: ExportZipContents) =>
   Layer.mergeAll(
     MemorySchedulingNoop,
     createAllDbsLayer({ seed: true }),
+    historyModeLayer("archive"),
     ChatImportSchedulingTest,
     objectStore(contents),
     BunFileSystem.layer,

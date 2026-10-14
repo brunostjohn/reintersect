@@ -3,7 +3,11 @@
   import type { ConversationCore } from "./conversationCore.svelte";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
-  import { isConversationGenerating } from "$lib/components/agents/model";
+  import {
+    conversationTitle,
+    isConversationGenerating,
+    isUntitledConversation,
+  } from "$lib/components/agents/model";
   import { AgentAvatar } from "$lib/components/agents/rows";
 
   interface Props {
@@ -16,8 +20,8 @@
   const { core, rename, surface = "desktop", class: className }: Props = $props();
 
   const conversation = $derived(core.convo.current);
-  const title = $derived(conversation?.title ?? m.common_labels_new_chat());
-  const canRename = $derived(!!conversation?.title && title !== m.common_labels_new_chat());
+  const title = $derived(conversationTitle(conversation?.title));
+  const canRename = $derived(!isUntitledConversation(conversation?.title));
   const showsEditHint = $derived(surface === "desktop" && canRename);
 </script>
 

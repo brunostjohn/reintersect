@@ -3,6 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { cn, FacehashAvatar } from "@reintersect/ui";
   import { Array } from "effect";
+  import PeopleVirtualList from "$lib/components/chatImport/discord/people/PeopleVirtualList.svelte";
   import PersonIdentity from "./PersonIdentity.svelte";
   import { PERSON_OUTCOME_LABELS, personEmail, personOutcome } from "./personStatus";
 
@@ -37,14 +38,13 @@
 </script>
 
 <div class="overflow-hidden rounded-xl border border-border/70">
-  <ul
-    class="max-h-[min(60vh,30rem)] divide-y divide-border/50 overflow-y-auto overscroll-contain"
-    aria-label={m.chat_import_people_list_label()}
+  <PeopleVirtualList
+    rows={entries}
+    keyOf={(entry) => entry.person.id}
+    label={m.chat_import_people_list_label()}
   >
-    {#each entries as { person, email, outcome } (person.id)}
-      <li
-        class="flex h-12 items-center gap-3 px-3 text-[13px] [contain-intrinsic-size:auto_48px] [content-visibility:auto] sm:px-4"
-      >
+    {#snippet row({ person, email, outcome })}
+      <div class="flex h-full items-center gap-3 px-3 text-[13px] sm:px-4">
         <FacehashAvatar
           id={person.id}
           name={person.displayName}
@@ -64,9 +64,9 @@
         >
           {PERSON_OUTCOME_LABELS[outcome]}
         </span>
-      </li>
-    {/each}
-  </ul>
+      </div>
+    {/snippet}
+  </PeopleVirtualList>
 </div>
 
 <p class="mt-3 text-[13px] text-muted-foreground tabular-nums">{summary}</p>

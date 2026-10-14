@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import {
   ApiKeyAccessSchema,
   ApiKeyMetadataStorageSchema,
+  apiKeyLifecycle,
   decodeApiKeyMetadata,
   decodeApiKeyMetadataStorage,
   getApiKeyMemberId,
@@ -140,4 +141,22 @@ describe("getApiKeyMemberId", () => {
       expect(getApiKeyMemberId(metadata)).toBeNull();
     },
   );
+});
+
+describe("apiKeyLifecycle", () => {
+  const NOW = Date.parse("2026-10-12T00:00:00.000Z");
+
+  test("revocation wins over expiry", () => {
+    expect(apiKeyLifecycle({ enabled: false, expiresAtMillis: NOW - 1 }, NOW)).toBe("revoked");
+  });
+
+  test("a key expires at its deadline", () => {
+    expect(apiKeyLifecycle({ enabled: true, expiresAtMillis: NOW }, NOW)).toBe("expired");
+    expect(apiKeyLifecycle({ enabled: null, expiresAtMillis: NOW - 1 }, NOW)).toBe("expired");
+  });
+
+  test("a key without a passed deadline stays active", () => {
+    expect(apiKeyLifecycle({ enabled: true, expiresAtMillis: null }, NOW)).toBe("active");
+    expect(apiKeyLifecycle({ enabled: null, expiresAtMillis: NOW + 1 }, NOW)).toBe("active");
+  });
 });

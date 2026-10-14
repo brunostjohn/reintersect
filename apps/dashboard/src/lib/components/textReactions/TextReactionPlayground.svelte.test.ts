@@ -161,5 +161,5 @@ test("each anchored body registers its reacted ranges and selection feedback", a
   unmount();
 
   expect(unregister).toHaveBeenCalledTimes(1);
-  expect(registry.get("rei-text-anchor-preview")?.has(preview)).toBe(false);
+  expect(registry.get("rei-text-anchor-preview")?.has(preview) ?? false).toBe(false);
 });

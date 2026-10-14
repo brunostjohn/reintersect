@@ -11,6 +11,8 @@
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
   import { useAgentMemoryFeature, useFeatureFlag } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
+  import { useSettingsRoutePrefetch } from "$lib/prefetches/settings/useSettingsRoutePrefetch.svelte";
+  import { createRouteIntent } from "$lib/prefetches/slotIntent.svelte";
   import AgentInitiationsSetting from "./AgentInitiationsSetting.svelte";
   import CircleAgentModelSetting from "./CircleAgentModelSetting.svelte";
   import CurrentConnections from "./CurrentConnections.svelte";
@@ -31,6 +33,9 @@
     mutator: mutators.member.setAgentInitiationsEnabled,
     errorMessage: m.settings_agents_overview_save_setting_failed(),
   }));
+  const linkIntent = createRouteIntent();
+
+  useSettingsRoutePrefetch(() => ({ href: linkIntent.target }));
 </script>
 
 <section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
@@ -76,6 +81,7 @@
     <a
       href={ENVIRONMENT_VARIABLES_HREF}
       onclick={(event) => navigateWithinSettings(event, ENVIRONMENT_VARIABLES_HREF)}
+      {@attach linkIntent.attach(ENVIRONMENT_VARIABLES_HREF)}
       class="group flex items-center gap-3.5 border-t px-4 py-4 transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
     >
       <Variable
@@ -96,6 +102,7 @@
       <a
         href={MEMORY_HREF}
         onclick={(event) => navigateWithinSettings(event, MEMORY_HREF)}
+        {@attach linkIntent.attach(MEMORY_HREF)}
         class="group flex items-center gap-3.5 border-t px-4 py-4 transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
       >
         <Brain

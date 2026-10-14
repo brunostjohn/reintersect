@@ -48,6 +48,7 @@ const loadPendingCircles = Effect.fn("chatImport.loadPendingCircles")(function* 
       createSlug: true,
       createVisibility: true,
       widenedChannelIds: true,
+      kind: true,
       channels: {
         where: { decision: { not: "skip" } },
         select: { id: true, isPrivate: true, memberSourceIds: true },
@@ -56,20 +57,26 @@ const loadPendingCircles = Effect.fn("chatImport.loadPendingCircles")(function* 
   });
 
   return Array.filterMap(groups, (group) =>
-    Option.map(
-      Option.fromNullable(group.createSlug),
-      (requestedSlug): PendingCircle => ({
+    Option.map(Option.fromNullable(group.createSlug), (requestedSlug): PendingCircle => {
+      const privacy = importedCirclePrivacy({
+        createVisibility: group.createVisibility,
+        widenedChannelIds: group.widenedChannelIds,
+        sources: group.channels,
+      });
+      const channelMembers = Array.dedupe(
+        Array.flatMap(group.channels, ({ memberSourceIds }) => memberSourceIds),
+      );
+
+      return {
         groupId: group.id,
         name: group.name,
         emoji: group.emoji,
         requestedSlug,
-        ...importedCirclePrivacy({
-          createVisibility: group.createVisibility,
-          widenedChannelIds: group.widenedChannelIds,
-          sources: group.channels,
-        }),
-      }),
-    ),
+        kind: group.kind,
+        ...privacy,
+        joinedSourceIds: privacy.visibility === "public" ? channelMembers : privacy.memberSourceIds,
+      };
+    }),
   );
 });
 
@@ -125,13 +132,21 @@ const loadCreatedCircles = Effect.fn("chatImport.loadCreatedCircles")(function* 
   const groups = yield* db.chatImportGroup.findMany({
     where: { importId, confirmed: true, createSlug: { not: null }, teamId: { not: null } },
     orderBy: [{ position: "asc" }, { id: "asc" }],
-    select: { team: { select: { id: true, name: true, slug: true, visibility: true } } },
+    select: {
+      team: { select: { id: true, name: true, slug: true, visibility: true, kind: true } },
+    },
   });
 
   return Array.filterMap(groups, ({ team }) =>
     Option.map(
       Option.fromNullable(team),
-      ({ id, name, slug, visibility }): CreatedCircle => ({ teamId: id, name, slug, visibility }),
+      ({ id, name, slug, visibility, kind }): CreatedCircle => ({
+        teamId: id,
+        name,
+        slug,
+        visibility,
+        kind,
+      }),
     ),
   );
 });

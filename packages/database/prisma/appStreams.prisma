@@ -48,10 +48,13 @@ model Actor {
   chatImportPerson      ChatImportPerson?
   postReactions         TeamMessageBoardPostReaction[]
   commentReactions      TeamMessageBoardPostCommentReaction[]
+  directMessageReactions DmAgentReaction[]
   callParticipants      CallParticipant[]                     @relation("CallParticipantActor")
   postEvents            TeamMessageBoardPostEvent[]           @relation("PostEventActor")
   createdCallMirrors    ConnectCallMirror[]                   @relation("ConnectCallMirrorCreatedBy")
   rosterMembers         ConnectChannelMember[]
+  placementLogs         MessagePlacementLog[]
+  correctionsMade       ConversationCorrection[]
 
   @@unique([appStreamId, personaKey])
   @@unique([sourcePeerId, externalUserId])
@@ -80,8 +83,26 @@ model AppStream {
   actors            Actor[]
   conversations     TeamMessageBoardPost[]  @relation("AppStreamConversations")
   subscriptions     AppStreamSubscription[]
+  logEntries        AppStreamLogEntry[]
 
   @@index([teamId, createdAt])
+}
+
+model AppStreamLogEntry {
+  id          String                       @id
+  teamId      String
+  team        Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  appStreamId String
+  appStream   AppStream                    @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
+  postId      String
+  post        TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId   String?                      @unique
+  comment     TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  createdAt   DateTime                     @default(now())
+
+  @@index([teamId, id])
+  @@index([teamId, appStreamId, id])
+  @@index([postId])
 }
 
 model AppStreamSecret {

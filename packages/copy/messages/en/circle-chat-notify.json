@@ -1,0 +1,13 @@
+{
+  "circle_chat_notify_mention_subject": "{name} mentioned you in {circle}",
+  "circle_chat_notify_inline_reply_subject": "{name} replied to you in {circle}",
+  "circle_chat_notify_inline_reply_subject_conversation": "{name} replied to you in “{title}”",
+  "circle_chat_notify_waiting_subject": "{name} is waiting on you in “{title}”",
+  "circle_chat_notify_waiting_subject_unattributed": "“{title}” is waiting on you",
+  "circle_chat_notify_moved_subject": "{name} moved “{title}” into {circle}",
+  "circle_chat_notify_moved_subject_unattributed": "“{title}” moved into {circle}",
+  "circle_chat_notify_loop_subject": "{circle}: {tally}",
+  "circle_chat_notify_loop_tally": "{count} {phase, select, agreed {agreed} decided {decided} other {done}}",
+  "circle_chat_notify_loop_line": "{status} · {title}",
+  "circle_chat_notify_loop_more": "{count, plural, one {And {count} more conversation} other {And {count} more conversations}}"
+}

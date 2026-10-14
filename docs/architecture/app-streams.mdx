@@ -3,10 +3,18 @@ title: "App streams"
 description: "How webhook events from outside tools become app conversations in a circle."
 ---
 
-An app stream is a webhook URL owned by one circle. Tools such as CI, monitoring, or a deploy
-script post events to it, and each event becomes an app conversation, or a reply in one. App
-conversations stay out of the circle feed until a member engages with them, so noisy tools don't
-bury the conversations people are having.
+An app stream is a feed of app conversations in one circle. Today every app stream is fed by a
+webhook: a URL owned by the circle. Tools such as CI, monitoring, or a deploy script post events to
+it, and each event becomes an app conversation, or a reply in one. App conversations stay out of
+the circle feed until a member engages with them, so noisy tools don't bury the conversations people
+are having.
+
+Product copy keeps the two names apart. Circle surfaces (the sidebar, the circle menu, the view,
+chips, cards and empty states) say "App streams". Circle settings, where an admin creates the URL,
+copies it, regenerates it or revokes it, say "Webhooks", because a webhook is one way to feed an app
+stream. Apps built on the integration SDK will be the second way once they ship; until then the
+create flow offers only a webhook and shows no App option. In code and the database the model stays
+`AppStream`.
 
 ```mermaid
 flowchart LR
@@ -213,8 +221,8 @@ rest of the backend uses, so ingest and member mutations can't deadlock. Inside 
 re-checks that the stream isn't revoked and converts the content again if the thread appeared or
 vanished meanwhile.
 
-Each event gets one ULID event id, clamped after the circle's `latestActivityId` and the thread's
-last event, and the row's `createdAt` is decoded from it. Two first events racing on one thread key
+Each event gets one ULID event id, clamped after the circle's `latestActivityId`, the thread's
+last event and the circle's newest app log row, and the row's `createdAt` is decoded from it. Two first events racing on one thread key
 hit the `(appStreamId, appThreadKey)` unique constraint; the transaction is retried once, and the
 second event becomes a reply.
 
@@ -256,6 +264,7 @@ The authenticated `/v0` API has no idempotency contract.
 | Activity row (`TeamMessageBoardActivity`) | No | No | Yes |
 | Team `latestActivityId` and post counters | No | No | `latestActivityId` bumped |
 | Stream `lastEventAt` and `eventCount` | Yes | Yes | Yes |
+| App log row (`AppStreamLogEntry`, id = the event id) | Yes, `commentId` null | Yes | Yes |
 
 So an unpromoted app conversation has no feed event, no activity rows, and doesn't change the
 team's post or activity counters, the circle badge, or the unread dot. App conversations also get
@@ -279,6 +288,67 @@ extraction when the conversation is promoted or engaged, and captures
 `app-stream-activity` with a 5 second delay; for a reply on a promoted conversation it schedules
 the ordinary `create-comment-notifications` job instead. Each scheduling failure is logged and
 doesn't change the response.
+
+## The app log
+
+`AppStreamLogEntry` holds one row per app event in a circle, in arrival order: the event that
+started a thread (`commentId` null) and every later event the app sent on it (`commentId` is that
+reply). The row id is the event's ULID, so `id` order is arrival order across every stream of the
+circle; ingest clamps a new id after the circle's newest log row to keep it strict even when two
+streams deliver in the same millisecond. Ingest writes the row in the event's transaction through
+`writeAppStreamLogEntries` (`@reintersect/database/appStreamLog`), on both paths. A person's reply
+on an app thread is not an app event and gets no row. Deleting a thread or an app reply deletes its
+row by cascade.
+
+The dashboard reads it with `queries.appStreams.log` and `queries.appStreams.logEntry` (see
+[Zero: App streams](/packages/zero#app-streams)). Each row carries its `appStream`, its thread as
+`post` (with the first event's content, the author persona and, once the thread is in the chat,
+its `card` and `streamEntry`) and, for a later event, its `comment` with that event's content and
+persona. Moving a thread into the chat from the log is `post.promote`, the same promotion as Move
+to circle below; log rows don't change, and the move shows through `post.promotedAt`, `post.card`
+and `post.streamEntry` on every row of the thread. Both queries return a row only while its thread
+still belongs to the row's circle, so a thread moved to another circle drops out of the old
+circle's log, and its single-row lookup returns nothing.
+
+In a chat circle the log is the App streams view (`circleChat/apps/`, see
+[Circle chat: Routes and permalinks](/architecture/circle-chat#routes-and-permalinks)). Its empty copy never claims an app has sent
+nothing ("Events from your app streams show up here as they arrive."), because before the backfill has run the
+log can be empty while older threads exist. A thread chip counts `post.appEventCount`, so before
+the backfill a chip can count more events than the log shows for that thread.
+
+The view lists the newest event first and pages older events as the reader scrolls down, with day
+separators running back in time. A toolbar above it holds the app filter, a title search, the
+subscribe-all bell and, for circle owners and admins, Add an app stream, which opens
+`CreateAppStreamDialog` in place (the empty state does the same). The app filter is multi-select
+and lives in repeated `?stream=` parameters, so the single `?stream={id}` links that notifications
+and `appStreamsPath` already send land filtered to that app; the search lives in `?q=`. "All apps"
+shows every stream, subscribed or not: a subscription only decides notifications. Both filters run
+server-side through the `log` query's `streamIds` and `search` (titles only, see
+[Zero: App streams](/packages/zero#app-streams)). A new event slides in at the top while the reader
+is there; a reader who has scrolled down keeps their place and gets an "N new" pill at the top
+(`shouldHoldLiveRow` holds only new keys), and past one viewport a "Latest" pill returns to the top.
+Events newer than the member's watermark sit above a "New" line. Clicking anywhere on a row, or
+Enter on its focused text link, opens its conversation pane; the chevron, Move to chat, the thread
+chip and "…" keep their own actions.
+
+Every row leads with its app's 16px icon in a fixed slot, so the text column lines up down the
+list; the app's name follows it only on the first row of a run, and the repeated icons are hidden
+from screen readers. The topic column says what a row belongs to: a thread that is already a
+conversation shows its title in a hairline chip with a trailing chevron that opens the pane, a
+thread that isn't shows its title as quiet text that focuses its events, and a row that continues
+the topic above shows a hairline rail instead of repeating it.
+
+The first load is one skeleton: the toolbar placeholder and rows stay up, on the real geometry,
+until the streams query has settled and the list's first page has landed, and the toolbar and rows
+then replace it together. A later filter change shows only the list's own row skeleton under the
+live toolbar. The sidebar's App streams intent prefetches the streams and the unfiltered first log
+page with the list's exact first-page arguments, so the view usually opens with no skeleton.
+
+Events that arrived before the table existed are carried over by the `app-stream-log` definition
+in [Backfill Central](/reference/backfill-central#app-event-log). Until it has run for a workspace,
+a circle's log holds only the events that arrived after the deploy: older threads are missing, and
+an older thread that gets a new event shows that event alone, with the thread's title and content
+still reachable through `post`.
 
 ## Promotion
 
@@ -306,20 +376,24 @@ conversations; other members may delete only their own.
 ## Subscriptions and delivery
 
 `AppStreamSubscription` rows are sparse. No row means subscribed; a row with `subscribed: false`
-records an unsubscribe. Because absence means subscribed, the Apps list can't filter
+records an unsubscribe. Because absence means subscribed, the App streams list can't filter
 unsubscribed streams with a Zero join (the client can't evaluate `not(exists(...))`). The dashboard
 reads the member's tombstoned rows from `appStreams.forCircle` and passes their stream ids as
 `excludedStreamIds`, applied as `appStreamId NOT IN`. `lastSeenAt` is the member's watermark. A conversation is unseen when its
 `lastAppActivityAt` is later than `lastSeenAt`, or, with no watermark, later than the stream's or
-the member's circle membership's creation time, whichever is later. Opening the Apps page runs
+the member's circle membership's creation time, whichever is later. Opening the App streams view runs
 `appStream.markSeen`, which advances `lastSeenAt` (creating the row if needed) and marks the
 stream's notifications read.
 
-Members manage subscriptions in two places. The circle's bell menu lists the circle's active
+Members manage subscriptions in three places. The circle's bell menu lists the circle's active
 streams as checkboxes under "App streams" when there are at most five; with more, it shows one
 "Choose app streams" item with the subscribed count, which opens the circle's notification
 settings (`/settings/circle/{slug}/notifications`). That page has an "App streams" list with a
-switch per active stream.
+switch per active stream. In a chat circle the App streams view adds a bell in its toolbar that
+subscribes to every active stream, or unsubscribes from all of them when every one is on (a mixed
+state subscribes the rest, one `subscribe` per stream), a bell beside each active stream in the app
+filter, and "Subscribe to {app}" or "Unsubscribe from {app}" in each event's "…" menu. Each change
+captures the server's `app_stream_subscription_changed`.
 
 Subscribed, active, unmuted circle members of a stream that isn't revoked get the
 `app-stream-activity` notification. It is an episode notification grouped by stream, and a member
@@ -333,7 +407,7 @@ whose `lastSeenAt` already covers the event is skipped.
 The notification carries `deleteKeys` `team::{teamId}` and `appStream::{appStreamId}`, and
 `readKeys` `appStream::{appStreamId}`. When the episode covers a single conversation it also carries
 `post::{postId}` in both and links to that conversation; otherwise it links to the stream on the
-Apps page.
+App streams view.
 
 `appStream.unsubscribe` deletes the member's notifications for that stream, and revoking a stream
 removes them for everyone. Promoted conversations use the normal conversation notifications
@@ -389,7 +463,8 @@ client is described in [Posting to an app stream](/packages/sdk#posting-to-an-ap
 
 - `APP_STREAM_SIGNING_SECRET` is required on the backend; see
   [environment variables](/reference/env-vars).
-- Circle owners and admins manage streams on `/settings/circle/[slug]/apps` in the dashboard. It
+- Circle owners and admins manage webhooks on the Webhooks page, `/settings/circle/[slug]/webhooks`
+  (`/settings/circle/[slug]/apps` redirects there with its query string). It
   calls the `AppStreams` HTTP group under `/team/:slug/app-streams`: create (returns the URL),
   `GET …/:id/url`, `POST …/:id/rotate`, and `PUT …/:id/avatar`. Create takes
   `{ name, delivery, avatarUrl?, avatarToolkitSlug? }`. A revoked stream
@@ -409,3 +484,7 @@ member the old backend creates between the migration and the new backend startin
 can't post. Run `pnpm --filter @reintersect/backend db:backfill:member-actors` once after that
 deploy. It creates the missing member actors, reports how many members it scanned and how many
 actors it created, and is safe to run again.
+
+The deploy that ships `AppStreamLogEntry` adds the table only. Run the `app-stream-log` definition
+in Backfill Central for all workspaces afterwards to carry older app events into the log; it can run
+any time after the deploy, in any order with the circle chat definitions, and again later.

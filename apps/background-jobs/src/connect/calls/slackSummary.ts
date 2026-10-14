@@ -278,7 +278,7 @@ export const applyCallSummaryToSlack = Effect.fn("connect.calls.applySummaryToSl
   const result = yield* upsertBotMessage({
     context,
     objectId: object.id,
-    threadTs: anchor.value,
+    threadTs: anchor,
     rendering: renderCallSummarySlackBlocks({ summary: summary.value, ownerNames, recapUrl }),
     postable: true,
   });

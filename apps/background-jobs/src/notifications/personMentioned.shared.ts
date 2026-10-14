@@ -1,11 +1,10 @@
 import type { ActorIdentityRow } from "@reintersect/database";
-import type { JSONContent } from "@tiptap/core";
-import type { NotificationActor } from "#lib/notifications/types";
+import type { NotificationActor, NotificationTextPart } from "#lib/notifications/types";
 import { PrismaService } from "@reintersect/database";
 import { resolveActorAvatarUrl } from "@reintersect/effect/services";
 import { actorIdentity, profileName } from "@reintersect/effect/utils";
 import { Effect, Option, pipe } from "effect";
-import { inline, notificationText, text } from "#lib/notifications/notificationText";
+import { notificationText, text } from "#lib/notifications/notificationText";
 import { actorNotificationAvatar } from "#notifications/avatarKey";
 
 interface LoadMentionPeopleOptions {
@@ -63,5 +62,5 @@ export const pushActorOf = (author: ActorIdentityRow) =>
     Option.getOrUndefined,
   );
 
-export const personMentionSubject = (lead: string, postTitle: JSONContent) =>
-  notificationText([text(`${lead} “`), inline(postTitle), text("”")], { type: "title" });
+export const personMentionSubject = (lead: string, titlePart: NotificationTextPart) =>
+  notificationText([text(`${lead} “`), titlePart, text("”")], { type: "title" });

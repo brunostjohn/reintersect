@@ -1,4 +1,7 @@
 import { Array, HashSet, pipe } from "effect";
+import { BindChatMessageReferences } from "#jobs/bindChatMessageReferences";
+import { BindDirectMessageReferences } from "#jobs/bindDirectMessageReferences";
+import { CheckPromise } from "#jobs/checkPromise";
 import { ConnectAdoptImportedActors } from "#jobs/connectAdoptImportedActors";
 import { ConnectCallMirrorNotify } from "#jobs/connectCallMirrorNotify";
 import { ConnectChatForgetPerson } from "#jobs/connectChatForgetPerson";
@@ -15,10 +18,22 @@ import { ConnectPrune } from "#jobs/connectPrune";
 import { ConnectResumeOrganization } from "#jobs/connectResumeOrganization";
 import { ConnectSlackTitle } from "#jobs/connectSlackTitle";
 import { ConnectViewerSessionPrune } from "#jobs/connectViewerSessionPrune";
+import { DmAgentTurn } from "#jobs/dmAgentTurn";
+import { ExportStructuringTrainingData } from "#jobs/exportStructuringTrainingData";
+import { ExtractCallPromises } from "#jobs/extractCallPromises";
+import { ExtractCircleChatPromises } from "#jobs/extractCircleChatPromises";
+import { ExtractDmPairMemory } from "#jobs/extractDmPairMemory";
+import { FlushConversationLoopChanges } from "#jobs/flushConversationLoopChanges";
+import { GenerateHomeBrief } from "#jobs/generateHomeBrief";
+import { NotifyConversationStatusChange } from "#jobs/notifyConversationStatusChange";
+import { StructureDmPair } from "#jobs/structureDmPair";
+import { SweepActivity } from "#jobs/sweepActivity";
+import { SweepDmExtras } from "#jobs/sweepDmExtras";
 import {
   AddWaitlistContactToAttioAndLoops,
   AnswerReplyQuestion,
   ApplyConnectorResourceSignals,
+  ApplyConversationStatusEvent,
   BackfillAgentMemory,
   BackfillConnectorMemories,
   BackfillPageRenders,
@@ -49,14 +64,17 @@ import {
   ChatImportSlackMaterializeDms,
   ChatImportSlackProbeActivity,
   ChatImportSlackSnapshot,
+  ChatImportStructure,
   ChatImportSuggestMemberMatches,
   ChatImportSweep,
   CheckPushReceipts,
   CircleAgentCheckBack,
   CircleAgentTurn,
+  CircleChatAgentMention,
   CompactConversation,
   ComposePostDecision,
   ConsolidateAgentMemory,
+  ConsolidateCircleStructure,
   CrawlWebPage,
   CreateAISummaryAndNotify,
   CreateCommentNotifications,
@@ -66,6 +84,7 @@ import {
   DrainQueuedMessages,
   EndCallAtCap,
   ExtractCallMemories,
+  ExtractCircleChatSmalltalkMemory,
   ExtractCodingSessionMemories,
   ExtractConnectorMemories,
   ExtractConversationMemories,
@@ -92,6 +111,7 @@ import {
   PostWaitlistStreamEvent,
   ProcessPollClosures,
   PromoteChatImportThreads,
+  ProposeCircleStatuses,
   PurgeCallRecap,
   QueuePushNotificationDismissals,
   RecomputeTopCommenters,
@@ -107,6 +127,7 @@ import {
   RecordUserSignupInMarketing,
   RecoverBackfills,
   ReExtractEditedMessage,
+  RefreshConversationCard,
   RefreshIntegrationTokens,
   RefreshMemoryProfile,
   RefreshReferenceContexts,
@@ -117,6 +138,7 @@ import {
   ReindexCirclesInMeilisearch,
   ReindexCommentsInMeilisearch,
   ReindexDecisionsInMeilisearch,
+  ReindexDirectMessagesInMeilisearch,
   ReindexEntitiesInMeilisearch,
   ReindexImportedMessagesInMeilisearch,
   ReindexLinksInMeilisearch,
@@ -152,11 +174,17 @@ import {
   SendOrgInviteEmail,
   SendVerificationOTP,
   SendYoureInEmail,
+  SettleDmCall,
   StopCodingSandbox,
+  StructureCallTopics,
+  StructureChatBatch,
+  StructureChatPlace,
+  StructureChatRecheck,
   SummarizeCall,
   SummarizeDocument,
   SummarizeImportedPost,
   SummarizeWebPage,
+  SweepChatStructuring,
   SweepExpiredCodingSandboxes,
   SweepModelLimitSchedules,
   SweepPendingTaskContinuations,
@@ -171,6 +199,7 @@ import {
   SyncCommentToMeilisearch,
   SyncConnectorResource,
   SyncConversationAssetsToMeilisearch,
+  SyncDirectMessageToMeilisearch,
   SyncLinkToMeilisearch,
   SyncMemoryToMeilisearch,
   SyncOrganizationSubscriptionSeats,
@@ -180,6 +209,7 @@ import {
   SyncUserMembersToMeilisearch,
   TeardownCodingSandbox,
   TransformImage,
+  VerifyProactiveCandidate,
   WakeCodingSandbox,
   WarmModelAccount,
   WatchCodingCommand,
@@ -198,11 +228,11 @@ export const agentMemoryJobs = [
   BackfillConnectorMemories,
   BackfillPostBindings,
   BackfillProvenanceResources,
-  BindPostLinks,
-  BindPostResources,
   ConsolidateAgentMemory,
   EndCallAtCap,
   ExtractCallMemories,
+  ExtractCircleChatSmalltalkMemory,
+  ExtractDmPairMemory,
   ExtractCodingSessionMemories,
   ExtractConnectorMemories,
   ExtractConversationMemories,
@@ -246,6 +276,7 @@ export const chatImportJobs = [
   ChatImportDiscordLeave,
   ChatImportDiscordSnapshot,
   ChatImportSlackSnapshot,
+  ChatImportStructure,
   ChatImportSuggestMemberMatches,
   ChatImportSweep,
   FoldChatImportChannel,
@@ -270,6 +301,7 @@ export const jobs = [
   AddWaitlistContactToAttioAndLoops,
   AnswerReplyQuestion,
   ApplyConnectorResourceSignals,
+  ApplyConversationStatusEvent,
   BackfillAgentMemory,
   BackfillConnectorMemories,
   BackfillPageRenders,
@@ -284,6 +316,7 @@ export const jobs = [
   CaptureCodingReviewSnapshot,
   CircleAgentCheckBack,
   CircleAgentTurn,
+  CircleChatAgentMention,
   CompactConversation,
   ConnectAdoptImportedActors,
   ConnectCallMirrorNotify,
@@ -311,6 +344,7 @@ export const jobs = [
   DeleteExpiredMessageBoardActivity,
   DrainQueuedMessages,
   EndCallAtCap,
+  SettleDmCall,
   ExtractCallMemories,
   ExtractCodingSessionMemories,
   ExtractConnectorMemories,
@@ -337,6 +371,20 @@ export const jobs = [
   ScanAgentInitiations,
   ScanOverdueCounterpartPromises,
   StopCodingSandbox,
+  StructureCallTopics,
+  StructureChatBatch,
+  StructureChatPlace,
+  StructureChatRecheck,
+  RefreshConversationCard,
+  SweepChatStructuring,
+  StructureDmPair,
+  ExtractCallPromises,
+  CheckPromise,
+  SweepDmExtras,
+  ExtractCircleChatPromises,
+  DmAgentTurn,
+  BindDirectMessageReferences,
+  BindChatMessageReferences,
   SummarizeDocument,
   SummarizeWebPage,
   SweepExpiredCodingSandboxes,
@@ -360,6 +408,7 @@ export const jobs = [
   ReindexCirclesInMeilisearch,
   ReindexCommentsInMeilisearch,
   ReindexDecisionsInMeilisearch,
+  ReindexDirectMessagesInMeilisearch,
   ReindexMembersInMeilisearch,
   ReindexEntitiesInMeilisearch,
   ReindexLinksInMeilisearch,
@@ -379,6 +428,7 @@ export const jobs = [
   SyncCommentToMeilisearch,
   SyncConnectorResource,
   SyncConversationAssetsToMeilisearch,
+  SyncDirectMessageToMeilisearch,
   SyncLinkToMeilisearch,
   SyncMemoryToMeilisearch,
   SyncPostDecisionToMeilisearch,
@@ -428,6 +478,16 @@ export const jobs = [
   WriteBackConnectorContext,
   WriteCallDebrief,
   WriteReferenceContext,
+  NotifyConversationStatusChange,
+  FlushConversationLoopChanges,
+  SweepActivity,
+  GenerateHomeBrief,
+  ProposeCircleStatuses,
+  ConsolidateCircleStructure,
+  VerifyProactiveCandidate,
+  ExtractCircleChatSmalltalkMemory,
+  ExtractDmPairMemory,
+  ExportStructuringTrainingData,
   ...chatImportJobs,
 ] as const;
 

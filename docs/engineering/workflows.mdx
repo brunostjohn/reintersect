@@ -63,15 +63,15 @@ unit tests and typechecks; stacked PRs compare their cumulative change against `
 
 ## Unit test sharding
 
-PR CI runs unit tests as eight `Unit tests 🧪 (i/8)` matrix jobs. Every shard repeats the same
-affected selection and runs `pnpm test:changed --ci --base origin/dev --shard <i>/8`. The CLI
-appends `--shard=<i>/8` to every selected package runner through Turbo, after the runner's own flags
+PR CI runs unit tests as twelve `Unit tests 🧪 (i/12)` matrix jobs. Every shard repeats the same
+affected selection and runs `pnpm test:changed --ci --base origin/dev --shard <i>/12`. The CLI
+appends `--shard=<i>/12` to every selected package runner through Turbo, after the runner's own flags
 and before any related source files, so each package's Vitest (or Jest) files are split across all
-eight runners. Turbo passes these arguments only to the requested test task, not to the codegen
+twelve runners. Turbo passes these arguments only to the requested test task, not to the codegen
 and build tasks it runs first. `--shard` requires `test --ci`; local defaults are unchanged.
 
 ```sh
-pnpm test:changed --ci --base origin/dev --shard 3/8
+pnpm test:changed --ci --base origin/dev --shard 3/12
 ```
 
 Root checks that no package owns, currently `pnpm test:contracts`, run only on shard one. When
@@ -97,10 +97,13 @@ Vitest assigns files to shards by path hash, not duration, so larger packages ba
 [run 36757139837](https://github.com/reintersect/reintersect/actions/runs/36757139837), a change to
 core packages selected 43 packages and ran on one runner until the 45-minute cap cancelled it:
 background-jobs took about 16 minutes, backend 11, and Zero 6, and the dashboard had not finished.
-That selection needs roughly an hour of serial test time, so eight shards, matching the E2E matrix,
-should each carry under ten minutes of tests, near the E2E wall time. Each extra shard repeats about
-three minutes of checkout, install, codegen, and per-package Vitest startup, and Vitest still runs
-a package's global setup on a shard that receives none of its files. Each shard allows 25 minutes.
+That selection needed roughly an hour of serial test time when eight shards were chosen. By
+October 2026 a change touching every package (the circle chat PR, 48 packages) took 18 to 23
+minutes per shard on eight and then passed the 25-minute cap, so the matrix moved to twelve. Each
+extra shard repeats about three minutes of checkout, install, codegen, and per-package Vitest
+startup, and Vitest still runs a package's global setup on a shard that receives none of its files.
+That fixed cost dominates a selection of every package: on twelve shards the circle chat PR still
+took 19 to 25 minutes per shard, the same as on eight. Each shard allows 40 minutes.
 
 ## E2E sharding
 

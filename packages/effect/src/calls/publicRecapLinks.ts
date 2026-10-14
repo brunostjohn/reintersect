@@ -47,6 +47,6 @@ export const resolvePublicRecapLinkPostIds = Effect.fn("calls.publicRecapLinks.p
       select: { postId: true },
     });
 
-    return Array.dedupe(Array.map(calls, ({ postId }) => postId));
+    return Array.dedupe(Array.filterMap(calls, ({ postId }) => Option.fromNullable(postId)));
   },
 );

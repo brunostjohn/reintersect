@@ -11,6 +11,7 @@ import { Array, Clock, Effect, HashSet, Option, pipe, String } from "effect";
 import { circleRunModel } from "#circleAgent/runModel";
 import { CircleAgentScheduling } from "#circleAgent/scheduling";
 import { AgentWriteAccessLostError } from "#circleAgent/writeTypes";
+import { scheduleRunStarted } from "#circleChat/status/runs";
 
 const RUN_NOTE_LEAD = "Requested by mentioning Reintersect in this conversation.";
 
@@ -147,6 +148,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
     }),
     { conversationId, unlockId },
   );
+  yield* scheduleRunStarted({ runId: conversationId, postId, atMs: startedAt });
 
   const share = yield* db.sharedCircleToMemberAgentConversation
     .findUnique({ where: { id: shareId }, select: { teamId: true } })

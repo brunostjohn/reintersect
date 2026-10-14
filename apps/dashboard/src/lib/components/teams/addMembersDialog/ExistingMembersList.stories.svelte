@@ -1,12 +1,14 @@
 <script module lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { StoryCircleMember } from "$lib/components/ui/settings/parts/members/membersStoryZero";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { Array } from "effect";
+  import {
+    STORY_CIRCLE_MEMBERS,
+    storyCircleMember,
+    storyMember,
+  } from "$lib/components/ui/settings/parts/members/membersStoryZero";
   import AddMembersDialogStoryProvider from "./AddMembersDialogStoryProvider.svelte";
   import ExistingMembersList from "./ExistingMembersList.svelte";
-
-  type CircleMember = QueryResultType<
-    typeof import("@reintersect/zero").queries.circles.members
-  >[number];
 
   const { Story } = defineMeta({
     title: "Dashboard/Teams/Existing members",
@@ -14,60 +16,72 @@
     parameters: { layout: "fullscreen" },
   });
 
-  const initialExistingMembers = [
-    {
-      id: "circle-member-fabia",
-      memberId: "member-fabia",
-      role: "member",
-      member: {
-        id: "member-fabia",
-        userId: "user-fabia",
-        user: {
-          id: "user-fabia",
-          firstName: "Fabia",
-          lastName: "Becaus",
-          name: "Fabia Becaus",
-          email: "fabia@example.com",
-          image: null,
-        },
-      },
-    },
-  ] as CircleMember[];
+  const PHONE = { viewport: { value: "mobile2", isRotated: false } } as const;
+
+  const FIRST_NAMES = ["Ada", "Grace", "Alan", "Katherine", "Linus", "Margaret", "Radia", "Hedy"];
+
+  const LAST_NAMES = ["Lovelace", "Hopper", "Turing", "Johnson", "Park", "Hamilton", "Perlman"];
+
+  const roleAt = (index: number): StoryCircleMember["role"] => {
+    if (index === 0) return "owner";
+    if (index % 9 === 1) return "admin";
+
+    return "member";
+  };
+
+  const manyMember = (index: number) =>
+    storyCircleMember(
+      storyMember({
+        id: `member-many-${index}`,
+        firstName: FIRST_NAMES[index % FIRST_NAMES.length] ?? "Ada",
+        lastName: `${LAST_NAMES[index % LAST_NAMES.length] ?? "Lovelace"} ${index + 1}`,
+        email: `many-${index}@northwind.studio`,
+        joinedDaysAgo: 400 + index,
+      }),
+      roleAt(index),
+      1 + index,
+    );
+
+  const MANY_CIRCLE_MEMBERS = Array.makeBy(500, manyMember);
 </script>
 
 <script lang="ts">
-  let existingMembers = $state(initialExistingMembers);
+  let circleMembers = $state([...STORY_CIRCLE_MEMBERS]);
+  let manyCircleMembers = $state(MANY_CIRCLE_MEMBERS);
 </script>
 
 <Story asChild name="Populated">
-  <AddMembersDialogStoryProvider open={false} bind:circleMembers={existingMembers}>
-    <ExistingMembersList
-      slug="design-systems"
-      circleName="🎛️ Design systems"
-      {existingMembers}
-      loading={false}
-    />
+  <AddMembersDialogStoryProvider bind:circleMembers>
+    <ExistingMembersList slug="design-systems" circleName="🎛️ Design systems" />
+  </AddMembersDialogStoryProvider>
+</Story>
+
+<Story asChild name="500 members" exportName="FiveHundredMembers">
+  <AddMembersDialogStoryProvider bind:circleMembers={manyCircleMembers}>
+    <ExistingMembersList slug="design-systems" circleName="🎛️ Design systems" />
+  </AddMembersDialogStoryProvider>
+</Story>
+
+<Story asChild name="Phone 500 members" exportName="PhoneFiveHundredMembers" globals={PHONE}>
+  <AddMembersDialogStoryProvider bind:circleMembers={manyCircleMembers}>
+    <ExistingMembersList slug="design-systems" circleName="🎛️ Design systems" />
   </AddMembersDialogStoryProvider>
 </Story>
 
 <Story asChild name="Loading">
-  <AddMembersDialogStoryProvider open={false}>
-    <ExistingMembersList
-      slug="design-systems"
-      circleName="🎛️ Design systems"
-      existingMembers={[]}
-      loading
-    />
+  <AddMembersDialogStoryProvider state="loading">
+    <ExistingMembersList slug="design-systems" circleName="🎛️ Design systems" />
+  </AddMembersDialogStoryProvider>
+</Story>
+
+<Story asChild name="Error">
+  <AddMembersDialogStoryProvider state="error">
+    <ExistingMembersList slug="design-systems" circleName="🎛️ Design systems" />
   </AddMembersDialogStoryProvider>
 </Story>
 
 <Story asChild name="Empty">
-  <AddMembersDialogStoryProvider>
-    <ExistingMembersList
-      slug="design-systems"
-      circleName="🎛️ Design systems"
-      existingMembers={[]}
-      loading={false}
-    />
+  <AddMembersDialogStoryProvider state="empty">
+    <ExistingMembersList slug="design-systems" circleName="🎛️ Design systems" />
   </AddMembersDialogStoryProvider>
 </Story>

@@ -5,7 +5,7 @@ import {
   PrismaService,
   teamAccessibleBy,
 } from "@reintersect/database";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { DbError } from "#errors/index";
 
 export type { ActivitySession } from "@reintersect/database";
@@ -123,6 +123,35 @@ export class RealtimeActivityAccessPolicy extends Effect.Service<RealtimeActivit
           const activeIds = new Set(members.map(({ id }) => id));
           if (!activeIds.has(session.memberId)) return new Set<string>();
           return new Set(partners.filter((memberId) => activeIds.has(memberId)));
+        }),
+
+        sessionMemberPresence: Effect.fn("realtimeActivityAccess.sessionMemberPresence")(function* (
+          session: ActivitySession,
+        ) {
+          const member = yield* db.member
+            .findFirst({
+              where: activeSessionMemberWhere(session),
+              select: { presenceOverride: true, presenceOverrideUntil: true },
+            })
+            .pipe(Effect.mapError(toDbError("Failed to validate active member")));
+
+          return Option.fromNullable(member);
+        }),
+
+        allowedCircles: Effect.fn("realtimeActivityAccess.allowedCircles")(function* (
+          teamIds: readonly string[],
+          session: ActivitySession,
+        ) {
+          const ids = [...new Set(teamIds)];
+          if (ids.length === 0) return new Set<string>();
+
+          const rows = yield* db.team
+            .findMany({
+              where: { id: { in: ids }, ...teamAccessibleBy(session) },
+              select: { id: true },
+            })
+            .pipe(Effect.mapError(toDbError("Failed to validate circle access")));
+          return new Set(rows.map(({ id }) => id));
         }),
 
         allowedAgentConversations: Effect.fn("realtimeActivityAccess.allowedAgentConversations")(

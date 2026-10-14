@@ -6,10 +6,11 @@
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { Array, Option } from "effect";
+  import CircleChatSetup from "./CircleChatSetup.svelte";
   import CircleEmojiButton from "./CircleEmojiButton.svelte";
   import { draftChannelLabel } from "./channelKind";
   import { CIRCLE_NAME_MAX_LENGTH, circleDisplayName } from "./circleDraftGroup";
-  import { sourceNames } from "./circlePrivacy";
+  import { isExistingCircle, sourceNames } from "./circlePrivacy";
   import { circleMenuActions } from "./pickerModel";
   import { useWorkbench } from "./workbench.svelte";
 
@@ -24,6 +25,8 @@
 
   const label = $derived(circleDisplayName(circle));
   const canEdit = $derived(workbench.editable && !circle.isGeneral);
+  const existing = $derived(isExistingCircle(circle));
+  const canRename = $derived(canEdit && !existing);
   const offered = $derived(circleMenuActions(circle, draft.overview.circles.length));
   const canMerge = $derived(offered.includes("merge"));
   const canToggle = $derived(offered.includes("exclude") || offered.includes("include"));
@@ -40,7 +43,9 @@
     ),
   );
   const privateSources = $derived(
-    Array.isNonEmptyReadonlyArray(circle.unwidened) && (workbench.editable || !circle.isGeneral)
+    Array.isNonEmptyReadonlyArray(circle.unwidened) &&
+      !existing &&
+      (workbench.editable || !circle.isGeneral)
       ? Option.some(
           workbench.copy.privateSources({
             channels: sourceNames({
@@ -65,7 +70,7 @@
 <header class="flex flex-col gap-2 border-b border-border/70 px-4 py-3.5 sm:px-5">
   <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
     <div class="flex min-w-48 flex-1 items-center gap-2">
-      {#if canEdit}
+      {#if canRename}
         <CircleEmojiButton
           emoji={circle.emoji}
           label={m.chat_import_circle_emoji_label({ circle: label })}
@@ -85,7 +90,7 @@
         tabindex="-1"
         {@attach ui.focus.heading}
       >
-        {#if canEdit}
+        {#if canRename}
           <label
             class="-mx-1 inline-flex h-8 min-w-0 max-w-full cursor-text items-center gap-1.5 rounded-md px-1 transition-colors hover:bg-muted/50 focus-within:bg-muted/50"
           >
@@ -181,6 +186,10 @@
 
   {#if description}
     <p class="line-clamp-2 max-w-prose text-pretty text-[13px] leading-5">{description}</p>
+  {/if}
+
+  {#if workbench.chat && (circle.included || circle.isGeneral)}
+    <CircleChatSetup {circle} />
   {/if}
 
   {#if circle.isGeneral}

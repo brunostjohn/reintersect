@@ -7,7 +7,7 @@
 
   interface Props {
     item: SetupItem;
-    onSelect: (item: SetupItem) => void;
+    onSelect: (item: SetupItem, event: MouseEvent) => void;
     onSkip: (id: SetupItemId) => void;
   }
 
@@ -17,8 +17,8 @@
   const Icon = $derived(SETUP_ITEM_ICONS[item.id]);
   const segments = $derived(labelSegments(item));
 
-  const handleClick = () => {
-    onSelect(item);
+  const handleClick = (event: MouseEvent) => {
+    onSelect(item, event);
 
     if (sidebar.isMobile) sidebar.setOpenMobile(false);
   };

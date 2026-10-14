@@ -17,7 +17,11 @@
     useCopyConversation,
     useInlineRename,
   } from "$lib/components/agents/hooks";
-  import { isConversationGenerating } from "$lib/components/agents/model";
+  import {
+    conversationTitle,
+    isConversationGenerating,
+    isUntitledConversation,
+  } from "$lib/components/agents/model";
   import {
     AgentAvatar,
     ConversationMenuItems,
@@ -58,7 +62,7 @@
   const isActiveConversation = $derived(getActiveConversationId() === agent.id);
   const isOwner = $derived(agent.memberId === auth.memberId);
   const isShared = $derived(!isOwner || conversationHasShares(agent));
-  const canRename = $derived(!!agent.title && agent.title !== "New Chat");
+  const canRename = $derived(!isUntitledConversation(agent.title));
   const isGenerating = $derived(isConversationGenerating(agent));
   const isAgentInitiated = $derived(conversationIsAgentInitiated(agent));
 
@@ -120,13 +124,12 @@
               href={resolve(`/agents/${agent.id}`)}
               {...props}
               {@attach prefetch.intent}
-              data-sveltekit-preload-code="viewport"
               onclick={closeMobileSidebar}
             >
               {@render agentAvatar()}
               <span class="flex min-w-0 flex-1 items-center gap-1.5">
                 <span class="truncate" class:font-medium={readState.hasUnread}
-                  >{agent.title ?? m.common_labels_new_chat()}</span
+                  >{conversationTitle(agent.title)}</span
                 >
                 {#if isShared}
                   <UsersRound

@@ -9,6 +9,8 @@ import {
   skipOnboardingStep,
 } from "$e2e/fixtures";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
+import { streamMessage } from "$e2e/fixtures/circleChat";
+import { accountMenuButton } from "$e2e/fixtures/identity";
 import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
 import { shortId } from "$e2e/fixtures/shortId";
 import { test } from "$e2e/fixtures/users";
@@ -21,15 +23,8 @@ test.describe("onboarding flows", () => {
     const { name } = await completeWorkspaceSetup({ page });
 
     await expect(page).toHaveURL("/circles/general");
-    await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(
-      page
-        .locator("svelte=MessageBoardPostPreview")
-        .filter({ hasText: `Welcome to ${name}` })
-        .first(),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(accountMenuButton(page, "Test User")).toBeVisible({ timeout: 30_000 });
+    await expect(streamMessage(page, `Welcome to ${name}`)).toBeVisible({ timeout: 30_000 });
 
     // Verify default "General" circle exists in sidebar and people section is empty
     await expect(page.getByTestId("circleButton").filter({ hasText: "General" })).toBeVisible();
@@ -180,7 +175,11 @@ test.describe("onboarding flows", () => {
     await page.getByLabel("Emails").fill(email);
     await page.getByRole("button", { name: "Send Invite", exact: true }).click();
 
-    await expect(page).toHaveURL(/\/settings\/workspace\/invites/);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/settings/workspace/members" &&
+        url.searchParams.get("filter") === "pending",
+    );
     await expect(page.getByText("No invites sent")).toBeVisible();
 
     await context.close();

@@ -66,16 +66,22 @@ const stubGeneration = (calls: Ref.Ref<ReadonlyArray<string>>) =>
   Layer.succeed(
     ReferenceContextGeneration,
     ReferenceContextGeneration.make({
-      generate: ({ trace }) =>
-        Ref.update(calls, Array.append(trace.postId)).pipe(
+      generate: ({ trace }) => {
+        const fixture = Option.fromNullable(trace.postId);
+
+        return Ref.update(calls, Array.appendAll(Option.toArray(fixture))).pipe(
           Effect.zipRight(
-            Option.match(HashMap.get(CANNED, trace.postId), {
-              onNone: () => Effect.fail(new ReferenceContextGenerationError()),
-              onSome: ({ costUsd, output }) =>
-                Effect.succeed({ costUsd, model: "openai/gpt-5.6-luna", output }),
-            }),
+            Option.match(
+              Option.flatMap(fixture, (name) => HashMap.get(CANNED, name)),
+              {
+                onNone: () => Effect.fail(new ReferenceContextGenerationError()),
+                onSome: ({ costUsd, output }) =>
+                  Effect.succeed({ costUsd, model: "openai/gpt-5.6-luna", output }),
+              },
+            ),
           ),
-        ),
+        );
+      },
     }),
   );
 

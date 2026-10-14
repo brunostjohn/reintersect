@@ -32,30 +32,27 @@ interface LoadCircleAgentEmojiOptions {
   readonly reactions: ReadonlyArray<string>;
 }
 
-interface LoadUsableOptions {
+export interface LoadUsableEmojiOptions {
   readonly orgId: string;
-  readonly circleId: string;
+  readonly circleIds: ReadonlyArray<string>;
   readonly seenNames: ReadonlyArray<string>;
 }
 
-const loadUsable = Effect.fn("circleAgent.emoji.usable")(function* ({
+export const loadUsableEmoji = Effect.fn("circleAgent.emoji.usable")(function* ({
   orgId,
-  circleId,
+  circleIds,
   seenNames,
-}: LoadUsableOptions) {
+}: LoadUsableEmojiOptions) {
   const seenLookup = Array.isNonEmptyReadonlyArray(seenNames)
     ? resolveUsableCustomEmoji({
         orgId,
-        circleIds: [circleId],
+        circleIds,
         names: seenNames,
         limit: CIRCLE_AGENT_EMOJI_PALETTE_LIMIT,
       })
     : Effect.succeed({ emoji: Array.empty<UsableCustomEmoji>(), truncated: false });
   const [seen, listed] = yield* Effect.all(
-    [
-      seenLookup,
-      resolveUsableCustomEmoji({ orgId, circleIds: [circleId], limit: LIST_EMOJIS_LIMIT }),
-    ],
+    [seenLookup, resolveUsableCustomEmoji({ orgId, circleIds, limit: LIST_EMOJIS_LIMIT })],
     { concurrency: "unbounded" },
   );
 
@@ -105,7 +102,7 @@ export const loadCircleAgentEmoji = Effect.fn("circleAgent.loadEmoji")(function*
         where: { postId, createdByTeamMemberId: { not: null } },
       }),
       loadPeopleTexts(postId),
-      loadUsable({ orgId, circleId, seenNames: collectShortcodes(material) }),
+      loadUsableEmoji({ orgId, circleIds: [circleId], seenNames: collectShortcodes(material) }),
       customEmojiLegendForTexts({ orgId, texts: material, circleIds: [circleId] }),
     ],
     { concurrency: "unbounded" },

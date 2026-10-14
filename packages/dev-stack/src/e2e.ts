@@ -196,7 +196,6 @@ const startE2eProcesses = Effect.fn("devStack.startE2eProcesses")((run: E2eRun) 
   Effect.gen(function* () {
     const { runtime, lease } = run;
     const environment = createE2eEnvironment(lease, runtime.environment);
-    const frontend = e2eFrontend(run);
     yield* teardownE2e(runtime, lease);
     yield* compose(runtime, lease, ["up", "-d", "redis", "postgres", "meilisearch"], true);
     yield* waitFor(
@@ -223,15 +222,59 @@ const startE2eProcesses = Effect.fn("devStack.startE2eProcesses")((run: E2eRun) 
       [`http-get://127.0.0.1:${lease.ports.e2e.zero}/keepalive`],
       true,
     );
-    yield* runCommand({
-      command: "pnpm",
-      args: frontend.build,
-      cwd: runtime.cwd,
-      environment: frontend.environment,
-    });
     return yield* runManagedProcesses(run);
   }).pipe(Effect.ensuring(teardownE2e(run.runtime, run.lease).pipe(Effect.orDie))),
 );
+
+export const e2eBuild = Effect.fn("devStack.e2eBuild")(function* (runtime: StackRuntime) {
+  const lease = yield* requireLease(runtime);
+  const app = yield* selectE2eApp(runtime);
+  yield* requireE2eLifecycle(runtime, lease);
+  const frontend = e2eFrontend({ runtime, lease, app });
+
+  return yield* runCommand({
+    command: "pnpm",
+    args: frontend.build,
+    cwd: runtime.cwd,
+    environment: frontend.environment,
+  });
+});
+
+interface BuildE2eFrontendOptions {
+  readonly runtime: StackRuntime;
+  readonly app: E2eApp;
+  readonly script: string;
+  readonly environment: Record<string, string | undefined>;
+}
+
+const buildE2eFrontend = Effect.fn("devStack.buildE2eFrontend")(function* ({
+  runtime,
+  app,
+  script,
+  environment,
+}: BuildE2eFrontendOptions) {
+  const machineIdentity = script.includes(":ci")
+    ? [
+        `--token=${environment.INFISICAL_TOKEN ?? ""}`,
+        `--projectId=${environment.INFISICAL_PROJECT_ID ?? ""}`,
+      ]
+    : [];
+
+  return yield* runCommand({
+    command: `${runtime.cwd}/node_modules/.bin/infisical`,
+    args: [
+      "run",
+      "--env=dev",
+      ...machineIdentity,
+      "--",
+      `${runtime.cwd}/node_modules/.bin/bun`,
+      `${runtime.cwd}/packages/dev-stack/src/index.ts`,
+      "e2e-build",
+    ],
+    cwd: `${runtime.cwd}/apps/${app}`,
+    environment,
+  });
+});
 
 export const e2eServices = Effect.fn("devStack.e2eServices")(function* (runtime: StackRuntime) {
   const lease = yield* requireLease(runtime);
@@ -275,16 +318,20 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
               tokenPath,
             });
             yield* reclaimE2ePorts(runtime, result.lease);
+            const environment = createE2eEnvironment(result.lease, {
+              ...runtime.environment,
+              REINTERSECT_STACK_E2E_OWNERSHIP_TOKEN: lifecycle.ownershipToken,
+            });
 
-            return yield* runCommand({
-              command: "pnpm",
-              args: ["--filter", `@reintersect/${app}`, script, ...args],
-              cwd: runtime.cwd,
-              environment: createE2eEnvironment(result.lease, {
-                ...runtime.environment,
-                REINTERSECT_STACK_E2E_OWNERSHIP_TOKEN: lifecycle.ownershipToken,
-              }),
-            }).pipe(
+            return yield* buildE2eFrontend({ runtime, app, script, environment }).pipe(
+              Effect.zipRight(
+                runCommand({
+                  command: "pnpm",
+                  args: ["--filter", `@reintersect/${app}`, script, ...args],
+                  cwd: runtime.cwd,
+                  environment,
+                }),
+              ),
               Effect.ensuring(
                 reclaimE2ePorts(runtime, result.lease).pipe(
                   Effect.tapErrorCause((cause) =>

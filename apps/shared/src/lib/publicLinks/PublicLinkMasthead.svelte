@@ -28,7 +28,8 @@
   const snapshotAt = $derived(link.link.snapshotAt);
   const sharedOn = $derived(SHARED_ON.format(Date.parse(snapshotAt)));
   const sharerIsAuthor = $derived(
-    link.kind === "post" && link.payload.conversation.author.id === sharer.id,
+    (link.kind === "post" && link.payload.conversation.author.id === sharer.id) ||
+      (link.kind === "chatMessage" && link.payload.message.author.id === sharer.id),
   );
   const harness = $derived(
     link.kind === "agentChat"

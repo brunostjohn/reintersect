@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "Catching someone up means reading the chat from where they last read, then summarising it with links to the messages that matter.",
+  "minReads": 1,
+  "reads": [{ "tool": "ReadCircleChat", "args": { "from": "lastRead" } }],
+  "answerIncludes": ["app.reintersect.com/circles/circle-eval#chat-"]
+}

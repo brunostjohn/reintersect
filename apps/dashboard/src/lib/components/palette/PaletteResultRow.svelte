@@ -7,6 +7,7 @@
   import CallTurnRow from "./CallTurnRow.svelte";
   import CircleRow from "./CircleRow.svelte";
   import DecisionRow from "./DecisionRow.svelte";
+  import DirectMessageRow from "./DirectMessageRow.svelte";
   import FileRow from "./FileRow.svelte";
   import ImportedMessageRow from "./ImportedMessageRow.svelte";
   import LinkRow from "./LinkRow.svelte";
@@ -39,6 +40,8 @@
   <LinkRow {result} {onSelect} />
 {:else if result.kind === "importedMessage"}
   <ImportedMessageRow {result} {onSelect} />
+{:else if result.kind === "directMessage"}
+  <DirectMessageRow {result} {onSelect} />
 {:else if result.kind === "agentConversation"}
   <AgentChatRow {result} {onSelect} />
 {:else if result.kind === "call"}

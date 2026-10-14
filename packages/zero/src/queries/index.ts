@@ -1,5 +1,6 @@
 import type { AgentConversationFilter, PaginationDir, TimeStartRow } from "#helpers/index";
 import { type DefaultSchema, defineQueries, type QueryRegistry } from "@reintersect/database/zero";
+import { ACTIVITY_PAGE_SIZE, activityQueries } from "#queries/activity";
 import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
 import { aiQueries } from "#queries/ai";
 import { appStreamQueries } from "#queries/appStreams";
@@ -8,7 +9,10 @@ import { callRecapQueries } from "#queries/callRecap";
 import { callQueries } from "#queries/calls";
 import { chatArchiveQueries } from "#queries/chatArchive";
 import { chatImportQueries } from "#queries/chatImports";
+import { circleChatQueries } from "#queries/circleChat";
+import { circleChatLinkQueries } from "#queries/circleChatLinks";
 import { circleQueries } from "#queries/circles";
+import { circleDiscoverQueries } from "#queries/circlesDiscover";
 import { citationQueries } from "#queries/citations";
 import { connectQueries } from "#queries/connect";
 import { connectorResourceQueries } from "#queries/connectorResources";
@@ -16,10 +20,15 @@ import { conversationNudgeQueries } from "#queries/conversationNudges";
 import { customEmojiQueries } from "#queries/customEmoji";
 import { decisionQueries } from "#queries/decisions";
 import { developerQueries } from "#queries/developer";
+import { dmContextQueries } from "#queries/dmContext";
+import { dmExtrasQueries } from "#queries/dmExtras";
+import { editorDraftQueries } from "#queries/editorDrafts";
 import { eventQueries } from "#queries/events";
 import { favouriteQueries } from "#queries/favourites";
 import { fileQueries } from "#queries/files";
+import { homeQueries } from "#queries/home";
 import { integrationQueries } from "#queries/integrations";
+import { memberProfileQueries } from "#queries/memberProfile";
 import { memoryQueries } from "#queries/memories";
 import { mySearches, mySearchHistory } from "#queries/mySearches";
 import { notificationQueries } from "#queries/notifications";
@@ -36,7 +45,45 @@ import { reviewCommentQueries } from "#queries/reviewComments";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 
-export { EXCLUDED_APP_STREAMS_MAX } from "#queries/appStreams";
+export type { CustomEmojiPageRow } from "#queries/customEmoji";
+export type {
+  DmJointDecisionRow,
+  DmJointDecisionsResult,
+  DmNextCallResult,
+  DmNextCallRow,
+  DmSharedAgentChatRow,
+  DmSharedAgentChatsResult,
+  DmSharedCircleRow,
+  DmSharedCirclesResult,
+  DmWaitingConversationRow,
+  DmWaitingConversationsResult,
+} from "#queries/dmContext";
+export type {
+  DmFollowUpsResult,
+  DmMoveRequestsResult,
+  DmPairMemoriesResult,
+  DmPairStateResult,
+  DmPromiseResult,
+  DmPromisesResult,
+} from "#queries/dmExtras";
+export type {
+  MemberRoleFilter,
+  WorkspaceInvitationPageRow,
+  WorkspaceMemberPageRow,
+} from "#queries/orgs";
+export {
+  ACTIVITY_PAGE_SIZE,
+  type ActivityItemByIdRow,
+  type ActivityItemRow,
+  type ActivityNeedsYouCountRow,
+} from "#queries/activity";
+export {
+  APP_STREAM_LOG_PAGE_SIZE,
+  APP_STREAM_LOG_STREAMS_MAX,
+  type AppStreamLogEntryResult,
+  type AppStreamLogRow,
+  EXCLUDED_APP_STREAMS_MAX,
+} from "#queries/appStreams";
 export {
   CALL_DEBRIEF_SOURCES_MAX,
   type CallDebriefResult,
@@ -47,21 +94,62 @@ export {
   type CallRecapChatMessageRow,
   type CallRecapSegmentRow,
 } from "#queries/callRecap";
-export { CONNECT_ROSTER_LIMIT_MAX } from "#queries/connect";
+export {
+  CIRCLE_BOARD_LIMIT,
+  CIRCLE_CATCH_UP_LIMIT,
+  CIRCLE_CHAT_PAGE_SIZE,
+  CIRCLE_CHAT_PANE_PAGE_SIZE,
+  CIRCLE_FILES_PAGE_SIZE,
+  type CircleChatBoardRow,
+  type CircleChatCardRow,
+  type CircleChatCatchUpRow,
+  type CircleChatConversationByIdRow,
+  type CircleChatConversationRow,
+  type CircleChatFileRow,
+  type CircleChatMembershipRow,
+  type CircleChatNudgeRow,
+  type CircleChatPaneEventByKeyRow,
+  type CircleChatPaneEventRow,
+  type CircleChatStatusRow,
+  type CircleChatStreamEntryRow,
+  type CircleChatStreamRow,
+  CONVERSATIONS_PAGE_SIZE,
+} from "#queries/circleChat";
+export { CIRCLE_LINKS_PAGE_SIZE, type CircleChatLinkRow } from "#queries/circleChatLinks";
+export {
+  CIRCLE_PARTICIPANT_TEAMS_MAX,
+  type CircleMemberPageRow,
+  type MyCirclesResult,
+  type MyUnreadMentionsResult,
+  type RecentParticipantsResult,
+  type WaitingOnMeResult,
+} from "#queries/circles";
+export { CIRCLE_DISCOVER_EXCLUDE_MAX, type CircleDiscoverRow } from "#queries/circlesDiscover";
+export {
+  CONNECT_ROSTER_LIMIT_MAX,
+  CONNECT_ROSTER_PAGE_SIZE,
+  type ConnectRosterPageRow,
+} from "#queries/connect";
 
 type QueryDefinitionTree = {
+  activity: typeof activityQueries;
   agentEnvironmentVariables: typeof agentEnvironmentVariableQueries;
   ai: typeof aiQueries;
   calls: typeof callQueries & typeof callDebriefQueries;
   callRecap: typeof callRecapQueries;
   appStreams: typeof appStreamQueries;
   citations: typeof citationQueries;
-  circles: typeof circleQueries;
+  circles: typeof circleQueries & typeof circleDiscoverQueries;
+  circleChat: typeof circleChatQueries;
+  circleChatLinks: typeof circleChatLinkQueries;
   connect: typeof connectQueries;
   connectorResources: typeof connectorResourceQueries;
   conversationNudges: typeof conversationNudgeQueries;
   customEmoji: typeof customEmojiQueries;
   decisions: typeof decisionQueries;
+  dmContext: typeof dmContextQueries;
+  dmExtras: typeof dmExtrasQueries;
+  drafts: typeof editorDraftQueries;
   orgs: typeof orgQueries;
   panelTabs: typeof panelTabQueries;
   people: typeof personQueries;
@@ -79,8 +167,10 @@ type QueryDefinitionTree = {
   events: typeof eventQueries;
   favourites: typeof favouriteQueries;
   files: typeof fileQueries;
+  home: typeof homeQueries;
   developer: typeof developerQueries;
   integrations: typeof integrationQueries;
+  memberProfile: typeof memberProfileQueries;
   memories: typeof memoryQueries;
   videoAssets: typeof videoAssetQueries;
   videoMomentReactions: typeof videoMomentReactionQueries;
@@ -89,18 +179,24 @@ type QueryDefinitionTree = {
 };
 
 export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = defineQueries({
+  activity: activityQueries,
   agentEnvironmentVariables: agentEnvironmentVariableQueries,
   ai: aiQueries,
   calls: { ...callQueries, ...callDebriefQueries },
   callRecap: callRecapQueries,
   appStreams: appStreamQueries,
   citations: citationQueries,
-  circles: circleQueries,
+  circles: { ...circleQueries, ...circleDiscoverQueries },
+  circleChat: circleChatQueries,
+  circleChatLinks: circleChatLinkQueries,
   connect: connectQueries,
   connectorResources: connectorResourceQueries,
   conversationNudges: conversationNudgeQueries,
   customEmoji: customEmojiQueries,
   decisions: decisionQueries,
+  dmContext: dmContextQueries,
+  dmExtras: dmExtrasQueries,
+  drafts: editorDraftQueries,
   orgs: orgQueries,
   panelTabs: panelTabQueries,
   people: personQueries,
@@ -118,8 +214,10 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   events: eventQueries,
   favourites: favouriteQueries,
   files: fileQueries,
+  home: homeQueries,
   developer: developerQueries,
   integrations: integrationQueries,
+  memberProfile: memberProfileQueries,
   memories: memoryQueries,
   videoAssets: videoAssetQueries,
   videoMomentReactions: videoMomentReactionQueries,
@@ -128,6 +226,37 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
 });
 
 export { SLACK_THREAD_REPLY_LIMIT } from "#queries/chatArchive";
+export {
+  HOME_AROUND_APP_CONVERSATIONS_PER_STREAM,
+  HOME_AROUND_ENTRIES_PER_CIRCLE,
+  HOME_RIVER_AGENT_RUNS_LIMIT,
+  HOME_RIVER_ITEMS_LIMIT,
+  HOME_RIVER_STATUS_CHANGES_LIMIT,
+  HOME_SINCE_AGENT_RUNS_LIMIT,
+  HOME_SINCE_STATUS_CHANGES_LIMIT,
+  type HomeAroundCircleRow,
+  type HomeBriefAgentMessageRow,
+  type HomeBriefMessageRow,
+  type HomeBriefRow,
+  type HomeRiverAgentRunRow,
+  type HomeRiverItemRow,
+  type HomeRiverStatusChangeRow,
+  type HomeSinceAgentRunRow,
+  type HomeSinceStatusChangeRow,
+  type HomeStateRow,
+} from "#queries/home";
+export {
+  type HomeBriefAgentMessageSource,
+  type HomeBriefMessageSource,
+  type HomeBriefReplyOutcome,
+  type HomeBriefSourceRow,
+  homeBriefSourceRowsOf,
+} from "#queries/homeBriefSources";
+export {
+  type HomeSinceAgentRun,
+  type HomeSinceStatusChange,
+  homeSinceEvents,
+} from "#queries/homeSince";
 
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 200;
 export const AGENT_CONVERSATION_MESSAGES_LIMIT = 200;
@@ -138,11 +267,18 @@ export const CALL_RECAP_CHAT_PAGE_SIZE = 50;
 export const CALL_RECAP_TRANSCRIPT_PAGE_SIZE = 100;
 export const CIRCLE_FEED_PAGE_SIZE = 25;
 export const CIRCLE_FEED_MOBILE_PAGE_SIZE = 15;
+export const CIRCLE_MEMBERS_PAGE_SIZE = 50;
+export const CIRCLES_DISCOVER_PAGE_SIZE = 30;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
+export const CUSTOM_EMOJI_PAGE_SIZE = 50;
 export const DM_MESSAGES_PAGE_SIZE = 100;
+export const MEMBER_COUNT_LIMIT = 100;
 export const NOTIFICATIONS_PAGE_SIZE = 100;
+export const PEOPLE_EVERYONE_PAGE_SIZE = MEMBER_COUNT_LIMIT;
 export const PUBLIC_LINKS_PAGE_SIZE = 50;
 export const SLACK_ARCHIVE_PAGE_SIZE = 50;
+export const WORKSPACE_INVITES_PAGE_SIZE = 50;
+export const WORKSPACE_MEMBERS_PAGE_SIZE = 50;
 
 type ConversationEventPageQuery = typeof queries.events.conversationEvents;
 type ConversationEventPageQueryOptions = Parameters<ConversationEventPageQuery>[0];
@@ -341,6 +477,25 @@ export const getAppConversationPageQuery = ({
 }: Parameters<typeof queries.appStreams.conversations>[0]) =>
   queries.appStreams.conversations({ teamId, appStreamId, excludedStreamIds, dir, limit, start });
 
+export const getAppStreamLogPageQuery = ({
+  teamId,
+  streamIds,
+  search,
+  dir,
+  limit,
+  start,
+  inclusive,
+}: Parameters<typeof queries.appStreams.log>[0]) =>
+  queries.appStreams.log({
+    teamId,
+    ...(streamIds === undefined ? {} : { streamIds }),
+    ...(search === undefined ? {} : { search }),
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
+
 export const getInitialAppConversationPageQuery = (
   options: Pick<
     Parameters<typeof queries.appStreams.conversations>[0],
@@ -390,6 +545,113 @@ export const getCallRecapChatPageQuery = ({
     ...(inclusive === undefined ? {} : { inclusive }),
   });
 
+export const getCircleChatStreamPageQuery = ({
+  teamId,
+  dir,
+  limit,
+  start,
+  inclusive,
+}: Parameters<typeof queries.circleChat.stream>[0]) =>
+  queries.circleChat.stream({
+    teamId,
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
+
+export const getCircleChatPaneEventsPageQuery = ({
+  teamId,
+  postId,
+  dir,
+  limit,
+  start,
+  inclusive,
+}: Parameters<typeof queries.circleChat.paneEvents>[0]) =>
+  queries.circleChat.paneEvents({
+    teamId,
+    postId,
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
+
+export const getCircleChatConversationsPageQuery = ({
+  teamId,
+  tab,
+  since,
+  phases,
+  circleStatusIds,
+  participant,
+  search,
+  sort,
+  dir,
+  limit,
+  start,
+  inclusive,
+}: Parameters<typeof queries.circleChat.conversations>[0]) =>
+  queries.circleChat.conversations({
+    teamId,
+    tab,
+    ...(since === undefined ? {} : { since }),
+    ...(phases === undefined ? {} : { phases }),
+    ...(circleStatusIds === undefined ? {} : { circleStatusIds }),
+    ...(participant === undefined ? {} : { participant }),
+    ...(search === undefined ? {} : { search }),
+    ...(sort === undefined ? {} : { sort }),
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
+
+export const getCircleChatFilesPageQuery = ({
+  teamId,
+  type,
+  search,
+  dir,
+  limit,
+  start,
+  inclusive,
+}: Parameters<typeof queries.circleChat.files>[0]) =>
+  queries.circleChat.files({
+    teamId,
+    ...(type === undefined ? {} : { type }),
+    ...(search === undefined ? {} : { search }),
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
+
+export const getCircleChatLinksPageQuery = ({
+  teamId,
+  search,
+  dir,
+  limit,
+  start,
+  inclusive,
+}: Parameters<typeof queries.circleChatLinks.links>[0]) =>
+  queries.circleChatLinks.links({
+    teamId,
+    ...(search === undefined ? {} : { search }),
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
+
+export const getActivityNeedsYouPageQuery = ({
+  limit,
+  dir,
+  start,
+}: Parameters<typeof queries.activity.needsYou>[0]) =>
+  queries.activity.needsYou({ limit, dir, start });
+
+export const getInitialActivityNeedsYouQuery = () =>
+  getActivityNeedsYouPageQuery({ limit: ACTIVITY_PAGE_SIZE, dir: "backward", start: null });
+
 export const getDmMessagesPageQuery = ({
   personId,
   dir,
@@ -427,6 +689,22 @@ export const getInitialDmMessagesQuery = (options: { personId: string }) =>
     ...options,
     dir: "backward",
     limit: DM_MESSAGES_PAGE_SIZE,
+    start: null,
+  });
+
+export const getPeopleEveryonePageQuery = ({
+  search,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.people.everyonePage>[0]) =>
+  queries.people.everyonePage({ search, dir, limit, start });
+
+export const getInitialPeopleEveryoneQuery = (search?: string) =>
+  getPeopleEveryonePageQuery({
+    search,
+    dir: "forward",
+    limit: PEOPLE_EVERYONE_PAGE_SIZE,
     start: null,
   });
 
@@ -486,3 +764,78 @@ export const getMyPublicRecapsPageQuery = ({
   start,
 }: Parameters<typeof queries.publicLinks.myRecaps>[0]) =>
   queries.publicLinks.myRecaps({ dir, limit, start });
+
+export const getWorkspaceMembersPageQuery = ({
+  search,
+  role,
+  excludeSelf,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.orgs.memberPage>[0]) =>
+  queries.orgs.memberPage({ search, role, excludeSelf, dir, limit, start });
+
+export const getWorkspaceMembersCountQuery = (
+  role?: Parameters<typeof queries.orgs.memberPage>[0]["role"],
+) =>
+  getWorkspaceMembersPageQuery({ role, dir: "backward", limit: MEMBER_COUNT_LIMIT, start: null });
+
+export const getWorkspaceInvitesPageQuery = ({
+  search,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.orgs.invitationPage>[0]) =>
+  queries.orgs.invitationPage({ search, dir, limit, start });
+
+export const getCircleMembersPageQuery = ({
+  circleSlug,
+  search,
+  role,
+  excludeSelf,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.circles.memberPage>[0]) =>
+  queries.circles.memberPage({ circleSlug, search, role, excludeSelf, dir, limit, start });
+
+export const getCircleMembersCountQuery = ({
+  circleSlug,
+  role,
+}: Pick<Parameters<typeof queries.circles.memberPage>[0], "circleSlug" | "role">) =>
+  getCircleMembersPageQuery({
+    circleSlug,
+    role,
+    dir: "backward",
+    limit: MEMBER_COUNT_LIMIT,
+    start: null,
+  });
+
+export const getCirclesDiscoverPageQuery = ({
+  search,
+  since,
+  excludeTeamIds,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.circles.discoverPage>[0]) =>
+  queries.circles.discoverPage({ search, since, excludeTeamIds, dir, limit, start });
+
+export const getConnectRosterPageQuery = ({
+  teamId,
+  peerId,
+  search,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.connect.rosterPage>[0]) =>
+  queries.connect.rosterPage({ teamId, peerId, search, dir, limit, start });
+
+export const getCustomEmojiPageQuery = ({
+  teamId,
+  search,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.customEmoji.page>[0]) =>
+  queries.customEmoji.page({ teamId, search, dir, limit, start });

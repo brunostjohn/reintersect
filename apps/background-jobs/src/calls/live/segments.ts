@@ -2,7 +2,7 @@ import type {
   AwayTracker,
   CallEcho,
   CircleMember,
-  ListenerCall,
+  ListeningCall,
   LiveSegmentDraft,
   LiveTranscriptSegment,
   OpenedListenSession,
@@ -68,7 +68,7 @@ const toSegment = ({ listen, draft, seq }: ToSegmentOptions): LiveTranscriptSegm
 });
 
 export interface SegmentWriterOptions {
-  readonly call: ListenerCall;
+  readonly call: ListeningCall;
   readonly session: RoomSession;
   readonly listen: OpenedListenSession;
   readonly circleMembers: ReadonlyArray<CircleMember>;
@@ -178,17 +178,21 @@ export const makeSegmentWriter = Effect.fn("calls.live.segmentWriter")(function*
       ),
     ).pipe(
       Effect.flatMap((window) =>
-        hooks.onSegment({
-          callId: call.callId,
-          organizationId: call.organizationId,
-          teamId: call.teamId,
-          postId: call.postId,
-          teamSlug: call.teamSlug,
-          transcriptVersion: segment.transcriptVersion,
-          createdByMemberId: call.createdByMemberId,
-          createdByUserId: call.createdByUserId,
-          segment,
-          window,
+        Option.match(call.circle, {
+          onNone: () => Effect.succeedNone,
+          onSome: (circleCall) =>
+            hooks.onSegment({
+              callId: circleCall.callId,
+              organizationId: circleCall.organizationId,
+              teamId: circleCall.teamId,
+              postId: circleCall.postId,
+              teamSlug: circleCall.teamSlug,
+              transcriptVersion: segment.transcriptVersion,
+              createdByMemberId: circleCall.createdByMemberId,
+              createdByUserId: circleCall.createdByUserId,
+              segment,
+              window,
+            }),
         }),
       ),
       Effect.timeout(LIVE_HOOK_TIMEOUT),

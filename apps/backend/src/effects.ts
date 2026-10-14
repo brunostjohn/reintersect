@@ -39,6 +39,7 @@ import { ServerZero, ServerZeroDatabaseLive } from "@reintersect/zero/server";
 import { Cause, Channel, type Effect, Layer, ManagedRuntime, Sink, Stream } from "effect";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { NodeInspectSymbol } from "effect/Inspectable";
+import { CircleChatLayer } from "#circleChat/layer";
 import { LoggerLayer } from "#log";
 import {
   ConnectorResourcesLayer,
@@ -113,6 +114,7 @@ const RuntimeLive = MainLiveUnmemoized.pipe(
   Layer.merge(BackgroundJobs.Default),
   Layer.merge(Notifications.Default),
   Layer.merge(CallSideEffectsLayer),
+  Layer.merge(CircleChatLayer),
   Layer.provide(Layer.scope),
 );
 
@@ -130,6 +132,7 @@ export const MainLive = Layer.memoize(
     Layer.merge(BackgroundJobs.Default),
     Layer.merge(Notifications.Default),
     Layer.merge(CallSideEffectsLayer),
+    Layer.merge(CircleChatLayer),
   ),
 );
 

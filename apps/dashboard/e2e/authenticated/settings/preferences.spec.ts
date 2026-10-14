@@ -180,6 +180,7 @@ test.describe("Send key behavior", () => {
     await setSendKey(adminPage, "Send replies with", "Enter");
 
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

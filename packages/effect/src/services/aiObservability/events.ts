@@ -4,6 +4,7 @@ import type {
   AiObservabilitySettings,
   AiOutcome,
   AiTraceContext,
+  CaptureEmbeddingOptions,
   CaptureGenerationOptions,
   CaptureSpanOptions,
   CaptureTraceOptions,
@@ -24,12 +25,13 @@ import { analyticsAppVersion, analyticsEnvironment } from "#services/analytics/u
 
 const MS_PER_SECOND = 1000;
 const DEFAULT_GENERATION_SPAN_NAME = "generation";
+const DEFAULT_EMBEDDING_SPAN_NAME = "embedding";
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 
 type Properties = Record<string, unknown>;
 
-type AiEventName = "$ai_generation" | "$ai_span" | "$ai_trace";
+type AiEventName = "$ai_generation" | "$ai_embedding" | "$ai_span" | "$ai_trace";
 
 const seconds = (milliseconds: number) => milliseconds / MS_PER_SECOND;
 
@@ -104,7 +106,7 @@ const buildEvent = ({ event, trace, startedAt, properties }: BuildEventOptions):
   properties,
 });
 
-const httpStatus = (options: CaptureGenerationOptions) => {
+const httpStatus = (options: Pick<CaptureGenerationOptions, "httpStatus" | keyof AiOutcome>) => {
   if (options.httpStatus !== undefined) return options.httpStatus;
   if (options.cancelled === true) return undefined;
   return options.error === undefined ? HTTP_OK : (options.error.status ?? HTTP_SERVER_ERROR);
@@ -171,6 +173,46 @@ export const buildGenerationEvent = ({
       ...costProperties({ costPolicy: route.costPolicy, totalCostUsd: options.totalCostUsd }),
       ...outcomeProperties(options, context),
       ...generationContent(options, context),
+      ...options.properties,
+    },
+  });
+};
+
+interface BuildEmbeddingEventOptions extends EventContext {
+  readonly options: CaptureEmbeddingOptions;
+}
+
+export const buildEmbeddingEvent = ({
+  options,
+  trace,
+  settings,
+}: BuildEmbeddingEventOptions): EventMessage => {
+  const context = { trace, settings };
+  const route = providerRoute(options.modelProvider);
+
+  return buildEvent({
+    event: "$ai_embedding",
+    trace,
+    startedAt: options.startedAt,
+    properties: {
+      ...commonProperties(context),
+      ...defined({
+        $ai_span_id: options.spanId ?? createId(),
+        $ai_span_name: options.spanName ?? DEFAULT_EMBEDDING_SPAN_NAME,
+        $ai_parent_id: trace.parentId ?? trace.traceId,
+        $ai_model: options.model,
+        $ai_provider: route.provider,
+        $ai_base_url: route.baseUrl,
+        $ai_request_url: options.requestUrl,
+        $ai_latency: seconds(options.latencyMs),
+        $ai_http_status: httpStatus(options),
+        $ai_input_tokens: options.inputTokens ?? 0,
+        embedding_input_count: options.inputCount,
+        embedding_dimensions: options.dimensions,
+        model_provider: options.modelProvider,
+      }),
+      ...costProperties({ costPolicy: route.costPolicy, totalCostUsd: options.totalCostUsd }),
+      ...outcomeProperties(options, context),
       ...options.properties,
     },
   });

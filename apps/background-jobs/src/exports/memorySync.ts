@@ -91,6 +91,8 @@ export const connectorResourceSignalsDeduplication = (
 
 export const REFERENCE_CONTEXT_POST_HOST_KEY = "post";
 
+const REFERENCE_CONTEXT_COMMENT_HOST_PREFIX = "comment";
+
 export const referenceContextHostKey = (commentId: string | null) =>
   commentId ?? REFERENCE_CONTEXT_POST_HOST_KEY;
 
@@ -110,17 +112,18 @@ export const REFERENCE_CONTEXT_JOB_OPTIONS = {
 } as const;
 
 export interface ReferenceContextKeyOptions {
+  readonly commentId: string | null;
   readonly externalRef: string;
-  readonly hostKey: string;
-  readonly postId: string;
+  readonly postId: string | null;
 }
 
-export const referenceContextDeduplication = ({
-  externalRef,
-  hostKey,
-  postId,
-}: ReferenceContextKeyOptions) => ({
-  id: `reference-context:${postId}:${hostKey}:${externalRef}`,
+const referenceContextHostId = ({ commentId, postId }: ReferenceContextKeyOptions) =>
+  commentId === null
+    ? `${postId}:${REFERENCE_CONTEXT_POST_HOST_KEY}`
+    : `${REFERENCE_CONTEXT_COMMENT_HOST_PREFIX}:${commentId}`;
+
+export const referenceContextDeduplication = (options: ReferenceContextKeyOptions) => ({
+  id: `reference-context:${referenceContextHostId(options)}:${options.externalRef}`,
   ttl: REFERENCE_CONTEXT_DEDUPLICATION_TTL_MS,
   extend: true,
   replace: true,

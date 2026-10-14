@@ -2,7 +2,7 @@
   import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
   import { Badge } from "@reintersect/ui";
-  import { useCircleCalls } from "./circleCalls.svelte";
+  import { usePostCallCount } from "./circleCalls.svelte";
 
   interface Props {
     postId: string;
@@ -10,9 +10,9 @@
 
   const { postId }: Props = $props();
 
-  const circleCalls = useCircleCalls();
+  const calls = usePostCallCount(() => postId);
 
-  const count = $derived(circleCalls?.countForPost(postId) ?? 0);
+  const count = $derived(calls.current);
 </script>
 
 {#if count > 0}

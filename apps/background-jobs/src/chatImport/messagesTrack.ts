@@ -111,7 +111,7 @@ const completeMessagesTrack = Effect.fn("chatImport.completeMessagesTrack")(func
     onNone: () => Effect.void,
     onSome: ([analytics, { messages, threads }]) =>
       analytics.capture("import_messages_completed", {
-        history_mode: "archive",
+        history_mode: row.historyMode,
         import_id: importId,
         provider: row.provider,
         circles,

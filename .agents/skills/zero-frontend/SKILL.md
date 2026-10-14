@@ -178,6 +178,13 @@ Required behavior:
 - Paging is armed by **pixel distance** to a run edge, and the component pages in both directions
   on its own. Do not add manual scroll-position paging on top.
 
+A row that holds open inline UI, such as a rename editor or an open role select, stays mounted
+when its key is in `pinnedRowKeys`: a loaded pinned row keeps rendering and measuring at its
+virtual position while the reader scrolls it out of range. Keys that are not loaded are ignored,
+so a pin never fetches, lands, or pages. Pass keys exactly as `getRowKey` returns them, derive the
+list from the open-editor state so the pin clears when the editor closes, and use
+`controller.ensureVisible` rather than a pin to bring a row into view.
+
 ### The loaded-run model
 
 The list holds exactly one contiguous run of loaded rows, with no holes and no synthesized
@@ -193,10 +200,21 @@ surface must respect:
 - `itemSize` is load-bearing, not decorative. Freshly landed rows are unmeasured and are sized with
   it, so one landed page buys exactly `pageSize × itemSize` pixels of runway, and the paging
   lookahead is capped against that product. Set it to the surface's **median measured pitch**
-  (feed 340, thread 200, DMs 96, notifications 72). A surface whose rows routinely measure far
+  (feed 340, thread 200, notifications 72). A surface whose rows routinely measure far
   taller than `itemSize` has less margin before paging chains than its numbers suggest. A surface
-  that passes `estimateRowSize` (only agent chat, at 96) keeps `itemSize` at or below the mean
-  estimated pitch instead; see "Agent chat rows" below.
+  that passes `estimateRowSize` (agent chat at 96, circle chat and DMs at 51) keeps `itemSize`
+  at or below the mean estimated pitch instead; see "Agent chat rows" below.
+- Estimate rows exactly where the row's own data allows. A first measure that differs from the
+  estimate makes `resizeItem` write a scroll correction for rows above the fold and flush Svelte
+  synchronously once per row, which was 100–300ms of a dev flick on chat and DMs. Circle chat
+  and DMs share `chat/chatRowEstimate.ts` (message 51, grouped 25, reply line +20, reactions +38,
+  chip or reminder line +28, divider +40, anchor 144, move link row 30): DMs map their rows
+  through `dms/chatRows.ts` first. Both price rows from their neighbours and fall back to
+  `itemSize` for trays, images, calls, move request cards and other variable content. The chip or
+  reminder line is not on the row: each list calls `provideChatExtras` once
+  (`chatSurface/chatExtras.svelte.ts`) and passes its `has` to the estimate as `hasExtras`, so a
+  message is priced with the line exactly when the list-level map holds a promise or a reminder
+  for it. The pane's `pane/paneRowEstimate.ts` adds the same +28.
 
 ### Row liveness, rowSync, and the park window
 
@@ -241,11 +259,36 @@ Every surface therefore builds its page queries through the shared canonical bui
 `pageSize` comes from the exported `*_PAGE_SIZE` constants. Never inline a paginated query call in a
 surface or a prefetch — add or reuse a builder so both sides share one construction.
 
+### Preload policy
+
+Full rules: `docs/architecture/zero.mdx`, "Preload policy". In short:
+
+- **Intent.** Navigation targets use `usePrefetchIntent` from `$lib/prefetches/usePrefetchIntent.svelte`
+  and gate `usePrefetch` on `intent.active`. Hover arms after a 150 ms rest following real pointer
+  movement (`PREFETCH_INTENT_REST_MS`); `focusin` and primary `pointerdown` arm at once; touch never
+  arms hover. Circle chat pane openers attach the shell's `PaneIntent`
+  (`{@attach interaction.paneIntent?.attach({ postId, replyId })}`; only hosts that open the pane in
+  place inject one); the shell owns the one `useCirclePanePrefetch`. A list of links to one kind of
+  destination shares one `createRouteIntent()` (settings nav). Both are single-slot `SlotIntent`s
+  from `$lib/prefetches/slotIntent.svelte`. Never mount a prefetch hook per row.
+- **Code.** SvelteKit's body-level hover preload already loads route code for every `<a href>`.
+  Never call `preloadCode` for an anchor and never use viewport or eager code preloads. `goto`
+  buttons use `preloadRouteCode({ route, href })` on intent. Anchors that open the pane in place
+  carry `data-sveltekit-preload-data="off"`.
+- **Args.** Copy the destination's first-paint query construction exactly (prefetch-shape law);
+  intent preloads use `INTENT_PREFETCH_TTL`.
+- **Budget.** `intentLeases` (two slots, LRU) is shared by every intent owner; the oldest is revoked
+  when a third arms. Release is not cancellation (Zero keeps the query for its TTL), so the rest
+  gate is what prevents storms.
+- **No storms.** No per-visible-row, per-mounted-row, on-scroll or whole-list-on-mount preloads.
+  App-wide warmers wait for idle and the startup reveal (`AppPrefetches`).
+- **Check it.** In development, `__reintersectPreloads.counts` in the browser console reports held,
+  in-flight and started preloads; `localStorage["reintersect:preload-debug"] = "1"` logs each one.
+
 ### Bottom-anchored lists (DMs)
 
 The DM thread runs on the same component with `listDir="forward"` and `initialAnchor="end"`. It
-needs no `count` and no estimator: an end anchor seeds the run from the newest page and pages
-backward from there.
+needs no `count`: an end anchor seeds the run from the newest page and pages backward from there.
 
 The DM scroll container is a flex column with a `flex-grow` filler above the list, so short DM
 threads sit at the bottom. That filler is DM-only — the agent chat deliberately omits it so a
@@ -271,6 +314,33 @@ scrolling is calm; leaving a 1600px band downgrades them. Gate behavior on `inte
   `{#if interactive.ready}` wrapper swap remounts the entire row subtree on every band crossing
   and paints as a visible flicker. Render menu *contents* only while open
   (`{#if contextMenuOpen}`).
+- Long lists share one menu. Circle chat and Conversations wrap the list in a single
+  `DropdownContextMenu.Root` + `Area` (`ChatListMenu`, `ConversationListMenu`) and keep the open row
+  in a `ListRowMenu` (`circleChat/listRowMenu.svelte.ts`): rows register `(id, () => row)` from an
+  effect keyed on a `$derived` id (so data updates never re-register and close the menu), the "…"
+  is a plain button wrapped in `DropdownContextMenu.Button` that calls `openFrom(id)` first, and
+  `shouldOpen` resolves the row from the event target's row attribute. Right-click works on rows
+  that have not gone live, and the per-row Bits Roots, Areas and Triggers disappear from mount.
+- Static stand-ins must be the final pixels: `Timestamp live={false}` (plain `<time>`),
+  `FacehashAvatar` without an image (plain spans), `StatusChip` before hover (plain button). Paint
+  presence from the set already in memory; nothing visible may pop in when a row goes live.
+- Going live is not engaging. Controls a reader never sees until they touch the row stay cheap
+  after the upgrade too: `ChatMessageActions` renders raw stand-in `<button>`s (same classes and
+  labels, no `Button`, icon, tooltip or Bits trigger) until the row is hovered, a toolbar button
+  takes focus, or the picker opens, then swaps in place with a focus handoff (and replays a click
+  on "…"); `ChatReactions` keeps its add-reaction stand-in until that button is hovered, focused
+  or clicked; `MemberHoverCard` creates its hover and prefetch state on the first pointer or focus
+  event. Rows mount `ChatReactions`, `ChatMessageExtras` and the per-message reference host only
+  when the row has reactions, extras or a reference block.
+- Fast flings need a resting runway: chat and Conversations mount 800px of rows past each edge
+  (`overscan={Math.ceil(800 / itemSize)}`). Circle chat and DMs start at an overscan of 1 and widen
+  to that runway 250ms after mount (`useSettledOverscan` in `circleChat/chat/chatScroller.svelte.ts`),
+  as agent chat does, so the first paint mounts only the visible rows. A velocity-scaled runway
+  measured no better and worsened p95 frames; it is not used.
+- A static stand-in that swaps to an interactive one on hover or focus must hand focus over to the
+  new element and must not swap under a touch: a touch's pointer events stay on the element it
+  started on, so a swap on `pointerenter` swallows the tap. Arm on mouse `pointerenter`, on keyboard
+  focus (with a focus handoff), and on click (`ChatReactions`, `ChatTimestamp`).
 - Children snippets never render zero-height. When a stitched relation is still missing
   (e.g. a feed event whose `post` has not streamed in), render the surface skeleton at the
   row's estimated height — a zero-height wrapper makes everything below it sweep through the

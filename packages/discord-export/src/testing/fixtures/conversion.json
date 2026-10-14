@@ -361,12 +361,12 @@
     }
   },
   {
-    "name": "spoiler keeps text",
+    "name": "spoiler hides text",
     "message": {
       "content": "the answer is ||**42**||"
     },
     "expected": {
-      "plainText": "the answer is 42",
+      "plainText": "the answer is (spoiler)",
       "content": {
         "type": "doc",
         "content": [
@@ -379,12 +379,7 @@
               },
               {
                 "type": "text",
-                "text": "42",
-                "marks": [
-                  {
-                    "type": "bold"
-                  }
-                ]
+                "text": "(spoiler)"
               }
             ]
           }

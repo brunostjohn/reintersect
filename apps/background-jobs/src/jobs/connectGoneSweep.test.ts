@@ -10,6 +10,7 @@ import {
   DISCORD_PEER_ID,
   DISCORD_TEST_NOW,
   DiscordDeliveryTestLayer,
+  HOST_TEAM_ID,
   INSTALLATION_ID,
   setupDiscordConnection,
 } from "#connect/discord/testFixtures";
@@ -126,6 +127,63 @@ describe("ConnectGoneSweep", () => {
 
       expect(target).toMatchObject({ status: "gone", statusReason: "workspace_deleted" });
     }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("disconnects the chat peers of a deleted host circle and cancels their rows", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+      yield* insertDeliveries(SLACK_PEER_ID, [{ sourceRowId: "pending-1" }]);
+      yield* db.team.delete({ where: { id: "connect-host-team" } });
+
+      yield* ConnectGoneSweep.run({}, Option.none());
+
+      const slack = yield* loadPeer(SLACK_PEER_ID);
+      const host = yield* loadPeer(HOST_PEER_ID);
+      const target = yield* loadPeer(TARGET_PEER_ID);
+
+      expect(slack).toMatchObject({
+        status: "disconnected",
+        statusReason: "disconnected_by_host",
+        disconnectedAt: new Date(NOW),
+        rosterFrozenAt: new Date(NOW),
+      });
+      expect(yield* states(SLACK_PEER_ID)).toEqual(["cancelled"]);
+      expect(host.status).toBe("gone");
+      expect(target.status, "a Reintersect copy keeps its deleted-circle banner").toBe("active");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("releases the Discord peer of a deleted host circle", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, guild, bot } = yield* setupDiscordConnection("launch");
+
+      yield* db.team.delete({ where: { id: HOST_TEAM_ID } });
+
+      yield* ConnectGoneSweep.run({}, Option.none());
+
+      const peer = yield* loadPeer(DISCORD_PEER_ID);
+      const installation = yield* db.connectChatInstallation.findUniqueOrThrow({
+        where: { id: INSTALLATION_ID },
+      });
+      const members = yield* emulator.members(guild.id);
+
+      expect(peer).toMatchObject({
+        status: "disconnected",
+        statusReason: "disconnected_by_host",
+        rosterFrozenAt: new Date(DISCORD_TEST_NOW),
+      });
+      expect(yield* emulator.webhooks(channel.id)).toEqual([]);
+      expect(
+        yield* db.connectChatPeerSecret.findUnique({ where: { peerId: DISCORD_PEER_ID } }),
+      ).toBeNull();
+      expect(Array.map(members, ({ userId }) => userId)).not.toContain(bot.userId);
+      expect(installation.status).toBe("revoked");
+    }).pipe(Effect.provide(DiscordDeliveryTestLayer)),
   );
 
   it.effect("revokes a Slack peer whose installation was revoked over 30 days ago", () =>

@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "@reintersect/database/generatedClient
 import type { ConnectStateLink, ConnectStateSummary, SeedInvite } from "./types";
 import { createHmac } from "node:crypto";
 import { Array, Option } from "effect";
+import { seedConversationSurfaces } from "./circleChat";
 import { seedGlobex, seedNorthwind, seedStarkIndustries } from "./connectStatesAwaiting";
 import { seedVandelayImports } from "./connectStatesImport";
 import { SEED_PREFIX } from "./connectStatesKit";
@@ -71,7 +72,7 @@ export const seedConnectStates = async (db: PrismaClient) => {
   const sandboxFabiaMemberId = await sandboxMemberId(db, FABIA_USER_ID);
   const now = new Date();
 
-  return db.$transaction(
+  const described = await db.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT set_config('reintersect.connect_capture', 'off', true)`;
       await resetConnectStates(tx);
@@ -101,6 +102,14 @@ export const seedConnectStates = async (db: PrismaClient) => {
     },
     { timeout: SEED_TRANSACTION_TIMEOUT_MS, maxWait: SEED_TRANSACTION_MAX_WAIT_MS },
   );
+  const seededTeams = await db.team.findMany({ where: { id: OWNED }, select: { id: true } });
+
+  await seedConversationSurfaces(
+    db,
+    Array.map(seededTeams, ({ id }) => id),
+  );
+
+  return described;
 };
 
 const inviteState = ({ consumedAt, expiresAt }: SeedInvite, now: Date) => {

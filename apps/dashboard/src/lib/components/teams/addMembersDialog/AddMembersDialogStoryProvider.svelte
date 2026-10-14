@@ -1,22 +1,33 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
   import type { Snippet } from "svelte";
+  import type { StoryZeroView } from "$lib/components/agents/storyZero";
+  import type {
+    StoryCircleMember,
+    StoryRows,
+    StoryWorkspaceMember,
+  } from "$lib/components/ui/settings/parts/members/membersStoryZero";
+  import { Array, Order, pipe, Schema } from "effect";
   import { setContext } from "svelte";
+  import { COMPLETE } from "$lib/components/agents/storyZero";
   import { addMembersDialogState } from "$lib/components/teams/addMembersDialogState.svelte";
+  import {
+    circleMemberList,
+    personMatches,
+    STORY_CIRCLE_ID,
+    STORY_CIRCLE_MEMBERS,
+    STORY_MANY_MEMBERS,
+    settledView,
+    storyCircleMember,
+  } from "$lib/components/ui/settings/parts/members/membersStoryZero";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
 
-  type OrgMember = QueryResultType<
-    typeof import("@reintersect/zero").queries.orgs.orgMembers
-  >[number];
-  type CircleMember = QueryResultType<
-    typeof import("@reintersect/zero").queries.circles.members
-  >[number];
-  type StoryMemberRole = "admin" | "member" | "owner";
+  type StoryMemberRole = StoryCircleMember["role"];
 
   interface StoryMutationRequest {
     args?: {
       memberId?: string;
-      members?: Array<{ id: string; memberId: string; role: StoryMemberRole }>;
+      members?: ReadonlyArray<{ id: string; memberId: string; role: StoryMemberRole }>;
       role?: StoryMemberRole;
     };
     mutator?: { mutatorName?: string };
@@ -24,82 +35,99 @@
 
   interface Props {
     children: Snippet;
-    circleMembers?: CircleMember[];
+    circleMembers?: StoryCircleMember[];
+    workspaceMembers?: ReadonlyArray<StoryWorkspaceMember>;
     open?: boolean;
     state?: "populated" | "loading" | "error" | "empty";
   }
 
-  const user = (id: string, firstName: string, lastName: string) =>
-    ({
-      id: `user-${id}`,
-      firstName,
-      lastName,
-      name: `${firstName} ${lastName}`,
-      email: `${id}@example.com`,
-      image: null,
-    }) as NonNullable<OrgMember["user"]>;
+  const InviteSearchArgs = Schema.Struct({
+    search: Schema.optional(Schema.String),
+    limit: Schema.Number,
+  });
 
-  const members = [
-    { id: "member-fabia", userId: "user-fabia", user: user("fabia", "Fabia", "Becaus") },
-    { id: "member-bruno", userId: "user-bruno", user: user("bruno", "Bruno", "St John") },
-  ] as OrgMember[];
-  const initialCircleMembers = [
-    {
-      id: "circle-member-fabia",
-      memberId: "member-fabia",
-      role: "member",
-      member: members[0],
-    },
-  ] as CircleMember[];
+  const STORY_CIRCLE = {
+    id: STORY_CIRCLE_ID,
+    emoji: "🎛️",
+    name: "Design systems",
+    slug: "design-systems",
+  };
+
+  const NEWEST_FIRST = Order.mapInput(
+    Order.reverse(Order.number),
+    (member: StoryWorkspaceMember) => member.createdAt,
+  );
 
   let {
     children,
-    circleMembers = $bindable(initialCircleMembers),
+    circleMembers = $bindable([...STORY_CIRCLE_MEMBERS]),
+    workspaceMembers = STORY_MANY_MEMBERS,
     open = false,
     state: fixtureState = "populated",
   }: Props = $props();
 
-  const view = (getCurrent: () => unknown) => ({
-    get current() {
-      if (fixtureState === "loading" || fixtureState === "error") return undefined;
-      return getCurrent();
-    },
-    get details() {
-      if (fixtureState === "loading") return { type: "unknown" as const };
-      if (fixtureState === "error") {
-        return { type: "error" as const, error: { message: "Members unavailable" } };
-      }
-      return { type: "complete" as const };
-    },
-    destroy: () => undefined,
-    updateTTL: () => undefined,
+  function fixtureRows<Row>(rows: ReadonlyArray<Row>): StoryRows<Row> {
+    if (fixtureState === "loading" || fixtureState === "error") return fixtureState;
+    if (fixtureState === "empty") return [];
+
+    return rows;
+  }
+
+  const memberList = $derived(circleMemberList(fixtureRows(circleMembers)));
+  const inviteViews = $derived.by(() => {
+    const rows = fixtureRows(workspaceMembers);
+    const joined = new Map(circleMembers.map((teamMember) => [teamMember.memberId, teamMember]));
+    const views = new Map<string, StoryZeroView>();
+
+    return (args: unknown) => {
+      const key = JSON.stringify(args);
+      const cached = views.get(key);
+
+      if (cached !== undefined) return cached;
+
+      const { search, limit } = Schema.decodeUnknownSync(InviteSearchArgs)(args);
+      const matches = pipe(
+        rows === "loading" || rows === "error" ? [] : rows,
+        Array.filter((member) => personMatches(member.user, search)),
+        Array.sort(NEWEST_FIRST),
+        Array.take(limit),
+        Array.map((member) => ({ ...member, teamMember: joined.get(member.id) })),
+      );
+      const view = settledView(rows, matches);
+      views.set(key, view);
+
+      return view;
+    };
   });
+
+  const viewFor = (queryName: string | undefined, args: unknown): StoryZeroView => {
+    if (queryName === "circles.findBySlug") return settledView(fixtureRows([]), STORY_CIRCLE);
+    if (queryName === "circles.memberPage") return memberList.page(args);
+    if (queryName === "circles.memberRow") return memberList.single(args);
+    if (queryName === "orgs.circleInviteSearch") return inviteViews(args);
+
+    return { current: undefined, details: COMPLETE };
+  };
+
+  const addMembers = (additions: NonNullable<StoryMutationRequest["args"]>["members"] = []) => {
+    circleMembers = [
+      ...circleMembers,
+      ...additions.flatMap((entry) => {
+        const member = workspaceMembers.find(({ id }) => id === entry.memberId);
+
+        return member ? [storyCircleMember(member, entry.role, 0)] : [];
+      }),
+    ];
+  };
 
   const mutationResult = (request: StoryMutationRequest) => {
     const mutatorName = request.mutator?.mutatorName;
     const { args } = request;
 
     switch (mutatorName) {
-      case "teamMember.batchAdd": {
-        const additions = args?.members ?? [];
-        circleMembers = [
-          ...circleMembers,
-          ...additions.flatMap((entry) => {
-            const member = members.find(({ id }) => id === entry.memberId);
-            return member
-              ? [
-                  {
-                    id: entry.id,
-                    memberId: entry.memberId,
-                    role: entry.role,
-                    member,
-                  } as CircleMember,
-                ]
-              : [];
-          }),
-        ];
+      case "teamMember.batchAdd":
+        addMembers(args?.members);
         break;
-      }
       case "teamMember.updateRole":
         if (args?.memberId && args.role) {
           const { role } = args;
@@ -125,23 +153,24 @@
 
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",
-    context: { memberId: "member-story", orgId: "organization-story", userId: "user-story" },
-    current: {},
+    context: STORY_ZERO_SESSION,
+    current: { preload: () => ({ cleanup: () => undefined, complete: Promise.resolve() }) },
     destroyView: () => undefined,
-    materialize: (...args: [unknown, () => void, unknown, unknown, string | undefined]) => {
-      const [, , , , queryName] = args;
-      if (queryName === "circles.thisCircle")
-        return view(() => ({
-          id: "circle-story",
-          emoji: "🎛️",
-          name: "Design systems",
-          slug: "design-systems",
-        }));
-      if (queryName === "circles.members") {
-        return view(() => (fixtureState === "empty" ? [] : circleMembers));
-      }
+    materialize: (
+      ...materializeArgs: [unknown, () => void, unknown, unknown, string | undefined]
+    ) => {
+      const [, , , args, queryName] = materializeArgs;
 
-      return view(() => (fixtureState === "empty" ? [] : members));
+      return {
+        get current() {
+          return viewFor(queryName, args).current;
+        },
+        get details() {
+          return viewFor(queryName, args).details;
+        },
+        destroy: () => undefined,
+        updateTTL: () => undefined,
+      };
     },
     mutate: mutationResult,
   });

@@ -1,9 +1,11 @@
 import { untrack } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 const COLLAPSE_ANIMATION_MS = 250;
 
 const manualOpenByKey = new SvelteMap<string, boolean>();
+
+const expandedKeys = new SvelteSet<string>();
 
 interface CollapsibleBlockInputs {
   key: string;
@@ -63,8 +65,16 @@ export class CollapsibleBlockState {
     return this.#animated;
   }
 
+  get expanded() {
+    return expandedKeys.has(this.#inputs().key);
+  }
+
   toggle = (next: boolean) => {
     manualOpenByKey.set(this.#inputs().key, next);
+  };
+
+  expand = () => {
+    expandedKeys.add(this.#inputs().key);
   };
 }
 
@@ -73,4 +83,8 @@ export const useCollapsibleBlockState = (inputs: () => CollapsibleBlockInputs) =
 
 export const openCollapsibleBlock = (key: string) => {
   manualOpenByKey.set(key, true);
+};
+
+export const expandCollapsibleBlock = (key: string) => {
+  expandedKeys.add(key);
 };

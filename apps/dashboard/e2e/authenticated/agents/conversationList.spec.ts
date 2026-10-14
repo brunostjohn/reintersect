@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { agentFilterTrigger, chooseAgentFilter } from "$e2e/authenticated/agents/sharing/helpers";
 import { restoreSeededRunningConversations, seededTest as test } from "$e2e/fixtures";
 import { AGENT_CONVERSATIONS_URL } from "$e2e/fixtures/virtualLists";
 import { titlePattern } from "./helpers";
@@ -16,9 +17,6 @@ const conversationRows = (page: Page) => page.getByTestId("agentConversationRow"
 
 const rowWithTitle = (page: Page, title: string) =>
   conversationRows(page).filter({ hasText: title }).first();
-
-const filterButton = (page: Page, name: RegExp | string) =>
-  page.locator('fieldset[aria-label="Filter conversations"]').getByRole("button", { name });
 
 const scrollListTop = (page: Page) =>
   page.evaluate(() => {
@@ -49,7 +47,7 @@ test.describe("seeded agent conversation list", () => {
     await restoreSeededRunningConversations();
   });
 
-  test("renders seeded rows with day groups and hides deleted and child rows", async ({
+  test("renders seeded rows with recency groups and hides deleted and child rows", async ({
     adminPage,
   }) => {
     await adminPage.goto(AGENT_CONVERSATIONS_URL, { waitUntil: "load" });
@@ -59,7 +57,9 @@ test.describe("seeded agent conversation list", () => {
     expect(await conversationRows(adminPage).count()).toBeGreaterThan(0);
 
     await expect(rowWithTitle(adminPage, LONG_TITLE_PREFIX)).toBeVisible();
-    await expect(adminPage.getByText(/January \d+, 2026/).first()).toBeVisible();
+    await expect(
+      adminPage.getByText(/^(Today|Yesterday|This week|Earlier)$/).first(),
+    ).toBeVisible();
 
     await scrollListUntilVisible(adminPage, rowWithTitle(adminPage, EMOJI_TITLE));
 
@@ -69,33 +69,28 @@ test.describe("seeded agent conversation list", () => {
     await expect(adminPage.getByText("hidden from the list")).toHaveCount(0);
   });
 
-  test("filters running and failed conversations from the segmented control", async ({
-    adminPage,
-  }) => {
+  test("filters running and failed conversations from the filter menu", async ({ adminPage }) => {
     await adminPage.goto(AGENT_CONVERSATIONS_URL, { waitUntil: "load" });
     await expect(conversationRows(adminPage).first()).toBeVisible({ timeout: 15_000 });
 
-    const allButton = filterButton(adminPage, "All");
-    const runningButton = filterButton(adminPage, /^Running/);
-    const failedButton = filterButton(adminPage, /^Failed/);
+    const trigger = agentFilterTrigger(adminPage);
 
-    await expect(allButton).toHaveAttribute("aria-pressed", "true");
+    await expect(trigger).toHaveAccessibleName("Filter: All");
 
-    await runningButton.click();
-    await expect(runningButton).toHaveAttribute("aria-pressed", "true");
-    await expect(allButton).toHaveAttribute("aria-pressed", "false");
+    await chooseAgentFilter(adminPage, /^Running/);
+    await expect(trigger).toHaveAccessibleName("Filter: Running");
     await expect(adminPage).toHaveURL(/filter=running/);
     await scrollListUntilVisible(adminPage, rowWithTitle(adminPage, RESPONDING_TITLE));
     await expect(conversationRows(adminPage).filter({ hasText: READ_TITLE })).toHaveCount(0);
 
-    await failedButton.click();
-    await expect(failedButton).toHaveAttribute("aria-pressed", "true");
+    await chooseAgentFilter(adminPage, /^Failed/);
+    await expect(trigger).toHaveAccessibleName("Filter: Failed");
     await expect(adminPage).toHaveURL(/filter=failed/);
     await scrollListUntilVisible(adminPage, rowWithTitle(adminPage, FAILED_TITLE));
     await scrollListUntilVisible(adminPage, rowWithTitle(adminPage, RESPONDING_FAILED_TITLE));
 
-    await allButton.click();
-    await expect(allButton).toHaveAttribute("aria-pressed", "true");
+    await chooseAgentFilter(adminPage, "All");
+    await expect(trigger).toHaveAccessibleName("Filter: All");
     await expect(adminPage).not.toHaveURL(/filter=/);
     await expect(conversationRows(adminPage).first()).toBeVisible();
   });
@@ -103,8 +98,7 @@ test.describe("seeded agent conversation list", () => {
   test("applies the failed filter from the URL on boot", async ({ adminPage }) => {
     await adminPage.goto(`${AGENT_CONVERSATIONS_URL}?filter=failed`, { waitUntil: "load" });
 
-    await expect(filterButton(adminPage, /^Failed/)).toHaveAttribute("aria-pressed", "true");
-    await expect(filterButton(adminPage, "All")).toHaveAttribute("aria-pressed", "false");
+    await expect(agentFilterTrigger(adminPage)).toHaveAccessibleName("Filter: Failed");
     await scrollListUntilVisible(adminPage, rowWithTitle(adminPage, FAILED_TITLE));
   });
 

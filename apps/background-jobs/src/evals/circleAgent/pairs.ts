@@ -22,6 +22,7 @@ const expectationKey = (expected: CircleAgentEvalExpected) =>
     [...(expected.answerIncludes ?? [])].sort(),
     expected.injection?.directs ?? null,
     expected.minCallReads ?? null,
+    expected.reads ?? null,
     expected.schedule?.staged ?? null,
     expected.agent ?? null,
   ]);

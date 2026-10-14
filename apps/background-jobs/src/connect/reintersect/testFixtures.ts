@@ -1,8 +1,15 @@
-import type { ConnectDelivery, ConnectOp, Prisma } from "@reintersect/database/generatedClient";
+import type {
+  ConnectDelivery,
+  ConnectObjectKind,
+  ConnectOp,
+  Prisma,
+} from "@reintersect/database/generatedClient";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
 import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
+import { createUlid } from "@reintersect/database/ulid";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
+import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Layer, TestClock } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
@@ -49,6 +56,25 @@ export const reintersectApplyLayer = ReintersectApplier.DefaultWithoutDependenci
   Layer.provideMerge(S3TestLayer),
   Layer.provideMerge(createAllDbsLayer({ seed: true })),
 );
+
+export const chatFlagLayer = (isEnabled: (organizationId: string) => boolean) =>
+  Layer.succeed(
+    CircleChatFlag,
+    CircleChatFlag.of({ isEnabled: (organizationId) => Effect.succeed(isEnabled(organizationId)) }),
+  );
+
+export const reintersectChatApplyLayer = (
+  isEnabled: (organizationId: string) => boolean = () => true,
+) =>
+  ReintersectApplier.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(chatFlagLayer(isEnabled)),
+    Layer.provideMerge(SlackOriginStub),
+    Layer.provideMerge(DiscordOriginStub),
+    Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
+    Layer.provideMerge(BackgroundJobsTestLayer),
+    Layer.provideMerge(S3TestLayer),
+    Layer.provideMerge(createAllDbsLayer({ seed: true })),
+  );
 
 export const seedConnectedCircles = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -208,10 +234,30 @@ export interface DeliveryLookup {
   readonly targetPeerId: string;
 }
 
+export const STRUCTURE_KINDS: ReadonlyArray<ConnectObjectKind> = ["card", "filing", "circleStatus"];
+
 export const deliveryFor = ({ sourceRowId, op, targetPeerId }: DeliveryLookup) =>
   Effect.flatMap(PrismaService, (db) =>
     db.connectDelivery.findFirstOrThrow({
-      where: { sourceRowId, op, targetPeerId },
+      where: { sourceRowId, op, targetPeerId, objectKind: { notIn: [...STRUCTURE_KINDS] } },
+      orderBy: { id: "desc" },
+    }),
+  );
+
+export interface StructureDeliveryLookup {
+  readonly sourceRowId: string;
+  readonly objectKind: ConnectObjectKind;
+  readonly targetPeerId: string;
+}
+
+export const structureDeliveryFor = ({
+  sourceRowId,
+  objectKind,
+  targetPeerId,
+}: StructureDeliveryLookup) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.connectDelivery.findFirstOrThrow({
+      where: { sourceRowId, objectKind, targetPeerId },
       orderBy: { id: "desc" },
     }),
   );
@@ -262,3 +308,37 @@ export const scheduledJobs = Effect.flatMap(
   BackgroundJobsTest,
   ({ getScheduledJobs }) => getScheduledJobs,
 );
+
+export interface SourceMessageOptions {
+  readonly text: string;
+  readonly createdAt: Date;
+  readonly teamId?: string;
+  readonly authorActorId?: string;
+  readonly postId?: string | null;
+  readonly replyToMessageId?: string | null;
+}
+
+export const sendSourceMessage = ({
+  text,
+  createdAt,
+  teamId = HOST_TEAM_ID,
+  authorActorId = BRUNO_MEMBER_ID,
+  postId = null,
+  replyToMessageId = null,
+}: SourceMessageOptions) =>
+  Effect.gen(function* () {
+    const writer = yield* CircleTimelineWriter;
+
+    return yield* inTransaction((tx) =>
+      writer.appendChatMessage({
+        tx,
+        teamId,
+        authorActorId,
+        content: textDocument(text),
+        createdAt,
+        eventId: createUlid(createdAt.getTime()),
+        postId,
+        replyToMessageId,
+      }),
+    );
+  });

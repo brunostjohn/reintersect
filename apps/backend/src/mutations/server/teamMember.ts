@@ -12,6 +12,7 @@ import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import {
+  hasConnectPeer,
   publicTeamCallIds,
   scheduleCircleAccessRevoked,
   teamDeleteSideEffects,
@@ -236,12 +237,18 @@ export const teamMemberServerMutators = {
         .pipe(Effect.map(Option.fromNullable));
       const publicCallIds = yield* publicTeamCallIds(teamId);
       const publicLinks = yield* tx.run(builder.publicLink.where("teamId", "=", teamId));
+      const connected = yield* hasConnectPeer(teamId);
 
       yield* teamMemberClientMutators.leave.effect({ args: { teamId }, ctx });
 
       if (teamBefore.pipe(Option.isSome)) {
         const teamData = yield* teamBefore;
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
+
+        if (teamData.visibility === "public") {
+          yield* defer(session.capture("circle_unjoined", { target_circle_id: teamData.id }));
+          return;
+        }
 
         yield* invalidateMeilisearchTokens([ctx.memberId]);
         yield* redis.delete(`${buildScopedKey("reintersect::{featurebaseTokens}")}::${ctx.userId}`);
@@ -259,6 +266,7 @@ export const teamMemberServerMutators = {
             orgId: ctx.orgId,
             publicCallIds,
             publicLinks,
+            connected,
           });
         } else {
           yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId: ctx.memberId });

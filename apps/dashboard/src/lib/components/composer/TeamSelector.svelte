@@ -1,44 +1,78 @@
+<script module lang="ts">
+  const PICKER_CIRCLE_LIMIT = 50;
+</script>
+
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import Check from "@lucide/svelte/icons/check";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { Button, Command, type CommandRef, Dialog, Popover } from "@reintersect/ui";
+  import { Button, Command, cn, Dialog, Popover } from "@reintersect/ui";
+  import { Array, Option } from "effect";
   import { tick } from "svelte";
 
   type ComposerCircleItem = QueryResultType<typeof queries.circles.myCircles>[number];
+  type ComposerCircleTeam = NonNullable<ComposerCircleItem["team"]>;
 
   interface Props {
     circles: ComposerCircleItem[];
     selectedCircleId: string | null;
+    chatCirclesHidden: boolean;
     compact?: boolean;
     onSelect: (circleId: string) => void;
   }
 
-  const { circles, selectedCircleId, compact = false, onSelect }: Props = $props();
+  const {
+    circles,
+    selectedCircleId,
+    chatCirclesHidden,
+    compact = false,
+    onSelect,
+  }: Props = $props();
 
   let open = $state(false);
+  let query = $state("");
   let triggerRef: HTMLButtonElement | null = $state(null);
-  let commandRef: CommandRef | null = $state(null);
+  let searchRef: HTMLInputElement | null = $state(null);
+
+  const itemValue = ({ name, slug }: ComposerCircleTeam) => `${name} ${slug}`;
 
   const selectedCircle = $derived(circles.find(({ team }) => team?.id === selectedCircleId)?.team);
-
-  const focusCurrentOrFirst = async () => {
-    await tick();
-    const allItems = commandRef?.getValidItems() ?? [];
-    const selectedItem = allItems.find((item) => "selected" in item.dataset);
-
-    (selectedItem ?? allItems[0])?.focus();
-  };
+  const teams = $derived(Array.filterMap(circles, ({ team }) => Option.fromNullable(team)));
+  const needle = $derived(query.trim().toLocaleLowerCase());
+  const firstMatches = $derived(
+    Array.take(
+      needle
+        ? Array.filter(teams, (team) => itemValue(team).toLocaleLowerCase().includes(needle))
+        : teams,
+      PICKER_CIRCLE_LIMIT,
+    ),
+  );
+  const shownTeams = $derived(
+    selectedCircle && !needle && !Array.some(firstMatches, ({ id }) => id === selectedCircle.id)
+      ? Array.append(firstMatches, selectedCircle)
+      : firstMatches,
+  );
+  const placeholder = $derived(
+    chatCirclesHidden && circles.length === 0
+      ? m.composer_circle_select_no_conversation_circles()
+      : m.composer_circle_select_placeholder(),
+  );
+  const emptyMessage = $derived(
+    chatCirclesHidden
+      ? m.composer_circle_picker_chat_circles_left_out()
+      : m.composer_circle_picker_empty(),
+  );
 
   const handleOpenChange = (nextOpen: boolean) => {
     open = nextOpen;
     if (!nextOpen) return;
 
+    query = "";
     if (compact) return;
 
-    void focusCurrentOrFirst();
+    void tick().then(() => searchRef?.focus());
   };
 
   const selectCircle = (circleId: string) => {
@@ -81,7 +115,7 @@
       class="w-[min(calc(100vw-2rem),13rem)] rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-1 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
       onOpenAutoFocus={(e) => e.preventDefault()}
     >
-      {@render content()}
+      {@render picker(false)}
     </Popover.Content>
   </Popover.Root>
 {/if}
@@ -92,8 +126,8 @@
     type="button"
     variant="outline"
     class={compact
-      ? "h-auto w-fit max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-3 py-2 text-primary hover:bg-muted"
-      : "h-auto w-fit max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-4 py-1.5 text-primary hover:bg-muted"}
+      ? "h-auto w-fit max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-3 py-2 text-primary hover:bg-muted focus-visible:ring-offset-0 data-[state=open]:bg-muted"
+      : "h-auto w-fit max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-4 py-1.5 text-primary hover:bg-muted focus-visible:ring-offset-0 data-[state=open]:bg-muted"}
     bind:ref={triggerRef}
     aria-label={m.composer_circle_select_label()}
   >
@@ -101,9 +135,7 @@
       <span>{selectedCircle.emoji ?? "#"}</span>
       <span class="min-w-0 truncate font-normal">{selectedCircle.name}</span>
     {:else}
-      <span class="min-w-0 truncate text-muted-foreground"
-        >{m.composer_circle_select_placeholder()}</span
-      >
+      <span class="min-w-0 truncate text-muted-foreground">{placeholder}</span>
     {/if}
   </Button>
 {/snippet}
@@ -121,49 +153,43 @@
     </Dialog.Close>
   </div>
 
-  <div class="max-h-44 overflow-y-auto px-3 pb-3">
-    {#each circles as { team }, index (team?.id ?? index)}
-      {#if team}
-        <button
-          type="button"
-          class="flex w-full items-center gap-2 rounded-xl px-1 py-2 text-left text-base outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
-          onclick={() => selectCircle(team.id)}
-        >
-          <span>{team.emoji ?? "#"}</span>
-          <span class="min-w-0 flex-1 truncate font-medium">{team.name}</span>
-          {#if team.id === selectedCircleId}
-            <Check class="ml-auto size-4 text-primary" />
-          {/if}
-        </button>
-      {/if}
-    {/each}
-
-    {#if circles.length === 0}
-      <p class="px-1 py-2 text-sm text-muted-foreground">{m.composer_circle_picker_empty()}</p>
-    {/if}
-  </div>
+  {@render picker(true)}
 {/snippet}
 
-{#snippet content()}
-  <Command.Root loop bind:commandRef class="w-full bg-transparent text-primary">
-    <Command.List class="max-h-72 p-0">
-      <Command.Empty class="p-4 text-sm text-muted-foreground"
-        >{m.composer_circle_picker_empty()}</Command.Empty
+{#snippet picker(phone: boolean)}
+  <Command.Root
+    loop
+    shouldFilter={false}
+    label={m.composer_circle_select_label()}
+    value={selectedCircle ? itemValue(selectedCircle) : ""}
+    class="w-full bg-transparent text-primary outline-none"
+  >
+    <Command.Input
+      bind:ref={searchRef}
+      bind:value={query}
+      placeholder={m.composer_circle_picker_search()}
+      class="h-10 md:text-[13px]"
+    />
+    <Command.List class={phone ? "max-h-44 px-3 pb-3 pt-1" : "max-h-72 p-0 pt-1"}>
+      <Command.Empty
+        class={phone ? "px-1 py-2 text-sm text-muted-foreground" : "p-4 text-sm text-muted-foreground"}
       >
-      {#each circles as { team }, index (team?.id ?? index)}
-        {#if team}
-          <Command.Item
-            value={`${team.name} ${team.slug}`}
-            class="gap-2 rounded-lg px-2.5 py-1.5"
-            onSelect={() => selectCircle(team.id)}
-          >
-            <span>{team.emoji ?? "#"}</span>
-            <span class="min-w-0 max-w-60 truncate font-medium">{team.name}</span>
-            {#if team.id === selectedCircleId}
-              <Check class="ml-auto size-4 text-muted-foreground" />
-            {/if}
-          </Command.Item>
-        {/if}
+        {needle ? m.common_feedback_no_matches_for({ query: query.trim() }) : emptyMessage}
+      </Command.Empty>
+      {#each shownTeams as team (team.id)}
+        <Command.Item
+          value={itemValue(team)}
+          class={phone ? "gap-2 rounded-xl px-1 py-2 text-base" : "gap-2 rounded-lg px-2.5 py-1.5"}
+          onSelect={() => selectCircle(team.id)}
+        >
+          <span>{team.emoji ?? "#"}</span>
+          <span class={cn("min-w-0 truncate font-medium", phone ? "flex-1" : "max-w-60")}>
+            {team.name}
+          </span>
+          {#if team.id === selectedCircleId}
+            <Check class={cn("ml-auto size-4", phone ? "text-primary" : "text-muted-foreground")} />
+          {/if}
+        </Command.Item>
       {/each}
     </Command.List>
   </Command.Root>

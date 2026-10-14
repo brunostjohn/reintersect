@@ -1,8 +1,8 @@
-import type { TypingScope } from "@reintersect/effect/schema";
+import type { MemberPresenceOverride, TypingScope } from "@reintersect/effect/schema";
 import type { Context } from "effect";
 import { describe, expect, it } from "@effect/vitest";
 import { activityScopeKey } from "@reintersect/effect/schema";
-import { Duration, Effect, Layer, TestClock } from "effect";
+import { Duration, Effect, Layer, Option, TestClock } from "effect";
 import { RealtimeActivityAccessPolicy } from "./realtimeActivityAccess";
 import { RealtimeActivityAccessCache } from "./realtimeActivityAccessCache";
 
@@ -14,13 +14,19 @@ const session = {
 };
 
 interface PolicyState {
+  activeMember: boolean;
+  presenceOverride: MemberPresenceOverride | null;
+  presenceOverrideUntil: Date | null;
   readonly allowedAgentConversationIds: Set<string>;
+  readonly allowedCircleIds: Set<string>;
   readonly allowedCommentIds: Set<string>;
   readonly allowedPartnerIds: Set<string>;
   readonly allowedPostIds: Set<string>;
 }
 
 interface PolicyCalls {
+  activeMemberChecks: number;
+  readonly circleBatches: string[][];
   readonly commentBatches: Array<Array<{ commentId: string; postId: string }>>;
   readonly partnerBatches: string[][];
   readonly postBatches: string[][];
@@ -58,6 +64,21 @@ const makePolicyLayer = (state: PolicyState, calls: PolicyCalls) =>
             ),
           ),
       ),
+    sessionMemberPresence: () =>
+      Effect.sync(() => {
+        calls.activeMemberChecks += 1;
+        return state.activeMember
+          ? Option.some({
+              presenceOverride: state.presenceOverride,
+              presenceOverrideUntil: state.presenceOverrideUntil,
+            })
+          : Option.none();
+      }),
+    allowedCircles: (teamIds: readonly string[]) =>
+      Effect.sync(() => {
+        if (teamIds.length > 0) calls.circleBatches.push([...teamIds]);
+        return new Set(teamIds.filter((teamId) => state.allowedCircleIds.has(teamId)));
+      }),
   } as unknown as Context.Tag.Service<typeof RealtimeActivityAccessPolicy>);
 
 const makeTestLayer = (state: PolicyState, calls: PolicyCalls) =>
@@ -66,13 +87,19 @@ const makeTestLayer = (state: PolicyState, calls: PolicyCalls) =>
   );
 
 const makeState = (allowedPostIds: string[] = []): PolicyState => ({
+  activeMember: true,
+  presenceOverride: null,
+  presenceOverrideUntil: null,
   allowedAgentConversationIds: new Set(),
+  allowedCircleIds: new Set(),
   allowedCommentIds: new Set(),
   allowedPartnerIds: new Set(),
   allowedPostIds: new Set(allowedPostIds),
 });
 
 const makeCalls = (): PolicyCalls => ({
+  activeMemberChecks: 0,
+  circleBatches: [],
   commentBatches: [],
   partnerBatches: [],
   postBatches: [],
@@ -185,6 +212,99 @@ describe("RealtimeActivityAccessCache", () => {
       expect(calls.postBatches).toStrictEqual([["post1"]]);
       expect(calls.commentBatches).toStrictEqual([[{ commentId: "comment1", postId: "post2" }]]);
       expect(calls.partnerBatches).toStrictEqual([["partner1"]]);
+    }).pipe(Effect.provide(makeTestLayer(policyState, calls)));
+  });
+
+  it.effect("allows circle chat typing only in circles the member belongs to", () => {
+    const policyState = makeState();
+    policyState.allowedCircleIds.add("team1");
+    const calls = makeCalls();
+
+    return Effect.gen(function* () {
+      const cache = yield* RealtimeActivityAccessCache;
+
+      expect(yield* cache.isTypingScopeAllowed({ kind: "circle", teamId: "team1" }, session)).toBe(
+        true,
+      );
+      expect(yield* cache.isTypingScopeAllowed({ kind: "circle", teamId: "team2" }, session)).toBe(
+        false,
+      );
+      expect(yield* cache.isTypingScopeAllowed({ kind: "circle", teamId: "team1" }, session)).toBe(
+        true,
+      );
+
+      expect(calls.circleBatches).toStrictEqual([["team1"], ["team2"]]);
+    }).pipe(Effect.provide(makeTestLayer(policyState, calls)));
+  });
+
+  it.effect("caches an active member for the ttl and re-checks after it", () => {
+    const policyState = makeState();
+    const calls = makeCalls();
+
+    return Effect.gen(function* () {
+      const cache = yield* RealtimeActivityAccessCache;
+
+      expect(yield* cache.onlineAccess(session)).toBe("visible");
+      expect(yield* cache.onlineAccess(session)).toBe("visible");
+      expect(calls.activeMemberChecks).toBe(1);
+
+      policyState.activeMember = false;
+      yield* TestClock.adjust(Duration.millis(30_001));
+      expect(yield* cache.onlineAccess(session)).toBe("denied");
+      expect(yield* cache.onlineAccess(session)).toBe("denied");
+      expect(calls.activeMemberChecks).toBe(3);
+    }).pipe(Effect.provide(makeTestLayer(policyState, calls)));
+  });
+
+  it.effect("hides a member who appears offline and shows them once the choice ends", () => {
+    const policyState = makeState();
+    const calls = makeCalls();
+
+    return Effect.gen(function* () {
+      const cache = yield* RealtimeActivityAccessCache;
+
+      policyState.presenceOverride = "invisible";
+      policyState.presenceOverrideUntil = new Date(10_000);
+
+      expect(yield* cache.onlineAccess(session)).toBe("hidden");
+
+      yield* TestClock.adjust(Duration.millis(10_000));
+
+      expect(yield* cache.onlineAccess(session)).toBe("visible");
+      expect(calls.activeMemberChecks).toBe(1);
+    }).pipe(Effect.provide(makeTestLayer(policyState, calls)));
+  });
+
+  it.effect("keeps other overrides visible", () => {
+    const policyState = makeState();
+    const calls = makeCalls();
+
+    return Effect.gen(function* () {
+      const cache = yield* RealtimeActivityAccessCache;
+
+      policyState.presenceOverride = "dnd";
+
+      expect(yield* cache.onlineAccess(session)).toBe("visible");
+    }).pipe(Effect.provide(makeTestLayer(policyState, calls)));
+  });
+
+  it.effect("rereads the member once a status change makes it forget", () => {
+    const policyState = makeState();
+    const calls = makeCalls();
+
+    return Effect.gen(function* () {
+      const cache = yield* RealtimeActivityAccessCache;
+
+      expect(yield* cache.onlineAccess(session)).toBe("visible");
+
+      policyState.presenceOverride = "invisible";
+
+      expect(yield* cache.onlineAccess(session)).toBe("visible");
+
+      yield* cache.forgetOnlineAccess(session);
+
+      expect(yield* cache.onlineAccess(session)).toBe("hidden");
+      expect(calls.activeMemberChecks).toBe(2);
     }).pipe(Effect.provide(makeTestLayer(policyState, calls)));
   });
 });

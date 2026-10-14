@@ -5,6 +5,7 @@ export * from "./db";
 export * from "./dbSetupHelpers";
 export * from "./decisionSeeds";
 export * from "./pgliteZero";
+export * from "./queryJoins";
 export * from "./runMutator";
 export * from "./runTransaction";
 export * from "./runZql";

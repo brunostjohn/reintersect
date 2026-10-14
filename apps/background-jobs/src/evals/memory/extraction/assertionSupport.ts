@@ -196,6 +196,7 @@ export const scopeHandleOf = (scope: MemoryScope, source: MemoryExtractionSource
           "",
       }),
       workspace: () => ({ kind: "workspace" as const }),
+      pair: () => ({ kind: "circle" as const, circleHandle: "" }),
     }),
   );
 };

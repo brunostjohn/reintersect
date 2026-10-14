@@ -5,10 +5,11 @@
   import { IsTabletOrBelow, Sidebar } from "@reintersect/ui";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
-  import { afterNavigate } from "$app/navigation";
-  import { page } from "$app/state";
+  import { afterNavigate, onNavigate } from "$app/navigation";
+  import { navigating, page } from "$app/state";
   import { AuthGuard } from "$lib/components";
   import PendingSendProvider from "$lib/components/agents/PendingSendProvider.svelte";
+  import RingHost from "$lib/components/calls/ring/RingHost.svelte";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import Intercom from "$lib/components/Intercom.svelte";
   import NotificationNavigationMessageListener from "$lib/components/notifications/NotificationNavigationMessageListener.svelte";
@@ -31,11 +32,22 @@
   import SettingsMobileHeader from "$lib/components/ui/settings/SettingsMobileHeader.svelte";
   import { useSettingsReturnNavigation } from "$lib/components/ui/settings/useSettingsReturnNavigation";
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
+  import { SidebarPaneGroup } from "$lib/components/ui/sidebar/pane";
+  import SidebarSwap from "$lib/components/ui/sidebar/SidebarSwap.svelte";
+  import {
+    afterNextPaint,
+    crossesSettings,
+    isSettingsUrl,
+    keepSidebarFocus,
+    sidebarShowsSettings,
+  } from "$lib/components/ui/sidebar/sidebarSwapNavigation";
   import { ZeroInit } from "$lib/components/zero";
   import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
   import { scheduleStaleLocalEditorDraftSweep } from "$lib/hooks";
-  import { UserPreferencesProvider } from "$lib/preferences";
+  import { UserPreferencesProvider, useSidebarLayout } from "$lib/preferences";
   import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
+  import { providePresence } from "$lib/presence";
+  import PresenceStatusSync from "$lib/presence/PresenceStatusSync.svelte";
   import { PushNotificationsProvider } from "$lib/pushNotifications";
   import AppShortcutLaunchHandler from "$lib/pwa/AppShortcutLaunchHandler.svelte";
   import { setRealtimeActivityContext } from "$lib/realtimeActivity";
@@ -57,10 +69,14 @@
 
   useSettingsReturnNavigation();
 
-  const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
+  const isSettingsRoute = $derived(isSettingsUrl(page.url));
+  const sidebarInSettings = $derived(
+    sidebarShowsSettings({ current: page.url, target: navigating.to }),
+  );
   const isFullBleed = $derived(page.route.id === "/(app)/passport");
 
   const appShell = setAppShellContext();
+  const sidebarLayout = useSidebarLayout();
 
   export const snapshot: Snapshot<number> = {
     capture: () => appShell.mainContent?.scrollTop ?? 0,
@@ -74,6 +90,7 @@
   setNotificationReadContext();
   setIdleContext();
   setRealtimeActivityContext();
+  providePresence();
   const isTabletOrBelow = new IsTabletOrBelow();
 
   onMount(() => {
@@ -88,6 +105,16 @@
   });
 
   createAIContext();
+
+  onNavigate((navigation) => {
+    if (isTabletOrBelow.current || !crossesSettings(navigation)) return;
+
+    const restoreFocus = keepSidebarFocus();
+
+    if (document.hidden) return restoreFocus;
+
+    return afterNextPaint().then(() => restoreFocus);
+  });
 
   afterNavigate((navigation) => {
     const routeId = navigation.to?.route.id;
@@ -135,14 +162,16 @@
                 <FeatureBase />
                 <AppPrefetches />
                 <Tracker />
+                <PresenceStatusSync />
                 <Notifier />
+                <RingHost />
                 {#if isFullBleed}
                   <div class="fixed inset-0 z-30 overflow-hidden bg-background">
                     {@render routeContent()}
                   </div>
                 {:else}
                   <Sidebar.Provider
-                    style="--sidebar-width: 18rem; --sidebar-width-mobile: 18rem;"
+                    style="--sidebar-width: {sidebarLayout.width}px; --sidebar-width-mobile: 18rem;"
                     class="h-full min-h-0 overflow-hidden bg-background desktop:!bg-transparent"
                   >
                     <AppStartupInteractions />
@@ -150,53 +179,64 @@
                     <CircleAddMembersDialog />
                     <CircleBookmarkDialog />
                     <DeleteBookmarkFolderDialog />
-                    {#if isSettingsRoute && !isTabletOrBelow.current}
-                      <SettingsSidebar />
-                    {:else}
-                      <AppSidebar />
-                    {/if}
-                    <Sidebar.Inset
-                      class="h-full min-h-0 min-w-0 max-w-full overflow-hidden bg-background desktop:!bg-transparent"
-                    >
-                      <div
-                        class="app-shell relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
-                      >
-                        {#if !appShell.hideMobileTopbar}
-                          <div
-                            data-testid="mobile-app-header"
-                            class="app-mobile-header fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background pt-[env(safe-area-inset-top,0px)] lg:hidden desktop:pt-4"
-                          >
-                            <div class="flex h-14 items-center px-3">
-                              {#if isSettingsRoute}
-                                <SettingsMobileHeader />
-                              {:else}
-                                <Sidebar.Trigger
-                                  class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
-                                />
-                              {/if}
-                              {#if !isSettingsRoute && appShell.mobileTopbar}
-                                <div class="flex min-w-0 flex-1 items-center gap-1 pl-1">
-                                  {@render appShell.mobileTopbar()}
-                                </div>
-                              {:else if !isSettingsRoute}
-                                <div class="ml-auto flex items-center gap-1">
-                                  <SearchTopbarButton />
-                                  <NewPostTopbarButton />
-                                </div>
-                              {/if}
-                            </div>
-                          </div>
-                        {/if}
-                        <main
-                          bind:this={appShell.mainContent}
-                          style:--mobile-topbar-offset="calc(3.5rem + env(safe-area-inset-top, 0px))"
-                          class="relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70 scroll-pt-14 pt-14"
-                          id="main-content"
+                    <SidebarPaneGroup>
+                      {#snippet sidebar()}
+                        <SidebarSwap
+                          inSettings={sidebarInSettings}
+                          docked={!isTabletOrBelow.current}
+                          appUrl={page.url}
                         >
-                          {@render routeContent()}
-                        </main>
-                      </div>
-                    </Sidebar.Inset>
+                          {#snippet app()}
+                            <AppSidebar />
+                          {/snippet}
+                          {#snippet settings()}
+                            <SettingsSidebar />
+                          {/snippet}
+                        </SidebarSwap>
+                      {/snippet}
+                      <Sidebar.Inset
+                        class="h-full min-h-0 min-w-0 max-w-full overflow-hidden bg-background desktop:!bg-transparent"
+                      >
+                        <div
+                          class="app-shell relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
+                        >
+                          {#if !appShell.hideMobileTopbar}
+                            <div
+                              data-testid="mobile-app-header"
+                              class="app-mobile-header fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background pt-[env(safe-area-inset-top,0px)] lg:hidden desktop:pt-4"
+                            >
+                              <div class="flex h-14 items-center px-3">
+                                {#if isSettingsRoute}
+                                  <SettingsMobileHeader />
+                                {:else}
+                                  <Sidebar.Trigger
+                                    class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
+                                  />
+                                {/if}
+                                {#if !isSettingsRoute && appShell.mobileTopbar}
+                                  <div class="flex min-w-0 flex-1 items-center gap-1 pl-1">
+                                    {@render appShell.mobileTopbar()}
+                                  </div>
+                                {:else if !isSettingsRoute}
+                                  <div class="ml-auto flex items-center gap-1">
+                                    <SearchTopbarButton />
+                                    <NewPostTopbarButton />
+                                  </div>
+                                {/if}
+                              </div>
+                            </div>
+                          {/if}
+                          <main
+                            bind:this={appShell.mainContent}
+                            style:--mobile-topbar-offset="calc(3.5rem + env(safe-area-inset-top, 0px))"
+                            class="relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70 scroll-pt-14 pt-14"
+                            id="main-content"
+                          >
+                            {@render routeContent()}
+                          </main>
+                        </div>
+                      </Sidebar.Inset>
+                    </SidebarPaneGroup>
                   </Sidebar.Provider>
                 {/if}
               </TipTapContextProvider>

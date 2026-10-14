@@ -41,7 +41,7 @@
   };
 
   const openSettings = () => {
-    void goto(resolve(`/settings/circle/${teamSlug}/apps`), {
+    void goto(resolve(`/settings/circle/${teamSlug}/webhooks`), {
       state: { settingsReturnMeToUrl: page.url.pathname },
     });
   };

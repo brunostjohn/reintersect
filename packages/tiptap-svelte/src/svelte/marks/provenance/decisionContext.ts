@@ -3,7 +3,7 @@ import { getContext, setContext } from "svelte";
 const DECISION_CONTEXT = Symbol("decision");
 
 interface DecisionContext {
-  post: { title: unknown };
+  post: { title: unknown; aiGeneratedTitle?: string | null };
   decision: { updatedAt: number } | null;
 }
 

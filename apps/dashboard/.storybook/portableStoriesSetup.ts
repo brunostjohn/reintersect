@@ -7,9 +7,13 @@ vi.mock("$app/navigation", () => ({
   goto: vi.fn(),
   invalidateAll: vi.fn(),
   preloadCode: vi.fn(),
+  preloadData: vi.fn(),
 }));
 vi.mock("$app/paths", () => ({ base: "", resolve: (path: string) => path }));
-vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
+vi.mock("$app/state", () => ({
+  navigating: { to: null },
+  page: { url: new URL("http://localhost/"), state: {} },
+}));
 vi.mock("$lib/components/Head.svelte", () => ({ default: () => undefined }));
 vi.mock("$lib/components/UpdatePlease.svelte", () => ({ default: () => undefined }));
 vi.mock("$lib/posthog", () => ({

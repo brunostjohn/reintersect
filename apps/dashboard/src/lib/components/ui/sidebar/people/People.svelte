@@ -1,89 +1,142 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
+  import { Array, Option } from "effect";
+  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { usePersonPins } from "$lib/components/peopleAll/personPins.svelte";
   import {
-    PeopleEmptyState,
-    PeopleError,
-    PeopleSkeleton,
-    PersonItem,
-  } from "$lib/components/ui/sidebar/people";
+    hasHiddenNews,
+    isPinned,
+    PIN_ORDER,
+    sidebarPeople,
+  } from "$lib/components/peopleAll/personRanking";
+  import { usePersonSignals } from "$lib/components/peopleAll/personSignals.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
+  import SidebarSeeMoreRow from "$lib/components/ui/sidebar/SidebarSeeMoreRow.svelte";
+  import { PinnedRowDnd } from "$lib/dnd/pinnedRowDnd.svelte";
   import { useOrgPermissions } from "$lib/hooks";
+  import PeopleAllPrefetch from "$lib/prefetches/PeopleAllPrefetch.svelte";
+  import { preloadRouteCode } from "$lib/prefetches/routeCode";
+  import SettingsPrefetch from "$lib/prefetches/SettingsPrefetch.svelte";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
+  import PeopleEmptyState from "./PeopleEmptyState.svelte";
+  import PeopleError from "./PeopleError.svelte";
+  import PeopleSkeleton from "./PeopleSkeleton.svelte";
+  import PersonItem from "./PersonItem.svelte";
+  import PinnedPeople from "./PinnedPeople.svelte";
 
-  const personQuery = useZeroQuery(() => queries.people.myPeople());
-
-  function sortPeople(people: QueryResultType<typeof queries.people.myPeople>) {
-    const peopleSnapshot = $state.snapshot(people);
-
-    return peopleSnapshot.sort((a, b) => {
-      const aMessageTime = a.fromChatMessages?.createdAt ?? 0;
-      const bMessageTime = b.fromChatMessages?.createdAt ?? 0;
-      const aHasMessage = aMessageTime > 0;
-      const bHasMessage = bMessageTime > 0;
-
-      // If one has a message and the other doesn't, prioritize the one with a message
-      if (aHasMessage && !bHasMessage) return -1;
-      if (!aHasMessage && bHasMessage) return 1;
-
-      // If both have messages, sort by message time (most recent first)
-      if (aHasMessage && bHasMessage) {
-        return bMessageTime - aMessageTime;
-      }
-
-      // If neither has a message, sort alphabetically by name
-      return a.user?.firstName?.localeCompare(b.user?.firstName ?? "") ?? 0;
-    });
-  }
-
-  const sortedPeople = $derived(sortPeople(personQuery.current ?? []));
-
+  const people = usePersonSignals({ fill: true });
   const orgPermissions = useOrgPermissions();
+
   const isAdmin = $derived(orgPermissions.hasRole(["admin", "owner"]));
+  const signalsById = $derived(new Map(people.signals.map((signal) => [signal.personId, signal])));
+  const rosterKey = $derived(
+    people.signals
+      .map(({ personId, pinPosition, muted }) => `${personId}:${pinPosition}:${muted}`)
+      .join("|"),
+  );
+  const pinned = $derived(Array.sort(Array.filter(people.signals, isPinned), PIN_ORDER));
+  const pinnedDnd = new PinnedRowDnd({
+    rows: () =>
+      pinned.map((signal) => ({
+        id: signal.personId,
+        position: signal.pinPosition ?? "",
+        signal,
+      })),
+    pins: usePersonPins(),
+    handle: "[data-pinned-person]",
+  });
+  const ranked = $derived.by(() => {
+    void page.url.pathname;
+    void rosterKey;
+    void people.settledKey;
+
+    return untrack(() =>
+      sidebarPeople({
+        signals: people.signals,
+        now: people.now,
+        currentPersonId: people.currentPersonId,
+      }),
+    );
+  });
+  const active = $derived(
+    Array.filterMap(ranked.active, ({ personId }) =>
+      Option.fromNullable(signalsById.get(personId)),
+    ),
+  );
+  const hiddenNews = $derived(
+    hasHiddenNews({
+      signals: people.signals,
+      shownIds: active.map(({ personId }) => personId),
+    }),
+  );
+  const allPeopleHref = resolve("/people/all");
+  const inviteIntent = usePrefetchIntent(() =>
+    preloadRouteCode({
+      route: "/settings/workspace/members",
+      href: resolve("/settings/workspace/members"),
+    }),
+  );
+
+  const invite = () =>
+    goto(resolve("/settings/workspace/invites?invite=true"), {
+      state: { settingsReturnMeToUrl: page.url.pathname },
+    });
 </script>
+
+{#if inviteIntent.active}
+  <SettingsPrefetch href="/settings/workspace/invites" />
+{/if}
 
 <SidebarSection
   sectionKey="people"
   label={m.common_labels_people()}
-  loading={personQuery.incompleteWithData}
+  loading={people.incompleteWithData}
   loadingLabel={m.sidebar_people_loading()}
   testId="peopleSidebar"
 >
-  <Sidebar.Menu>
-    {#if personQuery.error}
-      <PeopleError onRetry={() => personQuery.refetch()} />
-    {:else if personQuery.notFound}
-      <PeopleEmptyState {isAdmin} />
-    {:else if personQuery.current?.length}
-      {#each sortedPeople as person (person.id)}
-        {#if person.user?.firstName != null && person.user?.lastName != null}
-          <PersonItem
-            id={person.id}
-            user={person.user}
-            conversation={person.fromConversations[0]}
-            timeZone={person.timeZone}
-          />
-        {/if}
+  <Sidebar.Menu {@attach pinnedDnd.gaps}>
+    {#if people.error}
+      <PeopleError onRetry={() => people.refetch()} />
+    {:else if people.signals.length > 0}
+      <PinnedPeople dnd={pinnedDnd} />
+      {#each active as { person } (person.id)}
+        <PersonItem
+          id={person.id}
+          user={person.user}
+          conversation={person.fromConversations[0]}
+          timeZone={person.timeZone}
+          status={person}
+        />
       {/each}
+      <SidebarSeeMoreRow
+        href={allPeopleHref}
+        label={m.sidebar_people_see_more()}
+        active={page.url.pathname === allPeopleHref}
+        newsLabel={hiddenNews ? m.people_sidebar_hidden_activity() : undefined}
+        testId="allPeopleRow"
+      >
+        {#snippet prefetch()}
+          <PeopleAllPrefetch />
+        {/snippet}
+      </SidebarSeeMoreRow>
       {#if isAdmin}
-        <Sidebar.MenuItem>
+        <Sidebar.MenuItem {@attach inviteIntent.attach}>
           <Sidebar.MenuButton
             class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
-            onclick={() =>
-                goto("/settings/workspace/invites?invite=true", {
-                  state: { settingsReturnMeToUrl: page.url.pathname },
-                })}
+            onclick={() => void invite()}
           >
             <Plus />
             <span>{m.sidebar_people_invite_new_person()}</span>
           </Sidebar.MenuButton>
         </Sidebar.MenuItem>
       {/if}
+    {:else if people.notFound || !people.loading}
+      <PeopleEmptyState {isAdmin} />
     {:else}
       <PeopleSkeleton />
     {/if}

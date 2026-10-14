@@ -2,6 +2,7 @@ import { pendingTurnRows, type TranscriptParentEvent } from "@reintersect/databa
 import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
+  activitySubjectKey,
   CompactionSystemEventDataSchema,
   ConversationTypeSchema,
   Cuid2Schema,
@@ -13,6 +14,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
 import { writableAgentConversationById } from "#helpers/index";
+import { clearActivityItemOnAct } from "#mutations/activityItem";
 import { guardAgentLock, guardAgentModel, guardCapability } from "./agentLock.ts";
 import { upsertMessageAttachments } from "./attachments.ts";
 import { ContinueGenerationArgsSchema, StartGenerationArgsSchema } from "./schemas.ts";
@@ -382,6 +384,11 @@ export const aiGenerationClientMutators = {
       yield* upsertParticipant({ conversationId, memberId, participantId, now });
       yield* stampSharedReply({ conversationId, memberId, now });
       yield* bumpSharedParticipants({ conversationId, actorMemberId: memberId, now });
+      yield* clearActivityItemOnAct({
+        memberId,
+        subjectKey: activitySubjectKey("agentChat", conversationId),
+        act: "reply",
+      });
 
       yield* tx.mutate.memberAgentConversationUserMessage.upsert({
         id: userMessage.id,
@@ -488,6 +495,11 @@ export const aiGenerationClientMutators = {
         hasError: false,
         updatedAt: now,
       });
+      yield* clearActivityItemOnAct({
+        memberId,
+        subjectKey: activitySubjectKey("agentChat", conversationId),
+        act: "retry",
+      });
     }),
   ),
 
@@ -575,6 +587,11 @@ export const aiGenerationClientMutators = {
         messageCount: Math.max(0, conversation.messageCount - 1),
         lastMessageAt: now,
         updatedAt: now,
+      });
+      yield* clearActivityItemOnAct({
+        memberId,
+        subjectKey: activitySubjectKey("agentChat", conversationId),
+        act: "retry",
       });
     }),
   ),

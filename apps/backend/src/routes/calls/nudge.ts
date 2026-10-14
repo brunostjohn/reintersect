@@ -5,6 +5,7 @@ import { memoryEnabled } from "@reintersect/background-jobs/memory";
 import {
   isPresentInCall,
   loadCallForMember,
+  requireCircleScope,
   requireNudgeTarget,
   spendNudge,
 } from "@reintersect/effect/calls";
@@ -31,7 +32,9 @@ export const nudgeCallMember = Effect.fn("calls.nudgeMember")(
       organizationId: auth.org.id,
     });
 
-    yield* assertCircleWritableViaPrisma(call.teamId);
+    const { teamId } = yield* requireCircleScope(call);
+
+    yield* assertCircleWritableViaPrisma(teamId);
 
     const liveEnabled = yield* callsLiveEnabled({ org: auth.org, user: auth.user });
     const rememberingEnabled = yield* memoryEnabled({
@@ -50,7 +53,7 @@ export const nudgeCallMember = Effect.fn("calls.nudgeMember")(
       callId,
       memberId,
       organizationId: auth.org.id,
-      teamId: call.teamId,
+      teamId,
     });
 
     const budget = { callId, memberId };

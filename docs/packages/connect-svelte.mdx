@@ -247,6 +247,47 @@ so it keeps the neutral outline. `ViewerError`,
 conversation. The package does not own `<title>`: routes build it, for the index with
 `viewerIndexTitle(circle)` and for a conversation from its title.
 
+### Chat
+
+A circle whose `surface` is `chat` renders through `ViewerShell variant="chat"`: the status strip,
+a compact circle bar (`ViewerCircleBar`: emoji, name, connection chip, and `ViewerTabs`, the Chat
+and Conversations tabs as links) and `ViewerChat`, which owns its scroller and opens on the newest
+message. `viewerChatQuery({ around, conversation })` reads `GET .../chat`; an unknown `around`
+falls back to the newest window and keeps `conversation`. `ViewerChatList` pages it through
+`ViewerVirtualList entry="end"`: the server prints the last window with
+`[@media(scripting:enabled)]:invisible`, and after the handover the list lands on its last row
+(`placement: "end"`), or returns to the reader's saved place. A linked message (`target`) is served
+in place under `id="chat-<messageId>"`, centred, and flashed once: `viewerPermalinkRing.css` runs
+the 800 ms wash (150 ms delay; a hold-then-fade under reduced motion) on the row's
+`data-permalink-wash` only while the list is `data-viewer-layout="virtual"`, so it plays after the
+handover where the reader can see it, never on the server frame, and again after a reply-line jump.
+A frozen `ViewerChatRows` list flashes its `:target` row the same way. `ViewerChat` keeps its own
+scroller under the circle bar's hairline and lays a 24 px `from-background` gradient
+(`connect-viewer-chat-fade`) over the scroller's top edge; it fades in over 200 ms once the
+scroller leaves `scrollTop` 0 (read on mount and on every scroll, programmatic landings included)
+and is gone at the very top. `ViewerChatRows` is the unpaged list for frozen
+rows (the public link pages use it). `ViewerChatMessage`, `ViewerChatCard` and
+`ViewerChatDaySeparator` take view types from `./chat` (`ViewerChatMessageView`,
+`ViewerChatRowView`, `ViewerChatReplyView`, `ViewerChatCardView`, `ViewerChatConversationView`) and
+read files, mentions, quotes and reactions from `ViewerContentScope`, so a host renders them with
+no query: it provides `ViewerContentScope` with one resource source holding its
+`ConnectViewResources`, `backendUrl`, `homeHref` and `navigate`. The tray (`ViewerChatTray`) holds
+a message's uploads, photos as an album and files and videos after them; the body never repeats
+them. Messages group for five minutes per author within a day; a reply, a conversation chip or an
+unloaded neighbour starts a new group. Days and times print in UTC until hydration, then in the
+reader's zone, with times of day in the dashboard's 12-hour form (`timeOfDay` from
+`@reintersect/ui/timeOfDay`, "6:02 PM"). A reply line (`ViewerChatReplyLine`) quotes the message it
+answers, says "Replied to" and the author for a parent the page doesn't carry (`kind: "offPage"`,
+which the public link pages use for a parent outside the snapshot), or that the original isn't
+available. `ViewerChatDaySeparator` lines its label up with the message text; `inset={false}`
+starts it at the content edge instead, which the public conversation page uses. `ViewerChatConversation` is the page of a `fromChat` conversation: the title, who
+started it, the Decision card, then its messages from the first one; `whereStands` and `status`
+are optional slots, unused until those may cross. The chat's surfaces carry `connect-viewer-chat*`
+test ids (`-row` with `data-message-id`, `-day`, `-reply-line`, `-topic`, `-tray`, `-album`,
+`-anchor`, `-call`, `-empty`, `-loading`, `-row-failed`, `-message-missing`, `-reply-slot`,
+`-scroller`, `-list`, `-rows`, `-conversation`), plus `connect-viewer-tabs`,
+`connect-viewer-tab-chat`, `connect-viewer-tab-conversations` and `connect-viewer-circle-bar`.
+
 ### Lists
 
 The circle index and a conversation's replies are both bidirectional virtual lists in
@@ -542,7 +583,10 @@ instead: `PostPreviewSkeleton` in
   (the hover card, or a popover on a phone, with the peers and the sharing rule) when a counterpart
   exists, or the "Not connected" chip on an external circle without one. It links that chip only
   when the host passes `manageHref` (and `onmanage` for client navigation); the dashboard's
-  `teams/CircleHeaderIdentity.svelte` wraps it and derives both from `canManage`. The root sets
+  `teams/CircleHeaderIdentity.svelte` wraps it and derives both from `canManage`. When the host
+  passes `ontitle`, the title renders as a button instead of text or the section link
+  (`titleLabel` and `titleExpanded` give it its accessible name and `aria-expanded`); the chat
+  circle's top bar uses it to toggle the About panel. The root sets
   `--circle-title-size` (21px, 22px from `sm`), and every smaller item on the title's row (the
   section label, and from `sm` the circle name and the chip) moves down by
   `(title size - its own size) * 0.09`: Geist and SF both put the x-height centre 0.09em below the

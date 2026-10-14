@@ -55,6 +55,17 @@ describe("memorySourcePermalink", () => {
     expect(Option.getOrThrow(permalink)).toContain("reply_3");
   });
 
+  it("links an unfiled chat message to its place in the circle's chat", () => {
+    const permalink = memorySourcePermalink(
+      link({
+        sourceKind: "reply",
+        reply: { id: "chat_7", repliesToId: null, team: { slug: "all-hands" } },
+      }),
+    );
+
+    expect(Option.getOrThrow(permalink)).toMatch(/\/circles\/all-hands#chat-chat_7$/);
+  });
+
   it("links a call citation to the recap at the cited segment", () => {
     const permalink = new URL(
       Option.getOrThrow(

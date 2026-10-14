@@ -2,7 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { CIRCLE_AGENT_ACTOR_ID, CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/effect/schema";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
-import { toReintersectAuthor, toReintersectReply } from "#public/dto";
+import {
+  toReintersectAuthor,
+  toReintersectConversationSummary,
+  toReintersectReply,
+} from "#public/dto";
 
 describe("public document responses", () => {
   it.effect("normalizes verbatim emoji in stored reply documents", () =>
@@ -211,6 +215,55 @@ describe("public document responses", () => {
         avatarUrl: null,
         appStream: null,
         workspaceName: "Rocicorp",
+      });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("titles a conversation derived from chat with its machine title", () =>
+    Effect.gen(function* () {
+      const createdAt = new Date("2026-10-12T09:00:00.000Z");
+      const row = {
+        author: {
+          id: CIRCLE_AGENT_ACTOR_ID,
+          kind: "agent" as const,
+          displayName: null,
+          avatarUrl: null,
+          externalWorkspaceName: null,
+          member: null,
+          appStream: null,
+          sourcePeer: null,
+        },
+        commentCount: 3,
+        content: { content: [{ type: "paragraph" }], type: "doc" },
+        createdAt,
+        id: "conversation-derived",
+        teamId: "circle-id",
+        title: { content: [{ type: "paragraph" }], type: "doc" },
+        aiGeneratedTitle: "Weekly planning call moved to Tuesday at 10am",
+        updatedAt: createdAt,
+      };
+
+      const derived = yield* toReintersectConversationSummary(row);
+      const written = yield* toReintersectConversationSummary({
+        ...row,
+        title: {
+          content: [{ content: [{ text: "Planning", type: "text" }], type: "paragraph" }],
+          type: "doc",
+        },
+      });
+
+      expect(derived.title).toEqual({
+        content: [
+          {
+            content: [{ text: "Weekly planning call moved to Tuesday at 10am", type: "text" }],
+            type: "paragraph",
+          },
+        ],
+        type: "doc",
+      });
+      expect(written.title).toEqual({
+        content: [{ content: [{ text: "Planning", type: "text" }], type: "paragraph" }],
+        type: "doc",
       });
     }).pipe(Effect.provide(S3TestLayer)),
   );

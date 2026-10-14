@@ -1,8 +1,9 @@
-import type { ChatRosterListState, ChatRosterPeer } from "./types.ts";
-import { CONNECT_ROSTER_LIMIT_MAX, queries } from "@reintersect/zero";
+import type { ConnectRosterPageRow } from "@reintersect/zero";
+import type { GetPageQuery, GetSingleQuery } from "$lib/components/zero";
+import type { ChatRosterPeer, ChatRosterRun, ChatRosterStartRow } from "./types.ts";
+import { getConnectRosterPageQuery, queries } from "@reintersect/zero";
 import { Debounced } from "runed";
-import { useZeroQuery } from "$lib/components/zero";
-import { ROSTER_PAGE_SIZE, ROSTER_SKELETON_ROWS } from "./rosterPeers.ts";
+import { ROSTER_SKELETON_ROWS } from "./rosterPeers.ts";
 
 const SEARCH_DEBOUNCE_MS = 200;
 
@@ -11,63 +12,16 @@ interface ChatRosterListOptions {
   readonly peer: ChatRosterPeer;
 }
 
-class ChatRosterListController {
-  #searchValue = $state("");
-  #paging = $state({ search: "", limit: ROSTER_PAGE_SIZE });
+class ChatRosterList {
+  readonly #options: () => ChatRosterListOptions;
 
-  #debounced;
-  #search;
-  #limit;
-  #query;
-  #rows;
-  #settled;
-  #canLoadMore;
-  #total;
-  #state;
+  #searchValue = $state("");
+  #retryEpoch = $state(0);
+
+  readonly #debounced = new Debounced(() => this.#searchValue, SEARCH_DEBOUNCE_MS);
 
   constructor(options: () => ChatRosterListOptions) {
-    this.#debounced = new Debounced(() => this.#searchValue, SEARCH_DEBOUNCE_MS);
-    this.#search = $derived(this.#debounced.current.trim());
-    this.#limit = $derived(
-      this.#paging.search === this.#search ? this.#paging.limit : ROSTER_PAGE_SIZE,
-    );
-    this.#query = useZeroQuery(() => {
-      const { teamId, peer } = options();
-
-      return queries.connect.roster({
-        teamId,
-        peerId: peer.id,
-        search: this.#search || undefined,
-        limit: this.#limit,
-      });
-    });
-    this.#rows = $derived(this.#query.current ?? []);
-    this.#settled = $derived(this.#query.complete && !this.#query.stale);
-    this.#canLoadMore = $derived(
-      this.#settled && this.#rows.length >= this.#limit && this.#limit < CONNECT_ROSTER_LIMIT_MAX,
-    );
-    this.#total = $derived.by(() => {
-      if (this.#search.length === 0) {
-        return Math.max(options().peer.rosterCount, this.#rows.length);
-      }
-      if (this.#settled && this.#rows.length < this.#limit) return this.#rows.length;
-
-      return undefined;
-    });
-    this.#state = $derived.by((): ChatRosterListState => {
-      if (this.#rows.length > 0) return { kind: "rows" };
-      if (this.#query.error !== undefined) return { kind: "error" };
-      if (this.#settled && this.#search.length > 0) {
-        return { kind: "noMatch", search: this.#search };
-      }
-      if (this.#settled) return { kind: "empty" };
-
-      const expected = options().peer.rosterCount;
-
-      if (this.#search.length > 0 || expected === 0) return { kind: "pending" };
-
-      return { kind: "loading", rows: Math.min(expected, ROSTER_SKELETON_ROWS) };
-    });
+    this.#options = options;
   }
 
   get searchValue() {
@@ -82,35 +36,58 @@ class ChatRosterListController {
     return this.#searchValue.trim().length > 0;
   }
 
-  get rows() {
-    return this.#rows;
+  get search() {
+    return this.#debounced.current.trim();
   }
 
-  get total() {
-    return this.#total;
+  get skeletonRows() {
+    if (this.search.length > 0) return 0;
+
+    return Math.min(this.#options().peer.rosterCount, ROSTER_SKELETON_ROWS);
   }
 
-  get state() {
-    return this.#state;
+  get listContextParams() {
+    return { ...this.#filters, retryEpoch: this.#retryEpoch };
   }
 
-  get failed() {
-    return this.#query.error !== undefined;
+  get #filters() {
+    const { teamId, peer } = this.#options();
+
+    return { teamId, peerId: peer.id, search: this.search || undefined };
   }
 
-  readonly loadMore = () => {
-    if (!this.#canLoadMore) return;
+  readonly total = (run: ChatRosterRun | undefined) => {
+    if (run === undefined) return undefined;
 
-    this.#paging = {
-      search: this.#search,
-      limit: Math.min(this.#limit + ROSTER_PAGE_SIZE, CONNECT_ROSTER_LIMIT_MAX),
-    };
+    const loaded = run.loadedRows.length;
+
+    if (this.search.length === 0) return Math.max(this.#options().peer.rosterCount, loaded);
+
+    return run.provenStart && run.provenEnd ? loaded : undefined;
   };
 
+  readonly getPageQuery: GetPageQuery<ConnectRosterPageRow, ChatRosterStartRow> = ({
+    limit,
+    start,
+    dir,
+  }) => ({
+    query: getConnectRosterPageQuery({ ...this.#filters, dir, limit, start }),
+  });
+
+  readonly getSingleQuery: GetSingleQuery<ConnectRosterPageRow> = ({ id }) => ({
+    query: queries.connect.rosterMember({ ...this.#filters, id }),
+  });
+
+  readonly toStartRow = ({ id, displayName }: ConnectRosterPageRow) => ({ id, displayName });
+
+  readonly getRowKey = ({ id }: ConnectRosterPageRow) => id;
+
   readonly retry = () => {
-    this.#query.refetch();
+    this.#retryEpoch += 1;
   };
 }
 
 export const useChatRosterList = (options: () => ChatRosterListOptions) =>
-  new ChatRosterListController(options);
+  new ChatRosterList(options);
+
+export type { ChatRosterList };

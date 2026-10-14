@@ -1,11 +1,21 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, type NotificationMuteWindow } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { NotAllowedException } from "#effect/errors";
+import { type InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { hasName, isMemberFull, type SessionCtx } from "#helpers/index";
 import { lockConversationPair } from "#mutations/locking";
+import {
+  NotificationMutePresetSchema,
+  NotificationMuteUntilSchema,
+  resolveNotificationMute,
+} from "#mutations/notificationMute";
+
+const DirectMessageMuteChoiceSchema = Schema.Union(
+  Schema.Struct({ preset: Schema.optional(NotificationMutePresetSchema) }),
+  NotificationMuteUntilSchema,
+);
 
 const assertDmPartner = Effect.fn("message.assertDmPartner.client")(function* (
   fromMemberId: string,
@@ -48,13 +58,13 @@ const findInboundConversation = Effect.fn("message.findInboundConversation.clien
     .pipe(Effect.map(Option.fromNullable));
 });
 
-type InboundConversationStamp = { markedUnreadAt: number } | { notificationsMutedAt: number };
+type InboundConversationStamp = { markedUnreadAt: number } | NotificationMuteWindow;
 
 interface StampInboundConversationOptions {
   fromMemberId: string;
   conversationId: string;
   ctx: SessionCtx;
-  stamp: (now: number) => InboundConversationStamp;
+  stamp: (now: number) => Effect.Effect<InboundConversationStamp, InvalidArgumentException>;
 }
 
 const stampInboundConversation = Effect.fn("message.stampInboundConversation.client")(function* ({
@@ -67,12 +77,15 @@ const stampInboundConversation = Effect.fn("message.stampInboundConversation.cli
   const now = yield* Clock.currentTimeMillis;
 
   yield* assertDmPartner(fromMemberId, ctx);
+
+  const fields = yield* stamp(now);
+
   yield* lockConversationPair({ fromMemberId, toMemberId: ctx.memberId });
 
   const existing = yield* findInboundConversation(fromMemberId, ctx);
 
   yield* Option.match(existing, {
-    onSome: ({ id }) => tx.mutate.memberChatConversation.update({ id, ...stamp(now) }),
+    onSome: ({ id }) => tx.mutate.memberChatConversation.update({ id, ...fields }),
     onNone: () =>
       tx.mutate.memberChatConversation.insert({
         id: conversationId,
@@ -83,7 +96,7 @@ const stampInboundConversation = Effect.fn("message.stampInboundConversation.cli
         eventCount: 0,
         createdAt: now,
         updatedAt: now,
-        ...stamp(now),
+        ...fields,
       }),
   });
 });
@@ -102,7 +115,7 @@ export const messageReadStateClientMutators = {
         fromMemberId,
         conversationId,
         ctx,
-        stamp: (now) => ({ markedUnreadAt: now }),
+        stamp: (now) => Effect.succeed({ markedUnreadAt: now }),
       });
     }),
   ),
@@ -110,13 +123,20 @@ export const messageReadStateClientMutators = {
     Schema.Struct({
       fromMemberId: Schema.String,
       conversationId: Cuid2Schema,
-    }),
-    Effect.fn("message.mute.client")(function* ({ args: { fromMemberId, conversationId }, ctx }) {
+    }).pipe(Schema.extend(DirectMessageMuteChoiceSchema)),
+    Effect.fn("message.mute.client")(function* ({
+      args: { fromMemberId, conversationId, ...choice },
+      ctx,
+    }) {
       yield* stampInboundConversation({
         fromMemberId,
         conversationId,
         ctx,
-        stamp: (now) => ({ notificationsMutedAt: now }),
+        stamp: (now) =>
+          resolveNotificationMute({
+            choice: choice.preset === "custom" ? choice : { preset: choice.preset ?? "indefinite" },
+            now,
+          }),
       });
     }),
   ),
@@ -133,7 +153,11 @@ export const messageReadStateClientMutators = {
       const existing = yield* findInboundConversation(fromMemberId, ctx);
 
       yield* Effect.transposeMapOption(existing, ({ id }) =>
-        tx.mutate.memberChatConversation.update({ id, notificationsMutedAt: null }),
+        tx.mutate.memberChatConversation.update({
+          id,
+          notificationsMutedAt: null,
+          notificationsMutedUntil: null,
+        }),
       );
     }),
   ),

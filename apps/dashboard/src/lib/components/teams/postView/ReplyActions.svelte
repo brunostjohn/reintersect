@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
+  import type { FiledReply } from "$lib/components/teams/postView/types";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
@@ -16,7 +16,7 @@
   import { testIdProps } from "$lib/utils";
 
   interface Props {
-    reply: Pick<ConversationEventReply, "id" | "postId" | "repliesToId">;
+    reply: Pick<FiledReply, "id" | "postId" | "repliesToId">;
     teamId?: string | null;
     hovering: boolean;
     onReplyClick?: () => void;

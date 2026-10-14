@@ -17,6 +17,11 @@ vi.mock("$app/state", () => ({
   page: { url: new URL("https://app.reintersect.com/onboarding/discord?step=people") },
 }));
 
+vi.mock("$lib/components/zero", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/components/zero")>()),
+  ZeroVirtualList: (await import("./MemberPickerListFixture.test.svelte")).default,
+}));
+
 stubRowViewport();
 
 afterEach(cleanup);
@@ -138,7 +143,11 @@ describe("DiscordPeoplePanel", () => {
     const members = await screen.findByRole("list", { name: "Workspace members" });
 
     expect(screen.getByText("Who is Grace Hopper on Reintersect?")).not.toBeNull();
-    expect(within(members).queryByText("Ada Lovelace")).toBeNull();
+
+    const ada = within(members).getByRole("button", { name: /Ada Lovelace/ });
+
+    expect(ada.hasAttribute("disabled")).toBe(true);
+    expect(within(ada).getByText("Already paired")).not.toBeNull();
 
     await fireEvent.click(within(members).getByRole("button", { name: /Grace Brewster Hopper/ }));
     await vi.waitFor(() =>

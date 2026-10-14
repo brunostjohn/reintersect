@@ -9,7 +9,13 @@ import { syncMirrorCopies } from "#connect/copies/attach";
 import { NO_COPIES } from "#connect/copies/types";
 import { deliveryPolicy } from "#connect/policy";
 import { loadMirrorMentionIds } from "#connect/reintersect/mentions";
-import { delivered, mirrorAuthor, mirrorEventId, skipped } from "#connect/reintersect/mirror";
+import {
+  delivered,
+  mirrorAuthor,
+  mirrorEventId,
+  skipped,
+  targetCircle,
+} from "#connect/reintersect/mirror";
 import { stageMirrorCopies } from "#connect/reintersect/stageCopies";
 import { MirrorFollowUp } from "#connect/reintersect/types";
 import {
@@ -30,18 +36,21 @@ const SOURCE_REPLY_SELECT = {
   updatedAt: true,
   editedAt: true,
   internal: true,
-  postId: true,
   repliesToId: true,
-  post: { select: { appStreamId: true, author: { select: { kind: true } } } },
+  post: { select: { id: true, appStreamId: true, author: { select: { kind: true } } } },
   author: { select: ORIGIN_ACTOR_SELECT },
   connectReplica: {
     select: { object: { select: { id: true, originPeerId: true, retractedAt: true } } },
   },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
-type SourceReply = Prisma.TeamMessageBoardPostCommentGetPayload<{
+type SourceReplyRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
   select: typeof SOURCE_REPLY_SELECT;
 }>;
+
+type SourceReply = Omit<SourceReplyRow, "post"> & {
+  readonly post: NonNullable<SourceReplyRow["post"]>;
+};
 
 const loadSourceReply = Effect.fn("connect.loadSourceReply")(function* (commentId: string) {
   const db = yield* PrismaService;
@@ -51,7 +60,9 @@ const loadSourceReply = Effect.fn("connect.loadSourceReply")(function* (commentI
     select: SOURCE_REPLY_SELECT,
   });
 
-  return Option.fromNullable(reply);
+  return Option.flatMap(Option.fromNullable(reply), ({ post, ...filed }) =>
+    Option.map(Option.fromNullable(post), (root): SourceReply => ({ ...filed, post: root })),
+  );
 });
 
 const policyFor = (context: ApplyBase, reply: Option.Option<SourceReply>) =>
@@ -99,7 +110,7 @@ const mapParents = Effect.fn("connect.mapReplyParents")(function* (
   reply: SourceReply,
 ) {
   const post = yield* mapToTarget({
-    sourceRow: { postId: reply.postId },
+    sourceRow: { postId: reply.post.id },
     targetPeerId: targetPeer.id,
     column: "postId",
   });
@@ -200,6 +211,7 @@ export const applyReplyInsert = Effect.fn("connect.applyReplyInsert")(function* 
 
   if (Option.isSome(existing)) return skipped("already_applied");
 
+  const circle = yield* targetCircle(context);
   const author = yield* mirrorAuthor(context, reply.author);
   const { content, hash } = yield* transformReply(context, { reply, copies });
   const created = yield* writer.appendReply({
@@ -214,6 +226,7 @@ export const applyReplyInsert = Effect.fn("connect.applyReplyInsert")(function* 
 
   yield* syncMirrorCopies({
     copies,
+    teamId: circle.teamId,
     location: { uploadLocation: "Comment", locationId: created.commentId },
   });
   yield* ensureReplica({
@@ -265,6 +278,8 @@ export const applyReplyUpdate = Effect.fn("connect.applyReplyUpdate")(function* 
 
   if (mirror.value.contentHash === hash) return skipped("unchanged");
 
+  const circle = yield* targetCircle(context);
+
   yield* writer.editReply({
     tx,
     commentId: mirrorCommentId.value,
@@ -273,6 +288,7 @@ export const applyReplyUpdate = Effect.fn("connect.applyReplyUpdate")(function* 
   });
   yield* syncMirrorCopies({
     copies,
+    teamId: circle.teamId,
     location: { uploadLocation: "Comment", locationId: mirrorCommentId.value },
   });
   yield* db.connectReplica.update({ where: { id: mirror.value.id }, data: { contentHash: hash } });

@@ -18,6 +18,15 @@ describe("shouldPresentNotificationToast", () => {
     ).toBe(true);
   });
 
+  it("skips the toast for a ringing DM call, which the incoming-call sheet shows", () => {
+    expect(
+      shouldPresentNotificationToast({ data: { workflow: "call-ringing", callId: "call-1" } }),
+    ).toBe(false);
+    expect(
+      shouldPresentNotificationToast({ data: { workflow: "call-missed", callId: "call-1" } }),
+    ).toBe(true);
+  });
+
   it("presents other workflows, including ones that carry a digest delivery", () => {
     expect(
       shouldPresentNotificationToast({

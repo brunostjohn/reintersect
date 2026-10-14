@@ -1,9 +1,15 @@
 import { type Generated, OpenRouterClient } from "@effect/ai-openrouter";
-import { Array, Effect, Number, Option, Order, Schema } from "effect";
+import {
+  AiObservability,
+  OPENROUTER_BASE_URL,
+  outcomeFromCause,
+} from "@reintersect/effect/services";
+import { Array, Clock, Effect, Exit, Number, Option, Order, Schema } from "effect";
 import { makeModelRetrySchedule } from "#ai/modelResilience";
 
 const DEFAULT_EMBEDDING_BATCH_SIZE = 256;
 const EMBEDDING_BATCH_CONCURRENCY = 4;
+const EMBEDDINGS_REQUEST_URL = `${OPENROUTER_BASE_URL}/embeddings`;
 
 export class EmbeddingError extends Schema.TaggedError<EmbeddingError>()("EmbeddingError", {
   message: Schema.String,
@@ -39,7 +45,7 @@ interface EmbedBatchOptions {
   readonly dimensions: number | undefined;
 }
 
-const embedBatch = Effect.fn("ai.embedTexts.batch")(function* ({
+const requestBatch = Effect.fn("ai.embedTexts.request")(function* ({
   model,
   texts,
   dimensions,
@@ -100,6 +106,42 @@ interface EmbeddingObservability {
   readonly properties?: Record<string, string | number>;
 }
 
+interface ObservedBatchOptions extends EmbedBatchOptions {
+  readonly observability: EmbeddingObservability;
+}
+
+const embedBatch = Effect.fn("ai.embedTexts.batch")(function* ({
+  observability,
+  ...batch
+}: ObservedBatchOptions) {
+  const ai = yield* AiObservability;
+
+  const startedAt = yield* Clock.currentTimeMillis;
+  const exit = yield* Effect.exit(requestBatch(batch));
+  const endedAt = yield* Clock.currentTimeMillis;
+
+  yield* ai.captureEmbedding({
+    model: batch.model,
+    modelProvider: "OpenRouter",
+    inputCount: batch.texts.length,
+    dimensions: batch.dimensions,
+    latencyMs: endedAt - startedAt,
+    startedAt,
+    requestUrl: EMBEDDINGS_REQUEST_URL,
+    spanName: observability.spanName,
+    properties: observability.properties,
+    ...Exit.match(exit, {
+      onSuccess: ({ inputTokens, costUsd }) => ({
+        inputTokens,
+        totalCostUsd: Option.getOrUndefined(costUsd),
+      }),
+      onFailure: outcomeFromCause,
+    }),
+  });
+
+  return yield* exit;
+});
+
 interface EmbedTextsOptions {
   readonly model: string;
   readonly texts: ReadonlyArray<string>;
@@ -127,7 +169,7 @@ export const embedTexts = Effect.fn("ai.embedTexts")(function* ({
 
   const embedded = yield* Effect.forEach(
     batches,
-    (batch) => embedBatch({ model, texts: batch, dimensions }),
+    (batch) => embedBatch({ model, texts: batch, dimensions, observability }),
     { concurrency: EMBEDDING_BATCH_CONCURRENCY },
   );
   const inputTokens = Number.sumAll(Array.map(embedded, (batch) => batch.inputTokens));

@@ -21,6 +21,7 @@ test("promoted app conversations respect mute and acknowledge app-authored activ
   workspaceActors,
 }) => {
   const circle = await createCircle({
+    kind: "posts",
     members: [{ memberId: workspaceActors.user.memberId }],
     organizationId: workspaceActors.workspace.id,
     ownerMemberId: workspaceActors.admin.memberId,

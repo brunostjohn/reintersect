@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PublicLinkEntry, PublicLinkSource } from "@reintersect/effect/publicLinks";
+  import type { PublicLinkShape } from "@reintersect/effect/types/publicLink";
   import Code from "@lucide/svelte/icons/code";
   import MessageSquareReply from "@lucide/svelte/icons/message-square-reply";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
@@ -11,6 +12,13 @@
   import { analytics } from "$lib/analytics";
   import CallSpinner from "$lib/components/calls/stage/CallSpinner.svelte";
   import LabeledCopyButton from "./LabeledCopyButton.svelte";
+  import PublicLinkShapeChoice from "./PublicLinkShapeChoice.svelte";
+  import {
+    dialogKindCopy,
+    freshnessCopy,
+    shapeConfirmCopy,
+    updateConfirmCopy,
+  } from "./publicLinkDialogCopy";
   import ShareLinkDialog from "./ShareLinkDialog.svelte";
   import { usePublicLink } from "./usePublicLink.svelte";
 
@@ -44,7 +52,10 @@
 
   let draftInclude = $state<boolean | null>(null);
   let confirmInclude = $state<boolean | null>(null);
+  let draftShape = $state<PublicLinkShape>("outcome");
+  let confirmShape = $state<PublicLinkShape | null>(null);
   let includeSwitch = $state<HTMLElement | null>(null);
+  let shapeChoice = $state<ReturnType<typeof PublicLinkShapeChoice>>();
   let updateButton = $state<HTMLElement | null>(null);
   let cancelButton = $state<HTMLElement | null>(null);
 
@@ -54,32 +65,7 @@
   const managed = $derived(shared !== undefined && store.shareable);
   const actionHeight = $derived(isPhone.current ? "h-9" : "h-8");
 
-  const kindCopy = $derived(
-    Match.value(source).pipe(
-      Match.discriminatorsExhaustive("kind")({
-        post: () => ({
-          title: m.public_links_dialog_title_post(),
-          onHint: shared?.includeReplies
-            ? m.public_links_dialog_on_hint_post_replies()
-            : m.public_links_dialog_on_hint_post(),
-        }),
-        decision: () => ({
-          title: m.public_links_dialog_title_decision(),
-          onHint: m.public_links_dialog_on_hint_decision(),
-        }),
-        agentChat: () => ({
-          title: m.public_links_dialog_title_chat(),
-          onHint: m.public_links_dialog_on_hint_chat(),
-        }),
-        passport: () => ({
-          title: m.public_links_dialog_title_passport(),
-          onHint: shared?.includePeople
-            ? m.public_links_dialog_on_hint_passport_people()
-            : m.public_links_dialog_on_hint_passport(),
-        }),
-      }),
-    ),
-  );
+  const kindCopy = $derived(dialogKindCopy(source, shared));
   const inclusion = $derived(
     Match.value(source).pipe(
       Match.withReturnType<Inclusion | null>(),
@@ -104,9 +90,23 @@
         }),
         decision: () => null,
         agentChat: () => null,
+        chatMessage: () => null,
+        chatConversation: () => null,
       }),
     ),
   );
+  const shaped = $derived(source.kind === "chatConversation");
+  const messageCount = $derived(source.kind === "chatConversation" ? source.messageCount : 0);
+  const sharedShape = $derived(shared?.shape ?? "outcome");
+  const wholeLocked = $derived(shaped && sharedShape === "whole" && !store.canWiden);
+  const showsShape = $derived(
+    shaped &&
+      store.ready &&
+      store.shareable &&
+      !store.loadFailed &&
+      (shared === undefined || store.canWiden || sharedShape === "whole"),
+  );
+  const shapeChosen = $derived(confirmShape ?? shared?.shape ?? draftShape);
   const sharedInclude = $derived(inclusion?.shared ?? false);
   const draftIncluded = $derived(draftInclude ?? inclusion?.initial ?? false);
   const includeChecked = $derived(confirmInclude ?? inclusion?.shared ?? draftIncluded);
@@ -132,23 +132,14 @@
       : undefined,
   );
 
-  const freshnessLine = $derived.by(() => {
-    const time = snapshotTime.time ?? "";
-
-    return Match.value(store.freshness ?? { tag: "asOf" as const }).pipe(
-      Match.discriminatorsExhaustive("tag")({
-        asOf: () => m.public_links_dialog_as_of({ time }),
-        newReplies: ({ count }) => m.public_links_dialog_new_replies({ count, time }),
-        newMessages: ({ count }) => m.public_links_dialog_new_messages({ count, time }),
-        newThings: ({ count }) => m.public_links_dialog_new_on_map({ count, time }),
-        newVersion: () => m.public_links_dialog_new_version({ time }),
-      }),
-    );
-  });
+  const freshnessLine = $derived(freshnessCopy(store.freshness, snapshotTime.time ?? ""));
   const confirmMessage = $derived.by(() => {
+    if (shared !== undefined && confirmShape !== null) {
+      return shapeConfirmCopy({ shape: confirmShape, messageCount });
+    }
     if (shared === undefined || confirmInclude === null) return null;
     if (inclusion === null || confirmInclude === sharedInclude) {
-      return m.public_links_confirm_update();
+      return updateConfirmCopy({ source, sharedShape, freshness: store.freshness });
     }
 
     return confirmInclude ? inclusion.confirmOn : inclusion.confirmOff;
@@ -168,9 +159,21 @@
     );
   });
 
+  const clearConfirm = () => {
+    confirmInclude = null;
+    confirmShape = null;
+  };
+
   const setOpen = (next: boolean) => {
     open = next;
-    if (!next) confirmInclude = null;
+    if (!next) clearConfirm();
+  };
+
+  const chooseShape = (next: PublicLinkShape) => {
+    confirmInclude = null;
+
+    if (shared === undefined) draftShape = next;
+    else confirmShape = next === sharedShape ? null : next;
   };
 
   const flipInclude = (next: boolean) => {
@@ -181,28 +184,37 @@
   const askToUpdate = async () => {
     if (shared === undefined) return;
 
+    confirmShape = null;
     confirmInclude = sharedInclude;
     await tick();
     cancelButton?.focus();
   };
 
   const cancelUpdate = async () => {
+    const fromShape = confirmShape !== null;
     const origin = confirmInclude === sharedInclude ? "footer" : "switch";
 
-    confirmInclude = null;
+    clearConfirm();
     await tick();
-    (origin === "footer" ? updateButton : includeSwitch)?.focus();
+
+    if (fromShape) shapeChoice?.focusChosen();
+    else (origin === "footer" ? updateButton : includeSwitch)?.focus();
   };
 
   const confirmUpdate = () => {
-    if (confirmInclude === null) return;
+    if (confirmShape !== null) store.update(false, confirmShape);
+    else if (confirmInclude !== null) store.update(confirmInclude);
 
-    store.update(confirmInclude);
-    confirmInclude = null;
+    clearConfirm();
+  };
+
+  const create = () => {
+    if (shaped) store.create(false, draftShape);
+    else store.create(draftIncluded);
   };
 
   const stop = () => {
-    confirmInclude = null;
+    clearConfirm();
     store.stop();
   };
 
@@ -249,7 +261,7 @@
   canStop={store.shareable}
   loading={!(store.ready || store.loadFailed)}
   {failure}
-  onCreate={() => store.create(draftIncluded)}
+  onCreate={create}
   onStop={stop}
   onCopy={copyLink}
 >
@@ -273,6 +285,16 @@
         disabled={store.pending !== null}
       />
     </div>
+  {/if}
+
+  {#if showsShape}
+    <PublicLinkShapeChoice
+      bind:this={shapeChoice}
+      value={shapeChosen}
+      {messageCount}
+      disabled={store.pending !== null}
+      onchange={chooseShape}
+    />
   {/if}
 
   {#if managed && store.embedCode}
@@ -339,17 +361,19 @@
             {/if}
             {freshnessLine}
           </p>
-          <Button
-            bind:ref={updateButton}
-            variant="outline"
-            class={cn("shrink-0 gap-2 px-3", actionHeight)}
-            disabled={store.pending !== null}
-            aria-busy={store.pending === "update" || undefined}
-            onclick={() => void askToUpdate()}
-          >
-            {@render updateGlyph()}
-            {m.public_links_dialog_update()}
-          </Button>
+          {#if !wholeLocked}
+            <Button
+              bind:ref={updateButton}
+              variant="outline"
+              class={cn("shrink-0 gap-2 px-3", actionHeight)}
+              disabled={store.pending !== null}
+              aria-busy={store.pending === "update" || undefined}
+              onclick={() => void askToUpdate()}
+            >
+              {@render updateGlyph()}
+              {m.public_links_dialog_update()}
+            </Button>
+          {/if}
         </div>
       {/if}
     </div>

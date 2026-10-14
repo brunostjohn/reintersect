@@ -33,7 +33,7 @@ export type CustomEmojiSource =
       readonly emoji: string | null;
     };
 
-export type CustomEmojiPickSurface = "composer" | "reaction";
+export type CustomEmojiPickSurface = "composer" | "reaction" | "status";
 
 export interface CustomEmojiImageSource {
   readonly image: string | null | undefined;

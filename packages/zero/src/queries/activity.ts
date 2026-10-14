@@ -1,0 +1,90 @@
+import type { QueryResultType } from "@reintersect/database/zero";
+import type { SessionCtx } from "#helpers/index";
+import { NEEDS_YOU_COUNT_CAP } from "@reintersect/effect/schema";
+import { Schema } from "effect";
+import { builder } from "#builder";
+import { defineQuery } from "#effect/query";
+import { PaginationDir, withActivityItemContext } from "#helpers/index";
+
+export const ACTIVITY_PAGE_SIZE = 30;
+
+const VISIBLE_STATES = ["new", "seen"] as const;
+
+const NeedsYouCursor = Schema.NullOr(
+  Schema.Struct({ id: Schema.String, urgency: Schema.Number, reasonAt: Schema.Number }),
+);
+
+const WorthKnowingCursor = Schema.NullOr(
+  Schema.Struct({ id: Schema.String, lastEventAt: Schema.Number }),
+);
+
+const pageArgs = <A, I>(cursor: Schema.Schema<A, I>) =>
+  Schema.Struct({
+    limit: Schema.Number,
+    dir: PaginationDir,
+    start: Schema.optional(cursor),
+  });
+
+const myItems = (ctx: SessionCtx) => builder.activityItem.where("memberId", "=", ctx.memberId);
+
+export const activityQueries = {
+  needsYou: defineQuery(pageArgs(NeedsYouCursor), ({ args: { limit, dir, start }, ctx }) => {
+    const order = dir === "forward" ? "asc" : "desc";
+    const ordered = withActivityItemContext(ctx)(
+      myItems(ctx)
+        .where("tier", "=", "needsYou")
+        .where("state", "IN", [...VISIBLE_STATES])
+        .orderBy("urgency", order)
+        .orderBy("reasonAt", order)
+        .orderBy("id", order)
+        .limit(limit),
+    );
+
+    return start ? ordered.start(start) : ordered;
+  }),
+  worthKnowing: defineQuery(
+    Schema.extend(pageArgs(WorthKnowingCursor), Schema.Struct({ keepSeenSince: Schema.Number })),
+    ({ args: { limit, dir, start, keepSeenSince }, ctx }) => {
+      const order = dir === "forward" ? "asc" : "desc";
+      const ordered = withActivityItemContext(ctx)(
+        myItems(ctx)
+          .where("tier", "=", "worthKnowing")
+          .where(({ and, cmp, or }) =>
+            or(
+              cmp("state", "=", "new"),
+              and(cmp("state", "=", "seen"), cmp("seenAt", ">=", keepSeenSince)),
+            ),
+          )
+          .orderBy("lastEventAt", order)
+          .orderBy("id", order)
+          .limit(limit),
+      );
+
+      return start ? ordered.start(start) : ordered;
+    },
+  ),
+  byId: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    withActivityItemContext(ctx)(myItems(ctx).where("id", "=", id)).one(),
+  ),
+  bySubject: defineQuery(Schema.Struct({ subjectKey: Schema.String }), ({ args, ctx }) =>
+    withActivityItemContext(ctx)(myItems(ctx).where("subjectKey", "=", args.subjectKey)).one(),
+  ),
+  needsYouCount: defineQuery(Schema.Undefined, ({ ctx }) =>
+    myItems(ctx)
+      .where("tier", "=", "needsYou")
+      .where("state", "IN", [...VISIBLE_STATES])
+      .orderBy("reasonAt", "desc")
+      .limit(NEEDS_YOU_COUNT_CAP),
+  ),
+  snoozed: defineQuery(Schema.Undefined, ({ ctx }) =>
+    withActivityItemContext(ctx)(
+      myItems(ctx).where("state", "=", "snoozed").orderBy("snoozedUntil", "asc"),
+    ).limit(NEEDS_YOU_COUNT_CAP),
+  ),
+};
+
+export type ActivityItemRow = QueryResultType<typeof activityQueries.needsYou>[number];
+export type ActivityItemByIdRow = NonNullable<QueryResultType<typeof activityQueries.byId>>;
+export type ActivityNeedsYouCountRow = QueryResultType<
+  typeof activityQueries.needsYouCount
+>[number];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callsBlockCards, isLiveCard } from "./blockCards";
+import { CALLS_BLOCK_SHOWN, callsBlockCards, isLiveCard, shownCallsBlockCards } from "./blockCards";
 import { CALL_FIXTURE_NOW, callFixture } from "./callFixtures";
 import { callMirrorFixture } from "./mirrorFixtures";
 
@@ -41,5 +41,43 @@ describe("callsBlockCards", () => {
 
     expect(cards.map(({ id, state }) => [id, state])).toEqual([["mirror-live", "live"]]);
     expect(cards.every(isLiveCard)).toBe(true);
+  });
+});
+
+describe("shownCallsBlockCards", () => {
+  const endedCalls = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      callFixture({
+        id: `call-${index}`,
+        status: "ended",
+        createdAt: CALL_FIXTURE_NOW - (index + 1) * MINUTE,
+      }),
+    );
+
+  it("shows the newest calls until the block is expanded", () => {
+    const cards = callsBlockCards({ calls: endedCalls(10), mirrors: [], nowMs: CALL_FIXTURE_NOW });
+
+    expect(shownCallsBlockCards(cards, false).map(({ id }) => id)).toEqual(
+      Array.from({ length: CALLS_BLOCK_SHOWN }, (_, index) => `call-${index}`),
+    );
+    expect(shownCallsBlockCards(cards, true)).toHaveLength(10);
+  });
+
+  it("keeps an older live call in view", () => {
+    const cards = callsBlockCards({
+      calls: [
+        ...endedCalls(5),
+        callFixture({ id: "call-live-old", createdAt: CALL_FIXTURE_NOW - 600 * MINUTE }),
+      ],
+      mirrors: [],
+      nowMs: CALL_FIXTURE_NOW,
+    });
+
+    expect(shownCallsBlockCards(cards, false).map(({ id }) => id)).toEqual([
+      "call-0",
+      "call-1",
+      "call-2",
+      "call-live-old",
+    ]);
   });
 });

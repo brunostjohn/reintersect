@@ -103,7 +103,7 @@ export const RelayCallDoIt = createJob({
         memberId: event.conversation.memberId,
         orgId: event.conversation.organizationId,
         userId: event.conversation.member.userId,
-        circleId: call.teamId,
+        circleId: call.teamId ?? undefined,
       })
       .capture("call_do_it_finished", {
         $insert_id: `doit-${conversationId}`,

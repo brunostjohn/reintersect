@@ -93,6 +93,25 @@ describe("proxyConnectView", () => {
     );
   });
 
+  it("forwards a chat read with its window and conversation params", async () => {
+    backend.mockResolvedValue(json({ items: [] }));
+
+    const response = await runShared(
+      proxyConnectView({
+        view: VIEW,
+        path: "chat",
+        token: Option.some(TOKEN),
+        request: { method: "GET", search: "?around=message_1&conversation=post_1" },
+      }),
+    );
+
+    expect(sent().url).toBe(
+      `${CONNECT_FIXTURE_API_ORIGIN}/connect/view/${VIEW.connectionId}/${VIEW.key}/chat?around=message_1&conversation=post_1`,
+    );
+    expect(sent().headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(response.status).toBe(200);
+  });
+
   it("posts the opened beacon and answers its empty 204", async () => {
     backend.mockResolvedValue(new Response(null, { status: 204 }));
 
@@ -117,6 +136,8 @@ describe("proxyConnectView", () => {
     { method: "GET", path: "opened" },
     { method: "POST", path: "circle" },
     { method: "GET", path: "conversations/post_1/replies/extra" },
+    { method: "GET", path: "chat/extra" },
+    { method: "POST", path: "chat" },
   ] as const)("refuses $method $path without reaching the backend", async ({ method, path }) => {
     const request =
       method === "GET" ? ({ method, search: "" } as const) : ({ method, body: "{}" } as const);

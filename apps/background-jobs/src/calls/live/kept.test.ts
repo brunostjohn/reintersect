@@ -197,6 +197,7 @@ const eventFor = (segment: LiveTranscriptSegment) =>
   }) satisfies OnLiveSegmentOptions;
 
 const readsFor = (asked: Array<OpenCommitmentsForOptions>): EchoGateReads => ({
+  memoryReach: () => Effect.dieMessage("unused"),
   confirmEntities: () => Effect.dieMessage("unused"),
   retrieveMemories: () => Effect.dieMessage("unused"),
   searchPastCalls: () => Effect.dieMessage("unused"),

@@ -9,7 +9,9 @@ import type {
   StagedShare,
 } from "./types";
 
-const PEOPLE_RESULT_LIMIT = 6;
+const SHARE_RESULT_LIMIT = 6;
+
+export const SHARE_PEOPLE_QUERY_LIMIT = SHARE_RESULT_LIMIT + 10;
 
 const stagedMemberKey = (memberId: string) => `member-${memberId}`;
 const stagedCircleKey = (teamId: string) => `circle-${teamId}`;
@@ -49,7 +51,7 @@ export const shareablePeople = ({
         !grantedMemberIds.has(member.id) &&
         !staged.has(stagedMemberKey(member.id)),
     )
-    .slice(0, PEOPLE_RESULT_LIMIT)
+    .slice(0, SHARE_RESULT_LIMIT)
     .map(
       (member): StagedMemberShare => ({
         kind: "member",
@@ -78,6 +80,7 @@ export const shareableCircles = ({
         !(grantedTeamIds.has(team.id) || staged.has(stagedCircleKey(team.id))) &&
         (terms.length === 0 || matchesSearch(team.name, terms)),
     )
+    .slice(0, SHARE_RESULT_LIMIT)
     .map(
       (team): StagedCircleShare => ({
         kind: "circle",

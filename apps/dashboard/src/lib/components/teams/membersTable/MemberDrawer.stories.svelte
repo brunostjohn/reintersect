@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import MemberMutationStoryProvider from "$lib/components/ui/settings/parts/organisation/membersTable/MemberMutationStoryProvider.svelte";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import MemberDrawer from "./MemberDrawer.svelte";
 
@@ -17,40 +18,48 @@
     email: "ada@example.com",
     firstName: "Ada",
     lastName: "Lovelace",
-    memberId: "member-story",
+    memberId: "member-ada",
     memberRole: "member",
     subtitle: "Building the future of computing",
     user: {
-      id: "user-story",
       name: "Ada Lovelace",
       email: "ada@example.com",
-      emailVerified: true,
       image: null,
       imageTransformedAt: null,
-      createdAt: 0,
-      updatedAt: 0,
-      stripeCustomerId: null,
-      role: null,
-      banned: null,
-      banReason: null,
-      banExpires: null,
-      twoFactorEnabled: null,
-      normalizedEmail: null,
       firstName: "Ada",
       lastName: "Lovelace",
-      productsUsed: [],
     },
   };
 </script>
 
 <Story asChild name="Open">
   <AvatarDataStoryProvider>
-    <MemberDrawer open {member} myRole="admin" slug="product" visibility="public" />
+    <MemberMutationStoryProvider>
+      <MemberDrawer open {member} myRole="admin" slug="product" visibility="private" />
+    </MemberMutationStoryProvider>
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story asChild name="Public circle">
+  <AvatarDataStoryProvider>
+    <MemberMutationStoryProvider>
+      <MemberDrawer open {member} myRole="admin" slug="product" visibility="public" />
+    </MemberMutationStoryProvider>
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story asChild name="Viewer is a member">
+  <AvatarDataStoryProvider>
+    <MemberMutationStoryProvider>
+      <MemberDrawer open {member} myRole="member" slug="product" visibility="private" />
+    </MemberMutationStoryProvider>
   </AvatarDataStoryProvider>
 </Story>
 
 <Story asChild name="Closed">
   <AvatarDataStoryProvider>
-    <MemberDrawer open={false} {member} myRole="admin" slug="product" visibility="public" />
+    <MemberMutationStoryProvider>
+      <MemberDrawer open={false} {member} myRole="admin" slug="product" visibility="private" />
+    </MemberMutationStoryProvider>
   </AvatarDataStoryProvider>
 </Story>

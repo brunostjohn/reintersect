@@ -1,21 +1,46 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
+import { PosthogTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, Option } from "effect";
 import { CreateCommentNotifications } from "#jobs/createCommentNotifications";
+import { MemoryFeatureGateOverride } from "#memory/flag";
 
 interface CommentPostForTest {
   appStreamId: string | null;
   promotedAt: Date | null;
+  repliedToMemberId?: string;
 }
 
-const layerFor = ({ appStreamId, promotedAt }: CommentPostForTest) =>
-  Layer.merge(
+const CHAT_TEAM = {
+  id: "team-1",
+  orgId: "org-1",
+  kind: "chat",
+  slug: "circle",
+  name: "Circle",
+  emoji: "💬",
+  connectPeer: null,
+};
+
+const layerFor = ({ appStreamId, promotedAt, repliedToMemberId }: CommentPostForTest) =>
+  Layer.mergeAll(
     NotificationsTestLayer,
+    PosthogTestLayer,
     Layer.succeed(PrismaService, {
       $transaction: (effect: Effect.Effect<unknown>) => effect,
+      team: { findUnique: () => Effect.succeed(CHAT_TEAM) },
       teamMember: { findMany: () => Effect.succeed([]) },
       teamMessageBoardPostComment: {
+        findFirst: () =>
+          Effect.succeed(
+            repliedToMemberId === undefined
+              ? null
+              : {
+                  teamId: "team-1",
+                  post: { teamId: "team-1" },
+                  replyToMessage: { author: { memberId: repliedToMemberId } },
+                },
+          ),
         findFirstOrThrow: () =>
           Effect.succeed({
             event: appStreamId !== null && promotedAt === null ? null : { id: "activity-1" },
@@ -86,6 +111,58 @@ describe("createCommentNotifications", () => {
         },
       ]);
     }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("tells the author of an inline reply's message and keeps them out of the burst", () =>
+    Effect.gen(function* () {
+      const notifications = yield* NotificationsTest;
+
+      yield* CreateCommentNotifications.run(
+        { actorId: "actor-1", commentId: "comment-1", mentionedMemberIds: ["member-1"] },
+        Option.none(),
+      );
+
+      expect(yield* notifications.getScheduledNotifications).toEqual([
+        expect.objectContaining({ id: "person-mentioned-in-comment" }),
+        {
+          id: "chat-inline-reply",
+          payload: { messageId: "comment-1", recipientMemberId: "member-2" },
+          actorId: "actor-1",
+          idempotencyKey: "comment-1-member-2",
+          options: {},
+        },
+        expect.objectContaining({
+          id: "new-post-activity",
+          payload: expect.objectContaining({ excludedMemberIds: ["member-1", "member-2"] }),
+        }),
+      ]);
+    }).pipe(
+      Effect.locally(MemoryFeatureGateOverride, true),
+      Effect.provide(
+        layerFor({ appStreamId: null, promotedAt: null, repliedToMemberId: "member-2" }),
+      ),
+    ),
+  );
+
+  it.effect("lets a mention win over an inline reply to the same person", () =>
+    Effect.gen(function* () {
+      const notifications = yield* NotificationsTest;
+
+      yield* CreateCommentNotifications.run(
+        { actorId: "actor-1", commentId: "comment-1", mentionedMemberIds: ["member-2"] },
+        Option.none(),
+      );
+
+      expect((yield* notifications.getScheduledNotifications).map(({ id }) => id)).toEqual([
+        "person-mentioned-in-comment",
+        "new-post-activity",
+      ]);
+    }).pipe(
+      Effect.locally(MemoryFeatureGateOverride, true),
+      Effect.provide(
+        layerFor({ appStreamId: null, promotedAt: null, repliedToMemberId: "member-2" }),
+      ),
+    ),
   );
 
   it.effect("routes sub-replies through the post activity notification", () =>

@@ -17,7 +17,13 @@ import {
   TOOL_TIMEOUT,
   withActionLedger,
 } from "./ledgerTools";
-import { circleAgentSourceKey, claimTurn, listActions, recordActionStarted } from "./turnState";
+import {
+  CIRCLE_AGENT_ACTION_STORE,
+  circleAgentSourceKey,
+  claimTurn,
+  listActions,
+  recordActionStarted,
+} from "./turnState";
 
 const TEST_TIMEOUT = { timeout: 30_000 };
 
@@ -77,6 +83,7 @@ const connectionTools = Effect.fn("test.connectionTools")(function* (
     turnId,
     tools: { SearchConnectorTools: search, [CONNECTION_EXECUTE_TOOL_NAME]: stubTool(executeTool) },
     onLimitReached: Effect.void,
+    store: CIRCLE_AGENT_ACTION_STORE,
   });
 
   return { search, executeTool, tools, connections: tools[CONNECTION_EXECUTE_TOOL_NAME] };
@@ -361,6 +368,7 @@ describe("withActionLedger memory writes", () => {
           turnId: turn.id,
           tools: { Remember: stubTool(remember) },
           onLimitReached: Effect.void,
+          store: CIRCLE_AGENT_ACTION_STORE,
         });
 
         yield* callTool(tools.Remember, { text: "Fact", kind: "knowledge", scope: "circle" });
@@ -388,6 +396,7 @@ describe("withActionLedger memory writes", () => {
           turnId: turn.id,
           tools: { Remember: stubTool(remember), Forget: stubTool(forget) },
           onLimitReached: Ref.set(limitHit, true),
+          store: CIRCLE_AGENT_ACTION_STORE,
         });
 
         yield* callTool(tools.Remember, {
@@ -446,6 +455,7 @@ describe("withActionLedger memory writes", () => {
             Remember: stubTool(() => Promise.reject(refusal)),
           },
           onLimitReached: Effect.void,
+          store: CIRCLE_AGENT_ACTION_STORE,
         });
 
         const failure = yield* Effect.flip(callTool(tools.Remember, { text: "Private fact" }));
@@ -469,6 +479,7 @@ describe("withActionLedger memory writes", () => {
           turnId: turn.id,
           tools: { Forget: stubTool(forget) },
           onLimitReached: Effect.void,
+          store: CIRCLE_AGENT_ACTION_STORE,
         });
 
         yield* callTool(tools.Forget, {
@@ -507,6 +518,7 @@ describe("withActionLedger memory writes", () => {
           turnId: turn.id,
           tools: { Forget: stubTool(() => Promise.reject(refusal)) },
           onLimitReached: Effect.void,
+          store: CIRCLE_AGENT_ACTION_STORE,
         });
 
         const failure = yield* Effect.flip(

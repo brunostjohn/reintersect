@@ -1,5 +1,6 @@
 export { default as AgentConversationMentionCard } from "./AgentConversationMentionCard.svelte";
 export { default as CircleMentionCard } from "./CircleMentionCard.svelte";
+export { setCircleCardExtras, useCircleCardExtras } from "./circleCardExtras";
 export { default as DecisionMentionCard } from "./DecisionMentionCard.svelte";
 export { default as LocalTime } from "./LocalTime.svelte";
 export { isViewerTimeZone } from "./localTime";
@@ -9,4 +10,5 @@ export { default as MentionMemoryFacts } from "./MentionMemoryFacts.svelte";
 export { default as MentionUnavailableCard } from "./MentionUnavailableCard.svelte";
 export { default as PersonMentionCard } from "./PersonMentionCard.svelte";
 export { default as PostMentionCard } from "./PostMentionCard.svelte";
+export { setPersonCardExtras, usePersonCardExtras } from "./personCardExtras";
 export { default as ReplyMentionCard } from "./ReplyMentionCard.svelte";

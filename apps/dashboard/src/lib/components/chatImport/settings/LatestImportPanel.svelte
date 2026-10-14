@@ -28,6 +28,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { PROVIDER_GLYPHS } from "$lib/components/chatArchive/archiveProvider";
+  import StructureStatus from "$lib/components/chatImport/structure/StructureStatus.svelte";
   import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding";
   import ImportConfirmDialog from "./ImportConfirmDialog.svelte";
   import ImportsPanel from "./ImportsPanel.svelte";
@@ -189,6 +190,8 @@
         {#if counts.length > 0 && !richStatus}
           {@render countsLine()}
         {/if}
+
+        <StructureStatus {row} />
       </div>
 
       {#if counts.length > 0 && richStatus}

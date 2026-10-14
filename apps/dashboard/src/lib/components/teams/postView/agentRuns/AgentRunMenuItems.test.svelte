@@ -10,11 +10,19 @@
     run: ExecuteRun;
     phase: RunPhase;
     composer?: boolean;
+    fromPost?: boolean;
     onStop?: () => void;
     onDelete?: () => void;
   }
 
-  const { run, phase, composer = false, onStop = () => {}, onDelete = () => {} }: Props = $props();
+  const {
+    run,
+    phase,
+    composer = false,
+    fromPost = true,
+    onStop = () => {},
+    onDelete = () => {},
+  }: Props = $props();
 
   const target = provideReplyComposerTarget();
   const mentions: ReplyComposerMention[] = [];
@@ -37,5 +45,12 @@
   <DropdownContextMenu.Area>
     <span>Run</span>
   </DropdownContextMenu.Area>
-  <AgentRunMenuItems {run} {phase} {onStop} {onDelete} postId="post-1" teamId="team-1" />
+  <AgentRunMenuItems
+    {run}
+    {phase}
+    {onStop}
+    {onDelete}
+    postId={fromPost ? "post-1" : undefined}
+    teamId={fromPost ? "team-1" : undefined}
+  />
 </DropdownContextMenu.Root>

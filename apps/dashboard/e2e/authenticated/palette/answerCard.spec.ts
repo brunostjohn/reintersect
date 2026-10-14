@@ -55,16 +55,28 @@ const stubKeywordPass = (page: Page) =>
     }),
   );
 
+const answerEvents = (answer: unknown) =>
+  [{ kind: "sources" }, { kind: "answer", answer }]
+    .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+    .join("");
+
 const stubAnswer = (page: Page, stub: AnswerStub) =>
-  page.route("**/search/answer", (route) =>
-    stub.status === 204
-      ? route.fulfill({ status: stub.status })
-      : route.fulfill({
-          status: stub.status,
-          contentType: "application/json",
-          body: JSON.stringify(stub.body),
-        }),
-  );
+  page.route("**/search/answer/stream", (route) => {
+    if (stub.status === 204) return route.fulfill({ status: stub.status });
+    if (stub.status !== 200) {
+      return route.fulfill({
+        status: stub.status,
+        contentType: "application/json",
+        body: JSON.stringify(stub.body),
+      });
+    }
+
+    return route.fulfill({
+      status: stub.status,
+      contentType: "text/event-stream",
+      body: answerEvents(stub.body),
+    });
+  });
 
 const answerCard = (page: Page) => page.getByRole("region", { name: "Answer" });
 
@@ -87,7 +99,7 @@ test.describe("palette answer card", () => {
     await expect(card).toBeVisible({ timeout: 15_000 });
     await expect(card.getByText(ANSWER_BODY.answer)).toBeVisible();
     await expect(card.getByText("The platform circle owns billing and invoicing.")).toBeVisible();
-    await expect(card.getByRole("link", { name: /Billing handover/ })).toHaveAttribute(
+    await expect(card.getByRole("option", { name: /Billing handover/ })).toHaveAttribute(
       "href",
       "/circles/platform/conversation/e2epostone",
     );
@@ -127,7 +139,7 @@ test.describe("palette answer card", () => {
 
       const card = answerCard(adminPage);
       await expect(card.getByRole("heading", { name: titleText })).toBeVisible({ timeout: 15_000 });
-      await expect(card.getByRole("link", { name: /Open the conversation/ })).toHaveAttribute(
+      await expect(card.getByRole("option", { name: /Open the conversation/ })).toHaveAttribute(
         "href",
         post.url,
       );
@@ -163,13 +175,14 @@ test.describe("palette answer card", () => {
 
     stub.status = 200;
     stub.body = ANSWER_BODY;
-    await card.getByRole("button", { name: "Try again" }).click();
+    await card.getByRole("option", { name: "Try again" }).click();
 
     await expect(card.getByText(ANSWER_BODY.answer)).toBeVisible();
   });
 
   test("a citation closes the palette and navigates", async ({ adminPage }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: REINTERSECT_ORG_ID,
       ownerMemberId: BRUNO_MEMBER_ID,
     });
@@ -198,7 +211,7 @@ test.describe("palette answer card", () => {
 
       const card = answerCard(adminPage);
       await expect(card).toBeVisible({ timeout: 15_000 });
-      await card.getByRole("link", { name: post.title }).click();
+      await card.getByRole("option", { name: `Open ${post.title}` }).click();
 
       await expect(palette).toBeHidden();
       await expect(adminPage).toHaveURL(post.url);

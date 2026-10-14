@@ -125,6 +125,7 @@ const scopeTargets = Match.type<MemoryScope>().pipe(
     circle: ({ teamId }) => ({ target_circle_id: teamId }),
     workspace: () => ({}),
     repository: ({ repositoryId }) => ({ repository_id: repositoryId }),
+    pair: () => ({}),
   }),
 );
 

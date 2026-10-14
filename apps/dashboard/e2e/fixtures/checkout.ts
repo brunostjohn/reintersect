@@ -56,7 +56,7 @@ export const completeStripeCheckout = async ({
 
   // Uncheck "Save my information" to skip the phone number requirement
   const saveInfoCheckbox = page.getByRole("checkbox", {
-    name: "Save my information for faster checkout",
+    name: /^Save my information/,
   });
 
   const saveInfoShown = await saveInfoCheckbox.waitFor({ state: "visible", timeout: 5000 }).then(

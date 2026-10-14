@@ -1,5 +1,7 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import SharedAccessDialogPlayground from "./SharedAccessDialogPlayground.svelte";
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
@@ -9,6 +11,16 @@
     component: SharedAccessDialogPlayground,
     parameters: { layout: "fullscreen" },
   });
+
+  const searchCrowd = async () => {
+    const body = within(document.body);
+
+    await userEvent.type(
+      await body.findByRole("textbox", { name: m.agents_share_add_people() }),
+      "team",
+    );
+    await waitFor(() => expect(body.getAllByRole("option")).toHaveLength(12));
+  };
 </script>
 
 <Story
@@ -22,6 +34,7 @@
     },
   }}
 />
+<Story name="Search, crowded workspace" play={searchCrowd} />
 <Story name="Guest" args={{ viewer: "guest" }} />
 <Story name="Loading" args={{ state: "loading" }} />
 <Story name="Error" args={{ state: "error" }} />

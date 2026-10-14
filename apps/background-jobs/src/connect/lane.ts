@@ -1,5 +1,5 @@
 import type { ConnectDelivery, TeamConnectionPeer } from "@reintersect/database/generatedClient";
-import type { ConnectApplier, DrainLaneOptions, LaneHaltReason } from "#connect/types";
+import type { ConnectApplier, DrainLaneOptions, LaneHaltReason, LaneRow } from "#connect/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Duration, Effect, Match, Option } from "effect";
 import { renewLaneLease } from "#connect/lease";
@@ -9,11 +9,11 @@ import {
   pauseForRateLimit,
   pauseForRetry,
   pausePeer,
+  unconfirmedAttempt,
 } from "#connect/outcomes";
 import {
   CONNECT_LANE_BATCH,
   CONNECT_LANE_LEASE,
-  CONNECT_LANE_SPACING,
   CONNECT_MAX_ATTEMPTS,
   ConnectAppliers,
   LaneOutcome,
@@ -27,8 +27,10 @@ const isLaneOpen = (peer: TeamConnectionPeer, now: Date) =>
 const staleAttemptBefore = (now: Date) =>
   new Date(now.getTime() - Duration.toMillis(CONNECT_LANE_LEASE));
 
-const isAttemptInFlight = (delivery: ConnectDelivery, now: Date) =>
-  delivery.attemptStartedAt !== null && delivery.attemptStartedAt >= staleAttemptBefore(now);
+const isAttemptInFlight = (row: Pick<LaneRow, "delivery" | "targetPeer">, now: Date) =>
+  row.delivery.attemptStartedAt !== null &&
+  row.delivery.attemptStartedAt >= staleAttemptBefore(now) &&
+  Option.isNone(unconfirmedAttempt(row));
 
 interface StepRowOptions {
   readonly delivery: ConnectDelivery;
@@ -49,16 +51,20 @@ const stepRow = Effect.fn("connect.lane.step")(function* ({
 
   const leaseHeld = yield* renewLaneLease({ peerId: targetPeer.id, owner });
   const now = yield* currentDate;
-  const row = { delivery, targetPeer, now };
+  const sourcePeer = Array.findFirst(peers, (peer) => peer.id === delivery.sourcePeerId);
+  const row = {
+    delivery,
+    targetPeer,
+    now,
+    sourceKind: Option.map(sourcePeer, ({ kind }) => kind),
+  };
 
   if (!leaseHeld) return Option.some<LaneHaltReason>("leaseLost");
-  if (isAttemptInFlight(delivery, now)) return Option.some<LaneHaltReason>("attemptInFlight");
+  if (isAttemptInFlight(row, now)) return Option.some<LaneHaltReason>("attemptInFlight");
 
   if (delivery.attempts >= CONNECT_MAX_ATTEMPTS) {
     return yield* markRowDead(row, delivery.lastErrorCode ?? "attempts_exhausted");
   }
-
-  const sourcePeer = Array.findFirst(peers, (peer) => peer.id === delivery.sourcePeerId);
 
   if (Option.isNone(sourcePeer)) {
     return yield* markRowDead(row, "source_peer_missing");
@@ -68,7 +74,13 @@ const stepRow = Effect.fn("connect.lane.step")(function* ({
     where: {
       id: delivery.id,
       state: "pending",
-      OR: [{ attemptStartedAt: null }, { attemptStartedAt: { lt: staleAttemptBefore(now) } }],
+      OR: [
+        { attemptStartedAt: null },
+        { attemptStartedAt: { lt: staleAttemptBefore(now) } },
+        ...Array.map(Option.toArray(unconfirmedAttempt(row)), (startedAt) => ({
+          attemptStartedAt: startedAt,
+        })),
+      ],
     },
     data: { attemptStartedAt: now, attempts: { increment: 1 } },
   });
@@ -82,8 +94,9 @@ const stepRow = Effect.fn("connect.lane.step")(function* ({
         op: delivery.op,
         objectKind: delivery.objectKind,
         kind: targetPeer.kind,
+        sourceKind: sourcePeer.value.kind,
         attempts: delivery.attempts + 1,
-        lagMs: now.getTime() - delivery.createdAt.getTime(),
+        queueMs: now.getTime() - delivery.createdAt.getTime(),
       },
     }),
     Effect.matchEffect({
@@ -123,7 +136,6 @@ export const drainLane = Effect.fn("connect.lane.drain")(function* ({
     take: CONNECT_LANE_BATCH,
   });
   const applier = appliers[targetPeer.kind];
-  const spacing = CONNECT_LANE_SPACING[targetPeer.kind];
 
   yield* Effect.annotateCurrentSpan({ batchSize: deliveries.length });
 
@@ -132,19 +144,13 @@ export const drainLane = Effect.fn("connect.lane.drain")(function* ({
     {
       while: ({ index, halt }) => Option.isNone(halt) && index < deliveries.length,
       body: ({ index }) =>
-        Effect.sleep(spacing).pipe(
-          Effect.when(() => index > 0 && !Duration.isZero(spacing)),
-          Effect.zipRight(
-            stepRow({
-              delivery: Array.unsafeGet(deliveries, index),
-              peers,
-              targetPeer,
-              applier,
-              owner,
-            }),
-          ),
-          Effect.map((halt) => ({ index: index + 1, halt })),
-        ),
+        stepRow({
+          delivery: Array.unsafeGet(deliveries, index),
+          peers,
+          targetPeer,
+          applier,
+          owner,
+        }).pipe(Effect.map((halt) => ({ index: index + 1, halt }))),
     },
   );
 

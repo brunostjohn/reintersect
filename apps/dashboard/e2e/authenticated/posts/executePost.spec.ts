@@ -23,6 +23,7 @@ import {
 const test = isolatedTest.extend<{ circle: TestCircle; post: TestPost }>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],

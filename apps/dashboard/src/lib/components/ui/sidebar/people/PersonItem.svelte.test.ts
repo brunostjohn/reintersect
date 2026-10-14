@@ -16,10 +16,22 @@ vi.mock("$app/state", () => ({
   page: { url: new URL("http://localhost/"), state: {} },
 }));
 
+interface MutationOptions {
+  readonly mutator: (args: unknown) => unknown;
+}
+
 vi.mock("$lib/components/zero", () => ({
   useZero: () => ({ mutate }),
   useZeroQuery: () => ({ current: undefined }),
-  useZeroMutation: () => ({ isPending: false, isPendingFor: () => false, mutate: vi.fn() }),
+  useZeroMutation: (options: () => MutationOptions) => ({
+    isPending: false,
+    isPendingFor: () => false,
+    mutate: (args: unknown) => {
+      mutate(options().mutator(args));
+
+      return Promise.resolve();
+    },
+  }),
 }));
 
 vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
@@ -72,6 +84,7 @@ const conversation = (overrides: Partial<PersonConversation> = {}): PersonConver
     eventCount: 3,
     markedUnreadAt: null,
     notificationsMutedAt: null,
+    notificationsMutedUntil: null,
     createdAt: 1,
     updatedAt: 1,
     ...overrides,
@@ -170,24 +183,39 @@ describe("PersonItem", () => {
     });
   });
 
-  it("mutes notifications from the menu when a conversation row is missing", async () => {
+  it("mutes for an hour from the menu when a conversation row is missing", async () => {
     renderItem(undefined);
 
-    await clickMenuItem("Mute notifications");
+    await clickMenuItem("Mute");
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "For 1 hour" }));
 
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(mutate).toHaveBeenCalledWith({
       mutator: "message.mute",
-      args: { fromMemberId: PERSON_ID, conversationId: expect.any(String) },
+      args: { fromMemberId: PERSON_ID, conversationId: expect.any(String), preset: "one_hour" },
     });
   });
 
+  it("drops the muted icon once a timed mute has ended", () => {
+    renderItem(
+      conversation({
+        notificationsMutedAt: Date.now() - 2 * 60 * 60_000,
+        notificationsMutedUntil: Date.now() - 60_000,
+      }),
+    );
+
+    expect(screen.queryByLabelText("Notifications muted")).toBeNull();
+  });
+
   it("shows the muted icon and unmutes from the menu", async () => {
-    renderItem(conversation({ notificationsMutedAt: 1000 }));
+    renderItem(
+      conversation({ notificationsMutedAt: 1000, notificationsMutedUntil: Date.now() + 60_000 }),
+    );
 
     expect(screen.queryByLabelText("Notifications muted")).not.toBeNull();
 
-    await clickMenuItem("Unmute notifications");
+    await openMenu();
+    await fireEvent.click(await screen.findByRole("menuitem", { name: /^Unmute/u }));
 
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(mutate).toHaveBeenCalledWith({

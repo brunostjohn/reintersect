@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { ConnectChatProvider } from "@reintersect/effect/schema";
+  import type { StoryRosterRows } from "./rosterStoryFixtures";
   import type { ChatRosterMember } from "./types.ts";
   import { Schema } from "effect";
-  import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
+  import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
   import ChatRosterSections from "./ChatRosterSections.svelte";
   import {
     STORY_FROZEN_AT,
@@ -11,6 +12,7 @@
     STORY_TEAM_ID,
     storyChatPeer,
     storyOwnPeer,
+    storyRosterList,
     storyRosterMembers,
   } from "./rosterStoryFixtures";
 
@@ -22,7 +24,7 @@
     | "syncing"
     | "frozen"
     | "long-names"
-    | "thousand"
+    | "three-thousand"
     | "frozen-beside-live";
 
   interface Props {
@@ -33,11 +35,11 @@
   const { state: variant = "populated", provider = "discord" }: Props = $props();
 
   const POPULATED = storyRosterMembers(14);
-  const THOUSAND = storyRosterMembers(1000);
+  const THREE_THOUSAND = storyRosterMembers(3000);
   const FROZEN_SLACK = storyRosterMembers(6);
 
   const members = $derived.by((): ReadonlyArray<ChatRosterMember> => {
-    if (variant === "thousand") return THOUSAND;
+    if (variant === "three-thousand") return THREE_THOUSAND;
     if (variant === "long-names") return STORY_LONG_NAME_MEMBERS;
     if (variant === "empty" || variant === "syncing") return [];
 
@@ -70,31 +72,22 @@
     storyOwnPeer(variant === "frozen-beside-live" ? [frozenSlack, livePeer] : [livePeer]),
   );
 
-  const isRosterArgs = Schema.is(
-    Schema.Struct({
-      peerId: Schema.String,
-      search: Schema.optional(Schema.String),
-      limit: Schema.Number,
-    }),
-  );
+  const rows = $derived.by((): StoryRosterRows => {
+    if (variant === "loading") return "loading";
+    if (variant === "error") return "error";
 
-  const rosterView = (args: unknown) => {
-    if (variant === "loading") return { current: [], details: UNKNOWN };
-    if (variant === "error") return { current: [], details: ERRORED };
-    if (!isRosterArgs(args)) return { current: [], details: COMPLETE };
+    return members;
+  });
+  const liveList = $derived(storyRosterList(rows));
+  const frozenList = storyRosterList(FROZEN_SLACK);
 
-    const source = args.peerId === frozenSlack.id ? FROZEN_SLACK : members;
-    const search = args.search?.toLocaleLowerCase();
-    const matching = search
-      ? source.filter(({ displayName }) => displayName.toLocaleLowerCase().includes(search))
-      : source;
-
-    return { current: matching.slice(0, args.limit), details: COMPLETE };
-  };
+  const isFrozenPeer = Schema.is(Schema.Struct({ peerId: Schema.Literal(frozenSlack.id) }));
+  const listFor = (args: unknown) => (isFrozenPeer(args) ? frozenList : liveList);
 
   setStoryZero((queryName, args) => {
     if (queryName === "connect.forCircle") return { current: ownPeer, details: COMPLETE };
-    if (queryName === "connect.roster") return rosterView(args);
+    if (queryName === "connect.rosterPage") return listFor(args).page(args);
+    if (queryName === "connect.rosterMember") return listFor(args).single(args);
 
     return { current: undefined, details: COMPLETE };
   });

@@ -5,10 +5,13 @@
   import { createAttachmentKey } from "svelte/attachments";
   import { Button } from "#lib/components/ui/button/index.js";
   import { createNonPropagatingHandler } from "#lib/utils.js";
+  import { useMenuOpenState } from "./actionSheet";
   import { dropdownOrContextMenuContextKey, triggerDropdownContextKey } from "./utils/contextKeys";
 
   interface ButtonChildProps extends Record<string, unknown> {
     id: string;
+    "aria-haspopup": "menu";
+    "aria-expanded": "true" | "false";
   }
 
   interface Props {
@@ -34,6 +37,7 @@
   );
 
   const triggerDropdown = getContext<() => void | undefined>(triggerDropdownContextKey);
+  const menuOpen = useMenuOpenState();
 
   if (!ctx) {
     console.error(
@@ -45,7 +49,14 @@
     get id() {
       return id;
     },
-    onclick: createNonPropagatingHandler(() => {
+    "aria-haspopup": "menu" as const,
+    get "aria-expanded"() {
+      return menuOpen?.dropdownOpen ? ("true" as const) : ("false" as const);
+    },
+    onclick: createNonPropagatingHandler((event: MouseEvent) => {
+      if (ctx && event.currentTarget instanceof HTMLButtonElement) {
+        ctx.triggerElement = event.currentTarget;
+      }
       triggerDropdown?.();
     }),
     [createAttachmentKey()]: (node: HTMLButtonElement) => {
@@ -54,7 +65,7 @@
           "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>.",
         );
       }
-      ctx.triggerElement = node;
+      if (!ctx.triggerElement?.isConnected) ctx.triggerElement = node;
     },
   };
 </script>

@@ -1,5 +1,10 @@
-import type { ExpressionBuilder, LiveSchema, QueryResultType } from "@reintersect/database/zero";
-import { Schema } from "effect";
+import type {
+  ExpressionBuilder,
+  LiveSchema,
+  Query,
+  QueryResultType,
+} from "@reintersect/database/zero";
+import { Array, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
@@ -10,10 +15,120 @@ import {
   isMember,
   isTeamMember,
   isUser,
+  PaginationDir,
   paginate,
+  SEARCH_TERM_MAX_LENGTH,
   type SessionCtx,
   WithPagination,
 } from "#helpers/index";
+import { ilikeContains } from "#helpers/search";
+import { searchTerms } from "#helpers/user";
+
+export const PEOPLE_CO_ACTIVITY_LIMIT = 500;
+
+export const PEOPLE_MENTIONS_LIMIT = 200;
+
+const EVERYONE_ORDER = ["sortName", "id"] as const;
+
+const DM_MESSAGE_ORDER = ["createdAt", "id"] as const;
+
+const EveryoneSearchArg = Schema.optional(
+  Schema.String.pipe(Schema.maxLength(SEARCH_TERM_MAX_LENGTH)),
+);
+
+const EveryonePageArgs = Schema.Struct({
+  search: EveryoneSearchArg,
+  limit: Schema.Number,
+  dir: PaginationDir,
+  start: Schema.NullOr(Schema.Struct({ id: Schema.String, sortName: Schema.String })),
+});
+
+const EveryoneRowArgs = Schema.Struct({ search: EveryoneSearchArg, id: Schema.String });
+
+const withPersonSignals =
+  (ctx: SessionCtx) =>
+  <TReturn, TPinned extends string = never>(q: Query<"member", LiveSchema, TReturn, TPinned>) =>
+    q
+      .related("user")
+      .related("fromConversations", (conversation) =>
+        conversation
+          .where("toMemberId", "=", ctx.memberId)
+          .whereExists("toMember", (member) => isActive(member.where("id", "=", ctx.memberId)), {
+            scalar: true,
+          }),
+      )
+      .related("fromChatMessages", (message) =>
+        message.where("toMemberId", "=", ctx.memberId).orderBy("createdAt", "desc").limit(1).one(),
+      )
+      .related("toChatMessages", (message) =>
+        message
+          .where("fromMemberId", "=", ctx.memberId)
+          .orderBy("createdAt", "desc")
+          .limit(1)
+          .one(),
+      )
+      .related("pinnedBy", (pin) => pin.where("memberId", "=", ctx.memberId).one());
+
+const matchesEveryoneSearch =
+  (search: string | undefined) =>
+  <TReturn, TPinned extends string = never>(q: Query<"member", LiveSchema, TReturn, TPinned>) =>
+    Array.reduce(searchTerms(search), q, (query, term) =>
+      query.where(({ cmp, or }) =>
+        or(
+          cmp("sortName", "ILIKE", ilikeContains(term)),
+          cmp("subtitle", "ILIKE", ilikeContains(term)),
+        ),
+      ),
+    );
+
+const everyoneElse = (ctx: SessionCtx, search: string | undefined) =>
+  withPersonSignals(ctx)(
+    matchesEveryoneSearch(search)(
+      builder.member
+        .where("organizationId", "=", ctx.orgId)
+        .where("id", "!=", ctx.memberId)
+        .where("deactivated", "=", false)
+        .whereExists(
+          "organization",
+          (q) =>
+            q.where("id", "=", ctx.orgId).whereExists("members", isMember(ctx), { scalar: true }),
+          { scalar: true },
+        )
+        .whereExists("user", hasName),
+    ),
+  );
+
+interface DirectMessagePair {
+  readonly memberId: string;
+  readonly personId: string;
+}
+
+const withDirectMessageBody =
+  ({ memberId, personId }: DirectMessagePair) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"memberChatMessage", LiveSchema, TReturn, TPinned>,
+  ) =>
+    q
+      .related("fromMember", (member) => member.related("user"))
+      .related("toMember", (member) => member.related("user"))
+      .related("reactions", (reaction) =>
+        reaction.orderBy("createdAt", "asc").related("member", (member) => member.related("user")),
+      )
+      .related("agentReactions", (reaction) => reaction.orderBy("createdAt", "asc"))
+      .related("attachments", (file) =>
+        file.where("status", "=", "Uploaded").orderBy("createdAt", "asc"),
+      )
+      .related("call")
+      .related("replyToMessage", (reply) =>
+        reply
+          .where(({ or, and, cmp }) =>
+            or(
+              and(cmp("fromMemberId", "=", memberId), cmp("toMemberId", "=", personId)),
+              and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", memberId)),
+            ),
+          )
+          .related("fromMember", (member) => member.related("user")),
+      );
 
 const directMessagesWith =
   (ctx: SessionCtx, personId: string) =>
@@ -34,6 +149,22 @@ const directMessagesWith =
           scalar: true,
         }),
         exists("toMember", isActiveMemberByUserId(ctx), { scalar: true }),
+      ),
+    );
+
+const ownDirectMessage =
+  (ctx: SessionCtx) =>
+  ({ and, cmp, exists, or }: ExpressionBuilder<"memberChatMessage", LiveSchema>) =>
+    or(
+      and(
+        cmp("fromMemberId", "=", ctx.memberId),
+        exists("fromMember", isActiveMemberByUserId(ctx), { scalar: true }),
+        exists("toMember", (member) => isActive(member)),
+      ),
+      and(
+        cmp("toMemberId", "=", ctx.memberId),
+        exists("toMember", isActiveMemberByUserId(ctx), { scalar: true }),
+        exists("fromMember", (member) => isActive(member)),
       ),
     );
 
@@ -77,8 +208,8 @@ export const personQueries = {
     Schema.Struct({ personId: Schema.String }).pipe(WithPagination()),
     ({ args: { personId, dir, start, limit }, ctx }) =>
       paginate(
-        builder.memberChatMessage
-          .where(({ or, and, exists }) =>
+        withDirectMessageBody({ memberId: ctx.memberId, personId })(
+          builder.memberChatMessage.where(({ or, and, exists }) =>
             or(
               and(
                 exists("fromMember", (q) => isActive(q.where("id", "=", ctx.memberId)), {
@@ -97,13 +228,9 @@ export const personQueries = {
                 }),
               ),
             ),
-          )
-          .related("fromMember", (q) => q.related("user"))
-          .related("toMember", (q) => q.related("user"))
-          .related("reactions", (q) =>
-            q.orderBy("createdAt", "asc").related("member", (q) => q.related("user")),
           ),
-        { limit, dir, start },
+        ),
+        { limit, dir, start, orderBy: DM_MESSAGE_ORDER },
       ),
   ),
   messageCursorsPaginated: defineQuery(
@@ -118,15 +245,17 @@ export const personQueries = {
   oneSingularMessage: defineQuery(
     Schema.Struct({ id: Schema.String, personId: Schema.String }),
     ({ args: { id, personId }, ctx }) =>
-      builder.memberChatMessage
-        .where(directMessagesWith(ctx, personId))
-        .where("id", "=", id)
-        .related("fromMember", (q) => q.related("user"))
-        .related("toMember", (q) => q.related("user"))
-        .related("reactions", (q) =>
-          q.orderBy("createdAt", "asc").related("member", (q) => q.related("user")),
-        )
-        .one(),
+      withDirectMessageBody({ memberId: ctx.memberId, personId })(
+        builder.memberChatMessage.where(directMessagesWith(ctx, personId)).where("id", "=", id),
+      ).one(),
+  ),
+  messageWithPeople: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    builder.memberChatMessage
+      .where("id", "=", id)
+      .where(ownDirectMessage(ctx))
+      .related("fromMember", (member) => member.related("user"))
+      .related("toMember", (member) => member.related("user"))
+      .one(),
   ),
   typersMembers: defineQuery(
     Schema.Struct({
@@ -144,23 +273,54 @@ export const personQueries = {
         .related("user"),
   ),
   myPeople: defineQuery(Schema.Undefined, ({ ctx }) =>
+    withPersonSignals(ctx)(
+      builder.member
+        .where("organizationId", "=", ctx.orgId)
+        .where("id", "!=", ctx.memberId)
+        .where("deactivated", "=", false)
+        .whereExists("user", hasName),
+    ).orderBy("createdAt", "desc"),
+  ),
+  everyonePage: defineQuery(EveryonePageArgs, ({ args: { search, limit, dir, start }, ctx }) =>
+    paginate(everyoneElse(ctx, search), { limit, dir, start, orderBy: EVERYONE_ORDER }),
+  ),
+  everyoneRow: defineQuery(EveryoneRowArgs, ({ args: { search, id }, ctx }) =>
+    everyoneElse(ctx, search).where("id", "=", id).one(),
+  ),
+  circleCoActivity: defineQuery(Schema.Struct({ since: Schema.Int }), ({ args: { since }, ctx }) =>
+    builder.conversationMember
+      .where("memberId", "!=", ctx.memberId)
+      .where("lastMessageAt", ">=", since)
+      .whereExists("team", (team) =>
+        team
+          .where("orgId", "=", ctx.orgId)
+          .whereExists("teamMembers", (membership) =>
+            isTeamMember(ctx)(membership).where("joinedAt", "IS NOT", null),
+          ),
+      )
+      .whereExists("member", (member) => isActive(member).where("organizationId", "=", ctx.orgId))
+      .orderBy("lastMessageAt", "desc")
+      .limit(PEOPLE_CO_ACTIVITY_LIMIT),
+  ),
+  mentionedMeSince: defineQuery(Schema.Struct({ since: Schema.Int }), ({ args: { since }, ctx }) =>
+    builder.activityItem
+      .where("memberId", "=", ctx.memberId)
+      .where("reason", "=", "mentioned")
+      .where("reasonActorId", "IS NOT", null)
+      .where("reasonAt", ">=", since)
+      .orderBy("reasonAt", "desc")
+      .limit(PEOPLE_MENTIONS_LIMIT),
+  ),
+  memberStatuses: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.member
       .where("organizationId", "=", ctx.orgId)
-      .where("id", "!=", ctx.memberId)
       .where("deactivated", "=", false)
-      .whereExists("user", hasName)
-      .related("user")
-      .related("fromConversations", (q) =>
-        q
-          .where("toMemberId", "=", ctx.memberId)
-          .whereExists("toMember", (member) => isActive(member.where("id", "=", ctx.memberId)), {
-            scalar: true,
-          }),
-      )
-      .related("fromChatMessages", (msgQ) =>
-        msgQ.where("toMemberId", "=", ctx.memberId).orderBy("createdAt", "desc").limit(1).one(),
-      )
-      .orderBy("createdAt", "desc"),
+      .whereExists(
+        "organization",
+        (q) =>
+          q.where("id", "=", ctx.orgId).whereExists("members", isMember(ctx), { scalar: true }),
+        { scalar: true },
+      ),
   ),
   meMember: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.member
@@ -226,6 +386,9 @@ export type SharedCirclesResult = QueryResultType<typeof personQueries.sharedCir
 export type MessagesWithPersonResult = QueryResultType<typeof personQueries.messagesWithPerson>;
 export type TypersMembersResult = QueryResultType<typeof personQueries.typersMembers>;
 export type MyPeopleResult = QueryResultType<typeof personQueries.myPeople>;
+export type CircleCoActivityResult = QueryResultType<typeof personQueries.circleCoActivity>;
+export type MentionedMeSinceResult = QueryResultType<typeof personQueries.mentionedMeSince>;
 export type MeMemberResult = QueryResultType<typeof personQueries.meMember>;
+export type MemberStatusesResult = QueryResultType<typeof personQueries.memberStatuses>;
 export type ConversationResult = QueryResultType<typeof personQueries.conversation>;
 export type ConversationsResult = QueryResultType<typeof personQueries.conversations>;

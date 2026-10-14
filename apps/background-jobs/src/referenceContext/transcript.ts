@@ -38,26 +38,19 @@ const joinedLength = (blocks: ReadonlyArray<string>) =>
   Array.reduce(blocks, 0, (total, block) => total + block.length) +
   Math.max(0, blocks.length - 1) * BLOCK_SEPARATOR.length;
 
-export const buildContextTranscript = ({
-  opening,
-  replies,
-  title,
-}: BuildContextTranscriptOptions) => {
-  const header = `${TITLE_LABEL}${title}`;
-  const hostBlocks = pipe(
-    Array.findLast(replies, (reply) => reply.sharesLink),
+const hostBlocksOf = (messages: ReadonlyArray<ContextTranscriptMessage>) =>
+  pipe(
+    Array.findLast(messages, (message) => message.sharesLink),
     Option.map(renderMessage),
     Option.toArray,
   );
-  const kept = pipe(
-    Array.filter(replies, (reply) => !reply.sharesLink),
+
+const newestWithin = (messages: ReadonlyArray<ContextTranscriptMessage>, reserved: number) =>
+  pipe(
+    Array.filter(messages, (message) => !message.sharesLink),
     Array.reverse,
     Array.reduce(
-      {
-        blocks: Array.empty<string>(),
-        full: false,
-        used: joinedLength([header, renderMessage(opening), ...hostBlocks]),
-      },
+      { blocks: Array.empty<string>(), full: false, used: reserved },
       (state, message) => {
         if (state.full) return state;
 
@@ -69,9 +62,19 @@ export const buildContextTranscript = ({
           : { blocks: Array.prepend(state.blocks, block), full: false, used };
       },
     ),
+    ({ blocks }) => blocks,
   );
+
+export const buildContextTranscript = ({
+  opening,
+  replies,
+  title,
+}: BuildContextTranscriptOptions) => {
+  const header = `${TITLE_LABEL}${title}`;
+  const hostBlocks = hostBlocksOf(replies);
+  const kept = newestWithin(replies, joinedLength([header, renderMessage(opening), ...hostBlocks]));
   const transcript = Array.join(
-    [header, renderMessage(opening), ...kept.blocks, ...hostBlocks],
+    [header, renderMessage(opening), ...kept, ...hostBlocks],
     BLOCK_SEPARATOR,
   );
 
@@ -83,7 +86,17 @@ export const buildContextTranscript = ({
     body: opening.body.slice(0, Math.max(0, opening.body.length - overflow)),
   });
 
-  return Array.join([header, trimmedOpening, ...kept.blocks, ...hostBlocks], BLOCK_SEPARATOR);
+  return Array.join([header, trimmedOpening, ...kept, ...hostBlocks], BLOCK_SEPARATOR);
+};
+
+export const buildChatWindowTranscript = (messages: ReadonlyArray<ContextTranscriptMessage>) => {
+  const hostBlocks = hostBlocksOf(messages);
+  const kept = newestWithin(messages, joinedLength(hostBlocks));
+
+  return Array.join([...kept, ...hostBlocks], BLOCK_SEPARATOR).slice(
+    0,
+    REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS,
+  );
 };
 
 const CONTEXT_POST_SELECT = {
@@ -102,7 +115,7 @@ type ContextReply = NonNullable<
   }>["reply"]
 >;
 
-const firstName = (author: ActorIdentitySource) =>
+export const firstName = (author: ActorIdentitySource) =>
   pipe(
     Option.liftPredicate(author, hasActorIdentitySource),
     Option.map((source) => actorIdentity(source).firstName.split(" ")[0] ?? ""),
@@ -203,6 +216,7 @@ export const renderContextTranscript = Effect.fn("referenceContext.transcript.re
 
   return Option.some({
     hostContent: hostContent ?? post.value.content,
+    messageIds: Array.map(replies.value, ({ id }) => id),
     prose: replyQuestionParts(proseText(hostContent, post.value.content)).body,
     transcript,
   });

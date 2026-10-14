@@ -2,7 +2,11 @@ import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Prisma as PrismaQuery } from "@reintersect/database/generatedClient";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
-import { activeUnmutedNotificationTeamMemberWhere } from "#notifications/notificationRecipientEligibility";
+import { teamMembersReadPastEntry } from "#notifications/circleChat/readWatermark";
+import {
+  activeUnmutedNotificationTeamMemberWhere,
+  JOINED_TEAM_MEMBER_WHERE,
+} from "#notifications/notificationRecipientEligibility";
 
 interface GenericPostRecipientOptions {
   actorId: string | undefined;
@@ -46,6 +50,7 @@ const getCircleMembersToNotify = Effect.fn("PostNotification.getCircleMembersToN
   const members = yield* db.teamMember.findMany({
     where: {
       ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
+      ...JOINED_TEAM_MEMBER_WHERE,
       notificationMode: "all",
       team: { posts: { some: { id: postId } } },
     },
@@ -108,7 +113,7 @@ const getPostMembersToNotify = Effect.fn("PostNotification.getPostMembersToNotif
     where: {
       ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
       team: { posts: { some: { comments: { some: { id: commentId } } } } },
-      OR: [{ notificationMode: "all" }, postFollow],
+      OR: [{ notificationMode: "all", ...JOINED_TEAM_MEMBER_WHERE }, postFollow],
       AND: threadMute ? [postMute, threadMute] : [postMute],
     },
     select: { memberId: true },
@@ -177,7 +182,7 @@ const loadPostActivityEpisodeCreators = Effect.fn("PostActivityNotification.load
   function* ({ candidates, eventId, postId }: LoadPostActivityEpisodeCreatorsOptions) {
     const db = yield* PrismaService;
 
-    const [existingNotifications, readSubscriptions] = yield* Effect.all([
+    const [existingNotifications, readSubscriptions, activity] = yield* Effect.all([
       db.notification.findMany({
         where: {
           memberId: { in: candidates },
@@ -197,7 +202,12 @@ const loadPostActivityEpisodeCreators = Effect.fn("PostActivityNotification.load
         },
         select: { teamMember: { select: { memberId: true } } },
       }),
+      db.teamMessageBoardPostEvent.findUnique({
+        where: { id: eventId },
+        select: { reply: { select: { streamEntry: { select: { id: true, teamId: true } } } } },
+      }),
     ]);
+    const readPastInChat = yield* teamMembersReadPastEntry(activity?.reply?.streamEntry);
     const blockedMemberIds = pipe(
       existingNotifications,
       Array.map(({ memberId }) => memberId),
@@ -207,6 +217,7 @@ const loadPostActivityEpisodeCreators = Effect.fn("PostActivityNotification.load
           Array.map(({ teamMember: { memberId } }) => memberId),
         ),
       ),
+      Array.appendAll(Array.map(readPastInChat, ({ memberId }) => memberId)),
       HashSet.fromIterable,
     );
 

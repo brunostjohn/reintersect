@@ -4,8 +4,6 @@ import { m } from "@reintersect/copy/messages";
 import { CONNECT_RECEIVING_PEER_STATUSES, isConnectChatProvider } from "@reintersect/effect/schema";
 import { Array, Option } from "effect";
 
-export const ROSTER_PAGE_SIZE = 50;
-
 export const ROSTER_ROW_HEIGHT = 44;
 
 export const ROSTER_SKELETON_ROWS = 4;

@@ -1,4 +1,4 @@
-import type { ConversationEventReply } from "./types";
+import type { FiledReply } from "./types";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
@@ -108,7 +108,7 @@ const reply = ({ authorId, repliesToId, triggeredByMemberId }: ReplyOptions) =>
     triggeredByMemberId,
     postId: "post-1",
     repliesToId,
-  }) as unknown as ConversationEventReply;
+  }) as unknown as FiledReply;
 
 interface MenuOptions {
   menu?: "dropdown" | "contextMenu";

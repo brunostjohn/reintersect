@@ -60,6 +60,7 @@ export const STORY_REPLY: ReplySearchResult = {
   teamId: PRODUCT_CIRCLE.id,
   postId: "post-launch",
   postTitle: "Launch plan for the search palette",
+  chat: false,
   circleSlug: PRODUCT_CIRCLE.slug,
   circleEmoji: PRODUCT_CIRCLE.emoji,
   circleName: PRODUCT_CIRCLE.name,
@@ -88,6 +89,35 @@ export const STORY_APP_POST: PostSearchResult = {
     avatarUrl: `data:image/svg+xml,${encodeURIComponent(STORY_APP_AVATAR_SVG)}`,
   },
   snippet: undefined,
+};
+
+export const STORY_DERIVED_POST: PostSearchResult = {
+  ...STORY_POST,
+  key: resultKey("post", "post-planning-call"),
+  id: "post-planning-call",
+  title: "Weekly planning call moved to Tuesday at 10am",
+  author: null,
+  derived: true,
+  snippet: undefined,
+};
+
+export const STORY_CHAT_MESSAGE: ReplySearchResult = {
+  ...STORY_REPLY,
+  key: resultKey("reply", "chat-message-launch"),
+  id: "chat-message-launch",
+  title: "Can we ship the palette behind the flag on Thursday?",
+  postId: undefined,
+  postTitle: undefined,
+  chat: true,
+  snippet: undefined,
+};
+
+export const STORY_FILED_CHAT_MESSAGE: ReplySearchResult = {
+  ...STORY_CHAT_MESSAGE,
+  key: resultKey("reply", "chat-message-filed"),
+  id: "chat-message-filed",
+  postId: STORY_REPLY.postId,
+  postTitle: STORY_REPLY.postTitle,
 };
 
 export const STORY_APP_REPLY: ReplySearchResult = {
@@ -496,7 +526,6 @@ export const STORY_ACTION: ActionSearchResult = {
   path: ["New conversation"],
   icon: Plus,
   aliases: ["post"],
-  shortcut: "Shift+N",
   run: () => undefined,
 };
 

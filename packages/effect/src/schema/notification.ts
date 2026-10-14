@@ -21,6 +21,17 @@ export const NotificationAnalyticsTypeSchema = Schema.Literal(
   "new-post-reply",
   "new-post-subreply",
   "workspace-integration-needs-reconnect",
+  "chat-inline-reply",
+  "conversation-waiting-on-you",
+  "conversation-loop-changes",
+  "agent-tool-approval",
+  "agent-changes-ready",
+  "conversation-agreed",
+  "promise-due",
+  "move-requested",
+  "follow-up-due",
+  "dm-agent-replied",
+  "conversation-moved-from-dm",
   "unknown",
 );
 

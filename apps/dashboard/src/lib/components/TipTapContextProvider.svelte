@@ -20,8 +20,10 @@
   import { beforeNavigate } from "$app/navigation";
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { provideCircleCardExtras } from "$lib/components/circleAbout/circleCardExtras";
   import { provideZeroEditorData } from "$lib/components/editor/adapters/editorData";
   import { provideMediaAdapter } from "$lib/components/editor/adapters/mediaAdapters";
+  import { provideMemberCardExtras } from "$lib/components/identity/memberCardExtras";
   import AgentReplyChatBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyChatBlock.svelte";
   import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
   import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
@@ -30,7 +32,7 @@
   import { APIClient, eq, ReintersectClientRuntime } from "$lib/effect";
   import { useExternalReferences } from "$lib/externalReferences/useExternalReferences";
   import { useMemoryExtrasFeature } from "$lib/hooks";
-  import { getDefaultMentionItems } from "$lib/mentions/defaultMentionItems";
+  import { getRankedDefaultMentionItems } from "$lib/mentions/defaultMentionItems";
   import { useResolveMentionLink } from "$lib/mentions/resolveMentionLink";
   import { createMentionInstant, createMentionSearch } from "$lib/mentions/searchMentions";
   import { useAgentNoun } from "$lib/preferences";
@@ -177,10 +179,11 @@
       }
 
       return {
-        items: getDefaultMentionItems({
+        items: getRankedDefaultMentionItems({
           circles: circlesQuery.current ?? [],
           imageResolver: wrapApollo,
           people: peopleQuery.current ?? [],
+          frecency: mentionFrecency,
         }),
         loading: false,
       };
@@ -231,6 +234,8 @@
   });
 
   provideZeroEditorData();
+  provideMemberCardExtras();
+  provideCircleCardExtras();
 </script>
 
 {@render children()}

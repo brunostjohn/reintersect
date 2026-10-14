@@ -34,6 +34,7 @@ import {
 import { circleAgentInstructions, circleAgentMessage } from "./prompt";
 import { makeScheduleCallTool, requestTexts } from "./scheduleCallTool";
 import { buildCircleAgentTools } from "./toolkit";
+import { CircleAgentToolPlace } from "./toolkitTypes";
 import { CircleAgentTurnEnding } from "./turnOutcomeTypes";
 import { CircleAgentTurnSteps } from "./turnRunTypes";
 
@@ -106,15 +107,17 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
   });
   const tools = yield* buildCircleAgentTools({
     turnId,
-    mode,
+    place: CircleAgentToolPlace.Circle({
+      audience: context.audience,
+      mode,
+      agentReply: context.agentReply,
+    }),
     capabilities,
-    audience: context.audience,
     memoryPermissions: context.toolConversation.memory,
     currentUser: { memberId: member.memberId, orgId: member.orgId, userId: member.userId },
     connections,
     outcomeTools: outcome.tools,
     callTools: schedule.tools,
-    agentReply: context.agentReply,
     timeZone: member.timeZone,
     inputModalities: route.model.inputModalities ?? [],
     onLimitReached: Ref.set(limitReached, true),

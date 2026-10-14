@@ -713,4 +713,49 @@ describe("retrieveMemories", () => {
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
+
+  it.effect(
+    "links a fact learned in unfiled circle chat to its message in the chat",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const meilisearch = yield* MeilisearchTest;
+
+        const memory = yield* seedCircleMemory({
+          kind: "knowledge",
+          tag: "smalltalk",
+          text: "Bruno is in Lisbon all next week.",
+        });
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: "retrieve-smalltalk-message",
+            teamId: ALL_HANDS_TEAM_ID,
+            postId: null,
+            filing: "machine",
+            authorId: BRUNO_MEMBER_ID,
+            content: { type: "doc", content: [] },
+          },
+        });
+        yield* db.agentMemoryProvenance.create({
+          data: {
+            memoryId: memory.id,
+            sourceKind: "reply",
+            sourceKey: "reply:retrieve-smalltalk-message",
+            replyId: "retrieve-smalltalk-message",
+            authorMemberId: BRUNO_MEMBER_ID,
+            observedAt: new Date(Date.UTC(2026, 9, 1, 9)),
+          },
+        });
+        yield* meilisearch.setSearchResponses([
+          [indexedHit(memory.id, { scopeKind: "circle", scopeKey: CIRCLE_SCOPE_KEY })],
+        ]);
+
+        const memories = yield* retrieve(BRUNO, [CIRCLE_SCOPE]);
+
+        expect(memories.map(({ id }) => id)).toStrictEqual([memory.id]);
+        expect(memories[0]?.sources[0]?.permalink).toContain("retrieve-smalltalk-message");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
 });

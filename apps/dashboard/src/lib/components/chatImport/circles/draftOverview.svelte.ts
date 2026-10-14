@@ -17,7 +17,12 @@ import {
   SKIP_REASON_ORDER,
   skippedAs,
 } from "./circleDraftGroup";
-import { effectiveVisibility, privateSourcesOf, unwidenedOf } from "./circlePrivacy";
+import {
+  effectiveVisibility,
+  isExistingCircle,
+  privateSourcesOf,
+  unwidenedOf,
+} from "./circlePrivacy";
 import { circlesConfirmation, threadConfirmedCircle } from "./circlesConfirmation";
 import { circlePrivateIds } from "./draftPrivacy";
 
@@ -126,6 +131,17 @@ export class DraftOverview {
     return Option.filter(this.general, ({ unwidened }) => Array.isNonEmptyReadonlyArray(unwidened));
   }
 
+  get privateIntoPublic() {
+    return Array.filter(
+      this.#circles,
+      (circle) =>
+        circle.included &&
+        isExistingCircle(circle) &&
+        circle.visibility === "public" &&
+        Array.isNonEmptyReadonlyArray(circle.privateSources),
+    );
+  }
+
   get threads() {
     return this.#threads;
   }
@@ -159,7 +175,7 @@ export class DraftOverview {
   }
 
   get valid() {
-    return this.#valid;
+    return this.#valid && this.privateIntoPublic.length === 0;
   }
 
   get confirmation() {

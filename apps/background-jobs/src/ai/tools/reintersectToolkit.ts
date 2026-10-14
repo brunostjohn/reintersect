@@ -1,5 +1,11 @@
 import { Toolkit } from "@effect/ai";
 import { Effect } from "effect";
+import {
+  ReadAppLog,
+  ReadAppLogLive,
+  ReadCircleChat,
+  ReadCircleChatLive,
+} from "#ai/tools/circleChat/index";
 import { AddTodo, AddTodoLive } from "./addTodo";
 import { CheckConnections, CheckConnectionsLive } from "./checkConnections";
 import { ExploreRelations, ExploreRelationsLive } from "./exploreRelations";
@@ -41,6 +47,8 @@ export const ReintersectToolkit = Toolkit.make(
   ListCircleBookmarks,
   GetConversations,
   GetConversation,
+  ReadCircleChat,
+  ReadAppLog,
 );
 
 export const AgentOnlyReintersectToolkit = Toolkit.make(
@@ -116,6 +124,8 @@ export const ReintersectToolkitLive = {
   ListCircleBookmarks: ListCircleBookmarksLive,
   GetConversations: GetConversationsLive,
   GetConversation: GetConversationLive,
+  ReadCircleChat: ReadCircleChatLive,
+  ReadAppLog: ReadAppLogLive,
 } satisfies Toolkit.HandlersFrom<(typeof ReintersectToolkit)["tools"]>;
 
 export const MemoryToolkitLive = {

@@ -119,6 +119,96 @@
   }
 }
 
+@property --overflow-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --overflow-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --board-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --board-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --rail-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --rail-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --conversations-tabs-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --conversations-tabs-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --files-types-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --files-types-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --panel-tab-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --panel-tab-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --terminal-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --terminal-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --pill-arrival {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 /*
  * Keyframes for the ported AI-elements / prompt-kit components.
  *
@@ -281,17 +371,31 @@
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
+  animation: tw-shimmer var(--shimmer-duration, 2s) linear var(--shimmer-delay, 0ms) infinite;
 }
 
 .dark .shimmer {
   --_highlight: var(--shimmer-color, color-mix(in oklch, currentColor 25%, white));
 }
 
+:where(.shimmer-block) {
+  position: relative;
+}
+
 .shimmer-block {
   --_spread: var(--shimmer-spread, calc(3ch + 40px));
   --_travel: var(--shimmer-travel, 520px);
   --_sheen: var(--shimmer-sheen, 0.55);
+  overflow: clip;
+}
+
+.shimmer-block::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(100% + var(--_travel));
+  pointer-events: none;
   background-image: linear-gradient(
     calc(90deg + var(--shimmer-angle, 20deg)),
     hsl(0 0% 100% / 0) calc(50% - var(--_spread)),
@@ -302,8 +406,20 @@
   );
   background-repeat: repeat-x;
   background-size: var(--_travel) 100%;
-  background-position: 0 0;
-  animation: tw-shimmer var(--shimmer-duration, 2s) linear infinite;
+  animation: tw-shimmer-slide var(--shimmer-duration, 2s) linear var(--shimmer-delay, 0ms) 5;
+}
+
+.shimmer-block[data-shimmer-paused]::after {
+  animation: none;
+}
+
+@keyframes tw-shimmer-slide {
+  from {
+    transform: translateX(calc(var(--_travel) * -1));
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
 .dark .shimmer-block {
@@ -311,7 +427,7 @@
 }
 
 .shimmer:where([dir="rtl"], [dir="rtl"] *),
-.shimmer-block:where([dir="rtl"], [dir="rtl"] *) {
+.shimmer-block:where([dir="rtl"], [dir="rtl"] *)::after {
   animation-direction: reverse;
 }
 
@@ -323,9 +439,8 @@
     -webkit-text-fill-color: currentColor;
   }
 
-  .shimmer-block {
-    animation: none;
-    background-image: none;
+  .shimmer-block::after {
+    content: none;
   }
 }
 

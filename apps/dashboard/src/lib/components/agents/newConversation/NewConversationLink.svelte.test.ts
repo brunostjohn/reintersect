@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@testing-library/svelte";
 import { createRawSnippet, tick } from "svelte";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 import NewConversationLink from "./NewConversationLink.svelte";
 
 const { start, stop } = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
@@ -19,9 +20,21 @@ vi.mock("./useSuggestionSignals.svelte", async () => {
 
 const children = createRawSnippet(() => ({ render: () => "<span>New Agent</span>" }));
 
+const hover = async (link: HTMLElement, pointerType = "mouse") => {
+  await fireEvent.pointerEnter(link, { pointerType });
+  await fireEvent.pointerMove(link, { pointerType, movementX: 3 });
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
+  await tick();
+};
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   start.mockClear();
   stop.mockClear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 test("the sidebar link does not acquire suggestion data until hover or focus", async () => {
@@ -34,11 +47,18 @@ test("the sidebar link does not acquire suggestion data until hover or focus", a
   expect(link.getAttribute("class")).toBe("sidebar-link");
   expect(start).not.toHaveBeenCalled();
 
-  await fireEvent(link, new Event("pointerenter"));
+  await fireEvent.pointerEnter(link, { pointerType: "mouse" });
+  await fireEvent.pointerMove(link, { pointerType: "mouse", movementX: 3 });
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS - 1);
+  await tick();
+  expect(start).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(1);
+  await tick();
   expect(start).toHaveBeenCalledTimes(1);
   await fireEvent(link, new Event("pointerleave"));
   expect(stop).toHaveBeenCalledTimes(1);
-  await fireEvent(link, new Event("pointerenter"));
+  await hover(link);
   expect(start).toHaveBeenCalledTimes(2);
   await fireEvent.click(link);
   expect(onclick).toHaveBeenCalledOnce();
@@ -53,7 +73,7 @@ test("focus keeps the data owner mounted after the pointer leaves", async () => 
   const link = view.getByRole("link");
 
   await fireEvent(link, new FocusEvent("focusin"));
-  await fireEvent(link, new Event("pointerenter"));
+  await hover(link);
   expect(start).toHaveBeenCalledOnce();
   await fireEvent(link, new Event("pointerleave"));
   expect(stop).not.toHaveBeenCalled();
@@ -64,9 +84,7 @@ test("focus keeps the data owner mounted after the pointer leaves", async () => 
 test("touch pointer entry does not start speculative suggestion reads", async () => {
   const view = render(NewConversationLink, { children });
   await tick();
-  const event = new Event("pointerenter");
-  Object.defineProperty(event, "pointerType", { value: "touch" });
-  await fireEvent(view.getByRole("link"), event);
+  await hover(view.getByRole("link"), "touch");
 
   expect(start).not.toHaveBeenCalled();
 });

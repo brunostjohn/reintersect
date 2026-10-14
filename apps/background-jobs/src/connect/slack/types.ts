@@ -64,6 +64,12 @@ export interface SlackThread {
   readonly anchorTs: string;
 }
 
+export interface SlackPlacement {
+  readonly threadTs: Option.Option<string>;
+  readonly rootObjectId: string | null;
+  readonly parentObjectId: string | null;
+}
+
 export interface InboundMessage {
   readonly ts: string;
   readonly threadTs: Option.Option<string>;

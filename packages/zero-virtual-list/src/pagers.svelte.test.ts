@@ -383,6 +383,63 @@ describe("live pager", () => {
     mounted.dispose();
   });
 
+  test("drops the oldest row of a one-page end-anchored list when it leaves the live window", async () => {
+    const source = sourceOf(4);
+    serveFrom(source);
+    const mounted = mountPagers("forward", "end");
+    await settle();
+
+    expect(ids(mounted.run.rows)).toEqual(["r0", "r1", "r2", "r3"]);
+
+    source.rows.splice(0, 1);
+    zeroQueryMock.complete(
+      liveKey(),
+      source.page({ dir: "backward", limit: PAGE_SIZE, start: null }),
+    );
+    await settle();
+
+    expect(ids(mounted.run.rows)).toEqual(["r1", "r2", "r3"]);
+    expect(mounted.tailApplies).toHaveLength(1);
+    mounted.dispose();
+  });
+
+  test("takes its rows back from the run when asked to reclaim them", async () => {
+    const source = sourceOf(4);
+    serveFrom(source);
+    const mounted = mountPagers("forward", "end");
+    await settle();
+
+    const live = mounted.run.rows[1] as Row;
+    mounted.run.absorb(new Map([["r1", { ...live }]]));
+
+    expect(mounted.run.rows[1]).not.toBe(live);
+
+    mounted.pagers.reclaimRows();
+    await settle();
+
+    expect(mounted.run.rows[1]).toBe(live);
+    mounted.dispose();
+  });
+
+  test("drops the far row of a one-page start-anchored list when it leaves the live window", async () => {
+    const source = sourceOf(4);
+    serveFrom(source);
+    const mounted = mountPagers();
+    await settle();
+
+    expect(ids(mounted.run.rows)).toEqual(["r3", "r2", "r1", "r0"]);
+
+    source.rows.splice(0, 1);
+    zeroQueryMock.complete(
+      liveKey(),
+      source.page({ dir: "backward", limit: PAGE_SIZE, start: null }),
+    );
+    await settle();
+
+    expect(ids(mounted.run.rows)).toEqual(["r3", "r2", "r1"]);
+    mounted.dispose();
+  });
+
   test("reseeds the run when the live window no longer overlaps", async () => {
     const source = sourceOf(50);
     serveFrom(source);

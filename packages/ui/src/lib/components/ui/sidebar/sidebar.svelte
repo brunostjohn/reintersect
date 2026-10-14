@@ -24,6 +24,16 @@
   } = $props();
 
   const sidebar = useSidebar();
+
+  $effect(() => {
+    if (variant !== "inset" || collapsible === "none" || sidebar.isMobile) return;
+
+    sidebar.inset = true;
+
+    return () => {
+      sidebar.inset = false;
+    };
+  });
 </script>
 
 {#if collapsible === "none"}

@@ -27,11 +27,12 @@ export interface MeiliSearchRun {
 }
 
 export interface MeiliSearchRunnerOptions {
-  auth: () => Pick<AuthContext, "meilisearchToken" | "orgId" | "userId">;
+  auth: () => Pick<AuthContext, "meilisearchToken" | "orgId" | "userId" | "memberId">;
   query: () => string;
   category: () => SearchCategory;
   memoryExtras: () => boolean;
   callsEnabled: () => boolean;
+  directMessagesEnabled: () => boolean;
   enabled: () => boolean;
   circles?: () => readonly CircleWithId[];
 }
@@ -84,9 +85,11 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
         options.category,
         options.memoryExtras,
         options.callsEnabled,
+        options.directMessagesEnabled,
         () => options.auth().meilisearchToken,
         () => options.auth().orgId,
         () => options.auth().userId,
+        () => options.auth().memberId,
         () =>
           options.enabled() &&
           !(mode === "hybrid" && localRuntime) &&
@@ -94,7 +97,18 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
             (options.category() !== "everything" && mode === "keyword")),
       ],
       async (
-        [query, category, memoryExtras, callsEnabled, token, orgId, userId, enabled],
+        [
+          query,
+          category,
+          memoryExtras,
+          callsEnabled,
+          directMessagesEnabled,
+          token,
+          orgId,
+          userId,
+          memberId,
+          enabled,
+        ],
         _previous,
         { data, signal },
       ): Promise<MeiliSearchRun | undefined> => {
@@ -110,6 +124,7 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
           localRuntime,
           memoryExtras,
           callsEnabled,
+          directMessagesEnabled,
         });
 
         if (queries.length === 0) return { identity, results: [] };
@@ -118,7 +133,7 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
 
         const circles = new Map((options.circles?.() ?? []).map((circle) => [circle.id, circle]));
 
-        return { identity, results: hitsToResults({ hits, circles }) };
+        return { identity, results: hitsToResults({ hits, circles, memberId }) };
       },
       { debounce },
     );

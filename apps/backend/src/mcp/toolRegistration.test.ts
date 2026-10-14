@@ -145,6 +145,8 @@ describe("McpToolRegistration", () => {
         "ListCircleBookmarks",
         "GetConversations",
         "GetConversation",
+        "ReadCircleChat",
+        "ReadAppLog",
         "SearchMemories",
         "ExploreRelations",
         "Remember",
@@ -186,6 +188,20 @@ describe("McpToolRegistration", () => {
           ]),
         });
       }
+    }),
+  );
+
+  it.scoped("asks a client for nothing that only a direct conversation can use", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration();
+
+      yield* Layer.build(layer);
+
+      const inputs = JSON.stringify(registered.map(({ tool }) => tool.inputSchema));
+
+      expect(inputs).toContain("importedMessage");
+      expect(inputs).not.toContain("directMessage");
+      expect(inputs).not.toContain('"pair"');
     }),
   );
 
@@ -375,6 +391,27 @@ describe("McpToolRegistration", () => {
     }),
   );
 
+  it.scoped("asks an MCP client which circle's chat or Apps log to read", () =>
+    Effect.gen(function* () {
+      const { registered, layer } = buildRegistration();
+
+      yield* Layer.build(layer);
+
+      const chat = yield* mustFind(registered, "ReadCircleChat")
+        .handle({ context: "catch me up", from: "lastRead" })
+        .pipe(withPrincipal(principal));
+      const appLog = yield* mustFind(registered, "ReadAppLog")
+        .handle({ context: "what did the apps post today" })
+        .pipe(withPrincipal(principal));
+
+      for (const result of [chat, appLog]) {
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toMatchObject({ _tag: "CircleReadInputError" });
+        expect(JSON.stringify(result.structuredContent)).toContain("circleId");
+      }
+    }),
+  );
+
   it.scoped("opens the first replies page without a reply cursor", () =>
     Effect.gen(function* () {
       const { registered, layer } = buildRegistration({
@@ -387,6 +424,7 @@ describe("McpToolRegistration", () => {
                 content: { type: "doc", content: [] },
                 createdAt: new Date("2026-08-27T17:00:00.000Z"),
                 commentCount: 1,
+                fromChat: false,
                 author: {
                   id: "member-ada",
                   kind: "member",

@@ -142,6 +142,18 @@ const savePollDefinition = Effect.fn("poll.saveDefinition.client")(function* ({
   );
 });
 
+export const rejectUnfiledPolls = (content: JSONContent) =>
+  Effect.if(content.type === "poll" || hasNode(content, "poll"), {
+    onTrue: () =>
+      Effect.fail(
+        new InvalidArgumentException({
+          message: "A poll needs a conversation",
+          argumentName: "content",
+        }),
+      ),
+    onFalse: () => Effect.succeed(content),
+  });
+
 export const syncDocumentPolls = Effect.fn("poll.syncDocument.client")(function* ({
   content,
   postId,

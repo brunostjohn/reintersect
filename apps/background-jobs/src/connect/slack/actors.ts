@@ -24,90 +24,130 @@ const profileName = (user: SlackBotUser) =>
     () => user.id,
   );
 
-export const resolveSlackActor = Effect.fn("connect.slack.resolveActor")(function* ({
-  sourcePeerId,
-  slack,
-  slackUserId,
-}: ResolveSlackActorOptions) {
+const actorKey = ({ sourcePeerId, slackUserId }: ResolveSlackActorOptions) => ({
+  sourcePeerId_externalUserId: { sourcePeerId, externalUserId: slackUserId },
+});
+
+const saveProfile = Effect.fn("connect.slack.saveActorProfile")(function* (
+  options: ResolveSlackActorOptions,
+  { externalEmail, ...shown }: SlackActorProfile,
+) {
   const db = yield* PrismaService;
-  const client = yield* Slack;
 
-  const now = yield* Clock.currentTimeMillis;
-  const key = { sourcePeerId_externalUserId: { sourcePeerId, externalUserId: slackUserId } };
-  const existing = yield* db.actor
-    .findUnique({ where: key, select: { id: true, profileRefreshedAt: true } })
-    .pipe(Effect.map(Option.fromNullable));
-  const fresh = Option.filter(
-    existing,
-    ({ profileRefreshedAt }) =>
-      profileRefreshedAt !== null &&
-      now - profileRefreshedAt.getTime() < Duration.toMillis(SLACK_PROFILE_REFRESH),
-  );
-
-  if (Option.isSome(fresh)) return { id: fresh.value.id };
-
-  const saveProfile = ({ externalEmail, ...shown }: SlackActorProfile) => {
-    const profile = {
-      ...shown,
-      externalWorkspaceName: slack.installation.externalWorkspaceName,
-      profileRefreshedAt: new Date(now),
-    };
-
-    return db.actor.upsert({
-      where: key,
-      create: {
-        kind: "external",
-        sourcePeerId,
-        externalUserId: slackUserId,
-        ...profile,
-        private: { create: { externalEmail } },
-      },
-      update: {
-        ...profile,
-        private: { upsert: { create: { externalEmail }, update: { externalEmail } } },
-      },
-      select: { id: true },
-    });
+  const { sourcePeerId, slack, slackUserId } = options;
+  const profile = {
+    ...shown,
+    externalWorkspaceName: slack.installation.externalWorkspaceName,
+    profileRefreshedAt: new Date(yield* Clock.currentTimeMillis),
   };
 
-  const unresolved = (error: Parameters<typeof classifyDeliveryFailure>[0]) =>
-    Option.match(existing, {
-      onSome: ({ id }) =>
-        Effect.logWarning("Keeping a stale Slack profile", { sourcePeerId }).pipe(
-          Effect.as({ id }),
-        ),
-      onNone: () =>
-        Match.value(classifyDeliveryFailure(error)).pipe(
-          Match.discriminatorsExhaustive("kind")({
-            rateLimited: ({ retryAfterMs }) =>
-              Effect.fail(new ConnectApplyRateLimitedError({ retryAfterMs })),
-            rowTerminal: ({ code }) =>
-              Effect.logWarning("Mirroring a Slack author without a profile", {
-                sourcePeerId,
-                code,
-              }).pipe(
-                Effect.zipRight(
-                  saveProfile({ displayName: slackUserId, avatarUrl: null, externalEmail: null }),
-                ),
-              ),
-            peerTerminal: ({ code }) => Effect.fail(new ConnectApplyRetryableError({ code })),
-            retryable: ({ code }) => Effect.fail(new ConnectApplyRetryableError({ code })),
-          }),
-        ),
-    });
+  return yield* db.actor.upsert({
+    where: actorKey(options),
+    create: {
+      kind: "external",
+      sourcePeerId,
+      externalUserId: slackUserId,
+      ...profile,
+      private: { create: { externalEmail } },
+    },
+    update: {
+      ...profile,
+      private: { upsert: { create: { externalEmail }, update: { externalEmail } } },
+    },
+    select: { id: true },
+  });
+});
 
-  return yield* client.userInfo({ token: slack.token, userId: slackUserId }).pipe(
-    Effect.flatMap((profile) =>
-      saveProfile({
-        displayName: profileName(profile),
-        avatarUrl: Option.getOrNull(profile.avatarUrl),
-        externalEmail: Option.getOrNull(profile.email),
+const fetchProfile = Effect.fn("connect.slack.fetchActorProfile")(function* (
+  options: ResolveSlackActorOptions,
+) {
+  const client = yield* Slack;
+
+  const profile = yield* client.userInfo({
+    token: options.slack.token,
+    userId: options.slackUserId,
+  });
+
+  return yield* saveProfile(options, {
+    displayName: profileName(profile),
+    avatarUrl: Option.getOrNull(profile.avatarUrl),
+    externalEmail: Option.getOrNull(profile.email),
+  });
+});
+
+export const resolveSlackActor = Effect.fn("connect.slack.resolveActor")(function* (
+  options: ResolveSlackActorOptions,
+) {
+  const db = yield* PrismaService;
+
+  const { sourcePeerId, slackUserId } = options;
+  const existing = yield* db.actor.findUnique({
+    where: actorKey(options),
+    select: { id: true },
+  });
+
+  if (existing !== null) return { id: existing.id };
+
+  const unresolved = (error: Parameters<typeof classifyDeliveryFailure>[0]) =>
+    Match.value(classifyDeliveryFailure(error)).pipe(
+      Match.discriminatorsExhaustive("kind")({
+        rateLimited: ({ retryAfterMs }) =>
+          Effect.fail(new ConnectApplyRateLimitedError({ retryAfterMs })),
+        rowTerminal: ({ code }) =>
+          Effect.logWarning("Mirroring a Slack author without a profile", {
+            sourcePeerId,
+            code,
+          }).pipe(
+            Effect.zipRight(
+              saveProfile(options, {
+                displayName: slackUserId,
+                avatarUrl: null,
+                externalEmail: null,
+              }),
+            ),
+          ),
+        peerTerminal: ({ code }) => Effect.fail(new ConnectApplyRetryableError({ code })),
+        retryable: ({ code }) => Effect.fail(new ConnectApplyRetryableError({ code })),
       }),
-    ),
+    );
+
+  return yield* fetchProfile(options).pipe(
     Effect.catchTags({
       SlackApiError: unresolved,
       SlackTokenInvalidError: unresolved,
       SlackRateLimitedError: unresolved,
     }),
+  );
+});
+
+export const refreshSlackActor = Effect.fn("connect.slack.refreshActor")(function* (
+  options: ResolveSlackActorOptions,
+) {
+  const db = yield* PrismaService;
+
+  const now = yield* Clock.currentTimeMillis;
+  const known = yield* db.actor.findUnique({
+    where: actorKey(options),
+    select: { profileRefreshedAt: true },
+  });
+  const stale = Option.exists(
+    Option.fromNullable(known),
+    ({ profileRefreshedAt }) =>
+      profileRefreshedAt === null ||
+      now - profileRefreshedAt.getTime() >= Duration.toMillis(SLACK_PROFILE_REFRESH),
+  );
+  const keepStale = () =>
+    Effect.logWarning("Keeping a stale Slack profile", { sourcePeerId: options.sourcePeerId });
+
+  yield* Effect.annotateCurrentSpan({ "connect.slack.profileStale": stale });
+  yield* Effect.when(
+    fetchProfile(options).pipe(
+      Effect.catchTags({
+        SlackApiError: keepStale,
+        SlackTokenInvalidError: keepStale,
+        SlackRateLimitedError: keepStale,
+      }),
+    ),
+    () => stale,
   );
 });

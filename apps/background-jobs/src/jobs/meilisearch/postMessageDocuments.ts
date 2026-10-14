@@ -13,6 +13,7 @@ export const POST_MESSAGE_SELECT = {
   id: true,
   team: { select: { id: true, orgId: true } },
   title: true,
+  aiGeneratedTitle: true,
 } as const;
 
 export const REPLY_MESSAGE_SELECT = {
@@ -20,7 +21,14 @@ export const REPLY_MESSAGE_SELECT = {
   content: true,
   createdAt: true,
   id: true,
-  post: { select: { id: true, team: { select: { id: true, orgId: true } }, title: true } },
+  post: {
+    select: {
+      id: true,
+      team: { select: { id: true, orgId: true } },
+      title: true,
+      aiGeneratedTitle: true,
+    },
+  },
   repliesToId: true,
 } as const;
 
@@ -83,7 +91,10 @@ const postMessageDocument = ({
 
 export const buildPostMessageDocument = Effect.fn("meilisearch.buildPostMessageDocument")(
   function* (post: PostMessageRow) {
-    const title = yield* messageTitleText(post.title as JSONContent);
+    const title = yield* messageTitleText({
+      title: post.title as JSONContent,
+      aiGeneratedTitle: post.aiGeneratedTitle,
+    });
     const text = yield* postBodyText(post.content as JSONContent);
 
     return postMessageDocument({
@@ -102,17 +113,24 @@ export const buildPostMessageDocument = Effect.fn("meilisearch.buildPostMessageD
 
 export const buildReplyMessageDocument = Effect.fn("meilisearch.buildReplyMessageDocument")(
   function* (reply: ReplyMessageRow) {
-    const title = yield* messageTitleText(reply.post.title as JSONContent);
+    const post = Option.fromNullable(reply.post);
+
+    if (Option.isNone(post)) return Option.none<AgentMessagesIndexDocument>();
+
+    const title = yield* messageTitleText({
+      title: post.value.title as JSONContent,
+      aiGeneratedTitle: post.value.aiGeneratedTitle,
+    });
     const text = yield* replyBodyText(reply.content as JSONContent);
 
     return postMessageDocument({
       authorMemberId: reply.authorId,
-      circleId: reply.post.team.id,
+      circleId: post.value.team.id,
       createdAt: reply.createdAt,
       documentId: replyMessageDocumentId(reply.id),
-      orgId: reply.post.team.orgId,
+      orgId: post.value.team.orgId,
       parentReplyId: reply.repliesToId,
-      postId: reply.post.id,
+      postId: post.value.id,
       text,
       title,
     });

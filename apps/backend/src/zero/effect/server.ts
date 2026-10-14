@@ -13,14 +13,20 @@ import type {
   MutatorDefinitionFunction,
   MutatorDefinitionTypes,
 } from "@reintersect/database/zero/internals";
-import type { ServerZeroMutatorRuntime } from "@reintersect/zero/server";
 import {
   createTransactionLayer,
   type TransactionService,
 } from "@reintersect/effect/clientServices";
 import { CurrentProduct, mutationProduct } from "@reintersect/effect/product";
 import { mutationError } from "@reintersect/zero/effect/errors";
-import { Effect, Schema as EffectSchema, Layer } from "effect";
+import { CircleJoinLog } from "@reintersect/zero/mutations";
+import {
+  type ServerDbTransaction,
+  type ServerZeroMutatorRuntime,
+  serverTransactionContext,
+} from "@reintersect/zero/server";
+import { Effect, Schema as EffectSchema } from "effect";
+import { circleJoinLog } from "#circleMembership/joinLog";
 import { type LayersProvidedByMainLive, ReintersectRuntime } from "#effects";
 
 export type ServerMutatorDefinitionEffect<
@@ -44,9 +50,10 @@ export const defineServerEffectMutator = <
   TWrappedTransaction = DefaultWrappedTransaction,
   Success = void,
   Errors = never,
-  Requirements extends LayersProvidedByMainLive | TransactionService =
+  Requirements extends LayersProvidedByMainLive | TransactionService | ServerDbTransaction =
     | LayersProvidedByMainLive
-    | TransactionService,
+    | TransactionService
+    | ServerDbTransaction,
 >(
   validator: EffectSchema.Schema<TOutput, TInput>,
   mutator: ServerMutatorDefinitionEffect<
@@ -82,42 +89,15 @@ export const defineServerEffectMutator = <
     },
     runtime?: ServerZeroMutatorRuntime<unknown>,
   ) => {
-    const altRunnable = runtime?.context
-      ? decode(options.args).pipe(
-          Effect.flatMap((args) =>
-            mutator({
-              args,
-              ctx: {
-                ...(options.ctx as DefaultContext),
-                product: runtime?.product ?? mutationProduct(options.args),
-              },
-            }),
-          ),
-          Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
-          Effect.provide(runtime.context),
-          Effect.scoped,
-          Effect.annotateLogs({
-            mutationID: options.tx.mutationID,
-            clientID: options.tx.clientID,
-            location: options.tx.location,
-            reason: options.tx.reason,
-            mutator: mutator.name,
-            ...options.ctx,
-          }),
-          Effect.withSpan(`zero.mutate.${mutator.name}`),
-          Effect.tap(() =>
-            Effect.annotateCurrentSpan({
-              mutationID: options.tx.mutationID,
-              clientID: options.tx.clientID,
-              location: options.tx.location,
-              reason: options.tx.reason,
-              mutator: mutator.name,
-              ...options.ctx,
-            }),
-          ),
-        )
-      : undefined;
-    const runnable = decode(options.args).pipe(
+    const annotations = {
+      mutationID: options.tx.mutationID,
+      clientID: options.tx.clientID,
+      location: options.tx.location,
+      reason: options.tx.reason,
+      mutator: mutator.name,
+      ...options.ctx,
+    };
+    const program = decode(options.args).pipe(
       Effect.flatMap((args) =>
         mutator({
           args,
@@ -127,30 +107,21 @@ export const defineServerEffectMutator = <
           },
         }),
       ),
-      Effect.provide(
-        Layer.mergeAll(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
-      ),
-      Effect.scoped,
-      Effect.annotateLogs({
-        mutationID: options.tx.mutationID,
-        clientID: options.tx.clientID,
-        location: options.tx.location,
-        reason: options.tx.reason,
-        mutator: mutator.name,
-        ...options.ctx,
-      }),
-      Effect.withSpan(`zero.mutate.${mutator.name}`),
-      Effect.tap(() =>
-        Effect.annotateCurrentSpan({
-          mutationID: options.tx.mutationID,
-          clientID: options.tx.clientID,
-          location: options.tx.location,
-          reason: options.tx.reason,
-          mutator: mutator.name,
-          ...options.ctx,
-        }),
-      ),
+      Effect.provideServiceEffect(CircleJoinLog, circleJoinLog(options.ctx as DefaultContext)),
+      Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
+      Effect.provide(serverTransactionContext(options.tx)),
     );
+    const instrument = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.scoped,
+        Effect.annotateLogs(annotations),
+        Effect.withSpan(`zero.mutate.${mutator.name}`),
+        Effect.tap(() => Effect.annotateCurrentSpan(annotations)),
+      );
+    const altRunnable = runtime?.context
+      ? instrument(program.pipe(Effect.provide(runtime.context)))
+      : undefined;
+    const runnable = instrument(program);
 
     const finalRunnable = altRunnable ?? (runnable as Effect.Effect<Success, Errors, never>);
     const finalRuntime = altRunnable ? Effect : ReintersectRuntime;

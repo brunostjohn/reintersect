@@ -1,4 +1,5 @@
-import { describe, expect, it } from "@effect/vitest";
+import type { CircleChatStructuringRequest } from "#circleChat/types";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
@@ -14,7 +15,8 @@ import {
 import { customReactionKey } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
 import { AlreadyExistsException, InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { Effect, Equal, Exit } from "effect";
+import { Array, Effect, Equal, Exit, Ref } from "effect";
+import { vi } from "vitest";
 import {
   appStreamActorId,
   createAllDbsLayer,
@@ -26,7 +28,17 @@ import {
   seedAppStream,
   validParagraphContent,
 } from "#__test__/index";
+import { CircleChatStructuringScheduler } from "#circleChat/scheduling";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
+
+const flag = vi.hoisted(() => ({ enabled: true }));
+
+vi.mock("#circleChat/flag", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#circleChat/flag")>();
+  const effect = await import("effect");
+
+  return { ...actual, circleChatEnabled: () => effect.Effect.succeed(flag.enabled) };
+});
 
 describe("[zero.server] commentReaction.create", () => {
   it.effect(
@@ -448,6 +460,109 @@ describe("[zero.server] commentReaction.create — anchors", () => {
           ),
         ).toBe(true);
         expect(reaction).toBeNull();
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+});
+
+const structuringAfterReaction = Effect.fn("test.structuringAfterReaction")(function* (
+  commentId: string,
+) {
+  const requests = yield* Ref.make<ReadonlyArray<CircleChatStructuringRequest>>([]);
+
+  yield* runMutator(commentReactionServerMutators.create, {
+    args: { createdAt: Date.now(), id: createId(), commentId, emoji: "👍" },
+    ctx: BRUNO_CTX,
+  }).pipe(
+    Effect.provideService(CircleChatStructuringScheduler, {
+      schedule: (request) => Ref.update(requests, Array.append(request)),
+    }),
+  );
+
+  return yield* Ref.get(requests);
+});
+
+const carded = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+    where: { id: testPostId(0) },
+    select: { id: true, teamId: true },
+  });
+  yield* db.conversationCard.createMany({
+    data: [{ id: post.id, teamId: post.teamId, titleText: "Export formats" }],
+    skipDuplicates: true,
+  });
+
+  return post;
+});
+
+describe("[zero.server] commentReaction.create — conversation card refresh", () => {
+  beforeEach(() => {
+    flag.enabled = true;
+  });
+
+  it.effect(
+    "advances the card window of the conversation the reacted message is filed in",
+    Effect.fn(
+      function* () {
+        const post = yield* carded;
+        const comment = yield* createAnchorComment();
+
+        expect(yield* structuringAfterReaction(comment.id)).toEqual([
+          { teamId: post.teamId, unfiledMessageIds: [], conversationIds: [post.id] },
+        ]);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaves card windows alone in a posts-only circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const post = yield* carded;
+        yield* db.team.update({ where: { id: post.teamId }, data: { kind: "posts" } });
+        const comment = yield* createAnchorComment();
+
+        expect(yield* structuringAfterReaction(comment.id)).toEqual([]);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaves card windows alone while circle chat is off for the workspace",
+    Effect.fn(
+      function* () {
+        yield* carded;
+        const comment = yield* createAnchorComment();
+
+        flag.enabled = false;
+
+        expect(yield* structuringAfterReaction(comment.id)).toEqual([]);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "leaves card windows alone when the reacted message isn't in a conversation card",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.conversationCard.deleteMany({ where: { id: testPostId(0) } });
+        const comment = yield* createAnchorComment();
+
+        expect(yield* structuringAfterReaction(comment.id)).toEqual([]);
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),

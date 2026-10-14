@@ -3,6 +3,7 @@ import {
   ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_LAUNCH_RETRO_POST_ID,
   ALL_HANDS_TEAM_ID,
+  AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_RE_MEMBER_ID,
   BRUNO_RE_USER_ID,
@@ -148,6 +149,28 @@ describe("circles.findBySlug", () => {
 });
 
 describe("circle membership queries", () => {
+  it.effect("lists only the people who joined as a circle's other members", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const otherMemberIds = runZQL(
+        circleQueries.thisCircle.fn({ args: { circleSlug: "all-hands" }, ctx: brunoContext }),
+      ).pipe(Effect.map((circle) => (circle?.teamMembers ?? []).map(({ memberId }) => memberId)));
+
+      expect(yield* otherMemberIds).toContain(FABIA_MEMBER_ID);
+
+      yield* db.teamMember.update({
+        where: { teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: FABIA_MEMBER_ID } },
+        data: { joinedAt: null },
+      });
+
+      const joined = yield* otherMemberIds;
+
+      expect(joined).not.toContain(FABIA_MEMBER_ID);
+      expect(joined).toContain(AUSTIN_MEMBER_ID);
+      expect(joined).not.toContain(BRUNO_MEMBER_ID);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
   it.effect("resolves each circle when the caller belongs to more than one", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;

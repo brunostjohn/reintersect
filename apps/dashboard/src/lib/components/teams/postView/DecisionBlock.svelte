@@ -8,12 +8,12 @@
   import type { DecisionPost } from "./types";
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { decisionPublicLinkSource } from "$lib/components/publicLinks/chatSources";
   import PublicLinkDialog from "$lib/components/publicLinks/PublicLinkDialog.svelte";
   import { usePublicLink } from "$lib/components/publicLinks/usePublicLink.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import DecisionBlockView from "./DecisionBlockView.svelte";
-  import { postPublicLinkSource } from "./PostPublicLink.svelte";
 
   interface Props {
     post: DecisionPost;
@@ -29,15 +29,7 @@
   let publicLinkEntry = $state<DecisionPublicLinkEntry>("decision_menu");
 
   const publicLinkSource = $derived<PublicLinkSource | undefined>(
-    decisions.decision === null
-      ? undefined
-      : {
-          kind: "decision",
-          postId: post.id,
-          teamId: post.teamId,
-          currentDecisionId: decisions.decision.id,
-          unsupported: postPublicLinkSource(post).unsupported,
-        },
+    decisions.decision === null ? undefined : decisionPublicLinkSource(post, decisions.decision.id),
   );
   const publicLinkStore = usePublicLink(() => publicLinkSource);
   const publicLink = $derived<DecisionPublicLink>({

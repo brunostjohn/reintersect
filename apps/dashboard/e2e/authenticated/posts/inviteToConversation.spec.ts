@@ -10,6 +10,7 @@ import {
   findInviteRow,
   formatInviteUrl,
   getTestInviteByEmail,
+  inviteEmailsField,
   shortId,
   test,
 } from "$e2e/fixtures";
@@ -59,6 +60,7 @@ test.describe("Invite people to this conversation", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       visibility: "public",
@@ -78,7 +80,8 @@ test.describe("Invite people to this conversation", () => {
 
     await expect(adminPage).toHaveURL(
       (url) =>
-        url.pathname === "/settings/workspace/invites" &&
+        url.pathname === "/settings/workspace/members" &&
+        url.searchParams.get("filter") === "pending" &&
         url.searchParams.get("invite") === "true" &&
         url.searchParams.get("landing") === post.url &&
         url.searchParams.get("circle") === circle.id,
@@ -101,6 +104,7 @@ test.describe("Invite people to this conversation", () => {
     test.slow();
 
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       visibility: "public",
@@ -120,7 +124,7 @@ test.describe("Invite people to this conversation", () => {
       inviteDialog.getByText(`They'll be added to ${circle.emoji} ${circle.name}.`),
     ).toBeVisible();
 
-    await adminPage.getByLabel("Emails").fill(inviteeEmail);
+    await inviteEmailsField(adminPage).fill(inviteeEmail);
     await adminPage.getByRole("button", { name: "Send Invite", exact: true }).click();
     await expect(findInviteRow(adminPage, inviteeEmail)).toBeVisible({ timeout: 30_000 });
 
@@ -147,6 +151,7 @@ test.describe("Invite people to this conversation", () => {
     test.slow();
 
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       visibility: "private",
@@ -159,7 +164,7 @@ test.describe("Invite people to this conversation", () => {
 
     await openInviteDialog({ circleId: circle.id, landingPath: post.url, page: adminPage });
 
-    await adminPage.getByLabel("Emails").fill(inviteeEmail);
+    await inviteEmailsField(adminPage).fill(inviteeEmail);
     await adminPage.getByRole("button", { name: "Send Invite", exact: true }).click();
     await expect(findInviteRow(adminPage, inviteeEmail)).toBeVisible({ timeout: 30_000 });
 
@@ -200,7 +205,7 @@ test.describe("Invite people to this conversation", () => {
       page: adminPage,
     });
 
-    const emailInput = adminPage.getByLabel("Emails");
+    const emailInput = inviteEmailsField(adminPage);
     await emailInput.fill(memberEmail);
     await expect(adminPage.getByRole("option").filter({ hasText: memberEmail })).toBeVisible({
       timeout: 30_000,

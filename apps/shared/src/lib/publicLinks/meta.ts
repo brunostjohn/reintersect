@@ -9,7 +9,7 @@ import { Match, Option } from "effect";
 import { connectMetaTags } from "$lib/connectMeta";
 import { ERROR_CARD_PATHS, errorCard } from "$lib/og/errorCard";
 import { PUBLIC_LINK_OG_IMAGE_SEGMENT } from "./paths";
-import { publicLinkExcerpt } from "./summary";
+import { publicLinkExcerpt, publicLinkTitle } from "./summary";
 
 export const PUBLIC_LINK_THEME_COLOR = "#09090b";
 
@@ -36,6 +36,12 @@ const fallbackDescription = (link: PublicLinkWire) =>
           name: sharer.name,
           workspace: workspace.name,
         }),
+      chatMessage: ({ workspace }) =>
+        m.public_links_viewer_description_message({ workspace: workspace.name }),
+      chatConversation: ({ workspace, payload }) =>
+        payload.shape === "outcome"
+          ? m.public_links_viewer_description_outcome({ workspace: workspace.name })
+          : m.public_links_viewer_description_post({ workspace: workspace.name }),
     }),
   );
 
@@ -54,7 +60,7 @@ export const publicLinkMetaTags = ({
   embedPath,
   oembedUrl,
 }: PublicLinkMetaTagsOptions) => {
-  const { title } = link.link;
+  const title = publicLinkTitle(link);
   const meta = connectMetaTags({
     title,
     pageTitle: m.public_links_viewer_page_title({ title }),

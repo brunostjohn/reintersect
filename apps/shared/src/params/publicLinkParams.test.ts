@@ -13,6 +13,14 @@ describe("public link parameters", () => {
     ).toEqual([true, true, true, true, false, false, false, false, false]);
   });
 
+  it("serves a chat message and a chat conversation under their URL segments only", () => {
+    expect(
+      ["message", "conversation", "chatMessage", "chatConversation", "outcome", "messages"].map(
+        (param) => matchKind(param),
+      ),
+    ).toEqual([true, true, false, false, false, false]);
+  });
+
   it("takes exactly 43 base64url characters as a token", () => {
     expect(
       [

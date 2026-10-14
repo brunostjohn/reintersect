@@ -7,17 +7,19 @@
   import { queries } from "@reintersect/zero";
   import { Duration } from "effect";
   import { goto } from "$app/navigation";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { withoutDetachedMirrors } from "$lib/components/calls/callMirror";
-  import { callPath } from "$lib/components/calls/callPaths";
+  import { callPath, dmCallHref } from "$lib/components/calls/callPaths";
   import { useZeroQuery } from "$lib/components/zero";
   import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
   import UpcomingCallRow from "./UpcomingCallRow.svelte";
-  import { orderUpcoming, upcomingWindow } from "./upcomingCalls";
+  import { orderUpcoming, pairPartnerId, upcomingWindow } from "./upcomingCalls";
 
   const NOW_TICK = Duration.seconds(15);
 
   const PHONE_LIMIT = 3;
 
+  const auth = useAuthContext();
   const flag = useFeatureFlag(
     () => "calls",
     () => ({ inDevValue: true, fallbackValue: false }),
@@ -63,10 +65,20 @@
       : m.calls_recap_upcoming_see_more({ count: rest.length }),
   );
 
-  const join = ({ call }: UpcomingEntry) => {
-    void goto(callPath({ teamSlug: call.team?.slug ?? "", postId: call.postId, callId: call.id }), {
-      state: { callEntry: { skipPreview: false, source: "home" } },
-    });
+  const callHref = (entry: UpcomingEntry) =>
+    entry.kind === "pair"
+      ? dmCallHref({
+          partnerMemberId: pairPartnerId(entry.call, auth.memberId),
+          callId: entry.call.id,
+        })
+      : callPath({
+          teamSlug: entry.call.team?.slug ?? "",
+          postId: entry.call.postId,
+          callId: entry.call.id,
+        });
+
+  const join = (entry: UpcomingEntry) => {
+    void goto(callHref(entry), { state: { callEntry: { skipPreview: false, source: "home" } } });
   };
 </script>
 

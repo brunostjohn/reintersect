@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
+  commentReactions,
   hasAccessToTeam,
   myPostSubByTeamId,
   mySubscription,
@@ -13,9 +14,12 @@ import {
   WithPagination,
   withActorIdentity,
 } from "#helpers/index";
+import { ilikeContains, SearchTermSchema } from "#helpers/search";
 
 const UNSEEN_APP_CONVERSATIONS_MAX_LIMIT = 500;
 export const EXCLUDED_APP_STREAMS_MAX = 50;
+export const APP_STREAM_LOG_PAGE_SIZE = 50;
+export const APP_STREAM_LOG_STREAMS_MAX = 50;
 
 const ConversationsArgs = Schema.Struct({
   teamId: Schema.String,
@@ -72,6 +76,74 @@ const withConversationRelated =
       .related("currentDecision")
       .related("latestDecisionRun");
 
+const LogArgs = Schema.Struct({
+  teamId: Schema.String,
+  streamIds: Schema.optional(
+    Schema.Array(Schema.String).pipe(
+      Schema.minItems(1),
+      Schema.maxItems(APP_STREAM_LOG_STREAMS_MAX),
+    ),
+  ),
+  search: Schema.optional(SearchTermSchema),
+  inclusive: Schema.optional(Schema.Boolean),
+}).pipe(WithPagination());
+
+interface CircleLogOptions {
+  ctx: SessionCtx;
+  teamId: string;
+  search?: string;
+}
+
+interface LogFilterOptions extends CircleLogOptions {
+  streamIds: ReadonlyArray<string> | undefined;
+}
+
+const circleLog = ({ ctx, teamId, search }: CircleLogOptions) => {
+  const entries = builder.appStreamLogEntry
+    .where("teamId", "=", teamId)
+    .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true });
+
+  if (search === undefined) {
+    return entries.whereExists("post", (post) => post.where("teamId", "=", teamId));
+  }
+
+  const pattern = ilikeContains(search);
+
+  return entries.whereExists("post", (post) =>
+    post.where("teamId", "=", teamId).where(({ or, cmp, exists }) =>
+      or(
+        cmp("aiGeneratedTitle", "ILIKE", pattern),
+        exists("card", (card) => card.where("titleText", "ILIKE", pattern)),
+      ),
+    ),
+  );
+};
+
+const filteredLog = ({ streamIds, ...scope }: LogFilterOptions) => {
+  const entries = circleLog(scope);
+
+  return streamIds === undefined ? entries : entries.where("appStreamId", "IN", [...streamIds]);
+};
+
+const withLogEntry =
+  (teamId: string) =>
+  <TReturn, TPinned extends string = never>(
+    query: Query<"appStreamLogEntry", LiveSchema, TReturn, TPinned>,
+  ) =>
+    query
+      .related("appStream")
+      .related("post", (post) =>
+        post
+          .where("teamId", "=", teamId)
+          .related("author", withActorIdentity)
+          .related("reactions", postReactions)
+          .related("card")
+          .related("streamEntry"),
+      )
+      .related("comment", (comment) =>
+        comment.related("author", withActorIdentity).related("reactions", commentReactions),
+      );
+
 export const appStreamQueries = {
   forCircle: defineQuery(Schema.Struct({ teamId: Schema.String }), ({ args: { teamId }, ctx }) =>
     builder.appStream
@@ -124,6 +196,26 @@ export const appStreamQueries = {
         .orderBy("lastAppActivityAt", "desc")
         .limit(limit),
   ),
+  log: defineQuery(
+    LogArgs,
+    ({ args: { teamId, streamIds, search, inclusive, limit, dir, start }, ctx }) =>
+      paginate(withLogEntry(teamId)(filteredLog({ ctx, teamId, streamIds, search })), {
+        dir,
+        limit,
+        start,
+        inclusive,
+        orderBy: "id",
+      }),
+  ),
+  logEntry: defineQuery(
+    Schema.Struct({ teamId: Schema.String, key: Schema.String }),
+    ({ args: { teamId, key }, ctx }) =>
+      withLogEntry(teamId)(
+        circleLog({ ctx, teamId }).where(({ or, cmp }) =>
+          or(cmp("id", "=", key), cmp("commentId", "=", key)),
+        ),
+      ).one(),
+  ),
 };
 
 export type AppStreamsForCircleResult = QueryResultType<typeof appStreamQueries.forCircle>;
@@ -134,3 +226,5 @@ export type AppConversationByPostIdResult = QueryResultType<
 export type UnseenAppConversationsResult = QueryResultType<
   typeof appStreamQueries.unseenConversations
 >;
+export type AppStreamLogRow = QueryResultType<typeof appStreamQueries.log>[number];
+export type AppStreamLogEntryResult = QueryResultType<typeof appStreamQueries.logEntry>;

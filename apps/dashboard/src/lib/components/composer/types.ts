@@ -1,4 +1,6 @@
+import type { ChatCapableCircle } from "@reintersect/database/circleChat";
 import type { QueryResultType } from "@reintersect/database/zero";
+import type { TeamKind } from "@reintersect/effect/schema";
 import type { TiptapController } from "@reintersect/tiptap-svelte";
 import type { queries } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
@@ -56,6 +58,14 @@ export interface ComposerSeed {
 export interface ComposerCircle {
   id: string;
   slug: string;
+}
+
+export interface ComposerMembership {
+  readonly team?: { readonly id: string; readonly kind: TeamKind } | null;
+}
+
+export interface ComposerConnectedCircle extends ChatCapableCircle {
+  readonly id: string;
 }
 
 export interface SimilarSearchOutcome {

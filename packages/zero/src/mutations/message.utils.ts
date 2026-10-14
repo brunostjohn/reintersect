@@ -4,6 +4,37 @@ import { builder } from "#builder";
 import { NotAllowedException } from "#effect/errors";
 import { isMemberFull, type SessionCtx } from "#helpers/index";
 
+interface DirectMessagePair {
+  readonly memberId: string;
+  readonly partnerId: string;
+}
+
+export const directMessagesBetween = ({ memberId, partnerId }: DirectMessagePair) =>
+  builder.memberChatMessage.where(({ or, and, cmp }) =>
+    or(
+      and(cmp("fromMemberId", "=", memberId), cmp("toMemberId", "=", partnerId)),
+      and(cmp("fromMemberId", "=", partnerId), cmp("toMemberId", "=", memberId)),
+    ),
+  );
+
+export const latestDirectMessageAt = Effect.fn("message.latestDirectMessageAt.client")(function* (
+  pair: DirectMessagePair,
+) {
+  const tx = yield* TransactionService;
+
+  const newest = yield* tx
+    .run(directMessagesBetween(pair).orderBy("createdAt", "desc").one())
+    .pipe(Effect.map(Option.fromNullable));
+
+  return Option.map(newest, ({ createdAt }) => createdAt);
+});
+
+export const afterLatestDirectMessage = (requestedAt: number, latest: Option.Option<number>) =>
+  Option.match(latest, {
+    onNone: () => requestedAt,
+    onSome: (tailTime) => Math.max(requestedAt, tailTime + 1),
+  });
+
 interface TouchConversationOptions {
   fromMemberId: string;
   toMemberId: string;
@@ -221,6 +252,10 @@ export const assertMessageOwnership = Effect.fn("message.assertOwnership.client"
 
   if (message.fromMemberId !== ctx.memberId) {
     return yield* new NotAllowedException({ message: "You can only modify your own messages" });
+  }
+
+  if (message.kind !== "message") {
+    return yield* new NotAllowedException({ message: "Call and system rows can't be changed" });
   }
 
   return yield* tx

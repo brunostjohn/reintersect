@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import {
+  CIRCLE_AGENT_ACTOR_ID,
   githubPullRequestRef,
   reintersectAgentRef,
   reintersectCallRef,
@@ -458,6 +459,95 @@ describe("loadReferenceContext", () => {
         expect(internal.nodeTitle).toBeNull();
         expect(shared.host.connected).toBe(true);
         expect(shared.nodeTitle).toBe("Fix the stall");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads a message in a conversation from chat as shared only where the chat is mirrored",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedRecord(PR_REF);
+        yield* db.actor.upsert({
+          where: { id: CIRCLE_AGENT_ACTOR_ID },
+          create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+          update: {},
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: POST_ID },
+          data: { fromChat: true, authorId: CIRCLE_AGENT_ACTOR_ID },
+        });
+        yield* db.teamMessageBoardPostComment.createMany({
+          data: [
+            {
+              id: "load-context-chat-internal",
+              postId: POST_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+              authorId: BRUNO_MEMBER_ID,
+              content: PR_BLOCK_POST,
+              internal: true,
+            },
+            {
+              id: "load-context-chat-said",
+              postId: POST_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+              authorId: BRUNO_MEMBER_ID,
+              content: PR_BLOCK_POST,
+            },
+          ],
+        });
+        yield* db.teamMessageBoardPostEvent.createMany({
+          data: [
+            {
+              id: "load-context-chat-internal-event",
+              replyId: "load-context-chat-internal",
+              rootPostId: POST_ID,
+              sortPath: "a",
+            },
+            {
+              id: "load-context-chat-said-event",
+              replyId: "load-context-chat-said",
+              rootPostId: POST_ID,
+              sortPath: "b",
+            },
+          ],
+        });
+        yield* db.circleStreamEntry.createMany({
+          data: [
+            {
+              id: "load-context-chat-internal-entry",
+              teamId: ALL_HANDS_TEAM_ID,
+              kind: "message",
+              messageId: "load-context-chat-internal",
+            },
+            {
+              id: "load-context-chat-said-entry",
+              teamId: ALL_HANDS_TEAM_ID,
+              kind: "message",
+              messageId: "load-context-chat-said",
+            },
+          ],
+        });
+
+        const loadFor = (commentId: string) =>
+          loadReferenceContext({ commentId, externalRef: PR_REF, postId: POST_ID }).pipe(
+            Effect.map(Option.getOrThrow),
+          );
+        const unconnected = yield* loadFor("load-context-chat-said");
+
+        yield* seedConnectedCircle(ALL_HANDS_TEAM_ID);
+
+        const said = yield* loadFor("load-context-chat-said");
+        const internal = yield* loadFor("load-context-chat-internal");
+
+        expect(unconnected.host.connected).toBe(false);
+        expect(said.host.connected).toBe(true);
+        expect(said.nodeTitle).toBe("Fix the stall");
+        expect(internal.host.connected).toBe(false);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

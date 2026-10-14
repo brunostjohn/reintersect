@@ -15,6 +15,7 @@ import { assertNoLiveChatPeer } from "#connect/chat/activation";
 import { captureChatInstalled } from "#connect/chat/analytics";
 import { chatInstallHandoffStore } from "#connect/chat/installSession";
 import { retireReplacedChatPeer } from "#connect/chat/lifecycle";
+import { alignConnectedCircleKind } from "#connect/circleKind";
 import { dropOneTime, readOneTime } from "#connect/oneTimeStore";
 import { DbError } from "#errors/index";
 import { consumeInvite, loadUsableInvite } from "./invite";
@@ -188,7 +189,7 @@ export const chooseChannel = Effect.fn("connect.slack.chooseChannel")(function* 
   const channel = yield* resolveChannel({ token, channelId });
   const now = new Date(yield* Clock.currentTimeMillis);
 
-  const { peerId, resumed, replaced } = yield* db.$transaction(
+  const { peerId, resumed, replaced, kindChange } = yield* db.$transaction(
     Effect.gen(function* () {
       yield* assertNoLiveChatPeer(connection.id);
 
@@ -208,7 +209,7 @@ export const chooseChannel = Effect.fn("connect.slack.chooseChannel")(function* 
         .updateMany({ where: { id: connection.id, status: "pending" }, data: { status: "active" } })
         .pipe(Effect.mapError(dbFailure("Failed to activate the connection")));
 
-      return peer;
+      return { ...peer, kindChange: yield* alignConnectedCircleKind(hostTeam.id) };
     }),
   );
 
@@ -254,6 +255,7 @@ export const chooseChannel = Effect.fn("connect.slack.chooseChannel")(function* 
     channel: { kind: "text", private: channel.isPrivate },
     resumed,
     replaced,
+    kindChange,
   });
 
   yield* dropOneTime({ store: chatInstallHandoffStore("slack"), id: nonce }).pipe(

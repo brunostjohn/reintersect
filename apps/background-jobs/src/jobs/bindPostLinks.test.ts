@@ -17,7 +17,7 @@ import {
   createAllDbsLayer,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Effect, Layer, Option } from "effect";
+import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { BindPostLinks } from "#jobs/bindPostLinks";
 import { AiGenerationTestLayer } from "#testFixtures/aiGeneration";
@@ -61,10 +61,16 @@ vi.mock("#memory/postLinkJudge", async (importOriginal) => {
 
 const DISMISSED_AT = new Date("2026-09-21T09:00:00.000Z");
 
+const memoryProcessing = (enabled: boolean) =>
+  ConfigProvider.fromMap(new Map([["AGENT_MEMORY_PROCESSING_ENABLED", String(enabled)]])).pipe(
+    ConfigProvider.orElse(() => ConfigProvider.fromEnv()),
+  );
+
 const testLayer = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
   MeilisearchTestLayer,
   AiGenerationTestLayer,
+  Layer.setConfigProvider(memoryProcessing(true)),
 );
 
 const permalink = (postId: string, teamSlug: string) =>
@@ -573,6 +579,43 @@ describe("BindPostLinks derived links", () => {
             toPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
             reason: "Shares 1 memory",
             score: 0.6,
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "binds the mentions and skips the derived pass while agent memory processing is off",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        flags.extras = true;
+        judge.judged = [];
+        judge.calls = 0;
+
+        yield* meilisearch.setSearchResponses([
+          [{ id: ALL_HANDS_LAUNCH_RETRO_POST_ID, _rankingScore: 0.72 }],
+        ]);
+        yield* seedPost(paragraph(linked(permalink(DECISION_DEMO_POST_ID, "all-hands"))));
+        yield* seedMemory({
+          entities: [],
+          id: "bind-links-processing-off",
+          postIds: [POST_ID, ALL_HANDS_LAUNCH_RETRO_POST_ID],
+        });
+
+        yield* BindPostLinks.run({ postId: POST_ID, derived: true }, Option.none()).pipe(
+          Effect.withConfigProvider(memoryProcessing(false)),
+        );
+
+        expect(judge.calls).toBe(0);
+        expect(yield* derivedLinks()).toEqual([]);
+        expect(yield* boundLinks()).toEqual([
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            toPostId: DECISION_DEMO_POST_ID,
+            source: "post",
           },
         ]);
       }).pipe(Effect.provide(testLayer)),

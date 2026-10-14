@@ -25,7 +25,7 @@
 
   interface Props {
     callId: string;
-    teamId: string;
+    teamId: string | null;
     transcriptVersion: number;
     people: ReadonlyMap<string, RecapPerson>;
     gaps: readonly RecapOffRecordGap[];

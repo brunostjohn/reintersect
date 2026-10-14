@@ -402,6 +402,39 @@ describe("resolveCircleAgentModel settings", () => {
     ),
   );
 
+  it.effect("runs on a listed fixture model where fixture models are on", () =>
+    Effect.gen(function* () {
+      const route = yield* resolve;
+
+      expect(route).toMatchObject({
+        kind: "subscription",
+        model: { id: "fixture:circle-reply", provider: "AnthropicClaudeCode" },
+        modelProvider: ModelProvider.AnthropicClaudeCode,
+        reasoningEffort: "low",
+        userId: USER_ID,
+      });
+    }).pipe(
+      Effect.withConfigProvider(
+        ConfigProvider.fromMap(
+          new Map([
+            ["AGENT_FIXTURE_MODELS", "true"],
+            ["IN_PLAYWRIGHT", "true"],
+          ]),
+        ),
+      ),
+      withSettings(
+        {
+          member: {
+            provider: ModelProvider.AnthropicClaudeCode,
+            modelId: "fixture:circle-reply",
+            reasoningEffort: null,
+          },
+        },
+        [],
+      ),
+    ),
+  );
+
   it.effect("orders the default fallback by the winning provider", () =>
     Effect.gen(function* () {
       const route = yield* resolve;

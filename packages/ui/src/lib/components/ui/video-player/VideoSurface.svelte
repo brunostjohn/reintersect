@@ -21,6 +21,7 @@
     controller: VideoController;
     phone?: boolean;
     canRemove?: boolean;
+    deferMedia?: boolean;
     onRemove?: () => void;
     overlay?: Snippet;
     markers?: Snippet;
@@ -41,6 +42,7 @@
     controller,
     phone = false,
     canRemove = false,
+    deferMedia = false,
     onRemove,
     overlay,
     markers,
@@ -85,7 +87,7 @@
     style:aspect-ratio="var(--ar)"
   >
     {#if phase === "ready" && elements !== "failed"}
-      {#if source && elements === "loaded"}
+      {#if source && elements === "loaded" && !deferMedia}
         <VideoMedia
           {source}
           {posterUrl}

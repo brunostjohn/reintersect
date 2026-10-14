@@ -2,10 +2,29 @@ import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { getTestMemberProfile } from "./db";
 
-/** Clicks the Settings button in the sidebar and returns a function to navigate back. */
+type SidebarSwapLayer = "app" | "settings";
+
+const sidebarSwapLayer = (page: Page, layer: SidebarSwapLayer) =>
+  page.locator(`[data-sidebar-swap-layer="${layer}"]`);
+
+const expectSidebarSwapped = async (page: Page, entered: SidebarSwapLayer) => {
+  const swap = page.locator("[data-sidebar-swap]");
+
+  if ((await swap.count()) === 0) return;
+
+  await expect(swap).toHaveAttribute("data-sidebar-swap-shown", entered);
+  await expect(sidebarSwapLayer(page, entered)).toBeVisible();
+  await expect(sidebarSwapLayer(page, entered === "app" ? "settings" : "app")).toHaveCSS(
+    "content-visibility",
+    "hidden",
+  );
+};
+
+/** Clicks the Settings link in the sidebar and returns a function to navigate back. */
 export const openSettings = async (page: Page, toPage?: string) => {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL("/settings");
+  await expectSidebarSwapped(page, "settings");
 
   if (toPage) {
     await page.getByRole("link", { name: toPage, exact: true }).click();
@@ -15,6 +34,7 @@ export const openSettings = async (page: Page, toPage?: string) => {
     closeSettings: async () => {
       await page.getByRole("button", { name: "Back to app" }).click();
       await expect(page).toHaveURL("/");
+      await expectSidebarSwapped(page, "app");
     },
   };
 };
@@ -33,8 +53,8 @@ export const setProfileNames = async ({
   page,
 }: SetProfileNamesOptions) => {
   const { closeSettings } = await openSettings(page);
-  await page.getByLabel("First Name").fill(firstName);
-  await page.getByLabel("Last Name").fill(lastName);
+  await page.getByLabel("First name", { exact: true }).fill(firstName);
+  await page.getByLabel("Last name", { exact: true }).fill(lastName);
   await expect
     .poll(() => getTestMemberProfile(memberId), { timeout: 15_000 })
     .toMatchObject({ user: { firstName, lastName } });
@@ -58,8 +78,10 @@ export const setProfileImage = async ({ image, memberId, page }: SetProfileImage
   const startingSrc = (await userAvatar.count()) > 0 ? await userAvatar.getAttribute("src") : null;
 
   const { closeSettings } = await openSettings(page, "Profile");
-  const fileInput = page.locator('input[type="file"][accept="image/*"]');
-  await fileInput.setInputFiles(resolve(image));
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Change your profile picture", exact: true }).click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles(resolve(image));
   const cropButton = page.getByRole("button", { name: "Crop" });
   await expect(cropButton).toBeVisible();
   const imageUpdate = page.waitForResponse(
@@ -76,7 +98,7 @@ export const setProfileImage = async ({ image, memberId, page }: SetProfileImage
       user: { image: startingProfile.user.image },
     });
 
-  const settingsAvatar = page.locator("img[data-avatar-image]").first();
+  const settingsAvatar = page.locator("#main-content img[data-avatar-image]").first();
   await expect(settingsAvatar).toHaveAttribute("src", /.+/);
   const settingsSrc = await settingsAvatar.getAttribute("src");
   expect(settingsSrc).not.toBe(startingSrc);
@@ -93,8 +115,8 @@ interface SetSubtitleOptions {
 }
 
 export const setSubTitle = async ({ memberId, page, subtitle }: SetSubtitleOptions) => {
-  const { closeSettings } = await openSettings(page, "Workspace profile");
-  const subtitleInput = page.getByLabel("Subtitle");
+  const { closeSettings } = await openSettings(page, "Profile");
+  const subtitleInput = page.getByLabel("Title", { exact: true });
   const previousSubtitle = await subtitleInput.inputValue();
   await subtitleInput.fill(subtitle);
   await expect
@@ -111,37 +133,49 @@ export const setSubTitle = async ({ memberId, page, subtitle }: SetSubtitleOptio
   }
 };
 
-/** Opens the workspace members settings page and waits for the table to load. */
+const MEMBER_ROWS = "[data-member-row]";
+
+const INVITE_ROWS = "[data-invite-row]";
+
+const memberSearch = (page: Page) =>
+  page.getByRole("searchbox", { name: /^Search (names or )?emails$/ });
+
+/** Opens the workspace members settings page and waits for the member list to load. */
 export const openWorkspaceMembers = async (page: Page) => {
   await page.goto("/settings/workspace/members", { waitUntil: "load" });
   await expect(page).toHaveURL("/settings/workspace/members");
 
-  await expect(page.getByText("Fetching members...")).not.toBeVisible();
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Members", exact: true })).toBeVisible();
+  await expect(page.locator(MEMBER_ROWS).first()).toBeVisible();
 };
 
-/** Finds a member row in the workspace members table by matching text. */
+/** Finds a member row in the workspace or circle member list by matching text. */
 export const findMemberRow = (page: Page, text: string) =>
-  page.getByRole("row").filter({ hasText: text });
+  page.locator(MEMBER_ROWS).filter({ hasText: text });
 
-/** Opens the workspace invites settings page and waits for the table to load. */
+/** Opens the Pending invites filter on the workspace members page. */
 export const openWorkspaceInvites = async (page: Page) => {
-  await page.goto("/settings/workspace/invites", { waitUntil: "load" });
-  await expect(page).toHaveURL("/settings/workspace/invites");
+  await page.goto("/settings/workspace/members?filter=pending", { waitUntil: "load" });
+  await expect(page).toHaveURL("/settings/workspace/members?filter=pending");
 
-  await expect(page.getByText("Fetching invites...")).not.toBeVisible();
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(memberSearch(page)).toHaveAttribute("placeholder", "Search emails");
 };
 
-/** Finds an invitation row in the workspace invites table by email. */
+/** Finds a pending invite row by email. */
 export const findInviteRow = (page: Page, email: string) =>
-  page.getByRole("row").filter({ hasText: email });
+  page.locator(INVITE_ROWS).filter({ hasText: email });
 
-/** Filters the members table by typing into the search input. */
+export const inviteMembersDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Invite members" });
+
+export const inviteEmailsField = (page: Page) =>
+  inviteMembersDialog(page).getByRole("textbox", { name: "Emails", exact: true });
+
+/** Searches the member list and waits for the search to reach the URL. */
 export const filterMembers = async (page: Page, query: string) => {
-  const searchInput = page.getByPlaceholder("Filter emails...");
-  await searchInput.fill(query);
-  await expect(page.getByRole("table").locator("tbody tr").first()).toBeVisible();
+  await memberSearch(page).fill(query);
+  await expect(page).toHaveURL((url) => url.searchParams.get("q") === query.trim());
+  await expect(page.locator(MEMBER_ROWS).first()).toBeVisible();
 };
 
 interface SetWorkspaceMemberRoleInfo {
@@ -150,7 +184,7 @@ interface SetWorkspaceMemberRoleInfo {
   role: "admin" | "member";
 }
 
-/** Changes a workspace member's role via the role select dropdown in the members table. */
+/** Changes a workspace member's role through the inline role select on their row. */
 export const setWorkspaceMemberRole = async ({
   page,
   memberText,
@@ -161,18 +195,14 @@ export const setWorkspaceMemberRole = async ({
   await filterMembers(page, memberText);
 
   const row = findMemberRow(page, memberText);
-  await expect(row).toBeVisible();
+  await expect(row).toHaveCount(1, { timeout: 5000 });
 
-  // Wait for the debounced search (200ms) to fully settle before opening the dropdown —
-  // the unique email filter should reduce the table to a single row
-  await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(1, { timeout: 5000 });
-
-  const roleCell = row.getByRole("cell").nth(2);
-  await roleCell.locator("button").first().click();
+  const roleTrigger = row.getByRole("button", { name: /^Role for / });
+  await roleTrigger.click();
 
   await page.getByRole("option", { name: displayRole }).click();
 
-  await expect(roleCell.locator("button").first()).toContainText(displayRole, { timeout: 15_000 });
+  await expect(roleTrigger).toContainText(displayRole, { timeout: 15_000 });
 };
 
 interface InviteMemberToWorkspaceInfo {
@@ -180,21 +210,19 @@ interface InviteMemberToWorkspaceInfo {
   email: string;
 }
 
-/** Invites a member to the workspace via the invite popover in the members table.
- *  Assumes the members page is already open (call `openWorkspaceMembers` first). */
+/** Invites a member from the workspace members page, then finds them under Pending invites. */
 export const inviteMemberToWorkspace = async ({ page, email }: InviteMemberToWorkspaceInfo) => {
   await openWorkspaceMembers(page);
 
-  await page.getByRole("button", { name: "Invite member" }).click();
-  const inviteDialog = page.getByRole("dialog", { name: "Invite members" });
+  await page.getByRole("button", { name: "Invite people", exact: true }).click();
+  const inviteDialog = inviteMembersDialog(page);
   await expect(inviteDialog).toBeVisible();
 
-  await page.getByLabel("Emails").fill(email);
+  await inviteEmailsField(page).fill(email);
   await page.getByRole("button", { name: "Send Invite", exact: true }).click();
   await expect(inviteDialog).not.toBeVisible();
 
-  await page.getByRole("link", { name: /Invites/ }).click();
-  await expect(page.getByText("Fetching invites...")).not.toBeVisible();
+  await openWorkspaceInvites(page);
   await expect(findInviteRow(page, email)).toBeVisible({ timeout: 30_000 });
 };
 
@@ -202,16 +230,16 @@ interface RemoveWorkspaceMemberInfo {
   page: Page;
   memberText: string;
 }
-/** Removes a workspace member via the actions dropdown in the members table. */
+/** Removes a workspace member through the "…" menu on their row. */
 export const removeWorkspaceMember = async ({ page, memberText }: RemoveWorkspaceMemberInfo) => {
   const row = findMemberRow(page, memberText);
   await expect(row).toBeVisible();
 
-  await row.getByRole("button", { name: "Open menu" }).click();
+  await row.getByRole("button", { name: /^Actions for / }).click();
 
-  await page.getByText("Remove member").click();
+  await page.getByRole("menuitem", { name: "Remove from workspace…" }).click();
 
-  await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove member" }).click();
 
-  await expect(row).not.toBeVisible();
+  await expect(row).toHaveCount(0);
 };

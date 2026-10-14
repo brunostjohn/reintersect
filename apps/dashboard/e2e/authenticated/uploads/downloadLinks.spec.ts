@@ -19,6 +19,7 @@ test.describe("File download links", () => {
 
   test.beforeAll(async ({ workspaceActors }) => {
     const circleResource = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

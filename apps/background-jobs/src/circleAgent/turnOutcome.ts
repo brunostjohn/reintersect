@@ -27,7 +27,7 @@ import { CircleAgentWrites, ReplyLead, TurnStep } from "./turnOutcomeTypes";
 import { planTurn } from "./turnPlan";
 import { hasRecordedChange, loadTurnReport } from "./turnReport";
 
-const leadParts = (lead: ReplyLead) =>
+export const leadParts = (lead: ReplyLead) =>
   ReplyLead.$match(lead, {
     Markdown: ({ text }) => ({
       markdown: Option.some(text),

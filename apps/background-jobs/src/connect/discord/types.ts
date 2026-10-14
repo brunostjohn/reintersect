@@ -1,6 +1,7 @@
 import type { ActorIdentityRow } from "@reintersect/database";
 import type { ConnectDelivery, TeamConnectionPeer } from "@reintersect/database/generatedClient";
 import type { DiscordChannelPermissionsOptions } from "@reintersect/effect/services";
+import type { DiscordReplyTarget } from "@reintersect/tiptap/server";
 import type { ApplyConnection } from "#connect/reintersect/types";
 import type { Outgoing } from "#connect/slack/render";
 import { Duration, type Option, Schema } from "effect";
@@ -50,6 +51,14 @@ export type DiscordChannelContext = Pick<DiscordDeliveryContext, "channelId" | "
 export interface DiscordMessageLocation {
   readonly chatMessageId: string;
   readonly chatThreadId: string | null;
+}
+
+export interface DiscordPlacement {
+  readonly threadId: Option.Option<string>;
+  readonly anchorId: Option.Option<string>;
+  readonly rootObjectId: string | null;
+  readonly parentObjectId: string | null;
+  readonly replyingTo: Option.Option<DiscordReplyTarget>;
 }
 
 export interface DiscordConversation {

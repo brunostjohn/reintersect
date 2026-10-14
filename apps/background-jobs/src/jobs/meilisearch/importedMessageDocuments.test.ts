@@ -19,6 +19,7 @@ const message = (overrides: Partial<ImportedMessageRow> = {}): ImportedMessageRo
   replyCount: 0,
   postId: null,
   createdAt: new Date("2026-08-01T10:00:00.000Z"),
+  materializedAt: null,
   author: { displayName: "Kai", realName: "Kai Moreno", avatarUrl: "https://cdn.test/kai.png" },
   import: { provider: "slack" },
   ...overrides,

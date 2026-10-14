@@ -7,8 +7,9 @@ import {
 } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Effect, Layer, Ref } from "effect";
+import { Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
+import { Audience, ToolAudience } from "#ai/tools/audience";
 import {
   AgentConversationContext,
   EMPTY_AGENT_TURN_MEMORY_RECORD,
@@ -238,6 +239,36 @@ describe("PromoteMemory", () => {
       expect(workspace.guidance).toBe(PROMOTE_GUIDANCE.workspaceDenied);
       expect(noCircle.guidance).toBe(PROMOTE_GUIDANCE.withoutCircle);
       expect(noId.guidance).toBe(PROMOTE_GUIDANCE.withoutId);
+      expect(rescope).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("refuses a public circle a circle turn can only read", () =>
+    Effect.gen(function* () {
+      const { layer, rescope } = yield* makeStubs();
+
+      const refused = yield* PromoteMemoryLive({
+        memoryId: "memory-1",
+        scope: "circle",
+        circleId: "circle-public",
+      }).pipe(
+        Effect.flip,
+        Effect.provideService(
+          ToolAudience,
+          Audience.Circle({
+            allowedCircleIds: ["circle-1"],
+            circleId: "circle-1",
+            sourcePostId: "post-1",
+            sourceReplyId: Option.none(),
+            publicMemoryScopes: [
+              { kind: "circle", organizationId: USER.orgId, teamId: "circle-public" },
+            ],
+          }),
+        ),
+        Effect.provide(layer),
+      );
+
+      expect(refused.guidance).toBe(PROMOTE_GUIDANCE.circleNotTheirs);
       expect(rescope).not.toHaveBeenCalled();
     }),
   );

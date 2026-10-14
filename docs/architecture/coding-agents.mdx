@@ -13,7 +13,7 @@ Token lifetimes and the headless `rei_` API key path are described on the [MCP s
 
 ## What the agent sees
 
-The plugin's stdio MCP server proxies `tools/list` from the backend unchanged and forwards every `tools/call` with the CLI's token, adding `repository: "owner/name"` from the git remote of the working directory whenever a memory tool call omits it. So a coding agent gets `SearchReintersect`, `GetCircles`, `GetConversations`, `GetConversation`, `SearchMemories`, `ExploreRelations`, `Remember`, `Forget`, `GetWorkspaces` and `SetWorkspace`, all scoped to the repository it is sitting in.
+The plugin's stdio MCP server proxies `tools/list` from the backend unchanged and forwards every `tools/call` with the CLI's token, adding `repository: "owner/name"` from the git remote of the working directory whenever a memory tool call omits it. So a coding agent gets `SearchReintersect`, `GetCircles`, `GetConversations`, `GetConversation`, `ReadCircleChat`, `ReadAppLog`, `SearchMemories`, `ExploreRelations`, `Remember`, `Forget`, `GetWorkspaces` and `SetWorkspace`, all scoped to the repository it is sitting in.
 
 Recall is hook-driven. Claude Code (2.1.283+) and Codex (0.158.0+) call `RecallForCodingSession` on each prompt, restore context after compaction/resume, and give each subagent its own delivery ledger. Native asynchronous post-tool hooks refresh at most once per minute while work continues. Prompt hooks have a four-second deadline. Cursor keeps session-start injection and its recall rule; OpenCode keeps session-start and first substantial prompt injection.
 

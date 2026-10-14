@@ -213,4 +213,114 @@ describe("[zero.server] message.delete", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
+  it.effect(
+    "tombstones the message and keeps a line-deleted event for the promise said on it",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        yield* runMutator(messageClientMutators.create, {
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
+          ctx,
+        });
+
+        const promise = yield* db.memberPromise.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            ownerMemberId: BRUNO_MEMBER_ID,
+            text: "Send the deck",
+            source: "dm",
+            sourceKey: `dm:${id}:0`,
+            dmMessageId: id,
+            pairMemberAId: BRUNO_MEMBER_ID,
+            pairMemberBId: FABIA_MEMBER_ID,
+            confidence: 0.9,
+            extractorVersion: "test",
+            counterparts: { create: [{ memberId: FABIA_MEMBER_ID }] },
+          },
+        });
+
+        yield* runMutator(messageServerMutators.delete, { args: { id }, ctx });
+
+        expect(
+          yield* db.structuringTombstone.findMany({
+            where: { entityId: id },
+            select: { organizationId: true, teamId: true, kind: true },
+          }),
+        ).toStrictEqual([{ organizationId: REINTERSECT_ORG_ID, teamId: null, kind: "dmMessage" }]);
+        expect(yield* db.memberPromise.findUnique({ where: { id: promise.id } })).toBeNull();
+        expect(
+          yield* db.memberPromiseEvent.findMany({
+            where: { promiseId: promise.id },
+            select: {
+              kind: true,
+              actorId: true,
+              via: true,
+              fromStatus: true,
+              sourceKey: true,
+              lineMessageId: true,
+              ownerMemberId: true,
+              counterpartMemberIds: true,
+              text: true,
+            },
+          }),
+        ).toStrictEqual([
+          {
+            kind: "lineDeleted",
+            actorId: BRUNO_MEMBER_ID,
+            via: "message_deleted",
+            fromStatus: "open",
+            sourceKey: `dm:${id}:0`,
+            lineMessageId: id,
+            ownerMemberId: BRUNO_MEMBER_ID,
+            counterpartMemberIds: [FABIA_MEMBER_ID],
+            text: "Send the deck",
+          },
+        ]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "writes no tombstone when the delete is refused",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        yield* runMutator(messageClientMutators.create, {
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
+          ctx,
+        });
+
+        const result = yield* runMutator(messageServerMutators.delete, {
+          args: { id },
+          ctx: { ...ctx, memberId: FABIA_MEMBER_ID },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(result)).toBe(true);
+        expect(yield* db.structuringTombstone.count({ where: { entityId: id } })).toBe(0);
+        expect(yield* db.memberChatMessage.count({ where: { id } })).toBe(1);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
 });

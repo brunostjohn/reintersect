@@ -1,7 +1,7 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { createId } from "@paralleldrive/cuid2";
 import { NotificationKeys } from "@reintersect/effect/schema";
-import { mutators, queries } from "@reintersect/zero";
+import { mutators, type queries } from "@reintersect/zero";
 import { useDebounce } from "runed";
 import { untrack } from "svelte";
 import { on } from "svelte/events";
@@ -10,7 +10,7 @@ import { analytics } from "$lib/analytics";
 import { conversationHasShares } from "$lib/components/agents/rows/shareEntries";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
-import { useZero, useZeroQuery } from "$lib/components/zero";
+import { useZero } from "$lib/components/zero";
 import { useWindowFocus } from "$lib/hooks/useWindowFocus.svelte";
 import { useRealtimeActivity } from "$lib/realtimeActivity";
 import { useAppStartup } from "$lib/stores/appStartup.svelte";
@@ -69,6 +69,7 @@ interface ConversationAttentionOptions {
   conversationId: () => string | undefined;
   conversationReady: () => boolean;
   lastRespondedAt: () => number | undefined;
+  opened: () => boolean;
 }
 
 export const useConversationAttention = ({
@@ -76,6 +77,7 @@ export const useConversationAttention = ({
   conversationId,
   conversationReady,
   lastRespondedAt,
+  opened,
 }: ConversationAttentionOptions) => {
   const z = useZero();
   const auth = useAuthContext();
@@ -101,14 +103,6 @@ export const useConversationAttention = ({
 
   const marker = new ConversationReadMarker(trackSharedConversationOpen);
 
-  const inboxQuery = useZeroQuery(() =>
-    queries.notifications.list({ isRead: true, isArchived: false }),
-  );
-  const inboxDeleteKeys = $derived(
-    new Set(inboxQuery.current?.flatMap(({ deleteKeys }) => deleteKeys) ?? []),
-  );
-  const pushedDeleteKeys = new Set<string>();
-
   $effect(() => {
     const id = conversationId();
     if (startup?.pending || !(id && conversationReady())) return;
@@ -128,21 +122,27 @@ export const useConversationAttention = ({
 
   $effect(() => {
     const id = conversationId();
+    if (startup?.pending || !id || !opened()) return;
+
+    const readKey = NotificationKeys.agentConversation(id);
+
+    untrack(() => z.mutate(mutators.notifications.markReadByReadKey({ readKey })));
+  });
+
+  $effect(() => {
+    const id = conversationId();
     if (startup?.pending || !id) return;
 
-    for (const pushedKey of pushedDeleteKeys) {
-      if (!inboxDeleteKeys.has(pushedKey)) pushedDeleteKeys.delete(pushedKey);
-    }
-
-    const deletableKeys = [
+    const deleteKeys = [
       NotificationKeys.agentConversation(id),
       NotificationKeys.agentConversationShare(id, auth.memberId),
-    ].filter((deleteKey) => inboxDeleteKeys.has(deleteKey) && !pushedDeleteKeys.has(deleteKey));
+    ];
 
-    for (const deleteKey of deletableKeys) {
-      pushedDeleteKeys.add(deleteKey);
-      z.mutate(mutators.notifications.deleteByDeleteKey({ deleteKey }));
-    }
+    untrack(() => {
+      for (const deleteKey of deleteKeys) {
+        z.mutate(mutators.notifications.deleteByDeleteKey({ deleteKey }));
+      }
+    });
   });
 
   $effect(() => {

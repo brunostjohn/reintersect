@@ -28,6 +28,7 @@
     surface?: VideoSurfaceKind;
     startAtMs?: number;
     editable?: boolean;
+    deferMedia?: boolean;
     onRemove?: () => void;
     class?: string;
   }
@@ -42,6 +43,7 @@
     surface,
     startAtMs,
     editable = false,
+    deferMedia = false,
     onRemove,
     class: className,
   }: Props = $props();
@@ -149,6 +151,7 @@
     markers={slots.markers}
     frame={slots.frame}
     canRemove={editable}
+    {deferMedia}
     {onRemove}
   >
     {#snippet below()}

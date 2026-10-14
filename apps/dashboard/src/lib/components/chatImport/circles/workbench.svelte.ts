@@ -1,5 +1,6 @@
 import type { ChatImportMethod, ChatImportProvider } from "$lib/components/chatImport/types";
 import type { CirclesDraft } from "./circlesDraft.svelte";
+import type { ExistingCircle } from "./types";
 import type { PickerRequest, WorkbenchStateOptions } from "./workbenchState.svelte";
 import { IsTabletOrBelow } from "@reintersect/ui";
 import { Array, Match, Option } from "effect";
@@ -19,8 +20,12 @@ export interface WorkbenchOptions {
   readonly editable: () => boolean;
   readonly windowDays: () => number;
   readonly connectNotes: () => boolean;
+  readonly chat?: () => boolean;
+  readonly existingCircles?: () => readonly ExistingCircle[];
   readonly initial?: WorkbenchStateOptions;
 }
+
+const NO_EXISTING_CIRCLES: readonly ExistingCircle[] = [];
 
 export class Workbench {
   readonly draft: CirclesDraft;
@@ -35,6 +40,10 @@ export class Workbench {
   readonly #providerOf: () => ChatImportProvider;
   readonly #methodOf: () => ChatImportMethod;
   readonly #showsConnectNotes: () => boolean;
+  readonly #isChat: () => boolean;
+  readonly #existingCirclesOf: () => readonly ExistingCircle[];
+  readonly #chat = $derived.by(() => this.#isChat());
+  readonly #existingCircles = $derived.by(() => this.#existingCirclesOf());
   readonly #provider = $derived.by(() => this.#providerOf());
   readonly #method = $derived.by(() => this.#methodOf());
   readonly #copy = $derived(sourceCopyFor(this.#provider, this.#method));
@@ -61,6 +70,8 @@ export class Workbench {
     editable,
     windowDays,
     connectNotes,
+    chat = () => false,
+    existingCircles = () => NO_EXISTING_CIRCLES,
     initial,
   }: WorkbenchOptions) {
     this.draft = draft;
@@ -80,6 +91,16 @@ export class Workbench {
     this.#isEditable = editable;
     this.#windowDaysOf = windowDays;
     this.#showsConnectNotes = connectNotes;
+    this.#isChat = chat;
+    this.#existingCirclesOf = existingCircles;
+  }
+
+  get chat() {
+    return this.#chat;
+  }
+
+  get existingCircles() {
+    return this.#existingCircles;
   }
 
   get provider() {

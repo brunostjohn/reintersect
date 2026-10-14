@@ -3,13 +3,16 @@ import type { SetupItem, SetupItemId, SetupSignals } from "./items";
 import { m } from "@reintersect/copy/messages";
 import { integrationToolkitSlug } from "@reintersect/effect/schema";
 import { mutators, queries } from "@reintersect/zero";
+import { GENERAL_CIRCLE_SLUG } from "@reintersect/zero/helpers";
 import { createQuery } from "@tanstack/svelte-query";
 import { Effect } from "effect";
 import { watch } from "runed";
 import { createContext } from "svelte";
+import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
+import { isPlainClick } from "$lib/components/circleAbout/circleCard";
 import { connectionsInScope, connectionsQueryKey } from "$lib/components/connections";
 import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding/useOnboardingFlow.svelte";
 import { needsReconnect } from "$lib/components/ui/settings/parts/agents/providerRow";
@@ -75,11 +78,11 @@ export class SetupChecklistState {
   readonly #providersQuery = useZeroQuery(() =>
     this.#needsItem("plan") ? queries.ai.modelProviders({}) : undefined,
   );
-  readonly #postsQuery = useZeroQuery(() =>
-    this.#needsItem("first-post") ? queries.posts.authoredByMe({ limit: 1 }) : undefined,
+  readonly #generalPostQuery = useZeroQuery(() =>
+    this.#needsItem("first-post") ? queries.posts.authoredInGeneralByMe({}) : undefined,
   );
-  readonly #repliesQuery = useZeroQuery(() =>
-    this.#needsItem("first-post") ? queries.replies.authoredByMe({ limit: 1 }) : undefined,
+  readonly #generalMessageQuery = useZeroQuery(() =>
+    this.#needsItem("first-post") ? queries.replies.authoredInGeneralByMe({}) : undefined,
   );
   readonly #decisionsQuery = useZeroQuery(() =>
     this.#needsItem("decision") ? queries.decisions.resolvedByMe({ limit: 1 }) : undefined,
@@ -114,7 +117,7 @@ export class SetupChecklistState {
       (!this.#needsInvites || (this.#membersQuery.complete && this.#invitationsQuery.complete)) &&
       (!this.#needsItem("plan") || this.#providersQuery.complete) &&
       (!this.#needsItem("first-post") ||
-        (this.#postsQuery.complete && this.#repliesQuery.complete)) &&
+        (this.#generalPostQuery.complete && this.#generalMessageQuery.complete)) &&
       (!this.#needsItem("decision") || this.#decisionsQuery.complete) &&
       (!this.#needsIntegrations || this.#integrationsQuery.complete) &&
       (!(this.#needsItem("first-post") || this.#needsItem("decision")) || this.#landing.complete) &&
@@ -139,14 +142,16 @@ export class SetupChecklistState {
     githubActive: this.#isIntegrationActive("Github"),
     linearActive: this.#isIntegrationActive("Linear"),
     connectionCount: this.#connectorCount,
-    ownPosts: this.#postsQuery.current?.length ?? 0,
-    ownReplies: this.#repliesQuery.current?.length ?? 0,
+    saidHiInGeneral:
+      this.#generalPostQuery.current !== undefined ||
+      this.#generalMessageQuery.current !== undefined,
     ownDecisions: this.#decisionsQuery.current?.length ?? 0,
     domainClaimed: (this.#orgQuery.current?.emailDomain ?? "").length > 0,
     usesPublicEmailDomain: this.#auth.usesPublicEmailDomain,
-    landingCircle: this.#landing.circle
-      ? { emoji: this.#landing.circle.emoji, name: this.#landing.circle.name }
-      : null,
+    generalCircle:
+      this.#landing.circle?.slug === GENERAL_CIRCLE_SLUG
+        ? { emoji: this.#landing.circle.emoji, name: this.#landing.circle.name }
+        : null,
     landingPath: this.#landing.path,
     skipped: this.#skipped,
     agentNoun: this.#agentNoun,
@@ -230,9 +235,15 @@ export class SetupChecklistState {
     void this.#dismissal.mutate({ dismissedAt: Date.now() });
   }
 
-  select(item: SetupItem) {
+  select(item: SetupItem, event: MouseEvent) {
     analytics.capture("setup_checklist_item_clicked", { item: item.id });
 
+    if (item.focusesComposer && isPlainClick(event)) {
+      event.preventDefault();
+      void goto(item.href, { state: { focusComposer: true } });
+
+      return;
+    }
     if (!item.href.startsWith("/onboarding/")) return;
 
     sessionStorage.setItem(

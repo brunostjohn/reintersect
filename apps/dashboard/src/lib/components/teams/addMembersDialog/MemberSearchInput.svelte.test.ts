@@ -1,5 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import MemberSearchInput from "./MemberSearchInput.svelte";
@@ -26,7 +26,16 @@ const user = (firstName: string, lastName: string) =>
 const member = (id: string, profile: NonNullable<OrgMember["user"]>) =>
   ({ id, user: profile }) as OrgMember;
 
-afterEach(cleanup);
+class NoopResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("MemberSearchInput", () => {
   it("uses the current org-member row for staged badge names", async () => {
@@ -52,5 +61,30 @@ describe("MemberSearchInput", () => {
 
     expect(screen.getByText("Fabia St John")).toBeDefined();
     expect(screen.queryByText("Fabia Becaus")).toBeNull();
+  });
+
+  it("lists at most thirty matches however many teammates match", async () => {
+    vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+
+    const crowd = Array.from({ length: 100 }, (_, index) =>
+      member(`member-${index}`, user("Ada", `Crowd${index}`)),
+    );
+
+    render(MemberSearchInput, {
+      selectedMembers: new SvelteMap<string, StagedMember>(),
+      search: "ada",
+      orgMembers: crowd,
+      loading: false,
+      filteredResults: crowd,
+      matchingExistingMembers: [],
+      onSelect: vi.fn(),
+      onConfirm: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByRole("textbox"), { target: { value: "ada" } });
+
+    await vi.waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(30));
+    expect(screen.getByText("Ada Crowd29")).toBeDefined();
+    expect(screen.queryByText("Ada Crowd30")).toBeNull();
   });
 });

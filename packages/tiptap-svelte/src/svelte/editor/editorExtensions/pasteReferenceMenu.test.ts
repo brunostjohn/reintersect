@@ -6,6 +6,7 @@ import type {
   ExternalReferenceAdapter,
   ResolvedCallShare,
 } from "#svelte/nodes/externalReference/index.ts";
+import type { SendSurface } from "./sendBehaviorContext";
 import { parseReintersectReferenceUrl } from "@reintersect/effect/schema/externalReferences";
 import {
   EditorIdExtension,
@@ -139,7 +140,7 @@ const granolaNote = {
   url: `https://notes.granola.ai/d/${NOTE_ID}`,
   title: "Weekly sync",
   description: null,
-} as ExternalReferenceDetails;
+} satisfies ExternalReferenceDetails;
 
 const personMention = makeMentionNode({
   id: MentionIdSchema.make("person-1"),
@@ -149,7 +150,11 @@ const personMention = makeMentionNode({
 
 const editors: Editor[] = [];
 
-const setup = (content = "<p></p>", host: Partial<ExternalReferenceAdapter> = {}) => {
+const setup = (
+  content = "<p></p>",
+  host: Partial<ExternalReferenceAdapter> = {},
+  surface: SendSurface = "comments",
+) => {
   const pending = Promise.withResolvers<ExternalReferenceDetails>();
   const onSend = vi.fn();
   const adapter: ExternalReferenceAdapter = {
@@ -183,27 +188,51 @@ const setup = (content = "<p></p>", host: Partial<ExternalReferenceAdapter> = {}
           url.href === PERSON_URL ? Promise.resolve(personMention) : undefined,
         deferToReferences: (url) => adapter.parseAppUrl?.(url) !== undefined,
       }),
-      sendBehavior.configure({ contexts, surface: "comments", onSend }),
+      sendBehavior.configure({ contexts, surface, onSend }),
     ],
   });
   editors.push(editor);
 
-  const paste = (text: string) => {
+  const pasteEventOf = (text: string) => {
     const event = new Event("paste", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "clipboardData", {
       value: { getData: (type: string) => (type === "text/plain" ? text : "") },
     });
+
+    return event as ClipboardEvent;
+  };
+
+  const paste = (text: string) => {
+    const event = pasteEventOf(text);
     const handled = editor.view.someProp("handlePaste", (handler) =>
-      handler(editor.view, event as ClipboardEvent, Slice.empty),
+      handler(editor.view, event, Slice.empty),
     );
     flushSync();
     return handled ?? false;
   };
 
-  const press = (key: string) => {
+  const pasteIntoView = (text: string) => {
+    editor.view.dom.dispatchEvent(pasteEventOf(text));
+    flushSync();
+  };
+
+  const press = (key: string, modifiers: KeyboardEventInit = {}) => {
     editor.view.dom.dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key }),
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key, ...modifiers }),
     );
+    flushSync();
+  };
+
+  const typeText = (text: string) => {
+    [...text].forEach((character) => {
+      press(character);
+      editor.view.dispatch(editor.state.tr.insertText(character));
+      flushSync();
+    });
+  };
+
+  const compose = (phase: "compositionstart" | "compositionend") => {
+    editor.view.dom.dispatchEvent(new CompositionEvent(phase, { bubbles: true }));
     flushSync();
   };
 
@@ -220,7 +249,10 @@ const setup = (content = "<p></p>", host: Partial<ExternalReferenceAdapter> = {}
     editor,
     onSend,
     paste,
+    pasteIntoView,
     press,
+    typeText,
+    compose,
     settle,
     menu: () => document.querySelector('[data-testid="reference-paste-menu"]'),
     isRegisteredOpen: () => useSuggestionState().checkOpen(`${editorId}-referencepaste`),
@@ -233,6 +265,16 @@ const linked = (href: string) => ({
   text: href,
   marks: [{ type: "link", attrs: expect.objectContaining({ href }) }],
 });
+
+const chipFor = (url: string) =>
+  expect.objectContaining({
+    type: "externalReference",
+    attrs: expect.objectContaining({ url }),
+  });
+
+const typed = (text: string) => ({ type: "text", text });
+
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
   editors.splice(0).forEach((editor) => {
@@ -318,15 +360,16 @@ describe("reference paste menu", () => {
     });
   });
 
-  it("keeps the link on Escape", () => {
-    const { adapter, inline, isRegisteredOpen, menu, paste, press } = setup();
+  it("keeps the link on Escape, and typing after it leaves it a link", () => {
+    const { adapter, inline, isRegisteredOpen, menu, paste, press, typeText } = setup();
     paste(WEB_URL);
 
     press("Escape");
+    typeText("x");
 
     expect(menu()).toBeNull();
     expect(isRegisteredOpen()).toBe(false);
-    expect(inline()).toEqual([linked(WEB_URL)]);
+    expect(inline()).toEqual([linked(WEB_URL), typed("x")]);
     expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
       provider: "web",
       source: "paste_url",
@@ -336,18 +379,244 @@ describe("reference paste menu", () => {
     });
   });
 
-  it("lets another key type through without extending the link", () => {
+  it("lands the chip on Space with one space after it", () => {
+    const { adapter, editor, inline, isRegisteredOpen, menu, paste, typeText } = setup();
+    paste(WEB_URL);
+
+    typeText(" ");
+
+    expect(menu()).toBeNull();
+    expect(isRegisteredOpen()).toBe(false);
+    expect(inline()).toEqual([chipFor(WEB_URL), typed(" ")]);
+    expect(editor.state.selection.from).toBe(3);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "web",
+      source: "paste_url",
+      display: "chip",
+      method: "typing",
+      url: WEB_URL,
+    });
+  });
+
+  it("lands the chip when typing on and keeps every character after it, in order", () => {
+    const { adapter, editor, inline, menu, paste, typeText } = setup();
+    paste(WEB_URL);
+
+    typeText("x");
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([chipFor(WEB_URL), typed("x")]);
+
+    typeText("yz ,");
+
+    expect(inline()).toEqual([chipFor(WEB_URL), typed("xyz ,")]);
+    expect(editor.state.selection.from).toBe(7);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "chip", method: "typing", url: WEB_URL }),
+    );
+  });
+
+  it("lands the chip in the middle of a sentence when typing on", () => {
+    const { editor, inline, paste, typeText } = setup("<p>See later</p>");
+    editor.commands.setTextSelection(5);
+    paste(WEB_URL);
+
+    typeText(",");
+
+    expect(inline()).toEqual([typed("See "), chipFor(WEB_URL), typed(",later")]);
+  });
+
+  it("lands a block when Block is highlighted and the person types on", () => {
+    const { adapter, editor, paste, press, typeText } = setup();
+    paste(WEB_URL);
+
+    press("ArrowDown");
+    typeText("x");
+
+    const { content } = editor.getJSON();
+    expect(content?.[0]).toEqual({ type: "paragraph", content: [typed("x")] });
+    expect(content?.[1]).toMatchObject({
+      type: "referenceBlock",
+      attrs: { provider: "web", url: WEB_URL },
+    });
+    expect(editor.state.selection.from).toBe(2);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "block", method: "typing", url: WEB_URL }),
+    );
+  });
+
+  it("lands a preferred block on Space without leaving the space behind", () => {
+    const { editor, paste, typeText } = setup();
+    paste(YOUTUBE_URL);
+
+    typeText(" ");
+
+    const { content } = editor.getJSON();
+    expect(content?.[0]).toMatchObject({
+      type: "referenceBlock",
+      attrs: { provider: "web", url: YOUTUBE_URL },
+    });
+    expect(content?.[1]).not.toHaveProperty("content");
+  });
+
+  it("keeps the link when Link is highlighted and the person types on", () => {
+    const { adapter, inline, menu, paste, press, typeText } = setup();
+    paste(WEB_URL);
+
+    press("ArrowUp");
+    typeText(" ");
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([linked(WEB_URL), typed(" ")]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "link", method: "typing", url: WEB_URL }),
+    );
+  });
+
+  it.each(["Backspace", "Delete"])("keeps the link on %s and never lands a chip", (key) => {
+    const { adapter, inline, menu, paste, press, typeText } = setup();
+    paste(WEB_URL);
+
+    press(key);
+    typeText("x");
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([linked(WEB_URL), typed("x")]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "link", method: "typed_through", url: WEB_URL }),
+    );
+  });
+
+  it("lets undo remove the paste without landing a chip", () => {
     const { adapter, editor, inline, menu, paste, press } = setup();
     paste(WEB_URL);
 
-    press("x");
-    editor.view.dispatch(editor.state.tr.insertText("x"));
+    press("z", { ctrlKey: true });
+    editor.commands.undo();
 
     expect(menu()).toBeNull();
-    expect(inline()).toEqual([linked(WEB_URL), { type: "text", text: "x" }]);
-    expect(adapter.onReferenceInserted).toHaveBeenCalledWith(
+    expect(inline()).toBeUndefined();
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ display: "link", method: "typed_through", url: WEB_URL }),
     );
+  });
+
+  it("keeps the link when the person edits inside it", () => {
+    const { adapter, editor, inline, menu, paste, typeText } = setup();
+    paste(WEB_URL);
+
+    editor.commands.setTextSelection(5);
+    flushSync();
+    expect(menu()).not.toBeNull();
+    typeText("x");
+
+    expect(menu()).toBeNull();
+    expect(inline()?.some((node) => node.type === "externalReference")).toBe(false);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "link", method: "outside", url: WEB_URL }),
+    );
+  });
+
+  it("leaves the menu open while only a modifier is held", () => {
+    const { adapter, inline, menu, paste, press } = setup();
+    paste(WEB_URL);
+
+    press("Shift");
+    press("AltGraph");
+
+    expect(menu()).not.toBeNull();
+    expect(inline()).toEqual([linked(WEB_URL)]);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+  });
+
+  it("lands the chip before a key that moves the caret acts", () => {
+    const { adapter, inline, menu, paste, press } = setup();
+    paste(WEB_URL);
+
+    press("ArrowLeft");
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([chipFor(WEB_URL), typed(" ")]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "chip", method: "away", url: WEB_URL }),
+    );
+  });
+
+  it("lands the chip when the caret is placed elsewhere and leaves the caret there", () => {
+    const { adapter, editor, menu, paste } = setup("<p>Intro</p><p></p>");
+    editor.commands.setTextSelection(8);
+    paste(WEB_URL);
+
+    editor.commands.setTextSelection(3);
+    flushSync();
+
+    expect(menu()).toBeNull();
+    expect(editor.getJSON().content?.[1]?.content).toEqual([chipFor(WEB_URL), typed(" ")]);
+    expect(editor.state.selection.from).toBe(3);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "chip", method: "away", url: WEB_URL }),
+    );
+  });
+
+  it("lands the chip when the editor loses focus", () => {
+    const { adapter, editor, inline, menu, paste } = setup();
+    paste(WEB_URL);
+
+    editor.view.dom.dispatchEvent(new FocusEvent("blur"));
+    flushSync();
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([chipFor(WEB_URL), typed(" ")]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "chip", method: "away", url: WEB_URL }),
+    );
+  });
+
+  it("lands the first chip before a second link is pasted from the menu bar", () => {
+    const { adapter, inline, menu, paste, pasteIntoView } = setup();
+    paste(WEB_URL);
+
+    pasteIntoView(LINEAR_URL);
+
+    expect(menu()).not.toBeNull();
+    expect(inline()).toEqual([chipFor(WEB_URL), typed(" "), linked(LINEAR_URL)]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "chip", method: "away", url: WEB_URL }),
+    );
+  });
+
+  it("waits for a composition to commit before landing the chip", async () => {
+    const { adapter, editor, inline, menu, paste, press, compose } = setup();
+    paste(WEB_URL);
+
+    press("Process");
+    compose("compositionstart");
+    editor.view.dispatch(editor.state.tr.insertText("に"));
+    flushSync();
+
+    expect(menu()).not.toBeNull();
+    expect(inline()).toEqual([linked(WEB_URL), typed("に")]);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+
+    compose("compositionend");
+    await nextTask();
+    flushSync();
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([chipFor(WEB_URL), typed("に")]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "chip", method: "typing", url: WEB_URL }),
+    );
+  });
+
+  it("brings the link back with one undo after typing on, keeping what was typed", () => {
+    const { editor, inline, paste, typeText } = setup();
+    paste(WEB_URL);
+    typeText("x");
+
+    editor.commands.undo();
+
+    expect(inline()).toEqual([linked(WEB_URL), typed("x")]);
   });
 
   it("restores the link with one undo and removes the paste with a second", () => {
@@ -370,6 +639,42 @@ describe("reference paste menu", () => {
 
     expect(onSend).not.toHaveBeenCalled();
     expect(inline()?.[0]).toMatchObject({ type: "externalReference" });
+  });
+
+  it.each(["messages", "circleChat"] as const)(
+    "picks on Enter and sends on the next Enter in the %s surface",
+    (surface) => {
+      const { inline, isRegisteredOpen, menu, onSend, paste, press } = setup(
+        "<p></p>",
+        {},
+        surface,
+      );
+      paste(WEB_URL);
+
+      press("Enter");
+
+      expect(onSend).not.toHaveBeenCalled();
+      expect(menu()).toBeNull();
+      expect(isRegisteredOpen()).toBe(false);
+      expect(inline()?.[0]).toMatchObject({ type: "externalReference" });
+
+      press("Enter");
+
+      expect(onSend).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("lands a block on Enter in the circle chat surface without sending", () => {
+    const { editor, onSend, paste, press } = setup("<p></p>", {}, "circleChat");
+    paste(YOUTUBE_URL);
+
+    press("Enter");
+
+    expect(onSend).not.toHaveBeenCalled();
+    expect(editor.getJSON().content?.[0]).toMatchObject({
+      type: "referenceBlock",
+      attrs: { provider: "web", url: YOUTUBE_URL },
+    });
   });
 
   it("still turns a person URL into a mention", async () => {
@@ -429,6 +734,39 @@ describe("reference paste menu", () => {
     await settle();
 
     expect(inline()).toEqual([linked(SHARE_URL)]);
+  });
+
+  it("lands a share link's chip behind what was typed once it resolves", async () => {
+    const { adapter, inline, menu, paste, settle, typeText } = setup();
+    paste(SHARE_URL);
+
+    typeText("x");
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([linked(SHARE_URL), typed("x")]);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+
+    await settle(granolaNote);
+
+    expect(inline()).toEqual([chipFor(granolaNote.url), typed("x")]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "granola",
+      source: "paste_url",
+      display: "chip",
+      method: "typing",
+      url: granolaNote.url,
+    });
+  });
+
+  it("keeps a share link as a link when the person typed on and the lookup fails", async () => {
+    const { adapter, inline, paste, settle, typeText } = setup();
+    paste(SHARE_URL);
+    typeText("x");
+
+    await settle();
+
+    expect(inline()).toEqual([linked(SHARE_URL), typed("x")]);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
   });
 
   it("prefers a block for a call link pasted alone on its own line, keeping its moment", () => {
@@ -522,7 +860,7 @@ describe("reference paste menu", () => {
     expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
   });
 
-  it("dismisses on a pointer down outside the editor", () => {
+  it("lands the chip on a pointer down outside the editor", () => {
     const { adapter, inline, menu, paste } = setup();
     paste(WEB_URL);
 
@@ -530,9 +868,9 @@ describe("reference paste menu", () => {
     flushSync();
 
     expect(menu()).toBeNull();
-    expect(inline()).toEqual([linked(WEB_URL)]);
-    expect(adapter.onReferenceInserted).toHaveBeenCalledWith(
-      expect.objectContaining({ display: "link", method: "outside", url: WEB_URL }),
+    expect(inline()).toEqual([chipFor(WEB_URL), typed(" ")]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ display: "chip", method: "away", url: WEB_URL }),
     );
   });
 });

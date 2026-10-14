@@ -1,4 +1,8 @@
-import { formatMessagePermalinkHash, formatReplyPermalinkHash } from "./replyPermalink";
+import {
+  formatChatMessagePermalinkHash,
+  formatMessagePermalinkHash,
+  formatReplyPermalinkHash,
+} from "./replyPermalink";
 import { videoMomentSearch } from "./videoMoments";
 
 export * from "./publicLinkUrls";
@@ -15,6 +19,33 @@ export interface CirclePermalinkOptions extends CirclePathOptions {
 
 export const getCirclePermalink = ({ origin, ...path }: CirclePermalinkOptions) =>
   new URL(circlePath(path), origin).toString();
+
+export const CIRCLE_VIEWS = ["chat", "conversations", "board", "table", "files", "apps"] as const;
+
+export type CircleView = (typeof CIRCLE_VIEWS)[number];
+
+export interface CircleViewPathOptions extends CirclePathOptions {
+  view: CircleView;
+}
+
+const CIRCLE_VIEW_SEGMENTS: Record<CircleView, string> = {
+  chat: "",
+  conversations: "/conversations",
+  board: "/board",
+  table: "/table",
+  files: "/files",
+  apps: "/app-streams",
+};
+
+export const circleViewPath = ({ teamSlug, view }: CircleViewPathOptions) =>
+  `${circlePath({ teamSlug })}${CIRCLE_VIEW_SEGMENTS[view]}`;
+
+export interface ChatMessagePathOptions extends CirclePathOptions {
+  messageId: string;
+}
+
+export const chatMessagePath = ({ messageId, teamSlug }: ChatMessagePathOptions) =>
+  `${circlePath({ teamSlug })}${formatChatMessagePermalinkHash(messageId)}`;
 
 export interface PersonPathOptions {
   personId: string;
@@ -77,6 +108,13 @@ export interface ReplyPermalinkOptions extends ReplyPathOptions {
 
 export const getReplyPermalink = ({ origin, ...path }: ReplyPermalinkOptions) =>
   new URL(replyPath(path), origin).toString();
+
+export interface ChatMessagePermalinkOptions extends ChatMessagePathOptions {
+  origin: string;
+}
+
+export const getChatMessagePermalink = ({ origin, ...path }: ChatMessagePermalinkOptions) =>
+  new URL(chatMessagePath(path), origin).toString();
 
 export interface CallPathOptions extends ConversationPathOptions {
   callId: string;
@@ -153,6 +191,42 @@ export interface CallRecapPermalinkOptions extends CallRecapPathOptions {
 export const getCallRecapPermalink = ({ origin, ...path }: CallRecapPermalinkOptions) =>
   new URL(callRecapPath(path), origin).toString();
 
+export interface DmCallPathOptions extends PersonPathOptions {
+  callId: string;
+}
+
+export const dmCallPath = ({ callId, ...person }: DmCallPathOptions) =>
+  `${personPath(person)}/call/${callId}`;
+
+export interface DmCallPermalinkOptions extends DmCallPathOptions {
+  origin: string;
+}
+
+export const getDmCallPermalink = ({ origin, ...path }: DmCallPermalinkOptions) =>
+  new URL(dmCallPath(path), origin).toString();
+
+export type DmCallRecapPathOptions = DmCallPathOptions &
+  Pick<
+    CallRecapPathOptions,
+    "segment" | "transcriptVersion" | "source" | "message" | "item" | "pane"
+  >;
+
+export const dmCallRecapPath = ({
+  segment,
+  transcriptVersion,
+  source,
+  message,
+  item,
+  pane,
+  ...call
+}: DmCallRecapPathOptions) =>
+  `${dmCallPath(call)}/summary${callRecapQuery({ segment, transcriptVersion, source, message, item, pane })}`;
+
+export type DmCallRecapPermalinkOptions = DmCallRecapPathOptions & { origin: string };
+
+export const getDmCallRecapPermalink = ({ origin, ...path }: DmCallRecapPermalinkOptions) =>
+  new URL(dmCallRecapPath(path), origin).toString();
+
 export interface PublicCallRecapPermalinkOptions {
   origin: string;
   token: string;
@@ -228,6 +302,38 @@ export const connectReplyPath = ({
 
   return `${connectConversationPath(conversation)}?${params}${formatReplyPermalinkHash({ replyId })}`;
 };
+
+const CONNECT_CONVERSATIONS_SEGMENT = "conversations";
+
+export const connectConversationsPath = (view: ConnectViewPathOptions) =>
+  `${connectViewPath(view)}/${CONNECT_CONVERSATIONS_SEGMENT}`;
+
+export const CONNECT_MESSAGE_PARAM = "message";
+
+export interface ConnectMessagePathOptions extends ConnectViewPathOptions {
+  readonly messageId: string;
+  readonly search?: string;
+}
+
+export const connectMessagePath = ({
+  messageId,
+  search = "",
+  ...view
+}: ConnectMessagePathOptions) => {
+  const params = new URLSearchParams({
+    ...Object.fromEntries(new URLSearchParams(search).entries()),
+    [CONNECT_MESSAGE_PARAM]: messageId,
+  });
+
+  return `${connectViewPath(view)}?${params}${formatChatMessagePermalinkHash(messageId)}`;
+};
+
+export interface ConnectMessageUrlOptions extends ConnectMessagePathOptions {
+  readonly shareUrl: string;
+}
+
+export const connectMessageUrl = ({ shareUrl, ...path }: ConnectMessageUrlOptions) =>
+  new URL(connectMessagePath(path), shareUrl).toString();
 
 export const CONNECT_JOIN_PATH = "/connect/join";
 

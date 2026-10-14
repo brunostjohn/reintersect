@@ -10,7 +10,7 @@ import {
 
 const call = (index: number, agreements = 1): AgentCall => ({
   id: `call-${index}`,
-  postId: "post-1",
+  postId: Option.some("post-1"),
   title: `Weekly sync ${index}`,
   url: `https://app.reintersect.com/circles/payments/conversation/post-1/call/call-${index}/summary`,
   status: "ended",

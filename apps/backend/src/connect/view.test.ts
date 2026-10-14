@@ -125,6 +125,7 @@ describe("connect read-only view", () => {
         endedAt: null,
         conversationCount: 2,
         decisionCount: 1,
+        surface: "chat",
       });
       expect(Array.map(circle.recentAuthors, ({ id }) => id)).toStrictEqual([
         FABIA_MEMBER_ID,

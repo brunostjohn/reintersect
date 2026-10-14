@@ -10,6 +10,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
   import { hasCurrentRole } from "$lib/hooks/rolePermissions";
+  import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
   import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
 
   const { data, children }: LayoutProps = $props();
@@ -18,6 +19,7 @@
   const circlePermissions = useCirclePermissions(() => ({ slug: data.slug }));
   const memberQuery = circlePermissions.query;
   const sidebarCircles = useZeroQuery(() => queries.circles.myCircles());
+  const circleChatFlag = useCircleChatFlag();
   const circle = $derived(
     !circleQuery.stale && circleQuery.current?.slug === data.slug ? circleQuery.current : undefined,
   );
@@ -26,15 +28,15 @@
       ? memberQuery.current
       : undefined,
   );
-  const sidebarRole = $derived(
-    sidebarCircles.current.find(({ team }) => team?.slug === data.slug)?.role,
+  const sidebarMembership = $derived(
+    sidebarCircles.current.find(({ team }) => team?.slug === data.slug),
   );
-  const skeletonCanManage = $derived(
-    sidebarRole === undefined || hasCurrentRole(sidebarRole, ["owner", "admin"]),
-  );
+  const skeletonCanManage = $derived(hasCurrentRole(sidebarMembership?.role, ["owner", "admin"]));
   const readableByEveryMember = $derived(
     page.route.id === "/(app)/settings/circle/[slug]" ||
-      ["/memory", "/emoji", "/notifications"].some((suffix) => page.route.id?.endsWith(suffix)),
+      ["/memory", "/emoji", "/notifications", "/statuses"].some((suffix) =>
+        page.route.id?.endsWith(suffix),
+      ),
   );
   const canViewSettings = $derived(
     readableByEveryMember
@@ -53,7 +55,7 @@
 
     return "loading";
   });
-  useAppStartupReady(() => settingsState !== "loading");
+  useAppStartupReady(() => settingsState !== "loading", "settings.circle");
   const skeletonVariant = $derived.by(() => {
     const routeId = page.route.id;
 
@@ -63,7 +65,8 @@
     if (routeId?.endsWith("/memory")) return "memory";
     if (routeId?.endsWith("/emoji")) return "emoji";
     if (routeId?.endsWith("/notifications")) return "notifications";
-    if (routeId?.endsWith("/apps")) return "apps";
+    if (routeId?.endsWith("/statuses")) return "statuses";
+    if (routeId?.endsWith("/webhooks")) return "webhooks";
 
     return "overview";
   });
@@ -110,5 +113,10 @@
     {m.settings_circle_layout_unauthorized()}
   </p>
 {:else}
-  <CircleSettingsSkeleton variant={skeletonVariant} canManage={skeletonCanManage} />
+  <CircleSettingsSkeleton
+    variant={skeletonVariant}
+    canManage={skeletonCanManage}
+    chatEnabled={circleChatFlag.flagValue === true}
+    circle={sidebarMembership?.team}
+  />
 {/if}

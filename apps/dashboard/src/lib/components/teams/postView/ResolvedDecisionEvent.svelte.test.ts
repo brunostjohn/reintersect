@@ -2,6 +2,7 @@ import type { ConversationEvent } from "./types";
 import { createUlid } from "@reintersect/database/ulid";
 import { flushSync, mount, unmount } from "svelte";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { PREFETCH_INTENT_REST_MS } from "$lib/prefetches/usePrefetchIntent.svelte";
 import ResolvedDecisionEvent from "./ResolvedDecisionEvent.svelte";
 
 const mocks = vi.hoisted(() => ({
@@ -33,6 +34,18 @@ beforeAll(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
+const pointerEvent = (type: string, pointerType: string) => {
+  const event = new Event(type);
+
+  Object.defineProperties(event, {
+    pointerType: { value: pointerType },
+    movementX: { value: 3 },
+    movementY: { value: 0 },
+  });
+
+  return event;
+};
+
 test.each([false, true])(
   "decision query demand follows intent and open state (phone: %s)",
   async (phone) => {
@@ -60,13 +73,17 @@ test.each([false, true])(
       expect(preview().active).toBe(false);
       expect(viewer().active).toBe(false);
 
-      const pointerEnter = new Event("pointerenter");
-      Object.defineProperty(pointerEnter, "pointerType", { value: phone ? "touch" : "mouse" });
-      trigger.dispatchEvent(pointerEnter);
+      const pointerType = phone ? "touch" : "mouse";
+
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      trigger.dispatchEvent(pointerEvent("pointerenter", pointerType));
+      trigger.dispatchEvent(pointerEvent("pointermove", pointerType));
+      vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
       flushSync();
       expect(preview().active).toBe(!phone);
       expect(viewer().active).toBe(false);
       trigger.dispatchEvent(new Event("pointerleave"));
+      vi.useRealTimers();
       flushSync();
       expect(preview().active).toBe(false);
 
@@ -78,6 +95,7 @@ test.each([false, true])(
       expect(preview().active).toBe(false);
       expect(viewer()).toEqual({ decisionId: "decision", postId: "post", active: true });
     } finally {
+      vi.useRealTimers();
       await unmount(component);
       target.remove();
     }

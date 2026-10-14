@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import MemberMutationHarness from "./MemberMutationHarness.test.svelte";
-import MembersTableMobile from "./MembersTableMobile.svelte";
 
 const mocks = vi.hoisted(() => ({ mutate: vi.fn() }));
 
@@ -28,15 +27,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
-});
-
-it("keeps mobile rows compact and opens member details from the full row", async () => {
-  const onSelect = vi.fn();
-  render(MembersTableMobile, { members: [member], onSelect });
-  expect(screen.queryByRole("combobox")).toBeNull();
-  expect(screen.getAllByRole("button")).toHaveLength(1);
-  await fireEvent.click(screen.getByRole("button"));
-  expect(onSelect).toHaveBeenCalledWith(member);
 });
 
 it("shows identity and role in one drawer before removal confirmation", async () => {

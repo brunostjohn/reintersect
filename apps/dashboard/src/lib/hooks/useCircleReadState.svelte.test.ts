@@ -7,6 +7,10 @@ const readStateMock = vi.hoisted(() => ({
     mutator: "teamMember.markAllActivityRead",
     args,
   })),
+  markChatRead: vi.fn((args: Record<string, unknown>) => ({
+    mutator: "circleChat.markRead",
+    args,
+  })),
   mutate: vi.fn(),
   standardErrorHandler: vi.fn(),
 }));
@@ -14,6 +18,7 @@ const readStateMock = vi.hoisted(() => ({
 vi.mock("@reintersect/zero", () => ({
   mutators: {
     teamMember: { markAllActivityRead: readStateMock.markAllActivityRead },
+    circleChat: { markRead: readStateMock.markChatRead },
   },
 }));
 
@@ -23,7 +28,12 @@ vi.mock("$lib/components/zero", () => ({
 
 vi.mock("$lib/utils", () => ({ standardErrorHandler: readStateMock.standardErrorHandler }));
 
-const createReadState = ({ isUnread }: { isUnread: boolean }) => {
+interface ReadStateOptions {
+  readonly isUnread: boolean;
+  readonly chatEntryId?: string | null;
+}
+
+const createReadState = ({ isUnread, chatEntryId = null }: ReadStateOptions) => {
   const state = $state<{
     isUnread: boolean;
     readState?: ReturnType<typeof useCircleReadState>;
@@ -32,6 +42,7 @@ const createReadState = ({ isUnread }: { isUnread: boolean }) => {
     state.readState = useCircleReadState(() => ({
       isUnread: state.isUnread,
       teamId: "team-1",
+      chatEntryId,
     }));
   });
 
@@ -63,6 +74,18 @@ describe("useCircleReadState", () => {
         teamId: "team-1",
       },
     });
+    cleanup();
+  });
+
+  it("also reads a chat circle's chat up to its latest entry", () => {
+    const { cleanup, readState } = createReadState({ isUnread: true, chatEntryId: "entry-9" });
+
+    readState.markRead();
+
+    expect(readStateMock.mutate.mock.calls.map(([call]) => call)).toStrictEqual([
+      { mutator: "teamMember.markAllActivityRead", args: { teamId: "team-1" } },
+      { mutator: "circleChat.markRead", args: { teamId: "team-1", entryId: "entry-9" } },
+    ]);
     cleanup();
   });
 });

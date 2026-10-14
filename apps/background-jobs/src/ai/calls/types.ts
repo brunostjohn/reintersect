@@ -13,7 +13,7 @@ export interface AgentCallSummary extends CallSummary {
 
 export interface AgentCall {
   readonly id: string;
-  readonly postId: string;
+  readonly postId: Option.Option<string>;
   readonly title: string;
   readonly url: string;
   readonly status: CallStatus;

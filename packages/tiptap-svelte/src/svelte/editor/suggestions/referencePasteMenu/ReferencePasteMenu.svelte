@@ -2,7 +2,6 @@
   import type { ExternalReferenceAttrs, ReferenceDisplay } from "@reintersect/tiptap/isomorphic";
   import type {
     ReferencePasteChooseMethod,
-    ReferencePasteDismissMethod,
     ReferencePasteKeyDownProps,
   } from "./referencePasteItems";
   import { m } from "@reintersect/copy/messages";
@@ -16,7 +15,7 @@
     attrs: ExternalReferenceAttrs | undefined;
     preferred?: ReferenceDisplay;
     onChoose: (display: ReferenceDisplay, method: ReferencePasteChooseMethod) => void;
-    onDismiss: (method: ReferencePasteDismissMethod) => void;
+    onDismiss: () => void;
   }
 
   const { attrs, preferred = "chip", onChoose, onDismiss }: Props = $props();
@@ -61,9 +60,11 @@
     },
     Escape: () => {
       markHandled();
-      onDismiss("escape");
+      onDismiss();
     },
   });
+
+  export const highlighted = () => REFERENCE_PASTE_ITEMS[activeIndex]?.display ?? preferred;
 
   export const onKeyDown = ({ event }: ReferencePasteKeyDownProps) => {
     hotkeyHandled = false;
@@ -91,7 +92,9 @@
       )}
       onmousedown={(event) => event.preventDefault()}
       onclick={() => choose(index, "pointer")}
-      onmouseenter={() => (activeIndex = index)}
+      onpointermove={(event) => {
+        if (event.pointerType === "mouse") activeIndex = index;
+      }}
     >
       <span class="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
         <item.icon class="size-3.5" aria-hidden="true" />

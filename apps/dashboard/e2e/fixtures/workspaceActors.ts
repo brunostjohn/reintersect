@@ -1,6 +1,6 @@
 import type { APIRequest, APIRequestContext } from "@playwright/test";
 import { createAuthenticatedSession, signOutAuthenticatedSession } from "$e2e/fixtures/authSession";
-import { createTestUser, createTestWorkspace } from "$e2e/fixtures/db";
+import { createTestUser, createTestWorkspace, type WorkspaceCircleChat } from "$e2e/fixtures/db";
 import { shortId } from "$e2e/fixtures/shortId";
 
 type StorageState = Awaited<ReturnType<APIRequestContext["storageState"]>>;
@@ -33,15 +33,18 @@ export interface WorkspaceActors {
 
 interface CreateWorkspaceActorsOptions {
   apiRequest: APIRequest;
+  circleChat?: WorkspaceCircleChat;
   workerIndex: number;
 }
 
 export const createWorkspaceActors = async ({
   apiRequest,
+  circleChat,
   workerIndex,
 }: CreateWorkspaceActorsOptions) => {
   const runId = `${workerIndex}-${shortId()}`;
   const workspace = await createTestWorkspace({
+    circleChat,
     name: `E2E Worker ${runId}`,
     slug: `e2e-worker-${runId}`,
   });

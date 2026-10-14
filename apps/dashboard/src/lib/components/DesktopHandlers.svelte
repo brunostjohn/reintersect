@@ -6,6 +6,7 @@
   import { DASHBOARD_URL } from "$lib/constants";
   import { initDesktopApplicationMenu } from "$lib/desktopApplicationMenu";
   import { initDesktopContextMenu } from "$lib/desktopContextMenu";
+  import { guardUnclaimedDrop } from "$lib/dnd/dropRule";
   import { useIsDesktop } from "$lib/hooks";
   import { getUrl } from "$lib/utils";
 
@@ -53,6 +54,12 @@
     event.preventDefault();
   };
 
+  const refuseWindowDrag = (event: DragEvent) => {
+    if (!isDesktop.current || isEditableTarget(event.target)) return;
+
+    guardUnclaimedDrop(event);
+  };
+
   // App-origin links in rendered content (TipTap, notifications) are plain
   // target=_blank anchors. ToDesktop treats them as internal and spawns a child
   // window — turn them into SPA navigation instead. Web behavior is untouched.
@@ -85,7 +92,7 @@
 
 <svelte:window
   onbeforeunload={unload}
-  ondragover={preventWindowDrop}
+  ondragover={refuseWindowDrag}
   ondrop={preventWindowDrop}
   onclick={handleDesktopLinkClick}
 />

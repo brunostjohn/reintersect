@@ -35,14 +35,22 @@ const replies = [
     repliesToId: null,
     content: doc("Let's do it"),
     createdAt: new Date("2026-08-21T09:00:00.000Z"),
+    saidAt: null as Date | null,
     author: memberActorRow({ id: "member-bob", user: { firstName: "Bob", lastName: "Smith" } }),
   },
 ];
+
+interface SurfacedHintRow {
+  readonly replyId: string;
+  readonly answer: string;
+  readonly citations: ReadonlyArray<unknown>;
+}
 
 interface LayerOptions {
   readonly accessiblePost?: typeof post | null;
   readonly owner?: { userId: string } | null;
   readonly replies?: ReadonlyArray<(typeof replies)[number]>;
+  readonly hints?: ReadonlyArray<SurfacedHintRow>;
 }
 
 const makeLayer = (options: LayerOptions = {}) => {
@@ -75,6 +83,9 @@ const makeLayer = (options: LayerOptions = {}) => {
         }),
     },
     call: { findMany: () => Effect.succeed([]), count: () => Effect.succeed(0) },
+    postReplyHint: { findMany: () => Effect.succeed(options.hints ?? []) },
+    proactiveMessage: { findMany: () => Effect.succeed([]) },
+    referenceContext: { findMany: () => Effect.succeed([]) },
   } as never);
 
   return { layer, commentFindFirst };
@@ -100,6 +111,53 @@ describe("loadPostBrief", () => {
               where: { postId: post.id, createdAt: { lte: AS_OF }, id: "reply-1" },
             }),
           );
+        }),
+      ),
+      Effect.provide(prisma.layer),
+    );
+  });
+
+  it.effect("puts what Reintersect surfaced under a reply right under it, only when asked", () => {
+    const prisma = makeLayer({
+      hints: [{ replyId: "reply-1", answer: "Bob owns the launch.", citations: [] }],
+    });
+    const brief = (surfaced: boolean) =>
+      loadPostBrief({
+        owner: OWNER,
+        postId: post.id,
+        asOf: AS_OF,
+        requesterMemberId: ACTOR_ID,
+        ...(surfaced ? { surfaced: { circleWhere: { id: "team-1" } } } : {}),
+      });
+
+    return Effect.all([brief(true), brief(false)]).pipe(
+      Effect.tap(([withNotes, without]) =>
+        Effect.sync(() => {
+          expect(withNotes).toContain(
+            `### Reply reply-1 by Bob Smith at 2026-08-21T09:00:00.000Z\nLet's do it\n↳ Reintersect's hint under this message, not the author's words: "Bob owns the launch."`,
+          );
+          expect(without).not.toContain("↳");
+        }),
+      ),
+      Effect.provide(prisma.layer),
+    );
+  });
+
+  it.effect("dates a reply moved in from a DM by when it was said", () => {
+    const prisma = makeLayer({
+      replies: [{ ...replies[0], saidAt: new Date("2026-08-14T08:00:00.000Z") }],
+    });
+
+    return loadPostBrief({
+      owner: OWNER,
+      postId: post.id,
+      asOf: AS_OF,
+      requesterMemberId: ACTOR_ID,
+    }).pipe(
+      Effect.tap((brief) =>
+        Effect.sync(() => {
+          expect(brief).toContain("### Reply reply-1 by Bob Smith at 2026-08-14T08:00:00.000Z");
+          expect(brief).not.toContain("at 2026-08-21T09:00:00.000Z");
         }),
       ),
       Effect.provide(prisma.layer),

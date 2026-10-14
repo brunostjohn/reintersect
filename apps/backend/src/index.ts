@@ -51,6 +51,7 @@ import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "#api";
 import { AppStreamIngest } from "#appStreams/ingest";
+import { CircleChatLayer } from "#circleChat/layer";
 import { ConnectAvatarApiLive } from "#connect/avatarApi";
 import { ConnectDiscordInteractionsApiLive } from "#connect/discord/interactionsApi";
 import { ConnectDiscordPublicApiLive } from "#connect/discord/publicApi";
@@ -396,6 +397,7 @@ const LayersLive = Layer.mergeAll(
     Layer.provideMerge(CallSchedulerLive),
     Layer.provide(Layer.mergeAll(BackgroundJobs.Default, Notifications.Default)),
   ),
+  CircleChatLayer,
   BetterAuthService.Default,
   AgentAttachmentsLayer,
   TerminalRelayLayer,
@@ -455,7 +457,7 @@ const LayersLive = Layer.mergeAll(
     ),
   ),
   ProductUsageLive,
-);
+) satisfies Layer.Layer<Layer.Layer.Success<typeof CircleChatLayer>, unknown, unknown>;
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(
   HttpMiddleware.withTracerDisabledWhen((request) => request.url.startsWith("/hooks/")),

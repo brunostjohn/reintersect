@@ -14,20 +14,28 @@ export type SlackMemoryUnit =
       readonly key: string;
       readonly at: number;
       readonly window: SlackMemoryWindow;
+    }
+  | {
+      readonly kind: "chat";
+      readonly key: string;
+      readonly at: number;
+      readonly window: SlackMemoryWindow;
     };
+
+const DAY_UNIT_FIELDS = {
+  key: Schema.String,
+  at: Schema.Number,
+  day: Schema.String,
+  privateSource: Schema.Boolean,
+  sourceChannelId: Schema.String,
+  teamId: Schema.String,
+};
 
 const PlannedUnitRows = Schema.Array(
   Schema.Union(
-    Schema.Struct({ kind: Schema.Literal("post"), key: Schema.String, at: Schema.DateFromSelf }),
-    Schema.Struct({
-      kind: Schema.Literal("window"),
-      key: Schema.String,
-      at: Schema.DateFromSelf,
-      day: Schema.String,
-      privateSource: Schema.Boolean,
-      sourceChannelId: Schema.String,
-      teamId: Schema.String,
-    }),
+    Schema.Struct({ kind: Schema.Literal("post"), key: Schema.String, at: Schema.Number }),
+    Schema.Struct({ kind: Schema.Literal("window"), ...DAY_UNIT_FIELDS }),
+    Schema.Struct({ kind: Schema.Literal("chat"), ...DAY_UNIT_FIELDS }),
   ),
 );
 
@@ -49,6 +57,7 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
             ON channel."importId" = m."importId" AND channel."sourceChannelId" = m."sourceChannelId"
           WHERE m."importId" = ${importId}
             AND m."promotedAt" IS NULL
+            AND m."materializedAt" IS NULL
             AND NOT m."outsideWindow"
             AND m."plainText" <> ''
             AND NOT author."isBot"
@@ -61,6 +70,21 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
                 AND parent."postId" IS NOT NULL
             )
         ),
+        "chat" AS (
+          SELECT m."teamId", m."sourceChannelId", m."createdAt",
+            to_char(m."createdAt", 'YYYY-MM-DD') AS "day",
+            COALESCE(channel."isPrivate", true) AS "privateSource"
+          FROM "ChatArchiveMessage" m
+          JOIN "ChatImportPerson" author ON author."id" = m."authorId"
+          JOIN "CircleStreamEntry" entry ON entry."messageId" = m."commentId"
+          LEFT JOIN "ChatImportChannel" channel
+            ON channel."importId" = m."importId" AND channel."sourceChannelId" = m."sourceChannelId"
+          WHERE m."importId" = ${importId}
+            AND m."materializedAt" IS NOT NULL
+            AND NOT m."outsideWindow"
+            AND m."plainText" <> ''
+            AND NOT author."isBot"
+        ),
         "units" AS (
           SELECT 'window' AS "kind",
             "teamId" || ':' || "sourceChannelId" || ':' || "day" AS "key",
@@ -70,11 +94,20 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
           GROUP BY "teamId", "sourceChannelId", "day"
           HAVING count(*) >= ${CHAT_IMPORT_MEMORY_MIN_MESSAGES}
           UNION ALL
+          SELECT 'chat',
+            'chat:' || "teamId" || ':' || "sourceChannelId" || ':' || "day",
+            max("createdAt"), "day", bool_or("privateSource"), "sourceChannelId", "teamId"
+          FROM "chat"
+          GROUP BY "teamId", "sourceChannelId", "day"
+          HAVING count(*) >= ${CHAT_IMPORT_MEMORY_MIN_MESSAGES}
+          UNION ALL
           SELECT 'post', "postId", "createdAt", NULL, NULL, NULL, NULL
           FROM "ChatArchiveMessage"
           WHERE "importId" = ${importId} AND "postId" IS NOT NULL
         )
-        SELECT * FROM "units"
+        SELECT "kind", "key", round(extract(epoch FROM "at") * 1000)::float8 AS "at", "day",
+          "privateSource", "sourceChannelId", "teamId"
+        FROM "units"
         ORDER BY "at" DESC, "key" COLLATE "C"
         LIMIT ${CHAT_IMPORT_MEMORY_MAX_UNITS + 1}
       `,
@@ -86,13 +119,19 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
         post: ({ at, key }): SlackMemoryUnit => ({
           kind: "post",
           key,
-          at: at.getTime(),
+          at,
           postId: key,
         }),
         window: ({ at, day, key, privateSource, sourceChannelId, teamId }): SlackMemoryUnit => ({
           kind: "window",
           key,
-          at: at.getTime(),
+          at,
+          window: { day, privateSource, sourceChannelId, teamId },
+        }),
+        chat: ({ at, day, key, privateSource, sourceChannelId, teamId }): SlackMemoryUnit => ({
+          kind: "chat",
+          key,
+          at,
           window: { day, privateSource, sourceChannelId, teamId },
         }),
       }),
@@ -110,6 +149,6 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
     capped,
     posts: Array.filter(units, ({ kind }) => kind === "post").length,
     units,
-    windows: Array.filter(units, ({ kind }) => kind === "window").length,
+    windows: Array.filter(units, ({ kind }) => kind !== "post").length,
   };
 });

@@ -19,6 +19,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `calls-catchup.json` | What a call caught while you were out: the catch-up card, the living row and asking someone to join |
 | `calls-rsvp.json` | The guest RSVP page on the share app: the invite, the three answers, closed calls and its preview card |
 | `calls-relationships.json` | What the circle knows about the people on the other side of a call: the scheduling line, the doorway lines, the guest card and the figure and consistency echoes |
+| `calls-dm.json` | 1:1 calls in DMs: the ringing push and missed-call notification, the incoming-call sheet, the caller's ringing state, the DM call button and the DM call and recap pages |
 | `calls-panel.json` | The call side panel: chat, people, context tabs |
 | `calls-recap.json` | Call recaps, summaries, the calls block, timeline events and upcoming calls |
 | `common-actions.json` | Save, Cancel, Delete, Close, Back, Next, Done, Retry, Copy, Edit, Skip |
@@ -28,11 +29,12 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `common-time.json` | Relative and absolute time labels |
 | `common-forms.json` | Field labels and validation copy |
 | `common-a11y.json` | Screen-reader-only and generic aria labels |
-| `common-labels.json` | Section and entity nouns used across areas: Settings, Members, Circles, Untitled post |
+| `common-labels.json` | Section and entity nouns used across areas: Settings, Members, Circles, Untitled conversation |
 | `mobile.json` | Native navigation and mobile-specific states |
 | `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `text-reactions`, `agents`, `agents-activity`, `agents-review`, `agents-errors`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `settings-imports`, `settings-calls`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
 | `editor`, `editor-references`, `mentions` | `packages/tiptap-svelte` |
 | `ui` | `packages/ui` |
+| `notification-mute` | Muting a circle or a person: the duration choices, the typed time field, Mute and Unmute, and the muted-until line |
 | `video` | Video upload, player, transcript and moment copy across the dashboard, `tiptap-svelte` and `ui` |
 | `chat-import` | The chat import shared by Slack and Discord: the Slack wizard, the Circles workbench, shared Slack channels, people, extras, export upload, the home card, failures and the settings entry |
 | `chat-import-picker` | The Slack or Discord source picker in onboarding and Settings → Imports |
@@ -56,10 +58,28 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `connect-chat` | The `/reintersect` command copy shared by Slack and Discord: help, status, the read-only link, disconnect and forget-me (backend only) |
 | `connect-roster` | Channel rosters of a connected Slack channel or Discord server: the circle settings Members section, the count in the circle header card, and roster people in the mention picker |
 | `connect-import` | Slack Connect channels from a Slack import: the reconnect banner on the new circle and the partner invite message posted into each shared channel (the dashboard previews it) |
-| `public-links` | Public links in the dashboard: the Share publicly dialog, the Public chip, the chat Share popover row and the personal and workspace Public links settings pages |
-| `public-links-viewer` | Public link pages on the share app for conversations, decisions and chats: the masthead, chat steps, embed card, Open Graph text, member pill and unavailable states |
+| `public-links` | Public links in the dashboard: the Share publicly dialog (with the whole conversation or outcome only choice), the Public chip, the chat Share popover row and the personal and workspace Public links settings pages |
+| `public-links-viewer` | Public link pages on the share app for conversations, decisions, chat messages, chat conversations and their outcomes, and chats: the masthead, chat steps, the conversation outcome and the moments between messages, embed card, Open Graph text, member pill and unavailable states |
 | `public-links-steps` | One-line step titles frozen into public chat snapshots (backend only) |
 | `passport` | The Passport at `/passport`: the story, its chapters and readout, the cover, the map with its controls and focus card, the loading and unavailable states, the settings sidebar entry and the import reveal line |
+| `circle-chat` | Circle chat shell and stream: the circle sub-navigation, the topbar, chat rows, day separators, the unread divider, inline reply lines, conversation labels, switch tags, focus mode and status names |
+| `circle-chat-shell` | Circle chat chrome: the circle sub-navigation in the sidebar, the topbar summary and the view page titles and placeholders |
+| `circle-chat-stream` | The circle chat stream: message rows, day separators, the unread divider, inline reply lines, conversation anchors, call rows and focus mode |
+| `circle-chat-pane` | The conversation pane and the Conversations view: the pane header, history, tabs, filters and search |
+| `circle-chat-composer` | The circle chat composer: placeholder, send hints, the attachment tray, the reply chip and the long-text document card |
+| `circle-chat-views` | Conversations, Board, Table and Files views and the conversation pane: tabs, filters, columns, empty states and the pane header |
+| `circle-chat-machine` | What Reintersect adds to a circle chat: the loop strip, the Agreed nudge, proactive messages, call and run cards, and the correction menus and toasts |
+| `circle-chat-settings` | Circle chat settings: the circle kind switch, status proposals and the circle notification mode |
+| `circle-chat-notify` | Circle chat notifications (worker only): chat mentions, inline replies, Waiting on you and the loop digest |
+| `activity` | Activity and Home: the notification kinds behind Activity items (worker), the away brief's template sentences (worker), and the Activity and Home surfaces (dashboard) |
+| `notifications-lab` | The notifications lab stories (`notificationsLab/`): stacked notifications, reasons, tiers and the Home options under review |
+| `dm-context` | The context panel beside a direct message: its toggle, section headings, promise due lines and actions, the pair memory note, and its empty and failed states |
+| `dm-extras` | What sits in a direct message thread beyond the messages: Move to a circle (selection bar, dialog, request card, link row and the moved-message time tooltip), the Agreed card, promise chips and their due wording, and follow-up reminders. The promise chips and reminders also show in circle chat |
+| `member-status` | Member statuses: availability (Online, Idle, Do not disturb, Appear offline) and its durations, the custom status editor and its suggestions, the status row in the account menu, the status tooltip and the Do not disturb call setting |
+| `member-card` | The member hover card on names and avatars: presence, the displayed status, local time, and the Message or Edit profile button |
+| `member-profile` | Per-workspace profile cards: the status bubble, links, shared contact rows, the Profile card section in Settings → Profile, and the Edit profile menu item |
+| `circle-about` | A chat circle's About surfaces: the circle hover card (members, Join), the About panel (description, bookmarks, members, Connected to, its load failure) and the top bar's bookmark button |
+| `people` | People at scale: person pins and their menu items, the sidebar's hidden-activity hint, and the `/people/all` inbox (sections, row lines, search, selection and bulk actions) |
 
 Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The
 plugin merges every listed file; keys must be unique across the whole catalog because a

@@ -1,8 +1,9 @@
 {
+  "billing_manage_title": "Billing portal",
   "billing_manage_description": "Manage your payment methods, invoices, and more.",
-  "billing_cancelling_notice": "Your subscription will be cancelled on {cancelWhen}. If you would like to continue using Reintersect, please go to Stripe and undo the cancellation.",
+  "billing_cancelling_notice": "Your subscription ends on {cancelWhen}. To keep using Reintersect, undo the cancellation in Stripe.",
   "billing_manage_go_to_stripe": "Go to Stripe",
-  "billing_plan_heading": "Your plan.",
+  "billing_plan_heading": "Plan",
   "billing_signup_active_org_failed": "Failed to get active organization. Please try again.",
   "billing_signup_subscribe_failed": "Failed to subscribe. Please try again.",
   "billing_signup_finish_checkout_in_browser": "Finish checking out in your browser, then come back here.",
@@ -28,8 +29,7 @@
   "billing_plan_trial_days_remaining": "{count, plural, one {{count} day} other {{count} days}} remaining. Trial ends on {trialEndDate}.",
   "billing_plan_trial_ask_admin": "Ask a workspace admin to start a subscription.",
   "billing_workspace_description": "Manage your workspace's plan, payment methods, invoices, and more.",
-  "billing_workspace_free_plan_title": "Free",
-  "billing_workspace_free_plan_description": "You're currently on the free plan. Upgrade to Reintersect Pro to get more features.",
   "billing_subscribe_page_title": "Start subscription | Reintersect",
-  "billing_subscribe_intro": "Your workspace trial is still active. Pick a plan now to keep access when the trial ends."
+  "billing_subscribe_intro": "Your workspace trial is still active. Pick a plan now to keep access when the trial ends.",
+  "billing_payment_status_load_failed": "Couldn't check this workspace's payment status."
 }

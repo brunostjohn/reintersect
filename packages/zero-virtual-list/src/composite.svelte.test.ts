@@ -11,14 +11,15 @@ interface Row {
 interface MountOptions {
   compareRows?: (a: Row, b: Row) => number;
   isRetired?: (row: Row) => boolean;
+  hidden?: ReadonlySet<string>;
 }
 
 const row = (id: string, body = ""): Row => ({ id, body });
 
 const byId = (a: Row, b: Row) => a.id.localeCompare(b.id);
 
-const mount = (initialTail: readonly Row[] = [], options: MountOptions = {}) => {
-  const state = $state({ tail: initialTail });
+const mount = (initialTail: readonly Row[] = [], { hidden, ...options }: MountOptions = {}) => {
+  const state = $state({ tail: initialTail, hidden: hidden ?? new Set<string>() });
   const holder: { run: RowRun<Row> | null; composite: CompositeRows<Row> | null } = {
     run: null,
     composite: null,
@@ -30,6 +31,7 @@ const mount = (initialTail: readonly Row[] = [], options: MountOptions = {}) => 
       run,
       keyOf: (r) => r.id,
       tailRows: () => state.tail,
+      hiddenKeys: () => state.hidden,
       ...options,
     });
   });
@@ -411,6 +413,106 @@ describe("CompositeRows", () => {
 
       expect(composite.tailIndices).not.toBe(placement);
       expect(composite.tailIndices).toEqual([2]);
+      dispose();
+    });
+  });
+
+  describe("hidden rows", () => {
+    const keysOf = (composite: CompositeRows<Row>) =>
+      Array.from({ length: composite.length }, (_, index) => composite.keyAt(index));
+
+    it("leaves hidden rows in the run but out of the addressed rows", () => {
+      const { run, composite, dispose } = mount([], { hidden: new Set(["b", "c"]) });
+      run.seed([row("a"), row("b"), row("c"), row("d")], "end");
+      flushSync();
+
+      expect(run.length).toBe(4);
+      expect(composite.length).toBe(2);
+      expect(keysOf(composite)).toEqual(["a", "d"]);
+      expect(composite.indexOfKey("d")).toBe(1);
+      expect(composite.indexOfKey("b")).toBeUndefined();
+      expect(composite.runRows).toBe(run.rows);
+      dispose();
+    });
+
+    it("re-addresses rows when a key is hidden or shown again", () => {
+      const { run, composite, state, dispose } = mount();
+      run.seed([row("a"), row("b"), row("c")], "end");
+      flushSync();
+
+      expect(keysOf(composite)).toEqual(["a", "b", "c"]);
+
+      state.hidden = new Set(["a"]);
+      flushSync();
+
+      expect(keysOf(composite)).toEqual(["b", "c"]);
+      expect(composite.indexOfKey("c")).toBe(1);
+
+      state.hidden = new Set();
+      flushSync();
+
+      expect(keysOf(composite)).toEqual(["a", "b", "c"]);
+      expect(composite.indexOfKey("c")).toBe(2);
+      dispose();
+    });
+
+    it("places tail rows among the visible rows only", () => {
+      const { run, composite, dispose } = mount([row("c")], {
+        compareRows: byId,
+        hidden: new Set(["b"]),
+      });
+      run.seed([row("a"), row("b"), row("d")], "end");
+      flushSync();
+
+      expect(keysOf(composite)).toEqual(["a", "c", "d"]);
+      expect(composite.tailIndices).toEqual([1]);
+      expect(composite.indexOfKey("d")).toBe(2);
+      dispose();
+    });
+
+    it("keeps a hidden key out of the tail as well", () => {
+      const { run, composite, dispose } = mount([row("y"), row("z")], { hidden: new Set(["y"]) });
+      run.seed([row("a")], "end");
+      flushSync();
+
+      expect(keysOf(composite)).toEqual(["a", "z"]);
+      expect(composite.indexOfKey("y")).toBeUndefined();
+      dispose();
+    });
+
+    it("maps a range of addressed rows back to the run, hidden rows included", () => {
+      const { run, composite, dispose } = mount([], { hidden: new Set(["b", "c", "e"]) });
+      run.seed([row("a"), row("b"), row("c"), row("d"), row("e"), row("f")], "end");
+      flushSync();
+
+      expect(composite.runRange({ startIndex: 0, endIndex: 0 })).toEqual({
+        startIndex: 0,
+        endIndex: 2,
+      });
+      expect(composite.runRange({ startIndex: 1, endIndex: 1 })).toEqual({
+        startIndex: 3,
+        endIndex: 4,
+      });
+      expect(composite.runRange({ startIndex: 1, endIndex: 2 })).toEqual({
+        startIndex: 3,
+        endIndex: 5,
+      });
+      expect(composite.runRange({ startIndex: 0, endIndex: 9 })).toEqual({
+        startIndex: 0,
+        endIndex: 5,
+      });
+      expect(composite.runRange(null)).toBeNull();
+      dispose();
+    });
+
+    it("passes a range through untouched while nothing is hidden", () => {
+      const { run, composite, dispose } = mount();
+      run.seed([row("a"), row("b")], "end");
+      flushSync();
+
+      const range = { startIndex: 0, endIndex: 1 };
+
+      expect(composite.runRange(range)).toBe(range);
       dispose();
     });
   });

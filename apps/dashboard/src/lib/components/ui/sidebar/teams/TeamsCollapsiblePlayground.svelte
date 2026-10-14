@@ -39,6 +39,7 @@
       muted: false,
     },
     { slug: "general", name: "General", emoji: "💬", unread: 2, ambient: true, muted: true },
+    { slug: "random", name: "Random", emoji: "🎲", unread: 0, ambient: false, muted: true },
   ];
   const circles = $derived(
     Array.from({ length: scrollable ? 4 : 1 }, (_, group) =>
@@ -139,6 +140,7 @@
               <TeamsCollapsible
                 isOwner={false}
                 lastSeenActivityId={null}
+                chatReadEntryId={null}
                 notificationCount={circle.unread}
                 notificationMode="all"
                 notificationsMutedAt={circle.muted ? 1 : null}
@@ -153,11 +155,14 @@
                   image: null,
                   imageTransformedAt: null,
                   visibility: "public",
+                  joinPolicy: "open",
                   external: false,
                   postCount: 1,
                   eventCount: 1,
                   orgId: SESSION.orgId,
                   latestActivityId: null,
+                  kind: "posts",
+                  latestStreamEntryId: null,
                   messageBoardActivity: circle.ambient
                     ? {
                         id: `activity-${circle.slug}`,

@@ -1,0 +1,27 @@
+export const SHAPE_MIN_TOP_LEVEL_MESSAGES = 12;
+
+export const SHAPE_TOP_AUTHORS = 3;
+
+export const POSTS_TOP_AUTHORS_SHARE = 0.85;
+
+export const POSTS_REPLY_ONLY_SHARE = 0.6;
+
+export const POSTS_MAX_EXCHANGE_SHARE = 0.25;
+
+export const POSTS_MIN_AUDIENCE = 8;
+
+export const POSTS_AUDIENCE_PER_POSTER = 4;
+
+export const CHAT_MIN_EXCHANGE_SHARE = 0.4;
+
+export const CHAT_MIN_TOP_LEVEL_AUTHORS = 6;
+
+export const CHAT_MAX_TOP_AUTHORS_SHARE = 0.6;
+
+export const NAME_MAX_TOP_LEVEL_AUTHORS = 5;
+
+export const EXCHANGE_WINDOW_MS = 5 * 60 * 1000;
+
+export const CHANNEL_KIND_QUESTIONS_PER_CALL = 40;
+
+export const CHANNEL_KIND_PROMPT_VERSION = "2026-10-12.1";

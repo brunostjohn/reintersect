@@ -1,8 +1,7 @@
-import type { JSONContent } from "@tiptap/core";
 import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { MentionIdSchema, makeMentionNode } from "@reintersect/tiptap/isomorphic";
-import { contentToPlainText, type MentionLinkResolver } from "@reintersect/tiptap-svelte";
+import { conversationTitleLabel, type MentionLinkResolver } from "@reintersect/tiptap-svelte";
 import { queries } from "@reintersect/zero";
 import { useZero } from "@reintersect/zero-svelte";
 import { useAuthContext } from "$lib/components/authGuard/context";
@@ -77,14 +76,10 @@ export const useResolveMentionLink = (): MentionLinkResolver => {
       resolve: (post) => {
         if (!post?.team) return;
 
-        const text = post.title
-          ? contentToPlainText(post.title as JSONContent, "title") ||
-            m.common_labels_untitled_post()
-          : m.common_labels_untitled_post();
         return makeMentionNode({
           id: MentionIdSchema.make(post.id),
           itemType: "post",
-          text,
+          text: conversationTitleLabel(post, m.common_labels_untitled_post()),
           emoji: post.team.emoji ?? null,
           contextLabel: post.team.name,
         });

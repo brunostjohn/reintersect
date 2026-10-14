@@ -2,7 +2,12 @@ import PhotoSwipe from "photoswipe";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { bindCornerMorph, thumbCornerRadii } from "./cornerMorph.ts";
 import { bindLightboxAttribute } from "./lightboxAttribute.ts";
-import { bindCroppedThumbBounds, bindDomSlides, revealSlideImage } from "./slideContent.ts";
+import {
+  bindCroppedThumbBounds,
+  bindDomSlides,
+  revealSlideImage,
+  thumbCrop,
+} from "./slideContent.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -261,13 +266,55 @@ it("aligns cropped document thumbnails to the top of the card", () => {
   bindCroppedThumbBounds({ pswp: viewer, thumbnail: () => thumbnail });
   viewer.init();
 
-  expect(viewer.getThumbBounds()).toEqual({
+  expect(viewer.getThumbBounds()).toEqual({ x: 10, y: 20, w: 300 });
+  expect(thumbCrop(thumbnail, { width: 600, height: 800, thumbCropped: true })).toEqual({
     x: 10,
     y: 20,
     w: 300,
     innerRect: { x: 0, y: 0, w: 300, h: 200 },
   });
   viewer.destroy();
+});
+
+const coverThumbnail = (objectPosition: string) => {
+  const thumbnail = document.createElement("img");
+  Object.assign(thumbnail.style, { objectFit: "cover", objectPosition });
+  document.body.append(thumbnail);
+  thumbnail.getBoundingClientRect = () => rect(100, 40, 200, 300);
+  return thumbnail;
+};
+
+it.each([
+  ["50% 50%", { x: 0, y: 40, w: 400, innerRect: { x: -100, y: 0, w: 200, h: 300 } }],
+  ["0% 0%", { x: 100, y: 40, w: 400, innerRect: { x: 0, y: 0, w: 200, h: 300 } }],
+])("crops a cover photo thumbnail at its object position %s", (objectPosition, bounds) => {
+  const thumbnail = coverThumbnail(objectPosition);
+  const viewer = new PhotoSwipe({
+    dataSource: [{ src: "blob:photo", width: 1200, height: 900 }],
+    showHideAnimationType: "none",
+  });
+  bindCroppedThumbBounds({ pswp: viewer, thumbnail: () => thumbnail });
+  viewer.init();
+
+  expect(viewer.getThumbBounds()).toEqual({ x: bounds.x, y: bounds.y, w: bounds.w });
+  expect(thumbCrop(thumbnail, { width: 1200, height: 900 })).toEqual(bounds);
+  viewer.destroy();
+  thumbnail.remove();
+});
+
+it("leaves an uncropped photo thumbnail to PhotoSwipe", () => {
+  const thumbnail = coverThumbnail("50% 50%");
+  thumbnail.getBoundingClientRect = () => rect(100, 40, 400, 300);
+  const viewer = new PhotoSwipe({
+    dataSource: [{ src: "blob:photo", width: 1200, height: 900 }],
+    showHideAnimationType: "none",
+  });
+  bindCroppedThumbBounds({ pswp: viewer, thumbnail: () => thumbnail });
+  viewer.init();
+
+  expect(viewer.getThumbBounds()?.innerRect).toBeUndefined();
+  viewer.destroy();
+  thumbnail.remove();
 });
 
 const rect = (left: number, top: number, width: number, height: number) => ({
@@ -326,7 +373,6 @@ it("zooms the page through a persistent rounded crop window without re-attaching
         window: cornerWindow?.className,
         holder: cornerWindow?.parentElement === viewer.currSlide?.holderElement,
         transform: cornerWindow?.style.transform,
-        scale: cornerWindow?.style.scale,
         borderRadius: cornerWindow?.style.borderRadius,
         contentTransform: content?.style.transform,
         snapshot: snapshot.style.visibility,
@@ -339,7 +385,9 @@ it("zooms the page through a persistent rounded crop window without re-attaching
     expect(wrappedAtInit?.className).toBe("pswp-corner-content");
     expect(wrappedAtInit?.style.pointerEvents).toBe("none");
     expect(wrappedAtInit?.parentElement?.style.pointerEvents).toBe("none");
-    expect(wrappedAtInit?.parentElement?.style.transform).toBe("scale(0.3, 1)");
+    expect(wrappedAtInit?.parentElement?.style.transform).toBe(
+      "translate(0px, 50px) scale(0.3, 0.25)",
+    );
     expect(snapshot.style.visibility).toBe("");
     expect(viewer.currSlide?.container.style.pointerEvents).toBe("auto");
     await vi.advanceTimersByTimeAsync(300);
@@ -347,27 +395,50 @@ it("zooms the page through a persistent rounded crop window without re-attaching
       content: "pswp-corner-content",
       window: "pswp-corner-window",
       holder: true,
-      transform: "scale(0.3, 1)",
-      scale: "1 0.25",
+      transform: "translate(0px, 50px) scale(0.3, 0.25)",
       borderRadius: "0px 0px 40px 40px / 0px 0px 48px 48px",
-      contentTransform: `scale(${1 / 0.3}, 4)`,
+      contentTransform: `scale(${1 / 0.3}, 4) translate(0px, -50px)`,
       snapshot: "",
     });
     expect(snapshot.style.visibility).toBe("hidden");
+    const keyframesOn = (layer: string, property: string) =>
+      animate.mock.calls.find(([keyframes], index) => {
+        const element = animate.mock.contexts[index];
+        return (
+          element instanceof HTMLElement &&
+          element.className === layer &&
+          property in (keyframes[0] ?? {})
+        );
+      });
+    const windowCall = keyframesOn("pswp-corner-window", "transform");
+    const cornersCall = keyframesOn("pswp-corner-window", "borderRadius");
+    const contentCall = keyframesOn("pswp-corner-content", "transform");
+    expect(windowCall?.[1]).toEqual({ duration: 280, easing: "linear", fill: "forwards" });
+    expect(windowCall?.[0].at(0)).toEqual({
+      offset: 0,
+      transform: "translate(0px, 50px) scale(0.3, 0.25)",
+    });
+    expect(windowCall?.[0].at(-1)).toEqual({
+      offset: 1,
+      transform: "translate(200px, 0px) scale(0.6, 1)",
+    });
+    expect(cornersCall?.[0].at(0)).toEqual({
+      offset: 0,
+      borderRadius: "0px 0px 40px 40px / 0px 0px 48px 48px",
+    });
+    expect(cornersCall?.[0].at(-1)).toEqual({
+      offset: 1,
+      borderRadius: "0px 0px 0px 0px / 0px 0px 0px 0px",
+    });
+    expect(contentCall?.[0].at(0)).toEqual({
+      offset: 0,
+      transform: `scale(${1 / 0.3}, 4) translate(0px, -50px)`,
+    });
+    expect(contentCall?.[0].at(-1)).toEqual({
+      offset: 1,
+      transform: `scale(${1 / 0.6}, 1) translate(-200px, 0px)`,
+    });
     const cornerWindow = document.querySelector<HTMLElement>(".pswp-corner-window");
-    expect(cornerWindow?.style.transform).toBe("none");
-    expect(cornerWindow?.style.transition).toContain(
-      "transform 280ms cubic-bezier(0.23, 1, 0.32, 1)",
-    );
-    const contentCall = animate.mock.calls.find(
-      ([keyframes]) => "transform" in (keyframes[0] ?? {}),
-    );
-    const windowCall = animate.mock.calls.find(([keyframes]) => "scale" in (keyframes[0] ?? {}));
-    expect(contentCall?.[1]).toEqual({ duration: 280, easing: "linear", fill: "forwards" });
-    expect(contentCall?.[0].at(0)).toEqual({ offset: 0, transform: `scale(${1 / 0.3}, 4)` });
-    expect(contentCall?.[0].at(-1)).toEqual({ offset: 1, transform: "scale(1, 1)" });
-    expect(windowCall?.[0].at(0)).toEqual({ offset: 0, scale: "1 0.25" });
-    expect(windowCall?.[0].at(-1)).toEqual({ offset: 1, scale: "1 1" });
 
     await vi.runAllTimersAsync();
     expect(cancel).toHaveBeenCalled();

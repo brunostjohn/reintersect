@@ -84,7 +84,20 @@ const loadReplayCall = Effect.fn("evals.calls.echoReplay.load")(function* (callI
         team: { select: { slug: true } },
       },
     })
-    .pipe(Effect.map(Option.fromNullable));
+    .pipe(
+      Effect.map((row) =>
+        Option.flatMap(Option.fromNullable(row), ({ teamId, postId, team, ...rest }) =>
+          Option.map(
+            Option.all({
+              teamId: Option.fromNullable(teamId),
+              postId: Option.fromNullable(postId),
+              team: Option.fromNullable(team),
+            }),
+            (scope) => ({ ...rest, ...scope }),
+          ),
+        ),
+      ),
+    );
 
   if (Option.isNone(found)) {
     return yield* new EchoReplayCallNotFoundError({

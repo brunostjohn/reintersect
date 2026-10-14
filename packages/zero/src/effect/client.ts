@@ -16,7 +16,7 @@ import type { schema } from "#schema";
 import type { ServerZeroMutatorRuntime } from "#server/types";
 import { createTransactionLayer } from "@reintersect/effect/clientServices";
 import { CurrentProduct, mutationProduct } from "@reintersect/effect/product";
-import { Effect, Schema as EffectSchema } from "effect";
+import { Context, Effect, Schema as EffectSchema } from "effect";
 import { mutationError } from "./errors";
 
 type LiveSchema = typeof schema;
@@ -74,6 +74,7 @@ export const defineEffectMutator = <
       Effect.locally(CurrentProduct, runtime?.product ?? mutationProduct(options.args)),
       Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
       Effect.scoped,
+      Effect.provide(runtime?.context ?? Context.empty()),
       Effect.catchIf(
         () => options.tx.reason === "rebase",
         (error: unknown) =>

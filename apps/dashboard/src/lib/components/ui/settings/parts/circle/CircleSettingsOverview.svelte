@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CircleSettingsSection } from "./circleSettingsSections";
   import Bell from "@lucide/svelte/icons/bell";
   import Blocks from "@lucide/svelte/icons/blocks";
   import Brain from "@lucide/svelte/icons/brain";
@@ -7,26 +8,32 @@
   import Lock from "@lucide/svelte/icons/lock";
   import Settings from "@lucide/svelte/icons/settings";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
+  import Tags from "@lucide/svelte/icons/tags";
   import Users from "@lucide/svelte/icons/users";
+  import Webhook from "@lucide/svelte/icons/webhook";
   import ConnectPeerLogo from "@reintersect/connect-svelte/components/ConnectPeerLogo";
   import { connectIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
+  import { useCircleChatSettings } from "$lib/components/circleChat/settings";
   import { connectKindLabel } from "$lib/components/connect/peerLabels";
   import { useConnectFlag } from "$lib/components/connect/useConnectFlag.svelte";
+  import { isJoinedMember } from "$lib/components/teams/joinedMember";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
   import { useAgentMemoryFeature, useCirclePermissions, useMemoryExtrasFeature } from "$lib/hooks";
+  import { useSettingsRoutePrefetch } from "$lib/prefetches/settings/useSettingsRoutePrefetch.svelte";
+  import { createRouteIntent } from "$lib/prefetches/slotIntent.svelte";
   import CircleSettingsDangerZone from "./CircleSettingsDangerZone.svelte";
+  import { circleSettingsSections } from "./circleSettingsSections";
 
   interface Props {
     slug: string;
   }
 
   interface OverviewRow {
-    path: string;
     icon: typeof Bell;
     title: string;
     description: string;
@@ -44,6 +51,7 @@
   const extrasFeature = useMemoryExtrasFeature();
   const customEmoji = useOptionalCustomEmojiAdapter();
   const connectFlag = useConnectFlag();
+  const circleChat = useCircleChatSettings(() => slug);
 
   const circle = $derived(
     !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
@@ -59,7 +67,9 @@
   const isOwner = $derived(circlePermissions.hasRole("owner") && member !== undefined);
   const canManage = $derived(circlePermissions.hasRole(["owner", "admin"]) && member !== undefined);
   const memberCount = $derived(
-    !membersQuery.stale && membersQuery.complete ? membersQuery.current.length : undefined,
+    !membersQuery.stale && membersQuery.complete
+      ? membersQuery.current.filter(isJoinedMember).length
+      : undefined,
   );
   const teamId = $derived(circle?.id);
   const external = $derived(circle?.external === true);
@@ -71,6 +81,19 @@
       ? undefined
       : appStreamsQuery.current?.filter((stream) => stream.revokedAt === null).length,
   );
+  const statusesQuery = useZeroQuery(() =>
+    teamId === undefined || circleChat.state !== "chat" || !canManage
+      ? undefined
+      : queries.circleChat.statuses({ teamId }),
+  );
+  const proposalCount = $derived(
+    Array.filter(statusesQuery.current ?? [], ({ state }) => state === "proposed").length,
+  );
+  const statusesDescription = $derived(
+    proposalCount > 0
+      ? m.circle_chat_settings_statuses_overview_proposals({ count: proposalCount })
+      : m.circle_chat_settings_statuses_overview_description(),
+  );
   const connectionQuery = useZeroQuery(() =>
     teamId === undefined || !external ? undefined : queries.connect.forCircle({ teamId }),
   );
@@ -78,9 +101,6 @@
     connectionQuery.current ? connectIdentity(connectionQuery.current) : undefined,
   );
   const counterpart = $derived(connection?.counterpart);
-  const showConnections = $derived(
-    canManage && external && (connection !== undefined || connectFlag.flagValue === true),
-  );
   const connectionsDescription = $derived.by(() => {
     if (counterpart) {
       return m.connect_settings_overview_shared_with({
@@ -103,85 +123,74 @@
       ? m.settings_circle_overview_public_access()
       : m.settings_circle_overview_private_access(),
   );
-  const rows = $derived<OverviewRow[]>([
-    ...(canManage
-      ? [
-          {
-            path: "general",
-            icon: Settings,
-            title: m.common_labels_general(),
-            description: m.settings_circle_overview_general_description(),
-          },
-          {
-            path: "access",
-            icon: Lock,
-            title: m.common_labels_access(),
-            description: m.settings_circle_overview_access_description(),
-          },
-          {
-            path: "members",
-            icon: Users,
-            title: m.common_labels_members(),
-            description: m.settings_circle_overview_members_description(),
-            count: memberCount,
-          },
-        ]
-      : []),
-    ...(showConnections
-      ? [
-          {
-            path: "connections",
-            icon: Link2,
-            title: m.connect_settings_overview_title(),
-            description: connectionsDescription,
-          },
-        ]
-      : []),
-    {
-      path: "emoji",
+  const sections = $derived(
+    circleSettingsSections({
+      canManage,
+      connections: external && (connection !== undefined || connectFlag.flagValue === true),
+      chat: circleChat.state === "chat",
+      memory: memoryFeature.current,
+      integrations: extrasFeature.current,
+    }),
+  );
+  const overviewRows = $derived<Record<CircleSettingsSection, OverviewRow>>({
+    general: {
+      icon: Settings,
+      title: m.common_labels_general(),
+      description: m.settings_circle_overview_general_description(),
+    },
+    access: {
+      icon: Lock,
+      title: m.common_labels_access(),
+      description: m.settings_circle_overview_access_description(),
+    },
+    members: {
+      icon: Users,
+      title: m.common_labels_members(),
+      description: m.settings_circle_overview_members_description(),
+      count: memberCount,
+    },
+    connections: {
+      icon: Link2,
+      title: m.connect_settings_overview_title(),
+      description: connectionsDescription,
+    },
+    emoji: {
       icon: SmilePlus,
       title: m.common_labels_emoji(),
       description: m.settings_circle_overview_emoji_description(),
       count: emojiCount > 0 ? emojiCount : undefined,
     },
-    {
-      path: "notifications",
+    notifications: {
       icon: Bell,
       title: m.common_labels_notifications(),
       description: m.settings_circle_overview_notifications_description(),
     },
-    ...(canManage
-      ? [
-          {
-            path: "apps",
-            icon: Blocks,
-            title: m.common_labels_apps(),
-            description: m.settings_circle_apps_overview_description(),
-            count: activeAppStreamCount,
-          },
-        ]
-      : []),
-    ...(memoryFeature.current
-      ? [
-          {
-            path: "memory",
-            icon: Brain,
-            title: m.common_labels_memory(),
-            description: m.settings_circle_overview_memory_description(),
-          },
-        ]
-      : []),
-    ...(canManage && extrasFeature.current
-      ? [
-          {
-            path: "integrations",
-            icon: Blocks,
-            title: m.common_labels_integrations(),
-            description: m.settings_circle_overview_integrations_description(),
-          },
-        ]
-      : []),
-  ]);
+    statuses: {
+      icon: Tags,
+      title: m.circle_chat_settings_statuses_title(),
+      description: statusesDescription,
+    },
+    webhooks: {
+      icon: Webhook,
+      title: m.settings_circle_webhooks_title(),
+      description: m.settings_circle_apps_overview_description(),
+      count: activeAppStreamCount,
+    },
+    memory: {
+      icon: Brain,
+      title: m.common_labels_memory(),
+      description: m.settings_circle_overview_memory_description(),
+    },
+    integrations: {
+      icon: Blocks,
+      title: m.common_labels_integrations(),
+      description: m.settings_circle_overview_integrations_description(),
+    },
+  });
+  const rows = $derived(Array.map(sections, (path) => ({ path, ...overviewRows[path] })));
+  const rowIntent = createRouteIntent();
+
+  useSettingsRoutePrefetch(() => ({ href: rowIntent.target }));
 </script>
 
 {#if circle}
@@ -243,6 +252,7 @@
         <a
           {href}
           onclick={(event) => navigateWithinSettings(event, href)}
+          {@attach rowIntent.attach(href)}
           class="group flex items-center gap-3.5 px-4 py-4 transition-colors active:bg-muted focus-visible:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-accent/40 sm:px-5"
         >
           <row.icon
@@ -272,6 +282,7 @@
       name={circle.name}
       {slug}
       visibility={circle.visibility}
+      joinPolicy={circle.joinPolicy}
     />
   </section>
 {/if}

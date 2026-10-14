@@ -1,5 +1,5 @@
 import type { CircleOwner } from "#chatImport/createCirclesOwner";
-import type { CircleVisibility } from "#chatImport/createCirclesSlugs";
+import type { CircleKind, CircleVisibility } from "#chatImport/createCirclesSlugs";
 import type { ChatImportProvider } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -25,6 +25,7 @@ export interface CreatedCircle {
   readonly name: string;
   readonly slug: string;
   readonly visibility: CircleVisibility;
+  readonly kind: CircleKind | null;
 }
 
 interface SyncCreatedCirclesOptions extends CircleChunkContext {
@@ -95,13 +96,14 @@ export const captureCreatedCircles = Effect.fn("chatImport.captureCreatedCircles
 
   yield* Effect.forEach(
     circles,
-    ({ teamId, visibility }) =>
+    ({ teamId, visibility, kind }) =>
       analytics
         .forSubject({ memberId: owner.id, orgId, userId: owner.userId, circleId: teamId })
         .capture("circle_created", {
           target_circle_id: teamId,
           circle_visibility: visibility,
           circle_external: false,
+          circle_kind: kind ?? "chat",
           source: "chat_import",
           provider,
           $insert_id: `chat-import-circle-created-${teamId}`,

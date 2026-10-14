@@ -49,7 +49,7 @@ export type RecordEdge = keyof RecordTrim;
 
 export interface RecordQuoteTarget {
   readonly callId: string;
-  readonly postId: string;
+  readonly postId: string | null;
   readonly timelineOriginMs: number | null;
 }
 

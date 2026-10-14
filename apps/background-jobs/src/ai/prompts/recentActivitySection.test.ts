@@ -14,6 +14,7 @@ describe("RECENT_ACTIVITY_SECTION", () => {
     expect(RECENT_ACTIVITY_SECTION).toContain("GetRecentActivity");
     expect(RECENT_ACTIVITY_SECTION).toContain("as if you simply knew it");
     expect(RECENT_ACTIVITY_SECTION).toContain("Never mention, quote, hint at, or imply");
+    expect(RECENT_ACTIVITY_SECTION).toContain("circle chats and circle views");
     expect(RECENT_ACTIVITY_SECTION).not.toMatch(/[–—]/);
   });
 

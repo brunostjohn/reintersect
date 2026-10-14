@@ -13,11 +13,18 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { initialChatReadEntryId } from "@reintersect/database/circleChat";
+import { CircleKindLockedByConnectionError } from "@reintersect/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
-import { AlreadyExistsException } from "#effect/errors";
-import { teamClientMutators } from "#mutations/index";
+import { createAllDbsLayer, runMutator, runTransaction } from "#__test__/index";
+import {
+  AlreadyExistsException,
+  EveryoneCircleException,
+  InvalidArgumentException,
+  NotAllowedException,
+} from "#effect/errors";
+import { freeCircleSlug, teamClientMutators } from "#mutations/index";
 
 describe("[zero.client] team.create", () => {
   it.effect(
@@ -105,6 +112,104 @@ describe("[zero.client] team.create", () => {
   );
 
   it.effect(
+    "should create a chat circle by default and the kind it is asked for",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const defaultId = createId();
+        const chatId = createId();
+        const postsId = createId();
+        const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+        yield* runMutator(teamClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: defaultId,
+            teamMemberId: createId(),
+            name: "Kind default",
+            slug: "kind-default",
+            emoji: "💬",
+            visibility: "private",
+          },
+          ctx,
+        });
+        yield* runMutator(teamClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: chatId,
+            teamMemberId: createId(),
+            name: "Kind chat",
+            slug: "kind-chat",
+            emoji: "💬",
+            visibility: "private",
+            kind: "chat",
+          },
+          ctx,
+        });
+        yield* runMutator(teamClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: postsId,
+            teamMemberId: createId(),
+            name: "Kind posts",
+            slug: "kind-posts",
+            emoji: "🗂",
+            visibility: "private",
+            kind: "posts",
+          },
+          ctx,
+        });
+
+        const circles = yield* db.team.findMany({
+          where: { id: { in: [defaultId, chatId, postsId] } },
+          select: { slug: true, kind: true },
+          orderBy: { slug: "asc" },
+        });
+
+        expect(circles).toStrictEqual([
+          { slug: "kind-chat", kind: "chat" },
+          { slug: "kind-default", kind: "chat" },
+          { slug: "kind-posts", kind: "posts" },
+        ]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject a kind outside chat and posts",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamId = createId();
+
+        const mutatorResult = yield* runMutator(teamClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: teamId,
+            teamMemberId: createId(),
+            name: "Kind unknown",
+            slug: "kind-unknown",
+            emoji: "💬",
+            visibility: "private",
+            // @ts-expect-error unknown kind must fail validation
+            kind: "board",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(mutatorResult)).toBe(true);
+        expect(yield* db.team.count({ where: { id: teamId } })).toBe(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should trim team name on creation",
     Effect.fn(
       function* () {
@@ -179,6 +284,74 @@ describe("[zero.client] team.create", () => {
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
+
+  it.effect(
+    "refuses the reserved all slug in any case",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamId = createId();
+
+        const mutatorResult = yield* runMutator(teamClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: teamId,
+            teamMemberId: createId(),
+            name: "All",
+            slug: "All",
+            emoji: "🌍",
+            visibility: "public",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              message: "This slug is reserved",
+              argumentName: "slug",
+            }),
+          ),
+        );
+        expect(yield* db.team.findFirst({ where: { id: teamId } })).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] freeCircleSlug", () => {
+  it.effect(
+    "suffixes past the reserved all slug",
+    Effect.fn(
+      function* () {
+        const slug = yield* runTransaction(
+          freeCircleSlug({ slug: "all", orgId: REINTERSECT_ORG_ID }),
+        );
+
+        expect(slug).toBe("all-2");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps a free slug that only starts with all",
+    Effect.fn(
+      function* () {
+        const slug = yield* runTransaction(
+          freeCircleSlug({ slug: "all-hands-offsite", orgId: REINTERSECT_ORG_ID }),
+        );
+
+        expect(slug).toBe("all-hands-offsite");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
 });
 
 describe("[zero.client] team.create (public)", () => {
@@ -235,7 +408,9 @@ describe("[zero.client] team.create (public)", () => {
         );
         for (const tm of otherMembers) {
           expect(tm.role).toBe("member");
+          expect(tm.joinedAt).toBeNull();
         }
+        expect(ownerMember?.joinedAt).not.toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -354,6 +529,100 @@ describe("[zero.client] team.updateDescription", () => {
       function* () {
         const result = yield* runMutator(teamClientMutators.updateDescription, {
           args: { id: ALL_HANDS_TEAM_ID, description: "Not allowed" },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] team.updateEmoji", () => {
+  it.effect(
+    "should trim and store the emoji when the member is an owner",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const result = yield* runMutator(teamClientMutators.updateEmoji, {
+          args: { id: ALL_HANDS_TEAM_ID, emoji: "  🚀  " },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.void);
+
+        const team = yield* db.team
+          .findUnique({ where: { id: ALL_HANDS_TEAM_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(team.emoji).toBe("🚀");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should allow an admin to change the emoji",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const result = yield* runMutator(teamClientMutators.updateEmoji, {
+          args: { id: ALL_HANDS_TEAM_ID, emoji: "🧭" },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(result)).toBe(true);
+
+        const team = yield* db.team
+          .findUnique({ where: { id: ALL_HANDS_TEAM_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(team.emoji).toBe("🧭");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject an empty emoji",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(teamClientMutators.updateEmoji, {
+          args: { id: ALL_HANDS_TEAM_ID, emoji: "   " },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(result)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject changes from a non-admin member",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(teamClientMutators.updateEmoji, {
+          args: { id: ALL_HANDS_TEAM_ID, emoji: "🧭" },
           ctx: {
             memberId: FABIA_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -634,6 +903,410 @@ describe("[zero.client] team.delete", () => {
           .pipe(Effect.map(Option.fromNullable));
 
         expect(deletedTeam.pipe(Option.isNone)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const AUSTIN_CTX = {
+  memberId: AUSTIN_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: AUSTIN_USER_ID,
+};
+
+const joinPolicyOf = Effect.fn("test.joinPolicyOf")(function* (teamId: string) {
+  const db = yield* PrismaService;
+
+  return yield* db.team.findUniqueOrThrow({
+    where: { id: teamId },
+    select: { joinPolicy: true, visibility: true },
+  });
+});
+
+describe("[zero.client] team.setJoinPolicy", () => {
+  it.effect(
+    "lets a circle admin make a public circle one new members join, and undo it",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({ where: { id: FRENS_TEAM_ID }, data: { visibility: "public" } });
+
+        yield* runMutator(teamClientMutators.setJoinPolicy, {
+          args: { teamId: FRENS_TEAM_ID, joinPolicy: "default" },
+          ctx: AUSTIN_CTX,
+        });
+
+        expect(yield* joinPolicyOf(FRENS_TEAM_ID)).toMatchObject({ joinPolicy: "default" });
+
+        yield* runMutator(teamClientMutators.setJoinPolicy, {
+          args: { teamId: FRENS_TEAM_ID, joinPolicy: "open" },
+          ctx: AUSTIN_CTX,
+        });
+
+        expect(yield* joinPolicyOf(FRENS_TEAM_ID)).toMatchObject({ joinPolicy: "open" });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a private circle",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(teamClientMutators.setJoinPolicy, {
+          args: { teamId: FRENS_TEAM_ID, joinPolicy: "default" },
+          ctx: AUSTIN_CTX,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "Only public circles can be joined by new members",
+            }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses to change everyone's circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public", joinPolicy: "everyone" },
+        });
+
+        const result = yield* runMutator(teamClientMutators.setJoinPolicy, {
+          args: { teamId: FRENS_TEAM_ID, joinPolicy: "open" },
+          ctx: AUSTIN_CTX,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new EveryoneCircleException({
+              message: "Everyone in the workspace is already in this circle",
+            }),
+          ),
+        );
+        expect(yield* joinPolicyOf(FRENS_TEAM_ID)).toMatchObject({ joinPolicy: "everyone" });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a member who isn't a circle admin",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({ where: { id: ALL_HANDS_TEAM_ID }, data: { visibility: "public" } });
+
+        const result = yield* runMutator(teamClientMutators.setJoinPolicy, {
+          args: { teamId: ALL_HANDS_TEAM_ID, joinPolicy: "default" },
+          ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+        expect(yield* joinPolicyOf(ALL_HANDS_TEAM_ID)).toMatchObject({ joinPolicy: "open" });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] team.transitionToPrivate and join policies", () => {
+  it.effect(
+    "clears new-member joining when a circle goes private",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public", joinPolicy: "default" },
+        });
+
+        yield* runMutator(teamClientMutators.transitionToPrivate, {
+          args: { id: FRENS_TEAM_ID },
+          ctx: AUSTIN_CTX,
+        });
+
+        expect(yield* joinPolicyOf(FRENS_TEAM_ID)).toEqual({
+          joinPolicy: "open",
+          visibility: "private",
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps everyone's circle public",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public", joinPolicy: "everyone" },
+        });
+
+        const result = yield* runMutator(teamClientMutators.transitionToPrivate, {
+          args: { id: FRENS_TEAM_ID },
+          ctx: AUSTIN_CTX,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new EveryoneCircleException({
+              message: "Everyone in the workspace is in this circle, so it stays public",
+            }),
+          ),
+        );
+        expect(yield* joinPolicyOf(FRENS_TEAM_ID)).toEqual({
+          joinPolicy: "everyone",
+          visibility: "public",
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] team.delete on everyone's circle", () => {
+  it.effect(
+    "refuses to delete the circle everyone in the workspace is in",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public", joinPolicy: "everyone" },
+        });
+
+        const result = yield* runMutator(teamClientMutators.delete, {
+          args: { slug: "frens" },
+          ctx: AUSTIN_CTX,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new EveryoneCircleException({
+              message: "Everyone in the workspace is in this circle, so it can't be deleted",
+            }),
+          ),
+        );
+        expect(yield* db.team.findUnique({ where: { id: FRENS_TEAM_ID } })).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] team.setKind on a connected circle", () => {
+  const BRUNO_CTX = {
+    memberId: BRUNO_MEMBER_ID,
+    orgId: REINTERSECT_ORG_ID,
+    userId: BRUNO_USER_ID,
+  };
+
+  interface ConnectAllHandsOptions {
+    readonly channelKind: "text" | "forum" | "media";
+    readonly status: "invited" | "active" | "paused" | "disconnected";
+  }
+
+  const connectAllHands = Effect.fn("test.connectAllHands")(function* ({
+    channelKind,
+    status,
+  }: ConnectAllHandsOptions) {
+    const db = yield* PrismaService;
+
+    const connection = yield* db.teamConnection.create({
+      data: { status: "active", secret: { create: { linkNonce: createId() } } },
+    });
+
+    yield* db.teamConnectionPeer.createMany({
+      data: [
+        {
+          connectionId: connection.id,
+          kind: "reintersect",
+          role: "host",
+          status: "active",
+          teamId: ALL_HANDS_TEAM_ID,
+          displayName: "Reintersect",
+        },
+        {
+          connectionId: connection.id,
+          kind: channelKind === "text" ? "slack" : "discord",
+          role: "peer",
+          status,
+          chatChannelKind: channelKind,
+          displayName: "#launch",
+        },
+      ],
+    });
+  });
+
+  const setAllHandsKind = (kind: "chat" | "posts") =>
+    runMutator(teamClientMutators.setKind, {
+      args: { teamId: ALL_HANDS_TEAM_ID, kind },
+      ctx: BRUNO_CTX,
+    }).pipe(Effect.exit);
+
+  const kindOfAllHands = Effect.flatMap(PrismaService, (db) =>
+    db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID }, select: { kind: true } }),
+  );
+
+  const makeAllHandsConversationsOnly = Effect.flatMap(PrismaService, (db) =>
+    db.team.update({ where: { id: ALL_HANDS_TEAM_ID }, data: { kind: "posts" } }),
+  );
+
+  it.effect.each([
+    { channelKind: "forum", status: "invited" },
+    { channelKind: "forum", status: "active" },
+    { channelKind: "media", status: "paused" },
+  ] as const)("refuses chat while a $channelKind channel is $status on the connection", (options) =>
+    Effect.gen(function* () {
+      yield* makeAllHandsConversationsOnly;
+      yield* connectAllHands(options);
+
+      const result = yield* setAllHandsKind("chat");
+
+      expect(result).toStrictEqual(
+        Exit.fail(
+          new CircleKindLockedByConnectionError({
+            teamId: ALL_HANDS_TEAM_ID,
+            requiredKind: "posts",
+            message: "Forum and media channels need a conversations circle",
+          }),
+        ),
+      );
+      expect(yield* kindOfAllHands).toEqual({ kind: "posts" });
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect(
+    "lets a circle go back to chat once its forum channel has left",
+    Effect.fn(
+      function* () {
+        yield* makeAllHandsConversationsOnly;
+        yield* connectAllHands({ channelKind: "forum", status: "disconnected" });
+
+        const result = yield* setAllHandsKind("chat");
+
+        expect(Exit.isSuccess(result)).toBe(true);
+        expect(yield* kindOfAllHands).toEqual({ kind: "chat" });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect.each([{ status: "invited" }, { status: "active" }, { status: "paused" }] as const)(
+    "refuses conversations only while a text channel is $status on the connection",
+    ({ status }) =>
+      Effect.gen(function* () {
+        yield* connectAllHands({ channelKind: "text", status });
+
+        const toPosts = yield* setAllHandsKind("posts");
+        const toChat = yield* setAllHandsKind("chat");
+
+        expect(toPosts).toStrictEqual(
+          Exit.fail(
+            new CircleKindLockedByConnectionError({
+              teamId: ALL_HANDS_TEAM_ID,
+              requiredKind: "chat",
+              message: "Connected circles stay chat while the connection is live",
+            }),
+          ),
+        );
+        expect(Exit.isSuccess(toChat)).toBe(true);
+        expect(yield* kindOfAllHands).toEqual({ kind: "chat" });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect(
+    "lets a circle switch to conversations only once its text channel has left",
+    Effect.fn(
+      function* () {
+        yield* connectAllHands({ channelKind: "text", status: "disconnected" });
+
+        const result = yield* setAllHandsKind("posts");
+
+        expect(Exit.isSuccess(result)).toBe(true);
+        expect(yield* kindOfAllHands).toEqual({ kind: "posts" });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] team.create chat read markers", () => {
+  const createCircle = Effect.fn("test.createCircle")(function* (visibility: "public" | "private") {
+    const db = yield* PrismaService;
+    const teamId = createId();
+    const createdAt = Date.now();
+
+    yield* runMutator(teamClientMutators.create, {
+      args: {
+        createdAt,
+        id: teamId,
+        teamMemberId: createId(),
+        name: "Quiet Room",
+        slug: `quiet-room-${visibility}`,
+        emoji: "🤫",
+        visibility,
+      },
+      ctx: {
+        memberId: BRUNO_MEMBER_ID,
+        orgId: REINTERSECT_ORG_ID,
+        userId: BRUNO_USER_ID,
+      },
+    });
+
+    const memberships = yield* db.teamMember.findMany({
+      where: { teamId },
+      select: { memberId: true, chatReadEntryId: true },
+    });
+
+    return {
+      memberships,
+      emptyCircleMarker: initialChatReadEntryId({ latestStreamEntryId: null, at: createdAt }),
+    };
+  });
+
+  it.effect(
+    "starts the creator of a private circle at the moment it was created",
+    Effect.fn(
+      function* () {
+        const { memberships, emptyCircleMarker } = yield* createCircle("private");
+
+        expect(memberships).toStrictEqual([
+          { memberId: BRUNO_MEMBER_ID, chatReadEntryId: emptyCircleMarker },
+        ]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "starts everyone provisioned into a public circle at the moment it was created",
+    Effect.fn(
+      function* () {
+        const { memberships, emptyCircleMarker } = yield* createCircle("public");
+
+        expect(memberships.length).toBeGreaterThan(1);
+        for (const { chatReadEntryId } of memberships) {
+          expect(chatReadEntryId).toBe(emptyCircleMarker);
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

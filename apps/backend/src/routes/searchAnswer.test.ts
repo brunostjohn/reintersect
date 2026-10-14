@@ -12,12 +12,15 @@ import {
   RedisClientService,
   UserModelCredentialsProvider,
 } from "@reintersect/effect/services";
-import { Duration, Effect, Fiber, Layer, TestClock } from "effect";
+import { Duration, Effect, Fiber, Layer, Stream, TestClock } from "effect";
 import { vi } from "vitest";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
 import { searchAnswerHandler } from "#routes/searchAnswer";
+import { searchAnswerStreamHandler } from "#routes/searchAnswerStream";
+import { SEARCH_ANSWER_SETTLE } from "#searchAnswer/events";
 
 const NO_CONTENT = 204;
+const SSE_DATA = "data: ";
 const GENERATION_DURATION_MS = 120;
 const SLOW_GENERATION = Duration.minutes(3);
 const MEMORY_CREATED_AT = new Date("2026-09-19T00:00:00.000Z");
@@ -249,12 +252,47 @@ const answerFor = (options: FixtureOptions = {}) =>
 const isNothingToAnswer = (response: unknown) =>
   HttpServerResponse.isServerResponse(response) && response.status === NO_CONTENT;
 
+const streamFor = (options: FixtureOptions = {}) =>
+  searchAnswerStreamHandler({ payload: { query: "who owns billing?" } } as Parameters<
+    typeof searchAnswerStreamHandler
+  >[0]).pipe(Effect.provide(fixture(options)));
+
+const eventsOf = (response: unknown) =>
+  HttpServerResponse.isServerResponse(response) && response.body._tag === "Stream"
+    ? response.body.stream.pipe(
+        Stream.decodeText(),
+        Stream.mkString,
+        Effect.map((text) =>
+          text
+            .split("\n\n")
+            .flatMap((frame) =>
+              frame.startsWith(SSE_DATA) ? [JSON.parse(frame.slice(SSE_DATA.length))] : [],
+            ),
+        ),
+      )
+    : Effect.succeed([]);
+
+const settledEvents = (response: unknown, wait = SEARCH_ANSWER_SETTLE) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.fork(eventsOf(response));
+
+    yield* TestClock.adjust(wait);
+
+    return yield* Fiber.join(fiber);
+  });
+
 const quietCases: ReadonlyArray<readonly [string, Partial<typeof state>]> = [
   ["the memory extras are off for the person", { extrasEnabled: false }],
   ["subscription routing is disabled", { routingEnabled: false }],
   ["the member has no subscription route", { subscriptionRoute: false }],
   ["the generation fails", { generationFails: true }],
   ["the model answers NO_ANSWER", { text: "NO_ANSWER" }],
+];
+
+const streamQuietCases: ReadonlyArray<readonly [string, Partial<typeof state>]> = [
+  ["the memory extras are off for the person", { extrasEnabled: false }],
+  ["subscription routing is disabled", { routingEnabled: false }],
+  ["the member has no subscription route", { subscriptionRoute: false }],
 ];
 
 describe("searchAnswer", () => {
@@ -394,6 +432,127 @@ describe("searchAnswer", () => {
       const response = yield* Fiber.join(fiber);
 
       expect(response).toMatchObject({ answer: "Bruno owns billing." });
+    }),
+  );
+});
+
+describe("searchAnswerStream", () => {
+  beforeEach(() => {
+    state.extrasEnabled = true;
+    state.routingEnabled = true;
+    state.subscriptionRoute = true;
+    state.generationFails = false;
+    state.prompt = "";
+    state.generationDelayMillis = 0;
+    state.text = "Bruno owns billing [m:mem_1] [c:post_1].";
+  });
+
+  it.effect("says sources were found, then streams the answer", () =>
+    Effect.gen(function* () {
+      const response = yield* streamFor();
+
+      expect(HttpServerResponse.isServerResponse(response)).toBe(true);
+      expect(response).toMatchObject({ status: 200 });
+
+      const events = yield* settledEvents(response);
+
+      expect(events).toMatchObject([
+        { kind: "sources" },
+        {
+          kind: "answer",
+          answer: {
+            answer: "Bruno owns billing.",
+            citations: [
+              { kind: "memory", memoryId: "mem_1" },
+              { kind: "conversation", conversationId: "post_1" },
+            ],
+            latencyMs: GENERATION_DURATION_MS,
+          },
+        },
+      ]);
+    }),
+  );
+
+  it.effect("holds the model until the question has settled", () =>
+    Effect.gen(function* () {
+      const response = yield* streamFor();
+      const fiber = yield* Effect.fork(eventsOf(response));
+
+      yield* TestClock.adjust(Duration.subtract(SEARCH_ANSWER_SETTLE, Duration.millis(1)));
+
+      expect(state.prompt).toBe("");
+
+      yield* TestClock.adjust(Duration.millis(1));
+      const events = yield* Fiber.join(fiber);
+
+      expect(state.prompt).not.toBe("");
+      expect(events.map(({ kind }: { kind: string }) => kind)).toEqual(["sources", "answer"]);
+    }),
+  );
+
+  it.effect("never calls the model once the member types on during the hold", () =>
+    Effect.gen(function* () {
+      const response = yield* streamFor();
+      const fiber = yield* Effect.fork(eventsOf(response));
+
+      yield* TestClock.adjust(Duration.millis(500));
+      yield* Fiber.interrupt(fiber);
+      yield* TestClock.adjust(SEARCH_ANSWER_SETTLE);
+
+      expect(state.prompt).toBe("");
+    }),
+  );
+
+  it.effect("ends with none when the model has nothing to say", () =>
+    Effect.gen(function* () {
+      state.text = "NO_ANSWER";
+
+      const events = yield* settledEvents(yield* streamFor());
+
+      expect(events).toEqual([{ kind: "sources" }, { kind: "none" }]);
+    }),
+  );
+
+  it.effect("ends with none when the generation fails", () =>
+    Effect.gen(function* () {
+      state.generationFails = true;
+
+      const events = yield* settledEvents(yield* streamFor());
+
+      expect(events).toEqual([{ kind: "sources" }, { kind: "none" }]);
+    }),
+  );
+
+  it.effect("waits for a slow model instead of cutting the answer off", () =>
+    Effect.gen(function* () {
+      state.generationDelayMillis = Duration.toMillis(SLOW_GENERATION);
+
+      const events = yield* settledEvents(
+        yield* streamFor(),
+        Duration.sum(SEARCH_ANSWER_SETTLE, SLOW_GENERATION),
+      );
+
+      expect(events).toMatchObject([
+        { kind: "sources" },
+        { kind: "answer", answer: { answer: "Bruno owns billing." } },
+      ]);
+    }),
+  );
+
+  for (const [reason, patch] of streamQuietCases) {
+    it.effect(`answers 204 before streaming when ${reason}`, () =>
+      Effect.gen(function* () {
+        Object.assign(state, patch);
+
+        expect(isNothingToAnswer(yield* streamFor())).toBe(true);
+        expect(state.prompt).toBe("");
+      }),
+    );
+  }
+
+  it.effect("answers 204 before streaming when retrieval found nothing", () =>
+    Effect.gen(function* () {
+      expect(isNothingToAnswer(yield* streamFor({ hits: [], memories: [] }))).toBe(true);
     }),
   );
 });

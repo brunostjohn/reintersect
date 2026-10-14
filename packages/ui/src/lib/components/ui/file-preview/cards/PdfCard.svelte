@@ -113,7 +113,7 @@
           gallery,
           pages,
           meta: { fileId: file.id, fileName: file.fileName, kind, openUrl: file.urls.inline },
-          options: { motion: variant === "tile" ? "settle" : "zoom" },
+          options: { motion: variant === undefined || variant === "card" ? "zoom" : "settle" },
         })
       : undefined,
   );

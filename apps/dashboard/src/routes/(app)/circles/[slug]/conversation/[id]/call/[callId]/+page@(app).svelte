@@ -1,8 +1,7 @@
 <script lang="ts">
-  import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import { m } from "@reintersect/copy/messages";
-  import { contentToPlainText } from "@reintersect/tiptap-svelte";
+  import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
   import { buttonVariants } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { onMount } from "svelte";
@@ -67,7 +66,7 @@
     if (post === null) return null;
 
     try {
-      return contentToPlainText(post.title as unknown as JSONContent, "title");
+      return conversationTitleLabel(post, "");
     } catch {
       return null;
     }

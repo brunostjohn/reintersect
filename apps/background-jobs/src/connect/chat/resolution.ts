@@ -1,11 +1,15 @@
 import type {
   ChatBotMessageResult,
+  ChatConversationAnchor,
   ChatResolutionConversation,
   ChatResolutionPort,
+  ChatResolutionRetraction,
 } from "#connect/chat/types";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Match, Option } from "effect";
+import { Array, Clock, Effect, Match, Option } from "effect";
 import { captureDecisionCardPosted } from "#connect/decisionCard";
+import { isChatConversation } from "#connect/messages/conversations";
+import { conversationAnchor } from "#connect/messages/location";
 import { ensureObject, findObject } from "#connect/replicas";
 import { conversationViewUrl } from "#connect/slack/render";
 import { ApplyOutcome, CONNECT_PARENT_NOT_SHARED_CODE } from "#connect/types";
@@ -66,11 +70,21 @@ export const applyChatResolution = Effect.fn("connect.chat.applyResolution")(fun
     repliesToId: null,
   });
 
-  if (Option.isNone(found)) {
+  const fromChat = yield* Effect.if(Option.isNone(found), {
+    onTrue: () => isChatConversation(postId),
+    onFalse: () => Effect.succeed(false),
+  });
+
+  if (Option.isNone(found) && !fromChat) {
     return ApplyOutcome.skipped({ reason: CONNECT_PARENT_NOT_SHARED_CODE });
   }
 
-  const conversation = found.value;
+  const anchored = yield* Effect.if(fromChat, {
+    onTrue: () => conversationAnchor({ postId, chatPeerId: targetPeer.id }),
+    onFalse: () => Effect.succeedNone,
+  });
+  const conversation = Option.orElse(found, () => Option.map(anchored, port.anchorOnMessage));
+  const rootObjectId = Option.getOrNull(Option.map(conversation, (anchor) => anchor.rootObjectId));
   const current = decision.value;
   const viewUrl = yield* conversationViewUrl({
     connection,
@@ -90,7 +104,9 @@ export const applyChatResolution = Effect.fn("connect.chat.applyResolution")(fun
       postable: false,
     });
 
-    yield* port.setResolvedReaction({ conversation, present: false });
+    yield* Effect.transposeMapOption(conversation, (anchor) =>
+      port.setResolvedReaction({ conversation: anchor, present: false }),
+    );
 
     return toOutcome(reopened);
   }
@@ -101,8 +117,8 @@ export const applyChatResolution = Effect.fn("connect.chat.applyResolution")(fun
     originPeerId: sourcePeer.id,
     originRowId,
     kind: "decision",
-    rootObjectId: conversation.rootObjectId,
-    parentObjectId: conversation.rootObjectId,
+    rootObjectId,
+    parentObjectId: rootObjectId,
   });
   const resolved = yield* port.upsert({
     objectId: object.id,
@@ -122,7 +138,93 @@ export const applyChatResolution = Effect.fn("connect.chat.applyResolution")(fun
     decisionId: id,
     targetPeerId: targetPeer.id,
   }).pipe(Effect.when(() => outcome._tag === "delivered"));
-  yield* port.setResolvedReaction({ conversation, present: true });
+  yield* Effect.transposeMapOption(conversation, (anchor) =>
+    port.setResolvedReaction({ conversation: anchor, present: true }),
+  );
 
   return outcome;
+});
+
+const RESOLUTION_COPY_SELECT = {
+  id: true,
+  objectId: true,
+  chatMessageId: true,
+  chatThreadId: true,
+  chatAnchorId: true,
+} as const;
+
+export const retractChatResolution = Effect.fn("connect.chat.retractResolution")(function* <
+  Conversation,
+  RemoveE,
+  RemoveR,
+  ReactE,
+  ReactR,
+>(retraction: ChatResolutionRetraction<Conversation, RemoveE, RemoveR, ReactE, ReactR>) {
+  const db = yield* PrismaService;
+
+  const { delivery, sourcePeer, targetPeer } = retraction.context;
+  const object = yield* Effect.if(delivery.objectKind === "post", {
+    onTrue: () =>
+      findObject({
+        originPeerId: sourcePeer.id,
+        originRowId: resolutionOriginRowId(delivery.sourceRowId),
+      }),
+    onFalse: () => Effect.succeedNone,
+  });
+
+  if (Option.isNone(object)) return ApplyOutcome.skipped({ reason: "not_mirrored" });
+
+  const { id, rootObjectId } = object.value;
+  const now = new Date(yield* Clock.currentTimeMillis);
+
+  yield* db.connectObject.updateMany({
+    where: { id, retractedAt: null },
+    data: { retractedAt: now },
+  });
+
+  const copies = yield* db.connectReplica.findMany({
+    where: {
+      peerId: targetPeer.id,
+      state: "live",
+      chatMessageId: { not: null },
+      objectId: { in: [id, ...Option.toArray(Option.fromNullable(rootObjectId))] },
+    },
+    select: RESOLUTION_COPY_SELECT,
+  });
+  const copyOf = (objectId: string) =>
+    Option.flatMap(
+      Array.findFirst(copies, (copy) => copy.objectId === objectId),
+      ({ chatMessageId, chatThreadId, chatAnchorId, ...copy }) =>
+        Option.map(Option.fromNullable(chatMessageId), (messageId) => ({
+          replicaId: copy.id,
+          anchor: {
+            objectId,
+            location: { chatMessageId: messageId, chatThreadId, chatAnchorId },
+          } satisfies ChatConversationAnchor,
+        })),
+    );
+  const card = copyOf(id);
+  const anchor = Option.flatMap(Option.fromNullable(rootObjectId), copyOf);
+
+  yield* Effect.transposeMapOption(card, ({ replicaId, anchor: { location } }) =>
+    retraction.remove(location).pipe(
+      Effect.zipRight(
+        db.connectReplica.update({
+          where: { id: replicaId },
+          data: { state: "retracted" },
+          select: { id: true },
+        }),
+      ),
+    ),
+  );
+  yield* Effect.transposeMapOption(anchor, (found) =>
+    retraction.setResolvedReaction({
+      conversation: retraction.anchorOnMessage(found.anchor),
+      present: false,
+    }),
+  );
+
+  return Option.isSome(card)
+    ? ApplyOutcome.delivered()
+    : ApplyOutcome.skipped({ reason: "already_removed" });
 });

@@ -59,6 +59,16 @@ export interface ScheduleImportPromotionOptions {
   readonly afterCreatedAt?: string;
   readonly afterId?: string;
   readonly restartKey?: string;
+  readonly phase?: "messages" | "threads";
+  readonly threadChannelId?: string;
+  readonly threadId?: string;
+}
+
+export interface ScheduleImportStructureOptions {
+  readonly importId: string;
+  readonly step: number;
+  readonly delayMs?: number;
+  readonly restartKey?: string;
 }
 
 export interface ScheduleImportFoldOptions {
@@ -135,6 +145,7 @@ export interface ChatImportSchedulingService {
   readonly indexConversations: (postIds: ReadonlyArray<string>) => ScheduleResult;
   readonly summarizePost: (options: ScheduleImportedPostSummaryOptions) => ScheduleResult;
   readonly recomputeTopCommenters: (postId: string) => ScheduleResult;
+  readonly bindPost: (postId: string) => ScheduleResult;
   readonly avatars: (importId: string) => ScheduleResult;
   readonly materializeDms: (options: ScheduleSlackMaterializeDmsOptions) => ScheduleResult;
   readonly scopeEmoji: (importId: string) => ScheduleResult;
@@ -144,6 +155,7 @@ export interface ChatImportSchedulingService {
   readonly materializeDmPair: (options: ScheduleSlackDmPairOptions) => ScheduleResult;
   readonly memberSuggestions: (options: ScheduleMemberSuggestionsOptions) => ScheduleResult;
   readonly classifyReplyChains: (options: ScheduleReplyChainsOptions) => ScheduleResult;
+  readonly structure: (options: ScheduleImportStructureOptions) => ScheduleResult;
 }
 
 export type ChatImportScheduledCall =
@@ -157,6 +169,7 @@ export type ChatImportScheduledCall =
   | { readonly job: "indexConversations"; readonly postIds: ReadonlyArray<string> }
   | ({ readonly job: "summarizePost" } & ScheduleImportedPostSummaryOptions)
   | { readonly job: "recomputeTopCommenters"; readonly postId: string }
+  | { readonly job: "bindPost"; readonly postId: string }
   | { readonly job: "avatars"; readonly importId: string }
   | ({ readonly job: "materializeDms" } & ScheduleSlackMaterializeDmsOptions)
   | { readonly job: "scopeEmoji"; readonly importId: string }
@@ -165,7 +178,8 @@ export type ChatImportScheduledCall =
   | ({ readonly job: "createCircles" } & ScheduleImportCreateCirclesOptions)
   | ({ readonly job: "materializeDmPair" } & ScheduleSlackDmPairOptions)
   | ({ readonly job: "memberSuggestions" } & ScheduleMemberSuggestionsOptions)
-  | ({ readonly job: "classifyReplyChains" } & ScheduleReplyChainsOptions);
+  | ({ readonly job: "classifyReplyChains" } & ScheduleReplyChainsOptions)
+  | ({ readonly job: "structure" } & ScheduleImportStructureOptions);
 
 export interface TitleVoiceReply {
   readonly from: string;

@@ -102,6 +102,28 @@
     fixtures.ended_failed,
   ];
 
+  const twelveEnded = Array.from({ length: 12 }, (_, index) => ({
+    ...olderCall({
+      id: `call-history-${index}`,
+      title: `Weekly sync ${12 - index}`,
+      hoursAgo: index * 168,
+    }),
+    createdAt: storyNow - (index + 1) * 168 * 3_600_000,
+  }));
+
+  const showsLatestThenAll = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.click(
+      await canvas.findByText(m.calls_recap_block_heading_count({ count: 12 })),
+    );
+    await expect(await canvas.findAllByRole("article")).toHaveLength(3);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: m.calls_recap_block_show_all({ count: 12 }) }),
+    );
+    await expect(await canvas.findAllByRole("article")).toHaveLength(12);
+  };
+
   const liveByViewer = { ...fixtures.live, createdById: STORY_VIEWER_MEMBER_ID };
 
   const joinableByViewer = { ...fixtures.scheduled_joinable, createdById: STORY_VIEWER_MEMBER_ID };
@@ -427,6 +449,12 @@
 <Story name="Four calls start collapsed" asChild>
   <AvatarDataStoryProvider>
     <CallsBlockPlayground postId="post-four-collapsed" calls={fourEnded} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Twelve calls, latest three then all" asChild play={showsLatestThenAll}>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground postId="post-twelve-calls" calls={twelveEnded} />
   </AvatarDataStoryProvider>
 </Story>
 

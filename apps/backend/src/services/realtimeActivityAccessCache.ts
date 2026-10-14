@@ -1,7 +1,7 @@
-import type { TypingScope } from "@reintersect/effect/schema";
+import type { MemberPresenceOverride, TypingScope } from "@reintersect/effect/schema";
 import type { ActivitySession } from "#services/realtimeActivityAccess";
-import { activityScopeKey } from "@reintersect/effect/schema";
-import { Clock, Duration, Effect } from "effect";
+import { activePresenceOverride, activityScopeKey } from "@reintersect/effect/schema";
+import { Clock, Duration, Effect, Option } from "effect";
 import { RealtimeActivityAccessPolicy } from "#services/realtimeActivityAccess";
 
 const AUTH_CACHE_TTL = Duration.seconds(30);
@@ -16,7 +16,16 @@ export interface PruneConnectionAccessOptions {
   typingScopeKeys: ReadonlySet<string>;
 }
 
+export type OnlineAccess = "denied" | "hidden" | "visible";
+
+interface CachedMemberPresence {
+  readonly expiresAt: number;
+  readonly override: MemberPresenceOverride | null;
+  readonly until: Date | null;
+}
+
 interface ConnectionAccessCache {
+  memberPresence: CachedMemberPresence | null;
   agentConversationAccessExpiresAt: Map<string, number>;
   postAccessExpiresAt: Map<string, number>;
   typingScopeAccessExpiresAt: Map<string, number>;
@@ -35,6 +44,9 @@ const hasFreshAccess = (cache: Map<string, number>, key: string, now: number) =>
 const rememberAccess = (cache: Map<string, number>, key: string, now: number) => {
   cache.set(key, now + Duration.toMillis(AUTH_CACHE_TTL));
 };
+
+const onlineAccessAt = ({ override, until }: CachedMemberPresence, now: number): OnlineAccess =>
+  activePresenceOverride({ override, until, now }) === "invisible" ? "hidden" : "visible";
 
 const pruneAccessCache = (cache: Map<string, number>, keep: ReadonlySet<string>, now: number) => {
   for (const [key, expiresAt] of cache) {
@@ -55,6 +67,7 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
         let cache = connections.get(session.connectionId);
         if (!cache) {
           cache = {
+            memberPresence: null,
             agentConversationAccessExpiresAt: new Map(),
             postAccessExpiresAt: new Map(),
             typingScopeAccessExpiresAt: new Map(),
@@ -107,7 +120,7 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
       /**
        * The subset of scope keys the member may type in. Cache misses are
        * batched per scope kind: one query for posts, one for comments, one
-       * for DM partners — never a query per scope.
+       * for DM partners, one for circles — never a query per scope.
        */
       const allowedTypingScopes = Effect.fn("realtimeActivityAccessCache.allowedTypingScopes")(
         function* (scopes: ReadonlyMap<string, TypingScope>, session: CachedActivitySession) {
@@ -134,17 +147,26 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
           const conversationIds = missed.flatMap((scope) =>
             scope.kind === "agentConversation" ? [scope.conversationId] : [],
           );
+          const teamIds = missed.flatMap((scope) =>
+            scope.kind === "circle" ? [scope.teamId] : [],
+          );
 
-          const [accessiblePosts, allowedComments, allowedPartners, allowedConversations] =
-            yield* Effect.all(
-              [
-                accessiblePostIds(postIds, session),
-                policy.allowedCommentTyping(comments, session),
-                policy.allowedDmPartners(partnerIds, session),
-                policy.allowedAgentConversations(conversationIds, session),
-              ],
-              { concurrency: "unbounded" },
-            );
+          const [
+            accessiblePosts,
+            allowedComments,
+            allowedPartners,
+            allowedConversations,
+            allowedCircles,
+          ] = yield* Effect.all(
+            [
+              accessiblePostIds(postIds, session),
+              policy.allowedCommentTyping(comments, session),
+              policy.allowedDmPartners(partnerIds, session),
+              policy.allowedAgentConversations(conversationIds, session),
+              policy.allowedCircles(teamIds, session),
+            ],
+            { concurrency: "unbounded" },
+          );
 
           const isAllowed = (scope: TypingScope) => {
             switch (scope.kind) {
@@ -156,6 +178,8 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
                 return allowedComments.has(scope.commentId);
               case "agentConversation":
                 return allowedConversations.has(scope.conversationId);
+              case "circle":
+                return allowedCircles.has(scope.teamId);
             }
           };
 
@@ -199,6 +223,41 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
         return true;
       });
 
+      const onlineAccess = Effect.fn("realtimeActivityAccessCache.onlineAccess")(function* (
+        session: CachedActivitySession,
+      ) {
+        const cache = cacheFor(session);
+        const now = yield* Clock.currentTimeMillis;
+
+        if (cache.memberPresence !== null && cache.memberPresence.expiresAt > now) {
+          return onlineAccessAt(cache.memberPresence, now);
+        }
+
+        const member = yield* policy.sessionMemberPresence(session);
+
+        if (Option.isNone(member)) {
+          cache.memberPresence = null;
+          return "denied" as const;
+        }
+
+        const fresh: CachedMemberPresence = {
+          expiresAt: now + Duration.toMillis(AUTH_CACHE_TTL),
+          override: member.value.presenceOverride,
+          until: member.value.presenceOverrideUntil,
+        };
+
+        cache.memberPresence = fresh;
+        return onlineAccessAt(fresh, now);
+      });
+
+      const forgetOnlineAccess = Effect.fn("realtimeActivityAccessCache.forgetOnlineAccess")(
+        (session: CachedActivitySession) =>
+          Effect.sync(() => {
+            const cache = connections.get(session.connectionId);
+            if (cache) cache.memberPresence = null;
+          }),
+      );
+
       const pruneConnectionAccess = Effect.fn("realtimeActivityAccessCache.pruneConnectionAccess")(
         function* (
           session: CachedActivitySession,
@@ -210,6 +269,7 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
           pruneAccessCache(cache.typingScopeAccessExpiresAt, typingScopeKeys, now);
           pruneAccessCache(cache.agentConversationAccessExpiresAt, agentConversationIds, now);
           if (
+            cache.memberPresence === null &&
             cache.postAccessExpiresAt.size === 0 &&
             cache.typingScopeAccessExpiresAt.size === 0 &&
             cache.agentConversationAccessExpiresAt.size === 0
@@ -228,9 +288,11 @@ export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivity
         accessiblePostIds,
         allowedTypingScopes,
         clearConnectionAccess,
+        forgetOnlineAccess,
         isAgentConversationAccessible,
         isPostAccessible,
         isTypingScopeAllowed,
+        onlineAccess,
         pruneConnectionAccess,
       };
     }),

@@ -13,6 +13,7 @@ import type {
   QuoteSource,
   ReferenceContextBody,
   ReferenceContextProjection,
+  ReferenceContextPromptOptions,
   ReferenceContextRecordInput,
 } from "#referenceContext/types";
 import { Array, Duration, Effect, Either, Match, Option } from "effect";
@@ -38,9 +39,12 @@ export interface ReferenceContextHost {
   readonly connected: boolean;
   readonly hostKey: string;
   readonly organizationId: string;
-  readonly postId: string;
+  readonly postId: string | null;
   readonly teamId: string;
 }
+
+export const referenceContextSetting = ({ postId }: Pick<ReferenceContextHost, "postId">) =>
+  postId === null ? ("chat" as const) : ("conversation" as const);
 
 export interface ReferenceContextRecord extends ConnectorResourceRecord {
   readonly goneAt: Date | null;
@@ -79,6 +83,7 @@ export interface ReferenceContextOutcome {
   readonly line: string | null;
   readonly memoryKey: string | null;
   readonly model: string | null;
+  readonly prompt: ReferenceContextPromptOptions | null;
   readonly quote: string | null;
   readonly quoteSource: QuoteSource | null;
   readonly reason: ReferenceContextReason | null;
@@ -92,6 +97,7 @@ const UNWRITTEN = {
   line: null,
   memoryKey: null,
   model: null,
+  prompt: null,
   quote: null,
   quoteSource: null,
   wire: null,
@@ -129,6 +135,7 @@ interface ModelOutcomeOptions {
   readonly model: string;
   readonly output: ReferenceContextOutput;
   readonly projection: ReferenceContextProjection;
+  readonly prompt: ReferenceContextPromptOptions;
 }
 
 const modelOutcome = ({
@@ -138,6 +145,7 @@ const modelOutcome = ({
   model,
   output,
   projection,
+  prompt,
 }: ModelOutcomeOptions) => {
   const ran = {
     ...UNWRITTEN,
@@ -146,6 +154,7 @@ const modelOutcome = ({
     kind: projection.kind,
     latencyMs,
     model,
+    prompt,
     wire: output,
   } as const;
 
@@ -215,21 +224,23 @@ export const decideReferenceContext = Effect.fn("referenceContext.decide")(funct
     return gateOutcome({ kind: projection.kind, prior: input.prior, stop: stop.value });
   }
 
+  const prompt: ReferenceContextPromptOptions = {
+    circleName: host.circleName,
+    decisions: memory.decisions,
+    facts: projection.facts,
+    kindLabel: projection.kindLabel,
+    memories: memory.memories,
+    setting: referenceContextSetting(host),
+    sourceLabel: projection.sourceLabel,
+    text: projection.text,
+    title: projection.title,
+    today: input.today,
+    transcript: input.transcript,
+  };
   const [elapsed, generated] = yield* Effect.timed(
     Effect.either(
       generation.generate({
-        prompt: {
-          circleName: host.circleName,
-          decisions: memory.decisions,
-          facts: projection.facts,
-          kindLabel: projection.kindLabel,
-          memories: memory.memories,
-          sourceLabel: projection.sourceLabel,
-          text: projection.text,
-          title: projection.title,
-          today: input.today,
-          transcript: input.transcript,
-        },
+        prompt,
         trace: {
           authorUserId: host.authorUserId,
           kind: projection.kind,
@@ -250,10 +261,11 @@ export const decideReferenceContext = Effect.fn("referenceContext.decide")(funct
         decidedBy: "model",
         kind: projection.kind,
         latencyMs,
+        prompt,
         reason: "generation",
         status: "failed",
       }) satisfies ReferenceContextOutcome,
     onRight: ({ costUsd, model, output }) =>
-      modelOutcome({ costUsd, input, latencyMs, model, output, projection }),
+      modelOutcome({ costUsd, input, latencyMs, model, output, projection, prompt }),
   });
 });

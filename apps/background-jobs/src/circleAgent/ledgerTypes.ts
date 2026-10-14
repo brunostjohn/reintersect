@@ -1,12 +1,18 @@
 import type { CircleAgentActionEffect } from "@reintersect/database/generatedClient";
 import type { Effect, Option } from "effect";
-import type { listActions, recordActionStarted } from "./turnState";
+import type { listActions, recordActionFinished, recordActionStarted } from "./turnState";
 import type {
   CircleAgentFailureCategory,
   CircleAgentFinishedActionStatus,
   CommittedStartedActionId,
 } from "./turnTypes";
 import { Context } from "effect";
+
+export interface AgentActionStore {
+  readonly listActions: typeof listActions;
+  readonly recordActionStarted: typeof recordActionStarted;
+  readonly recordActionFinished: typeof recordActionFinished;
+}
 
 export interface ActionTarget {
   readonly targetUrl: Option.Option<string>;

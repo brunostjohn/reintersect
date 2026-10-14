@@ -47,17 +47,17 @@
     return "number" in row.target ? `${repository} #${row.target.number}` : repository;
   };
 
-  const label = (row: GithubSearchRow) => [
-    ...[...withoutTypographicDashes(row.directory ?? "")].map((character) => ({
-      character,
-      matched: false,
-      muted: true,
-    })),
-    ...highlightSubsequence(withoutTypographicDashes(row.title), term).map((part) => ({
-      ...part,
-      muted: false,
-    })),
-  ];
+  const label = (row: GithubSearchRow) => {
+    const directory = withoutTypographicDashes(row.directory ?? "");
+
+    return [
+      ...(directory ? [{ text: directory, matched: false, muted: true }] : []),
+      ...highlightSubsequence(withoutTypographicDashes(row.title), term).map((run) => ({
+        ...run,
+        muted: false,
+      })),
+    ];
+  };
 </script>
 
 <div class="p-0.5 pt-1">
@@ -77,13 +77,13 @@
       <GithubStatusIcon kind={row.kind} state={row.state} />
       <span class="min-w-0 flex-1">
         <span class="block truncate text-sm font-medium leading-tight">
-          {#each label(row) as part, index (index)}
+          {#each label(row) as run, index (index)}
             <span
-              class:text-foreground={part.matched}
-              class:font-bold={part.matched}
-              class:font-normal={part.muted}
-              class:text-muted-foreground={part.muted}
-              >{part.character}</span
+              class:text-foreground={run.matched}
+              class:font-bold={run.matched}
+              class:font-normal={run.muted}
+              class:text-muted-foreground={run.muted}
+              >{run.text}</span
             >
           {/each}
         </span>

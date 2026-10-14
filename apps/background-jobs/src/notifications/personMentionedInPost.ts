@@ -1,10 +1,10 @@
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
-import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Array as EffectArray, Option } from "effect";
 import { PersonMentionedInPostPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
+import { conversationTitleParts } from "#lib/notifications/notificationText";
 import {
   ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
   filterCircleNotificationAlertRecipients,
@@ -75,7 +75,7 @@ export const PersonMentionedInPostNotification = createNotification({
       author: post.author,
       mentionedMemberId,
     });
-    const postTitle = yield* convertToPlainText("title", post.title);
+    const title = yield* conversationTitleParts(post);
     const body = yield* summarizePersonMention({
       authorName: author.fullName,
       distinctId: Option.getOrElse(author.userId, () => recipient.userId),
@@ -84,10 +84,10 @@ export const PersonMentionedInPostNotification = createNotification({
       sourceContent: post.content,
       sourceType: "post",
       postId: post.id,
-      postTitle,
+      postTitle: title.plain,
       team: post.team,
     });
-    const subject = yield* personMentionSubject(`${author.firstName} mentioned you in`, post.title);
+    const subject = yield* personMentionSubject(`${author.firstName} mentioned you in`, title.part);
     const tags = ["circles", "posts", "mentions"];
     return {
       tags,

@@ -58,6 +58,7 @@ export interface CircleAgentThreadReply {
   readonly createdAt: Date;
   readonly isSource: boolean;
   readonly reactions: ReadonlyArray<CircleAgentReaction>;
+  readonly surfaced?: ReadonlyArray<string>;
 }
 
 export interface CircleAgentThread {

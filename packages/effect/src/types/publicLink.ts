@@ -8,8 +8,18 @@ import {
   ConnectViewResourcesSchema,
 } from "#schema/connectView";
 import { PassportSchema } from "#types/passport";
+import {
+  PublicChatConversationPayloadSchema,
+  PublicChatMessagePayloadSchema,
+} from "#types/publicChat";
 
-export { type PublicLinkKind, PublicLinkKindSchema } from "#types/publicLinkKind";
+export * from "#types/publicChat";
+export {
+  type PublicLinkKind,
+  PublicLinkKindSchema,
+  type PublicLinkShape,
+  PublicLinkShapeSchema,
+} from "#types/publicLinkKind";
 
 export const PublicChatStepIconSchema = Schema.Literal(
   "alert",
@@ -147,6 +157,16 @@ export const PublicLinkSchema = Schema.Union(
     kind: Schema.Literal("passport"),
     payload: PublicPassportPayloadSchema,
   }),
+  Schema.Struct({
+    ...PublicLinkBaseSchema.fields,
+    kind: Schema.Literal("chatMessage"),
+    payload: PublicChatMessagePayloadSchema,
+  }),
+  Schema.Struct({
+    ...PublicLinkBaseSchema.fields,
+    kind: Schema.Literal("chatConversation"),
+    payload: PublicChatConversationPayloadSchema,
+  }),
 );
 
 export type PublicLink = typeof PublicLinkSchema.Type;
@@ -158,6 +178,7 @@ export const PublicLinkMediaSchema = Schema.Struct({
   kind: Schema.Literal("image", "file", "videoPoster"),
   name: Schema.optional(Schema.String),
   size: Schema.optional(Schema.Number),
+  messageId: Schema.optional(Schema.String),
 });
 
 export type PublicLinkMedia = typeof PublicLinkMediaSchema.Type;

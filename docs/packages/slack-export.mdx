@@ -196,6 +196,14 @@ Circle grouping, the proposal types, and the fold rules are provider-neutral and
 worker maps a fold channel's bot messages with it before `selectBotTimeline`
 (`chatImport/slack/foldBots.ts`).
 
+## Channel type evidence
+
+`readExportManifest` sets `postingRestricted` on a channel when the export says who may post there
+(`is_read_only`, or a non-empty `properties.posting_restricted_to`), and leaves the key out when the
+export says nothing. `slackShapeMessages` turns decoded day-file messages into the shape messages
+`channelShape` counts (author, time, thread reply or not, length). Both feed the channel type
+decision in [`@reintersect/chat-import`](/packages/chat-import#channel-type).
+
 ## Testing
 
 ```sh

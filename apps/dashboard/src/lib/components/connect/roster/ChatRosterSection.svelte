@@ -2,11 +2,11 @@
   import type { ChatRosterPeer } from "./types.ts";
   import ChatPeerGlyph from "@reintersect/connect-svelte/components/ChatPeerGlyph";
   import { m } from "@reintersect/copy/messages";
-  import { Button, Input, Skeleton } from "@reintersect/ui";
+  import { Input } from "@reintersect/ui";
   import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
   import ChatRosterRows from "./ChatRosterRows.svelte";
   import { useChatRosterList } from "./chatRosterList.svelte";
-  import { ROSTER_COPY, ROSTER_ROW_HEIGHT, rosterFrozenDate } from "./rosterPeers.ts";
+  import { ROSTER_COPY, rosterFrozenDate } from "./rosterPeers.ts";
 
   interface Props {
     teamId: string;
@@ -22,15 +22,6 @@
   const synced = $derived(peer.syncedAt !== null);
   const searchable = $derived(synced && (peer.rosterCount > 0 || roster.filtering));
 </script>
-
-{#snippet failure()}
-  <div class="flex min-w-0 items-center justify-between gap-3">
-    <p class="text-[13px] text-muted-foreground" role="alert">{m.connect_roster_load_failed()}</p>
-    <Button variant="ghost" size="sm" class="shrink-0" onclick={roster.retry}>
-      {m.common_actions_retry()}
-    </Button>
-  </div>
-{/snippet}
 
 <section aria-labelledby={titleId} class="space-y-3">
   <div class="flex min-w-0 items-center gap-2">
@@ -64,40 +55,6 @@
       />
     {/if}
 
-    {#if roster.state.kind === "rows"}
-      <ChatRosterRows
-        rows={roster.rows}
-        total={roster.total}
-        label={copy.listLabel()}
-        onEndReached={roster.loadMore}
-      />
-      {#if roster.failed}
-        {@render failure()}
-      {/if}
-    {:else if roster.state.kind === "loading"}
-      <div
-        class="overflow-hidden rounded-xl border border-muted-foreground/20"
-        role="status"
-        aria-label={m.connect_roster_loading()}
-        aria-busy="true"
-      >
-        {#each Array.from({ length: roster.state.rows }, (_, index) => index) as row (row)}
-          <div class="flex items-center gap-3 px-4 sm:px-5" style:height="{ROSTER_ROW_HEIGHT}px">
-            <Skeleton class="size-7 shrink-0 rounded-full" />
-            <Skeleton class="h-3.5 w-32 max-w-[50%]" />
-          </div>
-        {/each}
-      </div>
-    {:else if roster.state.kind === "noMatch"}
-      <p
-        class="rounded-xl border border-muted-foreground/20 px-4 py-5 text-center text-[13px] text-muted-foreground"
-      >
-        {m.common_feedback_no_matches_for({ query: roster.state.search })}
-      </p>
-    {:else if roster.state.kind === "empty"}
-      <p class="text-[13px] text-muted-foreground">{m.connect_roster_empty()}</p>
-    {:else if roster.state.kind === "error"}
-      {@render failure()}
-    {/if}
+    <ChatRosterRows {roster} label={copy.listLabel()} />
   {/if}
 </section>

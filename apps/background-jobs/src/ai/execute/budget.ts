@@ -1,9 +1,13 @@
-import { Array, Option } from "effect";
+import { Array } from "effect";
 
 export const EXECUTE_BRIEF_MAX_CHARS = 48_000;
 export const EXECUTE_BRIEF_POST_BODY_MAX_CHARS = 20_000;
 export const EXECUTE_BRIEF_NOTE_MAX_CHARS = 6000;
 export const EXECUTE_BRIEF_MAX_REPLIES = 100;
+export const EXECUTE_BRIEF_OPENING_MAX_CHARS = 4000;
+export const EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES = 15;
+export const EXECUTE_BRIEF_STREAM_WINDOW_MAX_CHARS = 10_000;
+export const EXECUTE_BRIEF_STREAM_MESSAGE_MAX_CHARS = 1200;
 
 const PARAGRAPH_SEPARATOR = "\n\n";
 
@@ -51,7 +55,5 @@ export const fitReplies = <Reply>({ replies, budget, measure }: FitRepliesOption
   return { shown, firstOmitted: Array.get(replies, shown.length) };
 };
 
-export const firstOmittedReply = <Reply>(
-  fitted: Option.Option<Reply>,
-  overflow: Option.Option<Reply>,
-) => Option.orElse(fitted, () => overflow);
+export const fitNewestReplies = <Reply>({ replies, budget, measure }: FitRepliesOptions<Reply>) =>
+  Array.reverse(fitReplies({ replies: Array.reverse(replies), budget, measure }).shown);

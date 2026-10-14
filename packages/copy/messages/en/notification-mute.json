@@ -1,0 +1,14 @@
+{
+  "notification_mute_one_hour": "For 1 hour",
+  "notification_mute_eight_hours": "For 8 hours",
+  "notification_mute_one_day": "For 24 hours",
+  "notification_mute_one_week": "For 1 week",
+  "notification_mute_indefinite": "Until I turn it back on",
+  "notification_mute_unmute": "Unmute",
+  "notification_mute_mute": "Mute",
+  "notification_mute_input_label": "Mute until",
+  "notification_mute_input_placeholder": "in 3h, until 5pm, monday",
+  "notification_mute_too_far": "Pick a time in the next 30 days",
+  "notification_mute_until_turned_on": "Muted until you turn it back on",
+  "notification_mute_until": "Muted until {time}"
+}

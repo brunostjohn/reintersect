@@ -6,6 +6,7 @@ import type {
   AiGenerationCause,
   AiGenerationError,
 } from "@reintersect/effect/errors";
+import type { AgentMemoryExtractionTrigger } from "@reintersect/effect/services";
 import type { MemoryGenerationCall } from "#memory/observability";
 import type { MemoryModelRoute, MemorySubscriptionFallbackReason } from "#memory/types";
 import { EXTRACTION_PROMPT_VERSION, MemoryExtractionWireSchema } from "@reintersect/agent-memory";
@@ -191,10 +192,11 @@ export interface GenerateSubscriptionMemoryExtractionOptions {
   readonly mode: MemorySourceMode;
   readonly prompt: MemoryExtractionPrompt;
   readonly route: MemorySubscriptionRoute;
+  readonly trigger?: AgentMemoryExtractionTrigger;
 }
 
 export const generateSubscriptionMemoryExtraction = Effect.fn("memory.extraction.subscription")(
-  function* ({ call, mode, prompt, route }: GenerateSubscriptionMemoryExtractionOptions) {
+  function* ({ call, mode, prompt, route, trigger }: GenerateSubscriptionMemoryExtractionOptions) {
     const { durationMs, usage, value } = yield* generateSubscriptionObject({
       instructions: undefined,
       model: route.model,
@@ -208,6 +210,7 @@ export const generateSubscriptionMemoryExtraction = Effect.fn("memory.extraction
         reasoningEffort: route.reasoningEffort,
         mode: mode.personalExtraction ? "personal" : "work",
         sourceKind: mode.sourceKind,
+        trigger,
       }),
       reasoningEffort: route.reasoningEffort,
       schema: MemoryExtractionWireSchema,

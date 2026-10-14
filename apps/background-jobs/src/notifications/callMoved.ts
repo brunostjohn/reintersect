@@ -8,7 +8,57 @@ import {
   loadCallNotificationContent,
 } from "#notifications/callNotificationContent";
 import { resolveInvitedCallRecipients } from "#notifications/callRecipients";
+import { loadPairCallContent } from "#notifications/pairCallContent";
 import { NotificationKeys } from "#notifications/utils";
+
+interface PairCallMovedOptions {
+  readonly callId: string;
+  readonly movedByMemberId: string;
+  readonly previousScheduledForMs: number;
+  readonly scheduleSequence: number;
+}
+
+const pairCallMoved = Effect.fn("CallMovedNotification.pair")(function* ({
+  callId,
+  movedByMemberId,
+  previousScheduledForMs,
+  scheduleSequence,
+}: PairCallMovedOptions) {
+  const content = yield* loadPairCallContent({
+    callId,
+    memberId: movedByMemberId,
+    memberIs: "partner",
+  });
+
+  if (Option.isNone(content)) return;
+
+  const { call, callTitle, partner, timeZone, avatar, tags, deleteKeys, readKeys, data } =
+    content.value;
+
+  if (call.status !== "scheduled" || call.scheduledFor === null) return;
+  if (call.scheduleSequence !== scheduleSequence) return;
+
+  const moverName = partner.firstName?.trim() || partner.name;
+  const startsAt = formatCallTime({ at: call.scheduledFor, timeZone });
+  const previously = formatCallTime({ at: new Date(previousScheduledForMs), timeZone });
+
+  return {
+    tags,
+    deleteKeys,
+    readKeys,
+    subject: callTitle
+      ? `${moverName} moved “${callTitle}” to ${startsAt}`
+      : `${moverName} moved your call to ${startsAt}`,
+    body: `It was ${previously}.`,
+    avatar,
+    data: {
+      ...data,
+      workflow: "call-moved",
+      actor: { id: partner.id, firstName: partner.firstName, lastName: partner.lastName },
+    },
+    redirectUrl: content.value.redirectUrl,
+  };
+});
 
 export const CallMovedNotification = createNotification({
   id: "call-moved",
@@ -34,7 +84,15 @@ export const CallMovedNotification = createNotification({
     const { getFileIfKey } = yield* S3Service;
 
     const content = yield* loadCallNotificationContent(callId);
-    if (Option.isNone(content)) return;
+
+    if (Option.isNone(content)) {
+      return yield* pairCallMoved({
+        callId,
+        movedByMemberId,
+        previousScheduledForMs,
+        scheduleSequence,
+      });
+    }
 
     const { call, callTitle, conversationTitle, data, redirectUrl } = content.value;
     if (call.status !== "scheduled" || call.scheduledFor === null) return;

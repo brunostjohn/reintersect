@@ -155,6 +155,7 @@ export const writeCircleTimeline = async (
     data: Array.map(replies, (reply) => ({
       id: reply.id,
       postId: reply.postId,
+      teamId,
       authorId: reply.authorId,
       content: textDocument(reply.text),
       repliesToId: reply.repliesToId ?? null,

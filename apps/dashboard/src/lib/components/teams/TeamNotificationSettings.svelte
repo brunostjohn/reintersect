@@ -6,9 +6,9 @@
   import BellRing from "@lucide/svelte/icons/bell-ring";
   import { m } from "@reintersect/copy/messages";
   import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
+  import NotificationMuteMenuItem from "$lib/components/notifications/NotificationMuteMenuItem.svelte";
   import CircleAppStreamNotificationItems from "$lib/components/teams/CircleAppStreamNotificationItems.svelte";
   import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
-  import CircleNotificationMuteMenuItem from "$lib/components/teams/CircleNotificationMuteMenuItem.svelte";
 
   interface Props {
     circleMute: CircleNotificationMute;
@@ -63,7 +63,7 @@
   >
     <CircleNotificationModeItems {teamSlug} {notificationMode} />
     <DropdownContextMenu.Separator />
-    <CircleNotificationMuteMenuItem {circleMute} />
+    <NotificationMuteMenuItem mute={circleMute} description={m.circles_mute_description()} />
     {#if teamId}
       <CircleAppStreamNotificationItems {teamId} {teamSlug} />
     {/if}

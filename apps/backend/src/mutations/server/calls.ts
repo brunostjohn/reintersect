@@ -30,11 +30,21 @@ import {
   UnshareCallRecapArgsSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Duration, Effect, Option } from "effect";
+import { insertChatCallEntry } from "#circleChat/callEntry";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const callServerMutators = {
-  create: defineServerEffectMutator(CreateCallArgsSchema, ({ args, ctx }) =>
-    createCallOnServer({ args, ctx, source: "app" }),
+  create: defineServerEffectMutator(
+    CreateCallArgsSchema,
+    Effect.fn("call.create.app")(function* ({ args, ctx }) {
+      yield* createCallOnServer({ args, ctx, source: "app" });
+      yield* insertChatCallEntry({
+        ctx,
+        teamId: args.teamId,
+        postId: args.postId,
+        callId: args.callId,
+      });
+    }),
   ),
   invite: defineServerEffectMutator(
     InviteToCallArgsSchema,
@@ -92,7 +102,12 @@ export const callServerMutators = {
         });
 
       const cancelled = yield* db.call.updateMany({
-        where: { id: callId, status: "scheduled", startedAt: null },
+        where: {
+          id: callId,
+          status: "scheduled",
+          startedAt: null,
+          OR: [{ teamId: { not: null } }, { scheduledFor: { not: null } }],
+        },
         data: { status: "cancelled" },
       });
 
@@ -103,7 +118,7 @@ export const callServerMutators = {
         where: { callId, sentAt: { not: null } },
         select: { id: true },
       });
-      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId });
+      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId ?? undefined });
 
       yield* defer(
         ...Array.map(sentInvites, ({ id }) =>
@@ -164,7 +179,7 @@ export const callServerMutators = {
         previousScheduledForMs,
         scheduleSequence: call.scheduleSequence,
       };
-      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId });
+      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId ?? undefined });
 
       yield* defer(
         ...Array.map(sentInvites, ({ id }) =>
@@ -202,7 +217,7 @@ export const callServerMutators = {
       const call = yield* tx
         .run(builder.call.where("id", "=", callId).one())
         .pipe(Effect.andThen(Option.fromNullable));
-      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId });
+      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId ?? undefined });
 
       yield* defer(
         session.capture("call_renamed", { call_id: callId }),
@@ -221,7 +236,7 @@ export const callServerMutators = {
       const call = yield* tx
         .run(builder.call.where("id", "=", callId).one())
         .pipe(Effect.andThen(Option.fromNullable));
-      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId });
+      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId ?? undefined });
 
       yield* defer(
         session.capture("call_rsvp_recorded", {
@@ -254,7 +269,7 @@ export const callServerMutators = {
       if (call.recapShareToken !== token) return;
 
       const recapShareToken = yield* generateShareToken;
-      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId });
+      const session = analytics.sessionFromCtx(ctx, { circleId: call.teamId ?? undefined });
 
       yield* tx.mutate.call.update({ id: callId, recapShareToken });
       yield* defer(session.capture("call_recap_shared", { call_id: callId }));
@@ -272,7 +287,7 @@ export const callServerMutators = {
 
       if (before === undefined || before.recapShareToken === null) return;
 
-      const session = analytics.sessionFromCtx(ctx, { circleId: before.teamId });
+      const session = analytics.sessionFromCtx(ctx, { circleId: before.teamId ?? undefined });
 
       yield* defer(session.capture("call_recap_unshared", { call_id: callId }));
       yield* defer(invalidatePublicRecaps({ callIds: [callId] }));

@@ -1,3 +1,4 @@
+import type { MemoryScope } from "@reintersect/agent-memory";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { AgentMemory, MEMORY_ROW_SELECT, scopeKey, toMemoryRow } from "@reintersect/agent-memory";
@@ -13,6 +14,7 @@ import {
   ToolExecutionFailedError,
   withSafeToolFailure,
 } from "#ai/tools/lib";
+import { pairAudienceMemoryScope } from "#ai/tools/memoryAudience";
 import { MEMORY_POLICY_GUIDANCE, memoryPolicyFailure } from "#ai/tools/memoryLib";
 import { refreshProfilesPromptly } from "#memory/followups";
 import { MemoryScheduling } from "#memory/scheduling";
@@ -70,21 +72,33 @@ const inAudience = Effect.fn("ai.ForgetLive.inAudience")(function* ({
 }: InAudienceOptions) {
   const db = yield* PrismaService;
 
+  const inScope = (scope: MemoryScope) =>
+    withSafeToolFailure(
+      db.agentMemory.findFirst({
+        where: { id: memoryId, organizationId, scopeKey: scopeKey(scope) },
+        select: { id: true },
+      }),
+    ).pipe(Effect.map((row) => Option.isSome(Option.fromNullable(row))));
+
   return yield* Audience.$match(audience, {
     Caller: () => Effect.succeed(true),
-    Circle: ({ circleId }) =>
-      withSafeToolFailure(
-        db.agentMemory.findFirst({
-          where: {
-            id: memoryId,
-            organizationId,
-            scopeKey: scopeKey({ kind: "circle", organizationId, teamId: circleId }),
-          },
-          select: { id: true },
-        }),
-      ).pipe(Effect.map((row) => Option.isSome(Option.fromNullable(row)))),
+    Circle: ({ circleId }) => inScope({ kind: "circle", organizationId, teamId: circleId }),
+    Pair: (pair) => inScope(pairAudienceMemoryScope({ organizationId, pair })),
   });
 });
+
+const forgetSurface = Audience.$match({
+  Caller: () => "agent_tool" as const,
+  Circle: () => "circle_agent" as const,
+  Pair: () => "dm_agent" as const,
+});
+
+const pairScopes = (audience: Audience, organizationId: string) =>
+  Audience.$match(audience, {
+    Caller: () => Array.empty<MemoryScope>(),
+    Circle: () => Array.empty<MemoryScope>(),
+    Pair: (pair) => [pairAudienceMemoryScope({ organizationId, pair })],
+  });
 
 export const ForgetLive = Effect.fn("ai.ForgetLive")(function* ({
   memoryId,
@@ -98,7 +112,7 @@ export const ForgetLive = Effect.fn("ai.ForgetLive")(function* ({
   const audience = yield* ToolAudience;
 
   const id = presentArgument(memoryId);
-  const surface = Audience.$is("Circle")(audience) ? "circle_agent" : "agent_tool";
+  const surface = forgetSurface(audience);
 
   if (id === undefined) {
     return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.forgetWithoutId);
@@ -115,6 +129,7 @@ export const ForgetLive = Effect.fn("ai.ForgetLive")(function* ({
       reason: presentArgument(reason) ?? null,
       subject,
       surface,
+      scopes: pairScopes(audience, user.orgId),
     }),
   );
 

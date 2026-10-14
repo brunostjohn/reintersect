@@ -32,7 +32,7 @@ const linkSourceRoute = (link: PublicLinkRow): Option.Option<Href> =>
         (id) => ({ pathname: "/agent/[id]", params: { id } }) satisfies Href,
       ),
     ),
-    Match.whenOr("post", "decision", () =>
+    Match.whenOr("post", "decision", "chatConversation", () =>
       Option.map(
         Option.all({
           postId: Option.fromNullable(link.postId),
@@ -41,7 +41,7 @@ const linkSourceRoute = (link: PublicLinkRow): Option.Option<Href> =>
         ({ postId }) => ({ pathname: "/conversation/[id]", params: { id: postId } }) satisfies Href,
       ),
     ),
-    Match.when("passport", () => Option.none()),
+    Match.whenOr("passport", "chatMessage", () => Option.none()),
     Match.exhaustive,
   );
 

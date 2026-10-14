@@ -18,6 +18,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./channelKind": {
+      "types": "./src/channelKind/index.ts",
+      "default": "./src/channelKind/index.ts"
+    },
     "./fold": {
       "types": "./src/fold/index.ts",
       "default": "./src/fold/index.ts"
@@ -29,6 +33,10 @@
     "./ids": {
       "types": "./src/ids.ts",
       "default": "./src/ids.ts"
+    },
+    "./matching": {
+      "types": "./src/matching/index.ts",
+      "default": "./src/matching/index.ts"
     },
     "./proposal": {
       "types": "./src/proposal/index.ts",

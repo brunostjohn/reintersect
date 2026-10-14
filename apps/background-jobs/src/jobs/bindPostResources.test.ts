@@ -981,3 +981,56 @@ describe("BindPostResources dismissals", () => {
     { timeout: 60_000 },
   );
 });
+
+describe("BindPostResources moved messages", () => {
+  const MOVED_TO_POST_ID = "bind-resources-moved-to";
+
+  const MOVED_REPLY_ID = "bind-resources-moved-reply";
+
+  it.effect(
+    "moves a message's bindings to the conversation it was filed into once both rebind",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        flags.extras = false;
+
+        yield* seedPost(paragraph(plain("Where did we land on the digest window?")));
+        yield* seedReply(MOVED_REPLY_ID, paragraph(linked(ISSUE_URL)));
+        yield* bind;
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: MOVED_TO_POST_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: BRUNO_MEMBER_ID,
+            title: paragraph(plain("Linking Linear teams")),
+            content: paragraph(plain("Started from a chat message")),
+          },
+        });
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: MOVED_REPLY_ID },
+          data: { postId: MOVED_TO_POST_ID },
+        });
+
+        yield* BindPostResources.run({ postId: MOVED_TO_POST_ID }, Option.none());
+        yield* bind;
+        yield* bind;
+
+        expect(yield* boundResources()).toEqual([]);
+        expect(yield* occurrences()).toEqual([]);
+        expect(
+          yield* db.postResource.findMany({
+            where: { postId: MOVED_TO_POST_ID },
+            select: { boundBy: true, externalRef: true },
+          }),
+        ).toEqual([{ boundBy: "post", externalRef: ISSUE_REF }]);
+        expect(
+          yield* db.referenceOccurrence.findMany({
+            where: { replyId: MOVED_REPLY_ID },
+            select: { externalRef: true, postId: true },
+          }),
+        ).toEqual([{ externalRef: ISSUE_REF, postId: MOVED_TO_POST_ID }]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});

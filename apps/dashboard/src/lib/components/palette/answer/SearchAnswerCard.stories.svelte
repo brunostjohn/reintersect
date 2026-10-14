@@ -1,6 +1,14 @@
 <script module lang="ts">
   import type { SearchAnswer } from "@reintersect/backend/schema";
+  import type { SearchAnswerState } from "./useSearchAnswer.svelte";
+  import { Command } from "@reintersect/ui";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
+  import {
+    LONG_DECISION_ANSWER,
+    LONG_DECISION_POST,
+    LONG_DECISION_QUERY,
+  } from "./answerStoryFixtures";
   import SearchAnswerCard from "./SearchAnswerCard.svelte";
   import SearchAnswerPlayground from "./SearchAnswerPlayground.svelte";
 
@@ -10,7 +18,9 @@
   });
 
   const FRAME =
-    "mx-auto mt-10 w-[min(calc(100vw-2rem),42rem)] overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground text-primary shadow-lg";
+    "mx-auto mt-10 h-auto w-[min(calc(100vw-2rem),42rem)] overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground text-primary shadow-lg";
+  const PHONE_FRAME = "h-auto w-full rounded-none bg-primary-foreground text-primary";
+  const phoneViewport = { viewport: { value: "mobile1", isRotated: false } };
   const QUERY = "who owns billing and invoicing";
 
   const retry = () => undefined;
@@ -215,82 +225,116 @@
   };
 </script>
 
-<Story name="Loading, nothing shown yet">
-  <div class={FRAME}>
-    <SearchAnswerCard answer={null} query={QUERY} {retry} state="loading" />
-  </div>
+{#snippet card(answer: SearchAnswer | null, state: SearchAnswerState, phone = false)}
+  <Command.Root shouldFilter={false} loop class={phone ? PHONE_FRAME : FRAME}>
+    <SearchAnswerCard
+      {answer}
+      query={answer === LONG_DECISION_ANSWER ? LONG_DECISION_QUERY : QUERY}
+      {retry}
+      {state}
+      {phone}
+    />
+  </Command.Root>
+{/snippet}
+
+<Story name="Loading, nothing shown yet">{@render card(null, "loading")}</Story>
+
+<Story
+  name="Answer on the way"
+  play={async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("status")).toHaveTextContent(
+      "Finding the answer…",
+    );
+  }}
+>
+  {@render card(null, "answering")}
 </Story>
 
-<Story name="Failed">
-  <div class={FRAME}>
-    <SearchAnswerCard answer={null} query={QUERY} {retry} state="error" />
-  </div>
+<Story name="Answer on the way on a phone" globals={phoneViewport}>
+  {@render card(null, "answering", true)}
 </Story>
 
-<Story name="Nothing to answer">
-  <div class={FRAME}>
-    <SearchAnswerCard answer={null} query={QUERY} {retry} state="hidden" />
-  </div>
-</Story>
+<Story name="Failed">{@render card(null, "error")}</Story>
+
+<Story name="Nothing to answer">{@render card(null, "hidden")}</Story>
 
 <Story name="Answered">
   <SearchAnswerPlayground post={MENTION_POST}>
-    <div class={FRAME}>
-      <SearchAnswerCard answer={WITH_MARKDOWN} query={QUERY} {retry} state="populated" />
-    </div>
+    {@render card(WITH_MARKDOWN, "populated")}
   </SearchAnswerPlayground>
 </Story>
 
 <Story name="Answered with a decision">
   <SearchAnswerPlayground post={DECISION_POST}>
-    <div class={FRAME}>
-      <SearchAnswerCard answer={DECIDED} query={QUERY} {retry} state="populated" />
-    </div>
+    {@render card(DECIDED, "populated")}
+  </SearchAnswerPlayground>
+</Story>
+
+<Story
+  name="Long decision answer"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const region = canvas.getByRole("region", { name: "Answer" });
+    const root = canvasElement.querySelector<HTMLElement>("[data-command-root]");
+    const viewport = canvasElement.querySelector<HTMLElement>("[data-scroll-area-viewport]");
+    const [prose] = canvas.getAllByRole("option");
+
+    await expect(region.getBoundingClientRect().height).toBeLessThan(window.innerHeight * 0.5);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+
+    root?.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(canvas.getAllByRole("option").at(-1)).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(prose).toHaveAttribute("aria-selected", "true");
+
+    viewport?.scrollTo({ top: 0 });
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(viewport?.scrollTop).toBeGreaterThan(0));
+    await expect(prose).toHaveAttribute("aria-selected", "true");
+
+    viewport?.scrollTo({ top: viewport.scrollHeight });
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(canvas.getByRole("option", { name: /Open the conversation/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  }}
+>
+  <SearchAnswerPlayground post={LONG_DECISION_POST}>
+    {@render card(LONG_DECISION_ANSWER, "populated")}
+  </SearchAnswerPlayground>
+</Story>
+
+<Story name="Long decision answer on a phone" globals={phoneViewport}>
+  <SearchAnswerPlayground post={LONG_DECISION_POST}>
+    {@render card(LONG_DECISION_ANSWER, "populated", true)}
   </SearchAnswerPlayground>
 </Story>
 
 <Story name="Decision loading">
   <SearchAnswerPlayground post={DECISION_POST} dataState="loading">
-    <div class={FRAME}>
-      <SearchAnswerCard answer={DECIDED} query={QUERY} {retry} state="populated" />
-    </div>
+    {@render card(DECIDED, "populated")}
   </SearchAnswerPlayground>
 </Story>
 
 <Story name="Decision error">
   <SearchAnswerPlayground post={DECISION_POST} dataState="error">
-    <div class={FRAME}>
-      <SearchAnswerCard answer={DECIDED} query={QUERY} {retry} state="populated" />
-    </div>
+    {@render card(DECIDED, "populated")}
   </SearchAnswerPlayground>
 </Story>
 
 <Story name="Decision unavailable">
-  <SearchAnswerPlayground>
-    <div class={FRAME}>
-      <SearchAnswerCard answer={DECIDED} query={QUERY} {retry} state="populated" />
-    </div>
-  </SearchAnswerPlayground>
+  <SearchAnswerPlayground>{@render card(DECIDED, "populated")}</SearchAnswerPlayground>
 </Story>
 
-<Story name="Answered with many citations">
-  <div class={FRAME}>
-    <SearchAnswerCard answer={MANY_CITATIONS} query={QUERY} {retry} state="populated" />
-  </div>
-</Story>
+<Story name="Answered with many citations">{@render card(MANY_CITATIONS, "populated")}</Story>
 
 <Story name="Answered from a call">
-  <SearchAnswerPlayground>
-    <div class={FRAME}>
-      <SearchAnswerCard answer={FROM_A_CALL} query={QUERY} {retry} state="populated" />
-    </div>
-  </SearchAnswerPlayground>
+  <SearchAnswerPlayground>{@render card(FROM_A_CALL, "populated")}</SearchAnswerPlayground>
 </Story>
 
 <Story name="Answered with a link">
-  <SearchAnswerPlayground>
-    <div class={FRAME}>
-      <SearchAnswerCard answer={LINKED} query={QUERY} {retry} state="populated" />
-    </div>
-  </SearchAnswerPlayground>
+  <SearchAnswerPlayground>{@render card(LINKED, "populated")}</SearchAnswerPlayground>
 </Story>

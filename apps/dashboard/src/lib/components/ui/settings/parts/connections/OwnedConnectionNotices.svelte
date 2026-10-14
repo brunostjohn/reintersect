@@ -43,7 +43,7 @@
     <Button
       variant="outline"
       size="sm"
-      class="shrink-0 text-[13px]"
+      class="shrink-0 self-center text-[13px]"
       disabled={reconnecting}
       onclick={() => onReconnect(connection)}
     >

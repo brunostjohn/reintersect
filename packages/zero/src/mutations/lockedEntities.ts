@@ -4,6 +4,7 @@ import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import {
   bySlug,
+  hasActiveTeamMemberBySession,
   hasTeamAccessBySession,
   inAccessiblePostBySession,
   inAccessibleTeamBySession,
@@ -181,13 +182,39 @@ export const findLockedCommentPost = Effect.fn("locking.findLockedCommentPost.cl
     .one();
   const candidate = yield* tx.run(commentQuery).pipe(Effect.andThen(Option.fromNullable));
 
-  yield* lockPostRow(candidate.postId);
+  yield* lockPostRow(yield* Option.fromNullable(candidate.postId));
 
   const comment = yield* tx.run(commentQuery).pipe(Effect.andThen(Option.fromNullable));
   const post = yield* Option.fromNullable(comment.post);
 
-  return { comment, post };
+  return { comment: { ...comment, postId: post.id }, post };
 });
+
+export const findLockedCircleMessage = Effect.fn("locking.findLockedCircleMessage.client")(
+  function* ({ commentId, ctx }: FindLockedCommentPostOptions) {
+    const tx = yield* TransactionService;
+
+    const messageQuery = builder.teamMessageBoardPostComment
+      .where("id", "=", commentId)
+      .where(({ or, exists }) =>
+        or(
+          exists("team", hasActiveTeamMemberBySession(ctx)),
+          exists("post", inAccessibleTeamBySession(ctx)),
+        ),
+      )
+      .related("post")
+      .one();
+    const candidate = yield* tx.run(messageQuery).pipe(Effect.andThen(Option.fromNullable));
+    const teamId = yield* Option.fromNullable(candidate.teamId ?? candidate.post?.teamId);
+
+    yield* lockTeamRow(teamId);
+    yield* Effect.transposeMapOption(Option.fromNullable(candidate.postId), lockPostRow);
+
+    const comment = yield* tx.run(messageQuery).pipe(Effect.andThen(Option.fromNullable));
+
+    return { comment, teamId, post: Option.fromNullable(comment.post) };
+  },
+);
 
 interface FindLockedAccessibleMessageOptions {
   messageId: string;

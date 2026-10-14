@@ -3,6 +3,7 @@ import { PrismaClientService, PrismaService } from "@reintersect/database/effect
 import { materializePostEvents, materializeTeamFeedEvents } from "@reintersect/database/events";
 import { PrismaClient } from "@reintersect/database/generatedClient";
 import { Config, Console, Effect, Layer, Schema } from "effect";
+import { writeSeedConversationSurfaces } from "./circleChat";
 import { seedPollPlayground } from "./polls";
 
 class PollSeedEnvironmentError extends Schema.TaggedError<PollSeedEnvironmentError>()(
@@ -53,5 +54,6 @@ await Effect.gen(function* () {
     { discard: true },
   );
   yield* Effect.promise(() => materializeTeamFeedEvents(db, result.teamId));
+  yield* writeSeedConversationSurfaces([result.teamId]);
   yield* Console.log(JSON.stringify(result, null, 2));
 }).pipe(Effect.provide(PrismaService.Default.pipe(Layer.provideMerge(client))), Effect.runPromise);

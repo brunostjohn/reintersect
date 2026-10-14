@@ -11,7 +11,12 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Prisma } from "@reintersect/database/generatedClient";
+import { isChatCapableCircle } from "@reintersect/database/circleChat";
+import {
+  CHAT_CAPABLE_PEER_SELECT,
+  writeConversationSurface,
+} from "@reintersect/database/circleChat/prisma";
+import { Prisma, type TeamKind } from "@reintersect/database/generatedClient";
 import {
   buildSortPath,
   clampSortPath,
@@ -22,7 +27,12 @@ import {
 import {
   agentConversationTypingRedisKey,
   agentConversationViewingRedisKey,
+  circleChatViewingRedisKey,
   connectorLinkOfTarget,
+  E2E_SWITCHABLE_FLAGS,
+  type E2eFlagSwitch,
+  E2eFlagSwitchSchema,
+  messageViewingRedisKey,
   parseConnectorResourceUrl,
   parseReintersectReferenceLocation,
   REALTIME_ACTIVITY_VIEWING_TTL,
@@ -43,6 +53,11 @@ import {
   Schedule,
   Schema,
 } from "effect";
+import {
+  expectCircleOpen,
+  expectConversationOpen,
+  waitForAppStartup,
+} from "$e2e/fixtures/circleSurface";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
 
@@ -61,7 +76,7 @@ const TestLayer = Layer.mergeAll(TestPrismaLayer, RedisClientService.Default).pi
 const DEFAULT_INVITE_EXPIRY_DAYS = 7;
 const DEFAULT_TRIAL_DAYS = 30;
 
-const TestRuntime = ManagedRuntime.make(TestLayer);
+export const TestRuntime = ManagedRuntime.make(TestLayer);
 
 const isDeadlock = (error: unknown) =>
   error instanceof Error && /deadlock detected/i.test(error.message);
@@ -98,7 +113,13 @@ const deleteTestUser = Effect.fn("deleteTestUser")(function* (userId: string) {
         yield* db.user.deleteMany({ where: { id: userId } });
       }),
     )
-    .pipe(retryOnDeadlock);
+    .pipe(
+      retryOnDeadlock,
+      Effect.retry({
+        while: (error) => error._tag === "PrismaForeignKeyConstraintError",
+        schedule: CONTENDED_DELETE_RETRY,
+      }),
+    );
 });
 
 const deleteTestWorkspace = Effect.fn("deleteTestWorkspace")(function* (organizationId: string) {
@@ -254,7 +275,38 @@ const workspaceSlug = async (organizationId: string) =>
     return organization.slug;
   }).pipe(TestRuntime.runPromise);
 
+export type WorkspaceCircleChat = "off" | "workerOn";
+
+const CIRCLE_CHAT_SWITCHES = {
+  off: { e2eFlagsOff: E2E_SWITCHABLE_FLAGS, e2eWorkerFlagsOn: [] },
+  workerOn: { e2eFlagsOff: [], e2eWorkerFlagsOn: E2E_SWITCHABLE_FLAGS },
+} as const satisfies Record<WorkspaceCircleChat, E2eFlagSwitch>;
+
+const circleChatSwitchMetadata = (circleChat: WorkspaceCircleChat) =>
+  Schema.encodeSync(E2eFlagSwitchSchema)(CIRCLE_CHAT_SWITCHES[circleChat]);
+
+interface SetWorkspaceCircleChatOptions {
+  circleChat: WorkspaceCircleChat;
+  organizationId: string;
+}
+
+export const setWorkspaceCircleChat = async ({
+  circleChat,
+  organizationId,
+}: SetWorkspaceCircleChatOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.organization.update({
+      where: { id: organizationId },
+      data: { metadata: circleChatSwitchMetadata(circleChat) },
+    });
+
+    return { circleChat, organizationId };
+  }).pipe(TestRuntime.runPromise);
+
 interface TestWorkspaceInfo {
+  circleChat?: WorkspaceCircleChat;
   name?: string;
   provisioning?: BetterAuthWorkspaceProvisioning;
   slug?: string;
@@ -270,6 +322,7 @@ interface BetterAuthWorkspaceProvisioning {
 }
 
 export const createTestWorkspace = async ({
+  circleChat,
   name = `E2E Workspace ${shortId()}`,
   provisioning,
   slug = `e2e-ws-${shortId()}`.toLowerCase(),
@@ -285,6 +338,10 @@ export const createTestWorkspace = async ({
     const workspace = Schema.decodeUnknownSync(CreatedWorkspace)(await response.json());
 
     try {
+      if (circleChat !== undefined) {
+        await setWorkspaceCircleChat({ circleChat, organizationId: workspace.id });
+      }
+
       await provisioning.session.setActiveOrganization(workspace.id);
       await setWorkspaceTrialDaysRemaining(workspace.id, trialDays);
       return {
@@ -302,7 +359,12 @@ export const createTestWorkspace = async ({
   return Effect.gen(function* () {
     const db = yield* PrismaService;
     const org = yield* db.organization.create({
-      data: { id: createId(), name, slug },
+      data: {
+        id: createId(),
+        name,
+        slug,
+        metadata: circleChat === undefined ? undefined : circleChatSwitchMetadata(circleChat),
+      },
     });
     const trialStart = new Date();
     const trialEnd = new Date(trialStart.getTime() + Duration.toMillis(Duration.days(trialDays)));
@@ -329,10 +391,23 @@ export const createTestWorkspace = async ({
   }).pipe(TestRuntime.runPromise);
 };
 
+const isChatCircle = async (teamId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const team = yield* db.team.findUniqueOrThrow({
+      where: { id: teamId },
+      select: { kind: true, connectPeer: { select: CHAT_CAPABLE_PEER_SELECT } },
+    });
+
+    return team.kind === "chat" && isChatCapableCircle(team);
+  }).pipe(TestRuntime.runPromise);
+
 export interface TestCircle {
   deleteCircle: () => Promise<void>;
   emoji: string;
   id: string;
+  kind: TeamKind;
   name: string;
   navigateTo: (options: NavigateToCircleOptions) => Promise<void>;
   navigateToSettings: (options: NavigateToCircleSettingsOptions) => Promise<void>;
@@ -361,6 +436,7 @@ const CIRCLE_SETTINGS_SECTION_NAMES = {
 interface CreateCircleOptions {
   emoji?: string;
   external?: boolean;
+  kind?: TeamKind;
   members?: readonly CreateCircleMemberOptions[];
   name?: string;
   organizationId: string;
@@ -377,6 +453,7 @@ interface CreateCircleMemberOptions {
 export const createCircle = async ({
   emoji = "🧪",
   external = false,
+  kind = "chat",
   members = [],
   name = `E2E Circle ${shortId()}`,
   organizationId,
@@ -391,6 +468,7 @@ export const createCircle = async ({
         emoji,
         external,
         id: createId(),
+        kind,
         name,
         orgId: organizationId,
         slug,
@@ -416,16 +494,17 @@ export const createCircle = async ({
       deleteCircle: () => deleteTestCircle(circle.id).pipe(TestRuntime.runPromise),
       emoji: circle.emoji,
       id: circle.id,
+      kind: circle.kind,
       name: circle.name,
       navigateTo: async ({ page }: NavigateToCircleOptions) => {
         await page.goto(`/circles/${circle.slug}`, { waitUntil: "load" });
         await expect(page).toHaveURL(`/circles/${circle.slug}`);
-        await expect(
-          page.locator("#team-wrapper").getByText(circle.name, { exact: true }),
-        ).toBeVisible({
-          timeout: 30_000,
+        await expectCircleOpen({
+          page,
+          name: circle.name,
+          chatCircle: await isChatCircle(circle.id),
         });
-        await expect(page.getByTestId("app-startup")).toHaveCount(0, { timeout: 30_000 });
+        await waitForAppStartup(page);
       },
       navigateToSettings: async ({ page, section }: NavigateToCircleSettingsOptions) => {
         const url = `/settings/circle/${circle.slug}/${section ?? "general"}`;
@@ -627,7 +706,7 @@ export const createPost = async ({
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const id = createId();
-    const post = yield* db.$transaction(
+    const { post, feedEventId } = yield* db.$transaction(
       Effect.gen(function* () {
         yield* db.$queryRaw(
           Prisma.sql`SELECT "id" FROM "Team" WHERE "id" = ${circle.id} FOR UPDATE`,
@@ -683,9 +762,15 @@ export const createPost = async ({
           },
         });
 
-        return createdPost;
+        return { post: createdPost, feedEventId: eventId };
       }),
     );
+
+    yield* writeConversationSurface({
+      postId: post.id,
+      title: { titleText: title, titleSource: "person" },
+      feedEventId: Option.some(feedEventId),
+    });
 
     return {
       deletePost: () => deleteTestPost(post.id).pipe(TestRuntime.runPromise),
@@ -694,10 +779,13 @@ export const createPost = async ({
         const url = `/circles/${circle.slug}/conversation/${post.id}`;
         await page.goto(url, { waitUntil: "load" });
         await expect(page).toHaveURL(url);
-        await expect(page.getByTestId("postTitle").getByText(title)).toBeVisible({
-          timeout: 30_000,
+        await expectConversationOpen({
+          page,
+          postId: post.id,
+          title,
+          chatCircle: await isChatCircle(circle.id),
         });
-        await expect(page.getByTestId("app-startup")).toHaveCount(0, { timeout: 30_000 });
+        await waitForAppStartup(page);
       },
       title,
       url: `/circles/${circle.slug}/conversation/${post.id}`,
@@ -1179,6 +1267,18 @@ export const getMessageContentText = async (messageId: string) =>
     return JSON.stringify(message.content);
   }).pipe(TestRuntime.runPromise);
 
+export const getCircleKind = async (teamId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const team = yield* db.team.findUniqueOrThrow({
+      where: { id: teamId },
+      select: { kind: true },
+    });
+
+    return team.kind;
+  }).pipe(TestRuntime.runPromise);
+
 export const getTestMemberProfile = async (memberId: string) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
@@ -1239,6 +1339,12 @@ export const getLiveAgentViewingMemberIds = async (conversationId: string) =>
 
 export const getLiveAgentTypingMemberIds = async (conversationId: string) =>
   livePresenceMemberIds(agentConversationTypingRedisKey(conversationId));
+
+export const getLiveCircleChatViewingMemberIds = async (teamId: string) =>
+  livePresenceMemberIds(circleChatViewingRedisKey(teamId));
+
+export const getLiveDmViewingMemberIds = async (memberIdA: string, memberIdB: string) =>
+  livePresenceMemberIds(messageViewingRedisKey(memberIdA, memberIdB));
 
 const setWorkspaceTrialDaysRemainingEffect = Effect.fn("setWorkspaceTrialDaysRemaining")(function* (
   organizationId: string,

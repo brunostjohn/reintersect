@@ -1,20 +1,44 @@
+enum MemberChatMessageKind {
+  message
+  call
+  system
+  moveLink
+  agent
+}
+
 model MemberChatMessage {
   id                      String                      @id @default(cuid())
   /// [TiptapDocument]
   content                 Json
+  kind                    MemberChatMessageKind       @default(message)
+  callId                  String?
+  systemData              Json?
   createdAt               DateTime                    @default(now())
   updatedAt               DateTime                    @updatedAt
   editedAt                DateTime?
+  mentionedOutsideMemberIds String[]                  @default([])
   fromMemberId            String
   fromMember              Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
   toMemberId              String
   toMember                Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
+  replyToMessageId        String?
+  replyToMessage          MemberChatMessage?          @relation("DmInlineReply", fields: [replyToMessageId], references: [id], onDelete: SetNull)
+  inlineReplies           MemberChatMessage[]         @relation("DmInlineReply")
+  attachments             FileUpload[]
   reactions               MemberChatMessageReaction[] @relation("message")
   memberChatConversations MemberChatConversation[]    @relation("lastReadMessage")
   chatImportDirectMessage ChatImportDirectMessage?
 
+  memberPromises MemberPromise[]
+  followUps      FollowUp[]
+  agentMemoryProvenance AgentMemoryProvenance[]
+  referenceOccurrences  ReferenceOccurrence[]
+  agentReactions        DmAgentReaction[]
+  call                    Call?                    @relation(fields: [callId], references: [id], onDelete: SetNull)
   @@index([fromMemberId, toMemberId, createdAt(sort: Asc)])
   @@index([toMemberId, fromMemberId, createdAt(sort: Asc)])
+  @@index([replyToMessageId])
+  @@index([callId])
 }
 
 model MemberChatMessageReaction {
@@ -56,9 +80,25 @@ model MemberFavourite {
   @@index([memberAgentConversationId])
 }
 
+model MemberPersonPin {
+  id             String   @id @default(cuid())
+  memberId       String
+  member         Member   @relation("MemberPersonPinOwner", fields: [memberId], references: [id], onDelete: Cascade)
+  pinnedMemberId String
+  pinnedMember   Member   @relation("MemberPersonPinTarget", fields: [pinnedMemberId], references: [id], onDelete: Cascade)
+  position       String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([memberId, pinnedMemberId])
+  @@index([memberId, position])
+  @@index([pinnedMemberId])
+}
+
 enum ConversationNudgeKind {
   decide
   execute
+  agreed
 }
 
 model MemberConversationNudgeDismissal {
@@ -75,20 +115,21 @@ model MemberConversationNudgeDismissal {
 }
 
 model MemberChatConversation {
-  id                   String             @id @default(cuid())
-  fromMemberId         String
-  fromMember           Member             @relation(fields: [fromMemberId], references: [id], name: "fromMember")
-  toMemberId           String
-  toMember             Member             @relation(fields: [toMemberId], references: [id], name: "toMember")
-  lastReadMessageId    String?
-  lastReadMessage      MemberChatMessage? @relation("lastReadMessage", fields: [lastReadMessageId], references: [id], onDelete: SetNull)
-  unreadCount          Int                @default(0)
-  messageCount         Int                @default(0)
-  eventCount           Int                @default(0)
-  markedUnreadAt       DateTime?
-  notificationsMutedAt DateTime?
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  id                      String             @id @default(cuid())
+  fromMemberId            String
+  fromMember              Member             @relation(fields: [fromMemberId], references: [id], name: "fromMember")
+  toMemberId              String
+  toMember                Member             @relation(fields: [toMemberId], references: [id], name: "toMember")
+  lastReadMessageId       String?
+  lastReadMessage         MemberChatMessage? @relation("lastReadMessage", fields: [lastReadMessageId], references: [id], onDelete: SetNull)
+  unreadCount             Int                @default(0)
+  messageCount            Int                @default(0)
+  eventCount              Int                @default(0)
+  markedUnreadAt          DateTime?
+  notificationsMutedAt    DateTime?
+  notificationsMutedUntil DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
 
   @@unique([fromMemberId, toMemberId])
   @@index([toMemberId])

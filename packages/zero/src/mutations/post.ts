@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import { deterministicUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
   ConnectorResourceProviderSchema,
@@ -16,8 +17,15 @@ import {
   isTeamAdminOrOwner,
   type SessionCtx,
 } from "#helpers/index";
-import { maxActivityId } from "#mutations/activity";
 import { promoteLockedAppConversation } from "#mutations/appConversation";
+import { unfileBeforeConversationDelete } from "#mutations/circleChat/replyRows";
+import { logTombstones, recordCorrection } from "#mutations/circleChat/serverHooks";
+import {
+  insertConversationSurface,
+  removeConversationSurface,
+  surfaceTitle,
+} from "#mutations/circleChat/surface";
+import { joinCircle } from "#mutations/circleMembership";
 import { ensurePostFollow } from "#mutations/comment.utils";
 import { deletePollRecords, syncDocumentPolls } from "#mutations/documentPolls";
 import {
@@ -31,6 +39,7 @@ import { lockPostRow } from "#mutations/locking";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 import { postDraftClientMutators } from "#mutations/postDraft";
+import { markPostSubscriberRead } from "#mutations/postSubscriberRead";
 import { remapReactionAnchors } from "#mutations/reactionAnchors";
 import {
   type PostNotificationPreferenceAction,
@@ -135,17 +144,8 @@ const clearPostUnreadActivity = Effect.fn("post.clearUnreadActivity.client")(fun
         hasUnreadActivity: false,
         lastSeenActivityId: currentActivityId,
       }),
-    onSome: (existing) => {
-      if (!existing.hasUnreadActivity && existing.lastSeenActivityId === currentActivityId) {
-        return Effect.void;
-      }
-
-      return tx.mutate.teamMessageBoardPostSubscriber.update({
-        id: existing.id,
-        hasUnreadActivity: false,
-        lastSeenActivityId: maxActivityId(existing.lastSeenActivityId, currentActivityId),
-      });
-    },
+    onSome: (existing) =>
+      markPostSubscriberRead({ subscriber: existing, seenActivityId: currentActivityId }),
   });
 
   return true;
@@ -316,6 +316,7 @@ export const postClientMutators = {
       });
 
       yield* assertCircleWritable(team.id);
+      yield* joinCircle({ teamId: team.id, ctx, source: "message" });
 
       yield* tx.mutate.teamMessageBoardPost.insert({
         id,
@@ -329,6 +330,7 @@ export const postClientMutators = {
         eventCount: 0,
         appEventCount: 0,
         seeded: false,
+        fromChat: false,
       });
 
       const publishedContent = yield* syncDocumentPolls({
@@ -362,6 +364,15 @@ export const postClientMutators = {
         activityId: eventId,
       });
 
+      yield* insertConversationSurface({
+        postId: id,
+        teamId: team.id,
+        ...surfaceTitle({ title, aiGeneratedTitle: null }),
+        createdAt,
+        feedEventId: eventId,
+        participantMemberIds: [ctx.memberId],
+      });
+
       yield* Option.match(Option.fromNullable(draftId), {
         onNone: () => Effect.void,
         onSome: (consumedDraftId) =>
@@ -381,7 +392,11 @@ export const postClientMutators = {
 
       yield* assertCircleWritable(team.id);
 
-      const countedInTeam = post.appStreamId === null || post.promotedAt !== null;
+      const countedInTeam =
+        (post.appStreamId === null && !post.fromChat) || post.promotedAt !== null;
+
+      yield* unfileBeforeConversationDelete({ postId, teamId: team.id, actorId: ctx.memberId });
+      yield* removeConversationSurface(postId);
 
       const feedEventMaybe = yield* tx
         .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
@@ -398,6 +413,10 @@ export const postClientMutators = {
       yield* tx.mutate.teamMessageBoardPost.delete({
         id: postId,
       });
+      yield* Effect.when(
+        logTombstones({ teamId: team.id, kind: "conversation", entityIds: [postId] }),
+        () => !post.fromChat,
+      );
 
       yield* adjustLockedTeamCounters({
         teamId: team.id,
@@ -439,6 +458,31 @@ export const postClientMutators = {
         editedAt: now,
         updatedAt: now,
       });
+
+      const { titleText, titleSource } = surfaceTitle({ title, aiGeneratedTitle: null });
+      const card = yield* tx.run(builder.conversationCard.where("id", "=", id).one());
+
+      yield* tx.mutate.conversationCard
+        .update({ id, titleText, titleSource, updatedAt: now })
+        .pipe(Effect.when(() => card !== undefined && titleSource === "person"));
+      yield* Effect.transposeMapOption(
+        Option.filter(
+          Option.fromNullable(card),
+          (current) => titleSource === "person" && current.titleText !== titleText,
+        ),
+        (current) =>
+          recordCorrection({
+            id: deterministicUlid(now, `rename:${id}`),
+            teamId: post.teamId,
+            kind: "rename",
+            actorId: ctx.memberId,
+            fromPostId: id,
+            toPostId: id,
+            fromTitle: current.titleText,
+            toTitle: titleText,
+            cardRevision: current.revision,
+          }),
+      );
 
       const reactions = yield* tx.run(
         builder.teamMessageBoardPostReaction.where("postId", "=", id),

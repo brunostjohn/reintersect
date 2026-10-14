@@ -14,7 +14,7 @@ import { callPath } from "./callPaths";
 import { type CallLeaveVia, CallSession } from "./callSession.svelte";
 
 export interface CallRouteCall {
-  readonly teamId: string;
+  readonly teamId: string | null;
   readonly scheduledFor: number | null;
   readonly startedAt: number | null;
   readonly timelineOriginMs: number | null;
@@ -27,9 +27,18 @@ export interface CallRouteApi extends CallRoomApi {
 
 export type CallRouteParticipantKind = "member" | "external";
 
-export interface CallRouteOptions {
+interface CircleCallRouteHome {
   readonly teamSlug: string;
   readonly postId: string;
+}
+
+interface DmCallRouteHome {
+  readonly partnerMemberId: string;
+}
+
+type CallRouteHome = CircleCallRouteHome | DmCallRouteHome;
+
+export type CallRouteOptions = CallRouteHome & {
   readonly callId: string;
   readonly entry: CallEntryState | undefined;
   readonly call: () => CallRouteCall;
@@ -38,7 +47,12 @@ export interface CallRouteOptions {
   readonly api?: CallRouteApi;
   readonly participantKind?: CallRouteParticipantKind;
   readonly memberWorkspace?: () => string | null;
-}
+};
+
+const homePath = (home: CallRouteHome) =>
+  "partnerMemberId" in home
+    ? resolve(`/people/${home.partnerMemberId}`)
+    : resolve(`/circles/${home.teamSlug}/conversation/${home.postId}`);
 
 const NOT_JOINABLE: Record<CallNotJoinableReason, string> = {
   tooEarly: m.calls_not_joinable_too_early(),
@@ -93,9 +107,7 @@ export class CallRouteController {
   }
 
   get conversationPath() {
-    const { teamSlug, postId } = this.#options;
-
-    return resolve(`/circles/${teamSlug}/conversation/${postId}`);
+    return homePath(this.#options);
   }
 
   join = (choice: CallMediaChoice) => this.#join(choice, false);
@@ -133,13 +145,13 @@ export class CallRouteController {
   }
 
   async #join(choice: CallMediaChoice, previewSkipped: boolean) {
-    const { postId, callId, entry } = this.#options;
+    const { callId, entry } = this.#options;
     const call = this.#options.call();
 
     this.#joinFailed = false;
     analytics.capture("call_join_requested", {
-      post_id: postId,
-      target_circle_id: call.teamId,
+      post_id: "postId" in this.#options ? this.#options.postId : undefined,
+      target_circle_id: call.teamId ?? undefined,
       call_id: callId,
       mode: call.scheduledFor === null ? "instant" : "scheduled",
       source: entry?.source ?? "direct",
@@ -169,7 +181,7 @@ export class CallRouteController {
   async #refused(error: unknown) {
     const failure = error instanceof CallApiError ? error.failure : null;
 
-    if (failure?.kind === "anotherCallLive") {
+    if (failure?.kind === "anotherCallLive" && "teamSlug" in this.#options) {
       const { teamSlug, entry } = this.#options;
       const target = callPath({ teamSlug, postId: failure.postId, callId: failure.callId });
 

@@ -4,7 +4,7 @@
   import { decodeUlidTime } from "@reintersect/database/ulid";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { circlePath } from "@reintersect/effect/schema";
-  import { DecisionMentionCard, getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
+  import { conversationTitleLabel, DecisionMentionCard } from "@reintersect/tiptap-svelte";
   import { HoverCard, Skeleton, useIsPhone, useTimestamp } from "@reintersect/ui";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useZero } from "$lib/components/zero";
@@ -19,9 +19,10 @@
     teamId: string;
     live?: boolean;
     open?: boolean;
+    formatTime?: (at: Date) => string;
   }
 
-  let { event, teamId, live = false, open = $bindable(false) }: Props = $props();
+  let { event, teamId, live = false, open = $bindable(false), formatTime }: Props = $props();
 
   const z = useZero();
   const isPhone = useIsPhone();
@@ -54,6 +55,8 @@
   const compactTime = useTimestamp(() => ({ time: eventDate, live, format: "compact" }));
   const dateTime = useTimestamp(() => ({ time: eventDate, live: false, format: "date" }));
   const eventTimeLabel = $derived.by(() => {
+    if (formatTime) return formatTime(eventDate);
+
     const compact = compactTime.time;
     if (compact === undefined) return "";
     if (compact === "now") return m.common_time_just_now();
@@ -154,7 +157,7 @@
       circleName={circle?.name}
       circleEmoji={circle?.emoji}
       circleHref={circle?.slug ? circlePath({ teamSlug: circle.slug }) : undefined}
-      parentTitle={getPostMentionDisplayLabel(decision.post?.title, m.common_labels_untitled_conversation())}
+      parentTitle={conversationTitleLabel(decision.post, m.common_labels_untitled_conversation())}
       title={decision.titleText}
       content={decision.document}
       createdAt={decision.createdAt}

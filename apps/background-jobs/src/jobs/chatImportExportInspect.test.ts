@@ -8,6 +8,7 @@ import { makeSlackStub, S3TestLayer } from "@reintersect/effect/test";
 import { buildExportZip } from "@reintersect/slack-export/testing";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Cause, ConfigProvider, Effect, Layer, Option, Ref, Stream } from "effect";
+import { historyModeLayer } from "#chatImport/chatMode";
 import { ARCHIVE_EXPORT, ARCHIVE_IDS } from "#chatImport/discord/archive/testFixtures";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { ChatImportExportInspect } from "#jobs/chatImportExportInspect";
@@ -108,6 +109,7 @@ const SlackStub = Layer.succeed(Slack, Slack.make(makeSlackStub()));
 const testLayer = Layer.mergeAll(
   MemorySchedulingNoop,
   createAllDbsLayer({ seed: true }),
+  historyModeLayer("archive"),
   ChatImportSchedulingTest,
   objectStore,
   BunFileSystem.layer,
@@ -143,6 +145,7 @@ const confirmingLayer = Layer.provideMerge(
   Layer.mergeAll(
     MemorySchedulingNoop,
     createAllDbsLayer({ seed: true }),
+    historyModeLayer("archive"),
     ChatImportSchedulingTest,
     BunFileSystem.layer,
     EncryptionLayer,

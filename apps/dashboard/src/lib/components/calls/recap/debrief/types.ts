@@ -56,13 +56,14 @@ export interface DebriefTeamInput {
 
 export interface DebriefPostInput {
   readonly id: string;
+  readonly title?: unknown;
   readonly aiGeneratedTitle: string | null;
   readonly team?: DebriefTeamInput | undefined;
 }
 
 export interface DebriefCallInput {
   readonly id: string;
-  readonly postId: string;
+  readonly postId: string | null;
   readonly title: string | null;
   readonly startedAt: number | null;
   readonly post?: DebriefPostInput | undefined;
@@ -105,7 +106,7 @@ export interface DebriefRowInput {
 
 export interface RecapDebriefInputs {
   readonly callId: string;
-  readonly teamId: string;
+  readonly teamId: string | null;
   readonly summaryAt: number | null;
   readonly transcriptVersion: number;
   readonly markKept?: (memoryId: string) => Promise<CallPromiseKeepOutcome>;

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type HomeSetupScenario = "loading" | "incomplete" | "complete" | "dismissed";
+  export type HomeSetupScenario = "loading" | "incomplete" | "saidHi" | "complete" | "dismissed";
 </script>
 
 <script lang="ts">
@@ -44,7 +44,7 @@
   const STORY_CONNECTIONS = [
     { id: "connection-story", scope: "workspace", status: "ACTIVE", toolkitSlug: "notion" },
   ];
-  const STORY_POSTS = [{ id: "post-story" }];
+  const STORY_GENERAL_MESSAGE = { id: "message-story" };
   const STORY_DECISIONS = [{ id: "decision-story" }];
 
   interface Props {
@@ -74,6 +74,11 @@
 
   const doneRows = (rows: readonly object[]) => (scenario === "complete" ? rows : []);
 
+  const generalRowFor = (queryName: string) =>
+    queryName === "replies.authoredInGeneralByMe" && scenario !== "incomplete"
+      ? STORY_GENERAL_MESSAGE
+      : undefined;
+
   const rowsFor = (queryName: string | undefined) => {
     if (queryName === "people.meMember")
       return {
@@ -91,7 +96,7 @@
     if (queryName === "people.myPeople") return STORY_PEOPLE;
     if (queryName === "ai.modelProviders") return STORY_PROVIDERS;
     if (queryName === "integrations.workspaceIntegrations") return doneRows(STORY_INTEGRATIONS);
-    if (queryName === "posts.authoredByMe") return doneRows(STORY_POSTS);
+    if (queryName?.endsWith(".authoredInGeneralByMe")) return generalRowFor(queryName);
     if (queryName === "decisions.resolvedByMe") return doneRows(STORY_DECISIONS);
 
     return [];

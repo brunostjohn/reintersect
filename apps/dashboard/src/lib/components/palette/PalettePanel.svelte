@@ -8,7 +8,7 @@
   import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
   import { cycleCategory } from "$lib/search/categories";
   import { askRow } from "$lib/search/state.svelte";
-  import { SearchAnswerCard } from "./answer";
+  import { answerItemValues, SearchAnswerCard } from "./answer";
   import CategoryChips from "./CategoryChips.svelte";
   import PaletteInput from "./PaletteInput.svelte";
   import PaletteResults from "./PaletteResults.svelte";
@@ -50,17 +50,21 @@
       !display.unavailable,
   );
 
-  let chosen = $state("");
+  let chosen = $state({ query: "", key: "" });
   let steering = $state(false);
-  const highlighted = $derived(
-    engine.pinnedOrder !== null && selectable.some(({ result }) => result.key === chosen)
-      ? chosen
-      : (selectable[0]?.result.key ?? ""),
-  );
+  const answerItems = $derived(answerItemValues(answer));
+  const highlighted = $derived.by(() => {
+    if (chosen.query === query && answerItems.includes(chosen.key)) return chosen.key;
+    if (engine.pinnedOrder !== null && selectable.some(({ result }) => result.key === chosen.key)) {
+      return chosen.key;
+    }
+
+    return selectable[0]?.result.key ?? "";
+  });
 
   const steer = () => {
     if (engine.pinnedOrder === null) {
-      chosen = highlighted;
+      chosen = { query, key: highlighted };
       engine.markHighlightMoved();
     }
 
@@ -71,7 +75,7 @@
   };
 
   const setHighlighted = (value: string) => {
-    if (steering) chosen = value;
+    if (steering) chosen = { query, key: value };
   };
 
   const announcement = $derived.by(() => {
@@ -124,7 +128,10 @@
   loop
   bind:value={() => highlighted, setHighlighted}
   onkeydown={handleKeydown}
-  class={cn("flex min-h-0 flex-col bg-primary-foreground text-primary", phone && "h-full")}
+  class={cn(
+    "flex min-h-0 flex-col bg-primary-foreground text-primary",
+    phone ? "h-full" : "max-h-[calc(88dvh-1rem)]",
+  )}
 >
   <PaletteInput loading={engine.loading} onClose={phone ? () => paletteState.close() : undefined} />
   <CategoryChips
@@ -137,7 +144,9 @@
     {query}
     retry={answer.retry}
     state={answer.state}
+    {phone}
     onOpen={closePalette}
+    onPointerMove={steer}
   />
   <PaletteResults
     {rows}

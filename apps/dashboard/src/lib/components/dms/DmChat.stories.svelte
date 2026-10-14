@@ -1,0 +1,102 @@
+<script module lang="ts">
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, userEvent, waitFor } from "storybook/test";
+  import DmChatPlayground from "./DmChatPlayground.svelte";
+
+  const { Story } = defineMeta({
+    title: "Dashboard/DMs/Chat",
+    component: DmChatPlayground,
+    parameters: { layout: "fullscreen" },
+  });
+
+  const PHONE = { viewport: { value: "mobile1", isRotated: false } };
+
+  const SETTLE = { timeout: 10_000 };
+
+  interface PlayContext {
+    readonly canvasElement: HTMLElement;
+  }
+
+  const rowOf = (canvasElement: HTMLElement, id: string) =>
+    canvasElement.querySelector<HTMLElement>(`[data-chat-message="${id}"]`);
+
+  const showsThread = async ({ canvasElement }: PlayContext) => {
+    await waitFor(() => expect(rowOf(canvasElement, "dm-hold")).not.toBeNull(), SETTLE);
+    expect(
+      rowOf(canvasElement, "dm-signed")?.querySelector("[data-chat-reply-line]"),
+    ).not.toBeNull();
+    expect(canvasElement.querySelector("[data-chat-edited]")).not.toBeNull();
+  };
+
+  const jumpsToTheOriginal = async ({ canvasElement }: PlayContext) => {
+    const jump = await waitFor(() => {
+      const button = rowOf(canvasElement, "dm-signed")?.querySelector<HTMLElement>(
+        "[data-chat-reply-jump]",
+      );
+      if (button === null || button === undefined) throw new Error("No reply line yet");
+
+      return button;
+    }, SETTLE);
+
+    await userEvent.click(jump);
+    await waitFor(
+      () =>
+        expect(
+          rowOf(canvasElement, "dm-contract")?.closest("[data-navigation-target]"),
+        ).not.toBeNull(),
+      SETTLE,
+    );
+  };
+
+  const showsCalls = async ({ canvasElement }: PlayContext) => {
+    await waitFor(
+      () => expect(canvasElement.querySelector('[data-chat-call="call-live"]')).not.toBeNull(),
+      SETTLE,
+    );
+    expect(canvasElement.querySelectorAll("[data-chat-call]")).toHaveLength(6);
+  };
+
+  const keepsLegacyImagesInline = async ({ canvasElement }: PlayContext) => {
+    await waitFor(() => expect(rowOf(canvasElement, "dm-legacy-photo")).not.toBeNull(), SETTLE);
+
+    const legacy = rowOf(canvasElement, "dm-legacy-photo");
+
+    expect(legacy?.querySelector("[data-chat-body] .tiptap-image")).not.toBeNull();
+    expect(legacy?.querySelector("[data-chat-tray]")).toBeNull();
+    expect(rowOf(canvasElement, "dm-photo")?.querySelector("[data-chat-tray]")).not.toBeNull();
+  };
+</script>
+
+<Story name="Loading" args={{ state: "loading" }} />
+
+<Story name="Error" args={{ state: "error" }} />
+
+<Story name="Empty" args={{ state: "empty" }} />
+
+<Story name="Populated, dark" args={{ theme: "dark" }} play={showsThread} />
+
+<Story name="Populated, light" args={{ theme: "light" }} />
+
+<Story
+  name="Inline reply jumps to the original"
+  args={{ theme: "dark" }}
+  play={jumpsToTheOriginal}
+/>
+
+<Story name="Opens at the unread divider" args={{ theme: "dark", rows: "long", unreadCount: 3 }} />
+
+<Story
+  name="Attachments of each kind"
+  args={{ theme: "dark", rows: "attachments" }}
+  play={keepsLegacyImagesInline}
+/>
+
+<Story name="Call rows, dark" args={{ theme: "dark", rows: "calls" }} play={showsCalls} />
+
+<Story name="Call rows, light" args={{ theme: "light", rows: "calls" }} />
+
+<Story name="Long history" args={{ theme: "dark", rows: "long" }} />
+
+<Story name="Phone" args={{ theme: "dark" }} globals={PHONE} />
+
+<Story name="Phone, call rows" args={{ theme: "dark", rows: "calls" }} globals={PHONE} />

@@ -1,3 +1,4 @@
+import type { Row } from "@reintersect/database/zero";
 import type { SessionCtx } from "#helpers/index";
 import { buildSortPath } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
@@ -12,6 +13,7 @@ import {
   isTeamAdminOrOwner,
 } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
+import { findPairCall } from "#mutations/calls.dm";
 import {
   assertCircleWritable,
   findLockedAccessiblePost,
@@ -148,7 +150,15 @@ const findAccessibleCall = Effect.fn("call.findAccessible")(function* ({
         )
         .one(),
     )
-    .pipe(Effect.andThen(Option.fromNullable));
+    .pipe(
+      Effect.andThen(Option.fromNullable),
+      Effect.andThen(({ teamId, postId, ...call }) =>
+        Option.all({
+          teamId: Option.fromNullable(teamId),
+          postId: Option.fromNullable(postId),
+        }).pipe(Option.map((scope) => ({ ...call, ...scope }))),
+      ),
+    );
 });
 
 interface ManagesCallOptions {
@@ -164,6 +174,97 @@ const managesCall = Effect.fn("call.manages")(function* ({ call, ctx }: ManagesC
   return yield* tx
     .run(isTeamAdminOrOwner(ctx)(builder.teamMember.where("teamId", "=", call.teamId)).one())
     .pipe(Effect.map(Predicate.isNotUndefined));
+});
+
+type PairCall = Row<typeof builder.call>;
+
+const plannedPairCall = (call: PairCall) =>
+  call.status === "scheduled" && call.scheduledFor !== null && call.startedAt === null
+    ? Effect.succeed({ ...call, scheduledFor: call.scheduledFor })
+    : Effect.fail(new CallNotScheduledError({ callId: call.id }));
+
+interface ReschedulePairCallOptions {
+  readonly call: PairCall;
+  readonly move: Pick<
+    typeof RescheduleCallArgsSchema.Type,
+    "scheduledFor" | "durationMinutes" | "timeZone"
+  >;
+  readonly now: number;
+}
+
+const reschedulePairCall = Effect.fn("call.reschedule.pair")(function* ({
+  call,
+  move: { scheduledFor, durationMinutes, timeZone },
+  now,
+}: ReschedulePairCallOptions) {
+  const tx = yield* TransactionService;
+
+  const planned = yield* plannedPairCall(call);
+
+  if (scheduledFor <= now)
+    return yield* new InvalidArgumentException({
+      message: "A scheduled call must start in the future",
+      argumentName: "scheduledFor",
+    });
+
+  const nextDuration = durationMinutes ?? planned.durationMinutes;
+
+  if (scheduledFor === planned.scheduledFor && nextDuration === planned.durationMinutes) return;
+
+  const answered = yield* tx.run(
+    builder.callParticipant.where("callId", "=", planned.id).where("rsvp", "IS NOT", null),
+  );
+
+  yield* tx.mutate.call.update({
+    id: planned.id,
+    scheduledFor,
+    durationMinutes: nextDuration,
+    timeZone: timeZone ?? planned.timeZone,
+    scheduleSequence: planned.scheduleSequence + 1,
+    updatedAt: now,
+  });
+  yield* Effect.forEach(
+    answered,
+    ({ id }) =>
+      tx.mutate.callParticipant.update({ id, rsvp: null, rsvpAt: null, rsvpSource: null }),
+    { discard: true },
+  );
+});
+
+interface AnswerInvitationOptions {
+  readonly callId: string;
+  readonly response: typeof CallRsvpSchema.Type;
+  readonly ctx: SessionCtx;
+  readonly now: number;
+}
+
+const answerInvitation = Effect.fn("call.rsvp.answer")(function* ({
+  callId,
+  response,
+  ctx,
+  now,
+}: AnswerInvitationOptions) {
+  const tx = yield* TransactionService;
+
+  const participant = yield* tx.run(
+    builder.callParticipant
+      .where("callId", "=", callId)
+      .where("memberId", "=", ctx.memberId)
+      .where("invitedAt", "IS NOT", null)
+      .one(),
+  );
+
+  if (participant === undefined)
+    return yield* new NotAllowedException({
+      message: "Only invited members can answer this invitation",
+    });
+
+  yield* tx.mutate.callParticipant.update({
+    id: participant.id,
+    rsvp: response,
+    rsvpAt: now,
+    rsvpSource: "app",
+  });
 });
 
 export const callClientMutators = {
@@ -355,6 +456,15 @@ export const callClientMutators = {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
+      const pairCall = yield* findPairCall({ callId, ctx });
+
+      if (Option.isSome(pairCall)) {
+        yield* plannedPairCall(pairCall.value);
+        yield* tx.mutate.call.update({ id: callId, status: "cancelled", updatedAt: now });
+
+        return;
+      }
+
       const call = yield* findAccessibleCall({ callId, ctx });
 
       if (call.status !== "scheduled") return yield* new CallNotScheduledError({ callId });
@@ -375,6 +485,18 @@ export const callClientMutators = {
     }) {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
+
+      const pairCall = yield* findPairCall({ callId, ctx });
+
+      if (Option.isSome(pairCall)) {
+        yield* reschedulePairCall({
+          call: pairCall.value,
+          move: { scheduledFor, durationMinutes, timeZone },
+          now,
+        });
+
+        return;
+      }
 
       const call = yield* findAccessibleCall({ callId, ctx });
       yield* assertCircleWritable(call.teamId);
@@ -467,6 +589,17 @@ export const callClientMutators = {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
+      const pairCall = yield* findPairCall({ callId, ctx });
+
+      if (Option.isSome(pairCall)) {
+        if (pairCall.value.status === "cancelled")
+          return yield* new NotAllowedException({ message: "A cancelled call can't be renamed" });
+
+        yield* tx.mutate.call.update({ id: callId, title: titleOrNull(title), updatedAt: now });
+
+        return;
+      }
+
       const call = yield* findAccessibleCall({ callId, ctx });
       yield* assertCircleWritable(call.teamId);
 
@@ -484,33 +617,23 @@ export const callClientMutators = {
   rsvp: defineEffectMutator(
     RsvpCallArgsSchema,
     Effect.fn("call.rsvp.client")(function* ({ args: { callId, response }, ctx }) {
-      const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
+
+      const pairCall = yield* findPairCall({ callId, ctx });
+
+      if (Option.isSome(pairCall)) {
+        yield* plannedPairCall(pairCall.value);
+        yield* answerInvitation({ callId, response, ctx, now });
+
+        return;
+      }
 
       const call = yield* findAccessibleCall({ callId, ctx });
       yield* assertCircleWritable(call.teamId);
 
       if (call.status !== "scheduled") return yield* new CallNotScheduledError({ callId });
 
-      const participant = yield* tx.run(
-        builder.callParticipant
-          .where("callId", "=", callId)
-          .where("memberId", "=", ctx.memberId)
-          .where("invitedAt", "IS NOT", null)
-          .one(),
-      );
-
-      if (participant === undefined)
-        return yield* new NotAllowedException({
-          message: "Only invited members can answer this invitation",
-        });
-
-      yield* tx.mutate.callParticipant.update({
-        id: participant.id,
-        rsvp: response,
-        rsvpAt: now,
-        rsvpSource: "app",
-      });
+      yield* answerInvitation({ callId, response, ctx, now });
     }),
   ),
   shareRecap: defineEffectMutator(

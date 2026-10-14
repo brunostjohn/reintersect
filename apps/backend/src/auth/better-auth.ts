@@ -310,6 +310,7 @@ export const auth = betterAuth({
                 emoji: "💬",
                 orgId: organization.id,
                 visibility: "public",
+                joinPolicy: "everyone",
               })
               .returning({ id: Team.id });
 

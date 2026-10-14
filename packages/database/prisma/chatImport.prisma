@@ -146,6 +146,28 @@ enum ChatArchiveMessageKind {
   broadcast
 }
 
+enum ChatImportHistoryMode {
+  archive
+  chat
+}
+
+enum ChatImportKindSource {
+  provider
+  metadata
+  shape
+  name
+  model
+  fallback
+  user
+}
+
+enum ChatImportMatchSource {
+  connected
+  previousImport
+  name
+  similar
+}
+
 model ChatImport {
   id                         String                    @id @default(cuid())
   organizationId             String
@@ -235,6 +257,16 @@ model ChatImport {
   messagesStartedAt          DateTime?
   completedAt                DateTime?
   dismissedAt                DateTime?
+  historyMode                ChatImportHistoryMode     @default(archive)
+  chatMessagesMaterialized   Int                       @default(0)
+  structureStatus            ChatImportTrackStatus     @default(idle)
+  structureSpentUsd          Float                     @default(0)
+  structureMessagesTotal     Int                       @default(0)
+  structureMessagesDone      Int                       @default(0)
+  structureConversations     Int                       @default(0)
+  structureStep              Int                       @default(0)
+  structureStartedAt         DateTime?
+  structureCompletedAt       DateTime?
   createdAt                  DateTime                  @default(now())
   updatedAt                  DateTime                  @updatedAt
   private                    ChatImportPrivate?
@@ -273,6 +305,7 @@ model ChatImportPrivate {
   archiveIndexAfterId        String?
   archiveIndexProgressAt     DateTime?
   archiveIndexCompletedAt    DateTime?
+  structureState             Json?
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
 }
@@ -292,6 +325,9 @@ model ChatImportGroup {
   widenedChannelIds    String[]            @default([])
   teamId               String?
   team                 Team?               @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  kind                 TeamKind?
+  matchSource          ChatImportMatchSource?
+  matchFacts           Json?
   promotionCompletedAt DateTime?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
@@ -345,6 +381,9 @@ model ChatImportChannel {
   sharedWithTeamIds     String[]                     @default([])
   reconnectAfterImport  Boolean                      @default(false)
   connectInvitePostedAt DateTime?
+  proposedKind          TeamKind?
+  kindSource            ChatImportKindSource?
+  kindEvidence          Json?
   createdAt             DateTime                     @default(now())
   updatedAt             DateTime                     @updatedAt
 
@@ -522,6 +561,7 @@ model ChatArchiveMessage {
   commentId              String?                      @unique
   comment                TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
   promotedAt             DateTime?
+  materializedAt         DateTime?
   createdAt              DateTime
   importedAt             DateTime                     @default(now())
   files                  ChatArchiveMessageFile[]

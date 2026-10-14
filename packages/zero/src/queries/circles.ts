@@ -1,15 +1,83 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import type { SessionCtx } from "#helpers/index";
 import { UlidSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
   bySlug,
+  hasAccess,
   hasAccessToTeam,
   hasActiveTeamMemberBySession,
+  isActive,
   isActiveTeamMember,
   isTeamMember,
+  matchesPersonSearch,
+  PaginationDir,
+  paginate,
+  SEARCH_TERM_MAX_LENGTH,
+  withConnectionPeers,
 } from "#helpers/index";
+
+export const CIRCLE_MENTION_NOTIFICATION_TYPES = [
+  "person-mentioned-in-post",
+  "person-mentioned-in-comment",
+] as const;
+export const CIRCLE_MENTIONS_LIMIT = 200;
+export const CIRCLE_PARTICIPANT_TEAMS_MAX = 200;
+export const CIRCLE_PARTICIPANTS_LIMIT = 500;
+export const THIS_CIRCLE_MEMBERS_LIMIT = 12;
+
+const CIRCLE_MEMBER_ORDER = ["joinedAt", "id"] as const;
+
+const CircleMemberFilterArgs = Schema.Struct({
+  circleSlug: Schema.String,
+  search: Schema.optional(Schema.String.pipe(Schema.maxLength(SEARCH_TERM_MAX_LENGTH))),
+  role: Schema.optional(Schema.Literal("admins", "members")),
+  excludeSelf: Schema.optional(Schema.Boolean),
+});
+
+const CircleMemberPageArgs = Schema.extend(
+  CircleMemberFilterArgs,
+  Schema.Struct({
+    limit: Schema.Number,
+    dir: PaginationDir,
+    start: Schema.NullOr(Schema.Struct({ id: Schema.String, joinedAt: Schema.Number })),
+  }),
+);
+
+const CircleMemberRowArgs = Schema.extend(
+  CircleMemberFilterArgs,
+  Schema.Struct({ memberId: Schema.String }),
+);
+
+type CircleMemberFilter = typeof CircleMemberFilterArgs.Type;
+
+const joinedCircleMembers = (
+  ctx: SessionCtx,
+  { circleSlug, search, role, excludeSelf }: CircleMemberFilter,
+) => {
+  const joined = isActiveTeamMember(
+    builder.teamMember.whereExists("team", (team) =>
+      bySlug(ctx, circleSlug)(team).whereExists("teamMembers", isTeamMember(ctx)),
+    ),
+  )
+    .where("joinedAt", "IS NOT", null)
+    .related("member", (member) => member.related("user"));
+  const searched =
+    (search?.trim() ?? "").length > 0
+      ? joined.whereExists("member", (member) =>
+          member.whereExists("user", matchesPersonSearch(search)),
+        )
+      : joined;
+  const withoutSelf =
+    excludeSelf === true ? searched.where("memberId", "!=", ctx.memberId) : searched;
+
+  if (role === "admins") return withoutSelf.where("role", "IN", ["owner", "admin"]);
+  if (role === "members") return withoutSelf.where("role", "=", "member");
+
+  return withoutSelf;
+};
 
 export const circleQueries = {
   byId: defineQuery(
@@ -44,6 +112,17 @@ export const circleQueries = {
         )
         .orderBy("createdAt", "desc"),
   ),
+  memberPage: defineQuery(CircleMemberPageArgs, ({ args: { limit, dir, start, ...filter }, ctx }) =>
+    paginate(joinedCircleMembers(ctx, filter), {
+      limit,
+      dir,
+      start,
+      orderBy: CIRCLE_MEMBER_ORDER,
+    }),
+  ),
+  memberRow: defineQuery(CircleMemberRowArgs, ({ args: { memberId, ...filter }, ctx }) =>
+    joinedCircleMembers(ctx, filter).where("memberId", "=", memberId).one(),
+  ),
   findBySlug: defineQuery(
     Schema.Struct({
       teamSlug: Schema.String,
@@ -77,6 +156,43 @@ export const circleQueries = {
           q.where("actorId", "!=", ctx.memberId).orderBy("id", "desc").one(),
         ),
       ),
+  ),
+  waitingOnMe: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.conversationMember
+      .where("memberId", "=", ctx.memberId)
+      .where("waitingOn", "=", true)
+      .whereExists(
+        "team",
+        (team) => team.whereExists("teamMembers", isTeamMember(ctx), { flip: false }),
+        { flip: false },
+      )
+      .related("card")
+      .orderBy("waitingSince", "desc"),
+  ),
+  myUnreadMentions: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.notification
+      .where("memberId", "=", ctx.memberId)
+      .where("isRead", "=", false)
+      .where("isArchived", "=", false)
+      .where("notificationType", "IN", [...CIRCLE_MENTION_NOTIFICATION_TYPES])
+      .orderBy("createdAt", "desc")
+      .limit(CIRCLE_MENTIONS_LIMIT),
+  ),
+  recentParticipants: defineQuery(
+    Schema.Struct({
+      teamIds: Schema.Array(Schema.String).pipe(Schema.maxItems(CIRCLE_PARTICIPANT_TEAMS_MAX)),
+      since: Schema.Int,
+    }),
+    ({ args: { teamIds, since }, ctx }) =>
+      builder.conversationMember
+        .where("teamId", "IN", [...teamIds])
+        .where("memberId", "!=", ctx.memberId)
+        .where("lastMessageAt", ">=", since)
+        .whereExists("team", (team) => hasAccess(ctx)(team.where("visibility", "=", "public")))
+        .whereExists("member", isActive)
+        .related("member", (member) => member.related("user"))
+        .orderBy("lastMessageAt", "desc")
+        .limit(CIRCLE_PARTICIPANTS_LIMIT),
   ),
   unseenActivityByPost: defineQuery(
     Schema.Struct({
@@ -116,15 +232,20 @@ export const circleQueries = {
       circleSlug: Schema.String,
     }),
     ({ args: { circleSlug }, ctx }) =>
-      builder.team
-        .where("slug", "=", circleSlug)
-        .where("orgId", "=", ctx.orgId)
-        .whereExists("teamMembers", isTeamMember(ctx))
+      withConnectionPeers(
+        builder.team
+          .where("slug", "=", circleSlug)
+          .where("orgId", "=", ctx.orgId)
+          .whereExists("teamMembers", isTeamMember(ctx)),
+      )
         .related("teamMembers", (q) =>
           isActiveTeamMember(q)
             .related("member", (q) => q.related("user").one())
             .where("memberId", "!=", ctx.memberId)
-            .orderBy("createdAt", "desc"),
+            .where("joinedAt", "IS NOT", null)
+            .orderBy("lastVisitedAt", "desc")
+            .orderBy("joinedAt", "desc")
+            .limit(THIS_CIRCLE_MEMBERS_LIMIT),
         )
         .related("bookmarks", (bookmark) =>
           bookmark.orderBy("position", "asc").orderBy("id", "asc"),
@@ -135,7 +256,11 @@ export const circleQueries = {
 
 export type CircleByIdResult = QueryResultType<typeof circleQueries.byId>;
 export type CircleMembersResult = QueryResultType<typeof circleQueries.members>;
+export type CircleMemberPageRow = QueryResultType<typeof circleQueries.memberPage>[number];
 export type FindCircleBySlugResult = QueryResultType<typeof circleQueries.findBySlug>;
 export type MeMemberResult = QueryResultType<typeof circleQueries.meMember>;
 export type MyCirclesResult = QueryResultType<typeof circleQueries.myCircles>;
+export type WaitingOnMeResult = QueryResultType<typeof circleQueries.waitingOnMe>;
+export type MyUnreadMentionsResult = QueryResultType<typeof circleQueries.myUnreadMentions>;
+export type RecentParticipantsResult = QueryResultType<typeof circleQueries.recentParticipants>;
 export type ThisCircleResult = QueryResultType<typeof circleQueries.thisCircle>;

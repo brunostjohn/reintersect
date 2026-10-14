@@ -42,6 +42,7 @@ test.describe("Slack archive", () => {
     test.setTimeout(120_000);
 
     const circle = await createCircle({
+      kind: "posts",
       name: `Archive ${shortId()}`,
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,

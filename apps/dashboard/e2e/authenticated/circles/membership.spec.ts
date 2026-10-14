@@ -8,10 +8,7 @@ import {
 } from "$e2e/fixtures";
 
 test.describe("Circle membership", () => {
-  test("explains why public circle members cannot be removed", async ({
-    adminPage,
-    workspaceActors,
-  }) => {
+  test("does not offer removal from a public circle", async ({ adminPage, workspaceActors }) => {
     const circle = await createCircle({
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
@@ -21,21 +18,19 @@ test.describe("Circle membership", () => {
 
     await adminPage.goto(`/settings/circle/${circle.slug}/members`, { waitUntil: "load" });
 
-    const memberRow = adminPage.getByRole("row").filter({ hasText: workspaceActors.user.email });
+    const memberRow = adminPage
+      .locator("[data-member-row]")
+      .filter({ hasText: workspaceActors.user.email });
     await expect(memberRow).toBeVisible();
-    await memberRow.getByRole("button", { name: "Member actions unavailable" }).hover();
+    await memberRow.getByRole("button", { name: /^Actions for / }).click();
 
-    const publicCircleTooltip = adminPage.getByText(
-      "Members cannot be removed from a public circle.",
-      { exact: true },
-    );
-    await expect(publicCircleTooltip).toBeVisible();
-    await expect(publicCircleTooltip).toHaveAttribute("data-side", "top");
+    await expect(adminPage.getByRole("menuitem", { name: "Copy email" })).toBeVisible();
+    await expect(adminPage.getByRole("menuitem", { name: "Remove from circle…" })).toHaveCount(0);
 
     await circle.deleteCircle();
   });
 
-  test("explains why an owner cannot be removed", async ({ adminPage, workspaceActors }) => {
+  test("does not offer removal of the owner", async ({ adminPage, workspaceActors }) => {
     const circle = await createCircle({
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -43,15 +38,17 @@ test.describe("Circle membership", () => {
 
     await adminPage.goto(`/settings/circle/${circle.slug}/members`, { waitUntil: "load" });
 
-    const ownerRow = adminPage.getByRole("row").filter({ hasText: "Owner" });
+    const ownerRow = adminPage
+      .locator("[data-member-row]")
+      .filter({ hasText: workspaceActors.admin.email });
     await expect(ownerRow).toBeVisible();
-    await ownerRow.getByRole("button", { name: "Member actions unavailable" }).hover();
+    await expect(
+      ownerRow.getByText("Owner", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await ownerRow.getByRole("button", { name: /^Actions for / }).click();
 
-    const ownerTooltip = adminPage.getByText("Owners cannot be removed from a circle.", {
-      exact: true,
-    });
-    await expect(ownerTooltip).toBeVisible();
-    await expect(ownerTooltip).toHaveAttribute("data-side", "top");
+    await expect(adminPage.getByRole("menuitem", { name: "Edit profile" })).toBeVisible();
+    await expect(adminPage.getByRole("menuitem", { name: "Remove from circle…" })).toHaveCount(0);
 
     await circle.deleteCircle();
   });
@@ -88,6 +85,7 @@ test.describe("Circle membership", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

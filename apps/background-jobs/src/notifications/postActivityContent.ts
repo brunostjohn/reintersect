@@ -3,10 +3,18 @@ import type { NotificationEpisodeState } from "#lib/notifications/notificationEp
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getReplyPermalink } from "@reintersect/effect/schema";
 import { actorIdentity, appUrl } from "@reintersect/effect/utils";
-import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
+import {
+  conversationTitleMarkdown,
+  convertToMarkdown,
+  convertToPlainText,
+} from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
-import { inline, notificationText, text } from "#lib/notifications/notificationText";
+import {
+  conversationTitleParts,
+  notificationText,
+  text,
+} from "#lib/notifications/notificationText";
 import { generateHeading, summarizeReplies } from "#notifications/postActivitySummary";
 import { filterPostActivityDigestEvents } from "#notifications/postDigestEvents";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
@@ -127,11 +135,11 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
     if (!digest) return;
 
     const { post, replies: activityReplies } = digest;
-    const currentPostTitle = yield* convertToPlainText("title", post.title as JSONContent);
-    const notificationPostTitle = postTitle ?? currentPostTitle;
+    const currentTitle = yield* conversationTitleParts(post);
+    const notificationPostTitle = postTitle?.trim() || currentTitle.plain;
     const titlePart =
-      notificationPostTitle === currentPostTitle
-        ? inline(post.title as JSONContent)
+      notificationPostTitle === currentTitle.plain
+        ? currentTitle.part
         : text(notificationPostTitle);
     const replies = yield* pipe(
       activityReplies,
@@ -153,7 +161,7 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
       ),
       Effect.all,
     );
-    const titleMarkdown = yield* convertToMarkdown("title", post.title as JSONContent);
+    const titleMarkdown = yield* conversationTitleMarkdown(post);
     const contentMarkdown = yield* convertToMarkdown("posts", post.content as JSONContent);
     const deterministicBody = replies
       .map(({ author, content }) => `${author.firstName}: ${content}`)

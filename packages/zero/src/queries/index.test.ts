@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { ACTIVITY_PAGE_SIZE } from "#queries/activity";
 import {
   AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
   AGENT_CONVERSATION_MESSAGES_LIMIT,
   APP_CONVERSATIONS_PAGE_SIZE,
   CIRCLE_FEED_MOBILE_PAGE_SIZE,
   CIRCLE_FEED_PAGE_SIZE,
+  CIRCLE_FILES_PAGE_SIZE,
+  CIRCLE_LINKS_PAGE_SIZE,
+  getActivityNeedsYouPageQuery,
   getAgentChainItemDetailQuery,
   getAgentChainItemsQuery,
   getAgentConversationEventPageQuery,
@@ -12,8 +16,11 @@ import {
   getAgentConversationRunningTasksQuery,
   getAgentConversationTasksQuery,
   getAppConversationPageQuery,
+  getCircleChatFilesPageQuery,
+  getCircleChatLinksPageQuery,
   getCircleFeedPageQuery,
   getConversationEventPageQuery,
+  getInitialActivityNeedsYouQuery,
   getInitialAgentConversationEventPageQuery,
   getInitialAgentConversationMessagesQuery,
   getInitialAppConversationPageQuery,
@@ -235,5 +242,103 @@ describe("chain disclosure query identity", () => {
     });
     expect(JSON.stringify(prefetched.args)).toBe(JSON.stringify(opened.args));
     expect(opened.args).toEqual({ conversationId: "chat-1", itemId: "message:3" });
+  });
+});
+
+describe("getInitialActivityNeedsYouQuery", () => {
+  it("matches the Needs you list's first page", () => {
+    const prefetched = getInitialActivityNeedsYouQuery();
+    const mounted = getActivityNeedsYouPageQuery({
+      start: null,
+      dir: "backward",
+      limit: ACTIVITY_PAGE_SIZE,
+    });
+
+    expect(JSON.stringify(prefetched.args)).toBe(JSON.stringify(mounted.args));
+    expect(prefetched.args).toEqual({ limit: ACTIVITY_PAGE_SIZE, dir: "backward", start: null });
+  });
+});
+
+describe("getCircleChatFilesPageQuery", () => {
+  it("drops absent filters so the first page shares the prefetch's identity", () => {
+    const all = getCircleChatFilesPageQuery({
+      start: null,
+      limit: CIRCLE_FILES_PAGE_SIZE,
+      dir: "backward",
+      type: undefined,
+      search: undefined,
+      inclusive: undefined,
+      teamId: "team-1",
+    });
+
+    expect(JSON.stringify(all.args)).toBe(
+      JSON.stringify({
+        teamId: "team-1",
+        dir: "backward",
+        limit: CIRCLE_FILES_PAGE_SIZE,
+        start: null,
+      }),
+    );
+  });
+
+  it("orders the type and search ahead of the cursor", () => {
+    const filtered = getCircleChatFilesPageQuery({
+      inclusive: true,
+      start: { id: "file-1", createdAt: 1 },
+      search: "pricing",
+      type: "pdf",
+      limit: CIRCLE_FILES_PAGE_SIZE,
+      dir: "forward",
+      teamId: "team-1",
+    });
+
+    expect(JSON.stringify(filtered.args)).toBe(
+      JSON.stringify({
+        teamId: "team-1",
+        type: "pdf",
+        search: "pricing",
+        dir: "forward",
+        limit: CIRCLE_FILES_PAGE_SIZE,
+        start: { id: "file-1", createdAt: 1 },
+        inclusive: true,
+      }),
+    );
+  });
+});
+
+describe("getCircleChatLinksPageQuery", () => {
+  it("drops an absent search and keeps one key order", () => {
+    const all = getCircleChatLinksPageQuery({
+      start: null,
+      limit: CIRCLE_LINKS_PAGE_SIZE,
+      dir: "backward",
+      search: undefined,
+      teamId: "team-1",
+    });
+    const searched = getCircleChatLinksPageQuery({
+      start: null,
+      limit: CIRCLE_LINKS_PAGE_SIZE,
+      dir: "backward",
+      search: "stripe",
+      teamId: "team-1",
+    });
+
+    expect(JSON.stringify(all.args)).toBe(
+      JSON.stringify({
+        teamId: "team-1",
+        dir: "backward",
+        limit: CIRCLE_LINKS_PAGE_SIZE,
+        start: null,
+      }),
+    );
+    expect(JSON.stringify(searched.args)).toBe(
+      JSON.stringify({
+        teamId: "team-1",
+        search: "stripe",
+        dir: "backward",
+        limit: CIRCLE_LINKS_PAGE_SIZE,
+        start: null,
+      }),
+    );
   });
 });

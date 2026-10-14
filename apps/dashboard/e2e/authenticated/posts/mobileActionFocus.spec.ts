@@ -13,6 +13,7 @@ const test = base.extend<{ post: TestPost; circle: TestCircle }>({
   },
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

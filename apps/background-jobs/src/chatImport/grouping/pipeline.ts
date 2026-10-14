@@ -13,7 +13,7 @@ import {
   propagateLabels,
   selectCoreSeeds,
 } from "@reintersect/chat-import/grouping";
-import { Array, Clock, Effect, Number, Option, pipe } from "effect";
+import { Array, Clock, Effect, HashSet, Number, Option, pipe } from "effect";
 import { CHAT_IMPORT_GROUPING_EMBEDDING_DIMENSIONS } from "#chatImport/grouping/config";
 import { runEscalation } from "#chatImport/grouping/escalation";
 import { encodeDraftMap, restoreMap, runMapStage } from "#chatImport/grouping/map";
@@ -61,6 +61,7 @@ export interface RunGroupingPipelineOptions<E, R> {
   readonly thresholds?: GroupingThresholds;
   readonly embeddings?: boolean;
   readonly sharedChannelIds?: ReadonlyArray<string>;
+  readonly conversationChannelIds?: ReadonlyArray<string>;
 }
 
 export const runGroupingPipeline = Effect.fn("chatImport.grouping.pipeline")(function* <E, R>({
@@ -75,6 +76,7 @@ export const runGroupingPipeline = Effect.fn("chatImport.grouping.pipeline")(fun
   thresholds = DEFAULT_GROUPING_THRESHOLDS,
   embeddings = true,
   sharedChannelIds = [],
+  conversationChannelIds = [],
 }: RunGroupingPipelineOptions<E, R>) {
   const startedAt = yield* Clock.currentTimeMillis;
 
@@ -164,7 +166,11 @@ export const runGroupingPipeline = Effect.fn("chatImport.grouping.pipeline")(fun
   });
 
   const shared = sharedCandidates({ features: featureSet.features, sharedChannelIds });
-  const result = isolateSharedChannels({
+  const conversation = sharedCandidates({
+    features: featureSet.features,
+    sharedChannelIds: conversationChannelIds,
+  });
+  const sharedResult = isolateSharedChannels({
     result: assembleProposal({
       featureSet,
       graph,
@@ -174,11 +180,24 @@ export const runGroupingPipeline = Effect.fn("chatImport.grouping.pipeline")(fun
       escalations: new Map(
         Array.map(escalation.answers, (answer) => [answer.sourceChannelId, answer] as const),
       ),
-      caps: { ...caps, maxGroups: Math.max(caps.maxGroups - shared.length, 1) },
+      caps: {
+        ...caps,
+        maxGroups: Math.max(caps.maxGroups - shared.length - conversation.length, 1),
+      },
       thresholds,
     }),
     features: featureSet.features,
     shared,
+  });
+  const grouped = HashSet.fromIterable(
+    Array.flatMap(sharedResult.groups, ({ channelIds }) => channelIds),
+  );
+  const result = isolateSharedChannels({
+    result: sharedResult,
+    features: featureSet.features,
+    shared: Array.filter(conversation, ({ channel }) =>
+      HashSet.has(grouped, channel.sourceChannelId),
+    ),
   });
   const assembledAt = yield* Clock.currentTimeMillis;
   const costUsd = pipe(
@@ -198,6 +217,7 @@ export const runGroupingPipeline = Effect.fn("chatImport.grouping.pipeline")(fun
     "slack_import.grouping.skipped": result.stats.skipped,
     "slack_import.grouping.probe_queued": result.stats.probeQueued,
     "slack_import.grouping.shared": shared.length,
+    "chat_import.grouping.conversation_channels": conversation.length,
     ...Option.match(costUsd, {
       onNone: () => ({}),
       onSome: (cost) => ({ "slack_import.grouping.cost_usd": cost }),

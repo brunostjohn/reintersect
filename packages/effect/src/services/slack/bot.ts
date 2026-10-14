@@ -22,6 +22,7 @@ import {
   SlackRequestCause,
 } from "#errors/slack";
 import { call, pages, read } from "./calls";
+import { makeRecentMessages } from "./recentMessages";
 import {
   ChatMessageResponse,
   ChatPostMessageResponse,
@@ -386,6 +387,7 @@ export const makeSlackBot = ({ client, baseUrl }: SlackBotOptions) =>
               full: true,
             }),
         }).pipe(Effect.map(toMessageReactions)),
+      recentMessages: makeRecentMessages(client),
       fileInfo: ({ token, fileId }: SlackFileInfoOptions) =>
         call({
           operation: "filesInfo",

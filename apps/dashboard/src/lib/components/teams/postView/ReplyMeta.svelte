@@ -4,7 +4,13 @@
   import ExternalAuthorSubtitle from "@reintersect/connect-svelte/components/ExternalAuthorSubtitle";
   import { Timestamp } from "@reintersect/ui";
   import InternalReplyMarker from "$lib/components/connect/InternalReplyMarker.svelte";
-  import { ActorChip, IdentityName } from "$lib/components/identity";
+  import {
+    ActorChip,
+    hoverCardMemberId,
+    IdentityName,
+    MEMBER_NAME_LINK_CLASS,
+    MemberHoverCard,
+  } from "$lib/components/identity";
   import NewReplyChip from "$lib/components/teams/postView/NewReplyChip.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
 
@@ -25,7 +31,9 @@
   <p
     class="break-words text-sm font-medium leading-none [@container_reply_(max-width:479px)]:text-[13px]"
   >
-    <IdentityName name={author.name} />
+    <MemberHoverCard memberId={hoverCardMemberId(author)} {live} class={MEMBER_NAME_LINK_CLASS}>
+      <IdentityName name={author.name} />
+    </MemberHoverCard>
   </p>
   <ActorChip identity={author} size="row" />
   {#if author.kind === "external" && author.workspaceName !== null}

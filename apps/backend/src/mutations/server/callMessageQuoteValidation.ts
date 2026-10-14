@@ -1,18 +1,15 @@
 import type { QuoteCallMessageSource } from "@reintersect/tiptap/isomorphic";
 import type { SessionCtx } from "@reintersect/zero/helpers";
-import { PrismaService } from "@reintersect/database";
 import { displayNameForParticipant } from "@reintersect/effect/calls";
+import { TransactionService } from "@reintersect/effect/clientServices";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
+import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { hasActiveTeamMemberBySession } from "@reintersect/zero/helpers";
 import { Effect, Option, Schema } from "effect";
+import { syncedParticipantDisplay } from "#mutations/server/callQuoteValidation";
 
 const decodeStoredChatBody = Schema.decode(Schema.parseJson(JsonContentSchema));
-
-const AUTHOR_SELECT = {
-  kind: true,
-  guestName: true,
-  member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
-} as const;
 
 const unreadableCallMessageQuote = () =>
   new InvalidArgumentException({
@@ -33,44 +30,35 @@ interface CallMessageQuoteContentOptions {
 
 export const loadCallMessageQuoteContent = Effect.fn("callMessageQuoteValidation.loadContent")(
   function* ({ source, ctx }: CallMessageQuoteContentOptions) {
-    const db = yield* PrismaService;
+    const tx = yield* TransactionService;
 
-    const message = yield* db.callChatMessage
-      .findFirst({
-        where: {
-          id: source.id,
-          callId: source.callId,
-          call: {
-            postId: source.postId,
-            team: {
-              slug: source.teamSlug,
-              teamMembers: {
-                some: {
-                  memberId: ctx.memberId,
-                  disabled: false,
-                  member: {
-                    userId: ctx.userId,
-                    organizationId: ctx.orgId,
-                    deactivated: false,
-                    user: { firstName: { not: null }, lastName: { not: null } },
-                  },
-                },
-              },
-            },
-          },
-        },
-        select: { body: true, createdAt: true, participant: { select: AUTHOR_SELECT } },
-      })
+    const message = yield* tx
+      .run(
+        builder.callChatMessage
+          .where("id", "=", source.id)
+          .where("callId", "=", source.callId)
+          .whereExists("call", (call) =>
+            call
+              .where("postId", "=", source.postId)
+              .whereExists("team", (team) =>
+                hasActiveTeamMemberBySession(ctx)(team.where("slug", "=", source.teamSlug)),
+              ),
+          )
+          .related("participant", (participant) =>
+            participant.related("member", (member) => member.related("user").one()).one(),
+          )
+          .one(),
+      )
       .pipe(
         Effect.flatMap((row) =>
           Option.fromNullable(row).pipe(Effect.mapError(unreadableCallMessageQuote)),
         ),
       );
+    const authorName = Option.map(Option.fromNullable(message.participant), (author) =>
+      displayNameForParticipant(syncedParticipantDisplay(author)),
+    );
 
-    if (
-      displayNameForParticipant(message.participant) !== source.authorName ||
-      message.createdAt.getTime() !== source.sentAt
-    ) {
+    if (!Option.contains(authorName, source.authorName) || message.createdAt !== source.sentAt) {
       return yield* changedCallMessageQuote();
     }
 

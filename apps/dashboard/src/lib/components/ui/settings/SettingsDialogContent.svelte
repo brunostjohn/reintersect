@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Mail from "@lucide/svelte/icons/mail";
   import Settings from "@lucide/svelte/icons/settings";
   import User from "@lucide/svelte/icons/user";
   import Users from "@lucide/svelte/icons/users";
@@ -8,12 +7,10 @@
   import { queries } from "@reintersect/zero";
   import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
   import { type Component, onDestroy } from "svelte";
-  import { General, Invites, Members } from "$lib/components/ui/settings/parts/organisation";
-  import { Profile, WorkspaceProfile } from "$lib/components/ui/settings/parts/user";
+  import { General, Members } from "$lib/components/ui/settings/parts/organisation";
+  import { Profile } from "$lib/components/ui/settings/parts/user";
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions } from "$lib/hooks";
-
-  // import { Billing } from "./parts/organisation/billing";
 
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
@@ -38,15 +35,13 @@
     workspace: {
       name: m.common_labels_workspace(),
       subsections: {
-        profile: { name: m.common_labels_profile(), icon: User, component: WorkspaceProfile },
         ...(isAdminOrOwner
           ? {
               general: { name: m.common_labels_general(), icon: Settings, component: General },
-              members: { name: m.common_labels_members(), icon: Users, component: Members },
-              invites: {
-                name: m.common_labels_invites(),
-                icon: Mail,
-                component: Invites,
+              members: {
+                name: m.common_labels_members(),
+                icon: Users,
+                component: Members,
                 badge: pendingInvitesCount,
               },
             }

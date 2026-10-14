@@ -4,26 +4,23 @@ import type { HydrateSearchResultsOptions } from "#services/reintersectSearch/re
 import type { ReintersectFileSearchResult } from "#services/reintersectSearch/types";
 import { agentConversationAccessibleBy } from "@reintersect/database";
 import {
-  formatAssetPermalinkHash,
-  formatReplyPermalinkHash,
   getAgentConversationPermalink,
   getConversationPermalink,
-  videoMomentSearch,
 } from "@reintersect/effect/schema";
 import { filePreviewKind } from "@reintersect/effect/types";
 import { appUrl } from "@reintersect/effect/utils";
-import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, HashMap, Match, Option, pipe, Tuple } from "effect";
+import { conversationTitlePlainText } from "@reintersect/tiptap/server";
+import { Array, Effect, HashMap, Match, Option, pipe, Struct, Tuple } from "effect";
 import { Audience, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
 import { assetSourceOf } from "#assets/assetDocument";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { bestPartsByFile, fileIdsOfHits } from "#services/reintersectSearch/fileHits";
 import {
-  bestPartsByFile,
-  fileIdsOfHits,
-  partPage,
-  partStartMs,
-} from "#services/reintersectSearch/fileHits";
+  type FilePlacement,
+  fileUrl,
+  replyPlacement,
+} from "#services/reintersectSearch/filePlacement";
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
 
 const FILE_UPLOAD_SELECT = {
@@ -42,15 +39,6 @@ const FILE_UPLOAD_SELECT = {
 
 type FileUploadRow = Prisma.FileUploadGetPayload<{ select: typeof FILE_UPLOAD_SELECT }>;
 
-interface FilePlacement
-  extends Pick<
-    ReintersectFileSearchResult,
-    "circle" | "conversationId" | "conversationTitle" | "source"
-  > {
-  readonly conversationUrl: string;
-  readonly reply?: { readonly parentReplyId: string | null; readonly replyId: string };
-}
-
 const fileLocation = (upload: FileUploadRow) => {
   const source = assetSourceOf(upload);
   const message =
@@ -63,10 +51,15 @@ const fileLocation = (upload: FileUploadRow) => {
 
 type FileLocation = Option.Option.Value<ReturnType<typeof fileLocation>>;
 
-const plainTitle = <Row extends { readonly title: unknown }>(row: Row) =>
-  convertToPlainText("title", row.title as JSONContent).pipe(
-    Effect.map((conversationTitle) => ({ ...row, conversationTitle })),
-  );
+const plainTitle = <
+  Row extends { readonly title: unknown; readonly aiGeneratedTitle: string | null },
+>(
+  row: Row,
+) =>
+  conversationTitlePlainText({
+    title: row.title as JSONContent,
+    aiGeneratedTitle: row.aiGeneratedTitle,
+  }).pipe(Effect.map((conversationTitle) => ({ ...row, conversationTitle })));
 
 export const makeFileResultHydrator = (db: PrismaService) =>
   Effect.fn("ai.reintersectSearch.hydrateFiles")(function* ({
@@ -102,26 +95,39 @@ export const makeFileResultHydrator = (db: PrismaService) =>
       db.teamMessageBoardPost
         .findMany({
           where: { id: { in: idsFor("post") }, team: activeCircleWhere(subject) },
-          select: { id: true, teamId: true, title: true },
+          select: { id: true, teamId: true, title: true, aiGeneratedTitle: true },
         })
         .pipe(Effect.flatMap((rows) => Effect.forEach(rows, plainTitle))),
       db.teamMessageBoardPostComment
         .findMany({
           where: {
             id: { in: idsFor("reply") },
-            post: { team: activeCircleWhere(subject) },
+            AND: [
+              {
+                OR: [
+                  { post: { team: activeCircleWhere(subject) } },
+                  { postId: null, team: activeCircleWhere(subject) },
+                ],
+              },
+            ],
             ...(sharedOnly ? CONNECT_SHARED_REPLY_WHERE : {}),
           },
           select: {
             id: true,
+            postId: true,
             repliesToId: true,
-            post: { select: { id: true, teamId: true, title: true } },
+            teamId: true,
+            streamEntry: { select: { id: true } },
+            post: { select: { id: true, teamId: true, title: true, aiGeneratedTitle: true } },
           },
         })
         .pipe(
           Effect.flatMap((rows) =>
             Effect.forEach(rows, (reply) =>
-              plainTitle(reply.post).pipe(Effect.map((post) => ({ ...reply, post }))),
+              Effect.map(
+                Effect.transposeMapOption(Option.fromNullable(reply.post), plainTitle),
+                (post) => ({ ...reply, post }),
+              ),
             ),
           ),
         ),
@@ -152,32 +158,24 @@ export const makeFileResultHydrator = (db: PrismaService) =>
                 circle: circleContext(circle),
                 conversationId: post.id,
                 conversationTitle: post.conversationTitle,
-                conversationUrl: getConversationPermalink({
+                baseUrl: getConversationPermalink({
                   origin: appUrl,
                   postId: post.id,
                   teamSlug: circle.slug,
                 }),
+                chat: false,
                 source,
               })),
             ),
           ),
         ),
         Match.when("reply", () =>
-          pipe(
-            HashMap.get(repliesById, id),
-            Option.flatMap((reply) =>
-              Option.map(HashMap.get(circlesById, reply.post.teamId), (circle) => ({
-                circle: circleContext(circle),
-                conversationId: reply.post.id,
-                conversationTitle: reply.post.conversationTitle,
-                conversationUrl: getConversationPermalink({
-                  origin: appUrl,
-                  postId: reply.post.id,
-                  teamSlug: circle.slug,
-                }),
-                reply: { parentReplyId: reply.repliesToId, replyId: reply.id },
-                source,
-              })),
+          Option.flatMap(HashMap.get(repliesById, id), (reply) =>
+            pipe(
+              Option.fromNullable(reply.teamId),
+              Option.orElse(() => Option.map(reply.post, ({ teamId }) => teamId)),
+              Option.flatMap((teamId) => HashMap.get(circlesById, teamId)),
+              Option.map((circle) => replyPlacement({ circle, reply })),
             ),
           ),
         ),
@@ -185,10 +183,11 @@ export const makeFileResultHydrator = (db: PrismaService) =>
           Option.map(HashMap.get(agentConversationsById, id), (conversation) => ({
             conversationId: conversation.id,
             conversationTitle: conversation.title,
-            conversationUrl: getAgentConversationPermalink({
+            baseUrl: getAgentConversationPermalink({
               conversationId: conversation.id,
               origin: appUrl,
             }),
+            chat: false,
             source,
           })),
         ),
@@ -199,6 +198,8 @@ export const makeFileResultHydrator = (db: PrismaService) =>
         Caller: () => true,
         Circle: ({ allowedCircleIds }) =>
           circle !== undefined && allowedCircleIds.includes(circle.id),
+        Pair: ({ allowedCircleIds }) =>
+          circle !== undefined && allowedCircleIds.includes(circle.id),
       });
 
     return HashMap.fromIterable(
@@ -208,9 +209,9 @@ export const makeFileResultHydrator = (db: PrismaService) =>
 
         const admitted = Option.filter(placement(location), admittedByAudience);
 
-        return Option.map(admitted, ({ conversationUrl, reply, ...place }) =>
+        return Option.map(admitted, (placed) =>
           Tuple.make(upload.id, {
-            ...place,
+            ...Struct.omit(placed, "baseUrl", "chat", "reply"),
             ...Option.match(part, { onNone: () => ({}), onSome: (match) => ({ part: match }) }),
             kind: "file" as const,
             caption: hit?.caption?.trim() || null,
@@ -224,18 +225,7 @@ export const makeFileResultHydrator = (db: PrismaService) =>
             fileName: upload.fileName,
             id: upload.id,
             mediaCategory: filePreviewKind(upload),
-            url: Option.match(partStartMs(part), {
-              onNone: () =>
-                `${conversationUrl}${formatAssetPermalinkHash({
-                  ...reply,
-                  fileUploadId: upload.id,
-                  page: partPage(part),
-                })}`,
-              onSome: (timeMs) =>
-                `${conversationUrl}${videoMomentSearch({ fileUploadId: upload.id, timeMs })}${
-                  reply ? formatReplyPermalinkHash(reply) : ""
-                }`,
-            }),
+            url: fileUrl({ fileUploadId: upload.id, part, placement: placed }),
           }),
         );
       }),

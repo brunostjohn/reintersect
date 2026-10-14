@@ -4,6 +4,7 @@ import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import { type ComponentProps, flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ReferencePasteMenu from "./ReferencePasteMenu.svelte";
+import ReferencePasteSheet from "./ReferencePasteSheet.svelte";
 
 const reference = vi.hoisted(() => ({ status: "loading", title: undefined as string | undefined }));
 
@@ -12,8 +13,14 @@ const uiStubs = vi.hoisted(() => {
     const { referenceUiStub } = await import(
       "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
     );
+    const { default: DrawerRoot } = await import("./DrawerRootStub.test.svelte");
+    const stubs = await referenceUiStub(() => false);
 
-    return { ...(await referenceUiStub(() => false)), COMPACT_MENU_CONTENT_CLASS: "compact-menu" };
+    return {
+      ...stubs,
+      Drawer: { ...stubs.Drawer, Root: DrawerRoot },
+      COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+    };
   };
   const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
 
@@ -47,6 +54,9 @@ const attrs: ExternalReferenceAttrs = {
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
+const highlightedRow = () =>
+  document.querySelector<HTMLElement>("[data-display][data-highlighted]")?.dataset.display;
+
 const render = (props: Partial<ComponentProps<typeof ReferencePasteMenu>> = {}) => {
   const onChoose = vi.fn();
   const onDismiss = vi.fn();
@@ -62,10 +72,51 @@ const render = (props: Partial<ComponentProps<typeof ReferencePasteMenu>> = {}) 
     flushSync();
     return handled;
   };
-  const active = () =>
-    document.querySelector<HTMLElement>("[data-display][data-highlighted]")?.dataset.display;
+  const move = (display: string, pointerType: string) => {
+    const event = new MouseEvent("pointermove", { bubbles: true });
+    Object.defineProperty(event, "pointerType", { value: pointerType });
+    document.querySelector(`[data-display="${display}"]`)?.dispatchEvent(event);
+    flushSync();
+  };
 
-  return { active, onChoose, onDismiss, press };
+  return {
+    active: highlightedRow,
+    highlighted: () => menu.highlighted(),
+    move,
+    onChoose,
+    onDismiss,
+    press,
+  };
+};
+
+const renderSheet = (props: Partial<ComponentProps<typeof ReferencePasteSheet>> = {}) => {
+  const onChoose = vi.fn();
+  const onDismiss = vi.fn();
+  const sheet = mount(ReferencePasteSheet, {
+    target: document.body.appendChild(document.createElement("div")),
+    props: { attrs, onChoose, onDismiss, ...props },
+  });
+  mounted.push(sheet);
+  flushSync();
+
+  const close = () => {
+    document.querySelector<HTMLElement>('[data-testid="drawer-backdrop"]')?.click();
+    flushSync();
+  };
+  const press = (key: string) => {
+    const handled = sheet.onKeyDown({ event: new KeyboardEvent("keydown", { key }) });
+    flushSync();
+    return handled;
+  };
+
+  return {
+    active: highlightedRow,
+    close,
+    highlighted: () => sheet.highlighted(),
+    onChoose,
+    onDismiss,
+    press,
+  };
 };
 
 afterEach(async () => {
@@ -116,12 +167,43 @@ describe("ReferencePasteMenu", () => {
     expect(onChoose).toHaveBeenCalledExactlyOnceWith("block", "pointer");
   });
 
-  it("dismisses on Escape and lets other keys through", () => {
-    const { onDismiss, press } = render();
+  it("keeps the link on Escape and leaves Space and letters to the editor", () => {
+    const { onChoose, onDismiss, press } = render();
 
     expect(press("x")).toBe(false);
+    expect(press(" ")).toBe(false);
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
     expect(press("Escape")).toBe(true);
-    expect(onDismiss).toHaveBeenCalledExactlyOnceWith("escape");
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("reports the highlighted row as the arrows move it", () => {
+    const { highlighted, press } = render();
+
+    expect(highlighted()).toBe("chip");
+    press("ArrowDown");
+    expect(highlighted()).toBe("block");
+    press("ArrowDown");
+    expect(highlighted()).toBe("link");
+  });
+
+  it("starts on the preferred row", () => {
+    const { active, highlighted } = render({ preferred: "block" });
+
+    expect(active()).toBe("block");
+    expect(highlighted()).toBe("block");
+  });
+
+  it("highlights a row the mouse moves over and ignores touch", () => {
+    const { active, highlighted, move } = render();
+
+    move("link", "touch");
+    expect(active()).toBe("chip");
+
+    move("link", "mouse");
+    expect(active()).toBe("link");
+    expect(highlighted()).toBe("link");
   });
 
   it("shows the resolved title on the chip row once ready", () => {
@@ -141,5 +223,44 @@ describe("ReferencePasteMenu", () => {
       "A small tag with the title",
     );
     expect(document.querySelector('[data-testid="reference-paste-chip-title"]')).toBeNull();
+  });
+});
+
+describe("ReferencePasteSheet", () => {
+  it("highlights the chip row unless another row is preferred", () => {
+    const { active, highlighted } = renderSheet();
+
+    expect(active()).toBe("chip");
+    expect(highlighted()).toBe("chip");
+  });
+
+  it("applies the highlighted row when the sheet is closed without a pick", () => {
+    const { active, close, onChoose, onDismiss } = renderSheet({ preferred: "block" });
+
+    expect(active()).toBe("block");
+    close();
+
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith("block", "away");
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("chooses a tapped row with the pointer", () => {
+    const { close, onChoose } = renderSheet();
+
+    document.querySelector<HTMLElement>('[data-display="link"]')?.click();
+    close();
+
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith("link", "pointer");
+  });
+
+  it("keeps the link on Escape", () => {
+    const { close, onChoose, onDismiss, press } = renderSheet();
+
+    expect(press("x")).toBe(false);
+    expect(press("Escape")).toBe(true);
+    close();
+
+    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(onChoose).not.toHaveBeenCalled();
   });
 });

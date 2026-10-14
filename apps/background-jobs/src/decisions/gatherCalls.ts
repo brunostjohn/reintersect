@@ -15,6 +15,7 @@ import { timelineOrigin } from "#memory/callTurns";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { selectDecisionCallParts } from "./callParts";
 import {
+  circleDecisionCall,
   DECISION_CALL_SEGMENT_SELECT,
   DECISION_CALL_SELECT,
   type DecisionCallRow,
@@ -216,24 +217,26 @@ export const loadDecisionCallReferences = Effect.fn("decision.gatherCalls")(func
   if (resolver === null)
     return { references: Array.empty<DecisionCallReference>(), omitted: false };
 
-  const calls = yield* db.call.findMany({
-    where: {
-      organizationId,
-      postId,
-      teamId,
-      status: "ended",
-      endedAt: { lte: new Date(referenceTime) },
-      recapDeletedAt: null,
-      team: activeCircleWhere({
-        memberId: requestedByMemberId,
-        orgId: organizationId,
-        userId: resolver.userId,
-      }),
-    },
-    orderBy: [{ endedAt: "desc" }, { id: "desc" }],
-    take: DECISION_CALLS_MAX + 1,
-    select: DECISION_CALL_SELECT,
-  });
+  const calls = yield* db.call
+    .findMany({
+      where: {
+        organizationId,
+        postId,
+        teamId,
+        status: "ended",
+        endedAt: { lte: new Date(referenceTime) },
+        recapDeletedAt: null,
+        team: activeCircleWhere({
+          memberId: requestedByMemberId,
+          orgId: organizationId,
+          userId: resolver.userId,
+        }),
+      },
+      orderBy: [{ endedAt: "desc" }, { id: "desc" }],
+      take: DECISION_CALLS_MAX + 1,
+      select: DECISION_CALL_SELECT,
+    })
+    .pipe(Effect.map(Array.filterMap(circleDecisionCall)));
   const references = yield* Effect.forEach(
     Array.take(calls, DECISION_CALLS_MAX),
     (call) => readCallReference({ call, referenceTime, summaryOnly: connectedCircle }),

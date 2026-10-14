@@ -80,7 +80,7 @@ export const reactAsMember = Effect.fn("calls.reactAsMember")(function* ({
   const { action, reactions } = yield* toggleCallChatReaction({ ...options, customEmoji });
 
   yield* analytics
-    .sessionFromAuth(auth, { circleId: options.call.teamId })
+    .sessionFromAuth(auth, { circleId: options.call.teamId ?? undefined })
     .capture("call_chat_reacted", {
       call_id: options.call.id,
       participant_kind: "member",
@@ -103,7 +103,7 @@ export const reactAsGuest = Effect.fn("calls.reactAsGuest")(function* (options: 
   });
   const subject = yield* loadMemberSubject({
     memberId: options.call.createdById,
-    circleId: options.call.teamId,
+    circleId: options.call.teamId ?? undefined,
   });
 
   yield* Option.match(subject, {

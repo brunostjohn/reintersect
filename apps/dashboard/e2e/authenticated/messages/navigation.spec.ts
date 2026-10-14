@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
-import { shortId, test, waitForPeopleSidebar } from "$e2e/fixtures";
+import { dmComposer, shortId, test, waitForPeopleSidebar } from "$e2e/fixtures";
+import { homeRoot } from "$e2e/fixtures/home";
 
 test.describe("Navigation", () => {
   test("mobile sidebar leaves a conversation on the first tap", async ({
@@ -21,8 +22,8 @@ test.describe("Navigation", () => {
     await adminPage.getByRole("link", { name: "Home", exact: true }).click();
 
     await expect(adminPage).toHaveURL("/");
-    await expect(adminPage.locator("svelte=MessageDisplay")).toHaveCount(0);
-    await expect(adminPage.getByRole("button", { name: "Unread" })).toBeVisible();
+    await expect(adminPage.getByTestId("dm-message-scroll")).toHaveCount(0);
+    await expect(homeRoot(adminPage)).toHaveAttribute("data-home-v2", "ready", { timeout: 30_000 });
     await expect(
       adminPage.getByTestId("mobile-app-header").getByText(workspaceActors.user.firstName),
     ).toHaveCount(0);
@@ -51,7 +52,7 @@ test.describe("Navigation", () => {
     await expect(adminPage).toHaveURL(/\/people\/.+/);
 
     await expect(
-      adminPage.locator("svelte=MessagePartner").getByText(workspaceActors.user.firstName),
+      adminPage.getByTestId("dmPartner").getByText(workspaceActors.user.firstName),
     ).toBeVisible();
   });
 
@@ -63,7 +64,7 @@ test.describe("Navigation", () => {
     await adminPage.goto(`/people/${workspaceActors.user.memberId}`, { waitUntil: "load" });
 
     const content = `${shortId()} ${"A long message that fills the conversation. ".repeat(80)}`;
-    const editor = adminPage.getByRole("group", { name: "Message composer" }).getByRole("textbox");
+    const editor = dmComposer(adminPage).getByRole("textbox");
     await editor.click();
     await editor.fill(content);
     await adminPage.getByTestId("sendMessageButton").click();
@@ -87,9 +88,9 @@ test.describe("Navigation", () => {
     await expect(returnToLatest).not.toHaveAttribute("aria-hidden", "true");
 
     await viewport.evaluate((element) => {
-      const button = element.parentElement?.querySelector<HTMLButtonElement>(
-        'button[aria-label="Scroll to latest"]',
-      );
+      const button = element
+        .closest("[data-dm-chat]")
+        ?.querySelector<HTMLButtonElement>('button[aria-label="Scroll to latest"]');
       if (!button) throw new Error("Return to latest button is missing");
       button.addEventListener(
         "click",
@@ -129,8 +130,8 @@ test.describe("Navigation", () => {
     await adminPage.setViewportSize({ width: 1024, height: 600 });
     await adminPage.goto(`/people/${workspaceActors.user.memberId}`, { waitUntil: "load" });
 
-    const content = `${shortId()} ${"A long message that fills the conversation. ".repeat(80)}`;
-    const editor = adminPage.getByRole("group", { name: "Message composer" }).getByRole("textbox");
+    const content = `${shortId()} ${"A long message that fills the conversation. ".repeat(160)}`;
+    const editor = dmComposer(adminPage).getByRole("textbox");
     await editor.click();
     await editor.fill(content);
     await adminPage.getByTestId("sendMessageButton").click();
@@ -155,6 +156,7 @@ test.describe("Navigation", () => {
     if (buttonBox === null) throw new Error("Return to latest button is not visible");
 
     const previousScrollTop = await viewport.evaluate((element) => element.scrollTop);
+    expect(previousScrollTop).toBeGreaterThan(100);
     await adminPage.mouse.move(
       buttonBox.x + buttonBox.width / 2,
       buttonBox.y + buttonBox.height / 2,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Avatar as AvatarPrimitive } from "bits-ui";
+  import { AVATAR_FALLBACK_CLASS } from "#lib/components/ui/avatar/avatarClasses.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -9,8 +10,4 @@
   }: AvatarPrimitive.FallbackProps = $props();
 </script>
 
-<AvatarPrimitive.Fallback
-  bind:ref
-  class={cn("flex size-full items-center justify-center bg-muted", className)}
-  {...restProps}
-/>
+<AvatarPrimitive.Fallback bind:ref class={cn(AVATAR_FALLBACK_CLASS, className)} {...restProps} />

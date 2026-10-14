@@ -41,6 +41,7 @@ export interface SnapshotChannel {
   readonly kind: ChatImportChannelKind;
   readonly categoryName: string | null;
   readonly sourceParentId: string | null;
+  readonly postingRestricted?: boolean | null;
 }
 
 export interface SnapshotPerson {

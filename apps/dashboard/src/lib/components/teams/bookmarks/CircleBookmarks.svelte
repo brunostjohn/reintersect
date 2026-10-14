@@ -1,15 +1,17 @@
 <script lang="ts">
   import type { DragDropState } from "@thisux/sveltednd";
   import type { Attachment } from "svelte/attachments";
+  import type { CircleBookmarkSurface } from "$lib/analytics";
   import type { BookmarkDragState, BookmarkRow } from "./types";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { TEAM_BOOKMARK_LIMIT } from "@reintersect/effect/schema";
-  import { IsPhone } from "@reintersect/ui";
+  import { cn, IsPhone } from "@reintersect/ui";
   import { attachDraggable, attachDroppable } from "@thisux/sveltednd";
   import { SvelteSet } from "svelte/reactivity";
   import { setDragPreview } from "$lib/dnd/dragPreview";
   import { endDrag, holdDrag } from "$lib/dnd/dragState";
+  import { reorderSource } from "$lib/dnd/dropRule";
   import { createRowMotion } from "$lib/dnd/rowMotion.svelte";
   import BookmarkFolderRow from "./BookmarkFolderRow.svelte";
   import BookmarkLinkRow from "./BookmarkRow.svelte";
@@ -36,9 +38,22 @@
     rows: ReadonlyArray<BookmarkRow>;
     canManage: boolean;
     initialLoading?: boolean;
+    showTitle?: boolean;
+    surface?: CircleBookmarkSurface;
+    actionsVisible?: boolean;
+    class?: string;
   }
 
-  const { teamId, rows, canManage, initialLoading = false }: Props = $props();
+  const {
+    teamId,
+    rows,
+    canManage,
+    initialLoading = false,
+    showTitle = true,
+    surface: bookmarkSurface = "sidebar",
+    actionsVisible = false,
+    class: className,
+  }: Props = $props();
 
   const bookmarks = useCircleBookmarks(() => ({ teamId, rows }));
   const isPhone = new IsPhone();
@@ -61,7 +76,7 @@
           expanded,
         }),
   );
-  const motion = createRowMotion(() => orderedRows.map(({ row }) => row.id), {
+  const motion = createRowMotion(() => orderedRows.map(({ row, depth }) => `${row.id}:${depth}`), {
     enter: "reveal",
     ready: () => !initialLoading,
   });
@@ -219,6 +234,7 @@
       element.querySelector("a[href]")?.setAttribute("draggable", "false");
 
       const release = prepareNativeDrag(element);
+      const unmark = reorderSource(element);
       const detach = attachDraggable<BookmarkRow>(() => ({
         container: row().id,
         dragData: row(),
@@ -230,6 +246,7 @@
 
       return () => {
         release();
+        unmark();
         detach?.();
       };
     };
@@ -237,13 +254,13 @@
   const rowDrop = (row: () => BookmarkRow) =>
     attachDroppable(() => ({
       container: row().id,
-      disabled: !canManage || isPhone.current,
+      disabled: !canManage || isPhone.current || !dragging,
       callbacks: { onDragOver, onDrop: handleDrop },
     }));
 
   const listDrop = attachDroppable(() => ({
     container: LIST_DROP_CONTAINER,
-    disabled: !canManage || isPhone.current,
+    disabled: !canManage || isPhone.current || !dragging,
     callbacks: { onDrop: handleDrop },
   }));
 
@@ -252,8 +269,10 @@
 </script>
 
 {#if showSection}
-  <section class="mb-6">
-    <p class={BOOKMARK_SECTION_TITLE_CLASS}>{m.circles_bookmarks_title()}</p>
+  <section class={cn("mb-6", className)}>
+    {#if showTitle}
+      <p class={BOOKMARK_SECTION_TITLE_CLASS}>{m.circles_bookmarks_title()}</p>
+    {/if}
     <ul
       class={`flex w-full flex-col gap-1 ${DROP_INDICATOR_RESET_CLASS}`}
       aria-label={m.circles_bookmarks_list_label()}
@@ -270,6 +289,7 @@
             expanded={expanded.has(row.id) && !collapsing.has(row.id)}
             nestTarget={drag?.targetId === row.id && drag.dropPosition === "nest"}
             childCount={childrenCount({ rows: bookmarks.rows, folderId: row.id })}
+            {actionsVisible}
             onToggle={() => toggleFolder(row.id)}
             data-drag-source={dragSourceAttribute(row.id)}
             {@attach rowDrag(() => row)}
@@ -284,6 +304,8 @@
             {canManage}
             state={bookmarks}
             folders={bookmarks.folders}
+            surface={bookmarkSurface}
+            {actionsVisible}
             onMoveToFolder={moveToFolder}
             data-drag-source={dragSourceAttribute(row.id)}
             {@attach rowDrag(() => row)}

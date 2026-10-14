@@ -22,6 +22,8 @@ header is a route rather than a `headers` entry because Vercel refuses `headers`
 | `src/lib/components/TipTapContextProvider.svelte`, `src/lib/components/editor/adapters` | Installs every Tiptap adapter once for the app; `provideZeroEditorData` and `provideMediaAdapter` back the node views' [data adapters](/packages/tiptap-svelte#data-adapters) with Zero and the API. |
 | `src/lib/hooks` | Frontend hooks like prefetch, typing, unread comments, subscriptions, Tippy, desktop detection, virtualizer helpers. |
 | `src/lib/realtimeActivity` | Dashboard realtime activity connection and desired-state store. |
+| `src/lib/presence` | Member presence context and the avatar dot; see [Member presence](/architecture/realtime#member-presence). |
+| `src/lib/components/identity/MemberHoverCard.svelte` | Wraps a human member's name or avatar in content (chat, pane and DM rows, post author, replies, agent chat, the circle member list) in a link to their DM (`/people/<memberId>`, your own notes for yourself). After 750ms of mouse hover or keyboard focus it opens the profile card (`MemberCard` over `MemberProfileHeader`): the banner, tint, avatar and status bubble, bio, link chips and shared contact from `queries.memberProfile.byMember` when the viewer is in the same workspace (today's compact card otherwise), then local time (only in another zone, under the same memory-extras gate as the sidebar and mention cards, read from the mention adapter's `memoryFacts.enabled` so the identity barrel never imports PostHog), presence and a Message button (Edit profile on your own card). The card waits for the profile query to settle before painting, so nothing pops in. Touch never opens it, so a tap just follows the link. Rows stay cheap: the anchor is always the same element, `hoverCardMemberId` gives agents, apps, external and unloaded authors plain text, the person and profile queries are prefetched only under intent (`MemberCardPrefetch`: a 150 ms rested hover, a primary press or focus, sharing the dashboard's intent lease pool; gated on the row's `live`), and the bits-ui hover card mounts on first open with `customAnchor`, so no Root or Trigger exists per row. `provideMemberCardExtras` adds the same presence and status rows to person mention cards. |
 | `src/lib/stores/appShell.svelte.ts` | App-shell context that controls mobile topbar padding for the main scroll area. |
 | `src/lib/sentry.ts` | Sentry SvelteKit/browser setup and backend tunnel. |
 | `src/lib/attachments/imageSources.ts` | Avatar, logo, and banner variant URLs (`buildAvatarSrcset`, `buildBannerPictureSources`). |
@@ -298,8 +300,8 @@ derivation the worker runs for custom emoji. See [Effect package](/packages/effe
   `insertPickedEmoji`, which adds a `customEmoji` node and a trailing space. The circle icon picker
   stays Unicode-only.
 - Settings pages live in `src/lib/components/ui/settings/parts/emoji/`.
-  `/settings/workspace/emoji` (`WorkspaceEmojiSettings`) is open to every member, listed right after
-  Workspace Profile. `/settings/circle/[slug]/emoji` (`CircleSettingsEmoji`) is readable by every
+  `/settings/workspace/emoji` (`WorkspaceEmojiSettings`) is open to every member, listed first under
+  Workspace. `/settings/circle/[slug]/emoji` (`CircleSettingsEmoji`) is readable by every
   circle member like the Memory page, and the circle overview links to it, with a count once the circle has emoji. Both render
   `CustomEmojiManager`, which lists `store.forTeam(teamId)`, keeps the list frame empty while the
   first sync is pending, and gates Rename and Remove behind `store.canManage`. Rename is inline on
@@ -569,7 +571,11 @@ Notification avatars arrive as variant URLs from the worker and are rendered as-
 unstamped. A rung error falls back to the plain banner URL for that image, and a circle without a
 banner uses the generated `avatar.vercel.sh` image. `BANNER_SIZES` follows the `TeamWrapper`
 column: `100vw` minus the `p-4`/`sm:p-6` gutters below 1024 px, minus the 18rem sidebar and `lg:p-8`
-gutters above, and the 1216 px `max-w-screen-xl` content width from 1568 px.
+gutters above, and the 1216 px `max-w-screen-xl` content width from 1568 px. Only `TeamWrapper`
+(conversations-only circles and circles without circle chat) draws it, so Circle settings › General
+tells chat circles the banner shows once the circle is set to conversations only. That page is three
+cards: the emoji (`CircleEmojiRow`, `team.updateEmoji`, hidden for external circles), the banner and
+the description.
 
 Agent chat tiles (64 px), queue rows, and MDX gallery tiles (160 × 112 px) request the 320 rung
 directly; MDX images and gallery strips use the attachment helpers from `@reintersect/tiptap-svelte`;
@@ -730,7 +736,21 @@ see
 - `/circles/[slug]/conversation/[id]/call/[callId]` member call page; `/call/[token]` guest call
   page; `/circles/[slug]/conversation/[id]/call/[callId]/summary` member recap. The public guest recap
   lives in `apps/shared` (`https://shared.reintersect.com/call/<token>`). See [Calls](#calls).
-- Post composer (`$lib/components/composer`). Behind `memoryExtras`, `useBeforePost` builds a query
+- Post composer (`$lib/components/composer`). With `circle-chat` on, its circle picker offers only
+  conversations-only circles: `composerCircleChoices` drops every circle `isCircleChatSurface`
+  calls a chat (kind `chat`, chat-capable by its connection peers from `connect.mine`). The
+  composer opens only from a conversations-only circle and from Drafts. In a circle that is the
+  post box (`NewPost`), the phone top-bar pen (`NewPostTopbarButton`) and the palette's New
+  conversation action; the last two appear only while `useActiveConversationsCircle`
+  (`useComposerCircles.svelte.ts`) names the active circle, which needs the flag resolved and the
+  circle among the picker's choices. Drafts opens a saved draft, and its empty state starts a new
+  one. There is no keyboard or PWA app shortcut for it. With the flag off every circle qualifies.
+  A new conversation asked for a chat circle (the last circle used) falls back to the first
+  conversations-only circle, or to none, and the fallback is written back once `myCircles` and
+  `connect.mine` are complete. A saved draft from a chat circle opens unselected and keeps its
+  circle until the person picks one. With none left, the picker says chat circles take
+  conversations in the chat and Post stays disabled. `post.create` itself still accepts a chat
+  circle (the mobile composer posts through it). Behind `memoryExtras`, `useBeforePost` builds a query
   from the draft title plus the first 300 characters of the body, and once it has six words and
   700 ms of idle typing it calls `POST /search/settled`. `BeforePostStrip` then shows up to three
   settled decisions and two owners under the editors, on phones
@@ -762,12 +782,47 @@ see
   from. Without either, `AppStreamsView` derives `excludedStreamIds` from the `forCircle` rows
   whose subscription has `subscribed === false` and passes it to the list. See
   [App streams](#app-streams).
-- `/settings/circle/[slug]/apps` app stream management for circle owners and admins.
+- `/settings/circle/[slug]/webhooks` the circle's Webhooks settings, where owners and admins manage
+  the webhooks that feed its app streams. `/settings/circle/[slug]/apps` redirects there.
 - `/people/[id]` member/person view.
 - Cmd+K palette (`?search=<category>` on any route). Search has no route of its own; see
   [Search palette](#search-palette). The one-sentence answer card
   (`$lib/components/palette/answer`) renders inside the palette behind `memoryExtras`.
 - `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route. `/settings/preferences` holds per-user, per-browser UI preferences, grouped into a Keyboard section (send keys; hidden on phones) and an Appearance section (theme). `Mod+,` navigates to `/settings` everywhere, browser and desktop app alike.
+- Settings lists and cards. Profile, Notifications, Workspace General, Members, circle Members and
+  API keys sit in the 704px `SettingsPageShell` column and share the pieces in
+  `settings/parts/list/` (`SettingsListToolbar` with a count, `SettingsFilterMenu` and
+  `SettingsSearchField`, whose search lives in `?q=` through `useSettingsListSearch` and reaches
+  queries after 250ms; `SettingsVirtualCard`, a `ZeroVirtualList` on `appShell.mainContent` inside one
+  `rounded-xl` card with an optional pinned lead row; `SettingsListError`, `SettingsListEmpty`) and
+  `settings/parts/members/` (`MemberListRow`, `MemberListSkeleton`, `roles.ts`). Form rows use
+  `settings/parts/fields/` (`AutosaveField` saves through a Zero mutation 500ms after typing stops and
+  shares one reserved line between its hint and its error; `ImageUploadRow` wraps the cropper with a
+  round or square preview).
+  - `/settings` and `/settings/profile` render `Profile`: a "You" card (photo, first and last name)
+    and an `In {workspace}` card (the workspace title, `member.subtitle`), then the hidden domain join
+    offer as a row card. `/settings/workspace/profile` redirects to `/settings/profile`, and
+    `AdminOnlyWorkspaceSettings` sends non-admins to `/settings`.
+  - `/settings/notifications` (`NotificationSettings`) shows on the web and in the desktop app: a
+    "This browser" ("This computer" in the desktop app) card with the push switch row, then the Do not
+    disturb card (`DndCallsRingSetting`).
+  - `/settings/workspace/members` (`WorkspaceMembers`, admins and owners) pages
+    `orgs.memberPage` newest joined first, pins the viewer's own row from `people.meMember` in the
+    unfiltered, unsearched view, and filters through `?filter=` (`admins`, `members`, `pending`).
+    The pending filter swaps in a second list over `orgs.invitationPage`; a quiet "N pending invites"
+    button above the members card switches to it, and the nav badge sits on Members.
+    `/settings/workspace/invites` redirects to `/settings/workspace/members?filter=pending`, keeping
+    `invite`, `landing` and `circle`, so `InvitePopover` (the header's violet "Invite people") still
+    opens from old links. From a 24rem row the role is an inline select; narrower rows open
+    `MemberDrawer`. Role changes refresh or remove the row with `matchesRoleFilter`; removals and
+    cancelled invites call `controller.remove`.
+  - `/settings/circle/[slug]/members` (`CircleSettingsMembers`) uses the same toolbar and rows over
+    `circles.memberPage`, then `ChatRosterSections`.
+  - `/settings/developer/api-keys` (`ApiKeys`) lists the member's keys as rows over the materialised
+    `developer.apiKeys` result, filtered by `?status=` (default `active`) and `?access=`. Live keys
+    offer Revoke key and revoked or expired keys offer Delete key, a soft delete through the Zero
+    mutator `apiKey.softDelete` that hides the key from every filter and keeps its record (Better
+    Auth's `/api-key/delete` stays blocked).
 - `/settings/workspace/integrations` is a directory of the workspace integrations (GitHub, Linear
   and, behind `memoryExtras`, Granola), admin/owner-gated via `AdminOnlyWorkspaceSettings` and
   deliberately outside the `agents` feature flag. Each provider is one `IntegrationDirectoryRow`
@@ -1129,10 +1184,10 @@ see
 App conversations live in `src/lib/components/teams/apps/`; the backend model is in
 [App streams](/architecture/app-streams).
 
-- **Apps row.** `AppStreamsRow` sits above the circle feed when the circle has at least one stream.
+- **App streams row.** `AppStreamsRow` sits above the circle feed when the circle has at least one stream.
   It shows up to four stream avatars, the stream count, and an unseen count (capped at `99+`), and
-  links to the Apps page.
-- **Apps page.** `AppStreamsView` renders the breadcrumb, `AppStreamStrip` of stream chips (with
+  links to the App streams view.
+- **App streams view.** `AppStreamsView` renders the breadcrumb, `AppStreamStrip` of stream chips (with
   per-stream unseen counts, a Revoked label, and a subscribe menu in `AppStreamChipMenu`), and
   `AppConversationList`, a virtual list over `getAppConversationPageQuery` with the view's
   `excludedStreamIds`. `AppConversationPreview`
@@ -1145,11 +1200,14 @@ App conversations live in `src/lib/components/teams/apps/`; the backend model is
   `useAppStreamVisit` runs `appStream.markSeen` for the selected stream, or every stream with
   unseen rows, once the list has loaded rows. Each chip keeps the count it showed on arrival until
   that stream is selected.
-- **Settings.** `/settings/circle/[slug]/apps` renders `CircleSettingsApps` with create, edit,
-  regenerate URL, revoke, and send-test dialogs from
-  `src/lib/components/ui/settings/parts/circle/apps/`. Create, URL, rotate, test, and avatar upload
-  call the backend `AppStreams` group through `APIClient`; edits and revoke are Zero mutators. The
-  circle actions menu links to it as "Add an app stream" (`?new=1` opens the create dialog) and
+- **Webhooks settings.** `/settings/circle/[slug]/webhooks` renders `CircleSettingsApps`, titled
+  "Webhooks", with create, edit, regenerate URL, revoke, and send-test dialogs from
+  `src/lib/components/ui/settings/parts/circle/apps/`. `/settings/circle/[slug]/apps` redirects
+  there with its query string. Create, URL, rotate, test, and avatar upload call the backend
+  `AppStreams` group through `APIClient`; edits and revoke are Zero mutators. Circle surfaces keep
+  the "App streams" name: the circle actions menu and the App streams empty state link here as "Add
+  an app stream" (`?new=1` opens the "New webhook" dialog). A webhook is the only source today, so
+  the dialog has no source picker and no App option until Apps ship. The circle actions menu also
   lists per-stream notification toggles in `CircleAppStreamNotificationItems`.
 
 ## Connect
@@ -1551,15 +1609,43 @@ hit beats an alias hit of the same quality. Meilisearch keeps its own typo toler
 is pinned for that query and category, and later arrivals append below it.
 
 The answer card sits between the category chips and the results, and only behind `memoryExtras`.
-`CommandPalette` builds `useSearchAnswer` with an `enabled` that reads the flag, `engine.final`, and
-the Everything category, so a request only leaves once the last pass a query can reach has landed
-and held for `SEARCH_DWELL_MS`; typing on flips `enabled` off and the in-flight answer is dropped.
-The gate is the same shared `looksLikeQuestion` the ranking uses, so a one or two word lookup or a
-bare question mark never asks. A 204 from `Search.searchAnswer` renders nothing at all, a failed request
-renders the card with one Try again button, and nothing is drawn while the first answer is being
-written. Citations render as source rows, except a decision citation, which renders the published
-decision card and is left out when the member cannot read that conversation, and a `link` citation,
-which renders the compact `ReferenceChip` with the citation's title and site as its fallback. A call
+`CommandPalette` builds `useSearchAnswer` with an `enabled` that reads the flag and the Everything
+category. A gated question is asked once it has been still for `HYBRID_DEBOUNCE_MS` (350 ms), the
+same moment the hybrid Meilisearch pass goes out, so the answer runs alongside the searches instead
+of after them. Typing on aborts the in-flight request at once (the resource's source drops to null
+until the new query settles), and the backend holds the model until the question has been still for
+about 1.35 s, so the number of model calls stays about where the old dwell kept it. The gate is the
+same shared `looksLikeQuestion` the ranking uses, so a one or two word lookup or a bare question
+mark never asks.
+
+`answer/answerStream.ts` posts to `/search/answer/stream` through Effect's `HttpClient` and reads
+the Server-Sent Events body line by line, decoding each `data:` frame with
+`SearchAnswerEventSchema`. A 204 renders nothing at all, and so does a request still waiting for
+retrieval. The `sources` event moves the store to `answering`, which draws the card frame with
+"Finding the answer…" in the header and two transform-only `shimmer-block` lines that stop after
+five sweeps; the populated answer replaces only the body, so the header and frame never move. A
+`none` event hides the card again and a failed request renders the card with one Try again item.
+
+The card body scrolls inside a `ScrollArea` capped at `min(18rem, 34dvh)` on desktop and
+`min(15rem, 30dvh)` on a phone, with a visible scrollbar when it overflows, native touch scrolling
+and contained overscroll. On desktop the palette root is capped at `88dvh - 1rem` (the dialog sits
+at 12%) and the result list shrinks to fit below the card, so results stay on screen however long
+the answer or decision is. Long words and URLs wrap (`overflow-wrap: anywhere`); a source title
+clamps at two lines with the full value in its tooltip. Every way out of the card is a bits-ui
+`Command.Item` or `Command.LinkItem` (the decision overlay, each linked source, Try again), so the
+palette's own arrow-key navigation walks into the card above the results, Enter opens the
+highlighted one, the selected item is ringed, and bits-ui scrolls it into view inside the card.
+The answer text is an item too (`answer:prose`, Enter does nothing). While it is highlighted,
+`scrollProseWithArrows` (`answer/proseArrowScroll.ts`) listens for plain ArrowUp and ArrowDown in
+the capture phase on the Command root and, while the text still runs past that edge of the card,
+scrolls the card by 48 px (smoothly unless reduced motion is on) and calls `preventDefault`, which
+makes bits-ui's composed handler skip the move. Once the text's edge is in view, the next arrow
+moves the highlight as usual. Item values start with `answer:` and `PalettePanel` keeps such a
+highlight only for the query it was chosen in.
+
+Citations render as source rows, except a decision citation, which renders the published decision
+card and is left out when the member cannot read that conversation. A `link` citation renders a row
+with its favicon, title, site and snippet that opens the page in a new tab. A call
 citation (a memory citation whose `sourceKind` is `call`, or whose permalink is a recap when the kind
 is absent, and a conversation citation with `conversationKind: "call"`) takes the phone glyph, and a
 call passage also shows a secondary "Call" pill before its date instead of "Conversation". Clicking any citation
@@ -1628,6 +1714,58 @@ read. A visible favorite suppresses the duplicate destination's offscreen signal
 contents and conversations beyond the sidebar's loaded page are excluded: scrolling cannot reveal
 them. Row counts retain their original units and are never summed into a mixed activity total.
 
+## Sidebar sections and width
+
+`SidebarSectionList` (`src/lib/components/ui/sidebar/sections/`) renders the sidebar's movable sections
+(Favorites, Circles, External, Agents, People) in the member's saved order, through a keyed `each` that
+moves the existing section DOM, so Zero queries and collapse state survive a move. It provides a
+`SidebarSectionDnd` context: every mounted `SidebarSection` registers its key and label with it, and moves
+work over the sections that are on screen while hidden ones keep their place in the saved order. Drags use
+Pragmatic drag and drop with a private drag type, starting only from the section header row, so row-level
+drags inside a section (favourites, circle pins) never reach the section drop targets. While a drag runs
+the context holds a preview order: the list renders it, the dragged section shows as a dashed slot, every
+section folds to its header (`fold: false` keeps contents, which only the stories use), and
+`createRowMotion` slides the neighbours with a transform-only FLIP. Drop commits the preview; Esc or a
+drop outside drops it. Previews, menu moves and Alt+↑/↓ all go through `placeSection`.
+`SidebarSection` rendered without the context (playgrounds, tests) keeps the plain collapsible header.
+
+Every native drag surface follows one rule from `src/lib/dnd/dropRule.ts`, which keeps the drag cursor
+steady. Reorder sources (sidebar sections, favourites, circle pins, bookmarks, queued messages, agent
+panel tabs and the chat import workbench) attach `reorderSource`, which sets `effectAllowed = "move"` and
+tags the drag with the `application/x-reintersect-reorder` type. Reorder targets accept only those drags,
+with `move`, and the sveltednd row targets switch on only while their own list is dragging. The gaps
+between rows keep the move cursor, and a drop there commits the slot the preview shows: Favourites makes
+its list a target, and the circle pins, which share the circles list with Active, attach
+`reorderGaps` (`src/lib/dnd/reorderGaps.ts`) from `PinnedCircleDnd`, which takes a pinned drag only
+between the first pinned row's top and the last one's bottom. File drop zones (both
+composers, the custom emoji dialog and the chat import upload) call `acceptDrag(event, "files")` and
+accept only external drags that carry `Files`, with `copy`. In the desktop app `DesktopHandlers` refuses
+any drag nothing claimed with `dropEffect = "none"` instead of accepting it. A target that does not
+accept a drag never calls `preventDefault()` or sets `dropEffect`. When a source leaves `effectAllowed`
+unset, Chromium resolves an accepted drag with no `dropEffect` to `copy`, and the cursor flickers
+between the arrow and the plus.
+
+`useSidebarLayout()` (`src/lib/preferences/sidebarLayout.svelte.ts`) stores the order and the width per
+user in local storage under their own keys, next to the `sidebarSections` collapse record.
+`mergeSectionOrder` keeps the saved keys that `SIDEBAR_SECTION_KEYS` still lists and slots any new key
+after its nearest default neighbour, so adding a section never resets a member's order. The width is kept
+in pixels (208 to 384, default 288). `SidebarPaneGroup` (`src/lib/components/ui/sidebar/pane/`) turns it
+into paneforge percentages from the measured group width on every layout, previews drags without writing,
+and commits once per drag, keyboard run or double-click reset. Below `lg` it renders the sidebar as the
+offcanvas sheet and only the main pane. `DesktopHistoryNavigation` follows the live width.
+
+`SidebarSwap` (`src/lib/components/ui/sidebar/`) crossfades the docked sidebar between the app layer
+and the settings layer when a navigation crosses `/settings`. Both layer elements always exist, and
+the hidden one is `content-visibility: hidden`, but only the app layer's contents stay mounted. The
+settings contents (`SettingsSidebar`, with its invitation, circle and passport reads) mount while
+settings is shown, while a swap is moving, or while something armed them through
+`sidebarSwapContext.svelte.ts`: `StaticItems` arms them on the Settings link's prefetch intent
+(rested hover, primary press or focus), so the swap slides into a tree that already exists. Any
+other route into settings mounts them on the flip itself and still crossfades, because the layer
+element they render into keeps its hidden style. They unmount once the swap back settles. The
+context's `appHidden` lets app-layer code stop measuring while settings covers it:
+`ActivityViewport` detaches its scroll and mutation observers until the app layer shows again.
+
 ## Sidebar setup checklist
 
 `$lib/components/setup` owns the setup checklist model and its Home block; `$lib/components/ui/sidebar/setup`
@@ -1637,17 +1775,25 @@ renders the compact sidebar nudge. `items.ts` is a pure derivation: `deriveSetup
 (done once GitHub or Linear is active), connectors, first post, decision, and a claim-your-domain item
 that disappears once `domainClaimed` is true; joiners get plan, connectors, first post, and decision.
 Both tool items link to `/onboarding/tools`, connectors to its `#connectors` section. The first-post
-item allows for seeded content: an owner needs more than one authored post, a joiner needs at least
-one, and either is satisfied by one authored reply. The decision item is done once the member has
-resolved a decision (`queries.decisions.resolvedByMe`).
+item (slug `first-post`, kept because it is persisted in `member.setupSkippedItems` and reported as
+the `item` analytics property) reads "Say hi in General": it is done once the member has sent anything
+in the workspace's `general` circle, a chat message, a reply, or a conversation of their own
+(`posts.authoredInGeneralByMe` and `replies.authoredInGeneralByMe`; the seeded welcome is excluded).
+`member.completeSetupChecklist` checks the same two queries, so the step can never tick on Home while
+the mutator still rejects completion. The item always links to `/circles/general` and sets
+`focusesComposer`; `SetupChecklistState.select` turns a plain click into
+`goto(href, { state: { focusComposer: true } })`, and the circle page passes that page state to
+`CircleChatViewSlot` as `composerAutofocus`, so the chat composer is focused on arrival even on a
+touch device. The decision item is done once the member has resolved a decision
+(`queries.decisions.resolvedByMe`).
 
 Every item belongs to one of three parts, `talk` (invite, domain), `decide` (first post, decision), or
 `act` (plan, integrations, connectors); `SETUP_PARTS`, `itemsForPart`, and the part copy in `parts.ts`
 carry that grouping.
 
 `useSetupChecklist.svelte.ts` collects the signals from Zero (`orgs.current`, `orgs.orgMembers`,
-`orgs.pendingInvitations` for admins and owners, `ai.modelProviders`, `posts.authoredByMe`,
-`replies.authoredByMe`, `decisions.resolvedByMe`) plus the scoped connection stores, and gates
+`orgs.pendingInvitations` for admins and owners, `ai.modelProviders`,
+`posts.authoredInGeneralByMe`, `replies.authoredInGeneralByMe`, `decisions.resolvedByMe`) plus the scoped connection stores, and gates
 rendering on `ready` so nothing flashes a wrong count while queries are still filling. Dismissal writes
 `member.dismissSetupChecklist` and is read back from `member.setupChecklistDismissedAt`, so hiding the
 list is a synchronized per-member fact rather than browser state.
@@ -1662,10 +1808,10 @@ expanded, one part is open at a time, and its steps are full-width rows. A part 
 done switches on: the disc turns solid in its tint and shows a check, and its "on" line replaces the
 steps. A part with no steps for the current flow (Talk for joiners) reads as on. Once the last item
 completes the block stays for the rest of the session in its finished state, then hides. The
-first-post item names the General circle from `queries.circles.findBySlug` and carries it in
-`SetupItem.circle`; `labelSegments` splits the label so the circle's emoji renders in an
-`aria-hidden` span right before its name ("Create a conversation in 💬 General"), and without the
-circle (the dev seed has none) the label falls back to "General". `stepVisuals.ts` is the one icon
+first-post item names the General circle (the landing circle when its slug is `general`) and carries
+it in `SetupItem.circle`; `labelSegments` splits the label so the circle's emoji renders in an
+`aria-hidden` span right before its name ("Say hi in 💬 General"), and without the circle (the dev
+seed has none) the label falls back to "General". `stepVisuals.ts` is the one icon
 map per item and reuses the Settings icons (Blocks for integrations, Workflow for connectors, Mail
 for invites); `parts.ts` holds the tint classes. Colour lives on Home only. Everywhere except Home the
 sidebar shows `SetupChecklist` pinned outside `Sidebar.Content`, between the scrolling nav lists and
@@ -2652,7 +2798,8 @@ mention unavailable to that audience, and cancel abandons the submit. Both termi
 ## Public links
 
 [Public links](/architecture/public-links) let a member share a frozen copy of a post, a decision,
-an agent chat or their passport with anyone. Everything here is behind the `public-links` PostHog
+a chat message, a chat conversation (whole or only its outcome), an agent chat or their passport
+with anyone. Everything here is behind the `public-links` PostHog
 flag (`usePublicLinksFlag`, on in development); without it no entry point, chip or settings page
 shows.
 The code lives in `src/lib/components/publicLinks/` and `src/lib/components/ui/settings/parts/publicLinks/`,
@@ -2661,9 +2808,17 @@ and the copy in `public-links.json`.
 - **`usePublicLink(source)`** (`usePublicLink.svelte.ts`) is the one store. `PublicLinkSource` is
   `{ kind: "post", postId, teamId, replyCount, unsupported }`,
   `{ kind: "decision", postId, teamId, currentDecisionId, unsupported }`,
-  `{ kind: "agentChat", conversationId, ownerMemberId, eventCount }` or
-  `{ kind: "passport", memberId, nodeCount }`; `unsupported` is true for an
-  app-stream thread or a post authored by an app or agent, which the server refuses. The store
+  `{ kind: "agentChat", conversationId, ownerMemberId, eventCount }`,
+  `{ kind: "passport", memberId, nodeCount }`,
+  `{ kind: "chatMessage", messageId, teamId, editedAt, unsupported }` or
+  `{ kind: "chatConversation", postId, teamId, messageCount, cardRevision, phaseChangedAt, currentDecisionId, unsupported }`;
+  `unsupported` is true for an
+  app-stream thread or a post authored by an app or agent, which the server refuses. `chatSources.ts`
+  builds the chat sources: `messagePublicLinkSource`, `conversationPublicLinkSource` (held back for a
+  Reintersect-made conversation with no public message) and `decisionPublicLinkSource` (a Decision
+  can be shared from a Reintersect-made
+  conversation that has messages). A chat source also needs a chat circle with `circle-chat` on
+  (`useCircleChatFlag`), and the store waits for that flag. The store
   reads `publicLinks.forSource` for a post, decision or passport or `publicLinks.forChat` (the
   chat's `publicLink`) for a chat, `orgs.current` (`publicLinksEnabled`), the circle and its Connect
   state (a chat or a passport has no circle), and answers `ready`, `shareable` (`canSharePublicly`
@@ -2681,14 +2836,21 @@ and the copy in `public-links.json`.
   link: new replies (`replyCount` minus `sourceCountAtSnapshot`, posts with replies only), new
   messages (the event difference halved, two events per turn), a newer decision version
   (`currentDecisionId` against `decisionId`), new things on a passport map (`nodeCount` minus
-  `sourceCountAtSnapshot`), or "as of" the snapshot time.
+  `sourceCountAtSnapshot`), a message edited after the snapshot (`edited`), new messages on a whole
+  conversation, an outcome whose card revision, phase or Decision changed (`movedOn`), or "as of"
+  the snapshot time. `publicLinkDialogCopy.ts` turns the source and the freshness into the dialog's
+  copy.
 - **`PublicLinkDialog`** wraps `ShareLinkDialog` (moved from the recap's `RecapShareDialog` and
   shared with `RecapShare`, which passes its own `ShareLinkDialogCopy`): a `Dialog` on desktop and a
   `Drawer` on phones, with the access row (Globe or Lock) and Stop, the link field and Copy, the
   quieter "Embed card · Copy code" row, the Include replies switch for posts (on by default) or the
   Show people switch for a passport (off by default; it sends `includePeople`, and the on hint says
   whether people show), and the footer line with Update link; the dialog's `inclusion` match picks
-  the switch per kind. Update and flipping either switch on an existing link confirm inline before
+  the switch per kind. A conversation shows `PublicLinkShapeChoice` instead, a two-option radio
+  group ("Outcome only", first and the default, or "Whole conversation") that sends `shape`. The
+  whole option's hint and its confirm say how many messages would become public, whoever wrote
+  them, from the source's `messageCount` (no extra query); a message has no
+  choice. Update and flipping either switch or the shape on an existing link confirm inline before
   the rotate (`public_links_confirm_people_on` or `_off` for a passport), because the old URL stops
   working. `canCreate` hides the create action while the workspace switch is off; options that do
   not apply are hidden, never disabled.
@@ -2701,6 +2863,21 @@ and the copy in `public-links.json`.
   decision's chip (`decision_chip`), the "Public link" row at the bottom of the agent chat's
   `ShareConversationPopover` (`chat_share`), which the phone's ⋯ Share reaches too, and the Share
   pill in the Passport chrome (`passport_chrome`; see [Passport: Sharing](#sharing)).
+- **Chat circles.** `CircleShell` calls `provideCirclePublicLinks`, one store per circle that reads
+  `publicLinks.circleLinks` and answers `forMessage`, `forConversation` and `shareable`, and mounts
+  `PublicLinkHost`, the one dialog message shares open. `MessageShareMenuItem` adds "Share
+  publicly" to a message's menu in a circle (`message_menu`; never in a DM), and
+  `MessagePublicLinkMarker` shows the chip on a shared message (`message_chip`).
+  `ConversationShareMenuItem` is the pane menu and row menu item (`conversation_menu`,
+  `conversation_row_menu`), `ConversationPublicLink` the pane header's chip and dialog
+  (`conversation_chip`, through `useConversationPublicLink`, which offers only the conversation
+  dialog; a post link made before chat shows only as the row marker and in settings), and
+  `ConversationPublicLinkMarker` the chip on the Conversations row, the Board card and the Table
+  row. The markers read the circle store, not the row, so they appear as soon as the link syncs.
+  `usePublicLink` reads `publicLinks.circleRole` for a conversation and answers `canWiden` for the
+  sharer, a circle owner or admin, or anyone before a link exists; `PublicLinkDialog` hides the
+  shape choice on someone else's outcome link and Update link on someone else's whole link for
+  everyone else.
 - **Settings.** Both settings pages put a **Links | Call recaps** switch (`PublicLinksTabSwitch`,
   the recap panel's `RecapToggle`) above one virtual list, newest first; the route's `snapshot`
   keeps the active tab across back and forward. `/settings/public-links` (`PersonalPublicLinks`,
@@ -2730,7 +2907,7 @@ and the copy in `public-links.json`.
 ## Workspace domain settings
 
 `WorkspaceDomainSettings` (`$lib/components/ui/settings/parts/organisation/domain`) renders under
-Workspace General, on `/settings/workspace` and the matching settings dialog tab.
+Workspace General, on `/settings/workspace`, as its own "Email domain" card.
 `useWorkspaceDomain.svelte.ts` reads the claimed domain from the Zero `orgs.current` query and the
 caller's role from `useOrgPermissions`, so the section is role-shaped: admins see a read-only line
 stating the claimed domain and whether joining by domain is on, and owners get the controls. Anyone
@@ -2850,7 +3027,13 @@ The hosts around the editor:
   posts and comments presets. `PostView` calls `providePostReferenceHost`, which holds the one
   `referenceContexts.forPost` subscription, and `Reply` and `Subreply` call
   `provideReplyReferenceHost` so their blocks read their own lines. `useDecisionPermalink` scrolls a
-  `#decision-<id>` link to the decision block once the conversation has one.
+  `#decision-<id>` link to the decision block once the conversation has one. The chat and DM
+  composers and the chat message editor get the same paste menu and block from the `messages`
+  preset. `CircleChatRow` and `PaneMessageRow` call `provideMessageReferenceHost`
+  (`circleChat/chat/chatReferenceHosts.svelte.ts`), which subscribes to
+  `referenceContexts.forMessage` only once the row is interactive and its body holds a block (and
+  never on the DM surface), and `PaneOpening` calls `provideOpeningReferenceHost` for the post
+  body's lines.
 - **Hover.** Plain links in rendered posts, replies, and decisions get the link hover card through
   `MaybeStaticContent`, and in the editor through the presets.
 - **Agent chips.** `MdxCite` and `WebSearchSources` render `ReferenceChip size="compact"` with a
@@ -3673,8 +3856,8 @@ assertion, it would be fragile by construction.
   import { analytics } from "$lib/analytics";
 
   analytics.capture("composer_opened", {
-    entrypoint: "sidebar",
-    circle_id: circleId,
+    entrypoint: "circle_post_box",
+    target_circle_id: circleId,
   });
 </script>
 ```
@@ -3689,9 +3872,9 @@ Current event groups:
 | Search palette | `search_palette_opened` (`entrypoint: "keyboard_shortcut" \| "sidebar" \| "top_bar" \| "app_shortcut"`, `palette_category`) | The palette opens. |
 | Search agent hand-off | `search_agent_asked` (`query_length`, `question_detected`, `search_mode`) | The Ask row or `Mod+Enter` starts an agent conversation from the palette. |
 | Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `call_citation_count`, `link_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`: `memory`, `conversation`, `decision`, `call`, or `link`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
-| References | `external_reference_inserted` (`provider`, `source`, `display: "link" \| "chip" \| "block"`, optional `method: "keyboard" \| "pointer" \| "escape" \| "outside" \| "typed_through"`, optional `embed`), `reference_display_changed` (`provider`, `from`, `to`, optional `embed`), `reference_preview_opened` (`provider`, `opened_from: "chip" \| "link_mark" \| "cite" \| "web_search" \| "ledger" \| "answer"`), `reference_embed_played` (`embed`) | A reference lands in a composer in its chosen display, a member switches a reference between link, chip and block, opens its preview, or presses play on a video embed's poster. `provider` is one of `github`, `linear`, `granola`, `web` or `reintersect`; `embed` is one of `youtube`, `loom`, `screenStudio`, `spotify`, `appleMusic`, `x` or `instagram`, and is set only for a `web` link that renders as a live embed. No event carries a URL or title. |
-| Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results" \| "app_streams" \| "app_stream_conversations"`; `is_admin` on `app_streams`) | A primary empty state mounts. `app_streams` is the Apps page with no streams; `app_stream_conversations` is an empty conversation list. |
-| App streams | `app_streams_opened` (`target_circle_id`, `stream_count`, `subscribed_count`, `unseen_count`) | The Apps page settles its unseen counts, once per circle per app session. |
+| References | `external_reference_inserted` (`provider`, `source`, `display: "link" \| "chip" \| "block"`, optional `method: "keyboard" \| "pointer" \| "typing" \| "away" \| "escape" \| "outside" \| "typed_through"`, optional `embed`), `reference_display_changed` (`provider`, `from`, `to`, optional `embed`), `reference_preview_opened` (`provider`, `opened_from: "chip" \| "link_mark" \| "cite" \| "web_search" \| "ledger" \| "answer"`), `reference_embed_played` (`embed`) | A reference lands in a composer in its chosen display, a member switches a reference between link, chip and block, opens its preview, or presses play on a video embed's poster. `provider` is one of `github`, `linear`, `granola`, `web` or `reintersect`; `embed` is one of `youtube`, `loom`, `screenStudio`, `spotify`, `appleMusic`, `x` or `instagram`, and is set only for a `web` link that renders as a live embed. No event carries a URL or title. |
+| Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results" \| "app_streams" \| "app_stream_conversations"`; `is_admin` on `app_streams`) | A primary empty state mounts. `app_streams` is the App streams view with no streams; `app_stream_conversations` is an empty conversation list. |
+| App streams | `app_streams_opened` (`target_circle_id`, `stream_count`, `subscribed_count`, `unseen_count`) | The App streams view settles its unseen counts, once per circle per app session. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
 | Circle bookmarks | `circle_bookmark_opened` (`target_circle_id`, `bookmark_id`, `bookmark_surface: "sidebar" \| "chips"`) | A member opens a bookmark from the circle sidebar, or from the chips strip or folder drawer below `xl`. Adding, editing, moving and removing are captured by the backend overrides. |
 | Sidebar activity | `sidebar_activity_navigation_requested` (`direction: "above" \| "below"`, `strength: "unread" \| "ambient"`) | A member requests that the sidebar reveal offscreen activity; no read state changes. |
@@ -3807,7 +3990,9 @@ seven days by start time, with Join from 15 minutes before. The calls sit in one
 a hairline between rows, two short lines each: the title, then the when, the circle and the
 conversation. The when never clips; only the circle and conversation part truncates. Each row is one
 stretched link to the call in its conversation (`?call=<id>`): the conversation page opens the
-Calls block and scrolls that call into view, live or not, and only Join opens the call itself. Answers stay
+Calls block and scrolls that call into view, live or not, and only Join opens the call itself. A
+planned 1:1 call (the pair arm of `upcomingForMember`) is titled with the other person's name
+(`m.calls_dm_title`), links to the DM, and its Join opens the DM call (`dmCallHref`). Answers stay
 on the call card in the conversation, not on Home. Below a 32rem section width (phones) the list
 shows the first three calls and a "See N more calls" row, a `Collapsible` whose content is
 force-mounted so the rest opens in place with a 200 ms height ease (a `grid-template-rows`
@@ -3830,6 +4015,8 @@ preview → connecting → in_call → left | ended | disconnected
 ```
 
 `connecting` covers the join request and the LiveKit connect; a failed connect drops back to `preview`. `in_call` includes reconnecting and rejoining. `disconnected` offers a rejoin, which returns to `in_call`.
+
+`stage/CallPanelSplit.svelte` remembers the side panel's width per member in `localStorage` under `reintersect::preferences::call-panel-width::<userId>` (`stage/callPanelWidth.svelte.ts`). The width is read once at mount and clamped against the measured stage by `panel/panelSizing.ts`. A resize is written only when it differs from that clamped width, so a narrow window that forces the panel wider never overwrites the remembered width, and closing the panel leaves it alone. Guests on a call link have no user id, so their width lasts only for the visit.
 
 `callRoute.svelte.ts` (`CallRouteController`) drives the member page. Arriving with `page.state.callEntry.skipPreview` joins straight away with the saved devices. `AnotherCallLiveError` replaces the URL with the live call, `tooEarly` and the other refusals show a toast, and leaving returns to the conversation. While connected, `beforeNavigate` opens `LeaveCallDialog` and `beforeunload` asks the browser to confirm.
 
@@ -4178,7 +4365,12 @@ quote dropped in chat.
   failed chat drop shows the failed phase on the card, while the failed message keeps its own retry
   (or its stale-quote line) in the chat list. While posting, `Esc`, `Q` and the close button are
   ignored, so the result always lands on the card. Opening the card captures
-  `call_record_opened`.
+  `call_record_opened`. On a 1:1 call `dm/DmCallRoom.svelte` builds the target with `postId: null`
+  and a `conversationCopy`, so the second button reads "Post to your direct messages" and its
+  `postToConversation` runs `mutators.message.create` to the other person ("Posted to your direct
+  messages."). The posted quote links to the pair's recap through `useCallQuoteSource` in
+  `editor/adapters/citationData.ts`, which reads `queries.calls.dmReference` for a source with no
+  `postId` and builds `dmCallRecapPath` under the other person.
 - **Hint pill.** `CallStage` calls `provideTileNotes(() => room)` (`stage/live/tileNotes.svelte.ts`).
   When a new `note` moment arrives that was said after this client mounted and within the last
   15 s (`TILE_NOTE_FRESH_MS`, comparing `timelineOriginMs` plus the moment's `atMs` with the wall
@@ -4578,8 +4770,8 @@ Both ends of that query are warmed. `usePostPrefetch` with `includeAgentRuns` wa
 argument shape the block itself passes. A query's identity is
 `h64(name + ":" + JSON.stringify(args))`, so a different key order would warm a parallel query and
 the Agents box would still land cold and shift the post. Each `AgentRunCard` then warms its own
-destination on `pointerenter`/`focusin` through `useAgentConversationPrefetchIntent`, exactly as
-`AgentConversationRow` does for the agents list, so clicking a run does not open a cold
+destination on intent (a rested hover, a primary press or focus) through `useAgentConversationPrefetchIntent`, exactly as
+`AgentChatRow` does for the agents list, so clicking a run does not open a cold
 conversation. The hook warms every member of `getAgentConversationOpenQueries`: the conversation
 row, the root messages window, the first events page, `ai.queuedMessages` and the panel tabs, which
 is the exact set an opened chat mounts on its first frame, so a warmed conversation sends zero
@@ -4616,7 +4808,10 @@ A Reintersect reply's run block (`agentReplyBlocks/AgentReplyRunBlock.svelte`) r
 card from `queries.ai.executionPreview`, so the reply and the Agents list never drift. It hosts its
 own `DeleteConversationDialog` for the card's Delete item and passes the card's optional `live`
 prop from the rich-content adapter. With `live` false the card starts no stream watcher, ticking
-timer, prefetch intent, or beam; `AgentRunsBlock` leaves it at its default of `true`.
+timer, prefetch intent, or beam; `AgentRunsBlock` leaves it at its default of `true`. A run started
+from a DM (`initiatedFromDirectMessageId`) has no post or circle, so the card and its menu take
+`postId` and `teamId` as optional; without them the menu leaves out Run again and Insert into
+reply, and keeps Open, Stop, Copy link, Share, Mute and Delete.
 The card sits inside the post's own context-menu area, so it wraps its `Root` in a `contents` div
 that stops `contextmenu` propagating. See [`@reintersect/ui`](/packages/ui) for why the outer menu
 otherwise wins. Stop reuses `useGenerationControl`, whose `chat` input is optional so a queued run
@@ -4739,7 +4934,11 @@ plain link, not a mention: it resolves the post through the light `queries.posts
 team, behind the same access gate) rather than the heavy `thisPost`, renders the title as plain text
 through `contentToPlainText`, caps its width, and only offers a tooltip with the full title when the
 text actually overflows. `useIsTruncated` re-measures on every text change, because a `truncate` box
-keeps its `clientWidth` when the words inside it change and no resize is observed.
+keeps its `clientWidth` when the words inside it change and no resize is observed. A run started
+from a DM shows `StartedFromDirectMessageChip` in its place, which reads
+`queries.people.messageWithPeople` and links to the asking message on the viewer's own side of the
+DM (`/people/<other person>#message-<id>`); it is plain text when the viewer cannot read the
+message.
 
 An execute chat opens with a kickoff card (`agents/rows/ExecuteKickoffRow.svelte`), built from the
 `execute` system event by `toExecuteKickoffRow`. It is a flat bordered panel across the reading
@@ -4779,7 +4978,7 @@ Svelte's `destroy_effect_children` walks a component's effects by their `next` p
 teardown that destroys a later sibling root nulls that root's `next`, so the walk stops there and
 every effect created after it (hotkey registrations, `onDestroy` hooks, child components) survives
 the unmount. That was how a sign-in round trip through `/auth` left a second `(app)` layout's
-`Shift+N`, `Mod+,` and `Mod+K` handlers registered.
+`Mod+,` and `Mod+K` handlers registered.
 
 Post-view automatic reads require a visible, focused window and input within the last minute. `usePostUnreadActivity` owns both the
 post activity boundary and its inbox read key, and defers them until focus returns. The post's shared
@@ -4801,7 +5000,7 @@ The `/people/[id]` route is the sole owner of DM-viewing presence. It resolves t
 `useRealtimeActivity()` context and registers that conversation directly for the lifetime of the
 route; the store reports it only while the document is visible and the dashboard has focus.
 
-Typing UI is split into a query adapter and a presentational component. `TypersWrapper.svelte` queries member rows for the typing member ids and normalizes them. `TypingIndicator.svelte` owns rendering, copy, avatars, and animation. The realtime store waits for five seconds of local inactivity before stopping a typing signal and displays each received signal for at least one second. Explicit stops such as sending a message clear established indicators immediately; only signals visible for less than a second remain for the balance of that minimum display.
+Typing UI is split into a query adapter and a presentational component. `TypersWrapper.svelte` queries member rows for the typing member ids and normalizes them. `TypingIndicator.svelte` owns rendering, copy, avatars, and animation. `inPlace`, set only by the circle chat typing slot (`ChatTypingSlot.svelte`, used by circle chat, DMs and the conversation pane), replaces the height reveal, avatar scale and label slide with a 120ms opacity fade so nothing moves when typers arrive. The realtime store waits for five seconds of local inactivity before stopping a typing signal and displays each received signal for at least one second. Explicit stops such as sending a message clear established indicators immediately; only signals visible for less than a second remain for the balance of that minimum display.
 
 ## FeatureBase integration
 
@@ -5009,3 +5208,4 @@ across both legs.
 - `dev` is treated as true during Playwright.
 - `@reintersect/ui`, `@reintersect/tiptap`, and `@reintersect/tiptap-svelte` are excluded from Vite optimizeDeps.
 - Surfaces that scroll the app shell pass `getScrollElement={() => appShell.mainContent}` to `ZeroVirtualList`, which resolves to `#main-content` in the app layout.
+- `app.css` paints every `ZeroVirtualList` row wrapper (`[data-virtual-sizer] > [data-vrow-key]`) with the page background, and a later row paints over an earlier one. Row content that a transform or an overflow pushes below its own wrapper is therefore hidden by the next row; Storybook does not load `app.css`, so stories never show it. Chat focus moves dimmed rows toward the focused conversation by up to 14.4px, so `circleChat/chat/chatFocus.css` makes the wrapper of any row carrying `data-chat-emphasis` transparent (the circle chat, direct messages and the app event log). A surface that transforms or overflows its rows needs the same.

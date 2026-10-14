@@ -1,0 +1,48 @@
+<script lang="ts">
+  import type { ActivityEntry, HeaderSlots } from "./types";
+  import { untrack } from "svelte";
+  import ActivityAgentHost from "./ActivityAgentHost.svelte";
+  import ActivityChatMessageHost from "./ActivityChatMessageHost.svelte";
+  import ActivityConversationHost from "./ActivityConversationHost.svelte";
+  import ActivityDmHost from "./ActivityDmHost.svelte";
+  import ActivityPromiseHost from "./ActivityPromiseHost.svelte";
+  import { isOwnPromiseItem } from "./activityEntry";
+
+  interface Props {
+    entry: ActivityEntry;
+    opened: boolean;
+    autofocus: boolean;
+    focusRequest: number;
+    slots: HeaderSlots;
+    ondone: () => void;
+    ondrop: () => void;
+    onclose: () => void;
+  }
+
+  const { entry, opened, autofocus, focusRequest, slots, ondone, ondrop, onclose }: Props =
+    $props();
+
+  const openedUnfiled = untrack(() => entry.subjectKind === "chatMessage" && entry.postId === null);
+  const inConversation = $derived(
+    entry.subjectKind === "conversation" || (entry.subjectKind === "chatMessage" && !openedUnfiled),
+  );
+</script>
+
+{#if inConversation && entry.circle?.chat && entry.postId}
+  <ActivityConversationHost
+    circle={entry.circle}
+    postId={entry.postId}
+    {autofocus}
+    {focusRequest}
+    {slots}
+    {onclose}
+  />
+{:else if entry.subjectKind === "chatMessage" && entry.circle?.chat}
+  <ActivityChatMessageHost circle={entry.circle} {autofocus} {focusRequest} {slots} />
+{:else if isOwnPromiseItem(entry)}
+  <ActivityPromiseHost {entry} {slots} {ondone} {ondrop} />
+{:else if entry.subjectKind === "dm"}
+  <ActivityDmHost {entry} {autofocus} {focusRequest} {slots} />
+{:else if entry.subjectKind === "agentChat"}
+  <ActivityAgentHost conversationId={entry.subjectId} {opened} {autofocus} {focusRequest} {slots} />
+{/if}

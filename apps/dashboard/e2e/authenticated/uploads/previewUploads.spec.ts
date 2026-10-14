@@ -19,6 +19,7 @@ const PDF_THUMB_PATTERN = /\/asset\/image\/[a-z0-9]+\/sample\.pdf\?w=\d+&f=webp$
 const test = base.extend<{ circle: string }>({
   circle: async ({ workspaceActors }, use) => {
     const { slug, deleteCircle } = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

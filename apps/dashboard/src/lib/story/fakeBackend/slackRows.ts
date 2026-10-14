@@ -169,6 +169,9 @@ const channelRow = (options: ChannelRowOptions): ChatImportChannelRow => {
     sharedWithTeamIds: [...seed.sharedWith],
     reconnectAfterImport: seed.sharedWith.length > 0,
     connectInvitePostedAt: null,
+    proposedKind: null,
+    kindSource: null,
+    kindEvidence: null,
     createdAt: STORY_NOW,
     updatedAt: STORY_NOW,
   };
@@ -242,6 +245,10 @@ export const groupRow = ({ id, importId, seed, position }: GroupRowOptions): Sla
   widenedChannelIds: [],
   teamId: seed.isGeneral ? GENERAL_TEAM_ID : null,
   promotionCompletedAt: null,
+  kind: null,
+  matchSource: null,
+  matchFacts: null,
+  team: undefined,
   createdAt: STORY_NOW,
   updatedAt: STORY_NOW,
 });

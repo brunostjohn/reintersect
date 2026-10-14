@@ -1,3 +1,4 @@
+import type { BriefCard } from "./briefSections";
 import { appUrl, SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
 import { Array, Option } from "effect";
 import { describe, expect, it } from "vitest";
@@ -20,6 +21,7 @@ const post = {
   body: "Ship the onboarding rewrite by Friday.",
   author: "Grace Hopper",
   createdAt: new Date("2026-08-20T09:00:00.000Z"),
+  fromChat: false,
   circle: { id: "team-1", name: "Design", slug: "design" },
 };
 
@@ -27,8 +29,11 @@ const options = {
   requester: "Ada Lovelace",
   asOf: AS_OF,
   post,
+  card: Option.none<BriefCard>(),
+  opening: Option.none<BriefReply>(),
   replies: { rows: [reply(1), reply(2)], total: 2 },
   focus: Option.none<BriefReply>(),
+  streamWindow: [],
   decision: Option.some({
     title: "Rewrite onboarding",
     summary: "We rewrite it.",
@@ -64,7 +69,7 @@ describe("composeBrief", () => {
     expect(brief).toContain("## Note from Ada Lovelace\n\nFocus on the Linear tickets.");
     expect(
       brief.endsWith(
-        '## Continue\n\nGetConversation conversationId="post-1" returns the full thread with reply cursors.',
+        '## Continue\n\nGetConversation conversationId="post-1" returns the full thread with reply cursors; pass from="latest" to read it from its end.',
       ),
     ).toBe(true);
   });
@@ -95,17 +100,19 @@ describe("composeBrief", () => {
     expect(brief).toContain("## Replies\n\nNo replies as of the request.");
   });
 
-  it("points at the first unfetched reply when more exist than the reply cap", () => {
+  it("keeps the newest replies up to the cap and points back at the earlier ones", () => {
     const rows = Array.makeBy(EXECUTE_BRIEF_MAX_REPLIES + 1, (index) => reply(index + 1));
     const brief = composeBrief({ ...options, replies: { rows, total: 150 } });
 
     expect(brief).toContain(`## Replies (${EXECUTE_BRIEF_MAX_REPLIES} of 150 as of the request)`);
     expect(brief).toContain(
-      `[50 more replies not shown; continue with GetConversation conversationId="post-1" replyCursor="reply-${EXECUTE_BRIEF_MAX_REPLIES + 1}".`,
+      '[50 earlier replies not shown; read them with GetConversation conversationId="post-1" from="latest" before="reply-2".]',
     );
+    expect(brief).not.toContain("### Reply reply-1 ");
+    expect(brief).toContain(`### Reply reply-${EXECUTE_BRIEF_MAX_REPLIES + 1} `);
   });
 
-  it("stops at the first reply that overflows the character budget", () => {
+  it("keeps the newest replies that fit the character budget", () => {
     const huge = "x".repeat(EXECUTE_BRIEF_MAX_CHARS);
     const brief = composeBrief({
       ...options,
@@ -113,7 +120,8 @@ describe("composeBrief", () => {
     });
 
     expect(brief).toContain("## Replies (1 of 3 as of the request)");
-    expect(brief).toContain('replyCursor="reply-2"');
+    expect(brief).toContain('from="latest" before="reply-3"');
+    expect(brief).toContain("### Reply reply-3 ");
     expect(brief.length).toBeLessThan(EXECUTE_BRIEF_MAX_CHARS);
   });
 
@@ -203,5 +211,102 @@ describe("composeBrief with a focus reply", () => {
     const brief = composeBrief({ ...options, focus: Option.some(reply(1)) });
 
     expect(brief.indexOf("### Reply reply-1 ")).toBeLessThan(brief.indexOf("### Reply reply-2 "));
+  });
+});
+
+describe("composeBrief for a conversation gathered from chat", () => {
+  const chatPost = { ...post, body: "", fromChat: true };
+  const card: BriefCard = {
+    phase: "waiting",
+    phaseChangedAt: new Date("2026-08-27T09:00:00.000Z"),
+    status: "Waiting on design",
+    whereStands: "The annual discount is still open",
+    waitingOn: ["Fabia Becaus"],
+    waitingWhy: "Fabia owns the discount call",
+    agreedStatement: "Launch on Friday",
+    openQuestionCount: 2,
+  };
+
+  it("explains the missing opening post and says where the conversation stands", () => {
+    const brief = composeBrief({ ...options, post: chatPost, card: Option.some(card) });
+
+    expect(brief).toContain("gathered this conversation from the circle chat");
+    expect(brief).not.toContain("## Conversation\n\nLaunch plan\n\n(no written content)");
+    expect(brief).toContain(
+      [
+        "## Where it stands",
+        "",
+        "Status: Waiting on design (phase waiting since 2026-08-27T09:00:00.000Z).",
+        "The annual discount is still open",
+        "Waiting on Fabia Becaus: Fabia owns the discount call",
+        "Agreed: Launch on Friday",
+        "Open questions: 2.",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps the opening message ahead of the newest replies", () => {
+    const rows = Array.makeBy(EXECUTE_BRIEF_MAX_REPLIES, (index) => reply(index + 2));
+    const brief = composeBrief({
+      ...options,
+      post: chatPost,
+      opening: Option.some(reply(1, "Opening question")),
+      replies: { rows, total: EXECUTE_BRIEF_MAX_REPLIES + 5 },
+    });
+
+    expect(brief).toContain("### Reply reply-1 by Bob Smith");
+    expect(brief.indexOf("### Reply reply-1 ")).toBeLessThan(
+      brief.indexOf("[4 earlier replies not shown"),
+    );
+    expect(brief.indexOf("[4 earlier replies not shown")).toBeLessThan(
+      brief.indexOf("### Reply reply-2 "),
+    );
+  });
+
+  it("does not repeat an opening message that is already among the newest replies", () => {
+    const brief = composeBrief({ ...options, post: chatPost, opening: Option.some(reply(1)) });
+
+    expect(brief.match(/### Reply reply-1 /gu)).toHaveLength(1);
+    expect(brief).toContain("## Replies (2 of 2 as of the request)");
+  });
+
+  it("shows the circle chat before the request, with what each message answers", () => {
+    const brief = composeBrief({
+      ...options,
+      post: chatPost,
+      streamWindow: [
+        {
+          id: "chat-1",
+          author: "Fabia Becaus",
+          createdAt: new Date("2026-08-26T09:00:00.000Z"),
+          body: "Who reviews the copy?",
+          conversationId: null,
+          replyTo: Option.none(),
+        },
+        {
+          id: "chat-2",
+          author: "Bob Smith",
+          createdAt: new Date("2026-08-26T09:01:00.000Z"),
+          body: "I will",
+          conversationId: "post-1",
+          replyTo: Option.some({
+            id: "chat-1",
+            author: "Fabia Becaus",
+            excerpt: "Who reviews the copy?",
+          }),
+        },
+      ],
+    });
+
+    expect(brief).toContain("## Circle chat before the request");
+    expect(brief).toContain(
+      "### Message chat-1 by Fabia Becaus at 2026-08-26T09:00:00.000Z\nWho reviews the copy?",
+    );
+    expect(brief).toContain(
+      '### Message chat-2 by Bob Smith at 2026-08-26T09:01:00.000Z, in conversation post-1 (in reply to chat-1 by Fabia Becaus: "Who reviews the copy?")\nI will',
+    );
+    expect(brief.indexOf("## Circle chat before the request")).toBeLessThan(
+      brief.indexOf("## Replies ("),
+    );
   });
 });

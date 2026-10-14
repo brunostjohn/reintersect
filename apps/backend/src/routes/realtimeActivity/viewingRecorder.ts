@@ -1,9 +1,12 @@
+import type { CircleViewing } from "@reintersect/effect/schema";
 import type { ConnectionState } from "./connections";
+import { circleViewingKey } from "@reintersect/effect/schema";
 import { RecentActivity } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
 
 export interface ViewingTransitions {
   readonly nextViewingAgentConversationId: string | null;
+  readonly nextViewingCircle: CircleViewing | null;
   readonly nextViewingDmMemberId: string | null;
   readonly nextViewingPostId: string | null;
 }
@@ -21,6 +24,7 @@ export const recordViewingTransitions = Effect.fn("realtimeActivity.recordViewin
     state: ConnectionState,
     {
       nextViewingAgentConversationId,
+      nextViewingCircle,
       nextViewingDmMemberId,
       nextViewingPostId,
     }: ViewingTransitions,
@@ -54,6 +58,21 @@ export const recordViewingTransitions = Effect.fn("realtimeActivity.recordViewin
             Effect.andThen(
               activity.record(state.memberId, { kind: "agentConversationViewed", conversationId }),
             ),
+          ),
+      },
+    );
+
+    yield* Option.match(
+      Option.fromNullable(nextViewingCircle).pipe(
+        Option.filter((target) => circleViewingKey(target) !== state.lastRecordedCircleView),
+      ),
+      {
+        onNone: () => Effect.void,
+        onSome: ({ teamId, view }) =>
+          Effect.sync(() => {
+            state.lastRecordedCircleView = circleViewingKey({ teamId, view });
+          }).pipe(
+            Effect.andThen(activity.record(state.memberId, { kind: "circleViewed", teamId, view })),
           ),
       },
     );

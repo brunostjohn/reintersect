@@ -2,6 +2,7 @@ import type { ActivityStreamEvent } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import {
   activityScopeKey,
+  circleChatViewingRedisKey,
   memberFocusedRedisKey,
   messageViewingRedisKey,
 } from "@reintersect/effect/schema";
@@ -80,6 +81,8 @@ describe("realtime activity connection registry", () => {
       yield* activity.pulseViewing({ postId: POST_ID, actor: actorFor(state), orgId: ORG_ID });
       state.viewingDmMemberId = "bob";
       yield* activity.pulseMessageViewing({ memberId: "bob", actor: actorFor(state) });
+      state.viewingChatTeamId = "team1";
+      yield* activity.pulseCircleChatViewing({ teamId: "team1", actor: actorFor(state) });
 
       yield* registry.cleanupConnection(1, state);
 
@@ -87,6 +90,7 @@ describe("realtime activity connection registry", () => {
       expect(state.focused).toBe(false);
       expect(state.viewingPostId).toBeNull();
       expect(state.viewingDmMemberId).toBeNull();
+      expect(state.viewingChatTeamId).toBeNull();
       expect(yield* activity.typingSnapshot(postScope, "bob")).toStrictEqual([]);
       expect(yield* activity.viewingSnapshot(POST_ID, "bob")).toStrictEqual([]);
       expect(
@@ -95,6 +99,9 @@ describe("realtime activity connection registry", () => {
       expect(yield* runRedisCommand((redis) => redis.zcard(memberFocusedRedisKey("alice")))).toBe(
         0,
       );
+      expect(
+        yield* runRedisCommand((redis) => redis.zcard(circleChatViewingRedisKey("team1"))),
+      ).toBe(0);
       expect(registry.get(1, aliceSession)).toStrictEqual(Option.none());
     }).pipe(Effect.provide(RegistryTestLayer)),
   );

@@ -1,6 +1,6 @@
 import type { CallLiveItemWire } from "@reintersect/effect/schema";
 import type { BackendAnalyticsEventProperties } from "@reintersect/effect/services";
-import type { ListenerCall } from "./types";
+import type { ListenerCall, ListeningCall } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { loadMemberSubject, parseCallIdentity } from "@reintersect/effect/calls";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -12,19 +12,21 @@ type ListenerDropReason = BackendAnalyticsEventProperties["call_listener_dropped
 
 type CallNoteScope = BackendAnalyticsEventProperties["call_note_recorded"]["scope"];
 
-const listenerSession = Effect.fn("calls.live.analyticsSession")(function* (call: ListenerCall) {
+const listenerSession = Effect.fn("calls.live.analyticsSession")(function* (call: ListeningCall) {
   const analytics = yield* AnalyticsService;
 
   return analytics.forSubject({
     memberId: call.createdByMemberId,
     orgId: call.organizationId,
     userId: call.createdByUserId,
-    circleId: call.teamId,
+    circleId: Option.getOrUndefined(Option.map(call.circle, ({ teamId }) => teamId)),
   });
 });
 
+const inCircle = (call: ListenerCall): ListeningCall => ({ ...call, circle: Option.some(call) });
+
 export interface CaptureListenerStartedOptions {
-  readonly call: ListenerCall;
+  readonly call: ListeningCall;
   readonly tracks: number;
 }
 
@@ -38,7 +40,7 @@ export const captureListenerStarted = Effect.fn("calls.live.captureListenerStart
 });
 
 export interface CaptureListenerDroppedOptions {
-  readonly call: ListenerCall;
+  readonly call: ListeningCall;
   readonly reason: ListenerDropReason;
 }
 
@@ -52,7 +54,7 @@ export const captureListenerDropped = Effect.fn("calls.live.captureListenerDropp
 });
 
 export interface CaptureTranscriptLiveMinutesOptions {
-  readonly call: ListenerCall;
+  readonly call: ListeningCall;
   readonly listenedMs: number;
   readonly tracks: number;
   readonly segmentCount: number;
@@ -150,7 +152,7 @@ export interface CaptureLiveItemConfirmedOptions {
 
 export const captureLiveItemConfirmed = Effect.fn("calls.live.captureLiveItemConfirmed")(
   function* ({ call, item }: CaptureLiveItemConfirmedOptions) {
-    const session = yield* listenerSession(call);
+    const session = yield* listenerSession(inCircle(call));
 
     yield* session.capture("call_live_item_confirmed", {
       $insert_id: `live-item-${item.id}`,

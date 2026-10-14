@@ -10,6 +10,7 @@
 
 <Story name="Unread and ambient" />
 <Story name="Ambient only" args={{ state: "ambient" }} />
+<Story name="Phone, activity just past the fold" args={{ state: "fold", frame: "phone" }} />
 <Story name="Empty" args={{ state: "empty" }} />
 <Story name="Loading" args={{ state: "loading" }} />
 <Story name="Error" args={{ state: "error" }} />

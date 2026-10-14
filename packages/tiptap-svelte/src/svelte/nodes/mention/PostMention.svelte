@@ -12,7 +12,7 @@
     PostMentionCard,
   } from "./cards";
   import { mentionStatusOf } from "./dataAdapter";
-  import { getMentionDisplayLabel, getPostMentionDisplayLabel } from "./displayLabel";
+  import { conversationTitleLabel, getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
   import PostMentionChip from "./PostMentionChip.svelte";
 
@@ -42,7 +42,7 @@
   let detailsActive = $state(false);
   const circleEmoji = $derived(post?.circle?.emoji ?? emoji ?? "#");
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
-  const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
+  const displayLabel = $derived(conversationTitleLabel(post, fallbackTitle));
   const circleLabel = $derived(getMentionDisplayLabel(post?.circle?.name, contextLabel ?? ""));
   const authorName = $derived(post?.author?.name);
   const status = $derived(mentionStatusOf(postQuery, (found) => found.href !== undefined));

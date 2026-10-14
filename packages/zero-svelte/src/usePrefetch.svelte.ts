@@ -7,10 +7,20 @@ import type {
   TTL,
 } from "@reintersect/database/zero";
 import type { MaybeGetter } from "runed";
+import { DEV } from "esm-env";
 import { extract } from "runed";
+import { preloadDebugCounter } from "./preloadDebug";
 import { useZero } from "./query.svelte";
 
 export const DEFAULT_PREFETCH_TTL: TTL = "10m";
+
+const preloadName = (queries: object) =>
+  "query" in queries &&
+  typeof queries.query === "object" &&
+  queries.query !== null &&
+  "queryName" in queries.query
+    ? String(queries.query.queryName)
+    : "query";
 
 interface PrefetchOptions<
   TInput extends ReadonlyJSONValue | undefined,
@@ -66,16 +76,19 @@ export class PrefetchStore<
       const { cleanup, complete } = zero.preload(queries, {
         ttl: this.#options.ttl ?? DEFAULT_PREFETCH_TTL,
       });
+      const debug = DEV ? preloadDebugCounter().track(preloadName(queries)) : undefined;
 
       const lifetime = { done: false };
 
       this.#completeResolved = false;
       void complete.then(
         () => {
+          debug?.complete();
           if (lifetime.done) return;
           this.#completeResolved = true;
         },
         (error: unknown) => {
+          debug?.complete();
           if (lifetime.done) return;
           this.#error = error;
           this.#completeResolved = undefined;
@@ -85,6 +98,7 @@ export class PrefetchStore<
       return () => {
         lifetime.done = true;
         this.#completeResolved = undefined;
+        debug?.cleanup();
         cleanup();
       };
     });

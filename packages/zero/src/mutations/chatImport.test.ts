@@ -720,6 +720,149 @@ describe("[zero.client] chatImport.confirmCircles", () => {
   );
 
   it.effect(
+    "leaves every chat column untouched while the import is in archive mode",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+
+        yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) => ({ ...group, kind: "posts" as const })),
+          },
+          ctx: austinContext,
+        });
+
+        expect(
+          yield* db.chatImportGroup.count({
+            where: {
+              importId: seeded.importId,
+              OR: [{ kind: { not: null } }, { matchSource: { not: null } }],
+            },
+          }),
+        ).toBe(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "records each circle's kind in chat mode and never changes an existing circle's",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [company, launch] = args.groups;
+
+        yield* db.chatImport.update({
+          where: { id: seeded.importId },
+          data: { historyMode: "chat" },
+        });
+        yield* db.chatImportGroup.update({
+          where: { id: seeded.proposedGroupId },
+          data: {
+            kind: "posts",
+            teamId: ALL_HANDS_TEAM_ID,
+            matchSource: "name",
+            matchFacts: { nameScore: 1, sharedMembers: 3, memberOverlap: 0.6 },
+          },
+        });
+
+        const result = yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: args.groups.map((group) =>
+              group.target._tag === "create" ? { ...group, kind: "posts" as const } : group,
+            ),
+          },
+          ctx: austinContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.chatImportGroup.findMany({
+            where: { importId: seeded.importId },
+            orderBy: { position: "asc" },
+            select: { id: true, kind: true, matchSource: true, teamId: true },
+          }),
+        ).toStrictEqual([
+          { id: company?.groupId, kind: "chat", matchSource: "name", teamId: ALL_HANDS_TEAM_ID },
+          { id: launch?.groupId, kind: "posts", matchSource: null, teamId: null },
+        ]);
+        expect((yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } })).kind).toBe(
+          "chat",
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "forgets the proposed match when the admin sends the history somewhere else",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const seeded = yield* seedImport;
+        const args = confirmArgs(seeded);
+        const [company, launch] = args.groups;
+
+        yield* db.chatImport.update({
+          where: { id: seeded.importId },
+          data: { historyMode: "chat" },
+        });
+        yield* db.chatImportGroup.update({
+          where: { id: seeded.proposedGroupId },
+          data: { kind: "chat", teamId: ALL_HANDS_TEAM_ID, matchSource: "similar" },
+        });
+        yield* runMutator(chatImportClientMutators.confirmCircles, {
+          args: {
+            ...args,
+            groups: [
+              {
+                groupId: seeded.proposedGroupId,
+                name: "Company",
+                emoji: "👋",
+                channelIds: [seeded.channelIds.general, seeded.channelIds.design] as const,
+                widenedChannelIds: [],
+                target: { _tag: "create" as const, slug: "company", visibility: "public" as const },
+              },
+              ...args.groups.slice(1),
+            ],
+          },
+          ctx: austinContext,
+        });
+
+        expect(
+          yield* db.chatImportGroup.findMany({
+            where: { importId: seeded.importId },
+            orderBy: { position: "asc" },
+            select: { id: true, kind: true, matchSource: true, teamId: true, createSlug: true },
+          }),
+        ).toStrictEqual([
+          {
+            id: company?.groupId,
+            kind: "chat",
+            matchSource: null,
+            teamId: null,
+            createSlug: "company",
+          },
+          {
+            id: launch?.groupId,
+            kind: "chat",
+            matchSource: null,
+            teamId: null,
+            createSlug: "launch",
+          },
+        ]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "rejects ordinary members",
     Effect.fn(
       function* () {

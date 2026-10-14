@@ -21,6 +21,7 @@ const MEMBER_REPLY: ReplySearchResult = {
   teamId: "circle-1",
   postId: "post-1",
   postTitle: "Launch plan",
+  chat: false,
   circleSlug: "launch",
   circleEmoji: null,
   circleName: "Launch",
@@ -81,6 +82,16 @@ describe("ReplyRow", () => {
 
     expect(app.container.textContent).toContain(m.circles_apps_app_chip());
     expect(markOf(app.container)).toBeNull();
+  });
+
+  it("leaves the conversation title out for a chat message that isn't filed yet", () => {
+    const { container } = render(ReplyRowHarness, {
+      result: { ...MEMBER_REPLY, postId: undefined, postTitle: undefined, chat: true },
+    });
+
+    expect(container.textContent).toContain("Ada Lovelace");
+    expect(container.textContent).not.toContain("·");
+    expect(container.textContent).not.toContain("Launch plan");
   });
 
   it("shows no chip and no mark for a member author", () => {

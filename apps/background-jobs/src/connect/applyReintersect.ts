@@ -17,14 +17,25 @@ import {
 import { applyCallDelivery } from "#connect/calls/reintersect";
 import { NO_COPIES } from "#connect/copies/types";
 import { DiscordOriginApplier } from "#connect/discord/applyDiscord";
+import { chatMirrorHooks, mirrorsChatMessages } from "#connect/messages/hooks";
+import { ChatMirrorHooks } from "#connect/messages/types";
 import { applyReactionToReintersect } from "#connect/reactions/reintersect";
 import { applyDecisionToReintersect, decisionCardFollowUp } from "#connect/reintersect/decision";
 import { runFollowUp } from "#connect/reintersect/followUps";
+import {
+  applyMessageInsert,
+  applyMessageUpdate,
+  isChatMessageRow,
+  prepareMessageConversation,
+  stageMessageCopies,
+} from "#connect/reintersect/message";
+import { skipped } from "#connect/reintersect/mirror";
 import { applyPostInsert, applyPostUpdate, stagePostCopies } from "#connect/reintersect/post";
 import { applyReplyInsert, applyReplyUpdate, stageReplyCopies } from "#connect/reintersect/reply";
 import { applyDelete } from "#connect/reintersect/retract";
+import { applyStructureDelivery, isStructureDelivery } from "#connect/reintersect/structure";
 import { SlackOriginApplier } from "#connect/slack/applySlack";
-import { ConnectApplyPeerTerminalError } from "#connect/types";
+import { CONNECT_CHAT_MESSAGE_CODE, ConnectApplyPeerTerminalError } from "#connect/types";
 
 const CALL_OBJECT_KINDS: ReadonlyArray<ConnectObjectKind> = ["call", "callSummary"];
 
@@ -44,19 +55,59 @@ const originOrgName = Effect.fn("connect.originOrgName")(function* (
   });
 });
 
-const stagePeerCopies = (base: ApplyBase) =>
+const mirrorsChatRow = Effect.fn("connect.reintersect.mirrorsChatRow")(function* ({
+  delivery,
+  targetPeer,
+}: ApplyBase) {
+  const chatMessage = yield* Match.value({ op: delivery.op, kind: delivery.objectKind }).pipe(
+    Match.when({ kind: "message" }, () => Effect.succeed(true)),
+    Match.when({ kind: "reply", op: Match.is("insert", "update", "backfill") }, () =>
+      isChatMessageRow(delivery.sourceRowId),
+    ),
+    Match.orElse(() => Effect.succeed(false)),
+  );
+
+  if (!chatMessage) return false;
+
+  return yield* mirrorsChatMessages(targetPeer);
+});
+
+const stagePeerCopies = (base: ApplyBase, mirrorsChat: boolean) =>
   Match.value({ op: base.delivery.op, kind: base.delivery.objectKind }).pipe(
     Match.when({ kind: Match.is("decision", "reaction") }, () => Effect.succeed(NO_COPIES)),
     Match.when({ op: "delete" }, () => Effect.succeed(NO_COPIES)),
+    Match.when({ kind: "message" }, () =>
+      mirrorsChat ? stageMessageCopies(base) : Effect.succeed(NO_COPIES),
+    ),
     Match.when({ kind: "post" }, () => stagePostCopies(base)),
+    Match.when(
+      () => mirrorsChat,
+      () => Effect.succeed(NO_COPIES),
+    ),
     Match.orElse(() => stageReplyCopies(base)),
   );
 
-const dispatch = (context: ApplyContext, copies: PeerCopies) =>
+const applyMessage = (context: ApplyContext, copies: PeerCopies) =>
+  Match.value(context.delivery.op).pipe(
+    Match.when("delete", () => applyDelete(context)),
+    Match.when("update", () => applyMessageUpdate(context, copies)),
+    Match.orElse(() => applyMessageInsert(context, copies)),
+  );
+
+const dispatch = (context: ApplyContext, copies: PeerCopies, mirrorsChat: boolean) =>
   Match.value({ op: context.delivery.op, kind: context.delivery.objectKind }).pipe(
     Match.when({ kind: "decision" }, () => applyDecisionToReintersect(context)),
     Match.when({ kind: "reaction" }, () => applyReactionToReintersect(context)),
+    Match.when({ kind: "message" }, () =>
+      mirrorsChat
+        ? applyMessage(context, copies)
+        : Effect.succeed(skipped(CONNECT_CHAT_MESSAGE_CODE)),
+    ),
     Match.when({ op: "delete" }, () => applyDelete(context)),
+    Match.when(
+      () => mirrorsChat,
+      () => Effect.succeed(skipped(CONNECT_CHAT_MESSAGE_CODE)),
+    ),
     Match.when({ kind: "post", op: "update" }, () => applyPostUpdate(context, copies)),
     Match.when({ kind: "post" }, () => applyPostInsert(context, copies)),
     Match.when({ op: "update" }, () => applyReplyUpdate(context, copies)),
@@ -76,11 +127,19 @@ const applyDelivery = Effect.fn("connect.reintersect.apply")(function* ({
     return yield* applyCallDelivery(base);
   }
 
-  const copies = yield* stagePeerCopies(base);
+  if (isStructureDelivery(base)) return yield* applyStructureDelivery(base);
+
+  const mirrorsChat = yield* mirrorsChatRow(base);
+
+  yield* prepareMessageConversation(base).pipe(
+    Effect.when(() => mirrorsChat && delivery.objectKind === "message" && delivery.op === "insert"),
+  );
+
+  const copies = yield* stagePeerCopies(base, mirrorsChat);
   const result = yield* inApplyTransaction({
     deliveryId: delivery.id,
     notPending: identity,
-    write: (tx) => dispatch({ ...base, tx }, copies),
+    write: (tx) => dispatch({ ...base, tx }, copies, mirrorsChat),
   });
 
   yield* Effect.transposeMapOption(result.followUp, (followUp) =>
@@ -123,6 +182,7 @@ export class ReintersectApplier extends Effect.Service<ReintersectApplier>()(
       const context = yield* Effect.context<
         PrismaService | CircleTimelineWriter | BackgroundJobs | AnalyticsService | S3Service
       >();
+      const hooks = yield* chatMirrorHooks;
 
       const apply: ConnectApplier["apply"] = (options) =>
         Match.value(options.sourcePeer.kind).pipe(
@@ -142,6 +202,7 @@ export class ReintersectApplier extends Effect.Service<ReintersectApplier>()(
             SlugifyError: rowTerminal("invalid_title"),
             ConvertToTextError: rowTerminal("invalid_title"),
           }),
+          Effect.provideService(ChatMirrorHooks, hooks),
           Effect.provide(context),
         );
 

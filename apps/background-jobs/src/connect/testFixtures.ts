@@ -1,3 +1,4 @@
+import type { ConnectObjectKind, ConnectOp } from "@reintersect/database/generatedClient";
 import type { ApplyDeliveryError } from "#connect/types";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -145,6 +146,9 @@ export const seedConnection = Effect.gen(function* () {
 
 export interface SeedDelivery {
   readonly sourceRowId: string;
+  readonly objectKind?: ConnectObjectKind;
+  readonly op?: ConnectOp;
+  readonly externalEventId?: string;
   readonly attempts?: number;
   readonly attemptStartedAt?: Date;
   readonly createdAt?: Date;
@@ -160,10 +164,11 @@ export const insertDeliveries = (targetPeerId: string, rows: ReadonlyArray<SeedD
           connectionId: CONNECTION_ID,
           sourcePeerId: HOST_PEER_ID,
           targetPeerId,
-          objectKind: "post",
-          op: "insert",
+          objectKind: row.objectKind ?? "post",
+          op: row.op ?? "insert",
           sourceRowId: row.sourceRowId,
           sourceRootId: row.sourceRowId,
+          externalEventId: row.externalEventId,
           attempts: row.attempts,
           attemptStartedAt: row.attemptStartedAt,
           createdAt: row.createdAt,

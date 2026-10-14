@@ -1,6 +1,6 @@
 import type { CallTranscriptLine } from "$lib/components/calls/types";
-import { callQuoteTurns } from "@reintersect/tiptap/isomorphic";
-import { Option } from "effect";
+import { callQuoteTurns, decodeQuoteAttrs } from "@reintersect/tiptap/isomorphic";
+import { Either, Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   buildRecordDraft,
@@ -148,6 +148,18 @@ describe("recordQuoteNode", () => {
       spokenAt: 1_100_000,
     });
     expect(Option.getOrThrow(callQuoteTurns(node))).toEqual(turnsOf(THREE_SPEAKERS));
+  });
+
+  it("quotes a 1:1 call, which has no conversation, with a decodable source", () => {
+    const draft = buildRecordDraft(THREE_SPEAKERS);
+    const node = recordQuoteNode({
+      draft,
+      trim: fullTrim(draft),
+      target: { ...TARGET, postId: null },
+    }).pipe(Option.getOrThrow);
+
+    expect(node.attrs?.source).toMatchObject({ kind: "call", id: "call-1", postId: null });
+    expect(Either.isRight(decodeQuoteAttrs(node.attrs))).toBe(true);
   });
 
   it("uses the segments actually kept after trimming", () => {

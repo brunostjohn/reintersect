@@ -1,9 +1,11 @@
 import type { GroupingResult } from "@reintersect/chat-import/grouping";
+import type { MatchCircle } from "@reintersect/chat-import/matching";
 import type {
   NormalizedProposal,
   NormalizedProposalGroup,
   ProposalSkipReason,
 } from "@reintersect/chat-import/proposal";
+import type { ChatGroupPlan } from "#chatImport/matching/regroup";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
@@ -21,18 +23,58 @@ export interface ApplyProposalMetadata {
   readonly promptVersion: string | null;
 }
 
+export interface ApplyChatProposal {
+  readonly plans: ReadonlyArray<Option.Option<ChatGroupPlan>>;
+  readonly circles: ReadonlyArray<MatchCircle>;
+}
+
 export interface ApplyProposalOptions {
   readonly importId: string;
   readonly organizationId: string;
   readonly request: number;
   readonly result: GroupingResult;
   readonly metadata: ApplyProposalMetadata;
+  readonly chat?: Option.Option<ApplyChatProposal>;
 }
 
 interface PlannedGroup {
   readonly id: string;
   readonly group: NormalizedProposalGroup;
 }
+
+const circleNameOf = (circles: ReadonlyArray<MatchCircle>, teamId: string) =>
+  Option.map(
+    Array.findFirst(circles, (circle) => circle.teamId === teamId),
+    ({ name }) => name,
+  );
+
+export const chatGroupColumns = ({ plans, circles }: ApplyChatProposal, index: number) =>
+  Option.match(Option.flatten(Array.get(plans, index)), {
+    onNone: () => ({}),
+    onSome: ({ kind, match, passedOver }: ChatGroupPlan) => ({
+      kind,
+      ...Option.match(match, {
+        onNone: () => ({}),
+        onSome: ({ teamId, source, nameScore, sharedMembers, memberOverlap }) => ({
+          teamId,
+          matchSource: source,
+          matchFacts: { nameScore, sharedMembers, memberOverlap },
+        }),
+      }),
+      ...Option.match(passedOver, {
+        onNone: () => ({}),
+        onSome: ({ teamId, reason }) => ({
+          matchFacts: {
+            passedOver: {
+              teamId,
+              reason,
+              name: Option.getOrNull(circleNameOf(circles, teamId)),
+            },
+          },
+        }),
+      }),
+    }),
+  });
 
 interface ChannelDecisionRow {
   readonly sourceChannelId: string;
@@ -93,6 +135,7 @@ export const applyProposal = Effect.fn("chatImport.applyProposal")(function* ({
   request,
   result,
   metadata,
+  chat = Option.none(),
 }: ApplyProposalOptions) {
   const db = yield* PrismaService;
 
@@ -129,7 +172,10 @@ export const applyProposal = Effect.fn("chatImport.applyProposal")(function* ({
           circlesConfirmedAt: null,
           proposalStatus: "running",
         },
-        data: { proposalStatus: "completed" },
+        data: {
+          proposalStatus: "completed",
+          ...(Option.isSome(chat) ? { historyMode: "chat" as const } : {}),
+        },
       });
 
       if (claimed.count === 0) return false;
@@ -152,6 +198,10 @@ export const applyProposal = Effect.fn("chatImport.applyProposal")(function* ({
           position: firstPosition + index,
           confirmed: false,
           teamId: group.isGeneral ? generalTeamId : null,
+          ...Option.match(chat, {
+            onNone: () => ({}),
+            onSome: (proposal) => chatGroupColumns(proposal, index),
+          }),
         })),
       });
       yield* db.$executeRaw(Prisma.sql`

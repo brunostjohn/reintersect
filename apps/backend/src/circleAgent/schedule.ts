@@ -1,5 +1,7 @@
 import type {
   ScheduleCircleAgentTurnOptions,
+  ScheduleOpeningPostTurnOptions,
+  ScheduleQuestionHintOptions,
   ScheduleReplyAssistanceOptions,
 } from "#circleAgent/types";
 import { BackgroundJobs } from "@reintersect/background-jobs";
@@ -37,6 +39,33 @@ export const scheduleCircleAgentTurn = Effect.fn("circleAgent.scheduleTurn")(fun
   );
 });
 
+export const scheduleOpeningPostTurn = Effect.fn("circleAgent.scheduleOpeningPostTurn")(function* ({
+  trigger,
+  member: { memberId, orgId, userId },
+  postId,
+}: ScheduleOpeningPostTurnOptions) {
+  yield* Option.match(trigger, {
+    onNone: () => Effect.void,
+    onSome: ({ mode, repliesToId }) =>
+      scheduleCircleAgentTurn({
+        postId,
+        sourceReplyId: null,
+        triggeredByMemberId: memberId,
+        mode,
+        repliesToId,
+      }).pipe(Effect.whenEffect(circleAgentEnabled({ orgId, userId }))),
+  });
+});
+
+export const scheduleQuestionHint = ({
+  replyId,
+  plainText,
+  updatedAt,
+}: ScheduleQuestionHintOptions) =>
+  scheduleAnswerReplyQuestion({ replyId, updatedAt }).pipe(
+    Effect.when(() => looksLikeQuestion(plainText)),
+  );
+
 export const scheduleReplyAssistance = Effect.fn("circleAgent.scheduleReplyAssistance")(function* ({
   trigger,
   member: { memberId, orgId, userId },
@@ -53,10 +82,7 @@ export const scheduleReplyAssistance = Effect.fn("circleAgent.scheduleReplyAssis
   yield* Option.match(
     Option.filter(trigger, () => enabled),
     {
-      onNone: () =>
-        scheduleAnswerReplyQuestion({ replyId, updatedAt }).pipe(
-          Effect.when(() => looksLikeQuestion(plainText)),
-        ),
+      onNone: () => scheduleQuestionHint({ replyId, plainText, updatedAt }),
       onSome: ({ mode, repliesToId }) =>
         scheduleCircleAgentTurn({
           postId,

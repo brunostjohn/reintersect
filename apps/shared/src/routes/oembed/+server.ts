@@ -3,6 +3,7 @@ import type { RequestHandler } from "./$types";
 import { json } from "@sveltejs/kit";
 import { Effect, Option } from "effect";
 import { oembedWidth, parseOembedPageUrl, publicLinkOembed } from "$lib/publicLinks/oembed";
+import { publicLinkTitle } from "$lib/publicLinks/summary";
 import { sharedOrigin } from "$lib/server/deployment";
 import { readSharedPublicLink } from "$lib/server/publicLinkApi";
 import { runShared } from "$lib/server/runtime";
@@ -31,7 +32,7 @@ const oembedResponse = Effect.fn("shared.publicLink.oembed")(
       publicLinkOembed({
         origin: shareOrigin,
         ...page.value,
-        title: link.link.title,
+        title: publicLinkTitle(link),
         width: oembedWidth(query.get("maxwidth")),
       }),
       { headers: OEMBED_RESPONSE_HEADERS },

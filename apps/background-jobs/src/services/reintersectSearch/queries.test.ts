@@ -58,6 +58,37 @@ describe("buildSearchQueries", () => {
     ]);
   });
 
+  it("searches direct messages only between the two people it is given", () => {
+    const options = {
+      circleIds: ["circle-1"],
+      keywordOnly: false,
+      kinds: ["directMessage"],
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "the invoice",
+    } as const;
+
+    expect(buildSearchQueries(options)).toEqual([]);
+    expect(
+      buildSearchQueries({ ...options, directMessagesBetween: ["member-1", "member-2"] }),
+    ).toEqual([
+      expect.objectContaining({
+        indexUid: "directMessages",
+        filter:
+          'orgId = "org-1" AND participantMemberIds = "member-1" AND participantMemberIds = "member-2"',
+        attributesToCrop: ["text"],
+        hybrid: { embedder: "directMessages-text", semanticRatio: 0.5 },
+      }),
+    ]);
+    expect(
+      buildSearchQueries({
+        ...options,
+        kinds: ["conversation"],
+        directMessagesBetween: ["member-1", "member-2"],
+      }),
+    ).toEqual([expect.objectContaining({ indexUid: "posts" })]);
+  });
+
   it("searches every call turn, chat message and summary item within the authorized circles", () => {
     const queries = buildSearchQueries({
       circleIds: ["circle-1"],

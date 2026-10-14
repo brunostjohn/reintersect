@@ -2,7 +2,9 @@ import type { FoldChannelText } from "#chatImport/foldContent";
 import type { FoldPayload } from "#chatImport/foldPayload";
 import type { FoldPlan, FoldRow } from "#chatImport/foldPlan";
 import { PrismaService } from "@reintersect/database";
+import { writeConversationSurface } from "@reintersect/database/circleChat/prisma";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { surfaceTitle } from "@reintersect/zero/mutations";
 import {
   Array,
   Clock,
@@ -151,6 +153,7 @@ interface CommitFoldOptions {
   readonly messageIds: HashSet.HashSet<string>;
   readonly payload: FoldPayload;
   readonly promotedAt: Date;
+  readonly materialize: boolean;
 }
 
 const commitFold = Effect.fn("chatImport.commitFold")(function* ({
@@ -160,6 +163,7 @@ const commitFold = Effect.fn("chatImport.commitFold")(function* ({
   messageIds,
   payload,
   promotedAt,
+  materialize,
 }: CommitFoldOptions) {
   const db = yield* PrismaService;
 
@@ -210,11 +214,18 @@ const commitFold = Effect.fn("chatImport.commitFold")(function* ({
       activitySortPath: post.activitySortPath,
     },
   });
-  yield* db.teamMessageBoardPostComment.createMany({ data: payload.comments });
+  yield* db.teamMessageBoardPostComment.createMany({
+    data: Array.map(payload.comments, (comment) => ({ ...comment, teamId })),
+  });
   yield* db.teamMessageBoardPostEvent.createMany({ data: payload.events });
+  yield* writeConversationSurface({
+    postId: post.id,
+    title: surfaceTitle({ title: post.title, aiGeneratedTitle: null }),
+    feedEventId: Option.some(post.eventId),
+  });
   yield* db.chatArchiveMessage.update({
     where: { id: post.messageId },
-    data: { postId: post.id, promotedAt },
+    data: { postId: post.id, promotedAt, ...(materialize ? { materializedAt: promotedAt } : {}) },
   });
   yield* db.$executeRaw(Prisma.sql`
     UPDATE "ChatArchiveMessage" AS m
@@ -222,12 +233,20 @@ const commitFold = Effect.fn("chatImport.commitFold")(function* ({
     FROM unnest(${links.messageIds}::text[], ${links.commentIds}::text[]) AS v(message_id, comment_id)
     WHERE m."id" = v.message_id
   `);
+  yield* db.chatArchiveMessage
+    .updateMany({
+      where: { id: { in: [...links.messageIds] } },
+      data: { materializedAt: promotedAt },
+    })
+    .pipe(Effect.when(() => materialize));
   yield* db
     .$executeRaw(
       Prisma.sql`
         UPDATE "fileUploads" AS f
         SET "uploadLocation" = v.upload_location::"UploadLocation",
           "locationId" = v.location_id,
+          "teamId" = ${teamId},
+          "commentId" = CASE WHEN v.upload_location = 'Comment' THEN v.location_id END,
           "updatedAt" = (now() AT TIME ZONE 'UTC')
         FROM unnest(
           ${uploads.fileUploadIds}::text[],
@@ -275,6 +294,7 @@ interface FoldChannelOptions {
   readonly teamId: string;
   readonly channel: FoldChannelTarget;
   readonly plan: FoldPlan;
+  readonly materialize?: boolean;
 }
 
 export const foldChannel = Effect.fn("chatImport.foldChannel")(function* ({
@@ -282,6 +302,7 @@ export const foldChannel = Effect.fn("chatImport.foldChannel")(function* ({
   teamId,
   channel,
   plan,
+  materialize = false,
 }: FoldChannelOptions) {
   const db = yield* PrismaService;
 
@@ -292,7 +313,15 @@ export const foldChannel = Effect.fn("chatImport.foldChannel")(function* ({
   const payload = yield* prepareFold({ importId, channel, plan, messageIds, authors }).pipe(
     Effect.tap((prepared) =>
       db.$transaction(
-        commitFold({ importId, teamId, channel, messageIds, payload: prepared, promotedAt }),
+        commitFold({
+          importId,
+          teamId,
+          channel,
+          messageIds,
+          payload: prepared,
+          promotedAt,
+          materialize,
+        }),
         { timeout: Duration.toMillis(CHAT_IMPORT_FOLD_TRANSACTION_TIMEOUT) },
       ),
     ),

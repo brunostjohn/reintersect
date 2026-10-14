@@ -9,7 +9,10 @@ const connectFlag = vi.hoisted(() => ({ flagValue: true }));
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
-vi.mock("$app/state", () => ({ page: { url: new URL("http://localhost/"), state: {} } }));
+vi.mock("$app/state", () => ({
+  navigating: { to: null },
+  page: { url: new URL("http://localhost/"), state: {}, route: { id: null }, params: {} },
+}));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 vi.mock("$lib/components/connect/useConnectFlag.svelte", () => ({
   useConnectFlag: () => connectFlag,
@@ -47,7 +50,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("lists every external circle with a quiet marker for its connection state", async () => {
+test("lists the three most active external circles and links to the rest", async () => {
   const view = await renderSection({ state: "mixed", admin: true });
 
   expect(view.getByRole("link", { name: /Rocicorp/ }).textContent).toContain("Vendor: Rocicorp");
@@ -57,20 +60,11 @@ test("lists every external circle with a quiet marker for its connection state",
   expect(view.getByRole("link", { name: /Hooli community/ }).textContent).toContain(
     m.connect_sidebar_connected_circle(),
   );
-  expect(view.getByRole("link", { name: /Hooli support/ }).textContent).toContain(
-    m.connect_sidebar_paused(),
-  );
-  expect(view.getByRole("link", { name: /Northwind/ }).textContent).toContain(
-    m.connect_sidebar_disconnected(),
-  );
-  expect(view.getByRole("link", { name: /Launch partners/ }).textContent).toContain(
-    m.connect_sidebar_not_connected(),
-  );
-  expect(view.getByRole("link", { name: /Initech audit/ }).textContent).toContain(
-    m.connect_sidebar_not_connected(),
-  );
-  expect(view.getByRole("link", { name: /Globex pilot/ }).textContent).toContain(
-    m.connect_sidebar_ended(),
+  expect(view.getByRole("link", { name: /Acme/ })).toBeTruthy();
+  expect(view.queryByRole("link", { name: /Northwind/ })).toBeNull();
+  expect(view.queryByRole("link", { name: /Globex pilot/ })).toBeNull();
+  expect(view.getByRole("link", { name: m.sidebar_circles_see_more() }).getAttribute("href")).toBe(
+    "/circles/all?external=true",
   );
   expect(view.getByRole("button", createRow())).toBeTruthy();
 });

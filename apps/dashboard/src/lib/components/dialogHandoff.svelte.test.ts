@@ -13,7 +13,7 @@ describe("dialogHandoff", () => {
   });
 
   it("swaps the composer for the palette and brings the composer back after the palette closes", () => {
-    composerState.openFrom({ entrypoint: "keyboard_shortcut" });
+    composerState.openFrom({ entrypoint: "circle_post_box" });
 
     expect(dialogHandoff.openPaletteFromComposer()).toBe(true);
     expect(composerState.open).toBe(false);
@@ -32,7 +32,7 @@ describe("dialogHandoff", () => {
   });
 
   it("leaves the composer closed once something was opened from the palette", () => {
-    composerState.openFrom({ entrypoint: "keyboard_shortcut" });
+    composerState.openFrom({ entrypoint: "circle_post_box" });
     dialogHandoff.openPaletteFromComposer();
     dialogHandoff.settle();
     paletteState.close();
@@ -59,7 +59,7 @@ describe("dialogHandoff", () => {
 
   it("does not bring the palette back after the composer posted", () => {
     paletteState.openFrom({ entrypoint: "sidebar" });
-    dialogHandoff.openComposerFromPalette();
+    dialogHandoff.openComposerFromPalette({ circleId: "circle-1" });
     dialogHandoff.settle();
     composerState.open = false;
     dialogHandoff.resume();
@@ -69,7 +69,7 @@ describe("dialogHandoff", () => {
 
   it("waits while either dialog is still open", () => {
     paletteState.openFrom({ entrypoint: "sidebar" });
-    dialogHandoff.openComposerFromPalette();
+    dialogHandoff.openComposerFromPalette({ circleId: "circle-1" });
     dialogHandoff.resume();
 
     expect(composerState.open).toBe(true);
@@ -82,7 +82,7 @@ describe("dialogHandoff", () => {
   });
 
   it("closes the palette when the composer refuses to close for it", () => {
-    composerState.openFrom({ entrypoint: "keyboard_shortcut" });
+    composerState.openFrom({ entrypoint: "circle_post_box" });
     dialogHandoff.openPaletteFromComposer();
     composerState.open = true;
     dialogHandoff.resume();

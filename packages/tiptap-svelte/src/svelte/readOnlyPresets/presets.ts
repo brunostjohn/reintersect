@@ -98,6 +98,7 @@ const readOnlyPresets = {
     Mention,
     VideoMoment,
     ExternalReference,
+    ReferenceBlock,
     ReadOnlyEmoji,
     CustomEmoji,
   ],

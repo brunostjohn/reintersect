@@ -26,7 +26,7 @@ const MeiliImportedMessage = Schema.Struct({
   }),
 });
 
-const oneLine = (text: string) => {
+export const oneLine = (text: string) => {
   const collapsed = text.replace(/\s+/gu, " ").trim();
 
   return collapsed.length > IMPORTED_TITLE_MAX_CHARS

@@ -110,6 +110,9 @@ export const loadAccessibleReply = Effect.fn("reintersectApi.access.reply")(func
         Effect.fail(internalError("The reply could not be loaded.")),
       ),
       Effect.andThen(Option.fromNullable),
+      Effect.andThen((reply) =>
+        Option.map(Option.fromNullable(reply.postId), (postId) => ({ ...reply, postId })),
+      ),
       Effect.catchTag("NoSuchElementException", () =>
         Effect.fail(
           new ReintersectApiReplyNotFoundError({

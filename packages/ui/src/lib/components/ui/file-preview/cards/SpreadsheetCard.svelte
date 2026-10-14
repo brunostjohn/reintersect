@@ -116,7 +116,15 @@
 </script>
 
 {#snippet snapshot()}
-  {#if firstSheet}
+  {#if firstSheet && variant === "preview"}
+    <div class="bg-background overflow-hidden">
+      <div class="w-[200%] origin-top-left scale-50"><SheetSnapshot sheet={firstSheet} /></div>
+    </div>
+  {:else if firstSheet && variant === "tile"}
+    <div class="bg-background overflow-hidden">
+      <div class="w-[400%] origin-top-left scale-[0.25]"><SheetSnapshot sheet={firstSheet} /></div>
+    </div>
+  {:else if firstSheet}
     <SheetSnapshot sheet={firstSheet} />
   {/if}
 {/snippet}

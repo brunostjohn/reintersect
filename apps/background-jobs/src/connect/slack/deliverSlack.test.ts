@@ -807,9 +807,9 @@ describe("SlackApplier", () => {
       yield* failNext(platformError("channel_not_found"));
 
       const peerTerminal = yield* Effect.flip(deliver(missing.postId, "insert"));
-      const long = yield* createSourcePost("Too long");
+      const long = yield* createSourcePost("Locked down");
 
-      yield* failNext(platformError("msg_too_long"));
+      yield* failNext(platformError("restricted_action"));
 
       const rowTerminal = yield* Effect.flip(deliver(long.postId, "insert"));
 
@@ -823,7 +823,7 @@ describe("SlackApplier", () => {
       });
       expect(rowTerminal).toMatchObject({
         _tag: "ConnectApplyRowTerminalError",
-        code: "msg_too_long",
+        code: "restricted_action",
       });
     }).pipe(Effect.provide(testLayer)),
   );
@@ -916,11 +916,11 @@ describe("SlackApplier", () => {
       const source = yield* createSourcePost("Plan");
       const rootDelivery = yield* deliveryFor(source.postId, "insert");
 
-      yield* failNext(platformError("msg_too_long"));
+      yield* failNext(platformError("restricted_action"));
       yield* Effect.flip(apply(rootDelivery));
       yield* db.connectDelivery.update({
         where: { id: rootDelivery.id },
-        data: { state: "dead", lastErrorCode: "msg_too_long" },
+        data: { state: "dead", lastErrorCode: "restricted_action" },
       });
 
       const reply = yield* appendSourceReply({ postId: source.postId, text: "First" });
@@ -1176,6 +1176,99 @@ const conversationBlock = (postId: string): JSONContent => ({
   },
 });
 
+const connectedSince = (joinedAt: Date) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.teamConnectionPeer.update({ where: { id: SLACK_PEER_ID }, data: { joinedAt } }),
+  );
+
+const referencedAfterDecision = (crossable: boolean) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* setup;
+
+    const shared = yield* createSourcePost("Shipping on Thursday.");
+
+    yield* deliver(shared.postId, "insert");
+    yield* db.teamMessageBoardPostDecisionRun.create({
+      data: { id: "referenced-run", postId: shared.postId, status: "published" },
+    });
+    yield* db.teamMessageBoardPostDecision.create({
+      data: {
+        id: "referenced-decision",
+        postId: shared.postId,
+        sourceRunId: "referenced-run",
+        titleText: "Ship on Thursday",
+        summaryText: "The beta cohort is ready.",
+        document: textDocument("The beta cohort is ready."),
+        crossable,
+      },
+    });
+    yield* db.teamMessageBoardPost.update({
+      where: { id: shared.postId },
+      data: { currentDecisionId: "referenced-decision" },
+    });
+
+    const source = yield* createSourcePost(
+      "Follow-up",
+      documentNode([paragraphNode([textNode("Following up")]), conversationBlock(shared.postId)]),
+    );
+
+    yield* deliver(source.postId, "insert");
+
+    return JSON.stringify(Option.getOrThrow(Array.last(yield* slackCalls)).options.blocks);
+  });
+
+describe("SlackApplier stand-ins", () => {
+  it.effect("posts one line that links back when Slack refuses a message, once per content", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+
+      const source = yield* createSourcePost("Far too long for Slack");
+
+      yield* failNext(platformError("msg_too_long"));
+
+      const outcome = yield* deliver(source.postId, "insert");
+      const posted = yield* slackCalls;
+      const target = yield* replicaFor(source.postId, SLACK_PEER_ID);
+
+      yield* db.teamMessageBoardPost.update({
+        where: { id: source.postId },
+        data: { content: textDocument("Still far too long"), editedAt: minutesAgo(1) },
+      });
+      yield* failNext(platformError("msg_too_long"));
+
+      const edit = yield* deliveryFor(source.postId, "update");
+      const edited = yield* apply(edit);
+      const again = yield* apply(edit);
+      const calls = yield* slackCalls;
+      const standIns = Array.filterMap(calls, ({ options }, index) =>
+        Option.liftPredicate(options, () => index % 2 === 1),
+      );
+
+      expect(outcome).toEqual(ApplyOutcome.delivered());
+      expect(target.replica).toMatchObject({ chatMessageId: slackTs(2), state: "live" });
+      expect(posted).toHaveLength(2);
+      expect(edited).toEqual(ApplyOutcome.delivered());
+      expect(again).toEqual(ApplyOutcome.skipped({ reason: "unchanged" }));
+      expect(Array.map(calls, ({ method }) => method)).toEqual([
+        "postBotMessage",
+        "postBotMessage",
+        "updateMessage",
+        "updateMessage",
+      ]);
+      expect(Array.map(standIns, ({ text }) => text)).toEqual([
+        expect.stringContaining("A message that only shows in Reintersect."),
+        expect.stringContaining("A message that only shows in Reintersect."),
+      ]);
+      expect(JSON.stringify(standIns)).toContain(`/c/${source.postId}?from=slack_card`);
+      expect(JSON.stringify(standIns)).not.toContain("far too long");
+    }).pipe(Effect.provide(testLayer)),
+  );
+});
+
 describe("SlackApplier cards", () => {
   it.effect(
     "posts a reference card with glyph tiles and its plain form when Slack refuses them",
@@ -1240,9 +1333,34 @@ describe("SlackApplier cards", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("names and links a conversation written since the connection it never received", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* connectedSince(minutesAgo(60));
+
+      const earlier = yield* createSourcePost("Board prep");
+      const source = yield* createSourcePost(
+        "Follow-up",
+        documentNode([
+          paragraphNode([textNode("Following up")]),
+          conversationBlock(earlier.postId),
+        ]),
+      );
+
+      yield* deliver(source.postId, "insert");
+
+      const posted = Option.getOrThrow(Array.last(yield* slackCalls));
+      const blocks = JSON.stringify(posted.options.blocks);
+
+      expect(blocks).toContain(`/c/${earlier.postId}?from=slack_card|Launch plan>`);
+      expect(blocks).toContain("/slack/conversation.png");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("names a conversation the channel never received neutrally", () =>
     Effect.gen(function* () {
       yield* setup;
+      yield* connectedSince(new Date(NOW));
 
       const hidden = yield* createSourcePost("Board prep");
       const source = yield* createSourcePost(
@@ -1258,6 +1376,21 @@ describe("SlackApplier cards", () => {
       expect(blocks).toContain("a conversation");
       expect(blocks).not.toContain(hidden.postId);
       expect(blocks).not.toContain("/slack/conversation.png");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("marks a referenced conversation as settled when its Decision may cross", () =>
+    Effect.gen(function* () {
+      expect(yield* referencedAfterDecision(true)).toContain("Conversation · Settled ");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a Decision that stays home off a referenced conversation's card", () =>
+    Effect.gen(function* () {
+      const blocks = yield* referencedAfterDecision(false);
+
+      expect(blocks).toContain("/slack/conversation.png");
+      expect(blocks).not.toContain("Settled");
     }).pipe(Effect.provide(testLayer)),
   );
 });

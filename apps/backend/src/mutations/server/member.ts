@@ -1,12 +1,20 @@
 import { invalidateUserPublicPages } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { AnalyticsService } from "@reintersect/effect/services";
+import {
+  ActivityInvalidationSchema,
+  memberStatusScopeKey,
+  orgActivityChannel,
+} from "@reintersect/effect/schema";
+import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
   CircleAgentModelArgsSchema,
+  CustomStatusArgsSchema,
   lockMemberRow,
   memberClientMutators,
+  PresenceOverrideArgsSchema,
+  requireStatusUntil,
   SetupItemSlugSchema,
   TimeZoneSchema,
 } from "@reintersect/zero/mutations";
@@ -14,6 +22,14 @@ import { Clock, Effect, Option, Schema } from "effect";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { validateCircleAgentModel } from "#mutations/server/circleAgentModel";
 import { defineServerEffectMutator } from "#zero/effect/server";
+
+const currentMemberStatus = Effect.fn("member.currentStatus")(function* (memberId: string) {
+  const tx = yield* TransactionService;
+
+  return yield* tx
+    .run(builder.member.where("id", "=", memberId).one())
+    .pipe(Effect.map(Option.fromNullable));
+});
 
 export const memberServerMutators = {
   setTimeZone: defineServerEffectMutator(
@@ -29,6 +45,101 @@ export const memberServerMutators = {
 
       yield* memberClientMutators.setAgentInitiationsEnabled.effect({ args: { enabled }, ctx });
       yield* defer(analytics.sessionFromCtx(ctx).capture("agent_initiations_toggled", { enabled }));
+    }),
+  ),
+  setPresenceOverride: defineServerEffectMutator(
+    PresenceOverrideArgsSchema,
+    Effect.fn("member.setPresenceOverride.server")(function* ({
+      args: { override, until, duration, source },
+      ctx,
+    }) {
+      const analytics = yield* AnalyticsService;
+      const redis = yield* RedisClientService;
+
+      yield* requireStatusUntil(override === null ? null : until);
+
+      const previous = yield* currentMemberStatus(ctx.memberId);
+      const previousOverride = Option.flatMapNullable(previous, (row) => row.presenceOverride);
+
+      yield* memberClientMutators.setPresenceOverride.effect({
+        args: { override, until, duration, source },
+        ctx,
+      });
+
+      const channel = yield* redis.subscribe(orgActivityChannel(ctx.orgId));
+
+      yield* channel
+        .forSchema(ActivityInvalidationSchema)
+        .publish({ scopeKey: memberStatusScopeKey(ctx.memberId) })
+        .pipe(
+          defer,
+          Effect.when(
+            () => override === "invisible" || Option.contains(previousOverride, "invisible"),
+          ),
+        );
+      yield* analytics
+        .sessionFromCtx(ctx)
+        .capture("member_status_set", {
+          status: override ?? "online",
+          duration: duration ?? null,
+          source: source ?? null,
+        })
+        .pipe(
+          defer,
+          Effect.when(() => override !== null || Option.isSome(previousOverride)),
+        );
+    }),
+  ),
+  setCustomStatus: defineServerEffectMutator(
+    CustomStatusArgsSchema,
+    Effect.fn("member.setCustomStatus.server")(function* ({
+      args: { emoji, text, until, duration, source },
+      ctx,
+    }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* requireStatusUntil(until);
+      yield* memberClientMutators.setCustomStatus.effect({
+        args: { emoji, text, until, duration, source },
+        ctx,
+      });
+
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("member_custom_status_set", {
+          has_text: (text?.trim().length ?? 0) > 0,
+          duration: duration ?? null,
+          source: source ?? null,
+        }),
+      );
+    }),
+  ),
+  clearCustomStatus: defineServerEffectMutator(
+    Schema.Struct({}),
+    Effect.fn("member.clearCustomStatus.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const previous = yield* currentMemberStatus(ctx.memberId);
+
+      yield* memberClientMutators.clearCustomStatus.effect({ args, ctx });
+
+      yield* analytics
+        .sessionFromCtx(ctx)
+        .capture("member_custom_status_cleared", {})
+        .pipe(
+          defer,
+          Effect.when(() => Option.exists(previous, (row) => row.customStatusEmoji !== null)),
+        );
+    }),
+  ),
+  setDndCallsRing: defineServerEffectMutator(
+    Schema.Struct({ enabled: Schema.Boolean }),
+    Effect.fn("member.setDndCallsRing.server")(function* ({ args: { enabled }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* memberClientMutators.setDndCallsRing.effect({ args: { enabled }, ctx });
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("member_dnd_call_rings_toggled", { enabled }),
+      );
     }),
   ),
   setCircleAgentModel: defineServerEffectMutator(

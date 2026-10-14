@@ -24,6 +24,7 @@ const profileHeading = Match.type<MemoryScope>().pipe(
     circle: () => "Circle",
     workspace: () => "Workspace",
     repository: (scope) => `Repository ${scope.repositoryFullName ?? scope.repositoryId}`,
+    pair: () => "Direct conversation",
   }),
 );
 

@@ -210,16 +210,18 @@ The anchor shape is declared twice more outside this package: the `ReactionAncho
 ## Quote node
 
 The `quote` block node (`isomorphic/quote`) is a rich snapshot of a selected range in any post or
-reply the author can read. `QUOTABLE_CONTENT_TYPES` registers it for `comments` and `posts`, and
-that set is declared in three places that must stay aligned: `getBaseExtensions`,
+reply the author can read. `QUOTABLE_CONTENT_TYPES` registers it for `comments`, `posts` and
+`messages`, and that set is declared in three places that must stay aligned: `getBaseExtensions`,
 `getServerExtensions`, and the `comments` and `posts` presets in `@reintersect/tiptap-svelte`.
+`messages` is there because a DM can hold a quote of the pair's own 1:1 call, so the server reads
+of a DM parse it; the `messages` editor preset still adds the node only when asked (`quotes`).
 A document containing a quote fails to parse under any schema that omits the node.
 
 | Export | Purpose |
 | --- | --- |
 | `Quote` | The node factory. Block group, `content: "block+"`, isolating, defining, selectable, draggable. |
 | `QuoteAttrsSchema`, `QuoteAttrs`, `decodeQuoteAttrs` | `{ source, anchor }`, both required. |
-| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }`, `{ kind: "video", id, timeMs, label }`, `{ kind: "call", id, postId, fromSeq, toSeq, startMs, spokenAt }` (`spokenAt` nullable), `{ kind: "callMessage", id, callId, postId, teamSlug, authorName, sentAt }`, or `{ kind: "callSummary", id, postId, teamSlug, target }`. |
+| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }`, `{ kind: "video", id, timeMs, label }`, `{ kind: "call", id, postId, fromSeq, toSeq, startMs, spokenAt }` (`postId` and `spokenAt` nullable), `{ kind: "callMessage", id, callId, postId, teamSlug, authorName, sentAt }`, or `{ kind: "callSummary", id, postId, teamSlug, target }`. |
 | `QuoteConversationSourceSchema`, `QuoteVideoSourceSchema`, `QuoteCallSourceSchema`, `QuoteCallMessageSourceSchema`, `QuoteCallSummarySourceSchema` and their types | Members of the source union. A call source spans at most `CALL_QUOTE_MAX_SEGMENT_SPAN` (60) segments, with `toSeq >= fromSeq`. A call summary source's `target` is a `CallSummaryTarget` from `@reintersect/effect/schema/externalReferences`. |
 | `quoteNode({ source, anchor, content })` | Builds the JSON node. |
 | `makeVideoQuoteNode({ assetId, timeMs, label, text })` | A quote of one transcript line: a `video` source, an anchor of the text with empty context at `start: 0`, and one paragraph. |
@@ -296,13 +298,18 @@ changed `call`, `callMessage`, or `callSummary` quote (`source` `transcript`, `c
 A `video` source quotes a moment of an uploaded video: `id` is the `fileUploadId`, `timeMs` and
 `label` follow the `videoMoment` attrs, and the anchor holds the quoted transcript line. The
 transcript's Quote action inserts one through `makeVideoQuoteNode`. The backend accepts it when the
-author can read the upload (`hasAccessToFile`), the upload has a `VideoAsset`, and the quoted
+author can read the upload, the upload has a `VideoAsset`, and the quoted
 paragraph equals, after the same normalization, the text of a transcript cue that contains
-`timeMs` or starts within one second of it ("Quotes must reference a moment in a video you can
+`timeMs` or starts within one second of it. `validateVideoQuote` runs inside the mutator's
+transaction: it reads the upload's place through ZQL (a post or reply in a circle the author
+belongs to, a direct message the author sent or received, or the author's own draft; an upload
+in an imported archive or an agent chat is not quotable) and the cues through
+`ServerDbTransaction` ("Quotes must reference a moment in a video you can
 read", "Quoted text must match the transcript at that moment"). Agents read the caption followed by
 an `<AssetRef time>` citation, and memory attributes the quote to the post or reply that holds the upload.
 
-A `call` source quotes speaker turns of a call: `id` is the call id, `postId` its conversation,
+A `call` source quotes speaker turns of a call: `id` is the call id, `postId` its conversation
+(`null` for a 1:1 call, which has none),
 `fromSeq` and `toSeq` the first and last transcript segment kept, `startMs` the first segment's
 start on the call timeline, and `spokenAt` the epoch time it was said, `null` only when the call
 has no timeline origin (the server requires exactly that). On the record builds one

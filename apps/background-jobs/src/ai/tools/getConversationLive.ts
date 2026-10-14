@@ -2,23 +2,23 @@ import type { Tool } from "@effect/ai";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import type { JSONContent } from "@tiptap/core";
 import type { GetConversation } from "#ai/tools/getConversation";
-import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, Option, pipe } from "effect";
+import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
+import { Array, Effect, Option, pipe, String } from "effect";
 import { attachmentSummaries } from "#ai/tools/attachmentSummaries";
 import { readableCircleWhere, sharedRepliesOnly } from "#ai/tools/audience";
-import { agentConversationAccessWhere } from "#ai/tools/conversationAccess";
+import { CARD_DETAIL_SELECT, cardDetail, cardTitle } from "#ai/tools/conversationCard";
+import { type ReplyRow, resolveReply } from "#ai/tools/conversationReplies";
+import { firstReplyPage, latestReplyPage } from "#ai/tools/conversationReplyPages";
 import {
-  ConversationNotFoundError,
-  InvalidConversationReplyCursorError,
-  REPLY_SELECT,
-  type ReplyRow,
-  resolveReply,
-} from "#ai/tools/conversationReplies";
-import { formatActorName, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
+  conversationNotFound,
+  MERGED_INTO_SELECT,
+  mergedConversation,
+} from "#ai/tools/getConversationGuards";
+import { formatConversationAuthor, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
 import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
 import { appendPollResults, loadPollResults } from "#polls/results";
@@ -26,93 +26,23 @@ import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 
 const PAGE_SIZE = 20;
 
-const conversationNotFound = Effect.fn("ai.GetConversation.notFound")(function* (
-  conversationId: string,
-) {
-  const currentUser = yield* CurrentUser;
-  const db = yield* PrismaService;
+const FROM_CHAT_BODY =
+  "Reintersect gathered this conversation from the circle chat, so it has no opening post; its messages are the replies.";
 
-  const agentChat = yield* withSafeToolFailure(
-    db.memberAgentConversation.findFirst({
-      where: { id: conversationId, ...agentConversationAccessWhere(currentUser) },
-      select: { id: true },
-    }),
-  );
-  const guidance =
-    agentChat === null
-      ? `Conversation ${conversationId} was not found or is not accessible. Use an id returned by SearchReintersect or GetConversations.`
-      : `${conversationId} is an agent chat, not a circle conversation, so GetConversation can't open it. Read it with ReadConversation using the same conversationId. If you don't have ReadConversation, this chat isn't readable from here.`;
-
-  return yield* new ConversationNotFoundError({ conversationId, guidance, message: guidance });
-});
-
-interface ReplyPageOptions {
-  readonly circleWhere: Prisma.TeamWhereInput;
-  readonly conversationId: string;
-  readonly pageSize: number;
-  readonly replyCursor: string | null | undefined;
-  readonly replyScope: Prisma.TeamMessageBoardPostCommentWhereInput;
-}
-
-const replyPage = Effect.fn("ai.GetConversation.replyPage")(function* ({
-  circleWhere,
-  conversationId,
-  pageSize,
-  replyCursor,
-  replyScope,
-}: ReplyPageOptions) {
-  const db = yield* PrismaService;
-
-  const where = { postId: conversationId, post: { team: circleWhere }, ...replyScope };
-
-  yield* pipe(
-    replyCursor,
-    Option.fromNullable,
+const fromChatBody = (whereStands: string | null | undefined) =>
+  pipe(
+    Option.fromNullable(whereStands),
+    Option.filter(String.isNonEmpty),
     Option.match({
-      onNone: () => Effect.void,
-      onSome: (cursor) =>
-        withSafeToolFailure(
-          db.teamMessageBoardPostComment.findFirst({
-            where: { id: cursor, ...where },
-            select: { id: true },
-          }),
-        ).pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.asVoid,
-          Effect.catchTag("NoSuchElementException", () => {
-            const guidance =
-              "The reply cursor is invalid for this conversation. Use nextReplyCursor from the previous page of this conversation.";
-
-            return new InvalidConversationReplyCursorError({
-              conversationId,
-              cursor,
-              guidance,
-              message: guidance,
-            });
-          }),
-        ),
+      onNone: () => FROM_CHAT_BODY,
+      onSome: (line) => `${FROM_CHAT_BODY} Where it stands: ${line}`,
     }),
   );
-
-  const rows = yield* withSafeToolFailure(
-    db.teamMessageBoardPostComment.findMany({
-      where,
-      select: REPLY_SELECT,
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      take: pageSize + 1,
-      cursor: replyCursor ? { id: replyCursor } : undefined,
-    }),
-  );
-
-  return {
-    hasMoreReplies: rows.length > pageSize,
-    nextReplyCursor: rows.at(pageSize)?.id,
-    pageRows: rows.slice(0, pageSize),
-  };
-});
 
 export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function* ({
+  before,
   conversationId,
+  from,
   includeReplies,
   replyCursor,
   replyLimit,
@@ -132,12 +62,16 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
       select: {
         id: true,
         title: true,
+        aiGeneratedTitle: true,
         content: true,
         createdAt: true,
         commentCount: true,
         appStreamId: true,
         promotedAt: true,
         engagedAt: true,
+        fromChat: true,
+        mergedInto: { select: MERGED_INTO_SELECT },
+        card: { select: CARD_DETAIL_SELECT },
         author: { select: ACTOR_IDENTITY_SELECT },
         team: {
           select: {
@@ -170,12 +104,31 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     Effect.catchTag("NoSuchElementException", () => conversationNotFound(conversationId)),
   );
 
-  const [title, content] = yield* withSafeToolFailure(
+  yield* Effect.transposeMapOption(Option.fromNullable(conversation.mergedInto), (target) =>
+    mergedConversation({ circleId: conversation.team.id, conversationId, target }),
+  );
+
+  const card = Option.fromNullable(conversation.card);
+  const [title, writtenContent] = yield* withSafeToolFailure(
     Effect.all([
-      convertToPlainText("title", conversation.title as JSONContent, { assetMarkers: true }),
+      Option.match(Option.flatMap(card, cardTitle), {
+        onSome: Effect.succeed,
+        onNone: () =>
+          conversationTitlePlainText(
+            {
+              title: conversation.title as JSONContent,
+              aiGeneratedTitle: conversation.aiGeneratedTitle,
+            },
+            { assetMarkers: true },
+          ),
+      }),
       convertToPlainText("posts", conversation.content as JSONContent, { assetMarkers: true }),
     ]),
   );
+  const content =
+    conversation.fromChat && String.isEmpty(String.trim(writtenContent))
+      ? fromChatBody(Option.getOrUndefined(card)?.whereStands)
+      : writtenContent;
   const conversationUrl = getConversationPermalink({
     origin: appUrl,
     postId: conversation.id,
@@ -203,6 +156,14 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     }),
     withSafeToolFailure,
   );
+  const cardState = yield* Effect.transposeMapOption(card, (row) =>
+    cardDetail({
+      card: row,
+      postId: conversation.id,
+      replyScope,
+      teamSlug: conversation.team.slug,
+    }),
+  ).pipe(withSafeToolFailure);
   const replyCount = yield* Effect.if(sharedOnly, {
     onTrue: () =>
       withSafeToolFailure(
@@ -216,13 +177,15 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     id: conversation.id,
     title,
     content,
-    authorName: formatActorName(conversation.author),
+    authorName: formatConversationAuthor(conversation.author),
     authorMemberId:
       conversation.author.kind === "member" ? (conversation.author.member?.id ?? null) : null,
     circle: conversation.team,
     createdAt: conversation.createdAt,
     replyCount,
     url: conversationUrl,
+    fromChat: conversation.fromChat,
+    card: Option.getOrNull(cardState),
     decision,
   };
 
@@ -264,9 +227,11 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
       const replies = yield* Effect.forEach(rows, (reply, index) =>
         resolveReply({
           attachments: replyAttachments[index] ?? [],
+          circleId: conversation.team.id,
           pollResults: pollResults.filter(({ messageId }) => messageId === reply.id),
           postId: conversation.id,
           reply,
+          sharedOnly,
           teamSlug: conversation.team.slug,
         }),
       );
@@ -289,22 +254,41 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     return { ...result, attachments, content: hydratedContent };
   }
 
-  const { hasMoreReplies, nextReplyCursor, pageRows } = yield* replyPage({
+  const page = {
     circleWhere,
     conversationId,
     pageSize: replyLimit ?? PAGE_SIZE,
-    replyCursor,
     replyScope,
+  };
+
+  if (from === "latest" || before !== undefined) {
+    const latest = yield* latestReplyPage({ ...page, before });
+    const hydrated = yield* hydrate(latest.pageRows);
+
+    yield* engage;
+
+    return {
+      ...result,
+      ...hydrated,
+      hasEarlierReplies: latest.hasEarlierReplies,
+      ...Option.match(latest.earlierReplyCursor, {
+        onNone: () => ({}),
+        onSome: (earlierReplyCursor) => ({ earlierReplyCursor }),
+      }),
+    };
+  }
+
+  const { hasMoreReplies, nextReplyCursor, pageRows } = yield* firstReplyPage({
+    ...page,
+    replyCursor,
   });
-  const { attachments, replies, content: hydratedContent } = yield* hydrate(pageRows);
+  const hydrated = yield* hydrate(pageRows);
 
   yield* engage;
 
   return {
     ...result,
-    content: hydratedContent,
-    attachments,
-    replies,
+    ...hydrated,
     hasMoreReplies,
     ...(hasMoreReplies && { nextReplyCursor }),
   };

@@ -61,10 +61,10 @@
   {/if}
 {/snippet}
 
-<li
+<div
   {...menuAttributes}
   class={cn(
-    "group/row [contain-intrinsic-size:auto_48px] [content-visibility:auto]",
+    "group/row h-full",
     onMenu && "transition-colors duration-150 ease-out data-[menu-open]:bg-muted/40",
   )}
 >
@@ -102,4 +102,4 @@
       {/if}
     {/snippet}
   </PersonRowLayout>
-</li>
+</div>

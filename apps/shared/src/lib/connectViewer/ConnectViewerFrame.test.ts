@@ -43,6 +43,30 @@ describe("ConnectViewerFrame", () => {
     expect(main).toContain("<p>Made with Reintersect</p>");
   });
 
+  it("scrolls the page itself unless the page fills the frame", () => {
+    const { body } = render(ConnectViewerFrame, { props: { children: PAGE } });
+    const frame = body.slice(body.indexOf("<div"), body.indexOf(">", body.indexOf("<div")) + 1);
+
+    expect(frame).toContain("overflow-y-auto");
+    expect(frame).not.toContain("data-viewer-fill");
+    expect(body).toContain("max-w-3xl");
+  });
+
+  it("stops scrolling and hands the page its full width and height when it fills the frame", () => {
+    const { body } = render(ConnectViewerFrame, { props: { fill: true, children: PAGE } });
+    const frame = body.slice(body.indexOf("<div"), body.indexOf(">", body.indexOf("<div")) + 1);
+    const main = body.slice(body.indexOf("<main"), body.indexOf("</main>"));
+
+    expect(frame).toContain("overflow-hidden");
+    expect(frame).not.toContain("overflow-y-auto");
+    expect(frame).toContain('data-viewer-fill=""');
+    expect(frame).toContain('data-testid="connect-viewer-scroller"');
+    expect(headerOf(body)).toContain("max-w-3xl");
+    expect(main).toContain("min-h-0");
+    expect(main).toContain("pb-[var(--member-pill-clearance,0px)]");
+    expect(main).not.toContain("max-w-3xl");
+  });
+
   it("follows the colour scheme for the browser chrome by default", () => {
     const { head } = render(ConnectViewerFrame, { props: { children: PAGE } });
 

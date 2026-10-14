@@ -42,6 +42,7 @@ const state = vi.hoisted(() => ({
   publicLinksEnabled: true,
   externalCircle: false,
   connectedCircle: false,
+  followsHost: false,
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -93,6 +94,9 @@ vi.mock("$lib/components/connect/circleConnection.svelte", () => ({
     },
     get writable() {
       return !(state.connectionLoading || state.readOnlyCopy);
+    },
+    get followsHost() {
+      return state.followsHost;
     },
   }),
 }));
@@ -199,6 +203,7 @@ beforeEach(() => {
   state.publicLinksEnabled = true;
   state.externalCircle = false;
   state.connectedCircle = false;
+  state.followsHost = false;
   mocks.share.mockClear();
   mocks.sharePublicly.mockClear();
 });
@@ -234,6 +239,25 @@ describe("PostPreviewDropdownActions", () => {
       expect(menuItem("Edit")).toBeNull();
     },
   );
+
+  it("leaves Delete to the host for a conversation that crossed into a guest circle", async () => {
+    state.circleRole = "owner";
+    state.followsHost = true;
+
+    renderMenu(VIEWER, { connectReplica: { state: "live" } } as Partial<CirclePost>);
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Delete conversation")).toBeNull();
+  });
+
+  it("offers Delete in a guest circle for a conversation that never crossed", async () => {
+    state.circleRole = "owner";
+    state.followsHost = true;
+
+    renderMenu(VIEWER);
+
+    expect(await screen.findByRole("menuitem", { name: "Delete conversation" })).toBeTruthy();
+  });
 
   it("withholds every write on a disconnected read-only copy of a connected circle", async () => {
     state.circleRole = "owner";

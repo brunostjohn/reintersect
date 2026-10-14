@@ -8,6 +8,7 @@ import {
   type ScheduleCallListenOptions,
   type ScheduleCallNudgeOptions,
   type ScheduleCallSummarizeOptions,
+  type ScheduleDmCallSettleOptions,
   type SchedulePublicRecapRevalidationOptions,
   type ScheduleRecapEmailOptions,
   SUMMARIZE_CALL_JOB_OPTIONS,
@@ -100,6 +101,17 @@ export const CallSchedulerLive = Layer.effect(
           });
         },
       ),
+      scheduleDmCallSettle: Effect.fn("calls.scheduleDmCallSettle")(function* ({
+        callId,
+        trigger,
+        delayMs,
+      }: ScheduleDmCallSettleOptions) {
+        yield* schedule("settle-dm-call", {
+          payload: { callId, trigger },
+          idempotencyKey: `dm-call-settle:${callId}:${trigger}`,
+          delay: delayMs,
+        });
+      }),
       scheduleNudge: Effect.fn("calls.scheduleNudge")(function* (
         options: ScheduleCallNudgeOptions,
       ) {

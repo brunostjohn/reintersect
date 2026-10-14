@@ -47,7 +47,14 @@ export type MirrorFollowUp = Data.TaggedEnum<{
     readonly commentIds: ReadonlyArray<string>;
     readonly callMirrorIds: ReadonlyArray<string>;
   };
-  ReplyRetracted: { readonly commentIds: ReadonlyArray<string> };
+  ReplyRetracted: { readonly commentIds: ReadonlyArray<string>; readonly postId: string | null };
+  MessageCreated: TargetCircle & {
+    readonly commentId: string;
+    readonly postId: string | null;
+    readonly entryId: string;
+    readonly createdAt: Date;
+    readonly actorId: string;
+  };
 }>;
 
 export const MirrorFollowUp = Data.taggedEnum<MirrorFollowUp>();

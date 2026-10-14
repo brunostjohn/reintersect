@@ -22,7 +22,13 @@ import {
   DiscordEmulatorTestLayer,
   seedDiscordEmulatorGuild,
 } from "@reintersect/effect/test/discordEmulator";
-import { textDocument } from "@reintersect/tiptap/isomorphic";
+import {
+  documentNode,
+  paragraphNode,
+  textDocument,
+  textNode,
+} from "@reintersect/tiptap/isomorphic";
+import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import {
   Array,
@@ -32,12 +38,14 @@ import {
   identity,
   Layer,
   Option,
+  Predicate,
   Redacted,
   Ref,
   Schema,
   TestClock,
 } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
+import { fileLine, noticeLine } from "#connect/chat/standInInbound";
 import { DiscordApplier } from "#connect/discord/applier";
 import { DiscordOriginApplier } from "#connect/discord/applyDiscord";
 import { DiscordGuildCache } from "#connect/discord/gateway/cache";
@@ -106,19 +114,27 @@ const CdnLayer = Layer.succeed(
   ),
 );
 
-const testLayer = DiscordOriginApplier.DefaultWithoutDependencies.pipe(
-  Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
-  Layer.provideMerge(
-    Layer.mergeAll(
-      BackgroundJobsTestLayer,
-      S3TestLayer,
-      BunFileSystem.layer,
-      CdnLayer,
-      DiscordEmulatorTestLayer,
-      CapturedLayer,
+const originLayer = <Hooks>(hooks: Layer.Layer<Hooks>) =>
+  DiscordOriginApplier.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        BackgroundJobsTestLayer,
+        S3TestLayer,
+        BunFileSystem.layer,
+        CdnLayer,
+        DiscordEmulatorTestLayer,
+        CapturedLayer,
+        hooks,
+      ),
     ),
-  ),
-  Layer.provideMerge(createAllDbsLayer({ seed: true })),
+    Layer.provideMerge(createAllDbsLayer({ seed: true })),
+  );
+
+const testLayer = originLayer(Layer.empty);
+
+const chatTestLayer = originLayer(
+  Layer.succeed(CircleChatFlag, CircleChatFlag.of({ isEnabled: () => Effect.succeed(true) })),
 );
 
 const ChannelPointer = Schema.Struct({ channel_id: Schema.String });
@@ -1110,5 +1126,442 @@ describe("Discord channel mentions", () => {
         "see #news #channel #channel #launch #release",
       );
     }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+const hostChatMessages = Effect.flatMap(PrismaService, (db) =>
+  db.circleStreamEntry
+    .findMany({
+      where: { teamId: HOST_TEAM_ID, kind: "message" },
+      orderBy: { id: "asc" },
+      select: {
+        message: { select: { id: true, postId: true, filing: true, replyToMessageId: true } },
+      },
+    })
+    .pipe(Effect.map(Array.filterMap(({ message }) => Option.fromNullable(message)))),
+);
+
+describe("DiscordOriginApplier in a chat circle", () => {
+  it.effect("mirrors a Discord message as an unfiled chat message with no burst follow-up", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "Shipping on Thursday. Anyone around?",
+      });
+      const delivered = yield* deliverCaptured();
+      const { object, discord, host } = yield* mirrored(message.id);
+      const posts = yield* db.teamMessageBoardPost.count({ where: { teamId: HOST_TEAM_ID } });
+
+      expect(Array.map(delivered, ({ outcome }) => outcome)).toEqual([ApplyOutcome.delivered()]);
+      expect(object).toMatchObject({ kind: "message", rootObjectId: null });
+      expect(discord).toMatchObject({ chatMessageId: message.id, burstState: null });
+      expect(yield* hostChatMessages).toEqual([
+        { id: host.commentId, postId: null, filing: "pending", replyToMessageId: null },
+      ]);
+      expect(posts).toBe(0);
+      expect(yield* emulator.reactions(channel.id, message.id)).toEqual([]);
+      expect(yield* titleJobs).toEqual([]);
+    }).pipe(Effect.provide(chatTestLayer)),
+  );
+
+  it.effect("maps an inline reply to a reply and a thread to its root's conversation", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const first = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "Shipping on Thursday.",
+      });
+
+      yield* deliverCaptured();
+
+      const inline = yield* emulator.post({
+        as: people.linus.id,
+        channelId: channel.id,
+        content: "Still on?",
+        replyToId: first.id,
+      });
+
+      yield* deliverCaptured();
+
+      const root = yield* mirrored(first.id);
+      const post = yield* db.teamMessageBoardPost.create({
+        data: {
+          id: "discord-chat-conversation",
+          title: textDocument("Thursday ship"),
+          content: textDocument(""),
+          teamId: HOST_TEAM_ID,
+          authorId: BRUNO_MEMBER_ID,
+          fromChat: true,
+        },
+        select: { id: true },
+      });
+
+      yield* db.teamMessageBoardPostComment.update({
+        where: { id: root.host.commentId ?? "" },
+        data: { postId: post.id, filing: "machine" },
+      });
+
+      const thread = yield* emulator.startThread({
+        as: people.linus.id,
+        channelId: channel.id,
+        messageId: first.id,
+        name: "Thursday",
+      });
+      const inThread = yield* emulator.post({
+        as: people.grace.id,
+        channelId: thread.id,
+        content: "Yes, still on.",
+      });
+
+      yield* deliverCaptured();
+
+      const [rootMessage, inlineMessage, threadMessage] = yield* hostChatMessages;
+      const inlineReplica = yield* mirrored(inline.id);
+      const threadReplica = yield* mirrored(inThread.id);
+
+      expect(rootMessage).toMatchObject({ postId: post.id, filing: "explicit" });
+      expect(inlineMessage).toMatchObject({
+        id: inlineReplica.host.commentId,
+        postId: null,
+        filing: "pending",
+        replyToMessageId: root.host.commentId,
+      });
+      expect(threadMessage).toMatchObject({
+        id: threadReplica.host.commentId,
+        postId: post.id,
+        filing: "explicit",
+        replyToMessageId: root.host.commentId,
+      });
+      expect(threadReplica.discord).toMatchObject({
+        chatThreadId: thread.id,
+        chatAnchorId: first.id,
+      });
+    }).pipe(Effect.provide(chatTestLayer)),
+  );
+});
+
+const reshapePosted = (fields: { readonly [field: string]: unknown }) =>
+  Effect.flatMap(Captured, ({ dispatches }) =>
+    Ref.update(dispatches, (pending) =>
+      Array.map(pending, (dispatch) =>
+        dispatch.type === Events.MessageCreate && Predicate.isRecord(dispatch.data)
+          ? { ...dispatch, data: { ...dispatch.data, ...fields } }
+          : dispatch,
+      ),
+    ),
+  );
+
+const discordUrl = (channel: EmulatedDiscordChannel, messageId: string) =>
+  `https://discord.com/channels/${channel.guildId}/${channel.id}/${messageId}`;
+
+const openOnDiscord = (href: string, sentence: string, action = "Open it on Discord.") =>
+  noticeLine({ sentence, action, href: Option.some(href) });
+
+const forwardedAttachment = (id: string) => ({
+  id,
+  filename: "plan.png",
+  size: 4,
+  content_type: "image/png",
+  url: `${CDN}/attachments/1/${id}/plan.png`,
+});
+
+describe("DiscordOriginApplier readable messages", () => {
+  it.effect("stands in for a message that is only an embed, named by its title", () =>
+    Effect.gen(function* () {
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "placeholder",
+      });
+
+      yield* reshapePosted({
+        content: "",
+        embeds: [{ type: "rich", title: "Launch checklist", url: "https://example.com/list" }],
+      });
+
+      const delivered = yield* deliverCaptured();
+      const conversation = yield* hostConversation(message.id);
+
+      expect(Array.map(delivered, ({ outcome }) => outcome)).toEqual([ApplyOutcome.delivered()]);
+      expect(conversation.content).toEqual(
+        documentNode([
+          openOnDiscord(discordUrl(channel, message.id), "Shared “Launch checklist”."),
+        ]),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("names a sticker sent on its own", () =>
+    Effect.gen(function* () {
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "placeholder",
+      });
+
+      yield* reshapePosted({ content: "", sticker_items: [{ id: "1", name: "Wave" }] });
+      yield* deliverCaptured();
+
+      const conversation = yield* hostConversation(message.id);
+
+      expect(conversation.content).toEqual(textDocument("Sticker: Wave"));
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("shows a poll with a link to vote on Discord", () =>
+    Effect.gen(function* () {
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "placeholder",
+      });
+
+      yield* reshapePosted({
+        content: "",
+        poll: {
+          question: { text: "Ship on Friday?" },
+          answers: [
+            { answer_id: 1, poll_media: { text: "Yes" } },
+            { answer_id: 2, poll_media: { text: "No" } },
+          ],
+        },
+      });
+      yield* deliverCaptured();
+
+      const conversation = yield* hostConversation(message.id);
+      const nodes = conversation.content.content ?? [];
+
+      expect(Array.map(nodes, ({ type }) => type)).toEqual([
+        "paragraph",
+        "bulletList",
+        "paragraph",
+      ]);
+      expect(Array.last(nodes)).toEqual(
+        Option.some(
+          openOnDiscord(discordUrl(channel, message.id), "This is a poll.", "Vote on Discord."),
+        ),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("quotes a forwarded message and says how many files came with it", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "placeholder",
+      });
+
+      yield* reshapePosted({
+        content: "",
+        message_reference: { type: 1, message_id: "1", channel_id: channel.id },
+        message_snapshots: [
+          {
+            message: {
+              content: "Shipping on Thursday.",
+              attachments: [forwardedAttachment("8"), forwardedAttachment("9")],
+            },
+          },
+        ],
+      });
+      yield* deliverCaptured();
+
+      const conversation = yield* hostConversation(message.id);
+      const uploads = yield* db.fileUpload.count({ where: { locationId: conversation.id } });
+
+      expect(conversation.content).toEqual(
+        documentNode([
+          paragraphNode([textNode("Forwarded a message.")]),
+          { type: "blockquote", content: [paragraphNode([textNode("Shipping on Thursday.")])] },
+          fileLine(
+            "Forwarded with 2 attachments. Open it on Discord.",
+            Option.some(discordUrl(channel, message.id)),
+          ),
+        ]),
+      );
+      expect(uploads).toBe(0);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("links a forward that is only files, with no row left empty", () =>
+    Effect.gen(function* () {
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "placeholder",
+      });
+
+      yield* reshapePosted({
+        content: "",
+        message_reference: { type: 1, message_id: "1", channel_id: channel.id },
+        message_snapshots: [{ message: { content: "", attachments: [forwardedAttachment("8")] } }],
+      });
+      yield* deliverCaptured();
+
+      const conversation = yield* hostConversation(message.id);
+
+      expect(conversation.content).toEqual(
+        documentNode([
+          fileLine(
+            "Forwarded with 1 attachment. Open it on Discord.",
+            Option.some(discordUrl(channel, message.id)),
+          ),
+        ]),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("hides spoilers, leaves a spoiler image on Discord and keeps its line on edit", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "the answer is ||42||",
+        uploads: [{ filename: "SPOILER_art.png", contentType: Option.some("image/png"), size: 4 }],
+      });
+      const href = discordUrl(channel, message.id);
+      const image = fileLine("A spoiler image. Open it on Discord.", Option.some(href));
+
+      yield* deliverCaptured();
+
+      const posted = yield* hostConversation(message.id);
+      const uploads = yield* db.fileUpload.count({ where: { locationId: posted.id } });
+
+      expect(posted.content).toEqual(
+        documentNode([
+          paragraphNode([textNode("the answer is "), textNode("(spoiler)")]),
+          openOnDiscord(href, "Part of this message is hidden as a spoiler."),
+          image,
+        ]),
+      );
+      expect(uploads).toBe(0);
+
+      yield* TestClock.adjust("1 minute");
+      yield* emulator.edit({
+        channelId: channel.id,
+        messageId: message.id,
+        content: "the answer is 42",
+      });
+      yield* deliverCaptured();
+
+      const edited = yield* hostConversation(message.id);
+
+      expect(edited.content).toEqual(
+        documentNode([paragraphNode([textNode("the answer is 42")]), image]),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("counts several spoiler attachments in one line after the copied file", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "Launch art",
+        uploads: [
+          { filename: "SPOILER_one.png", contentType: Option.some("image/png"), size: 4 },
+          { filename: "plan.png", contentType: Option.some("image/png"), size: 4 },
+          { filename: "SPOILER_two.mov", contentType: Option.some("video/quicktime"), size: 4 },
+        ],
+      });
+
+      yield* deliverCaptured();
+
+      const conversation = yield* hostConversation(message.id);
+      const nodes = conversation.content.content ?? [];
+      const uploads = yield* db.fileUpload.findMany({
+        where: { locationId: conversation.id },
+        select: { fileName: true },
+      });
+
+      expect(uploads).toEqual([{ fileName: "plan.png" }]);
+      expect(Array.map(nodes, ({ type }) => type)).toEqual(["paragraph", "image", "paragraph"]);
+      expect(Array.last(nodes)).toEqual(
+        Option.some(
+          fileLine(
+            "2 spoiler attachments. Open it on Discord.",
+            Option.some(discordUrl(channel, message.id)),
+          ),
+        ),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("stands in for an empty message in a chat circle until an edit gives it words", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "placeholder",
+      });
+      const chatMessage = Effect.gen(function* () {
+        const { host } = yield* mirrored(message.id);
+        const stored = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: host.commentId ?? "" },
+          select: { content: true },
+        });
+
+        return stored.content;
+      });
+
+      yield* reshapePosted({ content: "" });
+      yield* deliverCaptured();
+
+      expect(yield* chatMessage).toEqual(
+        documentNode([
+          openOnDiscord(
+            discordUrl(channel, message.id),
+            "A Discord message Reintersect can't show.",
+          ),
+        ]),
+      );
+
+      yield* TestClock.adjust("1 minute");
+      yield* emulator.edit({
+        channelId: channel.id,
+        messageId: message.id,
+        content: "Here is the checklist",
+      });
+      yield* deliverCaptured();
+
+      expect(yield* chatMessage).toEqual(textDocument("Here is the checklist"));
+    }).pipe(Effect.provide(chatTestLayer)),
   );
 });

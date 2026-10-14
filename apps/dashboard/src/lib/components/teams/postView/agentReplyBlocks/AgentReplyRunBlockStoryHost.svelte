@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConversationType } from "@reintersect/database/browser";
-  import type { RunStoryState } from "./runStoryFixtures";
+  import type { RunStoryAsker, RunStoryOrigin, RunStoryState } from "./runStoryFixtures";
   import { AgentBlockFrame } from "@reintersect/tiptap-svelte";
   import { cn, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -14,14 +14,16 @@
     live?: boolean;
     narrow?: boolean;
     agent?: ConversationType;
+    origin?: RunStoryOrigin;
+    asker?: RunStoryAsker;
   }
 
-  const { state, live = true, narrow = false, agent }: Props = $props();
+  const { state, live = true, narrow = false, agent, origin, asker }: Props = $props();
 
   const now = Date.now();
   const queryClient = new QueryClient();
   const noOp = () => undefined;
-  const view = () => runStoryView({ state, now, agent });
+  const view = () => runStoryView({ state, now, agent, origin, asker });
 
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",

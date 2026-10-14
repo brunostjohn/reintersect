@@ -1,27 +1,25 @@
 import type { SearchAnswer } from "@reintersect/backend/schema";
-import { Effect } from "effect";
+import type { askSearchAnswer } from "./answerStream";
 import { flushSync } from "svelte";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { HYBRID_DEBOUNCE_MS } from "$lib/search/meiliQueries";
 import { loadQuestionGate } from "$lib/search/questionGate.svelte";
-import { SEARCH_DWELL_MS } from "$lib/search/state.svelte";
 import { useSearchAnswer } from "./useSearchAnswer.svelte";
 
 const QUESTION = "who owns billing and invoicing";
 const SHORT_QUESTION = "who owns billing";
 const GRAMMAR_QUESTION = "what's the deploy command";
 const LATER_QUESTION = "who owns billing and invoicing after the migration";
-const REQUEST_FAILED = { _tag: "SearchAnswerRequestFailed" } as const;
 
-const mocks = vi.hoisted(() => ({ searchAnswer: vi.fn() }));
+interface AskOptions {
+  readonly query: string;
+  readonly signal: AbortSignal;
+  readonly onSources: () => void;
+}
 
-vi.mock("$lib/effect", async () => {
-  const { Effect: effect } = await import("effect");
+const mocks = vi.hoisted(() => ({ askSearchAnswer: vi.fn<typeof askSearchAnswer>() }));
 
-  return {
-    APIClient: effect.succeed({ Search: { searchAnswer: mocks.searchAnswer } }),
-    ReintersectClientRuntime: { runPromise: effect.runPromise },
-  };
-});
+vi.mock("./answerStream", () => ({ askSearchAnswer: mocks.askSearchAnswer }));
 
 const answerFor = (query: string): SearchAnswer => ({
   answer: `Billing sits with the platform circle, for ${query}.`,
@@ -30,6 +28,19 @@ const answerFor = (query: string): SearchAnswer => ({
   promptVersion: "search-answer-1",
   latencyMs: 820,
 });
+
+const answered = ({ query, onSources }: AskOptions) => {
+  onSources();
+
+  return Promise.resolve(answerFor(query));
+};
+
+const untilAborted = ({ signal }: AskOptions) =>
+  new Promise<never>((_, reject) => {
+    signal.addEventListener("abort", () => reject(new DOMException("Replaced", "AbortError")));
+  });
+
+const askedQueries = () => mocks.askSearchAnswer.mock.calls.map(([options]) => options.query);
 
 const mountStore = (initial: { enabled?: boolean; query?: string } = {}) => {
   const inputs = $state({ enabled: initial.enabled ?? true, query: initial.query ?? "" });
@@ -44,7 +55,7 @@ const mountStore = (initial: { enabled?: boolean; query?: string } = {}) => {
   return { cleanup, inputs, store: holder.store };
 };
 
-const settle = async (wait = SEARCH_DWELL_MS) => {
+const settle = async (wait = HYBRID_DEBOUNCE_MS) => {
   await vi.advanceTimersByTimeAsync(wait);
   flushSync();
   await vi.advanceTimersByTimeAsync(0);
@@ -53,14 +64,12 @@ const settle = async (wait = SEARCH_DWELL_MS) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  mocks.searchAnswer.mockImplementation(({ payload }: { payload: { query: string } }) =>
-    Effect.succeed(answerFor(payload.query)),
-  );
+  mocks.askSearchAnswer.mockImplementation(answered);
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  mocks.searchAnswer.mockReset();
+  mocks.askSearchAnswer.mockReset();
 });
 
 describe("useSearchAnswer", () => {
@@ -71,30 +80,31 @@ describe("useSearchAnswer", () => {
     flushSync();
     await settle();
 
-    expect(mocks.searchAnswer).not.toHaveBeenCalled();
+    expect(mocks.askSearchAnswer).not.toHaveBeenCalled();
     expect(mounted.store.state).toBe("hidden");
 
     await loadQuestionGate();
     flushSync();
     await settle();
 
-    expect(mocks.searchAnswer).toHaveBeenCalledExactlyOnceWith({
-      payload: { query: GRAMMAR_QUESTION },
-    });
+    expect(askedQueries()).toEqual([GRAMMAR_QUESTION]);
     expect(mounted.store.state).toBe("populated");
     mounted.cleanup();
   });
 
-  it("asks once the query goes idle and shows the answer", async () => {
+  it("asks once the query settles, with the hybrid search, and shows the answer", async () => {
     const mounted = mountStore();
 
     mounted.inputs.query = QUESTION;
     flushSync();
-    expect(mocks.searchAnswer).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(HYBRID_DEBOUNCE_MS - 1);
+    flushSync();
 
-    await settle();
+    expect(mocks.askSearchAnswer).not.toHaveBeenCalled();
 
-    expect(mocks.searchAnswer).toHaveBeenCalledExactlyOnceWith({ payload: { query: QUESTION } });
+    await settle(1);
+
+    expect(askedQueries()).toEqual([QUESTION]);
     expect(mounted.store.state).toBe("populated");
     expect(mounted.store.answer?.answer).toContain("platform circle");
     mounted.cleanup();
@@ -103,26 +113,15 @@ describe("useSearchAnswer", () => {
   it("never asks for a query that does not read as a question", async () => {
     const mounted = mountStore();
 
-    mounted.inputs.query = "billing";
-    flushSync();
-    await settle();
+    for (const query of ["billing", "billing?", "who owns"]) {
+      mounted.inputs.query = query;
+      flushSync();
+      await settle();
 
-    expect(mocks.searchAnswer).not.toHaveBeenCalled();
-    expect(mounted.store.state).toBe("hidden");
+      expect(mocks.askSearchAnswer).not.toHaveBeenCalled();
+      expect(mounted.store.state).toBe("hidden");
+    }
 
-    mounted.inputs.query = "billing?";
-    flushSync();
-    await settle();
-
-    expect(mocks.searchAnswer).not.toHaveBeenCalled();
-    expect(mounted.store.state).toBe("hidden");
-
-    mounted.inputs.query = "who owns";
-    flushSync();
-    await settle();
-
-    expect(mocks.searchAnswer).not.toHaveBeenCalled();
-    expect(mounted.store.state).toBe("hidden");
     mounted.cleanup();
   });
 
@@ -135,9 +134,7 @@ describe("useSearchAnswer", () => {
     flushSync();
     await settle();
 
-    expect(mocks.searchAnswer).toHaveBeenCalledExactlyOnceWith({
-      payload: { query: SHORT_QUESTION },
-    });
+    expect(askedQueries()).toEqual([SHORT_QUESTION]);
     expect(mounted.store.state).toBe("populated");
     mounted.cleanup();
   });
@@ -149,49 +146,34 @@ describe("useSearchAnswer", () => {
     flushSync();
     await settle();
 
-    expect(mocks.searchAnswer).not.toHaveBeenCalled();
+    expect(mocks.askSearchAnswer).not.toHaveBeenCalled();
     expect(mounted.store.state).toBe("hidden");
     mounted.cleanup();
   });
 
   it("stays hidden when the backend has nothing to answer", async () => {
-    mocks.searchAnswer.mockImplementation(() => Effect.void);
+    mocks.askSearchAnswer.mockImplementation(() => Promise.resolve(null));
     const mounted = mountStore();
 
     mounted.inputs.query = QUESTION;
     flushSync();
     await settle();
 
-    expect(mocks.searchAnswer).toHaveBeenCalledOnce();
+    expect(mocks.askSearchAnswer).toHaveBeenCalledOnce();
     expect(mounted.store.state).toBe("hidden");
     expect(mounted.store.answer).toBeNull();
     mounted.cleanup();
   });
 
-  it("surfaces a failed request and asks again on retry", async () => {
-    mocks.searchAnswer.mockImplementation(() => Effect.fail(REQUEST_FAILED));
-    const mounted = mountStore();
+  it("says an answer is on the way only once the backend found sources", async () => {
+    const pending: { found?: () => void; finish?: (answer: SearchAnswer) => void } = {};
 
-    mounted.inputs.query = QUESTION;
-    flushSync();
-    await settle();
-
-    expect(mounted.store.state).toBe("error");
-
-    mocks.searchAnswer.mockImplementation(({ payload }: { payload: { query: string } }) =>
-      Effect.succeed(answerFor(payload.query)),
-    );
-    mounted.store.retry();
-    await settle(0);
-
-    expect(mocks.searchAnswer).toHaveBeenCalledTimes(2);
-    expect(mounted.store.state).toBe("populated");
-    mounted.cleanup();
-  });
-
-  it("drops the in-flight answer once the member types on", async () => {
-    mocks.searchAnswer.mockImplementation(({ payload }: { payload: { query: string } }) =>
-      payload.query === QUESTION ? Effect.never : Effect.succeed(answerFor(payload.query)),
+    mocks.askSearchAnswer.mockImplementation(
+      ({ onSources }: AskOptions) =>
+        new Promise<SearchAnswer>((resolve) => {
+          pending.found = onSources;
+          pending.finish = resolve;
+        }),
     );
     const mounted = mountStore();
 
@@ -201,14 +183,64 @@ describe("useSearchAnswer", () => {
 
     expect(mounted.store.state).toBe("loading");
 
-    mounted.inputs.query = LATER_QUESTION;
+    pending.found?.();
+    flushSync();
+
+    expect(mounted.store.state).toBe("answering");
+
+    pending.finish?.(answerFor(QUESTION));
+    await settle(0);
+
+    expect(mounted.store.state).toBe("populated");
+    mounted.cleanup();
+  });
+
+  it("surfaces a failed request and asks again on retry", async () => {
+    mocks.askSearchAnswer.mockImplementation(() => Promise.reject(new Error("Unavailable")));
+    const mounted = mountStore();
+
+    mounted.inputs.query = QUESTION;
     flushSync();
     await settle();
 
-    expect(mocks.searchAnswer.mock.calls.map(([request]) => request.payload.query)).toEqual([
-      QUESTION,
-      LATER_QUESTION,
-    ]);
+    expect(mounted.store.state).toBe("error");
+
+    mocks.askSearchAnswer.mockImplementation(answered);
+    mounted.store.retry();
+    await settle(0);
+
+    expect(mocks.askSearchAnswer).toHaveBeenCalledTimes(2);
+    expect(mounted.store.state).toBe("populated");
+    mounted.cleanup();
+  });
+
+  it("drops the in-flight answer the moment the member types on", async () => {
+    mocks.askSearchAnswer.mockImplementation((options: AskOptions) => {
+      if (options.query !== QUESTION) return answered(options);
+
+      options.onSources();
+
+      return untilAborted(options);
+    });
+    const mounted = mountStore();
+
+    mounted.inputs.query = QUESTION;
+    flushSync();
+    await settle();
+
+    expect(mounted.store.state).toBe("answering");
+
+    const [[first]] = mocks.askSearchAnswer.mock.calls as [[AskOptions]];
+
+    mounted.inputs.query = LATER_QUESTION;
+    flushSync();
+
+    expect(first.signal.aborted).toBe(true);
+    expect(mounted.store.state).not.toBe("answering");
+
+    await settle();
+
+    expect(askedQueries()).toEqual([QUESTION, LATER_QUESTION]);
     expect(mounted.store.state).toBe("populated");
     expect(mounted.store.answer?.answer).toContain(LATER_QUESTION);
     mounted.cleanup();

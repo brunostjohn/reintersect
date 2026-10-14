@@ -6,11 +6,13 @@ import type {
 } from "@reintersect/database/generatedClient";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { AgentEnvironmentEncryption, DiscordConnect } from "@reintersect/effect/services";
 import {
   DiscordEmulatorTestLayer,
   seedDiscordEmulatorGuild,
 } from "@reintersect/effect/test/discordEmulator";
+import { markConnectApply } from "@reintersect/effect/utils";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, Layer, Option, TestClock } from "effect";
@@ -215,6 +217,32 @@ export const appendSourceReply = ({
     );
   });
 
+export interface SourceMessageOptions {
+  readonly text: string;
+  readonly postId?: string;
+  readonly replyToMessageId?: string;
+}
+
+export const appendSourceMessage = ({ text, postId, replyToMessageId }: SourceMessageOptions) =>
+  Effect.gen(function* () {
+    const writer = yield* CircleTimelineWriter;
+
+    const createdAt = minutesAgo(5);
+
+    return yield* inTransaction((tx) =>
+      writer.appendChatMessage({
+        tx,
+        teamId: HOST_TEAM_ID,
+        authorActorId: BRUNO_MEMBER_ID,
+        content: textDocument(text),
+        createdAt,
+        eventId: createUlid(createdAt.getTime()),
+        postId: postId ?? null,
+        replyToMessageId: replyToMessageId ?? null,
+      }),
+    );
+  });
+
 export const deliveryFor = (sourceRowId: string, op: ConnectOp) =>
   Effect.flatMap(PrismaService, (db) =>
     db.connectDelivery.findFirstOrThrow({
@@ -262,6 +290,73 @@ export interface DiscordOriginPostOptions {
   readonly authorName: string;
   readonly text: string;
 }
+
+export interface DiscordOriginMessageOptions {
+  readonly messageId: string;
+  readonly authorUserId: string;
+  readonly authorName: string;
+}
+
+export const createDiscordOriginMessage = ({
+  messageId,
+  authorUserId,
+  authorName,
+}: DiscordOriginMessageOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const writer = yield* CircleTimelineWriter;
+
+    const actor = yield* db.actor.create({
+      data: {
+        kind: "external",
+        displayName: authorName,
+        sourcePeerId: DISCORD_PEER_ID,
+        externalUserId: authorUserId,
+        externalWorkspaceName: "Acme",
+      },
+      select: { id: true },
+    });
+    const createdAt = minutesAgo(20);
+    const message = yield* inTransaction((tx) =>
+      markConnectApply.pipe(
+        Effect.zipRight(
+          writer.appendChatMessage({
+            tx,
+            teamId: HOST_TEAM_ID,
+            authorActorId: actor.id,
+            content: textDocument("From Discord"),
+            createdAt,
+            eventId: createUlid(createdAt.getTime()),
+            postId: null,
+            replyToMessageId: null,
+          }),
+        ),
+      ),
+    );
+    const object = yield* db.connectObject.create({
+      data: {
+        connectionId: CONNECTION_ID,
+        originPeerId: DISCORD_PEER_ID,
+        originRowId: messageId,
+        kind: "message",
+      },
+      select: { id: true },
+    });
+
+    yield* db.connectReplica.createMany({
+      data: [
+        {
+          objectId: object.id,
+          peerId: DISCORD_PEER_ID,
+          chatMessageId: messageId,
+          chatAnchorId: messageId,
+        },
+        { objectId: object.id, peerId: HOST_PEER_ID, commentId: message.commentId },
+      ],
+    });
+
+    return { commentId: message.commentId, actorId: actor.id };
+  });
 
 export const createDiscordOriginPost = ({
   messageId,

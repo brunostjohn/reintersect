@@ -92,7 +92,10 @@ the same row, one per organization and `externalRef`.
 - **The agent's write-back.** `write-back-connector-context` adds a binding, not a record: it points
   the conversation it commented from at the item it commented on.
 
-A single http or https url pasted into an empty selection in a post or reply opens the paste menu:
+A single http or https url pasted into an empty selection in a post, a reply, a circle chat message
+or a direct message opens the paste menu (the `messages` preset registers the same reference block,
+paste menu, and link hover preview as the comments preset). While the menu is open, Enter picks
+and never sends; the next Enter sends:
 the linked text goes in at once and a small menu offers **Paste as link**, **Paste as chip**, and
 **Paste as block**. Enter takes the chip, so a block is something an author asks for, with one
 exception: a call link (a call room, a recap, or a recap share link) pasted alone on an empty line
@@ -126,7 +129,13 @@ replace a message's whole set on every run. A link saved to a circle's bookmarks
 with `sourceKind` and form `bookmark`, the bookmark id as `sourceId`, and the member who added it as
 author: the backend `teamBookmark` server mutators write it on add and update, the row cascades away
 with the bookmark on remove, and the same `sync-link-to-meilisearch` job carries it into the links
-index. Search readership and block detection both read it, and it never syncs to Zero.
+index. Search readership and block detection both read it. A chat message's occurrence keeps
+`sourceKind` `reply` and also carries the circle's `teamId` (as does every occurrence a conversation
+bind writes), which is the only reason the table syncs to Zero: `circleChatLinks.links` reads a
+circle's rows by `teamId` behind the circle access gate for the Files view's Links type, and no other
+query exposes it. An unfiled message's rows are written on send by `bind-chat-message-references`
+and follow the message between conversations inside the move transaction; see
+[circle chat references](/architecture/circle-chat#references).
 
 ## How a record stays fresh
 
@@ -239,10 +248,19 @@ refresh keep the row underneath it current.
 
 **The "Why it matters" line** is one or two sentences on why this item matters to this conversation,
 and it appears only when it earns its place. It is stored as a `ReferenceContext` row per host
-message and ref, unique on `(postId, hostKey, externalRef)`, where `hostKey` is `post` or the reply
-id. The post view holds the one `referenceContexts.forPost` subscription (ready rows only, at most
-eight) and every block in the post or its replies reads its line from it. Chips and hover cards never
-show one.
+message and ref, where `hostKey` is `post` or the message id. A post body's row is unique on
+`(postId, hostKey, externalRef)`; a message's row is unique on `(commentId, externalRef)` and its
+nullable `postId` follows the message: filing or moving re-points it, and unfiling (including the
+unfile before a conversation is deleted) sets it to `null` instead of deleting the line. The post
+view holds the one `referenceContexts.forPost` subscription (ready rows only, at most eight) and
+every block in the post or its replies reads its line from it. In circle chat, each interactive
+stream or pane row whose body holds a block subscribes to `referenceContexts.forMessage`, and the
+pane opening reads `forPost` for the post body. Direct messages get the block but no line, since
+their links never leave the pair. Chips and hover cards never show one.
+
+A circle chat message carrying a block schedules `write-reference-context` when it is sent. An
+unfiled message's line is written from the recent stretch of the circle's chat that ends with it; a
+filed message's line from its conversation's transcript.
 
 `bind-post-resources` schedules `write-reference-context` for every block it finds, ten seconds
 out, and deletes the rows whose block is gone. The job runs the gates in
@@ -291,7 +309,7 @@ that crosses:
 | Source | Outside a connected circle | In a connected circle |
 | --- | --- | --- |
 | Thread (`transcript.ts`, `sharedOnly`) | Every reply up to the host | The post and the replies the connection carries (`CONNECT_SHARED_REPLY_WHERE`, which leaves out `app`, `imported` and `agent` authors), plus the host message itself |
-| Memory (`memoryContext.ts`) | `circle` and `workspace` scopes | The `circle` scope only, without facts that only a connector sync supports (`crossableMemoryIds`) |
+| Memory (`memoryContext.ts`) | `circle` and `workspace` scopes, then the workspace's other public circles that hold memory (none for an external circle), by record provenance and by search, own first (`circleFirst`) | The `circle` scope only, without facts that only a connector sync supports (`crossableMemoryIds`) |
 | Decisions in memory | Every decision of the circle | Only decisions whose conversation the connection carries (`sharedConversationIds` in `connected.ts`) |
 | Linear, GitHub, Granola record | Synced facts, description, note text | Nothing synced: no facts, no text, no Granola quote, and the title the host message carries (`referenceNodeTitle`), else the kind |
 | Web page | Crawled facts, body and quote | Unchanged: a public page |

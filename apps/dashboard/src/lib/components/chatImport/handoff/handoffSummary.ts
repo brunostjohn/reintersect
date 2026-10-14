@@ -5,8 +5,9 @@ import type {
   ChatImportRow,
 } from "$lib/components/chatImport/types";
 import { m } from "@reintersect/copy/messages";
-import { Array } from "effect";
+import { Array, Option } from "effect";
 import { historySource, promotionPending } from "$lib/components/chatImport/home/importStage";
+import { structureView } from "$lib/components/chatImport/structure/structureView";
 
 export type HandoffLineKey =
   | "circles"
@@ -16,7 +17,8 @@ export type HandoffLineKey =
   | "bookmarks"
   | "customEmoji"
   | "history"
-  | "files";
+  | "files"
+  | "structure";
 
 export interface HandoffLine {
   readonly key: HandoffLineKey;
@@ -251,10 +253,23 @@ const historyLines = (options: HandoffSummaryOptions): ReadonlyArray<HandoffLine
     ? [crawlHistoryLine(options.row), ...filesLines(options.row)]
     : [historyLine(options)];
 
+const structureLines = ({ row }: HandoffSummaryOptions): ReadonlyArray<HandoffLine> =>
+  Option.toArray(
+    Option.map(
+      structureView(row),
+      ({ kind, text }): HandoffLine => ({
+        key: "structure",
+        status: kind === "done" ? "done" : "pending",
+        text,
+      }),
+    ),
+  );
+
 export const handoffSummary = (options: HandoffSummaryOptions): ReadonlyArray<HandoffLine> => [
   circlesLine(options),
   invitesLine(options),
   ...announcementLines(options),
   ...extrasLines(options),
   ...historyLines(options),
+  ...structureLines(options),
 ];

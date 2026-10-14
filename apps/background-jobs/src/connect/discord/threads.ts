@@ -15,7 +15,7 @@ import {
   isDiscordArchivedThread,
 } from "@reintersect/effect/services";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect, Option, pipe, String } from "effect";
 import { adoptChatThread } from "#connect/chat/placement";
 import { discordThreadName } from "#connect/discord/names";
 import {
@@ -161,7 +161,14 @@ export const conversationThreadName = Effect.fn("connect.discord.conversationThr
       Option.fromNullable(post),
       ({ title, aiGeneratedTitle }) =>
         convertToPlainText("title", title).pipe(
-          Effect.catchTag("ConvertToTextError", () => Effect.succeed(aiGeneratedTitle ?? "")),
+          Effect.catchTag("ConvertToTextError", () => Effect.succeed("")),
+          Effect.map((written) =>
+            pipe(
+              Option.liftPredicate(written, (text) => String.isNonEmpty(String.trim(text))),
+              Option.orElse(() => Option.fromNullable(aiGeneratedTitle)),
+              Option.getOrElse(() => ""),
+            ),
+          ),
         ),
     );
 
@@ -171,7 +178,7 @@ export const conversationThreadName = Effect.fn("connect.discord.conversationThr
 
 export interface EnsureDiscordThreadOptions {
   readonly context: DiscordDeliveryContext;
-  readonly conversation: DiscordConversation;
+  readonly conversation: Pick<DiscordConversation, "anchorId" | "threadId">;
   readonly rootPostId: string;
 }
 

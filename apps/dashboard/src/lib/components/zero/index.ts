@@ -9,6 +9,7 @@ export {
   type GetPageQuery,
   type GetQueryReturnType,
   type GetSingleQuery,
+  provideListSettling,
   provideRowUpgrades,
   provideRowVisibility,
   ROW_INTERACTIVE_EXIT_OVERSCAN,

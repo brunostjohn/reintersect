@@ -1,4 +1,8 @@
 import { ApplicationError } from "@reintersect/database/zero";
+import {
+  CircleChatUnavailableError,
+  CircleKindLockedByConnectionError,
+} from "@reintersect/effect/errors";
 import { Cause, type Exit, Schema } from "effect";
 
 export class InvalidArgumentException extends Schema.TaggedError<InvalidArgumentException>()(
@@ -31,6 +35,13 @@ export class NoActionsOnYourselfException extends Schema.TaggedError<NoActionsOn
   },
 ) {}
 
+export class EveryoneCircleException extends Schema.TaggedError<EveryoneCircleException>()(
+  "EveryoneCircleException",
+  {
+    message: Schema.String,
+  },
+) {}
+
 export class GenerationInProgressException extends Schema.TaggedError<GenerationInProgressException>()(
   "GenerationInProgressException",
   {
@@ -51,7 +62,10 @@ export const MutationRejection = Schema.Union(
   AlreadyExistsException,
   NotAllowedException,
   NoActionsOnYourselfException,
+  EveryoneCircleException,
   GenerationInProgressException,
+  CircleChatUnavailableError,
+  CircleKindLockedByConnectionError,
 );
 
 export const mutationError = (exit: Exit.Failure<unknown, unknown>) => {

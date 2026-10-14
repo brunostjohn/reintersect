@@ -94,6 +94,7 @@ const fixture = () => {
         findMany: () => Effect.succeed([{ id: "member-1", user: author.member?.user }]),
       },
       memberAgentConversation: { findFirst: () => Effect.succeed(null) },
+      team: { count: () => Effect.succeed(0) },
       call: {
         findFirst: () => Effect.succeed(null),
         findMany: () => Effect.succeed([]),

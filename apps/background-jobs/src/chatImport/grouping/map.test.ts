@@ -2,6 +2,7 @@ import type { GroupingChannel, GroupingInput, Partition } from "@reintersect/cha
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { describe, expect, it } from "@effect/vitest";
 import { DraftMapSchema } from "@reintersect/chat-import/grouping";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, Schema } from "effect";
 import { vi } from "vitest";
 import { encodeDraftMap, restoreMap, runMapStage } from "#chatImport/grouping/map";
@@ -59,7 +60,10 @@ vi.mock("#ai/embeddings", async (importOriginal) => {
   };
 });
 
-const testLayer = Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never);
+const testLayer = Layer.merge(
+  Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
+  AiObservabilityDisabled,
+);
 
 const channel = (
   sourceChannelId: string,

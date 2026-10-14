@@ -1,23 +1,18 @@
 import type { Prisma } from "@reintersect/database";
-import type {
-  ConnectorResourceLink,
-  ConnectorResourceProviderValue,
-} from "@reintersect/effect/schema";
+import type { ConnectorResourceLink } from "@reintersect/effect/schema";
 import type { MessageReferences } from "#memory/referenceExtraction";
 import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import {
-  integrationToolkitSlug,
-  isIntegrationProvider,
-  isWriteBackProvider,
-  reintersectPostRef,
-} from "@reintersect/effect/schema";
+import { isIntegrationProvider, reintersectPostRef } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
+import { scheduleBoundWorkStarted } from "#circleChat/status/work";
+import { referenceContextHostKey } from "#exports/memorySync";
 import { createJob } from "#lib/jobs/index";
 import { ensureConnectorResources } from "#memory/connectorResourceFetch";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { memoryExtrasOn } from "#memory/extrasFlag";
+import { scheduleMentionWriteBacks } from "#memory/mentionWriteBacks";
 import { canonicalMessageReferences, extractMessageReferences } from "#memory/referenceExtraction";
 import {
   afterPostReferencesBound,
@@ -28,49 +23,6 @@ import {
 const BIND_POST_RESOURCES_JOB = "bind-post-resources";
 
 const CANONICAL_LINK_CONCURRENCY = 2;
-
-interface PostResourceRef {
-  readonly externalRef: string;
-  readonly provider: ConnectorResourceProviderValue;
-}
-
-interface ScheduleMentionWriteBacksOptions {
-  readonly changed: ReadonlyArray<PostResourceRef>;
-  readonly organizationId: string;
-}
-
-const scheduleMentionWriteBacks = Effect.fn("jobs.bindPostResources.writeBack")(function* ({
-  changed,
-  organizationId,
-}: ScheduleMentionWriteBacksOptions) {
-  const scheduling = yield* ConnectorScheduling;
-
-  yield* Effect.forEach(
-    Array.filterMap(changed, ({ externalRef, provider }) =>
-      Option.liftPredicate(provider, isIntegrationProvider).pipe(
-        Option.filter(isWriteBackProvider),
-        Option.map((integration) => ({ externalRef, provider: integration })),
-      ),
-    ),
-    ({ externalRef, provider }) =>
-      scheduling
-        .scheduleResourceWriteBack({
-          externalRef,
-          organizationId,
-          provider: integrationToolkitSlug(provider),
-        })
-        .pipe(
-          Effect.catchAll((cause) =>
-            Effect.logWarning("Could not schedule the mention write-back", {
-              cause,
-              externalRef,
-              organizationId,
-            }),
-          ),
-        ),
-    { discard: true },
-  );
-});
 
 interface CanonicalLinksOptions {
   readonly links: ReadonlyArray<ConnectorResourceLink>;
@@ -238,10 +190,18 @@ export const BindPostResources = createJob({
     });
 
     const changed = yield* syncPostResources({ messages, organizationId, postId });
+
+    yield* scheduleBoundWorkStarted({
+      organizationId,
+      postId,
+      externalRefs: Array.map(changed, ({ externalRef }) => externalRef),
+    });
+
     const { blocks, changedWebRefs } = yield* replacePostOccurrences({
       messages,
       organizationId,
       postId,
+      teamId: post.teamId,
     });
 
     yield* Effect.forEach(
@@ -250,7 +210,13 @@ export const BindPostResources = createJob({
         scheduling.scheduleReferenceContext({ commentId, externalRef, postId }),
       { discard: true },
     );
-    yield* pruneReferenceContexts({ blocks, postId });
+    yield* pruneReferenceContexts({
+      blocks,
+      postId,
+      hostKeys: Array.map(messages, ({ sourceId, sourceKind }) =>
+        referenceContextHostKey(sourceKind === "post" ? null : sourceId),
+      ),
+    });
     yield* afterPostReferencesBound({ externalRefs: changedWebRefs, organizationId });
 
     const extrasOn = yield* memoryExtrasOn({ job: BIND_POST_RESOURCES_JOB, organizationId });

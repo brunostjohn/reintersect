@@ -3,6 +3,7 @@ import type {
   AiObservabilitySettings,
   AiTraceContext,
   AiTraceInit,
+  CaptureEmbeddingOptions,
   CaptureGenerationOptions,
   CaptureSpanOptions,
   CaptureTraceOptions,
@@ -20,6 +21,7 @@ import {
   makeAiTraceContext,
 } from "#services/aiObservability/context";
 import {
+  buildEmbeddingEvent,
   buildGenerationEvent,
   buildSpanEvent,
   buildTraceEvent,
@@ -65,6 +67,17 @@ export const makeAiObservability = ({ settings, send }: MakeAiObservabilityOptio
     if (!trace.enabled) return;
 
     yield* send(buildGenerationEvent({ options, trace, settings: yield* captureSettings }));
+  });
+
+  const captureEmbedding = Effect.fn("aiObservability.captureEmbedding")(function* (
+    options: CaptureEmbeddingOptions,
+  ) {
+    if (isFixtureGeneration({ model: options.model }) || options.model.length === 0) return;
+
+    const trace = yield* resolveTrace(options.trace);
+    if (!trace.enabled) return;
+
+    yield* send(buildEmbeddingEvent({ options, trace, settings: yield* captureSettings }));
   });
 
   const captureSpan = Effect.fn("aiObservability.captureSpan")(function* (
@@ -161,7 +174,15 @@ export const makeAiObservability = ({ settings, send }: MakeAiObservabilityOptio
         ),
       );
 
-  return { settings, captureGeneration, captureSpan, captureTrace, withTrace, withSpan };
+  return {
+    settings,
+    captureGeneration,
+    captureEmbedding,
+    captureSpan,
+    captureTrace,
+    withTrace,
+    withSpan,
+  };
 };
 
 const liveSend =

@@ -44,7 +44,7 @@ afterEach(cleanup);
 describe("DesktopRecentPostsMenuContent", () => {
   it("prefetches on hover and keeps the query active while the menu is open", async () => {
     render(DesktopRecentPostsMenuContent, { workspaceMemberId: "member-1" });
-    const trigger = screen.getByRole("button", { name: "Recent posts" });
+    const trigger = screen.getByRole("button", { name: "Recent conversations" });
 
     expect(zeroQuery.getter?.()).toBeUndefined();
 
@@ -80,6 +80,6 @@ describe("DesktopRecentPostsMenuContent", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect((trigger as HTMLButtonElement).disabled).toBe(false);
     expect(zeroQuery.getter?.()).not.toBeUndefined();
-    expect(screen.getByText("No recent posts available.")).toBeTruthy();
+    expect(screen.getByText("No recent conversations available.")).toBeTruthy();
   });
 });

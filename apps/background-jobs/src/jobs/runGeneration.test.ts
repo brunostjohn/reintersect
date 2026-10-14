@@ -46,11 +46,15 @@ import {
   RedisTestLayer,
   TestLayer as ServicesTestLayer,
 } from "@reintersect/effect/test";
+import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Exit, Layer, Option } from "effect";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
+import { CardTaskModel } from "#circleChat/cards/model";
+import { DormantCardSearch } from "#circleChat/load/retrieval";
 import { AddJobError } from "#exports/errors/index";
 import { CodingSandboxRuntime } from "#exports/services/codingSandboxRuntime";
+import { HomeBriefModel } from "#home/briefModel";
 import {
   memoryTurnCounters,
   RunGeneration,
@@ -58,6 +62,7 @@ import {
 } from "#jobs/runGeneration";
 import { LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { MemoryScheduling, type ScheduleMemoryReinforcementOptions } from "#memory/scheduling";
+import { ChatNotificationsFlagCache } from "#notifications/circleChat/flag";
 import { AgentReferenceScheduler } from "#services/agentReferenceScheduling";
 import { CallDoItScheduling } from "#services/callDoItScheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
@@ -78,6 +83,7 @@ import { PushReceiptsQueue } from "#services/pushReceiptsQueue";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { StructuringExportStorage } from "#services/structuringExportStorage";
 import { VideoMedia } from "#services/videoMedia";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
@@ -225,6 +231,12 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(WebPageCrawlScheduler),
   unreached(WebPages),
   unreached(WebReferences),
+  unreached(CircleChatFlag),
+  unreached(DormantCardSearch),
+  unreached(CardTaskModel),
+  unreached(ChatNotificationsFlagCache),
+  unreached(StructuringExportStorage),
+  unreached(HomeBriefModel),
 );
 
 const MaterializeTestLayer = Layer.succeed(

@@ -16,6 +16,7 @@
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import TeamsCollapsible from "$lib/components/ui/sidebar/teams/TeamsCollapsible.svelte";
   import { beginDrag, endDrag, holdDrag, trackDragOver } from "$lib/dnd/dragState";
+  import { reorderSource } from "$lib/dnd/dropRule";
   import { ROW_MOTION_MS } from "$lib/dnd/rowMotion";
   import { createRowMotion } from "$lib/dnd/rowMotion.svelte";
   import { previewOrder, resolveDrop } from "$lib/dnd/sortable";
@@ -23,6 +24,8 @@
 
   const ROW_CLASS =
     "transition-opacity [&.drop-after]:after:content-none [&.drop-before]:before:content-none data-[drag-source]:opacity-40";
+  const LIST_CLASS = "[&.drop-after]:after:content-none [&.drop-before]:before:content-none";
+  const LIST_DROP_CONTAINER = "favourites-list";
   const SIDEBAR_CONTENT_GAP_PX = 8;
   const REVEAL_EASE_OUT = "cubic-bezier(0.33, 1, 0.68, 1)";
 
@@ -32,6 +35,7 @@
   provideFavouritesRowScope();
 
   let drag = $state.raw<DragState | null>(null);
+  const dragging = $derived(drag !== null);
   const counts = $derived(unread.circleCounts);
   const orderedRows = $derived(
     drag === null
@@ -87,7 +91,8 @@
     (element) => {
       element.querySelector("a[href]")?.setAttribute("draggable", "false");
 
-      return attachDraggable<FavouriteRow>(() => ({
+      const unmark = reorderSource(element);
+      const detach = attachDraggable<FavouriteRow>(() => ({
         container: row().id,
         dragData: row(),
         disabled: sidebar.isMobile || favourites.isPendingFor(row().id),
@@ -95,14 +100,25 @@
         attributes: { draggingClass: "favourite-drag-session" },
         callbacks: { onDragStart, onDragEnd },
       }))(element);
+
+      return () => {
+        unmark();
+        detach?.();
+      };
     };
 
   const rowDrop = (row: () => FavouriteRow) =>
     attachDroppable(() => ({
       container: row().id,
-      disabled: sidebar.isMobile,
+      disabled: sidebar.isMobile || !dragging,
       callbacks: { onDragOver, onDrop: handleDrop },
     }));
+
+  const listDrop = attachDroppable(() => ({
+    container: LIST_DROP_CONTAINER,
+    disabled: sidebar.isMobile || !dragging,
+    callbacks: { onDrop: handleDrop },
+  }));
 
   const dragSourceAttribute = (id: string) =>
     drag !== null && drag.draggedId === id && drag.targetId !== null ? "" : undefined;
@@ -157,13 +173,14 @@
       loadingLabel={m.sidebar_favourites_loading()}
       testId="favouritesSidebar"
     >
-      <Sidebar.Menu>
+      <Sidebar.Menu class={LIST_CLASS} {@attach listDrop}>
         {#each orderedRows as row (row.id)}
           {#if row.team?.teamMembers}
             <TeamsCollapsible
               isOwner={row.team.teamMembers.role === "owner"}
               team={row.team}
               lastSeenActivityId={row.team.teamMembers.lastSeenActivityId}
+              chatReadEntryId={row.team.teamMembers.chatReadEntryId}
               notificationMode={row.team.teamMembers.notificationMode}
               notificationsMutedAt={row.team.teamMembers.notificationsMutedAt}
               notificationsMutedUntil={row.team.teamMembers.notificationsMutedUntil}

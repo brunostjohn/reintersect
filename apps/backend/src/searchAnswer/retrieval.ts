@@ -137,30 +137,34 @@ export const searchAnswerRetrieval = Effect.fn("search.answer.retrieval")(functi
   const subject = { memberId, orgId, userId };
 
   const access = { circleIds, memberId, orgId };
-  const [memories, conversations, calls, people, links] = yield* Effect.all(
-    [
-      agentMemory.retrieve({
-        entityIndex: false,
-        hops: MEMORY_HOPS,
-        limit: MEMORY_LIMIT,
-        query,
-        scopes,
-        subject,
-      }),
-      searchAgentMessages({ access, keywordOnly: dev, limit: CONVERSATION_LIMIT, query }),
-      searchCalls({ access: { circleIds, orgId }, keywordOnly: dev, limit: CALL_LIMIT, query }),
-      agentMemory.entities.findPeople({ limit: PEOPLE_LIMIT, scopes, subject, topic: query }),
-      searchLinks({ access, keywordOnly: dev, limit: LINK_LIMIT, query }),
-    ],
-    { concurrency: 5 },
-  );
-  const [targets, decisions] = yield* Effect.all(
-    [
-      postTargets(conversations),
-      memoryDecisions({ circleIds, memoryIds: memories.map(({ id }) => id) }),
-    ],
-    { concurrency: 2 },
-  );
+  const [{ memories, decisions }, { conversations, targets }, calls, people, links] =
+    yield* Effect.all(
+      [
+        agentMemory
+          .retrieve({
+            entityIndex: false,
+            hops: MEMORY_HOPS,
+            limit: MEMORY_LIMIT,
+            query,
+            scopes,
+            subject,
+          })
+          .pipe(
+            Effect.bindTo("memories"),
+            Effect.bind("decisions", ({ memories: found }) =>
+              memoryDecisions({ circleIds, memoryIds: Array.map(found, ({ id }) => id) }),
+            ),
+          ),
+        searchAgentMessages({ access, keywordOnly: dev, limit: CONVERSATION_LIMIT, query }).pipe(
+          Effect.bindTo("conversations"),
+          Effect.bind("targets", ({ conversations: hits }) => postTargets(hits)),
+        ),
+        searchCalls({ access: { circleIds, orgId }, keywordOnly: dev, limit: CALL_LIMIT, query }),
+        agentMemory.entities.findPeople({ limit: PEOPLE_LIMIT, scopes, subject, topic: query }),
+        searchLinks({ access, keywordOnly: dev, limit: LINK_LIMIT, query }),
+      ],
+      { concurrency: 5 },
+    );
 
   return searchAnswerSources({
     calls,

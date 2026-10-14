@@ -6,18 +6,20 @@ import { useZero } from "@reintersect/database/zero/react";
 import { getPersonPermalink, NotificationKeys } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import * as Clipboard from "expo-clipboard";
+import { personMuteRequest, personMuteState } from "@/components/dms/personMute";
 import { favouriteSection, menuSection } from "@/components/home/homeMenuSections";
+import { notificationMuteMenuItem } from "@/components/notifications/notificationMute";
 import { DASHBOARD_URL } from "@/lib/constants";
 import { runMutation } from "@/lib/runMutation";
 import { showToast } from "@/lib/toast";
 
 type ConversationState = Pick<
   HomePersonConversation,
-  "unreadCount" | "markedUnreadAt" | "notificationsMutedAt"
+  "unreadCount" | "markedUnreadAt" | "notificationsMutedAt" | "notificationsMutedUntil"
 >;
 
 export const personConversationState = (conversation: ConversationState | undefined) => ({
-  muted: conversation?.notificationsMutedAt != null,
+  ...personMuteState(conversation, Date.now()),
   unread: (conversation?.unreadCount ?? 0) > 0 || conversation?.markedUnreadAt != null,
 });
 
@@ -35,7 +37,7 @@ export const usePersonRowMenu = ({
   placement,
 }: PersonRowMenuOptions) => {
   const z = useZero();
-  const { muted, unread } = personConversationState(conversation);
+  const { muted, muteDescription, unread } = personConversationState(conversation);
 
   const toggleRead = () => {
     if (!unread) {
@@ -57,15 +59,6 @@ export const usePersonRowMenu = ({
     );
   };
 
-  const toggleMute = () =>
-    runMutation(
-      z.mutate(
-        muted
-          ? mutators.message.unmute({ fromMemberId: personId })
-          : mutators.message.mute({ conversationId: createId(), fromMemberId: personId }),
-      ),
-    );
-
   const copyLink = () =>
     void Clipboard.setStringAsync(getPersonPermalink({ origin: DASHBOARD_URL, personId })).then(
       () => showToast({ kind: "success", title: m.common_status_link_copied() }),
@@ -81,13 +74,11 @@ export const usePersonRowMenu = ({
         label: unread ? m.common_actions_mark_as_read() : m.common_actions_mark_as_unread(),
         onPress: toggleRead,
       },
-      {
-        icon: muted ? "bell" : "bell-off",
-        label: muted
-          ? m.common_actions_unmute_notifications()
-          : m.common_actions_mute_notifications(),
-        onPress: toggleMute,
-      },
+      notificationMuteMenuItem({
+        muted,
+        muteDescription,
+        setMute: (preset) => runMutation(z.mutate(personMuteRequest(personId, preset))),
+      }),
     ]),
   ];
 };

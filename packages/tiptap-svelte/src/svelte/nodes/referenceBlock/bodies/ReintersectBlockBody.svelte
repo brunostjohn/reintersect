@@ -2,6 +2,7 @@
   import type { ReferenceBlockBodyProps } from "#svelte/nodes/externalReference/providers/types.ts";
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import { m } from "@reintersect/copy/messages";
+  import { conversationHasByline } from "@reintersect/effect/clientUtils";
   import BlobatarAvatar from "@reintersect/ui/components/BlobatarAvatar";
   import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
   import Skeleton from "@reintersect/ui/components/Skeleton";
@@ -38,6 +39,7 @@
   const settled = $derived(post?.currentDecisionTitle?.trim() || undefined);
 
   const authorName = $derived(post?.author?.name);
+  const byline = $derived(conversationHasByline(post?.author?.kind));
   const replies = $derived(post ? m.common_counts_replies({ count: post.replyCount }) : "");
 
   const decisionCurrent = $derived(decision?.post?.currentDecisionId === decision?.id);
@@ -85,20 +87,22 @@
             <span class="max-w-[20ch] truncate text-foreground/85">{post.circle.name}</span>
           </span>
         {/if}
-        <span class="inline-flex min-w-0 items-center gap-1.5">
-          <FacehashAvatar
-            id={post.author?.id ?? post.id}
-            name={authorName ?? ""}
-            loading={authorName === undefined}
-            imageUrl={post.author?.imageUrl}
-            class="size-5 shrink-0 rounded-full text-[9px]"
-          />
-          {#if authorName}
-            <span class="max-w-[20ch] truncate">{authorName}</span>
-          {:else}
-            <Skeleton tag="span" class="inline-block h-3 w-24" aria-hidden="true" />
-          {/if}
-        </span>
+        {#if byline}
+          <span class="inline-flex min-w-0 items-center gap-1.5">
+            <FacehashAvatar
+              id={post.author?.id ?? post.id}
+              name={authorName ?? ""}
+              loading={authorName === undefined}
+              imageUrl={post.author?.imageUrl}
+              class="size-5 shrink-0 rounded-full text-[9px]"
+            />
+            {#if authorName}
+              <span class="max-w-[20ch] truncate">{authorName}</span>
+            {:else}
+              <Skeleton tag="span" class="inline-block h-3 w-24" aria-hidden="true" />
+            {/if}
+          </span>
+        {/if}
         <span class="inline-flex shrink-0 items-center gap-1.5 tabular-nums">
           <MessageSquare class="size-3.5 shrink-0" aria-hidden="true" />
           {replies}

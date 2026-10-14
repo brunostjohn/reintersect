@@ -14,7 +14,7 @@ type EventOrigin = Pick<SlackOrigin, "channelId" | "installation">;
 export type InboundEvent = Data.TaggedEnum<{
   Posted: { readonly message: InboundMessage };
   Edited: { readonly message: InboundMessage; readonly editedAt: Date };
-  Deleted: { readonly ts: string };
+  Deleted: { readonly ts: string; readonly threadKept: boolean };
   Reacted: SlackReaction;
   Ignored: { readonly reason: string };
 }>;
@@ -31,6 +31,8 @@ interface SlackMessageFields {
   readonly thread_ts?: string | undefined;
   readonly files?: ReadonlyArray<{ readonly id: string }> | undefined;
 }
+
+const DELETED_PARENT_SUBTYPE = "tombstone";
 
 const decodeCallback = Schema.decodeUnknown(SlackEventCallbackSchema, {
   onExcessProperty: "ignore",
@@ -107,19 +109,24 @@ const classifyMessage = (
         Option.orElse(Option.fromNullable(event.deleted_ts), () =>
           Option.map(Option.fromNullable(event.previous_message), ({ ts }) => ts),
         ),
-        { onNone: () => ignored("no_deleted_ts"), onSome: (ts) => InboundEvent.Deleted({ ts }) },
+        {
+          onNone: () => ignored("no_deleted_ts"),
+          onSome: (ts) => InboundEvent.Deleted({ ts, threadKept: false }),
+        },
       ),
     ),
     Match.when("message_changed", () =>
       Option.match(Option.fromNullable(event.message), {
         onNone: () => ignored("no_message"),
         onSome: (edited) =>
-          inboundFrom(edited, origin, (message) =>
-            InboundEvent.Edited({
-              message,
-              editedAt: slackTsDate(edited.edited?.ts ?? event.ts),
-            }),
-          ),
+          edited.subtype === DELETED_PARENT_SUBTYPE
+            ? InboundEvent.Deleted({ ts: edited.ts, threadKept: true })
+            : inboundFrom(edited, origin, (message) =>
+                InboundEvent.Edited({
+                  message,
+                  editedAt: slackTsDate(edited.edited?.ts ?? event.ts),
+                }),
+              ),
       }),
     ),
     Match.orElse(() => inboundFrom(event, origin, (message) => InboundEvent.Posted({ message }))),

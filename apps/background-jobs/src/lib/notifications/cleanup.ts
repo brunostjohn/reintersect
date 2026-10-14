@@ -1,29 +1,38 @@
 import type { NotificationKey } from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, pipe, Record } from "effect";
+import { activityInstalled } from "./activityGate";
+import { removeActivityBySourceKeys } from "./activityWriter";
 import { queuePushNotificationDismissals } from "./pushDismissals";
 
 interface DeleteMatchingNotificationsOptions {
   createdBefore?: Date;
   deleteKeys?: ReadonlyArray<NotificationKey>;
   memberId?: string;
+  notificationType?: string;
+  keepMemberIds?: ReadonlyArray<string>;
 }
 
 const deleteMatchingNotifications = Effect.fn("deleteMatchingNotifications")(function* ({
   createdBefore,
   deleteKeys,
   memberId,
+  notificationType,
+  keepMemberIds,
 }: DeleteMatchingNotificationsOptions) {
   const db = yield* PrismaService;
 
   const notifications = yield* db.notification.findMany({
     where: {
       memberId,
+      notificationType,
+      ...(keepMemberIds ? { NOT: { memberId: { in: Array.fromIterable(keepMemberIds) } } } : {}),
       ...(createdBefore ? { createdAt: { lte: createdBefore } } : {}),
       ...(deleteKeys ? { deleteKeys: { hasSome: Array.fromIterable(deleteKeys) } } : {}),
     },
     select: {
       id: true,
+      memberId: true,
       member: {
         select: {
           userId: true,
@@ -53,6 +62,10 @@ const deleteMatchingNotifications = Effect.fn("deleteMatchingNotifications")(fun
       },
     },
   });
+  yield* removeActivityBySourceKeys({
+    memberIds: Array.dedupe(Array.map(notifications, (notification) => notification.memberId)),
+    sourceKeys: notificationIds,
+  }).pipe(Effect.whenEffect(activityInstalled));
 
   yield* Effect.log({ notificationIds }, "Deleted notifications");
 
@@ -106,4 +119,22 @@ export const deleteMemberNotifications = Effect.fn("deleteMemberNotifications")(
   createdBefore: Date,
 ) {
   return yield* deleteMatchingNotifications({ memberId, createdBefore });
+});
+
+interface DeleteNotificationsOfTypeOptions {
+  notificationType: string;
+  deleteKey: NotificationKey;
+  keepMemberIds: ReadonlyArray<string>;
+}
+
+export const deleteNotificationsOfType = Effect.fn("deleteNotificationsOfType")(function* ({
+  notificationType,
+  deleteKey,
+  keepMemberIds,
+}: DeleteNotificationsOfTypeOptions) {
+  return yield* deleteMatchingNotifications({
+    notificationType,
+    deleteKeys: [deleteKey],
+    keepMemberIds,
+  });
 });

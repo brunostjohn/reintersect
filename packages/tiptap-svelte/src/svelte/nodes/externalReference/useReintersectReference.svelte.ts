@@ -1,9 +1,11 @@
 import type { ReintersectReferenceDetails } from "@reintersect/effect/schema/externalReferences";
 import type { JSONContent } from "@tiptap/core";
 import type { ReactiveQuery } from "#svelte/adapters/reactiveQuery.ts";
+import { conversationTitleText } from "@reintersect/effect/clientUtils";
 import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema/connectorResources";
 import { parseReintersectReferenceLocation } from "@reintersect/effect/schema/externalReferences";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
+import { Option } from "effect";
 import { callAnchorOfLink, callReferenceHeadline, callReferenceWhen } from "./callReference.ts";
 import { useReferenceDataAdapter } from "./dataAdapter";
 
@@ -61,7 +63,13 @@ export const useReintersectReference = (
 
     const post = postQuery?.current;
     if (post)
-      return proseText(post.title as JSONContent).trim() || REINTERSECT_REFERENCE_LABELS.post;
+      return Option.getOrElse(
+        conversationTitleText({
+          written: proseText(post.title as JSONContent),
+          machine: post.aiGeneratedTitle,
+        }),
+        () => REINTERSECT_REFERENCE_LABELS.post,
+      );
 
     const decision = decisionQuery?.current;
     if (decision) return decision.titleText.trim() || undefined;
@@ -73,8 +81,13 @@ export const useReintersectReference = (
     if (call)
       return (
         call.title?.trim() ||
-        proseText(call.postTitle as JSONContent | undefined).trim() ||
-        REINTERSECT_REFERENCE_LABELS.call
+        Option.getOrElse(
+          conversationTitleText({
+            written: proseText(call.postTitle as JSONContent | undefined),
+            machine: call.postAiGeneratedTitle,
+          }),
+          () => REINTERSECT_REFERENCE_LABELS.call,
+        )
       );
 
     return undefined;

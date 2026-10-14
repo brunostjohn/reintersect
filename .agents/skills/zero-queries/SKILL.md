@@ -106,13 +106,21 @@ export const list = defineQuery(
 
 - Required pagination uses `WithPagination()` and `paginate`.
 - Optional pagination uses `WithPagination({ optional: true })` and `paginateOptional`.
-- Pass `orderBy` only when the resource does not use the default `createdAt` ordering.
+- A list that pages in both directions (every `ZeroVirtualList`) uses `paginate` with an `orderBy` ending in `id`, such as `["createdAt", "id"]`, and its cursor carries every one of those columns. Zero completes a single-column order with `id ASC`, so backward pages run `createdAt DESC, id ASC` and forward pages `createdAt ASC, id ASC`; those are not reverses of each other, and rows that share a timestamp are skipped or repeated on the way back. `paginateOptional` orders by one column and suits one-way lists only. The index for a `[column, "id"]` list is `(…equalities, column, id)`, which serves both directions.
 - Resolve and authorize any externally supplied cursor within the same collection before using it.
 - Use the final returned row ID for the next page. Do not invent signed or opaque cursor formats.
 
 ## Scalar subqueries
 
 `{ scalar: true }` is valid only when the relation correlation plus explicit filters can match at most one row. Verify the generated relationship and Prisma uniqueness; a `many` relationship is not automatically non-scalar or scalar. Follow the `zero-scalar-check` skill for the proof and audit workflow.
+
+## Join direction
+
+Leave `flip` unset unless the analyzer measures a gain on the same AST with only the hint changed; record the before and after reads, scans and wall time in the PR. See "Choosing a join direction" in `docs/architecture/zero.mdx`.
+
+- Check agent-conversation access with `accessibleNarrowedAgentConversation(ctx)` when the query has already narrowed the conversations (a relation, a short id list, one or two owners). It keeps every share join parent-driven; the planned `accessibleAgentConversation(ctx)` stays for root lists.
+- A gate whose child side is the caller's own few rows (my waiting rows, running runs) can drive the join with `{ flip: true }`.
+- Every flippable `EXISTS` doubles the plans zero-cache prices on each hydration, and `elapsed` leaves that time out. Assert hints and scalars in an AST test with `queryJoins` from `#__test__/index`, since `runZQL` ignores both.
 
 ## API-key settings
 

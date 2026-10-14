@@ -7,6 +7,7 @@ import { Effect, Exit, Layer, Redacted } from "effect";
 import { vi } from "vitest";
 import {
   createReferenceContextPrompt,
+  REFERENCE_CONTEXT_CHAT_PROMPT_VERSION,
   REFERENCE_CONTEXT_PROMPT_VERSION,
   ReferenceContextOutputSchema,
 } from "#referenceContext/contextualisePrompt";
@@ -58,6 +59,7 @@ const PROMPT: ReferenceContextPromptOptions = {
   facts: ["site: docs.bullmq.io"],
   kindLabel: "web page",
   memories: [],
+  setting: "conversation",
   sourceLabel: "docs.bullmq.io",
   text: "A job is stalled when its lock expires.",
   title: "Stalled Jobs",
@@ -114,6 +116,25 @@ describe("generateReferenceContext", () => {
           line: "Explains the stall Maya saw.",
           quote: null,
           memoryKey: null,
+        },
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("names the chat prompt and its own version for a chat window", () =>
+    Effect.gen(function* () {
+      model.calls = [];
+      model.answer = "succeed";
+
+      yield* generateReferenceContext({ ...OPTIONS, prompt: { ...PROMPT, setting: "chat" } });
+
+      expect(model.calls[0]).toMatchObject({
+        prompt: createReferenceContextPrompt({ ...PROMPT, setting: "chat" }),
+        observability: {
+          prompt: {
+            name: "reference-context-chat",
+            version: REFERENCE_CONTEXT_CHAT_PROMPT_VERSION,
+          },
         },
       });
     }).pipe(Effect.provide(testLayer)),

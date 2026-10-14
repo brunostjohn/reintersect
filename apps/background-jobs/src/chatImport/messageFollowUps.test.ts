@@ -7,7 +7,7 @@ import {
   createAllDbsLayer,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Array, Effect, Exit, Layer, Option, TestClock } from "effect";
+import { Array, Effect, Exit, Layer, Option, Order, TestClock } from "effect";
 import { isReadyToFinalize } from "#chatImport/finalize";
 import { scheduleImportFollowUps } from "#chatImport/messageFollowUps";
 import { ChatImportSchedulerLive } from "#chatImport/scheduler";
@@ -154,6 +154,110 @@ describe("scheduleImportFollowUps", () => {
           postId: null,
           promotedAt: null,
         });
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "writes only what an import wrote before chat circles while it is in archive mode",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seed;
+        yield* TestClock.setTime(SCHEDULED_AT.getTime());
+        yield* scheduleImportFollowUps({ importId: IMPORT_ID });
+
+        const keys = yield* scheduledJobKeys;
+
+        expect(keys).toEqual(EXPECTED_JOBS);
+        expect(
+          Array.filter(keys, (key) =>
+            /^(promote-chat-import-threads|chat-import-fold|chat-import-structure):/u.test(key),
+          ),
+        ).toEqual([]);
+        expect(yield* loadImport).toMatchObject({
+          historyMode: "archive",
+          chatMessagesMaterialized: 0,
+          structureStatus: "idle",
+          structureMessagesTotal: 0,
+        });
+        expect(
+          yield* db.teamMessageBoardPostComment.count({
+            where: { chatArchiveMessage: { importId: IMPORT_ID } },
+          }),
+        ).toBe(0);
+        expect(
+          yield* db.chatArchiveMessage.count({
+            where: { importId: IMPORT_ID, materializedAt: { not: null } },
+          }),
+        ).toBe(0);
+        expect(
+          yield* db.chatImportGroup.count({ where: { importId: IMPORT_ID, kind: { not: null } } }),
+        ).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "starts each circle's chain in chat mode and folds only into conversations-only circles",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seed;
+        yield* db.chatImport.update({ where: { id: IMPORT_ID }, data: { historyMode: "chat" } });
+        yield* db.team.update({ where: { id: AUSTIN_TEAM_ID }, data: { kind: "posts" } });
+        yield* db.chatImportChannel.create({
+          data: {
+            importId: IMPORT_ID,
+            sourceChannelId: "C4",
+            name: "incident-7",
+            decision: "fold",
+            groupId: "group-quiet",
+          },
+        });
+        yield* db.chatArchiveMessage.create({
+          data: {
+            id: "archive-2",
+            organizationId: REINTERSECT_ORG_ID,
+            importId: IMPORT_ID,
+            teamId: AUSTIN_TEAM_ID,
+            sourceChannelId: "C4",
+            provider: "slack" as const,
+            sourceChannelName: "incident-7",
+            sourceMessageId: "1757462500.000100",
+            kind: "message",
+            plainText: "Database is down",
+            createdAt: new Date("2026-09-10T00:02:00.000Z"),
+          },
+        });
+        yield* TestClock.setTime(SCHEDULED_AT.getTime());
+
+        const result = yield* scheduleImportFollowUps({ importId: IMPORT_ID });
+        const keys = yield* scheduledJobKeys;
+
+        expect(result).toEqual({ circles: 2 });
+        expect(Array.sort(keys, Order.string)).toEqual(
+          Array.sort(
+            [
+              `chat-import-materialize-dms:${IMPORT_ID}-all`,
+              `chat-import-scope-emoji:${IMPORT_ID}`,
+              `chat-import-fold:${IMPORT_ID}-fold-C4`,
+              `promote-chat-import-threads:${IMPORT_ID}-${BRUNO_TEAM_ID}`,
+              `promote-chat-import-threads:${IMPORT_ID}-${AUSTIN_TEAM_ID}`,
+              `chat-import-files:${IMPORT_ID}-0`,
+            ],
+            Order.string,
+          ),
+        );
+        expect(yield* loadImport).toMatchObject({
+          memoryStatus: "idle",
+          followUpsScheduledAt: SCHEDULED_AT,
+        });
+        expect(
+          yield* db.chatImportGroup.count({
+            where: { importId: IMPORT_ID, promotionCompletedAt: { not: null } },
+          }),
+        ).toBe(0);
       }).pipe(Effect.provide(testLayer)),
   );
 

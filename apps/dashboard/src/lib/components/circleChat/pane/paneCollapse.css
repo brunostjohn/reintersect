@@ -1,0 +1,253 @@
+@supports (animation-timeline: scroll()) and (timeline-scope: --pane-collapse) {
+  :is([data-pane-follow], [data-pane-collapse]) {
+    timeline-scope: --pane-collapse;
+  }
+
+  :is([data-pane-follow], [data-pane-collapse]) [data-circle-pane-scroll] {
+    scroll-timeline: --pane-collapse block;
+  }
+
+  [data-pane-collapse] {
+    --pane-collapse-end: calc(var(--pane-top-height) - var(--pane-bar-height) - 1px);
+    --pane-collapse-span: min(80px, var(--pane-collapse-end) * 0.8);
+    --pane-collapse-start: calc(var(--pane-collapse-end) - var(--pane-collapse-span));
+    --pane-collapse-crossfade: calc(var(--pane-collapse-span) * 0.4);
+    --pane-collapse-handoff: calc(var(--pane-collapse-crossfade) / 2);
+    --pane-strip-pad: 10px;
+    --pane-title-row: 32px;
+    --pane-title-gap: 6px;
+    --pane-dissolve-line: calc(
+      var(--pane-strip-pad) +
+      var(--pane-title-row) +
+      var(--pane-title-gap)
+    );
+    --pane-bar-pad: 8px;
+    --pane-bar-column: 46px;
+    --pane-bar-center: calc(var(--pane-bar-pad) + var(--pane-bar-column) / 2);
+    --pane-strip-shift: calc(var(--pane-bar-center) - var(--pane-strip-pad) / 2 - 50%);
+    --pane-title-shift: calc(50% - var(--pane-bar-column) / 2);
+    --pane-title-scale: calc(14 / 15);
+    --pane-gap-shift: 4px;
+    --pane-row-lift: -6px;
+  }
+
+  [data-pane-follow] [data-circle-pane-lane] {
+    animation-name: pane-lane-follow;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: --pane-collapse;
+    animation-range: 0px var(--pane-top-height);
+  }
+
+  [data-pane-collapse]
+    :is(
+      [data-pane-header-title-row],
+      [data-pane-header-title],
+      [data-pane-header-menu],
+      [data-pane-collapse-part^="bar"]
+    ) {
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: --pane-collapse;
+    animation-range: var(--pane-collapse-start) var(--pane-collapse-end);
+  }
+
+  [data-pane-collapse] [data-pane-header-title-row] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin-top: calc(var(--pane-strip-pad) * -1);
+    padding-top: var(--pane-strip-pad);
+    background-color: hsl(var(--background));
+    box-shadow:
+      0 -16px hsl(var(--background)),
+      -16px 0 hsl(var(--background)),
+      16px 0 hsl(var(--background));
+    animation-name: pane-collapse-strip-still;
+  }
+
+  [data-pane-collapse] [data-pane-header-title]:not(:first-child) {
+    --pane-title-dx: calc(var(--pane-gap-shift) * -1);
+  }
+
+  [data-pane-collapse] [data-pane-header-menu]:not(:last-child) {
+    --pane-menu-dx: var(--pane-gap-shift);
+  }
+
+  [data-pane-collapse] [data-pane-header-rows] > * {
+    animation-name: pane-collapse-row-still;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: view(block var(--pane-dissolve-line) 0px);
+    animation-range: exit-crossing 0% exit-crossing 100%;
+  }
+
+  [data-pane-collapse]
+    :is([data-pane-collapse-part="bar"], [data-pane-collapse-part="bar-surface"]) {
+    opacity: 0;
+    animation-name: pane-collapse-bar-in;
+  }
+
+  [data-pane-collapse] [data-pane-collapse-part="bar-hairline"] {
+    opacity: 0;
+    animation-name: pane-collapse-hairline-in;
+  }
+
+  [data-pane-collapse] [data-pane-collapse-part="arrival"] {
+    top: calc(100% - var(--pane-bar-height) - 1px - var(--pane-collapse-crossfade));
+  }
+
+  [data-pane-collapse] [data-pane-collapse-part="handoff"] {
+    top: calc(100% - var(--pane-bar-height) - 1px - var(--pane-collapse-handoff));
+  }
+
+  [data-pane-collapse="held"]
+    :is(
+      [data-pane-header-title-row],
+      [data-pane-header-title],
+      [data-pane-header-menu],
+      [data-pane-collapse-part^="bar"]
+    ) {
+    animation-play-state: paused;
+  }
+
+  [data-pane-collapse]:not([data-pane-collapse="held"])[data-pane-collapse-restart]
+    :is(
+      [data-pane-header-title-row],
+      [data-pane-header-title],
+      [data-pane-header-menu],
+      [data-pane-collapse-part^="bar"]
+    ) {
+    animation-name: none;
+  }
+
+  [data-pane-follow][data-pane-collapse-restart] [data-circle-pane-lane] {
+    animation-name: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-pane-collapse] [data-pane-header-title-row] {
+      animation-name: pane-collapse-strip;
+    }
+
+    [data-pane-collapse] [data-pane-header-title] {
+      transform-origin: 0 0;
+      animation-name: pane-collapse-title;
+    }
+
+    [data-pane-collapse] [data-pane-header-menu] {
+      animation-name: pane-collapse-menu;
+    }
+
+    [data-pane-collapse] [data-pane-header-rows] > * {
+      animation-name: pane-collapse-row;
+    }
+  }
+
+  @keyframes pane-lane-follow {
+    from {
+      transform: none;
+    }
+
+    to {
+      transform: translateY(calc(var(--pane-top-height) * -1));
+    }
+  }
+
+  @keyframes pane-collapse-strip {
+    0% {
+      transform: none;
+    }
+
+    60% {
+      opacity: 1;
+      transform: translateY(var(--pane-strip-shift));
+    }
+
+    100% {
+      opacity: 0;
+      transform: translateY(var(--pane-strip-shift));
+    }
+  }
+
+  @keyframes pane-collapse-strip-still {
+    0%,
+    60% {
+      opacity: 1;
+    }
+
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes pane-collapse-title {
+    0% {
+      transform: none;
+    }
+
+    60%,
+    100% {
+      transform: translate(var(--pane-title-dx, 0px), var(--pane-title-shift))
+        scale(var(--pane-title-scale));
+    }
+  }
+
+  @keyframes pane-collapse-menu {
+    0% {
+      transform: none;
+    }
+
+    60%,
+    100% {
+      transform: translateX(var(--pane-menu-dx, 0px));
+    }
+  }
+
+  @keyframes pane-collapse-bar-in {
+    0%,
+    60% {
+      opacity: 0;
+    }
+
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes pane-collapse-hairline-in {
+    0%,
+    99% {
+      opacity: 0;
+    }
+
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes pane-collapse-row {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+
+    to {
+      opacity: 0;
+      transform: translateY(var(--pane-row-lift));
+    }
+  }
+
+  @keyframes pane-collapse-row-still {
+    from {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+    }
+  }
+}

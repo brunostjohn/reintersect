@@ -49,7 +49,18 @@ Package exports include:
 - `@reintersect/database/locking`
 - `@reintersect/database/seedIds`: seeded organization, member, circle, and post ids as a
   Prisma-free leaf, so fixtures and browser tests can import them without pulling `PrismaClient`
+- `@reintersect/database/seedRealistic`: the realistic workspace seed (`seedProfileWorkspace`,
+  `loadtestProfile` and its options), for `scripts/loadtest-circle-chat.ts`. See
+  [Realistic workspace seed](#realistic-workspace-seed)
+- `@reintersect/database/circleAgent`: `CIRCLE_AGENT_ACTOR_ID` and `CIRCLE_AGENT_DISPLAY_NAME`, an
+  import-free leaf that `@reintersect/effect/schema` re-exports
+- `@reintersect/database/circleChat`: conversation surface rows, plus the chat promotion rule
+  (`promotesChatConversation` and `chatPromotionRows`) that the Zero reply writer and the realistic
+  seed share, and `initialChatReadEntryId`, the chat read watermark every new or re-enabled
+  membership starts from
 - `@reintersect/database/loadtestContent`: shared Tiptap document builders for the load generators
+- `@reintersect/database/appStreamLog`: `writeAppStreamLogEntries` and `AppStreamLogEntryRow`, the
+  one writer of app log rows, shared by backend ingest and the `app-stream-log` backfill
 - `@reintersect/database/agentFixtures`: agent message, prompt, error, and row-size builders plus
   the kitchen-sink variant manifest, shared by `prisma db seed` and the load generators; also the
   `AGENT_SCRIPTS` scripted conversations built on `@shadcn/helpers/ai-sdk` (`createChat`), with SSE
@@ -248,6 +259,31 @@ alias rows of every emoji they soft-delete, so a removed emoji's aliases can be 
 `20261007120000_custom_emoji_aliases_and_team_bookmarks` adds the table. `CustomEmojiAlias` is
 exported from `src/browser.ts`.
 
+## Circle membership dates
+
+`TeamMember.joinedAt` (set means joined, `NULL` means peeking), `lastVisitedAt` and `pinPosition`
+come from `20261115120000_circles_at_scale`. `joinedAt` defaults to `now()`, so the migration
+stamped every membership that already existed with the time it ran, and no backfill redates them:
+for a membership older than that migration, `createdAt` is the membership date and `joinedAt` marks
+when joining was first recorded. `lastVisitedAt` stays `NULL` until the member next opens the
+circle. The only reader of the values is the sidebar's 30-day fade, which uses
+`lastVisitedAt ?? joinedAt`, so an older circle nobody has opened starts its 30 days at the
+migration. Do not show `joinedAt` as the date someone joined a circle without falling back to
+`createdAt` for those rows.
+
+`Team.joinPolicy` comes from `20261116141700_circle_join_policy` with the default `open`. A new
+workspace's General is created as `everyone`; older workspaces get theirs from the
+`everyone-circles` [Backfill Central](/reference/backfill-central#everyones-circle) definition.
+
+## Person pins
+
+`MemberPersonPin` in `member.prisma` is one person pinned to one member's sidebar: `memberId` owns
+the pin, `pinnedMemberId` is the person, and `position` is a fractional-index string like
+`MemberFavourite.position`. `@@unique([memberId, pinnedMemberId])` keeps one pin per pair, and both
+foreign keys cascade, so removing either member removes the pin. The 7-pin limit lives in the
+`personPin.pin` Zero mutator, not the database. Migration `20261205120000_member_person_pins` adds
+the table with no backfill; everyone starts with no pins.
+
 ## Circle bookmarks
 
 `TeamBookmark` in `team.prisma` is a link or folder pinned to a circle's sidebar. It replaces
@@ -264,6 +300,25 @@ backfill.
 - `addedByMemberId` is set null when the member is removed.
 
 `TeamBookmark` and `TeamBookmarkKind` are exported from `src/browser.ts`.
+
+## Member profiles
+
+`MemberProfile` in `auth.prisma` is a member's per-workspace profile card, keyed by `memberId`
+(cascades with the member) and added by `20261127120000_member_profile`. It holds everything the
+card shows beyond the name and picture: `bio` (at most 190 characters of plain text with line
+breaks), `bannerImage` (an object key in the `aphrodite` bucket, indexed for the asset route),
+`bannerAccent` (a lowercase `#rrggbb` sampled from the cropped banner at upload), `links` (`String[]`,
+at most 5 http or https URLs, the link kind is derived when read, never stored), `phone`, `email`
+and `shareEmail` (default false).
+
+None of these fields live on `Member` on purpose. `Member` rows reach people in connected
+workspaces through other Zero queries, and Zero syncs whole rows, so a profile column on `Member`
+would cross the workspace boundary. `MemberProfile` is reachable only through
+`queries.memberProfile.byMember`, which requires the viewer to be an active member of the target's
+workspace. `email` is cleared whenever `shareEmail` is off, so an unshared address never syncs at all.
+
+A member with no row sees and shows today's compact card. The row is created by the first profile
+mutation or banner upload; nothing backfills it.
 
 ## Video models
 
@@ -825,11 +880,85 @@ The root schema is `prisma/schema.prisma`, with domain model files under `prisma
 Important domains:
 
 - `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads, where a system event stores only `kind` plus references such as a post id and never rendered prompt text), the tiered assistant transcript, shares, participants, and the `purpose` discriminator (`chat` or `execute`).
-- `auth.prisma`: users, sessions, orgs, billing/auth data.
+- `auth.prisma`: users, sessions, orgs, billing/auth data, and the workspace-only `MemberProfile`
+  card (see [Member profiles](#member-profiles)).
 - `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
 - `reaction.prisma`: post and reply reactions. Each has a nullable `anchor Json?` tagged `/// [ReactionAnchor]`, which `prisma-json-types-generator` types as `PrismaJson.ReactionAnchor` (declared in `src/browser.ts` from `src/reactionAnchor.ts`). The interface mirrors `TextAnchorSchema` in `@reintersect/tiptap/isomorphic`; change both together. `null` is a whole-message reaction.
 - `customEmoji.prisma`: workspace and circle custom emoji.
-- `member.prisma`: members, DMs, conversations, favorites.
+- `member.prisma`: members, DMs, conversations, favorites. A `MemberChatMessage` has a `kind`
+  (`MemberChatMessageKind`: `message`, `call`, `system`, `moveLink`, `agent`, default `message`),
+  an optional `callId` with a `call` relation (`SetNull`), a `systemData` JSON payload for
+  non-message rows, an inline reply `replyToMessageId` (self relation `DmInlineReply`, `SetNull`,
+  so deleting the original keeps the reply), `mentionedOutsideMemberIds` (`String[]`, default
+  empty, added by `20261116160000_dm_extras`: the workspace members a message names who aren't one
+  of the two people, kept because the stored content turns those mentions into plain text; only
+  Move to a circle reads it) and `attachments`, the `FileUpload` rows linked through
+  `FileUpload.memberChatMessageId` (`SetNull`, indexed). The send path links an upload when it
+  places it; the `dm-upload-links` [Backfill Central](/reference/backfill-central#direct-message-upload-links)
+  definition links older uploads whose `uploadLocation` is `Message` and whose id is still in the
+  message content. An unlinked upload renders inline in its message.
+- `dmExtras.prisma`: DM extras behind `circle-chat`. `MemberPromise` (a commitment found in a DM,
+  circle chat message or call, with `ownerMemberId`, `counterparts` through
+  `MemberPromiseCounterpart`, `text`, `dueAt`, `source`, a unique `sourceKey`, the source row's id
+  with a cascading foreign key, and `status` `open`/`done`/`dropped`/`withdrawn`, where `withdrawn`
+  means taken back or released in chat rather than dropped with the button; five nullable columns,
+  synced with the row, say why Reintersect closed it and where it moved from:
+  `closedEvidenceSource` and `closedEvidenceMessageId` (the line it cited when it marked the promise
+  done or removed it), `closedKind` (`MemberPromiseClosedKind`: `joke`, `conditional` or `noise`, for
+  a removed one), `movedFromDueAt` and `movedAt` (the due time before the latest re-date and when
+  that happened); the model is not named
+  `Promise` so it never shadows the global type), the server-only `MemberPromiseRevision`
+  (excluded from Zero: one row per change the extractor made to a promise, with `kind`
+  `revised`/`withdrawn`/`released`, `byMemberId`, the changing line as `changeKey`, unique per
+  promise, and the promise's previous text, due and source key; since
+  `20261202120000_dm_task_log` it also keeps the new `text` and `dueAt`, `organizationId`,
+  `source`, `teamId` and `taskLogId`, and `promiseId` is a plain column with no foreign key, so the
+  row outlives a promise whose current line is deleted), the server-only
+  `MemberPromiseCheck` (excluded from Zero and from the workspace snapshot, added by
+  `20261117140000_promise_checks`: one row per promise for the re-read before it comes due, with
+  the last `checkKey`, the `verdict` acted on as `MemberPromiseCheckVerdict`, `kind` for a line
+  that never was a promise, the cited line as `evidenceKey` with `evidenceByMemberId`,
+  `readThroughAt`, `messageCount`, and `undoneAt`/`undoneById` once someone reopened what
+  Reintersect closed; `modelVerdict` and `confidence` keep what the model said even when the
+  verdict was under its cut-off), `DmPairState` (one row per sorted member pair: who
+  the DM is waiting on with evidence message ids, the Agreed flag with its message and statement,
+  the settled-ask marks and the promise cursor). Migration `20261202120000_dm_task_log` adds four
+  server-only, append-only training tables, all excluded from Zero and from the workspace snapshot
+  and none with a foreign key, so each outlives the rows it describes:
+  - `MemberPromiseEvent`: `created`, `done`, `dropped`, `reopened` and `lineDeleted`
+    (`MemberPromiseEventKind`), with the actor or `byReintersect`, `via`, the statuses before and
+    after, the promise's line, owner, counterparts, text and due, and the close evidence it had.
+  - `MemberPromiseCheckRun`: one row per re-read, with the verdict acted on, `modelVerdict`,
+    confidence, the cited line and `taskLogId`.
+  - `DmPairStateRun`: a `DmPairState` snapshot per structuring run or person clearing Agreed
+    (`source` as `ConversationChangeSource`), with `requestKey`, `settledTaskLogId` and the
+    window's `messageIds`.
+  - `DmTaskLog`: one row per DM model call. It keeps the task, source and subject ids, the exact
+    `input`, `messageIds`, the prompt's `aliases`, the first and final answers with their
+    problems, the route, versions, cost and latency, and the `DmTaskLogOutcome` with its
+    `decision`.
+
+  The same migration lets `StructuringTombstone.teamId` be null and adds the `dmMessage`
+  tombstone kind for deleted DMs. The file also holds `DmMoveRequest` (Move to a circle: requester,
+  partner, message ids, target circle, title, preview, `pending`/`approved`/`declined`),
+  `FollowUp` (`noReplyBy`/`remindMe` on a DM or circle chat message, `pending`/`fired`/`answered`/
+  `cancelled`), the server-only `DmAgentTurn` (excluded from Zero: one row per mention, unique on
+  `sourceKey`, holding the model's stored `plan` and the ids a retry reuses, `agentMessageId` and
+  the unique `runConversationId`) with its `DmAgentAction` ledger (also excluded), and
+  `DmAgentReaction` (synced: Reintersect's emoji on a person's DM message, `messageId` and `actorId`
+  cascading, unique on `(messageId, actorId, emoji)`; kept apart from `MemberChatMessageReaction`,
+  which is keyed by member). Migration
+  `20261116160000_dm_extras` also adds the `agent` message kind, the `pair` memory scope with its pair
+  columns, the `directMessage` provenance column,
+  `MemberAgentConversation.initiatedFromDirectMessageId` (a plain indexed string with no foreign key,
+  so a run outlives the message that asked) and the `direct_message` `ReferenceOccurrenceSource`
+  with `ReferenceOccurrence.directMessageId` (cascade); the pair scope CHECK lands in its own later
+  migration because Postgres refuses a new enum value in the transaction that adds it. The same
+  migration adds `TeamMessageBoardPostComment.saidAt` (`DateTime?`, in `team.prisma`, no index):
+  the time a message was originally said when that differs from `createdAt`. Only Move to a circle
+  sets it, on each copy, to the DM message's `createdAt`; `createdAt` stays the arrival time that
+  ordering, unread watermarks and cursors use. Null means the message was said at `createdAt`, so
+  anything that dates a message reads `saidAt ?? createdAt`.
 - `notify.prisma`: notifications. `Notification.richSubject` and `richBody` (`Json?`, PrismaJson
   `TiptapDocument`, migration `20261005130000_notification_rich_text`) hold optional TipTap copies
   of `subject` and `body` for inline custom emoji and mentions. Writers store `Prisma.DbNull` when
@@ -841,6 +970,15 @@ Important domains:
 - `fileUploads.prisma`: file uploads and their image transform state.
 - `video.prisma`: Mux video sidecars, their transcript cues, and moment reactions.
 - `postDraft.prisma`: member-owned server post drafts and their optional circle association.
+- `editorDraft.prisma`: `EditorDraft`, the synced draft of every chat composer except the big post
+  composer (migration `20261123120000_editor_drafts`). One row per member, `scope`
+  (`EditorDraftScope`: `reply`, `message`, `agentPrompt`, `circleChat`, `circleChatPane`) and
+  `targetId` (the post, DM partner, agent chat, circle or conversation), unique on all three and
+  keyed `<memberId>:<scope>:<targetId>` so every device writes the same row. It holds the TipTap
+  `content` (`/// [TiptapDocument]`), the reply's `targetReplyId` and Internal choice `internal`,
+  and a nullable `teamId` that the server derives for circle-scoped drafts; `memberId` and
+  `teamId` cascade. Indexed on `(memberId, updatedAt desc)` and `teamId`. See
+  [Local editor drafts](/architecture/local-editor-drafts#synced-composer-drafts).
 - `waitlist.prisma`: waitlist entries, invite codes, and approved email domains (see
   [Waitlist and workspace access](#waitlist-and-workspace-access)).
 - `agentMemory.prisma`: agent memory facts, their provenance, and the scope profiles.
@@ -850,7 +988,15 @@ Important domains:
 - `web.prisma`: the global web page crawl cache, page bodies, and favicons.
 - `connect.prisma`: Connect links between circles and Slack or Discord channels, their delivery outbox, replicas, chat installations, channel rosters and viewer sessions.
 - `chatImport.prisma`: the Slack and Discord chat import, its archive, and its staged DMs (see [Chat import models](#chat-import-models)).
-- `publicLinks.prisma`: public links to posts, decisions, agent chats and passports, and their frozen snapshots (see [Public link models](#public-link-models)).
+- `publicLinks.prisma`: public links to posts, decisions, chat messages, chat conversations, agent chats and passports, and their frozen snapshots (see [Public link models](#public-link-models)).
+
+Migration `20261210120000_training_export_archive` makes `input` nullable on `CardTaskLog`,
+`CircleTaskLog`, `DmTaskLog` and `ReferenceContextRun`, and gives each `archivedAt` and `archiveKey`
+with an `(archivedAt, createdAt)` index: the structuring export stamps `archiveKey` (the R2 object
+that holds the row) when it exports a row and nulls the row's heavy JSON 30 days later. It also adds
+`StructuringExportCursor` (`circleChat.prisma`, primary key `(organizationId, feed)`, excluded from
+Zero and from the workspace snapshot), the export's per-workspace, per-feed cursor. See
+[Exports](/architecture/circle-chat#exports).
 
 ## Chat import models
 
@@ -987,8 +1133,9 @@ derived binders only ever replace rows whose `dismissedAt` is null.
 
 ## Call models
 
-`prisma/calls.prisma` holds video calls on a conversation (see [Calls](/architecture/calls) for
-the lifecycle). Eight enums: `CallStatus` (`scheduled`, `live`, `ended`, `cancelled`),
+`prisma/calls.prisma` holds video calls on a conversation or in a DM (see [Calls](/architecture/calls) for
+the lifecycle). Nine enums, including `CallRingOutcome` (`answered`, `declined`, `missed`) for a DM
+call's ring: `CallStatus` (`scheduled`, `live`, `ended`, `cancelled`),
 `CallEndReason` (`roomFinished`, `endedByMember`, `maxDuration`, `neverJoined`),
 `CallParticipantKind` (`member`, `guest`, `agent`, and `external` for a person from a connected
 workspace), `CallRsvp` and `CallRsvpSource` (the invite
@@ -998,7 +1145,7 @@ answer and where it came from), `CallProcessingStatus` (`pending`, `transcribing
 
 | Model | Holds | Zero |
 | --- | --- | --- |
-| `Call` | One call on a post (`postId`, `teamId`, `organizationId`, `createdById`): status, `scheduledFor`, `durationMinutes`, `timeZone`, `note`, unique `shareToken` and `roomName`, `roomSid`, start and end times with `endReason`, `endedById` and `durationSeconds`, `lastMemberLeftAt`, the `presentCount` and `presentMemberCount` counters, `timelineOriginMs` (set once by the first listener from `startedAt`), `transcriptVersion` (0 until a listener opens a session, then 1), `processingStatus` with `processingFailure` and `processingAttempt` (bumped by each retry or cron resume and part of the processing job ids), `degraded` with `degradedGapMinutes` (the untranscribed minutes, null when no listener ever joined), `liveHeadline` and `liveHeadlineAt` (the living row: the listener's latest headline and when it was written, cleared when the listener leaves the call), and the summary (`summary` typed `CallSummary` through `prisma-json-types-generator`, plus prompt version, transcript version, model and time). | Synced |
+| `Call` | One call on a post (`postId`, `teamId`) or in a DM (`dmMemberAId` and `dmMemberBId`, sorted, cascading from `Member`, with `ringOutcome`; `Call_scope_check` allows exactly one scope, see [Calls: 1:1 calls in DMs](/architecture/calls#11-calls-in-dms)), plus `organizationId` and `createdById`: status, `scheduledFor`, `durationMinutes`, `timeZone`, `note`, unique `shareToken` and `roomName`, `roomSid`, start and end times with `endReason`, `endedById` and `durationSeconds`, `lastMemberLeftAt`, the `presentCount` and `presentMemberCount` counters, `timelineOriginMs` (set once by the first listener from `startedAt`), `transcriptVersion` (0 until a listener opens a session, then 1), `processingStatus` with `processingFailure` and `processingAttempt` (bumped by each retry or cron resume and part of the processing job ids), `degraded` with `degradedGapMinutes` (the untranscribed minutes, null when no listener ever joined), `liveHeadline` and `liveHeadlineAt` (the living row: the listener's latest headline and when it was written, cleared when the listener leaves the call), and the summary (`summary` typed `CallSummary` through `prisma-json-types-generator`, plus prompt version, transcript version, model and time). | Synced |
 | `CallParticipant` | One identity per call, `@@unique([callId, identity])`: `kind`, optional `memberId`, optional `actorId` (`CallParticipantActor`, `SetNull`, indexed: an `external` participant's actor), guest name and email, optional `inviteId`, `invitedAt`, `present`, first and last join, last leave, and `joinCount`. | Synced |
 | `CallInvite` | One email invite per address per call, `@@unique([callId, email])`: inviter, unique `tokenHash`, `sentAt`, `cancelledAt`, and the guest participant it produced. | Synced |
 | `CallParticipantSession` | One LiveKit connection, unique by `participantSid`, with join and leave times and the leave reason. | Excluded |
@@ -1076,8 +1223,9 @@ stream or persona key, and a `displayName`), and `20261009120100_circle_agent` t
 the [database objects registry](#database-objects-registry) (group `actor_shape`,
 `src/dbObjects/actorShape.ts`) with its fifth arm: an `external` actor has no member, stream or
 persona key and needs `sourcePeerId`, `externalUserId`, and `displayName`. The only agent actor is
-Reintersect (`CIRCLE_AGENT_ACTOR_ID`, `"reintersect"`); no migration inserts it, and the worker
-upserts it before each reply it writes. Adding `agent` to `ActorKind` is its own migration
+Reintersect (`CIRCLE_AGENT_ACTOR_ID`, `"reintersect"`, from `@reintersect/database/circleAgent`);
+no migration inserts it, the worker upserts it before each reply it writes, and the realistic seed
+creates it. Adding `agent` to `ActorKind` is its own migration
 (`20261009120000_actor_kind_agent`), because Postgres cannot use a new enum value in the
 transaction that adds it.
 
@@ -1091,6 +1239,15 @@ reaches Zero.
 
 `AppStreamSubscription` rows are sparse. Absence of a row means the team member is subscribed; a
 row exists only once a member unsubscribes or marks a stream seen (`lastSeenAt`).
+
+`AppStreamLogEntry` is the circle's app event log: one row per event an app sent, with the event's
+ULID as `id`, the circle (`teamId`), the stream, the thread (`postId`) and, for every event after
+the one that started the thread, the reply it wrote (`commentId`, unique). All four foreign keys
+cascade. `(teamId, id)` and `(teamId, appStreamId, id)` serve the log's pages. It syncs to Zero as
+`appStreamLogEntry`. `20261120120000_app_stream_log` creates the table and nothing else; older
+events are carried over by the `app-stream-log` Backfill Central definition. Rows are only written
+through `writeAppStreamLogEntries`, which inserts with `skipDuplicates` and returns how many rows
+it wrote.
 
 App conversations are ordinary `TeamMessageBoardPost` rows with `appStreamId` set, grouped by
 `@@unique([appStreamId, appThreadKey])`, and carry `lastAppActivityAt` and `appEventCount`. Until a
@@ -1305,19 +1462,24 @@ lifecycle rules are in [Connect](/architecture/connect). Migrations:
 | `20261029120000_connect_resolution_capture` | The resolution registry markers: `connect_capture_post_resolution` and its `AFTER UPDATE OF "currentDecisionId"` trigger on `TeamMessageBoardPost` |
 | `20261101120000_slack_import_partners` | The Slack import's Partners step: `SlackImportWizardStep.partners` (between `circles` and `people`), `SlackImportChannel.connectInvitePostedAt`, and `SlackImportSharedTeam` (`importId`, `slackTeamId`, nullable `name` and `iconUrl`; keyed by both ids, cascading with the import, synced through Zero as `sharedTeams`); `20261105120000_chat_import_discord` later renames them to `ChatImport*` and `sourceWorkspaceId` |
 | `20261108120000_connect_chat_peers` | The chat peer: `ConnectPeerKind.discord`; the `ConnectChatProvider`, `ConnectChatChannelKind` and `ConnectChannelMemberState` enums; `SlackInstallation`, `SlackInstallationSecret` and `ConnectSlackEvent` renamed to `ConnectChatInstallation` (with `provider` and the `externalWorkspace*` columns), `ConnectChatInstallationSecret` and `ConnectChatEvent` (with `provider`), backfilled to `slack`; the peer's `slack*` columns renamed to `chatInstallationId`, `chatChannelId`, `chatChannelName` and `chatNoticeMessageId` and the new chat and roster columns added, with `chatChannelKind = 'text'` for Slack peers; `ConnectReplica.slackTs` and `slackAnchorTs` renamed to `chatMessageId` and `chatAnchorId` plus `chatThreadId`; the `burstState` keys and the `stayed_in_slack` status reason rewritten; the `ConnectChatPeerSecret`, `ConnectChannelMember` and `ConnectViewerSession` tables; `TeamConnectionPeer_live_chat_channel_key`; and `connect_capture_call` and `connect_capture_post_resolution` replaced to enqueue `discord` targets too. The new enum value is used only inside those function bodies, because Postgres refuses it elsewhere in the transaction that adds it |
+| `20261114120000_connect_chat_messages` | Connect 1:1: `ConnectObjectKind.message`, the `connect_messages` registry markers and the replaced `connect_capture_reply_reaction`, whose `message` literal is used only inside function bodies |
+| `20261121120000_connect_chat_structure_kinds` | `ConnectObjectKind` `card`, `filing` and `circleStatus`, for the shared structure of a chat circle shared with another workspace; nothing else in the migration uses them |
+| `20261122120000_connect_chat_structure_capture` | The replaced `connect_enqueue_chat_message` and `connect_capture_message` (chat messages reach Reintersect peers too) and the `connect_structure` registry markers |
 
 ## Public link models
 
 `prisma/publicLinks.prisma` holds [public links](/architecture/public-links), the frozen
-sign-in-free links to a post, a decision, an agent chat or a member's passport.
+sign-in-free links to a post, a decision, a chat message, a chat conversation, an agent chat or a
+member's passport.
 
 | Model | Holds |
 | --- | --- |
-| `PublicLink` | One link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`, `agentChat`, `passport`), the unique `token`, the circle `teamId` (null for chats and passports), `postId` (post and decision links), `decisionId` (a plain column, the decision version in the snapshot), `agentConversationId` (unique), `passportMemberId` (unique, the bearer, relation `PublicLinkPassport`), `includeReplies` (default `false`), `includePeople` (default `false`, passport links only), `title`, `sourceCountAtSnapshot` (default `0`), `createdById` (the sharer, relation `PublicLinkCreatedBy`), `snapshotAt`, `createdAt`, `updatedAt`. Unique on `(postId, kind)`; indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and `teamId`. Every relation cascades. Synced through Zero. |
+| `PublicLink` | One link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`, `agentChat`, `passport`, `chatMessage`, `chatConversation`), the unique `token`, the circle `teamId` (null for agent chats and passports), `postId` (post, decision and chat conversation links), `decisionId` (a plain column, the decision version in the snapshot), `agentConversationId` (unique), `passportMemberId` (unique, the bearer, relation `PublicLinkPassport`), `messageId` (unique, the shared `TeamMessageBoardPostComment`, cascade), `shape` (`PublicLinkShape`: `whole` or `outcome`, default `outcome`), `includeReplies` (default `false`), `includePeople` (default `false`, passport links only), `title`, `sourceCountAtSnapshot` (default `0`), `createdById` (the sharer, relation `PublicLinkCreatedBy`), `snapshotAt`, `createdAt`, `updatedAt`. Unique on `(postId, kind)`; indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and `teamId`. Every relation cascades. Synced through Zero. |
 | `PublicLinkSnapshot` | The frozen content, keyed 1:1 by `publicLinkId` (cascade): the `token` it was built for, the JSON `payload` and the JSON `media` manifest. In the Zero generator's `excludeTables` (`packages/zero/src/schema.test.ts` asserts it stays out), so it never reaches a client. |
 
 `Organization.publicLinksEnabled` (default `true`) is the workspace switch, and `Organization`,
-`Team`, `TeamMessageBoardPost`, `MemberAgentConversation` (`publicLink`, at most one) and `Member`
+`Team`, `TeamMessageBoardPost`, `TeamMessageBoardPostComment` (`publicLink`, at most one),
+`MemberAgentConversation` (`publicLink`, at most one) and `Member`
 (`createdPublicLinks`, and `passportPublicLink`, at most one) carry the back relations. Migration `20261111120300_public_links` is
 additive: the enum, both tables, `ADD COLUMN "publicLinksEnabled" BOOLEAN NOT NULL DEFAULT true`
 (a metadata-only change in Postgres) and the `public_link` value on `WorkspaceAccessVia`, which
@@ -1325,7 +1487,14 @@ records workspaces created through a public link's signup claim. The production 
 tables. Migration `20261112130000_public_link_passport` is additive too: `ALTER TYPE
 "PublicLinkKind" ADD VALUE 'passport'` (nothing in it uses the value, so it shares the file), the
 `includePeople` column with its default, the nullable `passportMemberId` with its unique index and
-the cascading foreign key to `member`.
+the cascading foreign key to `member`. Migration `20261118120000_public_link_chat` is additive as
+well: `ALTER TYPE "PublicLinkKind" ADD VALUE` for `chatMessage` and `chatConversation`, the
+`PublicLinkShape` enum, the `shape` column, and the nullable `messageId`
+with its unique index and the cascading foreign key to `TeamMessageBoardPostComment`. The
+`shape` column is added with a `whole` default and then switched to an `outcome` default in the
+same migration: post, decision, agent chat and passport links already exist in production, and a
+single `ADD COLUMN ... DEFAULT 'outcome'` would stamp every one of them `outcome`, so their
+analytics would report `link_shape: outcome`. Keep the two steps.
 
 ## Web pages and reference models
 
@@ -1352,11 +1521,13 @@ The table is created by one Prisma-generated migration, `20261009130000_decision
 | `WebPageContent` | The readable body of one page, keyed by `webPageId` with `Cascade`: `version`, `text`, `source` (`WebPageContentSource`: `firecrawl`, `readability`, `pdf`), `truncated`, `fetchedAt`, `partCount`, and the summary columns `summaryText`, `summaryShort`, `summaryModel`, and `summarizedVersion`. |
 | `WebPageContentPart` | One section of a page's body (table `webPageContentParts`), `Cascade` from `WebPage`: `version`, `index`, `label`, `text`, `charCount`, nullable `meta`, and `createdAt`, unique on `(webPageId, index)`. `WebPageContentPart` is exported as a type from the browser entry. |
 | `WebFavicon` | One icon per `host`: source url, stored key, size, `transformedAt`, failure, and attempts. |
-| `ReferenceOccurrence` (`integrations.prisma`) | Where a ref appears: `sourceKind` (`ReferenceOccurrenceSource`: `post`, `reply`, `agent_message`, `bookmark`) and `sourceId`, the optional post, reply, agent conversation, and circle bookmark (all `Cascade`), the author (`SetNull`), `form` (`ReferenceForm`: `link`, `chip`, `block`, `cite`, `search_source`, `bookmark`), and `position`, unique on `(sourceKind, sourceId, externalRef)` and pointing at its record through `(organizationId, externalRef)`. |
+| `ReferenceOccurrence` (`integrations.prisma`) | Where a ref appears: `sourceKind` (`ReferenceOccurrenceSource`: `post`, `reply`, `agent_message`, `bookmark`, `direct_message`) and `sourceId`, the optional post, reply, agent conversation, circle bookmark, and direct message (all `Cascade`), the optional `teamId` of the circle a post, reply or chat message sits in (`Cascade`, indexed on `(teamId, createdAt, id)` for the Files view's Links type), the author (`SetNull`), `form` (`ReferenceForm`: `link`, `chip`, `block`, `cite`, `search_source`, `bookmark`), and `position`, unique on `(sourceKind, sourceId, externalRef)` and pointing at its record through `(organizationId, externalRef)`. |
 | `ReferenceContext` | The "Why it matters" line of one block: post, optional comment, `hostKey` (`post` or the comment id), the ref, `status` (`ReferenceContextStatus`: `pending`, `ready`, `skipped`, `failed`), `reason` (`ReferenceContextReason`: the four model skips, `record_gone`, `no_content`, `post_cap`, `workspace_cap`, `generation`, `timeout`, and the five `invariant_*` codes), `line`, `quote`, `crossable` (the line was written under the connected-circle firewall and may reach the read-only viewer and Slack), `model`, `promptVersion`, `recordRevision`, `attempts`, and `generatedAt`, unique on `(postId, hostKey, externalRef)`. |
 
-`WebPage`, `WebPageContent`, `WebPageContentPart`, `WebFavicon`, and `ReferenceOccurrence` are in `excludeTables`; a
-workspace reads a page only through its own `ConnectorResource` row. `ReferenceContext` syncs to
+`WebPage`, `WebPageContent`, `WebPageContentPart`, and `WebFavicon` are in `excludeTables`; a
+workspace reads a page only through its own `ConnectorResource` row. `ReferenceOccurrence` syncs to Zero
+since `20261129120000_chat_link_binding` (which adds `teamId` and the `replyId` and `(teamId,
+createdAt, id)` indexes), read only through `circleChatLinks.links`. `ReferenceContext` syncs to
 Zero for the block's line. The four hand-written migrations are
 `20261007120000_connector_resource_provider` (the new enum and a `USING ::text::` column retype),
 `20261007120100_web_pages`, `20261007120200_reference_occurrences`, and
@@ -1403,13 +1574,48 @@ Each feature declares a `DbObjectGroup` (`functions`, `triggers`, `checks`, `par
 own module and appends it to the static `DB_OBJECT_GROUPS` array in `src/dbObjects/index.ts`. The
 groups are `member_actor_profile` (projects `user.name` into member actors on insertion and name
 changes; its migration backfills existing rows for privacy-safe connected-circle roster reads),
-`actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `connect_capture` (the
+`actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `call_scope`
+(`Call_scope_check`, migration `20261116130000_dm_calls`), `connect_capture` (the
 Connect capture functions and triggers for posts, replies, calls and call participants,
 `TeamConnectionPeer_live_chat_channel_key` and `ConnectDelivery_pending_coalesce_idx`),
 `connect_reactions` (`connectReactions.ts`: the reaction capture functions and their insert and
-delete triggers on both reaction tables) and `connect_resolution` (`connectResolution.ts`: the
+delete triggers on both reaction tables), `connect_resolution` (`connectResolution.ts`: the
 trigger that queues a host conversation's resolved state for its Slack and Discord peers when
-`currentDecisionId` changes).
+`currentDecisionId` changes), `connect_messages` (`connectMessages.ts`: the chat message
+capture, an insert trigger on `CircleStreamEntry` and update and delete triggers on chat message
+rows, which queue `message` deliveries for every other live peer, Reintersect peers getting content
+changes only; see [Connect: Chat circles](/architecture/connect#chat-circles)) and
+`connect_structure` (`connectStructure.ts`: `connect_enqueue_structure` and the triggers on a chat
+message's filing, `ConversationCard`, a post's merge, `ConversationStatusChange` and
+`CircleStatus` that queue the shared structure between workspaces; see
+[Connect: Workspace peers in a chat circle](/architecture/connect#workspace-peers-in-a-chat-circle))
+`member_sort_name` (`memberSortName.ts`, migration `20261206120000_member_sort_name`) and
+`reference_occurrence_latest` (`referenceOccurrenceLatest.ts`, migration
+`20261207120000_reference_occurrence_latest_in_circle`).
+
+`member_sort_name` keeps `member.sortName`, the key `/people/all` pages Everyone by, equal to the
+member's display name lowercased with whitespace collapsed. The `IMMUTABLE` SQL function
+`member_sort_name(name, firstName, lastName)` mirrors `userDisplayName`: the trimmed account name,
+else first and last name, else `Unknown member`. A `BEFORE INSERT OR UPDATE OF "userId"` trigger on
+`member` fills it on every join, whichever path writes the row (Better Auth, joins, imports, seeds),
+and an `AFTER UPDATE OF "name", "firstName", "lastName"` trigger on `user` rewrites every one of that
+person's memberships when their name changes. Writers never set the column. Rows that predate the
+migration are filled by the `member-sort-name` [Backfill Central](/reference/backfill-central)
+definition, which calls the same function.
+
+`reference_occurrence_latest` keeps `ReferenceOccurrence.latestInCircle` true on exactly one share
+of each link in each circle: the newest by `createdAt`, then `id`, the order the circle's Links list
+pages by, so that list shows each link once. `reference_occurrence_stale_latest(teamId,
+externalRef)` returns the shares whose mark is wrong, for one link or, with a `NULL` link, for a
+whole circle, and `reference_occurrence_refresh_latest` rewrites them and returns the count. An
+`AFTER INSERT OR DELETE OR UPDATE OF "teamId", "externalRef", "createdAt"` trigger refreshes the old
+and the new link of every changed row, so deleting the newest share promotes the one before it, and
+a canonicalized `externalRef` moves its share between links. A share that leaves its circle
+(`teamId` set to `NULL`) loses the mark. The refresh only writes `latestInCircle`, which the trigger
+doesn't watch. It takes a transaction-scoped advisory lock on the circle and link first, so two
+writers sharing the same link in the same circle at once can't both leave a share marked. Shares
+written before the migration are marked by the `circle-link-latest-shares`
+[Backfill Central](/reference/backfill-central) definition, which calls the same refresh.
 
 The four kinds render as idempotent DDL so the same text is safe in migrations, dev stacks, and
 tests:
@@ -1536,6 +1742,133 @@ Codex credentials to every existing `User` row and nothing else. The full seed c
 copies after a `claude login` or `codex login` without resetting the database. It skips silently
 under `SEED_LOCAL_MODEL_AUTH=0`, `CI`, or `IN_PLAYWRIGHT`, and when neither source exists. See
 [local model subscriptions](/development#local-model-subscriptions).
+
+### Migrations on large tables
+
+`prisma migrate deploy` (Prisma 7.9, the schema engine's `apply_migration_script`) splits a
+`migration.sql` into statements and sends each one on its own, so a file is not one transaction:
+each statement commits as it finishes and its locks end with it. Two consequences:
+
+- A failure partway through a file leaves the statements before it applied. Fix the cause, then
+  resolve the folder with `prisma migrate resolve` before deploying again.
+- An `ALTER TABLE ... ADD COLUMN` of a nullable or constant-default column holds its ACCESS
+  EXCLUSIVE lock only for the catalog change, but a plain `CREATE INDEX` blocks writes to its table
+  for the whole build, and adding a foreign key reads the whole table once while writes wait.
+
+Build an index on a large table, such as `TeamMessageBoardPostComment`,
+`TeamMessageBoardPostEvent` or `fileUploads`, concurrently, in a folder of its own that holds one
+statement: `-- CreateIndex` followed by `CREATE [UNIQUE] INDEX CONCURRENTLY IF NOT EXISTS`, with the
+name and columns Prisma generated, so the drift check sees the same schema. Date the folder straight
+after the migration that adds the columns, before any migration that needs the index. Examples are
+`20261113140100` to `20261113140500` and `20261116120100`. A failed concurrent build leaves an
+invalid index that `IF NOT EXISTS` would accept on the next deploy, so drop it with
+`DROP INDEX CONCURRENTLY`, run `prisma migrate resolve --rolled-back <folder>` and deploy again.
+zero-cache's `ddl_command_end` event trigger fires for a concurrent build as for a plain one, so
+the index reaches the replica the same way; confirm it in the replica's `sqlitePlans` as
+[Zero](/architecture/zero) describes. There is no `NOT VALID` then `VALIDATE CONSTRAINT` convention
+yet, so foreign keys validate when they are added.
+
+### Realistic workspace seed
+
+`prisma db seed` ends with `seedRealisticWorkspace` (`seed/realistic/`). It adds a production-shaped
+layer on top of the fixture rows and leaves every existing fixture row untouched.
+
+**When it runs.** It's skipped under `IN_PLAYWRIGHT` (which the E2E stack sets), under `CI`, and
+under `SEED_REALISTIC=0`, so the E2E baseline is unchanged.
+
+**What it adds.** The Reintersect workspace gets:
+
+- six fixture members: Ada, Kai, Mira, Theo, Juno and Noor, at `<key>@seed.reintersect.test`;
+- 11 chat circles, named after the structuring corpus circles, with about 3,000 chat messages over
+  42 days;
+- about 125 machine conversations with cards, status history and members;
+- calls with summaries and topics, Decisions, run cards and proactive messages;
+- about 110 DMs across 14 pairs;
+- about 60 agent chats, the runs included.
+
+**How the circle chats are built.** They're built from the corpus in
+`@reintersect/chat-structuring`, with no second mapping:
+
+- **Casting.** Each script instance is cast (`cast.ts`) so the seeded logins (Bruno, Fabia and
+  Austin) take corpus roles. Names in text, mentions, titles, lines and statements are rewritten
+  whole-word.
+- **Scheduling.** Each instance is namespaced and placed on a weekday and hour drawn from the
+  production weights (`calibration.ts`).
+- **Live instances.** A few instances are pinned near seed time, so the chat has a message still
+  pending, a fresh Agreed inside `AGREEMENT_HOLD`, an Agreed that has held and gone stuck, and a
+  Waiting on Bruno.
+- **Structuring.** `fakeStructure` gives the gold structuring events, and `foldStructuringDraft`
+  turns each event into placements, card updates and phase changes.
+- **Filing.** `labels.ts` applies the filing rules: explicit and corrected messages never move, a
+  merged-away conversation is stale, and the script's moves, unfiles, splits and merges apply.
+- **Cards.** `cards.ts` replays `recordPhaseChange`'s rules for each card:
+  - Decided only with a Decision;
+  - a person-set status beats older evidence;
+  - Agreed is kept through Waiting on and cleared otherwise;
+  - an idle card goes Quiet after `QUIET_AFTER`.
+- **Pane replies.** About 10% of people's in-conversation messages (`PANE_REPLY_PERCENT` of those
+  sent after their conversation opened) are sent from the conversation pane: `filing` is
+  `explicit` and the post is set on send. Each conversation's pane replies run through
+  `promotesChatConversation` in time order, and the first one promotes it with
+  `chatPromotionRows`, exactly as the Zero reply writer does. About 60% of conversations reach the
+  legacy feed.
+- **Nudges.** One agreed card that is not decided carries Bruno's dismissal of the Agreed nudge.
+- **Memberships.** `membership.ts` dates each `TeamMember`:
+  - Public circles carry every seeded person, as `team.ts` creates them. A person who never spoke
+    in one, and doesn't own it, is peeking (`joinedAt` null).
+  - Owners, private and everyone circles join at creation, and speakers join on their first
+    message.
+  - `lastVisitedAt` lands today, this week or this month, and never before the person's last
+    message there. A circle's `away` people (cast out of it) last visited 31 to 43 days ago, so it
+    fades. The read watermarks are the last entry and activity at or before that visit.
+  - The profile's `pins` use the pin mutator's deterministic fractional keys (`a0`, `a1`, and so
+    on). Bruno pins Launch, Engineering and Platform, visits General and Backend today, has faded
+    from Growth and Ops, and peeks at Design and product. Fabia and Austin each have two faded
+    circles.
+
+**Rows.** Everything is computed in memory and written with `createMany` in chunks of 1,000:
+
+- comments with `teamId` and `filing`, stream entries, reply events and activity;
+- `fromChat` posts authored by the agent actor;
+- cards, `ConversationMember` rows and `ConversationStatusChange` rows;
+- reactions, uploads (picsum images and placeholder files), and Decisions with their runs and
+  `postResolved` events;
+- ended calls with summary topics, `callTopic` events and a `call` stream entry;
+- `ProactiveMessage` rows and a few custom `CircleStatus` rows;
+- legacy feed rows for promoted conversations, and one `MemberConversationNudgeDismissal`;
+- `TeamMember` rows with `joinedAt`, `lastVisitedAt`, `pinPosition` and read watermarks.
+
+`MessagePlacementLog`, `ConversationCorrection` and `CardTaskLog` rows are never seeded, so
+`shadow-report` on a dev stack stays clean. Ids are deterministic (`seedId`) and cuid2-shaped,
+because Zero mutators reject anything else.
+
+**Calibration.** The volumes and time spread come from read-only production aggregates taken on
+2026-10-11. These cover messages per circle-day, gaps, hour-of-day and weekday weights, DM pair
+sizes and gaps, and agent conversations, turns and tool calls per turn. Decisions run at about
+0.57 per circle every 30 days and calls at about one per busy circle. Building the rows takes about
+0.3 s, and writing them adds a few seconds to the seed.
+
+`db:seed:scale` runs `scripts/loadtest-circle-chat.ts`, the opt-in heavy variant. It creates the
+largest production organisation shape as a separate `Loadtest` workspace:
+
+- 16 members, with Bruno as owner, so he can switch to it;
+- 23 circles and 90 days of history: about 8,600 chat messages, 360 conversations, 50 Decisions,
+  420 DMs and 220 agent chats;
+- Bruno pins the three busiest circles after the everyone circle, has faded from every third quiet
+  circle, and peeks at a few quiet public circles he never spoke in.
+
+It deletes and recreates that workspace on every run, and `LOADTEST_CLEAN=1` only deletes it. These
+flags scale it:
+
+| Flag | Default | Scales |
+| --- | --- | --- |
+| `LOADTEST_CHAT_SCALE` | `1` | Instances per circle and agent chats per person |
+| `LOADTEST_CHAT_DAYS` | `90` | Days of history |
+| `LOADTEST_CHAT_CIRCLES` | `23` | Circles |
+| `LOADTEST_CHAT_MEMBERS` | `16` | Members (named people, then silent teammates) |
+| `LOADTEST_CHAT_SEED` | fixed | The PRNG seed |
+
+E2E never runs it.
 
 `db:seed:connect` runs `seed/connectStatesCli.ts`, which adds one circle per Reintersect Connect
 state on top of the fixture seed: Slack and Reintersect peers, an external circle that was never

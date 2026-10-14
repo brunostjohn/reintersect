@@ -2,6 +2,7 @@
   import type {
     CodeFilePreviewBlock,
     DocumentPageImageOptions,
+    FilePreviewSource,
     FilePreviewUrls,
     FilePreviewVariant,
   } from "@reintersect/ui/file-preview";
@@ -24,9 +25,16 @@
     ondownload: () => void;
     urlsOverride?: FilePreviewUrls;
     variant?: FilePreviewVariant;
+    source?: FilePreviewSource;
   }
 
-  const { view, ondownload, urlsOverride, variant = "card" }: Props = $props();
+  const {
+    view,
+    ondownload,
+    urlsOverride,
+    variant = "card",
+    source = "agent_chat",
+  }: Props = $props();
 
   const gallery = useImageGallery();
 
@@ -70,7 +78,7 @@
   height={view.height}
   blurhash={view.blurhash}
   {urls}
-  source="agent_chat"
+  {source}
   available={view.downloadable}
   {gallery}
   {variant}

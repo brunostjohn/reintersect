@@ -5,6 +5,7 @@ import type {
 } from "@reintersect/tiptap/isomorphic";
 import type { MentionPinnedItems } from "./pinnedItems";
 import type { MentionDefaultItems, MentionInstantFn, MentionSearchFn } from "./searchContext";
+import { Array } from "effect";
 import { untrack } from "svelte";
 import { matchPinnedItems } from "./pinnedItems";
 
@@ -12,33 +13,56 @@ const SEARCH_DEBOUNCE_MS = 100;
 
 const HELD_KEYS = new Set(["ArrowDown", "ArrowUp", "Tab", "Enter"]);
 
-export interface HighlightedCharacter {
-  character: string;
-  matched: boolean;
+export const MENTION_DEFAULT_PEOPLE_LIMIT = 8;
+
+export const MENTION_DEFAULT_CIRCLES_LIMIT = 4;
+
+export interface HighlightedRun {
+  readonly text: string;
+  readonly matched: boolean;
 }
 
-export const highlightSubsequence = (text: string, query: string): HighlightedCharacter[] => {
+interface SubsequenceMatch {
+  readonly from: number;
+  readonly indexes: ReadonlySet<number>;
+}
+
+const subsequenceIndexes = (haystack: readonly string[], needle: readonly string[]) =>
+  needle.reduce<SubsequenceMatch | null>(
+    (match, character) => {
+      if (match === null) return null;
+
+      const index = haystack.indexOf(character, match.from);
+
+      return index < 0 ? null : { from: index + 1, indexes: new Set([...match.indexes, index]) };
+    },
+    { from: 0, indexes: new Set<number>() },
+  );
+
+export const highlightSubsequence = (text: string, query: string): HighlightedRun[] => {
   const characters = [...text];
-  const mask = characters.map(() => false);
-  const needle = [...query.trim().toLocaleLowerCase()];
-  const haystack = [...text.toLocaleLowerCase()];
-  let searchFrom = 0;
+  const match = subsequenceIndexes(
+    characters.map((character) => character.toLocaleLowerCase()),
+    [...query.trim().toLocaleLowerCase()],
+  );
+  const flagged = characters.map((character, index) => ({
+    character,
+    matched: match?.indexes.has(index) ?? false,
+  }));
 
-  for (const character of needle) {
-    const matchOffset = haystack.slice(searchFrom).indexOf(character);
-    const matchIndex = matchOffset < 0 ? -1 : searchFrom + matchOffset;
-    if (matchIndex < 0) {
-      return characters.map((unmatchedCharacter) => ({
-        character: unmatchedCharacter,
-        matched: false,
-      }));
-    }
-    mask[matchIndex] = true;
-    searchFrom = matchIndex + 1;
-  }
+  if (!Array.isNonEmptyReadonlyArray(flagged)) return [];
 
-  return characters.map((character, index) => ({ character, matched: mask[index] }));
+  return Array.groupWith(flagged, (a, b) => a.matched === b.matched).map((run) => ({
+    text: run.map(({ character }) => character).join(""),
+    matched: run[0].matched,
+  }));
 };
+
+const withinDefaultLimits = (items: readonly MentionSuggestionItem[]) => [
+  ...items.filter(({ type }) => type === "person").slice(0, MENTION_DEFAULT_PEOPLE_LIMIT),
+  ...items.filter(({ type }) => type === "circle").slice(0, MENTION_DEFAULT_CIRCLES_LIMIT),
+  ...items.filter(({ type }) => type !== "person" && type !== "circle"),
+];
 
 const itemKey = (item: MentionSuggestionItem) => `${item.type}:${item.id}`;
 
@@ -184,7 +208,7 @@ export class MentionSuggestionState {
       this.resetResults(
         withPinned(
           pinned,
-          defaults.items.filter((item) => !types || types.includes(item.type)),
+          withinDefaultLimits(defaults.items.filter((item) => !types || types.includes(item.type))),
         ),
       );
       return;

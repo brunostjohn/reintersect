@@ -502,3 +502,41 @@ describe("replies.byline", () => {
     { timeout: 30_000 },
   );
 });
+
+describe("replies.authoredInGeneralByMe", () => {
+  it.effect(
+    "counts an unfiled chat message in General and ignores internal ones and other circles",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+        const inGeneral = () => runZQL(repliesQueries.authoredInGeneralByMe.fn({ args: {}, ctx }));
+        const message = (teamId: string, internal: boolean) =>
+          db.teamMessageBoardPostComment.create({
+            data: {
+              teamId,
+              authorId: BRUNO_MEMBER_ID,
+              content: validParagraphContent,
+              filing: "pending",
+              internal,
+            },
+          });
+
+        yield* db.team.update({ where: { id: FRENS_TEAM_ID }, data: { slug: "general" } });
+        yield* db.teamMessageBoardPostComment.updateMany({
+          where: { authorId: BRUNO_MEMBER_ID },
+          data: { authorId: AUSTIN_MEMBER_ID },
+        });
+        yield* message(ALL_HANDS_TEAM_ID, false);
+        yield* message(FRENS_TEAM_ID, true);
+
+        expect(yield* inGeneral()).toBeUndefined();
+
+        const sent = yield* message(FRENS_TEAM_ID, false);
+
+        expect((yield* inGeneral())?.id).toBe(sent.id);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});

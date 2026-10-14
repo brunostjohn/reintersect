@@ -1,0 +1,115 @@
+<script lang="ts">
+  import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
+  import type { ShellStoryState } from "./shellStoryFixtures";
+  import type { CircleChatView, CircleTopbarPlacement } from "./types";
+  import PanelLeft from "@lucide/svelte/icons/panel-left";
+  import { untrack } from "svelte";
+  import { STORY_ABOUT_BOOKMARKS } from "$lib/components/circleAbout/circleAboutStoryFixtures";
+  import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
+  import CircleTopbar from "./CircleTopbar.svelte";
+  import ShellStoryProvider from "./ShellStoryProvider.svelte";
+  import {
+    STORY_CIRCLE_SLUG,
+    STORY_TOPBAR_MEMBERS,
+    storyMember,
+    storyTeam,
+  } from "./shellStoryFixtures";
+
+  interface Props {
+    theme?: StoryTheme;
+    state?: ShellStoryState;
+    view?: CircleChatView;
+    placement?: CircleTopbarPlacement;
+    narrow?: boolean;
+    thingsThisWeek?: number;
+    waitingOnYou?: string;
+    callPending?: boolean;
+    aboutOpen?: boolean;
+    bookmarks?: boolean;
+    crowd?: boolean;
+  }
+
+  const {
+    theme,
+    state: storyState = "populated",
+    view = "chat",
+    placement = "page",
+    narrow = false,
+    thingsThisWeek = 12,
+    waitingOnYou = "2",
+    callPending = false,
+    aboutOpen: initialAboutOpen = false,
+    bookmarks = true,
+    crowd = false,
+  }: Props = $props();
+
+  const team = storyTeam({ slug: STORY_CIRCLE_SLUG, name: "Product", emoji: "🌱" });
+  const LOAD_STATES = {
+    loading: "loading",
+    error: "error",
+    empty: "ready",
+    populated: "ready",
+  } as const;
+
+  const CROWD_COUNT = { count: 99, capped: true };
+
+  const populated = $derived(storyState === "populated");
+  const memberCount = $derived.by(() => {
+    if (crowd) return CROWD_COUNT;
+
+    return { count: populated ? STORY_TOPBAR_MEMBERS.length + 1 : 1, capped: false };
+  });
+
+  let aboutOpen = $state(untrack(() => initialAboutOpen));
+</script>
+
+{#snippet topbar(placementFor: CircleTopbarPlacement)}
+  <CircleTopbar
+    placement={placementFor}
+    slug={team.slug}
+    {view}
+    loadState={LOAD_STATES[storyState]}
+    circle={team}
+    connection={undefined}
+    connectionSettled
+    canManage
+    isOwner={false}
+    member={storyMember(team.slug)}
+    summary={populated ? { thingsThisWeek, waitingOnYou } : {}}
+    members={populated ? STORY_TOPBAR_MEMBERS : []}
+    {memberCount}
+    bookmarks={populated && bookmarks ? STORY_ABOUT_BOOKMARKS : []}
+    {aboutOpen}
+    call={{ pending: callPending, start: () => undefined }}
+    onToggleAbout={() => (aboutOpen = !aboutOpen)}
+    onRetry={() => undefined}
+  />
+{/snippet}
+
+<PrimitiveStoryFrame {theme} width="main">
+  <ShellStoryProvider state={storyState} circles={[team]}>
+    {#if placement === "phone"}
+      <div
+        class="w-[375px] max-w-full overflow-hidden rounded-xl border border-border/70 bg-background"
+      >
+        <div class="flex h-14 items-center border-b px-3">
+          <span class="flex size-10 shrink-0 items-center justify-center" aria-hidden="true">
+            <PanelLeft class="size-5" />
+          </span>
+          <div class="flex min-w-0 flex-1 items-center gap-1 pl-1">{@render topbar("phone")}</div>
+        </div>
+        <div class="h-40"></div>
+      </div>
+    {:else}
+      <div
+        class={[
+          "overflow-hidden rounded-xl border border-border/70 bg-background",
+          narrow ? "w-[520px] max-w-full" : "w-full",
+        ]}
+      >
+        {@render topbar("page")}
+        <div class="h-40"></div>
+      </div>
+    {/if}
+  </ShellStoryProvider>
+</PrimitiveStoryFrame>

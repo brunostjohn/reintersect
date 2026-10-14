@@ -39,6 +39,13 @@ const gateTargetOf = ({
         ownerMemberId: memberId,
         viewerMemberId,
       }),
+      chatMessage: ({ kind, unsupported }) => ({ kind, circle, unsupported, chatSurface: false }),
+      chatConversation: ({ kind, unsupported }) => ({
+        kind,
+        circle,
+        unsupported,
+        chatSurface: false,
+      }),
     }),
   );
 

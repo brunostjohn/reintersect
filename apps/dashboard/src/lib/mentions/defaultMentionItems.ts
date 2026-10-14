@@ -1,9 +1,13 @@
 import type { MentionImageResolver, MentionSuggestionItem } from "@reintersect/tiptap-svelte";
+import type { FrecencyAdapter } from "$lib/search/frecency.svelte";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
+import { Array, Order } from "effect";
+import { resultKey } from "$lib/search/types";
 
 interface DefaultMentionPerson {
   id: string;
   subtitle?: string | null;
+  pinnedBy?: { position: string } | null;
   user?: {
     firstName?: string | null;
     image?: string | null;
@@ -13,6 +17,7 @@ interface DefaultMentionPerson {
 }
 
 interface DefaultMentionCircle {
+  pinPosition?: string | null;
   team?: {
     emoji?: string | null;
     id: string;
@@ -26,6 +31,30 @@ interface DefaultMentionItemsOptions {
   imageResolver: MentionImageResolver;
   people: ReadonlyArray<DefaultMentionPerson>;
 }
+
+interface RankedDefaultMentionItemsOptions extends DefaultMentionItemsOptions {
+  frecency: Pick<FrecencyAdapter, "scoreFor">;
+}
+
+interface MentionRank {
+  readonly pin: string | null;
+  readonly score: number;
+}
+
+const PINS_THEN_FRECENCY = Order.combineAll([
+  Order.mapInput(Order.reverse(Order.boolean), ({ pin }: MentionRank) => pin !== null),
+  Order.mapInput(Order.string, ({ pin }: MentionRank) => pin ?? ""),
+  Order.mapInput(Order.reverse(Order.number), ({ score }: MentionRank) => score),
+]);
+
+const rankRows = <Row>(rows: ReadonlyArray<Row>, rankOf: (row: Row) => MentionRank) =>
+  Array.map(
+    Array.sort(
+      Array.map(rows, (row) => ({ row, ...rankOf(row) })),
+      PINS_THEN_FRECENCY,
+    ),
+    ({ row }) => row,
+  );
 
 export const getDefaultMentionItems = ({
   circles,
@@ -61,3 +90,21 @@ export const getDefaultMentionItems = ({
       : [],
   ),
 ];
+
+export const getRankedDefaultMentionItems = ({
+  circles,
+  imageResolver,
+  people,
+  frecency,
+}: RankedDefaultMentionItemsOptions) =>
+  getDefaultMentionItems({
+    imageResolver,
+    people: rankRows(people, ({ id, pinnedBy }) => ({
+      pin: pinnedBy?.position ?? null,
+      score: frecency.scoreFor(resultKey("member", id), ""),
+    })),
+    circles: rankRows(circles, ({ team, pinPosition }) => ({
+      pin: pinPosition ?? null,
+      score: team ? frecency.scoreFor(resultKey("circle", team.id), "") : 0,
+    })),
+  });

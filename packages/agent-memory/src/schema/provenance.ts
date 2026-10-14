@@ -11,6 +11,7 @@ export const MemorySourceKindSchema = Schema.Literal(
   "manual",
   "connector",
   "fileUpload",
+  "directMessage",
 );
 
 export type MemorySourceKind = typeof MemorySourceKindSchema.Type;
@@ -27,6 +28,7 @@ export const MemorySourceLinkKindSchema = Schema.Literal(
   "codingSession",
   "connector",
   "document",
+  "directMessage",
 );
 
 export interface MemorySourceAgentConversation {
@@ -56,7 +58,7 @@ export interface MemorySourcePost {
 
 export interface MemorySourceReply {
   readonly sourceKind: "reply";
-  readonly postId: string;
+  readonly postId: string | null;
   readonly replyId: string;
 }
 
@@ -104,6 +106,11 @@ export interface MemorySourceFileUpload {
   readonly conversationId?: string;
 }
 
+export interface MemorySourceDirectMessage {
+  readonly sourceKind: "directMessage";
+  readonly memberChatMessageId: string;
+}
+
 export type MemorySource =
   | MemorySourceAgentConversation
   | MemorySourceCodingCommand
@@ -114,7 +121,8 @@ export type MemorySource =
   | MemorySourceCall
   | MemorySourceManual
   | MemorySourceConnector
-  | MemorySourceFileUpload;
+  | MemorySourceFileUpload
+  | MemorySourceDirectMessage;
 
 export interface MemoryProvenanceInput {
   readonly source: MemorySource;
@@ -145,6 +153,7 @@ export interface MemoryProvenanceRow {
   readonly callSegmentSeq: number | null;
   readonly callSegmentStartMs: number | null;
   readonly fileUploadId: string | null;
+  readonly memberChatMessageId: string | null;
   readonly quote: string | null;
   readonly observedAt: Date;
   readonly createdAt: Date;
@@ -183,5 +192,6 @@ export const sourceKey = Match.type<MemorySource>().pipe(
     manual: (source) => `manual:${source.memberId}:${source.nonce}`,
     connector: (source) => `connector:${source.externalRef}:${source.eventId}`,
     fileUpload: (source) => `fileUpload:${source.fileUploadId}:r${source.revision}`,
+    directMessage: (source) => `directMessage:${source.memberChatMessageId}`,
   }),
 );

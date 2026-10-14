@@ -34,24 +34,29 @@
 
 <DrawerPrimitive.Portal {...portalProps}>
   <DrawerOverlay class={hiddenClass} />
-  <DrawerPrimitive.Content
-    bind:ref
-    class={cn(
-      "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col overflow-clip rounded-t-2xl bg-background motion-reduce:!animate-none motion-reduce:!transition-none",
-      className,
-      hiddenClass
-    )}
-    onCloseAutoFocus={handleCloseAutoFocus}
-    {...restProps}
+  <div
+    class="pointer-events-none fixed inset-0 z-50 overflow-clip [contain:paint] [&:not(:has([data-vaul-drawer]))]:hidden"
+    data-drawer-layer=""
   >
-    {#if !hideHandle}
-      <div class="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted"></div>
-    {/if}
-    {@render children?.()}
-    {#if onClosed}
-      <OverlayClosed {onClosed} />
-    {/if}
-  </DrawerPrimitive.Content>
+    <DrawerPrimitive.Content
+      bind:ref
+      class={cn(
+        "pointer-events-auto fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col overflow-clip rounded-t-2xl bg-background motion-reduce:!animate-none motion-reduce:!transition-none",
+        className,
+        hiddenClass
+      )}
+      onCloseAutoFocus={handleCloseAutoFocus}
+      {...restProps}
+    >
+      {#if !hideHandle}
+        <div class="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted"></div>
+      {/if}
+      {@render children?.()}
+      {#if onClosed}
+        <OverlayClosed {onClosed} />
+      {/if}
+    </DrawerPrimitive.Content>
+  </div>
 </DrawerPrimitive.Portal>
 
 <style>

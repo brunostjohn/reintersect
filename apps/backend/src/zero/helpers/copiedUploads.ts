@@ -15,11 +15,69 @@ import { Clock, Effect, Match, Option, Schema } from "effect";
 import { scheduleImageTransform } from "#imageTransforms";
 import { scheduleAssetSync } from "#meilisearchSync";
 
+interface UploadPlacement {
+  readonly teamId?: string | null;
+  readonly commentId?: string;
+  readonly memberChatMessageId?: string;
+}
+
+export const uploadPlacement = Effect.fn("files.uploadPlacement")(function* (
+  location: UploadLocation,
+  locationId: string,
+) {
+  const tx = yield* TransactionService;
+
+  return yield* Match.value(location).pipe(
+    Match.when("Post", () =>
+      tx.run(builder.teamMessageBoardPost.where("id", locationId).one()).pipe(
+        Effect.map((post) =>
+          Option.match(Option.fromNullable(post), {
+            onNone: (): UploadPlacement => ({}),
+            onSome: ({ teamId }): UploadPlacement => ({ teamId }),
+          }),
+        ),
+      ),
+    ),
+    Match.when("Comment", () =>
+      tx
+        .run(builder.teamMessageBoardPostComment.where("id", locationId).related("post").one())
+        .pipe(
+          Effect.map((comment) =>
+            Option.match(Option.fromNullable(comment), {
+              onNone: (): UploadPlacement => ({}),
+              onSome: (row): UploadPlacement => ({
+                commentId: row.id,
+                teamId: Option.fromNullable(row.teamId).pipe(
+                  Option.orElse(() =>
+                    Option.map(Option.fromNullable(row.post), ({ teamId }) => teamId),
+                  ),
+                  Option.getOrNull,
+                ),
+              }),
+            }),
+          ),
+        ),
+    ),
+    Match.when("Message", () =>
+      tx.run(builder.memberChatMessage.where("id", locationId).one()).pipe(
+        Effect.map((message) =>
+          Option.match(Option.fromNullable(message), {
+            onNone: (): UploadPlacement => ({}),
+            onSome: ({ id }): UploadPlacement => ({ memberChatMessageId: id }),
+          }),
+        ),
+      ),
+    ),
+    Match.orElse(() => Effect.succeed<UploadPlacement>({})),
+  );
+});
+
 interface CopyUploadOptions {
   memberId: string;
   sourceId: string;
   location: UploadLocation;
   locationId: string;
+  placement: UploadPlacement;
 }
 
 export const copyUpload = Effect.fn("files.copyUpload")(function* (options: CopyUploadOptions) {
@@ -51,6 +109,7 @@ export const copyUpload = Effect.fn("files.copyUpload")(function* (options: Copy
     copiedFromId: source.id,
     uploadLocation: options.location,
     locationId: options.locationId,
+    ...options.placement,
     bucket: "aphrodite",
     objectUrl,
     status: "Uploaded",

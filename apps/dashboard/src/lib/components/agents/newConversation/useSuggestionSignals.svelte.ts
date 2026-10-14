@@ -7,7 +7,7 @@ import type {
   UnfinishedConversationRow,
 } from "./engine";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
-import { contentToPlainText } from "@reintersect/tiptap-svelte";
+import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
 import { queries } from "@reintersect/zero";
 import { createQuery } from "@tanstack/svelte-query";
 import { Array, Duration, Option, pipe, Schema } from "effect";
@@ -116,7 +116,9 @@ class SuggestionSignals {
       Array.filterMap(this.#posts.current ?? [], (post) =>
         pipe(
           Schema.decodeUnknownOption(JsonContentSchema)(post.title),
-          Option.map((content) => contentToPlainText(content, "title")),
+          Option.map((title) =>
+            conversationTitleLabel({ title, aiGeneratedTitle: post.aiGeneratedTitle }, ""),
+          ),
           Option.filter((title) => title.length > 0),
           Option.map((title): readonly [string, StarterPost] => [
             post.id,

@@ -45,6 +45,8 @@ const UNKNOWN_MEMBER_NAME = "Teammate";
 const UNKNOWN_CIRCLE_NAME = "Circle";
 const UNKNOWN_REPOSITORY_NAME = "Repository";
 
+const UNKNOWN_PAIR_NAME = "Direct conversation";
+
 const summaryKindOf = (value: string | null) =>
   value === "model" || value === "fallback" ? value : null;
 
@@ -103,6 +105,7 @@ export const getScopeProfiles = Effect.fn("agentMemory.getScopeProfiles")(functi
                 circle: () => row.team?.name ?? UNKNOWN_CIRCLE_NAME,
                 workspace: () => row.organization.name,
                 repository: () => row.repositoryFullName ?? UNKNOWN_REPOSITORY_NAME,
+                pair: () => UNKNOWN_PAIR_NAME,
               }),
             ),
             summary: row.summary,

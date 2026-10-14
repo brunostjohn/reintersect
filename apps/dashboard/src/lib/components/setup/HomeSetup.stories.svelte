@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { userEvent, within } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import {
     storyExportPart,
     storyImportRow,
@@ -17,6 +17,28 @@
   const FRAME = "mx-auto flex w-full max-w-[704px] flex-col gap-6 px-4 py-10 sm:px-10";
   const noop = () => undefined;
   const phoneViewport = { viewport: { value: "mobile1", isRotated: false } };
+
+  const sayHiStep = () => document.body.querySelector('[data-setup-item="first-post"]');
+
+  const offersSayHi = async () => {
+    const step = await waitFor(() => {
+      const found = sayHiStep();
+
+      if (!found) throw new Error("The Say hi step has not rendered");
+
+      return found;
+    });
+
+    await expect(step.textContent).toContain("Say hi in");
+    await expect(step.getAttribute("href")).toBe("/circles/general");
+  };
+
+  const ticksSayHi = async () => {
+    await waitFor(() =>
+      expect(document.body.querySelector('[data-setup-item="decision"]')).not.toBeNull(),
+    );
+    await expect(sayHiStep()).toBeNull();
+  };
 
   const expandChatImport = async () => {
     const body = within(document.body);
@@ -95,7 +117,25 @@
   </div>
 {/snippet}
 
-<Story name="Checklist, incomplete">
+<Story name="Checklist, incomplete" play={offersSayHi}>
+  <HomeSetupPlayground scenario="incomplete">
+    <div class={FRAME}>
+      <HomeSetupStory />
+      {@render inboxStart()}
+    </div>
+  </HomeSetupPlayground>
+</Story>
+
+<Story name="Checklist after saying hi in General" play={ticksSayHi}>
+  <HomeSetupPlayground scenario="saidHi">
+    <div class={FRAME}>
+      <HomeSetupStory />
+      {@render inboxStart()}
+    </div>
+  </HomeSetupPlayground>
+</Story>
+
+<Story name="Checklist, incomplete on a phone" globals={phoneViewport} play={offersSayHi}>
   <HomeSetupPlayground scenario="incomplete">
     <div class={FRAME}>
       <HomeSetupStory />

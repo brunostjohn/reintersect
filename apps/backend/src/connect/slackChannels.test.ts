@@ -640,4 +640,45 @@ describe("chooseChannel", () => {
       expect(slack.calls.map(({ method }) => method)).not.toContain("pinMessage");
     }).pipe(Effect.provide(withSlack(slack)));
   });
+
+  it.effect("makes a conversations-only circle a chat circle when its channel connects", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      const { teamId, token } = yield* seedSlackInvite;
+
+      yield* db.team.update({ where: { id: teamId }, data: { kind: "posts" } });
+
+      const { nonce } = yield* installSlackFromInvite(token);
+
+      yield* chooseChannel({ nonce, channelId: "C0RANDOM" });
+
+      const team = yield* db.team.findUniqueOrThrow({ where: { id: teamId } });
+      const captures = yield* posthog.getCapturedEvents;
+
+      expect(team.kind).toBe("chat");
+      expect(captures.filter(({ event }) => event === "circle_kind_changed")).toMatchObject([
+        { properties: { from_kind: "posts", to_kind: "chat", via: "connect" } },
+      ]);
+    }).pipe(Effect.provide(withSlack(makeSlackFake()))),
+  );
+
+  it.effect("leaves a chat circle's kind alone when its channel connects", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      const { teamId, token } = yield* seedSlackInvite;
+      const { nonce } = yield* installSlackFromInvite(token);
+
+      yield* chooseChannel({ nonce, channelId: "C0RANDOM" });
+
+      const team = yield* db.team.findUniqueOrThrow({ where: { id: teamId } });
+      const captures = yield* posthog.getCapturedEvents;
+
+      expect(team.kind).toBe("chat");
+      expect(captures.filter(({ event }) => event === "circle_kind_changed")).toEqual([]);
+    }).pipe(Effect.provide(withSlack(makeSlackFake()))),
+  );
 });

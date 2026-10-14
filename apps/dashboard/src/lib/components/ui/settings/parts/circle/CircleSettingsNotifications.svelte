@@ -5,9 +5,11 @@
   import { RadioGroup, Switch } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import {
-    CIRCLE_NOTIFICATION_MODES,
-    describeCircleMute,
-  } from "$lib/components/teams/circleNotificationCopy";
+    ChatNotificationModeSection,
+    useCircleChatSettings,
+  } from "$lib/components/circleChat/settings";
+  import { describeNotificationMute } from "$lib/components/notifications/notificationMuteCopy";
+  import { CIRCLE_NOTIFICATION_MODES } from "$lib/components/teams/circleNotificationCopy";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
   import { useCircleNotificationMute, useCirclePermissions } from "$lib/hooks";
   import CircleAppStreamSubscriptions from "./CircleAppStreamSubscriptions.svelte";
@@ -30,6 +32,7 @@
       ? memberQuery.current
       : undefined,
   );
+  const circleChat = useCircleChatSettings(() => slug);
   const circleMute = useCircleNotificationMute(() => ({
     member,
     teamSlug: slug,
@@ -44,7 +47,7 @@
   );
   const muteDescription = $derived(
     circleMute.isMuted
-      ? describeCircleMute(circleMute)
+      ? describeNotificationMute(circleMute)
       : m.settings_circle_notifications_mute_description(),
   );
 
@@ -62,38 +65,44 @@
   description={m.settings_circle_notifications_description()}
 >
   {#if member}
-    <div class="space-y-2">
-      <h2 id="circle-notification-mode" class="text-sm font-medium text-muted-foreground">
-        {m.settings_circle_notifications_mode_heading()}
-      </h2>
-      <RadioGroup.Root
-        value={selectedMode}
-        onValueChange={setMode}
-        disabled={updateNotificationMode.isPending}
-        aria-labelledby="circle-notification-mode"
-        class="gap-0 overflow-hidden rounded-xl border border-muted-foreground/20"
-      >
-        {#each CIRCLE_NOTIFICATION_MODES as mode, index (mode.value)}
-          {#if index > 0}
-            <div class="border-t border-border/70"></div>
-          {/if}
-          <label
-            for={`circle-notification-mode-${mode.value}`}
-            class="flex cursor-pointer items-center gap-4 px-4 py-4 transition-colors active:bg-muted [@media(hover:hover)]:hover:bg-accent/40 sm:px-5"
-          >
-            <span class="min-w-0 flex-1 select-none">
-              <span class="block text-sm font-medium">{mode.title}</span>
-              <span class="mt-px block text-[13px] text-muted-foreground">{mode.description}</span>
-            </span>
-            <RadioGroup.Item
-              id={`circle-notification-mode-${mode.value}`}
-              value={mode.value}
-              class="shrink-0"
-            />
-          </label>
-        {/each}
-      </RadioGroup.Root>
-    </div>
+    {#if circleChat.state === "chat" && circle && circleChat.notificationMode}
+      <ChatNotificationModeSection teamId={circle.id} mode={circleChat.notificationMode} />
+    {:else if circleChat.state !== "pending"}
+      <div class="space-y-2">
+        <h2 id="circle-notification-mode" class="text-sm font-medium text-muted-foreground">
+          {m.settings_circle_notifications_mode_heading()}
+        </h2>
+        <RadioGroup.Root
+          value={selectedMode}
+          onValueChange={setMode}
+          disabled={updateNotificationMode.isPending}
+          aria-labelledby="circle-notification-mode"
+          class="gap-0 overflow-hidden rounded-xl border border-muted-foreground/20"
+        >
+          {#each CIRCLE_NOTIFICATION_MODES as mode, index (mode.value)}
+            {#if index > 0}
+              <div class="border-t border-border/70"></div>
+            {/if}
+            <label
+              for={`circle-notification-mode-${mode.value}`}
+              class="flex cursor-pointer items-center gap-4 px-4 py-4 transition-colors active:bg-muted [@media(hover:hover)]:hover:bg-accent/40 sm:px-5"
+            >
+              <span class="min-w-0 flex-1 select-none">
+                <span class="block text-sm font-medium">{mode.title}</span>
+                <span class="mt-px block text-[13px] text-muted-foreground"
+                  >{mode.description}</span
+                >
+              </span>
+              <RadioGroup.Item
+                id={`circle-notification-mode-${mode.value}`}
+                value={mode.value}
+                class="shrink-0"
+              />
+            </label>
+          {/each}
+        </RadioGroup.Root>
+      </div>
+    {/if}
 
     <div class="mt-8 overflow-hidden rounded-xl border border-muted-foreground/20">
       <div class="flex items-center gap-4 px-4 py-4 sm:px-5">
@@ -108,7 +117,7 @@
           class="shrink-0"
           checked={circleMute.isMuted}
           disabled={!circleMute.isReady || circleMute.isPending}
-          onCheckedChange={(muted) => void circleMute.setMute(muted ? "indefinite" : null)}
+          onCheckedChange={(muted) => void circleMute.setMute({ preset: muted ? "indefinite" : null })}
         />
       </div>
     </div>

@@ -215,6 +215,30 @@ describe("transformForPeer", () => {
     }),
   );
 
+  it.effect("carries a GIF across as the image it is and names an upload with no copy", () =>
+    Effect.gen(function* () {
+      const gif = {
+        type: "image",
+        attrs: { src: "https://media.klipy.com/party.gif", alt: "Party", title: null },
+      };
+      const content: JSONContent = documentNode([
+        paragraphNode([textNode("Shipped.")]),
+        gif,
+        { type: "image", attrs: { id: "upload-4", src: "upload-4", title: null, alt: "Chart" } },
+      ]);
+
+      const result = yield* transformForPeer({ content, type: "posts", copies: NO_COPIES, scope });
+
+      expect(result).toEqual(
+        documentNode([
+          paragraphNode([textNode("Shipped.")]),
+          gif,
+          paragraphNode([textNode("Chart")]),
+        ]),
+      );
+    }),
+  );
+
   it.effect("carries tables and live embeds natively, pointing moments in cells at copies", () =>
     Effect.gen(function* () {
       const moment = (assetId: string) => ({

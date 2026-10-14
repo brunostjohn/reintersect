@@ -1,4 +1,5 @@
 import type { ModelProvider } from "@reintersect/database";
+import type { AiPromptRef } from "@reintersect/effect/services";
 import type { ToolSet } from "ai";
 import type { Effect, Option } from "effect";
 import type { MemorySubscriptionRoute } from "#memory/subscriptionExtraction";
@@ -32,6 +33,12 @@ export class CircleAgentModelFailedError extends Schema.TaggedError<CircleAgentM
 
 export type CircleAgentModelRoute = MemorySubscriptionRoute;
 
+export interface CircleAgentLoopLabel {
+  readonly spanName: string;
+  readonly feature: string;
+  readonly prompt: AiPromptRef;
+}
+
 export interface RunCircleAgentLoopOptions {
   readonly route: CircleAgentModelRoute;
   readonly instructions: string;
@@ -39,6 +46,7 @@ export interface RunCircleAgentLoopOptions {
   readonly images: ReadonlyArray<CircleAgentRequestImage>;
   readonly tools: ToolSet;
   readonly stopToolNames: ReadonlyArray<string>;
+  readonly label?: CircleAgentLoopLabel;
 }
 
 export interface RunCircleAgentOutcomeLoopOptions extends RunCircleAgentLoopOptions {

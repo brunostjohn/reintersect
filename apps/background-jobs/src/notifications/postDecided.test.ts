@@ -11,6 +11,7 @@ import {
 } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
+import { MemoryFeatureGateOverride } from "#memory/flag";
 import { PostDecidedNotification } from "#notifications/postDecided";
 
 const POST_ID = "post-1";
@@ -30,9 +31,45 @@ const notificationTestLayer = (prismaLayer: Layer.Layer<PrismaService>) =>
   Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, S3TestLayer, WebPushTestLayer);
 
 describe("PostDecidedNotification", () => {
+  it.effect("leaves a chat circle's decision to the loop digest", () => {
+    const findMany = vi.fn(() => Effect.succeed([{ teamMember: { memberId: "recipient-1" } }]));
+    const createManyAndReturn = vi.fn();
+    const prismaLayer = Layer.succeed(PrismaService, {
+      conversationCard: { findUnique: () => Effect.succeed({ teamId: "team-1" }) },
+      team: {
+        findUnique: () =>
+          Effect.succeed({
+            id: "team-1",
+            orgId: "org-1",
+            kind: "chat",
+            slug: "customer-support",
+            name: "Customer Support",
+            emoji: "🤵🏽‍♀️",
+            connectPeer: null,
+          }),
+      },
+      teamMessageBoardPostSubscriber: { findMany },
+      notification: { createManyAndReturn },
+    } as never);
+
+    return Effect.gen(function* () {
+      yield* notification.run(
+        { postId: POST_ID, decisionId: DECISION_ID },
+        { actorId: RESOLVER_ID },
+      );
+
+      expect(findMany).not.toHaveBeenCalled();
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    }).pipe(
+      Effect.locally(MemoryFeatureGateOverride, true),
+      Effect.provide(notificationTestLayer(prismaLayer)),
+    );
+  });
+
   it.effect("uses the resolver's first name and profile image", () => {
     const createManyAndReturn = vi.fn(() => Effect.succeed([]));
     const prismaLayer = Layer.succeed(PrismaService, {
+      conversationCard: { findUnique: () => Effect.succeed(null) },
       teamMessageBoardPostSubscriber: {
         findMany: () => Effect.succeed([{ teamMember: { memberId: "recipient-1" } }]),
       },
@@ -89,6 +126,7 @@ describe("PostDecidedNotification", () => {
   it.effect("describes a replacement decision as an update", () => {
     const createManyAndReturn = vi.fn(() => Effect.succeed([]));
     const prismaLayer = Layer.succeed(PrismaService, {
+      conversationCard: { findUnique: () => Effect.succeed(null) },
       teamMessageBoardPostSubscriber: {
         findMany: () => Effect.succeed([{ teamMember: { memberId: "recipient-1" } }]),
       },
@@ -141,6 +179,7 @@ describe("PostDecidedNotification", () => {
     const findFirst = vi.fn(() => Effect.succeed(null));
     const createManyAndReturn = vi.fn();
     const prismaLayer = Layer.succeed(PrismaService, {
+      conversationCard: { findUnique: () => Effect.succeed(null) },
       teamMessageBoardPostSubscriber: {
         findMany: () => Effect.succeed([{ teamMember: { memberId: RESOLVER_ID } }]),
       },
@@ -167,6 +206,7 @@ describe("PostDecidedNotification", () => {
   it.effect("does not persist after the decision is removed", () => {
     const createManyAndReturn = vi.fn();
     const prismaLayer = Layer.succeed(PrismaService, {
+      conversationCard: { findUnique: () => Effect.succeed(null) },
       teamMessageBoardPostSubscriber: {
         findMany: () => Effect.succeed([{ teamMember: { memberId: "recipient-1" } }]),
       },

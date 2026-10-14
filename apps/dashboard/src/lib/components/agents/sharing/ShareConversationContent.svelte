@@ -12,6 +12,7 @@
   import ShareSearchInput from "./ShareSearchInput.svelte";
   import {
     alreadySharedMatches,
+    SHARE_PEOPLE_QUERY_LIMIT,
     searchTerms,
     shareableCircles,
     shareablePeople,
@@ -37,7 +38,10 @@
   const staged = new SvelteMap<string, StagedShare>();
 
   const orgMembers = useZeroQuery(() =>
-    queries.orgs.orgMembers({ search: searchValue.current.trim() || undefined }),
+    queries.orgs.orgMembers({
+      search: searchValue.current.trim() || undefined,
+      limit: SHARE_PEOPLE_QUERY_LIMIT,
+    }),
   );
 
   const shares = useConversationShares(() => ({ conversationId, onLeft }));

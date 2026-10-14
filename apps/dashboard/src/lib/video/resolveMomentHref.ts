@@ -32,7 +32,9 @@ const locateReply = (zero: MomentZero, id: string) =>
   resolveCachedOrComplete({
     read: (options) => zero.run(queries.replies.location({ id }), options),
     resolve: (reply): MomentTarget | undefined =>
-      reply && { postId: reply.postId, replyId: reply.id, parentReplyId: reply.repliesToId },
+      reply?.postId
+        ? { postId: reply.postId, replyId: reply.id, parentReplyId: reply.repliesToId }
+        : undefined,
   });
 
 const locateAgentConversation = (zero: MomentZero, id: string) =>

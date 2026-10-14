@@ -36,6 +36,7 @@ export interface ConversationRow {
   readonly id: string;
   readonly teamId: string;
   readonly title: unknown;
+  readonly aiGeneratedTitle?: string | null;
   readonly updatedAt: Date;
 }
 

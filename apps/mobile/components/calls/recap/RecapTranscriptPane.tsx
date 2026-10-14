@@ -76,7 +76,7 @@ const TranscriptRow = ({ segment, previous, person, highlighted }: TranscriptRow
 
 export interface RecapTranscriptPaneProps {
   callId: string;
-  teamId: string;
+  teamId: string | null;
   transcriptVersion: number;
   transcribing: boolean;
   people: ReadonlyMap<string, CallPerson>;

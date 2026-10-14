@@ -1,4 +1,4 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/zero";
 import {
   COMPACTION_SYSTEM_EVENT_KIND,
   EXECUTE_SYSTEM_EVENT_KIND,
@@ -41,6 +41,13 @@ const SEARCH_CONVERSATIONS_DEFAULT_LIMIT = 8;
 
 const CHAT_CARD_PARTICIPANT_LIMIT = 3;
 
+const LISTED_SUMMARY_LIMIT = 1;
+
+const withListedOutcome = <TReturn>(q: Query<"memberAgentConversation", LiveSchema, TReturn>) =>
+  withCodingRelated(q).related("summaries", (summary) =>
+    summary.where("deletedAt", "IS", null).orderBy("createdAt", "desc").limit(LISTED_SUMMARY_LIMIT),
+  );
+
 export const aiQueries = {
   modelProviders: defineQuery(Schema.Struct({}), ({ ctx }) =>
     builder.thirdPartyModelAuth.where("userId", "=", ctx.userId).related("scopedLimits"),
@@ -66,25 +73,29 @@ export const aiQueries = {
       filter: Schema.optional(AgentConversationFilterSchema),
     }),
     ({ args: { id, filter }, ctx }) =>
-      withConversationRelated(ctx)(
-        withConversationFilter(
-          filter,
-          ctx,
-        )(
-          accessibleAgentConversationById(
+      withListedOutcome(
+        withConversationRelated(ctx)(
+          withConversationFilter(
+            filter,
             ctx,
-            id,
-          )(builder.memberAgentConversation).where("parentId", "IS", null),
+          )(
+            accessibleAgentConversationById(
+              ctx,
+              id,
+            )(builder.memberAgentConversation).where("parentId", "IS", null),
+          ),
         ),
       ).one(),
   ),
   conversationsByIds: defineQuery(
     Schema.Struct({ ids: Schema.Array(Schema.String) }),
     ({ args: { ids }, ctx }) =>
-      withConversationRelated(ctx)(
-        accessibleAgentConversation(ctx)(builder.memberAgentConversation)
-          .where("parentId", "IS", null)
-          .where("id", "IN", [...ids]),
+      withListedOutcome(
+        withConversationRelated(ctx)(
+          accessibleAgentConversation(ctx)(builder.memberAgentConversation)
+            .where("parentId", "IS", null)
+            .where("id", "IN", [...ids]),
+        ),
       ),
   ),
   conversationsForPost: defineQuery(
@@ -166,15 +177,17 @@ export const aiQueries = {
     }).pipe(WithPagination({ optional: true })),
     ({ args: { filter, limit, start, dir }, ctx }) =>
       paginateOptional(
-        withConversationRelated(ctx)(
-          withConversationFilter(
-            filter,
-            ctx,
-          )(
-            accessibleAgentConversation(ctx)(builder.memberAgentConversation).where(
-              "parentId",
-              "IS",
-              null,
+        withListedOutcome(
+          withConversationRelated(ctx)(
+            withConversationFilter(
+              filter,
+              ctx,
+            )(
+              accessibleAgentConversation(ctx)(builder.memberAgentConversation).where(
+                "parentId",
+                "IS",
+                null,
+              ),
             ),
           ),
         ),

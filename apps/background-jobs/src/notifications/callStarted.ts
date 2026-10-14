@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { externalDisplayName } from "@reintersect/effect/calls";
 import { S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option, Schema } from "effect";
+import { formatCallTime } from "#calls/display";
 import { createNotification } from "#lib/notifications/index";
 import {
   CALL_NOTIFICATION_TAGS,
@@ -10,8 +11,51 @@ import {
 import {
   resolveCallConversationRecipients,
   resolveInvitedCallRecipients,
+  resolvePlannedPairPartner,
 } from "#notifications/callRecipients";
+import { loadPairCallContent } from "#notifications/pairCallContent";
 import { NotificationKeys } from "#notifications/utils";
+
+interface PairCallStartedOptions {
+  readonly callId: string;
+  readonly startedByMemberId: string | undefined;
+}
+
+const pairCallStarted = Effect.fn("CallStartedNotification.pair")(function* ({
+  callId,
+  startedByMemberId,
+}: PairCallStartedOptions) {
+  const content = yield* Effect.transposeMapOption(
+    Option.fromNullable(startedByMemberId),
+    (memberId) => loadPairCallContent({ callId, memberId, memberIs: "partner" }),
+  ).pipe(Effect.map(Option.flatten));
+
+  if (Option.isNone(content)) return;
+
+  const { call, callTitle, partner, timeZone, avatar, tags, deleteKeys, readKeys, data } =
+    content.value;
+
+  if (call.status !== "live" || call.scheduledFor === null) return;
+
+  const starterName = partner.firstName?.trim() || partner.name;
+
+  return {
+    tags,
+    deleteKeys,
+    readKeys,
+    subject: callTitle
+      ? `${starterName} started “${callTitle}”`
+      : `${starterName} started your call`,
+    body: `Planned for ${formatCallTime({ at: call.scheduledFor, timeZone })}.`,
+    avatar,
+    data: {
+      ...data,
+      workflow: "call-started",
+      actor: { id: partner.id, firstName: partner.firstName, lastName: partner.lastName },
+    },
+    redirectUrl: content.value.redirectUrl,
+  };
+});
 
 export const CallStartedNotification = createNotification({
   id: "call-started",
@@ -24,7 +68,14 @@ export const CallStartedNotification = createNotification({
   }),
   membersToNotify: ({ callId, excludedMemberIds, invitedMemberIds }, { actorId }) =>
     Option.match(Option.fromNullable(invitedMemberIds), {
-      onNone: () => resolveCallConversationRecipients({ actorId, callId, excludedMemberIds }),
+      onNone: () =>
+        resolveCallConversationRecipients({ actorId, callId, excludedMemberIds }).pipe(
+          Effect.flatMap((members) =>
+            Array.isNonEmptyArray(members)
+              ? Effect.succeed(members)
+              : resolvePlannedPairPartner({ actorId, callId }),
+          ),
+        ),
       onSome: (invited) =>
         resolveInvitedCallRecipients({
           callId,
@@ -45,7 +96,9 @@ export const CallStartedNotification = createNotification({
     const { getFileIfKey } = yield* S3Service;
 
     const content = yield* loadCallNotificationContent(callId);
-    if (Option.isNone(content) || content.value.call.status !== "live") return;
+
+    if (Option.isNone(content)) return yield* pairCallStarted({ callId, startedByMemberId });
+    if (content.value.call.status !== "live") return;
 
     const { call, callTitle, conversationTitle, data, redirectUrl } = content.value;
     const memberStarter = yield* Option.match(Option.fromNullable(startedByMemberId), {

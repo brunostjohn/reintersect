@@ -5,6 +5,7 @@ import type { CreateEpisodeDigestContentOptions } from "./runNotificationEpisode
 import type { CreateNotificationContext, Notification, NotificationEpisodeFollowUp } from "./types";
 import { captureException } from "@sentry/bun";
 import { Array, Cause, Effect, pipe, Schema } from "effect";
+import { joinedEpisodeRows, recordEpisodeActivity } from "./activityEpisode";
 import { createOrLoadNotificationEpisodes } from "./notificationEpisode";
 import {
   deliverNotificationEpisodes,
@@ -153,6 +154,9 @@ export const createNotificationEpisode = <
           groupId,
           notificationType: id,
         });
+        yield* recordEpisodeActivity(
+          joinedEpisodeRows({ acceptedEpisodes, created, episodes, notificationType: id }),
+        );
 
         yield* Effect.gen(function* () {
           const createdMemberIds = pipe(

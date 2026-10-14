@@ -18,10 +18,11 @@ import {
 import { sanitizeViewerDocument } from "@reintersect/tiptap/server";
 import { Array, DateTime, Effect, HashMap, Match, Option, Record, Schema } from "effect";
 import { DbError } from "#errors/index";
+import { opensInChat, VIEW_CHAT_PLACE_SELECT } from "./viewChat";
 import { loadViewDocumentScope } from "./viewDocument";
 import { viewPath } from "./viewPaths";
 import { optionalDateTime, toViewAuthor } from "./viewSummary";
-import { visiblePostsWhere, visibleReplyWhere } from "./viewVisibility";
+import { visibleCommentWhere, visiblePostsWhere } from "./viewVisibility";
 
 type ViewQuote = ConnectViewResources["quotes"][string];
 
@@ -124,8 +125,8 @@ export const loadViewQuotes = Effect.fn("connect.view.quotes")(function* ({
         select: QUOTED_MESSAGE_SELECT,
       }),
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: idsOf("reply") }, ...visibleReplyWhere(visibility) },
-        select: { ...QUOTED_MESSAGE_SELECT, postId: true },
+        where: { id: { in: idsOf("reply") }, ...visibleCommentWhere(visibility) },
+        select: { ...QUOTED_MESSAGE_SELECT, postId: true, ...VIEW_CHAT_PLACE_SELECT },
       }),
     ],
     { concurrency: 2 },
@@ -165,7 +166,14 @@ export const loadViewQuotes = Effect.fn("connect.view.quotes")(function* ({
             context,
             scope,
             author: reply.author,
-            viewerPath: viewPath({ context, target: { postId: reply.postId, replyId: reply.id } }),
+            viewerPath: viewPath({
+              context,
+              target: {
+                postId: reply.postId,
+                replyId: reply.id,
+                streamed: opensInChat(reply),
+              },
+            }),
             sourceKind: "reply",
             message: Option.some(reply),
           }),

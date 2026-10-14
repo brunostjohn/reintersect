@@ -1,3 +1,5 @@
+import type { PublicLinkShape } from "#types/publicLinkKind";
+
 export type PublicLinkSource =
   | {
       readonly kind: "post";
@@ -23,6 +25,23 @@ export type PublicLinkSource =
       readonly kind: "passport";
       readonly memberId: string;
       readonly nodeCount: number;
+    }
+  | {
+      readonly kind: "chatMessage";
+      readonly messageId: string;
+      readonly teamId: string;
+      readonly editedAt: number | null;
+      readonly unsupported: boolean;
+    }
+  | {
+      readonly kind: "chatConversation";
+      readonly postId: string;
+      readonly teamId: string;
+      readonly messageCount: number;
+      readonly cardRevision: number;
+      readonly phaseChangedAt: number;
+      readonly currentDecisionId: string | null;
+      readonly unsupported: boolean;
     };
 
 export type PublicLinkKind = PublicLinkSource["kind"];
@@ -36,7 +55,12 @@ export type PublicLinkEntry =
   | "decision_menu"
   | "decision_chip"
   | "chat_share"
-  | "passport_chrome";
+  | "passport_chrome"
+  | "message_menu"
+  | "message_chip"
+  | "conversation_menu"
+  | "conversation_chip"
+  | "conversation_row_menu";
 
 export interface PublicLinkGateCircle {
   readonly external: boolean;
@@ -53,12 +77,20 @@ export type PublicLinkGateTarget =
       readonly kind: "agentChat" | "passport";
       readonly ownerMemberId: string;
       readonly viewerMemberId: string;
+    }
+  | {
+      readonly kind: "chatMessage" | "chatConversation";
+      readonly circle: PublicLinkGateCircle;
+      readonly unsupported: boolean;
+      readonly chatSurface: boolean;
     };
 
 export interface PublicLinkSnapshotState {
   readonly includeReplies: boolean;
   readonly sourceCountAtSnapshot: number;
   readonly decisionId: string | null;
+  readonly shape: PublicLinkShape;
+  readonly snapshotAt: number;
 }
 
 export type PublicLinkFreshness =
@@ -66,4 +98,6 @@ export type PublicLinkFreshness =
   | { readonly tag: "newReplies"; readonly count: number }
   | { readonly tag: "newMessages"; readonly count: number }
   | { readonly tag: "newThings"; readonly count: number }
-  | { readonly tag: "newVersion" };
+  | { readonly tag: "newVersion" }
+  | { readonly tag: "movedOn" }
+  | { readonly tag: "edited" };

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UserPlus from "@lucide/svelte/icons/user-plus";
   import { m } from "@reintersect/copy/messages";
   import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -8,13 +9,6 @@
 
   const INVITE_DESCRIPTION = m.settings_workspace_invite_description();
   const INVITE_LANDING_LINE = m.settings_workspace_invite_landing_line();
-
-  interface Props {
-    disabled?: boolean;
-    buttonClass?: string;
-  }
-
-  const { disabled = false, buttonClass = "" }: Props = $props();
 
   const open = useQueryState("invite", parseAsBoolean.withDefault(false));
   const landing = useQueryState("landing", parseAsString);
@@ -93,13 +87,12 @@
 
 {#snippet trigger(props: Record<string, unknown>)}
   <Button
-    aria-label={m.settings_workspace_invite_trigger_label()}
     {...props}
-    class={["ml-auto", buttonClass]}
-    variant="secondary"
-    {disabled}
-    >{m.common_actions_invite()}</Button
+    class="w-full bg-brand-600 text-white shadow-sm hover:bg-brand-700 @sm/settings:w-auto"
   >
+    <UserPlus aria-hidden="true" />
+    {m.common_labels_invite_people()}
+  </Button>
 {/snippet}
 
 {#snippet inviteForm()}

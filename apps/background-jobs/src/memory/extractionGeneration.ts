@@ -4,7 +4,7 @@ import type {
   MemoryExtractionWire,
   MemoryValidationIssue,
 } from "@reintersect/agent-memory";
-import type { TokenUsage } from "@reintersect/effect/services";
+import type { AgentMemoryExtractionTrigger, TokenUsage } from "@reintersect/effect/services";
 import type { MemoryBilledTo, MemoryModelCallRecord, MemoryModelRoute } from "#memory/types";
 import {
   decodeMemoryExtraction,
@@ -97,6 +97,7 @@ export interface AttemptMemoryExtractionOptions {
   readonly now: Date;
   readonly source: MemoryExtractionSource;
   readonly route?: MemoryModelRoute;
+  readonly trigger?: AgentMemoryExtractionTrigger;
 }
 
 const MEMORY_ZERO_YIELD_RETRY_MIN_CHARS = 200;
@@ -110,7 +111,7 @@ const personCharacters = (modelInput: {
   );
 
 export const attemptMemoryExtraction = Effect.fn("memory.extract.attempt")(
-  function* ({ now, route = OPENROUTER_ROUTE, source }: AttemptMemoryExtractionOptions) {
+  function* ({ now, route = OPENROUTER_ROUTE, source, trigger }: AttemptMemoryExtractionOptions) {
     const { identities, modelInput, registry } = projectMemorySource(source);
 
     const decodeWire = (wire: Parameters<typeof decodeMemoryExtraction>[0]["wire"]) =>
@@ -122,7 +123,7 @@ export const attemptMemoryExtraction = Effect.fn("memory.extract.attempt")(
         mode: source.mode,
         now,
       });
-    const first = yield* extractMemories({ mode: source.mode, modelInput, route });
+    const first = yield* extractMemories({ mode: source.mode, modelInput, route, trigger });
     const firstDecoded = decodeWire(first.wire);
     const retry =
       !firstDecoded.repairable &&
@@ -131,7 +132,9 @@ export const attemptMemoryExtraction = Effect.fn("memory.extract.attempt")(
 
     yield* Effect.annotateCurrentSpan({ "memory.zero_yield.retried": retry });
 
-    const second = retry ? yield* extractMemories({ mode: source.mode, modelInput, route }) : first;
+    const second = retry
+      ? yield* extractMemories({ mode: source.mode, modelInput, route, trigger })
+      : first;
     const initial = second;
     const decoded = retry ? decodeWire(second.wire) : firstDecoded;
     const earlier = retry ? [toCallRecord(first)] : [];
@@ -151,6 +154,7 @@ export const attemptMemoryExtraction = Effect.fn("memory.extract.attempt")(
       mode: source.mode,
       modelInput,
       route: repairRoute,
+      trigger,
       validationError: describeMemoryValidationIssues(decoded.issues),
     });
 

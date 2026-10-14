@@ -12,6 +12,7 @@ import { DESKTOP_CONTEXT_OPTIONS, PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/br
 const test = isolatedTest.extend<{ circle: TestCircle }>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],

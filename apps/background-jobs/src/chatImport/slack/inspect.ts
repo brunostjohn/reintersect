@@ -1,9 +1,11 @@
 import type { ImportWindow } from "@reintersect/chat-import";
 import type { ZipArchive } from "@reintersect/chat-import/zip";
 import type { DayFile, ExportManifest } from "@reintersect/slack-export";
+import type { ChannelKindEvidenceRow } from "#chatImport/channelKind/evidence";
 import type { ChannelActivityEvidence } from "#chatImport/slack/activityEvidence";
 import type { ChatImportRow } from "#chatImport/types";
 import { computeWindow } from "@reintersect/chat-import";
+import { channelShape } from "@reintersect/chat-import/channelKind";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import {
@@ -11,13 +13,16 @@ import {
   decodeDayFile,
   detectIntegrations,
   readExportManifest,
+  slackShapeMessages,
 } from "@reintersect/slack-export";
 import { Array, Clock, Effect, Number, Option, pipe } from "effect";
+import { writeKindEvidence } from "#chatImport/channelKind/evidence";
 import {
   mergeChannelSharing,
   refreshSnapshotCounts,
   upsertSnapshotChannels,
 } from "#chatImport/channels";
+import { chatModeFlag } from "#chatImport/chatMode";
 import { SLACK_EXPORT_DAY_FILE_MAX_BYTES } from "#chatImport/constants";
 import { openExportPart } from "#chatImport/exportArchive";
 import { failExportPart, isReadyForMessages } from "#chatImport/messagesTrack";
@@ -32,6 +37,10 @@ import { botUserIdsOf } from "#chatImport/slack/snapshotMapping";
 const EVIDENCE_DAY_FILES = 3;
 
 const EVIDENCE_MESSAGES = 300;
+
+const KIND_EVIDENCE_DAY_FILES = 45;
+
+type DayMessage = Parameters<typeof slackShapeMessages>[0][number];
 
 const dateStart = (date: string) => new Date(`${date}T00:00:00.000Z`);
 
@@ -80,6 +89,29 @@ interface NewestMessagesOptions {
   readonly window: ImportWindow;
 }
 
+interface ReadDayMessagesOptions {
+  readonly archive: ZipArchive;
+  readonly entryName: string;
+}
+
+const readDayMessages = ({ archive, entryName }: ReadDayMessagesOptions) => {
+  const skip = ({ _tag }: { readonly _tag: string }) =>
+    Effect.logWarning("Skipped an unreadable Slack day file for activity", {
+      entryName,
+      cause: _tag,
+    }).pipe(Effect.as([]));
+
+  return archive.readEntry(entryName, { maxBytes: SLACK_EXPORT_DAY_FILE_MAX_BYTES }).pipe(
+    Effect.flatMap((bytes) => decodeDayFile({ entryName, bytes })),
+    Effect.map(({ messages }) => Array.reverse(messages)),
+    Effect.catchTags({
+      ZipEntryReadError: skip,
+      ZipEntryTooLargeError: skip,
+      ExportDecodeError: skip,
+    }),
+  );
+};
+
 const newestMessages = Effect.fn("chatImport.newestExportMessages")(function* ({
   archive,
   dayFiles,
@@ -90,37 +122,56 @@ const newestMessages = Effect.fn("chatImport.newestExportMessages")(function* ({
     Array.takeRight(EVIDENCE_DAY_FILES),
     Array.reverse,
   );
-  const perFile = yield* Effect.forEach(files, ({ entryName }) => {
-    const skip = ({ _tag }: { readonly _tag: string }) =>
-      Effect.logWarning("Skipped an unreadable Slack day file for activity", {
-        entryName,
-        cause: _tag,
-      }).pipe(Effect.as([]));
-
-    return archive.readEntry(entryName, { maxBytes: SLACK_EXPORT_DAY_FILE_MAX_BYTES }).pipe(
-      Effect.flatMap((bytes) => decodeDayFile({ entryName, bytes })),
-      Effect.map(({ messages }) => Array.reverse(messages)),
-      Effect.catchTags({
-        ZipEntryReadError: skip,
-        ZipEntryTooLargeError: skip,
-        ExportDecodeError: skip,
-      }),
-    );
-  });
+  const perFile = yield* Effect.forEach(files, ({ entryName }) =>
+    readDayMessages({ archive, entryName }),
+  );
 
   return Array.take(Array.flatten(perFile), EVIDENCE_MESSAGES);
+});
+
+const kindSample = Effect.fn("chatImport.exportKindSample")(function* ({
+  archive,
+  dayFiles,
+  window,
+}: NewestMessagesOptions) {
+  const files = pipe(
+    Array.filter(dayFiles, (file) => dayFileMayOverlap(file.date, window)),
+    Array.takeRight(KIND_EVIDENCE_DAY_FILES),
+    Array.reverse,
+  );
+  const { messages } = yield* Effect.iterate(
+    { remaining: files, messages: Array.empty<DayMessage>() },
+    {
+      while: ({ remaining, messages: read }) =>
+        Array.isNonEmptyReadonlyArray(remaining) && read.length < EVIDENCE_MESSAGES,
+      body: ({ remaining, messages: read }) =>
+        Effect.map(
+          Effect.transposeMapOption(Array.head(remaining), ({ entryName }) =>
+            readDayMessages({ archive, entryName }),
+          ),
+          (day) => ({
+            remaining: Array.drop(remaining, 1),
+            messages: [...read, ...Option.getOrElse(day, () => [])],
+          }),
+        ),
+    },
+  );
+
+  return Array.take(messages, EVIDENCE_MESSAGES);
 });
 
 interface InspectExportOptions {
   readonly objectKey: string;
   readonly windowDays: number;
   readonly nowMs: number;
+  readonly chat: boolean;
 }
 
 const inspectExport = Effect.fn("chatImport.inspectExport")(function* ({
   objectKey,
   windowDays,
   nowMs,
+  chat,
 }: InspectExportOptions) {
   const archive = yield* openExportPart(objectKey);
   const manifest = yield* readExportManifest(archive);
@@ -139,7 +190,21 @@ const inspectExport = Effect.fn("chatImport.inspectExport")(function* ({
     ),
   );
 
-  return { manifest, window, evidence };
+  const kindEvidence = yield* Effect.forEach(
+    chat ? manifest.channels : [],
+    ({ sourceChannelId, name, postingRestricted }) =>
+      kindSample({ archive, dayFiles: manifest.dayFilesByFolder.get(name) ?? [], window }).pipe(
+        Effect.map(
+          (messages): ChannelKindEvidenceRow => ({
+            sourceChannelId,
+            postingRestricted: postingRestricted ?? null,
+            shape: channelShape(slackShapeMessages(messages)),
+          }),
+        ),
+      ),
+  );
+
+  return { manifest, window, evidence, kindEvidence };
 }, Effect.scoped);
 
 const isWorkspaceMismatch = (imported: ChatImportRow, manifest: ExportManifest) =>
@@ -221,6 +286,7 @@ interface StoreManifestOptions {
   readonly manifest: ExportManifest;
   readonly window: ImportWindow;
   readonly evidence: ReadonlyArray<ChannelActivityEvidence>;
+  readonly kindEvidence: ReadonlyArray<ChannelKindEvidenceRow>;
   readonly now: number;
 }
 
@@ -230,6 +296,7 @@ const storeManifest = Effect.fn("chatImport.storeExportManifest")(function* ({
   manifest,
   window,
   evidence,
+  kindEvidence,
   now,
 }: StoreManifestOptions) {
   const db = yield* PrismaService;
@@ -253,6 +320,7 @@ const storeManifest = Effect.fn("chatImport.storeExportManifest")(function* ({
   });
   yield* storeChannelActivity({ importId, manifest, window });
   yield* writeActivityEvidence({ importId, evidence });
+  yield* writeKindEvidence({ importId, evidence: kindEvidence });
   yield* upsertSnapshotPeople({
     importId,
     organizationId: imported.organizationId,
@@ -302,12 +370,14 @@ export const runExportInspect = Effect.fn("chatImport.runExportInspect")(functio
   if (claimed.count === 0) return;
 
   const now = yield* Clock.currentTimeMillis;
+  const chat = yield* chatModeFlag(imported.organizationId);
   const invalid = (error: unknown) =>
     failExportPart({ partId, code: failureCodeFor(error) }).pipe(Effect.as(Option.none()));
   const inspected = yield* inspectExport({
     objectKey: part.value.objectKey,
     windowDays: imported.windowDays,
     nowMs: now,
+    chat,
   }).pipe(
     Effect.map(Option.some),
     Effect.catchTags({

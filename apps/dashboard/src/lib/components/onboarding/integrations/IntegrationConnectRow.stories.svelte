@@ -56,11 +56,14 @@
     imageTransformedAt: null,
     createdAt: CONNECTED_AT,
     visibility: "public",
+    joinPolicy: "open",
     external: false,
     postCount: 4,
     eventCount: 0,
     orgId: ORGANIZATION_ID,
     latestActivityId: null,
+    kind: "chat",
+    latestStreamEntryId: null,
   } as const;
 
   const DESIGN = { ...GENERAL, id: "team-design", name: "Design", emoji: "🎨", slug: "design" };

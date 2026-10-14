@@ -1,9 +1,25 @@
 import { expect } from "@playwright/test";
-import { ALL_HANDS_MENTION_VISUAL_COMMENT_ID } from "@reintersect/database/seedIds";
-import { shortId, seededTest as test } from "$e2e/fixtures";
+import {
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+  BRUNO_MEMBER_ID,
+  DECISION_DEMO_POST_ID,
+} from "@reintersect/database/seedIds";
+import { shortId } from "$e2e/fixtures";
+import { seededCircleChatOffTest as test } from "$e2e/fixtures/circleChat";
+import { clearReplyDrafts } from "$e2e/fixtures/editorDrafts";
 import { waitForHydratedTarget } from "$e2e/fixtures/virtualLists";
 
 test.describe("seeded mentions", () => {
+  test.describe.configure({ mode: "default" });
+
+  test.beforeEach(async () => {
+    await clearReplyDrafts({
+      memberId: BRUNO_MEMBER_ID,
+      postIds: [DECISION_DEMO_POST_ID, ALL_HANDS_LAUNCH_RETRO_POST_ID],
+    });
+  });
+
   test("keeps reply drafts scoped to the post when navigating through a mention", async ({
     adminPage,
   }) => {
@@ -32,7 +48,7 @@ test.describe("seeded mentions", () => {
     await adminPage.keyboard.press("Enter");
 
     const postMention = adminPage.getByRole("link", {
-      name: "Post mention: All Hands, Launch retro: what we should keep for the next release",
+      name: "Conversation mention: All Hands, Launch retro: what we should keep for the next release",
     });
     await postMention.hover();
     const postDetails = adminPage.getByRole("dialog", {
@@ -86,7 +102,7 @@ test.describe("seeded mentions", () => {
     await adminPage.keyboard.press("Enter");
 
     const postMention = adminPage.getByRole("link", {
-      name: "Post mention: All Hands, Launch retro: what we should keep for the next release",
+      name: "Conversation mention: All Hands, Launch retro: what we should keep for the next release",
     });
     const openedPagePromise = adminPage.context().waitForEvent("page");
     await postMention.click({ modifiers: ["ControlOrMeta"] });
@@ -112,7 +128,7 @@ test.describe("seeded mentions", () => {
 
     const circleMention = adminPage.getByLabel("Circle mention: Fabia Only", { exact: true });
     const postMention = adminPage.getByLabel(
-      "Post mention: Fabia Only, Private launch brief for the next customer cohort",
+      "Conversation mention: Fabia Only, Private launch brief for the next customer cohort",
       { exact: true },
     );
 
@@ -120,7 +136,7 @@ test.describe("seeded mentions", () => {
     await expect(circleMention).not.toHaveAttribute("role", "button");
     await expect(postMention).not.toHaveAttribute("role", "button");
     await expect(circleMention.getByLabel("Circle mention unavailable")).toBeVisible();
-    await expect(postMention.getByLabel("Post mention unavailable")).toBeVisible();
+    await expect(postMention.getByLabel("Conversation mention unavailable")).toBeVisible();
 
     await circleMention.hover();
     const circleDetails = adminPage.getByRole("dialog", {
@@ -134,7 +150,7 @@ test.describe("seeded mentions", () => {
     const postDetails = adminPage.getByRole("dialog", {
       name: "Fabia Only, Private launch brief for the next customer cohort mention details",
     });
-    await expect(postDetails.getByText("Post unavailable", { exact: true })).toBeVisible();
+    await expect(postDetails.getByText("Conversation unavailable", { exact: true })).toBeVisible();
     await expect(postDetails.getByText("Deleted, or you don’t have access")).toBeVisible();
   });
 });

@@ -106,6 +106,7 @@ export const provideZeroMentionData = () => {
         {
           transformData: (post) => ({
             title: post.title,
+            aiGeneratedTitle: post.aiGeneratedTitle,
             content: post.content,
             createdAt: post.createdAt,
             replyCount: post.commentCount,

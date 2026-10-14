@@ -92,7 +92,10 @@ export const SummarizeCall = createJob({
         name: "call.summary",
         sessionId: callId,
         distinctId: call.createdBy.userId,
-        groups: { organization: call.organizationId, team: call.teamId },
+        groups: {
+          organization: call.organizationId,
+          ...(call.teamId === null ? {} : { team: call.teamId }),
+        },
         properties: { feature: "call_summary", call_id: callId },
       }),
     );

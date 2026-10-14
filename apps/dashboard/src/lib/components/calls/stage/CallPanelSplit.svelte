@@ -3,13 +3,13 @@
   import { cn, Resizable } from "@reintersect/ui";
   import { untrack } from "svelte";
   import {
-    PANEL_DEFAULT_SIZE,
     PANEL_MOTION_MS,
     panelConstraints,
     panelContentWidth,
     panelOpenSize,
     stageWidthSlack,
   } from "$lib/components/calls/panel/panelSizing";
+  import { useCallPanelWidth } from "./callPanelWidth.svelte";
 
   interface Props {
     open?: boolean;
@@ -22,10 +22,12 @@
   const PANE_MOTION =
     "transition-[flex-grow] [transition-duration:220ms] ease-in-out motion-reduce:transition-none group-has-[[data-pane-resizer][data-active=pointer]]/split:transition-none";
 
+  const width = useCallPanelWidth();
+
   let pane = $state<ReturnType<typeof Resizable.Pane>>();
   let groupWidth = $state(0);
   let stageWidth = $state(0);
-  let lastOpenSize = $state(PANEL_DEFAULT_SIZE);
+  let lastOpenSize = $state(width.size);
 
   const constraints = $derived(panelConstraints(groupWidth));
   const openSize = $derived(panelOpenSize(lastOpenSize, constraints));
@@ -44,7 +46,10 @@
   };
 
   const rememberSize = (size: number) => {
-    if (size > 0) lastOpenSize = size;
+    if (size <= 0 || size === openSize) return;
+
+    lastOpenSize = size;
+    width.setSize(size);
   };
 
   const holdForExit = (_node: Element) => ({

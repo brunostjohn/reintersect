@@ -29,11 +29,17 @@ const mounted: Array<() => Promise<void>> = [];
 interface RenderAnswers {
   readonly posted?: boolean;
   readonly dropped?: boolean;
+  readonly pair?: boolean;
 }
+
+const PAIR_COPY = {
+  post: "Post to your direct messages",
+  posted: "Posted to your direct messages.",
+};
 
 const render = (
   lines: readonly CallTranscriptLine[],
-  { posted = true, dropped = true }: RenderAnswers = {},
+  { posted = true, dropped = true, pair = false }: RenderAnswers = {},
 ) => {
   const postToConversation = vi.fn(() => Promise.resolve(posted));
   const holder: { record?: OnTheRecord } = {};
@@ -43,8 +49,9 @@ const render = (
       transcript: () => lines,
       target: () => ({
         callId: "call-1",
-        postId: "post-1",
+        postId: pair ? null : "post-1",
         timelineOriginMs: 1_000_000,
+        conversationCopy: pair ? PAIR_COPY : undefined,
         actions: { postToConversation },
       }),
       dropInChat: () => Promise.resolve(dropped),
@@ -169,6 +176,26 @@ describe("OnTheRecordCard", () => {
     expect(text(refused.target.querySelector("[role='status']"))).toBe(
       "Couldn't post the quote. Try again.",
     );
+  });
+
+  it("names the direct messages as the second destination on a 1:1 call", async () => {
+    const { target, postToConversation } = render(LINES, { pair: true });
+
+    expect(button(target, "Post to the conversation")).toBeUndefined();
+    expect(button(target, "Drop in chat")).toBeDefined();
+
+    button(target, "Post to your direct messages")?.click();
+    await settle();
+
+    expect(postToConversation).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        type: "quote",
+        attrs: expect.objectContaining({
+          source: expect.objectContaining({ kind: "call", id: "call-1", postId: null }),
+        }),
+      }),
+    );
+    expect(text(target.querySelector("[role='status']"))).toBe("Posted to your direct messages.");
   });
 
   it("cannot be closed while the quote is posting", () => {

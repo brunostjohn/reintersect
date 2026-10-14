@@ -5,7 +5,13 @@
   import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
-  import { CircleMentionCard, MentionCardSkeleton, MentionErrorCard } from "./cards";
+  import {
+    CircleMentionCard,
+    MentionCardSkeleton,
+    MentionErrorCard,
+    MentionMemoryFacts,
+    useCircleCardExtras,
+  } from "./cards";
   import { mentionStatusOf } from "./dataAdapter";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
@@ -32,6 +38,7 @@
   }: Props = $props();
 
   const adapter = untrack(() => data);
+  const circleCard = useCircleCardExtras();
   const circleQuery = adapter.useCircle(() => ({ id }));
   const circle = $derived(circleQuery.current);
   let detailsActive = $state(false);
@@ -80,6 +87,16 @@
   {#snippet details()}
     {#if status === "error"}
       <MentionErrorCard />
+    {:else if circleCard && circle?.href && circle.slug}
+      <circleCard.card slug={circle.slug} />
+      <MentionMemoryFacts
+        noun={memory.noun}
+        facts={memory.facts}
+        loading={memory.loading}
+        error={memory.error}
+        onShown={memory.report}
+        class="px-3 pb-3 pt-2.5"
+      />
     {:else if circle?.href}
       <CircleMentionCard
         name={circle.name ?? label}

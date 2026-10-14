@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "$app/state";
@@ -33,6 +33,10 @@ vi.mock("@reintersect/zero-svelte", () => ({
 }));
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+
+vi.mock("$lib/prefetches/AgentsAllPrefetch.svelte", async () => ({
+  default: (await import("$lib/components/ui/sidebar/PrefetchProbe.test.svelte")).default,
+}));
 
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 
@@ -278,6 +282,21 @@ describe("Agents sidebar", () => {
     expect(rows).toHaveLength(11);
     expect(rows[0]?.textContent).toContain("Conversation 15");
     expect(rows[0]?.dataset.active).toBe("true");
+  });
+
+  it("warms the full conversation list only while See more has intent", async () => {
+    resetConversationsQuery({ current: makeConversations(11) });
+
+    renderAgents();
+    const link = seeMoreLink();
+
+    if (!link) throw new Error("Expected a See more link");
+
+    expect(screen.queryByTestId("prefetch-probe")).toBeNull();
+    await fireEvent.focusIn(link);
+    expect(screen.getByTestId("prefetch-probe")).toBeTruthy();
+    await fireEvent.focusOut(link);
+    expect(screen.queryByTestId("prefetch-probe")).toBeNull();
   });
 
   it("marks See more active only on the full conversation list", () => {

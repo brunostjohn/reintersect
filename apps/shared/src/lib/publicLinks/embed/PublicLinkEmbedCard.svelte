@@ -6,8 +6,13 @@
   import FacehashAvatar from "@reintersect/ui/components/FacehashAvatar";
   import ReintersectMark from "@reintersect/ui/components/ReintersectMark";
   import { provideServerFaces } from "@reintersect/ui/serverFaces";
-  import { Array, Option } from "effect";
-  import { publicLinkExcerpt, publicLinkFacts, publicLinkPeople } from "$lib/publicLinks/summary";
+  import { Option } from "effect";
+  import {
+    publicLinkEmbedPeople,
+    publicLinkExcerpt,
+    publicLinkFacts,
+    publicLinkTitle,
+  } from "$lib/publicLinks/summary";
   import PublicLinkEmbedState, {
     EMBED_CARD_FRAME,
     EMBED_CARD_HEIGHT,
@@ -18,27 +23,28 @@
     state: PublicLinkPageState;
     pagePath: string;
     backendUrl: string;
+    loadedImages: ReadonlyArray<string>;
   }
 
-  const { state, pagePath, backendUrl }: Props = $props();
-
-  const FACE_LIMIT = 3;
+  const { state, pagePath, backendUrl, loadedImages }: Props = $props();
 
   provideServerFaces();
 
-  const assetUrl = (url: string | null) => (url === null ? null : new URL(url, backendUrl).href);
+  const shownImage = (url: string | null) =>
+    url !== null && loadedImages.includes(url) ? new URL(url, backendUrl).href : null;
 </script>
 
 {#if state._tag === "Ready"}
-  {@const { workspace, circle, link } = state.link}
+  {@const { workspace, circle } = state.link}
+  {@const title = publicLinkTitle(state.link)}
   {@const excerpt = Option.getOrNull(publicLinkExcerpt(state.link))}
   {@const facts = publicLinkFacts(state.link)}
-  {@const people = Array.take(publicLinkPeople(state.link), FACE_LIMIT)}
+  {@const people = publicLinkEmbedPeople(state.link)}
   <a
     href={pagePath}
     target="_blank"
     rel="noopener"
-    aria-label={m.public_links_viewer_embed_open_label({ title: link.title })}
+    aria-label={m.public_links_viewer_embed_open_label({ title })}
     class={[
       EMBED_CARD_FRAME,
       "transition-colors hover:bg-[color-mix(in_srgb,hsl(var(--muted))_40%,hsl(var(--card)))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -51,7 +57,7 @@
         <ConnectPeerLogo
           id={workspace.seed}
           name={workspace.name}
-          avatarUrl={assetUrl(workspace.logoUrl)}
+          avatarUrl={shownImage(workspace.logoUrl)}
           class="size-4"
           fallbackClass="text-[7px]"
         />
@@ -72,7 +78,7 @@
     <p
       class="mt-2.5 line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.01em] text-foreground"
     >
-      {link.title}
+      {title}
     </p>
 
     {#if excerpt}
@@ -98,7 +104,7 @@
             <FacehashAvatar
               id={person.id}
               name={person.name}
-              imageUrl={assetUrl(person.avatarUrl)}
+              imageUrl={shownImage(person.avatarUrl)}
               sizes="16px"
               class="size-4"
             />

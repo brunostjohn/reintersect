@@ -49,5 +49,6 @@
   "chat_import_discord_people_picker_loading": "Loading your workspace members…",
   "chat_import_discord_people_picker_load_failed": "We couldn't load your workspace members. Check your connection and try again.",
   "chat_import_discord_people_picker_nobody_left": "Everyone in your workspace is already paired with someone from Discord.",
+  "chat_import_discord_people_picker_paired": "Already paired",
   "chat_import_discord_people_pairing_failed": "One of your pairings no longer works. Check who's already here, then try again."
 }

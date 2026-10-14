@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ChatImportReviewableStepPanelProps } from "$lib/components/chatImport/types";
   import { m } from "@reintersect/copy/messages";
+  import { queries } from "@reintersect/zero";
   import { Option } from "effect";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -14,6 +15,7 @@
   import StatusLine from "$lib/components/chatImport/StatusLine.svelte";
   import StepActions from "$lib/components/onboarding/StepActions.svelte";
   import { IMPORT_WIZARD_PATHS } from "$lib/components/onboarding/steps";
+  import { useZeroQuery } from "$lib/components/zero";
   import CirclesCreationFailed from "./CirclesCreationFailed.svelte";
   import CirclesWorkbench from "./CirclesWorkbench.svelte";
   import { circleDisplayName } from "./circleDraftGroup";
@@ -28,6 +30,7 @@
   import { CirclesDraft } from "./circlesDraft.svelte";
   import { circlesStepView, showsWorkbench } from "./circlesStepView";
   import { createBlockers } from "./createBlockers";
+  import { existingCirclesOf } from "./existingCircles";
   import { sourceCopyFor } from "./sourceCopy";
   import WidenDialog from "./WidenDialog.svelte";
   import WorkbenchFooter from "./WorkbenchFooter.svelte";
@@ -52,9 +55,15 @@
     groups: importState.groups,
     channels: importState.channels,
     windowDays: importState.current?.windowDays ?? 0,
+    chat: importState.current?.historyMode === "chat",
   }));
 
   const row = $derived(importState.current);
+  const chat = $derived(row?.historyMode === "chat");
+  const circlesQuery = useZeroQuery(() => (chat ? queries.circles.myCircles() : undefined));
+  const existingCircles = $derived(
+    existingCirclesOf({ memberships: circlesQuery.current ?? [], groups: importState.groups }),
+  );
   const view = $derived(circlesStepView({ row, reviewing, channels: importState.channels.length }));
   const exhausted = $derived(
     Option.exists(actions.proposalRetriesExhausted, (importId) => importId === row?.id),
@@ -111,6 +120,8 @@
     editable={view === "reviewing"}
     windowDays={row.windowDays}
     {connectNotes}
+    {chat}
+    {existingCircles}
   />
 
   {#if view === "created"}

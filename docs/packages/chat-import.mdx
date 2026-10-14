@@ -14,6 +14,10 @@ has no database, queue, provider API, model, or network dependency.
 Imports now keep channel history in circle archives without generating posts. Fold placement
 still groups short-lived channels into a circle, but their history remains in the archive.
 The post-building fold helpers below remain available for existing jobs; new imports do not schedule them.
+That is an import in archive mode. With the `circle-chat` flag on, the import writes chat messages
+and conversations instead (see
+[Importing into chat circles](/apps/background-jobs#importing-into-chat-circles)), using the
+[channel type](#channel-type) and [existing circle](#existing-circles) rules in this package.
 
 ## Entry points
 
@@ -26,6 +30,8 @@ The post-building fold helpers below remain available for existing jobs; new imp
 | `@reintersect/chat-import/grouping` | The circle grouping stages, prompts, output and draft schemas, constants, and types (see [Circle grouping](#circle-grouping)) |
 | `@reintersect/chat-import/proposal` | The proposal types, `EPHEMERAL_CHANNEL_PATTERN` and `ephemeralHint`, and the liveness helpers `FOLD_QUIET_DAYS`, `isChannelStillLive`, and `exportNewestMessageMs` |
 | `@reintersect/chat-import/fold` | The fold rules (see [Folding a channel](#folding-a-channel)) |
+| `@reintersect/chat-import/channelKind` | The channel type decision, its shape facts, thresholds, the model question and its answer schema (see [Channel type](#channel-type)) |
+| `@reintersect/chat-import/matching` | `planCircleMatches`, which pairs proposed groups with circles the workspace already has (see [Existing circles](#existing-circles)) |
 | `@reintersect/chat-import/testing` | `buildZip` and `writeZip` for synthetic zip fixtures |
 
 The root entry holds types, constants, and the window helpers only. `ids` imports `node:crypto`,
@@ -624,7 +630,9 @@ matching, so `claimChatImportPeople` (`apps/backend/src/chatImport/claim.ts`) ad
 matches to the import's created circles that `importedCircleAdmits` lets them into, whether the
 match came from a Slack invite, an admin's hand match, or the Discord join link. The join link
 also refuses an existing private circle the import did not create, and admits everyone to General
-only while General holds no unwidened private source. The Discord announcement may go in any text
+only while General holds no unwidened private source. A public circle the claim does not join,
+General included, still gets a peek like every other workspace join (see
+[Join with Discord](/apps/backend#join-with-discord)). The Discord announcement may go in any text
 or announcement channel the bot can see, private ones included.
 
 Memory extraction keeps private material out of workspace scope. `planChatImportMemory` stores
@@ -636,6 +644,34 @@ circle the archive lives in: anything wider gets one repair pass and is then dro
 read again on every batch, so retries and reimports use the current channel privacy (see
 [Private sources](/packages/agent-memory#private-sources)). The rules apply going forward only;
 imports and memories from before them are left as they are.
+
+## Channel type
+
+An import into chat circles gives every channel a type, `chat` or `posts`. `decideChannelKind`
+takes what is known about a channel and returns either a decision with its source or `Undecided`:
+
+| Order | Source | Decides |
+| --- | --- | --- |
+| 1 | `provider` | Discord `forum`, `media` and `announcement` channels are `posts`; `voice`, `stage` and `privateThread` are `chat` |
+| 2 | `metadata` | A Slack channel with `postingRestricted` is `posts` |
+| 3 | `shape` | From `channelShape` over a sample of recent messages, once it has 12 top-level messages. `chat` when 40% of top-level messages answer someone else within five minutes, or when six or more people write and the top three wrote under 60%. `posts` when the top three wrote 85%, at least 60% of everyone else only replied in threads, the audience is at least 8 people and four per writer, and at most 25% of messages are quick answers |
+| 4 | `name` | An announcement-like name (`hasAnnouncementName`) decides `posts` when there is no shape or at most five people wrote top-level messages |
+| 5 | `model` | `Undecided` channels are asked about in one prompt per 40 channels (`channelKindPrompt`, answers decoded with `ChannelKindAnswersSchema`) |
+| 6 | `fallback` | `chat` |
+
+`resolveChannelKind` turns an `Undecided` verdict and an optional model answer into a decision. The
+thresholds are constants in `channelKind/constants.ts`, and `CHANNEL_KIND_PROMPT_VERSION` names the
+prompt.
+
+## Existing circles
+
+`planCircleMatches({ groups, circles })` returns each proposed group with an optional match and an
+optional passed-over circle. Evidence is ranked: connected through Connect, used by an earlier
+import of the same workspace, same name (the name tokens are equal), similar name (token overlap of
+at least 0.6 with at least 30% shared members, or unknown members). A channel with strong evidence
+of its own is split out of a multi-channel group, and units that match the same circle are merged.
+A match is blocked, and reported as passed over, when a chat group would go into a
+conversations-only circle or a private channel into a public circle.
 
 ## Memory seeding
 

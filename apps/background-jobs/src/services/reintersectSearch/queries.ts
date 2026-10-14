@@ -13,6 +13,7 @@ const CALL_MOMENT_EXCERPT_WORDS = 40;
 
 interface BuildSearchQueriesOptions {
   readonly circleIds: ReadonlyArray<string>;
+  readonly directMessagesBetween?: readonly [string, string];
   readonly keywordOnly: boolean;
   readonly kinds: ReadonlyArray<ReintersectSearchKind>;
   readonly memberFiles?: boolean;
@@ -121,6 +122,27 @@ const callSearchQuery = ({ circleIds, keywordOnly, orgId, query }: BuildSearchQu
   ...hybrid(EMBEDDER_NAME_BY_INDEX.calls, keywordOnly),
 });
 
+interface DirectMessageSearchQueryOptions
+  extends Pick<BuildSearchQueriesOptions, "keywordOnly" | "orgId" | "query"> {
+  readonly between: readonly [string, string];
+}
+
+const directMessageSearchQuery = ({
+  between: [first, second],
+  keywordOnly,
+  orgId,
+  query,
+}: DirectMessageSearchQueryOptions) => ({
+  indexUid: "directMessages",
+  q: query,
+  filter: `orgId = ${JSON.stringify(orgId)} AND participantMemberIds = ${JSON.stringify(first)} AND participantMemberIds = ${JSON.stringify(second)}`,
+  rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+  attributesToCrop: ["text"],
+  cropLength: 80,
+  attributesToRetrieve: ["authorName", "createdAt", "id", "text"],
+  ...hybrid(EMBEDDER_NAME_BY_INDEX.directMessages, keywordOnly),
+});
+
 const indexSearchQueries = ({
   circleIds,
   keywordOnly,
@@ -132,7 +154,9 @@ const indexSearchQueries = ({
 }: BuildSearchQueriesOptions) =>
   pipe(
     kinds,
-    Array.filter((kind) => kind !== "importedMessage" && kind !== "call"),
+    Array.filter(
+      (kind) => kind !== "importedMessage" && kind !== "call" && kind !== "directMessage",
+    ),
     Array.filterMap((kind) => {
       if (kind === "person") {
         return Option.some({
@@ -249,11 +273,17 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
     Array.isNonEmptyReadonlyArray(options.circleIds);
   const searchesCalls =
     Array.contains(options.kinds, "call") && Array.isNonEmptyReadonlyArray(options.circleIds);
+  const directMessages = Option.filter(Option.fromNullable(options.directMessagesBetween), () =>
+    Array.contains(options.kinds, "directMessage"),
+  );
 
   return [
     ...indexSearchQueries(options),
     ...(searchesFiles ? Option.toArray(partSearchQuery(options)) : []),
     ...(searchesImported ? [importedMessageSearchQuery(options)] : []),
     ...(searchesCalls ? [callSearchQuery(options)] : []),
+    ...Option.toArray(
+      Option.map(directMessages, (between) => directMessageSearchQuery({ ...options, between })),
+    ),
   ];
 };

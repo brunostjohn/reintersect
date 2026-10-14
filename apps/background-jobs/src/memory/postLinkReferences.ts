@@ -44,7 +44,7 @@ const contentReferences = (contents: ReadonlyArray<LinkableContent>): ContentRef
       ...quotedIds(quotes, "post"),
       ...Array.filterMap(quotes, (quote) =>
         quote.kind === "call" || quote.kind === "callMessage" || quote.kind === "callSummary"
-          ? Option.some(quote.postId)
+          ? Option.fromNullable(quote.postId)
           : Option.none(),
       ),
     ],
@@ -71,7 +71,9 @@ export const loadReferencedPostIds = Effect.fn("memory.postLinks.references")(fu
     onFalse: () => Effect.succeed([]),
   });
   const postIdByReplyId = HashMap.fromIterable(
-    Array.map(quotedReplies, ({ id, postId }) => [id, postId] as const),
+    Array.filterMap(quotedReplies, ({ id, postId }) =>
+      Option.map(Option.fromNullable(postId), (filed) => [id, filed] as const),
+    ),
   );
 
   const sharedPostIds = (links: ReadonlyArray<string>) =>

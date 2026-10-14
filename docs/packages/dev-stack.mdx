@@ -225,6 +225,15 @@ only the dashboard's global setup starts it and the two apps never run in one E2
 cannot collide. The share app's `webServer.env` also sets `E2E_LOADTEST_SEED=0`, since its specs
 need none of the load-test rows.
 
+`createE2eEnvironment` also keeps every chat model call on the machine. `AI_BASE_URL` and
+`TYPESAFE_BASE_URL` point at the fake Slack server (`/__openrouter/api/v1` and `/__typesafe`), and
+`AI_KEY` and `TYPESAFE_API_KEY` are replaced with placeholders, so an inherited live key never
+reaches the worker. Each circle chat structuring task gets its own model id
+(`AI_STRUCTURING_<TASK>_MODEL=reintersect-e2e/<task>`, and `AI_STRUCTURING_TIER2_MODEL`), which the
+fake checks against the answer schema it was sent. `AI_STRUCTURING_PLACEMENT_PRIMARY`,
+`AI_STRUCTURING_PLACEMENT_SHADOW` and `STRUCTURING_VISIBILITY` are pinned to their defaults. The
+answers are rules, written down for spec authors in `apps/dashboard/e2e/fakeSlack/FAKE-MODEL-RULES.md`.
+
 `createE2eEnvironment` pins `AGENT_MEMORY_PROCESSING_ENABLED=false` and `DECISION_PROCESSING_ENABLED=false`
 beside `IN_PLAYWRIGHT=true` and `AGENT_FIXTURE_MODELS=1`, and unlike the fixture-model default an
 inherited value does not override either switch. Playwright turns run on fixture models and cost

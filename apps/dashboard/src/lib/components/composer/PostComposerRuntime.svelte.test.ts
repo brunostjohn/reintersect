@@ -1,29 +1,39 @@
 // @vitest-environment jsdom
 
 import type { ReintersectMentionOptions } from "$lib/mentions/reintersectMention.svelte";
+import type { ResolvedComposerSource } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PostComposerRuntime from "./PostComposerRuntime.svelte";
 
-const { CONNECTED_TEAM_ID, ENDED_TEAM_ID, LOADING_TEAM_ID, LOCAL_TEAM_ID } = vi.hoisted(() => ({
-  CONNECTED_TEAM_ID: "team-connected",
-  ENDED_TEAM_ID: "team-ended",
-  LOADING_TEAM_ID: "team-loading",
-  LOCAL_TEAM_ID: "team-local",
-}));
+const { CHAT_TEAM_ID, CONNECTED_TEAM_ID, ENDED_TEAM_ID, LOADING_TEAM_ID, LOCAL_TEAM_ID } =
+  vi.hoisted(() => ({
+    CHAT_TEAM_ID: "team-chat",
+    CONNECTED_TEAM_ID: "team-connected",
+    ENDED_TEAM_ID: "team-ended",
+    LOADING_TEAM_ID: "team-loading",
+    LOCAL_TEAM_ID: "team-local",
+  }));
 
 interface RuntimeState {
-  teamId: string | undefined;
+  teamId: string | null;
   mentioned: boolean;
+}
+
+interface RuntimeCircleOptions {
+  source?: ResolvedComposerSource;
+  circles?: ReadonlyArray<unknown>;
+  chatCircleIds?: ReadonlyArray<string>;
+  circlesSettled?: boolean;
 }
 
 const mocks = vi.hoisted(() => ({
   connectionTeamId: undefined as (() => string | undefined) | undefined,
   rosterTeamId: undefined as (() => string | null | undefined) | undefined,
   mention: undefined as ReintersectMentionOptions | undefined,
-  state: { teamId: undefined, mentioned: false } as RuntimeState,
+  state: { teamId: null, mentioned: false } as RuntimeState,
 }));
 
 vi.mock("@reintersect/tiptap-svelte", () => ({
@@ -56,6 +66,9 @@ vi.mock("$lib/components/composer/composerPersistence.svelte", () => ({
   createComposerPersistence: () => ({
     get teamId() {
       return mocks.state.teamId;
+    },
+    set teamId(teamId: string | null) {
+      mocks.state.teamId = teamId;
     },
     saveAsDraft: undefined,
   }),
@@ -119,14 +132,26 @@ const CIRCLES = [
 
 const NOTICE = m.connect_composer_post_mention_notice();
 
-const renderRuntime = (initial: RuntimeState) => {
+const SAVED_DRAFT: ResolvedComposerSource = { type: "draft", draft: {} as never };
+
+const renderRuntime = (
+  initial: RuntimeState,
+  {
+    source = { type: "working" },
+    circles = CIRCLES,
+    chatCircleIds = [],
+    circlesSettled = true,
+  }: RuntimeCircleOptions = {},
+) => {
   const state = $state(initial);
   mocks.state = state;
 
   render(PostComposerRuntime, {
     props: {
-      source: { type: "working" },
-      circles: CIRCLES as never,
+      source,
+      circles: circles as never,
+      chatCircleIds,
+      circlesSettled,
       finalizeClose: vi.fn(),
     },
   });
@@ -178,7 +203,7 @@ describe("PostComposerRuntime @Reintersect mention", () => {
   });
 
   it("offers Reintersect before a circle is picked", () => {
-    renderRuntime({ teamId: undefined, mentioned: false });
+    renderRuntime({ teamId: null, mentioned: false });
 
     expect(mocks.connectionTeamId?.()).toBeUndefined();
     expect(reintersectHidden()).toBe(false);
@@ -199,7 +224,7 @@ describe("PostComposerRuntime roster mentions", () => {
   });
 
   it("has no roster circle until a circle is picked", () => {
-    const state = renderRuntime({ teamId: undefined, mentioned: false });
+    const state = renderRuntime({ teamId: null, mentioned: false });
 
     expect(mocks.rosterTeamId?.()).toBeUndefined();
 
@@ -254,5 +279,62 @@ describe("PostComposerRuntime notice for a draft that mentions Reintersect", () 
     renderRuntime({ teamId, mentioned });
 
     expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+});
+
+describe("PostComposerRuntime circle choice", () => {
+  it("moves a new conversation headed for a chat circle to the first conversations-only circle", () => {
+    const state = renderRuntime(
+      { teamId: CHAT_TEAM_ID, mentioned: false },
+      { chatCircleIds: [CHAT_TEAM_ID] },
+    );
+    flushSync();
+
+    expect(mocks.rosterTeamId?.()).toBe(CONNECTED_TEAM_ID);
+    expect(state.teamId).toBe(CONNECTED_TEAM_ID);
+  });
+
+  it("waits for the circles to settle before replacing the remembered circle", () => {
+    const state = renderRuntime(
+      { teamId: CHAT_TEAM_ID, mentioned: false },
+      { chatCircleIds: [CHAT_TEAM_ID], circlesSettled: false },
+    );
+    flushSync();
+
+    expect(mocks.rosterTeamId?.()).toBe(CONNECTED_TEAM_ID);
+    expect(state.teamId).toBe(CHAT_TEAM_ID);
+  });
+
+  it("picks no circle when no circle takes conversations", () => {
+    const state = renderRuntime(
+      { teamId: CHAT_TEAM_ID, mentioned: false },
+      { circles: [], chatCircleIds: [CHAT_TEAM_ID] },
+    );
+    flushSync();
+
+    expect(mocks.rosterTeamId?.()).toBeUndefined();
+    expect(state.teamId).toBeNull();
+  });
+
+  it("keeps a conversations-only circle the person chose", () => {
+    const state = renderRuntime(
+      { teamId: LOCAL_TEAM_ID, mentioned: false },
+      { chatCircleIds: [CHAT_TEAM_ID] },
+    );
+    flushSync();
+
+    expect(mocks.rosterTeamId?.()).toBe(LOCAL_TEAM_ID);
+    expect(state.teamId).toBe(LOCAL_TEAM_ID);
+  });
+
+  it("opens a saved draft from a chat circle with no circle picked and leaves the draft alone", () => {
+    const state = renderRuntime(
+      { teamId: CHAT_TEAM_ID, mentioned: false },
+      { source: SAVED_DRAFT, chatCircleIds: [CHAT_TEAM_ID] },
+    );
+    flushSync();
+
+    expect(mocks.rosterTeamId?.()).toBeUndefined();
+    expect(state.teamId).toBe(CHAT_TEAM_ID);
   });
 });

@@ -4,7 +4,7 @@ import { textDocument, validateTiptapDocument } from "@reintersect/tiptap/isomor
 import { Effect, Exit, Option } from "effect";
 import conversionFixtures from "#fixtures/conversion.json";
 import { buildDiscordMessage } from "#testing/message";
-import { convertDiscordMessage } from "./index.ts";
+import { convertDiscordMessage, DISCORD_SPOILER_TEXT, hasDiscordSpoiler } from "./index.ts";
 
 const context: DiscordConvertContext = {
   people: new Map([
@@ -73,4 +73,42 @@ describe("convertDiscordMessage fallbacks", () => {
       expect(Option.getOrNull(converted.content)).toEqual(textDocument(["yay"]));
     }),
   );
+});
+
+describe("Discord spoilers", () => {
+  it.effect("hides everything inside a spoiler, mentions and links included", () =>
+    Effect.gen(function* () {
+      const converted = yield* convertDiscordMessage(
+        buildDiscordMessage({ content: "it was ||<@111> at https://secret.example||" }),
+        context,
+      );
+
+      expect(converted.plainText).toBe(`it was ${DISCORD_SPOILER_TEXT}`);
+      expect(Option.getOrNull(converted.content)).toEqual({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "it was " },
+              { type: "text", text: DISCORD_SPOILER_TEXT },
+            ],
+          },
+        ],
+      });
+    }),
+  );
+
+  it("finds a spoiler wherever a person can hide text", () => {
+    expect(hasDiscordSpoiler("the answer is ||42||")).toBe(true);
+    expect(hasDiscordSpoiler("> quoted ||secret||")).toBe(true);
+    expect(hasDiscordSpoiler("- an item with **bold ||nested||** text")).toBe(true);
+  });
+
+  it("does not take code or a lone pair of bars for a spoiler", () => {
+    expect(hasDiscordSpoiler("plain text")).toBe(false);
+    expect(hasDiscordSpoiler("`||not hidden||`")).toBe(false);
+    expect(hasDiscordSpoiler("```\n||not hidden||\n```")).toBe(false);
+    expect(hasDiscordSpoiler("half open ||")).toBe(false);
+  });
 });

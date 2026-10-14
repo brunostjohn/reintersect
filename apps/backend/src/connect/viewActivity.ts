@@ -15,7 +15,12 @@ import {
 const pageFailure = () => new DbError({ message: "Failed to load the shared conversations" });
 
 const ActivityRowsSchema = Schema.Array(
-  Schema.Struct({ id: Schema.String, lastActivityMs: Schema.Number, replyCount: Schema.Number }),
+  Schema.Struct({
+    id: Schema.String,
+    lastActivityMs: Schema.Number,
+    replyCount: Schema.Number,
+    openingId: Schema.NullOr(Schema.String),
+  }),
 );
 
 type ActivityRow = (typeof ActivityRowsSchema.Type)[number];
@@ -49,8 +54,15 @@ const createdUntilSql = (column: Prisma.Sql, until: Option.Option<Date>) =>
 const activitySql = ({ teamId, until }: ViewVisibility) => Prisma.sql`
   SELECT
     p."id",
-    (EXTRACT(EPOCH FROM GREATEST(p."createdAt", COALESCE(replies."latest", p."createdAt"))) * 1000)::float8 AS "lastActivityMs",
-    replies."count" AS "replyCount"
+    (EXTRACT(EPOCH FROM GREATEST(
+      p."createdAt",
+      COALESCE(messages."latest", replies."latest", p."createdAt")
+    )) * 1000)::float8 AS "lastActivityMs",
+    CASE
+      WHEN p."fromChat" THEN GREATEST(COALESCE(messages."count", 0) - 1, 0)
+      ELSE COALESCE(replies."count", 0)
+    END AS "replyCount",
+    messages."openingId" AS "openingId"
   FROM "TeamMessageBoardPost" p
   JOIN "Actor" a ON a."id" = p."authorId"
   LEFT JOIN LATERAL (
@@ -63,8 +75,21 @@ const activitySql = ({ teamId, until }: ViewVisibility) => Prisma.sql`
     WHERE c."postId" = p."id" AND c."internal" = false AND COALESCE(parent."internal", false) = false
       AND ca."kind" <> 'agent' AND COALESCE(pa."kind"::text, '') <> 'agent'
       ${createdUntilSql(Prisma.sql`c."createdAt"`, until)}
-  ) replies ON true
-  WHERE p."teamId" = ${teamId} AND p."appStreamId" IS NULL AND a."kind" NOT IN ('app', 'agent')
+  ) replies ON NOT p."fromChat"
+  LEFT JOIN LATERAL (
+    SELECT
+      MAX(c."createdAt") AS "latest",
+      COUNT(*)::int AS "count",
+      (ARRAY_AGG(c."id" ORDER BY c."createdAt" ASC, c."id" ASC))[1] AS "openingId"
+    FROM "TeamMessageBoardPostComment" c
+    JOIN "CircleStreamEntry" s ON s."messageId" = c."id"
+    JOIN "Actor" ca ON ca."id" = c."authorId"
+    WHERE c."postId" = p."id" AND c."internal" = false
+      AND ca."kind" NOT IN ('app', 'agent', 'imported')
+      ${createdUntilSql(Prisma.sql`c."createdAt"`, until)}
+  ) messages ON p."fromChat"
+  WHERE p."teamId" = ${teamId} AND p."appStreamId" IS NULL AND p."mergedIntoPostId" IS NULL
+    AND (a."kind" NOT IN ('app', 'agent') OR (p."fromChat" AND messages."count" > 0))
     ${createdUntilSql(Prisma.sql`p."createdAt"`, until)}
 `;
 
@@ -87,7 +112,7 @@ const queryActivity = Effect.fn("connect.view.activity")(function* ({
     .$queryRaw(
       Prisma.sql`
         WITH activity AS (${activitySql(visibility)})
-        SELECT "id", "lastActivityMs", "replyCount" FROM activity
+        SELECT "id", "lastActivityMs", "replyCount", "openingId" FROM activity
         ${where}
         ${orderBy}
         LIMIT ${take}::int

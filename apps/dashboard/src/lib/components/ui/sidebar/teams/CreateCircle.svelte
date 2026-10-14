@@ -4,6 +4,7 @@
   import { Dialog, Drawer, IsPhone, Sidebar } from "@reintersect/ui";
   import { useDiscordConnectFlag } from "$lib/components/connect/useDiscordConnectFlag.svelte";
   import TeamsForm from "$lib/components/ui/sidebar/teams/TeamsForm.svelte";
+  import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
 
   interface Props {
     open?: boolean;
@@ -20,6 +21,7 @@
     external ? m.connect_sidebar_create_external_title() : m.sidebar_circles_create_title(),
   );
   const discordConnect = useDiscordConnectFlag();
+  const circleChat = useCircleChatFlag();
 
   const externalDescription = $derived(
     discordConnect.flagValue === true
@@ -29,6 +31,7 @@
   const description = $derived(
     external ? externalDescription : m.sidebar_circles_create_description(),
   );
+  const kindChoice = $derived(!external && circleChat.flagValue === true);
 </script>
 
 {#if isPhone.current}
@@ -46,7 +49,7 @@
         <Drawer.Description>{description}</Drawer.Description>
       </Drawer.Header>
       <div class="overflow-y-auto px-4 pb-6">
-        <TeamsForm {external} hideCancel onCancel={() => (open = false)} />
+        <TeamsForm {external} {kindChoice} hideCancel onCancel={() => (open = false)} />
       </div>
     </Drawer.Content>
   </Drawer.Root>
@@ -59,12 +62,15 @@
         {/snippet}
       </Dialog.Trigger>
     {/if}
-    <Dialog.Content onCloseAutoFocus={(e) => e.preventDefault()}>
+    <Dialog.Content
+      class="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
+      onCloseAutoFocus={(e) => e.preventDefault()}
+    >
       <Dialog.Header>
         <Dialog.Title>{title}</Dialog.Title>
         <Dialog.Description>{description}</Dialog.Description>
       </Dialog.Header>
-      <TeamsForm {external} onCancel={() => (open = false)} />
+      <TeamsForm {external} {kindChoice} onCancel={() => (open = false)} />
     </Dialog.Content>
   </Dialog.Root>
 {/if}

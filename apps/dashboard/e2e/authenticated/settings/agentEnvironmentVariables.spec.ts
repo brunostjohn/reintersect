@@ -266,7 +266,7 @@ test.describe("Settings: Agent environment variables", () => {
 
     try {
       await userPage.goto("/settings/workspace/agents/env-vars");
-      await expect(userPage).toHaveURL("/settings/workspace/profile");
+      await expect(userPage).toHaveURL("/settings");
 
       await adminPage.goto("/settings/workspace/agents/env-vars");
       await expect(

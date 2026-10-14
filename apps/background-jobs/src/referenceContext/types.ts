@@ -1,3 +1,4 @@
+import type { Prisma } from "@reintersect/database";
 import type {
   ConnectorResourceRecord,
   ExternalReferenceDetails,
@@ -5,6 +6,7 @@ import type {
   ReferenceKind,
 } from "@reintersect/effect/schema";
 import type { Option } from "effect";
+import type { ReferenceContextDecisionInput } from "#referenceContext/pipeline";
 
 export interface ReferenceContextPromptMemory {
   readonly key: string;
@@ -25,6 +27,7 @@ export interface ReferenceContextPromptOptions {
   readonly facts: ReadonlyArray<string>;
   readonly kindLabel: string;
   readonly memories: ReadonlyArray<ReferenceContextPromptMemory>;
+  readonly setting: ReferenceContextSetting;
   readonly sourceLabel: string;
   readonly text: string | null;
   readonly title: string;
@@ -99,4 +102,47 @@ export interface ReferenceContextProjection extends ReferenceContextContent {
   readonly kindLabel: string;
   readonly sourceLabel: string;
   readonly title: string;
+}
+
+export type ReferenceContextSetting = "conversation" | "chat";
+
+interface ReferenceContextHostTeam {
+  readonly id: string;
+  readonly name: string;
+  readonly orgId: string;
+}
+
+interface ReferenceContextHostAuthor {
+  readonly authorMemberId: string;
+  readonly authorUserId: string;
+  readonly team: ReferenceContextHostTeam;
+}
+
+interface ReferenceContextPostHostRow extends ReferenceContextHostAuthor {
+  readonly kind: "post";
+  readonly commentId: null;
+  readonly postId: string;
+}
+
+interface ReferenceContextReplyHostRow extends ReferenceContextHostAuthor {
+  readonly kind: "reply";
+  readonly commentId: string;
+  readonly postId: string;
+}
+
+interface ReferenceContextChatHostRow extends ReferenceContextHostAuthor {
+  readonly kind: "chat";
+  readonly commentId: string;
+  readonly postId: null;
+}
+
+export type ReferenceContextHostRow =
+  | ReferenceContextPostHostRow
+  | ReferenceContextReplyHostRow
+  | ReferenceContextChatHostRow;
+
+export interface LoadedReferenceContext extends ReferenceContextDecisionInput {
+  readonly discordContent: boolean;
+  readonly transcriptMessageIds: ReadonlyArray<string>;
+  readonly where: Prisma.ReferenceContextWhereUniqueInput;
 }

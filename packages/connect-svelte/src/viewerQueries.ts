@@ -1,9 +1,11 @@
 import type { CreateQueryOptions } from "@tanstack/svelte-query";
 import type {
   ViewCallRecap,
+  ViewChatPage,
   ViewCircle,
   ViewConversation,
   ViewConversationPage,
+  ViewerChatPageParam,
   ViewerEndpoint,
   ViewerIndexPageParam,
   ViewerLink,
@@ -15,6 +17,7 @@ import type {
 import type { ViewerRequestError } from "./viewerFailure";
 import {
   ConnectViewCallRecapSchema,
+  ConnectViewChatPageSchema,
   ConnectViewCircleSchema,
   ConnectViewConversationPageSchema,
   ConnectViewConversationSchema,
@@ -30,6 +33,8 @@ import { runViewerRequest, viewerGet, viewerUrl } from "./viewerRequest";
 const VIEWER_INDEX_PAGE_SIZE = 25;
 
 const VIEWER_REPLY_PAGE_SIZE = 50;
+
+const VIEWER_CHAT_PAGE_SIZE = 50;
 
 const VIEWER_STALE = Duration.minutes(1);
 
@@ -47,6 +52,9 @@ const indexEntry = (around: string | null): ViewerIndexPageParam =>
   around === null ? {} : { around };
 
 const replyEntry = (around: string | null): ViewerReplyPageParam =>
+  around === null ? {} : { around };
+
+const chatEntry = (around: string | null): ViewerChatPageParam =>
   around === null ? {} : { around };
 
 const isMissingAnchor = ({ reason }: ViewerRequestError) =>
@@ -70,6 +78,11 @@ export interface ViewerCallRecapQueryOptions extends ViewerConversationQueryOpti
   readonly callId: string;
 }
 
+export interface ViewerChatQueryOptions extends ViewerCircleQueryOptions {
+  readonly around: string | null;
+  readonly conversation: string | null;
+}
+
 export const viewerIndexPaging = (around: string | null) => ({
   initialPageParam: indexEntry(around),
   getNextPageParam: ({ olderCursor }: ViewConversationPage): ViewerIndexPageParam | undefined =>
@@ -85,6 +98,14 @@ export const viewerReplyPaging = (around: string | null) => ({
   getNextPageParam: ({ nextCursor }: ViewReplyPage): ViewerReplyPageParam | undefined =>
     nextCursor === null ? undefined : { cursor: nextCursor, direction: "forward" },
   getPreviousPageParam: ({ previousCursor }: ViewReplyPage): ViewerReplyPageParam | undefined =>
+    previousCursor === null ? undefined : { cursor: previousCursor, direction: "backward" },
+});
+
+export const viewerChatPaging = (around: string | null) => ({
+  initialPageParam: chatEntry(around),
+  getNextPageParam: ({ nextCursor }: ViewChatPage): ViewerChatPageParam | undefined =>
+    nextCursor === null ? undefined : { cursor: nextCursor, direction: "forward" },
+  getPreviousPageParam: ({ previousCursor }: ViewChatPage): ViewerChatPageParam | undefined =>
     previousCursor === null ? undefined : { cursor: previousCursor, direction: "backward" },
 });
 
@@ -195,6 +216,45 @@ export const viewerRepliesQuery = ({
       videoTokenRefresh(Array.map(query.state.data?.pages ?? [], ({ resources }) => resources)),
     retry: retryTransient,
     ...viewerReplyPaging(around),
+    queryFn: ({ pageParam, signal }) =>
+      runViewerRequest(
+        request(pageParam).pipe(
+          Effect.catchTag("ViewerRequestError", (error) =>
+            isMissingAnchor(error) && pageParam.around !== undefined
+              ? request({})
+              : Effect.fail(error),
+          ),
+        ),
+        { fetch, signal },
+      ),
+  });
+};
+
+export const viewerChatQuery = ({
+  around,
+  conversation,
+  apiUrl,
+  fetch,
+  ...link
+}: ViewerChatQueryOptions) => {
+  const url = viewerUrl({ apiUrl, path: ["chat"] });
+  const scope = conversation === null ? {} : { conversation };
+  const request = (urlParams: ViewerChatPageParam) =>
+    viewerGet({
+      url,
+      urlParams: { ...urlParams, ...scope, limit: VIEWER_CHAT_PAGE_SIZE },
+      schema: ConnectViewChatPageSchema,
+    });
+
+  return infiniteQueryOptions({
+    queryKey: ["connect-view", link.connectionId, link.key, "chat", conversation, around],
+    staleTime: Duration.toMillis(VIEWER_STALE),
+    refetchOnWindowFocus: false,
+    refetchOnMount: true,
+    refetchInterval: (query) =>
+      videoTokenRefresh(Array.map(query.state.data?.pages ?? [], ({ resources }) => resources)),
+    retry: retryTransient,
+    ...viewerChatPaging(around),
     queryFn: ({ pageParam, signal }) =>
       runViewerRequest(
         request(pageParam).pipe(

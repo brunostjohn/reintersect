@@ -1,4 +1,5 @@
 import type { SlackConversation, SlackToken } from "@reintersect/effect/services";
+import type { ChannelKindEvidenceRow } from "#chatImport/channelKind/evidence";
 import type { ChatImportRow } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Slack } from "@reintersect/effect/services";
@@ -15,11 +16,13 @@ import {
   Ref,
   Stream,
 } from "effect";
+import { writeKindEvidence } from "#chatImport/channelKind/evidence";
 import {
   mergeChannelSharing,
   refreshSnapshotCounts,
   upsertSnapshotChannels,
 } from "#chatImport/channels";
+import { chatModeFlag } from "#chatImport/chatMode";
 import {
   SLACK_ACTIVITY_SWEEP_GRACE,
   SLACK_CHANNEL_MEMBERS_CONCURRENCY,
@@ -97,6 +100,16 @@ const snapshotPeople = Effect.fn("chatImport.snapshotPeople")(function* ({
   return people;
 });
 
+const postingEvidence = ({ id, postingRestricted }: SlackConversation) =>
+  Option.map(
+    Option.fromNullable(postingRestricted),
+    (restricted): ChannelKindEvidenceRow => ({
+      sourceChannelId: id,
+      postingRestricted: restricted,
+      shape: null,
+    }),
+  );
+
 const snapshotWorkspace = Effect.fn("chatImport.snapshotWorkspace")(function* ({
   id: importId,
   organizationId,
@@ -156,10 +169,16 @@ const snapshotWorkspace = Effect.fn("chatImport.snapshotWorkspace")(function* ({
     sharedWithTeamIds: Array.filter(sharedTeamIds, (teamId) => teamId !== team.id),
   }));
 
+  const chat = yield* chatModeFlag(organizationId);
+
   yield* mergeChannelSharing({ importId, channels: sharing });
   yield* recordSharedTeams({
     importId,
     teamIds: Array.flatMap(sharing, ({ sharedWithTeamIds }) => sharedWithTeamIds),
+  });
+  yield* writeKindEvidence({
+    importId,
+    evidence: chat ? Array.filterMap(conversations, postingEvidence) : [],
   });
   yield* recordActivitySweep({
     importId,

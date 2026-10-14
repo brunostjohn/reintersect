@@ -6,7 +6,7 @@ import { inAccessibleTeam, isMemberFull } from "#helpers/index";
 
 export const DismissConversationNudgeArgsSchema = Schema.Struct({
   postId: Schema.String,
-  nudge: Schema.Literal("decide", "execute"),
+  nudge: Schema.Literal("decide", "execute", "agreed"),
   dismissedAt: Schema.Int,
 });
 

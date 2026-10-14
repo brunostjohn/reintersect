@@ -58,6 +58,13 @@ export class CustomEmojiStore implements CustomEmojiAdapter {
   readonly #byId = $derived(
     new Map(Array.map(this.#all, (record) => [record.id, record] as const)),
   );
+  readonly #addedBy = $derived(
+    new Map(
+      Array.filterMap(this.#emojiQuery.current ?? [], ({ id, addedByMember }) =>
+        Option.map(Option.fromNullable(addedByMember?.user), (user) => [id, user] as const),
+      ),
+    ),
+  );
 
   readonly #circles = $derived.by(() =>
     Array.filterMap(this.#options().circles, (membership) =>
@@ -145,6 +152,8 @@ export class CustomEmojiStore implements CustomEmojiAdapter {
   }
 
   byId = (id: string) => this.#byId.get(id);
+
+  addedBy = (id: string) => this.#addedBy.get(id);
 
   byName = (name: string) => this.#offeredByName.get(name);
 

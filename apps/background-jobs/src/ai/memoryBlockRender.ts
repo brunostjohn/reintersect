@@ -39,6 +39,7 @@ export const scopeLabel = (circleLabels: ReadonlyMap<string, string>) =>
       circle: (scope) => `Circle: ${circleName(circleLabels, scope.teamId)}`,
       workspace: () => "workspace",
       repository: (scope) => `Repository: ${scope.repositoryFullName ?? scope.repositoryId}`,
+      pair: () => "this direct conversation",
     }),
   );
 

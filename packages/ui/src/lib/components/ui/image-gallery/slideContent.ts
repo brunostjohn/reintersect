@@ -1,4 +1,5 @@
 import type PhotoSwipe from "photoswipe";
+import type { SlideData } from "photoswipe";
 import type { GallerySlideData } from "./slides.ts";
 import type { GalleryImage } from "./types.ts";
 import { Effect } from "effect";
@@ -172,24 +173,71 @@ export const revealWhenDecoded = ({ pswp, index, data, current }: RevealWhenDeco
   );
 };
 
+interface CropAnchor {
+  x: number;
+  y: number;
+}
+
+interface CoverBoundsOptions {
+  element: HTMLElement;
+  width: number;
+  height: number;
+  anchor: CropAnchor;
+}
+
+const DOCUMENT_ANCHOR: CropAnchor = { x: 0.5, y: 0 };
+
+const COVER_ASPECT_TOLERANCE = 0.01;
+
+const shift = (free: number, fraction: number) => free * fraction || 0;
+
+const anchorFraction = (value: string | undefined) =>
+  value?.endsWith("%") ? Number.parseFloat(value) / 100 : 0.5;
+
+const coverAnchor = (element: HTMLElement, aspect: number) => {
+  if (!(element instanceof HTMLImageElement)) return undefined;
+
+  const style = getComputedStyle(element);
+  const rect = element.getBoundingClientRect();
+  const cropped =
+    style.objectFit === "cover" &&
+    rect.height > 0 &&
+    Math.abs(rect.width / rect.height - aspect) / aspect > COVER_ASPECT_TOLERANCE;
+  if (!cropped) return undefined;
+
+  const [x, y] = style.objectPosition.split(" ");
+  return { x: anchorFraction(x), y: anchorFraction(y) };
+};
+
+const coverBounds = ({ element, width, height, anchor }: CoverBoundsOptions) => {
+  const rect = element.getBoundingClientRect();
+  const fill = Math.max(rect.width / width, rect.height / height);
+  const offsetX = shift(rect.width - width * fill, anchor.x);
+  const offsetY = shift(rect.height - height * fill, anchor.y);
+
+  return {
+    x: rect.left + offsetX,
+    y: rect.top + offsetY,
+    w: width * fill,
+    innerRect: { x: offsetX, y: offsetY, w: rect.width, h: rect.height },
+  };
+};
+
+export const thumbCrop = (
+  element: HTMLElement,
+  data: Pick<SlideData, "width" | "height" | "thumbCropped">,
+) => {
+  const { width, height, thumbCropped } = data;
+  if (!(width && height)) return undefined;
+
+  const anchor = thumbCropped ? DOCUMENT_ANCHOR : coverAnchor(element, width / height);
+  return anchor && coverBounds({ element, width, height, anchor });
+};
+
 export const bindCroppedThumbBounds = ({ pswp, thumbnail }: CroppedThumbBoundsOptions) => {
   pswp.on("thumbBounds", (event) => {
-    const { index, itemData } = event;
-    const element = thumbnail(index);
-    const { width, height } = itemData;
-    if (!(itemData.thumbCropped && element && width && height)) return;
-
-    const rect = element.getBoundingClientRect();
-    const fill = Math.max(rect.width / width, rect.height / height);
-    const pageWidth = width * fill;
-    const offsetX = (rect.width - pageWidth) / 2;
-    Object.assign(event, {
-      thumbBounds: {
-        x: rect.left + offsetX,
-        y: rect.top,
-        w: pageWidth,
-        innerRect: { x: offsetX, y: 0, w: rect.width, h: rect.height },
-      },
-    });
+    const element = thumbnail(event.index);
+    const crop = element && thumbCrop(element, event.itemData);
+    if (crop) Object.assign(event, { thumbBounds: { x: crop.x, y: crop.y, w: crop.w } });
   });
 };

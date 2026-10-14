@@ -22,6 +22,7 @@ import {
 import { ConnectorResources, resolutionOfReferenceError } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Duration, Effect, HashSet, Match, Option } from "effect";
+import { scheduleWorkStateChange } from "#circleChat/status/work";
 import { recordConnectorAuthFailure } from "#memory/connectorAuthHealth";
 import { recordConnectorResourceChange } from "#memory/connectorResourceChange";
 import { retractConnectorResourceMemories } from "#memory/connectorResources";
@@ -320,6 +321,13 @@ const syncResolved = Effect.fn("memory.connectorResourceResolve.sync")(function*
     previous: written.previous ?? candidate,
   });
   yield* refreshChangedReferenceContexts({ organizationId, written });
+  yield* scheduleWorkStateChange({
+    organizationId,
+    externalRef: written.externalRef,
+    previous: Option.some(written.previous ?? candidate),
+    next: written.next,
+    atMs: now.getTime(),
+  });
 
   return "synced" as const;
 });

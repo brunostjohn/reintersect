@@ -10,7 +10,7 @@ import { Effect, Option } from "effect";
 import { MemoryAlreadyInScopeError, MemoryNotFoundError } from "#errors";
 import { scopeKey } from "#schema/index";
 import { bumpScopeRevisions } from "./profile";
-import { memoryScopeColumns } from "./rows";
+import { memoryPairColumns, memoryScopeColumns } from "./rows";
 import { retryOnTransactionConflict } from "./transaction";
 
 export type RescopeTargetScope = MemoryScopeCircle | MemoryScopeWorkspace;
@@ -97,7 +97,7 @@ export const rescopeMemory = Effect.fn("agentMemory.rescope")(function* ({
 
         yield* db.agentMemory.update({
           where: { id: memoryId },
-          data: { ...memoryScopeColumns(scope), aboutMemberId },
+          data: { ...memoryScopeColumns(scope), ...memoryPairColumns(scope), aboutMemberId },
           select: { id: true },
         });
         yield* db.agentMemoryEntity.updateMany({

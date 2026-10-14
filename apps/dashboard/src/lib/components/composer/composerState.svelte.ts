@@ -28,14 +28,7 @@ const createComposerState = () => {
 
       pendingCircleId = circleId ?? null;
       source = { type: "working" };
-      const openedFromShortcut =
-        entrypoint === "app_shortcut" || entrypoint === "keyboard_shortcut";
-
-      analytics.capture("composer_opened", {
-        target_circle_id: circleId,
-        entrypoint,
-        ...(openedFromShortcut ? { $set_once: { used_any_shortcut: new Date() } } : {}),
-      });
+      analytics.capture("composer_opened", { target_circle_id: circleId, entrypoint });
       open = true;
     },
     openSavedDraft(draftId: string) {

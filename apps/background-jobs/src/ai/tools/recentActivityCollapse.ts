@@ -1,5 +1,7 @@
 import type { PublicRecentActivityKind, RecentActivityEntry } from "@reintersect/effect/services";
-import { Array, Match, Order } from "effect";
+import { Array, Duration, Match, Order } from "effect";
+
+export const CHAT_SEND_COLLAPSE_WINDOW = Duration.minutes(10);
 
 export interface SearchedItem {
   readonly kind: "searched";
@@ -40,11 +42,25 @@ export const recentActivityCollapseKey = (item: RecentActivityItem) =>
       { kind: "replyEdited" },
       ({ kind, replyId }) => `${kind}:${replyId}`,
     ),
+    Match.when({ kind: "chatMessageSent" }, ({ kind, teamId }) => `${kind}:${teamId}`),
+    Match.when({ kind: "chatMessageEdited" }, ({ kind, messageId }) => `${kind}:${messageId}`),
+    Match.when({ kind: "circleViewed" }, ({ kind, teamId, view }) => `${kind}:${teamId}:${view}`),
     Match.orElse(({ kind, postId }) => `${kind}:${postId}`),
   );
 
-/** Folds consecutive items with the same key into the first (newest) one, counting the repeats. */
-export const collapseRepeats = <A>(items: ReadonlyArray<A>, keyOf: (item: A) => string) =>
+const withinSendWindow = (newer: RecentActivityItem, older: RecentActivityItem) =>
+  newer.kind !== "chatMessageSent" ||
+  newer.at - older.at <= Duration.toMillis(CHAT_SEND_COLLAPSE_WINDOW);
+
+export const isRecentActivityRepeat = (head: RecentActivityItem, item: RecentActivityItem) =>
+  recentActivityCollapseKey(head) === recentActivityCollapseKey(item) &&
+  withinSendWindow(head, item);
+
+/** Folds consecutive repeats into the first (newest) one, counting the repeats. */
+export const collapseRepeats = <A>(
+  items: ReadonlyArray<A>,
+  isRepeat: (head: A, item: A) => boolean,
+) =>
   Array.reduce(
     items,
     [] as ReadonlyArray<CollapsedRecentActivityItem<A>>,
@@ -52,7 +68,7 @@ export const collapseRepeats = <A>(items: ReadonlyArray<A>, keyOf: (item: A) => 
       Array.matchRight(collapsed, {
         onEmpty: () => [{ item, count: 1 }],
         onNonEmpty: (init, last) =>
-          keyOf(last.item) === keyOf(item)
+          isRepeat(last.item, item)
             ? Array.append(init, { item: last.item, count: last.count + 1 })
             : Array.append(collapsed, { item, count: 1 }),
       }),

@@ -6,6 +6,7 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { Effect, Either, Match, Option } from "effect";
 import { discordPerson } from "#connect/discord/names";
 import { deliveryPolicy } from "#connect/policy";
+import { CONNECT_CHAT_CONVERSATION_CODE, CONNECT_CHAT_MESSAGE_CODE } from "#connect/types";
 
 const DISCORD_AUTHOR_SELECT = {
   ...ACTOR_IDENTITY_SELECT,
@@ -20,6 +21,7 @@ const SOURCE_POST_SELECT = {
   title: true,
   content: true,
   appStreamId: true,
+  fromChat: true,
   author: { select: DISCORD_AUTHOR_SELECT },
   connectReplica: ORIGIN_SELECT,
 } satisfies Prisma.TeamMessageBoardPostSelect;
@@ -28,12 +30,12 @@ const SOURCE_REPLY_SELECT = {
   id: true,
   content: true,
   internal: true,
-  postId: true,
   repliesToId: true,
-  post: { select: { appStreamId: true, author: { select: DISCORD_AUTHOR_SELECT } } },
+  post: { select: { id: true, appStreamId: true, author: { select: DISCORD_AUTHOR_SELECT } } },
   repliesTo: { select: { author: { select: DISCORD_AUTHOR_SELECT } } },
   author: { select: DISCORD_AUTHOR_SELECT },
   connectReplica: ORIGIN_SELECT,
+  streamEntry: { select: { id: true } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
 type LoadOutgoingOptions = Pick<ApplyDeliveryOptions, "delivery" | "sourcePeer">;
@@ -67,6 +69,10 @@ const loadPost = Effect.fn("connect.discord.loadPost")(function* (options: LoadO
     .findUnique({ where: { id: options.delivery.sourceRowId }, select: SOURCE_POST_SELECT })
     .pipe(Effect.map(Option.fromNullable));
 
+  if (Option.exists(post, ({ fromChat }) => fromChat)) {
+    return Either.left(CONNECT_CHAT_CONVERSATION_CODE);
+  }
+
   return decide({
     options,
     source: Option.map(post, (row) => ({
@@ -95,7 +101,17 @@ const loadReply = Effect.fn("connect.discord.loadReply")(function* (options: Loa
 
   const reply = yield* db.teamMessageBoardPostComment
     .findUnique({ where: { id: options.delivery.sourceRowId }, select: SOURCE_REPLY_SELECT })
-    .pipe(Effect.map(Option.fromNullable));
+    .pipe(
+      Effect.map((row) =>
+        Option.flatMap(Option.fromNullable(row), ({ post, ...filed }) =>
+          Option.map(Option.fromNullable(post), (root) => ({ ...filed, post: root })),
+        ),
+      ),
+    );
+
+  if (Option.exists(reply, ({ streamEntry }) => streamEntry !== null)) {
+    return Either.left(CONNECT_CHAT_MESSAGE_CODE);
+  }
 
   return decide({
     options,
@@ -109,7 +125,7 @@ const loadReply = Effect.fn("connect.discord.loadReply")(function* (options: Loa
     outgoing: Option.map(reply, (row) => ({
       kind: "reply" as const,
       originRowId: row.id,
-      rootPostId: row.postId,
+      rootPostId: row.post.id,
       repliesToId: row.repliesToId,
       title: Option.none(),
       content: row.content,

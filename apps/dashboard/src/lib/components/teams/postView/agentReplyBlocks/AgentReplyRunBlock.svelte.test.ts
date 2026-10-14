@@ -6,6 +6,7 @@ import {
   RUN_STORY_ID,
   RUN_STORY_LONG_OUTCOME,
   RUN_STORY_OUTCOME,
+  RUN_STORY_PARTNER_NAME,
   RUN_STORY_PROGRESS,
   RUN_STORY_QUESTION,
   RUN_STORY_REQUESTER_NAME,
@@ -186,6 +187,59 @@ describe("AgentReplyRunBlock", () => {
 
     expect(screen.getByRole("alert").textContent).toMatch(/Failed/);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("AgentReplyRunBlock for a run started from a direct message", () => {
+  it("renders the same card with no conversation or circle behind it", async () => {
+    render(AgentReplyRunBlockStoryHost, { state: "settled", origin: "direct" });
+
+    const card = await runCard();
+
+    expect(card.getAttribute("href")).toBe(runHref);
+    expect(card.getAttribute("data-run-phase")).toBe("settled");
+    expect(card.textContent).toContain(RUN_STORY_REQUESTER_NAME);
+    expect(screen.getByRole("status").textContent).toContain(RUN_STORY_OUTCOME);
+    expect(screen.getAllByRole("link")).toStrictEqual([card]);
+    expect(
+      screen.getByRole("button", {
+        name: m.circles_run_actions_menu_label({ nounTitle: "Agent" }),
+      }),
+    ).toBeTruthy();
+  });
+
+  it("shows the other person the run with the name of whoever asked", async () => {
+    render(AgentReplyRunBlockStoryHost, { state: "awaiting", origin: "direct", asker: "partner" });
+
+    const card = await runCard();
+
+    expect(card.textContent).toContain(RUN_STORY_PARTNER_NAME);
+    expect(screen.getByRole("status").textContent).toContain(RUN_STORY_QUESTION);
+  });
+
+  it("follows the run while it works and announces a failure", async () => {
+    const { rerender } = render(AgentReplyRunBlockStoryHost, {
+      state: "running",
+      origin: "direct",
+      live: false,
+    });
+
+    await runCard();
+
+    expect(screen.getByRole("status").textContent).toContain(RUN_STORY_PROGRESS);
+
+    await rerender({ state: "failed", origin: "direct", live: false });
+
+    expect(screen.getByRole("alert").textContent).toMatch(/Failed/);
+  });
+
+  it("shows the unavailable row once the run is gone or was never shared with the viewer", async () => {
+    render(AgentReplyRunBlockStoryHost, { state: "unavailable", origin: "direct" });
+
+    expect(
+      await screen.findByText(m.circles_agent_run_block_unavailable({ noun: "agent" })),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });
 

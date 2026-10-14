@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { createCircle, shortId, test } from "$e2e/fixtures";
+import { createCircle, findMemberRow, shortId, test } from "$e2e/fixtures";
 
 test.describe("Circle settings routes", () => {
   test("owner can navigate through circle settings and return to the circle", async ({
@@ -110,6 +110,7 @@ test.describe("Circle settings routes", () => {
   });
 
   test("phone settings expose managed circles and member details in a drawer", async ({
+    adminContext,
     adminPage,
     browser,
     workspaceActors,
@@ -120,6 +121,7 @@ test.describe("Circle settings routes", () => {
       ownerMemberId: workspaceActors.admin.memberId,
     });
 
+    await adminContext.grantPermissions(["clipboard-read", "clipboard-write"]);
     await adminPage.setViewportSize({ width: 390, height: 844 });
     await adminPage.goto("/settings", { waitUntil: "load" });
 
@@ -147,7 +149,9 @@ test.describe("Circle settings routes", () => {
     await adminPage.keyboard.press("Escape");
     await expect(addMembersDialog).not.toBeVisible();
 
-    await adminPage.getByRole("button", { name: `Manage ${workspaceActors.user.name}` }).click();
+    await adminPage
+      .getByRole("button", { name: `View member details for ${workspaceActors.user.name}` })
+      .click();
     const memberDrawer = adminPage.getByRole("dialog");
     const { email } = workspaceActors.user;
     const copyEmailButton = memberDrawer.getByRole("button", { name: `Copy ${email}` });
@@ -163,8 +167,12 @@ test.describe("Circle settings routes", () => {
     expect(copyIconBounds.x - (emailBounds.x + emailBounds.width)).toBeLessThan(12);
 
     await copyEmailButton.click();
-    await expect(memberDrawer.getByText("Copied!", { exact: true })).toBeVisible();
-    await expect(memberDrawer.getByRole("button", { name: "Member", exact: true })).toBeVisible();
+    await expect(copyEmailButton.locator(".lucide-check")).toBeVisible();
+    await expect(copyEmailButton.getByText("Copied", { exact: true })).toHaveCount(1);
+    expect(await adminPage.evaluate(() => navigator.clipboard.readText())).toBe(email);
+    await expect(memberDrawer.getByRole("button", { name: "Role", exact: true })).toContainText(
+      "Member",
+    );
     await expect(memberDrawer.getByRole("button", { name: "Remove from circle…" })).toBeVisible();
 
     const hasHorizontalOverflow = await adminPage.evaluate(
@@ -242,6 +250,7 @@ test.describe("Circle settings routes", () => {
   });
 
   test("member emails copy from the table with inline feedback", async ({
+    adminContext,
     adminPage,
     workspaceActors,
   }) => {
@@ -250,22 +259,17 @@ test.describe("Circle settings routes", () => {
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
+    await adminContext.grantPermissions(["clipboard-read", "clipboard-write"]);
 
     await adminPage.goto(`/settings/circle/${circle.slug}/members`, { waitUntil: "load" });
 
-    const { email } = workspaceActors.user;
-    const copyEmailButton = adminPage.getByRole("button", { name: `Copy ${email}` });
-    await expect(copyEmailButton).toBeVisible();
-    const copyIcon = copyEmailButton.locator('span[aria-hidden="true"]');
-    await expect(copyIcon).toHaveCSS("opacity", "0");
-    await copyEmailButton.hover();
-    await expect(copyIcon).toHaveCSS("opacity", "1");
-    await expect(copyEmailButton.locator(".lucide-copy")).toBeVisible();
+    const { email, name } = workspaceActors.user;
+    const row = findMemberRow(adminPage, email);
+    await row.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+    await adminPage.getByRole("menuitem", { name: "Copy email", exact: true }).click();
 
-    await copyEmailButton.click();
-    await expect(copyEmailButton.locator(".lucide-check")).toBeVisible();
-    await adminPage.mouse.move(0, 0);
-    await expect(copyEmailButton.locator(".lucide-check")).toBeVisible();
+    await expect(row.getByRole("status")).toHaveText("Copied");
+    expect(await adminPage.evaluate(() => navigator.clipboard.readText())).toBe(email);
     await expect(adminPage.getByText("Email copied to clipboard")).toHaveCount(0);
 
     await circle.deleteCircle();

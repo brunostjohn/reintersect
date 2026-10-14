@@ -42,16 +42,16 @@
 
   const menuAttrs = $derived(mode === "unresolved" ? undefined : attrs);
   const onChoose = (display: string, method: string) => {
-    outcome = `Chose ${display} with the ${method}`;
+    outcome = `Chose ${display} (${method})`;
   };
-  const onDismiss = (method: string) => {
-    outcome = `Dismissed with ${method}`;
+  const onDismiss = () => {
+    outcome = "Kept the link with Escape";
   };
 </script>
 
 <div class="flex max-w-full flex-col gap-3 p-4 text-foreground">
   {#if sheet}
-    <ReferencePasteSheet attrs={menuAttrs} {onChoose} {onDismiss} />
+    <ReferencePasteSheet attrs={menuAttrs} {preferred} {onChoose} {onDismiss} />
   {:else}
     <ReferencePasteMenu attrs={menuAttrs} {preferred} {onChoose} {onDismiss} />
   {/if}

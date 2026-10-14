@@ -1,9 +1,16 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { Toaster, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { getContext, onDestroy, setContext } from "svelte";
+  import { onDestroy, setContext, untrack } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
-  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import {
+    STORY_LINKS,
+    STORY_SHORT_BIO,
+    storyProfile,
+  } from "$lib/components/identity/profileStoryFixtures";
+  import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
 
   interface Props {
     state: "loading" | "error" | "empty" | "populated";
@@ -11,6 +18,10 @@
     memberRole?: "owner" | "admin" | "member";
     emailDomain?: string | null;
     autoJoin?: boolean;
+    hiddenJoinOffer?: boolean;
+    saveFails?: boolean;
+    profile?: "empty" | "filled";
+    profileState?: "loaded" | "loading" | "error";
   }
 
   const {
@@ -19,47 +30,108 @@
     memberRole = "member",
     emailDomain = null,
     autoJoin = false,
+    hiddenJoinOffer = false,
+    saveFails = false,
+    profile = "empty",
+    profileState = "loaded",
   }: Props = $props();
 
+  const OWN_DOMAIN = "northwind.studio";
+
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData(["authContext"], { dismissedDomainJoinOffer: null });
+  queryClient.setQueryData(["authContext"], {
+    user: { email: `alexandria@${OWN_DOMAIN}` },
+    dismissedDomainJoinOffer: untrack(() => hiddenJoinOffer)
+      ? {
+          organizationId: "organization-acme",
+          name: "Acme Robotics",
+          logo: null,
+          imageTransformedAt: null,
+          memberCount: 42,
+        }
+      : null,
+  });
+  queryClient.setQueryData(["workspaceDomainPreview", OWN_DOMAIN], {
+    domain: OWN_DOMAIN,
+    claimable: true,
+    reason: null,
+  });
 
   const member = $derived({
-    id: "member-story",
+    id: STORY_ZERO_SESSION.memberId,
     role: memberRole,
     subtitle: "Product designer",
+    timeZone: null,
+    dndCallsRing: true,
+    presenceOverride: null,
+    presenceOverrideUntil: null,
+    customStatusEmoji: profile === "filled" ? "🌴" : null,
+    customStatusText: profile === "filled" ? "Back Monday" : null,
+    customStatusUntil: null,
+    inCallSince: null,
     user: {
+      id: STORY_ZERO_SESSION.userId,
       firstName: "Alexandria",
       lastName: "Montgomery",
-      email: "alex@example.com",
+      name: "Alexandria Montgomery",
+      email: `alexandria@${OWN_DOMAIN}`,
       image: null,
+      imageTransformedAt: null,
     },
   });
   const workspace = $derived({
-    id: "organization-story",
-    name: "Design systems",
+    id: STORY_ZERO_SESSION.orgId,
+    name: "Northwind Studio",
     logo: null,
     emailDomain,
     letUsersJoinByDomain: autoJoin,
   });
 
-  setStoryZero((name) => {
-    if (state === "loading") return { current: undefined, details: UNKNOWN };
-    if (state === "error") return { current: undefined, details: ERRORED };
-    if (state === "empty") return { current: undefined, details: COMPLETE };
+  const memberProfile = $derived(
+    profile === "filled"
+      ? {
+          memberId: STORY_ZERO_SESSION.memberId,
+          ...storyProfile({
+            banner: "violet",
+            bio: STORY_SHORT_BIO,
+            links: STORY_LINKS.slice(0, 3),
+            contact: true,
+          }),
+          email: `alexandria@${OWN_DOMAIN}`,
+        }
+      : undefined,
+  );
 
-    return { current: name?.startsWith("orgs.") ? workspace : member, details: COMPLETE };
-  });
+  const profileView = () => {
+    if (profileState === "loading") return { current: undefined, details: UNKNOWN };
+    if (profileState === "error") return { current: undefined, details: ERRORED };
 
-  const zero = getContext<Record<string, unknown>>(ZERO_CONTEXT_KEY);
-  setContext(ZERO_CONTEXT_KEY, {
-    ...zero,
-    mutate: () => ({ client: Promise.resolve(), server: Promise.resolve() }),
+    return { current: memberProfile, details: COMPLETE };
+  };
+
+  setContext(AUTH_CTX_KEY, {
+    memberId: STORY_ZERO_SESSION.memberId,
+    orgId: STORY_ZERO_SESSION.orgId,
+    userId: STORY_ZERO_SESSION.userId,
   });
+  setStoryZero(
+    (name) => {
+      if (name === "memberProfile.byMember" && state === "populated") return profileView();
+      if (state === "loading") return { current: undefined, details: UNKNOWN };
+      if (state === "error") return { current: undefined, details: ERRORED };
+      if (state === "empty") return { current: undefined, details: COMPLETE };
+
+      return { current: name?.startsWith("orgs.") ? workspace : member, details: COMPLETE };
+    },
+    () => (saveFails ? Promise.reject(new Error("Saving is unavailable")) : Promise.resolve()),
+  );
 
   onDestroy(() => queryClient.clear());
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <main class="min-h-screen bg-background text-foreground">{@render children()}</main>
+  <Tooltip.Provider delayDuration={700}>
+    <main class="min-h-screen bg-background text-foreground">{@render children()}</main>
+  </Tooltip.Provider>
+  <Toaster />
 </QueryClientProvider>

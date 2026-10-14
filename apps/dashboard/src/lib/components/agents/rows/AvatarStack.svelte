@@ -18,7 +18,7 @@
   const overflow = $derived(Math.max(0, entries.length - max));
 
   const discClass =
-    "ring-background grid size-5 shrink-0 place-items-center rounded-full leading-none ring-2 [@media(hover:hover)]:group-hover/row:bg-background [@media(hover:hover)]:group-hover/row:ring-muted";
+    "ring-background grid size-5 shrink-0 place-items-center rounded-full leading-none ring-2 transition-[background-color,box-shadow] [@media(hover:hover)]:group-hover/row:bg-background [@media(hover:hover)]:group-hover/row:ring-[color:var(--row-surface,hsl(var(--muted)))]";
   const circleClass = $derived(
     surface === "pill"
       ? "mr-2 grid size-5 shrink-0 place-items-center text-sm leading-none last:mr-0"
@@ -37,7 +37,7 @@
         sizes="20px"
         memberId={entry.id}
         user={entry.user}
-        class="ring-background size-5 rounded-full ring-2 [@media(hover:hover)]:group-hover/row:ring-muted"
+        class="ring-background size-5 rounded-full ring-2 transition-[box-shadow] [@media(hover:hover)]:group-hover/row:ring-[color:var(--row-surface,hsl(var(--muted)))]"
       />
     {:else}
       <span class={circleClass} title={entry.name}>{entry.emoji ?? "#"}</span>
@@ -46,7 +46,7 @@
 
   {#if overflow > 0}
     <span
-      class={cn(discClass, "bg-muted text-muted-foreground text-[9px] font-medium tabular-nums")}
+      class={cn(discClass, "bg-muted text-muted-foreground text-[10px] font-medium tabular-nums")}
     >
       +{overflow}
     </span>

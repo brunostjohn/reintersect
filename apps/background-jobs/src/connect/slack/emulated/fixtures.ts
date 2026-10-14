@@ -6,15 +6,17 @@ import type {
 import { BunFileSystem } from "@effect/platform-bun";
 import { PrismaService } from "@reintersect/database";
 import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services";
-import { S3TestLayer } from "@reintersect/effect/test";
+import { RedisTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import {
   installSlackEmulatorBot,
   postedSlackText,
   SlackEmulator,
   SlackEmulatorTestLayer,
 } from "@reintersect/effect/test/slackEmulator";
+import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { ConfigProvider, Effect, FiberMap, Layer } from "effect";
+import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
 import { ReintersectApplier } from "#connect/applyReintersect";
 import { DiscordApplier } from "#connect/discord/applier";
@@ -65,20 +67,40 @@ const AppliersLayer = Layer.effect(
   ),
 );
 
-export const EmulatedConnectLayer = AppliersLayer.pipe(
-  Layer.provideMerge(SlackOriginApplier.DefaultWithoutDependencies),
-  Layer.provideMerge(DiscordOriginStub),
-  Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
-  Layer.provideMerge(
-    Layer.mergeAll(
-      BackgroundJobsTestLayer,
-      EncryptionLayer,
-      S3TestLayer,
-      BunFileSystem.layer,
-      SlackEmulatorTestLayer,
+const emulatedConnectLayer = <Hooks, HooksError>(hooks: Layer.Layer<Hooks, HooksError>) =>
+  AppliersLayer.pipe(
+    Layer.provideMerge(SlackOriginApplier.DefaultWithoutDependencies),
+    Layer.provideMerge(DiscordOriginStub),
+    Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        BackgroundJobsTestLayer,
+        EncryptionLayer,
+        S3TestLayer,
+        BunFileSystem.layer,
+        SlackEmulatorTestLayer,
+        hooks,
+      ),
+    ),
+    Layer.provideMerge(createAllDbsLayer({ seed: true })),
+  );
+
+export const EmulatedConnectLayer = emulatedConnectLayer(Layer.empty);
+
+const ChatFlagOn = Layer.succeed(
+  CircleChatFlag,
+  CircleChatFlag.of({ isEnabled: () => Effect.succeed(true) }),
+);
+
+export const EmulatedChatConnectLayer = emulatedConnectLayer(ChatFlagOn);
+
+export const EmulatedStructuredChatConnectLayer = emulatedConnectLayer(
+  Layer.merge(
+    ChatFlagOn,
+    StructuringSchedulingLive.pipe(
+      Layer.provideMerge(Layer.merge(BackgroundJobsTestLayer, RedisTestLayer)),
     ),
   ),
-  Layer.provideMerge(createAllDbsLayer({ seed: true })),
 );
 
 export const connectEmulatedChannel = Effect.gen(function* () {

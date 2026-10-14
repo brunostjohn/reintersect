@@ -120,4 +120,10 @@ describe("reintersectLinkPostId", () => {
     expect(reintersectLinkPostId(share)).toStrictEqual(Option.none());
     expect(reintersectLinkPostId("not-a-link")).toStrictEqual(Option.none());
   });
+
+  it("reads nothing from a link to a chat message, which has no conversation of its own", () => {
+    expect(reintersectLinkPostId(`${origin}/circles/product#chat-message-1`)).toStrictEqual(
+      Option.none(),
+    );
+  });
 });

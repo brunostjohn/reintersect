@@ -106,6 +106,7 @@ describe("hitsToResults per index", () => {
       circleEmoji: "🚀",
       circleName: "Launch",
       author: { kind: "member", name: "Ada Lovelace", avatarUrl: "https://avatar/ada.png" },
+      derived: false,
       decidedAt: undefined,
       meiliScore: 0.8,
       snippet: [
@@ -169,6 +170,34 @@ describe("hitsToResults per index", () => {
       author: { kind: "member", name: "Ada", avatarUrl: null },
     });
     expect(adapt(namedPostHit, "posts")).toMatchObject({ author: null });
+  });
+
+  it("titles a conversation derived from chat by its machine title and drops the byline", () => {
+    const { author: _, ...derivedPostHit } = postHit;
+
+    expect(
+      adapt(
+        {
+          ...derivedPostHit,
+          titleWithoutMarkdown: "",
+          betterTitle: "Weekly planning call moved to Tuesday at 10am",
+          authorKind: "agent",
+          authorName: "Reintersect",
+        },
+        "posts",
+      ),
+    ).toMatchObject({
+      title: "Weekly planning call moved to Tuesday at 10am",
+      author: null,
+      derived: true,
+      circleName: "Launch",
+    });
+  });
+
+  it("falls back to the untitled label when a post hit has neither title", () => {
+    expect(
+      adapt({ ...postHit, titleWithoutMarkdown: "  ", betterTitle: "" }, "posts"),
+    ).toMatchObject({ title: "Untitled conversation" });
   });
 
   it("drops a post without hydrated relations", () => {
@@ -388,6 +417,30 @@ describe("hitsToResults per index", () => {
     });
   });
 
+  it("names a reply's conversation by its machine title when nobody wrote one", () => {
+    const filedHit: Hit = {
+      id: "reply-3",
+      postId: "post-derived",
+      contentWithoutMarkdown: "Tuesday at 10 works for me.",
+      author: { id: "member-2", name: "Grace Hopper" },
+      circle: { id: "circle-1", name: "Launch", slug: "launch", emoji: "🚀" },
+      post: {
+        id: "post-derived",
+        titleWithoutMarkdown: "",
+        betterTitle: "Weekly planning call moved to Tuesday at 10am",
+      },
+      _rankingScore: 0.7,
+    };
+
+    expect(adapt(filedHit, "comments")).toMatchObject({
+      postTitle: "Weekly planning call moved to Tuesday at 10am",
+      author: { kind: "member", name: "Grace Hopper", avatarUrl: null },
+    });
+    expect(
+      adapt({ ...filedHit, post: { id: "post-derived", titleWithoutMarkdown: "" } }, "comments"),
+    ).toMatchObject({ postTitle: "Untitled conversation" });
+  });
+
   it("adapts an agent reply exactly as the worker indexes it, with no avatar", () => {
     const agentReplyHit: Hit = {
       id: "reply-agent",
@@ -425,6 +478,66 @@ describe("hitsToResults per index", () => {
         "comments",
       ),
     ).toBeNull();
+  });
+
+  it("adapts chat messages, filed or not, into rows that open in the chat", () => {
+    const chatHit: Hit = {
+      id: "message-1",
+      postId: null,
+      kind: "chat",
+      streamKey: "01JCHAT",
+      smallTalk: false,
+      contentWithoutMarkdown: "Can we ship the palette on Thursday?",
+      author: { id: "member-2", name: "Grace Hopper" },
+      circle: { id: "circle-1", name: "Launch", slug: "launch", emoji: "🚀" },
+      _rankingScore: 0.5,
+    };
+
+    expect(adapt(chatHit, "comments")).toMatchObject({
+      kind: "reply",
+      id: "message-1",
+      chat: true,
+      postId: undefined,
+      postTitle: undefined,
+      circleSlug: "launch",
+    });
+    expect(
+      adapt(
+        {
+          ...chatHit,
+          postId: "post-1",
+          post: { id: "post-1", titleWithoutMarkdown: "Launch plan" },
+        },
+        "comments",
+      ),
+    ).toMatchObject({ chat: true, postId: "post-1", postTitle: "Launch plan" });
+  });
+
+  it("treats a comment indexed without a conversation or kind as a chat message", () => {
+    const untypedHit: Hit = {
+      id: "message-2",
+      contentWithoutMarkdown: "Small talk stays searchable.",
+      author: { id: "member-2", name: "Grace Hopper" },
+      circle: { id: "circle-1", name: "Launch", slug: "launch", emoji: "🚀" },
+    };
+
+    expect(adapt(untypedHit, "comments")).toMatchObject({ chat: true, postId: undefined });
+  });
+
+  it("keeps a filed reply in its conversation and drops one whose conversation is gone", () => {
+    const replyHit: Hit = {
+      id: "reply-2",
+      postId: "post-1",
+      kind: "reply",
+      contentWithoutMarkdown: "We should ship the palette behind the flag first.",
+      author: { id: "member-2", name: "Grace Hopper" },
+      circle: { id: "circle-1", name: "Launch", slug: "launch", emoji: "🚀" },
+      post: { id: "post-1", titleWithoutMarkdown: "Launch plan" },
+    };
+    const { post: _, ...orphaned } = replyHit;
+
+    expect(adapt(replyHit, "comments")).toMatchObject({ chat: false, postId: "post-1" });
+    expect(adapt(orphaned, "comments")).toBeNull();
   });
 
   it("links a reply asset to the reply, including a sub-reply hash", () => {

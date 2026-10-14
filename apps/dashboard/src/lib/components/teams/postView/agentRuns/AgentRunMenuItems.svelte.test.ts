@@ -334,3 +334,52 @@ describe("AgentRunMenuItems", () => {
     expect(component.insertedMentions()[0]?.text).toBe("Agent run");
   });
 });
+
+describe("AgentRunMenuItems for a run started from a direct message", () => {
+  const renderDirectMenu = (phase: RunPhase, overrides: Record<string, unknown> = {}) =>
+    render(AgentRunMenuItemsTest, {
+      props: { phase, run: run(overrides), fromPost: false },
+      context: AUTH_CONTEXT,
+    });
+
+  it.each<RunPhase>(["settled", "failed"])(
+    "offers everything but Run again to the person who asked once the run is %s",
+    async (phase) => {
+      renderDirectMenu(phase, { memberId: VIEWER });
+
+      expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy();
+      expect(menuItem("Copy link")).toBeTruthy();
+      expect(menuItem("Share run")).toBeTruthy();
+      expect(menuItem("Mute notifications")).toBeTruthy();
+      expect(menuItem("Delete run")).toBeTruthy();
+      expect(menuItem("Run again")).toBeNull();
+      expect(menuItem("Insert into reply")).toBeNull();
+      expect(executePost).not.toHaveBeenCalled();
+    },
+  );
+
+  it("lets the other person stop the run through their share, and not delete it", async () => {
+    state.conversation = {
+      sharedWithMembers: [{ memberId: VIEWER, permission: "readWrite" }],
+      sharedWithCircles: [],
+    };
+
+    renderDirectMenu("running");
+
+    expect(await screen.findByRole("menuitem", { name: "Stop" })).toBeTruthy();
+    expect(menuItem("Delete run")).toBeNull();
+  });
+
+  it("gives the other person no Delete once the run has finished", async () => {
+    state.conversation = {
+      sharedWithMembers: [{ memberId: VIEWER, permission: "readWrite" }],
+      sharedWithCircles: [],
+    };
+
+    renderDirectMenu("settled");
+
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy();
+    expect(menuItem("Delete run")).toBeNull();
+    expect(menuItem("Run again")).toBeNull();
+  });
+});

@@ -2,8 +2,10 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { HTMLAttributes } from "svelte/elements";
+  import type { MemberStatusSource } from "$lib/presence/types";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Pin from "@lucide/svelte/icons/pin";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { isViewerTimeZone, LocalTime } from "@reintersect/tiptap-svelte";
@@ -11,6 +13,7 @@
   import { watch } from "runed";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import CustomStatus from "$lib/components/memberStatus/CustomStatus.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import PersonMenuItems from "$lib/components/ui/sidebar/people/PersonMenuItems.svelte";
   import {
@@ -21,6 +24,7 @@
   } from "$lib/hooks";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
+  import { useMemberStatus } from "$lib/presence/customStatus.svelte";
   import { useIsIdle } from "$lib/stores/idle.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -29,15 +33,18 @@
     user: NonNullable<QueryResultType<typeof queries.people.myPeople>[number]["user"]>;
     conversation: PersonConversation | undefined;
     timeZone: string | null | undefined;
+    status?: MemberStatusSource;
+    pinned?: boolean;
   }
 
-  const { id, user, conversation, timeZone, ...rest }: Props = $props();
+  const { id, user, conversation, timeZone, status, pinned = false, ...rest }: Props = $props();
 
   const sidebar = Sidebar.useSidebar();
   const phone = new IsPhone();
   const memoryExtras = useMemoryExtrasFeature();
   const readState = usePersonReadState(() => ({ personId: id, conversation }));
   const muteState = usePersonMuteState(() => ({ personId: id, conversation }));
+  const memberStatus = useMemberStatus(() => status);
 
   const unreadCount = $derived(readState.unreadCount);
   // svelte-ignore state_referenced_locally
@@ -88,14 +95,19 @@
         class="group-has-[[data-local-time]]/menu-item:md:pr-24 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
       >
         {#snippet child({ props })}
-          <a
-            href={resolve(`/people/${id}`)}
-            {...props}
-            data-sveltekit-preload-code="viewport"
-            onclick={closeMobileSidebar}
-          >
-            <AvatarWrapper sizes="16px" memberId={id} {user} class="size-4" />
-            <p class:text-muted-foreground={muteState.isMuted}>{userDisplayName(user)}</p>
+          <a href={resolve(`/people/${id}`)} {...props} onclick={closeMobileSidebar}>
+            <AvatarWrapper sizes="16px" memberId={id} {user} class="size-4" presence />
+            <p class="min-w-0 truncate" class:text-muted-foreground={muteState.isMuted}>
+              {userDisplayName(user)}
+            </p>
+            {#if memberStatus.displayed}
+              <CustomStatus status={memberStatus.displayed} class="-ml-1 shrink-0" />
+            {/if}
+            {#if pinned}
+              <span class="flex shrink-0" title={m.people_pinned()}>
+                <Pin class="size-3 shrink-0 text-muted-foreground" aria-label={m.people_pinned()} />
+              </span>
+            {/if}
           </a>
         {/snippet}
       </Sidebar.MenuButton>
@@ -143,6 +155,6 @@
     mobileAccessibleLabel={m.common_a11y_actions_for({ name: userDisplayName(user) })}
     onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
   >
-    <PersonMenuItems personId={id} {readState} {muteState} />
+    <PersonMenuItems personId={id} {readState} {muteState} movablePin={pinned} />
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

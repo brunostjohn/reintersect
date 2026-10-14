@@ -1,5 +1,6 @@
+import type { ChannelKindDecided } from "@reintersect/chat-import/channelKind";
 import type { GroupingInput, GroupingResult } from "@reintersect/chat-import/grouping";
-import type { ChatImportProvider } from "#chatImport/types";
+import type { ChatImportProvider, ChatImportRow } from "#chatImport/types";
 import {
   BOT_FEED_MIN_SAMPLED_MESSAGES,
   GROUPING_PROMPT_VERSION,
@@ -8,8 +9,12 @@ import { PrismaService } from "@reintersect/database";
 import { PRIVATE_THREAD_KIND } from "@reintersect/zero/chatImport/privacy";
 import { Array, Clock, Duration, Effect, HashSet, Option, Order } from "effect";
 import { withImportAiPrivacy } from "#chatImport/aiPrivacy";
+import { proposeChannelKinds } from "#chatImport/channelKind/propose";
+import { chatModeFlag } from "#chatImport/chatMode";
 import { CHAT_IMPORT_GROUPING_CAPS, chatImportGroupingConfig } from "#chatImport/grouping/config";
 import { runGroupingPipeline } from "#chatImport/grouping/pipeline";
+import { loadMatchCircles, loadMatchedMembers } from "#chatImport/matching/load";
+import { regroupForChat } from "#chatImport/matching/regroup";
 import { applyProposal, awaitingProbe } from "#chatImport/proposalApply";
 import { loadProposalDraft, saveProposalDraft } from "#chatImport/proposalDraft";
 import { providerLabelOf } from "#chatImport/provider";
@@ -167,6 +172,37 @@ const scheduleAwaitingProbe = Effect.fn("chatImport.scheduleAwaitingProbe")(func
   return due > 0;
 });
 
+interface MatchChatProposalOptions {
+  readonly imported: ChatImportRow;
+  readonly input: GroupingInput;
+  readonly result: GroupingResult;
+  readonly kinds: ReadonlyMap<string, ChannelKindDecided>;
+}
+
+const matchChatProposal = Effect.fn("chatImport.matchChatProposal")(function* ({
+  imported,
+  input,
+  result,
+  kinds,
+}: MatchChatProposalOptions) {
+  const [circles, members] = yield* Effect.all(
+    [loadMatchCircles(imported), loadMatchedMembers(imported.id)],
+    { concurrency: 2 },
+  );
+  const proposal = regroupForChat({ result, channels: input.channels, kinds, circles, members });
+
+  yield* Effect.annotateCurrentSpan({
+    "chat_import.matching.matched": Array.filter(proposal.plans, (plan) =>
+      Option.exists(plan, ({ match }) => Option.isSome(match)),
+    ).length,
+    "chat_import.matching.passed_over": Array.filter(proposal.plans, (plan) =>
+      Option.exists(plan, ({ passedOver }) => Option.isSome(passedOver)),
+    ).length,
+  });
+
+  return { proposal, circles };
+});
+
 export const runCircleProposal = Effect.fn("chatImport.runCircleProposal")(function* ({
   importId,
   request,
@@ -213,13 +249,26 @@ export const runCircleProposal = Effect.fn("chatImport.runCircleProposal")(funct
   if (!evidenceReady) return;
 
   const config = yield* Effect.orDie(chatImportGroupingConfig);
+  const chat = yield* chatModeFlag(imported.organizationId);
   const { sharedChannelIds, ...input } = yield* loadGroupingInput({
     importId,
     provider: imported.provider,
     windowDays: imported.windowDays,
   });
+  const kinds = yield* Effect.transposeMapOption(
+    Option.liftPredicate(input.providerLabel, () => chat),
+    (providerLabel) =>
+      proposeChannelKinds({
+        importId,
+        providerLabel,
+        model: config.escalationModel,
+        providerOrder: Option.getOrUndefined(config.escalationProviderOrder),
+        allowFallbacks: config.allowProviderFallbacks,
+        reasoningEffort: config.escalationReasoningEffort,
+      }).pipe(withImportAiPrivacy(imported.provider)),
+  );
   const draft = yield* loadProposalDraft({ importId, request });
-  const { result, costUsd, models, timingsMs } = yield* runGroupingPipeline({
+  const grouping = yield* runGroupingPipeline({
     importId,
     workspaceName: imported.sourceWorkspaceName ?? "",
     request,
@@ -229,7 +278,22 @@ export const runCircleProposal = Effect.fn("chatImport.runCircleProposal")(funct
     config,
     caps: CHAT_IMPORT_GROUPING_CAPS,
     sharedChannelIds,
+    conversationChannelIds: Option.match(kinds, {
+      onNone: () => [],
+      onSome: (decided) =>
+        Array.filterMap(Array.fromIterable(decided.kinds), ([sourceChannelId, { kind }]) =>
+          Option.liftPredicate(sourceChannelId, () => kind === "posts"),
+        ),
+    }),
   }).pipe(withImportAiPrivacy(imported.provider));
+  const { costUsd, models, timingsMs } = grouping;
+  const matched = yield* Effect.transposeMapOption(kinds, (decided) =>
+    matchChatProposal({ imported, input, result: grouping.result, kinds: decided.kinds }),
+  );
+  const result = Option.match(matched, {
+    onNone: () => grouping.result,
+    onSome: ({ proposal }) => proposal.result,
+  });
   const source = Array.some(result.groups, (group) => !group.isGeneral) ? "pipeline" : "empty";
   const analytics = yield* importAnalyticsSession(imported);
   const written = yield* applyProposal({
@@ -238,9 +302,20 @@ export const runCircleProposal = Effect.fn("chatImport.runCircleProposal")(funct
     request,
     result,
     metadata: { model: models.naming, source, costUsd, promptVersion: GROUPING_PROMPT_VERSION },
+    chat: Option.map(matched, ({ proposal, circles }) => ({ plans: proposal.plans, circles })),
   });
   const committedAnalytics = Option.filter(analytics, () => written);
   const evidence = evidenceStats({ input, result });
+  const chatCounts = Option.zipWith(kinds, matched, ({ asked }, { proposal }) => {
+    const plans = Array.getSomes(proposal.plans);
+
+    return {
+      chat_circles: Array.filter(plans, ({ kind }) => kind === "chat").length,
+      conversation_circles: Array.filter(plans, ({ kind }) => kind === "posts").length,
+      existing_matches: Array.filter(plans, ({ match }) => Option.isSome(match)).length,
+      kind_questions: asked,
+    };
+  });
 
   yield* Option.match(committedAnalytics, {
     onNone: () => Effect.void,
@@ -267,6 +342,7 @@ export const runCircleProposal = Effect.fn("chatImport.runCircleProposal")(funct
         naming_ms: timingsMs.naming,
         escalation_ms: timingsMs.escalation,
         assemble_ms: timingsMs.assemble,
+        ...Option.getOrElse(chatCounts, () => ({})),
         $insert_id: `chat-import-circles-proposed-${importId}-${request}`,
       }),
   });

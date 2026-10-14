@@ -11,7 +11,7 @@ import {
 } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { markPostUnreadActivity } from "#notifications/postUnreadActivity";
 
 interface AppConversationOptions {
@@ -227,4 +227,144 @@ describe("markPostUnreadActivity", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "leaves members who already read the chat past the message unflagged",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const postId = createId();
+        const commentId = createId();
+        const activityId = deterministicUlid(Date.UTC(2026, 7, 25), "reply");
+        const earlierEntryId = deterministicUlid(Date.UTC(2026, 7, 24), "earlier");
+        const entryId = deterministicUlid(Date.UTC(2026, 7, 25), "entry");
+
+        yield* db.teamMember.update({
+          where: { id: ALL_HANDS_MEMBER_TEAM_MEMBER_ID },
+          data: { notificationMode: "all", chatReadEntryId: entryId },
+        });
+        yield* db.teamMember.update({
+          where: { id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID },
+          data: { notificationMode: "all", chatReadEntryId: earlierEntryId },
+        });
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: postId,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: BRUNO_MEMBER_ID,
+            fromChat: true,
+          },
+        });
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: commentId,
+            content: {},
+            postId,
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: BRUNO_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: { id: activityId, rootPostId: postId, sortPath: activityId, replyId: commentId },
+        });
+        yield* db.circleStreamEntry.create({
+          data: { id: entryId, teamId: ALL_HANDS_TEAM_ID, kind: "message", messageId: commentId },
+        });
+        yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            id: createId(),
+            postId,
+            teamMemberId: ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
+            hasUnreadActivity: false,
+          },
+        });
+
+        yield* markPostUnreadActivity({
+          actorId: BRUNO_MEMBER_ID,
+          commentId,
+          mentionedMemberIds: [],
+        });
+
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findMany({
+            where: { postId },
+            orderBy: { teamMemberId: "asc" },
+            select: { teamMemberId: true, hasUnreadActivity: true },
+          }),
+        ).toEqual([
+          { teamMemberId: ALL_HANDS_ADMIN_TEAM_MEMBER_ID, hasUnreadActivity: true },
+          { teamMemberId: ALL_HANDS_MEMBER_TEAM_MEMBER_ID, hasUnreadActivity: false },
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+interface RecordedCall {
+  readonly step: string;
+  readonly values?: ReadonlyArray<unknown>;
+}
+
+const recordingPrisma = (calls: Array<RecordedCall>) =>
+  Layer.succeed(PrismaService, {
+    $transaction: (effect: Effect.Effect<unknown>) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => calls.push({ step: "begin" })),
+        () => effect,
+        () => Effect.sync(() => calls.push({ step: "commit" })),
+      ),
+    $queryRaw: ({ sql, values }: { sql: string; values: ReadonlyArray<unknown> }) =>
+      Effect.sync(() => {
+        calls.push({ step: sql.includes("FOR SHARE") ? "share-lock" : "query", values });
+
+        return [];
+      }),
+    teamMessageBoardPostComment: {
+      findFirstOrThrow: () =>
+        Effect.succeed({
+          event: { id: "event-1" },
+          post: { id: "post-1", teamId: "team-1", appStreamId: null, promotedAt: null },
+          streamEntry: { id: "entry-1", teamId: "team-1" },
+        }),
+    },
+    teamMember: {
+      findMany: ({ where }: { where: object }) =>
+        Effect.sync(() => {
+          const readPast = "chatReadEntryId" in where;
+
+          calls.push({ step: readPast ? "read-watermarks" : "recipients" });
+
+          return readPast ? [] : [{ id: "team-member-2" }, { id: "team-member-1" }];
+        }),
+    },
+    teamMessageBoardPostSubscriber: {
+      createMany: () => Effect.sync(() => calls.push({ step: "create-subscribers" })),
+      updateMany: () => Effect.sync(() => calls.push({ step: "flag-unread" })),
+    },
+  } as never);
+
+describe("markPostUnreadActivity serialization", () => {
+  it.effect("holds the recipients' memberships before reading their chat watermarks", () => {
+    const calls: Array<RecordedCall> = [];
+
+    return Effect.gen(function* () {
+      yield* markPostUnreadActivity({
+        actorId: "actor-1",
+        commentId: "comment-1",
+        mentionedMemberIds: [],
+      });
+
+      expect(calls).toStrictEqual([
+        { step: "recipients" },
+        { step: "begin" },
+        { step: "share-lock", values: [["team-member-1", "team-member-2"]] },
+        { step: "read-watermarks" },
+        { step: "create-subscribers" },
+        { step: "flag-unread" },
+        { step: "commit" },
+      ]);
+    }).pipe(Effect.provide(recordingPrisma(calls)));
+  });
 });

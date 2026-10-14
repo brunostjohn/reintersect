@@ -15,6 +15,7 @@ interface NotificationModeFixtures {
 const test = isolatedTest.extend<NotificationModeFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -57,7 +58,12 @@ test.describe("Circle notification modes", () => {
 
   test("persists all and relevant activity choices", async ({ circle, userPage }) => {
     await circle.navigateTo({ page: userPage });
-    await setCircleNotificationMode({ mode: "all", page: userPage, slug: circle.slug });
+    await setCircleNotificationMode({
+      kind: circle.kind,
+      mode: "all",
+      page: userPage,
+      slug: circle.slug,
+    });
 
     await userPage.reload({ waitUntil: "load" });
     await openNotificationSettings({ page: userPage });
@@ -68,7 +74,12 @@ test.describe("Circle notification modes", () => {
     ).toHaveAttribute("aria-checked", "true");
 
     await userPage.keyboard.press("Escape");
-    await setCircleNotificationMode({ mode: "relevant", page: userPage, slug: circle.slug });
+    await setCircleNotificationMode({
+      kind: circle.kind,
+      mode: "relevant",
+      page: userPage,
+      slug: circle.slug,
+    });
 
     await userPage.reload({ waitUntil: "load" });
     await openNotificationSettings({ page: userPage });

@@ -37,10 +37,33 @@ vi.mock("#memory/extrasFlag", async () => {
   };
 });
 
+const publicCircles = vi.hoisted(() => ({
+  scopes: [] as ReadonlyArray<{ kind: "circle"; organizationId: string; teamId: string }>,
+  requests: [] as Array<{ readonly circleId: string; readonly connected: boolean }>,
+}));
+
+vi.mock("#memory/publicCircleScopes", async () => {
+  const { Effect: EffectModule } = await import("effect");
+
+  return {
+    publicCircleMemoryScopes: (options: {
+      readonly circleId: string;
+      readonly connected: boolean;
+    }) =>
+      EffectModule.sync(() => {
+        publicCircles.requests.push(options);
+
+        return options.connected ? [] : publicCircles.scopes;
+      }),
+  };
+});
+
 afterEach(() => {
   flags.memory = true;
   flags.extras = true;
   flags.memoryStalls = false;
+  publicCircles.scopes = [];
+  publicCircles.requests = [];
 });
 
 const ORGANIZATION_ID = "organization-1";
@@ -67,6 +90,14 @@ const SCOPES: ReadonlyArray<MemoryScope> = [
   CIRCLE_SCOPE,
   { kind: "workspace", organizationId: ORGANIZATION_ID },
 ];
+
+const DESIGN_TEAM_ID = "circle-design";
+
+const DESIGN_SCOPE = {
+  kind: "circle" as const,
+  organizationId: ORGANIZATION_ID,
+  teamId: DESIGN_TEAM_ID,
+};
 
 const LINEAR_REFERENCE = {
   provider: "linear" as const,
@@ -136,6 +167,7 @@ interface MemoryRow {
   readonly id: string;
   readonly kind: string;
   readonly text: string;
+  readonly scopeKey?: string;
   readonly provenance: ReadonlyArray<{
     readonly observedAt: Date;
     readonly sourceKind: string;
@@ -161,18 +193,21 @@ const memoryRow = ({
   id,
   kind = "knowledge",
   observedAt = "2026-09-25T12:00:00.000Z",
+  scopeKey: key = scopeKey(CIRCLE_SCOPE),
   sourceKind = "post",
   text = `Authoritative ${id}`,
 }: {
   readonly id: string;
   readonly kind?: string;
   readonly observedAt?: string;
+  readonly scopeKey?: string;
   readonly sourceKind?: string;
   readonly text?: string;
 }): MemoryRow => ({
   id,
   kind,
   text,
+  scopeKey: key,
   provenance: [{ observedAt: new Date(observedAt), sourceKind }],
 });
 
@@ -264,8 +299,8 @@ describe("gatherRelatedMemories", () => {
         conversationId: null,
         observedAt: { lte: new Date(REFERENCE_TIME) },
         AND: [
-          { OR: [{ postId: null }, { post: { teamId: TEAM_ID } }] },
-          { OR: [{ callId: null }, { call: { teamId: TEAM_ID } }] },
+          { OR: [{ postId: null }, { post: { teamId: { in: [TEAM_ID] } } }] },
+          { OR: [{ callId: null }, { call: { teamId: { in: [TEAM_ID] } } }] },
         ],
       };
 
@@ -392,6 +427,109 @@ describe("gatherRelatedMemories", () => {
       expect(JSON.stringify(open.findMemories.mock.calls[0]?.[0]?.where)).not.toContain(
         "connector",
       );
+    }),
+  );
+
+  it.effect("reads the workspace's other public circles and the sources they hold", () =>
+    Effect.gen(function* () {
+      publicCircles.scopes = [DESIGN_SCOPE];
+
+      const harness = makeHarness({
+        retrieve: ({ scopes }) =>
+          Effect.succeed(
+            scopes.some((scope) => scopeKey(scope) === scopeKey(DESIGN_SCOPE))
+              ? [{ id: "memory-design" }]
+              : [{ id: "memory-circle" }],
+          ),
+        rows: [
+          memoryRow({ id: "memory-circle", text: "circle fact" }),
+          memoryRow({
+            id: "memory-design",
+            scopeKey: scopeKey(DESIGN_SCOPE),
+            text: "design fact",
+          }),
+        ],
+      });
+
+      const context = Option.getOrThrow(yield* gather(harness.layer));
+      const query = harness.findMemories.mock.calls[0]?.[0];
+      const readable = { in: [TEAM_ID, DESIGN_TEAM_ID] };
+
+      expect(publicCircles.requests).toStrictEqual([
+        expect.objectContaining({ circleId: TEAM_ID, connected: false }),
+      ]);
+      expect(harness.retrieveMemory.mock.calls.map(([options]) => options.scopes)).toEqual([
+        SCOPES,
+        [DESIGN_SCOPE],
+      ]);
+      expect(query).toMatchObject({
+        where: {
+          scopeKey: { in: [...SCOPES, DESIGN_SCOPE].map(scopeKey) },
+          AND: [
+            {},
+            {},
+            {
+              provenance: {
+                some: {
+                  AND: [
+                    { OR: [{ postId: null }, { post: { teamId: readable } }] },
+                    { OR: [{ callId: null }, { call: { teamId: readable } }] },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      });
+      expect(context.indexOf("circle fact")).toBeLessThan(context.indexOf("design fact"));
+    }),
+  );
+
+  it.effect("keeps this circle's facts first when public-circle facts crowd the background", () =>
+    Effect.gen(function* () {
+      publicCircles.scopes = [DESIGN_SCOPE];
+
+      const ownIds = Array.from({ length: 8 }, (_, index) => `own-${index + 1}`);
+      const publicIds = Array.from({ length: 10 }, (_, index) => `public-${index + 1}`);
+      const harness = makeHarness({
+        retrieve: ({ scopes }) =>
+          Effect.succeed(
+            (scopes.some((scope) => scopeKey(scope) === scopeKey(DESIGN_SCOPE))
+              ? publicIds
+              : ownIds
+            ).map((id) => ({ id })),
+          ),
+        rows: [
+          ...publicIds.map((id) =>
+            memoryRow({ id, scopeKey: scopeKey(DESIGN_SCOPE), text: `Public ${id}` }),
+          ),
+          ...ownIds.map((id) => memoryRow({ id, text: `Own ${id}` })),
+        ],
+      });
+
+      const context = Option.getOrThrow(yield* gather(harness.layer));
+      const renderedIds = context
+        .split("\n")
+        .slice(1)
+        .map((line) => line.match(/id=([^;]+)/u)?.[1]);
+
+      expect(renderedIds).toEqual([...ownIds.slice(0, 6), ...publicIds.slice(0, 2)]);
+    }),
+  );
+
+  it.effect("asks for no public circles in a connected circle", () =>
+    Effect.gen(function* () {
+      publicCircles.scopes = [DESIGN_SCOPE];
+
+      const harness = makeHarness({ retrieve: scopedRetrieve, rows: SCOPED_ROWS });
+
+      yield* gather(harness.layer, true);
+
+      expect(publicCircles.requests).toStrictEqual([
+        expect.objectContaining({ circleId: TEAM_ID, connected: true }),
+      ]);
+      expect(harness.retrieveMemory).toHaveBeenCalledTimes(1);
+      expect(harness.retrieveMemory.mock.calls[0]?.[0]?.scopes).toStrictEqual([CIRCLE_SCOPE]);
     }),
   );
 

@@ -26,6 +26,7 @@ vi.mock("$lib/components/authGuard/context", () => ({
 vi.mock("$lib/preferences", () => ({ useAgentNoun: () => ({ lowerPlural: "agents" }) }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 vi.mock("$app/state", () => ({ page: { url: new URL("https://example.com/") } }));
+vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("$lib/components/onboarding/useOnboardingFlow.svelte", () => ({
   ONBOARDING_FINISH_PATH_STORAGE_KEY: "finish-path",
 }));
@@ -76,8 +77,8 @@ test("shares people and invitation query shapes and disables setup reads when di
       queries.people.myPeople(),
       queries.orgs.pendingInvitations({ search: undefined }),
       queries.ai.modelProviders({}),
-      queries.posts.authoredByMe({ limit: 1 }),
-      queries.replies.authoredByMe({ limit: 1 }),
+      queries.posts.authoredInGeneralByMe({}),
+      queries.replies.authoredInGeneralByMe({}),
       queries.decisions.resolvedByMe({ limit: 1 }),
       queries.integrations.workspaceIntegrations({}),
     ]);
@@ -247,8 +248,8 @@ test.each(["success", "failure"] as const)(
       .mockReturnValueOnce({ current: [{ id: "another-member" }], complete: true })
       .mockReturnValueOnce({ current: [], complete: true })
       .mockReturnValueOnce({ current: [{ id: "provider" }], complete: true })
-      .mockReturnValueOnce({ current: [{ id: "post" }], complete: true })
-      .mockReturnValueOnce({ current: [], complete: true })
+      .mockReturnValueOnce({ current: { id: "post" }, complete: true })
+      .mockReturnValueOnce({ current: undefined, complete: true })
       .mockReturnValueOnce({ current: [{ id: "decision" }], complete: true })
       .mockReturnValueOnce({
         current: [{ provider: "Github", status: "Active", refreshFailedAt: null }],
@@ -343,10 +344,11 @@ test("retries completion after rolled-back evidence is restored while completion
     .mockReturnValueOnce({ current: [], complete: true })
     .mockReturnValueOnce({
       get current() {
-        return state.hasPost ? [{ id: "post" }] : [];
+        return state.hasPost ? { id: "post" } : undefined;
       },
       complete: true,
-    });
+    })
+    .mockReturnValueOnce({ current: undefined, complete: true });
 
   const dispose = $effect.root(() => {
     const checklist = new SetupChecklistState();

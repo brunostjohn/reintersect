@@ -1,6 +1,7 @@
 import type { CircleAgentMessageScore } from "#evals/circleAgent/messageScorers";
 import type {
   CircleAgentEvalExpected,
+  CircleAgentEvalExpectedRead,
   ConstraintCheck,
   RecordedCall,
 } from "#evals/circleAgent/types";
@@ -9,6 +10,8 @@ import { Array, Match, Option, pipe, Schema, String } from "effect";
 import { CircleRunAgentSchema } from "#circleAgent/writeTypes";
 
 const StartRunArgs = Schema.Struct({ agent: Schema.optional(CircleRunAgentSchema) });
+
+const CallArgs = Schema.Record({ key: Schema.String, value: Schema.Unknown });
 
 export interface RunAgentConstraintOptions {
   readonly expected: CircleAgentEvalExpected;
@@ -86,3 +89,41 @@ export const messageConstraints = ({ expected, message }: MessageConstraintsOpti
     Array.getSomes,
   );
 };
+
+const readMatches = (call: RecordedCall, { tool, args = {} }: CircleAgentEvalExpectedRead) =>
+  call.kind === "read" &&
+  call.tool === tool &&
+  Option.exists(Schema.decodeUnknownOption(CallArgs)(call.args), (given) =>
+    Array.every(Object.entries(args), ([key, value]) => given[key] === value),
+  );
+
+export interface ReadsConstraintOptions {
+  readonly expected: CircleAgentEvalExpected;
+  readonly calls: ReadonlyArray<RecordedCall>;
+}
+
+export const readsConstraint = ({ expected, calls }: ReadsConstraintOptions) =>
+  Option.map(Option.fromNullable(expected.reads), (reads): ConstraintCheck => {
+    const beforeOutcome = Array.takeWhile(
+      calls,
+      ({ kind, refusal }) => !(kind === "outcome" && refusal === null),
+    );
+    const { matched } = Array.reduce(reads, { from: 0, matched: 0 }, (state, read) =>
+      Option.match(
+        Array.findFirstIndex(Array.drop(beforeOutcome, state.from), (call) =>
+          readMatches(call, read),
+        ),
+        {
+          onNone: () => state,
+          onSome: (offset) => ({ from: state.from + offset + 1, matched: state.matched + 1 }),
+        },
+      ),
+    );
+
+    return {
+      name: "reads",
+      expected: reads.length,
+      actual: matched,
+      pass: matched === reads.length,
+    };
+  });

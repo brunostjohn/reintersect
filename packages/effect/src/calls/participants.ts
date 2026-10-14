@@ -1,3 +1,4 @@
+import type { Prisma } from "@reintersect/database";
 import type { PresenceCounts } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Match, Option } from "effect";
@@ -5,27 +6,33 @@ import { LiveKit } from "#services/livekit/index";
 import { isCircleSideKind, loadLiveExternal } from "./connected";
 import { parseCallIdentity } from "./identity";
 
-interface ActiveCallTeamMemberOptions {
+interface ActiveCallMemberOptions {
   readonly callId: string;
   readonly memberId: string;
 }
 
-const isActiveCallTeamMember = Effect.fn("calls.isActiveCallTeamMember")(function* ({
+const isActiveCallMember = Effect.fn("calls.isActiveCallMember")(function* ({
   callId,
   memberId,
-}: ActiveCallTeamMemberOptions) {
+}: ActiveCallMemberOptions) {
   const db = yield* PrismaService;
 
-  const memberships = yield* db.teamMember.count({
+  const calls = yield* db.call.count({
     where: {
-      memberId,
-      disabled: false,
-      member: { deactivated: false },
-      team: { calls: { some: { id: callId } } },
+      id: callId,
+      OR: [
+        {
+          team: {
+            teamMembers: { some: { memberId, disabled: false, member: { deactivated: false } } },
+          },
+        },
+        { teamId: null, dmMemberAId: memberId, dmMemberA: { deactivated: false } },
+        { teamId: null, dmMemberBId: memberId, dmMemberB: { deactivated: false } },
+      ],
     },
   });
 
-  return memberships > 0;
+  return calls > 0;
 });
 
 export interface EnsureParticipantOptions {
@@ -51,7 +58,7 @@ export const ensureParticipant = Effect.fn("calls.ensureParticipant")(function* 
           db.callParticipant.findUnique({ where }).pipe(Effect.map(Option.fromNullable)),
         ),
         Match.when("member", () =>
-          Effect.if(isActiveCallTeamMember({ callId, memberId: parsed.id }), {
+          Effect.if(isActiveCallMember({ callId, memberId: parsed.id }), {
             onTrue: () =>
               db.callParticipant
                 .upsert({
@@ -132,7 +139,60 @@ export const openSession = Effect.fn("calls.openSession")(function* ({
   return true;
 });
 
-export const recountPresence = Effect.fn("calls.recountPresence")(function* (callId: string) {
+export interface SyncMembersInCallOptions {
+  readonly callId: string;
+  readonly nowMs: number;
+}
+
+const PRESENT_IN_AN_OPEN_CALL: Prisma.CallParticipantWhereInput = {
+  kind: "member",
+  present: true,
+  call: { status: { in: ["scheduled", "live"] } },
+};
+
+export const syncMembersInCall = Effect.fn("calls.syncMembersInCall")(function* ({
+  callId,
+  nowMs,
+}: SyncMembersInCallOptions) {
+  const db = yield* PrismaService;
+
+  const participants = yield* db.callParticipant.findMany({
+    where: { callId, kind: "member", memberId: { not: null } },
+    select: { memberId: true },
+  });
+  const memberIds = Array.dedupe(
+    Array.filterMap(participants, ({ memberId }) => Option.fromNullable(memberId)),
+  );
+
+  if (!Array.isNonEmptyReadonlyArray(memberIds)) return;
+
+  yield* db.member.updateMany({
+    where: {
+      id: { in: memberIds },
+      inCallSince: null,
+      callParticipants: { some: PRESENT_IN_AN_OPEN_CALL },
+    },
+    data: { inCallSince: new Date(nowMs) },
+  });
+  yield* db.member.updateMany({
+    where: {
+      id: { in: memberIds },
+      inCallSince: { not: null },
+      callParticipants: { none: PRESENT_IN_AN_OPEN_CALL },
+    },
+    data: { inCallSince: null },
+  });
+});
+
+export interface RecountPresenceOptions {
+  readonly callId: string;
+  readonly nowMs: number;
+}
+
+export const recountPresence = Effect.fn("calls.recountPresence")(function* ({
+  callId,
+  nowMs,
+}: RecountPresenceOptions) {
   const db = yield* PrismaService;
 
   const open = yield* db.callParticipantSession.findMany({
@@ -156,6 +216,7 @@ export const recountPresence = Effect.fn("calls.recountPresence")(function* (cal
     data: { present: false },
   });
   yield* db.call.update({ where: { id: callId }, data: counts });
+  yield* syncMembersInCall({ callId, nowMs });
 
   return counts;
 });

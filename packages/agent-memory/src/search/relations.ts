@@ -3,11 +3,11 @@ import type { MemoryScope, MemorySubject } from "#schema/index";
 import type { MemoryRelation } from "./types";
 import {
   AGENT_MEMORY_CURRENT_WHERE,
-  agentMemoryAccessibleBy,
+  agentMemoryAccessibleInPairs,
   PrismaService,
 } from "@reintersect/database";
 import { Clock, Effect, Array as EffectArray, HashMap, Option, Order, pipe } from "effect";
-import { normalizeEntityName, scopeKey } from "#schema/index";
+import { normalizeEntityName, pairScopesOf, scopeKey } from "#schema/index";
 import { memoryRowScope } from "#store/rows";
 import { MEMORY_ENTITY_RELATION_LIMIT, MEMORY_RELATION_LIMIT } from "./constants";
 
@@ -29,15 +29,17 @@ const CURRENT_RELATION_WHERE = {
 export interface ReadableMemoryWhereOptions {
   readonly nowMillis: number;
   readonly subject: MemorySubject;
+  readonly scopes?: ReadonlyArray<MemoryScope>;
 }
 
 export const readableMemoryWhere = ({
   nowMillis,
   subject,
+  scopes = [],
 }: ReadableMemoryWhereOptions): Prisma.AgentMemoryWhereInput => ({
   ...AGENT_MEMORY_CURRENT_WHERE,
   AND: [
-    agentMemoryAccessibleBy(subject),
+    agentMemoryAccessibleInPairs(subject, pairScopesOf(scopes)),
     { OR: [{ validUntil: null }, { validUntil: { gt: new Date(nowMillis) } }] },
   ],
 });
@@ -56,7 +58,7 @@ export const currentRelationWhere = ({
   ...CURRENT_RELATION_WHERE,
   organizationId: subject.orgId,
   scopeKey: { in: scopes.map(scopeKey) },
-  memory: readableMemoryWhere({ nowMillis, subject }),
+  memory: readableMemoryWhere({ nowMillis, subject, scopes }),
 });
 
 export interface MemoryRelationRowRecord {
@@ -91,12 +93,14 @@ export interface FindMemoryRelationsOptions {
   readonly limit?: number;
   readonly memoryIds: ReadonlyArray<string>;
   readonly subject: MemorySubject;
+  readonly scopes?: ReadonlyArray<MemoryScope>;
 }
 
 export const findMemoryRelations = Effect.fn("agentMemory.relations.forMemories")(function* ({
   limit = MEMORY_RELATION_LIMIT,
   memoryIds,
   subject,
+  scopes = [],
 }: FindMemoryRelationsOptions) {
   const db = yield* PrismaService;
 
@@ -108,7 +112,10 @@ export const findMemoryRelations = Effect.fn("agentMemory.relations.forMemories"
     where: {
       ...CURRENT_RELATION_WHERE,
       memoryId: { in: [...ids] },
-      memory: { ...AGENT_MEMORY_CURRENT_WHERE, AND: [agentMemoryAccessibleBy(subject)] },
+      memory: {
+        ...AGENT_MEMORY_CURRENT_WHERE,
+        AND: [agentMemoryAccessibleInPairs(subject, pairScopesOf(scopes))],
+      },
     },
     select: MEMORY_RELATION_SELECT,
   });

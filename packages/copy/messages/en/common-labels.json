@@ -33,9 +33,9 @@
   "common_labels_new_activity": "New activity",
   "common_labels_superseded": "Superseded",
   "common_labels_untitled": "Untitled",
-  "common_labels_untitled_post": "Untitled post",
+  "common_labels_untitled_post": "Untitled conversation",
   "common_labels_untitled_conversation": "Untitled conversation",
-  "common_labels_new_chat": "New Chat",
+  "common_labels_new_chat": "New chat",
   "common_labels_new_conversation": "New conversation",
   "common_labels_repository_noun": "repository",
   "common_labels_an_app": "an app",
@@ -62,6 +62,5 @@
   "common_labels_import_history": "Import history",
   "common_labels_private_circle": "Private circle",
   "common_labels_your_workspace": "your workspace",
-  "common_labels_apps": "Apps",
   "common_labels_reintersect": "Reintersect"
 }

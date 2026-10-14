@@ -120,7 +120,7 @@
 {#snippet trigger(_props: Record<string, unknown>)}
   <Button
     {..._props}
-    class="w-full bg-brand-600 text-white shadow-sm hover:bg-brand-700 sm:w-auto"
+    class="w-full bg-brand-600 text-white shadow-sm hover:bg-brand-700 @sm/settings:w-auto"
     aria-label={m.settings_user_api_keys_create_title()}
   >
     <Plus />

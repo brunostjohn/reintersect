@@ -1,6 +1,13 @@
-import type { NotificationKey } from "@reintersect/effect/schema";
+import type {
+  ActivityReason,
+  ActivitySubjectKind,
+  ActivityTier,
+  ActivityVerb,
+  HomeBriefAgentKind,
+  NotificationKey,
+} from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
-import type { Effect, Schema } from "effect";
+import type { Effect, Option, Schema } from "effect";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { PushBadgeDefinition } from "./badge";
 
@@ -100,4 +107,53 @@ export interface CreateNotificationJobOptions<
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
     context: CreateNotificationContext,
   ) => Effect.Effect<string[], unknown, AlertDependencies>;
+}
+
+export type ActivityCircleKind = "chat" | "posts";
+
+export type ActivityFactSource =
+  | "conversation"
+  | "conversationParticipants"
+  | "agentChat"
+  | "call"
+  | "appStream"
+  | "directMessage"
+  | "promise"
+  | "none";
+
+export interface ActivityFacts {
+  readonly postId: Option.Option<string>;
+  readonly cardId: Option.Option<string>;
+  readonly circleId: Option.Option<string>;
+  readonly circleKind: Option.Option<ActivityCircleKind>;
+  readonly title: Option.Option<string>;
+  readonly titleByMachine: boolean;
+  readonly agentKind: Option.Option<HomeBriefAgentKind>;
+  readonly participantIds: ReadonlyArray<string>;
+  readonly mutedMemberIds: ReadonlyArray<string>;
+  readonly turnStarterId: Option.Option<string>;
+  readonly promiseDueNeedsYou: boolean;
+}
+
+export interface ActivityClassification {
+  readonly subjectKind: ActivitySubjectKind;
+  readonly subjectId: string;
+  readonly reason: ActivityReason;
+  readonly tier: ActivityTier;
+  readonly verb: ActivityVerb | null;
+  readonly target: string | null;
+  readonly actorId: string | null;
+  readonly sourceKey: Option.Option<string>;
+}
+
+export interface ActivityEvent {
+  readonly memberId: string;
+  readonly classification: ActivityClassification;
+  readonly sourceKey: string;
+  readonly deleteKeys: ReadonlyArray<NotificationKey>;
+}
+
+export interface ActivityActClear {
+  readonly memberId: string;
+  readonly subjectKey: string;
 }

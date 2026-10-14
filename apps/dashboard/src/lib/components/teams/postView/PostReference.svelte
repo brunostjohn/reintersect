@@ -3,8 +3,8 @@
   import { m } from "@reintersect/copy/messages";
   import { circlePath, conversationPath, personPath, replyPath } from "@reintersect/effect/schema";
   import {
+    conversationTitleLabel,
     getMentionDisplayLabel,
-    getPostMentionDisplayLabel,
     MentionCardSkeleton,
     MentionErrorCard,
     MentionUnavailableCard,
@@ -55,7 +55,7 @@
     ttl: INTENT_PREFETCH_TTL,
   }));
 
-  const title = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
+  const title = $derived(conversationTitleLabel(post, fallbackTitle));
   const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, ""));
   const author = $derived(
     post?.author

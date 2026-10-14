@@ -9,26 +9,13 @@ const POST_LINK_SOURCE_SELECT = {
   content: true,
   teamId: true,
   title: true,
-  comments: { select: { content: true } },
+  comments: { select: { authorId: true, content: true } },
   team: { select: { orgId: true } },
 } satisfies Prisma.TeamMessageBoardPostSelect;
 
 export type PostLinkSourcePost = Prisma.TeamMessageBoardPostGetPayload<{
   select: typeof POST_LINK_SOURCE_SELECT;
 }>;
-
-export interface AccessibleTeamOptions {
-  readonly authorId: string;
-  readonly organizationId: string;
-}
-
-export const accessibleTeamWhere = ({
-  authorId,
-  organizationId,
-}: AccessibleTeamOptions): Prisma.TeamWhereInput => ({
-  orgId: organizationId,
-  teamMembers: { some: { memberId: authorId, disabled: false, member: { deactivated: false } } },
-});
 
 export const loadPostLinkSource = Effect.fn("memory.postLinks.load")(function* (postId: string) {
   const db = yield* PrismaService;
@@ -59,10 +46,28 @@ export const bindPostLinks = Effect.fn("memory.postLinks.bind")(function* (
     return;
   }
 
+  const writerIds = Array.dedupe([post.authorId, ...post.comments.map(({ authorId }) => authorId)]);
   const targets = yield* db.teamMessageBoardPost.findMany({
     where: {
       id: { in: candidates },
-      team: accessibleTeamWhere({ authorId: post.authorId, organizationId: post.team.orgId }),
+      team: {
+        orgId: post.team.orgId,
+        OR: [
+          { id: post.teamId },
+          {
+            teamMembers: {
+              some: {
+                memberId: { in: writerIds },
+                disabled: false,
+                member: {
+                  deactivated: false,
+                  teamMember: { some: { teamId: post.teamId, disabled: false } },
+                },
+              },
+            },
+          },
+        ],
+      },
     },
     select: { id: true },
     orderBy: { id: "asc" },

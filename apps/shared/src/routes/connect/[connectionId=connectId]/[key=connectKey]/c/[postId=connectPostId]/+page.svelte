@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
+  import ViewerChatConversation from "@reintersect/connect-svelte/components/ViewerChatConversation";
   import ViewerConversation from "@reintersect/connect-svelte/components/ViewerConversation";
   import ViewerInvalid from "@reintersect/connect-svelte/components/ViewerInvalid";
   import ViewerShell from "@reintersect/connect-svelte/components/ViewerShell";
@@ -7,6 +8,7 @@
   import { isArchived, viewerChatProvider } from "@reintersect/connect-svelte/identity";
   import { recordViewerOpen } from "@reintersect/connect-svelte/opened";
   import {
+    viewerChatQuery,
     viewerCircleQuery,
     viewerConversationQuery,
     viewerRepliesQuery,
@@ -14,15 +16,12 @@
   import { m } from "@reintersect/copy/messages";
   import { connectViewOpenedFrom } from "@reintersect/effect/schema/connectView";
   import { connectViewPath } from "@reintersect/effect/schema/permalinkUrls";
-  import {
-    parseVideoMomentSearch,
-    stripVideoMomentSearch,
-  } from "@reintersect/effect/schema/videoMoments";
+  import { parseVideoMomentSearch } from "@reintersect/effect/schema/videoMoments";
   import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
   import { Array, Option } from "effect";
   import { MetaTags } from "svelte-meta-tags";
   import { enhance } from "$app/forms";
-  import { goto, replaceState } from "$app/navigation";
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { connectTitleMeta } from "$lib/connectMeta";
   import { connectConversationOgPath } from "$lib/connectOg";
@@ -37,6 +36,7 @@
   import { viewerConversationMeta, viewerStateMeta } from "$lib/connectViewer/meta";
   import { forgetViewerOpenedFrom } from "$lib/connectViewer/openedFrom";
   import { isViewerGated, viewerPageFailure } from "$lib/connectViewer/status";
+  import { clearViewerVideoMoment } from "$lib/connectViewer/videoMoment";
   import { Mounted } from "$lib/mounted.svelte";
   import { shareOriginFor } from "$lib/serviceOrigins";
 
@@ -53,20 +53,27 @@
     ...viewerConversationQuery({ ...endpoint, postId: data.postId }),
     retryOnMount: false,
   }));
+  const fromChat = $derived(conversationQuery.data?.fromChat === true);
   const repliesQuery = createInfiniteQuery(() => ({
     ...viewerRepliesQuery({ ...endpoint, postId: data.postId, around: data.replyId }),
     retryOnMount: false,
+    enabled: !fromChat,
+  }));
+  const chatQuery = createInfiniteQuery(() => ({
+    ...viewerChatQuery({ ...endpoint, around: null, conversation: data.postId }),
+    retryOnMount: false,
+    enabled: fromChat,
   }));
   const resourceSources = [
     queryResources(conversationQuery, ({ resources }) => [resources]),
     queryResources(repliesQuery, ({ pages }) => Array.map(pages, ({ resources }) => resources)),
+    queryResources(chatQuery, ({ pages }) => Array.map(pages, ({ resources }) => resources)),
   ];
 
-  const failure = $derived(viewerPageFailure([circleQuery, conversationQuery, repliesQuery]));
+  const bodyQuery = $derived(fromChat ? chatQuery : repliesQuery);
+  const failure = $derived(viewerPageFailure([circleQuery, conversationQuery, bodyQuery]));
   const gateOutcome = $derived(
-    isViewerGated(failure)
-      ? queryGateOutcome([circleQuery, conversationQuery, repliesQuery])
-      : null,
+    isViewerGated(failure) ? queryGateOutcome([circleQuery, conversationQuery, bodyQuery]) : null,
   );
   const conversationFailure = $derived(viewerPageFailure([conversationQuery]));
   const circleFailed = $derived(circleQuery.data === undefined && circleQuery.isError);
@@ -104,13 +111,6 @@
           shareOrigin,
         });
   });
-
-  const clearVideoMoment = () => {
-    const url = new URL(page.url);
-
-    url.search = stripVideoMomentSearch(page.url.searchParams).toString();
-    replaceState(url, page.state);
-  };
 
   $effect(() => {
     if (gateOutcome !== null) return;
@@ -152,17 +152,30 @@
       navigate={goto}
     >
       {#key data.postId}
-        <ViewerConversation
-          conversation={conversationQuery.data}
-          failure={conversationFailure}
-          replies={repliesQuery}
-          {target}
-          {chatProvider}
-          {archived}
-          {videoMoment}
-          onVideoMomentSeek={clearVideoMoment}
-          onRetry={() => void conversationQuery.refetch()}
-        />
+        {#if fromChat}
+          <ViewerChatConversation
+            conversation={conversationQuery.data}
+            failure={conversationFailure}
+            chat={chatQuery}
+            {chatProvider}
+            {archived}
+            {videoMoment}
+            onVideoMomentSeek={clearViewerVideoMoment}
+            onRetry={() => void conversationQuery.refetch()}
+          />
+        {:else}
+          <ViewerConversation
+            conversation={conversationQuery.data}
+            failure={conversationFailure}
+            replies={repliesQuery}
+            {target}
+            {chatProvider}
+            {archived}
+            {videoMoment}
+            onVideoMomentSeek={clearViewerVideoMoment}
+            onRetry={() => void conversationQuery.refetch()}
+          />
+        {/if}
       {/key}
     </ViewerShell>
   {/if}

@@ -113,6 +113,10 @@ export interface ListenerCall {
   readonly createdByUserId: string;
 }
 
+export interface ListeningCall extends Omit<ListenerCall, "teamId" | "postId" | "teamSlug"> {
+  readonly circle: Option.Option<ListenerCall>;
+}
+
 export interface OpenedListenSession {
   readonly runId: string;
   readonly sessionId: string;

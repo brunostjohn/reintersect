@@ -252,6 +252,21 @@ describe("Meilisearch index definitions", () => {
     expect(agentMessages.settings.foreignKeys).toBeUndefined();
   });
 
+  it("filters direct messages by participant without returning or embedding the participants", () => {
+    const directMessages = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "directMessages",
+    );
+
+    if (!directMessages) throw new Error("Missing directMessages index definition");
+
+    expect(directMessages.settings.filterableAttributes).toContain("participantMemberIds");
+    expect(directMessages.settings.displayedAttributes).not.toContain("participantMemberIds");
+    expect(directMessages.settings.searchableAttributes).toEqual(["text", "authorName"]);
+    expect(textDocumentTemplate("directMessages")).not.toContain("participantMemberIds");
+    expect(textDocumentTemplate("directMessages")).toContain("truncatewords: 120");
+    expect(directMessages.settings.foreignKeys).toBeUndefined();
+  });
+
   it("scopes imported chat messages by circle and provider and embeds channel, author and thread text", () => {
     const importedMessages = MEILISEARCH_INDEX_DEFINITIONS.find(
       (definition) => definition.name === "importedMessages",

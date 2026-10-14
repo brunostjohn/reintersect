@@ -1,3 +1,7 @@
+<script module lang="ts">
+  const MEMBER_SEARCH_QUERY_LIMIT = 50;
+</script>
+
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -5,6 +9,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
+  import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
   import { Debounced } from "runed";
   import { SvelteMap } from "svelte/reactivity";
   import { addMembersDialogState } from "$lib/components/teams/addMembersDialogState.svelte";
@@ -28,63 +33,44 @@
   });
 
   let search = $state("");
-  const searchValue = new Debounced(() => search, 50);
+  const searchValue = new Debounced(() => search.trim().slice(0, SEARCH_TERM_MAX_LENGTH), 50);
   const selectedMembers = new SvelteMap<string, StagedMember>();
 
   const z = useZero();
   const isPhone = new IsPhone();
 
-  const thisCircleQuery = useZeroQuery(() =>
-    queriesActive && slug ? queries.circles.thisCircle({ circleSlug: slug }) : undefined,
+  const circleQuery = useZeroQuery(() =>
+    queriesActive && slug ? queries.circles.findBySlug({ teamSlug: slug }) : undefined,
   );
 
-  const orgMembersQuery = useZeroQuery(
-    () => (queriesActive && slug ? queries.orgs.orgMembers({ search: undefined }) : undefined),
+  const candidatesQuery = useZeroQuery(
+    () =>
+      queriesActive && slug && searchValue.current
+        ? queries.orgs.circleInviteSearch({
+            circleSlug: slug,
+            search: searchValue.current,
+            limit: MEMBER_SEARCH_QUERY_LIMIT,
+          })
+        : undefined,
     { ttl: "1m" },
   );
 
-  const existingMembersQuery = useZeroQuery(() =>
-    queriesActive && slug
-      ? queries.circles.members({ circleSlug: slug, searchValue: undefined })
-      : undefined,
-  );
-
   const circleDisplayName = $derived(
-    `${thisCircleQuery.current?.emoji ?? ""} ${thisCircleQuery.current?.name ?? slug}`,
+    `${circleQuery.current?.emoji ?? ""} ${circleQuery.current?.name ?? slug}`,
   );
 
-  const existingMembers = $derived(
-    existingMembersQuery.current?.filter((tm) => tm.member?.user) ?? [],
+  const searchedMembers = $derived(
+    (candidatesQuery.current ?? []).filter((member) => member.user !== undefined),
   );
-  const orgMembersLoading = $derived(orgMembersQuery.loading || orgMembersQuery.stale);
-  const existingMembersLoading = $derived(
-    existingMembersQuery.loading || existingMembersQuery.stale,
+  const candidatesLoading = $derived(candidatesQuery.loading || candidatesQuery.stale);
+  const filteredResults = $derived(
+    searchedMembers.filter(
+      (member) => member.teamMember === undefined && !selectedMembers.has(member.id),
+    ),
   );
-
-  const filteredResults = $derived.by(() => {
-    const allMembers = orgMembersQuery.current;
-    if (!allMembers) return [];
-    const terms = searchValue.current?.trim().toLowerCase().split(/\s+/).filter(Boolean) ?? [];
-    if (search.trim() && terms.length === 0) return [];
-    return allMembers.filter((member) => {
-      if (!member.user || selectedMembers.has(member.id)) return false;
-      if (existingMembers.some((tm) => tm.member?.userId === member.userId)) return false;
-      if (terms.length === 0) return true;
-      const name = member.user.name.toLowerCase();
-      const email = member.user.email?.toLowerCase() ?? "";
-      return terms.every((t) => name.includes(t) || email.includes(t));
-    });
-  });
-
-  const matchingExistingMembers = $derived.by(() => {
-    const terms = searchValue.current?.trim().toLowerCase().split(/\s+/).filter(Boolean) ?? [];
-    if (terms.length === 0) return [];
-    return existingMembers.filter((tm) => {
-      const name = tm.member?.user?.name?.toLowerCase() ?? "";
-      const email = tm.member?.user?.email?.toLowerCase() ?? "";
-      return terms.every((t) => name.includes(t) || email.includes(t));
-    });
-  });
+  const matchingExistingMembers = $derived(
+    searchedMembers.filter((member) => member.teamMember !== undefined),
+  );
 
   let isPending = $state(false);
 
@@ -182,8 +168,8 @@
     <MemberSearchInput
       {selectedMembers}
       bind:search
-      orgMembers={orgMembersQuery.current ?? []}
-      loading={orgMembersLoading}
+      orgMembers={searchedMembers}
+      loading={candidatesLoading}
       {filteredResults}
       {matchingExistingMembers}
       onSelect={handleSelectMember}
@@ -194,12 +180,7 @@
       {@render inviteButton()}
     {/if}
 
-    <ExistingMembersList
-      slug={slug ?? ""}
-      circleName={circleDisplayName}
-      {existingMembers}
-      loading={existingMembersLoading}
-    />
+    <ExistingMembersList slug={slug ?? ""} circleName={circleDisplayName} />
   </div>
 {/snippet}
 

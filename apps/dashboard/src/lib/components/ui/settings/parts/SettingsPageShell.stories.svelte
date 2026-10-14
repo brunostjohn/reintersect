@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { Button, Input, Table } from "@reintersect/ui";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect } from "storybook/test";
   import SettingsPageShell from "./SettingsPageShell.svelte";
 
   const { Story } = defineMeta({
@@ -8,6 +9,22 @@
     component: SettingsPageShell,
     parameters: { layout: "fullscreen" },
   });
+
+  interface PlayContext {
+    readonly canvasElement: HTMLElement;
+  }
+
+  const middleOf = (element: Element | undefined) => {
+    const box = element?.getBoundingClientRect();
+
+    return box === undefined ? Number.NaN : box.top + box.height / 2;
+  };
+
+  const centresTheAction = async ({ canvasElement }: PlayContext) => {
+    const [text, action] = Array.from(canvasElement.querySelector("header")?.children ?? []);
+
+    await expect(Math.abs(middleOf(text) - middleOf(action))).toBeLessThanOrEqual(1);
+  };
 </script>
 
 {#snippet profile(id: string)}
@@ -27,7 +44,7 @@
   </SettingsPageShell>
 </Story>
 
-<Story name="Wide table" asChild>
+<Story name="Wide table" asChild play={centresTheAction}>
   <SettingsPageShell
     wide
     title="Members"

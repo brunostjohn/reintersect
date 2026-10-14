@@ -7,6 +7,8 @@ export const PUBLIC_LINK_SEGMENTS = {
   decision: "decision",
   agentChat: "chat",
   passport: "passport",
+  chatMessage: "message",
+  chatConversation: "conversation",
 } as const satisfies { readonly [Kind in PublicLinkKind]: string };
 
 export const PUBLIC_LINK_EMBED_WIDTH = 560;

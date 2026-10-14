@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ChatImportMethod, ChatImportProvider } from "$lib/components/chatImport/types";
-  import type { CirclesDraftSource } from "./types";
+  import type { CirclesDraftSource, ExistingCircle } from "./types";
   import type { WorkbenchStateOptions } from "./workbenchState.svelte";
   import { m } from "@reintersect/copy/messages";
   import { Toaster, Tooltip } from "@reintersect/ui";
@@ -24,8 +24,11 @@
     initial?: WorkbenchStateOptions;
     editable?: boolean;
     connectNotes?: boolean;
+    existingCircles?: readonly ExistingCircle[];
     prepare?: (draft: CirclesDraft) => void;
   }
+
+  const NO_EXISTING_CIRCLES: readonly ExistingCircle[] = [];
 
   const {
     source = { groups: STORY_GROUPS, channels: STORY_CHANNELS, windowDays: STORY_WINDOW_DAYS },
@@ -34,6 +37,7 @@
     initial,
     editable = true,
     connectNotes = true,
+    existingCircles = NO_EXISTING_CIRCLES,
     prepare,
   }: Props = $props();
 
@@ -70,6 +74,8 @@
         {editable}
         windowDays={source.windowDays}
         {connectNotes}
+        chat={source.chat ?? false}
+        {existingCircles}
         {initial}
       />
 

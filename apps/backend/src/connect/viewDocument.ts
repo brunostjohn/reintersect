@@ -17,7 +17,7 @@ import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { DbError } from "#errors/index";
 import { findViewCallRefs } from "./viewCallRefs";
 import { loadVisibleFiles } from "./viewFiles";
-import { visibleDecisionWhere, visiblePostsWhere, visibleReplyWhere } from "./viewVisibility";
+import { visibleCommentWhere, visibleDecisionWhere, visiblePostsWhere } from "./viewVisibility";
 
 const scopeFailure = () => new DbError({ message: "Failed to check the shared references" });
 
@@ -85,7 +85,7 @@ export const loadViewDocumentScope = Effect.fn("connect.view.documentScope")(fun
         .pipe(Effect.mapError(scopeFailure)),
       db.teamMessageBoardPostComment
         .findMany({
-          where: { id: { in: ids }, ...visibleReplyWhere(visibility) },
+          where: { id: { in: ids }, ...visibleCommentWhere(visibility) },
           select: { id: true },
         })
         .pipe(Effect.mapError(scopeFailure)),

@@ -1,8 +1,9 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import { getAgentConversationOpenQueries } from "@reintersect/zero";
 import { flushSync, tick } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAgentConversationPrefetchIntent } from "./useAgentConversationPrefetch.svelte";
+import { PREFETCH_INTENT_REST_MS } from "./usePrefetchIntent.svelte";
 
 interface QueryIdentitySource {
   query: { queryName: string };
@@ -46,10 +47,29 @@ const destinationIdentities = (options: Parameters<typeof getAgentConversationOp
     query === undefined ? [] : [queryIdentity(query)],
   );
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+
 afterEach(() => {
   document.body.replaceChildren();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
+
+const hover = (node: HTMLElement) => {
+  const move = new Event("pointermove");
+
+  Object.defineProperties(move, {
+    pointerType: { value: "mouse" },
+    movementX: { value: 3 },
+    movementY: { value: 0 },
+  });
+  node.dispatchEvent(new Event("pointerenter"));
+  node.dispatchEvent(move);
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
+  flushSync();
+};
 
 const setup = async () => {
   const options = $state<IntentOptions>({
@@ -72,7 +92,7 @@ const setup = async () => {
 describe("agent conversation prefetch intent", () => {
   it("warms exactly the queries the opened chat mounts on its first frame", async () => {
     const { options, node, dispose } = await setup();
-    node.dispatchEvent(new Event("pointerenter"));
+    hover(node);
     expect(activeIdentities()).toEqual(
       destinationIdentities({ conversationId: "conversation-a", initiatedFromPostId: "post-a" }),
     );
@@ -88,7 +108,7 @@ describe("agent conversation prefetch intent", () => {
   it("warms the activity tasks of a harness chat whose agent has activity", async () => {
     const { options, node, dispose } = await setup();
     const opened = { conversationId: "conversation-a", initiatedFromPostId: "post-a" };
-    node.dispatchEvent(new Event("pointerenter"));
+    hover(node);
     expect(activeIdentities()).toEqual(destinationIdentities(opened));
     options.origin = { ...options.origin, conversationType: "claudeCode" };
     expect(activeIdentities()).toEqual(destinationIdentities({ ...opened, activity: true }));
@@ -100,7 +120,7 @@ describe("agent conversation prefetch intent", () => {
   it("never warms activity tasks for a Reintersect chat", async () => {
     const { options, node, dispose } = await setup();
     const opened = { conversationId: "conversation-a", initiatedFromPostId: "post-a" };
-    node.dispatchEvent(new Event("pointerenter"));
+    hover(node);
     options.origin = { ...options.origin, conversationType: "reintersect" };
     expect(activeIdentities()).toEqual(destinationIdentities(opened));
     options.origin = { ...options.origin, conversationType: "codex" };
@@ -111,12 +131,12 @@ describe("agent conversation prefetch intent", () => {
   it("warms on hover, releases on exit, and can warm the same conversation again", async () => {
     const { node, dispose } = await setup();
     expect(activeOptions()).toEqual([]);
-    node.dispatchEvent(new Event("pointerenter"));
+    hover(node);
     expect(activeOptions()).toHaveLength(6);
     expect(activeOptions().every(({ ttl }) => ttl === "2m")).toBe(true);
     node.dispatchEvent(new Event("pointerleave"));
     expect(activeOptions()).toEqual([]);
-    node.dispatchEvent(new Event("pointerenter"));
+    hover(node);
     expect(activeOptions()).toHaveLength(6);
     dispose();
   });
@@ -124,7 +144,7 @@ describe("agent conversation prefetch intent", () => {
   it("respects row readiness and updates every query when the target changes", async () => {
     const { options, node, dispose } = await setup();
     options.enabled = false;
-    node.dispatchEvent(new Event("pointerenter"));
+    hover(node);
     expect(activeOptions()).toEqual([]);
     options.enabled = true;
     expect(activeOptions()).toHaveLength(6);

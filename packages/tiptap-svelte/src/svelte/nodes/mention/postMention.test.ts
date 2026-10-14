@@ -165,7 +165,9 @@ describe("PostMention", () => {
     expect(chip?.getAttribute("href")).toBe("/circles/product/conversation/post-1");
     expect(titleElement?.className).toContain("max-w-[60ch]");
     expect(titleElement?.className).toContain("truncate");
-    expect(chip?.getAttribute("aria-label")).toBe(`Post mention: Product Circle, ${POST_TITLE}`);
+    expect(chip?.getAttribute("aria-label")).toBe(
+      `Conversation mention: Product Circle, ${POST_TITLE}`,
+    );
     expect(chip?.dataset.text).toBe("Original Circle > Original title");
     expect(chip?.dataset.mentionContext).toBe("Original Circle");
     expect(document.querySelector("[role='dialog']")?.textContent).toContain("Product Circle");

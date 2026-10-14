@@ -246,6 +246,46 @@ describe("prependAnchor", () => {
     mounted.dispose();
   });
 
+  test("chained prepends taller than the viewport never render the stale offset's window", () => {
+    const dom = createDom();
+    let keys = $state(Array.from({ length: 60 }, (_, index) => `base${index}`));
+    const mounted = mountKeyedList(dom, () => keys);
+    dom.deliverScroll();
+
+    const top = dom.element.scrollTop;
+    const visible = mounted.adapter.items
+      .filter((item) => item.end > top && item.start < top + 400)
+      .map((item) => item.key);
+    const rendered: VirtualItem["key"][][] = [];
+    const stopWatching = $effect.root(() => {
+      $effect(() => {
+        rendered.push(mounted.adapter.items.map((item) => item.key));
+      });
+    });
+    flushSync();
+    rendered.length = 0;
+
+    for (const round of [0, 1]) {
+      const fresh = Array.from({ length: 50 }, (_, index) => `p${round * 50 + index}`);
+      withPrependAnchor({
+        virtualizer: mounted.adapter,
+        ledger: mounted.adapter.ledger,
+        mutate: () => {
+          keys = [...fresh, ...keys];
+          flushSync();
+        },
+      });
+
+      expect(mounted.adapter.scrollOffset).toBe(dom.element.scrollTop);
+    }
+
+    expect(rendered.length).toBeGreaterThan(0);
+    for (const window of rendered) expect(window).toEqual(expect.arrayContaining(visible));
+
+    stopWatching();
+    mounted.dispose();
+  });
+
   test("skips the write entirely when the resolved delta is zero", () => {
     const dom = createDom();
     const keys = Array.from({ length: 50 }, (_, index) => `k${index}`);

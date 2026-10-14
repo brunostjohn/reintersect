@@ -13,6 +13,7 @@
     useConversationRowDialogs,
     useCopyConversation,
   } from "$lib/components/agents/hooks";
+  import { isUntitledConversation } from "$lib/components/agents/model";
   import { ConversationMenuItems, DeleteConversationDialog } from "$lib/components/agents/rows";
   import { SharedAccessDialog } from "$lib/components/agents/sharing";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -35,7 +36,7 @@
   const dialogs = useConversationRowDialogs();
 
   const isOwner = $derived(conversation.memberId === auth.memberId);
-  const canRename = $derived(!!conversation.title && conversation.title !== "New Chat");
+  const canRename = $derived(!isUntitledConversation(conversation.title));
 
   const leaveConversation = () => {
     void goto(resolve("/agents"));

@@ -23,6 +23,7 @@ const DEFAULT_SEARCH_KINDS: ReadonlyArray<ReintersectSearchKind> = [
   "person",
   "importedMessage",
   "call",
+  "directMessage",
 ];
 const DEFAULT_SEARCH_LIMIT = 20;
 
@@ -114,6 +115,12 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
           );
           const queries = buildSearchQueries({
             circleIds,
+            directMessagesBetween: Audience.$match(audience, {
+              Caller: () => undefined,
+              Circle: () => undefined,
+              Pair: ({ memberIds }) =>
+                Array.contains(memberIds, subject.memberId) ? memberIds : undefined,
+            }),
             keywordOnly: dev,
             kinds,
             memberFiles: Audience.$is("Caller")(audience),

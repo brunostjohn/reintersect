@@ -12,6 +12,7 @@ export interface DiffLiveWindowOptions<TRow> {
   indexOfKey: (key: RowKey) => number | undefined;
   keyOf: (row: TRow) => RowKey;
   edge: RunEdge;
+  short: boolean;
 }
 
 const diffAtStart = <TRow>({
@@ -19,6 +20,7 @@ const diffAtStart = <TRow>({
   runRows,
   indexOfKey,
   keyOf,
+  short,
 }: Omit<DiffLiveWindowOptions<TRow>, "edge">): LiveWindowDiff<TRow> => {
   const placed = window.map((row) => ({ row, position: indexOfKey(keyOf(row)) }));
   const overlaps = placed.filter(
@@ -27,7 +29,8 @@ const diffAtStart = <TRow>({
   if (overlaps.length === 0) return { kind: "disjoint" };
 
   const deepestOverlap = overlaps.reduce((deepest, entry) => Math.max(deepest, entry.position), -1);
-  const covered = runRows.slice(0, deepestOverlap + 1);
+  const coveredEnd = short ? runRows.length : deepestOverlap + 1;
+  const covered = runRows.slice(0, coveredEnd);
   const sameShape =
     covered.length === window.length &&
     window.every((row, position) => keyOf(row) === keyOf(covered[position] as TRow));
@@ -35,7 +38,7 @@ const diffAtStart = <TRow>({
     return { kind: "absorb", updates: new Map(window.map((row) => [keyOf(row), row])) };
   }
 
-  return { kind: "splice", rows: [...window, ...runRows.slice(deepestOverlap + 1)] };
+  return { kind: "splice", rows: [...window, ...runRows.slice(coveredEnd)] };
 };
 
 export const diffLiveWindow = <TRow>(
@@ -54,6 +57,7 @@ export const diffLiveWindow = <TRow>(
       return position === undefined ? undefined : runLength - 1 - position;
     },
     keyOf: options.keyOf,
+    short: options.short,
   });
   if (mirrored.kind !== "splice") return mirrored;
 

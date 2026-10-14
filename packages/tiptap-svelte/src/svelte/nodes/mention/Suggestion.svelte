@@ -216,9 +216,9 @@
               />
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-medium leading-tight">
-                  {#each highlightSubsequence(item.text, query) as part, index (index)}
-                    <span class:text-foreground={part.matched} class:font-bold={part.matched}
-                      >{part.character}</span
+                  {#each highlightSubsequence(item.text, query) as run, index (index)}
+                    <span class:text-foreground={run.matched} class:font-bold={run.matched}
+                      >{run.text}</span
                     >
                   {/each}
                 </p>

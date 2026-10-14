@@ -7,6 +7,7 @@
   import MobileCircleDescription from "@reintersect/connect-svelte/components/MobileCircleDescription";
   import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
+  import { MediaQuery } from "svelte/reactivity";
   import { replaceState } from "$app/navigation";
   import { page } from "$app/state";
   import ChatArchiveHeaderEntry from "$lib/components/chatArchive/ChatArchiveHeaderEntry.svelte";
@@ -24,6 +25,7 @@
   import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
   import CircleHeaderIdentity from "$lib/components/teams/CircleHeaderIdentity.svelte";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
+  import { isJoinedMember } from "$lib/components/teams/joinedMember";
   import TeamNotificationSettings from "$lib/components/teams/TeamNotificationSettings.svelte";
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
   import TeamSkeleton from "$lib/components/teams/TeamSkeleton.svelte";
@@ -67,6 +69,7 @@
     page.route.id?.endsWith("/app-streams") ? m.circles_apps_label() : null,
   );
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
+  const sidebarShown = new MediaQuery("min-width: 1280px");
   let descriptionExpanded = $state(false);
   let hasDescriptionOverflow = $state(false);
   const collapsedDescriptionInteractionClass = $derived(
@@ -220,9 +223,10 @@
     </div>
 
     <div class="pt-7 xl:grid xl:grid-cols-[minmax(0,1fr)_260px] xl:gap-11 xl:items-start">
-      {#if thisCircle}
+      {#if thisCircle && sidebarShown.current}
         <TeamSidebar
           members={thisCircle.teamMembers}
+          viewerJoined={isJoinedMember(teamMemberQuery.current)}
           {slug}
           canAddMembers={canEdit && visibility === "private"}
           teamId={circle.id}

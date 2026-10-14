@@ -7,7 +7,9 @@ import {
   connectCallRecapUrl,
   connectConversationPath,
   connectConversationUrl,
+  connectMessagePath,
   connectReplyPath,
+  connectViewPath,
 } from "@reintersect/effect/schema";
 import {
   ActorAvatar,
@@ -20,8 +22,9 @@ import {
 import { Option, pipe } from "effect";
 
 export interface ViewPathTarget {
-  readonly postId: string;
+  readonly postId: string | null;
   readonly replyId: string | null;
+  readonly streamed?: boolean;
 }
 
 export interface ViewCallPathTarget {
@@ -34,6 +37,7 @@ export type ViewItemMedia = Omit<ViewItemMediaKeyOptions, "nonce">;
 export interface ViewLinks {
   readonly conversationPath: (target: ViewPathTarget, search?: string) => string;
   readonly conversationUrl: (postId: string) => string;
+  readonly messagePath: (messageId: string, search?: string) => Option.Option<string>;
   readonly assetPath: (fileId: string) => string;
   readonly itemMediaPath: (media: ViewItemMedia) => Option.Option<string>;
   readonly avatarUrl: (identity: ActorIdentity) => string | null;
@@ -53,11 +57,19 @@ export const connectViewLinks = ({ connectionId, key, linkNonce }: ConnectViewLi
 
   return {
     conversationPath: ({ postId, replyId }, search = "") =>
-      Option.match(Option.fromNullable(replyId), {
-        onNone: () => `${connectConversationPath({ ...view, postId })}${search}`,
-        onSome: (id) => connectReplyPath({ ...view, postId, replyId: id, search }),
+      Option.match(Option.fromNullable(postId), {
+        onNone: () => `${connectViewPath(view)}${search}`,
+        onSome: (conversationId) =>
+          Option.match(Option.fromNullable(replyId), {
+            onNone: () =>
+              `${connectConversationPath({ ...view, postId: conversationId })}${search}`,
+            onSome: (id) =>
+              connectReplyPath({ ...view, postId: conversationId, replyId: id, search }),
+          }),
       }),
     conversationUrl,
+    messagePath: (messageId, search = "") =>
+      Option.some(connectMessagePath({ ...view, messageId, search })),
     assetPath: (fileId) => viewAssetPath({ connectionId, linkNonce, fileId }),
     itemMediaPath: (media) => Option.some(viewItemMediaPath({ connectionId, linkNonce, ...media })),
     avatarUrl: (identity) =>
@@ -94,4 +106,9 @@ export interface ViewPathOptions {
 }
 
 export const viewPath = ({ context, target, search }: ViewPathOptions) =>
-  context.links.conversationPath(target, search);
+  pipe(
+    Option.fromNullable(target.replyId),
+    Option.filter(() => target.streamed === true),
+    Option.flatMap((messageId) => context.links.messagePath(messageId, search)),
+    Option.getOrElse(() => context.links.conversationPath(target, search)),
+  );

@@ -1,5 +1,11 @@
-import type { ProvenanceMessageSourceKind } from "@reintersect/tiptap/isomorphic";
-import { conversationPath, replyPath } from "@reintersect/effect/schema";
+import type { QueryResultType } from "@reintersect/database/zero";
+import type { ProvenanceMessageSourceKind, QuoteCallSource } from "@reintersect/tiptap/isomorphic";
+import {
+  chatMessagePath,
+  conversationPath,
+  dmCallRecapPath,
+  replyPath,
+} from "@reintersect/effect/schema";
 import { quoteSourceHash } from "@reintersect/tiptap/isomorphic";
 import {
   callQuoteRecapHref,
@@ -7,14 +13,27 @@ import {
   setCitationDataAdapter,
 } from "@reintersect/tiptap-svelte";
 import { queries } from "@reintersect/zero";
-import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
-import { Match } from "effect";
+import { usePrefetch, useZero, useZeroQuery } from "@reintersect/zero-svelte";
+import { Match, Option, pipe } from "effect";
+import { otherPairMemberId } from "$lib/components/calls/dm/dmCallPartner";
 import { actorData } from "./actorData";
-import { mirrorSummaryHref, useCallOrMirrorReference } from "./callReference";
+import {
+  type CallOrMirrorReference,
+  mirrorSummaryHref,
+  useCallOrMirrorReference,
+} from "./callReference";
 
 type ActorRow = Parameters<typeof actorData>[0];
 
+type PairCallRow = NonNullable<QueryResultType<typeof queries.calls.dmReference>>;
+
+type CallQuoteReference =
+  | CallOrMirrorReference
+  | { readonly kind: "pair"; readonly row: PairCallRow };
+
 const CITATION_PREFETCH_TTL = "30s";
+
+const PAIR_CALL_QUOTE_SOURCE = "citation";
 
 interface CitedRow {
   readonly authorId: string | null;
@@ -31,19 +50,28 @@ interface ResolutionRunRow {
   readonly createdAt: number;
 }
 
+interface CitedTeamRow {
+  readonly slug: string;
+}
+
 interface CitedPostRow extends CitedRow {
   readonly id: string;
   readonly teamId: string;
-  readonly team?: { readonly slug: string } | null;
-  readonly comments?: (CitedRow & { readonly repliesToId: string | null }) | null;
+  readonly team?: CitedTeamRow | null;
   readonly decisions?: { readonly sourceRun?: ResolutionRunRow | null } | null;
 }
 
-interface CitationHrefOptions {
-  readonly post: CitedPostRow;
-  readonly kind: ProvenanceMessageSourceKind;
-  readonly ref: string;
+interface CitedChatMessageRow extends CitedRow {
+  readonly id: string;
+  readonly postId: string | null;
+  readonly teamId: string | null;
+  readonly repliesToId: string | null;
+  readonly team?: CitedTeamRow | null;
+  readonly post?: { readonly teamId: string; readonly team?: CitedTeamRow | null } | null;
+  readonly streamEntry?: { readonly id: string } | null;
 }
+
+type PostSourceKind = Exclude<ProvenanceMessageSourceKind, "reply">;
 
 const citedMessage = (row: CitedRow) => ({
   authorId: row.authorId,
@@ -67,80 +95,155 @@ const resolutionMessage = (run: ResolutionRunRow) => ({
   editedAt: null,
 });
 
-const citedMessageOf = (post: CitedPostRow, kind: ProvenanceMessageSourceKind) =>
-  Match.value(kind).pipe(
+const postCitation = (post: CitedPostRow, kind: PostSourceKind) => ({
+  message: Match.value(kind).pipe(
     Match.when("post", () => citedMessage(post)),
-    Match.when("reply", () => (post.comments ? citedMessage(post.comments) : null)),
     Match.when("resolution_note", () =>
       post.decisions?.sourceRun ? resolutionMessage(post.decisions.sourceRun) : null,
     ),
     Match.exhaustive,
-  );
+  ),
+  href: post.team ? conversationPath({ postId: post.id, teamSlug: post.team.slug }) : undefined,
+  postId: post.id,
+  teamId: post.teamId,
+});
 
-const citationHref = ({ post, kind, ref }: CitationHrefOptions) => {
-  const teamSlug = post.team?.slug;
-  if (!teamSlug) return undefined;
-  if (kind !== "reply") return conversationPath({ postId: post.id, teamSlug });
+const messageDestination = (message: CitedChatMessageRow) => {
+  const teamSlug = message.team?.slug ?? message.post?.team?.slug;
 
-  return replyPath({
-    parentReplyId: post.comments?.repliesToId,
-    postId: post.id,
-    replyId: ref,
-    teamSlug,
-  });
+  if (!teamSlug) return { href: undefined, postId: undefined };
+  if (!message.postId || message.streamEntry)
+    return { href: chatMessagePath({ messageId: message.id, teamSlug }), postId: undefined };
+
+  return {
+    href: replyPath({
+      parentReplyId: message.repliesToId,
+      postId: message.postId,
+      replyId: message.id,
+      teamSlug,
+    }),
+    postId: message.postId,
+  };
 };
+
+const messageCitation = (message: CitedChatMessageRow) => ({
+  ...messageDestination(message),
+  message: citedMessage(message),
+  teamId: message.teamId ?? message.post?.teamId,
+});
+
+const isReply = (kind: ProvenanceMessageSourceKind): kind is "reply" => kind === "reply";
+
+interface PairCallQuoteHrefOptions {
+  readonly call: PairCallRow;
+  readonly source: QuoteCallSource;
+  readonly readerMemberId: string | undefined;
+}
+
+const pairCallQuoteHref = ({ call, source, readerMemberId }: PairCallQuoteHrefOptions) =>
+  pipe(
+    Option.fromNullable(readerMemberId),
+    Option.flatMapNullable((reader) => otherPairMemberId(call, reader)),
+    Option.map((personId) =>
+      dmCallRecapPath({
+        personId,
+        callId: call.id,
+        segment: source.fromSeq,
+        source: PAIR_CALL_QUOTE_SOURCE,
+      }),
+    ),
+    Option.getOrUndefined,
+  );
 
 export const provideZeroCitationData = () =>
   setCitationDataAdapter({
     useCitationSource: (args) => {
-      const sourceQuery = useZeroQuery(() => {
+      const postQuery = useZeroQuery(() => {
         const { kind, ref } = args();
 
-        return queries.citations.citedSource({ kind, ref });
+        return isReply(kind) ? undefined : queries.citations.citedSource({ kind, ref });
+      });
+      const messageQuery = useZeroQuery(() => {
+        const { kind, ref } = args();
+
+        return isReply(kind) ? queries.citations.citedMessage({ ref }) : undefined;
       });
 
-      return fromZeroQuery(
-        {
-          get current() {
-            return sourceQuery.stale ? undefined : sourceQuery.current;
-          },
-          get details() {
-            return sourceQuery.stale ? undefined : sourceQuery.details;
-          },
-        },
-        {
-          transformData: (post) => {
-            const { kind, ref } = args();
+      return fromZeroQuery({
+        get current() {
+          const { kind } = args();
 
-            return {
-              message: citedMessageOf(post, kind),
-              href: citationHref({ post, kind, ref }),
-              postId: post.id,
-              teamId: post.teamId,
-            };
-          },
+          if (isReply(kind)) {
+            return messageQuery.stale || !messageQuery.current
+              ? undefined
+              : messageCitation(messageQuery.current);
+          }
+
+          return postQuery.stale || !postQuery.current
+            ? undefined
+            : postCitation(postQuery.current, kind);
         },
-      );
+        get details() {
+          const query = isReply(args().kind) ? messageQuery : postQuery;
+
+          return query.stale ? undefined : query.details;
+        },
+      });
     },
     useCitationSourcePrefetch: (args) => {
       usePrefetch(() => {
         const { kind, ref } = args();
 
         return {
-          queries: queries.citations.citedSource({ kind, ref }),
+          queries: isReply(kind) ? undefined : queries.citations.citedSource({ kind, ref }),
+          ttl: CITATION_PREFETCH_TTL,
+        };
+      });
+      usePrefetch(() => {
+        const { kind, ref } = args();
+
+        return {
+          queries: isReply(kind) ? queries.citations.citedMessage({ ref }) : undefined,
           ttl: CITATION_PREFETCH_TTL,
         };
       });
     },
-    useCallQuoteSource: (args) =>
-      fromZeroQuery(
-        useCallOrMirrorReference(() => args().id),
+    useCallQuoteSource: (args) => {
+      const z = useZero();
+      const circleCall = useCallOrMirrorReference(() => args().id);
+      const pairCall = useZeroQuery(() => {
+        const { id, postId } = args();
+
+        return postId === null ? queries.calls.dmReference({ callId: id }) : undefined;
+      });
+
+      return fromZeroQuery(
         {
-          transformData: ({ kind, row }) => ({
-            href: kind === "call" ? callQuoteRecapHref(row, args()) : mirrorSummaryHref(row),
+          get current(): CallQuoteReference | undefined {
+            return pairCall.current ? { kind: "pair", row: pairCall.current } : circleCall.current;
+          },
+          get details() {
+            return args().postId === null ? pairCall.details : circleCall.details;
+          },
+        },
+        {
+          transformData: (reference) => ({
+            href: Match.value(reference).pipe(
+              Match.discriminatorsExhaustive("kind")({
+                pair: ({ row }) =>
+                  pairCallQuoteHref({
+                    call: row,
+                    source: args(),
+                    readerMemberId: z.context?.memberId,
+                  }),
+                call: ({ row }) => callQuoteRecapHref(row, args()),
+                mirror: ({ row }) => mirrorSummaryHref(row),
+              }),
+            ),
           }),
         },
-      ),
+      );
+    },
     useCallSummarySource: (args) =>
       fromZeroQuery(
         useCallOrMirrorReference(() => args().id),

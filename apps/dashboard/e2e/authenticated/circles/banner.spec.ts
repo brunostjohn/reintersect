@@ -39,6 +39,7 @@ test.describe("Circle banner", () => {
 
   test("admin can update a circle banner from settings", async ({ adminPage, workspaceActors }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -84,6 +85,7 @@ test.describe("Circle banner", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

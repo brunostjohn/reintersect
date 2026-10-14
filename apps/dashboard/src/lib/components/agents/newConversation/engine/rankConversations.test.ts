@@ -267,10 +267,10 @@ describe("rankUnfinishedConversations", () => {
     expect(qualifies(row({ todos: "not todos" }))).toBe(false);
   });
 
-  it("falls back to New Chat for untitled conversations", () => {
+  it("falls back to New chat for untitled conversations", () => {
     const [ranked] = rank([row({ title: null, hasError: true })]).rows;
 
-    expect(ranked?.title).toBe("New Chat");
+    expect(ranked?.title).toBe("New chat");
   });
 });
 

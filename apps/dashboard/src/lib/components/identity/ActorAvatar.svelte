@@ -9,13 +9,20 @@
     identity: ActorIdentity;
     sizes?: string;
     class?: string;
+    presence?: boolean;
   }
 
-  const { identity, sizes = "40px", class: className }: Props = $props();
+  const { identity, sizes = "40px", class: className, presence = false }: Props = $props();
 </script>
 
 {#if identity.kind === "member"}
-  <RowAvatar memberId={identity.avatarId} user={identity.user} {sizes} class={className} />
+  <RowAvatar
+    memberId={identity.avatarId}
+    user={identity.user}
+    {sizes}
+    class={className}
+    {presence}
+  />
 {:else if identity.kind === "external"}
   <ExternalPersonAvatar
     id={identity.avatarId}

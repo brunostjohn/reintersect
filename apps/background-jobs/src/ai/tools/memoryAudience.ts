@@ -1,25 +1,77 @@
-import type { MemoryScope } from "@reintersect/agent-memory";
-import { Effect, Match, Option } from "effect";
-import { Audience, ToolAudience } from "#ai/tools/audience";
+import type { MemoryScope, MemoryScopeCircle } from "@reintersect/agent-memory";
+import { dedupeScopes, pairMemoryScope, scopeKey } from "@reintersect/agent-memory";
+import { Array, Effect, Match, Option } from "effect";
+import { Audience, type PairAudience, ToolAudience } from "#ai/tools/audience";
 
 export type MemorySourceVisibility = "include" | "omit";
 
 export type CircleScopeRefusal =
   | "personalInCircle"
   | "repositoryInCircle"
-  | "circleOutsideConversation";
+  | "circleOutsideCircle"
+  | "personalInPair"
+  | "repositoryInPair"
+  | "circleOutsidePair";
+
+export interface PairAudienceMemoryScopeOptions {
+  readonly organizationId: string;
+  readonly pair: Pick<PairAudience, "memberIds">;
+}
+
+export const pairAudienceMemoryScope = ({ organizationId, pair }: PairAudienceMemoryScopeOptions) =>
+  pairMemoryScope({ organizationId, memberIds: pair.memberIds });
+
+const pairAllowsScope = (pair: PairAudience, scope: MemoryScope) =>
+  Match.value(scope).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      workspace: () => true,
+      circle: ({ teamId }) => Array.contains(pair.allowedCircleIds, teamId),
+      pair: (candidate) =>
+        scopeKey(candidate) ===
+        scopeKey(pairAudienceMemoryScope({ organizationId: candidate.organizationId, pair })),
+      member: () => false,
+      repository: () => false,
+    }),
+  );
+
+const publicMemoryScopesOf = Audience.$match({
+  Caller: (): ReadonlyArray<MemoryScopeCircle> => [],
+  Circle: ({ publicMemoryScopes }): ReadonlyArray<MemoryScopeCircle> => publicMemoryScopes ?? [],
+  Pair: (): ReadonlyArray<MemoryScopeCircle> => [],
+});
 
 const allowsScope = (audience: Audience, scope: MemoryScope) =>
   Audience.$match(audience, {
     Caller: () => true,
     Circle: ({ circleId }) =>
-      scope.kind === "workspace" || (scope.kind === "circle" && scope.teamId === circleId),
+      scope.kind === "workspace" ||
+      (scope.kind === "circle" && scope.teamId === circleId) ||
+      Array.some(
+        publicMemoryScopesOf(audience),
+        (readable) => scopeKey(readable) === scopeKey(scope),
+      ),
+    Pair: (pair) => pairAllowsScope(pair, scope),
   });
 
-export const memoryAudience = Effect.map(ToolAudience, (audience) => ({
-  allows: (scope: MemoryScope) => allowsScope(audience, scope),
-  sources: Audience.$is("Circle")(audience) ? ("omit" as const) : ("include" as const),
-}));
+const sourceVisibility = Audience.$match({
+  Caller: (): MemorySourceVisibility => "include",
+  Circle: (): MemorySourceVisibility => "omit",
+  Pair: (): MemorySourceVisibility => "omit",
+});
+
+export const memoryAudience = Effect.map(ToolAudience, (audience) => {
+  const allows = (scope: MemoryScope) => allowsScope(audience, scope);
+  const publicScopes = publicMemoryScopesOf(audience);
+
+  return {
+    allows,
+    readable: (granted: ReadonlyArray<MemoryScope>) =>
+      dedupeScopes([...Array.filter(granted, allows), ...publicScopes]),
+    publicCircle: (circleId: string | undefined) =>
+      Array.findFirst(publicScopes, ({ teamId }) => teamId === circleId),
+    sources: sourceVisibility(audience),
+  };
+});
 
 export interface CircleScopeRefusalOptions {
   readonly audience: Audience;
@@ -37,7 +89,17 @@ export const circleScopeRefusal = ({ audience, circleId, scope }: CircleScopeRef
         Match.orElse(() =>
           circleId === undefined || circleId === circle.circleId
             ? Option.none<CircleScopeRefusal>()
-            : Option.some<CircleScopeRefusal>("circleOutsideConversation"),
+            : Option.some<CircleScopeRefusal>("circleOutsideCircle"),
+        ),
+      ),
+    Pair: (pair) =>
+      Match.value(scope).pipe(
+        Match.when("personal", () => Option.some<CircleScopeRefusal>("personalInPair")),
+        Match.when("repository", () => Option.some<CircleScopeRefusal>("repositoryInPair")),
+        Match.orElse(() =>
+          circleId === undefined || Array.contains(pair.allowedCircleIds, circleId)
+            ? Option.none<CircleScopeRefusal>()
+            : Option.some<CircleScopeRefusal>("circleOutsidePair"),
         ),
       ),
   });

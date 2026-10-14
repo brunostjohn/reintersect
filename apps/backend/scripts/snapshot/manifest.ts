@@ -72,7 +72,8 @@ const APP_STREAMS = `SELECT id FROM "AppStream" WHERE "teamId" IN (${TEAMS})`;
 const POSTS = `SELECT id FROM "TeamMessageBoardPost" WHERE "teamId" IN (${TEAMS})`;
 const CALLS = `SELECT id FROM "Call" WHERE "teamId" IN (${TEAMS})`;
 const CALL_MIRRORS = `SELECT id FROM "ConnectCallMirror" WHERE "teamId" IN (${TEAMS})`;
-const COMMENTS = `SELECT id FROM "TeamMessageBoardPostComment" WHERE "postId" IN (${POSTS})`;
+const OWNED_COMMENTS = `("postId" IN (${POSTS}) OR "teamId" IN (${TEAMS}))`;
+const COMMENTS = `SELECT id FROM "TeamMessageBoardPostComment" WHERE ${OWNED_COMMENTS}`;
 const DECISIONS = `SELECT id FROM "TeamMessageBoardPostDecision" WHERE "postId" IN (${POSTS})`;
 const POLLS = `SELECT id FROM "Poll" WHERE "postId" IN (${POSTS})`;
 const DECISION_RUNS = `SELECT id FROM "TeamMessageBoardPostDecisionRun" WHERE "postId" IN (${POSTS})`;
@@ -89,6 +90,9 @@ const SLACK_IMPORTS = 'SELECT id FROM "ChatImport" WHERE "organizationId" = $1';
 const SLACK_IMPORTED_ACTORS = `SELECT "actorId" FROM "ChatImportPerson" WHERE "importId" IN (${SLACK_IMPORTS}) AND "actorId" IS NOT NULL`;
 const CONNECTIONS = `SELECT "connectionId" FROM "TeamConnectionPeer" WHERE "teamId" IN (${TEAMS}) OR "organizationId" = $1`;
 const CONNECT_PEERS = `SELECT id FROM "TeamConnectionPeer" WHERE "connectionId" IN (${CONNECTIONS})`;
+const ON_EXPORTED_MESSAGE = `("dmMessageId" IS NULL OR "dmMessageId" IN (${CHAT_MESSAGES})) AND ("chatMessageId" IS NULL OR "chatMessageId" IN (${COMMENTS}))`;
+const OWNED_PROMISES = `"ownerMemberId" IN (${MEMBERS}) AND ${ON_EXPORTED_MESSAGE} AND ("teamId" IS NULL OR "teamId" IN (${TEAMS}))`;
+const PROMISES = `SELECT id FROM "MemberPromise" WHERE ${OWNED_PROMISES}`;
 
 export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   MIGRATIONS_TABLE,
@@ -165,6 +169,29 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "ConnectLaneLease",
   "PublicLink",
   "PublicLinkSnapshot",
+  "MessagePlacementLog",
+  "PlacementInputSnapshot",
+  "MessageActLog",
+  "ReferenceContextRun",
+  "CardTaskLog",
+  "CircleTaskLog",
+  "CommentReactionRemoval",
+  "ProactiveFeedbackEvent",
+  "ConversationCorrection",
+  "StructuringTombstone",
+  "StructuringExportCursor",
+  "MemberPromiseRevision",
+  "MemberPromiseCheck",
+  "MemberPromiseEvent",
+  "MemberPromiseCheckRun",
+  "DmPairStateRun",
+  "DmTaskLog",
+  "DmAgentTurn",
+  "DmAgentAction",
+  "DmAgentReaction",
+  "ActivityItem",
+  "MemberActivityState",
+  "MemberBrief",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -187,6 +214,15 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     overrides: { stripeCustomerId: "NULL", metadata: "NULL" },
   },
   { table: "member", where: ORGANIZATION_OWNED },
+  {
+    table: "MemberProfile",
+    where: `"memberId" IN (${MEMBERS})`,
+    overrides: { phone: "NULL", email: "NULL", bannerImage: "NULL" },
+  },
+  {
+    table: "MemberPersonPin",
+    where: `"memberId" IN (${MEMBERS}) AND "pinnedMemberId" IN (${MEMBERS})`,
+  },
   { table: "CircleAgentWorkspaceModel", where: ORGANIZATION_OWNED },
   { table: "CircleAgentMemberModel", where: `"memberId" IN (${MEMBERS})` },
   {
@@ -234,7 +270,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "TeamMessageBoardPost", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamMessageBoardEvent", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamMessageBoardActivity", where: `"teamId" IN (${TEAMS})` },
-  { table: "TeamMessageBoardPostComment", where: `"postId" IN (${POSTS})` },
+  { table: "TeamMessageBoardPostComment", where: OWNED_COMMENTS },
   { table: "ConnectCallMirror", where: `"teamId" IN (${TEAMS})` },
   { table: "ConnectObject", where: `"connectionId" IN (${CONNECTIONS})` },
   {
@@ -289,13 +325,24 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "CallOffRecordPeriod", where: `"callId" IN (${CALLS})` },
   { table: "CallDebrief", where: `"callId" IN (${CALLS})` },
   { table: "CallCounterpart", where: `"teamId" IN (${TEAMS})` },
+  { table: "CircleStatus", where: `"teamId" IN (${TEAMS})` },
+  { table: "ConversationCard", where: `"teamId" IN (${TEAMS})` },
+  { table: "ConversationMember", where: `"teamId" IN (${TEAMS})` },
+  { table: "ConversationStatusChange", where: `"teamId" IN (${TEAMS})` },
+  { table: "CircleStreamEntry", where: `"teamId" IN (${TEAMS})` },
+  { table: "AppStreamLogEntry", where: `"teamId" IN (${TEAMS})` },
+  { table: "ProactiveMessage", where: `"teamId" IN (${TEAMS})` },
   { table: "PostDraft", where: `"memberId" IN (${MEMBERS})` },
+  { table: "EditorDraft", where: `"memberId" IN (${MEMBERS})` },
   { table: "ConnectorResource", where: ORGANIZATION_OWNED, overrides: { webPageId: "NULL" } },
   { table: "PostResource", where: ORGANIZATION_OWNED },
   { table: "TeamMessageBoardPostDecisionResource", where: `"decisionId" IN (${DECISIONS})` },
   { table: "PostLink", where: ORGANIZATION_OWNED },
   { table: "PostReplyHint", where: ORGANIZATION_OWNED },
-  { table: "ReferenceOccurrence", where: ORGANIZATION_OWNED },
+  {
+    table: "ReferenceOccurrence",
+    where: `${ORGANIZATION_OWNED} AND "directMessageId" IS NULL`,
+  },
   { table: "ReferenceContext", where: ORGANIZATION_OWNED },
   {
     table: "MemberChatConversation",
@@ -306,6 +353,24 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     where: `"fromMemberId" IN (${MEMBERS}) AND "toMemberId" IN (${MEMBERS})`,
   },
   { table: "MemberChatMessageReaction", where: `"messageId" IN (${CHAT_MESSAGES})` },
+  {
+    table: "DmPairState",
+    where: `"memberAId" IN (${MEMBERS}) AND "memberBId" IN (${MEMBERS})`,
+  },
+  {
+    table: "MemberPromise",
+    where: OWNED_PROMISES,
+    overrides: { callId: `(CASE WHEN "callId" IN (${CALLS}) THEN "callId" END)` },
+  },
+  {
+    table: "MemberPromiseCounterpart",
+    where: `"promiseId" IN (${PROMISES}) AND "memberId" IN (${MEMBERS})`,
+  },
+  {
+    table: "DmMoveRequest",
+    where: `"requesterMemberId" IN (${MEMBERS}) AND "partnerMemberId" IN (${MEMBERS}) AND "teamId" IN (${TEAMS})`,
+  },
+  { table: "FollowUp", where: `"memberId" IN (${MEMBERS}) AND ${ON_EXPORTED_MESSAGE}` },
   { table: "MemberFavourite", where: `"ownerId" IN (${MEMBERS})` },
   { table: "MemberConversationNudgeDismissal", where: `"postId" IN (${POSTS})` },
   { table: "Notification", where: `"memberId" IN (${MEMBERS})` },

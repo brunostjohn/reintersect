@@ -12,6 +12,7 @@ import {
   linkImageUrl,
   screenStudioMediaUrl,
   setReferenceDataAdapter,
+  type ZeroQueryLike,
 } from "@reintersect/tiptap-svelte";
 import { queries } from "@reintersect/zero";
 import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
@@ -21,6 +22,27 @@ import { actorData } from "./actorData";
 
 const REFERENCE_QUERY_TTL = "1m";
 const GRANOLA_MEMBER_TTL = "1m";
+
+interface CircleScopeRow {
+  readonly teamId: string | null;
+  readonly postId: string | null;
+}
+
+const circleCallQuery = <Row extends CircleScopeRow>(query: ZeroQueryLike<Row>) => ({
+  get current() {
+    const row = query.current;
+
+    return row === undefined || row.teamId === null || row.postId === null
+      ? undefined
+      : { ...row, teamId: row.teamId, postId: row.postId };
+  },
+  get details() {
+    return query.details;
+  },
+  get stale() {
+    return query.stale;
+  },
+});
 
 interface TeamRow {
   readonly name: string;
@@ -105,6 +127,7 @@ export const provideZeroReferenceData = () => {
             id: post.id,
             teamId: post.teamId,
             title: post.title,
+            aiGeneratedTitle: post.aiGeneratedTitle,
             content: post.content,
             createdAt: post.createdAt,
             replyCount: post.commentCount,
@@ -141,6 +164,7 @@ export const provideZeroReferenceData = () => {
               ? {
                   teamId: decision.post.teamId,
                   title: decision.post.title,
+                  aiGeneratedTitle: decision.post.aiGeneratedTitle,
                   currentDecisionId: decision.post.currentDecisionId,
                   circle: decision.post.team ? circleData(decision.post.team) : undefined,
                 }
@@ -172,11 +196,13 @@ export const provideZeroReferenceData = () => {
       ),
     useReintersectCall: (args) =>
       fromZeroQuery(
-        useZeroQuery(() => {
-          const target = args();
+        circleCallQuery(
+          useZeroQuery(() => {
+            const target = args();
 
-          return target ? queries.calls.reference({ callId: target.callId }) : undefined;
-        }),
+            return target ? queries.calls.reference({ callId: target.callId }) : undefined;
+          }),
+        ),
         {
           transformData: (call) => ({
             id: call.id,
@@ -185,6 +211,7 @@ export const provideZeroReferenceData = () => {
             status: call.status,
             title: call.title,
             postTitle: call.post?.title,
+            postAiGeneratedTitle: call.post?.aiGeneratedTitle,
             startedAt: call.startedAt,
             scheduledFor: call.scheduledFor,
             durationSeconds: call.durationSeconds,

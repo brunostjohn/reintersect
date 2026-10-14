@@ -26,6 +26,7 @@ const live = $state({
   admin: false,
   publicLinks: false,
   activeCircleId: null as string | null,
+  conversationsCircleId: null as string | null,
   managed: [] as ManagedCircle[],
   circles: [] as CircleMembership[],
 });
@@ -36,6 +37,13 @@ vi.mock("@reintersect/zero", () => ({
 vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => `/base${path}` }));
 vi.mock("$app/state", () => ({ page: mocks.page }));
+vi.mock("$lib/components/composer/useComposerCircles.svelte", () => ({
+  useActiveConversationsCircle: () => ({
+    get circleId() {
+      return live.conversationsCircleId;
+    },
+  }),
+}));
 vi.mock("$lib/components/dialogHandoff.svelte", () => ({
   dialogHandoff: { openComposerFromPalette: mocks.openFrom },
 }));
@@ -67,7 +75,6 @@ vi.mock("$lib/hooks", () => ({
       return live.agents;
     },
   }),
-  useIsDesktop: () => ({ current: false }),
   useMemberCircles: () => ({
     get current() {
       return live.managed;
@@ -117,6 +124,7 @@ describe("usePaletteActions", () => {
     live.admin = false;
     live.publicLinks = false;
     live.activeCircleId = null;
+    live.conversationsCircleId = null;
     live.managed = [];
     live.circles = [];
     mocks.page.url = new URL("https://app.test/circles/design");
@@ -129,7 +137,6 @@ describe("usePaletteActions", () => {
     expect(titles(actions)).toEqual([
       "Home",
       "Drafts",
-      "New conversation",
       "New agent chat",
       "All agent chats",
       "Settings",
@@ -138,7 +145,6 @@ describe("usePaletteActions", () => {
       "Settings → Personal → Preferences",
       "Settings → Personal → Agents",
       "Settings → Personal → MCP",
-      "Settings → Workspace → Workspace profile",
       "Settings → Workspace → Emoji",
       "Settings → Workspace → Calls",
       "Settings → Workspace → Referrals",
@@ -157,7 +163,6 @@ describe("usePaletteActions", () => {
     expect(actions.current.every(({ context }) => context === "Page" || context === "Create")).toBe(
       true,
     );
-    expect(find(actions, "New conversation").shortcut).toBe("Shift+N");
     expect(find(actions, "Settings").shortcut).toBe("Mod+,");
     expect(actions.current.every(({ key, id }) => key === `action:${id}`)).toBe(true);
 
@@ -259,9 +264,30 @@ describe("usePaletteActions", () => {
       state: { settingsReturnMeToUrl: "/lists" },
     });
 
+    dispose();
+  });
+
+  it("offers New conversation only inside a conversations-only circle, opening it there", () => {
+    live.activeCircleId = "circle-1";
+
+    const { actions, dispose } = mount();
+
+    expect(titles(actions)).not.toContain("New conversation");
+
+    live.conversationsCircleId = "circle-1";
+    flushSync();
+
+    expect(titles(actions).slice(0, 3)).toEqual(["Home", "Drafts", "New conversation"]);
+    expect(find(actions, "New conversation").shortcut).toBeUndefined();
+
     find(actions, "New conversation").run();
 
     expect(mocks.openFrom).toHaveBeenCalledExactlyOnceWith({ circleId: "circle-1" });
+
+    live.conversationsCircleId = null;
+    flushSync();
+
+    expect(titles(actions)).not.toContain("New conversation");
 
     dispose();
   });

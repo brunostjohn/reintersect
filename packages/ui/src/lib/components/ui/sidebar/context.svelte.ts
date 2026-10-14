@@ -23,6 +23,7 @@ class SidebarState {
   readonly props: SidebarStateProps;
   open = $derived.by(() => this.props.open());
   openMobile = $state(false);
+  inset = $state(false);
   setOpen: SidebarStateProps["setOpen"];
   #isTabletOrBelow: IsTabletOrBelow;
   state = $derived.by(() => (this.open ? "expanded" : "collapsed"));

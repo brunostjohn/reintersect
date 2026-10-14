@@ -18,12 +18,13 @@ import { headingNode } from "@reintersect/tiptap/isomorphic";
 import { Array, Match, Option } from "effect";
 import { formatTimestamp } from "./timestamps.ts";
 
-const STYLE_MARKS: Readonly<Record<InlineStyle, Option.Option<JSONMark>>> = {
-  bold: Option.some(markOf("bold")),
-  italic: Option.some(markOf("italic")),
-  strike: Option.some(markOf("strike")),
-  underline: Option.some({ type: "underline" }),
-  spoiler: Option.none(),
+export const DISCORD_SPOILER_TEXT = "(spoiler)";
+
+const STYLE_MARKS: Readonly<Record<Exclude<InlineStyle, "spoiler">, JSONMark>> = {
+  bold: markOf("bold"),
+  italic: markOf("italic"),
+  strike: markOf("strike"),
+  underline: { type: "underline" },
 };
 
 const withMarks = (scope: RenderScope, marks: ReadonlyArray<JSONMark>): RenderScope => ({
@@ -37,7 +38,9 @@ const renderInline = (node: InlineNode, scope: RenderScope): ReadonlyArray<JSONC
       text: ({ text }) => textNodes(text, scope.marks),
       code: ({ text }) => textNodes(text, [...scope.marks, markOf("code")]),
       styled: ({ style, children }) =>
-        renderInlines(children, withMarks(scope, Option.toArray(STYLE_MARKS[style]))),
+        style === "spoiler"
+          ? textNodes(DISCORD_SPOILER_TEXT, scope.marks)
+          : renderInlines(children, withMarks(scope, [STYLE_MARKS[style]])),
       link: ({ href, children }) =>
         Option.match(linkMark(href), {
           onNone: () => renderInlines(children, scope),

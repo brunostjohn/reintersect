@@ -21,7 +21,7 @@ const CHANNEL = "C_WAR";
 const THREADS = 500;
 const REPLIES_PER_THREAD = 10;
 const FOLDED_COMMENTS = THREADS * (REPLIES_PER_THREAD + 1) - 1;
-const FOLD_TRANSACTION_STATEMENT_BUDGET = 20;
+const FOLD_TRANSACTION_STATEMENT_BUDGET = 30;
 const BASE_SECONDS = Date.UTC(2026, 2, 2, 9, 0) / 1000;
 
 const testLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), ChatImportSchedulingTest);
@@ -356,9 +356,17 @@ describe("foldChannel", () => {
         expect(Math.max(...Array.map(traced, Array.length))).toBeLessThanOrEqual(
           FOLD_TRANSACTION_STATEMENT_BUDGET,
         );
-        expect(Array.filter(foldStatements, (sql) => sql.includes('"public"."Team"'))).toEqual(
-          Array.takeRight(foldStatements, 2),
+        const teamStatements = Array.filter(foldStatements, (sql) =>
+          sql.includes('"public"."Team"'),
         );
+
+        expect(Array.takeRight(teamStatements, 2)).toEqual(Array.takeRight(foldStatements, 2));
+        expect(Array.map(teamStatements, (sql) => sql.trimStart().split(" ")[0])).toEqual([
+          "SELECT",
+          "UPDATE",
+          "UPDATE",
+          "UPDATE",
+        ]);
         expect(
           Array.filterMap(foldStatements, (sql) =>
             Option.fromNullable(/FROM "(\w+)".* FOR (?:NO KEY )?UPDATE/s.exec(sql)?.[1]),

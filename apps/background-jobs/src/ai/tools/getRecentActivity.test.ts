@@ -35,6 +35,26 @@ const postRow = (id: string, title: string) => ({
   team: circle,
 });
 
+const emptyDoc = { type: "doc", content: [{ type: "paragraph" }] };
+
+const chatPost = {
+  id: "post-c",
+  title: emptyDoc,
+  aiGeneratedTitle: null,
+  fromChat: true,
+  card: { titleText: "Launch date", phase: "agreed" },
+  team: circle,
+};
+
+const commentRow = (id: string, text: string, post: typeof chatPost | null = null) => ({
+  id,
+  repliesToId: null,
+  content: doc(text),
+  author: actor,
+  team: circle,
+  post,
+});
+
 const viewed = (postId: string, at: number): RecentActivityEntry => ({
   kind: "postViewed",
   postId,
@@ -43,7 +63,7 @@ const viewed = (postId: string, at: number): RecentActivityEntry => ({
 
 interface StubOptions {
   readonly entries?: ReadonlyArray<RecentActivityEntry>;
-  readonly posts?: ReadonlyArray<ReturnType<typeof postRow>>;
+  readonly posts?: ReadonlyArray<unknown>;
   readonly replies?: ReadonlyArray<unknown>;
   readonly messages?: ReadonlyArray<unknown>;
   readonly members?: ReadonlyArray<unknown>;
@@ -368,6 +388,167 @@ describe("GetRecentActivity", () => {
           where: expect.objectContaining({ organizationId: SUBJECT.orgId, deactivated: false }),
         }),
       );
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("hydrates chat sends, edits, circle views and reactions on unfiled messages", () => {
+    const { layer, findReplies, findCircles } = makeStubs({
+      entries: [
+        {
+          kind: "chatMessageSent",
+          messageId: "message-1",
+          teamId: circle.id,
+          postId: null,
+          at: NOW - 1000,
+        },
+        { kind: "circleViewed", teamId: circle.id, view: "board", at: NOW - 2000 },
+        { kind: "chatMessageEdited", messageId: "message-2", teamId: circle.id, at: NOW - 3000 },
+        {
+          kind: "reactionGiven",
+          target: { type: "reply", id: "message-1" },
+          emoji: "🎉",
+          at: NOW - 4000,
+        },
+        {
+          kind: "chatMessageSent",
+          messageId: "message-2",
+          teamId: circle.id,
+          postId: null,
+          at: NOW - 5000,
+        },
+      ],
+      replies: [
+        commentRow("message-1", "ship it friday"),
+        commentRow("message-2", "moved to tuesday", chatPost),
+      ],
+      circles: [circle],
+    });
+    const filed = {
+      postId: "post-c",
+      title: "Launch date",
+      phase: "agreed",
+      url: url("/circles/frens/conversation/post-c"),
+    };
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(NOW);
+
+      const result = yield* GetRecentActivityLive({});
+
+      expect(result.entries).toMatchObject([
+        {
+          kind: "chatMessageSent",
+          count: 1,
+          message: {
+            messageId: "message-1",
+            snippet: "ship it friday",
+            authorName: "Ada Lovelace",
+            url: url("/circles/frens#chat-message-1"),
+            circle,
+            conversation: null,
+          },
+        },
+        { kind: "circleViewed", circle, view: "board", url: url("/circles/frens/board") },
+        {
+          kind: "chatMessageEdited",
+          message: { messageId: "message-2", conversation: filed },
+        },
+        {
+          kind: "reactionGiven",
+          emoji: "🎉",
+          target: { type: "chatMessage", message: { messageId: "message-1", conversation: null } },
+        },
+        {
+          kind: "chatMessageSent",
+          message: {
+            messageId: "message-2",
+            url: url("/circles/frens#chat-message-2"),
+            conversation: filed,
+          },
+        },
+      ]);
+      expect(findReplies).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: { in: ["message-1", "message-2"] },
+            OR: [
+              { post: { team: expect.objectContaining({ orgId: SUBJECT.orgId }) } },
+              { postId: null, team: expect.objectContaining({ orgId: SUBJECT.orgId }) },
+            ],
+          },
+        }),
+      );
+      expect(findCircles).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: { in: [circle.id] }, orgId: SUBJECT.orgId }),
+        }),
+      );
+
+      const filtered = yield* GetRecentActivityLive({ kinds: ["chatMessageSent", "circleViewed"] });
+
+      expect(filtered.entries.map(({ kind }) => kind)).toStrictEqual([
+        "chatMessageSent",
+        "circleViewed",
+        "chatMessageSent",
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("drops chat activity and circle views the member can no longer read", () => {
+    const { layer } = makeStubs({
+      entries: [
+        { kind: "circleViewed", teamId: "circle-secret", view: "chat", at: NOW - 1000 },
+        {
+          kind: "chatMessageSent",
+          messageId: "message-secret",
+          teamId: "circle-secret",
+          postId: null,
+          at: NOW - 2000,
+        },
+        viewed("post-a", NOW - 3000),
+      ],
+      posts: [postRow("post-a", "Alpha")],
+    });
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(NOW);
+
+      const result = yield* GetRecentActivityLive({});
+
+      expect(result.entries).toMatchObject([{ kind: "postViewed", post: { postId: "post-a" } }]);
+      expect(result.entries).toHaveLength(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("titles a chat-made Conversation by its card and carries its phase", () => {
+    const { layer } = makeStubs({
+      entries: [
+        viewed("post-c", NOW - 1000),
+        { kind: "replyCreated", replyId: "reply-1", postId: "post-c", at: NOW - 2000 },
+      ],
+      posts: [{ ...chatPost, content: emptyDoc, author: actor }],
+      replies: [commentRow("reply-1", "agreed, tuesday", chatPost)],
+    });
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(NOW);
+
+      const result = yield* GetRecentActivityLive({});
+
+      expect(result.entries).toMatchObject([
+        {
+          kind: "postViewed",
+          post: { postId: "post-c", title: "Launch date", phase: "agreed", snippet: "" },
+        },
+        {
+          kind: "replyCreated",
+          reply: {
+            replyId: "reply-1",
+            url: url("/circles/frens/conversation/post-c#reply-reply-1"),
+            post: { postId: "post-c", title: "Launch date", phase: "agreed", circle },
+          },
+        },
+      ]);
     }).pipe(Effect.provide(layer));
   });
 

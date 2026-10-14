@@ -9,13 +9,13 @@ import {
   getPostReadWatermark,
   makeComment,
   setPostNotificationPreference,
-  test,
   waitForCircleSidebarItem,
 } from "$e2e/fixtures";
+import { circleChatOffTest as test } from "$e2e/fixtures/circleChat";
 
 test.describe("Circle ambient activity", () => {
   test("a notification visit acknowledges only its post without advancing the circle", async ({
-    userPage,
+    userHomePage: userPage,
     workspaceActors,
   }, testInfo) => {
     const circle = await createCircle({
@@ -157,7 +157,7 @@ test.describe("Circle ambient activity", () => {
   });
 
   test("muting hides only that post and unmuting restores its unseen activity", async ({
-    userPage,
+    userHomePage: userPage,
     workspaceActors,
   }) => {
     const circle = await createCircle({

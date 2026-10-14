@@ -6,9 +6,10 @@
   interface Props {
     scope: LocalEditorDraftScope;
     initialId: string;
+    sync?: boolean;
   }
 
-  const { scope, initialId }: Props = $props();
+  const { scope, initialId, sync = true }: Props = $props();
 
   // svelte-ignore state_referenced_locally -- the harness switches this create-time seed explicitly
   let activeId = $state(initialId);
@@ -19,6 +20,8 @@
   useLocalEditorDraft({
     scope,
     id: () => activeId,
+    teamId: () => "team1",
+    sync: () => sync,
     controller: tiptap,
     targetReplyId: () => activeTarget,
     onRestoreTarget: (id) => {

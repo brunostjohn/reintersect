@@ -1,18 +1,26 @@
 import type { DefaultContext } from "@reintersect/database/zero";
+import { initialChatReadEntryId } from "@reintersect/database/circleChat";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, NotificationKeys, UlidSchema } from "@reintersect/effect/schema";
-import { Array, Clock, Duration, Effect, Match, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import {
   AlreadyExistsException,
+  EveryoneCircleException,
   NoActionsOnYourselfException,
   NotAllowedException,
 } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
+import { logCircleTombstones } from "#mutations/circleChat/serverHooks";
 import { findLockedAccessibleTeamBySlug } from "#mutations/lockedEntities";
 import { lockTeamMemberRow, lockTeamRow } from "#mutations/locking";
+import {
+  type NotificationMuteChoice,
+  NotificationMuteChoiceSchema,
+  resolveNotificationMute,
+} from "#mutations/notificationMute";
 import { markNotificationsReadByDeleteKey } from "#mutations/notifications";
 import { findTeamOwnershipSuccessor } from "#mutations/teamOwnership";
 
@@ -23,28 +31,12 @@ interface AssertActiveOrganizationMemberOptions {
 
 export const TeamNotificationModeSchema = Schema.Literal("all", "relevant");
 export type TeamNotificationMode = typeof TeamNotificationModeSchema.Type;
-const TeamNotificationMutePresetSchema = Schema.Literal(
-  "one_hour",
-  "eight_hours",
-  "one_day",
-  "one_week",
-  "indefinite",
-);
-export type TeamNotificationMutePreset = typeof TeamNotificationMutePresetSchema.Type;
-type TeamNotificationTimedMutePreset = Exclude<TeamNotificationMutePreset, "indefinite">;
 
 interface SetNotificationModeOptions {
   ctx: DefaultContext;
   notificationMode: TeamNotificationMode;
   teamSlug: string;
 }
-
-const TEAM_NOTIFICATION_MUTE_DURATIONS = {
-  one_hour: Duration.hours(1),
-  eight_hours: Duration.hours(8),
-  one_day: Duration.days(1),
-  one_week: Duration.days(7),
-} as const satisfies Record<TeamNotificationTimedMutePreset, Duration.Duration>;
 
 const assertActiveOrganizationMember = Effect.fn("teamMember.assertActiveOrganizationMember")(
   function* ({ memberId, orgId }: AssertActiveOrganizationMemberOptions) {
@@ -107,27 +99,19 @@ const setNotificationMode = Effect.fn("teamMember.setNotificationMode")(function
 });
 
 interface SetNotificationMuteOptions extends FindNotificationSettingsMemberOptions {
-  preset: TeamNotificationMutePreset | null;
+  choice: NotificationMuteChoice;
 }
 
 const setNotificationMute = Effect.fn("teamMember.setNotificationMute")(function* ({
   ctx,
-  preset,
+  choice,
   teamSlug,
 }: SetNotificationMuteOptions) {
   const tx = yield* TransactionService;
   const teamMember = yield* findNotificationSettingsMember({ ctx, teamSlug });
-
   const now = yield* Clock.currentTimeMillis;
-  const notificationMute = Match.value(preset).pipe(
-    Match.when(null, () => ({ notificationsMutedAt: null, notificationsMutedUntil: null })),
-    Match.when("indefinite", () => ({ notificationsMutedAt: now, notificationsMutedUntil: null })),
-    Match.orElse((timedPreset) => ({
-      notificationsMutedAt: now,
-      notificationsMutedUntil:
-        now + Duration.toMillis(TEAM_NOTIFICATION_MUTE_DURATIONS[timedPreset]),
-    })),
-  );
+
+  const notificationMute = yield* resolveNotificationMute({ choice, now });
 
   yield* tx.mutate.teamMember.update({
     id: teamMember.id,
@@ -160,6 +144,11 @@ export const teamMemberClientMutators = {
         return yield* new NotAllowedException({ message: "Cannot add a member to a public team" });
       }
 
+      const chatReadEntryId = initialChatReadEntryId({
+        latestStreamEntryId: team.latestStreamEntryId,
+        at: createdAt,
+      });
+
       yield* assertActiveOrganizationMember({ memberId: addedMemberId, orgId: ctx.orgId });
 
       const existingMember = yield* tx
@@ -180,6 +169,8 @@ export const teamMemberClientMutators = {
             disabled: false,
             role: "member",
             lastSeenActivityId: team.latestActivityId,
+            chatReadEntryId,
+            joinedAt: createdAt,
             updatedAt: createdAt,
           });
           return;
@@ -200,7 +191,10 @@ export const teamMemberClientMutators = {
         updatedAt: createdAt,
         disabled: false,
         notificationMode: "all",
+        chatNotificationMode: "conversations",
         lastSeenActivityId: team.latestActivityId,
+        chatReadEntryId,
+        joinedAt: createdAt,
       });
     }),
   ),
@@ -232,6 +226,11 @@ export const teamMemberClientMutators = {
         return yield* new NotAllowedException({ message: "Cannot add members to a public team" });
       }
 
+      const chatReadEntryId = initialChatReadEntryId({
+        latestStreamEntryId: team.latestStreamEntryId,
+        at: createdAt,
+      });
+
       yield* Effect.forEach(
         members,
         ({ memberId }) => assertActiveOrganizationMember({ memberId, orgId: ctx.orgId }),
@@ -250,6 +249,8 @@ export const teamMemberClientMutators = {
               disabled: false,
               role: entry.role,
               lastSeenActivityId: team.latestActivityId,
+              chatReadEntryId,
+              joinedAt: createdAt,
               updatedAt: createdAt,
             });
           }
@@ -265,7 +266,10 @@ export const teamMemberClientMutators = {
           updatedAt: createdAt,
           disabled: false,
           notificationMode: "all",
+          chatNotificationMode: "conversations",
           lastSeenActivityId: team.latestActivityId,
+          chatReadEntryId,
+          joinedAt: createdAt,
         });
       }
     }),
@@ -413,6 +417,7 @@ export const teamMemberClientMutators = {
         id: teamMember.id,
         disabled: true,
         role: "member",
+        pinPosition: null,
         updatedAt: now,
       });
     }),
@@ -434,8 +439,10 @@ export const teamMemberClientMutators = {
 
       const team = yield* tx.run(teamQuery).pipe(Effect.andThen(Option.fromNullable));
 
-      if (team.visibility === "public") {
-        return yield* new NotAllowedException({ message: "Cannot leave a public team" });
+      if (team.joinPolicy === "everyone") {
+        return yield* new EveryoneCircleException({
+          message: "Everyone in the workspace stays in this circle",
+        });
       }
 
       const teamMember = yield* tx
@@ -446,6 +453,16 @@ export const teamMemberClientMutators = {
 
       const now = yield* Clock.currentTimeMillis;
 
+      if (team.visibility === "public") {
+        yield* tx.mutate.teamMember.update({
+          id: teamMember.id,
+          joinedAt: null,
+          pinPosition: null,
+          updatedAt: now,
+        });
+        return;
+      }
+
       if (teamMember.role === "owner") {
         const successor = yield* findTeamOwnershipSuccessor({
           departingMemberId: ctx.memberId,
@@ -453,6 +470,7 @@ export const teamMemberClientMutators = {
         });
 
         if (Option.isNone(successor)) {
+          yield* logCircleTombstones(teamId);
           yield* tx.mutate.team.delete({ id: teamId });
           return;
         }
@@ -468,6 +486,7 @@ export const teamMemberClientMutators = {
         id: teamMember.id,
         disabled: true,
         role: "member",
+        pinPosition: null,
         updatedAt: now,
       });
     }),
@@ -554,15 +573,12 @@ export const teamMemberClientMutators = {
     }),
   ),
   setNotificationMute: defineEffectMutator(
-    Schema.Struct({
-      teamSlug: Schema.String,
-      preset: Schema.NullOr(TeamNotificationMutePresetSchema),
-    }),
+    Schema.Struct({ teamSlug: Schema.String }).pipe(Schema.extend(NotificationMuteChoiceSchema)),
     Effect.fn("teamMember.setNotificationMute.client")(function* ({
-      args: { teamSlug, preset },
+      args: { teamSlug, ...choice },
       ctx,
     }) {
-      yield* setNotificationMute({ teamSlug, preset, ctx });
+      yield* setNotificationMute({ teamSlug, choice, ctx });
     }),
   ),
 };

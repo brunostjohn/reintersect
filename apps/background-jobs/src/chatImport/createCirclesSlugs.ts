@@ -1,18 +1,23 @@
 import type { Prisma } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
+import { isReservedCircleSlug } from "@reintersect/effect/schema";
 import { Array, HashSet, Option, pipe } from "effect";
 
 export const CIRCLE_SLUG_ATTEMPTS = 50;
 
 export type CircleVisibility = Prisma.TeamModel["visibility"];
 
+export type CircleKind = Prisma.TeamModel["kind"];
+
 export interface PendingCircle {
   readonly groupId: string;
   readonly name: string;
   readonly emoji: string;
   readonly requestedSlug: string;
+  readonly kind: CircleKind | null;
   readonly visibility: CircleVisibility;
   readonly memberSourceIds: ReadonlyArray<string>;
+  readonly joinedSourceIds: ReadonlyArray<string>;
 }
 
 export interface PlannedCircle {
@@ -22,13 +27,17 @@ export interface PlannedCircle {
   readonly name: string;
   readonly emoji: string;
   readonly slug: string;
+  readonly kind: CircleKind | null;
   readonly visibility: CircleVisibility;
   readonly memberSourceIds: ReadonlyArray<string>;
+  readonly joinedSourceIds: ReadonlyArray<string>;
 }
 
 export const circleSlugCandidates = (slug: string) =>
-  Array.map(Array.range(1, CIRCLE_SLUG_ATTEMPTS), (suffix) =>
-    suffix === 1 ? slug : `${slug}-${suffix}`,
+  pipe(
+    Array.range(1, CIRCLE_SLUG_ATTEMPTS),
+    Array.map((suffix) => (suffix === 1 ? slug : `${slug}-${suffix}`)),
+    Array.filter((candidate) => !isReservedCircleSlug(candidate)),
   );
 
 export const collidingSlugCandidates = (circles: ReadonlyArray<PendingCircle>) =>
@@ -43,7 +52,10 @@ export const planCircles = ({ circles, takenSlugs }: PlanCirclesOptions) =>
   Array.mapAccum(
     circles,
     HashSet.fromIterable(takenSlugs),
-    (taken, { groupId, name, emoji, requestedSlug, visibility, memberSourceIds }) => {
+    (
+      taken,
+      { groupId, name, emoji, requestedSlug, kind, visibility, memberSourceIds, joinedSourceIds },
+    ) => {
       const slug = pipe(
         circleSlugCandidates(requestedSlug),
         Array.findFirst((candidate) => !HashSet.has(taken, candidate)),
@@ -56,8 +68,10 @@ export const planCircles = ({ circles, takenSlugs }: PlanCirclesOptions) =>
         name,
         emoji,
         slug,
+        kind,
         visibility,
         memberSourceIds,
+        joinedSourceIds,
       };
 
       return [HashSet.add(taken, slug), planned] as const;

@@ -1,3 +1,4 @@
+import type { VisibleRange } from "./parkPager.svelte";
 import type { RowRun } from "./run.svelte";
 import type { RowKey } from "./types";
 
@@ -9,6 +10,13 @@ export interface CompositeRowsOptions<TRow> {
   tailRows: () => readonly TRow[];
   compareRows?: ((a: TRow, b: TRow) => number) | undefined;
   isRetired?: ((row: TRow) => boolean) | undefined;
+  hiddenKeys?: (() => ReadonlySet<RowKey> | undefined) | undefined;
+}
+
+interface VisibleRun<TRow> {
+  rows: readonly TRow[];
+  runIndices: readonly number[] | null;
+  indexByKey: ReadonlyMap<RowKey, number> | null;
 }
 
 interface HandoverMerge<TRow> {
@@ -22,6 +30,8 @@ export class CompositeRows<TRow> {
   readonly #tailRows: () => readonly TRow[];
   readonly #compareRows: ((a: TRow, b: TRow) => number) | undefined;
   readonly #isRetired: ((row: TRow) => boolean) | undefined;
+  readonly #hiddenKeys: (() => ReadonlySet<RowKey> | undefined) | undefined;
+  readonly #visible: VisibleRun<TRow>;
   #composedTail: readonly TRow[] = [];
   #placedIndices: readonly number[] = [];
   readonly #tail: readonly TRow[];
@@ -29,14 +39,27 @@ export class CompositeRows<TRow> {
   readonly #tailLength: number;
   readonly #tailSignature: string;
 
-  constructor({ run, keyOf, tailRows, compareRows, isRetired }: CompositeRowsOptions<TRow>) {
+  constructor({
+    run,
+    keyOf,
+    tailRows,
+    compareRows,
+    isRetired,
+    hiddenKeys,
+  }: CompositeRowsOptions<TRow>) {
     this.#run = run;
     this.#keyOf = keyOf;
     this.#tailRows = tailRows;
     this.#compareRows = compareRows;
     this.#isRetired = isRetired;
+    this.#hiddenKeys = hiddenKeys;
+    this.#visible = $derived.by(() => this.#visibleRun());
     this.#tail = $derived.by(() => {
-      const live = this.#tailRows().filter((row) => !this.#run.hasKey(this.#keyOf(row)));
+      const hidden = this.#hiddenKeys?.();
+      const live = this.#tailRows().filter((row) => {
+        const key = this.#keyOf(row);
+        return !(this.#run.hasKey(key) || hidden?.has(key) === true);
+      });
       const composed = this.#withAwaitingHandover(live);
 
       this.#composedTail =
@@ -46,7 +69,7 @@ export class CompositeRows<TRow> {
     });
     this.#tailIndices = $derived.by(() => {
       const compare = this.#compareRows;
-      const runLength = this.#run.length;
+      const runLength = this.#visible.rows.length;
       const placed = this.#tail.map(
         (row, offset) =>
           offset + (compare === undefined ? runLength : this.#insertionPoint(row, compare)),
@@ -96,8 +119,30 @@ export class CompositeRows<TRow> {
     return [...merged.rows, ...live.slice(merged.cursor)];
   }
 
-  #insertionPoint(row: TRow, compare: (a: TRow, b: TRow) => number) {
+  #visibleRun(): VisibleRun<TRow> {
     const { rows } = this.#run;
+    const hidden = this.#hiddenKeys?.();
+    if (hidden === undefined || hidden.size === 0) {
+      return { rows, runIndices: null, indexByKey: null };
+    }
+
+    const kept = rows.flatMap((row, runIndex) =>
+      hidden.has(this.#keyOf(row)) ? [] : [{ row, runIndex }],
+    );
+    return {
+      rows: kept.map(({ row }) => row),
+      runIndices: kept.map(({ runIndex }) => runIndex),
+      indexByKey: new Map(kept.map(({ row }, index) => [this.#keyOf(row), index])),
+    };
+  }
+
+  #visibleIndexOfKey(key: RowKey) {
+    const { indexByKey } = this.#visible;
+    return indexByKey === null ? this.#run.indexOfKey(key) : indexByKey.get(key);
+  }
+
+  #insertionPoint(row: TRow, compare: (a: TRow, b: TRow) => number) {
+    const { rows } = this.#visible;
     const search = (low: number, high: number): number => {
       if (low >= high) return low;
 
@@ -129,14 +174,14 @@ export class CompositeRows<TRow> {
   }
 
   get length() {
-    return this.#run.length + this.#tailLength;
+    return this.#visible.rows.length + this.#tailLength;
   }
 
   at(index: number): TRow | undefined {
     const offset = this.#tailOffsetBefore(index);
     return this.#tailIndices[offset] === index
       ? this.#tail[offset]
-      : this.#run.rows[index - offset];
+      : this.#visible.rows[index - offset];
   }
 
   keyAt(index: number): RowKey | undefined {
@@ -145,12 +190,12 @@ export class CompositeRows<TRow> {
   }
 
   indexOfKey(key: RowKey): number | undefined {
-    const runIndex = this.#run.indexOfKey(key);
-    if (runIndex !== undefined) {
+    const visibleIndex = this.#visibleIndexOfKey(key);
+    if (visibleIndex !== undefined) {
       const after = this.#tailIndices.findIndex(
-        (tailIndex, offset) => tailIndex - offset > runIndex,
+        (tailIndex, offset) => tailIndex - offset > visibleIndex,
       );
-      return runIndex + (after === -1 ? this.#tailIndices.length : after);
+      return visibleIndex + (after === -1 ? this.#tailIndices.length : after);
     }
 
     const tailOffset = this.#tail.findIndex((row) => this.#keyOf(row) === key);
@@ -159,5 +204,19 @@ export class CompositeRows<TRow> {
 
   isTailIndex(index: number) {
     return this.#tailIndices.includes(index);
+  }
+
+  runRange(range: VisibleRange | null): VisibleRange | null {
+    const { rows, runIndices } = this.#visible;
+    if (range === null || runIndices === null || rows.length === 0) return range;
+
+    const toVisible = (index: number) => index - this.#tailOffsetBefore(index);
+    const first = Math.min(Math.max(0, toVisible(range.startIndex)), rows.length - 1);
+    const last = Math.min(Math.max(0, toVisible(range.endIndex)), rows.length - 1);
+    const nextVisible = runIndices[Math.max(first, last) + 1];
+    return {
+      startIndex: runIndices[first] ?? first,
+      endIndex: nextVisible === undefined ? this.#run.length - 1 : nextVisible - 1,
+    };
   }
 }

@@ -1,6 +1,7 @@
 import { PrismaService, TeamRole } from "@reintersect/database";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { CALL_WITH_PUBLIC_PAGE, invalidatePublicRecaps } from "#calls/publicRecapInvalidation";
+import { recordCircleTombstones } from "#circleTimeline/tombstones";
 import { syncCircleToMeilisearch } from "#jobs/meilisearch/syncCircleToMeilisearch";
 import { createJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
@@ -61,6 +62,7 @@ const reconcileCircle = Effect.fn("ReconcileDeactivatedMemberOwnershipJob.reconc
         );
 
         if (Option.isNone(successor)) {
+          yield* recordCircleTombstones({ organizationId: orgId, teamId });
           yield* db.team.delete({ where: { id: teamId } });
           return "deleted" as const;
         }

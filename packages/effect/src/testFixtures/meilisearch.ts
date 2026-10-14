@@ -18,6 +18,7 @@ import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
   DecisionsIndexDocument,
+  DirectMessagesIndexDocument,
   EntitiesIndexDocument,
   ImportedMessagesIndexDocument,
   LinksIndexDocument,
@@ -68,6 +69,7 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
       MeilisearchTestIndexDocuments<ImportedMessagesIndexDocument>
     >;
     getCalls: Effect.Effect<MeilisearchTestIndexDocuments<CallsIndexDocument>>;
+    getDirectMessages: Effect.Effect<MeilisearchTestIndexDocuments<DirectMessagesIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
@@ -123,6 +125,7 @@ const MeilisearchTestStateLive = Layer.effect(
     const links = createMeilisearchTestIndexDocuments<LinksIndexDocument>();
     const importedMessages = createMeilisearchTestIndexDocuments<ImportedMessagesIndexDocument>();
     const calls = createMeilisearchTestIndexDocuments<CallsIndexDocument>();
+    const directMessages = createMeilisearchTestIndexDocuments<DirectMessagesIndexDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
     const documentIds = yield* Ref.make(
@@ -141,6 +144,7 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("links"),
         emptyDocumentIdsEntry("importedMessages"),
         emptyDocumentIdsEntry("calls"),
+        emptyDocumentIdsEntry("directMessages"),
       ),
     );
     const searchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
@@ -201,6 +205,7 @@ const MeilisearchTestStateLive = Layer.effect(
       getLinks: Effect.succeed(links),
       getImportedMessages: Effect.succeed(importedMessages),
       getCalls: Effect.succeed(calls),
+      getDirectMessages: Effect.succeed(directMessages),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
       getDocumentIds,
@@ -389,6 +394,11 @@ const MeilisearchTestService = Layer.effect(
       calls: createMeilisearchTestIndexEffects({
         getDocs: meili.getCalls,
         indexName: "calls",
+        state,
+      }),
+      directMessages: createMeilisearchTestIndexEffects({
+        getDocs: meili.getDirectMessages,
+        indexName: "directMessages",
         state,
       }),
     };

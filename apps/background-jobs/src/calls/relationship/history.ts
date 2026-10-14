@@ -21,18 +21,22 @@ export const RELATIONSHIP_CALL_SELECT = {
 
 type RelationshipCallRow = Prisma.CallGetPayload<{ select: typeof RELATIONSHIP_CALL_SELECT }>;
 
-export const relationshipCall = (call: RelationshipCallRow): CallRelationshipCall => ({
-  callId: call.id,
-  title: call.title,
-  at: (call.startedAt ?? call.createdAt).getTime(),
-  permalink: getCallRecapPermalink({
-    origin: appUrl,
-    callId: call.id,
-    postId: call.postId,
-    teamSlug: call.post.team.slug,
-    source: RELATIONSHIP_LINK_SOURCE,
-  }),
-});
+export const relationshipCall = (call: RelationshipCallRow) =>
+  Option.map(
+    Option.all({ postId: Option.fromNullable(call.postId), post: Option.fromNullable(call.post) }),
+    ({ postId, post }): CallRelationshipCall => ({
+      callId: call.id,
+      title: call.title,
+      at: (call.startedAt ?? call.createdAt).getTime(),
+      permalink: getCallRecapPermalink({
+        origin: appUrl,
+        callId: call.id,
+        postId,
+        teamSlug: post.team.slug,
+        source: RELATIONSHIP_LINK_SOURCE,
+      }),
+    }),
+  );
 
 const HISTORY_CALL_SELECT = {
   ...RELATIONSHIP_CALL_SELECT,
@@ -126,7 +130,7 @@ export const contactMembers = (calls: ContactHistory["calls"]) =>
   );
 
 export const contactLastCall = (calls: ContactHistory["calls"]) =>
-  Option.getOrNull(Option.map(Array.head(calls), relationshipCall));
+  Option.getOrNull(Option.flatMap(Array.head(calls), relationshipCall));
 
 export const historyCallIds = (histories: ReadonlyArray<ContactHistory>) =>
   pipe(

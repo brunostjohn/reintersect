@@ -5,11 +5,12 @@ import {
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  FABIA_TEAM_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { TransactionService } from "@reintersect/effect/clientServices";
 import {
   createTextAnchor,
   getQuoteNodes,
@@ -21,7 +22,7 @@ import {
   type TextAnchor,
 } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { type Context, Effect, Equal, Exit } from "effect";
+import { Effect, Equal, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runTransaction } from "#__test__/index";
 import { validateQuotes } from "#mutations/server/quoteValidation";
 
@@ -144,26 +145,6 @@ const validateWithPrisma = Effect.fn("validateWithPrisma")(function* (
 
   return yield* runTransaction(
     validateQuotes(options).pipe(Effect.provideService(PrismaService, db)),
-  );
-});
-
-type ZeroTransaction = Context.Tag.Service<TransactionService>;
-
-const PRISMA_ONLY_TRANSACTION: ZeroTransaction = {
-  location: "server",
-  clientID: "quote-validation-test",
-  mutationID: 0,
-  reason: "authoritative",
-  mutate: {} as ZeroTransaction["mutate"],
-  run: () => Effect.die(new Error("Video quotes validate through Prisma only")),
-  lockForUpdate: () => Effect.die(new Error("Video quotes validate through Prisma only")),
-};
-
-const validateVideoQuotes = Effect.fn("validateVideoQuotes")(function* (
-  options: Parameters<typeof validateQuotes>[0],
-) {
-  return yield* validateQuotes(options).pipe(
-    Effect.provideService(TransactionService, PRISMA_ONLY_TRANSACTION),
   );
 });
 
@@ -437,12 +418,66 @@ describe("quoteValidation.validate", () => {
   );
 
   it.effect(
+    "accepts a quote of an unfiled chat message in a circle the member belongs to",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const message = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: createId(),
+            teamId: FRENS_TEAM_ID,
+            content: SOURCE_BODY,
+            authorId: BRUNO_MEMBER_ID,
+          },
+        });
+
+        const { count } = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "reply", id: message.id }, "brown fox"),
+          ctx: BRUNO_CTX,
+        });
+
+        expect(count).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a quote of an unfiled chat message in a circle the member is not in",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const message = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: createId(),
+            teamId: FABIA_TEAM_ID,
+            content: SOURCE_BODY,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const result = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "reply", id: message.id }, "brown fox"),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unreadableQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "accepts a quote of the transcript line at a moment of a readable video",
     Effect.fn(
       function* () {
         const fileUploadId = yield* seedTranscribedVideo(testPostId(0));
 
-        const { count } = yield* validateVideoQuotes({
+        const { count } = yield* validateWithPrisma({
           content: videoQuotingDocument(
             fileUploadId,
             "  we lose MOST people on the second screen. ",
@@ -463,7 +498,7 @@ describe("quoteValidation.validate", () => {
       function* () {
         const fileUploadId = yield* seedTranscribedVideo(testPostId(0));
 
-        const result = yield* validateVideoQuotes({
+        const result = yield* validateWithPrisma({
           content: videoQuotingDocument(fileUploadId, "Everyone loves the second screen."),
           ctx: BRUNO_CTX,
         }).pipe(Effect.exit);
@@ -481,7 +516,7 @@ describe("quoteValidation.validate", () => {
       function* () {
         const fileUploadId = yield* seedTranscribedVideo(FABIA_ONLY_MENTION_VISUAL_POST_ID);
 
-        const result = yield* validateVideoQuotes({
+        const result = yield* validateWithPrisma({
           content: videoQuotingDocument(fileUploadId, CUE_TEXT),
           ctx: BRUNO_CTX,
         }).pipe(Effect.exit);

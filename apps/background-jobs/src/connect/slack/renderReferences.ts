@@ -37,12 +37,12 @@ export const loadConversationReferenceResources = Effect.fn("connect.slack.conve
 
     const posts = yield* db.teamMessageBoardPost.findMany({
       where: { id: { in: Array.dedupe(Array.map(conversations, ({ postId }) => postId)) } },
-      select: { id: true, currentDecision: { select: { createdAt: true } } },
+      select: { id: true, currentDecision: { select: { createdAt: true, crossable: true } } },
     });
     const settled = HashMap.fromIterable(
       Array.filterMap(posts, ({ id, currentDecision }) =>
         Option.map(
-          Option.fromNullable(currentDecision),
+          Option.filter(Option.fromNullable(currentDecision), ({ crossable }) => crossable),
           ({ createdAt }) => [id, Math.floor(createdAt.getTime() / MS_PER_SECOND)] as const,
         ),
       ),

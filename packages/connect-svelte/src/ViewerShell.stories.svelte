@@ -1,14 +1,17 @@
 <script module lang="ts">
-  import type { ViewConversation, ViewConversationSummary } from "./types";
+  import type { ViewCircle, ViewConversation, ViewConversationSummary } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, within } from "storybook/test";
   import ViewerAccount from "./ViewerAccount.svelte";
+  import ViewerChat from "./ViewerChat.svelte";
+  import ViewerChatStoryHost from "./ViewerChatStoryHost.svelte";
   import ViewerConversation from "./ViewerConversation.svelte";
   import ViewerIndex from "./ViewerIndex.svelte";
   import ViewerIndexStoryHost from "./ViewerIndexStoryHost.svelte";
   import ViewerRepliesStoryHost from "./ViewerRepliesStoryHost.svelte";
   import ViewerShell from "./ViewerShell.svelte";
   import ViewerStoryFrame from "./ViewerStoryFrame.svelte";
+  import { CHAT_RESOURCES, CHAT_ROWS } from "./viewerChatStoryFixtures";
   import {
     ACTIVE_CIRCLE,
     CONVERSATION,
@@ -44,6 +47,12 @@
     signOutAction: STORY_HREF,
   } as const;
   const ROW_HEIGHT_PX = 32;
+  const CHAT_TABS = {
+    current: "chat",
+    chatHref: STORY_HREF,
+    conversationsHref: STORY_HREF,
+  } as const;
+  const CONVERSATIONS_TABS = { ...CHAT_TABS, current: "conversations" } as const;
 
   const centre = (element: Element) => {
     const { top, height } = element.getBoundingClientRect();
@@ -136,6 +145,110 @@
       backendUrl={STORY_BACKEND_URL}
       circle={ACTIVE_CIRCLE}
       variant="circle"
+      homeHref={STORY_HREF}
+      start={STORY_START}
+      navigate={storyNavigate}
+    >
+      {@render index(CONVERSATIONS)}
+    </ViewerShell>
+  </ViewerStoryFrame>
+</Story>
+
+{#snippet chatCircle(circle: ViewCircle, archived: boolean)}
+  <ViewerStoryFrame fill {circle}>
+    <ViewerShell
+      backendUrl={STORY_BACKEND_URL}
+      {circle}
+      variant="chat"
+      tabs={CHAT_TABS}
+      homeHref={STORY_HREF}
+      start={STORY_START}
+      navigate={storyNavigate}
+    >
+      <ViewerChatStoryHost rows={CHAT_ROWS} {circle} resources={CHAT_RESOURCES}>
+        {#snippet children(chat)}
+          <ViewerChat {chat} chatProvider="slack" {archived} />
+        {/snippet}
+      </ViewerChatStoryHost>
+    </ViewerShell>
+  </ViewerStoryFrame>
+{/snippet}
+
+<Story
+  asChild
+  name="Chat circle"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bar = canvas.getByTestId("connect-viewer-circle-bar");
+
+    await expect(within(bar).getByRole("heading", { level: 1 })).toHaveTextContent("Rocicorp");
+    await expect(within(bar).getByRole("button", { name: /Connected/ })).toBeVisible();
+    await expect(within(bar).getByRole("link", { name: "Chat" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(within(bar).getByRole("link", { name: "Conversations" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    await expect(canvas.queryByTestId("connect-viewer-header")).toBeNull();
+    await expect(canvas.getAllByTestId("connect-viewer-cta")).toHaveLength(1);
+    await expect(canvas.getByTestId("connect-viewer-chat")).toBeVisible();
+  }}
+>
+  {@render chatCircle(ACTIVE_CIRCLE, false)}
+</Story>
+
+<Story
+  asChild
+  name="Chat circle, archive"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.getByRole("button", { name: /Disconnected/ })).toBeVisible();
+    await expect(canvas.queryByTestId("connect-viewer-cta")).toBeNull();
+    await expect(canvas.queryByTestId("connect-viewer-chat-reply-slot")).toBeNull();
+  }}
+>
+  {@render chatCircle(DISCONNECTED_CIRCLE, true)}
+</Story>
+
+<Story
+  asChild
+  name="Chat circle at phone width"
+  globals={PHONE_VIEWPORT}
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bar = canvas.getByTestId("connect-viewer-circle-bar");
+
+    await expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+    await expect(canvas.getByTestId("connect-viewer-tabs")).toBeVisible();
+    await expect(canvas.getByTestId("connect-viewer-chat-reply-slot")).toBeVisible();
+  }}
+>
+  {@render chatCircle(LONG_NAME_CIRCLE, false)}
+</Story>
+
+<Story
+  asChild
+  name="Conversations tab of a chat circle"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const tabs = canvas.getByTestId("connect-viewer-tabs");
+
+    await expect(canvas.getByTestId("connect-viewer-header")).toBeVisible();
+    await expect(within(tabs).getByRole("link", { name: "Conversations" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(tabs.parentElement).toBe(canvas.getByTestId("connect-viewer-masthead"));
+  }}
+>
+  <ViewerStoryFrame>
+    <ViewerShell
+      backendUrl={STORY_BACKEND_URL}
+      circle={ACTIVE_CIRCLE}
+      variant="circle"
+      tabs={CONVERSATIONS_TABS}
       homeHref={STORY_HREF}
       start={STORY_START}
       navigate={storyNavigate}

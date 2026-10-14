@@ -7,6 +7,7 @@ import {
   createCircle,
   createCommentThread,
   createPost,
+  dmComposer,
   isolatedTest,
   sendMessage,
   shortId,
@@ -225,6 +226,7 @@ test.describe("Mobile keyboard typing stability", () => {
   }, testInfo) => {
     test.skip(browserName !== "chromium", "Native touch dispatch requires Chromium CDP");
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -345,6 +347,7 @@ test.describe("Mobile keyboard typing stability", () => {
   }) => {
     test.skip(browserName !== "chromium", "Safe-area inset emulation requires Chromium CDP");
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -379,7 +382,7 @@ test.describe("Mobile keyboard typing stability", () => {
           await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
 
           await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
-          const dm = page.getByRole("group", { name: "Message composer", exact: true });
+          const dm = dmComposer(page);
           await expect(dm).toBeVisible();
           await expect(dm.locator("..")).toHaveCSS("padding-bottom", "34px");
           await dm.getByRole("textbox").tap();
@@ -412,6 +415,7 @@ test.describe("Mobile keyboard typing stability", () => {
     workspaceActors,
   }, testInfo) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -629,6 +633,7 @@ test.describe("Mobile keyboard typing stability", () => {
     workspaceActors,
   }, testInfo) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -716,6 +721,7 @@ test.describe("Mobile keyboard typing stability", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -833,7 +839,7 @@ test.describe("Mobile keyboard typing stability", () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
-    const composer = page.getByRole("group", { name: "Message composer", exact: true });
+    const composer = dmComposer(page);
     const content = `${WRAPPING_TEXT.repeat(40)} ${shortId()}`;
     await composer.getByRole("textbox").fill(content);
     await page.getByTestId("sendMessageButton").click();
@@ -842,21 +848,19 @@ test.describe("Mobile keyboard typing stability", () => {
     await expect(composer).toHaveCSS("border-top-left-radius", "24px");
     await expect(composer).toHaveCSS("border-bottom-left-radius", "24px");
     const viewport = page.getByTestId("dm-message-scroll");
-    const scrollbar = viewport.locator("..").locator("[data-scroll-area-scrollbar]");
-    await expect(scrollbar).toBeVisible();
+    await expect(viewport).toHaveCSS("overflow-y", "auto");
+    await expect
+      .poll(() => viewport.evaluate((element) => element.scrollHeight > element.clientHeight))
+      .toBe(true);
     await expect
       .poll(async () => {
         const composerBox = await composer.boundingBox();
         const viewportBox = await viewport.boundingBox();
-        const scrollbarBox = await scrollbar.boundingBox();
-        return composerBox && viewportBox && scrollbarBox
-          ? {
-              overlap: viewportBox.y + viewportBox.height - composerBox.y,
-              trackOverlap: scrollbarBox.y + scrollbarBox.height - composerBox.y,
-            }
-          : null;
+        return composerBox && viewportBox
+          ? viewportBox.y + viewportBox.height - composerBox.y
+          : Number.POSITIVE_INFINITY;
       })
-      .toEqual({ overlap: 24, trackOverlap: 0 });
+      .toBeLessThanOrEqual(0);
   });
 
   for (const [surface, width] of [
@@ -882,10 +886,10 @@ test.describe("Mobile keyboard typing stability", () => {
               page,
             });
 
-          const composer = page.getByRole(surface === "agent" ? "region" : "group", {
-            name: "Message composer",
-            exact: true,
-          });
+          const composer =
+            surface === "agent"
+              ? page.getByRole("region", { name: "Message composer", exact: true })
+              : dmComposer(page);
           const editor = composer.getByRole("textbox");
           await expect(editor).toBeVisible({ timeout: 30_000 });
           await editor.tap();
@@ -922,7 +926,7 @@ test.describe("Mobile keyboard typing stability", () => {
         await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
         await sendMessage({ page, content: `${WRAPPING_TEXT.repeat(20)} ${shortId()}` });
 
-        const composer = page.getByRole("group", { name: "Message composer", exact: true });
+        const composer = dmComposer(page);
         const sendButton = page.getByTestId("sendMessageButton");
         await expect(composer).toBeVisible();
         await expect
@@ -931,23 +935,9 @@ test.describe("Mobile keyboard typing stability", () => {
             const composerBox = await composer.boundingBox();
             return messagesBox && composerBox
               ? messagesBox.y + messagesBox.height - composerBox.y
-              : 0;
-          })
-          .toBe(24);
-        const messageScrollbar = page
-          .getByTestId("dm-message-scroll")
-          .locator("..")
-          .locator("[data-scroll-area-scrollbar]");
-        await expect(messageScrollbar).toBeVisible();
-        await expect
-          .poll(async () => {
-            const trackBox = await messageScrollbar.boundingBox();
-            const composerBox = await composer.boundingBox();
-            return trackBox && composerBox
-              ? trackBox.y + trackBox.height - composerBox.y
               : Number.POSITIVE_INFINITY;
           })
-          .toBe(0);
+          .toBeLessThanOrEqual(0);
         const restingSendBox = await sendButton.boundingBox();
         await expect
           .poll(async () => {
@@ -1037,6 +1027,7 @@ test.describe("Mobile keyboard typing stability", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],
@@ -1113,6 +1104,7 @@ test.describe("Mobile keyboard typing stability", () => {
     workspaceActors,
   }) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],
@@ -1206,6 +1198,7 @@ test("keeps a long composer title caret inside the keyboard viewport", async ({
   workspaceActors,
 }) => {
   const circle = await createCircle({
+    kind: "posts",
     organizationId: workspaceActors.workspace.id,
     ownerMemberId: workspaceActors.admin.memberId,
   });

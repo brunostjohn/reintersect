@@ -6,5 +6,10 @@
   "common_time_now": "now",
   "common_time_in_minutes": "{count, plural, one {in {count} minute} other {in {count} minutes}}",
   "common_time_in_hours": "{count, plural, one {in {count} hour} other {in {count} hours}}",
-  "common_time_days_plain": "{days} days"
+  "common_time_days_plain": "{days} days",
+  "common_time_when_today": "Today, {time}",
+  "common_time_when_tomorrow": "Tomorrow, {time}",
+  "common_time_when_day": "{day}, {time}",
+  "common_time_unparsed": "Couldn't read that time",
+  "common_time_past": "That's in the past"
 }

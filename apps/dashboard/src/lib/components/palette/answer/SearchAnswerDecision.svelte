@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { SearchAnswerCitation } from "@reintersect/backend/schema";
   import { m } from "@reintersect/copy/messages";
-  import { Skeleton } from "@reintersect/ui";
+  import { Command, Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { provideDecisionBlockContext } from "$lib/components/teams/postView/decisionBlockContext.svelte";
   import PublishedDecision from "$lib/components/teams/postView/PublishedDecision.svelte";
   import { asPublishedDecisionRecord } from "$lib/components/teams/postView/types";
   import { useZeroQuery } from "$lib/components/zero";
   import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
+  import { answerItemValue } from "./answerItems";
 
   interface Props {
     citation: Extract<SearchAnswerCitation, { kind: "decision" }>;
@@ -45,17 +46,18 @@
 </script>
 
 {#if decision}
-  <div class="decision-citation relative mt-2.5 max-w-3xl">
-    <a
+  <div class="decision-citation relative mt-2.5 min-w-0 max-w-3xl [overflow-wrap:anywhere]">
+    <Command.LinkItem
       {@attach prefetch.intent}
+      value={answerItemValue(citation)}
       href={citation.permalink}
-      onclick={onopen}
-      class="absolute inset-0 z-10 rounded-xl ring-ring/60 transition-shadow duration-150 hover:ring-2 focus-visible:outline-none focus-visible:ring-2 motion-reduce:transition-none"
+      onSelect={onopen}
+      class="absolute inset-0 z-10 cursor-pointer rounded-xl p-0 ring-ring/60 transition-shadow duration-150 hover:ring-2 aria-selected:bg-transparent aria-selected:ring-2 motion-reduce:transition-none"
     >
       <span class="sr-only">
         {m.palette_answer_open_decision_conversation({ title: citation.title })}
       </span>
-    </a>
+    </Command.LinkItem>
     <PublishedDecision />
   </div>
 {:else if decisionQuery.error}

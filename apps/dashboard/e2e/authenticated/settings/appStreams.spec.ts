@@ -15,6 +15,7 @@ interface AppStreamSettingsFixtures {
 const test = isolatedTest.extend<AppStreamSettingsFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -25,7 +26,7 @@ const test = isolatedTest.extend<AppStreamSettingsFixtures>({
 
 const SYNC_TIMEOUT = { timeout: 30_000 };
 
-test("admins create, verify and revoke an app stream from circle settings", async ({
+test("admins create, verify and revoke a webhook from circle settings", async ({
   adminContext,
   adminPage,
   circle,
@@ -38,16 +39,16 @@ test("admins create, verify and revoke an app stream from circle settings", asyn
   await adminPage.goto(`/settings/circle/${circle.slug}`, { waitUntil: "load" });
   await adminPage
     .getByRole("navigation", { name: `${circle.name} settings` })
-    .getByRole("link", { name: /^Apps/ })
+    .getByRole("link", { name: /^Webhooks/ })
     .click();
-  await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}/apps`);
+  await expect(adminPage).toHaveURL(`/settings/circle/${circle.slug}/webhooks`);
 
-  const list = adminPage.getByRole("list", { name: "App streams" });
-  await list.getByRole("button", { name: "Add app stream" }).click();
+  const list = adminPage.getByRole("list", { name: "Webhooks" });
+  await list.getByRole("button", { name: "Add webhook" }).click();
   const dialog = adminPage.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Name").fill(name);
-  await dialog.getByRole("button", { name: "Create stream" }).click();
+  await dialog.getByRole("button", { name: "Create webhook" }).click();
 
   const urlField = dialog.getByTestId("app-stream-url");
   await expect(urlField).toBeVisible();
@@ -72,7 +73,7 @@ test("admins create, verify and revoke an app stream from circle settings", asyn
   });
   expect(invalidStatus).toBe(400);
 
-  await adminPage.goto(`/settings/circle/${circle.slug}/apps`, { waitUntil: "load" });
+  await adminPage.goto(`/settings/circle/${circle.slug}/webhooks`, { waitUntil: "load" });
   const row = list.getByRole("listitem").filter({ hasText: name });
   await expect(row).toBeVisible(SYNC_TIMEOUT);
   await expect(row.getByText("Failing", { exact: true }).filter({ visible: true })).toBeVisible(
@@ -83,7 +84,7 @@ test("admins create, verify and revoke an app stream from circle settings", asyn
   await row.getByRole("button", { name: `Actions for ${name}` }).click();
   await adminPage.getByRole("menuitem", { name: "Revoke", exact: true }).click();
   const revokeDialog = adminPage.getByRole("alertdialog", { name: `Revoke ${name}?` });
-  await revokeDialog.getByRole("button", { name: "Revoke stream" }).click();
+  await revokeDialog.getByRole("button", { name: "Revoke webhook" }).click();
   await expect(revokeDialog).toHaveCount(0);
   await expect(row.getByText("Revoked", { exact: true }).filter({ visible: true })).toBeVisible();
   await awaitServerMutations(adminPage);

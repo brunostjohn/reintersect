@@ -2,7 +2,7 @@ import type { Prisma } from "@reintersect/database/generatedClient";
 import type { ApplyContext } from "#connect/reintersect/types";
 import { PrismaService } from "@reintersect/database";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
-import { Array, Clock, Effect, Match, Option } from "effect";
+import { Array, Clock, Effect, Match, Option, pipe } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
 import { removeMirroredCallEvents } from "#connect/calls/mirrorEvents";
 import { releaseCopies } from "#connect/copies/attach";
@@ -13,6 +13,7 @@ import { findObject, findReplica } from "#connect/replicas";
 const DESCENDANT_SELECT = {
   id: true,
   connectReplica: { select: { object: { select: { originPeerId: true } } } },
+  streamEntry: { select: { id: true } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
 interface Mirror {
@@ -50,7 +51,13 @@ const loadDescendants = Effect.fn("connect.loadRetractedDescendants")(function* 
     "connect.retract.tombstone": holdsLocalContent,
   });
 
-  return { ids: Array.map(replies, ({ id }) => id), holdsLocalContent };
+  return {
+    ids: Array.map(replies, ({ id }) => id),
+    replyIds: Array.filterMap(replies, ({ id, streamEntry }) =>
+      Option.liftPredicate(id, () => streamEntry === null),
+    ),
+    holdsLocalContent,
+  };
 });
 
 const retractPostCalls = Effect.fn("connect.retractPostCalls")(function* (
@@ -91,7 +98,7 @@ const retractPost = Effect.fn("connect.retractPost")(function* (
   const localCalls = yield* db.call.count({ where: { postId } });
   const holdsLocalContent = descendants.holdsLocalContent || localCalls > 0;
   const tombstone = tombstoneDocument(context);
-  const removedReplyIds = holdsLocalContent ? [] : descendants.ids;
+  const removedReplyIds = holdsLocalContent ? [] : descendants.replyIds;
 
   yield* Effect.annotateCurrentSpan({
     "connect.retract.localCalls": localCalls,
@@ -117,9 +124,14 @@ const retractReply = Effect.fn("connect.retractReply")(function* (
   context: ApplyContext,
   commentId: string,
 ) {
+  const db = yield* PrismaService;
   const writer = yield* CircleTimelineWriter;
 
   const { tx } = context;
+  const reply = yield* db.teamMessageBoardPostComment.findUnique({
+    where: { id: commentId },
+    select: { postId: true },
+  });
   const descendants = yield* loadDescendants(context, { repliesToId: commentId });
   const commentIds = Array.prepend(descendants.holdsLocalContent ? [] : descendants.ids, commentId);
 
@@ -129,7 +141,7 @@ const retractReply = Effect.fn("connect.retractReply")(function* (
   });
   yield* releaseCopies([{ uploadLocation: "Comment", locationIds: commentIds }]);
 
-  return MirrorFollowUp.ReplyRetracted({ commentIds });
+  return MirrorFollowUp.ReplyRetracted({ commentIds, postId: reply?.postId ?? null });
 });
 
 const retractMirror = (context: ApplyContext, { objectId, postId, commentId }: Mirror) =>
@@ -139,7 +151,42 @@ const retractMirror = (context: ApplyContext, { objectId, postId, commentId }: M
       Effect.transposeMapOption(Option.fromNullable(commentId), (id) => retractReply(context, id)),
   });
 
-export const applyDelete = Effect.fn("connect.applyDelete")(function* (context: ApplyContext) {
+const tombstoneRepliedPost = Effect.fn("connect.tombstoneRepliedPost")(function* (
+  context: ApplyContext,
+  postId: string,
+) {
+  const db = yield* PrismaService;
+  const writer = yield* CircleTimelineWriter;
+
+  const replies = yield* db.teamMessageBoardPostComment.count({ where: { postId } });
+
+  yield* Effect.annotateCurrentSpan({ "connect.retract.keptReplies": replies });
+
+  if (replies === 0) return Option.none<MirrorFollowUp>();
+
+  const tombstone = tombstoneDocument(context);
+
+  yield* writer.tombstoneConversation({
+    tx: context.tx,
+    postId,
+    title: tombstone,
+    content: tombstone,
+  });
+  yield* releaseCopies([{ uploadLocation: "Post", locationIds: [postId] }]);
+
+  return Option.some<MirrorFollowUp>(
+    MirrorFollowUp.PostRetracted({ postId, commentIds: [], callMirrorIds: [] }),
+  );
+});
+
+export interface ApplyDeleteOptions {
+  readonly keepReplies?: boolean;
+}
+
+export const applyDelete = Effect.fn("connect.applyDelete")(function* (
+  context: ApplyContext,
+  { keepReplies = false }: ApplyDeleteOptions = {},
+) {
   const db = yield* PrismaService;
 
   const { delivery, sourcePeer, targetPeer } = context;
@@ -150,14 +197,24 @@ export const applyDelete = Effect.fn("connect.applyDelete")(function* (context: 
 
   if (Option.isNone(object)) return skipped("not_mirrored");
 
+  const replica = yield* findReplica({ objectId: object.value.id, peerId: targetPeer.id });
+  const repliedPostId = pipe(
+    replica,
+    Option.filter(({ state }) => keepReplies && state === "live"),
+    Option.flatMap(({ postId }) => Option.fromNullable(postId)),
+  );
+  const kept = yield* Effect.transposeMapOption(repliedPostId, (postId) =>
+    tombstoneRepliedPost(context, postId),
+  ).pipe(Effect.map(Option.flatten));
+
+  if (Option.isSome(kept)) return delivered(kept.value);
+
   const now = new Date(yield* Clock.currentTimeMillis);
 
   yield* db.connectObject.updateMany({
     where: { id: object.value.id, retractedAt: null },
     data: { retractedAt: now },
   });
-
-  const replica = yield* findReplica({ objectId: object.value.id, peerId: targetPeer.id });
 
   if (Option.isNone(replica)) return skipped("not_mirrored");
 

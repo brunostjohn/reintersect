@@ -7,14 +7,12 @@
   import type { RecordTarget } from "$lib/components/calls/stage/live";
   import type { CallContextTabArgs, CallMeta, CallProfile } from "$lib/components/calls/types";
   import { createId } from "@paralleldrive/cuid2";
-  import { m } from "@reintersect/copy/messages";
   import { createUlid } from "@reintersect/database/ulid";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { mutators } from "@reintersect/zero";
   import { untrack } from "svelte";
   import { participantName } from "$lib/components/calls/block/callPeople";
-  import { callTitle } from "$lib/components/calls/callRecord";
+  import { callTitle, plainPostTitle } from "$lib/components/calls/callRecord";
   import { CallRouteController } from "$lib/components/calls/callRoute.svelte";
   import { useCallDoIt } from "$lib/components/calls/echo/useCallDoIt.svelte";
   import { provideCallChatConversation } from "$lib/components/calls/panel/callChatSurface.svelte";
@@ -110,19 +108,10 @@
     }),
   );
 
-  const plainTitle = (content: JSONContent) => {
-    try {
-      return contentToPlainText(content, "title");
-    } catch {
-      return "";
-    }
-  };
-
   const meta = $derived<CallMeta>({
     circleEmoji: post.team?.emoji ?? "",
     circleName: post.team?.name ?? "",
-    conversationTitle:
-      plainTitle(post.title as unknown as JSONContent) || m.common_labels_untitled_conversation(),
+    conversationTitle: plainPostTitle(post.title, post.aiGeneratedTitle),
   });
   const people = $derived(
     call.participants

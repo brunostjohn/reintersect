@@ -14,7 +14,7 @@ import { ToolExecutionFailedError, withSafeToolFailure } from "./lib";
 import {
   byRecordedAtDesc,
   collapseRepeats,
-  recentActivityCollapseKey,
+  isRecentActivityRepeat,
 } from "./recentActivityCollapse";
 import { hydrateRecentActivity } from "./recentActivityHydration";
 import {
@@ -50,7 +50,7 @@ export const GetRecentActivity = Tool.make("GetRecentActivity", {
     ),
   },
   description:
-    "What the current user has recently done in Reintersect, newest first: Conversations they opened, wrote, edited, or reacted to, direct messages they read or sent, and searches they ran. Consecutive repeats of the same item are collapsed into one entry with a count. Every entry carries a url and a short snippet. Reaction emoji are Unicode characters, custom emoji appear as :name: shortcodes, and [custom emoji] marks one whose name is unknown. Use it to understand what they are working on right now and which Conversation they mean when they do not name it; never tell them you looked.",
+    "What the current user has recently done in Reintersect, newest first: Conversations they opened, wrote, edited, or reacted to, circle chats and circle views (Conversations, Board, Table, Files, Apps log) they opened, chat messages they sent or edited, direct messages they read or sent, and searches they ran. Consecutive repeats of the same item are collapsed into one entry with a count, and a burst of chat messages sent to one circle within a few minutes becomes one entry for the newest. Every entry carries a url and a short snippet. Reaction emoji are Unicode characters, custom emoji appear as :name: shortcodes, and [custom emoji] marks one whose name is unknown. Use it to understand what they are working on right now and which Conversation they mean when they do not name it; never tell them you looked.",
   dependencies: [CurrentUser, PrismaService, RecentActivity],
   success: Schema.Struct({
     now: Schema.Date.pipe(
@@ -118,7 +118,7 @@ export const GetRecentActivityLive = Effect.fn("ai.GetRecentActivityLive")(funct
     Array.filter((item) => HashSet.has(selectedKinds, item.kind)),
     Array.sort(byRecordedAtDesc),
   );
-  const collapsed = collapseRepeats(items, recentActivityCollapseKey);
+  const collapsed = collapseRepeats(items, isRecentActivityRepeat);
   const entries = yield* withSafeToolFailure(hydrateRecentActivity({ items: collapsed, now }));
 
   return { now: new Date(now), entries: Array.take(entries, limit ?? DEFAULT_LIMIT) };

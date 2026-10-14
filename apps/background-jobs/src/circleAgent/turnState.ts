@@ -168,6 +168,8 @@ export const listActions = Effect.fn("circleAgent.listActions")(function* (turnI
   }));
 });
 
+export const CIRCLE_AGENT_ACTION_STORE = { listActions, recordActionStarted, recordActionFinished };
+
 export const CircleAgentPlanSchema = Schema.Union(
   Schema.Struct({ kind: Schema.Literal("answer"), message: Schema.String }),
   Schema.Struct({

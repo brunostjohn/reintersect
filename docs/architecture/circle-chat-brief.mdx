@@ -1,0 +1,225 @@
+---
+title: "Circle chat brief"
+description: "The product brief for circle chat: who it serves, what success looks like, and every UX decision made with Bruno in October 2026."
+---
+
+<Note>
+Bruno grilled this brief in six rounds on 2026-10-09, and two later decisions from 2026-10-10 are
+folded in. These decisions are settled. The technical design is in [Circle chat](/architecture/circle-chat),
+and the structuring task contract is in the [Circle chat ML contract](/architecture/circle-chat-ml-contract).
+</Note>
+
+## 1. Job and audience
+
+- **Writers:** everyone on a founder-led team (3-50 people) who talks like they do in Slack or
+  Discord. They won't write titles, pick places, or polish.
+- **Readers:** founders, new joiners, people back from a day away, and agents. They need to know
+  where things stand without scrolling chat.
+- **Mode:** Operate (app UI). Density, scanability and keyboard speed outrank expression.
+- **Thesis:** chat is the only input. Conversations are what Reintersect makes from it. Every view
+  is a lens on conversations. A conversation's status is the discuss → decide → do loop made
+  visible.
+- **Positioning:** "put your dirtiest self in, get beautiful structure out". Ando has agents as
+  members on human-organised Slack; Slack AI has per-channel summaries that blend topics.
+  Reintersect untangles conversations, gives them live statuses, records Decisions and hands work
+  to agents.
+
+## 2. Outcome and proof
+
+- **Writer success:** sends at chat speed; never picks a place, never writes a title.
+- **Reader success:** opens a circle after a day away and knows in one glance what is waiting on
+  them, what got agreed and what is being done.
+- **Evidence:** customers wrote 228 DMs against 66 posts; 59% of active external people never
+  posted; the team's own threads have a 51 s median gap; Coso's writers "preferred a continuous chat
+  feed" while its reader loved the structure; Google Chat, Teams and Zulip all retreated to
+  chat-shaped input.
+- **Measure:** weekly writers per workspace, messages per writer, correction rate per 100 messages,
+  Agreed → Decision confirm rate, time to first reply, status override rate, time to clear "Waiting
+  on you".
+
+## 3. Selected direction
+
+- **Visual authority:** the existing DESIGN.md world, "The Signal Room": a zinc chassis, one violet
+  signal per surface, compact bordered components, tone shifts instead of ornament. No new visual
+  world. The views take Linear's density.
+- **Machine text is visibly machine:** titles, smart lines, statuses and Reintersect's messages
+  carry a muted treatment, after the Granola rule, with no decorative glyph in front (Bruno,
+  2026-10-10). Every machine claim opens to the messages behind it.
+- **Structure:** the chat stream is the permanent source record. A conversation is a filtered window
+  onto it plus everything attached to it: Decision, calls, agent runs, links. A thread *is* a
+  conversation, but the machine also files stream messages into it.
+- **Focal moment:** coming back to a circle. The loop strip shows "1 waiting on you"; clicking it
+  dims everything else in the chat; you reply right there.
+
+## 4. Decisions
+
+Made with Bruno on 2026-10-09, plus the two 2026-10-10 decisions marked below.
+
+| Area | Decision |
+| --- | --- |
+| Chat surface | Quiet labels. A one-line `title · status` label where a conversation starts or resumes. Messages stay plain chat. |
+| Interleaving | Conversations interleave constantly, so clean breaks are rare. Tag on switch + focus: the label line marks a conversation's first message; after that, a muted right-aligned tag appears only when a message's conversation differs from the message above. Hovering or clicking a tag dims everything else. Unfiled messages carry nothing. |
+| Threads | A thread is the conversation (an explicit root), but messages sent outside the thread can still be filed into it by the machine. |
+| Pane replies | A reply written in a conversation pane posts into the chat as a full message, pre-filed to that conversation as an explicit signal that is never reassigned. The pane is a window onto the chat. |
+| Corrections | Allowed, never required. Move a message to another conversation (or unfile it), merge, split from here, rename, override status (dragging on the Board), dismiss Agreed. Each is one click with undo, and all are logged as eval and training labels. |
+| Small talk | Never becomes a conversation and is never shown in views, but memory does learn from it. It stays in the chat and in search. |
+| Statuses | Each circle starts on the fixed loop: Discussing · Waiting on \{person\} · Agreed · Decided (only when a Decision record exists) · Doing · Done · Quiet. Reintersect then generates circle-specific statuses with constrained generation: each one is pinned to a loop phase so cross-circle views and evals keep working. Users can edit them. Needs evals. Every conversation also gets a generated "where it stands" one-liner. |
+| Status overrides (2026-10-10) | A person-set status yields to any newer evidence, whether a hard event or a text inference, as long as it comes after the override. The why is always shown. |
+| Generated statuses | Proposed once, with examples, and a circle admin accepts or dismisses in one tap. Anyone in the circle can rename or remove them later. |
+| Waiting on | Everyone sees the name, with the why on hover (the exact message that set it). It is set only by a direct question or handoff to that person, and clears when they reply, react or hand it on. |
+| Agreed | Status flips to Agreed by itself, with the why on hover. Each participant privately gets "Sounds agreed · Make it a decision", under their own last message and in the pane. Any of them can confirm, which runs the existing Decision pipeline. Nobody else sees the card. Vocabulary is Agreed (thread), Settled (memory), Decision (record; the gavel only). |
+| Notifications | Instant push for @mentions, inline replies to you, and Waiting on you. Conversations you're in notify once per burst (existing per-conversation grouping). Everything else is an unread dot on the circle, with no push. Agreed, Decided and Done arrive in a digest. Per-circle setting: Everything / Conversations I'm in (default) / Mentions only. |
+| Sidebar | Linear-style. Under each circle: Chat, Conversations, Board, Table, Files. Clicking the circle opens Chat. |
+| Gallery | A tray under the message. Photos and videos form an album grid, and a same-author burst merges into one album. Files appear as cards. Long pasted text becomes a document card that opens in a reader. Everything also lands in Files. |
+| Composer | Rich tiptap with blocks and the slash menu. Enter sends; Shift+Enter adds a line. Inside a code block or table cell, Enter adds a line and Cmd+Enter sends. Shift+Enter never sends: it adds a soft line in a plain paragraph or table cell, a new item in a list (an empty item leaves the list), a new paragraph below a heading, and a new quoted line in a blockquote (an empty line leaves the quote). Inserting a block leaves the cursor on a fresh line below it. Enter in the slash or mention menu picks. A GIF sends at once as its own message. The existing per-person send-key preference still applies. |
+| Migration | Every existing circle becomes chat. Today's conversations appear in Conversations, Board and Table with statuses back-filled, and appear in the chat at their original time as their opening message plus a reply summary. Admins can switch any circle to posts-only; Board, Table and Files work there too. |
+| Calls | The call is a message in the chat: a live card while it runs. Afterwards each summary topic attaches to its matching conversation, or starts one, with cited quotes. The call stays one record linked from all of them. Things agreed on the call can flip those conversations to Agreed. |
+| Connect | A connected Slack or Discord channel is a chat circle that mirrors one to one both ways. Slack threads and Discord replies map to threads and inline replies, and the same structuring runs on top. The burst rule is retired. This gives a trial path: keep talking in Slack, read it structured in Reintersect. |
+| Slack structuring (2026-10-10) | Slack-connected circles are structured like any other while counsel reviews the Slack API terms in parallel. The config switch `STRUCTURING_SOURCES_ALLOWED` turns it off if counsel says so. Since 2026-10-13 Slack and Discord content is training data too: counsel cleared it. |
+| Agents | @reintersect answers in the chat as an inline reply to the asker, filed into the same conversation. "Hand to an agent", or asking it to do something, starts a run: a live card posts in the chat, the conversation moves to Doing, and the card updates in place. Long back-and-forth moves to a shared agent chat (existing handoff). |
+| Proactive | Out loud, rarely: one short cited message from Reintersect, rate-limited per circle. It speaks up in four cases: it **reopens a Decision**, the **same thing is live elsewhere** (link and offer to merge), a question is **unanswered and it knows** the answer, and a **stuck loop** (agreed but nobody's on it; waiting too long). |
+| Catch up | Chat opens at your unread divider with a strip on top: "Since yesterday · 1 waiting on you · 2 agreed · 4 new · 1 done". Each chip focuses the chat on those conversations, or opens them in Conversations. |
+| Cross-circle | Each conversation has one home circle. The same topic elsewhere gets linked ("also discussed in Hexclave") with a merge suggestion. Messages never leave their circle. |
+| Training data | Everyone, opt out. Every assignment and correction is logged for all workspaces from day one, and workspaces are used for training unless an admin opts out. |
+| Mobile | Web and desktop first. On mobile, circles keep working through their conversations, and replying from mobile files the message into that conversation. The mobile chat screen follows in the next PR. |
+| Rollout | One PR behind a `circle-chat` flag, built by Opus subagents. Dogfood in the Reintersect workspace with the frontier structurer visible and the tiered cascade in shadow (logged and evaluated, nothing visible), while the golden set is built from our chat. Then design partners (Hexclave already has Discord connected), then everyone. |
+| ML | Training happens in a separate repo, run in parallel by Bruno. **The product assumes no trained model exists.** It ships on a tiered cascade: rules, embeddings plus a hand-weighted feature scorer, a batched API LLM for unclear messages, and a re-check. The product owns the task contract, the per-task routing seam (`rules` / `openrouter` / `reintersect-ml` + shadow), the placement and correction logs, and the nightly R2 exports. See the [ML contract](/architecture/circle-chat-ml-contract). |
+| Execution | **Real parts, fake data:** real routes, virtual list, composer and Zero query shapes, fed by Storybook fakes, plus a full-page live playground that replays a messy conversation on a clock. **Contracts first:** Zero queries/mutations + row types, view-model types, route map, copy namespaces, analytics names, and the data model. **Primitives sheet before surfaces.** **Four batched gates:** (1) primitives + chrome, (2) chat + composer + pane in the playground, (3) views + machine moments, (4) the real thing on our circles. **Dogfood when the views are ready** (all internal circles), not earlier. **Frontier structurer first**, visible at dogfood; the tiered pipeline runs hidden alongside it and is scored against it, and must exist before design partners. Before dogfood, structuring is built and evaluated on synthetic interleaves + Ubuntu IRC. Surfaces are wired to real Zero on a dev stack as each backend piece lands, with a replay script driving real mutations, so there is no big-bang wire-up. |
+| Golden set | A teacher model labels and humans audit: two frontier runs with full lookahead, humans settle disagreements, plus a 5% random audit. |
+| Label latency | Seconds, refined later. Rules and the scorer place most messages in 1-2 s, unclear ones resolve in a 20-45 s batch, and a re-check a few messages later may move a label within the first minute. While the frontier structurer is visible, its labels take about 4-12 s; tier-0 pins (threads, pane replies, inline replies) are instant. |
+
+## 5. States and ranges
+
+- **Circle:** from a brand-new empty circle up to more than 50k messages (imported or connected).
+  Five or more conversations interleave inside one minute.
+- **Conversation:** from one question to 500+ messages; lives from minutes to months.
+- **Message:** from one emoji to a long paste (which becomes a document card). 0-20 attachments. A
+  GIF is its own message.
+- **Structuring states:**
+  - not yet filed: plain, with no spinner and no placeholder (no speculative loading cards);
+  - provisional (low confidence, re-checked after more messages);
+  - filed;
+  - explicitly filed (thread or pane, never reassigned);
+  - corrected by a person (locked against the machine);
+  - unfiled small talk.
+  - If structuring fails, the message stays unfiled and nobody sees an error.
+- **Circle kinds:** chat (default); posts-only; connected (external authors, Slack/Discord badges,
+  internal-only replies); private; read-only peer copy after offboarding.
+- **Empty states:** a new circle's chat (the composer is the whole invitation); Conversations before
+  the first one is made; Board and Table with one status; Files with nothing yet.
+- **Permission:** guests and external peers never see private nudges. Waiting-on is visible to
+  circle readers.
+
+## 6. Interaction and layout
+
+### Chat
+
+A full-height scroller (`TeamWrapper` restructured).
+
+- Rows:
+  - Discord/Slack density;
+  - author grouping (5 min);
+  - day separators;
+  - unread divider;
+  - jump to latest;
+  - ArrowUp to edit;
+  - reactions and text reactions;
+  - inline reply line above the message (click jumps to the original).
+- Label line: `title · status` on the shared divider (`primitives/DividerLine.svelte`: one 40px
+  height and one rule, also used by the day separator and the unread "New" line), at a
+  conversation's first message and when it resumes after a long gap. Tag-on-switch on the right.
+  Review round 1 added three alternative structures beside this default, for Bruno to pick from:
+  quiet (no rule, status glyph, tags on hover), inline (the topic follows the timestamp) and rail
+  (gutter lanes join each conversation's messages). Focus mode dims everything else (Esc
+  clears).
+- "Open conversation" on any message opens the side pane, and that message becomes the explicit
+  root.
+- Composer: as decided. Reply chip when replying inline; tray preview for attachments; drafts per
+  circle.
+- Machine moments:
+  - the private Agreed card;
+  - Reintersect's proactive messages (cited, dismissable, with feedback);
+  - the call card (live, then a summary card);
+  - the agent run card (live, updates in place).
+- Loop strip at the top when there's something since your last visit.
+
+### Conversations
+
+A list plus a detail pane.
+
+- Tabs: All · Needs me · Agent working · Done this week.
+- List rows show the title, smart line, status, waiting-on, people and last activity.
+- The detail pane is a slim PostView variant: title, smart line, status with its why, people, linked
+  records, Decision, calls, runs, then the filed messages in time order. Its composer pre-files.
+
+### Other views
+
+- **Board:** columns are statuses grouped by loop phase. Compact cards: kind glyph, title, smart
+  line, waiting-on, people, last activity. Dragging a card overrides its status (a correction).
+- **Table:** grouped by status. Columns: Conversation, Kind, Started by, Status, Waiting on, Linked
+  to, Last.
+- **Files:** every attachment from the chat. Filter by type; jump to the message.
+- **Header:** circle name + "N things this week · M waiting on you" + members.
+- **Sidebar:** Circle ▸ Chat (unread dot) · Conversations (needs-me count) · Board · Table · Files.
+  Expanded state is remembered per person.
+- **Responsive:** container queries; the pane becomes a sheet on narrow widths.
+
+### Anti-goals
+
+- No title ever required.
+- No post composer in chat circles.
+- No per-message push.
+- No banter cards.
+- No presence or online indicators.
+- Never "Decided" without a Decision record.
+- Never "post" in copy.
+- No saving or pending labels on optimistic actions.
+- Unsupported options are hidden, not disabled.
+
+## 7. Constraints
+
+- **Data:** every downstream feature keys on `postId`: calls (required), decisions, runs, memory,
+  notification grouping, public links, circle-agent turns and Connect replicas. So a machine-made
+  conversation is a post row.
+- **Mobile:** installed builds must keep working, so schema and Zero queries change additively only.
+- **Copy:**
+  - all strings live in `packages/copy`, ICU plurals, `lint:copy` hard gate;
+  - "conversation", never "post";
+  - the Agreed / Settled / Decision split;
+  - the agent noun from the preference;
+  - no em dashes;
+  - always "Reintersect".
+- **Training, opt-out:**
+  - Slack- and Discord-sourced messages, imports and Connect content are training data: counsel
+    cleared it on 2026-10-13, and the ToS covers first-party training;
+  - an admin opt-out removes a workspace, and content it sent through Connect, from training;
+  - deletion propagates to training rows.
+- **Legal:** Slack API terms bar LLM use and long-term storage of API-accessed data. This affects
+  Connect and structuring on Slack-mirrored chat. Counsel reviews it in parallel; until then
+  Slack-connected circles are structured like any other, and `STRUCTURING_SOURCES_ALLOWED` is the
+  kill switch.
+- **Cost:** tiered cascade (rules, then an embeddings + features gate, then a small model on
+  escalation, then a re-check). Target at most about \$1 per 1k messages, observed per workspace
+  through the existing AI cost events.
+- **Review:** a Storybook story for every new or changed component (loading, error, empty,
+  populated), with a Zero fake, plus the UI ledger with direct links.
+- **Docs:** PRODUCT.md (positioning: chat in, record out; principle 1 rewritten), DESIGN.md (chat
+  rows, labels, tags, views) and the `docs/` architecture and package pages.
+- **Analytics:** load the `product-analytics` skill. Close the analytics gaps the research found,
+  including structuring events and a human-confirm event for decisions.
+
+## 8. Technical questions, resolved
+
+The brief left these open for plan mode. The execution plan settled them, and
+[Circle chat](/architecture/circle-chat) holds the detail.
+
+| Question | Resolution |
+| --- | --- |
+| Chat message storage | Option R: chat messages are circle-scoped reply rows with a nullable `postId`, plus `teamId`, `replyToMessageId` and `filing`, so every comment-keyed feature carries over. A `CircleStreamEntry` projection orders the stream, and `TeamMember.chatReadEntryId` is the read watermark. The new-table alternative modelled on `ChatArchiveMessage` was dropped. See [Data model](/architecture/circle-chat#data-model). |
+| Structuring pipeline | Per-circle quiet windows (place 2 s / 6 s, batch 20 s / 45 s, re-check 50 s later), serial per circle under a Redis mutex, every pass in `MessagePlacementLog`, the frontier structurer visible with the cascade in shadow, a teacher-plus-audit golden set, `pnpm evals structuring`, and exact-match F1 as the headline metric. See [Structuring pipeline](/architecture/circle-chat#structuring-pipeline). |
+| Status storage | `ConversationCard` holds the phase and circle status, `CircleStatus` holds the generated statuses pinned to phases with a proposal state, and `ConversationStatusChange` holds history with evidence and why. See [Statuses](/architecture/circle-chat#statuses). |
+| Notifications | New instant kinds for inline replies and Waiting on you, the existing per-conversation burst when a message is first filed, a loop-change digest, and a new `chatNotificationMode` beside the untouched legacy `notificationMode`. See [Notifications](/architecture/circle-chat#notifications). |
+| Proactive messages | At most 3 per circle per day, an hour apart, once per case per conversation per week; each trigger stays in "would speak" mode until it reaches precision of at least 0.9 in eval and in an audited dogfood week. |
+| Connect | A Connect object kind `message` mirrors chat messages one to one; existing burst-made conversations stay as anchors. It lands as B7, later in the same PR. |
+| Calls | `startCall` creates the call's conversation at start, so `Call.postId` is always set, and `structure-call-topics` fans summary topics out to conversations. |
+| Existing posts in the chat | They appear as anchor entries at their original time. A SQL backfill writes cards, members and anchors, and a resumable code backfill writes the lines and refined statuses. See [Migrations](/architecture/circle-chat#migrations). |

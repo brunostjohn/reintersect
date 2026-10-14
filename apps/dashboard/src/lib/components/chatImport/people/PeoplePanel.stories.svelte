@@ -5,6 +5,7 @@
   import PeoplePanelStory from "./PeoplePanelStory.svelte";
   import {
     STORY_PEOPLE_GUESTS,
+    STORY_PEOPLE_LARGE,
     STORY_PEOPLE_MANY,
     STORY_PEOPLE_MIXED,
     STORY_PEOPLE_REVIEWED,
@@ -94,6 +95,18 @@
 <Story asChild name="Long list" exportName="LongList">
   <QueryClientProvider client={queryClient}>
     <PeoplePanelStory people={STORY_PEOPLE_MANY} />
+  </QueryClientProvider>
+</Story>
+
+<Story asChild name="2,000 people" exportName="TwoThousandPeople">
+  <QueryClientProvider client={queryClient}>
+    <PeoplePanelStory people={STORY_PEOPLE_LARGE} />
+  </QueryClientProvider>
+</Story>
+
+<Story asChild name="Phone 2,000 people" exportName="PhoneTwoThousandPeople" globals={PHONE}>
+  <QueryClientProvider client={queryClient}>
+    <PeoplePanelStory people={STORY_PEOPLE_LARGE} />
   </QueryClientProvider>
 </Story>
 

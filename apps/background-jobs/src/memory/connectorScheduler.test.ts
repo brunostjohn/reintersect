@@ -49,10 +49,37 @@ describe("ConnectorScheduling reference contexts", () => {
           payload: { postId: POST_ID, commentId: COMMENT_ID, externalRef: EXTERNAL_REF },
           options: expect.objectContaining({
             deduplication: expect.objectContaining({
-              id: `reference-context:${POST_ID}:${COMMENT_ID}:${EXTERNAL_REF}`,
+              id: `reference-context:comment:${COMMENT_ID}:${EXTERNAL_REF}`,
             }),
           }),
         }),
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keys an unfiled message's context on the message so filing it keeps the key", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* ConnectorScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleReferenceContext({
+        commentId: COMMENT_ID,
+        externalRef: EXTERNAL_REF,
+        postId: null,
+      });
+      yield* scheduling.scheduleReferenceContext({
+        commentId: COMMENT_ID,
+        externalRef: EXTERNAL_REF,
+        postId: POST_ID,
+      });
+
+      const ids = (yield* scheduled.getScheduledJobs).map(
+        ({ options }) => options.deduplication?.id,
+      );
+
+      expect(ids).toEqual([
+        `reference-context:comment:${COMMENT_ID}:${EXTERNAL_REF}`,
+        `reference-context:comment:${COMMENT_ID}:${EXTERNAL_REF}`,
       ]);
     }).pipe(Effect.provide(testLayer)),
   );

@@ -308,6 +308,19 @@ describe("catalog validation", () => {
     ]);
   });
 
+  it("reports a file listed twice in pathPattern", () => {
+    const findings = validateCatalog({
+      settingsPath: "packages/copy/project.inlang/settings.json",
+      listed: [...LISTED, LISTED[0]],
+      files: [file("settings-workspace", {}), file("common-counts", {}), file("missing", {})],
+      references: undefined,
+    }).map((finding) => [finding.category, finding.text, finding.context]);
+
+    expect(findings).toEqual([
+      ["catalog", "packages/copy/messages/en/settings-workspace.json", "file is listed twice"],
+    ]);
+  });
+
   it("requires snake_case keys prefixed by the file stem", () => {
     const findings = validate([
       file("settings-workspace", { settings_user_title: "Title", settings_workspace_Bad: "Bad" }),

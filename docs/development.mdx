@@ -61,6 +61,12 @@ instead of the fixture seed, then rebuilds Meilisearch locally in the foreground
 guards, and its limits are in
 [production workspace snapshot](/packages/database#production-workspace-snapshot).
 
+A local database that predates circle chat (a stack kept across `pnpm stack sync`, or a snapshot
+exported before its workspace ran `circle-chat-surfaces`) holds conversations with no card, and
+`circle-chat` is on in development, so they open as not found: reseed with `pnpm stack reset`, or
+run the `circle-chat-surfaces` [Backfill Central](/reference/backfill-central#circle-chat-surfaces)
+definition against that stack.
+
 ### Public sandbox development stacks
 
 A coding sandbox may expose the dashboard, backend, and Zero listeners through three reserved
@@ -361,6 +367,44 @@ The fixture seed separately gives the seeded fixture users a Claude row whose `p
 and `accountEmail` are both `fixture@reintersect.dev`. The e2e helper `connectFixtureModelAuth`
 upserts on `userId_provider_providerAccountId` with that same value, so a test reconnects the
 seeded row instead of linking a second account.
+
+## Realistic workspace
+
+`db:seed` ends by adding a production-shaped layer to the Reintersect workspace, so circle chat,
+conversations, statuses, DMs and agent chats have real volume to look at. It adds:
+
+- 11 chat circles with about 3,000 messages over the last six weeks, structured into conversations
+  with titles, lines and status history;
+- Decisions, calls, run cards and proactive messages;
+- about 110 DMs and about 60 agent chats.
+
+The seeded logins (Bruno, Fabia and Austin) are cast into the conversations. Signed in as Bruno you
+see:
+
+- a Waiting on you in Backend;
+- a fresh Agreed in Launch that is still inside the 10-minute hold;
+- a stuck Agreed in Platform;
+- a message still waiting to be filed;
+- Launch, Engineering and Platform pinned, General and Backend visited today, Growth and Ops
+  faded, and Design and product peeked at but never joined;
+- conversations people replied to from the pane, on the legacy feed.
+
+The layer is skipped under `IN_PLAYWRIGHT`, `CI` and `SEED_REALISTIC=0`, so the E2E stack keeps
+its minimal baseline. Mobile Detox runs against a dev stack without those variables, so its circle
+lists include the new circles, and specs that count circles may need updating.
+
+For production-scale volume, load the separate `Loadtest` workspace after the default seed. It has
+16 members, 23 circles and 90 days of history, and Bruno owns it, so switch workspaces to see it:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/database db:seed:scale
+LOADTEST_CHAT_SCALE=3 pnpm stack exec -- pnpm --filter @reintersect/database db:seed:scale
+LOADTEST_CLEAN=1 pnpm stack exec -- pnpm --filter @reintersect/database db:seed:scale
+```
+
+It replaces the `Loadtest` workspace on every run. `LOADTEST_CLEAN=1` only removes it. See
+[Realistic workspace seed](/packages/database#realistic-workspace-seed) for the generator and the
+other flags.
 
 ## Connect states
 

@@ -10,6 +10,18 @@ export type ViewReplicaRow = Prisma.ConnectReplicaGetPayload<{
   select: typeof VIEW_REPLICA_SELECT;
 }>;
 
+export const VIEW_CHAT_PLACE_SELECT = {
+  streamEntry: { select: { id: true } },
+  post: { select: { fromChat: true } },
+} satisfies Prisma.TeamMessageBoardPostCommentSelect;
+
+export type ViewChatPlace = Prisma.TeamMessageBoardPostCommentGetPayload<{
+  select: typeof VIEW_CHAT_PLACE_SELECT;
+}>;
+
+export const opensInChat = ({ streamEntry, post }: ViewChatPlace) =>
+  streamEntry !== null && (post === null || post.fromChat);
+
 export const viewChatContext = (replica: ViewReplicaRow | null) =>
   pipe(
     Option.fromNullable(replica),

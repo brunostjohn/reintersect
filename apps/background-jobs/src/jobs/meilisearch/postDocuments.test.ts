@@ -20,6 +20,8 @@ const POST = {
   engagedAt: null,
   lastAppActivityAt: null,
   appEventCount: 0,
+  fromChat: false,
+  mergedIntoPostId: null,
   content: {
     content: [{ content: [{ text: "Body", type: "text" }], type: "paragraph" }],
     type: "doc",
@@ -117,6 +119,35 @@ describe("buildPostDocument", () => {
           promoted: true,
         });
       }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("indexes the written title over the machine title", () =>
+    Effect.gen(function* () {
+      const document = yield* buildPostDocument({ ...POST, aiGeneratedTitle: "Machine title" });
+
+      expect(document).toMatchObject({
+        titleMarkdown: "Title",
+        titleWithoutMarkdown: "Title",
+        betterTitle: "Machine title",
+      });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("indexes the machine title for a conversation derived from chat", () =>
+    Effect.gen(function* () {
+      const document = yield* buildPostDocument({
+        ...POST,
+        fromChat: true,
+        title: { content: [{ type: "paragraph" }], type: "doc" },
+        aiGeneratedTitle: "Weekly planning call moved to Tuesday at 10am",
+      });
+
+      expect(document).toMatchObject({
+        titleMarkdown: "Weekly planning call moved to Tuesday at 10am",
+        titleWithoutMarkdown: "Weekly planning call moved to Tuesday at 10am",
+        betterTitle: "Weekly planning call moved to Tuesday at 10am",
+      });
+    }).pipe(Effect.provide(S3TestLayer)),
   );
 
   it.effect("indexes an external author with its absolute avatar and workspace", () =>

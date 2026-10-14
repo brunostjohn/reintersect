@@ -25,7 +25,7 @@ export const retryCallProcessing = Effect.fn("calls.retryCallProcessing")(functi
     organizationId: auth.org.id,
   });
 
-  yield* assertCircleWritableViaPrisma(call.teamId);
+  yield* Effect.transposeMapOption(Option.fromNullable(call.teamId), assertCircleWritableViaPrisma);
 
   const retried = yield* db.call.updateManyAndReturn({
     where: { id: callId, processingStatus: "failed" },

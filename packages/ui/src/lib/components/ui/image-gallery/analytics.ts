@@ -2,7 +2,7 @@ import { getContext, setContext } from "svelte";
 
 const IMAGE_GALLERY_ANALYTICS_CONTEXT = "@reintersect/ui/image-gallery-analytics";
 
-export type ImageGallerySource = "read_only" | "editor" | "agent_chat";
+export type ImageGallerySource = "read_only" | "editor" | "agent_chat" | "circle_chat";
 
 export type ImageGalleryOutcome =
   | {

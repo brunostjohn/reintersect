@@ -43,9 +43,9 @@ import {
   scheduleResourceWriteBack,
 } from "#agentMemorySync";
 import { isConnectedCircle } from "#circleAgent/connection";
-import { circleAgentEnabled } from "#circleAgent/flag";
-import { scheduleCircleAgentTurn } from "#circleAgent/schedule";
-import { circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
+import { scheduleOpeningPostTurn } from "#circleAgent/schedule";
+import { circleAgentEditTrigger, circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
+import { refuseGuestConversationDelete } from "#circleChat/guestConversations";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -326,17 +326,11 @@ export const postServerMutators = {
       yield* defer(scheduleBindPostLinks({ postId: id, trigger: "post" }));
       yield* defer(scheduleActivation("posted", userId));
       yield* defer(activity.record(memberId, { kind: "postCreated", postId: id }));
-      yield* Option.match(trigger, {
-        onNone: () => Effect.void,
-        onSome: ({ mode, repliesToId }) =>
-          scheduleCircleAgentTurn({
-            postId: id,
-            sourceReplyId: null,
-            triggeredByMemberId: memberId,
-            mode,
-            repliesToId,
-          }).pipe(Effect.whenEffect(circleAgentEnabled({ orgId, userId })), defer),
-      });
+      yield* scheduleOpeningPostTurn({
+        trigger,
+        member: { memberId, orgId, userId },
+        postId: id,
+      }).pipe(defer);
     }),
   ),
   delete: defineServerEffectMutator(
@@ -358,8 +352,12 @@ export const postServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
+      yield* refuseGuestConversationDelete({ teamId: team.id, postId });
+
       const comments = yield* tx.run(
-        builder.teamMessageBoardPostComment.where("postId", "=", postId),
+        builder.teamMessageBoardPostComment
+          .where("postId", "=", postId)
+          .where(({ exists, not }) => not(exists("streamEntry"))),
       );
       const commentIds = comments.map((c) => c.id);
 
@@ -448,10 +446,21 @@ export const postServerMutators = {
 
       yield* reassociateUploads(memberId, "Post", id, content);
 
+      const sharedAcrossConnection = yield* isConnectedCircle(stored.teamId);
+      const trigger = circleAgentEditTrigger({
+        source: { kind: "post", authorKind: "member", content, sharedAcrossConnection },
+        previousContent: stored.content as JSONContent,
+      });
+
       yield* defer(schedulePostSync(id));
       yield* defer(scheduleBindPostResources(id));
       yield* defer(scheduleBindPostLinks({ postId: id, trigger: "post" }));
       yield* defer(activity.record(memberId, { kind: "postEdited", postId: id }));
+      yield* scheduleOpeningPostTurn({
+        trigger,
+        member: { memberId, orgId: restCtx.orgId, userId: restCtx.userId },
+        postId: id,
+      }).pipe(defer);
       yield* publicPostCallIds(id).pipe(
         Effect.flatMap((callIds) => defer(invalidatePublicRecaps({ callIds }))),
         Effect.when(() => JSON.stringify(stored.title) !== JSON.stringify(title)),

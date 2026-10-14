@@ -16,8 +16,10 @@ import type { Hit } from "meilisearch";
 import type { FrecencyAdapter } from "$lib/search/frecency.svelte";
 import type { CircleMembershipRow, PersonRow } from "$lib/search/zeroInstant.svelte";
 import { m } from "@reintersect/copy/messages";
+import { conversationHasByline } from "@reintersect/effect/clientUtils";
 import { Array, Option } from "effect";
-import { createMatchIndex } from "$lib/search/fuzzyMatch";
+import { conversationHitTitle } from "$lib/search/conversationHit";
+import { compareMatches, createMatchIndex } from "$lib/search/fuzzyMatch";
 import { getMeilisearchClient } from "$lib/search/meiliClient";
 import { buildMentionQueries, MENTION_FEDERATION_LIMIT } from "$lib/search/meiliQueries";
 import { resultKey } from "$lib/search/types";
@@ -42,6 +44,8 @@ export interface MentionSearchOptions {
 interface SearchableMentionItem extends MentionSuggestionItem {
   type: SearchableMentionable;
 }
+
+const MENTION_LOCAL_RESULT_LIMIT = 40;
 
 const ALL_TYPES: SearchableMentionable[] = ["person", "circle", "post"];
 const ALL_TYPES_WITH_AGENT_CONVERSATIONS: SearchableMentionable[] = [
@@ -76,7 +80,9 @@ const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostMentionHit> =>
   typeof hit.circle === "object" && hit.circle !== null;
 
 const postSubtitle = (post: Hit<PostMentionHit>) => {
-  const author = (post.author?.name ?? post.authorName ?? "").trim();
+  const author = conversationHasByline(post.authorKind)
+    ? (post.author?.name ?? post.authorName ?? "").trim()
+    : "";
 
   return [author && m.sidebar_chrome_mention_post_by_author({ author }), post.circle.name]
     .filter(Boolean)
@@ -128,7 +134,7 @@ const toMentionItem = (hit: Hit): Option.Option<SearchableMentionItem> => {
     return Option.some({
       id: post.id,
       type: "post",
-      text: post.titleWithoutMarkdown || m.common_labels_untitled_post(),
+      text: conversationHitTitle(post),
       imageUrl: post.author?.avatar ?? null,
       emoji: post.circle.emoji,
       contextLabel: post.circle.name,
@@ -196,12 +202,18 @@ const localMentions = ({ query, types, options }: LocalMentionsOptions) => {
     .filter(isSearchableMentionItem)
     .filter((item) => !(item.type === "person" && item.id === options.auth.memberId));
 
-  return createMatchIndex(candidates, (item) => ({
+  const matches = createMatchIndex(candidates, (item) => ({
     title: item.text,
     aliases: item.contextLabel ? [item.contextLabel] : [],
   }))
     .search(query)
+    .toSorted(compareMatches)
     .map(({ item }) => item);
+
+  return rankMentions({ items: matches, query, frecency: options.frecency }).slice(
+    0,
+    MENTION_LOCAL_RESULT_LIMIT,
+  );
 };
 
 export const createMentionInstant =
@@ -215,11 +227,7 @@ export const createMentionInstant =
 
     if (types.length === 0) return [];
 
-    return rankMentions({
-      items: localMentions({ query: trimmed, types, options }),
-      query: trimmed,
-      frecency: options.frecency,
-    });
+    return localMentions({ query: trimmed, types, options });
   };
 
 export const createMentionSearch =

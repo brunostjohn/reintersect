@@ -20,12 +20,55 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `failed-video-ingests` | A previously failed ingest reaches ready playback or terminal failure. | 2 |
 | `agent-memory` | Selected decision, conversation, and optional post source windows finish persisting memories. | 2 |
 | `agent-transcripts` | The reply's transcript segments, child events, items, and details are persisted and its message is stored at schema version 2. | 2 |
+| `everyone-circles` | The workspace has a circle everyone is in, and every active member has joined it. | 2 |
+| `dm-upload-links` | Every upload of the member's that a direct message still references is linked to that message. | 2 |
+| `circle-chat-surfaces` | The circle's older replies and uploads carry their circle, and every visible conversation has its card, its participants and, in a chat circle, its anchor. | 4 |
+| `activity-items` | The member has an Activity item for every subject their recent notifications were about, unless one already existed. | 4 |
+| `app-stream-log` | Every thread the app stream started and every later event its own personas sent has one row in the app log. | 4 |
+| `circle-chat-unfiled-memory` | Every unfiled message in the chat circle, up to the run cutoff or to where live small talk memory had already reached, has been through memory extraction. | 1 |
+| `connect-circle-kind-align` | The circle with a live connection has the kind its connection needs: chat, or posts-only for a Discord forum or media channel. | 4 |
+| `public-circle-peek-rows` | Every active member has a membership of the public circle, peeking if they had none. | 4 |
+| `member-sort-name` | Every member's sort name matches their current display name. | 4 |
+| `circle-link-latest-shares` | Every circle's newest share of each link is marked, and no other share is. | 4 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
-`overrideFeatureGates` booleans default to `false`. The override applies only to the run's feature
+`overrideFeatureGates` booleans default to `false`, and `circle-chat-unfiled-memory`, which takes
+the same `overrideFeatureGates`. The override applies only to the run's feature
 gates. Source deletion, privacy, forgetting, repository access, and domain eligibility protections
 still apply. Search indexing, memory profiles, and video transcripts follow their ordinary worker
 lifecycle after primary completion.
+
+### Unfiled chat memory
+
+`circle-chat-unfiled-memory` remembers a chat circle's unfiled history: small talk, messages left
+pending, and messages a person unfiled. Live
+[small talk memory](/architecture/circle-chat#small-talk-memory) starts 2 days back the first time it
+runs in a circle, so anything older is only remembered through this run. It is optional and paid:
+every window it reads is one memory model call. Preview first; each candidate's
+`attributes.messages` is the number of unfiled messages it will read.
+
+A record is one chat circle. Discovery lists chat circles created at or before the cutoff with
+their unfiled stream messages at or before the cutoff, leaving out messages the chat import brought
+in, which the import already remembers. A circle with none is the preview skip
+`no_unfiled_messages`, and one in a workspace with memory off is `feature_disabled`, unless
+`overrideFeatureGates` is set.
+
+Processing reads the circle's live small talk cursor once, on the record's first step, and stops
+there; with no live cursor it stops at the cutoff. Each step then runs one small talk window from
+its checkpoint (`after`), oldest first, through `extractUnfiledHistory`
+(`circleChat/smalltalk/history.ts`) with the same rules as live small talk memory: people only,
+circle scope only, Discord privacy, and internal messages left out in a connected circle. It takes
+the circle's small talk extraction lock, and a busy lock waits a minute. It never moves the live
+cursor, so the two never skip each other's messages; when live memory first ran after this run's
+cutoff, its first 2 days overlap the run, and duplicate facts are dropped at extraction.
+
+A step that read messages waits 30 seconds (`UNFILED_MEMORY_WINDOW_GAP`) before the next, and the
+definition's concurrency is capped at 1, so a run calls the memory model at most twice a minute.
+A record that is gone or outside the scope is skipped as `missing_or_out_of_scope`, and a circle
+small talk memory can't run in (for example `flag_off`, `connected` or `memory_off`) is skipped
+with that reason. Metrics are `windows`, `messages` and `added`. A rerun reads the same history
+again, and dedup keeps the memories it already wrote. It adds no product events: extraction
+captures its usual `agent_memory_extracted` with trigger `backfill`.
 
 ### Agent transcripts
 
@@ -53,6 +96,280 @@ then slims `message` to `{ id, role, metadata, parts: [] }` and sets `schemaVers
 Duplicate-skipping inserts and the version check make a rerun a no-op and let a partly written
 transcript converge. Success metrics report `parts`, `steps`, and `segments`. The conversion is
 invisible to people and adds no product events.
+
+### Circle chat rollout
+
+Six definitions carry the data that circle chat, circles at scale and the direct message tray need
+for rows that existed before those features. Migrations add columns and tables only. The order,
+and what people see before each one runs, is in
+[Circle chat: Rollout](/architecture/circle-chat#rollout).
+
+| Definition | Record | Run it |
+| --- | --- | --- |
+| `everyone-circles` | Workspace | Once for all workspaces, straight after deploy. |
+| `dm-upload-links` | Member | Once for all workspaces, any time after deploy. |
+| `circle-chat-surfaces` | Circle | Once for all workspaces, straight after deploy. Confirm it completed for a workspace before its flag. Rerun any time. |
+| `activity-items` | Member | Once per workspace, straight after `circle-chat` is turned on for it. It skips a workspace whose `circle-chat-surfaces` run has not completed. |
+| `connect-circle-kind-align` | Circle | Once for all workspaces, straight after deploy. Rerun any time. |
+| `public-circle-peek-rows` | Circle | Once for all workspaces, any time after deploy. Rerun any time. |
+
+All six accept `{}`, write nothing in preview, skip a record that is missing or outside the run's
+scope as `missing_or_out_of_scope`, and report a rerun that found nothing to write as a skip. None
+of them adds a product event: what they write is what the app's own write paths would have written
+earlier.
+
+### Everyone's circle
+
+`everyone-circles` makes each workspace's oldest public circle with the slug `general` the circle
+everyone is in (`Team.joinPolicy = 'everyone'`) and joins every active member to it. New workspaces
+get that circle at creation, so this only changes workspaces that predate the join policy. Run it
+once for all workspaces straight after deploy. Until it has run for a workspace, `memberJoin.ts`
+treats that workspace's oldest public General as joined by policy, so new members still land in
+General, and General's settings still show it as an open circle that can be left or deleted.
+
+A record is one workspace and one transaction:
+
+1. A workspace that already has an `everyone` circle keeps it. Otherwise the oldest public
+   `general` circle created at or before the cutoff (by `createdAt`, then `id`) becomes it. A
+   workspace with neither is skipped as `no_public_general_circle`, which preview also reports.
+2. Memberships of that circle that are peeking (`joinedAt` null) or disabled are joined, for
+   members who are not deactivated. A membership that was disabled also gets its
+   `lastSeenActivityId` and `chatReadEntryId` moved to the circle's head, so it does not arrive with
+   a backlog.
+3. Active members with no membership get one (`id` is `<teamId>_<memberId>`, role `member`).
+
+A membership updated after the cutoff and a member created after the cutoff are left alone, so
+someone who left General after the run started is not put back by it. Metrics are `circles` (0 or
+1), `rejoined` and `added`. A rerun reports `nothing_to_write`.
+
+### Connected circle kinds
+
+`connect-circle-kind-align` gives each connected circle the kind its connection needs. The
+circle-chat migration made every circle a chat circle, including circles already connected to a
+Discord forum or media channel, which need posts-only. New connections are matched when they
+attach (see [Connect: Chat circles](/architecture/connect#chat-circles)), so this only changes
+circles connected before the deploy.
+
+A record is one circle. Discovery lists circles created at or before the cutoff whose own Connect
+peer is live (`invited`, `active` or `paused`). Processing reads the circle's connection with
+`CHAT_CAPABLE_PEER_SELECT` and applies `connectionKindLock`: chat when every live partner can carry
+chat, posts-only when a forum or media channel is live. A circle with no live partner is skipped as
+`not_connected`, and one that already has the kind as `already_aligned`. The write is one
+conditional `updateMany` on the kind it read, so a kind changed in between is skipped as
+`changed_concurrently`. The success metrics are `toChat` and `toPosts`. It adds no product event.
+
+### Public circle peeks
+
+`public-circle-peek-rows` gives every active member a peeking membership (`joinedAt` null) of each
+public circle they have no membership of. That row is what lets a member read a public circle and
+its memory (`teamAccessibleBy`, `agentMemoryAccessibleBy`). Every join writes one through
+`completeMemberJoin`, and `team.create` and `transitionToPublic` write one for every active member,
+but a Discord join link claim used to skip the open public circles (see
+[Join with Discord](/apps/backend#join-with-discord)), so members who joined that way before the
+deploy have none. Run it once for all workspaces any time after deploy.
+
+A record is one circle. Discovery lists public circles created at or before the cutoff that at
+least one active member (not deactivated, created at or before the cutoff) has no membership of,
+with that count as `attributes.missing`. Processing rechecks scope and visibility
+(`missing_or_out_of_scope`, `not_public`), reads the active members still without a membership and
+inserts a peek for each with `createMany({ skipDuplicates: true })`: role `member`,
+`notificationMode` `all`, not disabled, and `lastSeenActivityId` and `chatReadEntryId` at the
+circle's head, as `provisionTeamMembersForEveryone` writes them, so a peek arrives without a backlog.
+It never changes an existing membership: a disabled one means the member left or was removed, and
+it stays that way. A circle with nothing missing is skipped as `already_complete`, which is what a
+rerun reports. The success metric is `rowsCreated`. It adds no product event, since it only
+restores the membership every join path already writes.
+
+### Direct message upload links
+
+`dm-upload-links` sets `FileUpload.memberChatMessageId` for uploads in direct messages sent before
+the send path started linking them. It is harmless until run: an unlinked upload renders inline in
+its message as it always did, and after the run it renders in the message's attachment tray.
+
+A record is one member, the uploader. Discovery lists members who have at least one upload with
+`uploadLocation = 'Message'`, no link, and a `createdAt` at or before the cutoff. Processing reads
+those uploads 500 at a time in id order, loads their messages, and links an upload only when its
+message has `kind = 'message'` and still references the upload's id in its content
+(`getUploadAssetIds`). Each batch is one `UPDATE` that also sets `updatedAt`. An upload its message
+no longer references stays unlinked, so its member is discovered again by a later run and reports
+`no_referenced_uploads`. The success metric is `uploads`.
+
+### Circle chat surfaces
+
+`circle-chat-surfaces` gives every conversation that predates circle chat what the app writes for a
+new one, and stamps older replies and uploads with their circle. With `circle-chat` on, a circle
+that has not been through it shows an empty chat, lists only new conversations and opens older ones
+as not found. Run it for every workspace straight after the deploy, and confirm it completed for a
+workspace before turning on that workspace's flag; `activity-items` refuses a workspace until it
+has. It is safe with the flag off and safe to rerun: it only writes what is missing.
+
+A record is one circle. Discovery lists circles created at or before the cutoff with the number of
+visible conversations the run will surface as `attributes.conversations` (created at or before the
+cutoff, not chat-made, not merged away, and not an app thread nobody promoted); a circle with none
+is the preview skip `no_conversations`. Processing a circle takes several steps, each one
+transaction that starts by taking the circle's row lock (`FOR NO KEY UPDATE`), and the record stays
+`waiting` with a checkpoint between them:
+
+1. Stamp steps take the circle's next 500 conversations in id order and up to 5,000
+   (`STAMP_REPLIES_PER_STEP`) of their replies created at or before the cutoff, in conversation,
+   time and id order. They set `teamId` on those replies, `teamId` and `commentId` on uploads placed
+   in them, and `teamId` on uploads placed in each conversation whose replies are all stamped. Each
+   update is guarded on the unfilled value and skips uploads created after the cutoff. When the
+   5,000 end partway through a conversation, the checkpoint keeps that conversation and the last
+   reply's time and id, and the next steps page the rest of its replies through the
+   `(postId, createdAt)` index before moving on, so a long imported conversation never needs one
+   large transaction. Resuming continues after the last committed reply, and a step replayed after a
+   crash writes nothing.
+2. Surface steps take the next 50 conversations in id order that were created at or before the
+   cutoff, are not chat-made (`fromChat`) and were not merged away.
+   For each it calls `writeConversationSurface` with `surfaceTitle`, the writer and the title rule
+   the app's own write paths use. A visible conversation gets its `ConversationCard`, its
+   `ConversationMember` participants and, in a chat circle that is unconnected or connected only to
+   Slack or Discord text channels, its anchor `CircleStreamEntry` at its original time. The stream
+   head only moves forward. Every insert skips duplicates.
+3. Cards the step created get their historical phase: `decided`, dated from the Decision, when the
+   conversation has a current Decision; `quiet`, dated from the last message, when that message is
+   more than `QUIET_AFTER` (5 days) older than the cutoff; otherwise `discussing`, dated from the
+   conversation. A card that already existed is never changed.
+
+The participant counts and last message time are read when the step runs, so replies made after
+the cutoff are counted. A conversation, reply or upload created after the cutoff is not touched.
+
+One gap is known and accepted. The step locks the circle but not its conversations, and the
+worker's timeline writer (`appendReply` in `circleTimeline/writer.ts`, used by app streams, agents
+and the chat import) takes no circle lock before it writes a reply. If that writer adds a reply to
+a conversation while the step that writes the conversation's card is still open, the step cannot
+see the uncommitted reply and the writer finds no committed card. The card's last message time and
+the author's `ConversationMember` count and last message time then come out one reply behind, and
+someone replying for the first time is not yet a participant. The author's next reply to that
+conversation, from any write path, moves the last message times forward and makes them a
+participant; their message count stays one short. A rerun does not change a card or participant
+that already exists. Replies through the app's own Zero mutators are not affected, because they
+take the circle lock first and wait for the step. Locking the conversations in the step would close
+the gap but would deadlock against that writer, which locks the conversation before the circle.
+Running the backfill at a quiet hour makes the window smaller still.
+Pausing waits for circles in progress to finish their steps. Metrics are `comments`, `uploads`,
+`cards`, `members` and `anchors`, the rows written; a circle where all five are zero reports
+`nothing_to_write`.
+
+A circle takes one stamp step per 5,000 replies or 500 conversations, whichever comes first, and
+one surface step per 50 conversations, and the runner advances each circle in progress about one
+step a second, four circles at a time at the default concurrency. A rerun reads every reply and
+conversation again, so it takes about as long as the first run and writes nothing. Raise
+`itemsPerMinute` when most circles are small: the default admits 60 circles a minute.
+
+### Activity items
+
+`activity-items` gives people their Activity for the two weeks before circle chat. With the flag
+on, Activity replaces the notification list on Home, and the worker only writes items for
+workspaces that have the flag, so without this run a person's unread notifications vanish from the
+dashboard. Run it once per workspace, straight after its flag. A run before the flag loses
+notifications: the worker writes no items until the flag, and the insert skips every subject that
+already has an item, so a notification that arrives between that run and the flag about a subject
+the run already wrote is never carried, and running again does not bring it back. After the flag
+the worker writes items as notifications arrive, so one run straight after it leaves no gap.
+
+Items link to cards and read conversation participants, so the workspace's
+`circle-chat-surfaces` run must have completed first. It has when an execution run of
+`circle-chat-surfaces` covering the workspace (scope `all`, or the workspace listed) ended
+`completed`, or ended `completed_with_errors` with no failed record in that workspace. A completed
+`retry_failed` run counts, because it keeps the original scope. A member of any other workspace is
+skipped as `circle_chat_surfaces_incomplete`: discovery marks it so preview shows the reason, and
+processing checks again before it reads anything. Once that workspace's surfaces run has
+completed, start `activity-items` again for it.
+
+A record is one member. Discovery lists members with at least one carried notification; a
+deactivated member is the preview skip `member_deactivated`, and a member of a workspace whose
+surfaces run has not completed is the preview skip `circle_chat_surfaces_incomplete`. Processing
+reads the member's unarchived notifications created in the 14 days up to the cutoff, of these
+types:
+`conversation-waiting-on-you`, `person-mentioned-in-post`, `person-mentioned-in-comment`,
+`chat-inline-reply`, `new-post-activity`, `new-circle-post`, `post-decided`, `poll-closed`,
+`agent-needs-attention`, `agent-needs-attention-shared`, `agent-task-outcome`,
+`agent-conversation-shared`, `agent-conversation-initiated`, `call-summary-ready`,
+`call-recap-send`, `app-stream-activity` and `workspace-integration-needs-reconnect`. Kinds whose
+subject has gone stale, such as call reminders and live calls, are left out.
+
+Each notification goes through the worker's Activity classifier and facts loader
+(`activityKindOf`, `loadActivityFacts`), so its subject, reason, tier, action, title, circle, card
+and agent kind are what a live write would produce. A notification the classifier would not turn
+into an item, such as new activity in a conversation the member is not part of, is dropped. The
+notifications of one subject become one item:
+
+- The notifications are merged oldest first with `applyActivityEvent`, the merge the live writer
+  uses, so the item carries every notification's reason and source key (up to
+  `ACTIVITY_ITEM_MAX_REASONS`), and its delete keys are the union of theirs. Withdrawing one
+  notification later (`removeActivityBySourceKeys`) drops only its reason, and the item clears
+  only when none is left, the way a live item behaves.
+- The strongest reason places the item (`placementOf`: needs you before worth knowing, then the
+  newest), and its notification supplies the item's id (`act_<notificationId>`).
+- With any unread notification the item arrives `new` with `newCount` set to the unread count.
+  Otherwise it arrives `seen`, with `seenAt` at the newest notification's time and `newCount` 1.
+- The insert skips duplicates on the member and subject, so an item that already exists, including
+  one the person marked done, is never touched.
+
+Metrics are `items` written and `notifications` read. A rerun reports `nothing_to_write`.
+
+### App event log
+
+`app-stream-log` carries the app events that arrived before `AppStreamLogEntry` existed into the
+circle's app log (see [App streams: The app log](/architecture/app-streams#the-app-log)). Ingest
+writes a log row for every new event, so the run only matters for older ones. Run it once for all
+workspaces after the deploy that adds the table; it does not depend on `circle-chat` or on the
+other definitions, and it can be rerun at any time. Until it has run, a circle's log holds only
+the events that arrived after the deploy.
+
+A record is one app stream. Discovery lists streams created up to the cutoff with their
+conversation count; a stream with no conversations is the preview skip `no_conversations`.
+Processing takes one page of 500 rows per step and checkpoints between steps:
+
+1. **Thread starts.** Every conversation of the stream created up to the cutoff gets a row with
+   `commentId` null, unless it already has one. The id is a ULID minted from the conversation's
+   `createdAt` and its id (`deterministicUlid`), so it sorts at the time the first event arrived.
+2. **Later events.** Every reply on those conversations whose author is one of the stream's own
+   personas (`Actor.kind = app` and the same `appStreamId`) gets a row. The id is the reply's
+   `TeamMessageBoardPostEvent` id, which is the ULID ingest minted on arrival, or a minted one when
+   that id is missing or not a ULID. A person's reply has a member author and is never selected.
+
+Rows are written through `writeAppStreamLogEntries`, the writer ingest uses, with `skipDuplicates`.
+A conversation the app logged itself is skipped in step 1 by its existing row, and a reply by the
+unique `commentId`, so a rerun writes nothing and reports `nothing_to_write`. Metrics are `threads`
+and `events` written. No product event is added.
+
+### Member sort names
+
+`member-sort-name` fills `member.sortName`, the key Everyone on `/people/all` pages A to Z by, for
+members that predate migration `20261206120000_member_sort_name`. Database triggers keep the column
+current for every join and rename after that migration (see
+[Database objects](/packages/database)), so the run only matters once. Run it for all workspaces
+straight after the deploy. Until it has run, older members share the empty sort name and list
+first, in id order, before everyone else; search by name misses them, though search by title
+still works.
+
+A record is one workspace. Discovery lists workspaces with members created at or before the cutoff
+whose `sortName` differs from `member_sort_name(name, firstName, lastName)`, with that count as
+`attributes.stale`. Processing rechecks scope (`missing_or_out_of_scope`) and rewrites those rows in
+one `UPDATE` through the same SQL function the triggers use, so it can never disagree with them. A
+rerun finds nothing and reports `already_complete`. The metric is `rowsUpdated`. It is invisible
+to people and adds no product event.
+
+### Latest link shares
+
+`circle-link-latest-shares` sets `ReferenceOccurrence.latestInCircle` for shares that predate
+migration `20261207120000_reference_occurrence_latest_in_circle`. The circle's Links list pages only
+marked shares, so until it has run, links shared before the deploy are missing from Links. The
+`reference_occurrence_latest` triggers keep the mark current for every share written, moved or
+deleted after that migration (see [Database objects](/packages/database)). Run it for all
+workspaces straight after the deploy.
+
+A record is one workspace. Discovery lists workspaces with a circle where
+`reference_occurrence_stale_latest(teamId, NULL)` returns rows, with their count as
+`attributes.stale`. Processing rechecks scope (`missing_or_out_of_scope`) and calls
+`reference_occurrence_refresh_latest(teamId, NULL)` for each of the workspace's circles, the same
+function the triggers use, so it can never disagree with them. The cutoff isn't used: rows written
+after the migration are already right, so the refresh leaves them alone. A rerun finds nothing and
+reports `already_complete`. The metric is `rowsUpdated`. It's invisible to people and adds no
+product event.
 
 ## Scope and preview
 
@@ -164,6 +481,15 @@ already persisted. Start a new ordinary execution run to discover the remaining 
 
 Definitions live under `apps/background-jobs/src/backfills/central`. Add one `defineBackfill`
 declaration and a static entry in `registry.ts`; no new Retool RPC or website screen is required.
+Keep the declaration, discovery and processing in `<name>.ts`, `<name>Discovery.ts` and
+`<name>Processing.ts`, with the test beside them.
+
+A data backfill for rows that predate a feature belongs here, not in a migration file or a
+one-off script. Pick the record so that one record is one bounded transaction (a circle, a
+workspace or a member, never a single reply), call the write path the app itself uses so the
+backfill cannot drift from it, insert with `skipDuplicates` or guard updates on the unfilled value
+so a rerun writes nothing, bound discovery and every write by the run's scope and cutoff, and say
+in the feature's docs what people see before the run and which flag it must precede.
 
 1. Supply a stable ID, integer version, title, description, primary completion sentence,
    `maxConcurrency`, and an annotated `Schema.Struct` for parameters. `defineBackfill` exports its
@@ -180,6 +506,9 @@ declaration and a static entry in `registry.ts`; no new Retool RPC or website sc
    Return `succeeded` with optional numeric metrics only after primary output exists, `skipped`
    with a safe reason, or `pending` with a JSON checkpoint. Use `BackfillItemFailed({ code })` for
    terminal record failures. Preserve defects and infrastructure failures for the runner.
+   A record whose work grows with its row count returns `pending` after each bounded transaction
+   and continues from the checkpoint on the next tick; `circleChatSurfacesProcessing.ts` is the
+   example.
 4. Provide additional services through `WorkerDependenciesLive` if necessary, then test all-product,
    single-workspace, and multiple-workspace discovery; cutoff and deletion behavior; replay;
    partial completion; and retry. Verify the unchanged catalog and RPCs expose the definition.

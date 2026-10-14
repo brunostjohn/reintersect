@@ -5,7 +5,6 @@ describe("settings navigation", () => {
   it("nests workspace agent settings under the Agents overview", () => {
     const navigation = getSettingsNavigation({
       isAdminOrOwner: true,
-      isDesktop: false,
       pendingInvitesCount: 0,
       hasAgentsFeatureFlag: true,
       agentsLabel: "Agents",
@@ -27,7 +26,6 @@ describe("settings navigation", () => {
   it("keeps the workspace Agents entry visible without the agents feature flag", () => {
     const navigation = getSettingsNavigation({
       isAdminOrOwner: true,
-      isDesktop: false,
       pendingInvitesCount: 0,
       hasAgentsFeatureFlag: false,
       agentsLabel: "Agents",
@@ -47,7 +45,6 @@ describe("settings navigation", () => {
   it("keeps workspace agent settings admin-only", () => {
     const navigation = getSettingsNavigation({
       isAdminOrOwner: false,
-      isDesktop: false,
       pendingInvitesCount: 0,
       hasAgentsFeatureFlag: true,
       agentsLabel: "Agents",
@@ -60,14 +57,12 @@ describe("settings navigation", () => {
   it("offers workspace emoji settings to every member", () => {
     const navigation = getSettingsNavigation({
       isAdminOrOwner: false,
-      isDesktop: false,
       pendingInvitesCount: 0,
       agentsLabel: "Agents",
     });
     const workspace = navigation.find(({ id }) => id === "workspace");
 
     expect(workspace?.subsections.map(({ id }) => id)).toEqual([
-      "workspace-profile",
       "workspace-emoji",
       "workspace-referrals",
     ]);
@@ -78,11 +73,10 @@ describe("settings navigation", () => {
     );
   });
 
-  it("offers Referrals to every member, after Invites for admins", () => {
+  it("offers Referrals to every member, after Members for admins", () => {
     const workspaceIds = (isAdminOrOwner: boolean) =>
       getSettingsNavigation({
         isAdminOrOwner,
-        isDesktop: false,
         pendingInvitesCount: 0,
         agentsLabel: "Agents",
       })
@@ -91,13 +85,12 @@ describe("settings navigation", () => {
     const adminIds = workspaceIds(true);
 
     expect(workspaceIds(false)).toContain("workspace-referrals");
-    expect(adminIds.indexOf("workspace-referrals")).toBe(adminIds.indexOf("invites") + 1);
+    expect(adminIds.indexOf("workspace-referrals")).toBe(adminIds.indexOf("members") + 1);
   });
 
   it("offers the Imports section to admins while Slack import is on", () => {
     const navigation = getSettingsNavigation({
       isAdminOrOwner: true,
-      isDesktop: false,
       pendingInvitesCount: 0,
       hasChatImportFeatureFlag: true,
       agentsLabel: "Agents",
@@ -118,13 +111,11 @@ describe("settings navigation", () => {
   it("hides the Imports section without the flag or admin rights", () => {
     const withoutFlag = getSettingsNavigation({
       isAdminOrOwner: true,
-      isDesktop: false,
       pendingInvitesCount: 0,
       agentsLabel: "Agents",
     });
     const withoutAdmin = getSettingsNavigation({
       isAdminOrOwner: false,
-      isDesktop: false,
       pendingInvitesCount: 0,
       hasChatImportFeatureFlag: true,
       agentsLabel: "Agents",
@@ -142,7 +133,6 @@ describe("settings navigation", () => {
     const workspaceIds = (isAdminOrOwner: boolean) =>
       getSettingsNavigation({
         isAdminOrOwner,
-        isDesktop: false,
         pendingInvitesCount: 0,
         hasCallsFeatureFlag: true,
         agentsLabel: "Agents",
@@ -151,7 +141,6 @@ describe("settings navigation", () => {
         ?.subsections.map(({ id }) => id);
 
     expect(workspaceIds(false)).toEqual([
-      "workspace-profile",
       "workspace-emoji",
       "workspace-calls",
       "workspace-referrals",
@@ -162,7 +151,6 @@ describe("settings navigation", () => {
   it("hides the Calls section while calls are off", () => {
     const navigation = getSettingsNavigation({
       isAdminOrOwner: true,
-      isDesktop: false,
       pendingInvitesCount: 0,
       agentsLabel: "Agents",
     });
@@ -174,7 +162,6 @@ describe("settings navigation", () => {
   it("offers personal Public links after MCP and the admin page after Integrations", () => {
     const navigation = getSettingsNavigation({
       isAdminOrOwner: true,
-      isDesktop: false,
       pendingInvitesCount: 0,
       hasPublicLinksFeatureFlag: true,
       agentsLabel: "Agents",
@@ -209,7 +196,6 @@ describe("settings navigation", () => {
     const sectionIds = (options: { isAdminOrOwner: boolean; hasPublicLinksFeatureFlag: boolean }) =>
       getSettingsNavigation({
         ...options,
-        isDesktop: false,
         pendingInvitesCount: 0,
         agentsLabel: "Agents",
       }).flatMap(({ subsections }) => subsections.map(({ id }) => id));
@@ -238,7 +224,6 @@ describe("settings navigation", () => {
     const connection = { state: "connected" as const, kind: "slack" as const };
     const navigation = getSettingsNavigation({
       isAdminOrOwner: false,
-      isDesktop: false,
       pendingInvitesCount: 0,
       agentsLabel: "Agents",
       memberCircles: [
@@ -260,7 +245,6 @@ describe("settings navigation", () => {
     const connection = { state: "external" as const };
     const navigation = getSettingsNavigation({
       isAdminOrOwner: false,
-      isDesktop: false,
       pendingInvitesCount: 0,
       agentsLabel: "Agents",
       memberCircles: [
@@ -279,7 +263,6 @@ describe("settings navigation", () => {
     const personalOf = (hasPassport: boolean) =>
       getSettingsNavigation({
         isAdminOrOwner: false,
-        isDesktop: false,
         pendingInvitesCount: 0,
         hasPassport,
         agentsLabel: "Agents",
@@ -292,5 +275,35 @@ describe("settings navigation", () => {
     ).toEqual(["profile", "passport"]);
     expect(personalOf(true)[1]).toMatchObject({ href: "/passport?from=settings" });
     expect(personalOf(false).some(({ id }) => id === "passport")).toBe(false);
+  });
+
+  it("folds invites into Members and carries the pending badge there", () => {
+    const workspace = getSettingsNavigation({
+      isAdminOrOwner: true,
+      pendingInvitesCount: 3,
+      agentsLabel: "Agents",
+    }).find(({ id }) => id === "workspace");
+    const ids = workspace?.subsections.map(({ id }) => id) ?? [];
+
+    expect(ids).not.toContain("invites");
+    expect(ids).not.toContain("workspace-profile");
+    expect(workspace?.subsections.find(({ id }) => id === "members")).toMatchObject({
+      href: "/settings/workspace/members",
+      badge: 3,
+    });
+  });
+
+  it("offers Notifications to every member, on the web and the desktop app", () => {
+    const personal = getSettingsNavigation({
+      isAdminOrOwner: false,
+      pendingInvitesCount: 0,
+      agentsLabel: "Agents",
+    }).find(({ id }) => id === "personal");
+
+    expect(personal?.subsections).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "notifications", href: "/settings/notifications" }),
+      ]),
+    );
   });
 });

@@ -20,11 +20,21 @@ export const unwidenedOf = (
   sources: readonly CircleDraftChannel[],
 ) => Array.filter(sources, ({ id }) => !widened.has(id));
 
+export const isExistingCircle = ({
+  isGeneral,
+  existingTeamId,
+}: Pick<CircleDraftGroup, "isGeneral" | "existingTeamId">) => !isGeneral && existingTeamId !== null;
+
 export const effectiveVisibility = (
-  { isGeneral, visibility }: Pick<CircleDraftGroup, "isGeneral" | "visibility">,
+  group: Pick<CircleDraftGroup, "isGeneral" | "visibility" | "existingTeamId">,
   unwidened: number,
-): CircleVisibility =>
-  isGeneral || (visibility === "public" && unwidened === 0) ? "public" : "private";
+): CircleVisibility => {
+  if (isExistingCircle(group)) return group.visibility;
+
+  return group.isGeneral || (group.visibility === "public" && unwidened === 0)
+    ? "public"
+    : "private";
+};
 
 interface SourceNamesOptions {
   readonly names: readonly string[];

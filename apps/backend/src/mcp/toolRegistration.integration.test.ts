@@ -190,6 +190,8 @@ describe("MCP HTTP transport", () => {
       "ListCircleBookmarks",
       "GetConversations",
       "GetConversation",
+      "ReadCircleChat",
+      "ReadAppLog",
       "SearchMemories",
       "ExploreRelations",
       "Remember",

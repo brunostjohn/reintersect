@@ -25,6 +25,13 @@ export {
 } from "#calls/relationship/snapshot";
 export { CallScheduling } from "#calls/scheduling";
 export { CallSideEffectsLive } from "#calls/sideEffects";
+export { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
+export { StructuringScheduling } from "#circleChat/jobs/scheduling";
+export {
+  type ConversationStatusEvent,
+  STATUS_EVENT_JOB_OPTIONS,
+  statusEventKey,
+} from "#circleChat/status/schema";
 export {
   ORIGIN_ACTOR_SELECT,
   type OriginActor,
@@ -42,6 +49,7 @@ export {
   type ScheduleChatConversionNoticeOptions,
   scheduleChatConversionNotice,
 } from "#connect/chat/conversionNotice";
+export { clearActivityForActs, clearAgentQuestionForAll } from "#lib/notifications/activityWriter";
 export { refreshProfilesPromptly } from "#memory/followups";
 export { MemorySchedulerLive } from "#memory/scheduler";
 export { MemoryScheduling } from "#memory/scheduling";

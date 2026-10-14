@@ -1,12 +1,18 @@
 import type { MemoryLinkedRecord } from "#memory/sourceLinks";
 import { describe, expect, it } from "@effect/vitest";
-import { HashMap, HashSet, Option } from "effect";
+import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+import { createAllDbsLayer, FRENS_TEAM_ID } from "@reintersect/zero/test";
+import { Array, Effect, HashMap, HashSet, Option, Order } from "effect";
+import { REPLY_EVENT_SELECT } from "#memory/postEntries";
 import {
   firstPostMemoryRun,
+  loadPostFirewall,
   postEntryLinks,
   postRunEnd,
   postRunReadScopes,
 } from "#memory/postFirewall";
+import { seedConnectedCircle } from "#testFixtures/connectedCircles";
 
 const ORGANIZATION_ID = "org-1";
 const TEAM_ID = "circle-1";
@@ -114,4 +120,99 @@ describe("postEntryLinks", () => {
     expect(postEntryLinks({ firewall, key: "e1", links })).toStrictEqual([shared]);
     expect(postEntryLinks({ firewall, key: "e2", links })).toStrictEqual([issue]);
   });
+});
+
+const CHAT_POST_ID = "firewall-chat-post";
+
+const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
+
+const said = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+describe("loadPostFirewall", () => {
+  it.effect(
+    "keeps a conversation that came from chat local to this workspace's memory",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.actor.upsert({
+          where: { id: CIRCLE_AGENT_ACTOR_ID },
+          create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+          update: {},
+        });
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: CHAT_POST_ID,
+            teamId: FRENS_TEAM_ID,
+            authorId: CIRCLE_AGENT_ACTOR_ID,
+            fromChat: true,
+            title: EMPTY_DOC,
+            content: EMPTY_DOC,
+          },
+        });
+        yield* db.teamMessageBoardPostComment.createMany({
+          data: [
+            {
+              id: "firewall-said",
+              postId: CHAT_POST_ID,
+              teamId: FRENS_TEAM_ID,
+              authorId: BRUNO_MEMBER_ID,
+              content: said("Thursday works."),
+            },
+            {
+              id: "firewall-internal",
+              postId: CHAT_POST_ID,
+              teamId: FRENS_TEAM_ID,
+              authorId: BRUNO_MEMBER_ID,
+              content: said("Our margin is thin."),
+              internal: true,
+            },
+          ],
+        });
+        yield* db.teamMessageBoardPostEvent.createMany({
+          data: [
+            {
+              id: "firewall-e1",
+              replyId: "firewall-said",
+              rootPostId: CHAT_POST_ID,
+              sortPath: "a",
+            },
+            {
+              id: "firewall-e2",
+              replyId: "firewall-internal",
+              rootPostId: CHAT_POST_ID,
+              sortPath: "b",
+            },
+          ],
+        });
+
+        const events = yield* db.teamMessageBoardPostEvent.findMany({
+          where: { rootPostId: CHAT_POST_ID },
+          orderBy: { sortPath: "asc" },
+          select: REPLY_EVENT_SELECT,
+        });
+        const root = {
+          id: CHAT_POST_ID,
+          appStreamId: null,
+          author: { kind: "agent" as const },
+          teamId: FRENS_TEAM_ID,
+        };
+
+        expect(yield* loadPostFirewall(root, events)).toStrictEqual(Option.none());
+
+        yield* seedConnectedCircle(FRENS_TEAM_ID);
+
+        const local = Option.getOrThrow(yield* loadPostFirewall(root, events));
+
+        expect(Array.sort(HashSet.toValues(local), Order.string)).toStrictEqual([
+          CHAT_POST_ID,
+          "firewall-e1",
+          "firewall-e2",
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
 });

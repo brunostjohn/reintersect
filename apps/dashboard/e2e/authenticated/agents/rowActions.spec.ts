@@ -54,7 +54,7 @@ const createEchoConversation = async (page: Page, prompt: string) => {
 };
 
 const conversationRow = (page: Page, conversationId: string) =>
-  page.locator(`a[data-testid="agentConversationRow"][href="/agents/${conversationId}"]`);
+  page.locator(`[data-testid="agentConversationRow"][data-conversation-id="${conversationId}"]`);
 
 const sidebarConversationLink = (page: Page, conversationId: string) =>
   page
@@ -73,7 +73,7 @@ const expectSidebarRenameDisabled = async (page: Page, conversationId: string) =
 
   const item = activeSidebarItem(page);
 
-  await expect(item.getByTestId("agentButton")).toContainText("New Chat", { timeout: 30_000 });
+  await expect(item.getByTestId("agentButton")).toContainText("New chat", { timeout: 30_000 });
   await item.hover();
   await item.getByRole("button", { name: "Conversation actions" }).click();
 

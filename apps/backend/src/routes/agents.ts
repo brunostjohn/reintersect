@@ -21,10 +21,11 @@ import { GenericError } from "@reintersect/effect/errors";
 import {
   PosthogService,
   RecentActivity,
+  type RecentActivityKind,
   readCodingRepositories,
 } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
-import { Array, Clock, Effect, Layer, Option, pipe } from "effect";
+import { Array, Clock, Effect, HashSet, Layer, Option, pipe } from "effect";
 import { CurrentPaid } from "#client";
 import { UnauthorizedError } from "#errors/index";
 import { memoryExtrasEnabled } from "#memoryExtrasFlag";
@@ -32,6 +33,13 @@ import { AgentsRPC } from "#rpc";
 import { workspaceCodingMemory } from "#workspaceCodingMemory";
 
 export const RECENT_ACTIVITY_RESPONSE_LIMIT = 50;
+
+const SUGGESTION_ACTIVITY_KINDS = HashSet.make<ReadonlyArray<RecentActivityKind>>(
+  "postCreated",
+  "postEdited",
+  "postViewed",
+  "replyCreated",
+);
 
 const REPOSITORY_MEMORY_FACT_LIMIT = 3;
 
@@ -236,7 +244,14 @@ export const AgentsRPCLive = AgentsRPC.toLayer(
         const now = yield* Clock.currentTimeMillis;
         const entries = yield* activity.list(member.id);
 
-        return { now, entries: Array.take(entries, RECENT_ACTIVITY_RESPONSE_LIMIT) };
+        return {
+          now,
+          entries: pipe(
+            entries,
+            Array.filter(({ kind }) => HashSet.has(SUGGESTION_ACTIVITY_KINDS, kind)),
+            Array.take(RECENT_ACTIVITY_RESPONSE_LIMIT),
+          ),
+        };
       }),
       ListCodingRepositories: Effect.fn("agents.listCodingRepositories")(function* () {
         const { org, user } = yield* CurrentPaid;

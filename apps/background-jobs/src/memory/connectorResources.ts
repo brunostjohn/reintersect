@@ -6,6 +6,7 @@ import {
 } from "@reintersect/effect/schema";
 import { connectorResourceDetails } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Match, Option, pipe, Record } from "effect";
+import { scheduleWorkStateChange } from "#circleChat/status/work";
 import { bindableConnectorPostIds } from "#memory/connectorResourceLinks";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 
@@ -111,24 +112,20 @@ export const upsertConnectorResource = Effect.fn("memory.connectorResources.upse
   return id;
 });
 
-export const syncConnectorResources = Effect.fn("memory.connectorResources.sync")(function* ({
+const bindLinkedPosts = Effect.fn("memory.connectorResources.bindLinked")(function* ({
   event,
   organizationId,
 }: ConnectorResourceEventOptions) {
   const db = yield* PrismaService;
 
-  const connectorResourceId = yield* upsertConnectorResource({ event, organizationId });
-
   const linked = yield* bindableConnectorPostIds({ event, organizationId });
 
-  if (Array.isEmptyReadonlyArray(linked)) return connectorResourceId;
+  if (Array.isEmptyReadonlyArray(linked)) return;
 
   const posts = yield* db.teamMessageBoardPost.findMany({
     where: { id: { in: linked }, team: { orgId: organizationId } },
     select: { id: true },
   });
-
-  if (Array.isEmptyReadonlyArray(posts)) return connectorResourceId;
 
   yield* Effect.forEach(
     posts,
@@ -145,6 +142,38 @@ export const syncConnectorResources = Effect.fn("memory.connectorResources.sync"
         update: {},
       }),
     { discard: true },
+  );
+});
+
+const RESOURCE_STATUS_SELECT = { state: true, details: true } as const;
+
+export const syncConnectorResources = Effect.fn("memory.connectorResources.sync")(function* ({
+  event,
+  organizationId,
+}: ConnectorResourceEventOptions) {
+  const db = yield* PrismaService;
+
+  const previous = yield* db.connectorResource.findUnique({
+    where: { organizationId_externalRef: { organizationId, externalRef: event.externalRef } },
+    select: RESOURCE_STATUS_SELECT,
+  });
+  const connectorResourceId = yield* upsertConnectorResource({ event, organizationId });
+
+  yield* bindLinkedPosts({ event, organizationId });
+
+  const next = yield* db.connectorResource.findUnique({
+    where: { id: connectorResourceId },
+    select: RESOURCE_STATUS_SELECT,
+  });
+
+  yield* Effect.transposeMapOption(Option.fromNullable(next), (written) =>
+    scheduleWorkStateChange({
+      organizationId,
+      externalRef: event.externalRef,
+      previous: Option.fromNullable(previous),
+      next: written,
+      atMs: new Date(event.updatedAt).getTime(),
+    }),
   );
 
   return connectorResourceId;

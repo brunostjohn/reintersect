@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
+import type { Audience } from "#ai/tools/audience";
 import type { CircleAgentRequestImage } from "./contextTypes";
-import type { CircleAudience } from "./toolkitTypes";
 import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { CurrentUser } from "@reintersect/effect/services";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic";
@@ -29,7 +29,7 @@ interface RequestImageMember {
 
 interface LoadRequestImagesOptions {
   readonly content: JSONContent;
-  readonly audience: CircleAudience;
+  readonly audience: Audience;
   readonly member: RequestImageMember;
   readonly acceptsImages: boolean;
 }

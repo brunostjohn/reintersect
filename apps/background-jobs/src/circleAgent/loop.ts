@@ -1,9 +1,9 @@
 import type { AiGenerationError } from "@reintersect/effect/errors";
-import type { AiPromptRef } from "@reintersect/effect/services";
 import type { StopCondition, ToolSet } from "ai";
 import type { GenerationObservability } from "#ai/generationObservability";
 import type { MemorySubscriptionFallbackReason } from "#memory/types";
 import type {
+  CircleAgentLoopLabel,
   CircleAgentLoopResult,
   CircleAgentModelRoute,
   RunCircleAgentLoopOptions,
@@ -11,11 +11,13 @@ import type {
 } from "./loopTypes";
 import { ModelProvider } from "@reintersect/database";
 import { classifyGenerationCause, streamText } from "@reintersect/effect/ai";
+import { UserModelCredentials } from "@reintersect/effect/services";
 import { isStepCount } from "ai";
 import { Array, Clock, Effect, Either, HashSet, Match, Option, Ref, Schema, Stream } from "effect";
 import { routeAgentInstructions } from "#ai/agentInstructions";
 import { failOnProviderErrorParts } from "#ai/agentStream";
 import { agentTelemetryIntegrations } from "#ai/agentTelemetry";
+import { createFixtureAdapter } from "#ai/fixtureModel";
 import { subscriptionAdapter } from "#ai/subscription/adapter";
 import { withSubscriptionFailure } from "#memory/subscriptionExtraction";
 import { CIRCLE_AGENT_ANSWER_FROM_STEP, CIRCLE_AGENT_MAX_STEPS } from "./bounds";
@@ -23,16 +25,18 @@ import { CircleAgentModelFailedError, CircleAgentModelUnavailableError } from ".
 import { circleAgentModelGap, routeAcceptsImages } from "./model";
 import { CIRCLE_AGENT_PROMPT_VERSION } from "./prompt";
 
-const CIRCLE_AGENT_PROMPT_REF = {
-  name: "circle-agent",
-  version: CIRCLE_AGENT_PROMPT_VERSION,
-} satisfies AiPromptRef;
-
-const CIRCLE_AGENT_OBSERVABILITY = {
+const CIRCLE_AGENT_LOOP_LABEL = {
   spanName: "circle_agent_turn",
-  prompt: CIRCLE_AGENT_PROMPT_REF,
-  properties: { feature: "circle-agent", max_steps: CIRCLE_AGENT_MAX_STEPS },
-} satisfies GenerationObservability;
+  feature: "circle-agent",
+  prompt: { name: "circle-agent", version: CIRCLE_AGENT_PROMPT_VERSION },
+} satisfies CircleAgentLoopLabel;
+
+const loopObservability = ({ spanName, feature, prompt }: CircleAgentLoopLabel) =>
+  ({
+    spanName,
+    prompt,
+    properties: { feature, max_steps: CIRCLE_AGENT_MAX_STEPS },
+  }) satisfies GenerationObservability;
 
 const CODEX_LOOP_PROVIDER_OPTIONS = { openai: { strictJsonSchema: false, store: false } };
 
@@ -82,16 +86,30 @@ const streamLoop = Effect.fn("circleAgent.loop.stream")(function* (options: Stre
   const { route, instructions, tools, stopToolNames, progress } = options;
   const routed = routeAgentInstructions(route.modelProvider, instructions);
   const stopTools = HashSet.fromIterable(stopToolNames);
+  const observability = loopObservability(options.label ?? CIRCLE_AGENT_LOOP_LABEL);
 
-  const settings = yield* subscriptionAdapter({
-    instructions: routed.codexAdapter,
-    model: route.model,
-    modelProvider: route.modelProvider,
-    reasoningEffort: route.reasoningEffort,
-    userId: route.userId,
-  });
+  const fixtureModels = yield* UserModelCredentials.agentFixtureModelsEnabled;
+
+  const settings = yield* Effect.if(
+    fixtureModels && UserModelCredentials.isFixtureModelId(route.model.id),
+    {
+      onTrue: () =>
+        Effect.succeed({
+          model: createFixtureAdapter()(route.model.id),
+          providerOptions: undefined,
+        }),
+      onFalse: () =>
+        subscriptionAdapter({
+          instructions: routed.codexAdapter,
+          model: route.model,
+          modelProvider: route.modelProvider,
+          reasoningEffort: route.reasoningEffort,
+          userId: route.userId,
+        }),
+    },
+  );
   const integrations = yield* agentTelemetryIntegrations({
-    ...CIRCLE_AGENT_OBSERVABILITY,
+    ...observability,
     modelProvider: route.modelProvider,
     modelParameters: { reasoning_effort: route.reasoningEffort },
   });
@@ -113,7 +131,7 @@ const streamLoop = Effect.fn("circleAgent.loop.stream")(function* (options: Stre
     stopWhen: [outcomeRecorded(stopTools), isStepCount(CIRCLE_AGENT_MAX_STEPS)],
     telemetry: {
       isEnabled: true,
-      functionId: CIRCLE_AGENT_OBSERVABILITY.spanName,
+      functionId: observability.spanName,
       recordInputs: false,
       recordOutputs: false,
       integrations,

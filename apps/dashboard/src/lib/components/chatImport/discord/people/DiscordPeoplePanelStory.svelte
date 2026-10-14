@@ -3,7 +3,7 @@
   import type { ChatImportPersonRow, ChatImportRow } from "$lib/components/chatImport/types";
   import type { ConfirmDiscordPeopleResult, PickableMember } from "./types";
   import { setIsPhoneContext } from "@reintersect/ui";
-  import { Option } from "effect";
+  import { Option, Predicate } from "effect";
   import { setContext, untrack } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import DiscordPeoplePanel from "./DiscordPeoplePanel.svelte";
@@ -43,9 +43,14 @@
     return { current: rows, details: COMPLETE };
   };
 
-  setStoryZero((queryName) => {
+  const NO_MEMBERS: readonly PickableMember[] = [];
+
+  const firstPage = (args: unknown) => Predicate.hasProperty(args, "start") && args.start === null;
+
+  setStoryZero((queryName, args) => {
     if (queryName === "chatImports.people") return viewOf(state, people);
-    if (queryName === "orgs.orgMembers") return viewOf(membersState, members);
+    if (queryName === "orgs.memberPage")
+      return viewOf(membersState, firstPage(args) ? members : NO_MEMBERS);
 
     return { current: undefined, details: COMPLETE };
   });

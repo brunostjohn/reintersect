@@ -278,4 +278,81 @@ describe("SendCallReminder", () => {
       expect(yield* posthog.getCapturedEvents).toStrictEqual([]);
     }).pipe(Effect.provide(reminderTestLayer(scheduledCall, { readOnly: true }))),
   );
+
+  it.effect("reminds each of the two people of a planned call between them, with no emails", () =>
+    Effect.gen(function* () {
+      const notifications = yield* NotificationsTest;
+      const resend = yield* ResendTest;
+      const posthog = yield* PosthogTest;
+
+      yield* runReminder;
+
+      expect(yield* notifications.getScheduledNotifications).toStrictEqual([
+        expect.objectContaining({
+          id: "call-reminder",
+          payload: { callId: CALL_ID, declinedMemberIds: [], recipientMemberId: CALL_CREATOR_ID },
+          idempotencyKey: `${CALL_ID}-${SCHEDULED_FOR.getTime()}-${CALL_CREATOR_ID}`,
+        }),
+        expect.objectContaining({
+          id: "call-reminder",
+          payload: { callId: CALL_ID, declinedMemberIds: [], recipientMemberId: "member-partner" },
+          idempotencyKey: `${CALL_ID}-${SCHEDULED_FOR.getTime()}-member-partner`,
+        }),
+      ]);
+      expect(yield* resend.getSentEmails).toStrictEqual([]);
+      expect(lastTime.calls).toStrictEqual([]);
+      expect(yield* posthog.getCapturedEvents).toContainEqual(
+        expect.objectContaining({
+          event: "call_reminder_sent",
+          properties: expect.objectContaining({
+            call_id: CALL_ID,
+            invite_count: 0,
+            last_time_source: "none",
+          }),
+        }),
+      );
+    }).pipe(
+      Effect.provide(
+        reminderTestLayer({
+          ...scheduledCall,
+          teamId: null,
+          postId: null,
+          post: null,
+          team: null,
+          invites: [],
+          participants: [],
+          dmMemberAId: CALL_CREATOR_ID,
+          dmMemberBId: "member-partner",
+        }),
+      ),
+    ),
+  );
+
+  it.effect("does not remind the person who said they can't make a call between two people", () =>
+    Effect.gen(function* () {
+      const notifications = yield* NotificationsTest;
+
+      yield* runReminder;
+
+      expect(yield* notifications.getScheduledNotifications).toStrictEqual([
+        expect.objectContaining({
+          payload: { callId: CALL_ID, declinedMemberIds: [], recipientMemberId: CALL_CREATOR_ID },
+        }),
+      ]);
+    }).pipe(
+      Effect.provide(
+        reminderTestLayer({
+          ...scheduledCall,
+          teamId: null,
+          postId: null,
+          post: null,
+          team: null,
+          invites: [],
+          participants: [{ memberId: "member-partner" }],
+          dmMemberAId: CALL_CREATOR_ID,
+          dmMemberBId: "member-partner",
+        }),
+      ),
+    ),
+  );
 });

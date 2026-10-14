@@ -5,6 +5,7 @@ import { actorIdentity } from "$lib/identity/actorIdentity";
 import ReplyMeta from "./ReplyMeta.svelte";
 
 vi.mock("$lib/utils", () => ({
+  dev: false,
   wrapApollo: (key?: string | null) => (key ? `https://apollo.test/${key}` : undefined),
 }));
 

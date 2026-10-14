@@ -1,9 +1,11 @@
 import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import type { NotificationLineBreaks, NotificationTextPart } from "./types";
+import { m } from "@reintersect/copy/messages";
+import { conversationTitleText } from "@reintersect/effect/utils";
 import { hasNode } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, pipe } from "effect";
+import { Array, Effect, Option, pipe, String } from "effect";
 import { inlineNotificationNodes, truncateInline } from "./notificationInline";
 
 interface NotificationTextOptions {
@@ -23,6 +25,25 @@ export const text = (value: string): NotificationTextPart => ({ kind: "text", te
 export const inline = (document: JSONContent): NotificationTextPart => ({
   kind: "inline",
   document,
+});
+
+interface ConversationTitleSource {
+  readonly title: JSONContent;
+  readonly aiGeneratedTitle: string | null;
+}
+
+export const conversationTitleParts = Effect.fn("notifications.conversationTitleParts")(function* ({
+  title,
+  aiGeneratedTitle,
+}: ConversationTitleSource) {
+  const written = yield* convertToPlainText("title", title);
+
+  const plain = Option.getOrElse(
+    conversationTitleText({ written, machine: aiGeneratedTitle }),
+    () => m.common_labels_untitled_post(),
+  );
+
+  return { plain, part: String.isNonEmpty(written.trim()) ? inline(title) : text(plain) };
 });
 
 export const notificationText = Effect.fn("notifications.notificationText")(function* (

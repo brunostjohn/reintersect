@@ -119,9 +119,9 @@
           >
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-medium leading-tight">
-                {#each highlightSubsequence(note.title, normalizedQuery) as part, index (index)}
-                  <span class:text-foreground={part.matched} class:font-bold={part.matched}
-                    >{part.character}</span
+                {#each highlightSubsequence(note.title, normalizedQuery) as run, index (index)}
+                  <span class:text-foreground={run.matched} class:font-bold={run.matched}
+                    >{run.text}</span
                   >
                 {/each}
               </span>

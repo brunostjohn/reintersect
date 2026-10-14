@@ -1,6 +1,6 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
-  import { PushNotifications } from "$lib/components/ui/settings/parts/user";
+  import { NotificationSettings } from "$lib/components/ui/settings/parts/user";
   import { useTitle } from "$lib/hooks";
 
   useTitle((titleStore) => {
@@ -8,4 +8,4 @@
   });
 </script>
 
-<PushNotifications />
+<NotificationSettings />

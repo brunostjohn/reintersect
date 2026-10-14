@@ -81,6 +81,7 @@ interface SeedReply {
 interface SeedRepliesOptions {
   readonly db: PrismaClient;
   readonly postId: string;
+  readonly teamId: string;
   readonly startedAt: Date;
   readonly replies: readonly SeedReply[];
   readonly replyGapMinutes?: number;
@@ -89,6 +90,7 @@ interface SeedRepliesOptions {
 export const seedReplies = async ({
   db,
   postId,
+  teamId,
   startedAt,
   replies,
   replyGapMinutes = REPLY_GAP_MINUTES,
@@ -107,6 +109,7 @@ export const seedReplies = async ({
       return {
         id: replyIds[index],
         postId,
+        teamId,
         authorId: reply.author,
         repliesToId: reply.threadOf === undefined ? null : replyIds[reply.threadOf],
         content: reply.document ?? textDocument(reply.text),
@@ -158,7 +161,7 @@ export const seedConversation = async ({
     },
   });
 
-  return seedReplies({ db, postId, startedAt: createdAt, replies, replyGapMinutes });
+  return seedReplies({ db, postId, teamId, startedAt: createdAt, replies, replyGapMinutes });
 };
 
 export const METRICS_EMAIL_POST_ID = "convo-metrics-email";
@@ -188,6 +191,7 @@ export const seedConversationFixtures = async ({
 }: SeedConversationFixturesOptions) => {
   await seedReplies({
     db,
+    teamId,
     postId: launchRetroPostId,
     startedAt: new Date("2026-06-18T17:00:00.000Z"),
     replies: [
@@ -226,6 +230,7 @@ export const seedConversationFixtures = async ({
 
   await seedReplies({
     db,
+    teamId,
     postId: summerPlanningPostId,
     startedAt: new Date("2026-06-23T10:00:00.000Z"),
     replies: [

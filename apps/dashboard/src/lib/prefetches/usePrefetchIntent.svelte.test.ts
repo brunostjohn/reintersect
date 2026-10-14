@@ -1,15 +1,23 @@
 import { render } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import PrefetchIntentHarness from "./PrefetchIntentHarness.test.svelte";
-import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "./usePrefetchIntent.svelte";
+import {
+  INTENT_PREFETCH_BUDGET,
+  INTENT_PREFETCH_TTL,
+  PREFETCH_INTENT_REST_MS,
+  usePrefetchIntent,
+} from "./usePrefetchIntent.svelte";
 
 interface PointerOptions {
   button?: number;
   isPrimary?: boolean;
   pointerType?: string;
+  movementX?: number;
   target?: EventTarget;
 }
+
+const detachers: Array<() => void> = [];
 
 const setup = async () => {
   const onIntent = vi.fn();
@@ -21,40 +29,96 @@ const setup = async () => {
   document.body.append(row);
 
   const detach = intent.attach(row);
+  detachers.push(detach);
   await tick();
 
   const pointer = (type: string, options: PointerOptions = {}) => {
-    const { button = 0, isPrimary = true, pointerType = "mouse", target = row } = options;
+    const {
+      button = 0,
+      isPrimary = true,
+      pointerType = "mouse",
+      movementX = 0,
+      target = row,
+    } = options;
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperty(event, "pointerType", { value: pointerType });
     Object.defineProperty(event, "isPrimary", { value: isPrimary });
     Object.defineProperty(event, "button", { value: button });
+    Object.defineProperty(event, "movementX", { value: movementX });
+    Object.defineProperty(event, "movementY", { value: 0 });
     target.dispatchEvent(event);
     return event;
   };
 
-  return { action, detach, intent, link, onIntent, pointer, row };
+  const hover = (pointerType = "mouse") => {
+    pointer("pointerenter", { pointerType });
+    pointer("pointermove", { pointerType, movementX: 3 });
+    vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
+  };
+
+  return { action, detach, hover, intent, link, onIntent, pointer, row };
 };
 
-afterEach(() => document.body.replaceChildren());
+beforeEach(() => {
+  vi.useFakeTimers();
+});
 
-test("hover intent releases on exit and can warm the same target again", async () => {
-  const { intent, onIntent, pointer } = await setup();
+afterEach(() => {
+  for (const detach of detachers.splice(0)) detach();
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
+
+test("hover arms after the pointer rests and releases on exit", async () => {
+  const { hover, intent, onIntent, pointer } = await setup();
   expect(INTENT_PREFETCH_TTL).toBe("2m");
   expect(intent.active).toBe(false);
 
   pointer("pointerenter");
+  pointer("pointermove", { movementX: 4 });
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS - 1);
+  expect(intent.active).toBe(false);
+  expect(onIntent).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(1);
   expect(intent.active).toBe(true);
+  expect(onIntent).toHaveBeenCalledOnce();
+
   pointer("pointerleave");
   expect(intent.active).toBe(false);
-  pointer("pointerenter");
+  hover();
   expect(intent.active).toBe(true);
   expect(onIntent).toHaveBeenCalledTimes(2);
 });
 
-test("pointer exit preserves keyboard focus, including focus moving within the row", async () => {
-  const { action, intent, link, pointer } = await setup();
+test("a moving pointer restarts the rest and an exit drops it", async () => {
+  const { intent, pointer } = await setup();
+
+  pointer("pointermove", { movementX: 2 });
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS - 20);
+  pointer("pointermove", { movementX: 2 });
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS - 20);
+  expect(intent.active).toBe(false);
+
+  pointer("pointerleave");
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS * 2);
+  expect(intent.active).toBe(false);
+});
+
+test("a list scrolling under a still pointer never arms hover", async () => {
+  const { intent, onIntent, pointer } = await setup();
+
   pointer("pointerenter");
+  pointer("pointermove", { movementX: 0 });
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS * 4);
+
+  expect(intent.active).toBe(false);
+  expect(onIntent).not.toHaveBeenCalled();
+});
+
+test("pointer exit preserves keyboard focus, including focus moving within the row", async () => {
+  const { action, hover, intent, link, pointer } = await setup();
+  hover();
   link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   pointer("pointerleave");
   expect(intent.active).toBe(true);
@@ -65,10 +129,13 @@ test("pointer exit preserves keyboard focus, including focus moving within the r
   expect(intent.active).toBe(false);
 });
 
-test("focus exit preserves hover until the pointer also leaves", async () => {
-  const { intent, link, pointer } = await setup();
+test("focus arms at once and its exit preserves hover until the pointer also leaves", async () => {
+  const { hover, intent, link, onIntent, pointer } = await setup();
   link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-  pointer("pointerenter");
+  expect(intent.active).toBe(true);
+  expect(onIntent).toHaveBeenCalledOnce();
+
+  hover();
   link.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: document.body }));
   expect(intent.active).toBe(true);
   pointer("pointerleave");
@@ -76,11 +143,11 @@ test("focus exit preserves hover until the pointer also leaves", async () => {
 });
 
 test("touch does not arm hover and pointer cancellation releases it", async () => {
-  const { intent, onIntent, pointer } = await setup();
-  pointer("pointerenter", { pointerType: "touch" });
+  const { hover, intent, onIntent, pointer } = await setup();
+  hover("touch");
   expect(intent.active).toBe(false);
   expect(onIntent).not.toHaveBeenCalled();
-  pointer("pointerenter", { pointerType: "pen" });
+  hover("pen");
   expect(intent.active).toBe(true);
   pointer("pointercancel", { pointerType: "pen" });
   expect(intent.active).toBe(false);
@@ -144,8 +211,8 @@ test.each(["mouse", "pen", "touch"])(
 test.each(["mouse", "pen"])(
   "%s drag outside releases pressed intent before an outside pointerup",
   async (pointerType) => {
-    const { intent, pointer } = await setup();
-    pointer("pointerenter", { pointerType });
+    const { hover, intent, pointer } = await setup();
+    hover(pointerType);
     pointer("pointerdown", { pointerType });
     expect(intent.active).toBe(true);
 
@@ -157,8 +224,8 @@ test.each(["mouse", "pen"])(
 );
 
 test("mouse release preserves hover until exit", async () => {
-  const { intent, pointer } = await setup();
-  pointer("pointerenter");
+  const { hover, intent, pointer } = await setup();
+  hover();
   pointer("pointerdown");
   pointer("pointerup");
   expect(intent.active).toBe(true);
@@ -167,10 +234,21 @@ test("mouse release preserves hover until exit", async () => {
   expect(intent.active).toBe(false);
 });
 
-test("touch intent coexists with hover and focus and nested targets", async () => {
-  const { action, intent, link, pointer } = await setup();
+test("a press cancels a pending rest so the hover cannot re-fire after release", async () => {
+  const { intent, onIntent, pointer } = await setup();
+  pointer("pointermove", { movementX: 2 });
+  pointer("pointerdown");
+  pointer("pointerup");
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS * 2);
 
-  pointer("pointerenter");
+  expect(intent.active).toBe(false);
+  expect(onIntent).toHaveBeenCalledOnce();
+});
+
+test("touch intent coexists with hover and focus and nested targets", async () => {
+  const { action, hover, intent, link, pointer } = await setup();
+
+  hover();
   link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   pointer("pointerdown", {
     button: 0,
@@ -187,21 +265,51 @@ test("touch intent coexists with hover and focus and nested targets", async () =
   expect(intent.active).toBe(false);
 });
 
-test("sweeping twenty rows leaves no active hover intents", async () => {
+test("sweeping twenty rows arms only the row the pointer rests on", async () => {
   const rows = await Promise.all(Array.from({ length: 20 }, setup));
-  rows.forEach(({ intent, pointer }) => {
+  for (const { pointer } of rows) {
     pointer("pointerenter");
-    expect(intent.active).toBe(true);
-    expect(rows.filter((row) => row.intent.active)).toHaveLength(1);
+    pointer("pointermove", { movementX: 6 });
+    vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS / 3);
     pointer("pointerleave");
-  });
-
+  }
   expect(rows.filter((row) => row.intent.active)).toHaveLength(0);
+  expect(rows.filter((row) => row.onIntent.mock.calls.length > 0)).toHaveLength(0);
+
+  rows[19]?.hover();
+  expect(rows.filter((row) => row.intent.active)).toHaveLength(1);
+  expect(rows[19]?.intent.active).toBe(true);
+});
+
+test("the intent budget revokes the oldest owner once newer intents exceed it", async () => {
+  const rows = await Promise.all(Array.from({ length: INTENT_PREFETCH_BUDGET + 1 }, setup));
+  for (const { link } of rows) link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+
+  expect(rows.map(({ intent }) => intent.active)).toEqual([
+    false,
+    ...Array.from({ length: INTENT_PREFETCH_BUDGET }, () => true),
+  ]);
+
+  const [oldest] = rows;
+  oldest?.link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  expect(oldest?.intent.active).toBe(true);
+  expect(rows[1]?.intent.active).toBe(false);
+});
+
+test("releasing an intent frees its budget slot without revoking anyone", async () => {
+  const rows = await Promise.all(Array.from({ length: INTENT_PREFETCH_BUDGET + 1 }, setup));
+  const [first, second, third] = rows;
+  first?.link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  second?.link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  first?.link.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+  third?.link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+
+  expect(rows.map(({ intent }) => intent.active)).toEqual([false, true, true]);
 });
 
 test("detaching clears both intents and removes listeners before reattaching", async () => {
-  const { detach, intent, link, onIntent, pointer, row } = await setup();
-  pointer("pointerenter");
+  const { detach, hover, intent, link, onIntent, pointer, row } = await setup();
+  hover();
   link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   pointer("pointerdown", {
     button: 0,
@@ -214,7 +322,7 @@ test("detaching clears both intents and removes listeners before reattaching", a
   detach();
   expect(intent.active).toBe(false);
   onIntent.mockClear();
-  pointer("pointerenter");
+  hover();
   pointer("pointerdown", {
     button: 0,
     isPrimary: true,
@@ -227,7 +335,7 @@ test("detaching clears both intents and removes listeners before reattaching", a
 
   const detachAgain = intent.attach(row);
   await tick();
-  pointer("pointerenter");
+  hover();
   expect(intent.active).toBe(true);
   expect(onIntent).toHaveBeenCalledOnce();
   detachAgain();
@@ -276,7 +384,8 @@ test("immediate detach cancels deferred pointer listener registration", async ()
   detach();
   await tick();
 
-  target.dispatchEvent(new Event("pointerenter"));
+  target.dispatchEvent(new Event("pointerdown"));
+  target.dispatchEvent(new FocusEvent("focusin"));
   expect(intent.active).toBe(false);
   expect(onIntent).not.toHaveBeenCalled();
 });

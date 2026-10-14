@@ -103,7 +103,7 @@ describe("usePostComposerSession", () => {
     mocks.publish.mockReturnValue(
       publication({ client: Promise.resolve(false), server: Promise.resolve(false) }),
     );
-    composerState.openFrom({ entrypoint: "sidebar" });
+    composerState.openFrom({ entrypoint: "circle_post_box" });
     const harness = mountHarness(persistence);
 
     await harness.submit();
@@ -120,7 +120,7 @@ describe("usePostComposerSession", () => {
     mocks.publish.mockReturnValue(
       publication({ client: Promise.resolve(true), server: Promise.resolve(true) }),
     );
-    composerState.openFrom({ entrypoint: "sidebar" });
+    composerState.openFrom({ entrypoint: "circle_post_box" });
     const harness = mountHarness(persistence);
 
     await harness.submit();

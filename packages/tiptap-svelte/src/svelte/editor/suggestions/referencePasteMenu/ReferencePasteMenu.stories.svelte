@@ -18,3 +18,8 @@
   args={{ mode: "ready", sheet: true }}
   globals={{ viewport: { value: "390-844" } }}
 />
+<Story
+  name="Phone sheet with block first"
+  args={{ mode: "unresolved", sheet: true, preferred: "block" }}
+  globals={{ viewport: { value: "390-844" } }}
+/>

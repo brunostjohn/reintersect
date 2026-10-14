@@ -1,5 +1,6 @@
-import type { FoundPerson, MemoryScope } from "@reintersect/agent-memory";
+import type { FoundPerson } from "@reintersect/agent-memory";
 import type { CircleSeat } from "./absent";
+import type { LiveMemoryReach } from "./memoryReach";
 import type { ListenerCall } from "./types";
 import {
   AgentMemory,
@@ -12,6 +13,7 @@ import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
 import { filterCircleNotificationAlertRecipients } from "#notifications/notificationRecipientEligibility";
 import { ABSENT_MEMBER_LIMIT } from "./absent";
 import { circleFirstName } from "./circleMembers";
+import { liveReadableScopes } from "./memoryReach";
 
 const MEMBER_MEMORY_ROWS_PER_MEMBER = 10;
 
@@ -47,6 +49,7 @@ export interface CircleMembersOptions {
 export interface TopicsForOptions {
   readonly call: ListenerCall;
   readonly memberIds: ReadonlyArray<string>;
+  readonly reach: LiveMemoryReach;
   readonly text: string;
 }
 
@@ -62,11 +65,6 @@ export interface AbsentReads {
   readonly topicsFor: (options: TopicsForOptions) => Effect.Effect<ReadonlyArray<MemberTopics>>;
   readonly nudgeable: (options: NudgeableOptions) => Effect.Effect<ReadonlyArray<string>>;
 }
-
-const circleScopes = ({ organizationId, teamId }: ListenerCall): ReadonlyArray<MemoryScope> => [
-  { kind: "circle", organizationId, teamId },
-  { kind: "workspace", organizationId },
-];
 
 const circleMembersQuery = Effect.fn("calls.live.absentReads.circleMembers")(function* ({
   organizationId,
@@ -98,11 +96,12 @@ const circleMembersQuery = Effect.fn("calls.live.absentReads.circleMembers")(fun
 const memberMemoriesQuery = Effect.fn("calls.live.absentReads.memberMemories")(function* ({
   call,
   memberIds,
+  reach,
 }: Omit<TopicsForOptions, "text">) {
   const db = yield* PrismaService;
 
   const nowMillis = yield* Clock.currentTimeMillis;
-  const scopeKeys = circleScopes(call).map(scopeKey);
+  const scopeKeys = Array.map(liveReadableScopes(call, reach), scopeKey);
 
   const perMember = yield* Effect.forEach(
     memberIds,
@@ -203,15 +202,16 @@ export const absentReadsLive = Effect.gen(function* () {
   const topics = Effect.fn("calls.live.absentReads.topics")(function* ({
     call,
     memberIds,
+    reach,
     text,
   }: TopicsForOptions) {
     if (memberIds.length === 0) return Array.empty<MemberTopics>();
 
     const [rows, people] = yield* Effect.all(
       [
-        memberMemoriesQuery({ call, memberIds }),
+        memberMemoriesQuery({ call, memberIds, reach }),
         agentMemory.entities.findPeople({
-          scopes: circleScopes(call),
+          scopes: liveReadableScopes(call, reach),
           subject: {
             memberId: call.createdByMemberId,
             orgId: call.organizationId,

@@ -1,7 +1,29 @@
 import type { ConnectionState } from "./connections";
 import { Effect } from "effect";
+import { touchMemberActivity } from "#mutations/server/activityPresence";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { actorFor } from "./connections";
+import { refreshOnlineLease } from "./online";
+
+interface FocusedLaneOptions<E> {
+  readonly state: ConnectionState;
+  readonly targetOf: (state: ConnectionState) => string | null;
+  readonly pulse: (target: string) => Effect.Effect<void, E>;
+  readonly stop: (target: string) => Effect.Effect<void, E>;
+}
+
+const refreshFocusedLane = Effect.fn("realtimeActivity.refreshFocusedLane")(function* <E>({
+  state,
+  targetOf,
+  pulse,
+  stop,
+}: FocusedLaneOptions<E>) {
+  const target = state.focused ? targetOf(state) : null;
+  if (!target) return;
+
+  yield* pulse(target);
+  if (!state.focused || targetOf(state) !== target) yield* stop(target);
+});
 
 /**
  * Refresh the connection-scoped Redis presence signals.
@@ -24,6 +46,13 @@ export const refreshConnectionPresence = Effect.fn("realtimeActivity.refreshConn
     }
   }
 
+  yield* refreshOnlineLease(state).pipe(
+    Effect.catchTag("DbError", (cause) =>
+      Effect.logWarning("Skipped an online lease refresh: the member check failed", { cause }),
+    ),
+  );
+  yield* touchMemberActivity(state.memberId).pipe(Effect.when(() => state.focused));
+
   if (state.viewingPostId) {
     yield* activity.pulseViewing({
       postId: state.viewingPostId,
@@ -33,31 +62,22 @@ export const refreshConnectionPresence = Effect.fn("realtimeActivity.refreshConn
     });
   }
 
-  const viewingDmMemberId = state.focused ? state.viewingDmMemberId : null;
-  if (viewingDmMemberId) {
-    yield* activity.pulseMessageViewing({
-      memberId: viewingDmMemberId,
-      actor,
-    });
-    if (!state.focused || state.viewingDmMemberId !== viewingDmMemberId) {
-      yield* activity.stopMessageViewing({
-        memberId: viewingDmMemberId,
-        actor,
-      });
-    }
-  }
-
-  const viewingAgentConversationId = state.focused ? state.viewingAgentConversationId : null;
-  if (!viewingAgentConversationId) return;
-
-  yield* activity.pulseAgentConversationViewing({
-    conversationId: viewingAgentConversationId,
-    actor,
+  yield* refreshFocusedLane({
+    state,
+    targetOf: ({ viewingDmMemberId }) => viewingDmMemberId,
+    pulse: (memberId) => activity.pulseMessageViewing({ memberId, actor }),
+    stop: (memberId) => activity.stopMessageViewing({ memberId, actor }),
   });
-  if (!state.focused || state.viewingAgentConversationId !== viewingAgentConversationId) {
-    yield* activity.stopAgentConversationViewing({
-      conversationId: viewingAgentConversationId,
-      actor,
-    });
-  }
+  yield* refreshFocusedLane({
+    state,
+    targetOf: ({ viewingChatTeamId }) => viewingChatTeamId,
+    pulse: (teamId) => activity.pulseCircleChatViewing({ teamId, actor }),
+    stop: (teamId) => activity.stopCircleChatViewing({ teamId, actor }),
+  });
+  yield* refreshFocusedLane({
+    state,
+    targetOf: ({ viewingAgentConversationId }) => viewingAgentConversationId,
+    pulse: (conversationId) => activity.pulseAgentConversationViewing({ conversationId, actor }),
+    stop: (conversationId) => activity.stopAgentConversationViewing({ conversationId, actor }),
+  });
 });

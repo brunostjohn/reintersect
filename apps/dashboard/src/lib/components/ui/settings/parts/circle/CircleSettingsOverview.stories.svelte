@@ -43,6 +43,14 @@
     stream({ id: "stream-vercel", name: "Vercel builds", toolkit: "vercel" }),
     stream({ id: "stream-deploys", name: "Deploys" }),
   ];
+
+  const CHAT_CIRCLE = {
+    kind: "chat",
+    external: false,
+    visibility: "public",
+    joinPolicy: "open",
+  } as const;
+  const EXTERNAL_CHAT_CIRCLE = { ...CHAT_CIRCLE, external: true } as const;
 </script>
 
 <Story name="Overview">
@@ -53,6 +61,12 @@
 
 <Story name="Normal circle has no Connections row">
   <CircleOverviewPlayground>
+    <CircleSettingsOverview slug={SLUG} />
+  </CircleOverviewPlayground>
+</Story>
+
+<Story name="Everyone's circle can't be deleted">
+  <CircleOverviewPlayground name="General" emoji="💬" joinPolicy="everyone">
     <CircleSettingsOverview slug={SLUG} />
   </CircleOverviewPlayground>
 </Story>
@@ -103,6 +117,18 @@
   </div>
 </Story>
 
+<Story name="Overview loading in a chat circle as member">
+  <div class="min-h-screen bg-background text-foreground">
+    <CircleSettingsSkeleton variant="overview" canManage={false} chatEnabled circle={CHAT_CIRCLE} />
+  </div>
+</Story>
+
+<Story name="Overview loading in an external chat circle">
+  <div class="min-h-screen bg-background text-foreground">
+    <CircleSettingsSkeleton variant="overview" chatEnabled circle={EXTERNAL_CHAT_CIRCLE} />
+  </div>
+</Story>
+
 <Story name="Emoji loading">
   <div class="min-h-screen bg-background text-foreground">
     <CircleSettingsSkeleton variant="emoji" />
@@ -136,5 +162,11 @@
 <Story name="Notifications loading">
   <div class="min-h-screen bg-background text-foreground">
     <CircleSettingsSkeleton variant="notifications" />
+  </div>
+</Story>
+
+<Story name="Notifications loading in a chat circle">
+  <div class="min-h-screen bg-background text-foreground">
+    <CircleSettingsSkeleton variant="notifications" chatEnabled circle={CHAT_CIRCLE} />
   </div>
 </Story>

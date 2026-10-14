@@ -1,7 +1,7 @@
 import type { MemoryScope } from "@reintersect/agent-memory";
 import type { Prisma } from "@reintersect/database";
 import type { ProjectedSegment } from "@reintersect/tiptap/isomorphic/projection";
-import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
+import { scopeKey } from "@reintersect/agent-memory";
 import {
   AGENT_MEMORY_CURRENT_WHERE,
   agentMemoryAccessibleBy,
@@ -9,9 +9,11 @@ import {
 } from "@reintersect/database";
 import { DECISION_MEMORY_CONTEXT_MAX_LENGTH } from "@reintersect/decisions";
 import { externalReferenceText } from "@reintersect/tiptap/isomorphic";
-import { Array, Clock, Effect, HashMap, Option, pipe } from "effect";
+import { Array, Clock, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { logMemoryExtrasOff, memoryExtrasEnabled } from "#memory/extrasFlag";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
+import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
+import { circleFirst, retrieveCircleFirst } from "#memory/retrieveCircleFirst";
 import { CONNECT_CROSSABLE_MEMORY_PROVENANCE_WHERE } from "#services/connectedCircles";
 
 const DECISION_MEMORY_JOB = "gather-post-decision";
@@ -44,22 +46,22 @@ const normalizeSegments = (segments: readonly ProjectedSegment[]) =>
 const bounded = (text: string, maxLength: number) => text.slice(0, maxLength).trimEnd();
 
 interface EligibleProvenanceOptions {
+  readonly circleIds: ReadonlyArray<string>;
   readonly connectedCircle: boolean;
   readonly referenceTime: Date;
-  readonly teamId: string;
 }
 
 const eligibleProvenanceWhere = ({
+  circleIds,
   connectedCircle,
   referenceTime,
-  teamId,
 }: EligibleProvenanceOptions): Prisma.AgentMemoryProvenanceWhereInput => ({
   conversationId: null,
   observedAt: { lte: referenceTime },
   ...(connectedCircle ? CONNECT_CROSSABLE_MEMORY_PROVENANCE_WHERE : {}),
   AND: [
-    { OR: [{ postId: null }, { post: { teamId } }] },
-    { OR: [{ callId: null }, { call: { teamId } }] },
+    { OR: [{ postId: null }, { post: { teamId: { in: [...circleIds] } } }] },
+    { OR: [{ callId: null }, { call: { teamId: { in: [...circleIds] } } }] },
   ],
 });
 
@@ -111,7 +113,6 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
   title,
 }: GatherRelatedMemoriesOptions) {
   const db = yield* PrismaService;
-  const agentMemory = yield* AgentMemory;
 
   return yield* Effect.gen(function* () {
     const memoryOn = yield* memoryEnabled({ organizationId });
@@ -138,21 +139,29 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
     if (resolver === null) return Option.none<string>();
 
     const circleScope: MemoryScope = { kind: "circle", organizationId, teamId };
-    const scopes: ReadonlyArray<MemoryScope> = connectedCircle
+    const ownScopes: ReadonlyArray<MemoryScope> = connectedCircle
       ? [circleScope]
       : [circleScope, { kind: "workspace", organizationId }];
+    const publicScopes = yield* publicCircleMemoryScopes({
+      organizationId,
+      circleId: teamId,
+      connected: connectedCircle,
+    });
+    const scopes = [...ownScopes, ...publicScopes];
+    const publicKeys = HashSet.fromIterable(Array.map(publicScopes, scopeKey));
     const subject = { memberId: resolver.id, orgId: organizationId, userId: resolver.userId };
     const query = [
       `Title: ${bounded(normalizeSegments(title), TITLE_QUERY_LIMIT)}`,
       `Body: ${bounded(normalizeSegments(body), BODY_QUERY_LIMIT)}`,
       `Closeout: ${bounded(normalizeSegments(closeout), CLOSEOUT_QUERY_LIMIT)}`,
     ].join("\n");
-    const retrieved = yield* agentMemory.retrieve({
+    const retrieved = yield* retrieveCircleFirst({
       entityIndex: false,
       hops: 0,
       limit: MEMORY_RETRIEVAL_CANDIDATE_LIMIT,
       query,
-      scopes,
+      ownScopes,
+      publicScopes,
       subject,
     });
 
@@ -160,9 +169,9 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
 
     const now = new Date(yield* Clock.currentTimeMillis);
     const eligibleProvenance = eligibleProvenanceWhere({
+      circleIds: [teamId, ...Array.map(publicScopes, ({ teamId: circleId }) => circleId)],
       connectedCircle,
       referenceTime: new Date(referenceTime),
-      teamId,
     });
     const rows = yield* db.agentMemory.findMany({
       where: {
@@ -180,6 +189,7 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
         id: true,
         kind: true,
         text: true,
+        scopeKey: true,
         provenance: {
           where: eligibleProvenance,
           orderBy: [{ observedAt: "desc" }, { sourceKind: "asc" }, { id: "asc" }],
@@ -203,12 +213,14 @@ export const gatherRelatedMemories = Effect.fn("decision.gatherRelatedMemories")
                 observedAt: provenance.observedAt,
                 sourceKind: provenance.sourceKind,
                 text: row.text,
+                fromPublicCircle: HashSet.has(publicKeys, row.scopeKey),
               })),
             ),
           ),
         ),
       ),
-      Array.take(MEMORY_CONTEXT_FACT_LIMIT),
+      Array.partition(({ fromPublicCircle }) => fromPublicCircle),
+      ([own, publicFacts]) => circleFirst({ own, publicFacts, limit: MEMORY_CONTEXT_FACT_LIMIT }),
     );
     const lines = withinBudget(facts);
 

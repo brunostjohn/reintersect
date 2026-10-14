@@ -79,6 +79,7 @@
         memberId={grant.memberId}
         user={grant.member?.user ?? null}
         class="size-6 shrink-0"
+        presence
       />
       <span class="min-w-0 flex-1 truncate text-sm">{grant.member?.user?.name}</span>
       {#if isOwner}

@@ -8,6 +8,7 @@ import {
   type TestCircle,
   type TestPost,
 } from "$e2e/fixtures";
+import { homeRoot } from "$e2e/fixtures/home";
 import { collectFailures } from "$e2e/fixtures/virtualLists";
 
 interface LoadingFixtures {
@@ -28,6 +29,7 @@ type AuditWindow = Window & {
 const test = isolatedTest.extend<LoadingFixtures>({
   circle: async ({ workspaceActors }, use) => {
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
       members: [{ memberId: workspaceActors.user.memberId }],
@@ -151,8 +153,8 @@ test("keeps completed checklist proof queries dormant on a fresh home load", asy
     });
     await expect(userPage.getByTestId("app-startup")).toHaveCount(0, { timeout: 5000 });
     const names = await queryNames(userPage);
-    expect(names).not.toContain("posts.authoredByMe");
-    expect(names).not.toContain("replies.authoredByMe");
+    expect(names).not.toContain("posts.authoredInGeneralByMe");
+    expect(names).not.toContain("replies.authoredInGeneralByMe");
     expect(names).not.toContain("decisions.resolvedByMe");
   } finally {
     await setTestMemberSetupChecklistCompleted(memberId, null);
@@ -178,7 +180,9 @@ test("reveals home while the setup connections query is still pending", async ({
     await expect(
       userPage.getByRole("link", { name: circle.name, exact: false }).first(),
     ).toBeVisible();
-    await expect(userPage.getByText("You're all caught up!", { exact: true })).toBeVisible();
+    await expect(homeRoot(userPage)).toHaveAttribute("data-home-v2", "ready", {
+      timeout: 30_000,
+    });
     await expect(userPage.getByTestId("homeSetup")).toHaveCount(0);
   } finally {
     releaseConnections.resolve();

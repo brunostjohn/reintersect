@@ -14,11 +14,7 @@ import {
   ToolExecutionFailedError,
   withSafeToolFailure,
 } from "#ai/tools/lib";
-import {
-  MemoryScopeArgument,
-  memoryPolicyFailure,
-  requireMemoryWritable,
-} from "#ai/tools/memoryLib";
+import { MemoryScopeName, memoryPolicyFailure, requireMemoryWritable } from "#ai/tools/memoryLib";
 import { statesPersonStanding } from "#ai/tools/memoryPromotion";
 import { refreshProfilesPromptly } from "#memory/followups";
 import { MemoryScheduling } from "#memory/scheduling";
@@ -58,7 +54,7 @@ export const PromoteMemory = Tool.make("PromoteMemory", {
   },
   success: Schema.Struct({
     promoted: Schema.Boolean,
-    scope: MemoryScopeArgument,
+    scope: MemoryScopeName,
     circleId: Schema.optional(Schema.String),
   }),
   failure: ToolExecutionFailedError,

@@ -60,8 +60,33 @@
   <OnTheRecordPlayground transcript={RECORD_TRANSCRIPTS.oneSpeaker} answer="failed" post="chat" />
 </Story>
 
+<Story asChild name="1:1 call" exportName="OneToOneCall">
+  <OnTheRecordPlayground transcript={RECORD_TRANSCRIPTS.oneSpeaker} pair />
+</Story>
+
+<Story
+  asChild
+  name="1:1 call, posted to direct messages"
+  exportName="OneToOneCallPostedToDirectMessages"
+>
+  <OnTheRecordPlayground transcript={RECORD_TRANSCRIPTS.oneSpeaker} post="conversation" pair />
+</Story>
+
+<Story asChild name="1:1 call, failed" exportName="OneToOneCallFailed">
+  <OnTheRecordPlayground
+    transcript={RECORD_TRANSCRIPTS.oneSpeaker}
+    answer="failed"
+    post="conversation"
+    pair
+  />
+</Story>
+
 <Story asChild name="Phone" globals={PHONE}>
   <OnTheRecordPlayground transcript={RECORD_TRANSCRIPTS.threeSpeakers} />
+</Story>
+
+<Story asChild name="Phone, 1:1 call" globals={PHONE}>
+  <OnTheRecordPlayground transcript={RECORD_TRANSCRIPTS.oneSpeaker} pair />
 </Story>
 
 <Story asChild name="Phone trimmed" globals={PHONE}>

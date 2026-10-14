@@ -15,6 +15,7 @@ export const MeiliIndexNameSchema = Schema.Literal(
   "links",
   "importedMessages",
   "calls",
+  "directMessages",
 );
 
 const StringArraySchema = Schema.mutable(Schema.Array(Schema.String));
@@ -121,5 +122,6 @@ export const MeilisearchIndexDefinitionsSchema = Schema.mutable(
     makeMeilisearchIndexDefinitionSchema("links", "links-multimodal"),
     makeMeilisearchIndexDefinitionSchema("importedMessages", "importedMessages-text"),
     makeMeilisearchIndexDefinitionSchema("calls", "calls-text"),
+    makeMeilisearchIndexDefinitionSchema("directMessages", "directMessages-text"),
   ),
 );

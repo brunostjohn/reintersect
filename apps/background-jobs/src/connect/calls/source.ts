@@ -65,7 +65,13 @@ const CALL_SOURCE_SELECT = {
   },
 } satisfies Prisma.CallSelect;
 
-export type CallSource = Prisma.CallGetPayload<{ select: typeof CALL_SOURCE_SELECT }>;
+type CallSourcePayload = Prisma.CallGetPayload<{ select: typeof CALL_SOURCE_SELECT }>;
+
+export interface CallSource extends Omit<CallSourcePayload, "teamId" | "postId" | "post"> {
+  readonly teamId: string;
+  readonly postId: string;
+  readonly post: NonNullable<CallSourcePayload["post"]>;
+}
 
 export type CallSourceParticipant = CallSource["participants"][number];
 
@@ -80,10 +86,20 @@ export const loadCallSource = Effect.fn("connect.calls.loadSource")(function* (c
 
   const call = yield* db.call.findUnique({ where: { id: callId }, select: CALL_SOURCE_SELECT });
 
-  return Option.map(Option.fromNullable(call), (row) => ({
-    ...row,
-    postEvents: Array.filter(row.postEvents, ({ id }) => isUlid(id)),
-  }));
+  return Option.flatMap(Option.fromNullable(call), ({ teamId, postId, post, ...row }) =>
+    Option.map(
+      Option.all({
+        teamId: Option.fromNullable(teamId),
+        postId: Option.fromNullable(postId),
+        post: Option.fromNullable(post),
+      }),
+      (scope): CallSource => ({
+        ...row,
+        ...scope,
+        postEvents: Array.filter(row.postEvents, ({ id }) => isUlid(id)),
+      }),
+    ),
+  );
 });
 
 export const visibleSummary = (call: CallSource) =>

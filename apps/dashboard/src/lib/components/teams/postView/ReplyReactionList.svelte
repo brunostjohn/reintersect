@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
+  import type { FiledReply } from "$lib/components/teams/postView/types";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
@@ -15,7 +15,7 @@
   import { useZero } from "$lib/components/zero";
 
   interface Props {
-    reply: ConversationEventReply;
+    reply: FiledReply;
     teamId?: string | null;
     class?: string;
     live?: boolean;

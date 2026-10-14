@@ -26,5 +26,14 @@
   "connect_chat_forget_queued": "Removing your messages from Reintersect. It can take a few minutes.",
   "connect_chat_forget_cancelled": "Nothing changed. Your messages stay on Reintersect.",
   "connect_chat_forget_failed": "Couldn't remove your messages. Try again.",
-  "connect_chat_command_failed": "Something went wrong. Try again in a minute."
+  "connect_chat_command_failed": "Something went wrong. Try again in a minute.",
+  "connect_chat_stand_in_view": "View in Reintersect",
+  "connect_chat_stand_in_message": "A message that only shows in Reintersect.",
+  "connect_chat_stand_in_continues": "Continues in Reintersect",
+  "connect_chat_stand_in_agent_run": "An agent run",
+  "connect_chat_stand_in_decision_draft": "A decision draft",
+  "connect_chat_stand_in_agent_chat": "An agent chat",
+  "connect_chat_stand_in_collapsed_section": "A collapsed section",
+  "connect_chat_stand_in_other": "Something that only shows in Reintersect",
+  "connect_chat_stand_in_someone": "someone"
 }

@@ -1,73 +1,127 @@
 <script lang="ts">
-  import type { ChatRosterMember } from "./types.ts";
+  import type { ConnectRosterPageRow } from "@reintersect/zero";
+  import type { ZeroVirtualListController } from "$lib/components/zero";
+  import type { ChatRosterList } from "./chatRosterList.svelte";
+  import type { ChatRosterStartRow } from "./types.ts";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import ExternalPersonAvatar from "@reintersect/connect-svelte/components/ExternalPersonAvatar";
-  import { RunesVirtualizer } from "@reintersect/zero-virtual-list";
+  import { m } from "@reintersect/copy/messages";
+  import { Button, Skeleton } from "@reintersect/ui";
+  import { CONNECT_ROSTER_PAGE_SIZE } from "@reintersect/zero";
+  import { ZeroVirtualList } from "$lib/components/zero";
   import { ROSTER_ROW_HEIGHT } from "./rosterPeers.ts";
 
   interface Props {
-    rows: ReadonlyArray<ChatRosterMember>;
-    total: number | undefined;
+    roster: ChatRosterList;
     label: string;
-    onEndReached: () => void;
   }
 
-  const { rows, total, label, onEndReached }: Props = $props();
+  const { roster, label }: Props = $props();
 
   const OVERSCAN = 8;
-  const END_LOOKAHEAD_PX = ROSTER_ROW_HEIGHT * 12;
 
   let scroller = $state<HTMLDivElement>();
+  let controller =
+    $state.raw<ZeroVirtualListController<ConnectRosterPageRow, ChatRosterStartRow>>();
 
-  const virtualizer = new RunesVirtualizer<HTMLDivElement, HTMLLIElement>(() => {
-    const element = scroller;
-    const current = rows;
-
-    if (element === undefined) return null;
-
-    return {
-      count: current.length,
-      getScrollElement: () => element,
-      estimateSize: () => ROSTER_ROW_HEIGHT,
-      getItemKey: (index: number) => current[index]?.id ?? index,
-      overscan: OVERSCAN,
-    };
-  });
-
-  const pageNearEnd = (event: Event & { currentTarget: HTMLDivElement }) => {
-    const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-
-    if (scrollHeight - scrollTop - clientHeight > END_LOOKAHEAD_PX) return;
-
-    onEndReached();
-  };
+  const framed = $derived((controller?.loadedRows.length ?? 0) > 0);
+  const total = $derived(roster.total(controller));
 </script>
 
+{#snippet failure()}
+  <div class="flex min-w-0 items-center justify-between gap-3">
+    <p class="text-[13px] text-muted-foreground" role="alert">{m.connect_roster_load_failed()}</p>
+    <Button variant="ghost" size="sm" class="shrink-0" onclick={roster.retry}>
+      {m.common_actions_retry()}
+    </Button>
+  </div>
+{/snippet}
+
+<!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: the label applies once loaded rows make this a list -->
 <div
   bind:this={scroller}
-  onscroll={pageNearEnd}
-  class="max-h-[min(50vh,22rem)] overflow-y-auto overscroll-contain rounded-xl border border-muted-foreground/20"
+  class={[
+    framed &&
+      "max-h-[min(50vh,22rem)] overflow-y-auto overscroll-contain rounded-xl border border-muted-foreground/20",
+  ]}
+  role={framed ? "list" : undefined}
+  aria-label={framed ? label : undefined}
 >
-  <ul aria-label={label} class="relative w-full" style:height="{virtualizer.totalSize}px">
-    {#each virtualizer.items as item (item.key)}
-      {@const member = rows[item.index]}
-      {#if member !== undefined}
-        <li
-          class="absolute inset-x-0 flex items-center gap-3 px-4 sm:px-5"
-          style:top="{item.start}px"
-          style:height="{item.size}px"
-          aria-setsize={total}
-          aria-posinset={item.index + 1}
+  <ZeroVirtualList
+    bind:controller
+    getScrollElement={() => scroller ?? null}
+    listDir="forward"
+    listContextParams={roster.listContextParams}
+    getPageQuery={roster.getPageQuery}
+    getSingleQuery={roster.getSingleQuery}
+    toStartRow={roster.toStartRow}
+    getRowKey={roster.getRowKey}
+    pageSize={CONNECT_ROSTER_PAGE_SIZE}
+    itemSize={ROSTER_ROW_HEIGHT}
+    overscan={OVERSCAN}
+  >
+    {#snippet children(member, index)}
+      <!-- biome-ignore lint/a11y/useSemanticElements: virtual list row wrappers sit between the list and its rows -->
+      <div
+        role="listitem"
+        class="flex items-center gap-3 px-4 sm:px-5"
+        style:height="{ROSTER_ROW_HEIGHT}px"
+        aria-setsize={total}
+        aria-posinset={index + 1}
+      >
+        <ExternalPersonAvatar
+          id={member.actorId ?? member.id}
+          name={member.displayName}
+          imageUrl={member.avatarUrl}
+          sizes="28px"
+          class="size-7"
+        />
+        <span class="min-w-0 truncate text-[13px] font-medium">{member.displayName}</span>
+      </div>
+    {/snippet}
+
+    {#snippet listSkeleton()}
+      {#if roster.skeletonRows > 0}
+        <div
+          class="overflow-hidden rounded-xl border border-muted-foreground/20"
+          role="status"
+          aria-label={m.connect_roster_loading()}
+          aria-busy="true"
         >
-          <ExternalPersonAvatar
-            id={member.actorId ?? member.id}
-            name={member.displayName}
-            imageUrl={member.avatarUrl}
-            sizes="28px"
-            class="size-7"
-          />
-          <span class="min-w-0 truncate text-[13px] font-medium">{member.displayName}</span>
-        </li>
+          {#each Array.from({ length: roster.skeletonRows }, (_, index) => index) as row (row)}
+            <div class="flex items-center gap-3 px-4 sm:px-5" style:height="{ROSTER_ROW_HEIGHT}px">
+              <Skeleton class="size-7 shrink-0 rounded-full" />
+              <Skeleton class="h-3.5 w-32 max-w-[50%]" />
+            </div>
+          {/each}
+        </div>
       {/if}
-    {/each}
-  </ul>
+    {/snippet}
+
+    {#snippet edgeIndicator()}
+      <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
+    {/snippet}
+
+    {#snippet empty()}
+      {#if roster.search.length > 0}
+        <p
+          class="rounded-xl border border-muted-foreground/20 px-4 py-5 text-center text-[13px] text-muted-foreground"
+        >
+          {m.common_feedback_no_matches_for({ query: roster.search })}
+        </p>
+      {:else}
+        <p class="text-[13px] text-muted-foreground">{m.connect_roster_empty()}</p>
+      {/if}
+    {/snippet}
+
+    {#snippet error()}
+      {#if !framed}
+        {@render failure()}
+      {/if}
+    {/snippet}
+  </ZeroVirtualList>
 </div>
+
+{#if framed && controller?.error !== undefined}
+  {@render failure()}
+{/if}

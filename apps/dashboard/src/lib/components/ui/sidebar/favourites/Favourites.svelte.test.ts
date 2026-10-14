@@ -25,6 +25,7 @@ vi.mock("$app/navigation", () => ({ goto: vi.fn(), preloadCode: vi.fn() }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 
 vi.mock("$app/state", () => ({
+  navigating: { to: null },
   page: { url: new URL("http://localhost/"), state: {} },
 }));
 

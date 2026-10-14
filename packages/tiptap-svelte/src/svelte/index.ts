@@ -43,6 +43,7 @@ export * from "#svelte/adapters/reactiveQuery.ts";
 export { PasteReferenceMenu } from "#svelte/editor/editorExtensions/pasteReferenceMenu.ts";
 export { parseReferencePaste } from "#svelte/editor/editorExtensions/referencePasteTarget.ts";
 export * from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
+export { blocks as slashMenuBlocks } from "#svelte/editor/suggestions/slashMenu/blocks.ts";
 export { default as CitationExcerpt } from "#svelte/marks/provenance/CitationExcerpt.svelte";
 export {
   setCitationDataAdapter,
@@ -166,6 +167,10 @@ export {
   type VideoTranscriptStatus,
 } from "#svelte/nodes/video/index.ts";
 export {
+  VideoUploadSession,
+  type VideoUploadStatus,
+} from "#svelte/nodes/video/upload/videoUploadSession.svelte.ts";
+export {
   StaticVideoMoment,
   VideoMomentChip,
   VideoMomentNode,
@@ -194,6 +199,7 @@ export {
   READ_ONLY_TITLE_CONFIG,
 } from "./editor/presets/presets";
 export { default as Tiptap } from "./editor/Tiptap.svelte";
+export { default as TiptapPlaceholder } from "./editor/TiptapPlaceholder.svelte";
 export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";
 export {
   type CopyLinkMutationOptions,
@@ -216,11 +222,14 @@ export {
   type ActorImageOptions,
   type AgentConversationMentionData,
   actorImageUrl,
+  type CircleCardExtraProps,
+  type CircleCardExtras,
   type CircleMentionData,
+  conversationTitleContent,
+  conversationTitleLabel,
   DecisionMentionCard,
   getMentionDisplayLabel,
   getMentionPinnedItems,
-  getPostMentionDisplayLabel,
   InteractiveMention,
   isViewerTimeZone,
   LocalTime,
@@ -242,6 +251,8 @@ export {
   type MentionTargetArgs,
   MentionUnavailableCard,
   matchPinnedItems,
+  type PersonCardExtraProps,
+  type PersonCardExtras,
   PersonMentionCard,
   type PersonMentionData,
   type PersonMentionSharedCircle,
@@ -249,9 +260,11 @@ export {
   type PostMentionCircleData,
   type PostMentionData,
   ReplyMentionCard,
+  setCircleCardExtras,
   setMentionAdapter,
   setMentionDataAdapter,
   setMentionPinnedItems,
+  setPersonCardExtras,
   useMentionAdapter,
   useMentionDataAdapter,
   useOptionalMentionAdapter,

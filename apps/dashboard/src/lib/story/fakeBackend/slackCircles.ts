@@ -67,6 +67,10 @@ export const applyConfirmCircles = (slack: SlackWorld, args: ConfirmCirclesArgs)
         isGeneral: false,
         proposedReason: null,
         promotionCompletedAt: null,
+        kind: null,
+        matchSource: null,
+        matchFacts: null,
+        team: undefined,
         createdAt: args.createdAt,
       }));
 

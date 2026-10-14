@@ -8,6 +8,7 @@ import { ScreenStudioShares } from "#routes/screenStudio/shares";
 import { loadViewConversation } from "./view";
 import { serveViewAsset } from "./viewAsset";
 import { loadViewCallRecap } from "./viewCallRecap";
+import { loadViewChat } from "./viewChatPage";
 import { loadViewCircle } from "./viewCircle";
 import { loadViewConversations } from "./viewIndex";
 import { serveViewLinkImage, serveViewScreenStudio } from "./viewLinkMedia";
@@ -69,6 +70,17 @@ export const ConnectViewApiLive = HttpApiBuilder.group(Api, "ConnectView", (hand
           ...path,
           request: viewWindowRequest(params),
           limit: limit ?? CONNECT_VIEW_DEFAULT_PAGE_SIZE,
+        }),
+      ),
+    )
+    .handle("chat", ({ path, request, urlParams: { limit, conversation, ...params } }) =>
+      Effect.zipRight(
+        signedIn({ path, request }),
+        loadViewChat({
+          ...path,
+          request: viewWindowRequest(params),
+          limit: limit ?? CONNECT_VIEW_DEFAULT_PAGE_SIZE,
+          conversationId: Option.fromNullable(conversation),
         }),
       ),
     )

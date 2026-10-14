@@ -34,7 +34,7 @@ export const CallRecapSendNotification = createNotification({
       select: { createdById: true, teamId: true },
     });
 
-    if (call === null) return [];
+    if (call === null || call.teamId === null) return [];
 
     return yield* filterCircleNotificationAlertRecipients({
       memberIds: [call.createdById],

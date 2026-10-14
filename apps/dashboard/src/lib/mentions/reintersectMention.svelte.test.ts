@@ -145,15 +145,52 @@ describe("ReintersectMentionItems", () => {
   });
 
   it.each([
-    { surface: "reply", method: "picked", blockedBy: undefined, modelReady: true },
-    { surface: "conversation", method: "typed", blockedBy: "none", modelReady: false },
-    { surface: "reply", method: "typed", blockedBy: "stale", modelReady: false },
+    { surface: "reply", editing: false, method: "picked", blockedBy: undefined, modelReady: true },
+    {
+      surface: "conversation",
+      editing: false,
+      method: "typed",
+      blockedBy: "none",
+      modelReady: false,
+    },
+    { surface: "reply", editing: false, method: "typed", blockedBy: "stale", modelReady: false },
+    {
+      surface: "circle_chat",
+      editing: false,
+      method: "picked",
+      blockedBy: undefined,
+      modelReady: true,
+    },
+    {
+      surface: "circle_chat_pane",
+      editing: false,
+      method: "typed",
+      blockedBy: undefined,
+      modelReady: true,
+    },
+    { surface: "dm", editing: false, method: "picked", blockedBy: "none", modelReady: false },
+    { surface: "reply", editing: true, method: "picked", blockedBy: undefined, modelReady: true },
+    {
+      surface: "conversation",
+      editing: true,
+      method: "typed",
+      blockedBy: undefined,
+      modelReady: true,
+    },
+    {
+      surface: "circle_chat",
+      editing: true,
+      method: "typed",
+      blockedBy: "stale",
+      modelReady: false,
+    },
+    { surface: "dm", editing: true, method: "picked", blockedBy: undefined, modelReady: true },
   ] as const)(
-    "captures a $method insertion on the $surface surface",
-    ({ surface, method, blockedBy, modelReady }) => {
+    "captures a $method insertion on the $surface surface (editing: $editing)",
+    ({ surface, editing, method, blockedBy, modelReady }) => {
       mocks.gate.blockedBy = blockedBy;
 
-      const reintersect = createItems({ surface });
+      const reintersect = createItems({ surface, editing });
       const [item] = reintersect.items;
 
       if (!item) throw new Error("Missing Reintersect item");
@@ -163,11 +200,26 @@ describe("ReintersectMentionItems", () => {
       expect(mocks.capture).toHaveBeenCalledOnce();
       expect(mocks.capture).toHaveBeenCalledWith("reintersect_mention_inserted", {
         mention_surface: surface,
+        editing,
         model_ready: modelReady,
         method,
       });
     },
   );
+
+  it("records an insertion as not editing when the option is left out", () => {
+    const reintersect = createItems({ surface: "reply" });
+    const [item] = reintersect.items;
+
+    if (!item) throw new Error("Missing Reintersect item");
+
+    reintersect.onInserted(item, "picked");
+
+    expect(mocks.capture).toHaveBeenCalledWith(
+      "reintersect_mention_inserted",
+      expect.objectContaining({ editing: false }),
+    );
+  });
 
   it("never lets an analytics failure escape the insertion", () => {
     mocks.capture.mockImplementation(() => {

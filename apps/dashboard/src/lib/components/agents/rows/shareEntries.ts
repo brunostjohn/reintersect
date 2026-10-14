@@ -1,7 +1,10 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 
-type ConversationRow = QueryResultType<typeof queries.ai.conversations>[number];
+type ConversationShareRow = Pick<
+  QueryResultType<typeof queries.ai.conversations>[number],
+  "memberId" | "member" | "sharedWithCircles" | "sharedWithMembers"
+>;
 
 interface AvatarStackUser {
   firstName?: string | null;
@@ -25,7 +28,9 @@ export const conversationHasShares = (conversation: ConversationShareFacts): boo
 export const conversationSharedWithCount = (conversation: ConversationShareFacts): number =>
   (conversation.sharedWithMembers?.length ?? 0) + (conversation.sharedWithCircles?.length ?? 0);
 
-export const conversationShareEntries = (conversation: ConversationRow): AvatarStackEntry[] => {
+export const conversationShareEntries = (
+  conversation: ConversationShareRow,
+): AvatarStackEntry[] => {
   const owner = conversation.member
     ? [
         {

@@ -1,10 +1,10 @@
-import type { ActivityStreamEvent, TypingScope } from "@reintersect/effect/schema";
+import type { ActivityState, ActivityStreamEvent, TypingScope } from "@reintersect/effect/schema";
 import type { Context } from "effect";
 import type { ConnectionState } from "./connections";
 import { describe, expect, it } from "@effect/vitest";
 import { activityScopeKey, WATCHED_ACTIVITY_TYPING_SCOPES_CAP } from "@reintersect/effect/schema";
 import { RecentActivityTest, RecentActivityTestLayer } from "@reintersect/effect/test";
-import { Effect, Exit, Layer, Mailbox, Schema } from "effect";
+import { Duration, Effect, Exit, Layer, Mailbox, Option, Schema } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import { RealtimeActivityAccessCache } from "#services/realtimeActivityAccessCache";
 import { applyActivityState } from "./activityState";
@@ -30,7 +30,11 @@ const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {
     connectionId: "connection1",
     focused: false,
     lastSentTyping: new Map(),
+    lastSentOnline: null,
     lastSentViewing: new Map(),
+    online: false,
+    idle: false,
+    invisible: false,
     mailbox,
     memberId: MEMBER_ID,
     observedPostIds: new Set(),
@@ -42,6 +46,8 @@ const makeState: Effect.Effect<ConnectionState> = Effect.gen(function* () {
     lastRecordedViewingPostId: null,
     lastRecordedDmMemberId: null,
     lastRecordedAgentConversationId: null,
+    lastRecordedCircleView: null,
+    viewingChatTeamId: null,
     watchedTypingScopes: new Map(),
   };
 });
@@ -53,19 +59,25 @@ interface AccessCalls {
 }
 
 interface ActivityCalls {
+  readonly onlineSignals: string[];
   pulseFocusedCount: number;
+  readonly pulseViewingChatTeamIds: string[];
   readonly pulseViewingDmMemberIds: string[];
   readonly pulseViewingPostIds: string[];
   stopFocusedCount: number;
+  readonly stopViewingChatTeamIds: string[];
   readonly stopViewingDmMemberIds: string[];
   readonly stopViewingPostIds: string[];
 }
 
 const makeActivityCalls = (): ActivityCalls => ({
+  onlineSignals: [],
   pulseFocusedCount: 0,
+  pulseViewingChatTeamIds: [],
   pulseViewingDmMemberIds: [],
   pulseViewingPostIds: [],
   stopFocusedCount: 0,
+  stopViewingChatTeamIds: [],
   stopViewingDmMemberIds: [],
   stopViewingPostIds: [],
 });
@@ -78,6 +90,8 @@ interface MakeTestLayerOptions {
   readonly failAccessiblePostIds?: boolean;
   readonly failStopFocused?: boolean;
   readonly failStopViewingDm?: boolean;
+  readonly inactiveMember?: boolean;
+  readonly hiddenMember?: boolean;
 }
 
 const makeTestLayer = ({
@@ -88,6 +102,8 @@ const makeTestLayer = ({
   failAccessiblePostIds = false,
   failStopFocused = false,
   failStopViewingDm = false,
+  inactiveMember = false,
+  hiddenMember = false,
 }: MakeTestLayerOptions) => {
   const accessCacheStub = Layer.succeed(RealtimeActivityAccessCache, {
     accessiblePostIds: (postIds: readonly string[]) =>
@@ -102,6 +118,10 @@ const makeTestLayer = ({
         );
       }),
     clearConnectionAccess: () => Effect.void,
+    onlineAccess: () => {
+      if (inactiveMember) return Effect.succeed("denied");
+      return Effect.succeed(hiddenMember ? "hidden" : "visible");
+    },
     isPostAccessible: (postId: string) => Effect.succeed(allowedPostIds.has(postId)),
     isTypingScopeAllowed: (scope: TypingScope, state: ConnectionState) =>
       Effect.succeed(allowedTypingScopeKeys.has(activityScopeKey(scope, state.memberId))),
@@ -116,9 +136,26 @@ const makeTestLayer = ({
   } as unknown as Context.Tag.Service<typeof RealtimeActivityAccessCache>);
 
   const activityStub = Layer.succeed(RealtimeActivityService, {
+    hideOnline: () =>
+      Effect.sync(() => {
+        activityCalls.onlineSignals.push("hide");
+      }),
+    onlinePresence: () => Effect.succeed({ memberIds: [MEMBER_ID, "bob"], idleMemberIds: ["bob"] }),
+    pulseOnline: ({ idle }: { idle: boolean }) =>
+      Effect.sync(() => {
+        activityCalls.onlineSignals.push(idle ? "pulse idle" : "pulse");
+      }),
+    releaseOnline: () =>
+      Effect.sync(() => {
+        activityCalls.onlineSignals.push("release");
+      }),
     pulseFocused: () =>
       Effect.sync(() => {
         activityCalls.pulseFocusedCount += 1;
+      }),
+    pulseCircleChatViewing: ({ teamId }: { teamId: string }) =>
+      Effect.sync(() => {
+        activityCalls.pulseViewingChatTeamIds.push(teamId);
       }),
     pulseMessageViewing: ({ memberId }: { memberId: string }) =>
       Effect.sync(() => {
@@ -136,6 +173,10 @@ const makeTestLayer = ({
             activityCalls.stopFocusedCount += 1;
           }),
     stopTyping: () => Effect.void,
+    stopCircleChatViewing: ({ teamId }: { teamId: string }) =>
+      Effect.sync(() => {
+        activityCalls.stopViewingChatTeamIds.push(teamId);
+      }),
     stopMessageViewing: ({ memberId }: { memberId: string }) =>
       failStopViewingDm
         ? Effect.fail(new ActivityStateTestError({ message: "DM viewing stop failed" }))
@@ -745,4 +786,335 @@ describe("applyActivityState", () => {
       ]);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect("records a viewed circle view and never one in a circle the member cannot see", () => {
+    const accessCalls: AccessCalls = {
+      allowedTypingScopeSizes: [],
+      prunedPostIds: [],
+      prunedTypingScopeKeys: [],
+    };
+    const circleKey = activityScopeKey({ kind: "circle", teamId: "team-1" }, MEMBER_ID);
+    const layer = makeTestLayer({
+      accessCalls,
+      activityCalls: makeActivityCalls(),
+      allowedPostIds: new Set(),
+      allowedTypingScopeKeys: new Set([circleKey]),
+    });
+
+    return Effect.gen(function* () {
+      const state = yield* makeState;
+      const recentActivity = yield* RecentActivityTest;
+      const view = (viewingCircle: ActivityState["viewingCircle"]) =>
+        applyActivityState(
+          {
+            focused: true,
+            observedPostIds: [],
+            viewingPostId: null,
+            viewingDmMemberId: null,
+            viewingAgentConversationId: null,
+            viewingCircle,
+            watchedTypingScopes: [],
+          },
+          state,
+          { reindexConnection: () => Effect.void },
+        );
+
+      yield* view({ teamId: "team-1", view: "board" });
+      expect(accessCalls.prunedTypingScopeKeys.at(-1)).toStrictEqual([circleKey]);
+
+      yield* view(null);
+      yield* view({ teamId: "team-1", view: "board" });
+      yield* view({ teamId: "team-secret", view: "chat" });
+      expect(accessCalls.prunedTypingScopeKeys.at(-1)).toStrictEqual([]);
+
+      yield* view(undefined);
+      yield* view({ teamId: "team-1", view: "files" });
+
+      const recorded = yield* recentActivity.getRecorded;
+
+      expect(recorded.map(({ entry }) => entry)).toMatchObject([
+        { kind: "circleViewed", teamId: "team-1", view: "board" },
+        { kind: "circleViewed", teamId: "team-1", view: "files" },
+      ]);
+      expect(state.lastRecordedCircleView).toBe("team-1:files");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect(
+    "holds circle chat viewing only while a focused tab has that circle's chat open",
+    () => {
+      const activityCalls = makeActivityCalls();
+      const layer = makeTestLayer({
+        accessCalls: { allowedTypingScopeSizes: [], prunedPostIds: [], prunedTypingScopeKeys: [] },
+        activityCalls,
+        allowedPostIds: new Set(),
+        allowedTypingScopeKeys: new Set([
+          activityScopeKey({ kind: "circle", teamId: "team-1" }, MEMBER_ID),
+          activityScopeKey({ kind: "circle", teamId: "team-2" }, MEMBER_ID),
+        ]),
+      });
+
+      return Effect.gen(function* () {
+        const state = yield* makeState;
+        const view = (focused: boolean, viewingCircle: ActivityState["viewingCircle"]) =>
+          applyActivityState(
+            {
+              focused,
+              observedPostIds: [],
+              viewingPostId: null,
+              viewingDmMemberId: null,
+              viewingAgentConversationId: null,
+              viewingCircle,
+              watchedTypingScopes: [],
+            },
+            state,
+            { reindexConnection: () => Effect.void },
+          );
+
+        yield* view(true, { teamId: "team-1", view: "board" });
+        yield* view(false, { teamId: "team-1", view: "chat" });
+        yield* view(true, { teamId: "team-secret", view: "chat" });
+        expect(state.viewingChatTeamId).toBeNull();
+        expect(activityCalls.pulseViewingChatTeamIds).toStrictEqual([]);
+
+        yield* view(true, { teamId: "team-1", view: "chat" });
+        expect(state.viewingChatTeamId).toBe("team-1");
+        expect(activityCalls.pulseViewingChatTeamIds).toStrictEqual(["team-1"]);
+
+        yield* view(true, { teamId: "team-2", view: "chat" });
+        expect(state.viewingChatTeamId).toBe("team-2");
+        expect(activityCalls.stopViewingChatTeamIds).toStrictEqual(["team-1"]);
+
+        yield* view(true, { teamId: "team-2", view: "files" });
+        expect(state.viewingChatTeamId).toBeNull();
+        expect(activityCalls.stopViewingChatTeamIds).toStrictEqual(["team-1", "team-2"]);
+
+        yield* view(true, { teamId: "team-2", view: "chat" });
+        yield* view(false, { teamId: "team-2", view: "chat" });
+        expect(state.viewingChatTeamId).toBeNull();
+        expect(activityCalls.pulseViewingChatTeamIds).toStrictEqual(["team-1", "team-2", "team-2"]);
+        expect(activityCalls.stopViewingChatTeamIds).toStrictEqual(["team-1", "team-2", "team-2"]);
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  const onlineState = (online: boolean, idle = false) => ({
+    focused: false,
+    observedPostIds: [],
+    viewingPostId: null,
+    viewingDmMemberId: null,
+    viewingAgentConversationId: null,
+    watchedTypingScopes: [],
+    online,
+    idle,
+  });
+
+  const emptyAccessCalls = (): AccessCalls => ({
+    allowedTypingScopeSizes: [],
+    prunedPostIds: [],
+    prunedTypingScopeKeys: [],
+  });
+
+  it.effect("goes online once, sends a snapshot, and releases when the client goes away", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const activityCalls = makeActivityCalls();
+      const reindexedOnline: boolean[] = [];
+      const options = {
+        reindexConnection: (reindexed: ConnectionState) =>
+          Effect.sync(() => {
+            reindexedOnline.push(reindexed.online);
+          }),
+      };
+      const layer = makeTestLayer({
+        accessCalls: emptyAccessCalls(),
+        activityCalls,
+        allowedPostIds: new Set(),
+        allowedTypingScopeKeys: new Set(),
+      });
+
+      yield* applyActivityState(onlineState(true), state, options).pipe(Effect.provide(layer));
+      yield* applyActivityState(onlineState(true), state, options).pipe(Effect.provide(layer));
+
+      expect(state.online).toBe(true);
+      expect(activityCalls.onlineSignals).toStrictEqual(["pulse"]);
+      expect(yield* state.mailbox.take).toStrictEqual({
+        kind: "onlineSnapshot",
+        memberIds: [MEMBER_ID, "bob"],
+        idleMemberIds: ["bob"],
+      });
+
+      yield* applyActivityState(onlineState(false), state, options).pipe(Effect.provide(layer));
+
+      expect(state.online).toBe(false);
+      expect(activityCalls.onlineSignals).toStrictEqual(["pulse", "release"]);
+      expect(reindexedOnline).toStrictEqual([true, true, false]);
+    }),
+  );
+
+  it.effect("starts over with a full snapshot each time the client comes back online", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const options = { reindexConnection: () => Effect.void };
+      const layer = makeTestLayer({
+        accessCalls: emptyAccessCalls(),
+        activityCalls: makeActivityCalls(),
+        allowedPostIds: new Set(),
+        allowedTypingScopeKeys: new Set(),
+      });
+
+      yield* applyActivityState(onlineState(true), state, options).pipe(Effect.provide(layer));
+      yield* state.mailbox.take;
+      yield* applyActivityState(onlineState(false), state, options).pipe(Effect.provide(layer));
+      yield* applyActivityState(onlineState(true), state, options).pipe(Effect.provide(layer));
+
+      expect(yield* state.mailbox.take).toStrictEqual({
+        kind: "onlineSnapshot",
+        memberIds: [MEMBER_ID, "bob"],
+        idleMemberIds: ["bob"],
+      });
+    }),
+  );
+
+  it.effect("never puts an inactive member online or sends them the org's presence", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const activityCalls = makeActivityCalls();
+      const reindexedOnline: boolean[] = [];
+
+      yield* applyActivityState(onlineState(true), state, {
+        reindexConnection: (reindexed: ConnectionState) =>
+          Effect.sync(() => {
+            reindexedOnline.push(reindexed.online);
+          }),
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            accessCalls: emptyAccessCalls(),
+            activityCalls,
+            allowedPostIds: new Set(),
+            allowedTypingScopeKeys: new Set(),
+            inactiveMember: true,
+          }),
+        ),
+      );
+
+      expect(state.online).toBe(false);
+      expect(activityCalls.onlineSignals).toStrictEqual([]);
+      expect(reindexedOnline).toStrictEqual([false]);
+      expect(yield* state.mailbox.take.pipe(Effect.timeoutOption(Duration.zero))).toStrictEqual(
+        Option.none(),
+      );
+    }),
+  );
+
+  it.effect("releases an online member who has since been deactivated", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const activityCalls = makeActivityCalls();
+      const options = { reindexConnection: () => Effect.void };
+      const makeLayer = (inactiveMember: boolean) =>
+        makeTestLayer({
+          accessCalls: emptyAccessCalls(),
+          activityCalls,
+          allowedPostIds: new Set(),
+          allowedTypingScopeKeys: new Set(),
+          inactiveMember,
+        });
+
+      yield* applyActivityState(onlineState(true), state, options).pipe(
+        Effect.provide(makeLayer(false)),
+      );
+      yield* applyActivityState(onlineState(true), state, options).pipe(
+        Effect.provide(makeLayer(true)),
+      );
+
+      expect(state.online).toBe(false);
+      expect(activityCalls.onlineSignals).toStrictEqual(["pulse", "release"]);
+    }),
+  );
+
+  it.effect("announces idleness changes and leaves a steady idle tab to the heartbeat", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const activityCalls = makeActivityCalls();
+      const options = { reindexConnection: () => Effect.void };
+      const layer = makeTestLayer({
+        accessCalls: emptyAccessCalls(),
+        activityCalls,
+        allowedPostIds: new Set(),
+        allowedTypingScopeKeys: new Set(),
+      });
+
+      yield* applyActivityState(onlineState(true), state, options).pipe(Effect.provide(layer));
+      yield* applyActivityState(onlineState(true, true), state, options).pipe(
+        Effect.provide(layer),
+      );
+      yield* applyActivityState(onlineState(true, true), state, options).pipe(
+        Effect.provide(layer),
+      );
+      yield* applyActivityState(onlineState(true), state, options).pipe(Effect.provide(layer));
+
+      expect(activityCalls.onlineSignals).toStrictEqual(["pulse", "pulse idle", "pulse"]);
+    }),
+  );
+
+  it.effect("lets a member who appears offline watch everyone without a lease of their own", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const activityCalls = makeActivityCalls();
+      const reindexedOnline: boolean[] = [];
+      const options = {
+        reindexConnection: (reindexed: ConnectionState) =>
+          Effect.sync(() => {
+            reindexedOnline.push(reindexed.online);
+          }),
+      };
+      const layer = makeTestLayer({
+        accessCalls: emptyAccessCalls(),
+        activityCalls,
+        allowedPostIds: new Set(),
+        allowedTypingScopeKeys: new Set(),
+        hiddenMember: true,
+      });
+
+      yield* applyActivityState(onlineState(true), state, options).pipe(Effect.provide(layer));
+      yield* applyActivityState(onlineState(true, true), state, options).pipe(
+        Effect.provide(layer),
+      );
+
+      expect(state).toMatchObject({ online: true, invisible: true });
+      expect(activityCalls.onlineSignals).toStrictEqual([]);
+      expect(reindexedOnline).toStrictEqual([true, true]);
+      expect(yield* state.mailbox.take).toMatchObject({ kind: "onlineSnapshot" });
+    }),
+  );
+
+  it.effect("withdraws the lease at once when a member starts appearing offline", () =>
+    Effect.gen(function* () {
+      const state = yield* makeState;
+      const activityCalls = makeActivityCalls();
+      const options = { reindexConnection: () => Effect.void };
+      const makeLayer = (hiddenMember: boolean) =>
+        makeTestLayer({
+          accessCalls: emptyAccessCalls(),
+          activityCalls,
+          allowedPostIds: new Set(),
+          allowedTypingScopeKeys: new Set(),
+          hiddenMember,
+        });
+
+      yield* applyActivityState(onlineState(true), state, options).pipe(
+        Effect.provide(makeLayer(false)),
+      );
+      yield* applyActivityState(onlineState(true), state, options).pipe(
+        Effect.provide(makeLayer(true)),
+      );
+      yield* applyActivityState(onlineState(true), state, options).pipe(
+        Effect.provide(makeLayer(false)),
+      );
+
+      expect(activityCalls.onlineSignals).toStrictEqual(["pulse", "hide", "pulse"]);
+    }),
+  );
 });

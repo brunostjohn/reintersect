@@ -7,9 +7,10 @@
   import LogOut from "@lucide/svelte/icons/log-out";
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
   import Ticket from "@lucide/svelte/icons/ticket";
+  import UserPen from "@lucide/svelte/icons/user-pen";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
-  import { Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
+  import { Button, cn, DropdownContextMenu, Sidebar, Skeleton } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
@@ -18,13 +19,15 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
-  import { IdentityName } from "$lib/components/identity";
+  import { PROFILE_CARD_SECTION_ID } from "$lib/components/identity/memberProfile";
+  import { CustomStatusDialog, StatusMenuItems } from "$lib/components/memberStatus";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import UserFooterIdentity from "$lib/components/ui/sidebar/UserFooterIdentity.svelte";
   import UserFooterWarnings from "$lib/components/ui/sidebar/warnings/UserFooterWarnings.svelte";
-  import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
   import { useIsDesktop } from "$lib/hooks";
   import { createLogoutMutation } from "$lib/logout";
+  import { useActivePresenceOverride, useMemberStatus } from "$lib/presence/customStatus.svelte";
   import { usePushNotifications } from "$lib/pushNotifications";
 
   const isDesktop = useIsDesktop();
@@ -39,13 +42,28 @@
     errorMessage: m.sidebar_account_show_setup_failed(),
   }));
 
+  const memberStatus = useMemberStatus(() => meMemberQuery.current);
+  const presenceOverride = useActivePresenceOverride(() => meMemberQuery.current);
+
   const setupHidden = $derived(meMemberQuery.current?.setupChecklistDismissedAt != null);
+  const timeZone = $derived(
+    meMemberQuery.current?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
 
   let accountMenuOpen = $state(false);
+  let statusDialogOpen = $state(false);
 
   const handleChangelog = () => {
     openChangelogPopup();
     accountMenuOpen = false;
+  };
+
+  const openProfileCard = () => {
+    if (sidebar.isMobile) sidebar.setOpenMobile(false);
+
+    void goto(`${resolve("/settings/profile")}#${PROFILE_CARD_SECTION_ID}`, {
+      state: { settingsReturnMeToUrl: page.url.pathname },
+    });
   };
 
   const openReferrals = () => {
@@ -87,58 +105,73 @@
 </script>
 
 {#snippet accountMenu()}
-  <Dropdown.Root bind:open={accountMenuOpen}>
-    <Dropdown.Trigger>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          variant="ghost"
-          class={cn("flex h-full w-full flex-row items-center justify-start gap-2 p-2 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25")}
-        >
-          <UserAvatar sizes="32px" class="size-8" placeholderClass="text-xs" />
-          <div class="flex flex-col items-start justify-start">
-            <p class="text-sm font-medium">
-              <IdentityName name={userDisplayName(meMemberQuery.current?.user, "") || undefined} />
-            </p>
-            {#if meMemberQuery.current?.subtitle}
-              <p class="text-xs text-muted-foreground">{meMemberQuery.current.subtitle}</p>
-            {/if}
-          </div>
-        </Button>
-      {/snippet}
-    </Dropdown.Trigger>
-    <Dropdown.Content
-      class={cn(
+  <DropdownContextMenu.Root bind:dropdownOpen={accountMenuOpen}>
+    <DropdownContextMenu.Area class="flex h-full w-full" shouldOpen={() => false}>
+      <DropdownContextMenu.Button>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            variant="ghost"
+            class={cn("flex h-full w-full flex-row items-center justify-start gap-2 p-2 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25")}
+          >
+            <UserFooterIdentity
+              memberId={meMemberQuery.current?.id ?? ""}
+              user={meMemberQuery.current?.user ?? null}
+              subtitle={meMemberQuery.current?.subtitle ?? null}
+              status={memberStatus.displayed}
+            />
+          </Button>
+        {/snippet}
+      </DropdownContextMenu.Button>
+    </DropdownContextMenu.Area>
+    <DropdownContextMenu.Content
+      mobileAccessibleLabel={m.sidebar_account_menu_label()}
+      dropdownClass={cn(
         "w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg",
         isDesktop.current ? "" : "bg-opacity-50 backdrop-blur-lg"
       )}
-      align="end"
-      sideOffset={4}
+      dropdownAlign="end"
+      dropdownSideOffset={4}
     >
-      <Dropdown.Label class="p-0 max-md:p-0 font-normal">
-        <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-          <AvatarWrapper
-            sizes="32px"
-            memberId={meMemberQuery.current?.id}
-            user={meMemberQuery.current?.user ?? null}
-            class="size-8"
-          />
-          <div class="grid flex-1 text-left text-sm leading-tight">
-            {#if meMemberQuery.current?.user}
-              <span class="truncate font-semibold"
-                >{userDisplayName(meMemberQuery.current.user)}</span
-              >
-            {/if}
-            <span class="truncate text-xs">{meMemberQuery.current?.user?.email}</span>
-          </div>
+      <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm max-md:px-3">
+        <AvatarWrapper
+          sizes="32px"
+          memberId={meMemberQuery.current?.id}
+          user={meMemberQuery.current?.user ?? null}
+          class="size-8"
+        />
+        <div class="grid flex-1 text-left text-sm leading-tight">
+          {#if meMemberQuery.current?.user}
+            <span class="truncate font-semibold text-primary"
+              >{userDisplayName(meMemberQuery.current.user)}</span
+            >
+          {/if}
+          <span class="truncate text-xs">{meMemberQuery.current?.user?.email}</span>
         </div>
-      </Dropdown.Label>
-      <Dropdown.Separator />
-      <Dropdown.Item class="gap-2" onSelect={openReferrals}>
+      </div>
+      <DropdownContextMenu.Separator />
+      <StatusMenuItems
+        customStatus={memberStatus.custom}
+        inCall={memberStatus.inCall}
+        presenceOverride={presenceOverride.current}
+        {timeZone}
+        onEditStatus={() => (statusDialogOpen = true)}
+      />
+      <DropdownContextMenu.Separator />
+      <DropdownContextMenu.Item
+        class="gap-2"
+        deferSelectUntilClosed
+        onSelect={openProfileCard}
+        data-user-menu-edit-profile=""
+      >
+        <UserPen />
+        {m.member_profile_edit_menu_item()}
+      </DropdownContextMenu.Item>
+      <DropdownContextMenu.Item class="gap-2" deferSelectUntilClosed onSelect={openReferrals}>
         <Ticket />
         {m.sidebar_account_invite_another_team()}
-      </Dropdown.Item>
-      <Dropdown.Item class="gap-2" onSelect={intercomToggle}>
+      </DropdownContextMenu.Item>
+      <DropdownContextMenu.Item class="gap-2" onSelect={intercomToggle}>
         <HeartHandshake />
         {m.sidebar_account_support()}
 
@@ -149,8 +182,8 @@
             <span>{unreadCount}</span>
           </div>
         {/if}
-      </Dropdown.Item>
-      <Dropdown.Item class="gap-2">
+      </DropdownContextMenu.Item>
+      <DropdownContextMenu.Item class="gap-2">
         <a
           class="contents"
           data-featurebase-link
@@ -161,13 +194,13 @@
           <SquareKanban />
           {m.sidebar_account_roadmap()}
         </a>
-      </Dropdown.Item>
-      <Dropdown.Item class="gap-2" onSelect={handleChangelog}>
+      </DropdownContextMenu.Item>
+      <DropdownContextMenu.Item class="gap-2" onSelect={handleChangelog}>
         <BadgePlus />
         {m.sidebar_account_changelog()}
-      </Dropdown.Item>
+      </DropdownContextMenu.Item>
       {#if setupHidden}
-        <Dropdown.Item
+        <DropdownContextMenu.Item
           class="gap-2"
           onSelect={() => {
             analytics.capture("setup_checklist_restored", { source: "user_menu" });
@@ -176,9 +209,9 @@
         >
           <ListChecks />
           {m.sidebar_account_show_setup()}
-        </Dropdown.Item>
+        </DropdownContextMenu.Item>
       {/if}
-      <Dropdown.Item
+      <DropdownContextMenu.Item
         class="gap-2"
         closeOnSelect={false}
         disabled={logoutMutation.isPending}
@@ -191,9 +224,10 @@
           <LogOut />
           {m.auth_sign_out()}
         {/if}
-      </Dropdown.Item>
-    </Dropdown.Content>
-  </Dropdown.Root>
+      </DropdownContextMenu.Item>
+    </DropdownContextMenu.Content>
+  </DropdownContextMenu.Root>
+  <CustomStatusDialog bind:open={statusDialogOpen} status={memberStatus.custom} {timeZone} />
 {/snippet}
 
 <Sidebar.Footer class="flex flex-col items-center justify-between">

@@ -1,21 +1,23 @@
 ---
 title: "Public links"
-description: "Frozen, sign-in-free links to a post, a decision, an agent chat or a passport: snapshots, the read API, the share app pages and embeds, invalidation, and the workspace switch."
+description: "Frozen, sign-in-free links to a post, a decision, a chat message, a chat conversation or its outcome, an agent chat or a passport: snapshots, the read API, the share app pages and embeds, invalidation, and the workspace switch."
 ---
 
-A public link lets anyone with the URL read a post (with or without its replies), a decision, an
-agent chat, or a member's passport without signing in, on the share app at `https://shared.reintersect.com`. The link
+A public link lets anyone with the URL read a post (with or without its replies), a decision, one
+chat message, a whole chat conversation or only its outcome, an agent chat, or a member's passport
+without signing in, on the share app at `https://shared.reintersect.com`. The link
 shows a frozen snapshot taken when it was shared, like a ChatGPT shared conversation. The whole
-feature sits behind the PostHog flag `public-links`.
+feature sits behind the PostHog flag `public-links`; the chat message and chat conversation kinds
+also need `circle-chat`, which the server checks when it freezes one.
 
 | Area | Code |
 | --- | --- |
-| Schema | `packages/database/prisma/publicLinks.prisma`, `Organization.publicLinksEnabled` and `Member.passportPublicLink` in `auth.prisma`, migrations `20261111120300_public_links` and `20261112130000_public_link_passport` |
-| Contracts | `@reintersect/effect/types/publicLink` (`types/publicLink.ts`), `@reintersect/effect/types/passport`, `scrubPassport` and `hidePassportPeople` in `@reintersect/effect/publicLinks`, `errors/publicLinks.ts`, `schema/publicLinkUrls.ts` (re-exported from `schema/permalinkUrls`) |
+| Schema | `packages/database/prisma/publicLinks.prisma`, `Organization.publicLinksEnabled` and `Member.passportPublicLink` in `auth.prisma`, `TeamMessageBoardPostComment.publicLink` in `team.prisma`, migrations `20261111120300_public_links`, `20261112130000_public_link_passport` and `20261118120000_public_link_chat` |
+| Contracts | `@reintersect/effect/types/publicLink` (`types/publicLink.ts`, with the chat shapes in `types/publicChat.ts`), `@reintersect/effect/types/passport`, `scrubPassport` and `hidePassportPeople` in `@reintersect/effect/publicLinks`, `errors/publicLinks.ts`, `schema/publicLinkUrls.ts` (re-exported from `schema/permalinkUrls`) |
 | Zero | `packages/zero/src/queries/publicLinks.ts`, `src/mutations/publicLinks.ts`, `org.setPublicLinksEnabled` in `src/mutations/org.ts` |
 | Backend | `apps/backend/src/mutations/server/publicLinks.ts`, `apps/backend/src/publicLinks/` (snapshots, read, files, open beacon, conversion start, claim, signed-in viewer, admin recaps), `resolvePublicLinkShare` in `routes/integrationsShareLinks.ts` |
 | Worker | `apps/background-jobs/src/publicLinks/` (invalidation, revoke, revoke scope, revalidation URLs), `jobs/revalidatePublicLinks.ts`, `jobs/revokeWorkspacePublicLinks.ts`, `lib/shareAppRevalidation.ts` |
-| Share app | `apps/shared/src/routes/[kind=publicLinkKind]/[token=publicLinkToken]/`, `routes/embed/`, `routes/oembed/`, `src/lib/publicLinks/`, `src/lib/og/publicLink*`, `src/lib/og/passportOgMap.ts`, `src/lib/server/publicLink*.ts` |
+| Share app | `apps/shared/src/routes/[kind=publicLinkKind]/[token=publicLinkToken]/`, `routes/embed/`, `routes/oembed/`, `src/lib/publicLinks/` (chat pages in `conversation/`, `chatMessages/` and `PublicMessageView.svelte`), `src/lib/og/publicLink*`, `src/lib/og/publicChatCard.ts`, `src/lib/og/passportOgMap.ts`, `src/lib/server/publicLink*.ts` |
 | Dashboard | `apps/dashboard/src/lib/components/publicLinks/`, `settings/parts/publicLinks/`, `components/passport/PassportScreen.svelte`, `routes/(app)/settings/public-links`, `routes/(app)/settings/workspace/public-links` |
 | Copy | `packages/copy/messages/en/public-links.json` (dashboard), `public-links-viewer.json` (share app), `public-links-steps.json` (chat step titles written by the backend) |
 
@@ -43,25 +45,67 @@ feature sits behind the PostHog flag `public-links`.
 
 | Kind | Segment | Source | Who can share, update or stop |
 | --- | --- | --- | --- |
-| `post` | `/post/` | `postId`; `includeReplies` freezes the reply thread too | Any member who can read the post |
+| `post` | `/post/` | `postId`; `includeReplies` freezes the reply thread too | Any member who can read the post, outside a chat circle whose chat surface is on |
 | `decision` | `/decision/` | `postId` (the link is keyed by post); `decisionId` records the snapshotted version | Any member who can read the post |
+| `chatMessage` | `/message/` | `messageId`, one message of a chat circle, filed in a conversation or not | Any member of the circle |
+| `chatConversation` | `/conversation/` | `postId`; `shape` is `outcome` (no messages, the default) or `whole` (every message) | Any member who can read the conversation shares, stops or switches to the outcome; only the sharer or a circle owner or admin widens a link to the whole conversation or updates a whole one |
 | `agentChat` | `/chat/` | `agentConversationId` | The chat's owner only |
 | `passport` | `/passport/` | `passportMemberId`, the bearer; `includePeople` says whether people keep their names | The bearer creates and updates; the bearer or an admin stops |
 
-A post has at most one link per kind (`@@unique([postId, kind])`), a chat at most one
+A post has at most one link per kind (`@@unique([postId, kind])`), a message at most one
+(`messageId @unique`), a chat at most one
 (`agentConversationId @unique`) and a member one passport link (`passportMemberId @unique`), so
-every member sees and copies the same link. Re-resolving a
+every member sees and copies the same link. A conversation therefore has one conversation link,
+and its shape changes by updating the link, which rotates it like any other update.
+
+**Outcome only is the default.** A conversation link shows only the outcome unless the person
+sharing chose "Whole conversation" by name: the dialog selects "Outcome only" first, the
+`publicLinks.create` mutator falls back to `outcome` when `shape` is absent, an update that names
+no shape keeps the link's shape, and the column defaults to `outcome`. No entry point creates a
+link in one click; every one opens the dialog. Choosing the whole conversation states that every
+message Reintersect put in the conversation becomes public whoever wrote it, with the count from
+the conversation's comment count. That count can be higher than what the link publishes, since it
+includes internal messages and the snapshot keeps the latest 1,000 items; it is never lower.
+Updating a whole conversation link confirms how many new messages become public, from the same
+count the freshness line reads, or says "Any new messages" when there is no count. Re-resolving a
 decision does not change its link; "Update link" re-snapshots the current version, and removing the
 decision deletes the link.
+
+**What can be shared from a chat circle.** Public links have their own rule, `PUBLIC_POST_WHERE` and
+`VISIBLE_MESSAGE_WHERE` in `apps/backend/src/publicLinks/snapshot/chatRows.ts`, and do not use the
+Connect viewer's visibility rule, which is a firewall for what crosses to another workspace:
+
+- A message is public when it is not internal and does not sit under an internal parent, whoever
+  wrote it: a person, an imported author, or Reintersect's own answer. An internal message never
+  appears in any kind or shape.
+- A conversation Reintersect made from chat (`fromChat`) can be shared whole, as its outcome, or by
+  its Decision while it has at least one public message. With none, freezing fails
+  (`no_conversation` for a conversation link, not found for a decision link) and an existing link
+  stops resolving.
+- A post a person wrote can be shared with no replies at all.
+- A conversation merged into another gets no new link and no update. A chat conversation link made
+  before the merge stops resolving at the merge (it fails closed, since the merge moves its
+  messages). A post or decision link made before the merge keeps serving its frozen snapshot, and a
+  signed-in member's banner opens the conversation it was merged into.
+- The `post` kind still refuses a Reintersect-made conversation (`unsupported_post`); the whole
+  conversation link is how one is shared.
+- In a circle whose chat surface is on (`kind` `chat` and `circle-chat` on for the workspace, the
+  same check the circle route uses), the server refuses a new or updated `post` link with
+  `chat_circle`. A workspace with `circle-chat` off and a `posts` circle keep post links. A post
+  link made earlier keeps serving and can still be stopped.
 
 These are never shareable, and the server refuses them with `PublicLinkNotShareableError`:
 
 | `reason` | When |
 | --- | --- |
 | `external_circle` | The post is in an external or connected circle (`team.external` or a Connect peer row) |
-| `unsupported_post` | An app-stream thread (`appStreamId` set) or a post authored by an `app` or `agent` actor, the same rule the Connect viewer uses |
+| `unsupported_post` | An app-stream thread (`appStreamId` set) or a post authored by an `app` or `agent` actor. A decision link is still allowed on a conversation Reintersect made from chat |
 | `no_decision` | A decision link for a post without a current decision |
-| `not_owner` | An agent chat the caller does not own, or a passport that is not the caller's (`sourceId` other than `ctx.memberId`, a deactivated caller, or a rotate by anyone but the bearer) |
+| `not_chat` | A chat message or chat conversation in a circle whose `kind` is not `chat` |
+| `unsupported_message` | An internal message |
+| `no_conversation` | A post with no conversation card, a conversation merged into another, or a Reintersect-made conversation with no public message |
+| `chat_circle` | A `post` link in a chat circle while `circle-chat` is on for the workspace |
+| `not_owner` | An agent chat the caller does not own, a passport that is not the caller's (`sourceId` other than `ctx.memberId`, a deactivated caller, or a rotate by anyone but the bearer), or a conversation link updated to, or as, the whole conversation by someone other than its sharer or a circle owner or admin |
 | `no_passport` | The bearer's passport is off (the `passport` flag) or they are not eligible yet, so there is nothing to snapshot |
 
 Any stop is also allowed for a workspace owner or admin, so the admin list can stop every link.
@@ -69,15 +113,25 @@ Any stop is also allowed for a workspace owner or admin, so the admin list can s
 ## Data model
 
 `PublicLink` holds the link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`,
-`agentChat`, `passport`), the unique `token`, the denormalised circle `teamId` (null for chats and
+`agentChat`, `passport`, `chatMessage`, `chatConversation`), the unique `token`, the denormalised
+circle `teamId` (null for agent chats and
 passports), `postId`, `decisionId` (a plain column, the decision version in the snapshot),
 `agentConversationId`, `passportMemberId` (unique, the bearer, relation `PublicLinkPassport`),
+`messageId` (unique, the shared chat message; `postId` stays null on a message link even when the
+message is filed), `shape` (`PublicLinkShape`: `whole` or `outcome`, default `outcome`, read only for
+conversation links),
 `includeReplies` (default `false`; the dashboard sends `true` by default for posts),
 `includePeople` (default `false`, passport links only), `title` (the bearer's display name for a
-passport), `sourceCountAtSnapshot` (`post.commentCount` or `conversation.eventCount` at snapshot
-time, the passport's node count written by the server when it freezes the link, `0` for decisions),
+passport; for a message, the first 120 characters of its own public words as the snapshot shows
+them, written by the server when it freezes the link, while the client row carries an empty title,
+so a quote, a private mention or anything else the page does not show never reaches it; the card
+title of a conversation),
+`sourceCountAtSnapshot` (`post.commentCount` or `conversation.eventCount` at snapshot
+time, the passport's node count written by the server when it freezes the link, `0` for decisions
+and messages; for a conversation link `post.commentCount` when whole and the card's `revision` when
+outcome),
 `createdById` (the sharer, always the bearer for a passport), `snapshotAt`, `createdAt` and
-`updatedAt`. Every relation cascades, so deleting the workspace, circle, post, chat, bearer or
+`updatedAt`. Every relation cascades, so deleting the workspace, circle, post, message, chat, bearer or
 sharer member deletes the link. It is indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and
 `teamId`.
 
@@ -104,11 +158,27 @@ decodes:
   `text` (`markdown`) or `step` (`title`, `icon` from `PublicChatStepIconSchema`, `count`).
 - `PublicPassportPayloadSchema`: `passport`, a `PassportSchema` value (`@reintersect/effect/types/passport`,
   the same schema the dashboard's Passport endpoint answers) after `scrubPassport`, and `showPeople`.
+- `PublicChatMessagePayloadSchema`: `message` (`PublicChatMessageSchema`), `conversation` (the
+  title of the conversation it is filed in, or null) and `resources`.
+- `PublicChatConversationPayloadSchema`, a union on `shape`. `whole` carries `card`, `opening` (what
+  a person wrote to open the conversation, or null), `items`, `omitted` (earlier messages left out)
+  and `resources`; `outcome` carries `card` and `resources` only.
+- `PublicChatMessageSchema`: `id`, `author`, `createdAt`, `editedAt`, sanitized `content`,
+  `fileIds`, `gif`, `replyTo` (the message it answered: author, a 140-character `snippet`,
+  `attachmentCount` and `onPage`, or `unavailable`), `reactions` and `cards` (one line per agent
+  block: `kind`, `title`, `state`).
+- `PublicChatItemSchema`: a `message`, or a moment between messages: `call` (title, start,
+  duration, participant count), `callTopic`, `run` (title, `running`, `succeeded` or `failed`, who
+  started it), `decision` and `agreed`.
+- `PublicChatCardSchema`: `title`, `whereStands`, `status` (`phase`, the circle's own `label` and
+  `icon` when it has one, `waitingOn`), `agreed` (`statement`, `at`, `by`), `decision`,
+  `openQuestions` (`messageId`, `askedBy`, `text`), `people`, `startedBy`, `startedAt`,
+  `lastMessageAt` and `messageCount`.
 - `PublicLinkMediaSchema` (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and
-  `size`) is the backend-only manifest row.
+  `size`, and `messageId` for a chat message's upload) is the backend-only manifest row.
 
 `schema/publicLinkUrls.ts` builds and parses every URL: `PUBLIC_LINK_SEGMENTS` (`post`, `decision`,
-`chat`, `passport`), `getPublicLinkPermalink`, `getPublicLinkEmbedUrl`, `getPublicLinkEmbedHtml` (the escaped
+`chat`, `passport`, `message`, `conversation`), `getPublicLinkPermalink`, `getPublicLinkEmbedUrl`, `getPublicLinkEmbedHtml` (the escaped
 iframe both the dashboard's "Copy code" and the oEmbed answer use), `PUBLIC_LINK_EMBED_WIDTH`
 (560) and `PUBLIC_LINK_EMBED_HEIGHT` (188), `publicLinkFilePath`, `parsePublicLinkUrl` and
 `isPublicLinkTokenShape` (43 base64url characters). See
@@ -125,6 +195,9 @@ The dashboard writes through three Zero mutators, `publicLinks.create`, `publicL
    server knows the node count, so "N more on your map" never flashes a wrong number.
 2. The server override (`apps/backend/src/mutations/server/publicLinks.ts`) first refuses with
    `PublicLinksDisabledError` while `publicLinksEnabled` is off, then replays the client effect.
+   For a chat message or chat conversation link, `freezePublicLink` also calls
+   `requireCircleChatFlag`, so both fail with `CircleChatUnavailableError` while `circle-chat` is
+   off for the workspace. Reads do not check that flag again.
 3. `freezePublicLink` mints the real token (`generateShareToken`, 32 random bytes in base64url),
    builds the snapshot with `buildPublicLinkSnapshot`, and swaps the placeholder for the token in
    the same transaction. A snapshot over 2 MB (`PUBLIC_LINK_SNAPSHOT_MAX_BYTES`) fails the mutation
@@ -160,8 +233,9 @@ the share click; that is the price of never serving a link without its content.
 - A post snapshot is `viewConversationFor` plus the head window of `viewRepliesFor` with up to
   1000 rows (`PUBLIC_POST_REPLY_LIMIT`), keeping reply rows and decision events only. `replyCount`
   and `participants` are recomputed from the frozen replies, and `callIds` is empty.
-- A decision snapshot reads the visible post and its current decision (`no_decision` without one),
-  loads the decision's resources, and points the decision URL at the page.
+- A decision snapshot reads the post under `PUBLIC_POST_WHERE` and its current decision
+  (`no_decision` without one), loads the decision's resources, and points the decision URL at the
+  page.
 
 **Agent chats** (`snapshot/chat.ts`) read the conversation directly: root events in `sortPath`
 order, keeping user messages and assistant messages that completed, cut after the last completed
@@ -177,6 +251,47 @@ and custom emoji resolve by shortcode. `agent.name` is the Reintersect label, "C
 "Codex", and `agent.seed` is the conversation id.
 
 `publicLinkMedia` collects the manifest from every resources bundle in the snapshot.
+
+**Chat messages and conversations** have their own loaders, because the Connect viewer's
+visibility leaves out Reintersect's and imported messages and messages no conversation holds yet.
+They reuse only the parts that carry no visibility rule: `sanitizeViewerDocument`, the file, video,
+custom emoji, link preview and reference loaders, `toViewAuthor` and the reaction helpers.
+
+- `publicChatContext` (`snapshot/viewContext.ts`) builds the `ViewContext`. Message anchors are
+  `#chat-<id>`, and only a whole conversation links to them.
+- `freezeChat` (`snapshot/chatFreeze.ts`) turns message rows into the payload over a closed scope:
+  only the messages in the snapshot (and the ones it quotes) count as shared, so a quote of, or a
+  mention of, anything else becomes the neutral "not shared here" text.
+- `publicChatBody` (`snapshot/chatBody.ts`) decides what each kind of content becomes. Uploads leave
+  the body and show in the attachment tray (`fileIds`); a poll becomes its question and options
+  with no votes; an agent block leaves the body and becomes one card line; a video moment stays
+  only when its video is on the page and otherwise reads "a video moment"; upload placeholders are
+  dropped.
+- Files come from the message's own `attachments` that its content still references
+  (`snapshot/chatFiles.ts`), and each manifest row records its `messageId`.
+- A run shows its title and whether it was running, finished or failed (`snapshot/chatRuns.ts`). A
+  call shows its title, duration and how many people joined; never a headline, recap or transcript.
+- **One message** (`snapshot/chatMessage.ts`): the message, the title of its conversation if it has
+  one, and its reply line, which names who it replies to but carries no snippet or attachment count
+  of that message. Nothing around it is loaded, so a quote of another message reads as not shared.
+  The link's title comes from the same cleaned body the page shows (`MESSAGE_LINK_TITLE_MAX_LENGTH`).
+- **Whole conversation** (`snapshot/chatConversation.ts`): the card, the opening when a person wrote
+  one, and the latest 1,000 items (`PUBLIC_CHAT_MESSAGE_LIMIT`) in order: messages and the moments
+  between them (`snapshot/conversationItems.ts`): a call once, the current Decision's event, runs,
+  and the Agreed moment placed by time. The cap counts every visible event, so fewer than 1,000
+  messages can show. `omitted` counts the earlier messages left out. A reply line carries a snippet
+  only when the message it answers is on the page.
+- **Outcome only**: the card, with each open question as the question only (`questionOnly` in
+  `snapshot/chatBody.ts`: the sentences of the asker's own words that end in a question mark, or
+  the first sentence that reads as a question, never the rest of the message), and the Decision as
+  written. The Decision's quotes show only messages that are public under the link's own rule; a
+  quote of anything else becomes the "not shared here" text, and every quote resource carries no
+  content of its own. No message list.
+- **Decision of a Reintersect-made conversation** (`snapshot/chatDecision.ts`): `buildDecisionSnapshot`
+  hands a `fromChat` post to these loaders, so the Decision's quotes of imported or Reintersect
+  messages resolve to their author, with the quoted line the Decision carries and never the rest of
+  the message (the quote resource's `content` is null for a message not on the page). A quote of an
+  internal message becomes the "not shared here" notice, with no quote resource. A post a person wrote still goes through the Connect loaders above.
 
 **Passports** (`snapshot/passport.ts`) load the bearer (`passportMemberId`, active in the link's
 workspace) and read their passport through `passportFor`, the same flag check, Redis cache and
@@ -224,9 +339,13 @@ Every route below is on the backend, in the `PublicLinks` group of `api.ts`
 
 `resolveLiveLink` (`liveness.ts`) is the one gate: the token must have the right shape and exist,
 the workspace must have public links on, the sharer must not be deactivated, and the sharer must
-still read the source (owner of an undeleted chat; for posts and decisions, a circle that is not
+still read the source (owner of an undeleted chat; for posts, decisions and chat conversations, a
+circle that is not
 external and has no Connect peer (`team.connectPeer` is null), a current decision for decision
-links, and `teamAccessibleBy` for the sharer; for a passport, the sharer is the bearer, the
+links, `teamAccessibleBy` for the sharer, and, when the post is a conversation Reintersect made from
+chat, at least one public message left; a chat conversation link also stops once its conversation
+is merged into another; for a chat message, the same circle checks and a message that is not
+internal and does not sit under an internal thread; for a passport, the sharer is the bearer, the
 `passport` flag is on for them, and the cached eligibility verdict is not `0`). The passport check
 never computes a passport: a missing verdict reads as live, since the snapshot is frozen, and only
 the bearer's own `/passport` visits refresh it. `sharerCanRead` matches every kind exhaustively.
@@ -239,6 +358,15 @@ logged and reads as unavailable), honours deletes, and adds the live identity:
   participants; quotes of a deleted reply become `{ visible: false }`.
 - Decisions hide quotes of deleted replies.
 - Chats drop turns whose event row is gone.
+- A chat message link turns its reply line to "unavailable" once the message it answered is gone
+  (`readChat.ts`).
+- A chat conversation link keeps only messages that still exist, are public and are still filed in
+  that conversation (`postId`), so a message deleted or moved out after the share drops. Everything
+  derived from a dropped message goes with it: its files and videos, its text reactions and
+  reference lines, reply lines to it (on the page they read "unavailable"), open questions it asked,
+  and quotes of it inside kept messages, the opening and the Decision document, which become "A
+  quote from a message that isn't shared here" (`withoutDeadQuotes`). `messageCount` is recounted,
+  and the Decision (card, timeline event and resource) drops once the post has no current decision.
 - Passports shown with people pass through `hideInactivePassportPeople` again, so a member
   deactivated or removed since the share loses their name and avatar, and their member id becomes
   the token-salted face seed, on the node and the chapter row alike. The live `sharer` and
@@ -249,7 +377,10 @@ link's workspace, and still live (`loadLiveFile` in `files.ts`). For a post or d
 `loadVisibleFiles` must return it under `publicViewVisibility({ teamId, postId })`
 (`snapshot/viewContext.ts`): it has to be an upload of the shared post or of one of its visible
 replies, and that post or reply must still reference it. So the file of a deleted reply, or a file
-edited out of a reply, answers 404. For a chat link, the file must still be attached
+edited out of a reply, answers 404. For a chat message or chat conversation link, the manifest row
+names the message the file belongs to: the upload must still be attached to that message, in the
+link's circle, public, still referenced by its content and, for a conversation link, still filed in
+that conversation (an opening's upload is checked against the post the same way). An outcome link serves no files. For an agent chat link, the file must still be attached
 (`MemberAgentConversationAttachment`) to a user or assistant message of the conversation. A
 passport link serves no files. A `videoPoster` entry serves variants only, never the original or a
 download.
@@ -275,7 +406,9 @@ new workspace id. No Connect rows are created.
 **Signed-in members.** `GET /share-viewer/public-link/:token` (the `ShareViewer` group) tells the
 share app's server whether the session's user is an active member of the link's workspace who can
 read the source. It answers the existing `ShareViewerCallSchema` shape: the in-app URL (the
-conversation, with `#decision` for decision links, or the agent chat), routed through
+conversation, with `#decision` for decision links, the conversation a shared post was merged into
+(a chat conversation link stops at a merge, so it answers `{ member: false }` like any dead link),
+the message in its circle (`/circles/<slug>#chat-<id>`), or the agent chat), routed through
 `/open/<workspaceId>/...` when another workspace is active, and the circle (for a chat, the chat
 title with an empty emoji). A passport has no circle: every active member of the workspace is a
 member, the circle slot carries the workspace name with an empty emoji and `workspace` stays null,
@@ -286,7 +419,7 @@ and the URL is `/passport` for the bearer and the app home for everyone else. An
 
 | Route | Content | Cache |
 | --- | --- | --- |
-| `/post/<token>`, `/decision/<token>`, `/chat/<token>`, `/passport/<token>` | The page (`[kind=publicLinkKind]/[token=publicLinkToken]`), or the missing (404) or unavailable (503) state | ISR, 2 hours, plus `__data.json` |
+| `/post/<token>`, `/decision/<token>`, `/message/<token>`, `/conversation/<token>`, `/chat/<token>`, `/passport/<token>` | The page (`[kind=publicLinkKind]/[token=publicLinkToken]`), or the missing (404) or unavailable (503) state | ISR, 2 hours, plus `__data.json` |
 | `/<segment>/<token>/og.png` | The 1200x630 card per kind (`publicLinkOgCard`) | ISR, 30 days |
 | `/embed/<segment>/<token>` | The compact card for iframes, 560x188, `csr = false` | ISR, 2 hours |
 | `/oembed?url=&format=json&maxwidth=` | oEmbed `rich` JSON whose `html` is `getPublicLinkEmbedHtml` | `isr: false`, `public, max-age=300` |
@@ -309,6 +442,33 @@ mount. Below it sit the footer ("Bring your team" for anyone who is not a member
 Reintersect") and the member pill, and closing the stage scrolls down to them. The view passes no
 `track` and no `onShare`, so the public page captures nothing and shows no Share pill.
 
+**Chat messages and conversations.** Both render through the Connect viewer's chat components, so
+a shared message looks like the same message in a connected circle; the share app has no chat row
+components of its own. `chatMessages/messageView.ts` is the one place that maps the snapshot to the
+viewer's view types.
+
+- `PublicMessageView` renders one `ViewerChatMessage`, with the conversation's title as its topic.
+- `PublicConversationView` renders the header (title, where it stands, status, people), the outcome
+  (`PublicOutcome`: Agreed with who agreed, the Decision, and on an outcome link the open questions
+  and people), and for a whole conversation the messages through connect-svelte's
+  `ViewerVirtualList`, the list the public agent chat uses. Each row is `PublicChatRow`: the
+  viewer's day separator when the day changes, then a `ViewerChatMessage` (grouped by the viewer's
+  own rules) or a `PublicChatItemRow` line for a call, run, Decision or the Agreed moment.
+- The list is virtual. The run is the frozen array, proven at both ends, so it never pages. The
+  server renders the first 100 rows in flow with spacers sized by the estimate, and after
+  hydration the list measures those rows, hands over to the virtualizer and keeps only the visible
+  rows plus a small overscan in the DOM. Row heights are measured. A whole conversation still holds
+  at most 1,000 messages (`PUBLIC_CHAT_MESSAGE_LIMIT`), which bounds the stored snapshot and the
+  page payload, and the "N earlier messages aren't shown" line sits above the list.
+- `#chat-<id>` (or `?message=<id>`) names a message to land on. `conversationTarget`
+  (`chatMessages/conversationTarget.ts`) reads it after hydration and the list centres that
+  message, wherever it is, with a short highlight. A reply line to a message on the page is an
+  in-page link that does the same.
+- A message page's title is "A message from \<name>"; the message's own words are the description,
+  so a link preview never shows the same text twice. A conversation page's title is the card title
+  in the snapshot. The head tags, the embed card and the OG cards all read titles through
+  `publicLinkTitle` (`summary.ts`) from the payload, never from the stored row.
+
 **Head tags and headers.** `publicLinkMetaTags` (`src/lib/publicLinks/meta.ts`) writes the
 canonical URL, Open Graph, a Twitter `summary_large_image` card with `twitter:player` (the embed
 URL, 560x188), the oEmbed discovery `<link rel="alternate" type="application/json+oembed">`, and
@@ -326,8 +486,15 @@ bearer's share), passed to Satori as a `data:image/svg+xml` image with the beare
 centre. Beside it sit a "Passport" stamp, the bearer's name and the circles, people and things
 counts. No entity, circle or territory name reaches the card.
 
+**Chat cards.** `publicChatCard.ts` builds three `og.png` cards in the same family: a message
+(author, the message's words, the conversation it sits in), a whole conversation (status, title,
+where it stands, message count) and an outcome (status, title, the Agreed line or where it stands,
+who agreed). The post, decision, agent chat and passport cards are unchanged.
+
 **Summaries.** The embed card reads every kind through `summary.ts` (excerpt, facts and faces), and
-the head tags use its excerpt. A passport has no excerpt; its facts are the "Passport" stamp plus
+the head tags use its excerpt. A message's excerpt is its text; a whole conversation's is where it
+stands, and nothing when the card has none, so no message text reaches a preview; an outcome's is
+the Agreed statement, then where it stands. A passport has no excerpt; its facts are the "Passport" stamp plus
 the circles, people and things counts, and its faces are the sharer plus, only when `showPeople` is
 on, the people chapter.
 
@@ -337,7 +504,7 @@ on, the people chapter.
 can force a theme with `?theme=light` or `?theme=dark`, which the inline theme script in
 `app.html` reads in the browser, so the cached HTML stays the same for everyone.
 
-**Robots.** `/post/`, `/decision/`, `/chat/`, `/passport/` and `/embed/` are disallowed for
+**Robots.** `/post/`, `/decision/`, `/message/`, `/conversation/`, `/chat/`, `/passport/` and `/embed/` are disallowed for
 crawlers and allowed for link-preview agents (with `/oembed`), Iframely and Embedly join the
 preview agents, and every response carries `X-Robots-Tag: noindex, nofollow, noarchive`. AI crawlers stay blocked
 everywhere.
@@ -397,7 +564,9 @@ should reach a cached page queues the worker's `revalidate-public-links` job thr
 | Link stopped (`publicLinks.stop`) | Server override, the stopped token |
 | Link updated (`publicLinks.rotate`) | Server override, the previous token |
 | Post deleted (`post.delete`) | Server override, the post's links read before the delete |
-| Reply deleted (`comment.delete`) | Server override, the post's links that include replies and its decision link |
+| Reply or filed chat message deleted (`comment.delete`) | Server override: the post's links that include replies, its decision link, its conversation link, and the message's own link (`postMessagePublicLinks` in `publicLinks/messageLinks.ts`) |
+| Chat message with no conversation deleted (`comment.delete`, `deleteUnfiledChatMessage`) | The message's own link and those of its replies (`messagePublicLinks`), read before the delete |
+| Messages moved between conversations, or a conversation split or merged (`deferCorrectionMade` in `circleChat/effects.ts`) | `revalidateCorrectedPublicLinks` (`publicLinks/messageLinks.ts`): the links of every conversation the correction touched and the moved messages' own links |
 | Decision removed (`decision.remove`) | Server override; the client effect deletes the decision link |
 | Agent chat deleted (`ai.deleteConversation`) | Server override; the client effect deletes the chat link |
 | Circle deleted (`team.delete`, or the last member leaving in `teamMember.leave`) | `teamDeleteSideEffects`, with the circle's links read before the delete |
@@ -410,8 +579,9 @@ should reach a cached page queues the worker's `revalidate-public-links` job thr
 
 ## Pasting a public link
 
-A public post or decision link pasted into a composer in the same workspace becomes that post's or
-decision's Reintersect reference, the way a pasted recap share link becomes its call. The
+A public post, decision or chat conversation link pasted into a composer in the same workspace
+becomes that post's, decision's or conversation's Reintersect reference, the way a pasted recap
+share link becomes its call. A chat message link stays a plain link. The
 dashboard's reference adapter calls the `ResolvePublicLinkShare` RPC (`IntegrationsRPC`,
 `OrgRpcMiddleware`), which parses the URL with `parsePublicLinkUrl`, finds the link by token and
 kind in the caller's workspace only, resolves and persists the canonical reference, and answers
@@ -421,22 +591,34 @@ workspace, stays a plain link. See [External references](/architecture/external-
 ## Dashboard
 
 - **Store.** `usePublicLink(source)` (`components/publicLinks/usePublicLink.svelte.ts`) reads
-  `publicLinks.forSource` for a post, decision or passport, or the chat's `publicLink` from
+  `publicLinks.forSource` for a post, decision, chat message, chat conversation or passport, or the chat's `publicLink` from
   `publicLinks.forChat` (rooted at the conversation, like `ai.conversation`, rather than at the
-  link), the workspace switch and the circle's Connect state, decides whether the viewer may share
+  link), the workspace switch, the circle's Connect state and, for a chat conversation, the
+  viewer's own role in the circle (`publicLinks.circleRole`, for `canWiden`), decides whether the viewer may share
   (`canSharePublicly` from `@reintersect/effect/publicLinks`: flag on, workspace on, owner for a
-  chat, the bearer for a passport, otherwise not an external, connected or unsupported source), and
+  chat, the bearer for a passport, otherwise not an external, connected or unsupported source; a
+  chat message or chat conversation also needs a chat circle with `circle-chat` on, and the store
+  waits for that flag before it answers), and
   runs create, update and stop with authoritative settlement. A row whose token fails `isPublicLinkTokenShape` is the
   client placeholder: it reads as pending with no URL, so it is never shown or copied.
 - **Freshness.** `publicLinkFreshness` (`@reintersect/effect/publicLinks`) compares the source with `sourceCountAtSnapshot` or
   `decisionId`: "N new replies", "N new messages" (two events per turn), a newer decision version,
   "N more on your map" for a passport (`newThings`, the node count over the snapshot's,
-  `public_links_dialog_new_on_map`), or "as of" the snapshot time. The dialog's footer offers "Update link" from that line.
+  `public_links_dialog_new_on_map`), "The message has changed" for a message edited after the
+  snapshot (`edited`), "N new messages" for a whole conversation, "The conversation has moved on"
+  for an outcome whose card revision, phase or Decision changed (`movedOn`), or "as of" the snapshot time. The dialog's footer offers "Update link" from that line.
 - **Dialog.** `PublicLinkDialog` wraps `ShareLinkDialog` (the dialog the call recap uses too; a
   `Dialog` on desktop, a `Drawer` on phones): the access row with Stop, the link field with Copy,
   the "Embed card · Copy code" row, the Include replies switch for posts or the Show people switch
   for a passport (off by default; it sends `includePeople`), and the footer line with Update link.
-  Update and changing either switch on an existing link confirm inline, since the old URL stops
+  A conversation shows `PublicLinkShapeChoice` instead of a switch: "Outcome only" (first, and
+  the default) or "Whole conversation", whose hint and confirm say how many messages become
+  public, whoever wrote them. The outcome hint says the Decision's quoted lines are included. A
+  message has no choice to make. On a conversation link someone else made, a member who is not a
+  circle owner or admin (`canWiden`, from `publicLinks.circleRole`) sees no shape choice on an
+  outcome link and no Update link on a whole one; they can still stop it, or switch a whole link
+  to the outcome. The control is hidden, never shown disabled.
+  Update and changing a switch or the shape on an existing link confirm inline, since the old URL stops
   working.
   Copy and Copy code morph their icon to a check (`$lib/components/copyFeedback`) instead of a
   toast; only a failed copy toasts.
@@ -444,7 +626,17 @@ workspace, stays a plain link. See [External references](/architecture/external-
   Public chip (`post_chip`), the decision menu (`decision_menu`), the decision's chip
   (`decision_chip`), the "Public link" row at the bottom of the agent chat's Share popover
   (`chat_share`), and the Share pill in the Passport chrome on the cover and the map
-  (`passport_chrome`). `PassportScreen` passes `onShare` to the stage only while `usePublicLink`
+  (`passport_chrome`). Chat circles add "Share publicly" on a message (`MessageShareMenuItem`,
+  `message_menu`), on a conversation's pane menu (`ConversationShareMenuItem`,
+  `conversation_menu`) and on its row menu in the Conversations, Board and Table views
+  (`conversation_row_menu`), plus the chips' own entries (`message_chip`, `conversation_chip`).
+  `provideCirclePublicLinks` reads every link in the circle once (`publicLinks.circleLinks`) for
+  the markers (`MessagePublicLinkMarker`, `ConversationPublicLinkMarker`), and `PublicLinkHost`
+  holds the one dialog message shares open. `ConversationPublicLink` stands in for `PostPublicLink`
+  on a conversation and offers only the conversation dialog. A post link made before chat shows
+  only as the row marker and in the settings lists, where it can be stopped. The Decision
+  block builds its source with `decisionPublicLinkSource`, so a Decision can be shared from a
+  conversation Reintersect made. `PassportScreen` passes `onShare` to the stage only while `usePublicLink`
   answers `shareable`, so the pill needs the flag, the workspace switch and the viewer being the
   bearer. Every circle member sees the Public chip (`PublicLinkChip`) on a shared post or
   decision, since `posts.thisPost` relates its links. The chips, the chat's Share pill globe and its
@@ -456,7 +648,8 @@ workspace, stays a plain link. See [External references](/architecture/external-
   the switch, then every link in the workspace (`publicLinks.workspaceLinks`) and every shared recap
   (the HTTP list above, paged by `cursor`), each with Stop; the turn-off confirm counts both through
   `GET /workspace/public-links/count`. The list queries skip placeholder tokens and links in circles
-  the caller can no longer read. A passport row reads "Passport" with the `BookUser` icon under the
+  the caller can no longer read. A message row reads "Message", a conversation row "Conversation" or
+  "Outcome" by its shape, and a message with no text is listed as "Message without text". A passport row reads "Passport" with the `BookUser` icon under the
   bearer's name, and its "Open in Reintersect" item goes to `/passport` for the bearer only, so an
   admin's row for someone else's passport has none. Without the flag both pages redirect to
   `/settings`.
@@ -465,9 +658,9 @@ workspace, stays a plain link. See [External references](/architecture/external-
 
 | Event | Captured by |
 | --- | --- |
-| `public_link_created`, `public_link_rotated` | The server overrides after commit: `link_kind`, `target_link_id`, `target_source_id` (the passport's member id for a passport), `include_replies`, `include_people` |
-| `public_link_stopped` | The stop override: the same ids and `stopped_by` |
-| `public_link_opened` | `POST /public-links/:token/open`, through the sharer |
+| `public_link_created`, `public_link_rotated` | The server overrides after commit: `link_kind`, `link_shape` (`whole` or `outcome`; always `whole` outside conversation links), `target_link_id`, `target_source_id` (the passport's member id for a passport, the message id for a message), `include_replies`, `include_people` |
+| `public_link_stopped` | The stop override: the same ids, `link_shape` and `stopped_by` |
+| `public_link_opened` | `POST /public-links/:token/open`, through the sharer, with `link_kind` and `link_shape` |
 | `public_link_conversion_started` | `GET /public-links/:token/start`, under an anonymous id |
 | `public_link_workspace_created` | `createWorkspace` when it consumes a claim, with `target_workspace_id` |
 | `workspace_public_links_changed` | `org.setPublicLinksEnabled` when the value changed: `enabled`, `revoked_link_count`, `revoked_recap_count` |
@@ -475,7 +668,41 @@ workspace, stays a plain link. See [External references](/architecture/external-
 
 No event carries a token, URL, title or content.
 
+## Settled choices
+
+Settled on 2026-10-12 after the independent review of chat links:
+
+- **Titles come from the snapshot.** A message link's title is cut from the cleaned body the page
+  shows, written when the server freezes the link; a conversation's is its card title. The OG
+  cards, the embed and the head tags read titles from the payload.
+- **No post links where chat is on.** The server refuses `post` links in a chat circle while
+  `circle-chat` is on (`chat_circle`), and the dashboard offers only the conversation dialog there.
+  Workspaces with the flag off keep post links.
+- **The outcome is the outcome.** Open questions are the question only, with no excerpt. The
+  Decision stays as written, but its quotes show only messages public under the link's own rule,
+  and the outcome hint says plainly that the Decision's quoted lines are included.
+- **Read time follows the conversation.** Only messages still filed in the conversation show, and
+  everything derived from a deleted or moved message (files, previews, reactions, reply lines,
+  quotes, counts) goes with it. A move or correction queues revalidation of the affected links.
+- **The update confirm counts.** Updating a whole conversation link says how many new messages
+  become public, from the count the dialog already has, or "Any new messages" without one.
+- **A merge stops a chat conversation link.** It fails closed rather than following the merge.
+- **Widening needs the sharer or a circle admin.** Updating a conversation link to, or as, the whole
+  conversation is limited to the person who made it and circle owners and admins; any member can
+  stop it or switch it to the outcome. The control is hidden for everyone else.
+- **A shared message's reply line names, never quotes.** It shows who the message answers, with no
+  snippet of that other message.
+
 ## Known limits
+
+- **A whole conversation shows its latest 1,000 messages.** Earlier ones are counted on the page
+  ("N earlier messages aren't shown") and never loaded.
+- **An upload inside a Decision document is left out** of an outcome link and of a decision link on
+  a Reintersect-made conversation; the Decision's text and quotes show. Decision links on written
+  posts are unchanged.
+- **A quote in a post or decision link keeps its excerpt.** When a quoted reply is deleted after
+  the share, its quote loses the author and link, but the excerpt the quoting reply carries stays,
+  as it does in the app. Chat links replace the whole quote instead.
 
 - **Two-hour staleness without a hook.** Regenerating or editing a chat message deletes later
   events without queueing revalidation, and so do workspace deletion,

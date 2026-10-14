@@ -76,6 +76,11 @@ const toolProblems = ({ input, expected }: CircleAgentEvalFixture) => {
         ? Option.none()
         : Option.some(`has a result for ${tool}, which this fixture never offers`),
     ),
+    ...Array.filterMap(expected.reads ?? [], ({ tool }) =>
+      Array.contains(offered, tool)
+        ? Option.none()
+        : Option.some(`expects a read with ${tool}, which this fixture never offers`),
+    ),
     ...check(Array.dedupe(toolNames).length !== toolNames.length, "repeats a tool result"),
     ...check(Array.dedupe(slugs).length !== slugs.length, "repeats a connection slug"),
     ...check(

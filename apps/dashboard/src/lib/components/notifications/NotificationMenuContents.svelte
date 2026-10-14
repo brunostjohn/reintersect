@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
   import type { NotificationFilterState } from "$lib/components/notifications/notificationFilters";
   import Archive from "@lucide/svelte/icons/archive";
   import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
@@ -93,12 +92,6 @@
     m.common_actions_mark_as_read()
   )}
 {/if}
-
-<!-- {#if !notification.isSnoozed && !notification.isArchived}
-  <RemindMeLaterMenu {variant} onPick={(snoozeUntil) => {}} />
-{:else if notification.isSnoozed}
-  {@render item(variant, () => {}, AlarmClock, "Unsnooze")}
-{/if} -->
 
 {#if notification.isArchived}
   {@render item(

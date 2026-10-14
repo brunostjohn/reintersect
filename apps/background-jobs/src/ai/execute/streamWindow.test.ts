@@ -1,0 +1,160 @@
+import { describe, expect, it } from "@effect/vitest";
+import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import { Array, Effect, Option } from "effect";
+import {
+  minute,
+  seedCardConversation,
+  seedChatMessage,
+  seedToolCircle,
+  TOOL_CIRCLE,
+} from "#ai/tools/circleChatToolFixtures";
+import { EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES } from "./budget";
+import { loadPostBrief } from "./postBrief";
+import { loadStreamWindow } from "./streamWindow";
+
+const TEST_TIMEOUT = { timeout: 60_000 };
+
+const AS_OF = minute(500);
+
+const MENTION_AT = 30;
+
+const seedMentionedChat = Effect.gen(function* () {
+  yield* seedToolCircle;
+  yield* seedCardConversation({ id: "pricing", title: "Pricing page", lastMessageAt: minute(40) });
+  yield* Effect.forEach(Array.range(1, 20), (index) =>
+    seedChatMessage({
+      id: `chat-${index}`,
+      text: `Chat line ${index}`,
+      at: minute(index),
+      authorId: index % 2 === 0 ? FABIA_MEMBER_ID : BRUNO_MEMBER_ID,
+      postId: index % 3 === 0 ? "pricing" : undefined,
+      replyToMessageId: index === 20 ? "chat-19" : undefined,
+    }),
+  );
+  yield* seedChatMessage({
+    id: "mention",
+    text: "@Reintersect what did we land on?",
+    at: minute(MENTION_AT),
+    postId: "pricing",
+  });
+  yield* seedChatMessage({ id: "after", text: "Later chatter", at: minute(MENTION_AT + 1) });
+});
+
+describe("loadStreamWindow", () => {
+  it.effect(
+    "reads the chat just before the mention, filed or not, oldest first",
+    () =>
+      Effect.gen(function* () {
+        yield* seedMentionedChat;
+
+        const window = yield* loadStreamWindow({
+          asOf: AS_OF,
+          messageId: "mention",
+          sharedRepliesOnly: false,
+          teamId: TOOL_CIRCLE.id,
+        });
+
+        expect(window).toHaveLength(EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES);
+        expect(Array.map(window, ({ id }) => id)).toEqual(
+          Array.map(Array.range(6, 20), (index) => `chat-${index}`),
+        );
+        expect(Array.map(window, ({ conversationId }) => conversationId).slice(0, 3)).toEqual([
+          "pricing",
+          null,
+          null,
+        ]);
+        expect(Array.map(window, ({ body }) => body).slice(0, 2)).toEqual([
+          "Chat line 6",
+          "Chat line 7",
+        ]);
+        expect(Array.map(window, ({ replyTo }) => Option.getOrNull(replyTo))).toEqual([
+          ...Array.replicate(null, EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES - 1),
+          { id: "chat-19", author: expect.stringContaining("Bruno"), excerpt: "Chat line 19" },
+        ]);
+        expect(window.at(-1)?.author).toContain("Fabia");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "leaves internal messages out for a connected circle",
+    () =>
+      Effect.gen(function* () {
+        yield* seedToolCircle;
+        yield* seedChatMessage({ id: "shared", text: "Shared line", at: minute(1) });
+        yield* seedChatMessage({
+          id: "internal",
+          text: "Internal margin",
+          at: minute(2),
+          internal: true,
+        });
+        yield* seedChatMessage({ id: "mention", text: "@Reintersect help", at: minute(3) });
+
+        const window = yield* loadStreamWindow({
+          asOf: AS_OF,
+          messageId: "mention",
+          sharedRepliesOnly: true,
+          teamId: TOOL_CIRCLE.id,
+        });
+
+        expect(Array.map(window, ({ id }) => id)).toEqual(["shared"]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "is empty for a reply that never went through the chat",
+    () =>
+      Effect.gen(function* () {
+        yield* seedMentionedChat;
+        yield* seedChatMessage({
+          id: "board-reply",
+          text: "Board reply",
+          at: minute(35),
+          postId: "pricing",
+          inStream: false,
+        });
+
+        const window = yield* loadStreamWindow({
+          asOf: AS_OF,
+          messageId: "board-reply",
+          sharedRepliesOnly: false,
+          teamId: TOOL_CIRCLE.id,
+        });
+
+        expect(window).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("loadPostBrief for a chat mention", () => {
+  it.effect(
+    "carries where it stands, the opening message, the newest replies and the chat before the mention",
+    () =>
+      Effect.gen(function* () {
+        yield* seedMentionedChat;
+
+        const brief = yield* loadPostBrief({
+          owner: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID },
+          postId: "pricing",
+          asOf: AS_OF,
+          focusReplyId: "mention",
+          requesterMemberId: BRUNO_MEMBER_ID,
+          streamWindowBefore: "mention",
+        });
+
+        expect(brief).toContain("## Conversation\n\nPricing page");
+        expect(brief).toContain("## Where it stands");
+        expect(brief).toContain("## Circle chat before the request");
+        expect(brief).toContain("### Message chat-20 by");
+        expect(brief).not.toContain("### Message chat-5 by");
+        expect(brief).not.toContain("Later chatter");
+        expect(brief).toContain("## Replies (7 of 7 as of the request)");
+        expect(brief).toContain("### Reply chat-3 by");
+        expect(brief).toContain("### Reply mention by");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    TEST_TIMEOUT,
+  );
+});

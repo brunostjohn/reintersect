@@ -59,6 +59,7 @@ test.describe("Custom emoji", () => {
     const replyText = `Custom emoji check ${shortId()}`;
 
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
@@ -155,6 +156,7 @@ test.describe("Custom emoji", () => {
     const aliasShortcode = `:${alias}:`;
 
     const circle = await createCircle({
+      kind: "posts",
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });

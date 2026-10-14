@@ -60,7 +60,26 @@ export const DEBRIEF_CALL_SELECT = {
   invites: { where: { cancelledAt: null }, select: { email: true } },
 } satisfies Prisma.CallSelect;
 
-export type DebriefCallRow = Prisma.CallGetPayload<{ select: typeof DEBRIEF_CALL_SELECT }>;
+type DebriefCallPayload = Prisma.CallGetPayload<{ select: typeof DEBRIEF_CALL_SELECT }>;
+
+export interface DebriefCallRow
+  extends Omit<DebriefCallPayload, "teamId" | "postId" | "team" | "post"> {
+  readonly teamId: string;
+  readonly postId: string;
+  readonly team: NonNullable<DebriefCallPayload["team"]>;
+  readonly post: NonNullable<DebriefCallPayload["post"]>;
+}
+
+export const circleDebriefCall = ({ teamId, postId, team, post, ...row }: DebriefCallPayload) =>
+  Option.map(
+    Option.all({
+      teamId: Option.fromNullable(teamId),
+      postId: Option.fromNullable(postId),
+      team: Option.fromNullable(team),
+      post: Option.fromNullable(post),
+    }),
+    (scope): DebriefCallRow => ({ ...row, ...scope }),
+  );
 
 type DebriefCallParticipant = DebriefCallRow["participants"][number];
 

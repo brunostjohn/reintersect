@@ -56,6 +56,14 @@ export interface SchedulePublicRecapRevalidationOptions {
   readonly delayMs: number;
 }
 
+export type DmCallSettleTrigger = "timeout" | "declined" | "ended";
+
+export interface ScheduleDmCallSettleOptions {
+  readonly callId: string;
+  readonly trigger: DmCallSettleTrigger;
+  readonly delayMs: number;
+}
+
 export interface ScheduleRecapEmailOptions {
   readonly callInviteId: string;
   readonly sentBy?: { readonly memberId: string; readonly atMs: number };
@@ -73,6 +81,7 @@ export interface CallSchedulingService {
   readonly schedulePublicRecapRevalidation: (
     options: SchedulePublicRecapRevalidationOptions,
   ) => CallSchedulingEffect;
+  readonly scheduleDmCallSettle: (options: ScheduleDmCallSettleOptions) => CallSchedulingEffect;
   readonly scheduleNudge: (
     options: ScheduleCallNudgeOptions,
   ) => Effect.Effect<void, AddNotificationError>;

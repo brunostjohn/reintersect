@@ -8,9 +8,6 @@
     "transition-colors duration-150 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   const decodeCitations = Schema.decodeUnknownOption(PostReplyHintCitationsSchema);
   const shownHints = new Set<string>();
-
-  const citationKey = (citation: PostReplyHintCitation) =>
-    citation.kind === "memory" ? `memory:${citation.memoryId}` : `decision:${citation.decisionId}`;
 </script>
 
 <script lang="ts">
@@ -28,6 +25,7 @@
   import MemorySourceMeta from "$lib/memory/MemorySourceMeta.svelte";
   import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import { useDismissedReplyHints } from "./dismissedReplyHints.svelte";
+  import { citationKey } from "./hintCitations";
 
   interface Props {
     postId: string;
@@ -54,11 +52,20 @@
   const labelId = $derived(`reply-hint-${replyId}`);
 
   const openCitation = (kind: PostReplyHintCitation["kind"]) => {
-    analytics.capture("post_hint_clicked", { post_id: postId, reply_id: replyId, kind });
+    analytics.capture("post_hint_clicked", {
+      post_id: postId,
+      reply_id: replyId,
+      kind,
+      hint_surface: "post",
+    });
   };
 
   const dismiss = () => {
-    analytics.capture("post_hint_dismissed", { post_id: postId, reply_id: replyId });
+    analytics.capture("post_hint_dismissed", {
+      post_id: postId,
+      reply_id: replyId,
+      hint_surface: "post",
+    });
     dismissedHints.dismiss(replyId);
   };
 
@@ -77,6 +84,7 @@
       post_id: postId,
       reply_id: replyId,
       citation_count: rows.length,
+      hint_surface: "post",
     });
   });
 </script>

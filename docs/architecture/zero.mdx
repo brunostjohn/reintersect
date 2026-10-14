@@ -80,6 +80,8 @@ Use `{ scalar: true }` when literal filters inside the callback identify at most
 
 The types track pins through `Query`'s `TPinned` parameter, which a helper typed `<T extends Query<"table", BuilderSchema>>(q: T)` drops. Apply the literal `.where("id", "=", id)` after such a helper, or type the helper `<TReturn, TPinned extends string = never>(q: Query<"table", BuilderSchema, TReturn, TPinned>)` so pins applied inside it stay visible, as `agentConversationWithGrantById` does.
 
+zero-cache decides eligibility from the replica, not from the client schema: `resolveSimpleScalarSubqueries` matches the callback's literal `=` columns against the SQLite replica's unique indexes, so a key the replica lacks (for example a unique index that zero-cache skipped at sync, described under the index audit below) leaves the hint ignored even though the types accept it. The server resolves every honored scalar to a literal filter before it plans, so honored scalars never count toward the planner's budget of nine flippable joins per graph, and their one-row lookups still show up in `readRowCountsByQuery`.
+
 Do not use scalar subqueries for search, many-side membership listings, or intentional multi-row existence checks. The installed IVM resolver leaves unsupported non-simple scalar forms correlated, while the SQL executor can choose an unrelated first match. Multi-circle subscription and reply regressions reproduce this difference; do not describe every unsupported hint as always returning zero rows.
 
 ## Frontend bindings
@@ -120,16 +122,60 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 
 `apps/dashboard/src/lib/prefetches/` registers `usePrefetch(...)` calls so source rows are synced into IndexedDB before any UI subscribes:
 
-- `AppPrefetches.svelte` — mounts pending invitations for admins and owners, and
-  `AgentPrefetches.svelte` when the `agents` flag is on. Notifications are warmed by Home-link
-  intent rather than a global list preload.
+- `AppPrefetches.svelte` — mounts pending invitations for admins and owners once the app is idle
+  and startup has revealed, and `AgentPrefetches.svelte` when the `agents` flag is on.
+  Notifications are warmed by Home-link intent rather than a global list preload. With circle
+  chat on, chat circles skip the legacy
+  feed warmup; only the pinned and Active circles that `sidebarCircles` ranks for the sidebar mount
+  `CirclePrefetches` with `chat`, which warms `circleChat.membership` and the first stream page.
+  With circle chat on it also mounts `HomePrefetch` once the app is idle and startup has revealed,
+  so Home opens populated from anywhere in the app.
 - `CirclePrefetches.svelte` — `circles.thisCircle` plus the shared member-aware initial
   activity-feed warmup and circle-entry data. Sidebar circle items mount it on navigation intent
-  or when visible with activity. The feed preload uses the same sort, page size, direction, and
+  (armed from the row body, so a pointer resting on a sub-nav view warms only that view) or when
+  visible with activity. The feed preload uses the same sort, page size, direction, and
   query arguments as the route's first page. The activity baseline separately selects the
-  circle-entry memory query.
-- `PersonPrefetches.svelte` — DM-related queries for one person. Sidebar person items mount it after
-  `pointerenter` or `focusin`.
+  circle-entry memory query. For a chat circle (`chat`) it warms the chat surface instead of the
+  feed: visible activity warms the stream only (`useCircleChatStreamPrefetch`), and intent
+  (`entry`) warms the whole chat view (`useCircleChatPrefetch`).
+- `useCircleChatPrefetch` — what the circle shell and one view mount first: membership,
+  `connect.forCircle`, the top bar's Needs me and this-week conversation pages (the shell and the
+  prefetch both build them with `getCircleChatConversationsPageQuery`), then the view's
+  own reads through `useCircleChatViewPrefetch` (chat: the first stream page, Agreed nudges, circle
+  promises and follow-ups; Conversations and Table: the first `all` page and statuses; Board: the
+  board and statuses; Files: the first files page; App streams: the circle's streams and the
+  first log page). A `messageId` lands the chat view on that message's stream island instead of the
+  newest page. The sidebar sub-nav warms the hovered view with a two-minute TTL.
+- `useCirclePanePrefetch` — the conversation pane's first reads: the card, `posts.thisPost`, the
+  post's agent runs and the first pane page, or the landing row and its windows for a `replyId`.
+  `CircleShell` runs the only instance, keyed on its `PaneIntent` (`createPaneIntent()`, a
+  single-slot `SlotIntent` from `prefetches/slotIntent.svelte.ts`), and injects that intent into
+  its chat interaction and the side pane's. Every in-place pane opener (Conversations rows, Board
+  cards, Table rows, Files and Links place links, the anchor row and its toolbar button, Agreed
+  nudges and proactive citations) attaches `interaction.paneIntent?.attach({ postId })`, so the
+  `?c=` pane opens warm and only the newest landed conversation is held. Hosts that navigate
+  instead (Activity, DMs, stories) provide no `paneIntent`, and their rows attach nothing. In-place
+  openers carry `data-sveltekit-preload-data="off"`.
+- `PersonPrefetches.svelte` — `useDmPrefetch` for one person: the person, the conversation, the
+  first message page, move requests, and with circle chat on the pair's promises, follow-ups and
+  Waiting state, plus the context panel's reads when the panel is open. Sidebar person items,
+  `/people/all` rows, the open member card's Message link and About member rows mount it on intent
+  (rested hover, primary press or focus). The DM page's panel toggle (desktop and phone) warms the
+  same panel reads through `useDmContextPrefetch` on intent, so a closed panel opens warm.
+- `HomePrefetch.svelte` and `ActivityPrefetch.svelte` — the sidebar Home and Activity links under
+  circle chat. Home warms `home.state`, the four since-keyed reads (`sinceStatusChanges`,
+  `sinceAgentRuns`, `riverItems`, `aroundCircles`), the brief of a recorded away window and
+  `activity.needsYouCount`. It reads the window from `HomeArrival`
+  (`components/home/homeArrival.svelte.ts`), the same projection Home renders from, so the
+  arguments match: `homeOnArrival` names the window this visit's `home.lookedAt` will settle on, and
+  an `ExpiryClock` recomputes it at `homeArrivalChangesAt`. `AppPrefetches` keeps one mounted and
+  the Home link mounts another on intent, which recomputes on hover. Activity warms
+  `getInitialActivityNeedsYouQuery()` and, on wide screens, the first item's detail. Worth knowing can't be warmed: its `keepSeenSince` is the
+  mount time.
+- `useActivityEntryPrefetch` — one Activity item's detail, routed exactly as `ActivityThing`
+  hosts it: the conversation pane (`useCirclePanePrefetch`), the circle chat, the promise, the DM
+  or the agent chat. Activity rows mount it on intent once the row is interactive, and the
+  keyboard's `j`/`k` focus counts as intent, so the next item warms during the preview delay.
 - `AgentPrefetches.svelte` — the initial sidebar conversations page, `ai.modelProviders`, and the
   `available-models` RPC through TanStack. It does not preload individual transcripts.
 - `useAgentConversationPrefetch` — every member of `getAgentConversationOpenQueries`: the
@@ -139,15 +185,102 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 - `useAgentConversationPrefetchIntent` — the same query owner with a two-minute TTL and an
   attachment returned as `intent`, used as `{@attach prefetch.intent}` on conversation links.
 - `PendingInvitationsPrefetch.svelte` — for admin/owner accounts.
+- `PeopleAllPrefetch.svelte`, `CirclesAllPrefetch.svelte` and `AgentsAllPrefetch.svelte`: the
+  sidebar's See more rows warm their page's first list page on intent:
+  `getInitialPeopleEveryoneQuery()`, the Discover preview's `getCirclesDiscoverPageQuery` (same
+  `since` and excluded peeks as the page), and `getInitialAgentConversationsPageQuery()`. The rest
+  of those pages read queries the sidebar already holds.
+- `useCircleIntentPrefetch` (`CircleIntentPrefetch.svelte`): a circle link's destination resolved
+  the way the destination resolves it: `circles.thisCircle`, the chat-surface state through
+  `useTeamChatSurface`, then `useCircleChatPrefetch` with the link's view for a chat circle or the
+  feed for a posts circle, and `useCircleEntryPrefetch`. `/circles/all` rows, circle hover-card
+  links and the circle card's Open and About links mount it on intent. `CircleCardPrefetch.svelte`
+  mounts the circle hover card's own reads only under intent.
+- `useHomeTargetPrefetch` (`HomeTargetPrefetch.svelte`): routes a Home line or source target.
+  Activity subjects warm `activity.bySubject`, the Needs you first page and the item's detail;
+  conversations go through `usePostPrefetch`; chat messages through `useCircleChatPrefetch` with a
+  `messageId`; agent chats through `useAgentConversationPrefetch`.
+- `useCircleAboutPrefetch`: the circle About button warms the panel's only cold first-paint read,
+  the bookmark favicons (`connectorResources.byRefs`), on intent.
+- Member hover cards arm `MemberCardPrefetch` with the same rested-hover, press and focus intent
+  and the same lease pool as `usePrefetchIntent`; the card still opens after its own 750 ms delay.
+- `useSettingsRoutePrefetch(() => ({ href }))` (`prefetches/settings/`): a settings
+  destination's first-paint reads. `settingsDestination` parses the href into a member page, an
+  admin page (gated on admin or owner) or a circle tab, and one hook per kind warms exactly what
+  that page mounts first (workspace and circle member lists use their paged builders with
+  `excludeSelf: true` and the three count queries; `?filter=pending` and `/invites` warm the invites
+  page). Reads already held app-wide (`people.meMember`, `circles.myCircles`, pending invitations)
+  are not requested again, except by `SettingsPrefetch.svelte`, which warms `/settings` for the app
+  sidebar's Settings link. Settings link lists (the settings sidebar, the mobile index, circle and
+  agents overviews) share one `createRouteIntent()` owner per list, a single-slot `SlotIntent`
+  keyed by href. The circle top bar's members link, the About panel's See all members link,
+  `CircleActions`' settings entries and the sidebar's Invite row warm the same destinations.
+  `useCircleMembersPrefetchIntent` warms the add-members dialog's list (no `excludeSelf`), not the
+  settings members page.
+- `preloadRouteCode({ route, href })` (`prefetches/routeCode.ts`): route code for a navigation that
+  is not an anchor (a `goto` button or menu item), once per route key per session, at idle.
 
 App stream links first warm `appStreams.forCircle`, then use its settled stream list and the same
 `appStreamScope` selection as the destination to request
 `getInitialAppConversationPageQuery` (`APP_CONVERSATIONS_PAGE_SIZE` = 25). Circle entry intent
-also warms its membership, streams, enabled calls, and the applicable core or catch-up memory
-query. Feature-gated work settles or reports an error before the entry preload reports ready.
+also warms its streams and enabled calls, and for a posts circle (`chat` false) its membership and
+the applicable core or catch-up memory query, which only the legacy feed's catch-up strip reads. Feature-gated work settles or reports an error before the entry preload reports ready.
 
 Agent prefetches are mounted from `AppPrefetches.svelte` rather than from the sidebar, because
 `Sidebar.Root` renders a `Sheet` on mobile and unmounts its whole subtree while the drawer is closed.
+
+#### Preload policy
+
+Preloads exist to make the next click instant, never to keep the machine busy. Every new preload
+follows these rules.
+
+- **Intent signals.** Hover arms only after the pointer rests `PREFETCH_INTENT_REST_MS` (150 ms)
+  following real movement inside the element: a `pointermove` with non-zero movement. A list
+  scrolling under a still pointer, or a sweep across a list, arms nothing. Primary `pointerdown` and
+  `focusin` arm at once, so keyboard focus and the press before a click always warm. Touch never
+  arms hover. `usePrefetchIntent` (one target per element) and `SlotIntent` (one owner for a
+  whole list: `PaneIntent` for circle chat pane openers, `createRouteIntent()` for settings links)
+  implement this, and member hover cards follow the same rules.
+- **Route code.** Every same-origin `<a href>` already gets its route code and universal `load`
+  preloaded by SvelteKit's body-level `data-sveltekit-preload-data="hover"` (a 20 ms rest, one
+  load cache at a time). Never add `preloadCode` to an anchor, and never use
+  `data-sveltekit-preload-code="viewport"` or `"eager"`: viewport code preloads on the sidebar
+  re-walked the unbundled dev module graph for every visible link (about 477k tasks and 880 ms per
+  pane open). A button or row that navigates with `goto` calls `preloadRouteCode({ route, href })`
+  from `$lib/prefetches/routeCode` on intent; it loads each route key once per session, at idle.
+- **In-place pane openers.** An anchor whose click is intercepted to open the conversation pane in
+  place carries `data-sveltekit-preload-data="off"`. Otherwise SvelteKit preloads the canonical
+  conversation page's whole module graph on every hover and press (about 48k module tasks per open
+  in development). `PaneIntent` warms the pane's exact queries instead.
+- **Exact arguments.** A Zero preload helps only when its query identity equals the destination's
+  first paint (the prefetch-shape law in the `zero-frontend` skill): the same builder, page size,
+  `start: null`, direction and argument key order. Read the destination's first-paint
+  `useZeroQuery` calls and share one construction. Intent preloads use `INTENT_PREFETCH_TTL`.
+- **App-wide warm preloads** are reserved for a few always-needed surfaces and wait for idle and
+  the startup reveal (`useStartupIdle` from `$lib/hooks/useStartupIdle.svelte`, which combines
+  `useIdleArmed` and `useAppStartup`). Never fan them out over a collection the user did not point
+  at.
+- **Shell reads outside the first paint** wait on the same `useStartupIdle` gate, so the startup
+  batch carries only what the overlay reveals: identity, navigation and the sidebar's rows and
+  ranking inputs. The Activity badge's `activity.needsYouCount` (`StaticItems`, which fades the
+  badge in), everyone else's `people.memberStatuses` (`PresenceStatusSync` seeds the viewer's own
+  status row from `people.meMember`, so do not disturb silences rings and alerts from the first
+  batch), `calls.ringingForMe` (`RingHost`) and the admins' pending invitations all load after it.
+  The settings sidebar mounts only while it is shown, swapping or armed by Settings-link intent
+  (`SidebarSwap`), so its invitation, circle and passport reads stay out of other pages' startup.
+- **Concurrency budget.** `usePrefetchIntent` and `PaneIntent` lease slots from one app-wide LRU
+  pool, `intentLeases` (`INTENT_PREFETCH_BUDGET` = 2). A third concurrently active intent revokes
+  the oldest owner, which releases its preloads. Zero retains a released query for its TTL and
+  finishes hydrating it, so release is not cancellation: the rest gate, which keeps preloads from
+  starting, is the real storm guard, and the budget bounds what is held at once.
+- **No preload storms.** Never preload per visible row, per mounted row, on scroll, or for a whole
+  list on mount. One owner per surface (the circle shell's single `useCirclePanePrefetch` keyed on
+  `PaneIntent`) beats one hook instance per row.
+
+In development, `globalThis.__reintersectPreloads.counts` reports how many `usePrefetch` preloads
+are held, in flight, and started, completed or cancelled since the last
+`__reintersectPreloads.reset()`; `localStorage.setItem("reintersect:preload-debug", "1")` logs
+each one. Hovering down a long list should leave `started` unchanged until the pointer rests.
 
 #### Prefetch mounting policy
 
@@ -166,13 +299,13 @@ Do not fan out global prefetches by iterating every circle, person, post, or oth
 turns one app-shell subscription into a number of independently hydrated queries proportional to
 the collection size.
 
-For navigable collections, mount the target's prefetch on user intent (`pointerenter`,
-`focusin`, and primary-button `pointerdown` for mouse, pen, and touch). Pressing starts speculative
+For navigable collections, mount the target's prefetch on user intent (a rested hover, `focusin`,
+and primary-button `pointerdown` for mouse, pen, and touch). Pressing starts speculative
 loading before the eventual click without preventing scrolling or changing navigation. Dashboard circle,
-person, and post targets use `usePrefetchIntent`: keep the prefetch
-mounted while hovered, focused, or pressed, then release its handle when all end.
-Primary pointer release, cancellation, or exit clears pressed intent. Touch `pointerenter`
-does not arm hover intent. Moving focus between
+person, and post targets use `usePrefetchIntent` from `$lib/prefetches/usePrefetchIntent.svelte`:
+keep the prefetch mounted while hovered, focused, or pressed, then release its handle when all end.
+Primary pointer release, cancellation, or exit clears pressed intent. Touch never arms hover
+intent. Moving focus between
 children must not release it. These target prefetches explicitly use `INTENT_PREFETCH_TTL` (`"2m"`);
 notification targets retain their existing `"1m"` TTL. Agent conversation links use the same
 two-minute intent retention.
@@ -182,7 +315,8 @@ correctness.
 Rich-content mention, citation, and quote links use the package's `useNavigationPrefetch` on
 pointer, focus, or primary-press intent. It requests the destination's initial post, reply-window,
 DM, circle-feed, or agent page queries as appropriate and asks the application adapter to preload
-route code. The two-minute TTL retains warmed rows after intent ends; it does not replace the
+route code. A circle link to a chat-surface circle warms the first stream page
+(`useCircleChatStreamPrefetch`) instead of the feed, by the same surface rule as post targets. The two-minute TTL retains warmed rows after intent ends; it does not replace the
 destination query or authorize access.
 
 Circle sidebar rows also mount `CirclePrefetches` when the row is visible in the sidebar and
@@ -208,12 +342,25 @@ read watermarks, and the feature-gated calls query. Supplying a known `teamId` s
 without waiting for post details. Do not snapshot the active boolean at initialization or introduce
 a separate cache/context for these rows.
 
+With circle chat on, `useTeamChatSurface` reads `circleChat.membership` for the post's circle and
+applies the shell's own `circleChatSurfaceState`. A chat-surface circle opens the post as the pane
+over the circle stream, so the hook warms `useCirclePanePrefetch` (with `replyId` as the pane
+landing) and `useCircleChatStreamPrefetch` instead of the legacy event pages, reply window, agent
+runs and entry data. Until membership settles it warms only the post. Posts-only circles, and every
+circle while the flag is off or unresolved, keep the legacy warming unchanged.
+
 Agent-run warming requires `includeAgentRuns: true`. Search results, circle-feed post previews,
 app conversation previews, and notification post targets opt in; post references do not.
 Search results use `usePostPrefetchIntent` and `{@attach prefetch.intent}`. The hook owns hover/focus
 activation and defaults to two-minute retention. It warms Zero data without explicitly preloading route code.
 The run query includes only the newest assistant message per run. Removing a wrapper component
 must preserve the caller's activation policy, query identities, and TTL rather than broaden them.
+
+Circle chat, pane and DM landings use the same permalink shape: `useCircleChatStreamPrefetch`
+with `messageId`, `useCirclePanePrefetch` with `replyId` and `useDmPrefetch` with `messageId` warm
+the single query (`streamEntry`, `paneEvent`, `oneSingularMessage`) and then the half-page windows
+around its row (`permalinkIslandLimit` in `apps/dashboard/src/lib/prefetches/permalinkIsland.ts`),
+with the cursor each list's `toStartRow` builds, instead of the end page the landing skips.
 
 When `replyId` is supplied, the hook warms the
 same authorized `conversationEventByRowKey` query used by the destination (with the reply ID as
@@ -426,6 +573,13 @@ GROUP BY t.relname, i.relname
 HAVING bool_and(c.contype NOT IN ('p', 'u'));
 ```
 
+Zero completes every ordering with the primary key in ascending order, so `orderBy("createdAt", "desc")`
+runs as `ORDER BY "createdAt" desc, "id" asc`. An index that serves it without a sort is
+`(…equalities, createdAt DESC, id)` with `id` ascending; `(…, createdAt, id)` scanned backward yields
+`id desc` and still leaves `USE TEMP B-TREE FOR LAST TERM OF ORDER BY`. A paged list ordered
+`[column, "id"]` is the opposite case: `paginate` applies one direction to both columns, so
+`(…equalities, column, id)` serves both page directions.
+
 A full `SCAN` of a table with a handful of rows is SQLite's correct choice, not a missing index. After
 shipping an index, confirm it appears in the replica's `sqlitePlans`. Do not index unbounded text such as
 URLs: a btree index row over about 2.7 kB fails the insert.
@@ -464,6 +618,26 @@ Preserve source-circle authorization: a mention can originate in another accessi
 do not pin its source to the root post's circle or mark the unpinned source scalar. Verify full
 related results, cursor ordering, and source-access revocation when changing this plan. Keep
 per-run benchmark measurements in the PR rather than extending this guide with timing logs.
+
+Check agent-conversation grants from the conversation side when the query has already
+narrowed the conversations to a few rows: a relation's correlation (a message's continued execute
+runs by `initiatedFromReplyId`, a pane event's agent conversation by `id`, a post's execute chip),
+a short id list (`home.briefAgentMessages`) or two owners (`dmContext.sharedAgentChats`). On the
+QA replica, where share tables hold a few rows, the planner flips the share arms of
+`accessibleAgentConversation` and enumerates every share row, then its circle and membership,
+once per parent row: the circle chat stream read 98 share rows, 98 circles and 97 memberships
+for 100 messages that had no continued runs at all, and a forced `flip: true` on the circle arm's
+`team` join tripled the reads. `accessibleNarrowedAgentConversation` sets `flip: false` on every
+join of both share arms, and `executeConversationsChip`, which every caller uses as a relation,
+builds on it. Keep `accessibleAgentConversation` for root lists, where #2105 measured the
+planner's choice as best.
+
+A hint also saves planning time, which `elapsed` leaves out. The planner tries every flip
+pattern, 2^n of them for n flippable joins in a graph, and each try prices its connections by
+preparing a SQLite statement and reading its scan status. `dmContext.sharedAgentChats`, with
+eight flippable joins, took 650 to 1,600 ms of wall time per analysis on QA against 50 ms with
+every join hinted, for the same 46 to 48 rows read. Compare the harness's wall time, not
+`elapsed`, when a query has more than four or five flippable joins.
 
 Do not replace a join-direction hint with `scalar: true`: scalar pre-resolution has separate
 uniqueness and resolvability requirements. See the
@@ -571,6 +745,87 @@ This optimization intentionally leaves `messagesWithPerson`, `messageCursorsPagi
 expanding the rewrite. The eligibility checks remain in the server-evaluated query; no browser
 validation is trusted to authorize messages. No new analytics event is needed because the result
 contract and product outcome are unchanged.
+
+#### Circle chat query audit, October 13, 2026
+
+Every query the circle chat PR added or changed (124 cases with filter and tab variants) was
+analyzed on the QA replica, zero-cache `1.11.0-canary.35`, twice per case. A Playwright harness
+logged in, built each query's server AST offline from the worktree with `bun`, and ran
+`analyzeNamedQuery` and `analyzeServerAST` side by side. The named and offline counters matched
+for every query, so flip, semi and unhinted variants of the same AST measure exactly one change.
+QA data is small (10 cards and 103 stream entries in the busiest circle, 1,001 messages in the
+busiest DM pair), so full `SCAN`s of near-empty tables there are SQLite's correct choice.
+
+The 1.10.0 client cannot parse canary.35's `joinPlans` output (`nodeType: "filter"`), so a run
+that asks for join plans fails on the client after the server has finished. Retry those without
+`joinPlans` and read planner shape from the offline AST: count the flippable `EXISTS` per graph
+after removing scalars the replica's unique keys resolve. Expected and observed plan attempts
+matched for every query that returned plans. No graph exceeded the planner's nine-join budget,
+and the zero-cache log had no ignored scalars and no skipped plans.
+
+Before is the PR as it stood, after is with the hints, scalar, trims and indexes below. Elapsed is
+the minimum of two analysis runs in milliseconds. The after figures for `needsMe`,
+`circles.waitingOnMe` and `dmContext.sharedAgentChats` come from the measured variant of the same
+AST with exactly the hints the code now carries; the rest come from the named query.
+
+| Query | Before: elapsed, read, synced, scans | After: elapsed, read, synced, scans |
+| --- | --- | --- |
+| `circleChat.stream`, 100 entries | 84.6, 1,362, 256, 2,011 | 58.0, 970, 256, 1,108 |
+| `circleChat.streamEntry` | 6.5, 23, 9, 130 | 3.9, 19, 9, 123 |
+| `circleChat.paneEvents`, 50 events | 12.7, 386, 68, 688 | 8.6, 134, 68, 184 |
+| `circleChat.paneEvent` | 2.6, 36, 10, 82 | 3.1, 22, 10, 54 |
+| `circleChat.card` | 4.7, 55, 31, 66 | 3.4, 51, 31, 55 |
+| `circleChat.conversations`, `agentWorking` | 6.8, 36, 3, 245 | 2.7, 8, 3, 8 |
+| `circleChat.conversations`, `needsMe`, 10 rows (the sub-nav count) | 2.4, 25, 3, 43 | 0.6, 6, 3, 6 |
+| `circles.waitingOnMe` | 2.0, 30, 1, 403 | 1.7, 2, 1, 2 |
+| `dmContext.waitingConversations` | 14.2, 256, 2, 961 | 5.3, 12, 2, 16 |
+| `dmContext.sharedAgentChats` | 9.1, 48, 10, plan attempts 256 | 7.5, 46, 10, plan attempts 0 |
+| `people.circleCoActivity` | 25.8, 501, 115, 862 | 25.8, 501, 115, 804 |
+| `home.briefAgentMessages` | 12.9, 189, 53, 454 | 8.4, 189, 53, 192 |
+| `home.sinceAgentRuns`, `home.riverAgentRuns` | 0.2, 0, 0, 21 | 0.2, 0, 0, 0 |
+| `events.circleFeed` (the execute chip) | 8.4, 67, 30, 94 | 2.1, 51, 30, 66 |
+
+What changed, and the evidence for each:
+
+- **Scalar.** `circleChat.card` and `conversation` pin the `post` gate to the requested id. The
+  generated `ConversationCard.post` relation is a `one` on `id`, so the literal covers
+  `TeamMessageBoardPost`'s primary key and the gate leaves the planner's graph.
+- **Flips.** `agentWorking` flips its `post` gate and `needsMe` its `members` gate, so the few
+  running runs or waiting rows drive the join. `dmContext.waitingConversations` flips `members`
+  for the same reason. `circles.waitingOnMe` keeps its `team` gate and the membership check
+  inside it `flip: false`: with the new `ConversationMember(memberId, waitingOn, …)` index, the
+  caller's waiting rows are the small side. Grants checked through `accessibleNarrowedAgentConversation`, as described above, saved
+  392 reads on the stream: without the member arm's hint it read 1,068 rows, and with no hints
+  1,362.
+- **Trims.** The pane's replies no longer load their thread subscription or Connect replica, and
+  stream anchors no longer load the Decision: no circle chat surface renders them. Dropping the
+  subscription also removed 252 `TeamMember` reads that the planner spent on it.
+- **Indexes.** `ConversationStatusChange(postId, createdAt DESC, id)` replaces
+  `(postId, createdAt DESC)` and removes a last-term sort for the latest status per card.
+  `ConversationMember(memberId, waitingOn, waitingSince DESC, id)` replaces `(memberId)`.
+  `ConversationMember(teamId, lastMessageAt DESC, id)` serves co-activity, recent participants
+  and Discover's participant rows. `MemberAgentConversationEvent(parentId, id)` replaces
+  `(parentId)`, which SQLite had chosen over the primary key for an id list. A new
+  `MemberAgentConversation(memberId, parentId, deletedAt, lastRespondedAt DESC, id)` serves
+  Home's agent-run reads. Each one appears in the after run's `sqlitePlans`.
+
+Measured and not applied:
+
+- Flipping `people.circleCoActivity` onto `member` read 349 rows instead of 501 on QA, but every
+  QA row falls inside the 30-day window. In production the team-first plan reads only recent rows
+  through the new `(teamId, lastMessageAt DESC, id)` index, so the planner keeps the choice.
+- Forcing `dmContext.jointDecisions` all-semi read the same 16 rows with no planning, but its
+  root is every decision ordered by `createdAt` with no workspace filter. A parent-driven plan
+  would walk that table in production until it found ten matches.
+- `people.messagesPaginated` still scans `MemberChatMessage` for the `OR` of both directions. As
+  the index audit above found, that needs a pair key column, not an index.
+- `circles.myUnreadMentions` scanned the caller's unread notifications (194 on QA) to return none.
+  Migration `20261209120000_notification_unread_type_index` adds
+  `Notification(memberId, isRead, isArchived, notificationType, createdAt DESC, id)` for it, built
+  `CONCURRENTLY` because `Notification` is the busiest write table.
+- `circleChat.streamEntry` reads the whole circle stream for one row, because SQLite answers
+  `id = ? OR messageId = ?` with `ORDER BY id LIMIT 1` by walking the stream in order. Passing
+  which kind of key the caller holds would let it seek instead.
 
 ### Member lifecycle semantics
 

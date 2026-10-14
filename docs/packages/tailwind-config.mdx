@@ -72,6 +72,22 @@ screen.
 Elements wider than one tile show more than one highlight at a time. That is expected for wide
 skeleton bars; raise `--shimmer-travel` locally if a surface needs a single band.
 
+`.shimmer-block` runs five cycles (about 10 seconds) and then rests as a static block. A skeleton
+that is still on screen after that belongs to a surface that never resolved its loading state, and
+that surface must fail into its error or empty state; the bounded sweep only keeps a stuck skeleton
+from forcing a main-thread frame forever. `.shimmer` text still loops: it animates
+`background-position-x` under `background-clip: text`, which runs on the main thread, so keep it to
+transient working states and never leave one mounted at rest.
+
+## Registered custom properties
+
+Every `@property` lives in `styles.css`, next to the shimmer rules. Registering a property is a
+document-wide change: the browser restyles every element when a registration arrives, so an
+`@property` inside a component `<style>` block cost a whole-document style recalculation (about
+40ms over 10,000 elements on the circle Files view) the first time that component's CSS loaded.
+Add new registrations here with the same name the component uses, and keep component styles to
+plain declarations and transitions.
+
 ## Guidelines
 
 - Prefer shared tokens over local one-off color values.

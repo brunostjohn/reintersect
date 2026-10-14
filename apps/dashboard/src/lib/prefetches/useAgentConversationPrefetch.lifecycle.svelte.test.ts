@@ -1,8 +1,33 @@
 import { getAgentConversationOpenQueries } from "@reintersect/zero";
 import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { flushSync, mount, unmount } from "svelte";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import AgentPrefetchHarness from "./AgentPrefetchHarness.test.svelte";
+import { PREFETCH_INTENT_REST_MS } from "./usePrefetchIntent.svelte";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const hover = (link: HTMLAnchorElement, pointerType = "mouse") => {
+  const enter = new Event("pointerenter");
+  const move = new Event("pointermove");
+
+  Object.defineProperty(enter, "pointerType", { value: pointerType });
+  Object.defineProperties(move, {
+    pointerType: { value: pointerType },
+    movementX: { value: 3 },
+    movementY: { value: 0 },
+  });
+  link.dispatchEvent(enter);
+  link.dispatchEvent(move);
+  vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
+  flushSync();
+};
 
 const setup = () => {
   const state = $state({ id: "conversation-a", enabled: true });
@@ -31,8 +56,7 @@ test("releases real preload handles on exit, target changes, downgrade, and unmo
   const { state, preload, target, component, link } = setup();
   try {
     expect(preload).not.toHaveBeenCalled();
-    link.dispatchEvent(new Event("pointerenter"));
-    flushSync();
+    hover(link);
     const open = getAgentConversationOpenQueries({ conversationId: state.id });
     expect(preload.mock.calls).toEqual([
       [open.conversation, { ttl: "2m" }],
@@ -54,8 +78,7 @@ test("releases real preload handles on exit, target changes, downgrade, and unmo
       true,
     );
 
-    link.dispatchEvent(new Event("pointerenter"));
-    flushSync();
+    hover(link);
     expect(preload).toHaveBeenCalledTimes(10);
     state.id = "conversation-b";
     flushSync();
@@ -88,10 +111,7 @@ test("ignores touch hover and can warm again after remount", async () => {
   for (const _ of [0, 1]) {
     const { preload, target, component, link } = setup();
     try {
-      const touch = new Event("pointerenter");
-      Object.defineProperty(touch, "pointerType", { value: "touch" });
-      link.dispatchEvent(touch);
-      flushSync();
+      hover(link, "touch");
       expect(preload).not.toHaveBeenCalled();
       link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       flushSync();

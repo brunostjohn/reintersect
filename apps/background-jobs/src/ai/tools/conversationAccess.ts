@@ -81,10 +81,15 @@ export const callRecapTargets = Effect.fn("ai.conversationAccess.callRecapTarget
   );
 
   return HashMap.fromIterable(
-    Array.map(
-      calls,
-      ({ id, postId, team }) =>
-        [id, { postId, teamSlug: team.slug } satisfies CallRecapTarget] as const,
+    Array.filterMap(calls, ({ id, postId, team }) =>
+      Option.map(
+        Option.all({ postId: Option.fromNullable(postId), team: Option.fromNullable(team) }),
+        (scope) =>
+          [
+            id,
+            { postId: scope.postId, teamSlug: scope.team.slug } satisfies CallRecapTarget,
+          ] as const,
+      ),
     ),
   );
 });

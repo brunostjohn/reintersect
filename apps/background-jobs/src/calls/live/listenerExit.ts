@@ -1,8 +1,8 @@
 import type {
-  ListenerCall,
   ListenerExitReason,
   ListenerRedispatch,
   ListenerState,
+  ListeningCall,
   OpenedListenSession,
   RoomSession,
   SegmentWriter,
@@ -67,7 +67,7 @@ const exitReason = Effect.fn("calls.listener.exitReason")(function* (
 });
 
 export interface FinishListeningOptions {
-  readonly call: ListenerCall;
+  readonly call: ListeningCall;
   readonly session: RoomSession;
   readonly listen: OpenedListenSession;
   readonly writer: SegmentWriter;

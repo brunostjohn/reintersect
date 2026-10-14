@@ -1,12 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { SidebarSectionKey } from "$lib/preferences";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
-  import { Collapsible, cn, mergeProps, Sidebar } from "@reintersect/ui";
-  import StaggeredShow from "@reintersect/ui/components/StaggeredShow";
+  import { Collapsible, cn, Sidebar } from "@reintersect/ui";
   import { analytics } from "$lib/analytics";
+  import { SidebarSectionHeader, useSidebarSectionDnd } from "$lib/components/ui/sidebar/sections";
   import { useSidebarSections } from "$lib/preferences";
   import { testIdProps } from "$lib/utils";
 
@@ -29,9 +27,12 @@
   }: Props = $props();
 
   const sections = useSidebarSections();
+  const dnd = useSidebarSectionDnd();
 
   let toggled = $state(false);
-  const open = $derived(!sections.isCollapsed(sectionKey));
+  const open = $derived(!(sections.isCollapsed(sectionKey) || (dnd?.folded ?? false)));
+  const dragSource = $derived(dnd?.isDragSource(sectionKey) ?? false);
+  const animated = $derived(toggled || (dnd?.folds ?? 0) > 0);
 
   const handleOpenChange = (next: boolean) => {
     toggled = true;
@@ -40,45 +41,34 @@
   };
 </script>
 
-<Sidebar.Group class="group/section" {...testId === undefined ? {} : testIdProps(testId)}>
-  <Collapsible.Root {open} onOpenChange={handleOpenChange}>
-    <Sidebar.GroupLabel>
-      {#snippet child({ props })}
-        <Collapsible.Trigger
-          {...mergeProps(props, {
-            class: cn(
-              props.class as string | undefined,
-              "group/trigger flex w-full min-w-0 items-center justify-start gap-2 font-semibold uppercase transition-colors hover:text-sidebar-foreground",
-            ),
-          })}
-        >
-          <span>{label}</span>
-          {#if loading}
-            <StaggeredShow delay={300}>
-              <LoaderCircle
-                class="size-3.5 shrink-0 animate-spin text-muted-foreground"
-                aria-label={loadingLabel}
-              />
-            </StaggeredShow>
-          {/if}
-          <span
-            class="ml-auto flex opacity-0 transition-opacity group-hover/section:opacity-100 group-focus-visible/trigger:opacity-100 group-data-[state=closed]/trigger:opacity-100 [@media(hover:none)]:opacity-100"
-          >
-            <ChevronDown
-              class="size-3.5 shrink-0 transition-transform group-data-[state=closed]/trigger:-rotate-90"
-            />
-          </span>
-        </Collapsible.Trigger>
-      {/snippet}
-    </Sidebar.GroupLabel>
+<Sidebar.Group
+  class="group/section"
+  data-sidebar-section={sectionKey}
+  data-drag-source={dragSource ? "" : undefined}
+  {...testId === undefined ? {} : testIdProps(testId)}
+  {@attach dnd?.section(
+    () => sectionKey,
+    () => label,
+  )}
+  {@attach dnd?.track(() => sectionKey)}
+>
+  <Collapsible.Root {open} onOpenChange={handleOpenChange} class={cn(dragSource && "invisible")}>
+    <SidebarSectionHeader {sectionKey} {label} {loading} {loadingLabel} {dnd} />
     <Collapsible.Content
       class={cn(
         "overflow-hidden",
-        toggled &&
-          "data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down",
+        animated &&
+          "data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none",
       )}
     >
       <Sidebar.GroupContent> {@render children()} </Sidebar.GroupContent>
     </Collapsible.Content>
   </Collapsible.Root>
+  {#if dragSource}
+    <span
+      class="pointer-events-none absolute inset-2 rounded-md border border-dashed border-border bg-background/50 dark:bg-white/[0.03]"
+      aria-hidden="true"
+      data-sidebar-section-slot=""
+    ></span>
+  {/if}
 </Sidebar.Group>

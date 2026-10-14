@@ -39,6 +39,7 @@ export interface PostCallsInputs {
   teamId: string;
   teamSlug: string;
   onSchedule?: () => void;
+  paused?: boolean;
 }
 
 export class PostCallsState {
@@ -66,14 +67,18 @@ export class PostCallsState {
       () => ({ inDevValue: true, fallbackValue: false }),
     );
     this.#query = useZeroQuery(() => {
-      const { postId, teamId } = this.#inputs();
+      const { postId, teamId, paused } = this.#inputs();
 
-      return this.#flag.flagValue ? queries.calls.forPost({ postId, teamId }) : undefined;
+      return this.#flag.flagValue && !paused
+        ? queries.calls.forPost({ postId, teamId })
+        : undefined;
     });
     this.#mirrorQuery = useZeroQuery(() => {
-      const { postId, teamId } = this.#inputs();
+      const { postId, teamId, paused } = this.#inputs();
 
-      return this.#flag.flagValue ? queries.calls.mirrorsForPost({ postId, teamId }) : undefined;
+      return this.#flag.flagValue && !paused
+        ? queries.calls.mirrorsForPost({ postId, teamId })
+        : undefined;
     });
     this.#permissions = useCirclePermissions(() => ({ slug: this.#inputs().teamSlug }));
     this.#memberId = useAuthContext().memberId;
@@ -283,7 +288,7 @@ export class PostCallsState {
       toast.success(m.common_status_link_copied());
       analytics.capture("call_link_copied", {
         call_id: call.id,
-        post_id: call.postId,
+        post_id: call.postId ?? this.#inputs().postId,
         source,
       });
     } catch {

@@ -164,6 +164,7 @@ const CITATION: EchoCitation = {
 };
 
 const reads: EchoGateReads = {
+  memoryReach: () => Effect.dieMessage("unused"),
   confirmEntities: () => Effect.dieMessage("unused"),
   retrieveMemories: () => Effect.dieMessage("unused"),
   searchPastCalls: () => Effect.dieMessage("unused"),

@@ -1,4 +1,4 @@
-import type { UpcomingCall, UpcomingMirror } from "./types";
+import type { UpcomingCall, UpcomingCallRow, UpcomingMirror } from "./types";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goto } from "$app/navigation";
@@ -7,6 +7,7 @@ import {
   manyUpcomingCalls,
   upcomingFixtures,
   upcomingMirrorFixtures,
+  upcomingPairFixture,
   upcomingSharedCircle,
 } from "./upcomingFixtures";
 
@@ -19,6 +20,10 @@ const zero = vi.hoisted(() => ({
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+
+vi.mock("$lib/components/authGuard/context", () => ({
+  useAuthContext: () => ({ memberId: "member-story" }),
+}));
 
 vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
   useFeatureFlag: () => ({ flagValue: true }),
@@ -52,7 +57,7 @@ interface ShowOptions {
 }
 
 const show = (
-  calls: readonly UpcomingCall[],
+  calls: readonly (UpcomingCall | UpcomingCallRow)[],
   { mirrors = [], connected = [] }: ShowOptions = {},
 ) => {
   zero.calls = calls;
@@ -161,6 +166,34 @@ describe("UpcomingCalls", () => {
     show([fixtures.live, fixtures.soon, fixtures.tomorrow]);
 
     expect(screen.queryByRole("button", { name: /more call/ })).toBeNull();
+  });
+});
+
+describe("UpcomingCalls with a planned call between two people", () => {
+  it("names the other person and links to the conversation with them", () => {
+    const nowMs = Date.now();
+
+    show([upcomingPairFixture({ nowMs, startsInMs: 26 * 60 * 60_000 })]);
+
+    const link = screen.getByRole("link", { name: "Call with Sam Lovelace" });
+
+    expect(link.getAttribute("href")).toBe("/people/member-sam");
+    expect(link.closest("li")?.dataset.callKind).toBe("pair");
+    expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  });
+
+  it("keeps the call's own name and joins through the call between the two", async () => {
+    const nowMs = Date.now();
+
+    show([upcomingPairFixture({ nowMs, startsInMs: 8 * 60_000, title: "Launch check-in" })]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Join" }));
+
+    expect(screen.getByRole("link", { name: "Launch check-in" })).toBeTruthy();
+    expect(screen.getByText("Call with Sam Lovelace")).toBeTruthy();
+    expect(goto).toHaveBeenCalledWith("/people/member-sam/call/call-pair", {
+      state: { callEntry: { skipPreview: false, source: "home" } },
+    });
   });
 });
 

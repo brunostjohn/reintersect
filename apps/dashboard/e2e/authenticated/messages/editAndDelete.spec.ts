@@ -1,6 +1,12 @@
 import { expect } from "@playwright/test";
 import {
+  chooseDmMessageAction,
   conversationWith,
+  dmComposer,
+  dmEditCancel,
+  dmMessage,
+  dmMessageById,
+  dmMessageId,
   isolatedTest,
   makeMessageReaction,
   sendMessage,
@@ -8,8 +14,6 @@ import {
 } from "$e2e/fixtures";
 
 const test = isolatedTest;
-
-const editHint = "Escape to Cancel";
 
 test.describe("Editing messages", () => {
   test("user can edit their own message", async ({ testUserPage, workspaceActors }) => {
@@ -20,11 +24,11 @@ test.describe("Editing messages", () => {
     const original = `Original msg ${shortId()}`;
     await sendMessage({ page: testUserPage, content: original });
 
-    await testUserPage.getByText(original).hover();
-    await testUserPage.getByRole("button", { name: "Edit message" }).click();
-    await expect(testUserPage.getByText(editHint)).toBeVisible();
+    const id = await dmMessageId(dmMessage(testUserPage, original));
+    await chooseDmMessageAction({ page: testUserPage, text: original, action: "Edit" });
+    await expect(dmEditCancel(testUserPage)).toBeVisible();
 
-    const editor = testUserPage.locator("svelte=EditMessageEditor").getByRole("textbox");
+    const editor = dmMessageById(testUserPage, id).getByRole("textbox");
     await expect(editor).toBeVisible();
     await editor.click();
     await expect(editor).toBeFocused();
@@ -35,8 +39,8 @@ test.describe("Editing messages", () => {
     await expect(editor).toContainText(edited);
     await editor.press("Enter");
 
-    await expect(testUserPage.getByText(edited)).toBeVisible();
-    await expect(testUserPage.getByText("(edited)")).toBeVisible();
+    await expect(dmMessageById(testUserPage, id).getByText(edited)).toBeVisible();
+    await expect(dmMessageById(testUserPage, id).getByText("(edited)")).toBeVisible();
   });
 
   test("pressing Escape cancels editing", async ({ testUserPage, workspaceActors }) => {
@@ -47,18 +51,19 @@ test.describe("Editing messages", () => {
     const content = `Cancel edit ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
 
-    await testUserPage.getByText(content).hover();
-    await testUserPage.getByRole("button", { name: "Edit message" }).click();
-    await expect(testUserPage.getByText(editHint)).toBeVisible();
+    const id = await dmMessageId(dmMessage(testUserPage, content));
+    await chooseDmMessageAction({ page: testUserPage, text: content, action: "Edit" });
+    await expect(dmEditCancel(testUserPage)).toBeVisible();
 
-    const editor = testUserPage.locator("svelte=EditMessageEditor").getByRole("textbox");
+    const editor = dmMessageById(testUserPage, id).getByRole("textbox");
     await expect(editor).toBeVisible();
     await editor.click();
     await expect(editor).toBeFocused();
     await editor.press("Escape");
 
-    await expect(testUserPage.getByText(editHint)).not.toBeVisible();
-    await expect(testUserPage.getByText(content)).toBeVisible();
+    await expect(dmEditCancel(testUserPage)).not.toBeVisible();
+    await expect(editor).not.toBeVisible();
+    await expect(dmMessage(testUserPage, content)).toBeVisible();
   });
 
   test("ArrowUp in empty editor opens edit for last own message", async ({
@@ -72,12 +77,14 @@ test.describe("Editing messages", () => {
     const content = `ArrowUp edit ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
 
-    const composer = testUserPage.locator("body").locator("[contenteditable]").first();
+    const composer = dmComposer(testUserPage).getByRole("textbox");
     await composer.click();
     await testUserPage.keyboard.press("ArrowUp");
 
-    await expect(testUserPage.getByText(editHint)).toBeVisible();
+    await expect(dmEditCancel(testUserPage)).toBeVisible();
+    await expect(dmMessage(testUserPage, content).getByRole("textbox")).toBeVisible();
     await testUserPage.keyboard.press("Escape");
+    await expect(dmEditCancel(testUserPage)).not.toBeVisible();
   });
 });
 
@@ -90,14 +97,14 @@ test.describe("Deleting messages", () => {
     const content = `Delete me ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
 
-    await testUserPage.getByText(content).hover();
-    await testUserPage.getByRole("button", { name: "Delete message" }).click();
+    await chooseDmMessageAction({ page: testUserPage, text: content, action: "Delete" });
 
     const dialog = testUserPage.getByRole("alertdialog");
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Delete" }).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
 
-    await expect(testUserPage.getByText(content)).not.toBeVisible();
+    await expect(dialog).not.toBeVisible();
+    await expect(dmMessage(testUserPage, content)).toHaveCount(0);
   });
 
   test("cancel button in delete dialog does not delete", async ({
@@ -111,15 +118,14 @@ test.describe("Deleting messages", () => {
     const content = `Keep me ${shortId()}`;
     await sendMessage({ page: testUserPage, content });
 
-    await testUserPage.getByText(content).hover();
-    await testUserPage.getByRole("button", { name: "Delete message" }).click();
+    await chooseDmMessageAction({ page: testUserPage, text: content, action: "Delete" });
 
     const dialog = testUserPage.getByRole("alertdialog");
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
     await expect(dialog).not.toBeVisible();
-    await expect(testUserPage.getByText(content)).toBeVisible();
+    await expect(dmMessage(testUserPage, content)).toBeVisible();
   });
 
   test("deleted message disappears for the other user too", async ({
@@ -136,15 +142,17 @@ test.describe("Deleting messages", () => {
     await sendMessage({ page: testUserPage, content });
 
     await conversationWith({ memberId: testUser.memberId }).navigateTo({ page: adminPage });
-    const adminMessage = adminPage.getByTestId("messageGroup").getByText(content);
+    const adminMessage = dmMessage(adminPage, content);
     await expect(adminMessage).toBeVisible();
 
-    await testUserPage.getByText(content).hover();
-    await testUserPage.getByRole("button", { name: "Delete message" }).click();
-    await testUserPage.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    await chooseDmMessageAction({ page: testUserPage, text: content, action: "Delete" });
+    await testUserPage
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
 
-    await expect(testUserPage.getByText(content)).not.toBeVisible();
-    await expect(adminMessage).not.toBeVisible();
+    await expect(dmMessage(testUserPage, content)).toHaveCount(0);
+    await expect(adminMessage).toHaveCount(0);
   });
 });
 
@@ -179,8 +187,9 @@ test.describe("Message reactions", () => {
     await makeMessageReaction({ page: testUserPage, messageContent: content, emoji: "😂" });
     await makeMessageReaction({ page: testUserPage, messageContent: content, emoji: "👍" });
 
-    await expect(testUserPage.getByRole("button", { name: /😂 reaction/ })).toBeVisible();
-    await expect(testUserPage.getByRole("button", { name: /👍 reaction/ })).toBeVisible();
+    const message = dmMessage(testUserPage, content);
+    await expect(message.getByRole("button", { name: /😂 reaction/ })).toBeVisible();
+    await expect(message.getByRole("button", { name: /👍 reaction/ })).toBeVisible();
   });
 
   test("two users can react with the same emoji", async ({
@@ -198,9 +207,10 @@ test.describe("Message reactions", () => {
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
     await conversationWith({ memberId: testUser.memberId }).navigateTo({ page: adminPage });
-    await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
+    const adminMessage = dmMessage(adminPage, content);
+    await expect(adminMessage).toBeVisible();
 
-    const adminBadge = adminPage.getByRole("button", { name: /😂 reaction/ });
+    const adminBadge = adminMessage.getByRole("button", { name: /😂 reaction/ });
     await expect(adminBadge).toContainText("1");
     await adminBadge.click();
     await expect(adminBadge).toContainText("2");
@@ -221,11 +231,12 @@ test.describe("Message reactions", () => {
     await makeMessageReaction({ page: testUserPage, messageContent: content, emoji: "😂" });
 
     await conversationWith({ memberId: testUser.memberId }).navigateTo({ page: adminPage });
-    await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
+    const adminMessage = dmMessage(adminPage, content);
+    await expect(adminMessage).toBeVisible();
     await makeMessageReaction({ page: adminPage, messageContent: content, emoji: "👍" });
 
-    await expect(adminPage.getByRole("button", { name: /😂 reaction/ })).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: /👍 reaction/ })).toBeVisible();
+    await expect(adminMessage.getByRole("button", { name: /😂 reaction/ })).toBeVisible();
+    await expect(adminMessage.getByRole("button", { name: /👍 reaction/ })).toBeVisible();
   });
 
   test("reaction is visible to the other user", async ({
@@ -243,8 +254,9 @@ test.describe("Message reactions", () => {
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
     await conversationWith({ memberId: testUser.memberId }).navigateTo({ page: adminPage });
-    await expect(adminPage.getByTestId("messageGroup").getByText(content)).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: /😂 reaction/ })).toBeVisible();
+    const adminMessage = dmMessage(adminPage, content);
+    await expect(adminMessage).toBeVisible();
+    await expect(adminMessage.getByRole("button", { name: /😂 reaction/ })).toBeVisible();
   });
 
   test("hovering a reaction shows tooltip with reactor name", async ({
@@ -260,7 +272,7 @@ test.describe("Message reactions", () => {
     await sendMessage({ page: testUserPage, content });
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
-    const badge = testUserPage.getByRole("button", { name: /😂 reaction/ });
+    const badge = dmMessage(testUserPage, content).getByRole("button", { name: /😂 reaction/ });
     const reactorName = testUserPage.getByTestId("reactionTooltip").getByText(testUser.firstName);
     await expect(async () => {
       await testUserPage.mouse.move(0, 0);

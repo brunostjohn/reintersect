@@ -448,11 +448,13 @@ test.describe("floating thread composer continuity", () => {
     const rootText = `floating emoji root ${marker}`;
     const arrivalText = `floating emoji arrival ${marker}`;
 
-    const posterContext = await newVirtualContext(browser);
+    const posterContext = await newVirtualContext(browser, {
+      storageState: "e2e/.auth/user.json",
+    });
     const poster = await posterContext.newPage();
     const { postUrl } = await makePostThroughUI({
       page: poster,
-      circle: "frens",
+      circle: "all-hands",
       postTitle: "Floating emoji continuity",
       postContent: "Composer continuity fixture post.",
     });

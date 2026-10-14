@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "What apps posted lives in the Apps log, which ReadAppLog reads.",
+  "minReads": 1,
+  "reads": [{ "tool": "ReadAppLog" }],
+  "answerIncludes": ["deploy"]
+}

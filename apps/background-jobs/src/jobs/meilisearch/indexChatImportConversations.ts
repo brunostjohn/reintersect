@@ -49,7 +49,6 @@ export const indexChatImportConversations = Effect.fn("IndexChatImportConversati
     ).pipe(Effect.map(Array.getSomes));
     const commentDocuments = yield* Effect.forEach(comments, (comment) =>
       buildCommentDocument(comment).pipe(
-        Effect.asSome,
         Effect.catchTags({
           ConvertToTextError: ({ _tag }) => logSkipped({ id: comment.id, _tag }),
           MarkdownConvertError: ({ _tag }) => logSkipped({ id: comment.id, _tag }),

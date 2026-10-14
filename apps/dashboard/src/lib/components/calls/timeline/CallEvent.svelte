@@ -15,9 +15,10 @@
     event: ConversationEvent;
     teamSlug: string;
     live?: boolean;
+    formatTime?: (at: Date) => string;
   }
 
-  const { event, teamSlug, live = false }: Props = $props();
+  const { event, teamSlug, live = false, formatTime }: Props = $props();
 
   const z = useZero();
 
@@ -59,6 +60,8 @@
   const compactTime = useTimestamp(() => ({ time: eventDate, live, format: "compact" }));
   const dateTime = useTimestamp(() => ({ time: eventDate, live: false, format: "date" }));
   const eventTimeLabel = $derived.by(() => {
+    if (formatTime) return formatTime(eventDate);
+
     const compact = compactTime.time;
 
     if (compact === undefined) return "";

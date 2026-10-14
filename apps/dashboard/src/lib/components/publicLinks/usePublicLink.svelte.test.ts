@@ -34,6 +34,7 @@ const ROTATED_TOKEN = "b".repeat(43);
 
 const live = $state({
   flag: { value: true, resolved: true },
+  chatFlag: { value: true as boolean | undefined, resolved: true },
   connection: { connected: false, complete: true },
   pending: { create: false, rotate: false, stop: false },
   results: {} as Record<string, FakeResult>,
@@ -56,6 +57,7 @@ vi.mock("@reintersect/zero", () => ({
     publicLinks: {
       forSource: vi.fn(() => ({ name: "link" })),
       forChat: vi.fn(() => ({ name: "chatLink" })),
+      circleRole: vi.fn(() => ({ name: "role" })),
     },
   },
   mutators: { publicLinks: { create: "create", rotate: "rotate", stop: "stop" } },
@@ -110,6 +112,17 @@ vi.mock("./usePublicLinksFlag.svelte", () => ({
   }),
 }));
 
+vi.mock("$lib/hooks/useCircleChatFlag.svelte", () => ({
+  useCircleChatFlag: () => ({
+    get flagValue() {
+      return live.chatFlag.value;
+    },
+    get resolved() {
+      return live.chatFlag.resolved;
+    },
+  }),
+}));
+
 vi.mock("$lib/components/authGuard/context", () => ({
   useAuthContext: () => ({ memberId: VIEWER }),
 }));
@@ -143,6 +156,27 @@ const passport = (memberId: string): PublicLinkSource => ({
   nodeCount: 40,
 });
 
+const MESSAGE = {
+  kind: "chatMessage",
+  messageId: "message-1",
+  teamId: "team-1",
+  editedAt: null,
+  unsupported: false,
+} satisfies PublicLinkSource;
+
+const CONVERSATION = {
+  kind: "chatConversation",
+  postId: "post-1",
+  teamId: "team-1",
+  messageCount: 12,
+  cardRevision: 4,
+  phaseChangedAt: 1000,
+  currentDecisionId: null,
+  unsupported: false,
+} satisfies PublicLinkSource;
+
+const CHAT_CIRCLE = { current: { external: false, kind: "chat" }, complete: true };
+
 const linkRow = (overrides: Record<string, unknown> = {}) => ({
   id: "link-1",
   kind: "post",
@@ -151,6 +185,8 @@ const linkRow = (overrides: Record<string, unknown> = {}) => ({
   includeReplies: true,
   sourceCountAtSnapshot: 2,
   decisionId: null,
+  shape: "whole",
+  snapshotAt: 2000,
   createdById: VIEWER,
   createdBy: { user: { name: "Bruno St John" } },
   ...overrides,
@@ -186,6 +222,7 @@ const mount = (source: PublicLinkSource | undefined) => {
 
 beforeEach(() => {
   live.flag = { value: true, resolved: true };
+  live.chatFlag = { value: true, resolved: true };
   live.connection = { connected: false, complete: true };
   live.pending = { create: false, rotate: false, stop: false };
   live.results = {
@@ -193,6 +230,7 @@ beforeEach(() => {
     circle: { current: { external: false }, complete: true },
     link: { current: undefined, complete: true },
     chatLink: { current: undefined, complete: true },
+    role: { current: { role: "member" }, complete: true },
   };
 
   for (const mutate of Object.values(mutations.mutate)) mutate.mockClear();
@@ -540,5 +578,165 @@ describe("usePublicLink passport", () => {
     setLink(linkRow({ kind: "passport", includeReplies: false, sourceCountAtSnapshot: 34 }));
 
     expect(mount(passport(VIEWER)).freshness).toEqual({ tag: "newThings", count: 6 });
+  });
+});
+
+describe("usePublicLink chat messages and conversations", () => {
+  it("waits for the circle chat flag before it offers a chat share", () => {
+    live.results.circle = CHAT_CIRCLE;
+    live.chatFlag = { value: undefined, resolved: false };
+
+    const store = mount(MESSAGE);
+
+    expect(store.ready).toBe(false);
+    expect(store.shareable).toBe(false);
+
+    live.chatFlag = { value: true, resolved: true };
+    expect(store.ready).toBe(true);
+    expect(store.shareable).toBe(true);
+    expect(queries.publicLinks.forSource).toHaveBeenCalledWith({
+      kind: "chatMessage",
+      sourceId: "message-1",
+    });
+  });
+
+  it("never holds a post back for the circle chat flag", () => {
+    live.chatFlag = { value: undefined, resolved: false };
+
+    const store = mount(POST);
+
+    expect(store.ready).toBe(true);
+    expect(store.shareable).toBe(true);
+  });
+
+  it("offers chat shares only in a chat circle of the workspace with circle chat on", () => {
+    live.results.circle = CHAT_CIRCLE;
+    expect(mount(MESSAGE).shareable).toBe(true);
+    expect(mount(CONVERSATION).shareable).toBe(true);
+    expect(mount({ ...MESSAGE, unsupported: true }).shareable).toBe(false);
+    expect(mount({ ...CONVERSATION, unsupported: true }).shareable).toBe(false);
+
+    live.chatFlag = { value: false, resolved: true };
+    expect(mount(MESSAGE).shareable).toBe(false);
+    expect(mount(CONVERSATION).shareable).toBe(false);
+
+    live.chatFlag = { value: true, resolved: true };
+    live.results.circle = { current: { external: false, kind: "posts" }, complete: true };
+    expect(mount(CONVERSATION).shareable).toBe(false);
+
+    live.results.circle = { current: { external: true, kind: "chat" }, complete: true };
+    expect(mount(MESSAGE).shareable).toBe(false);
+
+    live.results.circle = CHAT_CIRCLE;
+    live.connection.connected = true;
+    expect(mount(MESSAGE).shareable).toBe(false);
+  });
+
+  it("creates a message link with no choices and a conversation link with its shape", () => {
+    live.results.circle = CHAT_CIRCLE;
+
+    mount(MESSAGE).create(true);
+
+    expect(mutations.mutate.create).toHaveBeenLastCalledWith({
+      id: expect.any(String),
+      kind: "chatMessage",
+      sourceId: "message-1",
+      includeReplies: false,
+      token: expect.any(String),
+    });
+
+    const conversation = mount(CONVERSATION);
+
+    conversation.create(false, "outcome");
+
+    expect(mutations.mutate.create).toHaveBeenLastCalledWith({
+      id: expect.any(String),
+      kind: "chatConversation",
+      sourceId: "post-1",
+      includeReplies: false,
+      shape: "outcome",
+      token: expect.any(String),
+    });
+    expect(conversation.ready).toBe(true);
+    expect(queries.publicLinks.forSource).toHaveBeenLastCalledWith({
+      kind: "chatConversation",
+      sourceId: "post-1",
+    });
+  });
+
+  it("updates a conversation link to the other shape and builds its share URL", () => {
+    live.results.circle = CHAT_CIRCLE;
+    setLink(linkRow({ kind: "chatConversation", includeReplies: false, title: "Pricing page" }));
+
+    const store = mount(CONVERSATION);
+
+    store.update(false, "outcome");
+
+    expect(mutations.mutate.rotate).toHaveBeenCalledWith({
+      id: "link-1",
+      includeReplies: false,
+      shape: "outcome",
+      token: expect.any(String),
+    });
+    expect(store.url).toBe(
+      getPublicLinkPermalink({ origin: SHARE_URL, kind: "chatConversation", token: TOKEN }),
+    );
+    expect(store.embedCode).toContain(`/embed/conversation/${TOKEN}`);
+  });
+
+  it("says what changed since the snapshot for each chat shape", () => {
+    live.results.circle = CHAT_CIRCLE;
+    setLink(linkRow({ kind: "chatMessage", includeReplies: false, snapshotAt: 2000 }));
+
+    expect(mount(MESSAGE).freshness).toEqual({ tag: "asOf" });
+    expect(mount({ ...MESSAGE, editedAt: 3000 }).freshness).toEqual({ tag: "edited" });
+
+    setLink(linkRow({ kind: "chatConversation", includeReplies: false, sourceCountAtSnapshot: 9 }));
+    expect(mount(CONVERSATION).freshness).toEqual({ tag: "newMessages", count: 3 });
+
+    setLink(
+      linkRow({
+        kind: "chatConversation",
+        includeReplies: false,
+        shape: "outcome",
+        sourceCountAtSnapshot: 4,
+      }),
+    );
+    expect(mount(CONVERSATION).freshness).toEqual({ tag: "asOf" });
+    expect(mount({ ...CONVERSATION, cardRevision: 5 }).freshness).toEqual({ tag: "movedOn" });
+    expect(mount({ ...CONVERSATION, phaseChangedAt: 2500 }).freshness).toEqual({ tag: "movedOn" });
+    expect(mount({ ...CONVERSATION, currentDecisionId: "decision-1" }).freshness).toEqual({
+      tag: "movedOn",
+    });
+  });
+});
+
+describe("usePublicLink widening a conversation link", () => {
+  it("lets the sharer and circle admins widen, and nobody else", () => {
+    live.results.circle = CHAT_CIRCLE;
+    setLink(linkRow({ kind: "chatConversation", includeReplies: false, shape: "outcome" }));
+
+    expect(mount(CONVERSATION).canWiden).toBe(true);
+
+    setLink(
+      linkRow({
+        kind: "chatConversation",
+        includeReplies: false,
+        createdById: "member-2",
+        createdBy: { user: { name: "Ana Kim" } },
+      }),
+    );
+    expect(mount(CONVERSATION).canWiden).toBe(false);
+
+    live.results.role = { current: { role: "admin" }, complete: true };
+    expect(mount(CONVERSATION).canWiden).toBe(true);
+    expect(queries.publicLinks.circleRole).toHaveBeenCalledWith({ teamId: "team-1" });
+  });
+
+  it("lets anyone choose the shape before a link exists", () => {
+    live.results.circle = CHAT_CIRCLE;
+    live.results.role = { current: { role: "member" }, complete: true };
+
+    expect(mount(CONVERSATION).canWiden).toBe(true);
   });
 });

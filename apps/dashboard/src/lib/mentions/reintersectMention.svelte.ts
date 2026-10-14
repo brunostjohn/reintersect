@@ -1,4 +1,5 @@
 import type { MentionPinnedItem, TiptapController } from "@reintersect/tiptap-svelte";
+import type { ReintersectMentionSurface } from "$lib/analytics";
 import { m } from "@reintersect/copy/messages";
 import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
 import {
@@ -13,25 +14,33 @@ import { useModelProviderGate } from "$lib/components/agents/hooks";
 import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
 import { useAgentNoun } from "$lib/preferences";
 
-export type ReintersectMentionSurface = "conversation" | "reply";
-
 export interface ReintersectMentionOptions {
   readonly surface: ReintersectMentionSurface;
+  readonly editing?: boolean;
   readonly hidden?: () => boolean;
+  readonly resolved?: () => boolean;
 }
 
 export class ReintersectMentionItems {
   readonly #surface: ReintersectMentionSurface;
+  readonly #editing: boolean;
   readonly #flag;
   readonly #gate;
   readonly #subtitle;
   readonly #keywords;
   readonly #items;
+  readonly #availability;
 
-  constructor({ surface, hidden = () => false }: ReintersectMentionOptions) {
+  constructor({
+    surface,
+    editing = false,
+    hidden = () => false,
+    resolved = () => true,
+  }: ReintersectMentionOptions) {
     const noun = useAgentNoun();
 
     this.#surface = surface;
+    this.#editing = editing;
     this.#flag = useFeatureFlag(
       () => CIRCLE_AGENT_FLAG,
       () => ({ inDevValue: true, fallbackValue: false }),
@@ -56,6 +65,11 @@ export class ReintersectMentionItems {
         },
       ];
     });
+    this.#availability = $derived.by(() => {
+      if (!(this.#flag.flagResolved && resolved())) return undefined;
+
+      return this.#items.length > 0 ? "available" : "unavailable";
+    });
   }
 
   get enabled() {
@@ -78,8 +92,17 @@ export class ReintersectMentionItems {
     return this.#items;
   }
 
+  get availability() {
+    return this.#availability;
+  }
+
   readonly onInserted = (_item: MentionPinnedItem, method: "picked" | "typed") => {
-    const properties = { mention_surface: this.#surface, model_ready: this.modelReady, method };
+    const properties = {
+      mention_surface: this.#surface,
+      editing: this.#editing,
+      model_ready: this.modelReady,
+      method,
+    };
 
     Effect.try(() => analytics.capture("reintersect_mention_inserted", properties)).pipe(
       Effect.ignore,

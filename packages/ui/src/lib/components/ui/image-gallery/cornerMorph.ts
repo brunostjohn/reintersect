@@ -3,6 +3,7 @@ import type { Bounds } from "photoswipe";
 import type { MorphContext, Slide } from "./cornerWindow.ts";
 import { Effect } from "effect";
 import { cornerLayers, morphCrop, whenTransformStarts } from "./cornerWindow.ts";
+import { thumbCrop } from "./slideContent.ts";
 
 interface PreparedMorph {
   slide: Slide;
@@ -154,7 +155,7 @@ const morphContext = ({
     : pswp.options.hideAnimationDuration;
   const zooms = slide.content.isImageContent() || slide.content.type === "dom";
   if (pswp.options.showHideAnimationType !== "zoom" || !(bounds && duration && zooms)) return;
-  if (radii.every((radius) => radius === 0)) return;
+  if (!bounds.innerRect && radii.every((radius) => radius === 0)) return;
 
   return { pswp, slide, bounds, radii, opening, duration, track } satisfies MorphContext;
 };
@@ -175,7 +176,7 @@ export const bindCornerMorph = ({ pswp, thumbnail }: CornerMorphOptions) => {
     const thumb = thumbnail(slide.index);
     if (!thumb) return undefined;
 
-    const bounds = pswp.getThumbBounds();
+    const bounds = thumbCrop(thumb, slide.data) ?? pswp.getThumbBounds();
     const radii = thumbCornerRadii(thumb);
     const context = morphContext({ pswp, slide, bounds, radii, opening: forOpening, track });
     if (!context) return { slide, thumb };

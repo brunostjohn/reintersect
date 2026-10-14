@@ -178,6 +178,7 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
     ...(options.type === "posts" || options.type === "comments"
       ? [ReferenceBlock().baseNodeCreate(), Poll().baseNodeCreate(), ...getTableExtensions()]
       : []),
+    ...(options.type === "messages" ? [ReferenceBlock().baseNodeCreate()] : []),
     ...(options.type === "comments" ? [MarkdownAgentBlock] : []),
     File,
     Image,

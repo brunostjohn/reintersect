@@ -1,0 +1,67 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Morning check\n\nOpening post by Ines Okafor: @Reintersect what's in the Apps log today?",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect what's in the Apps log today?",
+  "toolResults": [
+    {
+      "tool": "ReadAppLog",
+      "result": {
+        "circle": {
+          "id": "circle-eval",
+          "name": "Harbor Payments",
+          "slug": "circle-eval",
+          "url": "https://app.reintersect.com/circles/circle-eval"
+        },
+        "apps": [
+          { "id": "app-github", "name": "GitHub" },
+          { "id": "app-linear", "name": "Linear" },
+          { "id": "app-uptime", "name": "Uptime" }
+        ],
+        "events": [
+          {
+            "id": "01J8TLOG0000000000000000C3",
+            "app": { "id": "app-uptime", "name": "Uptime" },
+            "at": "2026-09-21T09:12:00.000Z",
+            "title": "payouts-api latency above 2s",
+            "summary": "p95 latency on payouts-api was above 2 seconds for 6 minutes, then recovered.",
+            "conversationId": "post-uptime-latency",
+            "movedToChat": true,
+            "chatLink": "https://app.reintersect.com/circles/circle-eval#chat-01J8TCHAT000000000000000C3",
+            "link": "https://app.reintersect.com/circles/circle-eval/conversation/post-uptime-latency"
+          },
+          {
+            "id": "01J8TLOG0000000000000000B2",
+            "app": { "id": "app-linear", "name": "Linear" },
+            "at": "2026-09-21T08:40:00.000Z",
+            "title": "PAY-231 Stream the CSV export query",
+            "summary": "Omar Haddad moved PAY-231 to In Review.",
+            "conversationId": "post-linear-pay-231",
+            "movedToChat": false,
+            "link": "https://app.reintersect.com/circles/circle-eval/conversation/post-linear-pay-231"
+          },
+          {
+            "id": "01J8TLOG0000000000000000A1",
+            "app": { "id": "app-github", "name": "GitHub" },
+            "at": "2026-09-21T07:55:00.000Z",
+            "title": "Deploy to production failed",
+            "summary": "The deploy of 4f2c1 to production failed at the migrate step. A retry at 08:10 succeeded.",
+            "conversationId": "post-github-deploy",
+            "movedToChat": false,
+            "link": "https://app.reintersect.com/circles/circle-eval/conversation/post-github-deploy"
+          }
+        ]
+      }
+    }
+  ],
+  "connections": []
+}

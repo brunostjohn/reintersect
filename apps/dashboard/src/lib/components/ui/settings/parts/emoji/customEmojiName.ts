@@ -10,8 +10,8 @@ import { Option } from "effect";
 
 interface ValidateCustomEmojiNameOptions {
   readonly name: string;
-  readonly takenNames: ReadonlySet<string>;
   readonly isReserved: (name: string) => boolean;
+  readonly isTaken: (name: string) => boolean;
 }
 
 interface ValidateCustomEmojiAliasOptions extends ValidateCustomEmojiNameOptions {
@@ -51,15 +51,15 @@ export const slugifyEmojiName = (fileName: string) => {
 
 export const validateCustomEmojiName = ({
   name,
-  takenNames,
   isReserved,
+  isTaken,
 }: ValidateCustomEmojiNameOptions) => {
   const normalized = normalizeCustomEmojiName(name);
 
   if (!CUSTOM_EMOJI_NAME_PATTERN.test(normalized))
     return Option.some<CustomEmojiNameIssue>("format");
   if (isReserved(normalized)) return Option.some<CustomEmojiNameIssue>("reserved");
-  if (takenNames.has(normalized)) return Option.some<CustomEmojiNameIssue>("taken");
+  if (isTaken(normalized)) return Option.some<CustomEmojiNameIssue>("taken");
 
   return Option.none<CustomEmojiNameIssue>();
 };

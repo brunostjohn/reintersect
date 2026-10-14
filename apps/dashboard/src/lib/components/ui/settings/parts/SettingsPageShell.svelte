@@ -36,7 +36,7 @@
 
   {#if heading || title || description || actions}
     <header
-      class="mb-6 flex flex-col gap-4 @sm/settings:flex-row @sm/settings:items-start @sm/settings:justify-between"
+      class="mb-6 flex flex-col gap-4 @sm/settings:flex-row @sm/settings:items-center @sm/settings:justify-between"
     >
       <div class="min-w-0">
         {#if heading}
@@ -51,7 +51,7 @@
         {/if}
       </div>
       {#if actions}
-        <div class="shrink-0 self-start">{@render actions()}</div>
+        <div class="shrink-0 self-start @sm/settings:self-auto">{@render actions()}</div>
       {/if}
     </header>
   {/if}

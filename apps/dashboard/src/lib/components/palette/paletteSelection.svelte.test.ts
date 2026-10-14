@@ -3,10 +3,12 @@ import type {
   CallSearchResult,
   CallTurnSearchResult,
   DecisionSearchResult,
+  DirectMessageSearchResult,
   FileSearchResult,
   ImportedMessageSearchResult,
   LinkSearchResult,
   PostSearchResult,
+  ReplySearchResult,
   SearchResult,
 } from "$lib/search/types";
 import FileText from "@lucide/svelte/icons/file-text";
@@ -64,6 +66,31 @@ const post: PostSearchResult = {
   circleEmoji: "🌱",
   circleName: "Product",
   author: { kind: "member", name: "Ada Lovelace", avatarUrl: null },
+};
+
+const reply: ReplySearchResult = {
+  key: resultKey("reply", "reply-1"),
+  kind: "reply",
+  id: "reply-1",
+  title: "Thursday works",
+  context: "Product",
+  teamId: "team-1",
+  postId: "post-1",
+  postTitle: "Launch plan",
+  chat: false,
+  circleSlug: "product",
+  circleEmoji: "🌱",
+  circleName: "Product",
+  author: { kind: "member", name: "Ada Lovelace", avatarUrl: null },
+};
+
+const chatMessage: ReplySearchResult = {
+  ...reply,
+  key: resultKey("reply", "message-1"),
+  id: "message-1",
+  postId: undefined,
+  postTitle: undefined,
+  chat: true,
 };
 
 const decision: DecisionSearchResult = {
@@ -145,6 +172,17 @@ const importedMessage: ImportedMessageSearchResult = {
   createdAt: Date.UTC(2026, 7, 1),
 };
 
+const directMessage: DirectMessageSearchResult = {
+  key: resultKey("directMessage", "dm-1"),
+  kind: "directMessage",
+  id: "dm-1",
+  title: "Venue sent the contract back",
+  context: "Alex Morgan",
+  partnerId: "member-alex",
+  mine: false,
+  createdAt: Date.UTC(2026, 9, 9),
+};
+
 const action = (run: () => void): ActionSearchResult => ({
   key: resultKey("action", "drafts"),
   kind: "action",
@@ -175,6 +213,9 @@ afterEach(() => {
 describe("destinationOf", () => {
   it.each<[string, SearchResult, string | undefined]>([
     ["post", post, "/base/circles/product/conversation/post-1"],
+    ["reply", reply, "/base/circles/product/conversation/post-1#reply-reply-1"],
+    ["unfiled chat message", chatMessage, "/circles/product#chat-message-1"],
+    ["filed chat message", { ...chatMessage, postId: "post-1" }, "/circles/product#chat-message-1"],
     ["decision", decision, "/base/circles/product/conversation/post-2"],
     [
       "file on a conversation",
@@ -289,6 +330,7 @@ describe("destinationOf", () => {
         key: resultKey("reply", "reply-1"),
         kind: "reply" as const,
         id: "reply-1",
+        chat: false,
         title: "Sounds good",
         context: "Design",
         teamId: "team-1",
@@ -307,6 +349,7 @@ describe("destinationOf", () => {
         key: resultKey("reply", "reply-2"),
         kind: "reply" as const,
         id: "reply-2",
+        chat: false,
         title: "Agreed",
         context: "Design",
         teamId: "team-1",
@@ -377,6 +420,12 @@ describe("destinationOf", () => {
       { ...importedMessage, postId: "post-9" },
       "/base/circles/engineering/conversation/post-9",
     ],
+    ["direct message", directMessage, "/base/people/member-alex#message-dm-1"],
+    [
+      "direct message the viewer wrote",
+      { ...directMessage, mine: true },
+      "/base/people/member-alex#message-dm-1",
+    ],
   ])("routes a %s", (_name, result, expected) => {
     expect(destinationOf(result)).toBe(expected);
   });
@@ -418,6 +467,18 @@ describe("selectionRecordOf", () => {
     expect(selectionRecordOf({ ...importedMessage, postId: "post-9" })).toEqual({
       type: "post",
       postId: "post-9",
+    });
+  });
+
+  it("never records a direct message", () => {
+    expect(selectionRecordOf(directMessage)).toBeNull();
+  });
+
+  it("records a chat message only once it is filed into a conversation", () => {
+    expect(selectionRecordOf(chatMessage)).toBeNull();
+    expect(selectionRecordOf({ ...chatMessage, postId: "post-1" })).toEqual({
+      type: "post",
+      postId: "post-1",
     });
   });
 
@@ -499,6 +560,18 @@ describe("useSelectResult", () => {
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
       "/base/circles/engineering/discord#message-sam_1",
     );
+    dispose();
+  });
+
+  it("opens a direct message at that message without recording the search", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(directMessage, { query: "contract", phase: "keyword" });
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.capture).not.toHaveBeenCalled();
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/base/people/member-alex#message-dm-1");
     dispose();
   });
 

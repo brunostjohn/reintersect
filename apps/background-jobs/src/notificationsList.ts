@@ -3,12 +3,23 @@
 import type { Cause } from "effect/Cause";
 import { Channel, Effect, Sink, Stream } from "effect";
 import { NodeInspectSymbol } from "effect/Inspectable";
+import { AgentChangesReadyNotification } from "#notifications/agentChangesReady";
+import { AgentToolApprovalNotification } from "#notifications/agentToolApproval";
+import { CallMissedNotification } from "#notifications/callMissed";
 import { CallMovedNotification } from "#notifications/callMoved";
 import { CallNudgeNotification } from "#notifications/callNudge";
 import { CallRecapSendNotification } from "#notifications/callRecapSend";
+import { CallRingingNotification } from "#notifications/callRinging";
+import { ConversationAgreedNotification } from "#notifications/circleChat/agreed";
+import { ChatInlineReplyNotification } from "#notifications/circleChat/inlineReply";
+import { ConversationLoopChangesNotification } from "#notifications/circleChat/loopChanges";
+import { ConversationWaitingOnYouNotification } from "#notifications/circleChat/waitingOnYou";
 import { ConnectCallStartedNotification } from "#notifications/connectCallStarted";
 import { ConnectCallSummaryReadyNotification } from "#notifications/connectCallSummaryReady";
 import { ConnectConversionReminderNotification } from "#notifications/connectConversionReminder";
+import { ConversationMovedFromDmNotification } from "#notifications/conversationMovedFromDm";
+import { DmAgentRepliedNotification } from "#notifications/dmAgentReplied";
+import { FollowUpDueNotification } from "#notifications/followUpDue";
 import {
   AddedToCircleNotification,
   AgentConversationInitiatedNotification,
@@ -30,6 +41,8 @@ import {
   PostActivityNotification,
   PostDecidedNotification,
 } from "#notifications/index";
+import { MoveRequestedNotification } from "#notifications/moveRequested";
+import { PromiseDueNotification } from "#notifications/promiseDue";
 import { WorkspaceIntegrationNeedsReconnectNotification } from "#notifications/workspaceIntegrationNeedsReconnect";
 
 export const notifications = [
@@ -39,10 +52,12 @@ export const notifications = [
   AgentNeedsAttentionNotification,
   AgentNeedsAttentionSharedNotification,
   AgentTaskOutcomeNotification,
+  CallMissedNotification,
   CallMovedNotification,
   CallNudgeNotification,
   CallRecapSendNotification,
   CallReminderNotification,
+  CallRingingNotification,
   CallScheduledNotification,
   CallStartedNotification,
   CallSummaryReadyNotification,
@@ -59,6 +74,17 @@ export const notifications = [
   PostDecidedNotification,
   PollClosedNotification,
   WorkspaceIntegrationNeedsReconnectNotification,
+  ChatInlineReplyNotification,
+  ConversationWaitingOnYouNotification,
+  ConversationLoopChangesNotification,
+  AgentToolApprovalNotification,
+  AgentChangesReadyNotification,
+  ConversationAgreedNotification,
+  PromiseDueNotification,
+  MoveRequestedNotification,
+  FollowUpDueNotification,
+  DmAgentRepliedNotification,
+  ConversationMovedFromDmNotification,
 ] as const;
 
 export type NotificationIds = (typeof notifications)[number]["id"];

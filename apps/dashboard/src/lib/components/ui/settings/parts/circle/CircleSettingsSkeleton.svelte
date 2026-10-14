@@ -1,9 +1,32 @@
 <script lang="ts">
+  import type { CircleJoinPolicy, TeamKind } from "@reintersect/effect/schema";
+  import type { CircleSettingsSection } from "./circleSettingsSections";
   import { m } from "@reintersect/copy/messages";
-  import { IsPhone, Skeleton } from "@reintersect/ui";
-  import MembersTableLoading from "$lib/components/teams/membersTable/MembersTableLoading.svelte";
+  import {
+    ChatNotificationModeSchema,
+    isEveryoneCircle,
+    TeamKindSchema,
+  } from "@reintersect/effect/schema";
+  import { Skeleton } from "@reintersect/ui";
+  import { Array } from "effect";
+  import CircleStatusesSkeleton from "$lib/components/circleChat/settings/CircleStatusesSkeleton.svelte";
+  import { CIRCLE_NOTIFICATION_MODES } from "$lib/components/teams/circleNotificationCopy";
   import CustomEmojiSkeletonRows from "$lib/components/ui/settings/parts/emoji/CustomEmojiSkeletonRows.svelte";
+  import MemberListSkeleton from "$lib/components/ui/settings/parts/members/MemberListSkeleton.svelte";
   import { useAgentMemoryFeature, useMemoryExtrasFeature } from "$lib/hooks";
+  import { circleSettingsSections } from "./circleSettingsSections";
+
+  interface SkeletonCircle {
+    readonly kind: TeamKind;
+    readonly external: boolean;
+    readonly visibility: string;
+    readonly joinPolicy: CircleJoinPolicy;
+  }
+
+  interface OverviewSkeletonRow {
+    readonly subtitle: string;
+    readonly counted?: boolean;
+  }
 
   interface Props {
     variant:
@@ -14,42 +37,85 @@
       | "memory"
       | "emoji"
       | "notifications"
-      | "apps";
+      | "statuses"
+      | "webhooks";
     canManage?: boolean;
+    chatEnabled?: boolean;
+    circle?: SkeletonCircle;
   }
 
-  const { variant, canManage = true }: Props = $props();
+  const { variant, canManage = true, chatEnabled = false, circle }: Props = $props();
 
-  const isPhone = new IsPhone();
+  const OVERVIEW_ROWS: Record<CircleSettingsSection, OverviewSkeletonRow> = {
+    general: { subtitle: "w-36" },
+    access: { subtitle: "w-44" },
+    members: { subtitle: "w-40", counted: true },
+    connections: { subtitle: "w-52" },
+    emoji: { subtitle: "w-44", counted: true },
+    notifications: { subtitle: "w-40" },
+    statuses: { subtitle: "w-48" },
+    webhooks: { subtitle: "w-48", counted: true },
+    memory: { subtitle: "w-36" },
+    integrations: { subtitle: "w-64" },
+  };
+  const OPTION_WIDTHS = [
+    { title: "w-24", subtitle: "w-36" },
+    { title: "w-28", subtitle: "w-52" },
+    { title: "w-20", subtitle: "w-44" },
+  ];
+  const LEGACY_NOTIFICATION_MODES = Array.map(CIRCLE_NOTIFICATION_MODES, ({ value }) => value);
+  const memorySummaryLines = ["w-full", "w-11/12", "w-2/3"];
+  const appRows = ["first", "second", "third"];
+
   const memoryFeature = useAgentMemoryFeature();
   const extrasFeature = useMemoryExtrasFeature();
 
-  const memorySummaryLines = ["w-full", "w-11/12", "w-2/3"];
-  const notificationModeRows = [
-    { key: "all", title: "w-24", subtitle: "w-36" },
-    { key: "relevant", title: "w-28", subtitle: "w-52" },
-  ];
-  const appRows = ["first", "second", "third"];
-  const overviewRows = $derived([
-    ...(canManage
-      ? [
-          { key: "general", subtitle: "w-36" },
-          { key: "access", subtitle: "w-44" },
-          { key: "members", subtitle: "w-40", counted: true },
-        ]
-      : []),
-    { key: "emoji", subtitle: "w-44", counted: true },
-    { key: "notifications", subtitle: "w-40" },
-    ...(canManage ? [{ key: "apps", subtitle: "w-48", counted: true }] : []),
-    ...(memoryFeature.current ? [{ key: "memory", subtitle: "w-36" }] : []),
-    ...(canManage && extrasFeature.current ? [{ key: "integrations", subtitle: "w-64" }] : []),
-  ]);
+  const circleChat = $derived(chatEnabled ? (circle?.kind ?? "chat") : "unavailable");
+  const overviewRows = $derived(
+    Array.map(
+      circleSettingsSections({
+        canManage,
+        connections: circle?.external === true,
+        chat: circleChat === "chat",
+        memory: memoryFeature.current,
+        integrations: extrasFeature.current,
+      }),
+      (section) => ({ key: section, ...OVERVIEW_ROWS[section] }),
+    ),
+  );
+  const joinRow = $derived.by(() => {
+    if (circle && isEveryoneCircle(circle)) return "everyone";
+    if (circle?.visibility === "private") return "none";
+
+    return "toggle";
+  });
 </script>
 
 {#snippet textLine(typeClass: string, barClass: string)}
   <span class="block {typeClass}">
     <Skeleton class="inline-block align-middle {barClass}" />
   </span>
+{/snippet}
+
+{#snippet optionRows(options: ReadonlyArray<string>)}
+  <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
+    {#each options as option, index (option)}
+      {@const widths = OPTION_WIDTHS[index % OPTION_WIDTHS.length]}
+      {#if index > 0}
+        <div class="border-t border-border/70"></div>
+      {/if}
+      <div
+        class="flex items-center gap-4 px-4 py-4 sm:px-5"
+        data-testid="circle-settings-skeleton-option"
+      >
+        <div class="min-w-0 flex-1">
+          {@render textLine("text-sm", `h-3.5 ${widths.title}`)}
+          {@render textLine("mt-px text-[13px]", `h-3 ${widths.subtitle} max-w-[55vw]`)}
+        </div>
+        <Skeleton class="size-4 shrink-0 rounded-full" />
+      </div>
+    {/each}
+  </div>
 {/snippet}
 
 {#if variant === "overview"}
@@ -71,7 +137,10 @@
 
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
       {#each overviewRows as row, index (row.key)}
-        <div class="flex items-center gap-3.5 px-4 py-4 sm:px-5">
+        <div
+          class="flex items-center gap-3.5 px-4 py-4 sm:px-5"
+          data-testid="circle-settings-skeleton-row"
+        >
           <Skeleton class="size-4 shrink-0 rounded" />
           <div class="min-w-0 flex-1">
             {@render textLine("text-sm", "h-3.5 w-24")}
@@ -119,16 +188,50 @@
     </header>
 
     {#if variant === "general"}
-      <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
-        <div class="px-4 py-4 sm:px-5">
-          <div class="space-y-2">
-            <Skeleton class="h-4 w-16" />
-            <Skeleton class="h-3 w-64 max-w-[75vw]" />
+      <div class="space-y-4">
+        {#if circle?.external !== true}
+          <div
+            class="@container overflow-hidden rounded-xl border border-muted-foreground/20"
+            data-testid="circle-settings-skeleton-emoji"
+          >
+            <div class="flex items-center gap-4 px-4 py-4 @sm:px-5">
+              <Skeleton class="size-12 shrink-0 rounded-lg" />
+              <div class="min-w-0 flex-1">
+                {@render textLine("text-sm", "h-3.5 w-14")}
+                {@render textLine("mt-px text-[13px]", "h-3 w-64 max-w-[45vw]")}
+              </div>
+              <Skeleton class="h-8 w-[68px] shrink-0 rounded-md" />
+            </div>
           </div>
-          <Skeleton class="mt-3 aspect-[3_/_1] h-auto w-full rounded-lg sm:aspect-[44_/_9]" />
-          <Skeleton class="mt-2 h-3 w-44" />
+        {/if}
+        <div class="@container overflow-hidden rounded-xl border border-muted-foreground/20">
+          <div class="px-4 py-4 @sm:px-5">
+            <div class="space-y-2">
+              <Skeleton class="h-4 w-16" />
+              <Skeleton class="h-3 w-64 max-w-[75vw]" />
+            </div>
+            <Skeleton class="mt-3 aspect-[3_/_1] h-auto w-full rounded-lg @sm:aspect-[44_/_9]" />
+            <Skeleton class="mt-2 h-3 w-44" />
+          </div>
+        </div>
+        <div class="@container overflow-hidden rounded-xl border border-muted-foreground/20">
+          <div class="space-y-3 px-4 py-4 @sm:px-5">
+            <div class="space-y-2">
+              <Skeleton class="h-3.5 w-20" />
+              <Skeleton class="h-3 w-56 max-w-[70vw]" />
+            </div>
+            <Skeleton class="h-[98px] w-full rounded-md" />
+            <Skeleton class="h-3 w-12" />
+          </div>
         </div>
       </div>
+
+      {#if circleChat !== "unavailable"}
+        <div class="mt-8">
+          <Skeleton class="mb-2 h-4 w-20" />
+          {@render optionRows(TeamKindSchema.literals)}
+        </div>
+      {/if}
     {:else if variant === "access"}
       <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
         <div class="flex min-h-[73px] items-center gap-4 px-4 py-4 sm:px-5">
@@ -138,6 +241,17 @@
           </div>
           <Skeleton class="h-9 w-24 shrink-0 rounded-md" />
         </div>
+        {#if joinRow !== "none"}
+          <div class="flex items-center gap-4 border-t border-border/70 px-4 py-4 sm:px-5">
+            <div class="min-w-0 flex-1 space-y-2">
+              <Skeleton class="h-4 w-36" />
+              <Skeleton class="h-3 w-64 max-w-[55vw]" />
+            </div>
+            {#if joinRow === "toggle"}
+              <Skeleton class="h-6 w-11 shrink-0 rounded-full" />
+            {/if}
+          </div>
+        {/if}
       </div>
     {:else if variant === "emoji"}
       <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
@@ -145,20 +259,12 @@
       </div>
     {:else if variant === "notifications"}
       <Skeleton class="mb-2 h-4 w-28" />
-      <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
-        {#each notificationModeRows as row, index (row.key)}
-          {#if index > 0}
-            <div class="border-t border-border/70"></div>
-          {/if}
-          <div class="flex items-center gap-4 px-4 py-4 sm:px-5">
-            <div class="min-w-0 flex-1">
-              {@render textLine("text-sm", `h-3.5 ${row.title}`)}
-              {@render textLine("mt-px text-[13px]", `h-3 ${row.subtitle} max-w-[55vw]`)}
-            </div>
-            <Skeleton class="size-4 shrink-0 rounded-full" />
-          </div>
-        {/each}
-      </div>
+      {#if circleChat === "chat"}
+        {@render optionRows(ChatNotificationModeSchema.literals)}
+        {@render textLine("mt-2.5 text-[13px]", "h-3 w-72 max-w-[70vw]")}
+      {:else}
+        {@render optionRows(LEGACY_NOTIFICATION_MODES)}
+      {/if}
 
       <div class="mt-8 overflow-hidden rounded-xl border border-muted-foreground/20">
         <div class="flex items-center gap-4 px-4 py-4 sm:px-5">
@@ -169,7 +275,9 @@
           <Skeleton class="h-6 w-11 shrink-0 rounded-full" />
         </div>
       </div>
-    {:else if variant === "apps"}
+    {:else if variant === "statuses"}
+      <CircleStatusesSkeleton />
+    {:else if variant === "webhooks"}
       <div class="mb-4 flex justify-end">
         <Skeleton class="h-10 w-40 rounded-md" />
       </div>
@@ -208,17 +316,21 @@
         <Skeleton class="mt-5 h-3 w-28" />
       </div>
     {:else}
-      <div class="flex items-center gap-3 pb-4">
-        <Skeleton class="h-9 min-w-0 flex-1 rounded-md md:max-w-80" />
-        <Skeleton class="h-9 w-28 shrink-0 rounded-md" />
+      <div class="@container/settings-toolbar mb-3">
+        <div
+          class="flex flex-wrap items-center gap-x-2 gap-y-3 @[36rem]/settings-toolbar:flex-nowrap"
+        >
+          <span class="mr-auto block h-5 text-[13px] leading-5">
+            <Skeleton class="inline-block h-3 w-16 align-middle" />
+          </span>
+          <Skeleton class="h-8 w-20 shrink-0 rounded-md" />
+          <Skeleton
+            class="order-last h-9 w-full rounded-md @[36rem]/settings-toolbar:order-none @[36rem]/settings-toolbar:h-8 @[36rem]/settings-toolbar:w-64"
+          />
+        </div>
       </div>
 
-      <MembersTableLoading isPhone={isPhone.current} />
-
-      <div class="mt-3 hidden justify-end gap-2 md:flex">
-        <Skeleton class="h-8 w-20 rounded-md" />
-        <Skeleton class="h-8 w-14 rounded-md" />
-      </div>
+      <MemberListSkeleton label={m.circles_members_loading()} framed />
     {/if}
   </section>
 {/if}

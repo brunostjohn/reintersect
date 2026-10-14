@@ -1,26 +1,36 @@
 <script lang="ts">
-  import type { QueryResultType } from "@reintersect/database/zero";
-  import type { queries } from "@reintersect/zero";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { cn, Select } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { memberRoleLabel } from "$lib/components/ui/settings/parts/members/roles";
   import { useZeroMutation } from "$lib/components/zero";
 
   interface Props {
-    value: QueryResultType<typeof queries.orgs.orgMembers>[number]["role"];
+    value: string;
     id: string;
+    label?: string;
     class?: string;
+    failed?: boolean;
+    showError?: boolean;
     "aria-describedby"?: string;
+    onchanged?: (role: string) => void;
   }
 
-  const { value, id, class: className, "aria-describedby": describedBy }: Props = $props();
+  let {
+    value,
+    id,
+    label = m.common_labels_role(),
+    class: className,
+    failed = $bindable(false),
+    showError = true,
+    "aria-describedby": describedBy,
+    onchanged,
+  }: Props = $props();
 
   const auth = useAuthContext();
   const isMe = $derived(auth.memberId === id);
   const errorId = $props.id();
-  let failed = $state(false);
 
   const updateRole = useZeroMutation(() => ({
     mutator: mutators.org.setMemberRole,
@@ -31,6 +41,9 @@
     },
     onError: () => {
       failed = true;
+    },
+    onSuccess: ({ role }) => {
+      onchanged?.(role);
     },
   }));
 
@@ -49,23 +62,17 @@
   type="single"
 >
   <Select.Trigger
-    aria-label={m.common_labels_role()}
-    aria-describedby={[describedBy, failed ? errorId : undefined].filter(Boolean).join(" ") || undefined}
+    aria-label={label}
+    aria-describedby={[describedBy, failed && showError ? errorId : undefined].filter(Boolean).join(" ") || undefined}
     aria-invalid={failed || undefined}
-    class={cn("w-full max-w-48 justify-between overflow-hidden !text-primary transition-all", className)}
+    class={cn(
+      "h-8 w-auto max-w-none gap-1.5 overflow-hidden border-0 bg-secondary px-2.5 py-0 text-[13px] font-medium text-secondary-foreground shadow-none transition-colors hover:bg-secondary/80 focus:ring-2 focus:ring-ring focus:ring-offset-0",
+      className,
+    )}
   >
-    <div class="flex items-center justify-between overflow-hidden">
-      <p class="w-32 max-w-32 overflow-hidden text-ellipsis whitespace-nowrap text-left">
-        {value.charAt(0).toUpperCase() + value.slice(1)}
-      </p>
-      <LoaderCircle
-        class={cn("ml-2 size-4 animate-spin transition-opacity", {
-          "opacity-0": !updateRole.isPending,
-        })}
-      />
-    </div>
+    <span class="truncate">{memberRoleLabel(value)}</span>
   </Select.Trigger>
-  <Select.Content>
+  <Select.Content class="w-64" align="end">
     <Select.Item value="admin">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">{m.common_labels_admin()}</span>
@@ -85,8 +92,8 @@
   </Select.Content>
 </Select.Root>
 
-{#if failed}
-  <p id={errorId} role="alert" class="mt-2 text-sm text-destructive">
+{#if failed && showError}
+  <p id={errorId} role="alert" class="mt-2 text-[13px] text-destructive">
     {m.settings_workspace_members_role_update_failed()}
   </p>
 {/if}

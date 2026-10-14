@@ -94,7 +94,7 @@ export const updateBotMessage = Effect.fn("connect.slack.updateBotMessage")(func
 export interface UpsertBotMessageOptions {
   readonly context: SlackDeliveryContext;
   readonly objectId: string;
-  readonly threadTs: string;
+  readonly threadTs: Option.Option<string>;
   readonly rendering: SlackBotRendering;
   readonly postable: boolean;
 }
@@ -163,7 +163,7 @@ export const upsertBotMessage = Effect.fn("connect.slack.upsertBotMessage")(func
     channelId: context.channelId,
     text: rendering.text,
     blocks: withMirrorMarker(rendering.blocks, context.delivery.id),
-    threadTs,
+    threadTs: Option.getOrUndefined(threadTs),
     unfurl: false,
   });
 
@@ -171,7 +171,7 @@ export const upsertBotMessage = Effect.fn("connect.slack.upsertBotMessage")(func
     where: { id: pending.id },
     data: {
       chatMessageId: message.ts,
-      chatAnchorId: threadTs,
+      chatAnchorId: Option.getOrElse(threadTs, () => message.ts),
       contentHash: rendering.hash,
       state: "live",
     },

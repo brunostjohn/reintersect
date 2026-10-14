@@ -39,6 +39,10 @@ const accessibleCircle =
 const circleArchiveMessages = (options: CircleArchiveOptions) =>
   builder.chatArchiveMessage.whereExists("team", accessibleCircle(options));
 
+const archiveOnly = <TReturn, TPinned extends string = never>(
+  query: Query<"chatArchiveMessage", LiveSchema, TReturn, TPinned>,
+) => query.where("materializedAt", "IS", null);
+
 const providerArchiveMessages = ({ provider, ...options }: ProviderArchiveOptions) =>
   circleArchiveMessages(options).where("provider", "=", provider);
 
@@ -66,6 +70,17 @@ export const chatArchiveQueries = {
         .whereExists("group", (group) =>
           group.whereExists("team", accessibleCircle({ circleSlug, ctx })),
         )
+        .where(({ and, cmp, exists, or }) =>
+          or(
+            exists("import", (chatImport) => chatImport.where("historyMode", "=", "archive")),
+            and(
+              or(cmp("proposedKind", "IS", null), cmp("proposedKind", "=", "chat")),
+              exists("group", (group) =>
+                group.whereExists("team", (team) => team.where("kind", "=", "posts")),
+              ),
+            ),
+          ),
+        )
         .orderBy("name", "asc"),
   ),
   feed: defineQuery(
@@ -78,9 +93,11 @@ export const chatArchiveQueries = {
       paginateOptional(
         withMessageRelations(
           inChannels(sourceChannelIds)(
-            providerArchiveMessages({ circleSlug, ctx, provider }).where("kind", "IN", [
-              ...TOP_LEVEL_KINDS,
-            ]),
+            archiveOnly(providerArchiveMessages({ circleSlug, ctx, provider })).where(
+              "kind",
+              "IN",
+              [...TOP_LEVEL_KINDS],
+            ),
           ),
         ),
         { dir, limit, start },
@@ -100,7 +117,7 @@ export const chatArchiveQueries = {
     }),
     ({ args: { circleSlug, provider, sourceChannelId, sourceThreadId }, ctx }) =>
       withMessageRelations(
-        providerArchiveMessages({ circleSlug, ctx, provider })
+        archiveOnly(providerArchiveMessages({ circleSlug, ctx, provider }))
           .where("sourceChannelId", "=", sourceChannelId)
           .where("sourceThreadId", "=", sourceThreadId)
           .where("kind", "IN", [...THREAD_REPLY_KINDS]),
@@ -117,7 +134,7 @@ export const chatArchiveQueries = {
     }),
     ({ args: { circleSlug, provider, createdAt, sourceChannelIds }, ctx }) =>
       inChannels(sourceChannelIds)(
-        providerArchiveMessages({ circleSlug, ctx, provider })
+        archiveOnly(providerArchiveMessages({ circleSlug, ctx, provider }))
           .where("kind", "IN", [...TOP_LEVEL_KINDS])
           .where("createdAt", ">=", createdAt),
       )

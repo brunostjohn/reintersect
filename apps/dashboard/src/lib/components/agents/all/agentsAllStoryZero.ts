@@ -1,0 +1,58 @@
+import type { AgentConversationFilter } from "@reintersect/zero";
+import type { StoryRows } from "$lib/components/ui/settings/parts/publicLinks/publicLinksStoryZero";
+import type { AgentConversationRow } from "./types";
+import { Order } from "effect";
+import { UNKNOWN } from "$lib/components/agents/storyZero";
+import { storyList } from "$lib/components/ui/settings/parts/publicLinks/publicLinksStoryZero";
+import { STORY_ZERO_SESSION } from "$lib/components/zero/storyZero";
+
+const newestFirst = Order.mapInput(
+  Order.reverse(Order.number),
+  (row: AgentConversationRow) => row.lastMessageAt,
+);
+
+const isShared = (row: AgentConversationRow) =>
+  (row.sharedWithMembers?.length ?? 0) + (row.sharedWithCircles?.length ?? 0) > 0;
+
+export const matchesAgentConversationFilter = (
+  row: AgentConversationRow,
+  filter: AgentConversationFilter | undefined,
+) => {
+  if (filter === "archived") return row.archivedAt !== null;
+  if (row.archivedAt !== null) return false;
+  if (filter === "running") return row.ongoingStreamId !== null;
+  if (filter === "failed") return row.hasError;
+  if (filter === "sharedWithMe") return row.memberId !== STORY_ZERO_SESSION.memberId;
+  if (filter === "sharedByMe") return row.memberId === STORY_ZERO_SESSION.memberId && isShared(row);
+
+  return true;
+};
+
+export const agentConversationStoryViews = (rows: StoryRows<AgentConversationRow>) => {
+  const lists = new Map<string, ReturnType<typeof storyList<AgentConversationRow>>>();
+
+  const listFor = (filter: AgentConversationFilter | undefined) => {
+    const key = filter ?? "all";
+    const cached = lists.get(key);
+
+    if (cached !== undefined) return cached;
+
+    const matching =
+      rows === "loading" || rows === "error"
+        ? rows
+        : rows.filter((row) => matchesAgentConversationFilter(row, filter));
+    const list = storyList({ rows: matching, newestFirst });
+    lists.set(key, list);
+
+    return list;
+  };
+
+  return (queryName: string | undefined, args: unknown) => {
+    const filter = (args as { filter?: AgentConversationFilter } | undefined)?.filter;
+
+    if (queryName === "ai.conversations") return listFor(filter).page(args);
+    if (queryName === "ai.listedConversation") return listFor(filter).single(args);
+
+    return { current: undefined, details: UNKNOWN };
+  };
+};

@@ -1,0 +1,116 @@
+import type { ActivityEntry } from "$lib/components/activity/types";
+import { Duration } from "effect";
+import { describe, expect, it } from "vitest";
+import {
+  aroundCirclesOf,
+  aroundView,
+  awayHoursOf,
+  homeTimeLabel,
+  riverGroupsOf,
+} from "./homeRiver";
+
+const NOW = Date.UTC(2026, 9, 12, 15, 0);
+
+const MINUTE = Duration.toMillis(Duration.minutes(1));
+
+const entry = (id: string, lastEventAt: number): ActivityEntry => ({
+  id,
+  subjectKind: "conversation",
+  subjectId: `post-${id}`,
+  tier: "worthKnowing",
+  reason: "inConversation",
+  actor: null,
+  agentKind: null,
+  circle: null,
+  postId: `post-${id}`,
+  phase: "discussing",
+  title: id,
+  titleByMachine: false,
+  verb: null,
+  target: null,
+  state: "new",
+  newCount: 1,
+  urgency: 0,
+  reasonAt: lastEventAt,
+  lastEventAt,
+});
+
+describe("riverGroupsOf", () => {
+  it("splits the last hour from earlier and drops empty groups", () => {
+    const groups = riverGroupsOf(
+      [entry("a", NOW - 5 * MINUTE), entry("b", NOW - 90 * MINUTE)],
+      NOW,
+    );
+
+    expect(groups.map(({ id, entries }) => [id, entries.map(({ id: key }) => key)])).toStrictEqual([
+      ["now", ["a"]],
+      ["earlier", ["b"]],
+    ]);
+    expect(riverGroupsOf([entry("b", NOW - 90 * MINUTE)], NOW).map(({ id }) => id)).toStrictEqual([
+      "earlier",
+    ]);
+  });
+});
+
+describe("aroundCirclesOf", () => {
+  const team = (id: string, messages: number, apps: ReadonlyArray<number>) => ({
+    team: {
+      id,
+      name: id,
+      emoji: "🚀",
+      slug: id,
+      streamEntries: Array.from({ length: messages }, (_, index) => index),
+      appStreams: apps.map((count) => ({
+        conversations: Array.from({ length: count }, (_, index) => index),
+      })),
+    },
+  });
+
+  it("counts messages and app updates and hides quiet circles", () => {
+    const around = aroundCirclesOf([
+      team("quiet", 0, []),
+      team("product", 2, [1, 2]),
+      team("backend", 9, []),
+    ]);
+
+    expect(
+      around.map(({ circle, messages, appUpdates }) => [circle.id, messages, appUpdates]),
+    ).toStrictEqual([
+      ["backend", 9, 0],
+      ["product", 2, 3],
+    ]);
+  });
+
+  it("skips memberships whose circle is not visible", () => {
+    expect(aroundCirclesOf([{ team: null }])).toStrictEqual([]);
+  });
+});
+
+describe("aroundView", () => {
+  it("opens App streams when app updates are all the circle has", () => {
+    expect(aroundView({ messages: 0, appUpdates: 2 })).toBe("apps");
+  });
+
+  it("opens the chat whenever there are new messages", () => {
+    expect(aroundView({ messages: 3, appUpdates: 2 })).toBe("chat");
+    expect(aroundView({ messages: 3, appUpdates: 0 })).toBe("chat");
+  });
+});
+
+describe("awayHoursOf", () => {
+  it("rounds the away window to whole hours", () => {
+    expect(awayHoursOf({ startedAt: NOW - 14 * 60 * MINUTE - 20 * MINUTE, endedAt: NOW })).toBe(14);
+  });
+});
+
+describe("homeTimeLabel", () => {
+  it("shows only the time for today", () => {
+    expect(homeTimeLabel(NOW - 30 * MINUTE, NOW)).toMatch(/\d{1,2}:\d{2}/);
+    expect(homeTimeLabel(NOW - 30 * MINUTE, NOW)).not.toMatch(/day/);
+  });
+
+  it("names the weekday within the week and the date after that", () => {
+    expect(homeTimeLabel(NOW - Duration.toMillis(Duration.days(2)), NOW)).toMatch(/day/);
+    expect(homeTimeLabel(NOW - Duration.toMillis(Duration.days(20)), NOW)).toMatch(/Sep/);
+  });
+});

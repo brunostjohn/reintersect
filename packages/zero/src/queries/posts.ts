@@ -8,6 +8,7 @@ import {
   hasAccess,
   inAccessibleTeam,
   inAccessibleTeamBySession,
+  inMyGeneralCircle,
   isActiveTeamMemberBySession,
   isTeamMember,
   myPostSub,
@@ -148,6 +149,14 @@ export const postQueries = {
         .whereExists("team", hasAccess(ctx), { flip: false })
         .orderBy("createdAt", "desc")
         .limit(limit ?? AUTHORED_BY_ME_POSTS_DEFAULT_LIMIT),
+  ),
+  authoredInGeneralByMe: defineQuery(Schema.Struct({}), ({ ctx }) =>
+    builder.teamMessageBoardPost
+      .where("authorId", "=", ctx.memberId)
+      .where("seeded", "=", false)
+      .whereExists("team", inMyGeneralCircle(ctx))
+      .orderBy("createdAt", "desc")
+      .one(),
   ),
   searchTitles: defineQuery(
     Schema.Struct({ search: SearchTermSchema, limit: Schema.optional(SearchLimitSchema) }),

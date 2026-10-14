@@ -10,13 +10,16 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { TransactionService } from "@reintersect/effect/clientServices";
 import { PosthogTest } from "@reintersect/effect/test";
 import { getQuoteSources, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { type Context, Effect, Equal, Exit } from "effect";
-import { createServerTestLayer, MockConfigProvider } from "#__test__/index";
-import { runInServerTransaction } from "#__test__/serverTransaction";
+import { Effect, Equal, Exit } from "effect";
+import {
+  createServerTestLayer,
+  MockConfigProvider,
+  runMutator,
+  runTransaction,
+} from "#__test__/index";
 import { commentServerMutators } from "#mutations/server/comment";
 import { validateQuotes } from "#mutations/server/quoteValidation";
 import { seedCall } from "#routes/calls/callTestFixtures";
@@ -31,18 +34,6 @@ const MESSAGE_BODY = {
 };
 
 const NO_LAUNCH_ANCHOR = { exact: "no launch", prefix: "So ", suffix: " yet", start: 3 };
-
-type ZeroTransaction = Context.Tag.Service<TransactionService>;
-
-const PRISMA_ONLY_TRANSACTION: ZeroTransaction = {
-  location: "server",
-  clientID: "call-message-quote-validation-test",
-  mutationID: 0,
-  reason: "authoritative",
-  mutate: {} as ZeroTransaction["mutate"],
-  run: () => Effect.die(new Error("Call message quotes validate through Prisma only")),
-  lockForUpdate: () => Effect.die(new Error("Call message quotes validate through Prisma only")),
-};
 
 interface SeedChatMessageOptions {
   readonly postId?: string;
@@ -102,9 +93,7 @@ const quotingDocument = (source: QuoteCallMessageSource, quotedText = "no launch
 });
 
 const validate = (source: QuoteCallMessageSource, quotedText?: string) =>
-  validateQuotes({ content: quotingDocument(source, quotedText), ctx: BRUNO_CTX }).pipe(
-    Effect.provideService(TransactionService, PRISMA_ONLY_TRANSACTION),
-  );
+  runTransaction(validateQuotes({ content: quotingDocument(source, quotedText), ctx: BRUNO_CTX }));
 
 const invalidContent = (message: string) =>
   new InvalidArgumentException({ argumentName: "content", message });
@@ -227,7 +216,7 @@ describe("validateQuotes with call message quotes", () => {
 const replyQuoting = (source: QuoteCallMessageSource, id: string) => {
   const now = Date.now();
 
-  return commentServerMutators.create.effect({
+  return runMutator(commentServerMutators.create, {
     args: {
       id,
       postId: source.postId,
@@ -251,7 +240,7 @@ describe("[zero.server] comment with a call message quote", () => {
         const source = yield* seedChatMessage();
         const id = createId();
 
-        yield* runInServerTransaction(replyQuoting(source, id));
+        yield* replyQuoting(source, id);
 
         const reply = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
           where: { id },
@@ -275,7 +264,7 @@ describe("[zero.server] comment with a call message quote", () => {
         const source = yield* seedChatMessage();
         const id = createId();
 
-        yield* runInServerTransaction(replyQuoting(source, id));
+        yield* replyQuoting(source, id);
 
         const posted = (yield* posthog.getCapturedEvents).filter(
           ({ event }) => event === "call_quote_posted",
@@ -305,9 +294,9 @@ describe("[zero.server] comment with a call message quote", () => {
         const source = yield* seedChatMessage();
         const id = createId();
 
-        const result = yield* runInServerTransaction(
-          replyQuoting({ ...source, authorName: "Ada Lovelace" }, id),
-        ).pipe(Effect.exit);
+        const result = yield* replyQuoting({ ...source, authorName: "Ada Lovelace" }, id).pipe(
+          Effect.exit,
+        );
         const written = yield* db.teamMessageBoardPostComment.count({ where: { id } });
 
         expect(Equal.equals(result, Exit.fail(changedMessage))).toBe(true);

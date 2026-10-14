@@ -30,6 +30,8 @@ import { messageAuthor, resolveDiscordActor } from "#connect/discord/actors";
 import { convertDiscordInbound } from "#connect/discord/content";
 import { classifyDiscordEvent, loadDiscordEvent } from "#connect/discord/event";
 import { stageDiscordFiles } from "#connect/discord/files";
+import { discordInboundLines } from "#connect/discord/inboundKinds";
+import { advanceDiscordCursor, writeDiscordChatMessage } from "#connect/discord/inboundMessages";
 import { prepareDiscordReaction, writeDiscordReaction } from "#connect/discord/inboundReactions";
 import {
   applyThreadDeleted,
@@ -39,6 +41,8 @@ import {
   NOTHING_RENAMED,
 } from "#connect/discord/inboundThreads";
 import { DISCORD_FOLLOW_REACTION } from "#connect/discord/types";
+import { chatMirrorHooks, mirrorsChatMessages } from "#connect/messages/hooks";
+import { ChatMirrorHooks } from "#connect/messages/types";
 import { runFollowUp } from "#connect/reintersect/followUps";
 import { skipped } from "#connect/reintersect/mirror";
 import { applyDelete } from "#connect/reintersect/retract";
@@ -50,8 +54,6 @@ import {
 } from "#connect/types";
 
 const FORUM_KINDS: ReadonlyArray<ConnectChatChannelKind> = ["forum", "media"];
-
-const snowflake = Option.liftThrowable((id: string) => BigInt(id));
 
 const discordOrigin = (sourcePeer: TeamConnectionPeer, guildId: string) =>
   Option.match(Option.fromNullable(sourcePeer.chatChannelId), {
@@ -86,30 +88,6 @@ const isEcho = Effect.fn("connect.discord.isEcho")(function* (peerId: string, me
   return replica !== null && replica.object.originPeerId !== peerId;
 });
 
-const advanceCursor = Effect.fn("connect.discord.advanceCursor")(function* (
-  peerId: string,
-  messageId: string,
-) {
-  const db = yield* PrismaService;
-
-  const peer = yield* db.teamConnectionPeer.findUnique({
-    where: { id: peerId },
-    select: { chatCursorMessageId: true },
-  });
-  const cursor = Option.flatMap(Option.fromNullable(peer?.chatCursorMessageId), snowflake);
-  const ahead = Option.exists(snowflake(messageId), (id) =>
-    Option.match(cursor, { onNone: () => true, onSome: (current) => id > current }),
-  );
-
-  yield* db.teamConnectionPeer
-    .update({
-      where: { id: peerId },
-      data: { chatCursorMessageId: messageId },
-      select: { id: true },
-    })
-    .pipe(Effect.when(() => ahead));
-});
-
 const applyPosted = Effect.fn("connect.discord.applyPosted")(function* (
   base: DiscordInboundBase,
   message: DiscordInboundMessage,
@@ -132,12 +110,27 @@ const applyPosted = Effect.fn("connect.discord.applyPosted")(function* (
     createdAt,
   });
   const input = yield* discordPlacementInput({ base, message, provisionalTitle });
+  const lines = discordInboundLines(discord.guildId, wire);
   const staged = yield* stageDiscordFiles({
     message,
     guildId: discord.guildId,
     targetPeer,
     createdByMemberId: connection.createdByMemberId,
   });
+
+  if (yield* mirrorsChatMessages(targetPeer)) {
+    return yield* inTransaction(base, (context) =>
+      writeDiscordChatMessage({
+        context,
+        input,
+        createdAt,
+        authorActorId: author.id,
+        converted,
+        staged,
+        standIn: lines.standIn,
+      }).pipe(Effect.map(withoutBurst)),
+    ).pipe(Effect.ensuring(Effect.ignore(releaseStaged(staged))));
+  }
 
   return yield* inTransaction(base, (context) =>
     Effect.gen(function* () {
@@ -148,7 +141,7 @@ const applyPosted = Effect.fn("connect.discord.applyPosted")(function* (
         provisionalTitle,
       });
 
-      yield* advanceCursor(sourcePeer.id, wire.id);
+      yield* advanceDiscordCursor(sourcePeer.id, wire.id);
 
       return yield* writeInbound({
         context,
@@ -157,6 +150,7 @@ const applyPosted = Effect.fn("connect.discord.applyPosted")(function* (
         authorActorId: author.id,
         converted,
         staged,
+        standIn: lines.standIn,
       });
     }),
   ).pipe(Effect.ensuring(Effect.ignore(releaseStaged(staged))));
@@ -170,7 +164,13 @@ const applyEdited = Effect.fn("connect.discord.applyEdited")(function* (
 
   return yield* inTransaction(base, (context) =>
     Effect.map(
-      writeEdit({ context, messageId: message.wire.id, converted, editedAt }),
+      writeEdit({
+        context,
+        messageId: message.wire.id,
+        converted,
+        editedAt,
+        lines: discordInboundLines(base.discord.guildId, message.wire),
+      }),
       withoutBurst,
     ),
   );
@@ -346,9 +346,13 @@ export class DiscordOriginApplier extends Effect.Service<DiscordOriginApplier>()
         | FileSystem.FileSystem
         | HttpClient.HttpClient
       >();
+      const hooks = yield* chatMirrorHooks;
 
       const apply = (options: ApplyDeliveryOptions) =>
-        applyDiscordOrigin(options).pipe(Effect.provide(context));
+        applyDiscordOrigin(options).pipe(
+          Effect.provideService(ChatMirrorHooks, hooks),
+          Effect.provide(context),
+        );
 
       return { apply };
     }),

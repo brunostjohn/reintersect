@@ -29,12 +29,13 @@ export const circleAgentMutators = {
       id: Cuid2Schema,
       postId: Schema.String,
       repliesToId: Schema.NullOr(Schema.String),
+      replyToMessageId: Schema.optional(Schema.String),
       content: Schema.Any,
       createdAt: Schema.Int,
       eventId: UlidSchema,
     }),
     Effect.fn("circleAgent.postReply.client")(function* ({
-      args: { id, postId, repliesToId, content, createdAt, eventId },
+      args: { id, postId, repliesToId, replyToMessageId, content, createdAt, eventId },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -49,6 +50,16 @@ export const circleAgentMutators = {
       const { team } = yield* findLockedAccessiblePostWithTeam({ postId, ctx });
 
       yield* assertCircleWritable(team.id);
+      yield* Effect.transposeMapOption(Option.fromNullable(replyToMessageId), (targetId) =>
+        tx
+          .run(
+            builder.teamMessageBoardPostComment
+              .where("id", "=", targetId)
+              .where("teamId", "=", team.id)
+              .one(),
+          )
+          .pipe(Effect.andThen(Option.fromNullable)),
+      );
 
       const latestEvent = yield* tx.run(
         builder.teamMessageBoardPostEvent
@@ -72,10 +83,12 @@ export const circleAgentMutators = {
         teamId: team.id,
         content,
         repliesToId: repliesToId ?? undefined,
+        replyToMessageId,
         createdAt: effectiveAt,
         eventId: stampedEventId,
         authorId: CIRCLE_AGENT_ACTOR_ID,
         triggeredByMemberId: ctx.memberId,
+        streamEntry: "whenSurfaceActive",
       });
 
       yield* advanceReplyActivity({

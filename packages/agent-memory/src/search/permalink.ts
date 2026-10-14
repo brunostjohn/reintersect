@@ -2,6 +2,7 @@ import type { AgentCodingSessionHost, Prisma } from "@reintersect/database";
 import type { MemorySourceKind } from "#schema/index";
 import type { MemorySourceLinkKind } from "./types";
 import {
+  chatMessagePath,
   getAgentConversationPermalink,
   getCallRecapPermalink,
   getConversationPermalink,
@@ -34,7 +35,7 @@ export interface MemoryCallPostLink extends MemoryPostLink {
 export interface MemoryCallLink {
   readonly id: string;
   readonly title: string | null;
-  readonly post: MemoryCallPostLink;
+  readonly post: MemoryCallPostLink | null;
 }
 
 export interface MemoryProvenanceLink {
@@ -43,7 +44,11 @@ export interface MemoryProvenanceLink {
   readonly connectorResource?: MemoryConnectorResourceLink | null;
   readonly conversation: { readonly id: string; readonly title: string | null } | null;
   readonly post: MemoryPostLink | null;
-  readonly reply: { readonly id: string; readonly repliesToId: string | null } | null;
+  readonly reply: {
+    readonly id: string;
+    readonly repliesToId: string | null;
+    readonly team?: { readonly slug: string } | null;
+  } | null;
   readonly call: MemoryCallLink | null;
   readonly callSegmentSeq?: number | null;
   readonly callSegmentStartMs?: number | null;
@@ -61,7 +66,7 @@ export const MEMORY_SOURCE_LINK_SELECT = {
   connectorResource: { select: { state: true, syncedAt: true, title: true, url: true } },
   conversation: { select: { id: true, title: true } },
   post: { select: { id: true, team: { select: { slug: true } } } },
-  reply: { select: { id: true, repliesToId: true } },
+  reply: { select: { id: true, repliesToId: true, team: { select: { slug: true } } } },
   callSegmentSeq: true,
   callSegmentStartMs: true,
   call: {
@@ -133,6 +138,7 @@ const SOURCE_VIEW = {
   call: { link: "call", label: "Call" },
   connector: { link: "connector", label: null },
   fileUpload: { link: "document", label: "Document" },
+  directMessage: { link: "directMessage", label: "Direct message" },
 } as const satisfies Record<MemorySourceKind, MemorySourceView>;
 
 export const memorySourceLinkKind = (sourceKind: MemorySourceKind) => SOURCE_VIEW[sourceKind].link;
@@ -140,14 +146,16 @@ export const memorySourceLinkKind = (sourceKind: MemorySourceKind) => SOURCE_VIE
 const CALL_CITATION_SOURCE = "citation";
 
 const callPermalink = (call: MemoryCallLink, segment: number | null | undefined) =>
-  getCallRecapPermalink({
-    origin: appUrl,
-    callId: call.id,
-    postId: call.post.id,
-    teamSlug: call.post.team.slug,
-    segment,
-    source: CALL_CITATION_SOURCE,
-  });
+  Option.map(Option.fromNullable(call.post), (post) =>
+    getCallRecapPermalink({
+      origin: appUrl,
+      callId: call.id,
+      postId: post.id,
+      teamSlug: post.team.slug,
+      segment,
+      source: CALL_CITATION_SOURCE,
+    }),
+  );
 
 export const memorySourcePermalink = ({
   call,
@@ -168,8 +176,15 @@ export const memorySourcePermalink = ({
     return Option.some(
       getAgentConversationPermalink({ origin: appUrl, conversationId: conversation.id }),
     );
-  if (call !== null) return Option.some(callPermalink(call, callSegmentSeq));
-  if (post === null) return Option.none<string>();
+  if (call !== null) return callPermalink(call, callSegmentSeq);
+  if (post === null) {
+    return Option.map(
+      Option.flatMap(Option.fromNullable(reply), ({ id, team }) =>
+        Option.map(Option.fromNullable(team), ({ slug }) => ({ messageId: id, teamSlug: slug })),
+      ),
+      (path) => new URL(chatMessagePath(path), appUrl).toString(),
+    );
+  }
 
   return Option.some(
     reply === null
@@ -209,7 +224,7 @@ const callOffsetLabel = (offsetMs: number) => {
 const callLabel = (call: MemoryCallLink, startMs: number | null | undefined) =>
   [
     SOURCE_VIEW.call.label,
-    call.title ?? call.post.aiGeneratedTitle ?? DEFAULT_CONVERSATION_LABEL,
+    call.title ?? call.post?.aiGeneratedTitle ?? DEFAULT_CONVERSATION_LABEL,
     ...(startMs === null || startMs === undefined ? [] : [callOffsetLabel(startMs)]),
   ].join(" · ");
 

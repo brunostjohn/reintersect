@@ -2,8 +2,8 @@
   import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import type { ChatStatus } from "#lib/components/ai-elements/prompt-input/context/types.js";
+  import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import LoaderIcon from "@lucide/svelte/icons/loader";
-  import SendIcon from "@lucide/svelte/icons/send";
   import SquareIcon from "@lucide/svelte/icons/square";
   import XIcon from "@lucide/svelte/icons/x";
 
@@ -55,7 +55,7 @@
       return XIcon;
     }
     // for ready status, show send icon
-    return SendIcon;
+    return ArrowUpIcon;
   });
 
   let buttonType = $derived.by((): "button" | "submit" => (isGenerating ? "button" : "submit"));

@@ -43,6 +43,16 @@ const SECOND_RUN_POST_ID = "memory-post-source-second";
 const SECRET_POST_ID = "memory-post-source-secret";
 const EDITED_REPLY_POST_ID = "memory-post-source-edited-reply";
 const EDITED_BODY_POST_ID = "memory-post-source-edited-body";
+const APPENDED_POST_ID = "memory-post-source-appended";
+const STAYING_POST_ID = "memory-post-source-staying";
+const MOVED_IN_POST_ID = "memory-post-source-moved-in";
+const RENAMED_POST_ID = "memory-post-source-renamed";
+const RETOUCHED_POST_ID = "memory-post-source-retouched";
+const PERSON_MOVED_POST_ID = "memory-post-source-person-moved";
+const MIRROR_FILED_POST_ID = "memory-post-source-mirror-filed";
+const THREAD_REPLY_POST_ID = "memory-post-source-thread-reply";
+const AGENT_THREAD_POST_ID = "memory-post-source-agent-thread";
+const UNFILED_OUT_POST_ID = "memory-post-source-unfiled-out";
 const BUMPED_POST_ID = "memory-post-source-bumped-post";
 const BUMPED_REPLY_POST_ID = "memory-post-source-bumped-reply";
 const SETTLED_POST_ID = "memory-post-source-settled";
@@ -757,6 +767,181 @@ describe("buildPostMemorySource agent replies", () => {
   );
 });
 
+interface PostReplyOptions {
+  readonly postId: string;
+  readonly sortPath: string;
+}
+
+const commentIdOf = ({ postId, sortPath }: PostReplyOptions) => `${postId}-comment-${sortPath}`;
+
+const extractedThrough = Effect.fn("test.extractedThrough")(function* ({
+  postId,
+  sortPath,
+}: PostReplyOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.agentMemoryPostCursor.create({
+    data: {
+      postId,
+      lastExtractedAt: EXTRACTED_AT,
+      lastExtractedEventId: `${postId}-event-${sortPath}`,
+      lastExtractedSortPath: sortPath,
+      lastWindowHash: memoryWindowHash([{ id: `${postId}-event-${sortPath}` }]),
+    },
+  });
+});
+
+type FiledSource = "structurer" | "person";
+
+const PLACEMENT_LOG_FIELDS = {
+  structurer: { pass: "place", pipeline: "cascade", provider: "cascade", filing: "machine" },
+  person: { pass: "correction", pipeline: "person", provider: "person", filing: "corrected" },
+} as const;
+
+interface FiledOptions extends PostReplyOptions {
+  readonly at: Date;
+  readonly source?: FiledSource;
+}
+
+const filedBy = Effect.fn("test.filedBy")(function* ({
+  postId,
+  sortPath,
+  at,
+  source = "structurer",
+}: FiledOptions) {
+  const db = yield* PrismaService;
+
+  const messageId = commentIdOf({ postId, sortPath });
+  const correctionId = yield* Effect.if(source === "person", {
+    onTrue: () =>
+      db.conversationCorrection
+        .create({
+          data: {
+            teamId: ALL_HANDS_TEAM_ID,
+            kind: "move",
+            messageIds: [messageId],
+            toPostId: postId,
+            createdAt: at,
+          },
+          select: { id: true },
+        })
+        .pipe(Effect.map(({ id }) => id)),
+    onFalse: () => Effect.succeed(null),
+  });
+
+  yield* db.messagePlacementLog.create({
+    data: {
+      ...PLACEMENT_LOG_FIELDS[source],
+      teamId: ALL_HANDS_TEAM_ID,
+      messageId,
+      requestKey: `${source}-${postId}-${sortPath}-${at.getTime()}`,
+      role: "primary",
+      contractVersion: "test",
+      chosen: postId,
+      outcome: "applied",
+      source,
+      correctionId,
+      createdAt: at,
+    },
+  });
+});
+
+const placedAgain = Effect.fn("test.placedAgain")(function* (reply: PostReplyOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostComment.update({
+    where: { id: commentIdOf(reply) },
+    data: { filing: "machine", updatedAt: EDITED_AT },
+  });
+});
+
+const bumpReply = Effect.fn("test.bumpReply")(function* (reply: PostReplyOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostComment.update({
+    where: { id: commentIdOf(reply) },
+    data: { updatedAt: EDITED_AT },
+  });
+});
+
+const bumpPost = Effect.fn("test.bumpPost")(function* (postId: string) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.update({
+    where: { id: postId },
+    data: { commentCount: { increment: 1 }, updatedAt: EDITED_AT },
+  });
+});
+
+interface AddReplyOptions extends PostReplyOptions {
+  readonly text: string;
+  readonly createdAt: Date;
+  readonly authorId?: string;
+  readonly parentSortPath?: string;
+  readonly filing?: "explicit" | "machine" | "corrected";
+}
+
+const addReply = Effect.fn("test.addReply")(function* ({
+  postId,
+  sortPath,
+  text,
+  createdAt,
+  authorId = FABIA_MEMBER_ID,
+  parentSortPath,
+  filing = "explicit",
+}: AddReplyOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPostComment.create({
+    data: {
+      id: commentIdOf({ postId, sortPath }),
+      authorId,
+      content: doc(text),
+      createdAt,
+      filing,
+      postId,
+      updatedAt: EDITED_AT,
+      ...(parentSortPath === undefined
+        ? {}
+        : { repliesToId: commentIdOf({ postId, sortPath: parentSortPath }) }),
+    },
+  });
+  yield* db.teamMessageBoardPostEvent.create({
+    data: {
+      id: `${postId}-event-${sortPath}`,
+      replyId: commentIdOf({ postId, sortPath }),
+      rootPostId: postId,
+      sortPath,
+    },
+  });
+});
+
+interface AttachOptions extends Omit<AddReplyOptions, "filing"> {
+  readonly source?: FiledSource;
+}
+
+const attachReply = Effect.fn("test.attachReply")(function* ({
+  source = "structurer",
+  ...reply
+}: AttachOptions) {
+  yield* addReply({ ...reply, filing: PLACEMENT_LOG_FIELDS[source].filing });
+  yield* filedBy({ postId: reply.postId, sortPath: reply.sortPath, at: EDITED_AT, source });
+});
+
+const fileEach = (postId: string, sortPaths: ReadonlyArray<string>) =>
+  Effect.forEach(sortPaths, (sortPath) => filedBy({ postId, sortPath, at: WRITTEN_AT }), {
+    discard: true,
+  });
+
+const THREE_REPLIES: SeedPost["replies"] = [
+  { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+  { authorId: BRUNO_MEMBER_ID, sortPath: "a2", text: "Then we cut on Monday." },
+  { authorId: FABIA_MEMBER_ID, sortPath: "a3", text: "Monday works for QA." },
+];
+
+const sortPathsOf = (window: { readonly events: ReadonlyArray<{ readonly sortPath: string }> }) =>
+  window.events.map(({ sortPath }) => sortPath);
+
 describe("loadPostMemoryWindow", () => {
   it.effect(
     "re-reads a reply that was edited after the cursor passed it",
@@ -864,79 +1049,32 @@ describe("loadPostMemoryWindow", () => {
     "keeps the cursor when a mirrored reply bumps the post's updatedAt without an edit",
     () =>
       Effect.gen(function* () {
-        const db = yield* PrismaService;
-
-        yield* seedPost({
-          postId: BUMPED_POST_ID,
-          replies: [
-            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
-            {
-              authorId: BRUNO_MEMBER_ID,
-              sortPath: "a2",
-              text: "Then we cut the branch on Monday.",
-            },
-            { authorId: FABIA_MEMBER_ID, sortPath: "a3", text: "Release notes are ready." },
-          ],
-        });
-        yield* db.agentMemoryPostCursor.create({
-          data: {
-            postId: BUMPED_POST_ID,
-            lastExtractedAt: EXTRACTED_AT,
-            lastExtractedEventId: `${BUMPED_POST_ID}-event-a2`,
-            lastExtractedSortPath: "a2",
-            lastWindowHash: memoryWindowHash([{ id: `${BUMPED_POST_ID}-event-a2` }]),
-          },
-        });
-        yield* db.teamMessageBoardPost.update({
-          where: { id: BUMPED_POST_ID },
-          data: { updatedAt: EDITED_AT },
-        });
+        yield* seedPost({ postId: BUMPED_POST_ID, replies: THREE_REPLIES });
+        yield* extractedThrough({ postId: BUMPED_POST_ID, sortPath: "a2" });
+        yield* bumpPost(BUMPED_POST_ID);
 
         const window = yield* loadPostMemoryWindow(BUMPED_POST_ID);
 
         expect(window.includePost).toBe(false);
-        expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a3"]);
+        expect(sortPathsOf(window)).toEqual(["a3"]);
         expect(window.expectedSortPath).toBe("a2");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
 
   it.effect(
-    "keeps the cursor when a reply's updatedAt moves without an edit",
+    "keeps the cursor when a reply with no placement log has its updatedAt moved without an edit",
     () =>
       Effect.gen(function* () {
-        const db = yield* PrismaService;
-
-        yield* seedPost({
-          postId: BUMPED_REPLY_POST_ID,
-          replies: [
-            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
-            {
-              authorId: BRUNO_MEMBER_ID,
-              sortPath: "a2",
-              text: "Then we cut the branch on Monday.",
-            },
-          ],
-        });
-        yield* db.agentMemoryPostCursor.create({
-          data: {
-            postId: BUMPED_REPLY_POST_ID,
-            lastExtractedAt: EXTRACTED_AT,
-            lastExtractedEventId: `${BUMPED_REPLY_POST_ID}-event-a2`,
-            lastExtractedSortPath: "a2",
-            lastWindowHash: memoryWindowHash([{ id: `${BUMPED_REPLY_POST_ID}-event-a2` }]),
-          },
-        });
-        yield* db.teamMessageBoardPostComment.update({
-          where: { id: `${BUMPED_REPLY_POST_ID}-comment-a1` },
-          data: { updatedAt: EDITED_AT },
-        });
+        yield* seedPost({ postId: BUMPED_REPLY_POST_ID, replies: THREE_REPLIES });
+        yield* extractedThrough({ postId: BUMPED_REPLY_POST_ID, sortPath: "a3" });
+        yield* bumpReply({ postId: BUMPED_REPLY_POST_ID, sortPath: "a1" });
 
         const window = yield* loadPostMemoryWindow(BUMPED_REPLY_POST_ID);
 
         expect(window.includePost).toBe(false);
         expect(window.events).toEqual([]);
-        expect(window.expectedSortPath).toBe("a2");
+        expect(window.expectedSortPath).toBe("a3");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
@@ -973,6 +1111,259 @@ describe("loadPostMemoryWindow", () => {
         expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a2"]);
         expect(window.includePost).toBe(false);
         expect(window.unchanged).toBe(true);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads only the newly filed replies after the cursor when filing bumped the post",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          postId: APPENDED_POST_ID,
+          replies: [
+            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+            { authorId: BRUNO_MEMBER_ID, sortPath: "a2", text: "Then we cut on Monday." },
+          ],
+        });
+        yield* fileEach(APPENDED_POST_ID, ["a1", "a2"]);
+        yield* extractedThrough({ postId: APPENDED_POST_ID, sortPath: "a2" });
+        yield* attachReply({
+          postId: APPENDED_POST_ID,
+          sortPath: "a3",
+          text: "Design signs off on Tuesday.",
+          createdAt: EDITED_AT,
+        });
+        yield* bumpPost(APPENDED_POST_ID);
+
+        const window = yield* loadPostMemoryWindow(APPENDED_POST_ID);
+
+        expect(window.includePost).toBe(false);
+        expect(sortPathsOf(window)).toEqual(["a3"]);
+        expect(window.expectedSortPath).toBe("a2");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "ignores a filing-only bump on a reply that was already in the conversation",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          postId: STAYING_POST_ID,
+          replies: [
+            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+            { authorId: BRUNO_MEMBER_ID, sortPath: "a2", text: "Then we cut on Monday." },
+          ],
+        });
+        yield* fileEach(STAYING_POST_ID, ["a1", "a2"]);
+        yield* extractedThrough({ postId: STAYING_POST_ID, sortPath: "a2" });
+        yield* placedAgain({ postId: STAYING_POST_ID, sortPath: "a1" });
+        yield* filedBy({ postId: STAYING_POST_ID, sortPath: "a1", at: EDITED_AT });
+        yield* bumpPost(STAYING_POST_ID);
+
+        const window = yield* loadPostMemoryWindow(STAYING_POST_ID);
+
+        expect(window.includePost).toBe(false);
+        expect(window.events).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the cursor when a machine-filed reply is touched again without a new filing",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({ postId: RETOUCHED_POST_ID, replies: THREE_REPLIES });
+        yield* fileEach(RETOUCHED_POST_ID, ["a1", "a2", "a3"]);
+        yield* extractedThrough({ postId: RETOUCHED_POST_ID, sortPath: "a3" });
+        yield* placedAgain({ postId: RETOUCHED_POST_ID, sortPath: "a1" });
+
+        const window = yield* loadPostMemoryWindow(RETOUCHED_POST_ID);
+
+        expect(window.events).toEqual([]);
+        expect(window.expectedSortPath).toBe("a3");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "rewinds to just before an older message moved in behind the cursor, not to the root",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({ postId: MOVED_IN_POST_ID, replies: THREE_REPLIES });
+        yield* fileEach(MOVED_IN_POST_ID, ["a1", "a2", "a3"]);
+        yield* extractedThrough({ postId: MOVED_IN_POST_ID, sortPath: "a3" });
+        yield* attachReply({
+          postId: MOVED_IN_POST_ID,
+          sortPath: "a2m",
+          text: "Docs need a day too.",
+          createdAt: WRITTEN_AT,
+        });
+        yield* bumpPost(MOVED_IN_POST_ID);
+
+        const window = yield* loadPostMemoryWindow(MOVED_IN_POST_ID);
+
+        expect(window.includePost).toBe(false);
+        expect(sortPathsOf(window)).toEqual(["a2m", "a3"]);
+        expect(window.unchanged).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "rewinds to just before a message a person moved in behind the cursor",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({ postId: PERSON_MOVED_POST_ID, replies: THREE_REPLIES });
+        yield* fileEach(PERSON_MOVED_POST_ID, ["a1", "a2", "a3"]);
+        yield* extractedThrough({ postId: PERSON_MOVED_POST_ID, sortPath: "a3" });
+        yield* attachReply({
+          postId: PERSON_MOVED_POST_ID,
+          sortPath: "a2m",
+          text: "Docs need a day too.",
+          createdAt: WRITTEN_AT,
+          source: "person",
+        });
+
+        const window = yield* loadPostMemoryWindow(PERSON_MOVED_POST_ID);
+
+        expect(window.includePost).toBe(false);
+        expect(sortPathsOf(window)).toEqual(["a2m", "a3"]);
+        expect(window.unchanged).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "rewinds to just before a message a Connect mirror filed in behind the cursor",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({ postId: MIRROR_FILED_POST_ID, replies: THREE_REPLIES });
+        yield* extractedThrough({ postId: MIRROR_FILED_POST_ID, sortPath: "a3" });
+        yield* addReply({
+          postId: MIRROR_FILED_POST_ID,
+          sortPath: "a2m",
+          text: "Docs need a day too.",
+          createdAt: WRITTEN_AT,
+          filing: "machine",
+        });
+
+        const window = yield* loadPostMemoryWindow(MIRROR_FILED_POST_ID);
+
+        expect(sortPathsOf(window)).toEqual(["a2m", "a3"]);
+        expect(window.unchanged).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "rewinds to just before a new thread reply under a parent behind the cursor",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({ postId: THREAD_REPLY_POST_ID, replies: THREE_REPLIES });
+        yield* extractedThrough({ postId: THREAD_REPLY_POST_ID, sortPath: "a3" });
+        yield* addReply({
+          postId: THREAD_REPLY_POST_ID,
+          sortPath: "a1b1",
+          parentSortPath: "a1",
+          text: "Two days is tight, but QA can do it.",
+          createdAt: EDITED_AT,
+        });
+
+        const window = yield* loadPostMemoryWindow(THREAD_REPLY_POST_ID);
+
+        expect(window.includePost).toBe(false);
+        expect(sortPathsOf(window)).toEqual(["a1b1", "a2", "a3"]);
+        expect(window.unchanged).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the cursor when Reintersect replies in a thread behind the cursor",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.actor.upsert({
+          where: { id: CIRCLE_AGENT_ACTOR_ID },
+          create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+          update: {},
+        });
+        yield* seedPost({ postId: AGENT_THREAD_POST_ID, replies: THREE_REPLIES });
+        yield* extractedThrough({ postId: AGENT_THREAD_POST_ID, sortPath: "a3" });
+        yield* addReply({
+          postId: AGENT_THREAD_POST_ID,
+          sortPath: "a1b1",
+          parentSortPath: "a1",
+          authorId: CIRCLE_AGENT_ACTOR_ID,
+          text: "QA signed off on two days last sprint.",
+          createdAt: EDITED_AT,
+        });
+
+        const window = yield* loadPostMemoryWindow(AGENT_THREAD_POST_ID);
+
+        expect(window.events).toEqual([]);
+        expect(window.expectedSortPath).toBe("a3");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the cursor after a person unfiles a reply out of the conversation",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedPost({ postId: UNFILED_OUT_POST_ID, replies: THREE_REPLIES });
+        yield* fileEach(UNFILED_OUT_POST_ID, ["a1", "a2", "a3"]);
+        yield* extractedThrough({ postId: UNFILED_OUT_POST_ID, sortPath: "a3" });
+        yield* db.teamMessageBoardPostEvent.delete({
+          where: { id: `${UNFILED_OUT_POST_ID}-event-a2` },
+        });
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: commentIdOf({ postId: UNFILED_OUT_POST_ID, sortPath: "a2" }) },
+          data: { postId: null, filing: "corrected", updatedAt: EDITED_AT },
+        });
+
+        const window = yield* loadPostMemoryWindow(UNFILED_OUT_POST_ID);
+
+        expect(window.events).toEqual([]);
+        expect(window.expectedSortPath).toBe("a3");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "re-reads the conversation from its root after a person renamed it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedPost({
+          postId: RENAMED_POST_ID,
+          replies: [
+            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+          ],
+        });
+        yield* extractedThrough({ postId: RENAMED_POST_ID, sortPath: "a1" });
+        yield* db.conversationCorrection.create({
+          data: {
+            teamId: ALL_HANDS_TEAM_ID,
+            kind: "rename",
+            fromPostId: RENAMED_POST_ID,
+            toPostId: RENAMED_POST_ID,
+            fromTitle: "Search rewrite ship date",
+            toTitle: "Search rewrite cutover",
+            createdAt: EDITED_AT,
+          },
+        });
+
+        const window = yield* loadPostMemoryWindow(RENAMED_POST_ID);
+
+        expect(window.includePost).toBe(true);
+        expect(sortPathsOf(window)).toEqual(["a1"]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

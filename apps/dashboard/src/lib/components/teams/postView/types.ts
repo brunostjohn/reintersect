@@ -40,6 +40,11 @@ export type DecisionRevisionState =
 
 export type ConversationEventReply = NonNullable<ConversationEvent["reply"]>;
 
+export type FiledReply = ConversationEventReply & { readonly postId: string };
+
+export const isFiledReply = (reply: ConversationEventReply): reply is FiledReply =>
+  reply.postId !== null;
+
 export type DecisionPost = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
 
 type DecisionRunQueryRecord = NonNullable<DecisionPost["latestDecisionRun"]>;

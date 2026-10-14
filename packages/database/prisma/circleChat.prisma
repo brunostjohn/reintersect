@@ -1,0 +1,578 @@
+enum TeamKind {
+  chat
+  posts
+}
+
+enum CircleStreamEntryKind {
+  message
+  conversation
+  call
+}
+
+enum MessageFiling {
+  pending
+  machine
+  explicit
+  corrected
+}
+
+enum ConversationPhase {
+  discussing
+  waiting
+  agreed
+  decided
+  doing
+  done
+  quiet
+}
+
+enum ConversationChangeSource {
+  machine
+  person
+}
+
+enum ConversationStatusCause {
+  person
+  rules
+  model
+  run_started
+  run_finished
+  pull_request
+  linear
+  decision_published
+  call_agreed
+  quiet_sweep
+  reopened
+}
+
+enum CircleStatusState {
+  proposed
+  active
+  dismissed
+  removed
+}
+
+enum PlacementSource {
+  structurer
+  thread
+  pane
+  person
+  agent
+  call
+}
+
+enum PlacementRole {
+  primary
+  shadow
+}
+
+enum PlacementOutcome {
+  applied
+  logged
+  skipped_explicit
+  skipped_person
+  stale
+  failed
+  unavailable
+}
+
+enum ConversationCorrectionKind {
+  move
+  unfile
+  merge
+  unmerge
+  split
+  rename
+  status_override
+  dismiss_agreed
+  confirm_agreed
+  start_conversation
+  delete_conversation
+  remove_status
+}
+
+enum ProactiveCase {
+  reopens
+  same_topic
+  answerable
+  stuck
+}
+
+enum ProactiveFeedback {
+  helpful
+  unhelpful
+}
+
+enum ChatNotificationMode {
+  everything
+  conversations
+  mentions
+}
+
+enum CardTaskKind {
+  title
+  line
+  status
+  settled
+  status_proposal
+  proactive
+}
+
+enum CardTaskOutcome {
+  applied
+  logged
+  skipped_person
+  stale
+  failed
+  unavailable
+  overridden
+}
+
+enum CircleTaskKind {
+  status_proposal
+  consolidate
+}
+
+enum CircleTaskLogOutcome {
+  applied
+  logged
+  failed
+}
+
+enum StructuringTombstoneKind {
+  message
+  conversation
+  dmMessage
+}
+
+model CircleStreamEntry {
+  id        String                       @id
+  teamId    String
+  team      Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  kind      CircleStreamEntryKind
+  messageId String?                      @unique
+  message   TeamMessageBoardPostComment? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  postId    String?                      @unique
+  post      TeamMessageBoardPost?        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  callId    String?                      @unique
+  call      Call?                        @relation(fields: [callId], references: [id], onDelete: Cascade)
+  createdAt DateTime                     @default(now())
+
+  @@index([teamId, id])
+}
+
+model ConversationCard {
+  id                       String                       @id
+  post                     TeamMessageBoardPost         @relation(fields: [id], references: [id], onDelete: Cascade)
+  teamId                   String
+  team                     Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  titleText                String
+  titleSource              ConversationChangeSource     @default(machine)
+  phase                    ConversationPhase            @default(discussing)
+  circleStatusId           String?
+  circleStatus             CircleStatus?                @relation(fields: [circleStatusId], references: [id], onDelete: SetNull)
+  phaseSource              ConversationChangeSource     @default(machine)
+  phaseChangedAt           DateTime                     @default(now())
+  whereStands              String?
+  waitingWhy               String?
+  waitingOnRoom            Boolean                      @default(false)
+  agreedStatement          String?
+  agreedMessageId          String?
+  agreedMessage            TeamMessageBoardPostComment? @relation("ConversationCardAgreedMessage", fields: [agreedMessageId], references: [id], onDelete: SetNull)
+  agreedEvidenceMessageIds String[]                     @default([])
+  agreedAt                 DateTime?
+  agreedProposalScore      Float?
+  openQuestions            Json                         @default("[]")
+  lastMessageAt            DateTime                     @default(now())
+  revision                 Int                          @default(0)
+  createdAt                DateTime                     @default(now())
+  updatedAt                DateTime                     @updatedAt
+  members                  ConversationMember[]
+  statusChanges            ConversationStatusChange[]
+  proactiveMessages        ProactiveMessage[]           @relation("ProactiveConversation")
+  relatedProactiveMessages ProactiveMessage[]           @relation("ProactiveRelatedConversation")
+  taskLogs                 CardTaskLog[]
+
+  activityItems  ActivityItem[]
+  @@index([teamId, lastMessageAt])
+  @@index([teamId, phase, lastMessageAt])
+  @@index([teamId, phaseChangedAt])
+  @@index([circleStatusId])
+  @@index([agreedMessageId])
+}
+
+model ConversationMember {
+  id            String           @id @default(cuid())
+  teamId        String
+  team          Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId        String
+  card          ConversationCard @relation(fields: [postId], references: [id], onDelete: Cascade)
+  memberId      String
+  member        Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  participant   Boolean          @default(false)
+  waitingOn     Boolean          @default(false)
+  waitingSince  DateTime?
+  messageCount  Int              @default(0)
+  lastMessageAt DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([postId, memberId])
+  @@index([teamId, memberId, waitingOn])
+  @@index([memberId, waitingOn, waitingSince(sort: Desc), id])
+  @@index([teamId, lastMessageAt(sort: Desc), id])
+}
+
+model CircleStatus {
+  id                 String                     @id @default(cuid())
+  teamId             String
+  team               Team                       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  phase              ConversationPhase
+  label              String
+  icon               String?
+  state              CircleStatusState          @default(proposed)
+  examplePostIds     String[]                   @default([])
+  position           Int                        @default(0)
+  reviewedByMemberId String?
+  reviewedByMember   Member?                    @relation("CircleStatusReviewedBy", fields: [reviewedByMemberId], references: [id], onDelete: SetNull)
+  reviewedAt         DateTime?
+  proposedLabel      String?
+  requestKey         String?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  cards              ConversationCard[]
+  statusChanges      ConversationStatusChange[]
+
+  @@index([teamId, state, position])
+  @@index([reviewedByMemberId])
+}
+
+model ConversationStatusChange {
+  id                 String                       @id @default(cuid())
+  teamId             String
+  team               Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId             String?
+  card               ConversationCard?            @relation(fields: [postId], references: [id], onDelete: SetNull)
+  conversationId     String?
+  fromPhase          ConversationPhase?
+  toPhase            ConversationPhase
+  fromStatusId       String?
+  toStatusId         String?
+  toStatus           CircleStatus?                @relation(fields: [toStatusId], references: [id], onDelete: SetNull)
+  source             ConversationChangeSource
+  actorMemberId      String?
+  actorMember        Member?                      @relation(fields: [actorMemberId], references: [id], onDelete: SetNull)
+  why                String?
+  whyMessageId       String?
+  whyMessage         TeamMessageBoardPostComment? @relation("ConversationStatusChangeWhy", fields: [whyMessageId], references: [id], onDelete: SetNull)
+  evidenceMessageIds String[]                     @default([])
+  waitingOnMemberIds String[]                     @default([])
+  waitingOnRoom      Boolean                      @default(false)
+  cause              ConversationStatusCause?
+  cardTaskRequestKey String?
+  cardTask           CardTaskKind?
+  confidence         Float?
+  promptVersion      String?
+  rulesVersion       String?
+  evidenceAt         DateTime
+  createdAt          DateTime                     @default(now())
+
+  @@index([postId, createdAt(sort: Desc), id])
+  @@index([conversationId])
+  @@index([teamId, createdAt])
+  @@index([toStatusId])
+  @@index([actorMemberId])
+  @@index([whyMessageId])
+}
+
+model ProactiveMessage {
+  id                  String                        @id @default(cuid())
+  teamId              String
+  team                Team                          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  messageId           String                        @unique
+  message             TeamMessageBoardPostComment   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  kind                ProactiveCase
+  postId              String?
+  conversation        ConversationCard?             @relation("ProactiveConversation", fields: [postId], references: [id], onDelete: SetNull)
+  decisionId          String?
+  decision            TeamMessageBoardPostDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
+  relatedPostId       String?
+  relatedConversation ConversationCard?             @relation("ProactiveRelatedConversation", fields: [relatedPostId], references: [id], onDelete: SetNull)
+  citations           String[]                      @default([])
+  dismissedAt         DateTime?
+  dismissedByMemberId String?
+  dismissedByMember   Member?                       @relation("ProactiveMessageDismissedBy", fields: [dismissedByMemberId], references: [id], onDelete: SetNull)
+  feedback            ProactiveFeedback?
+  feedbackAt          DateTime?
+  feedbackByMemberId  String?
+  feedbackByMember    Member?                       @relation("ProactiveMessageFeedbackBy", fields: [feedbackByMemberId], references: [id], onDelete: SetNull)
+  createdAt           DateTime                      @default(now())
+  feedbackEvents      ProactiveFeedbackEvent[]
+
+  @@index([teamId, createdAt])
+  @@index([postId])
+  @@index([decisionId])
+  @@index([relatedPostId])
+  @@index([dismissedByMemberId])
+  @@index([feedbackByMemberId])
+}
+
+model ProactiveFeedbackEvent {
+  id                 String             @id @default(cuid())
+  teamId             String
+  team               Team               @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  proactiveMessageId String?
+  proactiveMessage   ProactiveMessage?  @relation(fields: [proactiveMessageId], references: [id], onDelete: SetNull)
+  proactiveId        String
+  messageId          String
+  kind               ProactiveCase
+  postId             String?
+  memberId           String
+  feedback           ProactiveFeedback?
+  dismissed          Boolean
+  createdAt          DateTime           @default(now())
+
+  @@index([teamId, createdAt])
+  @@index([proactiveId])
+  @@index([proactiveMessageId])
+}
+
+model MessagePlacementLog {
+  id                   String                      @id @default(cuid())
+  teamId               String
+  team                 Team                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  messageId            String
+  message              TeamMessageBoardPostComment @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  requestKey           String
+  pass                 String
+  role                 PlacementRole
+  pipeline             String
+  provider             String
+  tier                 Int?
+  model                String?
+  promptVersion        String?
+  rulesVersion         String?
+  scorerVersion        String?
+  contractVersion      String
+  candidates           Json                        @default("[]")
+  chosen               String?
+  confidence           Float?
+  provisional          Boolean                     @default(false)
+  outcome              PlacementOutcome
+  fallbackReason       String?
+  filing               MessageFiling?
+  source               PlacementSource
+  actorId              String?
+  actor                Actor?                      @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  correctionId         String?
+  correction           ConversationCorrection?     @relation(fields: [correctionId], references: [id], onDelete: SetNull)
+  overridesPlacementId String?
+  overridesPlacement   MessagePlacementLog?        @relation("PlacementOverride", fields: [overridesPlacementId], references: [id], onDelete: SetNull)
+  overriddenBy         MessagePlacementLog[]       @relation("PlacementOverride")
+  batchId              String?
+  batchPosition        Int?
+  inBatchRef           String?
+  rule                 String?
+  rawChosen            String?
+  rawConfidence        Float?
+  moveDecision         String?
+  calls                Json?
+  latencyMs            Int?
+  costUsd              Float?
+  createdAt            DateTime                    @default(now())
+
+  @@unique([requestKey, messageId, role])
+  @@index([teamId, createdAt])
+  @@index([messageId, createdAt])
+  @@index([actorId])
+  @@index([correctionId])
+  @@index([batchId])
+  @@index([overridesPlacementId])
+}
+
+model PlacementInputSnapshot {
+  id              String   @id @default(cuid())
+  teamId          String
+  team            Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  requestKey      String   @unique
+  pass            String
+  contractVersion String
+  at              DateTime
+  messageIds      String[] @default([])
+  postIds         String[] @default([])
+  input           Json
+  createdAt       DateTime @default(now())
+
+  @@index([teamId, createdAt])
+  @@index([messageIds], type: Gin)
+  @@index([postIds], type: Gin)
+}
+
+model MessageActLog {
+  id           String                      @id @default(cuid())
+  teamId       String
+  team         Team                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  messageId    String
+  message      TeamMessageBoardPostComment @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  rulesVersion String
+  path         String
+  acts         String[]
+  addressedTo  String[]                    @default([])
+  confidence   Float?
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
+
+  @@unique([messageId, rulesVersion, path])
+  @@index([teamId, updatedAt])
+}
+
+model ConversationCorrection {
+  id            String                     @id @default(cuid())
+  teamId        String
+  team          Team                       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  kind          ConversationCorrectionKind
+  actorId       String?
+  actor         Actor?                     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  messageIds    String[]                   @default([])
+  fromPostId    String?
+  toPostId      String?
+  fromPhase     ConversationPhase?
+  toPhase       ConversationPhase?
+  fromStatusId  String?
+  toStatusId    String?
+  fromTitle       String?
+  toTitle         String?
+  agreedStatement String?
+  fromStatusLabel String?
+  cardRevision    Int?
+  createdAt       DateTime                   @default(now())
+  placementLogs   MessagePlacementLog[]
+
+  @@index([teamId, createdAt])
+  @@index([actorId])
+}
+
+model StructuringTombstone {
+  id             String                   @id @default(cuid())
+  organizationId String
+  teamId         String?
+  kind           StructuringTombstoneKind
+  entityId       String
+  deletedAt      DateTime                 @default(now())
+  exportedAt     DateTime?
+
+  @@unique([kind, entityId])
+  @@index([organizationId, deletedAt])
+}
+
+model CardTaskLog {
+  id              String            @id @default(cuid())
+  teamId          String
+  team            Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId          String?
+  card            ConversationCard? @relation(fields: [postId], references: [id], onDelete: SetNull)
+  conversationId  String?
+  cardRevision    Int
+  task            CardTaskKind
+  role            PlacementRole
+  requestKey      String
+  provider        String
+  pipeline        String
+  model           String?
+  promptVersion   String
+  rulesVersion    String?
+  contractVersion String
+  input           Json?
+  firstOutput     Json?
+  firstProblems   String[]          @default([])
+  output          Json?
+  problems        String[]          @default([])
+  repaired        Boolean           @default(false)
+  outcome         CardTaskOutcome
+  fallbackReason  String?
+  latencyMs       Int?
+  costUsd         Float?
+  lineRetryAt     DateTime?
+  archivedAt      DateTime?
+  archiveKey      String?
+  createdAt       DateTime          @default(now())
+
+  @@unique([requestKey, postId, task, role])
+  @@index([postId, cardRevision])
+  @@index([conversationId])
+  @@index([teamId, createdAt])
+  @@index([archivedAt, createdAt])
+}
+
+model CircleTaskLog {
+  id              String            @id @default(cuid())
+  teamId          String
+  team            Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  task            CircleTaskKind
+  role            PlacementRole
+  pass            String
+  requestKey      String
+  day             String?
+  provider        String
+  pipeline        String
+  model           String?
+  reasoning       String?
+  promptName      String
+  promptVersion   String
+  rulesVersion    String
+  contractVersion String
+  privacy         Boolean
+  postIds         String[]          @default([])
+  messageIds      String[]          @default([])
+  aliases         Json?
+  input           Json?
+  firstOutput     Json?
+  firstProblems   String[]          @default([])
+  output          Json?
+  problems        String[]          @default([])
+  repaired        Boolean           @default(false)
+  reviewed        Json?
+  outcome         CircleTaskLogOutcome
+  fallbackReason  String?
+  latencyMs       Int?
+  costUsd         Float?
+  archivedAt      DateTime?
+  archiveKey      String?
+  createdAt       DateTime          @default(now())
+
+  @@index([teamId, createdAt])
+  @@index([requestKey])
+  @@index([postIds], type: Gin)
+  @@index([messageIds], type: Gin)
+  @@index([archivedAt, createdAt])
+}
+
+model StructuringExportCursor {
+  organizationId String
+  feed           String
+  cursorAt       DateTime
+  cursorKey      String
+  updatedAt      DateTime @updatedAt
+
+  @@id([organizationId, feed])
+}
+
+model CommentReactionRemoval {
+  id                String                      @id @default(cuid())
+  teamId            String
+  team              Team                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  commentId         String
+  comment           TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reactionId        String
+  emoji             String
+  anchor            Json?
+  reactorMemberId   String?
+  reactorActorId    String?
+  removedByMemberId String?
+  source            String
+  reactedAt         DateTime
+  removedAt         DateTime                    @default(now())
+
+  @@index([teamId, removedAt])
+  @@index([commentId])
+}

@@ -20,6 +20,9 @@
   {/if}
 {/snippet}
 
-<ConnectViewerFrame headerEnd={account === null ? undefined : signedIn}>
+<ConnectViewerFrame
+  headerEnd={account === null ? undefined : signedIn}
+  fill={page.data.viewerFill === true}
+>
   {@render children()}
 </ConnectViewerFrame>

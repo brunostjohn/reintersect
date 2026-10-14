@@ -159,6 +159,28 @@ describe("Tiptap document validation", () => {
     ).pipe(Effect.tap((documents) => Effect.sync(() => expect(documents).toHaveLength(5)))),
   );
 
+  it.effect("accepts a reference block in posts, replies and chat messages", () =>
+    Effect.forEach(["posts", "comments", "messages"] as const, (type) =>
+      validateTiptapDocument({
+        type,
+        document: {
+          type: "doc",
+          content: [
+            {
+              type: "referenceBlock",
+              attrs: {
+                provider: "github",
+                identifier: "reintersect/reintersect#7",
+                url: "https://github.com/reintersect/reintersect/pull/7",
+                title: null,
+              },
+            },
+          ],
+        },
+      }),
+    ).pipe(Effect.tap((documents) => Effect.sync(() => expect(documents).toHaveLength(3)))),
+  );
+
   it.effect("rejects a custom emoji whose name is invalid with its attrs path", () =>
     Effect.gen(function* () {
       const result = yield* validateTiptapDocument({

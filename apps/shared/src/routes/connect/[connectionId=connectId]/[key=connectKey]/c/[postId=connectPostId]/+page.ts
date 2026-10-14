@@ -1,6 +1,8 @@
+import type { ViewConversation } from "@reintersect/connect-svelte/types";
 import type { Config } from "@sveltejs/adapter-vercel";
 import type { PageLoad } from "./$types";
 import {
+  viewerChatQuery,
   viewerCircleQuery,
   viewerConversationQuery,
   viewerRepliesQuery,
@@ -30,6 +32,13 @@ export const load: PageLoad = async ({ fetch, parent, params, url, setHeaders })
     queryClient.prefetchQuery({ ...conversation, retry: false }),
     queryClient.prefetchInfiniteQuery({ ...replies, retry: false }),
   ]);
+
+  if (queryClient.getQueryData<ViewConversation>(conversation.queryKey)?.fromChat === true) {
+    await queryClient.prefetchInfiniteQuery({
+      ...viewerChatQuery({ ...endpoint, around: null, conversation: postId }),
+      retry: false,
+    });
+  }
 
   const failure = await settleViewerPage({
     queryClient,

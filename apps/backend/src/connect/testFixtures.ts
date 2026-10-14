@@ -112,6 +112,36 @@ export const BRUNO_OWNER_FABIA_MEMBER = [
   { memberId: FABIA_MEMBER_ID, role: "member" },
 ] as const;
 
+export const seedHostConnection = (teamId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const connectionId = createId();
+    const hostPeerId = createId();
+
+    yield* db.teamConnection.create({
+      data: {
+        id: connectionId,
+        status: "active",
+        hostPeerId,
+        secret: { create: { linkNonce: "nonce" } },
+        peers: {
+          create: {
+            id: hostPeerId,
+            kind: "reintersect",
+            role: "host",
+            status: "active",
+            teamId,
+            organizationId: REINTERSECT_ORG_ID,
+            displayName: "Reintersect",
+          },
+        },
+      },
+    });
+
+    return connectionId;
+  });
+
 export const readOnlyKey = ({ id, secret }: KeyedConnection) =>
   deriveConnectKey({ nonce: secret.linkNonce, connectionId: id });
 

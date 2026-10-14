@@ -1,6 +1,7 @@
-import type { MemorySubject } from "#schema/index";
-import { agentMemoryDeletableBy, PrismaService } from "@reintersect/database";
+import type { MemoryScope, MemorySubject } from "#schema/index";
+import { agentMemoryDeletableInPairs, PrismaService } from "@reintersect/database";
 import { Clock, Effect, Array as EffectArray, pipe } from "effect";
+import { pairScopesOf } from "#schema/index";
 import { bumpScopeRevisions } from "./profile";
 import { MEMORY_SCOPE_COLUMN_SELECT, memoryRowScope } from "./rows";
 import { retryOnTransactionConflict } from "./transaction";
@@ -10,6 +11,7 @@ export interface ForgetMemoriesOptions {
   readonly reason: string | null;
   readonly subject: MemorySubject;
   readonly surface: string;
+  readonly scopes?: ReadonlyArray<MemoryScope>;
 }
 
 export const forgetMemories = Effect.fn("agentMemory.forget")(function* ({
@@ -17,6 +19,7 @@ export const forgetMemories = Effect.fn("agentMemory.forget")(function* ({
   reason,
   subject,
   surface,
+  scopes = [],
 }: ForgetMemoriesOptions) {
   const db = yield* PrismaService;
 
@@ -35,7 +38,7 @@ export const forgetMemories = Effect.fn("agentMemory.forget")(function* ({
         const targets = yield* db.agentMemory.findMany({
           where: {
             id: { in: [...memoryIds] },
-            ...agentMemoryDeletableBy(subject),
+            ...agentMemoryDeletableInPairs(subject, pairScopesOf(scopes)),
             forgottenAt: null,
           },
           select: { id: true, ...MEMORY_SCOPE_COLUMN_SELECT },

@@ -5,6 +5,8 @@ import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import { paginate, WithPagination } from "#helpers/index";
 
+export const NOTIFICATIONS_TOUCHING_MY_WORK_LIMIT = 50;
+
 export const notificationQueries = {
   badge: defineQuery(
     Schema.Struct({ isArchived: Schema.Boolean }),
@@ -49,7 +51,8 @@ export const notificationQueries = {
         .where("isRead", "=", false)
         .where("isArchived", "=", isArchived ?? false)
         .where("relevance", ">=", NOTIFICATION_RELEVANCE_THRESHOLD)
-        .orderBy("createdAt", "desc"),
+        .orderBy("createdAt", "desc")
+        .limit(NOTIFICATIONS_TOUCHING_MY_WORK_LIMIT),
   ),
   paginated: defineQuery(
     Schema.Struct({

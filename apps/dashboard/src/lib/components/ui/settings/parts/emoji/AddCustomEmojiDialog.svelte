@@ -12,6 +12,7 @@
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect, Option } from "effect";
+  import { acceptDrag } from "$lib/dnd/dropRule";
   import { APIClient, eq } from "$lib/effect";
   import {
     CUSTOM_EMOJI_NAME_ISSUE_COPY,
@@ -19,6 +20,7 @@
     slugifyEmojiName,
     validateCustomEmojiName,
   } from "./customEmojiName";
+  import { useCustomEmojiNameCheck } from "./customEmojiNameCheck.svelte";
   import {
     ACCEPTED_CUSTOM_EMOJI_TYPES,
     CUSTOM_EMOJI_UPLOAD_ISSUE_COPY,
@@ -35,11 +37,11 @@
 
   interface Props {
     emojiScope: CustomEmojiScope;
-    takenNames: ReadonlySet<string>;
+    onCreated: (id: string) => void;
     onOpenChange: (open: boolean) => void;
   }
 
-  const { emojiScope, takenNames, onOpenChange }: Props = $props();
+  const { emojiScope, onCreated, onOpenChange }: Props = $props();
 
   const PREVIEW_SIZES = [16, 22, 48];
 
@@ -51,9 +53,15 @@
   let failure = $state<string | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
 
+  const nameCheck = useCustomEmojiNameCheck(() => ({ draft: name }));
+
   const fileIssue = $derived(file ? validateCustomEmojiFile(file) : Option.none());
   const nameIssue = $derived(
-    validateCustomEmojiName({ name, takenNames, isReserved: isStandardEmojiShortcode }),
+    validateCustomEmojiName({
+      name,
+      isReserved: isStandardEmojiShortcode,
+      isTaken: nameCheck.isTaken,
+    }),
   );
   const previewUrl = $derived(
     file && Option.isNone(fileIssue) ? URL.createObjectURL(file) : undefined,
@@ -85,7 +93,8 @@
           }),
         });
       }),
-      onSuccess: () => {
+      onSuccess: ({ id }: { readonly id: string }) => {
+        onCreated(id);
         onOpenChange(false);
       },
       onError: (error) => {
@@ -113,8 +122,7 @@
   };
 
   const handleDragOver = (event: DragEvent) => {
-    event.preventDefault();
-    dragging = true;
+    if (acceptDrag(event, "files")) dragging = true;
   };
 
   const handleDrop = (event: DragEvent) => {

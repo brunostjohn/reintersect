@@ -21,6 +21,8 @@ const CIRCLE_NAME_MAX_WORDS = 3;
 
 const FAKE_CIRCLE_EMOJI = "💬";
 
+const ANNOUNCEMENT_NAME = /announce|news|release|changelog/i;
+
 export const FAKE_REVIEW_ANSWER: CircleReviewOutput = { merges: [], renames: [] };
 
 const dataLines = (prompt: string) =>
@@ -130,3 +132,11 @@ export const fakeEscalationAnswer = (prompt: string): LlmEscalationOutput => {
     }),
   };
 };
+
+export const fakeChannelKindAnswer = (prompt: string) => ({
+  answers: Array.map(dataLines(prompt), (line) => {
+    const [handle, name = ""] = String.split(line, PART_SEPARATOR);
+
+    return { handle, kind: ANNOUNCEMENT_NAME.test(name) ? "posts" : "chat" };
+  }),
+});

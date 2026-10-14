@@ -2,6 +2,10 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, waitFor, within } from "storybook/test";
   import SuggestionStoryHarness from "./SuggestionStoryHarness.svelte";
+  import {
+    MENTION_DEFAULT_CIRCLES_LIMIT,
+    MENTION_DEFAULT_PEOPLE_LIMIT,
+  } from "./suggestionState.svelte";
 
   const { Story } = defineMeta({
     title: "Tiptap/Mention Suggestions",
@@ -23,6 +27,19 @@
 <Story name="Empty" args={{ mode: "empty" }} />
 <Story name="Populated" args={{ mode: "populated" }} />
 <Story name="Pinned first" args={{ mode: "pinned" }} />
+<Story
+  name="Crowded workspace, capped defaults"
+  args={{ mode: "crowded" }}
+  play={async ({ canvasElement }) => {
+    const list = await within(canvasElement).findByTestId("mention-suggestion-list");
+
+    await waitFor(() => {
+      expect(list.querySelectorAll('[data-mention-type="person"]')).toHaveLength(MENTION_DEFAULT_PEOPLE_LIMIT);
+      expect(list.querySelectorAll('[data-mention-type="circle"]')).toHaveLength(MENTION_DEFAULT_CIRCLES_LIMIT);
+    });
+  }}
+/>
+<Story name="Crowded workspace, typed" args={{ mode: "crowdedTyped" }} />
 <Story name="Pinned filtered by rei" args={{ mode: "pinnedFiltered" }} />
 <Story name="Pinned without a model" args={{ mode: "pinnedNoModel" }} />
 <Story

@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import type { ActorIdentity, ActorSource } from "$lib/identity/actorIdentity";
   import { cn, Separator } from "@reintersect/ui";
+  import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
   import { INTERNAL_REPLY_SURFACE_CLASS } from "$lib/components/connect/internalReplySurface";
   import { ActorAvatar } from "$lib/components/identity";
   import { actorIdentity } from "$lib/identity/actorIdentity";
@@ -24,6 +25,8 @@
   }
 
   const { compact = false }: Props = $props();
+
+  setStoryZero(() => ({ current: undefined, details: COMPLETE }));
 
   const TEAM_SLUG = "product";
   const OPTIONS = { fallbackId: "member-unknown", teamSlug: TEAM_SLUG };

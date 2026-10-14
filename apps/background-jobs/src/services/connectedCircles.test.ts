@@ -13,7 +13,8 @@ import {
 import { Array, Effect, HashSet, Option, Order, Record } from "effect";
 import { deliveryPolicy } from "#connect/policy";
 import {
-  CONNECT_SHARED_POST_WHERE,
+  CONNECT_LOCAL_AUTHOR_KINDS,
+  CONNECT_MIRRORED_CHAT_MESSAGE_WHERE,
   CONNECT_SHARED_REPLY_WHERE,
   connectedCircleIds,
   connectedCirclePeerId,
@@ -25,10 +26,11 @@ const testLayer = createAllDbsLayer({ seed: true });
 
 interface SeedPeer {
   readonly id: string;
-  readonly kind: "reintersect" | "slack";
+  readonly kind: "reintersect" | "slack" | "discord";
   readonly role: "host" | "peer";
   readonly status: ConnectPeerStatus;
   readonly teamId?: string;
+  readonly chatChannelKind?: "text" | "forum";
 }
 
 const seedConnection = Effect.fn("test.seedConnection")(function* (peers: ReadonlyArray<SeedPeer>) {
@@ -170,12 +172,13 @@ describe("connected circle shared rows", () => {
 
     const expected = Array.sort(skippedByPolicy, Order.string);
 
-    expect(Array.sort(CONNECT_SHARED_POST_WHERE.author.kind.notIn, Order.string)).toStrictEqual(
-      expected,
-    );
+    expect(Array.sort(CONNECT_LOCAL_AUTHOR_KINDS, Order.string)).toStrictEqual(expected);
     expect(Array.sort(CONNECT_SHARED_REPLY_WHERE.author.kind.notIn, Order.string)).toStrictEqual(
       expected,
     );
+    expect(
+      Array.sort(CONNECT_MIRRORED_CHAT_MESSAGE_WHERE.author.kind.notIn, Order.string),
+    ).toStrictEqual(expected);
   });
 });
 
@@ -241,6 +244,237 @@ describe("hostCrossesConnection", () => {
 
         expect(yield* crosses(null)).toBe(false);
         expect(yield* crosses("shared")).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+const CHAT_POST_ID = "chat-born-conversation";
+
+const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
+
+const HOST_PEER: SeedPeer = {
+  id: "host",
+  kind: "reintersect",
+  role: "host",
+  status: "active",
+  teamId: FRENS_TEAM_ID,
+};
+
+const SLACK_PEER: SeedPeer = { id: "slack", kind: "slack", role: "peer", status: "active" };
+
+const PARTNER_PEER: SeedPeer = {
+  id: "partner",
+  kind: "reintersect",
+  role: "peer",
+  status: "active",
+};
+
+const seedChatConversation = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.actor.upsert({
+    where: { id: CIRCLE_AGENT_ACTOR_ID },
+    create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+    update: {},
+  });
+  yield* db.teamMessageBoardPost.create({
+    data: {
+      id: CHAT_POST_ID,
+      teamId: FRENS_TEAM_ID,
+      authorId: CIRCLE_AGENT_ACTOR_ID,
+      fromChat: true,
+      title: EMPTY_DOC,
+      aiGeneratedTitle: "Launch date",
+      content: EMPTY_DOC,
+    },
+  });
+});
+
+interface SeedChatMessageOptions {
+  readonly id: string;
+  readonly authorId?: string;
+  readonly internal?: boolean;
+  readonly inStream?: boolean;
+}
+
+const seedChatMessage = ({
+  id,
+  authorId = BRUNO_MEMBER_ID,
+  internal = false,
+  inStream = true,
+}: SeedChatMessageOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.teamMessageBoardPostComment.create({
+      data: {
+        id,
+        postId: CHAT_POST_ID,
+        teamId: FRENS_TEAM_ID,
+        content: doc(id),
+        authorId,
+        internal,
+        filing: "machine",
+      },
+    });
+    yield* Effect.when(
+      db.circleStreamEntry.create({
+        data: { id: `entry-${id}`, teamId: FRENS_TEAM_ID, kind: "message", messageId: id },
+      }),
+      () => inStream,
+    );
+  });
+
+const chatCrosses = (commentId: string | null) =>
+  hostCrossesConnection({ postId: CHAT_POST_ID, commentId });
+
+describe("hostCrossesConnection for a conversation that came from chat", () => {
+  it.effect(
+    "crosses once the chat mirror carries one of its messages, and only for those messages",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConnection([HOST_PEER, SLACK_PEER]);
+        yield* seedChatConversation;
+        yield* seedChatMessage({ id: "internal", internal: true });
+        yield* seedChatMessage({ id: "agent", authorId: CIRCLE_AGENT_ACTOR_ID });
+
+        expect(yield* chatCrosses(null)).toBe(false);
+        expect(yield* chatCrosses("internal")).toBe(false);
+
+        yield* seedChatMessage({ id: "said" });
+
+        expect(yield* chatCrosses(null)).toBe(true);
+        expect(yield* chatCrosses("said")).toBe(true);
+        expect(yield* chatCrosses("internal")).toBe(false);
+        expect(yield* chatCrosses("agent")).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "stays local in a circle with no connection",
+    () =>
+      Effect.gen(function* () {
+        yield* seedChatConversation;
+        yield* seedChatMessage({ id: "said" });
+
+        expect(yield* chatCrosses(null)).toBe(false);
+        expect(yield* chatCrosses("said")).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "crosses from the host once its partner workspace carries one of its messages",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConnection([HOST_PEER, PARTNER_PEER]);
+        yield* seedChatConversation;
+        yield* seedChatMessage({ id: "internal", internal: true });
+
+        expect(yield* chatCrosses(null)).toBe(false);
+
+        yield* seedChatMessage({ id: "said" });
+
+        expect(yield* chatCrosses(null)).toBe(true);
+        expect(yield* chatCrosses("said")).toBe(true);
+        expect(yield* chatCrosses("internal")).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "crosses from the guest workspace to its host",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConnection([
+          { id: "host", kind: "reintersect", role: "host", status: "active" },
+          { ...HOST_PEER, id: "guest", role: "peer" },
+        ]);
+        yield* seedChatConversation;
+        yield* seedChatMessage({ id: "said" });
+
+        expect(yield* chatCrosses(null)).toBe(true);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "stays local while the partner workspace has left",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConnection([HOST_PEER, { ...PARTNER_PEER, status: "disconnected" }]);
+        yield* seedChatConversation;
+        yield* seedChatMessage({ id: "said" });
+
+        expect(yield* chatCrosses(null)).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "stays local when its connection also holds a Discord forum, so nothing mirrors the chat",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConnection([
+          HOST_PEER,
+          { id: "workspace", kind: "reintersect", role: "peer", status: "active" },
+          { id: "left", kind: "slack", role: "peer", status: "disconnected" },
+          {
+            id: "forum",
+            kind: "discord",
+            role: "peer",
+            status: "active",
+            chatChannelKind: "forum",
+          },
+        ]);
+        yield* seedChatConversation;
+        yield* seedChatMessage({ id: "said" });
+
+        expect(yield* chatCrosses(null)).toBe(false);
+        expect(yield* chatCrosses("said")).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "stays local once it holds a person's message the chat never carried",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConnection([HOST_PEER, SLACK_PEER]);
+        yield* seedChatConversation;
+        yield* seedChatMessage({ id: "said" });
+
+        expect(yield* chatCrosses(null)).toBe(true);
+
+        yield* seedChatMessage({ id: "off-stream", inStream: false });
+
+        expect(yield* chatCrosses(null)).toBe(false);
+        expect(yield* chatCrosses("said")).toBe(false);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "stays local for an app stream's conversation",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedConnection([HOST_PEER, SLACK_PEER]);
+        yield* seedChatConversation;
+        yield* seedChatMessage({ id: "said" });
+        yield* db.appStream.create({
+          data: { id: "deploys", teamId: FRENS_TEAM_ID, name: "Deploys" },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: CHAT_POST_ID },
+          data: { appStreamId: "deploys" },
+        });
+
+        expect(yield* chatCrosses(null)).toBe(false);
+        expect(yield* chatCrosses("said")).toBe(false);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

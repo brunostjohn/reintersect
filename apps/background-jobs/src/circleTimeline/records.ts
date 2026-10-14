@@ -21,6 +21,7 @@ export const makeTimelineRecords = (db: PrismaService) => {
         select: {
           id: true,
           teamId: true,
+          fromChat: true,
           appStreamId: true,
           promotedAt: true,
           updatedAt: true,

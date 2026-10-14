@@ -7,10 +7,26 @@ const AS_OF: PublicLinkFreshness = { tag: "asOf" };
 
 const NEW_VERSION: PublicLinkFreshness = { tag: "newVersion" };
 
+const MOVED_ON: PublicLinkFreshness = { tag: "movedOn" };
+
+const EDITED: PublicLinkFreshness = { tag: "edited" };
+
 const countedFreshness = (
   tag: "newReplies" | "newMessages" | "newThings",
   count: number,
 ): PublicLinkFreshness => (count > 0 ? { tag, count } : AS_OF);
+
+interface OutcomeFreshnessOptions {
+  readonly link: PublicLinkSnapshotState;
+  readonly conversation: Extract<PublicLinkSource, { readonly kind: "chatConversation" }>;
+}
+
+const outcomeFreshness = ({ link, conversation }: OutcomeFreshnessOptions) =>
+  conversation.cardRevision > link.sourceCountAtSnapshot ||
+  conversation.phaseChangedAt > link.snapshotAt ||
+  conversation.currentDecisionId !== link.decisionId
+    ? MOVED_ON
+    : AS_OF;
 
 interface PublicLinkFreshnessOptions {
   readonly link: PublicLinkSnapshotState;
@@ -33,5 +49,11 @@ export const publicLinkFreshness = ({ link, source }: PublicLinkFreshnessOptions
         ),
       passport: ({ nodeCount }) =>
         countedFreshness("newThings", nodeCount - link.sourceCountAtSnapshot),
+      chatMessage: ({ editedAt }) =>
+        editedAt !== null && editedAt > link.snapshotAt ? EDITED : AS_OF,
+      chatConversation: (conversation) =>
+        link.shape === "whole"
+          ? countedFreshness("newMessages", conversation.messageCount - link.sourceCountAtSnapshot)
+          : outcomeFreshness({ link, conversation }),
     }),
   );

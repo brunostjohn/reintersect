@@ -239,7 +239,7 @@ const writeBackEvent = Effect.fn("memory.writeBack.event")(function* ({
     linkedTeamIds,
     organizationId,
   });
-  const mentionedPostIds = Array.map(mentions, ({ postId }) => postId);
+  const mentionedPostIds = Array.filterMap(mentions, ({ postId }) => Option.fromNullable(postId));
   const items = Array.filter(
     context,
     ({ kind, postId }) => kind === "decision" || !Array.contains(mentionedPostIds, postId),

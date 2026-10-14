@@ -1,6 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Clock, Effect } from "effect";
+import { scheduleRunAbandoned } from "#circleChat/status/runs";
 import { steerContextClaimId, steerInjectClaimId } from "#exports/services/messageQueue";
 
 export interface DeadRunOptions {
@@ -45,6 +46,9 @@ const clearDeadRun = Effect.fn("messageQueue.clearDeadRun")(function* ({
   });
 
   yield* releaseDeadRunClaims(conversationId, streamId).pipe(
+    Effect.when(() => cleared.count === 1),
+  );
+  yield* scheduleRunAbandoned({ runId: conversationId, atMs: nowMs }).pipe(
     Effect.when(() => cleared.count === 1),
   );
 

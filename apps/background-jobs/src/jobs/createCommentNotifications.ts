@@ -2,6 +2,7 @@ import { Duration, Effect, Option, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
 import { scheduleCommentMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import { createJob } from "#lib/jobs/index";
+import { scheduleChatInlineReply } from "#notifications/circleChat/inlineReply";
 import { markPostUnreadActivity } from "#notifications/postUnreadActivity";
 
 const POST_ACTIVITY_NOTIFICATION_DELAY = Duration.seconds(10);
@@ -28,11 +29,17 @@ export const CreateCommentNotifications = createJob({
       mentionedMemberIds,
     });
 
-    const excludedMemberIds = yield* scheduleCommentMentionNotifications({
+    const mentionRecipientIds = yield* scheduleCommentMentionNotifications({
       actorId,
       commentId,
       mentionedMemberIds,
     });
+    const inlineReplyRecipientIds = yield* scheduleChatInlineReply({
+      actorId,
+      commentId,
+      mentionedMemberIds: mentionRecipientIds,
+    });
+    const excludedMemberIds = [...mentionRecipientIds, ...inlineReplyRecipientIds];
 
     yield* Option.match(activity, {
       onNone: () => Effect.void,

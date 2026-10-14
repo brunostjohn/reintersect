@@ -1,6 +1,7 @@
 import type { CircleAgentTriggerMode } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type {
+  CircleAgentEditSource,
   CircleAgentSource,
   CircleAgentThreadRoot,
   CircleAgentTriggered,
@@ -24,13 +25,20 @@ export const circleAgentTrigger = (source: CircleAgentSource) => {
   if (source.kind === "post") return mentioned ? triggered("explicit", null) : NO_TRIGGER;
 
   const { threadRoot } = source;
+  const addressed = mentioned || Option.contains(source.inlineReplyAuthorKind, "agent");
 
-  if (Option.isNone(threadRoot)) return mentioned ? triggered("explicit", source.id) : NO_TRIGGER;
-  if (mentioned) return triggered("explicit", threadRoot.value.id);
+  if (Option.isNone(threadRoot)) return addressed ? triggered("explicit", source.id) : NO_TRIGGER;
+  if (addressed) return triggered("explicit", threadRoot.value.id);
   if (belongsToAgent(threadRoot.value)) return triggered("implicit", threadRoot.value.id);
 
   return NO_TRIGGER;
 };
+
+export const addsReintersectMention = (previous: JSONContent, next: JSONContent) =>
+  !mentionsReintersect(previous) && mentionsReintersect(next);
+
+export const circleAgentEditTrigger = ({ source, previousContent }: CircleAgentEditSource) =>
+  addsReintersectMention(previousContent, source.content) ? circleAgentTrigger(source) : NO_TRIGGER;
 
 export const rejectAgentBlock = (content: JSONContent) =>
   Effect.fail(

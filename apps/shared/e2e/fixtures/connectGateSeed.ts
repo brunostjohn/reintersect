@@ -1,3 +1,4 @@
+import type { TeamKind } from "@reintersect/database/generatedClient";
 import type { ConnectChatProvider } from "@reintersect/effect/schema";
 import { randomBytes } from "node:crypto";
 import {
@@ -19,6 +20,7 @@ export interface GateRosterMember {
 export interface SeedGatedConnectionOptions {
   readonly provider: ConnectChatProvider;
   readonly roster: ReadonlyArray<GateRosterMember>;
+  readonly kind?: TeamKind;
 }
 
 const CHANNEL_IDS: Record<ConnectChatProvider, string> = {
@@ -31,6 +33,7 @@ const mintNonce = () => randomBytes(32).toString("base64url");
 const seedGatedConnectionEffect = Effect.fn("e2e.shared.seedGatedConnection")(function* ({
   provider,
   roster,
+  kind = "posts",
 }: SeedGatedConnectionOptions) {
   const db = yield* PrismaService;
 
@@ -54,6 +57,7 @@ const seedGatedConnectionEffect = Effect.fn("e2e.shared.seedGatedConnection")(fu
       description: "Launch planning with the Lumen team.",
       external: true,
       visibility: "private",
+      kind,
       createdAt: now,
       teamMembers: {
         create: [{ memberId: BRUNO_MEMBER_ID, role: "owner", notificationMode: "relevant" }],

@@ -2,7 +2,7 @@ import type { MemoryCall } from "#memory/callSelect";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
-import { CALL_SELECT } from "#memory/callSelect";
+import { CALL_SELECT, circleMemoryCall } from "#memory/callSelect";
 import { buildCallMemorySource } from "#memory/callSource";
 import { withMemoryExtractionLock } from "#memory/extractionLock";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
@@ -84,7 +84,7 @@ export const ExtractCallMemories = createJob({
 
     const found = yield* db.call
       .findUnique({ where: { id: callId }, select: CALL_SELECT })
-      .pipe(Effect.map(Option.fromNullable));
+      .pipe(Effect.map((row) => Option.flatMap(Option.fromNullable(row), circleMemoryCall)));
 
     if (Option.isNone(found)) return;
 

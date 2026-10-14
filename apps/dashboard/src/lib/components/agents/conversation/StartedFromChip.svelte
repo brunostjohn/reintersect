@@ -1,10 +1,9 @@
 <script lang="ts">
-  import type { JSONContent } from "@tiptap/core";
   import Bot from "@lucide/svelte/icons/bot";
   import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
   import { m } from "@reintersect/copy/messages";
   import { conversationPath, replyPath } from "@reintersect/effect/schema";
-  import { contentToPlainText } from "@reintersect/tiptap-svelte";
+  import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
   import { Tooltip } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { base } from "$app/paths";
@@ -22,17 +21,13 @@
   const postQuery = useZeroQuery(() => queries.posts.recent({ postIds: [postId] }));
   const post = $derived(postQuery.current?.[0]);
 
-  const title = $derived.by(() => {
-    if (!post?.title) return "";
-
+  const label = $derived.by(() => {
     try {
-      return contentToPlainText(post.title as JSONContent, "title").trim();
+      return conversationTitleLabel(post, m.common_labels_untitled_conversation());
     } catch {
-      return "";
+      return m.common_labels_untitled_conversation();
     }
   });
-
-  const label = $derived(title || m.common_labels_untitled_conversation());
   const prefix = $derived(
     replyId === undefined
       ? m.agents_conversation_started_from()

@@ -2,6 +2,7 @@ import type { CopyLocation, CopyLocations, PeerCopies } from "#connect/copies/ty
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashSet } from "effect";
+import { uploadPlacement } from "#connect/copies/placement";
 import { MirrorFollowUp } from "#connect/reintersect/types";
 import { SEARCH_SYNC_JOB_OPTIONS, searchSyncDeduplication } from "#exports/searchSync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -19,11 +20,13 @@ const locationFilters = (locations: ReadonlyArray<CopyLocations>) =>
 
 export interface SyncMirrorCopiesOptions {
   readonly copies: PeerCopies;
+  readonly teamId: string;
   readonly location: CopyLocation;
 }
 
 export const syncMirrorCopies = Effect.fn("connect.copies.syncMirror")(function* ({
   copies,
+  teamId,
   location,
 }: SyncMirrorCopiesOptions) {
   const db = yield* PrismaService;
@@ -37,7 +40,7 @@ export const syncMirrorCopies = Effect.fn("connect.copies.syncMirror")(function*
   yield* db.fileUpload
     .updateMany({
       where: { id: { in: owned }, status: "Pending" },
-      data: { status: "Uploaded", ...location },
+      data: { status: "Uploaded", ...uploadPlacement({ teamId, location }) },
     })
     .pipe(Effect.when(() => owned.length > 0));
 });
@@ -71,6 +74,7 @@ const followUpLocations = (followUp: MirrorFollowUp) =>
     ReplyEdited: ({ commentId }) => [replyFiles([commentId])],
     PostRetracted: ({ postId, commentIds }) => [postFiles(postId), replyFiles(commentIds)],
     ReplyRetracted: ({ commentIds }) => [replyFiles(commentIds)],
+    MessageCreated: ({ commentId }) => [replyFiles([commentId])],
   });
 
 export const scheduleMirrorFileJobs = Effect.fn("connect.copies.scheduleJobs")(function* (
