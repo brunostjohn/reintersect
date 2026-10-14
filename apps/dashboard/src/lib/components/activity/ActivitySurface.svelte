@@ -45,6 +45,7 @@
   } from "./activityLocation.svelte";
   import { useActivityPromise } from "./activityPromise.svelte";
   import { activitySelectionOpened } from "./activitySelection";
+  import { ActivityVisit } from "./activityVisit.svelte";
 
   interface LandOptions {
     readonly id: string | null;
@@ -54,12 +55,13 @@
 
   const location = useActivityLocation();
   const actions = useActivityActions();
+  const visit = new ActivityVisit();
   const isPhone = new IsPhone();
   const initial = untrack(() => readActivityLocation(page.url));
   const arrival = untrack(readActivityArrival);
 
   let tab = $state<ActivityTab>(initial.tab);
-  let keepSeenSince = $state(Date.now());
+  const keepSeenSince = Date.now();
   let chosenId = $state<string | null>(initial.item);
   let chosenOrigin = $state<ActivitySelectionOrigin>(arrival);
   let subjectKey = $state<string | null>(initial.subject);
@@ -74,7 +76,11 @@
   let controller = $state.raw<ZeroVirtualListController<ActivityItemRow>>();
 
   const wide = $derived(width === 0 ? !isPhone.current : width >= WIDE_MIN_PX);
-  const rows = $derived(controller?.loadedRows ?? []);
+  const retainedQuery = useZeroQuery(() =>
+    visit.ids.length === 0 ? undefined : queries.activity.retained({ ids: visit.ids }),
+  );
+  const retained = $derived(visit.retained(retainedQuery.current ?? [], tab));
+  const rows = $derived(visit.rows(controller?.loadedRows ?? [], retained, tab));
   const autoSelectedId = $derived(wide && subjectKey === null ? (rows[0]?.id ?? null) : null);
   const selectedId = $derived(chosenId ?? autoSelectedId);
   const selectionOrigin = $derived(chosenId === null ? "auto" : chosenOrigin);
@@ -139,7 +145,6 @@
     if (next === tab) return;
 
     tab = next;
-    keepSeenSince = Date.now();
     chosenId = null;
     mode = "live";
     land({ id: null });
@@ -147,7 +152,7 @@
 
   const pick = (entry: ActivityEntry, event: MouseEvent) => {
     const modality = activationModality(event);
-    const again = entry.id === selectedId && mode === "live";
+    const again = entry.id === selectedId && mode === "live" && showDetail;
 
     chosenId = entry.id;
     chosenOrigin = "user";
@@ -197,6 +202,7 @@
     const index = indexOfSelected();
     const next = rows[index + 1] ?? rows[index - 1];
 
+    visit.dismiss(entry.id);
     controller?.remove([entry.id]);
     chosenId = next?.id ?? null;
     chosenOrigin = "auto";
@@ -239,6 +245,7 @@
 
     if (id === null) return;
 
+    visit.restore(id);
     controller?.refresh(id, { allowInsert: true });
     chosenId = id;
     chosenOrigin = "auto";
@@ -289,7 +296,11 @@
   watch(
     () => autoSelectedId,
     (id) => {
-      if (chosenId === null && id !== null) land({ id });
+      if (chosenId === null && id !== null) {
+        chosenId = id;
+        chosenOrigin = "auto";
+        land({ id });
+      }
     },
   );
 
@@ -300,6 +311,12 @@
     },
     { lazy: true },
   );
+
+  $effect(() => {
+    const row = selectedQuery.current;
+
+    if (row?.id === selectedId) untrack(() => visit.remember(row, tab));
+  });
 
   $effect(() => {
     if (mode !== "preview" || selectedId === null) return;
@@ -347,6 +364,9 @@
     {keepSeenSince}
     {pending}
     {selectedId}
+    {retained}
+    {rows}
+    compareRows={(a, b) => visit.compare(a, b, tab)}
     emptyState={listEmpty}
     errorState={listFailed}
     loadingState={listLoading}

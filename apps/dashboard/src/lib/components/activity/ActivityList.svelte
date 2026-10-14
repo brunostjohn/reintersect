@@ -10,7 +10,7 @@
   import type { ActivityEntry, ActivityTab } from "./types";
   import { ACTIVITY_PAGE_SIZE, getActivityNeedsYouPageQuery, queries } from "@reintersect/zero";
   import { tick } from "svelte";
-  import { ZeroVirtualList, type ZeroVirtualListController } from "$lib/components/zero";
+  import { type ZeroVirtualListController, ZeroVirtualListTailed } from "$lib/components/zero";
   import ActivityHeader, { ACTIVITY_PANEL_ID, activityTabId } from "./ActivityHeader.svelte";
   import ActivityRow from "./ActivityRow.svelte";
   import { activityEntryOf } from "./activityEntry";
@@ -20,6 +20,9 @@
     keepSeenSince: number;
     pending: number;
     selectedId: string | null;
+    retained: readonly ActivityItemRow[];
+    rows: readonly ActivityItemRow[];
+    compareRows: (a: ActivityItemRow, b: ActivityItemRow) => number;
     controller?: ZeroVirtualListController<ActivityItemRow>;
     emptyState: Snippet;
     errorState: Snippet;
@@ -34,6 +37,9 @@
     keepSeenSince,
     pending,
     selectedId,
+    retained,
+    rows,
+    compareRows,
     controller = $bindable(),
     emptyState,
     errorState,
@@ -45,16 +51,13 @@
 
   let scroller = $state<HTMLDivElement | null>(null);
 
+  const excludeIds = $derived(retained.map(({ id }) => id));
+
   const needsYouStart = ({ id, urgency, reasonAt }: ActivityItemRow) => ({ id, urgency, reasonAt });
   const worthKnowingStart = ({ id, lastEventAt }: ActivityItemRow) => ({ id, lastEventAt });
 
-  const byUrgency = (a: ActivityItemRow, b: ActivityItemRow) =>
-    b.urgency - a.urgency || b.reasonAt - a.reasonAt || b.id.localeCompare(a.id);
-  const byLatest = (a: ActivityItemRow, b: ActivityItemRow) =>
-    b.lastEventAt - a.lastEventAt || b.id.localeCompare(a.id);
-
   export const focusRow = async (id: string) => {
-    const index = controller?.loadedRows.findIndex((row) => row.id === id) ?? -1;
+    const index = rows.findIndex((row) => row.id === id);
 
     if (index < 0) return;
 
@@ -90,7 +93,7 @@
     </div>
     <div role="tabpanel" id={ACTIVITY_PANEL_ID} aria-labelledby={activityTabId(tab)}>
       {#if tab === "needsYou"}
-        <ZeroVirtualList
+        <ZeroVirtualListTailed
           bind:controller
           listContextParams={{ tab }}
           getSingleQuery={({ id }) => ({
@@ -98,12 +101,14 @@
             options: { ttl: ACTIVITY_LIST_TTL },
           })}
           getPageQuery={({ limit, start, dir }) => ({
-            query: getActivityNeedsYouPageQuery({ limit, dir, start }),
+            query: getActivityNeedsYouPageQuery({ limit, dir, start, excludeIds }),
             options: { ttl: ACTIVITY_LIST_TTL },
           })}
           toStartRow={needsYouStart}
           getRowKey={({ id }) => id}
-          compareRows={byUrgency}
+          {compareRows}
+          tailRows={retained}
+          isTailRowRetired={(row) => !retained.some(({ id }) => id === row.id)}
           getScrollElement={() => scroller}
           pageSize={ACTIVITY_PAGE_SIZE}
           itemSize={ROW_PITCH_PX}
@@ -120,9 +125,9 @@
           {#snippet error()}
             {@render errorState()}
           {/snippet}
-        </ZeroVirtualList>
+        </ZeroVirtualListTailed>
       {:else}
-        <ZeroVirtualList
+        <ZeroVirtualListTailed
           bind:controller
           listContextParams={{ tab, keepSeenSince }}
           getSingleQuery={({ id }) => ({
@@ -130,12 +135,14 @@
             options: { ttl: ACTIVITY_LIST_TTL },
           })}
           getPageQuery={({ limit, start, dir }) => ({
-            query: queries.activity.worthKnowing({ limit, dir, start, keepSeenSince }),
+            query: queries.activity.worthKnowing({ limit, dir, start, keepSeenSince, excludeIds }),
             options: { ttl: ACTIVITY_LIST_TTL },
           })}
           toStartRow={worthKnowingStart}
           getRowKey={({ id }) => id}
-          compareRows={byLatest}
+          {compareRows}
+          tailRows={retained}
+          isTailRowRetired={(row) => !retained.some(({ id }) => id === row.id)}
           getScrollElement={() => scroller}
           pageSize={ACTIVITY_PAGE_SIZE}
           itemSize={ROW_PITCH_PX}
@@ -152,7 +159,7 @@
           {#snippet error()}
             {@render errorState()}
           {/snippet}
-        </ZeroVirtualList>
+        </ZeroVirtualListTailed>
       {/if}
     </div>
   </div>

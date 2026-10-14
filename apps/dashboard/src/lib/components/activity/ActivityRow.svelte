@@ -58,6 +58,7 @@
       "truncate text-[13px] leading-5",
       unread ? "font-semibold text-foreground" : "font-medium",
       !unread && (entry.titleByMachine ? "text-foreground/75" : "text-foreground"),
+      entry.state === "done" && "text-muted-foreground",
     )}
     data-row-title=""
   >

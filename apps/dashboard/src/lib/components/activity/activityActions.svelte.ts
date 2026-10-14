@@ -11,12 +11,14 @@ import { untitledLabel } from "./activityReasons";
 export interface ActivityLastAction {
   readonly id: string;
   readonly title: string;
+  readonly state: ActivityEntry["state"];
   readonly kind: "done" | "snoozed" | "dropped";
   readonly promiseId: string | null;
 }
 
 const lastOf = (entry: ActivityEntry) => ({
   id: entry.id,
+  state: entry.state,
   title: entry.title ?? untitledLabel(entry.subjectKind),
 });
 
@@ -69,7 +71,7 @@ class ActivityActions {
   }
 
   done(entry: ActivityEntry, via: ActivityDoneVia) {
-    void this.#done.mutate({ id: entry.id, via });
+    if (entry.state !== "done") void this.#done.mutate({ id: entry.id, via });
     this.#last = { ...lastOf(entry), kind: "done", promiseId: null };
   }
 
@@ -97,7 +99,7 @@ class ActivityActions {
       }),
     );
 
-    void this.#snooze.mutate(args);
+    if (entry.state !== "done") void this.#snooze.mutate(args);
     this.#last = { ...lastOf(entry), kind: "snoozed", promiseId: null };
   }
 
@@ -107,6 +109,8 @@ class ActivityActions {
     if (last === null) return null;
 
     this.#last = null;
+
+    if (last.promiseId === null && last.state === "done") return last.id;
 
     if (last.promiseId !== null) void this.#promiseReopen.mutate({ id: last.promiseId });
     if (last.kind === "snoozed") void this.#unsnooze.mutate({ id: last.id });

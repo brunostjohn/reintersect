@@ -153,13 +153,22 @@ boolean, not a changing wall-clock query argument.
 Activity tabs. Needs you sorts by `urgency`, `reasonAt` and `id`, all in the list direction, with a
 `{ id, urgency, reasonAt }` cursor; Worth knowing sorts by `lastEventAt` and `id` with a
 `{ id, lastEventAt }` cursor and keeps rows seen since `keepSeenSince`, so a cleared row stays put
-until the tab is left. Both relate the reason actor (with user), the circle (with its connection
+until Activity is left. Both relate the reason actor (with user), the circle (with its connection
 peers, so the dashboard can tell where chat can be sent) and the conversation card, each behind
 circle access, and, for an item about a chat message, the message itself through the
 `activityItem.message` relationship added in `packages/database/src/zero/schema.ts`: never an
 internal message, only in a circle the caller is in, with its circle and its current conversation
 and card. `withActivityItemContext` in `helpers/activityItem.ts` holds these relations for every
 Activity and Home query. `activity.byId` and `activity.bySubject` read one item.
+`activity.retained({ ids })` reads only the current member's requested rows, including completed
+items, with the same live access-filtered relations. Activity keeps opened item IDs and their
+original sort positions for the mounted visit. Opened rows stay live through this query and are
+excluded from the paged feed with `excludeIds`, then merged into their original positions by
+`ZeroVirtualListTailed`; clearing attention cannot remove or reorder them.
+Selection stays fixed when attention clears; pending counts still exclude completed items.
+Explicit Done and Snooze remove retained placement and keep their existing dismissal behavior.
+Tab changes and mobile detail navigation preserve the visit; leaving Activity or reloading ends it.
+Retained content is queried live rather than copied into a visit cache.
 `activity.needsYouCount` returns at most `NEEDS_YOU_COUNT_CAP` (100) rows; Zero can't count, so the
 sidebar shows `9+` from the row count. `home.state` is the member's `MemberActivityState`,
 `home.brief` the brief for one away window (or the latest), and `home.riverItems`,

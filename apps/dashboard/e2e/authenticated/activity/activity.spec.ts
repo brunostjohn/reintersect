@@ -11,6 +11,7 @@ import {
   openActivity,
   sidebarActivityBadge,
 } from "$e2e/fixtures/activity";
+import { paneComposer, sendChatMessage } from "$e2e/fixtures/circleChat";
 import { type ChatConversation, createChatConversation } from "$e2e/fixtures/circleChatSeed";
 import { conversationPane } from "$e2e/fixtures/circleSurface";
 import { testUserCircleTest } from "$e2e/fixtures/identity";
@@ -29,6 +30,7 @@ interface SeededActivity {
   newer: ActivityItem;
   worth: ActivityItem;
   olderConversation: ChatConversation;
+  newerConversation: ChatConversation;
   worthConversation: ChatConversation;
 }
 
@@ -73,7 +75,7 @@ const test = testUserCircleTest.extend<{ seeded: SeededActivity }>({
       agoMs: 1000,
     });
 
-    await use({ older, newer, worth, olderConversation, worthConversation });
+    await use({ older, newer, worth, olderConversation, newerConversation, worthConversation });
     await Promise.all([older.deleteItem(), newer.deleteItem(), worth.deleteItem()]);
   },
 });
@@ -163,3 +165,88 @@ test.describe("Activity", () => {
     await expect(activityRow(testUserPage, worth.id)).toBeVisible();
   });
 });
+
+for (const selected of ["default", "clicked", "mobile"] as const) {
+  test(`reply retains the ${selected} item until Activity is left`, async ({
+    testUserPage,
+    seeded,
+  }) => {
+    const item = selected === "default" ? seeded.newer : seeded.older;
+    if (selected === "mobile") await testUserPage.setViewportSize({ width: 390, height: 844 });
+    await openActivity({ page: testUserPage });
+    const rows = activityList(testUserPage, "needsYou").locator("[data-activity-row]");
+    await expect(rows).toHaveCount(2);
+    const originalOrder = await rows.evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-activity-row")),
+    );
+    if (selected !== "default") await activityRow(testUserPage, item.id).click();
+    const pane = activityLive(testUserPage, "conversation");
+    const reply = `Handled from Activity ${shortId()}`;
+    const selectedConversation = pane.locator(
+      conversationPane(
+        testUserPage,
+        item.id === seeded.older.id ? seeded.olderConversation.id : seeded.newerConversation.id,
+      ),
+    );
+    await sendChatMessage({
+      composer: paneComposer(pane),
+      text: reply,
+    });
+    await expect.poll(async () => (await item.getState()).state).toBe("done");
+    await expect(testUserPage).toHaveURL((url) => url.searchParams.get("item") === item.id);
+    await expect(selectedConversation).toBeVisible();
+    await expect(selectedConversation.getByText(reply, { exact: true })).toBeVisible();
+    if (selected === "mobile")
+      await pane.getByRole("button", { name: "Back", exact: true }).click();
+    else await expect(sidebarActivityBadge(testUserPage)).toHaveText("1");
+    await expect(activityRow(testUserPage, item.id)).toHaveAttribute("aria-current", "true");
+    await expect
+      .poll(() =>
+        rows.evaluateAll((elements) =>
+          elements.map((element) => element.getAttribute("data-activity-row")),
+        ),
+      )
+      .toEqual(originalOrder);
+    await expect(activityRow(testUserPage, item.id).locator("[data-row-title]")).toHaveClass(
+      /text-muted-foreground/,
+    );
+    await expect(activityRow(testUserPage, item.id).getByText("Done", { exact: true })).toHaveCount(
+      0,
+    );
+    if (selected === "clicked") {
+      await doneButton(testUserPage).click();
+      await expect(activityRow(testUserPage, item.id)).toHaveCount(0);
+      await undoLine(testUserPage, item.title)
+        .getByRole("button", { name: "Undo", exact: true })
+        .click();
+      await expect(activityRow(testUserPage, item.id)).toBeVisible();
+      await expect(sidebarActivityBadge(testUserPage)).toHaveText("1");
+      expect((await item.getState()).state).toBe("done");
+      await expect
+        .poll(() =>
+          rows.evaluateAll((elements) =>
+            elements.map((element) => element.getAttribute("data-activity-row")),
+          ),
+        )
+        .toEqual(originalOrder);
+    }
+    if (selected === "mobile") {
+      await activityRow(testUserPage, item.id).click();
+      await expect(pane).toBeVisible();
+      await pane.getByRole("button", { name: "Back", exact: true }).click();
+    }
+    const other = item.id === seeded.older.id ? seeded.newer : seeded.older;
+    await activityRow(testUserPage, other.id).click();
+    if (selected === "mobile")
+      await pane.getByRole("button", { name: "Back", exact: true }).click();
+    await activityRow(testUserPage, item.id).click();
+    await expect(selectedConversation).toBeVisible();
+    if (selected === "mobile")
+      await pane.getByRole("button", { name: "Back", exact: true }).click();
+    await activityTab(testUserPage, "worthKnowing").click();
+    await activityTab(testUserPage, "needsYou").click();
+    await expect(activityRow(testUserPage, item.id)).toBeVisible();
+    await testUserPage.reload();
+    await expect(activityRow(testUserPage, item.id)).toHaveCount(0);
+  });
+}

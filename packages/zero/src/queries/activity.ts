@@ -23,28 +23,34 @@ const pageArgs = <A, I>(cursor: Schema.Schema<A, I>) =>
     limit: Schema.Number,
     dir: PaginationDir,
     start: Schema.optional(cursor),
+    excludeIds: Schema.optional(Schema.Array(Schema.String)),
   });
 
 const myItems = (ctx: SessionCtx) => builder.activityItem.where("memberId", "=", ctx.memberId);
 
 export const activityQueries = {
-  needsYou: defineQuery(pageArgs(NeedsYouCursor), ({ args: { limit, dir, start }, ctx }) => {
-    const order = dir === "forward" ? "asc" : "desc";
-    const ordered = withActivityItemContext(ctx)(
-      myItems(ctx)
-        .where("tier", "=", "needsYou")
-        .where("state", "IN", [...VISIBLE_STATES])
-        .orderBy("urgency", order)
-        .orderBy("reasonAt", order)
-        .orderBy("id", order)
-        .limit(limit),
-    );
+  needsYou: defineQuery(
+    pageArgs(NeedsYouCursor),
+    ({ args: { limit, dir, start, excludeIds }, ctx }) => {
+      const order = dir === "forward" ? "asc" : "desc";
+      const ordered = withActivityItemContext(ctx)(
+        myItems(ctx)
+          .where("tier", "=", "needsYou")
+          .where("state", "IN", [...VISIBLE_STATES])
+          .orderBy("urgency", order)
+          .orderBy("reasonAt", order)
+          .orderBy("id", order)
+          .limit(limit),
+      );
 
-    return start ? ordered.start(start) : ordered;
-  }),
+      const filtered = excludeIds?.length ? ordered.where("id", "NOT IN", excludeIds) : ordered;
+
+      return start ? filtered.start(start) : filtered;
+    },
+  ),
   worthKnowing: defineQuery(
     Schema.extend(pageArgs(WorthKnowingCursor), Schema.Struct({ keepSeenSince: Schema.Number })),
-    ({ args: { limit, dir, start, keepSeenSince }, ctx }) => {
+    ({ args: { limit, dir, start, keepSeenSince, excludeIds }, ctx }) => {
       const order = dir === "forward" ? "asc" : "desc";
       const ordered = withActivityItemContext(ctx)(
         myItems(ctx)
@@ -60,8 +66,13 @@ export const activityQueries = {
           .limit(limit),
       );
 
-      return start ? ordered.start(start) : ordered;
+      const filtered = excludeIds?.length ? ordered.where("id", "NOT IN", excludeIds) : ordered;
+
+      return start ? filtered.start(start) : filtered;
     },
+  ),
+  retained: defineQuery(Schema.Struct({ ids: Schema.Array(Schema.String) }), ({ args, ctx }) =>
+    withActivityItemContext(ctx)(myItems(ctx).where("id", "IN", args.ids)),
   ),
   byId: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     withActivityItemContext(ctx)(myItems(ctx).where("id", "=", id)).one(),

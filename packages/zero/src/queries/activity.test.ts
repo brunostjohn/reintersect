@@ -98,6 +98,13 @@ describe("activity.needsYou", () => {
 
           expect(rows.map(({ id }) => id)).toStrictEqual([urgent, newer, older]);
           expect(rows[0]?.circle?.id).toBe(ALL_HANDS_TEAM_ID);
+          const withoutOpened = yield* runZQL(
+            activityQueries.needsYou.fn({
+              args: { limit: 30, dir: "backward", excludeIds: [newer] },
+              ctx: BRUNO_CTX,
+            }),
+          );
+          expect(withoutOpened.map(({ id }) => id)).toEqual([urgent, older]);
         }),
       ),
     { timeout: 30_000 },
@@ -260,6 +267,42 @@ describe("activity items about a chat message", () => {
 
           expect(row?.id).toBeDefined();
           expect(row?.message ?? null).toBeNull();
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("activity.retained", () => {
+  it.effect(
+    "retains requested done rows without admitting another member's items or changing pending counts",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const done = yield* seedItem({
+            subjectId: "retained-done",
+            tier: "needsYou",
+            state: "done",
+            minutes: 1,
+          });
+          const other = yield* seedItem({
+            memberId: FABIA_MEMBER_ID,
+            subjectId: "other-done",
+            tier: "needsYou",
+            state: "done",
+            minutes: 1,
+          });
+          yield* seedItem({
+            subjectId: "unrequested-done",
+            tier: "needsYou",
+            state: "done",
+            minutes: 1,
+          });
+          const rows = yield* runZQL(
+            activityQueries.retained.fn({ args: { ids: [done, other] }, ctx: BRUNO_CTX }),
+          );
+          expect(rows.map(({ id }) => id)).toEqual([done]);
+          expect(yield* needsYou).toEqual([]);
         }),
       ),
     { timeout: 30_000 },

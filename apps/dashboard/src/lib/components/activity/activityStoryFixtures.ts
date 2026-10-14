@@ -3,7 +3,7 @@
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
 import type { ConversationSpec } from "$lib/components/circleChat/pane/paneStoryFixtures";
 import type { ActivityItemSource } from "./activityEntry";
-import { Array, Option, Predicate } from "effect";
+import { Array, Option, Predicate, Schema } from "effect";
 import { commentIdOf, personIn } from "$lib/components/circleChat/pane/paneStoryFixtures";
 import {
   DECIDED,
@@ -388,7 +388,16 @@ const listView = ({ state, rows, hidden, args }: ListViewOptions) => {
   if (state === "loading") return LOADING_MANY;
   if (state === "error") return FAILED;
 
-  const visible = rows.filter((row) => !hidden.has(row.id));
+  const excluded = Schema.decodeUnknownOption(
+    Schema.Struct({ excludeIds: Schema.Array(Schema.String) }),
+  )(args);
+  const visible = rows.filter(
+    (row) =>
+      !(
+        hidden.has(row.id) ||
+        Option.exists(excluded, ({ excludeIds }) => excludeIds.includes(row.id))
+      ),
+  );
 
   return view(pageOf(state === "empty" ? [] : visible, args));
 };
@@ -401,6 +410,17 @@ export const activityViewFor =
 
     const listed = state === "subjects" ? "subjects" : "ready";
 
+    if (name === "activity.retained") {
+      const decoded = Schema.decodeUnknownOption(
+        Schema.Struct({ ids: Schema.Array(Schema.String) }),
+      )(args);
+      return view(
+        Option.match(decoded, {
+          onNone: () => [],
+          onSome: ({ ids }) => ALL.filter((row) => ids.includes(row.id)),
+        }),
+      );
+    }
     if (name === "activity.needsYouCount") {
       return view(
         state === "empty" ? [] : LISTS.needsYou[listed].filter((row) => !hidden.has(row.id)),

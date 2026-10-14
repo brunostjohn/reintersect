@@ -646,8 +646,9 @@ export const getActivityNeedsYouPageQuery = ({
   limit,
   dir,
   start,
+  excludeIds,
 }: Parameters<typeof queries.activity.needsYou>[0]) =>
-  queries.activity.needsYou({ limit, dir, start });
+  queries.activity.needsYou({ limit, dir, start, ...(excludeIds?.length ? { excludeIds } : {}) });
 
 export const getInitialActivityNeedsYouQuery = () =>
   getActivityNeedsYouPageQuery({ limit: ACTIVITY_PAGE_SIZE, dir: "backward", start: null });
