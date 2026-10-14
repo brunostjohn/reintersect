@@ -22,7 +22,7 @@ import { getMeilisearchClient } from "$lib/search/meiliClient";
 import { buildMentionQueries, MENTION_FEDERATION_LIMIT } from "$lib/search/meiliQueries";
 import { resultKey } from "$lib/search/types";
 import { getDefaultMentionItems } from "./defaultMentionItems";
-import { matchPriority } from "./mentionRanking";
+import { matchPriority, PERSON_FRECENCY_BOOST, relevanceTier } from "./mentionRanking";
 
 interface MentionAuthContext {
   memberId: string;
@@ -152,10 +152,13 @@ const rankMentions = ({ items, query, frecency }: RankMentionsOptions) =>
   items
     .map((item) => ({
       item,
+      tier: relevanceTier(item, query),
       priority: matchPriority(item, query),
-      score: frecency.scoreFor(frecencyKeyOf(item), query),
+      score:
+        frecency.scoreFor(frecencyKeyOf(item), query) +
+        (item.type === "person" ? PERSON_FRECENCY_BOOST : 0),
     }))
-    .toSorted((a, b) => a.priority - b.priority || b.score - a.score)
+    .toSorted((a, b) => a.tier - b.tier || b.score - a.score || a.priority - b.priority)
     .map(({ item }) => item);
 
 interface SearchIndexesOptions {

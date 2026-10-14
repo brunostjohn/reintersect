@@ -1,10 +1,17 @@
 import type { MentionSuggestionItem } from "@reintersect/tiptap-svelte";
+import { MATCH_EXACT, MATCH_WORD_PREFIX, matchQuality } from "$lib/search/textMatch";
 
-export const matchPriority = ({ text }: Pick<MentionSuggestionItem, "text">, query: string) => {
-  const normalizedText = text.trim().toLocaleLowerCase();
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+type RankedText = Pick<MentionSuggestionItem, "text">;
 
-  if (normalizedText === normalizedQuery) return 0;
-  if (normalizedText.startsWith(normalizedQuery)) return 1;
+export const PERSON_FRECENCY_BOOST = 150;
+
+export const matchPriority = ({ text }: RankedText, query: string) =>
+  MATCH_EXACT - matchQuality(text, query);
+
+export const relevanceTier = ({ text }: RankedText, query: string) => {
+  const quality = matchQuality(text, query);
+
+  if (quality === MATCH_EXACT) return 0;
+  if (quality >= MATCH_WORD_PREFIX) return 1;
   return 2;
 };

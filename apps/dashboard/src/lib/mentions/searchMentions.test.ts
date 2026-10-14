@@ -1,6 +1,7 @@
 import type { Hit } from "meilisearch";
 import type { CircleMembershipRow, PersonRow } from "$lib/search/zeroInstant.svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mergeRosterMentions } from "./rosterMentions";
 import { createMentionInstant, createMentionSearch } from "./searchMentions";
 
 const { multiSearch } = vi.hoisted(() => ({
@@ -200,7 +201,7 @@ describe("createMentionSearch", () => {
     ]);
   });
 
-  it("preserves federation order within each literal-match tier without frecency", async () => {
+  it("prioritizes people while preserving federation order within each tier", async () => {
     multiSearch.mockResolvedValueOnce({
       hits: [
         postHit("post-prefix", "Ada planning"),
@@ -232,14 +233,70 @@ describe("createMentionSearch", () => {
     })("Ada");
 
     expect(results.map(({ id }) => id)).toEqual([
-      "post-prefix",
-      "circle-prefix",
       "person-prefix",
       "person-other",
+      "post-prefix",
+      "circle-prefix",
     ]);
   });
 
-  it("hoists frecent items within their literal-match tier", async () => {
+  it("ranks a person matched by surname above content titled with the query", async () => {
+    multiSearch.mockResolvedValueOnce({
+      hits: [postHit("post-prefix", "Powers roadmap"), postHit("post-word", "Q4 powers review")],
+    });
+
+    const people = [person("member-1", "Austin Powers")];
+    const results = await searchWith({ people })("powers");
+    const instant = createMentionInstant({
+      auth,
+      people: () => people,
+      circles: () => [],
+      frecency: noFrecency,
+      imageResolver: () => undefined,
+      agentConversationsEnabled: () => true,
+    })("powers");
+
+    expect(results.map(({ id }) => id)).toEqual(["member-1", "post-prefix", "post-word"]);
+    expect(instant.map(({ id }) => id)).toEqual(["member-1"]);
+    expect(
+      mergeRosterMentions({
+        items: results,
+        candidates: [
+          {
+            actorId: null,
+            item: { id: "roster-person", type: "person", text: "Sam Powers" },
+          },
+        ],
+        query: "powers",
+      }).map(({ id }) => id),
+    ).toEqual(["member-1", "roster-person", "post-prefix", "post-word"]);
+  });
+
+  it("lets repeatedly picked content outrank a person in the same tier", async () => {
+    multiSearch.mockResolvedValueOnce({
+      hits: [postHit("post-prefix", "Powers roadmap")],
+    });
+
+    const results = await searchWith({
+      people: [person("member-1", "Austin Powers")],
+      scores: { "post:post-prefix": 300, "member:member-1": 200 },
+    })("powers");
+
+    expect(results.map(({ id }) => id)).toEqual(["member-1", "post-prefix"]);
+
+    multiSearch.mockResolvedValueOnce({
+      hits: [postHit("post-prefix", "Powers roadmap")],
+    });
+
+    const coldPerson = await searchWith({
+      people: [person("member-1", "Austin Powers")],
+      scores: { "post:post-prefix": 300 },
+    })("powers");
+
+    expect(coldPerson.map(({ id }) => id)).toEqual(["post-prefix", "member-1"]);
+  });
+
+  it("keeps people ahead of frecent content within their literal-match tier", async () => {
     multiSearch.mockResolvedValueOnce({
       hits: [
         postHit("post-a", "Ada alpha"),
@@ -257,8 +314,8 @@ describe("createMentionSearch", () => {
 
     expect(results.map(({ id }) => id)).toEqual([
       "post-exact",
-      "post-c",
       "member-1",
+      "post-c",
       "post-a",
       "post-b",
     ]);

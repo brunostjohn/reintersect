@@ -4,7 +4,7 @@ import type { ChatRosterMember, ChatRosterPeer } from "$lib/components/connect/r
 import { ConnectChatProviderSchema } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 import { rosterMentionLabel } from "$lib/components/connect/roster/rosterPeers";
-import { matchPriority } from "./mentionRanking";
+import { matchPriority, relevanceTier } from "./mentionRanking";
 
 const RosterMentionIdSchema = Schema.TemplateLiteralParser(
   "roster:",
@@ -84,9 +84,19 @@ export const mergeRosterMentions = ({ items, candidates, query }: MergeRosterMen
     .filter(({ actorId }) => actorId === null || !listedPeople.has(actorId))
     .map(({ item }) => item);
 
-  if (unlisted.length === 0) return [...items];
+  return unlisted
+    .toSorted((a, b) => matchPriority(a, query) - matchPriority(b, query))
+    .reduce(
+      (merged, item) => {
+        const tier = relevanceTier(item, query);
+        const position = merged.findIndex((existing) => {
+          const existingTier = relevanceTier(existing, query);
 
-  return [...items, ...unlisted].toSorted(
-    (a, b) => matchPriority(a, query) - matchPriority(b, query),
-  );
+          return existingTier > tier || (existingTier === tier && existing.type !== "person");
+        });
+
+        return merged.toSpliced(position === -1 ? merged.length : position, 0, item);
+      },
+      [...items],
+    );
 };

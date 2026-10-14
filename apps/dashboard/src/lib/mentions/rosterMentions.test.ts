@@ -101,12 +101,12 @@ describe("rosterMentionCandidates", () => {
 
     expect(mergeRosterMentions({ items, candidates, query: "a" }).map(({ id }) => id)).toEqual([
       "actor-ada",
-      "actor-grace",
       `roster:discord:${PEER.id}:1104`,
+      "actor-grace",
     ]);
   });
 
-  it("ranks roster people by how well their names match, after equal matches already listed", () => {
+  it("preserves ranked people while inserting roster people before weaker matches", () => {
     const candidates = rosterMentionCandidates({ peer: PEER, rows: ROWS });
     const items = [
       { id: "member-lady-ada", type: "person" as const, text: "Lady Ada" },
@@ -114,11 +114,47 @@ describe("rosterMentionCandidates", () => {
     ];
 
     expect(mergeRosterMentions({ items, candidates, query: "ada" }).map(({ id }) => id)).toEqual([
+      "member-lady-ada",
       "member-ada-king",
       `roster:discord:${PEER.id}:1103`,
-      "member-lady-ada",
       `roster:discord:${PEER.id}:1104`,
     ]);
+  });
+
+  it("keeps surname matches above content when roster people arrive", () => {
+    const items = [
+      { id: "austin", type: "person" as const, text: "Austin Powers" },
+      { id: "post", type: "post" as const, text: "Powers roadmap" },
+    ];
+    const candidates = [
+      {
+        actorId: null,
+        item: { id: "roster-person", type: "person" as const, text: "Sam Powers" },
+      },
+    ];
+
+    expect(mergeRosterMentions({ items, candidates, query: "powers" }).map(({ id }) => id)).toEqual(
+      ["austin", "roster-person", "post"],
+    );
+  });
+
+  it("preserves parent frecency ordering and exact matches when inserting roster people", () => {
+    const items = [
+      { id: "exact", type: "post" as const, text: "Powers" },
+      { id: "frecent", type: "post" as const, text: "Powers roadmap" },
+      { id: "austin", type: "person" as const, text: "Austin Powers" },
+    ];
+    const candidates = [
+      {
+        actorId: null,
+        item: { id: "roster-person", type: "person" as const, text: "Sam Powers" },
+      },
+    ];
+
+    const merged = mergeRosterMentions({ items, candidates, query: "powers" });
+
+    expect(merged.map(({ id }) => id)).toEqual(["exact", "roster-person", "frecent", "austin"]);
+    expect(merged.filter(({ id }) => id !== "roster-person")).toEqual(items);
   });
 
   it("keeps the listed order when the roster adds nobody", () => {
