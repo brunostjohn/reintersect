@@ -9,6 +9,7 @@
   import { cn, mergeProps } from "@reintersect/ui/utils";
   import { onDestroy, type Snippet } from "svelte";
   import { useHydratedIsPhone } from "#svelte/hydratedIsPhone.svelte.ts";
+  import InlineLinkContextMenu from "#svelte/nodes/InlineLinkContextMenu.svelte";
   import { mentionChipClass } from "./chipClass.ts";
 
   interface Props {
@@ -67,6 +68,7 @@
     status === "available" && href !== undefined && onActivate !== undefined,
   );
   let open = $state(false);
+  let menuOpen = $state(false);
   let closeTimer: number | undefined;
 
   const cancelScheduledClose = () => {
@@ -76,12 +78,14 @@
   };
 
   const setOpen = (nextOpen: boolean) => {
+    if (nextOpen && menuOpen) return;
     if (nextOpen) cancelScheduledClose();
     open = nextOpen;
     onDetailsActiveChange?.(nextOpen);
   };
 
   const beginDetails = () => {
+    if (menuOpen) return;
     cancelScheduledClose();
     onDetailsActiveChange?.(true);
   };
@@ -95,6 +99,8 @@
   };
 
   const focusDetails = () => {
+    if (isPhone.current) return;
+
     cancelScheduledClose();
     setOpen(true);
   };
@@ -159,6 +165,9 @@
       <CircleHelp class="size-3" aria-hidden="true" />
     </span>
   {/if}
+{/snippet}
+
+{#snippet mentionDetails()}
   {#if isPhone.current}
     <Drawer.Content class="max-h-[85dvh] overflow-hidden">
       <Drawer.Title class="sr-only">
@@ -191,7 +200,7 @@
       {#snippet child(_trigger)}
         {@render mentionTrigger(_trigger.props)}
       {/snippet}
-    </Drawer.Trigger>
+    </Drawer.Trigger>{@render mentionDetails()}
   </Drawer.Root>
 {:else}
   <HoverCard.Root bind:open={() => open, setOpen} openDelay={750} closeDelay={120}>
@@ -199,7 +208,7 @@
       {#snippet child(_trigger)}
         {@render mentionTrigger(_trigger.props)}
       {/snippet}
-    </HoverCard.Trigger>
+    </HoverCard.Trigger>{@render mentionDetails()}
   </HoverCard.Root>
 {/if}
 
@@ -220,30 +229,44 @@
     onblur: scheduleClose,
     onclick: activate,
   })}
-  {#if isPhone.current}
-    <button
-      {...mergedTriggerProps}
-      {...clipboardAttrs}
-      type="button"
-      class={chipClass}
-      aria-label={m.mentions_shell_chip_label({ typeLabel, label: accessibleLabel })}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-    >
-      {@render mentionContent()}
-    </button>
-  {:else}
-    <a
-      {...mergedTriggerProps}
-      {...clipboardAttrs}
-      href={actionable ? href : undefined}
-      draggable="false"
-      class={chipClass}
-      aria-label={m.mentions_shell_chip_label({ typeLabel, label: accessibleLabel })}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-    >
-      {@render mentionContent()}
-    </a>
-  {/if}
+  <InlineLinkContextMenu
+    href={actionable ? href : undefined}
+    disabled={isPhone.current}
+    onOpenChange={(next) => {
+      menuOpen = next;
+      if (next) {
+        cancelScheduledClose();
+        setOpen(false);
+      }
+    }}
+  >
+    {#snippet children(menuProps, menu)}
+      {#if isPhone.current}
+        <button
+          {...mergeProps(mergedTriggerProps, menuProps)}
+          {...clipboardAttrs}
+          type="button"
+          class={chipClass}
+          aria-label={m.mentions_shell_chip_label({ typeLabel, label: accessibleLabel })}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+        >
+          {@render mentionContent()}{@render menu()}
+        </button>
+      {:else}
+        <a
+          {...mergeProps(mergedTriggerProps, menuProps)}
+          {...clipboardAttrs}
+          href={actionable ? href : undefined}
+          draggable="false"
+          class={chipClass}
+          aria-label={m.mentions_shell_chip_label({ typeLabel, label: accessibleLabel })}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+        >
+          {@render mentionContent()}{@render menu()}
+        </a>
+      {/if}
+    {/snippet}
+  </InlineLinkContextMenu>
 {/snippet}

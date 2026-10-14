@@ -59,6 +59,33 @@ afterEach(async () => {
 });
 
 describe("MentionShell", () => {
+  it("keeps the mobile drawer closed when focus returns to its trigger", () => {
+    vi.useFakeTimers();
+    phoneState.current = true;
+    const component = mount(MentionShellHarness, { target: document.body });
+    mounted.push(component);
+    flushSync();
+
+    const trigger = document.querySelector<HTMLElement>(".mention-chip");
+    trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    flushSync();
+    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+
+    trigger?.dispatchEvent(new FocusEvent("blur"));
+    vi.advanceTimersByTime(120);
+    flushSync();
+    expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+
+    trigger?.dispatchEvent(new FocusEvent("focus"));
+    flushSync();
+    expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+    expect(component.getDetailsActive()).toBe(false);
+
+    trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    flushSync();
+    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("keeps the mobile drawer open after the press-release-click sequence", () => {
     vi.useFakeTimers();
     phoneState.current = true;

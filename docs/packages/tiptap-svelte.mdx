@@ -482,6 +482,14 @@ Every chip pill, the Removed one and the provider status one, shares
 (`text-[0.75em] leading-[1.35]`) rather than rem-locked, so the badge hugs its own cap height and
 keeps the same relation to the chip label at every body size instead of drifting with it.
 
+Desktop mentions and inline reference chips share `InlineLinkContextMenu` for Copy link and
+Open in new tab. Mentions expose these actions only after their destination is available;
+references use the node's URL. Narrow layouts keep their preview drawer interaction.
+Preview content must remain under its own hover-card or drawer root, outside the context-menu
+provider, so floating positioning uses the chip anchor. Drawer focus restoration must not reopen
+the preview. Keep trigger and portaled preview siblings adjacent in markup to avoid adding text
+whitespace to the document's anchor projection.
+
 `PasteExternalReferenceLinks` runs before internal mention-link resolution in posts, comments,
 messages, and agent prompts. An exact Linear issue URL, GitHub URL or Granola note URL becomes an
 atom immediately. A standalone

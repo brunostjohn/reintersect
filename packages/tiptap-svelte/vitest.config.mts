@@ -38,7 +38,7 @@ export default defineConfig({
             "./src/testSetup/videoPlayerMock.ts",
             "./src/testSetup/overlayLeavesMock.ts",
           ],
-          server: { deps: { inline: ["photoswipe", "bits-ui", "blobatar"] } },
+          server: { deps: { inline: ["photoswipe", "bits-ui", "blobatar", "vaul-svelte"] } },
         },
       },
       {

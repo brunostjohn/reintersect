@@ -6,6 +6,7 @@
   import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
   import { cn, mergeProps } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
+  import InlineLinkContextMenu from "#svelte/nodes/InlineLinkContextMenu.svelte";
   import { useExternalReferenceAdapter } from "./adapter";
   import Preview from "./Preview.svelte";
   import { referencePresentation } from "./presentation";
@@ -47,6 +48,8 @@
     preview: () => hover.open,
     fallback: () => fallback,
   });
+
+  let menuOpen = $state(false);
 
   const presentation = $derived(referencePresentation(attrs));
   const accessibleLabel = $derived(
@@ -117,32 +120,40 @@
 
 {#snippet chip(rawTriggerProps: Record<string, unknown>)}
   {@const { role: _role, "aria-haspopup": _hasPopup, "aria-expanded": _expanded, onfocus: _focus, onblur: _blur, ...triggerProps } = rawTriggerProps}
-  <!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: The dynamic element is a native button or anchor. -->
-  <svelte:element
-    {@attach intent.attach}
-    this={editable ? "button" : "a"}
-    bind:this={hover.trigger}
-    {...mergeProps(triggerProps, { onclick: activate, onauxclick: activateAuxiliary, onfocus: hover.focus, onblur: hover.blur, onkeydown: hover.keydown, onpointerenter: hover.pointerEnter, onpointerleave: hover.pointerLeave })}
-    data-type="externalReference"
-    data-provider={attrs.provider}
-    data-identifier={attrs.identifier}
-    data-url={attrs.url}
-    data-title={attrs.title ?? undefined}
-    type={editable ? "button" : undefined}
-    href={editable ? undefined : attrs.url}
-    target={editable ? undefined : "_blank"}
-    rel={editable ? undefined : "noopener noreferrer"}
-    draggable="false"
-    class={cn(size === "compact" ? REFERENCE_CHIP_COMPACT_CLASS : REFERENCE_CHIP_CLASS, className)}
-    aria-label={m.editor_references_chip_label({
+  <InlineLinkContextMenu
+    href={attrs.url}
+    disabled={isPhone.current}
+    onOpenChange={(open) => { menuOpen = open; if (open) hover.setOpen(false); }}
+  >
+    {#snippet children(menuProps, menu)}
+      <!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: The dynamic element is a native button or anchor. -->
+      <svelte:element
+        {@attach intent.attach}
+        this={editable ? "button" : "a"}
+        bind:this={hover.trigger}
+        {...mergeProps(triggerProps, menuProps, { onclick: activate, onauxclick: activateAuxiliary, onfocus: () => { if (!menuOpen) hover.focus(); }, onblur: hover.blur, onkeydown: hover.keydown, onpointerenter: (event: PointerEvent) => { if (!menuOpen) hover.pointerEnter(event); }, onpointerleave: hover.pointerLeave })}
+        data-type="externalReference"
+        data-provider={attrs.provider}
+        data-identifier={attrs.identifier}
+        data-url={attrs.url}
+        data-title={attrs.title ?? undefined}
+        type={editable ? "button" : undefined}
+        href={editable ? undefined : attrs.url}
+        target={editable ? undefined : "_blank"}
+        rel={editable ? undefined : "noopener noreferrer"}
+        draggable="false"
+        class={cn(size === "compact" ? REFERENCE_CHIP_COMPACT_CLASS : REFERENCE_CHIP_CLASS, className)}
+        aria-label={m.editor_references_chip_label({
       provider: presentation.providerName,
       typeLabel: presentation.typeLabel,
       label: accessibleLabel,
     })}
-    aria-haspopup="dialog"
-    aria-expanded={hover.open}
-    aria-busy={reference.fetching ? "true" : undefined}
-  >
-    <ReferenceChipContent {...attrs} {label} {reference} {size} />
-  </svelte:element>
+        aria-haspopup="dialog"
+        aria-expanded={hover.open}
+        aria-busy={reference.fetching ? "true" : undefined}
+      >
+        <ReferenceChipContent {...attrs} {label} {reference} {size} />{@render menu()}
+      </svelte:element>
+    {/snippet}
+  </InlineLinkContextMenu>
 {/snippet}
