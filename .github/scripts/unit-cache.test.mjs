@@ -77,3 +77,33 @@ test("artifact collection includes cached package reports and retains the shard 
   assert.match(workflow, /if \[ "\$SHARDS_RESULT" != "success" \]/);
   assert.match(read(".gitignore"), /^test-reports\/$/m);
 });
+
+test("effect build excludes its overridden heap option from the cache key", () => {
+  const {
+    tasks: { build: rootBuild },
+  } = config("turbo.json");
+  const {
+    tasks: { build: dashboardBuild },
+  } = config("apps/dashboard/turbo.json");
+  const {
+    tasks: { build: effectBuild },
+  } = config("packages/effect/turbo.json");
+  const effectBuildScript = config("packages/effect/package.json").scripts.build;
+
+  assert.ok(rootBuild.env.includes("NODE_OPTIONS"));
+  assert.ok(dashboardBuild.env.includes("NODE_OPTIONS"));
+  assert.ok(effectBuild.env.includes("$TURBO_EXTENDS$"));
+  assert.ok(effectBuild.env.includes("!NODE_OPTIONS"));
+  assert.equal(effectBuildScript, "NODE_OPTIONS=--max-old-space-size=8192 tsdown");
+
+  for (const owner of ["apps/backend", "apps/background-jobs"]) {
+    const {
+      tasks: {
+        build: { env },
+      },
+    } = config(`${owner}/turbo.json`);
+
+    assert.ok(env.includes("BUN_VERSION"), `${owner}: BUN_VERSION`);
+    assert.ok(env.includes("RAILWAY_GIT_COMMIT_SHA"), `${owner}: RAILWAY_GIT_COMMIT_SHA`);
+  }
+});

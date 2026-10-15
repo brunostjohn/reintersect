@@ -5,6 +5,12 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 
 `packages/effect` provides shared Effect services, errors, schemas, utility functions, and test layers.
 
+## Build cache
+
+The package build script sets `NODE_OPTIONS=--max-old-space-size=8192` for `tsdown`. Its Turbo task
+excludes the ambient `NODE_OPTIONS` value from its cache key because the build command supplies its
+own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
+
 ## Export surface
 
 - `@reintersect/effect`

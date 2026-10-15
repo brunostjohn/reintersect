@@ -212,8 +212,12 @@ Backend and worker builds compile Bun binaries. Their CI build cache keys includ
 set from the installed `setup-bun` version in the PR build and both deployment preparation jobs.
 The PR build pins the same Bun version as those deployment jobs. Changing Bun therefore invalidates
 cached CI binaries. For local binary builds, supply `BUN_VERSION=$(bun --version)` before invoking
-Turbo; an unset local value does not share a key with a versioned CI build. `NODE_OPTIONS` hashing
-is unchanged.
+Turbo; an unset local value does not share a key with a versioned CI build.
+
+Build task hashes retain `NODE_OPTIONS` because options such as custom module conditions can change
+outputs. The `@reintersect/effect` package build sets its own `NODE_OPTIONS` heap limit, so its
+package-level Turbo config removes the outer value from that task's hash. Backend and worker build
+hashes continue to include `BUN_VERSION` and `RAILWAY_GIT_COMMIT_SHA`.
 
 ## Graphite and commits
 
