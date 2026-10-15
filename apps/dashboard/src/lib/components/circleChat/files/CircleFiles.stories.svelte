@@ -158,10 +158,16 @@
 
 <Story name="Photos and videos" args={{ theme: "dark" }} parameters={filesPage("media")} />
 
-<Story name="3,000 photos" args={{ theme: "dark", photos: MANY }} parameters={filesPage("media")} />
+<Story
+  name="3,000 photos"
+  exportName="ThreeThousandPhotos"
+  args={{ theme: "dark", photos: MANY }}
+  parameters={filesPage("media")}
+/>
 
 <Story
   name="3,000 photos, paging down"
+  exportName="ThreeThousandPhotosPagingDown"
   args={{ theme: "dark", photos: MANY }}
   parameters={filesPage("media")}
   play={pageThrough("data-media-tile", "photo-archive-")}
@@ -169,6 +175,7 @@
 
 <Story
   name="3,000 photos in all files"
+  exportName="ThreeThousandPhotosInAllFiles"
   args={{ theme: "light", photos: MANY }}
   play={pageThrough("data-media-tile", "photo-archive-")}
 />

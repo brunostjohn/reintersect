@@ -12,6 +12,7 @@ interface ManagedCircle {
   name: string;
   slug: string;
   visibility: string;
+  external: boolean;
 }
 
 const mocks = vi.hoisted(() => ({
@@ -189,7 +190,9 @@ describe("usePaletteActions", () => {
   it("adds workspace admin pages, managed circles, and the active circle's settings", () => {
     live.admin = true;
     live.activeCircleId = "circle-1";
-    live.managed = [{ emoji: "🎨", name: "Design", slug: "design", visibility: "public" }];
+    live.managed = [
+      { emoji: "🎨", name: "Design", slug: "design", visibility: "public", external: false },
+    ];
     live.circles = [
       { role: "admin", team: { id: "circle-1", emoji: "🎨", name: "Design", slug: "design" } },
     ];

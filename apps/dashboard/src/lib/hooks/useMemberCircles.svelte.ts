@@ -36,6 +36,7 @@ class MemberCirclesStore {
               name: peer?.displayName ?? team.name,
               slug: team.slug,
               visibility: team.visibility,
+              external: team.external,
               peer,
               connection: circleConnectionMark({ connection, external: team.external }),
             },

@@ -59,6 +59,7 @@ interface GetSettingsNavigationOptions {
 }
 
 export interface MemberCircleNavigationItem {
+  external: boolean;
   emoji: string;
   name: string;
   slug: string;
@@ -239,22 +240,29 @@ export const getSettingsNavigation = ({
       },
     ],
   },
-  ...(memberCircles.length > 0
-    ? [
-        {
-          id: "circles",
-          name: m.settings_user_nav_your_circles(),
-          subsections: memberCircles.map(({ emoji, name, slug, visibility, peer, connection }) => ({
-            id: `circle-${slug}`,
-            name,
-            ...(peer === undefined ? { emoji } : { peer }),
-            href: `/settings/circle/${slug}`,
-            visibility,
-            connection,
-          })),
-        },
-      ]
-    : []),
+  ...[
+    { id: "circles", name: m.settings_user_nav_your_circles(), external: false },
+    { id: "external-circles", name: m.settings_user_nav_external_circles(), external: true },
+  ].flatMap(({ id, name: groupName, external }) => {
+    const circles = memberCircles.filter((circle) => circle.external === external);
+
+    return circles.length > 0
+      ? [
+          {
+            id,
+            name: groupName,
+            subsections: circles.map(({ emoji, name, slug, visibility, peer, connection }) => ({
+              id: `circle-${slug}`,
+              name,
+              ...(peer === undefined ? { emoji } : { peer }),
+              href: `/settings/circle/${slug}`,
+              visibility,
+              connection,
+            })),
+          },
+        ]
+      : [];
+  }),
   {
     id: "developer",
     name: m.settings_user_nav_developer(),

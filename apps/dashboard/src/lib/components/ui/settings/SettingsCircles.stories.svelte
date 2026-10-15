@@ -27,6 +27,8 @@
   name="Connected, paused, external and private circles"
   play={async ({ canvasElement }) => {
   const canvas = within(canvasElement);
+  await expect(canvas.getByText("Your circles", { exact: true })).toBeInTheDocument();
+  await expect(canvas.getByText("External circles", { exact: true })).toBeInTheDocument();
   const marks = (name: RegExp) => canvas.getByRole("link", { name }).textContent ?? "";
   await expect(marks(/Rocicorp/)).toContain("Connected circle");
   await expect(marks(/Hooli/)).toContain("Paused");
@@ -43,6 +45,14 @@
   name="Phone, connected, paused, external and private circles"
   args={{ surface: "phone" }}
   globals={phoneViewport}
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const internal = within(canvas.getByRole("navigation", { name: "Your circles settings" }));
+    const external = within(canvas.getByRole("navigation", { name: "External circles settings" }));
+    await expect(internal.getByRole("link", { name: /Design/ })).toBeInTheDocument();
+    await expect(external.getByRole("link", { name: /Launch partners/ })).toBeInTheDocument();
+    await expect(external.queryByRole("link", { name: /Design/ })).not.toBeInTheDocument();
+  }}
 />
 <Story name="Phone, empty" args={{ surface: "phone", state: "empty" }} globals={phoneViewport} />
 <Story

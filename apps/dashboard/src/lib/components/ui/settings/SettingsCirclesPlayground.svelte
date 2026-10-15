@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { OwnConnectPeer } from "@reintersect/connect-svelte/connectIdentity";
   import { Sidebar, setIsPhoneContext } from "@reintersect/ui";
+  import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
@@ -9,6 +10,7 @@
     STORY_REINTERSECT_CIRCLE,
     STORY_SLACK_CIRCLE,
   } from "$lib/components/connect/connectStoryFixtures";
+  import { passportEligibilityQueryKey } from "$lib/components/passport/data/usePassportEligibility.svelte";
   import SettingsSidebar from "$lib/components/ui/sidebar/SettingsSidebar.svelte";
   import SettingsIndex from "./SettingsIndex.svelte";
 
@@ -136,6 +138,10 @@
     return { current: memberships, details: COMPLETE };
   };
 
+  const queryClient = new QueryClient();
+
+  queryClient.setQueryData(passportEligibilityQueryKey(SESSION), { eligible: false });
+  setQueryClientContext(queryClient);
   setContext(AUTH_CTX_KEY, SESSION);
   setIsPhoneContext();
   setStoryZero((queryName) => {

@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { getSettingsNavigation } from "./settingsNavigation";
 
 describe("settings navigation", () => {
+  it("hides both circle groups when there are no memberships", () => {
+    const navigation = getSettingsNavigation({
+      isAdminOrOwner: false,
+      pendingInvitesCount: 0,
+      agentsLabel: "Agents",
+    });
+
+    expect(navigation.map(({ id }) => id)).not.toContain("circles");
+    expect(navigation.map(({ id }) => id)).not.toContain("external-circles");
+  });
+
   it("nests workspace agent settings under the Agents overview", () => {
     const navigation = getSettingsNavigation({
       isAdminOrOwner: true,
@@ -227,18 +238,37 @@ describe("settings navigation", () => {
       pendingInvitesCount: 0,
       agentsLabel: "Agents",
       memberCircles: [
-        { emoji: "🎨", name: "Design", slug: "design", visibility: "public" },
-        { emoji: "🤝", name: "Acme", slug: "ext-acme", visibility: "private", peer, connection },
+        { emoji: "🎨", name: "Design", slug: "design", visibility: "public", external: false },
+        {
+          emoji: "🤝",
+          name: "Acme",
+          slug: "ext-acme",
+          visibility: "private",
+          external: true,
+          peer,
+          connection,
+        },
       ],
     });
     const circles = navigation.find(({ id }) => id === "circles")?.subsections ?? [];
 
     expect(circles).toEqual([
       expect.objectContaining({ id: "circle-design", name: "Design", emoji: "🎨" }),
-      expect.objectContaining({ id: "circle-ext-acme", name: "Acme", peer, connection }),
+    ]);
+    const external = navigation.find(({ id }) => id === "external-circles");
+    expect(external).toMatchObject({
+      name: "External circles",
+      subsections: [
+        expect.objectContaining({ id: "circle-ext-acme", name: "Acme", peer, connection }),
+      ],
+    });
+    expect(navigation.map(({ id }) => id).slice(-3)).toEqual([
+      "circles",
+      "external-circles",
+      "developer",
     ]);
     expect(circles[0]?.connection).toBeUndefined();
-    expect(circles[1]).not.toHaveProperty("emoji");
+    expect(external?.subsections[0]).not.toHaveProperty("emoji");
   });
 
   it("keeps the emoji and the external mark on an external circle with no live connection", () => {
@@ -248,15 +278,23 @@ describe("settings navigation", () => {
       pendingInvitesCount: 0,
       agentsLabel: "Agents",
       memberCircles: [
-        { emoji: "🚀", name: "Launch partners", slug: "launch", visibility: "public", connection },
+        {
+          emoji: "🚀",
+          name: "Launch partners",
+          slug: "launch",
+          visibility: "public",
+          external: true,
+          connection,
+        },
       ],
     });
-    const circles = navigation.find(({ id }) => id === "circles")?.subsections ?? [];
+    const circles = navigation.find(({ id }) => id === "external-circles")?.subsections ?? [];
 
     expect(circles).toEqual([
       expect.objectContaining({ id: "circle-launch", emoji: "🚀", connection }),
     ]);
     expect(circles[0]).not.toHaveProperty("peer");
+    expect(navigation.some(({ id }) => id === "circles")).toBe(false);
   });
 
   it("lists Passport under Personal right after Profile only for an eligible member", () => {
