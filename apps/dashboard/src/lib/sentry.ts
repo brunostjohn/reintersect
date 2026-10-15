@@ -5,38 +5,20 @@ import {
   browserTracingIntegration,
   extraErrorDataIntegration,
   featureFlagsIntegration,
-  replayIntegration,
 } from "@sentry/sveltekit";
-import { Array, Predicate, Record } from "effect";
+import { Predicate, Record } from "effect";
 import hog from "posthog-js";
-import { browser } from "$app/environment";
-import {
-  carriesBearerSecret,
-  redactBearerText,
-  redactBearerValues,
-} from "$lib/analytics/bearerUrls";
-import { filterReplayEvent, isKlipyRequest } from "$lib/analytics/klipyTelemetry";
+import { redactBearerText, redactBearerValues } from "$lib/analytics/bearerUrls";
+import { isKlipyRequest } from "$lib/analytics/klipyTelemetry";
 import { API_URL } from "$lib/constants";
 import { cowsay } from "$lib/logger";
 import { dev } from "$lib/utils";
 import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
 
-const startsOnBearerPage = browser && carriesBearerSecret(window.location.href);
-
-const replay = startsOnBearerPage
-  ? undefined
-  : replayIntegration({ beforeAddRecordingEvent: filterReplayEvent });
-
 const bearerRedactionIntegration = {
   // i18n-ignore: Sentry integration identifier, never rendered
   name: "BearerRedaction",
   processEvent: redactBearerValues,
-};
-
-const entersBearerPage = ({ category, data }: Breadcrumb) => {
-  const to: unknown = data?.to;
-
-  return category === "navigation" && Predicate.isString(to) && carriesBearerSecret(to);
 };
 
 const redactBreadcrumb = (breadcrumb: Breadcrumb) => ({
@@ -78,8 +60,6 @@ export const sentryOptions: BrowserOptions = {
   beforeBreadcrumb: (breadcrumb) => {
     if (isKlipyRequest(breadcrumb.data?.url)) return null;
 
-    if (entersBearerPage(breadcrumb)) void replay?.stop();
-
     return redactBreadcrumb(breadcrumb);
   },
 
@@ -89,7 +69,6 @@ export const sentryOptions: BrowserOptions = {
 
   integrations: [
     extraErrorDataIntegration(),
-    ...Array.fromNullable(replay),
     browserSessionIntegration(),
     browserTracingIntegration({ shouldCreateSpanForRequest: (url) => !isKlipyRequest(url) }),
 
@@ -100,8 +79,6 @@ export const sentryOptions: BrowserOptions = {
       projectId: parseInt(PUBLIC_SENTRY_PROJECT_ID, 10),
     }),
   ],
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,
 
   environment:
     dev || import.meta.env.APP_DEPLOYMENT_ENV !== "production" ? "development" : "production",

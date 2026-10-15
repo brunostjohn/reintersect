@@ -3,7 +3,12 @@ title: "Observability"
 description: "Sentry, Axiom, OpenTelemetry, PostHog, logging, and proxy behavior across Reintersect."
 ---
 
-Reintersect uses Sentry for errors/performance/replays/source maps, Axiom for OTel traces and structured logs, and PostHog for product analytics.
+Reintersect uses Sentry for errors, performance, and source maps, Axiom for OTel traces and structured logs, and PostHog for product analytics and dashboard session replay.
+
+The dashboard does not register Sentry Replay or its sampling options. PostHog owns dashboard
+recordings to avoid running a second DOM recorder. The PostHog Sentry integration remains enabled
+and links Sentry errors to PostHog recordings when recording is active. Sentry error reporting,
+breadcrumbs, browser tracing, and bearer-URL redaction remain enabled.
 
 ## Axiom datasets
 
