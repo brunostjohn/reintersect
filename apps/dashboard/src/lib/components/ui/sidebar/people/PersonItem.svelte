@@ -101,7 +101,10 @@
               {userDisplayName(user)}
             </p>
             {#if memberStatus.displayed}
-              <CustomStatus status={memberStatus.displayed} class="-ml-1 shrink-0" />
+              <CustomStatus
+                status={memberStatus.displayed}
+                class="-ml-1 shrink-0 !overflow-visible"
+              />
             {/if}
             {#if pinned}
               <span class="flex shrink-0" title={m.people_pinned()}>

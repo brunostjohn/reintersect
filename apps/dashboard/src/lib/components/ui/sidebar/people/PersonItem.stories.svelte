@@ -18,6 +18,16 @@
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
 
+  const checkStatusOverflow = async ({ canvasElement }: PlayContext) => {
+    const status = canvasElement.querySelector<HTMLElement>("[data-custom-status]");
+
+    await expect(status).not.toBeNull();
+    if (!status) return;
+
+    await expect(getComputedStyle(status).overflow).toBe("visible");
+    await expect(getComputedStyle(status.previousElementSibling!).textOverflow).toBe("ellipsis");
+  };
+
   const showStatusTooltip = async ({ canvasElement }: PlayContext) => {
     const status = canvasElement.querySelector<HTMLElement>("[data-custom-status]");
 
@@ -40,14 +50,23 @@
 
 <Story name="Mobile action drawer" globals={PHONE} />
 
-<Story name="With a status, dark" args={{ status: STORY_STATUS, theme: "dark" }} />
+<Story
+  name="With a status, dark"
+  args={{ status: STORY_STATUS, theme: "dark" }}
+  play={checkStatusOverflow}
+/>
 
-<Story name="With a status, light" args={{ status: STORY_STATUS, theme: "light" }} />
+<Story
+  name="With a status, light"
+  args={{ status: STORY_STATUS, theme: "light" }}
+  play={checkStatusOverflow}
+/>
 
 <Story
   name="With a status on a phone"
   args={{ status: STORY_STATUS, theme: "dark" }}
   globals={PHONE}
+  play={checkStatusOverflow}
 />
 
 <Story
@@ -58,6 +77,7 @@
     unreadCount: 3,
     theme: "dark",
   }}
+  play={checkStatusOverflow}
 />
 
 <Story
