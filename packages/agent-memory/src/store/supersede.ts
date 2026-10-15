@@ -1,7 +1,8 @@
 import type { Prisma } from "@reintersect/database";
-import type { PrismaFindOrThrowError } from "@reintersect/database/effect";
+import type { PrismaFindError } from "@reintersect/database/effect";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Option } from "effect";
+import { Array, Effect, HashMap, Option } from "effect";
+import { MemoryNotFoundError } from "#errors";
 
 export const SUPERSEDE_CHAIN_MAX_HOPS = 8;
 
@@ -25,31 +26,56 @@ export interface SupersedeChainRow {
   readonly createdAt: Date;
 }
 
-export interface WalkSupersedeChainOptions {
+interface WalkSupersedeChainsOptions {
   readonly hops: number;
-  readonly memoryId: string;
+  readonly memoryIds: ReadonlyArray<string>;
   readonly organizationId: string;
 }
 
-export const walkSupersedeChain = ({
+export const walkSupersedeChains = ({
   hops,
-  memoryId,
+  memoryIds,
   organizationId,
-}: WalkSupersedeChainOptions): Effect.Effect<
-  SupersedeChainRow,
-  PrismaFindOrThrowError,
+}: WalkSupersedeChainsOptions): Effect.Effect<
+  HashMap.HashMap<string, SupersedeChainRow>,
+  PrismaFindError | MemoryNotFoundError,
   PrismaService
 > =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
-    const row = yield* db.agentMemory.findFirstOrThrow({
-      where: { id: memoryId, organizationId },
+    if (memoryIds.length === 0) return HashMap.empty<string, SupersedeChainRow>();
+
+    const rows = yield* db.agentMemory.findMany({
+      where: { id: { in: Array.dedupe(memoryIds) }, organizationId },
       select: SUPERSEDE_CHAIN_SELECT,
     });
-    const next = Option.fromNullable(row.supersededById);
+    const rowsById = HashMap.fromIterable(rows.map((row) => [row.id, row] as const));
+    const missing = memoryIds.find((id) => !HashMap.has(rowsById, id));
 
-    if (Option.isNone(next) || hops >= SUPERSEDE_CHAIN_MAX_HOPS) return row;
+    if (missing !== undefined)
+      return yield* new MemoryNotFoundError({
+        memoryId: missing,
+        message: "The memory this batch supersedes no longer exists.",
+      });
 
-    return yield* walkSupersedeChain({ hops: hops + 1, memoryId: next.value, organizationId });
+    if (hops >= SUPERSEDE_CHAIN_MAX_HOPS) return rowsById;
+
+    const next = yield* walkSupersedeChains({
+      hops: hops + 1,
+      memoryIds: Array.filterMap(rows, (row) => Option.fromNullable(row.supersededById)),
+      organizationId,
+    });
+
+    return HashMap.fromIterable(
+      rows.map(
+        (row) =>
+          [
+            row.id,
+            row.supersededById === null
+              ? row
+              : Option.getOrThrow(HashMap.get(next, row.supersededById)),
+          ] as const,
+      ),
+    );
   });

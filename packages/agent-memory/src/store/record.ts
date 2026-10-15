@@ -1,19 +1,13 @@
 import type { Prisma } from "@reintersect/database";
-import type {
-  MemoryRecordOperation,
-  MemoryRecordResult,
-  MemoryScope,
-  MemorySupersession,
-} from "#schema/index";
+import type { MemoryRecordOperation, MemoryRecordResult, MemoryScope } from "#schema/index";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Array as EffectArray, HashMap, HashSet, Option, pipe } from "effect";
-import { MemoryNotFoundError } from "#errors";
-import { SUBJECT_ROLE_MEMORY_KINDS } from "#extraction/invariants";
 import { containsMemorySecretShape } from "#extraction/secrets";
 import { scopeKey } from "#schema/index";
 import { memoryContentHash, normalizeMemoryText } from "./contentHash";
 import { bumpScopeRevisions } from "./profile";
+import { supersedeMemoryBatch, upsertMemoryAliases } from "./recordBatch";
 import {
   MEMORY_PROVENANCE_SELECT,
   MEMORY_ROW_SELECT,
@@ -23,7 +17,7 @@ import {
   memoryScopeColumns,
   toMemoryRecordedRow,
 } from "./rows";
-import { type SupersedeChainRow, walkSupersedeChain } from "./supersede";
+import { type SupersedeChainRow, walkSupersedeChains } from "./supersede";
 import { retryOnTransactionConflict } from "./transaction";
 
 export interface RecordMemoriesOptions {
@@ -157,21 +151,6 @@ const crossedScope = (entry: PreparedOperation, tip: SupersedeChainRow) =>
     Option.filter((scope) => scopeKey(scope) === tip.scopeKey && tip.scopeKey !== entry.scopeKey),
   );
 
-interface AppliedSupersession {
-  readonly supersession: MemorySupersession;
-  readonly crossed: Option.Option<MemoryScope>;
-}
-
-const supersedeScopeWhere = (entry: PreparedOperation, tip: SupersedeChainRow) =>
-  Option.match(crossedScope(entry, tip), {
-    onNone: () => ({ scopeKey: entry.scopeKey }),
-    onSome: (scope) => ({
-      scopeKey: scopeKey(scope),
-      kind: { in: [...SUBJECT_ROLE_MEMORY_KINDS] },
-      aboutMemberId: entry.operation.memory.aboutMemberId,
-    }),
-  });
-
 export const recordMemories = Effect.fn("agentMemory.record")(function* ({
   extractionVersion,
   operations,
@@ -211,36 +190,24 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
   const written = yield* retryOnTransactionConflict(
     db.$transaction(
       Effect.gen(function* () {
-        const tips = yield* Effect.forEach(
-          pipe(
+        const tipsByTarget = yield* walkSupersedeChains({
+          hops: SUPERSEDE_CHAIN_START_HOP,
+          memoryIds: pipe(
             candidates,
             EffectArray.filter(({ outcome }) => outcome === "recorded"),
-            EffectArray.filterMap(({ entry }) =>
-              pipe(
-                supersedeTarget(entry),
-                Option.map((targetId) => ({ entry, targetId })),
-              ),
+            EffectArray.filterMap(({ entry }) => supersedeTarget(entry)),
+          ),
+          organizationId,
+        });
+        const tipsById = HashMap.fromIterable(
+          EffectArray.filterMap(candidates, ({ entry }) =>
+            pipe(
+              supersedeTarget(entry),
+              Option.flatMap((id) => HashMap.get(tipsByTarget, id)),
+              Option.map((tip) => [entry.id, tip] as const),
             ),
           ),
-          ({ entry, targetId }) =>
-            walkSupersedeChain({
-              hops: SUPERSEDE_CHAIN_START_HOP,
-              memoryId: targetId,
-              organizationId,
-            }).pipe(
-              Effect.map((tip) => [entry.id, tip] as const),
-              Effect.catchTag(
-                "PrismaRecordNotFoundError",
-                () =>
-                  new MemoryNotFoundError({
-                    memoryId: targetId,
-                    message: "The memory this batch supersedes no longer exists.",
-                  }),
-              ),
-            ),
-          { concurrency: 1 },
         );
-        const tipsById = HashMap.fromIterable(tips);
         const resolved = candidates.map(({ entry, outcome }) => ({
           entry,
           tip: HashMap.get(tipsById, entry.id),
@@ -285,84 +252,22 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
           db.agentMemoryRelation.createMany({ data: relations, skipDuplicates: true }),
           () => relations.length > 0,
         );
-        yield* Effect.forEach(
-          aliases,
-          (alias) =>
-            db.agentMemoryEntityAlias.upsert({
-              where: {
-                organizationId_scopeKey_aliasNormalized: {
-                  organizationId: alias.organizationId,
-                  scopeKey: alias.scopeKey,
-                  aliasNormalized: alias.aliasNormalized,
-                },
-              },
-              create: alias,
-              update: {
-                alias: alias.alias,
-                canonicalName: alias.canonicalName,
-                canonicalNormalized: alias.canonicalNormalized,
-                memberId: alias.memberId,
-                memoryId: alias.memoryId,
-                source: alias.source,
-              },
-            }),
-          { concurrency: 1, discard: true },
-        );
+        yield* upsertMemoryAliases(aliases);
 
-        const supersessions = yield* Effect.forEach(
-          pipe(
-            inserted,
-            EffectArray.filterMap(({ entry, tip }) =>
-              pipe(
-                tip,
-                Option.map((resolvedTip) => ({ entry, tip: resolvedTip })),
-              ),
-            ),
-          ),
-          ({ entry, tip }) =>
-            db.agentMemory
-              .updateMany({
-                where: {
-                  id: tip.id,
-                  organizationId,
-                  ...supersedeScopeWhere(entry, tip),
-                  supersededAt: null,
-                  forgottenAt: null,
-                },
-                data: {
-                  supersededAt: entry.operation.memory.recordedAt,
-                  supersededById: entry.id,
-                },
-              })
-              .pipe(
-                Effect.flatMap(({ count }) =>
-                  Effect.if(count > 0, {
-                    onTrue: () =>
-                      db.agentMemoryRelation
-                        .updateMany({
-                          where: { memoryId: tip.id, supersededAt: null, forgottenAt: null },
-                          data: { supersededAt: entry.operation.memory.recordedAt },
-                        })
-                        .pipe(
-                          Effect.zipRight(
-                            db.agentMemoryEntityAlias.deleteMany({
-                              where: { memoryId: tip.id },
-                            }),
-                          ),
-                          Effect.as(
-                            Option.some<AppliedSupersession>({
-                              supersession: { previousId: tip.id, newId: entry.id },
-                              crossed: crossedScope(entry, tip),
-                            }),
-                          ),
-                        ),
-                    onFalse: () => Effect.succeed(Option.none<AppliedSupersession>()),
-                  }),
-                ),
-              ),
-          { concurrency: 1 },
+        const replacements = EffectArray.filterMap(inserted, ({ entry, tip }) =>
+          Option.map(tip, (previous) => ({
+            previousId: previous.id,
+            newId: entry.id,
+            scopeKey: entry.scopeKey,
+            crossScopeKey: Option.getOrNull(Option.map(crossedScope(entry, previous), scopeKey)),
+            aboutMemberId: entry.operation.memory.aboutMemberId,
+            recordedAt: entry.operation.memory.recordedAt,
+            crossed: crossedScope(entry, previous),
+          })),
         );
-        const applied = EffectArray.getSomes(supersessions);
+        const superseded = yield* supersedeMemoryBatch({ organizationId, replacements });
+        const appliedIds = HashSet.fromIterable(superseded.map(({ newId }) => newId));
+        const applied = replacements.filter(({ newId }) => HashSet.has(appliedIds, newId));
 
         const touchedScopes = pipe(
           [
@@ -378,11 +283,12 @@ export const recordMemories = Effect.fn("agentMemory.record")(function* ({
           addedIds: inserted.map(({ entry }) => entry.id),
           outcomes: resolved.map(({ outcome }) => outcome),
           skippedByInsert: recorded.length - inserted.length,
-          superseded: EffectArray.map(applied, ({ supersession }) => supersession),
-          supersedeRaced: supersessions.filter(Option.isNone).length,
+          superseded,
+          supersedeRaced: replacements.length - applied.length,
           touchedScopes,
         };
       }),
+      { timeout: 7500 },
     ),
   );
 

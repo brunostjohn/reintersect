@@ -197,6 +197,102 @@ const relationCount = Effect.flatMap(PrismaService, (db) => db.agentMemoryRelati
 
 describe("recordMemories", () => {
   it.effect(
+    "replaces a batch atomically with each fact's timestamp and the last alias value",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const original = yield* record(
+          Array.from(
+            { length: 14 },
+            (_, index): MemoryRecordOperation => ({
+              operation: "add",
+              memory: writeAt(
+                withGraph(write(MEMBER_SCOPE, `Original batch fact ${index}.`)),
+                new Date(RECORDED_AT.getTime() + index * 1000),
+              ),
+            }),
+          ),
+        );
+        const operations = original.added.map(
+          (originalRow, index): MemoryRecordOperation => ({
+            operation: "supersede",
+            supersedesId: originalRow.id,
+            memory: writeAt(
+              withGraph(write(MEMBER_SCOPE, `Replacement batch fact ${index}.`)),
+              new Date(MAY.getTime() + index * 1000),
+            ),
+          }),
+        );
+        const result = yield* record(operations);
+
+        expect(result.added).toHaveLength(14);
+        expect(result.superseded).toHaveLength(14);
+        expect(result.supersedeRaced).toBe(0);
+
+        const previousIds = original.added.map(({ id }) => id);
+        const previous = yield* db.agentMemory.findMany({ where: { id: { in: previousIds } } });
+        const relations = yield* db.agentMemoryRelation.findMany({
+          where: { memoryId: { in: previousIds } },
+        });
+
+        for (const [index, memory] of original.added.entries()) {
+          const replacement = result.added.find(
+            (row) => row.text === operations[index]?.memory.text,
+          );
+          const recordedAt = operations[index]?.memory.recordedAt;
+
+          expect(previous.find(({ id }) => id === memory.id)).toMatchObject({
+            supersededById: replacement?.id,
+            supersededAt: recordedAt,
+          });
+          expect(relations.find(({ memoryId }) => memoryId === memory.id)).toMatchObject({
+            supersededAt: recordedAt,
+          });
+        }
+
+        const alias = yield* db.agentMemoryEntityAlias.findUniqueOrThrow({
+          where: {
+            organizationId_scopeKey_aliasNormalized: {
+              organizationId: REINTERSECT_ORG_ID,
+              scopeKey: MEMBER_SCOPE_KEY,
+              aliasNormalized: "the sync engine",
+            },
+          },
+        });
+
+        expect(alias.memoryId).toBe(
+          result.added.find(({ text }) => text === "Replacement batch fact 13.")?.id,
+        );
+        expect(alias.createdAt).toStrictEqual(RECORDED_AT);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "lets the first eligible replacement win when multiple operations name the same tip",
+    () =>
+      Effect.gen(function* () {
+        const initial = yield* record([{ operation: "add", memory: withGraph(ADD_PERSONAL) }]);
+        const previousId = initial.added[0]?.id ?? "missing";
+        const result = yield* record([
+          { operation: "supersede", supersedesId: previousId, memory: ADD_WORKSPACE },
+          { operation: "supersede", supersedesId: previousId, memory: REPLACEMENT },
+          {
+            operation: "supersede",
+            supersedesId: previousId,
+            memory: write(MEMBER_SCOPE, "A competing replacement in the same batch."),
+          },
+        ]);
+        const winner = result.added.find(({ text }) => text === REPLACEMENT.text);
+
+        expect(result.superseded).toStrictEqual([{ previousId, newId: winner?.id }]);
+        expect(result.supersedeRaced).toBe(2);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "writes the new facts, their provenance, and supersedes the tip of the chain",
     () =>
       Effect.gen(function* () {

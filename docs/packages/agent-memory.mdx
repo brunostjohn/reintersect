@@ -188,6 +188,13 @@ and is refreshed by the nightly availability sweep, not derived from the key.
 
 ### Supersede with history
 
+Recording a batch remains atomic, with an explicit 7,500 ms transaction timeout. Supersession
+chains are read together one hop at a time, rather than one query per memory. Replacement updates,
+relationship retirement, alias cleanup and alias upserts are bulk statements. When several
+operations name the same current memory, the first eligible replacement wins; repeated aliases
+keep their original creation metadata and the last operation's value. Only successful replacements
+retire related rows. Source-revision completion still assumes the entire memory batch committed.
+
 Facts are never updated in place and never hard deleted by the product. When extraction decides a
 fact has changed, it emits a `supersede` operation naming the row it replaces: the new row is
 inserted, the old row keeps its text and gets `supersededAt` plus `supersededById`. The chain is
