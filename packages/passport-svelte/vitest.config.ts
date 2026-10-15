@@ -13,7 +13,7 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/passport-svelte.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
     projects: [
       {
         extends: true,

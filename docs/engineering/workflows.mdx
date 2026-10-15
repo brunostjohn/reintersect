@@ -86,8 +86,16 @@ it. Pass-through arguments reach only the last command in a script, so a combine
 with its sharded runner; Tiptap runs its Jest pass first. A new package that omits this fails on a
 high shard with Vitest's `--shard <count> must be a smaller than count of test files` error.
 
-Each shard uploads its `test-results/` JUnit files as `unit-test-results-<i>`. The
-`Run unit tests 🧪` job needs the matrix, runs unless the workflow was cancelled, downloads every
+Each shard uploads root `test-results/` files and package-local `test-reports/*.xml` files as
+`unit-test-results-<i>`. Package-local reports let Turbo restore the report with a cached task.
+Package Vitest configs write `test-reports/junit.xml`; the workflow still collects root
+`test-results/` for checks outside Turbo package tasks. Turbo caches successful `test:ci` and
+`test:changed:ci` package tasks, including their JUnit reports and `coverage/` output. Cache keys
+include runner arguments (including shard and related-file arguments), declared dependency and
+input hashes, and test-mode environment that changes reporters or coverage behavior. Credentials
+remain pass-through values. Root contract tests run outside those package tasks and are not cached.
+
+The `Run unit tests 🧪` job needs the matrix, runs unless the workflow was cancelled, downloads every
 `unit-test-results-*` artifact into its own directory (so identical package file names never
 collide), and publishes them once as the `Test Results` check. It then fails unless every shard succeeded,
 which also covers a shard that timed out or failed before writing reports. The check keeps the

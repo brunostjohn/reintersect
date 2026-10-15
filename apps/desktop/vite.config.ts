@@ -15,7 +15,7 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.{js,ts}"],
     passWithNoTests: true,
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/desktop.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
     coverage: {
       enabled: isCI && !!process.env.CI_USE_COVERAGE,
       provider: "v8",

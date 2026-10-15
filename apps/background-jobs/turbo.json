@@ -6,6 +6,12 @@
       "dependsOn": ["$TURBO_EXTENDS$", "@reintersect/tiptap#build"],
       "outputs": ["app-dist/**"],
       "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
+    },
+    "test:ci": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/zero/src/__test__/**"]
+    },
+    "test:changed:ci": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/zero/src/__test__/**"]
     }
   }
 }

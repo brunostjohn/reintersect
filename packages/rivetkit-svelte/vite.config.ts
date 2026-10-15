@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [sveltekit()],
   test: {
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/rivetkit-svelte.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
     coverage: {
       enabled: isCI && !!process.env.CI_USE_COVERAGE,
       provider: "v8",

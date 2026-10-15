@@ -9,6 +9,6 @@ export default defineConfig({
     exclude: ["node_modules", "dist", "build", ".turbo", "generatedClient", "generatedZero"],
     environment: "node",
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/database.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
   },
 });

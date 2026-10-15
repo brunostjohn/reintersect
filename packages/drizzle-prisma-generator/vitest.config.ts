@@ -8,7 +8,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/drizzle-prisma-generator.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
     coverage: {
       enabled: isCI && !!process.env.CI_USE_COVERAGE,
       provider: "v8",

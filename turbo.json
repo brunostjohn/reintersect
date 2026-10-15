@@ -237,16 +237,16 @@
         "@reintersect/ui#codegen",
         "@reintersect/copy#codegen"
       ],
-      "cache": false,
-      "env": ["STACK_REGISTRY_PROCESS_STATE", "STACK_REGISTRY_PROCESS_WORKTREE"],
-      "passThroughEnv": [
-        "GITHUB_TOKEN",
+      "cache": true,
+      "outputs": ["test-reports/**", "coverage/**"],
+      "env": [
+        "STACK_REGISTRY_PROCESS_STATE",
+        "STACK_REGISTRY_PROCESS_WORKTREE",
         "GITHUB_ACTIONS",
         "CI_USE_COVERAGE",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "VITEST_POOL_ID"
-      ]
+        "INFISICAL_PROJECT_ID"
+      ],
+      "passThroughEnv": ["GITHUB_TOKEN", "INFISICAL_TOKEN", "VITEST_POOL_ID"]
     },
     "e2e": {
       "dependsOn": [
@@ -325,16 +325,16 @@
         "@reintersect/ui#codegen",
         "@reintersect/copy#codegen"
       ],
-      "cache": false,
-      "env": ["STACK_REGISTRY_PROCESS_STATE", "STACK_REGISTRY_PROCESS_WORKTREE"],
-      "passThroughEnv": [
-        "GITHUB_TOKEN",
+      "cache": true,
+      "outputs": ["test-reports/**", "coverage/**"],
+      "env": [
+        "STACK_REGISTRY_PROCESS_STATE",
+        "STACK_REGISTRY_PROCESS_WORKTREE",
         "GITHUB_ACTIONS",
         "CI_USE_COVERAGE",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "VITEST_POOL_ID"
-      ]
+        "INFISICAL_PROJECT_ID"
+      ],
+      "passThroughEnv": ["GITHUB_TOKEN", "INFISICAL_TOKEN", "VITEST_POOL_ID"]
     }
   }
 }

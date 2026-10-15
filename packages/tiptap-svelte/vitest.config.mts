@@ -17,7 +17,7 @@ export default defineConfig({
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI
       ? {
-          junit: "../../test-results/tiptap-svelte.xml",
+          junit: "test-reports/junit.xml",
         }
       : undefined,
     coverage: {

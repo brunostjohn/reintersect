@@ -12,7 +12,7 @@ export default defineConfig({
     watch: false,
     include: ["src/**/*.test.ts"],
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/memo.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
   },
   build: {
     sourcemap: true,

@@ -57,7 +57,7 @@ export default defineConfig({
     hookTimeout: 30_000,
     maxWorkers: isCI ? undefined : LOCAL_MAX_WORKERS,
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/dashboard.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
     coverage: {
       enabled: isCI && !!process.env.CI_USE_COVERAGE,
       provider: "v8",

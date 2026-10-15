@@ -79,7 +79,7 @@ jobs:
           pnpm --filter @reintersect/preview-url-proxy typecheck:ci
           pnpm --filter @reintersect/effect exec vitest run src/previewUrls.test.ts
           pnpm --filter @reintersect/backend test:previews
-          node --test .github/scripts/infisical-login.test.mjs .github/scripts/preview-*.test.mjs .github/scripts/release-workflow.test.mjs .github/scripts/railway-deploy.test.mjs .github/scripts/sandbox-smoke.test.mjs
+          node --test .github/scripts/unit-cache.test.mjs .github/scripts/infisical-login.test.mjs .github/scripts/preview-*.test.mjs .github/scripts/release-workflow.test.mjs .github/scripts/railway-deploy.test.mjs .github/scripts/sandbox-smoke.test.mjs
       - name: Dry-run staging and production without credentials
         env:
           WRANGLER_SEND_METRICS: "false"
@@ -588,7 +588,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-results-${{ matrix.shardIndex }}
-          path: test-results
+          path: |
+            test-results
+            apps/*/test-reports/*.xml
+            packages/*/test-reports/*.xml
           if-no-files-found: ignore
           retention-days: 1
 

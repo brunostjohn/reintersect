@@ -14,7 +14,7 @@ export default defineConfig({
     watch: false,
     clearMocks: true,
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/virtual-svelte.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
     include: ["src/**/*.{test,spec}.{js,ts}"],
   },
 });

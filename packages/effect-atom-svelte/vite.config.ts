@@ -10,7 +10,7 @@ export default defineConfig({
     watch: false,
     include: ["src/**/*.test.ts", "src/**/*.svelte.test.ts"],
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/effect-atom-svelte.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
     coverage: {
       enabled: isCI && !!process.env.CI_USE_COVERAGE,
       provider: "v8",

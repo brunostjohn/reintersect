@@ -46,7 +46,7 @@ export default defineConfig({
     environment: "node",
 
     reporters: isCI ? ["default", "junit"] : ["default"],
-    outputFile: isCI ? { junit: "../../test-results/backend.xml" } : undefined,
+    outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,
 
     coverage: {
       enabled: isCI && !!process.env.CI_USE_COVERAGE,

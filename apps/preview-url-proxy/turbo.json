@@ -5,9 +5,9 @@
     "typecheck": { "dependsOn": [] },
     "typecheck:ci": { "dependsOn": [] },
     "test": { "dependsOn": [] },
-    "test:ci": { "dependsOn": [] },
+    "test:ci": { "dependsOn": ["transit"] },
     "test:changed": { "dependsOn": [] },
-    "test:changed:ci": { "dependsOn": [] },
+    "test:changed:ci": { "dependsOn": ["transit"] },
     "dev": { "dependsOn": [], "cache": false, "persistent": true }
   }
 }

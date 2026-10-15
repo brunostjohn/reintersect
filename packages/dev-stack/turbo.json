@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test:ci": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/backend/src/**"]
+    },
+    "test:changed:ci": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/backend/src/**"]
+    }
+  }
+}
