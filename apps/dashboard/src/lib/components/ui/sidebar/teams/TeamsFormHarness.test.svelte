@@ -1,20 +1,21 @@
 <script lang="ts">
-  import type { ComponentProps } from "svelte";
-  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { onDestroy } from "svelte";
+  import { m } from "@reintersect/copy/messages";
+  import { Dialog } from "@reintersect/ui";
+  import CreateCirclePlayground from "./CreateCirclePlayground.svelte";
   import TeamsForm from "./TeamsForm.svelte";
 
   interface Props {
-    formProps?: ComponentProps<typeof TeamsForm>;
+    loading?: boolean;
   }
 
-  const { formProps = {} }: Props = $props();
-
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-
-  onDestroy(() => client.clear());
+  const { loading = false }: Props = $props();
 </script>
 
-<QueryClientProvider {client}>
-  <TeamsForm {...formProps} />
-</QueryClientProvider>
+<CreateCirclePlayground outcome="error" {loading}>
+  <Dialog.Root open>
+    <Dialog.Content>
+      <Dialog.Title>{m.sidebar_circles_create_title()}</Dialog.Title>
+      <TeamsForm kindChoice />
+    </Dialog.Content>
+  </Dialog.Root>
+</CreateCirclePlayground>

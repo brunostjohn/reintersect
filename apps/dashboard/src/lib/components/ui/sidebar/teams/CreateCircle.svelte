@@ -49,7 +49,13 @@
         <Drawer.Description>{description}</Drawer.Description>
       </Drawer.Header>
       <div class="overflow-y-auto px-4 pb-6">
-        <TeamsForm {external} {kindChoice} hideCancel onCancel={() => (open = false)} />
+        <TeamsForm
+          connectionDescription={external ? connectionDescription : undefined}
+          {external}
+          {kindChoice}
+          hideCancel
+          onCancel={() => (open = false)}
+        />
       </div>
     </Drawer.Content>
   </Drawer.Root>
@@ -70,7 +76,12 @@
         <Dialog.Title>{title}</Dialog.Title>
         <Dialog.Description>{description}</Dialog.Description>
       </Dialog.Header>
-      <TeamsForm {external} {kindChoice} onCancel={() => (open = false)} />
+      <TeamsForm
+        connectionDescription={external ? connectionDescription : undefined}
+        {external}
+        {kindChoice}
+        onCancel={() => (open = false)}
+      />
     </Dialog.Content>
   </Dialog.Root>
 {/if}
@@ -85,4 +96,10 @@
       <span>{title}</span>
     </Sidebar.MenuButton>
   </Sidebar.MenuItem>
+{/snippet}
+
+{#snippet connectionDescription()}
+  <p class="text-sm text-muted-foreground">
+    {m.connect_sidebar_create_external_next_step()}
+  </p>
 {/snippet}

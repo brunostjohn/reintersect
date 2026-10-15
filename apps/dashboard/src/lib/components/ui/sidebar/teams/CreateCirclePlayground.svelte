@@ -3,7 +3,7 @@
   import { setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
-  import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
+  import { COMPLETE, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import {
     STORY_ACTIVE,
@@ -13,9 +13,11 @@
 
   interface Props {
     children: Snippet;
+    outcome?: "pending" | "error";
+    loading?: boolean;
   }
 
-  const { children }: Props = $props();
+  const { children, outcome, loading = false }: Props = $props();
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
   const MUTATION_REPORTER_KEY = Symbol.for("zero-mutation-reporter");
@@ -32,9 +34,14 @@
   setStoryZero(
     (queryName) => ({
       current: queryName === "circles.myCircles" ? memberships : undefined,
-      details: COMPLETE,
+      details: loading ? UNKNOWN : COMPLETE,
     }),
-    () => Promise.resolve(),
+    () => {
+      if (outcome === "pending") return new Promise<void>(() => undefined);
+      if (outcome === "error") return Promise.reject(new Error("Story creation failed"));
+
+      return Promise.resolve();
+    },
   );
 </script>
 

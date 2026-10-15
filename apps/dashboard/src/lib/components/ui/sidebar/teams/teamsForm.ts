@@ -6,14 +6,8 @@ import er from "emoji-regex";
 const emojiRegex = er();
 
 export const teamsFormSchema = Schema.Struct({
-  name: Schema.String.pipe(
+  name: Schema.Trim.pipe(
     Schema.minLength(1, { message: () => m.sidebar_circles_form_name_required() }),
-  ),
-  slug: Schema.String.pipe(
-    Schema.minLength(1, { message: () => m.sidebar_circles_form_slug_required() }),
-    Schema.pattern(/^[a-z0-9-]+$/, {
-      message: () => m.sidebar_circles_form_slug_invalid(),
-    }),
   ),
   emoji: Schema.String.pipe(
     Schema.pattern(emojiRegex, { message: () => m.sidebar_circles_form_emoji_required() }),

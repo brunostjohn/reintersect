@@ -827,17 +827,35 @@ through it; mobile still reads them through `citedSource`.
 `whereExists("teamMembers", isTeamMember(ctx), { scalar: true })` leaves `memberId` as the only
 literal, which can match one row per circle the caller belongs to. The SQL executor can then
 choose the wrong membership. Keep that check correlated unless a literal team ID is available.
-`circles.members` and `meMember` retain scalar team lookups by `(slug, orgId)`, relying on
-writer-enforced slug uniqueness. Their membership checks, including `thisCircle`'s check,
+`circles.members` and `meMember` retain scalar team lookups by `(slug, orgId)`, backed by
+the unique `(slug, orgId)` database index. Their membership checks, including `thisCircle`'s check,
 remain correlated because `memberId` alone can match multiple circles. Multi-circle and
 cross-workspace regression tests cover these paths. See the scalar rules in
 [Zero architecture](/architecture/zero#scalar-subqueries).
 
 Writers never store a reserved circle slug. `RESERVED_CIRCLE_SLUGS` and `isReservedCircleSlug` in
 `@reintersect/effect/schema` hold `all`, because the dashboard route `/circles/all` owns that path.
-`team.create` fails with `InvalidArgumentException` (`argumentName: "slug"`) for it in any case,
-and `freeCircleSlug`, the chat import's `circleSlugCandidates` and the dashboard's draft
-`uniqueSlug` suffix past it (`all` becomes `all-2`).
+`team.create` with an explicit slug fails with `InvalidArgumentException` (`argumentName: "slug"`) for it,
+and automatic allocation skips it. Chat imports retain their own numbered candidate policy.
+
+`team.create` also accepts optional `slugSuffixes` to allocate the first available URL from the
+base slug and caller-provided random alphanumeric suffixes. `createCircleSlugSuffixes()` generates
+independent 2, 4, 6, and 12-character suffixes before submission; they are unrelated to the circle ID.
+`circleSlugCandidates({ slug, suffixes })`, exported through `@reintersect/zero/helpers`, supplies
+the same candidates to the dialog preview and `freeCircleSlug`. Passing the suffixes into the
+mutation keeps optimistic replay deterministic. A failed submission can generate a fresh batch
+without changing the circle ID. The boundary accepts 1–12 suffixes, each 2–12 lowercase alphanumeric
+characters.
+`freeCircleSlug` locks the workspace row on the server before allocation, including Connect
+creation. Explicit-slug creation and import chunks use the same workspace lock before checking
+and inserting. The database unique index rejects any conflicting writer outside that protocol.
+Existing explicit-slug callers retain rejection
+on collisions. Backend side effects look up the created circle by ID, since its final slug can differ.
+The creation dialog derives the base from the name (falling back to `circle` when slugification is
+empty), previews collisions among accessible circles, and waits for server acceptance before
+reading the created circle by ID and navigating. Inaccessible circles can change the final URL
+without exposing their names or membership. The existing `circle_created` event continues to own
+creation analytics; the form adds no duplicate success event.
 
 `team.create` accepts an optional `kind` (`chat` or `posts`, default `chat`) and writes it to
 `Team.kind`. The backend override refuses any kind but `chat` for an external circle

@@ -45,14 +45,12 @@ export const openCreateCircleDialog = async (page: Page) => {
 interface FillCreateCircleDialogFieldsOptions {
   page: Page;
   name: string;
-  explicitSlug?: string;
   emojiChoice?: CreateCircleEmojiChoice;
 }
 
 export const fillCreateCircleDialogFields = async ({
   page,
   name,
-  explicitSlug,
   emojiChoice = CREATE_CIRCLE_EMOJI_CHOICES[
     Math.floor(Math.random() * CREATE_CIRCLE_EMOJI_CHOICES.length)
   ],
@@ -75,10 +73,6 @@ export const fillCreateCircleDialogFields = async ({
 
   await page.locator("#name").fill(name);
 
-  if (explicitSlug) {
-    await page.locator("#slug input").fill(explicitSlug);
-  }
-
   return { emoji };
 };
 
@@ -97,14 +91,14 @@ const chooseCircleKind = async ({ page, kind }: ChooseCircleKindOptions) => {
     return;
   }
 
-  await choice.click();
-  await expect(choice).toHaveAttribute("aria-checked", "true");
+  await choice.check();
+  await expect(choice).toBeChecked();
 };
 
 interface MakeCircleThroughUIOptions {
   page: Page;
   circleNamePrefix?: string;
-  explicitSlug?: string;
+  circleName?: string;
   kind?: TeamKind;
   visibility?: TeamVisibility;
 }
@@ -112,47 +106,38 @@ interface MakeCircleThroughUIOptions {
 export const makeCircleThroughUI = async ({
   page,
   circleNamePrefix = "E2E Circle",
-  explicitSlug,
+  circleName,
   kind = "chat",
   visibility = "private",
 }: MakeCircleThroughUIOptions) => {
-  const name = `${circleNamePrefix} ${shortId()}`;
+  const name = circleName ?? `${circleNamePrefix} ${shortId()}`;
 
   await openCreateCircleDialog(page);
 
   const { emoji } = await fillCreateCircleDialogFields({
     page,
     name,
-    explicitSlug,
   });
 
   await chooseCircleKind({ page, kind });
 
-  const visibilityChoice = page.getByRole("dialog").locator(`#${visibility}-r2h`);
+  const visibilityChoice = page.getByRole("dialog").locator("#private-r2h");
 
-  await visibilityChoice.click();
-  await expect(visibilityChoice).toHaveAttribute("aria-checked", "true");
+  await visibilityChoice.setChecked(visibility === "private");
+  await expect(visibilityChoice).toBeChecked({ checked: visibility === "private" });
 
   await expect(page.getByRole("button", { name: /^Create$/ })).toBeEnabled();
 
   const previousUrl = page.url();
   await page.getByRole("button", { name: /^Create$/ }).click();
 
-  if (explicitSlug) {
-    await expect(page).toHaveURL(`/circles/${explicitSlug}`);
-  } else {
-    await expect(page).not.toHaveURL(previousUrl);
-    await expect(page).toHaveURL(/\/circles\/[a-z0-9-]+/);
-  }
+  await expect(page).not.toHaveURL(previousUrl, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/circles\/[a-z0-9-]+/);
 
   const slug = page.url().split("/circles/")[1]?.split("?")[0];
 
   if (!slug) {
     throw new Error(`Expected circle slug in URL, got ${page.url()}`);
-  }
-
-  if (explicitSlug) {
-    expect(slug).toBe(explicitSlug);
   }
 
   await page.getByRole("dialog", { name: /Create new circle/i }).waitFor({ state: "hidden" });

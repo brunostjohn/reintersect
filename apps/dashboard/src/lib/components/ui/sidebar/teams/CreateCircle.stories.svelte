@@ -30,41 +30,59 @@
 
   const startsOnChat = async ({ canvasElement }: PlayContext) => {
     const body = within(canvasElement.ownerDocument.body);
-    const kinds = await waitFor(() =>
-      body.getByRole("radiogroup", { name: m.sidebar_circles_form_kind_label() }),
+    const toggle = await waitFor(() =>
+      body.getByRole("radio", { name: m.sidebar_circles_form_style_posts_label() }),
     );
-    const radios = within(kinds).getAllByRole("radio");
-    const [chat, conversationsOnly] = radios;
 
-    await expect(radios).toHaveLength(2);
-    await expect(chat).toHaveTextContent(m.circle_chat_settings_kind_title({ kind: "chat" }));
-    await expect(chat).toBeChecked();
-    await expect(conversationsOnly).not.toBeChecked();
+    await expect(toggle).not.toBeChecked();
+    await expect(
+      body.getByRole("switch", { name: m.sidebar_circles_form_private_label() }),
+    ).not.toBeChecked();
+    await expect(body.getByText(m.sidebar_circles_form_private_hint())).toBeVisible();
   };
 
-  const chooseConversationsOnly = async ({ canvasElement }: PlayContext) => {
+  const chooseTopicBased = async ({ canvasElement }: PlayContext) => {
     const body = within(canvasElement.ownerDocument.body);
-    const kinds = await waitFor(() =>
-      body.getByRole("radiogroup", { name: m.sidebar_circles_form_kind_label() }),
+    const toggle = await waitFor(() =>
+      body.getByRole("radio", { name: m.sidebar_circles_form_style_posts_label() }),
     );
-    const [chat, conversationsOnly] = within(kinds).getAllByRole("radio");
 
-    await expect(conversationsOnly).toHaveTextContent(
-      m.circle_chat_settings_kind_title({ kind: "posts" }),
+    await userEvent.click(toggle);
+    await expect(toggle).toBeChecked();
+    const privateToggle = body.getByRole("switch", {
+      name: m.sidebar_circles_form_private_label(),
+    });
+    await userEvent.click(privateToggle);
+    await expect(privateToggle).toBeChecked();
+    await expect(body.getByText(m.sidebar_circles_form_private_hint())).toBeVisible();
+    await expect(body.getByText(m.sidebar_circles_form_style_posts_hint())).toBeVisible();
+  };
+
+  const fillName = async ({ canvasElement }: PlayContext) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const name = await waitFor(() =>
+      body.getByPlaceholderText(m.sidebar_circles_form_name_placeholder()),
     );
-    if (conversationsOnly) await userEvent.click(conversationsOnly);
-    await waitFor(() => expect(conversationsOnly).toBeChecked());
-    await expect(chat).not.toBeChecked();
+
+    await userEvent.type(name, "Research");
+    await waitFor(() => body.getByText(/^Circle URL: \/research-[a-z0-9]{2}$/));
+  };
+
+  const submitName = async (context: PlayContext) => {
+    await fillName(context);
+    const body = within(context.canvasElement.ownerDocument.body);
+    const create = body.getByRole("button", { name: m.sidebar_circles_form_create() });
+
+    await waitFor(() => expect(create).toBeEnabled());
+    await userEvent.click(create);
   };
 
   const offersNoType = async ({ canvasElement }: PlayContext) => {
     const body = within(canvasElement.ownerDocument.body);
 
-    await waitFor(() =>
-      body.getByRole("radiogroup", { name: m.sidebar_circles_form_visibility_label() }),
-    );
+    await waitFor(() => body.getByRole("switch", { name: m.sidebar_circles_form_private_label() }));
     await expect(
-      body.queryByRole("radiogroup", { name: m.sidebar_circles_form_kind_label() }),
+      body.queryByRole("radiogroup", { name: m.sidebar_circles_form_style_label() }),
     ).toBeNull();
   };
 </script>
@@ -75,7 +93,7 @@
   </CreateCirclePlayground>
 </Story>
 
-<Story name="Circle, conversations only chosen" play={chooseConversationsOnly}>
+<Story name="Circle, topic-based chosen" play={chooseTopicBased}>
   <CreateCirclePlayground>
     <CreateCircle open />
   </CreateCirclePlayground>
@@ -115,6 +133,37 @@
 
 <Story name="Suggests an existing circle" play={typeSimilarName}>
   <CreateCirclePlayground>
+    <CreateCircle open />
+  </CreateCirclePlayground>
+</Story>
+
+<Story name="Random collision URL" play={fillName}>
+  <CreateCirclePlayground>
+    <CreateCircle open />
+  </CreateCirclePlayground>
+</Story>
+
+<Story name="Creating" play={submitName}>
+  <CreateCirclePlayground outcome="pending">
+    <CreateCircle open />
+  </CreateCirclePlayground>
+</Story>
+
+<Story name="Creation failed, ready to retry" play={submitName}>
+  <CreateCirclePlayground outcome="error">
+    <CreateCircle open />
+  </CreateCirclePlayground>
+</Story>
+
+<Story
+  name="Checking circle URLs"
+  play={async (context) => {
+  await fillName(context);
+  const body = within(context.canvasElement.ownerDocument.body);
+  await expect(body.getByRole("button", { name: m.sidebar_circles_form_create() })).toBeDisabled();
+}}
+>
+  <CreateCirclePlayground loading>
     <CreateCircle open />
   </CreateCirclePlayground>
 </Story>
