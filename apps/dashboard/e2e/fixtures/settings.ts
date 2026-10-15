@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { waitForAppStartup } from "./circleSurface";
 import { getTestMemberProfile } from "./db";
 
 type SidebarSwapLayer = "app" | "settings";
@@ -133,6 +134,19 @@ export const setSubTitle = async ({ memberId, page, subtitle }: SetSubtitleOptio
   }
 };
 
+export const waitForSettingsReady = async (page: Page) => {
+  await expect(
+    sidebarSwapLayer(page, "settings").getByRole("link", {
+      name: "Profile",
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toBeVisible({
+    timeout: 30_000,
+  });
+  await waitForAppStartup(page);
+};
+
 const MEMBER_ROWS = "[data-member-row]";
 
 const INVITE_ROWS = "[data-invite-row]";
@@ -143,6 +157,7 @@ const memberSearch = (page: Page) =>
 /** Opens the workspace members settings page and waits for the member list to load. */
 export const openWorkspaceMembers = async (page: Page) => {
   await page.goto("/settings/workspace/members", { waitUntil: "load" });
+  await waitForSettingsReady(page);
   await expect(page).toHaveURL("/settings/workspace/members");
 
   await expect(page.getByRole("list", { name: "Members", exact: true })).toBeVisible();
@@ -156,6 +171,7 @@ export const findMemberRow = (page: Page, text: string) =>
 /** Opens the Pending invites filter on the workspace members page. */
 export const openWorkspaceInvites = async (page: Page) => {
   await page.goto("/settings/workspace/members?filter=pending", { waitUntil: "load" });
+  await waitForSettingsReady(page);
   await expect(page).toHaveURL("/settings/workspace/members?filter=pending");
 
   await expect(memberSearch(page)).toHaveAttribute("placeholder", "Search emails");

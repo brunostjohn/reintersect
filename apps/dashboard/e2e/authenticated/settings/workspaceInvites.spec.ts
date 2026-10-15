@@ -7,6 +7,7 @@ import {
   isolatedTest,
   openWorkspaceInvites,
   shortId,
+  waitForSettingsReady,
 } from "$e2e/fixtures";
 
 const test = isolatedTest;
@@ -32,6 +33,7 @@ test.describe("Settings — Workspace Invites", () => {
       "/settings/workspace/invites",
     ]) {
       await page.goto(path);
+      await waitForSettingsReady(page);
       await expect(page).toHaveURL("/settings");
     }
   });
@@ -40,6 +42,7 @@ test.describe("Settings — Workspace Invites", () => {
     adminPage: page,
   }) => {
     await page.goto("/settings/workspace/invites?invite=true");
+    await waitForSettingsReady(page);
     await expect(page).toHaveURL(
       (url) =>
         url.pathname === "/settings/workspace/members" &&
@@ -50,6 +53,7 @@ test.describe("Settings — Workspace Invites", () => {
     await page.keyboard.press("Escape");
 
     await page.goto("/settings/workspace/profile");
+    await waitForSettingsReady(page);
     await expect(page).toHaveURL("/settings/profile");
     await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
   });
@@ -64,6 +68,7 @@ test.describe("Settings — Workspace Invites", () => {
     await page.getByRole("button", { name: "Invite people", exact: true }).click();
     await inviteEmailsField(page).fill(email);
     await page.getByRole("button", { name: "Send Invite", exact: true }).click();
+    await expect(inviteMembersDialog(page)).not.toBeVisible();
 
     const row = findInviteRow(page, email);
     await expect(row).toBeVisible();
@@ -82,6 +87,7 @@ test.describe("Settings — Workspace Invites", () => {
     await page.getByRole("button", { name: "Invite people", exact: true }).click();
     await inviteEmailsField(page).fill(email);
     await inviteEmailsField(page).press("Enter");
+    await expect(inviteMembersDialog(page)).not.toBeVisible();
 
     const row = findInviteRow(page, email);
     await expect(row).toBeVisible();
@@ -106,6 +112,7 @@ test.describe("Settings — Workspace Invites", () => {
     const sendInviteButton = page.getByRole("button", { name: "Send Invite", exact: true });
     await expect(sendInviteButton).toBeEnabled();
     await sendInviteButton.click();
+    await expect(inviteMembersDialog(page)).not.toBeVisible();
 
     for (const email of emails) {
       await expect(findInviteRow(page, email)).toBeVisible();
@@ -141,6 +148,7 @@ test.describe("Settings — Workspace Invites", () => {
 
     await emailInput.fill(pendingEmail);
     await page.getByRole("button", { name: "Send Invite", exact: true }).click();
+    await expect(inviteMembersDialog(page)).not.toBeVisible();
     await expect(findInviteRow(page, pendingEmail)).toBeVisible();
 
     await page.getByRole("button", { name: "Invite people", exact: true }).click();

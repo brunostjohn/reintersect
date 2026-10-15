@@ -5,6 +5,7 @@ import {
   findMemberRow,
   openWorkspaceMembers,
   setWorkspaceMemberRole,
+  waitForSettingsReady,
 } from "$e2e/fixtures/settings";
 
 test.describe("Settings — Workspace Members", () => {
@@ -66,6 +67,7 @@ test.describe("Settings — Workspace Members", () => {
     });
 
     await userPage.goto("/settings", { waitUntil: "load" });
+    await waitForSettingsReady(userPage);
     await expect(userPage).toHaveURL("/settings");
 
     await expect(userPage.getByRole("link", { name: "General", exact: true })).toBeVisible();
@@ -104,6 +106,7 @@ test.describe("Settings — Workspace Members", () => {
 
   test("non-admin cannot access workspace admin settings", async ({ userPage: page }) => {
     await page.goto("/settings", { waitUntil: "load" });
+    await waitForSettingsReady(page);
     await expect(page).toHaveURL("/settings");
 
     await expect(page.getByRole("link", { name: "Profile", exact: true })).toBeVisible();
