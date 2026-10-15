@@ -434,7 +434,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           TURBO_TELEMETRY_DISABLED: 1
-          NODE_OPTIONS: --max_old_space_size=4096
+          BUILD_NODE_HEAP_MB: "4096"
           BUN_VERSION: ${{ steps.bun.outputs.bun-version }}
           DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
           IN_GHA: 1

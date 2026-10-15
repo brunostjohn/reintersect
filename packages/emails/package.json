@@ -9,7 +9,8 @@
     "#*": "./src/*.ts"
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "tsdown",
     "dev": "email dev --dir src/ --port 4100",
     "resend:setup": "email resend setup",
     "typecheck": "tsgo --noEmit",

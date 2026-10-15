@@ -75,7 +75,8 @@
   },
   "scripts": {
     "clean:dist": "rm -rf dist",
-    "build": "pnpm run clean:dist && NODE_OPTIONS=--max-old-space-size=6144 svelte-package -i src -o dist && node scripts/remove-excess-files.mjs",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "pnpm run clean:dist && NODE_OPTIONS=--max-old-space-size=6144 svelte-package -i src -o dist && node scripts/remove-excess-files.mjs",
     "format": "biome format --write .",
     "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",

@@ -94,7 +94,7 @@ test("effect build excludes its overridden heap option from the cache key", () =
   const {
     tasks: { build: effectBuild },
   } = config("packages/effect/turbo.json");
-  const effectBuildScript = config("packages/effect/package.json").scripts.build;
+  const effectBuildScript = config("packages/effect/package.json").scripts["build:task"];
 
   assert.ok(rootBuild.env.includes("NODE_OPTIONS"));
   assert.ok(dashboardBuild.env.includes("NODE_OPTIONS"));

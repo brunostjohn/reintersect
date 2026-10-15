@@ -24,7 +24,8 @@
     "default-avatar"
   ],
   "scripts": {
-    "build": "svelte-kit sync && svelte-package",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "svelte-kit sync && svelte-package",
     "prepare": "svelte-kit sync || echo ''",
     "prepack": "svelte-kit sync && svelte-package && publint",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",

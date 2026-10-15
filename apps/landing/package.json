@@ -4,7 +4,8 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "build": "DEV_NOVALIDATE_ENV=1 vite build",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "DEV_NOVALIDATE_ENV=1 vite build",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
     "dev": "infisical run --env=dev -- sh -c 'env NODE_OPTIONS=\"--max-old-space-size=8192\" PORT=\"${STACK_LANDING_PORT:-5174}\" DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" vite dev --host 127.0.0.1'",

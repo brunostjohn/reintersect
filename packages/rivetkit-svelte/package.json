@@ -3,7 +3,8 @@
   "version": "0.0.1",
   "scripts": {
     "sync": "svelte-kit sync",
-    "build": "vite build && npm run prepack",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "vite build && npm run prepack",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
     "typecheck": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",

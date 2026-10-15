@@ -35,7 +35,8 @@
     }
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "tsdown",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "test": "node scripts/verifyTsconfig.mjs && vitest run",

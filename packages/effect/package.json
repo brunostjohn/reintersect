@@ -250,7 +250,8 @@
     }
   },
   "scripts": {
-    "build": "NODE_OPTIONS=--max-old-space-size=8192 tsdown",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "NODE_OPTIONS=--max-old-space-size=8192 tsdown",
     "format": "biome format --write .",
     "harness:bootstrap": "node scripts/generateHarnessBootstrap.ts && pnpm run harness:image",
     "harness:image": "node scripts/generateHarnessImageFiles.ts",

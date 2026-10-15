@@ -7,7 +7,8 @@
   "version": "1.0.50",
   "type": "module",
   "scripts": {
-    "build": "bun run build.ts",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "bun run build.ts",
     "deploy:dev": "exit 0",
     "deploy:prod": "exit 0",
     "db:backfill:member-actors": "bun run scripts/backfillMemberActors.ts",

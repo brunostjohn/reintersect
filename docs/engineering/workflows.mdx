@@ -274,6 +274,15 @@ outputs. The `@reintersect/effect` package build sets its own `NODE_OPTIONS` hea
 package-level Turbo config removes the outer value from that task's hash. Backend and worker build
 hashes continue to include `BUN_VERSION` and `RAILWAY_GIT_COMMIT_SHA`.
 
+Use `BUILD_NODE_HEAP_MB=4096 pnpm build` to set a runtime heap budget without changing build
+cache keys. Turbo passes this positive integer through to package builds. Each package's
+`build` script runs `scripts/run-build.mjs`, which appends the heap flag after hashing and
+invokes the original command in `build:task`. Keep using `build` as the public entrypoint.
+The launcher preserves other `NODE_OPTIONS`, command arguments, and failure status; its source
+is a build cache input. Explicit package heap overrides still win (Effect uses 8192 MiB;
+Tiptap and Tiptap Svelte use 6144 MiB). CI build steps use the separate heap setting while
+install and codegen settings remain unchanged.
+
 ## Mobile PR checks
 
 Mobile checks use the Graphite CI optimizer before detecting affected paths. The path
@@ -281,7 +290,8 @@ filter compares the PR head against its merge base with `dev` (or `main` for a P
 targeting production), so a top-of-stack PR includes mobile changes from lower branches.
 The native fingerprint comparison uses that same baseline. Drafts and optimized stack
 positions skip mobile work; affected PRs export the iOS bundle and compile the simulator
-when a native fingerprint changes.
+when a native fingerprint changes. Mobile PRs restore the shared pnpm store cache without
+saving it; trunk push workflows populate the shared cache.
 
 ## Graphite and commits
 

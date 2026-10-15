@@ -58,6 +58,7 @@
       "dependsOn": ["@reintersect/database#db:generate", "@reintersect/database#db:push"]
     },
     "build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/run-build.mjs"],
       "dependsOn": [
         "transit",
         "codegen",
@@ -82,7 +83,7 @@
         "KIT_VERSION_NAME",
         "RAILWAY_GIT_COMMIT_SHA"
       ],
-      "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "BUILD_NODE_HEAP_MB"]
     },
     "deploy:prod": {
       "dependsOn": ["transit", "@reintersect/backend#build"],

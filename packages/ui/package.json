@@ -5,7 +5,8 @@
   },
   "version": "0.0.1",
   "scripts": {
-    "build": "vite build && pnpm run prepack",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "vite build && pnpm run prepack",
     "build-storybook": "storybook build",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",

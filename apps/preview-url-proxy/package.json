@@ -8,7 +8,8 @@
   },
   "scripts": {
     "bench": "node bench/pageLoad.ts",
-    "build": "wrangler deploy --dry-run --outdir dist --env staging",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "wrangler deploy --dry-run --outdir dist --env staging",
     "dev": "wrangler dev --config .stack/wrangler.json",
     "typegen": "wrangler types --env-interface CloudflareBindings --include-runtime false --strict-vars false --env-file .dev.vars.example",
     "typecheck": "tsgo --noEmit && tsgo --noEmit -p bench",

@@ -43,3 +43,10 @@ test("native comparison uses the trunk merge base and retains all variant and ex
   assert.match(WORKFLOW, /needs: fingerprint\n {4}if: needs.fingerprint.outputs.changed == 'true'/);
   assert.match(WORKFLOW, /uses: .\/\.github\/workflows\/eas-build.yml/);
 });
+
+test("mobile PRs restore the shared pnpm cache without saving it", () => {
+  assert.match(WORKFLOW, /uses: actions\/cache\/restore@v5/);
+  assert.doesNotMatch(WORKFLOW, /uses: actions\/cache(?:\/save)?@/);
+  assert.match(WORKFLOW, /hashFiles\('pnpm-lock.yaml'\)/);
+  assert.match(WORKFLOW, /pnpm install --frozen-lockfile/);
+});

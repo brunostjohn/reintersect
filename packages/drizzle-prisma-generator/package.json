@@ -10,7 +10,8 @@
   "description": "Generate Drizzle schema from Prisma schema",
   "scripts": {
     "run": "pnpm run build && cd ../prisma-testbench && npx prisma generate dev && code ./src/db/schema.ts",
-    "build": "tsdown",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "tsdown",
     "codegen": "pnpm run build",
     "b": "pnpm build",
     "pack": "(cd dist && npm pack --pack-destination ..) && rm -f package.tgz && mv *.tgz package.tgz",

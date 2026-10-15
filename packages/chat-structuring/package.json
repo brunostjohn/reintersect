@@ -10,7 +10,8 @@
     "schemas"
   ],
   "scripts": {
-    "build": "tsdown",
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "tsdown",
     "contract:schema": "bun scripts/writeContractSchemas.ts && biome format --write schemas/contract.schema.json",
     "format": "biome format --write .",
     "lint": "biome lint --write .",

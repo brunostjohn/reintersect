@@ -193,7 +193,7 @@ jobs:
           BUN_VERSION: ${{ steps.bun.outputs.bun-version }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           TURBO_TELEMETRY_DISABLED: 1
-          NODE_OPTIONS: --max_old_space_size=65536
+          BUILD_NODE_HEAP_MB: "65536"
       - name: Get short git commit SHA 🔍
         id: backend-vars
         run: echo "COMMIT_SHORT_SHA=$(git rev-parse --short ${{ github.sha }})" >> $GITHUB_ENV
@@ -303,7 +303,7 @@ jobs:
           BUN_VERSION: ${{ steps.bun.outputs.bun-version }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           TURBO_TELEMETRY_DISABLED: 1
-          NODE_OPTIONS: --max_old_space_size=65536
+          BUILD_NODE_HEAP_MB: "65536"
       - name: Get short git commit SHA 🔍
         id: worker-vars
         run: echo "COMMIT_SHORT_SHA=$(git rev-parse --short ${{ github.sha }})" >> $GITHUB_ENV
@@ -390,7 +390,7 @@ jobs:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
-          NODE_OPTIONS: --max_old_space_size=65536
+          BUILD_NODE_HEAP_MB: "65536"
           RELEASE_SHA: ${{ github.sha }}
           TURBO_TELEMETRY_DISABLED: 1
           VERCEL_APP: ${{ matrix.app }}
