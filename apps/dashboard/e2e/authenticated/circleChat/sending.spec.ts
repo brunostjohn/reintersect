@@ -3,6 +3,7 @@ import { awaitServerMutations, shortId } from "$e2e/fixtures";
 import {
   chatComposer,
   chatMessageId,
+  chooseMenuItem,
   clickMessageToolbarButton,
   composerReplyChip,
   composerTextbox,
@@ -10,7 +11,6 @@ import {
   openCircleChat,
   sendChatMessage,
   streamMessage,
-  streamMessageById,
   circleChatTest as test,
 } from "$e2e/fixtures/circleChat";
 import { getChatMessage } from "$e2e/fixtures/circleChatSeed";
@@ -54,11 +54,14 @@ test.describe("Circle chat sending", () => {
     const questionRow = streamMessage(adminPage, question);
     await expect(questionRow).toBeVisible();
     const questionId = await chatMessageId(questionRow);
-
-    await clickMessageToolbarButton({
-      message: streamMessageById(adminPage, questionId),
-      name: "Reply",
+    await awaitServerMutations(adminPage);
+    expect(await getChatMessage(questionId)).toMatchObject({
+      teamId: chatCircle.id,
+      streamEntry: { kind: "message" },
     });
+
+    await clickMessageToolbarButton({ message: questionRow, name: "More options" });
+    await chooseMenuItem({ page: adminPage, name: "Reply" });
     await expect(composerReplyChip(composer)).toBeVisible();
 
     await sendChatMessage({ composer, text: answer });

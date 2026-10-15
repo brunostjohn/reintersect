@@ -1,5 +1,11 @@
 import { expect } from "@playwright/test";
-import { addMemberToCircle, createCircle, expectCircleMemberRole, test } from "$e2e/fixtures";
+import {
+  addMemberToCircle,
+  awaitServerMutations,
+  createCircle,
+  expectCircleMemberRole,
+  test,
+} from "$e2e/fixtures";
 
 test.describe("Batch add members to circle", () => {
   test("admin can batch add a member via the add members dialog", async ({
@@ -98,6 +104,7 @@ test.describe("Batch add members to circle", () => {
     // Close the dialog
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).not.toBeVisible({ timeout: 10_000 });
+    await awaitServerMutations(adminPage);
 
     // Verify role changed via settings page
     await expectCircleMemberRole({

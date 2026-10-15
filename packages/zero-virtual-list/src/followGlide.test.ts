@@ -91,18 +91,30 @@ describe("FollowGlide", () => {
     expect(scroller.element.scrollHeight - offsetOf(scroller) - VIEWPORT_HEIGHT).toBeLessThan(150);
   });
 
-  test("travels the same distance regardless of frame rate", () => {
+  test.each([2, 10])("travels the same distance across %i-frame delays", (frames) => {
     const steady = mountGlide();
     const dropped = mountGlide();
 
     steady.glide.start(steady.scroller.element);
-    steady.frame();
-    steady.frame();
+    for (const _ of Array.from({ length: frames }).keys()) steady.frame();
 
     dropped.glide.start(dropped.scroller.element);
-    dropped.frame(FRAME_MS * 2);
+    dropped.frame(FRAME_MS * frames);
 
     expect(offsetOf(dropped.scroller)).toBeCloseTo(offsetOf(steady.scroller), 5);
+  });
+
+  test("catches up after a one-second frame stall", () => {
+    const { scroller, glide, frame, pending } = mountGlide({ scrollHeight: 16_000, offset: 0 });
+
+    glide.start(scroller.element);
+    frame(1000);
+
+    expect(offsetOf(scroller)).toBeGreaterThan(15_599.5);
+    expect(offsetOf(scroller)).toBeLessThanOrEqual(15_600);
+    frame();
+    expect(offsetOf(scroller)).toBe(15_600);
+    expect(pending).toHaveLength(0);
   });
 
   test("stops the moment the follow is released", () => {

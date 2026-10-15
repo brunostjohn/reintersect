@@ -612,6 +612,8 @@ describe("realtime activity broker", () => {
         silent: true,
       });
       yield* broker.attach(alice);
+      yield* publishInvalidation(ONLINE_INVALIDATION);
+      yield* flushBroker();
       expect(yield* expectNextSnapshot(alice)).toStrictEqual({
         kind: "onlineSnapshot",
         memberIds: ["alice", "carol"],

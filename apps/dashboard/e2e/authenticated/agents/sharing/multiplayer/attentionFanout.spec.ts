@@ -185,9 +185,15 @@ test.describe("attention fan-out", () => {
       })
       .toBe("output-available");
     await expect.poll(userActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
-    await expect(activityRow(userPage, item.id)).toHaveCount(0, { timeout: 15_000 });
+    await expect(activityRow(userPage, item.id)).toBeVisible();
+    await expect(activityRow(userPage, item.id).locator("[data-row-title]")).toHaveClass(
+      /text-muted-foreground/,
+    );
     await expect.poll(ownerActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
-    await expect(activityRow(adminPage, ownerQuestion.id)).toHaveCount(0, { timeout: 15_000 });
+    await expect(activityRow(adminPage, ownerQuestion.id)).toBeVisible();
+    await expect(activityRow(adminPage, ownerQuestion.id).locator("[data-row-title]")).toHaveClass(
+      /text-muted-foreground/,
+    );
 
     await openSharedConversation(adminPage, conversationId);
 

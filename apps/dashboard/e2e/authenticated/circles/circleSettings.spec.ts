@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { createCircle, findMemberRow, shortId, test } from "$e2e/fixtures";
+import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 
 test.describe("Circle settings routes", () => {
   test("owner can navigate through circle settings and return to the circle", async ({
@@ -190,6 +191,10 @@ test.describe("Circle settings routes", () => {
 
     try {
       await touchPage.goto(`/settings/circle/${circle.slug}`, { waitUntil: "load" });
+      await waitForAppStartup(touchPage);
+      await expect(
+        touchPage.getByRole("heading", { name: circle.name, exact: true }),
+      ).toBeVisible();
       await expect(touchPage.getByRole("heading", { name: "Danger zone" })).toBeVisible();
 
       const mainContent = touchPage.locator("#main-content");

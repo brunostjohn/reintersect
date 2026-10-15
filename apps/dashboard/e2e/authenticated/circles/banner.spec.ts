@@ -1,6 +1,20 @@
 import type { Locator } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { createCircle, test, uploadCircleBannerFromSettings } from "$e2e/fixtures";
+import { test as baseTest, createCircle, uploadCircleBannerFromSettings } from "$e2e/fixtures";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
+import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
+
+const test = baseTest.extend({
+  adminContext: async ({ browser, workspaceActors }, use) => {
+    const context = await browser.newContext({
+      ...DESKTOP_CONTEXT_OPTIONS,
+      serviceWorkers: "block",
+      storageState: workspaceActors.adminStorageState,
+    });
+    await use(context);
+    await context.close();
+  },
+});
 
 const expectAspectRatio = async (locator: Locator, aspectRatio: number) => {
   await expect(locator).toBeVisible();
@@ -73,7 +87,13 @@ test.describe("Circle banner", () => {
 
     await adminPage.route("**/asset/banner/**", (route) => route.fulfill({ status: 404 }));
     await circle.navigateToSettings({ page: adminPage, section: "general" });
+    const bannerFailure = adminPage.waitForResponse(
+      (response) =>
+        response.status() === 404 && new URL(response.url()).pathname.startsWith("/asset/banner/"),
+    );
     await adminPage.reload({ waitUntil: "load" });
+    await waitForAppStartup(adminPage);
+    await bannerFailure;
     await expect(adminPage.getByText("No banner image")).toBeVisible();
     await expect(adminPage.getByRole("img", { name: "Circle banner" })).toHaveCount(0);
 

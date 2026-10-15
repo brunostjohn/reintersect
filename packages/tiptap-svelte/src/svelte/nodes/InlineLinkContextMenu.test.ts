@@ -48,6 +48,16 @@ const open = async (
 };
 
 describe("inline link context menu", () => {
+  it("preserves the wrapped link's natural tab stop", async () => {
+    mounted.push(mount(Harness, { target: document.body, props: { href: "/item#reply-1" } }));
+    flushSync();
+    await tick();
+
+    expect(document.querySelector<HTMLButtonElement>("[data-testid='inline-link']")?.tabIndex).toBe(
+      0,
+    );
+  });
+
   it("copies an absolute permalink, including its reply fragment", async () => {
     const parentMenu = vi.fn();
     const event = await open({ href: "/item#reply-1", onParentOpenChange: parentMenu });

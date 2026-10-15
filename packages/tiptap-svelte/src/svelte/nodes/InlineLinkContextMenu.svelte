@@ -44,7 +44,8 @@
 <Menu.ContextRoot {onOpenChange}>
   <Menu.Area disabled={disabled || !href}>
     {#snippet child({ props })}
-      {@render children(disabled || !href ? {} : props, menu)}
+      {@const { tabindex: _tabindex, ...menuProps } = props}
+      {@render children(disabled || !href ? {} : menuProps, menu)}
     {/snippet}
   </Menu.Area>
 </Menu.ContextRoot>

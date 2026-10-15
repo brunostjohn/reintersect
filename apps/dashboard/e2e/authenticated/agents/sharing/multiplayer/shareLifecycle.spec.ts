@@ -119,7 +119,10 @@ test.describe("share lifecycle", () => {
       await openActivity({ page: userPage, tab: "worthKnowing", itemId: item.id });
       await expect(activityLive(userPage, "agent")).toBeVisible({ timeout: 15_000 });
       await expect.poll(userActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
-      await expect(activityRow(userPage, item.id)).toHaveCount(0, { timeout: 15_000 });
+      await expect(activityRow(userPage, item.id)).toBeVisible();
+      await expect(activityRow(userPage, item.id).locator("[data-row-title]")).toHaveClass(
+        /text-muted-foreground/,
+      );
 
       await adminPage.goto("/agents", { waitUntil: "load" });
 

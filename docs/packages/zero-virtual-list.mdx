@@ -326,7 +326,8 @@ pins instantly before the next paint, so pinned content never moves on screen. T
 the reader is behind the end by more than the growth that triggered the pin, such as after
 re-engaging inside `END_FOLLOW_REENGAGE_PX` or while an earlier glide is still running. `FollowGlide`
 closes the distance across frames with an exponential approach
-(`step = distance × (1 - e^(-Δt / FOLLOW_TIME_CONSTANT_MS))`), so a catch-up eases out without
+(`step = distance × (1 - e^(-Δt / FOLLOW_TIME_CONSTANT_MS))`), using the full elapsed time even
+after a delayed frame so a busy main thread does not stretch the glide. A catch-up eases out without
 overshooting.
 
 Five properties keep it safe:

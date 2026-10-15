@@ -16,13 +16,14 @@ import {
   sendChatMessage,
   streamMessage,
 } from "$e2e/fixtures/circleChat";
-import { expectCircleOpen } from "$e2e/fixtures/circleSurface";
+import { expectCircleOpen, waitForAppStartup } from "$e2e/fixtures/circleSurface";
 
 const GENERAL_CIRCLE = { url: "/circles/general" };
 
 test.describe("billing trials", () => {
   test("trial plan card opens the subscription signup page", async ({ adminPage: page }) => {
     await page.goto("/settings/workspace/billing");
+    await waitForAppStartup(page);
     await expect(page.getByText("Cartographer Trial")).toBeVisible();
 
     await page.getByRole("link", { name: "Start subscription" }).click();

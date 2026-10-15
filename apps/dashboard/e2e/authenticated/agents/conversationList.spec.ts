@@ -99,6 +99,7 @@ test.describe("seeded agent conversation list", () => {
     await adminPage.goto(`${AGENT_CONVERSATIONS_URL}?filter=failed`, { waitUntil: "load" });
 
     await expect(agentFilterTrigger(adminPage)).toHaveAccessibleName("Filter: Failed");
+    await expect(conversationRows(adminPage).first()).toBeVisible({ timeout: 15_000 });
     await scrollListUntilVisible(adminPage, rowWithTitle(adminPage, FAILED_TITLE));
   });
 

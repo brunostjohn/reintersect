@@ -105,7 +105,7 @@ const chooseFromRowMenu = async ({ item, ...options }: ChooseFromRowMenuOptions)
 };
 
 test.describe("Circles at scale in the sidebar", () => {
-  test("Active keeps five circles, See more opens the rest and marks their news", async ({
+  test("Active keeps seven circles, See more opens the rest and marks their news", async ({
     freshActors,
     freshAdminPage: page,
     scaleCircles,

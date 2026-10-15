@@ -9,6 +9,7 @@ import {
   shortId,
   waitForCircleSidebar,
 } from "$e2e/fixtures";
+import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 
 const test = isolatedTest;
 
@@ -20,6 +21,7 @@ type AgentNounLabel = "Agents" | "Clankers";
 
 const openPreferences = async (page: Page) => {
   await page.goto("/settings/preferences", { waitUntil: "load" });
+  await waitForAppStartup(page);
   await expect(page.getByRole("heading", { name: "Preferences" })).toBeVisible();
 };
 
@@ -243,7 +245,7 @@ const withPhonePreferencesPage = async (browser: Browser, run: (page: Page) => P
   const page = await context.newPage();
 
   try {
-    await page.goto("/settings/preferences", { waitUntil: "load" });
+    await openPreferences(page);
     await run(page);
   } finally {
     await context.close();

@@ -3,7 +3,6 @@ import { recordedScrollTo } from "@reintersect/virtual-svelte";
 
 export const FOLLOW_TIME_CONSTANT_MS = 90;
 export const FOLLOW_MIN_STEP_PX = 0.5;
-const MAX_FRAME_MS = 50;
 
 export interface FollowGlideOptions {
   ledger: () => ScrollWriteLedger;
@@ -74,7 +73,7 @@ export class FollowGlide {
 
     const offset = element.scrollTop;
     const now = this.#now();
-    const elapsed = Math.min(now - this.#lastFrame, MAX_FRAME_MS);
+    const elapsed = now - this.#lastFrame;
     this.#lastFrame = now;
 
     const delta = target - offset;

@@ -28,6 +28,7 @@ test.describe("Settings — Workspace Members", () => {
     await openWorkspaceMembers(page);
 
     const rows = page.locator("[data-member-row]");
+    await expect(findMemberRow(page, workspaceActors.user.email)).toBeVisible();
     const initialRowCount = await rows.count();
 
     await filterMembers(page, workspaceActors.user.firstName);
