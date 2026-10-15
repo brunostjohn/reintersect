@@ -183,6 +183,11 @@ Documents are stored as Tiptap JSON everywhere. Mobile does not mount the web ed
 ## Testing
 
 - Unit: `jest` (jest-expo preset); e2e lives outside its match (`testPathIgnorePatterns`).
+- The copy catalog's Paraglide output (`packages/copy/src/paraglide`, one module per message) goes
+  through `jest/paraglideTransformer.cjs`, which only converts ESM to CommonJS. The generated
+  message modules do not need the Expo transforms; keeping this rule ahead of the preset avoids
+  repeating those transforms when tests import the catalog. Validate its module and cache behavior
+  with `node --test apps/mobile/jest/paraglideTransformer.test.cjs` from the repository root.
 - E2E: Detox, iOS Simulator only. Inspect `pnpm stack status --json`, start or reuse `pnpm stack start --profile mobile`, and run native service-backed commands through `pnpm stack exec --`. Select the intended Simulator explicitly before build, install, launch, or test; never target a paired physical device. Use the scripts in `apps/mobile/package.json`; never reset a reusable stack as test setup. The composer suite drives the enriched input positionally via `by.type("EnrichedInputTextView")`, because the Fabric host owns the testID and the inner UITextView carries no accessibility id.
 - PR CI (`mobile-pr.yml`) compares the Expo fingerprint of the PR with its base and runs `expo export --platform ios`; only a changed fingerprint adds the iOS Simulator Release compile. It does not start backend services or run Detox. The complete Detox suite remains a local, stack-backed simulator check.
 - Deliberately not registered as a turbo `e2e` task: root `pnpm e2e` stays Playwright-only.

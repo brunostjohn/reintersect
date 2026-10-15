@@ -40,6 +40,9 @@
   },
   "devDependencies": {
     "@ai-sdk/react": "catalog:ai",
+    "@babel/core": "catalog:react-native",
+    "@babel/plugin-transform-export-namespace-from": "catalog:react-native",
+    "@babel/plugin-transform-modules-commonjs": "catalog:react-native",
     "@better-auth/api-key": "catalog:",
     "@better-auth/expo": "catalog:",
     "@better-auth/passkey": "catalog:",
@@ -223,6 +226,9 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "transform": {
+      "/packages/copy/src/paraglide/.+\\.js$": "<rootDir>/jest/paraglideTransformer.cjs"
+    },
     "moduleNameMapper": {
       "^react$": "<rootDir>/node_modules/react"
     },

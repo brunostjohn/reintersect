@@ -459,6 +459,8 @@ catalogs:
     "@rolldown/plugin-babel": "^0.2.3"
     "@react-native/jest-preset": 0.86.2
     "@babel/core": "^7.29.0"
+    "@babel/plugin-transform-export-namespace-from": "^7.29.7"
+    "@babel/plugin-transform-modules-commonjs": "^7.29.7"
     "babel-loader": "^8.4.1"
     "@storybook/react-native-web-vite": "^10.3.6"
     "@chromatic-com/storybook": "^5.1.2"
