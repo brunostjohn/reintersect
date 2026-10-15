@@ -9,6 +9,7 @@
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { Facehash } from "@reintersect/facehash";
+  import { onDestroy } from "svelte";
   import {
     AVATAR_FALLBACK_CLASS,
     AVATAR_ROOT_CLASS,
@@ -46,6 +47,11 @@
     class: className,
     ...rest
   }: Props = $props();
+
+  let destroyed = $state(false);
+  onDestroy(() => {
+    destroyed = true;
+  });
 
   const initials = $derived(
     name
@@ -95,6 +101,7 @@
   });
 
   const freezeSrcset = () => {
+    if (destroyed) return;
     if (imageUrl == null) return;
     loadedSrcset = { url: imageUrl, value: appliedSrcset };
   };
@@ -190,6 +197,7 @@
   <Avatar.Root
     class={rootClass}
     onLoadingStatusChange={(status) => {
+      if (destroyed) return;
       imageLoadingStatus = status;
       if (status === "loaded") freezeSrcset();
       if (status === "loaded" && imageUrl) loadedImageUrls.add(imageUrl);
@@ -224,10 +232,12 @@
       alt=""
       class={cn("relative aspect-square size-full object-cover", imageClass)}
       onload={() => {
+        if (destroyed) return;
         serverLoadedUrl = imageUrl ?? null;
         freezeSrcset();
       }}
       onerror={() => {
+        if (destroyed) return;
         if (appliedSrcset != null) {
           dropSrcset();
           return;
@@ -245,6 +255,7 @@
       class={cn("aspect-square size-full object-cover", imageClass)}
       onload={freezeSrcset}
       onerror={() => {
+        if (destroyed) return;
         if (appliedSrcset != null) {
           dropSrcset();
           return;
@@ -262,6 +273,7 @@
         alt={name}
         class={cn("object-cover", imageClass)}
         onerror={() => {
+          if (destroyed) return;
           if (appliedSrcset != null) {
             dropSrcset();
             return;

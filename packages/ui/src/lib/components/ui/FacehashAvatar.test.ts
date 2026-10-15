@@ -65,6 +65,29 @@ afterEach(() => {
 });
 
 describe("FacehashAvatar", () => {
+  it.each(["load", "error"])("ignores image %s after the avatar is unmounted", async (event) => {
+    const imageUrl = `https://cdn.test/detached-${event}.png`;
+    await seedLoadedUrl(imageUrl);
+    const readImageUrl = vi.fn(() => imageUrl);
+    const { container, unmount } = render(FacehashAvatar, {
+      id: "detached-avatar",
+      name: "Ada Lovelace",
+      get imageUrl() {
+        return readImageUrl();
+      },
+    });
+    await settle();
+    const image = imageOf(container);
+
+    expect(image).not.toBeNull();
+    unmount();
+    readImageUrl.mockClear();
+    image?.dispatchEvent(new Event(event));
+    await settle();
+
+    expect(readImageUrl).not.toHaveBeenCalled();
+  });
+
   it("forwards srcset and sizes and probes with the smallest variant instead of the original", async () => {
     const imageUrl = "https://cdn.test/forward.png";
     const srcset = "https://cdn.test/forward-48.webp 48w, https://cdn.test/forward-96.webp 96w";
