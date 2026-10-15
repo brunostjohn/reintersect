@@ -33,7 +33,8 @@ The selector uses pnpm's workspace dependent graph, then Vitest's `related --run
 Changing source selects tests that import it directly or transitively, including workspace source
 imports and changed test files. Existing package scripts keep their setup, Infisical, retries, and
 reporters; Turbo still prepares generated artifacts. CI executes packages sequentially within
-each unit-test shard (see [Unit test sharding](#unit-test-sharding)).
+each unit-test shard and streams each package's Turbo output as it runs (see
+[Unit test sharding](#unit-test-sharding)).
 
 Jest uses `--findRelatedTests` for local package changes and runs the affected package fully for
 cross-package changes. API, JSX, and SDK keep their full affected-package commands because their

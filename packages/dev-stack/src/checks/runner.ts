@@ -49,7 +49,7 @@ export const turboRunArgs = (options: TurboRunOptions) => [
   options.task,
   ...(options.dryRun ? ["--dry=json"] : []),
   "--continue=dependencies-successful",
-  ...(options.serial ? ["--concurrency=1"] : []),
+  ...(options.serial ? ["--concurrency=1", "--log-order=stream"] : []),
   ...options.projects.map((project) => `--filter=${project}`),
   ...(options.inputs.length ? ["--", ...options.inputs] : []),
 ];

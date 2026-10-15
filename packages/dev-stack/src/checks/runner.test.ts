@@ -37,7 +37,7 @@ describe("shard inputs", () => {
 });
 
 describe("turboRunArgs", () => {
-  it("keeps the unsharded full and related invocations unchanged", () => {
+  it("streams serial package output and keeps non-serial invocations unchanged", () => {
     expect(
       turboRunArgs({ task: "test:ci", serial: true, projects: ["@fixture/app"], inputs: [] }),
     ).toEqual([
@@ -47,6 +47,7 @@ describe("turboRunArgs", () => {
       "test:ci",
       "--continue=dependencies-successful",
       "--concurrency=1",
+      "--log-order=stream",
       "--filter=@fixture/app",
     ]);
     expect(
@@ -69,12 +70,36 @@ describe("turboRunArgs", () => {
     ]);
   });
 
+  it("preserves dry-run output while streaming serial cache probes", () => {
+    expect(
+      turboRunArgs({
+        task: "test:ci",
+        serial: true,
+        dryRun: true,
+        projects: ["@fixture/app"],
+        inputs: ["--shard=1/12"],
+      }),
+    ).toEqual([
+      "exec",
+      "turbo",
+      "run",
+      "test:ci",
+      "--dry=json",
+      "--continue=dependencies-successful",
+      "--concurrency=1",
+      "--log-order=stream",
+      "--filter=@fixture/app",
+      "--",
+      "--shard=1/12",
+    ]);
+  });
+
   it("passes shard flags to every runner ahead of related files", () => {
     const shard = shardInputs(Option.some({ index: 2, count: 8 }));
 
     expect(
       turboRunArgs({ task: "test:ci", serial: true, projects: [], inputs: shard }).slice(5),
-    ).toEqual(["--concurrency=1", "--", "--shard=2/8"]);
+    ).toEqual(["--concurrency=1", "--log-order=stream", "--", "--shard=2/8"]);
     expect(
       turboRunArgs({
         task: "test:changed:ci",
@@ -84,6 +109,7 @@ describe("turboRunArgs", () => {
       }).slice(5),
     ).toEqual([
       "--concurrency=1",
+      "--log-order=stream",
       "--filter=@fixture/app",
       "--",
       "--shard=2/8",
