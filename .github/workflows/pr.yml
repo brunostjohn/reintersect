@@ -675,6 +675,48 @@ jobs:
       - name: Audit UI copy ✍️
         run: pnpm lint:copy
 
+  cancel-on-lint-failure:
+    name: Stop expensive checks after lint 🛑
+    timeout-minutes: 5
+    needs: lint
+    if: ${{ failure() && needs.lint.result == 'failure' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run 🛑
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  cancel-on-typecheck-failure:
+    name: Stop expensive checks after typechecks 🛑
+    timeout-minutes: 5
+    needs: typechecks
+    if: ${{ failure() && needs.typechecks.result == 'failure' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run 🛑
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  cancel-on-copy-audit-failure:
+    name: Stop expensive checks after copy audit 🛑
+    timeout-minutes: 5
+    needs: copy-audit
+    if: ${{ failure() && needs.copy-audit.result == 'failure' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel this run 🛑
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   setup-e2e-shards:
     name: Setup e2e shards 🔢
     timeout-minutes: 5

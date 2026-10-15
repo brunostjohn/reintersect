@@ -116,8 +116,10 @@ and build tasks it runs first. `--shard` requires `test --ci`; local defaults ar
 pnpm test:changed --ci --base origin/dev --shard 3/12
 ```
 
-Root checks that no package owns, currently `pnpm test:contracts`, run only on shard one. When
-selection fails, every shard still falls back to all packages' `test:ci` with its `--shard`
+Root checks that no package owns, currently `pnpm test:contracts`, run only on shard one. This
+suite also verifies that same-repository PR runs cancel after a lint, typecheck, or copy-audit
+failure; skipped checks and fork PRs do not trigger cancellation. When selection fails, every shard
+still falls back to all packages' `test:ci` with its `--shard`
 argument, and shard one alone adds the root checks. Each shard is its own runner, so PGlite snapshots
 and Redis Testcontainers are set up per shard and per package exactly as in an unsharded run.
 
