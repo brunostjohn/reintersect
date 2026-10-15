@@ -166,19 +166,14 @@
         return { current: { ...STORY_CIRCLE, image: bannerImage }, details: COMPLETE };
       case "connect.forCircle":
         return connectionView();
-      case "circles.members":
+      case "circles.memberPage":
         return {
           current: [
-            {
-              id: "team-member-story",
-              teamId: STORY_CIRCLE.id,
-              memberId: STORY_SESSION.memberId,
-              role: admin ? "owner" : "member",
-            },
             {
               id: "team-member-jordan",
               teamId: STORY_CIRCLE.id,
               memberId: "member-jordan",
+              joinedAt: 1,
               role: "member",
             },
           ],
@@ -193,6 +188,7 @@
         return {
           current: {
             id: "team-member-story",
+            joinedAt: 1,
             teamId: STORY_CIRCLE.id,
             role: admin ? "owner" : "member",
             notificationMode: "relevant",

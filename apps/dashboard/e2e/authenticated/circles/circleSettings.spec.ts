@@ -3,6 +3,42 @@ import { createCircle, findMemberRow, shortId, test } from "$e2e/fixtures";
 import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 
 test.describe("Circle settings routes", () => {
+  for (const external of [false, true]) {
+    test(`normal members can read the directory (external: ${external})`, async ({
+      userPage: page,
+      workspaceActors,
+    }) => {
+      const circle = await createCircle({
+        external,
+        members: [{ memberId: workspaceActors.user.memberId }],
+        organizationId: workspaceActors.workspace.id,
+        ownerMemberId: workspaceActors.admin.memberId,
+      });
+
+      try {
+        await circle.navigateToSettings({ page, section: "members" });
+        await expect(page.getByRole("list", { name: "Members", exact: true })).toContainText(
+          workspaceActors.admin.name,
+        );
+        await expect(page.getByRole("button", { name: "Add members", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: /Role for/ })).toHaveCount(0);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page
+          .getByRole("button", {
+            name: `View member details for ${workspaceActors.admin.name}`,
+          })
+          .click();
+        const drawer = page.getByRole("dialog");
+        await expect(drawer).toBeVisible();
+        await expect(drawer.getByRole("button", { name: "Role", exact: true })).toHaveCount(0);
+        await expect(drawer.getByRole("button", { name: "Remove from circle…" })).toHaveCount(0);
+      } finally {
+        await circle.deleteCircle();
+      }
+    });
+  }
+
   test("owner can navigate through circle settings and return to the circle", async ({
     adminPage,
     workspaceActors,

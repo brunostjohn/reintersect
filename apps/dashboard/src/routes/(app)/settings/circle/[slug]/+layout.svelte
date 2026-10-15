@@ -2,7 +2,8 @@
   import type { LayoutProps } from "./$types";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import { m } from "@reintersect/copy/messages";
-  import { queries } from "@reintersect/zero";
+  import { CIRCLE_MEMBERS_PAGE_SIZE, getCircleMembersPageQuery, queries } from "@reintersect/zero";
+  import { usePrefetch } from "@reintersect/zero-svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -34,7 +35,7 @@
   const skeletonCanManage = $derived(hasCurrentRole(sidebarMembership?.role, ["owner", "admin"]));
   const readableByEveryMember = $derived(
     page.route.id === "/(app)/settings/circle/[slug]" ||
-      ["/memory", "/emoji", "/notifications", "/statuses"].some((suffix) =>
+      ["/members", "/memory", "/emoji", "/notifications", "/statuses"].some((suffix) =>
         page.route.id?.endsWith(suffix),
       ),
   );
@@ -55,6 +56,19 @@
 
     return "loading";
   });
+  usePrefetch(() => ({
+    queries:
+      settingsState === "complete"
+        ? getCircleMembersPageQuery({
+            circleSlug: data.slug,
+            excludeSelf: true,
+            dir: "backward",
+            limit: CIRCLE_MEMBERS_PAGE_SIZE,
+            start: null,
+          })
+        : undefined,
+    ttl: "5m",
+  }));
   useAppStartupReady(() => settingsState !== "loading", "settings.circle");
   const skeletonVariant = $derived.by(() => {
     const routeId = page.route.id;

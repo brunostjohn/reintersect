@@ -346,7 +346,13 @@ describe("circle settings", () => {
     warm("/settings/circle/design");
 
     expectWarmed([
-      queries.circles.members({ circleSlug: "design", searchValue: undefined }),
+      getCircleMembersPageQuery({
+        circleSlug: "design",
+        excludeSelf: true,
+        dir: "backward",
+        limit: CIRCLE_MEMBERS_PAGE_SIZE,
+        start: null,
+      }),
       queries.appStreams.forCircle({ teamId: "team-1" }),
       queries.circleChat.statuses({ teamId: "team-1" }),
     ]);
@@ -390,7 +396,15 @@ describe("circle settings", () => {
     mocks.views.delete("circles.findBySlug");
     warm("/settings/circle/design");
 
-    expectWarmed([queries.circles.members({ circleSlug: "design", searchValue: undefined })]);
+    expectWarmed([
+      getCircleMembersPageQuery({
+        circleSlug: "design",
+        excludeSelf: true,
+        dir: "backward",
+        limit: CIRCLE_MEMBERS_PAGE_SIZE,
+        start: null,
+      }),
+    ]);
     expect(subscribed().toSorted()).toEqual(layoutReads.toSorted());
   });
 

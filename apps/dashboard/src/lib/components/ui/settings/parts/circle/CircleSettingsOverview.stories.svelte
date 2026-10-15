@@ -170,3 +170,9 @@
     <CircleSettingsSkeleton variant="notifications" chatEnabled circle={CHAT_CIRCLE} />
   </div>
 </Story>
+
+<Story name="Overview with fifty or more members">
+  <CircleOverviewPlayground otherMemberCount={50}>
+    <CircleSettingsOverview slug={SLUG} />
+  </CircleOverviewPlayground>
+</Story>

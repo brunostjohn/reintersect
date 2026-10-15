@@ -15,6 +15,7 @@
     external?: boolean;
     connection?: ConnectSettingsOwnPeer;
     admin?: boolean;
+    otherMemberCount?: number;
   }
 
   const {
@@ -26,6 +27,7 @@
     external = false,
     connection,
     admin = true,
+    otherMemberCount = 2,
   }: Props = $props();
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
@@ -52,7 +54,14 @@
     }
     if (queryName === "connect.forCircle") return { current: connection, details: COMPLETE };
     if (queryName === "appStreams.forCircle") return { current: [], details: COMPLETE };
-    if (queryName === "circles.members") return { current: [], details: COMPLETE };
+    if (queryName === "circles.memberPage")
+      return {
+        current: Array.from({ length: otherMemberCount }, (_, index) => ({
+          id: `member-${index}`,
+          joinedAt: 1,
+        })),
+        details: COMPLETE,
+      };
     if (queryName === "people.meMember") {
       return { current: { id: SESSION.memberId, role }, details: COMPLETE };
     }
@@ -62,6 +71,7 @@
           id: "team-member-story",
           teamId: "team-story",
           role,
+          joinedAt: 1,
           notificationMode: "relevant",
           notificationsMutedAt: null,
           notificationsMutedUntil: null,

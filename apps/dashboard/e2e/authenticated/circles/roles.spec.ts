@@ -34,7 +34,9 @@ test.describe("Circle roles", () => {
     await expect(testUserPage.getByRole("menuitem", { name: "Circle settings" })).toBeVisible();
 
     await testUserPage.goto(`/settings/circle/${circle.slug}/members`, { waitUntil: "load" });
-    await expect(testUserPage).toHaveURL(circle.url);
+    await expect(testUserPage).toHaveURL(`/settings/circle/${circle.slug}/members`);
+    await expect(testUserPage.getByRole("list", { name: "Members", exact: true })).toBeVisible();
+    await expect(testUserPage.getByRole("button", { name: /Role for/ })).toHaveCount(0);
     await expect(testUserPage.getByRole("button", { name: /Add members/i })).toHaveCount(0);
     await expect(testUserPage.getByRole("button", { name: /^Delete Circle$/ })).toHaveCount(0);
 
@@ -159,7 +161,11 @@ test.describe("Circle roles", () => {
     await expect(
       settingsNav.getByRole("link", { name: /How this circle reaches you/ }),
     ).toBeVisible();
-    await expect(settingsNav.getByRole("link", { name: /Manage circle members/ })).toHaveCount(0);
+    await settingsNav.getByRole("link", { name: /Manage circle members/ }).click();
+    await expect(testUserPage).toHaveURL(`/settings/circle/${circle.slug}/members`);
+    await expect(testUserPage.getByRole("list", { name: "Members", exact: true })).toBeVisible();
+    await expect(testUserPage.getByRole("button", { name: /Add members/i })).toHaveCount(0);
+    await expect(testUserPage.getByRole("button", { name: /Role for/ })).toHaveCount(0);
 
     await testUserPage.goto(circle.url, { waitUntil: "load" });
     await expect(testUserPage).toHaveURL(circle.url);

@@ -1,7 +1,7 @@
 import type { ComponentProps } from "svelte";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import WorkspaceMemberRow from "./WorkspaceMemberRow.svelte";
+import WorkspaceMemberRow from "./WorkspaceMemberRowTestHost.svelte";
 
 const { goto, gotoWithinSettings, mutate } = vi.hoisted(() => ({
   goto: vi.fn(),

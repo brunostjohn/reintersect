@@ -59,13 +59,6 @@ export const useCircleSettingsPrefetch = (getOptions: () => CircleSettingsPrefet
   }));
   usePrefetch(() => ({
     queries:
-      slug !== undefined && reads("overview")
-        ? queries.circles.members({ circleSlug: slug, searchValue: undefined })
-        : undefined,
-    ttl: options.ttl,
-  }));
-  usePrefetch(() => ({
-    queries:
       teamId !== undefined && reads("overview", "notifications", "webhooks")
         ? queries.appStreams.forCircle({ teamId })
         : undefined,
@@ -110,7 +103,7 @@ export const useCircleSettingsPrefetch = (getOptions: () => CircleSettingsPrefet
   }));
   usePrefetch(() => ({
     queries:
-      slug !== undefined && reads("members")
+      slug !== undefined && reads("overview", "members")
         ? getCircleMembersPageQuery({
             circleSlug: slug,
             excludeSelf: true,

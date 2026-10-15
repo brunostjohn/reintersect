@@ -39,7 +39,7 @@ describe("CircleSettingsSkeleton", () => {
       integrations: true,
     });
 
-    expect(sections).toEqual(["emoji", "notifications", "statuses", "memory"]);
+    expect(sections).toEqual(["members", "emoji", "notifications", "statuses", "memory"]);
     expect(overviewRows()).toHaveLength(sections.length);
   });
 
@@ -70,7 +70,7 @@ describe("CircleSettingsSkeleton", () => {
       circle: { ...CHAT_CIRCLE, kind: "posts" },
     });
 
-    expect(overviewRows()).toHaveLength(3);
+    expect(overviewRows()).toHaveLength(4);
   });
 
   it("draws one notification option per chat notification mode", () => {

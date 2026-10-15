@@ -25,7 +25,7 @@
   {slug}
   title={m.common_labels_members()}
   description={m.settings_circle_members_description()}
-  actions={list.visibility === "private" ? inviteAction : undefined}
+  actions={list.canManage && list.visibility === "private" ? inviteAction : undefined}
 >
   <div class="flex flex-col gap-3">
     <CircleMembersToolbar {list} />

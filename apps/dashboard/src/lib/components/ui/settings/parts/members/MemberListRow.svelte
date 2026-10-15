@@ -21,6 +21,7 @@
   import { resolve } from "$app/paths";
   import { copyFeedbackOptions } from "$lib/components/copyFeedback/copyFeedbackOptions";
   import CustomStatus from "$lib/components/memberStatus/CustomStatus.svelte";
+  import EmailCell from "$lib/components/teams/membersTable/EmailCell.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { gotoWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useMemberStatus } from "$lib/presence/customStatus.svelte";
@@ -103,6 +104,7 @@
               <CustomStatus
                 status={memberStatus.displayed}
                 showText
+                textClass="hidden @[20rem]/member-row:inline"
                 class="min-w-0 shrink-[999] text-[13px] text-muted-foreground"
               />
             {/if}
@@ -118,7 +120,10 @@
               </span>
               <span class="hidden shrink-0 @[24rem]/member-row:inline" aria-hidden="true">·</span>
             {/if}
-            <span class="min-w-0 truncate">{user.email}</span>
+            <EmailCell
+              email={user.email}
+              class="relative w-auto min-w-0 text-[13px] text-muted-foreground"
+            />
           </p>
           {#if error}
             <p role="alert" class="text-[13px] text-destructive">{error}</p>

@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, within } from "storybook/test";
+  import { expect, userEvent, within } from "storybook/test";
   import CircleSettingsMembers from "$lib/components/ui/settings/parts/circle/CircleSettingsMembers.svelte";
   import {
     STORY_CIRCLE_MEMBERS,
@@ -49,7 +49,16 @@
   </CircleMembersPlayground>
 </Story>
 
-<Story name="Viewer is a member">
+<Story
+  name="Viewer is a member"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByRole("list", { name: m.common_labels_members() })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: m.circles_actions_add_members() })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /Role for/ })).not.toBeInTheDocument();
+  }}
+>
   <CircleMembersPlayground rows={AS_MEMBER} visibility="private" myRole="member">
     <CircleSettingsMembers slug="design" />
   </CircleMembersPlayground>
@@ -83,4 +92,35 @@
   <CircleMembersPlayground rows={STORY_CIRCLE_MEMBERS} visibility="private">
     <CircleSettingsMembers slug="design" />
   </CircleMembersPlayground>
+</Story>
+
+<Story
+  name="Narrow member"
+  globals={phone}
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    for (const name of ["Priya Shah", "Marcus Chen"]) {
+      const label = await canvas.findByText(name, { exact: true });
+
+      await expect(label).toBeVisible();
+      await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    }
+
+    const member = AS_MEMBER.find((row) => row.memberId === "member-long");
+
+    if (!member) throw new Error("Long-name member fixture is missing");
+
+    await userEvent.click(canvas.getByRole("button", {
+      name: m.circles_members_email_copy_label({ email: member.member.user.email }),
+    }));
+    await expect(await canvas.findByText(m.common_status_copied(), { exact: true })).toBeInTheDocument();
+    await expect(within(canvasElement.ownerDocument.body).queryByRole("dialog")).not.toBeInTheDocument();
+  }}
+>
+  <div class="w-[320px] max-w-full">
+    <CircleMembersPlayground rows={AS_MEMBER} visibility="private" myRole="member">
+      <CircleSettingsMembers slug="design" />
+    </CircleMembersPlayground>
+  </div>
 </Story>

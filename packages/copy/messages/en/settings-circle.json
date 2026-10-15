@@ -37,7 +37,7 @@
   "settings_circle_general_banner_alt": "Circle banner",
   "settings_circle_general_banner_empty": "No banner image",
   "settings_circle_general_banner_recommended_size": "Recommended size: 1760 × 360 px (44:9).",
-  "settings_circle_members_description": "Manage this circle's members and their roles.",
+  "settings_circle_members_description": "People in this circle and their roles.",
   "settings_circle_memory_description": "Your {nounPlural} keep a short summary of this circle, and rewrite it as they learn more.",
   "settings_circle_memory_heading": "What your {nounPlural} know about this circle",
   "settings_circle_memory_blurb": "Drawn from this circle's conversations. Every member of the circle can see it.",

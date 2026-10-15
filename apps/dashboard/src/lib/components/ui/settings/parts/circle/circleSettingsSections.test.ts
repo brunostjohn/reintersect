@@ -11,11 +11,12 @@ const MEMBER = {
 
 describe("circleSettingsSections", () => {
   it("shows a member the pages every member can open", () => {
-    expect(circleSettingsSections(MEMBER)).toEqual(["emoji", "notifications"]);
+    expect(circleSettingsSections(MEMBER)).toEqual(["members", "emoji", "notifications"]);
   });
 
   it("adds statuses after notifications in a chat circle", () => {
     expect(circleSettingsSections({ ...MEMBER, chat: true })).toEqual([
+      "members",
       "emoji",
       "notifications",
       "statuses",
@@ -25,7 +26,7 @@ describe("circleSettingsSections", () => {
   it("keeps connections and integrations behind admin rights", () => {
     expect(
       circleSettingsSections({ ...MEMBER, connections: true, memory: true, integrations: true }),
-    ).toEqual(["emoji", "notifications", "memory"]);
+    ).toEqual(["members", "emoji", "notifications", "memory"]);
   });
 
   it("shows an admin every page, in order, when every feature is on", () => {

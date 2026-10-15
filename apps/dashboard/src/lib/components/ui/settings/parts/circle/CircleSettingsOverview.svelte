@@ -15,7 +15,7 @@
   import { connectIdentity } from "@reintersect/connect-svelte/connectIdentity";
   import { m } from "@reintersect/copy/messages";
   import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
-  import { queries } from "@reintersect/zero";
+  import { CIRCLE_MEMBERS_PAGE_SIZE, getCircleMembersPageQuery, queries } from "@reintersect/zero";
   import { Array } from "effect";
   import { useCircleChatSettings } from "$lib/components/circleChat/settings";
   import { connectKindLabel } from "$lib/components/connect/peerLabels";
@@ -37,14 +37,20 @@
     icon: typeof Bell;
     title: string;
     description: string;
-    count?: number;
+    count?: number | string;
   }
 
   const { slug }: Props = $props();
 
   const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
   const membersQuery = useZeroQuery(() =>
-    queries.circles.members({ circleSlug: slug, searchValue: undefined }),
+    getCircleMembersPageQuery({
+      circleSlug: slug,
+      excludeSelf: true,
+      dir: "backward",
+      limit: CIRCLE_MEMBERS_PAGE_SIZE,
+      start: null,
+    }),
   );
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const memoryFeature = useAgentMemoryFeature();
@@ -66,11 +72,14 @@
   );
   const isOwner = $derived(circlePermissions.hasRole("owner") && member !== undefined);
   const canManage = $derived(circlePermissions.hasRole(["owner", "admin"]) && member !== undefined);
-  const memberCount = $derived(
-    !membersQuery.stale && membersQuery.complete
-      ? membersQuery.current.filter(isJoinedMember).length
-      : undefined,
-  );
+  const memberCount = $derived.by(() => {
+    if (membersQuery.stale || !membersQuery.complete || member === undefined) return undefined;
+    if (membersQuery.current.length >= CIRCLE_MEMBERS_PAGE_SIZE) {
+      return `${CIRCLE_MEMBERS_PAGE_SIZE}+`;
+    }
+
+    return membersQuery.current.length + Number(isJoinedMember(member));
+  });
   const teamId = $derived(circle?.id);
   const external = $derived(circle?.external === true);
   const appStreamsQuery = useZeroQuery(() =>

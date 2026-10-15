@@ -1,7 +1,7 @@
 import type { ComponentProps } from "svelte";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import CircleMemberRow from "./CircleMemberRow.svelte";
+import CircleMemberRow from "./CircleMemberRowTestHost.svelte";
 
 vi.mock("$lib/components/authGuard/context", () => ({
   useAuthContext: () => ({ memberId: "member-self" }),
@@ -13,6 +13,13 @@ vi.mock("$lib/components/ui/AvatarWrapper.svelte", () => ({ default: vi.fn() }))
 vi.mock("morphicons/svelte", () => ({ MorphIcon: vi.fn() }));
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("$lib/components/ui/settings/settingsNavigation", () => ({ gotoWithinSettings: vi.fn() }));
+
+const clipboard = vi.hoisted(() => ({ copy: vi.fn() }));
+
+vi.mock("@reintersect/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@reintersect/ui")>()),
+  copyTextToClipboard: clipboard.copy,
+}));
 
 const THEO = {
   subtitle: null,
@@ -67,6 +74,17 @@ describe("circle member row", () => {
 
     expect(screen.queryByRole("button", { name: "Role for Theo Laurent" })).toBeNull();
     expect(await menuItems()).toEqual(["Message Theo", "Copy email"]);
+  });
+
+  it("copies the full email without opening member details", async () => {
+    const onopen = vi.fn();
+    clipboard.copy.mockResolvedValue(undefined);
+    renderRow({ myRole: "member", onopen });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Copy theo@example.com" }));
+
+    await vi.waitFor(() => expect(clipboard.copy).toHaveBeenCalledWith("theo@example.com"));
+    expect(onopen).not.toHaveBeenCalled();
   });
 
   it("never offers a role change on the owner", () => {

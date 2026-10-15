@@ -27,7 +27,7 @@ export const circleSettingsSections = (options: CircleSettingsSectionsOptions) =
   const visible = {
     general: options.canManage,
     access: options.canManage,
-    members: options.canManage,
+    members: true,
     connections: options.canManage && options.connections,
     emoji: true,
     notifications: true,
