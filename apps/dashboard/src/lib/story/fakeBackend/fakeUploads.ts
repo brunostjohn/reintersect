@@ -83,7 +83,7 @@ export const patchUploads = (sink: () => UploadSink | undefined) => {
     const current = sink();
 
     if (url === undefined || current === undefined) {
-      original.send.call(this, body);
+      Reflect.apply(original.send, this, [body]);
       return;
     }
 
