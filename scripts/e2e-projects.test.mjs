@@ -123,12 +123,21 @@ test("dashboard E2E shards run both listed cohorts once and always upload their 
   const runStep = job.slice(runStart, uploadStart);
   const uploadStep = job.slice(uploadStart);
 
-  assert.match(workflow, /echo 'shardTotal=8'/u);
-  assert.match(workflow, /echo 'shardIndexes=\[1,2,3,4,5,6,7,8\]'/u);
+  assert.doesNotMatch(workflow, /\n {2}setup-e2e-shards:\n/u);
+  assert.match(job, /name: Run e2e tests .*matrix\.shardIndex.*\/8/u);
+  assert.match(job, /needs: \[optimize_ci, plan-unit-tests\]/u);
+  assert.match(job, /needs\.optimize_ci\.outputs\.skip == 'false'/u);
+  assert.match(job, /!github\.event\.pull_request\.draft/u);
+  assert.match(job, /github\.actor != 'dependabot\[bot\]'/u);
+  assert.match(job, /needs\.plan-unit-tests\.result == 'success'/u);
+  assert.match(job, /fromJSON\(needs\.plan-unit-tests\.outputs\.jobs\)\.dashboard/u);
+  assert.match(job, /shardIndex: \[1,2,3,4,5,6,7,8\]/u);
+  assert.doesNotMatch(job, /setup-e2e-shards|shardTotal|shardIndexes/u);
   assert.match(runStep, /run: pnpm stack e2e/u);
   assert.match(runStep, /STACK_E2E_SCRIPT: e2e:ci:combined/u);
   assert.match(runStep, /PLAYWRIGHT_BLOB_OUTPUT_NAME: report-\$\{\{ matrix\.shardIndex \}\}\.zip/u);
   assert.match(runStep, /PLAYWRIGHT_SHARD_INDEX: \$\{\{ matrix\.shardIndex \}\}/u);
+  assert.match(runStep, /PLAYWRIGHT_SHARD_TOTAL: '8'/u);
   assert.match(combinedRunner, /getE2EProjects\("standard", environment\.PR_BASE === "main"\)/u);
   assert.match(combinedRunner, /getE2EProjects\("virtual"\)/u);
   assert.match(combinedRunner, /const shard = `--shard=\$\{shardIndex\}\/\$\{shardTotal\}`/u);
@@ -147,5 +156,8 @@ test("dashboard E2E shards run both listed cohorts once and always upload their 
     mergeJob,
     /if: \$\{\{ !cancelled\(\) && needs\.optimize_ci\.outputs\.skip == 'false'/u,
   );
+  assert.match(mergeJob, /needs: \[optimize_ci, plan-unit-tests, run-e2e-tests\]/u);
+  assert.match(mergeJob, /needs\.plan-unit-tests\.result == 'success'/u);
+  assert.match(mergeJob, /fromJSON\(needs\.plan-unit-tests\.outputs\.jobs\)\.dashboard/u);
   assert.match(mergeJob, /if: always\(\)/u);
 });

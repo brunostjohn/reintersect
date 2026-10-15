@@ -805,28 +805,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  setup-e2e-shards:
-    name: Setup e2e shards 🔢
-    timeout-minutes: 5
-    needs: [optimize_ci, plan-unit-tests]
-    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft && github.actor != 'dependabot[bot]' && needs.plan-unit-tests.result == 'success' && fromJSON(needs.plan-unit-tests.outputs.jobs).dashboard }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    outputs:
-      shardIndexes: ${{ steps.set-shards.outputs.shardIndexes }}
-      shardTotal: ${{ steps.set-shards.outputs.shardTotal }}
-    steps:
-      - uses: actions/checkout@v6
-        name: Checkout 🔍
-      - name: Set e2e shards 🔢
-        id: set-shards
-        run: |
-          echo 'shardTotal=8' >> "$GITHUB_OUTPUT"
-          echo 'shardIndexes=[1,2,3,4,5,6,7,8]' >> "$GITHUB_OUTPUT"
-
   run-e2e-tests:
-    name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
+    name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/8)
     timeout-minutes: 50
-    needs: [optimize_ci, plan-unit-tests, setup-e2e-shards]
+    needs: [optimize_ci, plan-unit-tests]
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft && github.actor != 'dependabot[bot]' && needs.plan-unit-tests.result == 'success' && fromJSON(needs.plan-unit-tests.outputs.jobs).dashboard }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
@@ -837,7 +819,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shardIndex: ${{ fromJson(needs.setup-e2e-shards.outputs.shardIndexes) }}
+        shardIndex: [1,2,3,4,5,6,7,8]
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
@@ -917,7 +899,7 @@ jobs:
           INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
           PLAYWRIGHT_SHARD_INDEX: ${{ matrix.shardIndex }}
-          PLAYWRIGHT_SHARD_TOTAL: ${{ needs.setup-e2e-shards.outputs.shardTotal }}
+          PLAYWRIGHT_SHARD_TOTAL: '8'
           STACK_E2E_SCRIPT: e2e:ci:combined
           PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ matrix.shardIndex }}.zip
           TURBO_TELEMETRY_DISABLED: 1
