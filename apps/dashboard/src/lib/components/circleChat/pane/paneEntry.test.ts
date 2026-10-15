@@ -60,36 +60,28 @@ describe("entryPaneOf", () => {
 describe("visiblePane", () => {
   const unknown = { known: false, restored: false, content: undefined };
 
-  it("shows what the entry names, even on Files", () => {
+  it("shows what the entry names, over memory", () => {
     const entry = { known: true, restored: false, content: POST };
 
-    expect(visiblePane({ entry, view: "files", remembered: ABOUT })).toEqual({
+    expect(visiblePane({ entry, remembered: ABOUT })).toEqual({
       content: POST,
       restored: false,
       hidden: false,
     });
   });
 
-  it("falls back to the remembered pane on every view but Files", () => {
-    for (const view of ["chat", "conversations", "board", "table", "apps"] as const) {
-      expect(visiblePane({ entry: unknown, view, remembered: POST })).toEqual({
-        content: POST,
-        restored: true,
-        hidden: false,
-      });
-    }
-
-    expect(visiblePane({ entry: unknown, view: "files", remembered: POST })).toEqual({
-      content: undefined,
-      restored: false,
-      hidden: true,
+  it("falls back to the remembered pane when the entry is unknown", () => {
+    expect(visiblePane({ entry: unknown, remembered: POST })).toEqual({
+      content: POST,
+      restored: true,
+      hidden: false,
     });
   });
 
   it("shows nothing when the entry was closed, whatever the memory holds", () => {
     const entry = { known: true, restored: false, content: undefined };
 
-    expect(visiblePane({ entry, view: "board", remembered: POST }).content).toBeUndefined();
+    expect(visiblePane({ entry, remembered: POST }).content).toBeUndefined();
   });
 });
 

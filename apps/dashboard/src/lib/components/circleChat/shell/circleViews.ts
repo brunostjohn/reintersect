@@ -11,7 +11,6 @@ export const CIRCLE_CHAT_VIEWS = [
   "conversations",
   "board",
   "table",
-  "files",
   "apps",
 ] as const satisfies ReadonlyArray<CircleChatView>;
 
@@ -24,7 +23,6 @@ const VIEW_SEGMENTS: Record<CircleChatView, string> = {
   conversations: "/conversations",
   board: "/board",
   table: "/table",
-  files: "/files",
   apps: "/app-streams",
 };
 

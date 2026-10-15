@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { PrismaService } from "@reintersect/database";
 import { PostReplyHintCitationsSchema } from "@reintersect/effect/schema";
-import { Array, Effect, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 import {
   deleteTestConnectorResource,
@@ -14,54 +14,6 @@ import {
 import { webDetails } from "$e2e/support/references";
 
 const SURFACE_TIMEOUT_MS = 30_000;
-
-export interface ChatFileSeed {
-  commentId: string;
-  fileName: string;
-  memberId: string;
-  mimeType: string;
-  sharedAt: Date;
-  height?: number;
-  width?: number;
-}
-
-interface CreateChatFilesOptions {
-  circle: Pick<TestCircle, "id">;
-  files: readonly ChatFileSeed[];
-}
-
-export const createChatFiles = async ({ circle, files }: CreateChatFilesOptions) =>
-  Effect.gen(function* () {
-    const db = yield* PrismaService;
-
-    const planned = Array.map(files, (file) => ({ ...file, id: createId() }));
-
-    yield* db.fileUpload.createMany({
-      data: Array.map(planned, (file) => ({
-        id: file.id,
-        bucket: "e2e-fixtures",
-        commentId: file.commentId,
-        createdAt: file.sharedAt,
-        fileName: file.fileName,
-        fileSize: 24_576,
-        height: file.height,
-        memberId: file.memberId,
-        mimeType: file.mimeType,
-        objectUrl: `e2e/circle-chat/${file.fileName}`,
-        status: "Uploaded" as const,
-        teamId: circle.id,
-        width: file.width,
-      })),
-    });
-
-    const ids = Array.map(planned, ({ id }) => id);
-
-    return {
-      ids,
-      deleteFiles: () =>
-        db.fileUpload.deleteMany({ where: { id: { in: ids } } }).pipe(TestRuntime.runPromise),
-    };
-  }).pipe(TestRuntime.runPromise);
 
 interface SeedWebLinkOptions {
   organizationId: string;
@@ -183,19 +135,6 @@ export const getPostPromotedAt = (postId: string) =>
 
     return post.promotedAt;
   }).pipe(TestRuntime.runPromise);
-
-export const mediaTile = (page: Page, fileId: string) =>
-  page.locator(`[data-circle-chat-view="files"] [data-media-tile="${fileId}"]`);
-
-export const linksList = (page: Page) =>
-  page.locator('[data-circle-chat-view="files"] [data-links-list]');
-
-export const linkRow = (page: Page, title: string) =>
-  linksList(page).locator("[data-link-row]").filter({ hasText: title });
-
-export const linkSharesToggle = (row: Locator) => row.locator("[data-link-shares-toggle]");
-
-export const linkShares = (row: Locator) => row.locator("[data-link-shares]");
 
 export const chatHint = (scope: Page | Locator, messageId: string) =>
   scope.locator(`[data-chat-hint="${messageId}"]`);

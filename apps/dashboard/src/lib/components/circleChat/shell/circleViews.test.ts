@@ -21,7 +21,6 @@ describe("circleChatViewPath", () => {
       "/circles/product/conversations",
       "/circles/product/board",
       "/circles/product/table",
-      "/circles/product/files",
       "/circles/product/app-streams",
     ]);
   });
@@ -33,7 +32,6 @@ describe("circleChatViewForRoute", () => {
     ["/(app)/circles/[slug]/conversations", "conversations"],
     ["/(app)/circles/[slug]/board", "board"],
     ["/(app)/circles/[slug]/table", "table"],
-    ["/(app)/circles/[slug]/files", "files"],
     ["/(app)/circles/[slug]/app-streams", "apps"],
   ])("maps %s to the %s view", (routeId, view) => {
     expect(circleChatViewForRoute(routeId)).toBe(view);
@@ -70,7 +68,6 @@ describe("activeCircleChatView", () => {
     ["/circles/product/conversations", "conversations"],
     ["/circles/product/board", "board"],
     ["/circles/product/table", "table"],
-    ["/circles/product/files", "files"],
     ["/circles/product/app-streams", "apps"],
   ])("marks %s as %s", (pathname, view) => {
     expect(activeCircleChatView({ pathname, teamSlug: "product" })).toBe(view);

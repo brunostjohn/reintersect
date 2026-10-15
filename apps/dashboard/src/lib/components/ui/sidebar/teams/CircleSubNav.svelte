@@ -46,7 +46,6 @@
     conversations: usePrefetchIntent(),
     board: usePrefetchIntent(),
     table: usePrefetchIntent(),
-    files: usePrefetchIntent(),
     apps: usePrefetchIntent(),
   };
   const intentView = $derived(CIRCLE_CHAT_VIEWS.find((view) => intents[view].active));

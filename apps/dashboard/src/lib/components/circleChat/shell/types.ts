@@ -1,7 +1,7 @@
 import type { TeamKind } from "@reintersect/effect/schema";
 import type { ReactionActorUser } from "$lib/components/reactions/reactionActors";
 
-export type CircleChatView = "chat" | "conversations" | "board" | "table" | "files" | "apps";
+export type CircleChatView = "chat" | "conversations" | "board" | "table" | "apps";
 
 export type CircleTopbarPlacement = "page" | "phone";
 

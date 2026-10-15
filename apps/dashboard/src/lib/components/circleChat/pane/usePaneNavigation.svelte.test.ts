@@ -376,21 +376,10 @@ describe("usePaneNavigation with a remembered pane", () => {
     dispose();
   });
 
-  it("hides the pane on Files without touching the memory or the entry", () => {
-    const { nav, dispose } = mount(undefined, "files");
+  it("still opens a conversation that Table names in the URL", () => {
+    live.url = new URL("https://app.test/circles/launch/table?c=post-2");
 
-    expect(nav.content).toBeUndefined();
-    expect(nav.hidden).toBe(true);
-    expect(mocks.replaceState).not.toHaveBeenCalled();
-    expect(memory.forget).not.toHaveBeenCalled();
-
-    dispose();
-  });
-
-  it("still opens a conversation that Files names in the URL", () => {
-    live.url = new URL("https://app.test/circles/launch/files?c=post-2");
-
-    const { nav, dispose } = mount(undefined, "files");
+    const { nav, dispose } = mount(undefined, "table");
 
     expect(nav.content).toEqual({ kind: "conversation", postId: "post-2" });
     expect(nav.restored).toBe(false);

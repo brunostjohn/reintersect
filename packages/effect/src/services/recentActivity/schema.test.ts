@@ -21,6 +21,7 @@ const ENTRIES: ReadonlyArray<RecentActivityEntry> = [
   { kind: "chatMessageSent", messageId: "message-3", teamId: "team-1", postId: "post-1", at: 11 },
   { kind: "chatMessageEdited", messageId: "message-2", teamId: "team-1", at: 12 },
   { kind: "circleViewed", teamId: "team-1", view: "board", at: 13 },
+  { kind: "circleViewed", teamId: "team-1", view: "files", at: 14 },
 ];
 
 describe("recent activity schema", () => {

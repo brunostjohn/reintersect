@@ -1,4 +1,3 @@
-import type { CircleChatView } from "$lib/components/circleChat/shell/types";
 import type { CirclePaneContent } from "./types";
 import { rememberedPaneKey } from "$lib/preferences/circlePaneMemory";
 import {
@@ -39,14 +38,11 @@ export const entryPaneKey = (content: CirclePaneContent | undefined) =>
 
 interface VisiblePaneOptions {
   readonly entry: EntryPane;
-  readonly view: CircleChatView;
   readonly remembered: CirclePaneContent | undefined;
 }
 
-export const visiblePane = ({ entry, view, remembered }: VisiblePaneOptions) => {
+export const visiblePane = ({ entry, remembered }: VisiblePaneOptions) => {
   if (entry.known) return { content: entry.content, restored: entry.restored, hidden: false };
-  if (view === "files")
-    return { content: undefined, restored: false, hidden: remembered !== undefined };
 
   return { content: remembered, restored: remembered !== undefined, hidden: false };
 };

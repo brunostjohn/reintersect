@@ -90,7 +90,8 @@ schemas, peer statuses such as `CONNECT_ENDED_PEER_STATUSES`, the conversion tra
 `CONNECT_CONVERSION_STATUS_REASONS`, `connectCounterpart`, and everything
 in `schema/connectView`), `schema/permalinkUrls` (`circlePath`, `personPath` and the other path
 builders, including `circleViewPath({ teamSlug, view })` for the `CIRCLE_VIEWS` (`apps` is the
-`/app-streams` log), the Connect links `connectViewUrl`, `connectConversationUrl`,
+`/app-streams` log; historical `files` visits resolve to the circle root while remaining valid
+activity records), the Connect links `connectViewUrl`, `connectConversationUrl`,
 `connectReplyPath`, `CONNECT_REPLY_PARAM`, `connectConversationsPath`, `connectMessagePath`,
 `connectMessageUrl`, `CONNECT_MESSAGE_PARAM`, `connectJoinPath`, `connectJoinUrl` and
 `CONNECT_JOIN_PATH`, whose URL builders take the share app's origin as `shareUrl`, and the

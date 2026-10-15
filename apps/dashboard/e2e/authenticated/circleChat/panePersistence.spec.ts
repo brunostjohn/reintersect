@@ -29,7 +29,6 @@ const VIEW_SEGMENTS: Record<PaneView, string> = {
   conversations: "/conversations",
   board: "/board",
   table: "/table",
-  files: "/files",
   apps: "/app-streams",
 };
 
@@ -119,10 +118,7 @@ test.describe("Circle chat pane across views and visits", () => {
     await adminPage.emulateMedia({ reducedMotion: "reduce" });
   });
 
-  test("an open conversation stays open across the circle's views, hides on Files and comes back", async ({
-    adminPage,
-    home,
-  }) => {
+  test("an open conversation stays open across the circle's views", async ({ adminPage, home }) => {
     const { circle, conversation } = home;
     const draft = `Notes for the launch review ${shortId()}`;
     const pane = await openConversationPane({ page: adminPage, conversation });
@@ -145,11 +141,6 @@ test.describe("Circle chat pane across views and visits", () => {
       await expect(livePaneTextbox(pane)).toContainText(draft);
     }
 
-    await switchView({ page: adminPage, circle, view: "files" });
-
-    await expect(adminPage).toHaveURL(viewUrl({ path: viewPath(circle, "files") }));
-    await expect(anyPane(adminPage)).toHaveCount(0);
-
     await switchView({ page: adminPage, circle, view: "conversations" });
 
     await expect(adminPage).toHaveURL(
@@ -171,9 +162,6 @@ test.describe("Circle chat pane across views and visits", () => {
 
     await expect(adminPage).toHaveURL(viewUrl({ path: viewPath(circle, "board"), about: true }));
     await expect(panel).toBeVisible();
-
-    await switchView({ page: adminPage, circle, view: "files" });
-    await expect(panel).toHaveCount(0);
 
     await switchView({ page: adminPage, circle, view: "table" });
     await expect(panel).toBeVisible(SURFACE_TIMEOUT);

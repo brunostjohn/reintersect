@@ -3,11 +3,9 @@ import type { CircleChatView } from "$lib/components/circleChat/shell/types";
 import {
   APP_STREAM_LOG_PAGE_SIZE,
   CIRCLE_CHAT_PAGE_SIZE,
-  CIRCLE_FILES_PAGE_SIZE,
   CONVERSATIONS_PAGE_SIZE,
   getAppStreamLogPageQuery,
   getCircleChatConversationsPageQuery,
-  getCircleChatFilesPageQuery,
   getCircleChatStreamPageQuery,
   queries,
 } from "@reintersect/zero";
@@ -158,18 +156,6 @@ export const useCircleChatViewPrefetch = (getOptions: () => CircleChatViewPrefet
   usePrefetch(() => ({
     queries:
       teamId !== undefined && view === "board" ? queries.circleChat.board({ teamId }) : undefined,
-    ttl,
-  }));
-  usePrefetch(() => ({
-    queries:
-      teamId !== undefined && view === "files"
-        ? getCircleChatFilesPageQuery({
-            teamId,
-            dir: "backward",
-            limit: CIRCLE_FILES_PAGE_SIZE,
-            start: null,
-          })
-        : undefined,
     ttl,
   }));
   usePrefetch(() => ({

@@ -3,7 +3,6 @@
   "circle_chat_shell_nav_conversations": "Conversations",
   "circle_chat_shell_nav_board": "Board",
   "circle_chat_shell_nav_table": "Table",
-  "circle_chat_shell_nav_files": "Files",
   "circle_chat_shell_nav_toggle": "{name} views",
   "circle_chat_shell_waiting_on_you": "{count} waiting on you",
   "circle_chat_shell_topbar_this_week": "{count, plural, one {{count} thing this week} other {{count} things this week}}",
@@ -14,9 +13,7 @@
   "circle_chat_shell_placeholder_conversations": "Reintersect turns this circle's chat into conversations. They'll show up here.",
   "circle_chat_shell_placeholder_board": "Conversations grouped by where they stand will show up here.",
   "circle_chat_shell_placeholder_table": "Every conversation in this circle will show up here as a table.",
-  "circle_chat_shell_placeholder_files": "Photos, videos and files shared in this chat will show up here.",
   "circle_chat_shell_title_conversations": "Conversations | {emoji}{name} | Reintersect",
   "circle_chat_shell_title_board": "Board | {emoji}{name} | Reintersect",
-  "circle_chat_shell_title_table": "Table | {emoji}{name} | Reintersect",
-  "circle_chat_shell_title_files": "Files | {emoji}{name} | Reintersect"
+  "circle_chat_shell_title_table": "Table | {emoji}{name} | Reintersect"
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { CircleView } from "@reintersect/effect/schema";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import type { CircleChatView } from "$lib/components/circleChat/shell/types";
   import { circleViewPath } from "@reintersect/effect/schema";
   import { cn } from "@reintersect/ui";
   import CircleHoverCardHost from "./CircleHoverCardHost.svelte";
@@ -10,7 +10,7 @@
   interface Props extends Omit<HTMLAttributes<HTMLElement>, "children"> {
     slug: string;
     teamId?: string;
-    view?: CircleView;
+    view?: CircleChatView;
     link?: boolean;
     live?: boolean;
     children: Snippet;

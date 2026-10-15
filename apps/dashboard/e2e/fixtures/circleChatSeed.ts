@@ -183,45 +183,6 @@ export const createChatConversation = async ({
   return conversation;
 };
 
-interface CreateChatFileOptions {
-  circle: Pick<TestCircle, "id">;
-  commentId: string;
-  fileName: string;
-  memberId: string;
-}
-
-export const createChatFile = async ({
-  circle,
-  commentId,
-  fileName,
-  memberId,
-}: CreateChatFileOptions) =>
-  Effect.gen(function* () {
-    const db = yield* PrismaService;
-
-    const file = yield* db.fileUpload.create({
-      data: {
-        id: createId(),
-        bucket: "e2e-fixtures",
-        commentId,
-        fileName,
-        fileSize: 24_576,
-        memberId,
-        mimeType: "application/pdf",
-        objectUrl: `e2e/circle-chat/${fileName}`,
-        status: "Uploaded",
-        teamId: circle.id,
-      },
-    });
-
-    return {
-      deleteFile: () =>
-        db.fileUpload.deleteMany({ where: { id: file.id } }).pipe(TestRuntime.runPromise),
-      fileName: file.fileName,
-      id: file.id,
-    };
-  }).pipe(TestRuntime.runPromise);
-
 export const getChatMessage = (messageId: string) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;

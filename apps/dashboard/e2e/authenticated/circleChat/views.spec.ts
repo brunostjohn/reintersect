@@ -1,16 +1,11 @@
 import { expect } from "@playwright/test";
-import { createPostReplies, shortId } from "$e2e/fixtures";
+import { shortId } from "$e2e/fixtures";
 import { circleChatTest as base, openCircleChat } from "$e2e/fixtures/circleChat";
-import {
-  type ChatConversation,
-  createChatConversation,
-  createChatFile,
-} from "$e2e/fixtures/circleChatSeed";
+import { type ChatConversation, createChatConversation } from "$e2e/fixtures/circleChatSeed";
 
 interface SeededViews {
   launch: ChatConversation;
   pricing: ChatConversation;
-  fileName: string;
 }
 
 const test = base.extend<{ seeded: SeededViews }>({
@@ -26,22 +21,7 @@ const test = base.extend<{ seeded: SeededViews }>({
       circle: chatCircle,
       title: `Pricing page ${shortId()}`,
     });
-    const [deckMessage] = await createPostReplies({
-      authorMemberId,
-      post: pricing,
-      contents: [`Deck for the pricing review ${shortId()}`],
-    });
-
-    if (deckMessage === undefined) throw new Error("Expected the seeded pricing reply");
-
-    const file = await createChatFile({
-      circle: chatCircle,
-      commentId: deckMessage.id,
-      fileName: `pricing-review-${shortId()}.pdf`,
-      memberId: authorMemberId,
-    });
-    await use({ launch, pricing, fileName: file.fileName });
-    await file.deleteFile();
+    await use({ launch, pricing });
   },
 });
 
@@ -89,18 +69,5 @@ test.describe("Circle chat views", () => {
       await expect(row).toBeVisible({ timeout: 30_000 });
       await expect(row).toContainText("Discussing");
     }
-  });
-
-  test("Files shows a shared file with the conversation it belongs to", async ({
-    adminPage,
-    chatCircle,
-    seeded,
-  }) => {
-    await openCircleChat({ page: adminPage, circle: chatCircle, view: "files" });
-
-    const files = adminPage.getByRole("region", { name: "Files", exact: true });
-    const fileRow = files.locator("[data-file-row]").filter({ hasText: seeded.fileName });
-    await expect(fileRow).toBeVisible({ timeout: 30_000 });
-    await expect(fileRow.getByRole("link", { name: seeded.pricing.title })).toBeVisible();
   });
 });

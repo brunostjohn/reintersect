@@ -40,7 +40,7 @@ export const usePaneNavigation = ({
     entryPaneOf({ url: page.url, state: page.state, canonicalId: canonicalId() }),
   );
   const remembered = $derived(isPhone.current ? undefined : memory.current);
-  const visible = $derived(visiblePane({ entry, view: view(), remembered }));
+  const visible = $derived(visiblePane({ entry, remembered }));
   const content = $derived(visible.content);
   const conversationId = $derived(content?.kind === "conversation" ? content.postId : undefined);
   const aboutOpen = $derived(content?.kind === "about");

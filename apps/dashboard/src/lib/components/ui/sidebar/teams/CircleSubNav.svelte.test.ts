@@ -224,7 +224,6 @@ test("opens the active chat circle on its views and marks the one on screen", as
     "/circles/product/conversations",
     "/circles/product/board",
     "/circles/product/table",
-    "/circles/product/files",
   ]);
   expect(
     links.find((link) => link.dataset.circleView === "board")?.getAttribute("aria-current"),
@@ -250,7 +249,7 @@ test("warms only the view a sub-nav link leads to, never the circle's chat entry
   expect(preloads).toContain("circleChat.stream");
 });
 
-test("adds App streams after Files when the circle has streams, with what's new", async () => {
+test("adds App streams after Table when the circle has streams, with what's new", async () => {
   apps.streams = 2;
   apps.unseen = 3;
 
@@ -265,7 +264,6 @@ test("adds App streams after Files when the circle has streams, with what's new"
     "conversations",
     "board",
     "table",
-    "files",
     "apps",
   ]);
   expect(appStreams.getAttribute("href")).toBe("/circles/product/app-streams");
@@ -403,7 +401,7 @@ test("leaves a circle that is not on screen closed until the chevron holds it op
 
   await fireEvent.click(toggle);
 
-  expect(subNavLinks(view.container)).toHaveLength(5);
+  expect(subNavLinks(view.container)).toHaveLength(4);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(useCircleNavExpansion().isExpanded(TEAM.id, false)).toBe(true);
 });

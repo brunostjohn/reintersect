@@ -224,7 +224,7 @@ test("warms the app streams view with its streams and the first log page its lis
 });
 
 test("leaves the app stream log cold for every other view", () => {
-  useCircleChatPrefetch(() => ({ teamId: "team-1", view: "files", ttl: "2m" }));
+  useCircleChatPrefetch(() => ({ teamId: "team-1", view: "table", ttl: "2m" }));
 
   expect(warmed().some((query) => query.startsWith("appStreams."))).toBe(false);
 });

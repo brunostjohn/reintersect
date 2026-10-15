@@ -9,13 +9,7 @@ import {
 } from "$e2e/fixtures/circleChatViews";
 import { type CircleChatView, circleChatShell } from "$e2e/fixtures/circleSurface";
 
-const SUB_NAV_ORDER: ReadonlyArray<CircleChatView> = [
-  "conversations",
-  "board",
-  "table",
-  "files",
-  "chat",
-];
+const SUB_NAV_ORDER: ReadonlyArray<CircleChatView> = ["conversations", "board", "table", "chat"];
 
 test.describe("Circle chat sidebar", () => {
   test("a chat circle expands into its views and each one navigates", async ({

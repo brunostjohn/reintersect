@@ -121,13 +121,6 @@
 <Story name="Table, dark" args={{ theme: "dark", view: "table" }} parameters={storyPage("table")} />
 
 <Story
-  name="Files, light"
-  args={{ theme: "light", view: "files" }}
-  parameters={storyPage("files")}
-  play={leadsWithBookmarks}
-/>
-
-<Story
   name="App streams, dark"
   args={{ theme: "dark", view: "apps" }}
   parameters={storyPage("apps")}

@@ -15,7 +15,7 @@ Discord, and Reintersect structures that chat in the background: it files messag
 conversations, gives each conversation a title, a "where it stands" line and a status from the
 discuss → decide → do loop, detects when something is agreed, and attaches Decisions, calls and
 agent runs. People read the result through derived views: Chat, Conversations, Board, Table and
-Files. Chat goes in; machine-made conversations, statuses and views come out.
+App streams. Chat goes in; machine-made conversations, statuses and views come out.
 
 The product decisions behind this page are in the [circle chat brief](/architecture/circle-chat-brief),
 and the structuring task contract is in the [ML contract](/architecture/circle-chat-ml-contract).
@@ -314,7 +314,7 @@ What a person sees if a step is skipped:
 | `everyone-circles` | Nothing, because of the `memberJoin.ts` fallback. General can still be left or deleted, as before. | The same. |
 | `dm-upload-links` | Older direct message uploads render inline instead of in the tray. | The same. |
 | `app-stream-log` | The app log holds only events that arrived after the deploy. Older app threads are missing from it, and an older thread that gets a new event shows that event alone. | The same. |
-| `circle-chat-surfaces` | Nothing is hidden, but the discover hints on `/circles/all` (`circles.discoverPage`) and in the sidebar's empty state (`circles.recentParticipants`) count only conversations written or replied to since the deploy, so circles to discover rank and read thinner. | Wrong, not just empty: older conversations open as not found, the chat says nothing has been said, Conversations, Board and Table list only new ones, Files omits older uploads, older replies lose their attachments in the pane, and the direct message context panel leaves older conversations out of waiting conversations and joint Decisions. |
+| `circle-chat-surfaces` | Nothing is hidden, but the discover hints on `/circles/all` (`circles.discoverPage`) and in the sidebar's empty state (`circles.recentParticipants`) count only conversations written or replied to since the deploy, so circles to discover rank and read thinner. | Wrong, not just empty: older conversations open as not found, the chat says nothing has been said, Conversations, Board and Table list only new ones, older replies lose their attachments in the pane, and the direct message context panel leaves older conversations out of waiting conversations and joint Decisions. |
 | `activity-items` | Nothing. Activity is not shown and the worker writes no items. | Activity starts empty, so unread notifications from before the flag are not on Home. |
 | `circle-chat-unfiled-memory` | Nothing. | Unfiled chat from before live memory's first 2-day look back is not remembered. |
 | `public-circle-peek-rows` | Members who joined through a Discord join link before the deploy can't open the public circles they never joined or read their memory, and when they ask, the circle agent and answer hints leave out what those circles remember. | The same, and a "knows the answer" message to their question leaves it out too. |
@@ -398,8 +398,8 @@ its `members` gate so the caller's waiting rows drive it, and the `agentWorking`
 | `card { teamId, postId }`: the card, the post (author, Decision, run), members, the last 20 status changes and their why messages | `.one()` | The pane header |
 | `conversations { teamId, tab, phases?, circleStatusIds?, participant?, search?, sort? }`, where `tab` is `all`, `needsMe`, `agentWorking` or `doneSince`, and `sort` is `titleText` | `lastMessageAt`, `id`, or `titleText`, `id` with `sort`; the cursor carries the same columns. Leaving `sort` out keeps the default query, so prefetches stay warm | Conversations, Table, the sub-nav's Needs me count and the top bar's summary (this week, waiting on you). The Table pages Last activity and Conversation on the server in either direction (the list's `listDir`); the other columns sort the 500 most recently active conversations in the browser |
 | `board { teamId }`: phase isn't `quiet`, limit 300 | `lastMessageAt` desc | Board, grouped on the client |
-| `files { teamId, type?, search? }`, where `type` is `media`, `pdf`, `doc`, `sheet`, `slides` or `other`, classified the way the dashboard's `fileType` does, and `search` matches the file name, the sharer's name or the conversation title; `file { teamId, id }` reads one | `createdAt`, `id`; the cursor carries both | Files, paged both ways in a `ZeroVirtualList`. Photos lay out in justified gallery rows over the loaded run (`files/filesGallery.ts`), and a page landing re-lays only the rows at the edge it touched. In the Photos type each photo stays one list row, sized to its slice of its gallery row; the row's first photo draws the whole row and is kept mounted through `pinnedRowKeys` while its row is the top visible one. In All, each section's photos sit as one gallery on top of the section, inside the section's first loaded row, and the section's other photos are `hiddenRowKeys` (`files/filesSectionGalleries.ts`), so they still page but get no row of their own. That first row only changes when a newer item lands at the top of the section |
-| `circleChatLinks.links { teamId, search? }` (`queries/circleChatLinks.ts`): the circle's newest share of each link (`ReferenceOccurrence` rows by `teamId` with `latestInCircle`, which the `reference_occurrence_latest` triggers keep on one share per link; see [Database objects](/packages/database)), `Reintersect` mentions left out, with the record and its newest 50 occurrences in the circle (each with its message or conversation author), the message (author, its `ReferenceContext` rows) and the conversation (author, card, the post's own contexts); `search` matches the record's title or URL. `link { teamId, id }` reads one share, marked or not | `createdAt`, `id`; the cursor carries both | The Links type in Files: one row per link, paged both ways, and "Shared N times" lists the record's occurrences |
+| `files { teamId, type?, search? }`, where `type` is `media`, `pdf`, `doc`, `sheet`, `slides` or `other`, classified by MIME type and extension, and `search` matches the file name, the sharer's name or the conversation title; `file { teamId, id }` reads one | `createdAt`, `id`; the cursor carries both | Retained file query; the dedicated circle Files page has been removed. |
+| `circleChatLinks.links { teamId, search? }` (`queries/circleChatLinks.ts`): the circle's newest share of each link (`ReferenceOccurrence` rows by `teamId` with `latestInCircle`, which the `reference_occurrence_latest` triggers keep on one share per link; see [Database objects](/packages/database)), `Reintersect` mentions left out, with the record and its newest 50 occurrences in the circle (each with its message or conversation author), the message (author, its `ReferenceContext` rows) and the conversation (author, card, the post's own contexts); `search` matches the record's title or URL. `link { teamId, id }` reads one share, marked or not | `createdAt`, `id`; the cursor carries both | Retained link query; the dedicated circle Files page has been removed. |
 | `statuses { teamId }` | `position` | The status set and proposals |
 | `agreedNudges { teamId }`: my participant cards in agreed with `agreedProposalScore` at least `STRONG_PROPOSAL_MIN`, not dismissed; the client also holds each one back until `agreementHeld` says it has held for `AGREEMENT_HOLD` | `phaseChangedAt` | Private Agreed nudges |
 | `catchUp { teamId, since }`: cards changed since, limit 100 | none | The loop strip |
@@ -487,7 +487,7 @@ development too. `index.ts` declares its layers with `satisfies` against everyth
 Routes live under `apps/dashboard/src/routes/(app)/circles/[slug]/`. On the chat surface the
 chrome lives in that folder's `+layout.svelte`: it mounts `CircleShell` (top bar, banners, pane)
 around `CircleViewPage` (page title, `useAppStartupReady`, the realtime viewing registration) once
-per circle, so moving between Chat, Conversations, Board, Table, Files, App streams and a canonical
+per circle, so moving between Chat, Conversations, Board, Table, App streams and a canonical
 conversation changes their `view` and `conversationId` instead of remounting them. Each `+page`
 renders only its view, and each legacy page calls `useAppStartupReady` itself.
 
@@ -496,10 +496,10 @@ renders only its view, and each legacy page calls `useAppStartupReady` itself.
 | `+page.svelte` | The chat when the surface is active, otherwise today's board. With the surface off, a `#chat-{messageId}` link to a filed message redirects to its reply in the conversation (`replies.location`); an unfiled one stays on the board. |
 | `conversation/[id]` | The chat with that conversation's pane open. It stays the canonical conversation URL, so every existing link keeps working, and a merged conversation redirects to the one it merged into. The layout treats the route as Chat with the route's id as `conversationId` (`isCircleConversationRoute`). When the surface isn't active the layout renders today's conversation page (`LegacyConversationPage.svelte`) unchanged, without the legacy circle wrapper. |
 | `conversations/` | Supports `?tab=` (`all`, `needsMe`, `agentWorking`, `doneSince`), `?q=`, `?status=` (a phase or a circle status id, one at a time) and `?person=` (a member id). |
-| `board/`, `table/`, `files/` | Each opens the pane with `?c={postId}`. |
+| `board/`, `table/` | Each opens the pane with `?c={postId}`. |
 | `app-streams/` | The app event log (`circleChat/apps/AppLog.svelte`) when the surface is active, otherwise today's App streams page (`teams/apps/AppStreamsLegacyPage.svelte`). Like the circle root, the layout never redirects it to the circle root on the legacy surface. The chat surface reads repeated `?stream=` parameters as its app filter and `?q=` as its title search; the legacy page reads one `?stream=` and `?scope=all`. Both open the pane with `?c={postId}`. |
 
-The sidebar shows Chat, Conversations, Board, Table and Files under each chat circle
+The sidebar shows Chat, Conversations, Board and Table under each chat circle
 (`CircleSubNav.svelte`), then App streams when the circle has an app stream (or while it is the
 open view), with the count of unseen app conversations that the old App streams row showed
 (`useAppStreamUnseen`); clicking the circle opens Chat.
@@ -548,7 +548,7 @@ open view), with the count of unseen app conversations that the old App streams 
   `usePassportFeature` does; PostHog keeps flags and the identified state in local storage, so this
   only waits on the network in a browser that has never loaded them. Flags that loaded without
   `circle-chat` read as off. While a chat circle's flag is unknown the circle routes render nothing,
-  so a `board/`, `table/`, `files/` or `conversations/` deep link isn't sent to the circle root and
+  so a `board/`, `table/` or `conversations/` deep link isn't sent to the circle root and
   the legacy page never mounts first. On `conversation/[id]` the layout preloads `posts.thisPost`
   while the surface is pending, so the legacy page has its post from the same batch. Flags that
   still haven't loaded by `APP_STARTUP_TIMEOUT_MS` read as off, so a circle is never left blank. A
@@ -590,7 +590,7 @@ open view), with the count of unseen app conversations that the old App streams 
 
 `CircleShell` provides the chat interaction for every view and wraps the view in
 `circleChat/pane/ConversationPaneLayout.svelte`, so the pane works the same on Chat,
-Conversations, Board, Table and Files.
+Conversations, Board and Table.
 
 - **Opening:** opening a conversation from any view sets `?c={postId}` on the current URL, so the
   view underneath stays mounted. On the canonical `conversation/[id]` route the route's id opens the
@@ -617,9 +617,8 @@ Conversations, Board, Table and Files.
   `replaceState` (the URL gains `?c=` or `?about`, keeping any hash, and `page.state` gains
   `circlePaneRestored`), so back and forward stay stable and a restored pane closes by replacing
   its entry. Opening a pane from an entry that names nothing pins that entry first (closed, or
-  with the restored pane), so back returns to exactly what it showed. Files never restores: the
-  remembered pane hides there and comes back on the next view, though a conversation Files opens
-  with `?c=` still shows. Phones never restore, because the drawer would cover the chat on every
+  with the restored pane), so back returns to exactly what it showed. Phones never restore, because
+  the drawer would cover the chat on every
   visit; they still update the memory. A restored conversation that turns out to be missing
   closes quietly instead of showing the unavailable state, and restores emit neither
   `circle_chat_conversation_opened` nor `circle_about_opened`. The shell keeps the remembered
@@ -1678,7 +1677,7 @@ both read by `notifications/circleChat/viewers.ts`:
   the focus lease (focused, input in the last minute, notification stream live), the same rule a
   DM uses. The server keeps it in `circleChatViewingRedisKey(teamId)`, derived from the `viewingCircle`
   the shell already reports (see [Realtime](/architecture/realtime)). Conversations, Board, Table,
-  Files and the Apps log are not the chat, so they never count.
+  The Apps log is not the chat, so it never counts.
 - **Having the conversation open in the pane:** the post viewing presence the side pane registers,
   counted only while that tab also holds the focus lease.
 
@@ -1817,7 +1816,7 @@ records whose shares changed, and queues the mention write-back for provider rec
 deletes the lines of blocks an edit removed. It does nothing once the message is filed: the conversation's `bind-post-resources`
 owns it from then on and upserts the same `(reply, messageId, externalRef)` row, setting `postId`
 and `teamId`, so nothing is bound twice. Every occurrence `bind-post-resources` writes carries the
-conversation's `teamId`, which is what scopes the Files view's Links type.
+conversation's `teamId`, which scopes the circle link queries.
 
 A mention link only resolves a target in the conversation's own circle, or in a circle that one of
 the people who wrote in the conversation can open while they're still an active member of the
@@ -1847,7 +1846,7 @@ One `circle_chat_` taxonomy. No event carries message content.
 | --- | --- |
 | Backend | `circle_chat_message_sent { filed, has_inline_reply, attachment_count, quote_count }`, `circle_chat_correction_made { kind }`, `circle_chat_agreed_confirmed`, `circle_chat_status_proposal_resolved`, `circle_chat_custom_status_created { phase, has_icon }`, `circle_chat_proactive_feedback`, `circle_kind_changed { from_kind, to_kind, via }` (`settings` from `team.setKind`, `connect` when connecting changed it) |
 | Worker | `circle_chat_conversation_started`, `circle_chat_agreed_detected { source, trigger, latency_ms? }` (`latency_ms` is from the newest message the agreement cites to the write; `trigger` is `candidate` or `signal` for a chat agreement: whether a rules-tagged proposal or an agreement signal asked the settled model), `circle_chat_status_changed { from_phase, to_phase, cause, waiting_on_room, latency_ms? }` (`latency_ms` is from the evidence the change cites to the write, on worker card and status-event writes; `cause` is the change's `ConversationStatusCause`: `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep` or `reopened`; `waiting_on_room` is true for a Waiting for an answer that names nobody), `circle_chat_proactive_posted { proactive_id, conversation_id, proactive_case }`, `circle_chat_status_proposals_created { proposal_count }` |
-| Dashboard | `video_moment_reply_started { target: chat_composer }` from a tray video's moment or transcript actions, `circle_chat_view_opened { view }`, `circle_chat_focus_used`, `circle_chat_conversation_opened { from }`, where `from` is `label`, `tag`, `anchor`, `reply_line`, `message_action`, `conversations_list` (a Conversations row), `pane_link` (landing on the canonical `conversation/[id]` URL) or `app_log` (a moved thread in App streams), `circle_about_opened { target_circle_id, from }`, where `from` is `header`, `hover_card` or `url` (a deep link or reload with `?about`), `circle_chat_link_opened { target_circle_id, from: files }` when someone opens a link from the Files view's Links type (the row or its Open item), and `circle_bookmark_opened` with the `about` and `header` surfaces |
+| Dashboard | `video_moment_reply_started { target: chat_composer }` from a tray video's moment or transcript actions, `circle_chat_view_opened { view }`, `circle_chat_focus_used`, `circle_chat_conversation_opened { from }`, where `from` is `label`, `tag`, `anchor`, `reply_line`, `message_action`, `conversations_list` (a Conversations row), `pane_link` (landing on the canonical `conversation/[id]` URL) or `app_log` (a moved thread in App streams), `circle_about_opened { target_circle_id, from }`, where `from` is `header`, `hover_card` or `url` (a deep link or reload with `?about`), and `circle_bookmark_opened` with the `about` and `header` surfaces |
 
 The registries are `packages/effect/src/services/analytics/types.ts`,
 `apps/dashboard/src/lib/analytics/types.ts` and `scripts/analytics-contracts.test.ts`.

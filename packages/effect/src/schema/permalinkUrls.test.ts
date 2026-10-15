@@ -62,10 +62,13 @@ describe("circle paths", () => {
     ["conversations", "/circles/product/conversations"],
     ["board", "/circles/product/board"],
     ["table", "/circles/product/table"],
-    ["files", "/circles/product/files"],
     ["apps", "/circles/product/app-streams"],
   ] as const)("builds the %s view path", (view, path) => {
     expect(circleViewPath({ teamSlug: "product", view })).toBe(path);
+  });
+
+  it("links historical Files visits to the circle root", () => {
+    expect(circleViewPath({ teamSlug: "product", view: "files" })).toBe("/circles/product");
   });
 
   it("builds a circle chat message path with the chat hash", () => {

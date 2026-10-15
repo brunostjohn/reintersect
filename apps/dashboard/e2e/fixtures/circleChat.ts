@@ -24,7 +24,6 @@ const VIEW_SEGMENTS: Record<CircleChatView, string> = {
   conversations: "/conversations",
   board: "/board",
   table: "/table",
-  files: "/files",
 };
 
 type DeferredCleanup = () => Promise<void>;

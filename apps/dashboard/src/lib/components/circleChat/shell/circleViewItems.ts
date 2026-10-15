@@ -1,6 +1,5 @@
 import type { CircleChatView } from "$lib/components/circleChat/shell/types";
 import Blocks from "@lucide/svelte/icons/blocks";
-import Files from "@lucide/svelte/icons/files";
 import MessagesSquare from "@lucide/svelte/icons/messages-square";
 import Rows3 from "@lucide/svelte/icons/rows-3";
 import SquareKanban from "@lucide/svelte/icons/square-kanban";
@@ -34,11 +33,6 @@ export const CIRCLE_CHAT_VIEW_ITEMS: Record<CircleChatView, CircleChatViewItem> 
     label: m.circle_chat_shell_nav_table,
     placeholder: m.circle_chat_shell_placeholder_table,
   },
-  files: {
-    icon: Files,
-    label: m.circle_chat_shell_nav_files,
-    placeholder: m.circle_chat_shell_placeholder_files,
-  },
   apps: {
     icon: Blocks,
     label: m.circles_apps_label,
@@ -54,6 +48,5 @@ export const CIRCLE_CHAT_VIEW_TITLES: Record<
   conversations: m.circle_chat_shell_title_conversations,
   board: m.circle_chat_shell_title_board,
   table: m.circle_chat_shell_title_table,
-  files: m.circle_chat_shell_title_files,
   apps: m.circles_apps_page_title,
 };

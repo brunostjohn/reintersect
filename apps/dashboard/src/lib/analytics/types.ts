@@ -426,10 +426,6 @@ export interface FrontendAnalyticsEventProperties {
     target_circle_id: string;
     view: CircleChatView;
   };
-  circle_chat_link_opened: {
-    target_circle_id: string;
-    from: "files";
-  };
   circle_about_opened: {
     target_circle_id: string;
     from: CircleAboutSource;

@@ -2,7 +2,7 @@ import type { ConversationPhase } from "@reintersect/database/generatedClient";
 import type { CircleChatView } from "$e2e/fixtures/circleSurface";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-type LoadedView = "board" | "table" | "files";
+type LoadedView = "board" | "table";
 
 export const conversationsView = (page: Page) => page.locator("[data-circle-conversations]");
 
@@ -52,16 +52,6 @@ export const tableRow = (page: Page, conversationId: string) =>
   loadedView(page, "table").locator(`[role="row"][data-post-id="${conversationId}"]`);
 
 export const tableRowStatus = (row: Locator) => row.locator("[data-status-chip]");
-
-export const filesList = (page: Page) => loadedView(page, "files").locator("[data-files-list]");
-
-export const fileRowById = (page: Page, fileId: string) =>
-  filesList(page).locator(`[data-file-row][data-file-id="${fileId}"]`);
-
-export const fileRowOpenButton = (row: Locator) => row.locator("[data-file-open]");
-
-export const filesTypePill = (page: Page, type: string) =>
-  loadedView(page, "files").locator(`[data-files-types] [data-files-type="${type}"]`);
 
 export const circleSidebarRow = (page: Page, circleId: string) =>
   page.locator(`[data-sidebar-activity="circle:${circleId}"]`);

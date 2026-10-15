@@ -33,7 +33,7 @@ const CIRCLE_VIEW_SEGMENTS: Record<CircleView, string> = {
   conversations: "/conversations",
   board: "/board",
   table: "/table",
-  files: "/files",
+  files: "",
   apps: "/app-streams",
 };
 
