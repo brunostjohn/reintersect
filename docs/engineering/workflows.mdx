@@ -103,6 +103,11 @@ The preview URL proxy PR job restores the pnpm store cache keyed by `pnpm-lock.y
 `pnpm install --frozen-lockfile`; database generation, backend checks, and Wrangler dry-runs still
 run. Push workflows write the same cache.
 
+The RSVP mail worker, UI copy audit, and Meilisearch impact jobs use frozen filtered installs for
+their target package and workspace dependency closure. Their package manifests provide the job
+tools, and pnpm lifecycle scripts stay enabled. The root CI contract test checks the selected
+package graph and preserves each job's validation commands.
+
 ## Unit test sharding
 
 A lightweight planning job selects affected workspaces before allocating unit-test runners and

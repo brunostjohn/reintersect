@@ -134,7 +134,7 @@ jobs:
       - name: Enable repository-pinned pnpm
         run: corepack enable
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter @reintersect/rsvp-mail-worker...
       - name: Validate RSVP mail worker
         run: |
           pnpm --filter @reintersect/rsvp-mail-worker test:ci
@@ -235,7 +235,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install workspace dependencies 📦
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter @reintersect/effect...
       - name: Test Meilisearch impact analysis 🧪
         run: |
           bun test --cwd .github/scripts meilisearch-impact.test.mjs
@@ -759,7 +759,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
-        run: pnpm install
+        run: pnpm install --frozen-lockfile --filter @reintersect/copy...
       - name: Audit UI copy ✍️
         run: pnpm lint:copy
 
