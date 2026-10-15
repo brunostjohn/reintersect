@@ -1,6 +1,6 @@
+import { m } from "@reintersect/copy/messages";
+import { getLocale } from "@reintersect/copy/runtime";
 import { describe, expect, it } from "vitest";
-import { m } from "./paraglide/messages.js";
-import { getLocale } from "./paraglide/runtime.js";
 
 describe("copy catalog", () => {
   it("always resolves the base locale", () => {

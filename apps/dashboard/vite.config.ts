@@ -1,4 +1,6 @@
+import type { Plugin } from "vite";
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { partytownVite } from "@qwik.dev/partytown/utils";
@@ -45,6 +47,45 @@ const bannerPlugin = {
   apply: "build" as const,
   banner: `/*! ${banner} */`,
 };
+
+const GENERATED_EMOJI_PATHS = new Set(
+  ["components/emojiPicker/emojiData.json", "emojiPickerIndex.json"].map((path) =>
+    resolve(__dirname, "../../packages/ui/src/lib", path),
+  ),
+);
+
+const generatedEmojiMapsPlugin = {
+  name: "reintersect-generated-emoji-maps",
+  apply: "serve",
+  configureServer(server) {
+    server.middlewares.use(async (request, response, next) => {
+      if (!["GET", "HEAD"].includes(request.method ?? "")) return next();
+
+      try {
+        const url = new URL(request.url ?? "/", "http://vite.local");
+        const file = decodeURI(url.pathname).replace(/^\/@fs/u, "");
+
+        if (!(url.searchParams.has("import") && GENERATED_EMOJI_PATHS.has(file))) return next();
+
+        url.searchParams.delete("import");
+
+        const result = await server.transformRequest(`${url.pathname}${url.search}`);
+
+        if (!result) return next();
+
+        const etag = `"generated-${createHash("sha256").update(result.code).digest("hex")}"`;
+
+        response.setHeader("Content-Type", "text/javascript");
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader("ETag", etag);
+        response.statusCode = request.headers["if-none-match"] === etag ? 304 : 200;
+        response.end(result.code);
+      } catch (error) {
+        next(error);
+      }
+    });
+  },
+} satisfies Plugin;
 
 export default defineConfig({
   test: {
@@ -140,7 +181,7 @@ export default defineConfig({
     sourcemap: true,
   },
   plugins: process.env.VITEST
-    ? [sveltekit(), copyVitePlugin(), partytownVite({})]
+    ? [sveltekit(), copyVitePlugin(), generatedEmojiMapsPlugin, partytownVite({})]
     : [
         sentrySvelteKit({
           autoUploadSourceMaps: commitHash.length > 0,
@@ -160,6 +201,7 @@ export default defineConfig({
         }),
         sveltekit(),
         copyVitePlugin(),
+        generatedEmojiMapsPlugin,
         SvelteKitPWA({
           strategies: "injectManifest",
           scope: "/",
@@ -255,6 +297,16 @@ export default defineConfig({
         bannerPlugin,
       ],
   optimizeDeps: {
+    entries: [
+      "../../packages/{recap-svelte,agent-markdown-svelte,passport-svelte,zero,zero-svelte,zero-virtual-list,virtual-svelte}/src/index.ts",
+      "../../packages/connect-svelte/src/leaves/*.ts",
+      "../../packages/ui/src/lib/index.ts",
+      "../../packages/ui/src/lib/components/emojiPicker/index.ts",
+      "../../packages/ui/src/lib/components/ui/**/index.ts",
+      "../../packages/tiptap/src/{index.ts,isomorphic/index.ts,isomorphic/codeBlock/index.ts,utils/browser.ts}",
+      "../../packages/tiptap/src/isomorphic/emojiExtension.ts",
+      "../../packages/tiptap-svelte/src/svelte/index.ts",
+    ],
     exclude: [
       "@reintersect/copy",
       "@reintersect/recap-svelte",

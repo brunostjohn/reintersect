@@ -321,6 +321,14 @@ and Vite pick up package changes without a rebuild step, and `codegen` only prod
 generated artifacts (Prisma/Zero clients, the ui emoji indexes). `dist` is built only for npm
 publishing (`sdk`, `facehash`) and deploy bundles.
 
+The dashboard keeps frontend workspace packages in `optimizeDeps.exclude` so Vite serves their
+source for hot reload. Excluded packages also stop Vite's initial dependency scan, so
+`apps/dashboard/vite.config.ts` lists their browser source entrypoints in `optimizeDeps.entries`.
+Keep that list aligned with browser subpath exports: a missed entrypoint can discover third-party
+dependencies during the first page load, rebuild the dependency cache, and force a reload. To
+verify changes, preserve the dashboard's `node_modules/.vite` cache elsewhere, restart the managed
+stack, and check a fresh browser load for optimizer reloads as well as login readiness.
+
 ## Typecheck benchmarks (2026-07-28 overhaul)
 
 Measured on the `bruno/unfucking-devex` branch (M-series MacBook Pro; A = before,
