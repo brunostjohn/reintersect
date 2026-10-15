@@ -1,6 +1,6 @@
 {
   "name": "@reintersect/sdk",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "The official Reintersect SDK for TypeScript applications.",
   "license": "ISC",
   "private": false,
