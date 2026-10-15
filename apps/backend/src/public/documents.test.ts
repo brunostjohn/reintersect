@@ -11,6 +11,7 @@ import {
   BRUNO_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
+  SANDBOX_ORG_ID,
 } from "@reintersect/database";
 import { Array, Effect, pipe } from "effect";
 import { createFileUpload, createServerTestLayer } from "#__test__/index";
@@ -271,22 +272,29 @@ describe("public reply document preparation", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("rejects prototype-named circle slug ambiguity instead of choosing a row", () =>
+  it.effect("resolves prototype-named circle slugs only within the caller's workspace", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
+      const localCircleId = createId();
+      const sandboxMember = yield* db.member.findFirstOrThrow({
+        where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+      });
       yield* Effect.forEach(
-        ["First Prototype Circle", "Second Prototype Circle"],
-        (name) =>
+        [REINTERSECT_ORG_ID, SANDBOX_ORG_ID],
+        (orgId) =>
           db.team.create({
             data: {
               emoji: "🧪",
-              id: createId(),
-              name,
-              orgId: REINTERSECT_ORG_ID,
+              id: orgId === REINTERSECT_ORG_ID ? localCircleId : createId(),
+              name: `Prototype Circle ${orgId}`,
+              orgId,
               slug: "__proto__",
               teamMembers: {
-                create: { memberId: BRUNO_MEMBER_ID, role: "member" },
+                create: {
+                  memberId: orgId === REINTERSECT_ORG_ID ? BRUNO_MEMBER_ID : sandboxMember.id,
+                  role: "member",
+                },
               },
               visibility: "private",
             },
@@ -294,12 +302,21 @@ describe("public reply document preparation", () => {
         { discard: true },
       );
 
-      const error = yield* prepareReplyDocument(
+      const prepared = yield* prepareReplyDocument(
         mentionDocument({ itemType: "circle", slug: "__proto__" }),
         { principal },
-      ).pipe(Effect.flip);
+      );
 
-      expect(error).toMatchObject({ _tag: "ReintersectApiInternalServerError" });
+      expect(prepared).toEqual({
+        assetIds: [],
+        document: mentionDocument({
+          contextLabel: null,
+          emoji: "🧪",
+          id: localCircleId,
+          itemType: "circle",
+          text: `Prototype Circle ${REINTERSECT_ORG_ID}`,
+        }),
+      });
     }).pipe(Effect.provide(TestLayer)),
   );
 });

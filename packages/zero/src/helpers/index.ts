@@ -36,6 +36,11 @@ export {
   uniqueMemoryTexts,
 } from "./agentMemory";
 export { mySubscription } from "./appStream";
+export {
+  CircleSlugSuffixesSchema,
+  circleSlugCandidates,
+  createCircleSlugSuffixes,
+} from "./circleSlugCandidates";
 export { type CodingCommandTarget, readableCodingCommandById } from "./codingCommand";
 export { type CodingPreviewTarget, readableCodingPreviewById } from "./codingPreview";
 export {

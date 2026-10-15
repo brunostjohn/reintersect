@@ -40,6 +40,48 @@ beforeEach(() => {
 
 describe("[zero.server] team.create", () => {
   it.effect(
+    "records the newly allocated circle instead of the circle occupying its requested slug",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const id = createId();
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            id,
+            teamMemberId: createId(),
+            slug: "bruno-only",
+            slugSuffixes: ["k7", "m2p9"],
+            name: "Another circle",
+            emoji: "🌍",
+            visibility: "private",
+            external: true,
+            createdAt: Date.now(),
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* db.team.findUniqueOrThrow({ where: { id } })).toMatchObject({
+          slug: "bruno-only-k7",
+          external: true,
+        });
+        const created = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "circle_created",
+        );
+        expect(created).toHaveLength(1);
+        expect(created[0]?.properties).toMatchObject({ target_circle_id: id });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "should fail with invalid CUID for id",
     Effect.fn(
       function* () {

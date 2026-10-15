@@ -125,6 +125,34 @@ const seedInvitedConnection = Effect.gen(function* () {
 });
 
 describe("joinAsReintersectPeer", () => {
+  it.effect(
+    "allocates a random suffix when the joining workspace already has the circle name",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { token } = yield* seedInvitedConnection;
+        const paid = yield* sandboxBrunoPaid;
+        yield* db.team.create({
+          data: {
+            name: "Launch partners",
+            slug: "launch-partners",
+            emoji: "🤝",
+            visibility: "private",
+            orgId: SANDBOX_ORG_ID,
+          },
+        });
+
+        const joined = yield* joinAsReintersectPeer({ token, paid });
+
+        expect(joined.slug).toMatch(/^launch-partners-[a-z0-9]{2}$/);
+        expect(yield* db.team.findUniqueOrThrow({ where: { id: joined.teamId } })).toMatchObject({
+          slug: joined.slug,
+          orgId: SANDBOX_ORG_ID,
+        });
+      }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("creates the mirrored circle, activates the peer and queues the 30-day backfill", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;

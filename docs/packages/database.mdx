@@ -5,6 +5,36 @@ description: "Reference for @reintersect/database exports, Prisma schema, genera
 
 `packages/database` owns the database schema, migrations, generated clients, and database-facing exports.
 
+### Circle slug uniqueness
+
+`Team` has a unique index on `(slug, orgId)`. The same slug can exist in different workspaces;
+creation and renaming cannot persist a duplicate within one workspace. Circle IDs and existing
+URLs do not change.
+
+Before deploying `20261212120000_circle_slug_unique`, check production for duplicates:
+
+```sql
+SELECT "orgId", "slug", COUNT(*) AS duplicate_count,
+       ARRAY_AGG("id" ORDER BY "createdAt", "id") AS circle_ids
+FROM "Team"
+GROUP BY "orgId", "slug"
+HAVING COUNT(*) > 1;
+```
+
+The migration creates the unique index concurrently. The separate
+`20261212120100_circle_slug_drop_old_index` migration removes the redundant non-unique index
+only after uniqueness exists. It takes a brief table lock with a five-second lock timeout;
+concurrent index removal is rejected by PostgreSQL with the local Zero DDL triggers active.
+The unique-index build is a single statement because it cannot run inside a transaction.
+Do not wrap that migration in a transaction. The separate index removal uses its own transaction.
+If a concurrent build fails, inspect the index validity and migration status before retrying;
+PostgreSQL can leave an invalid index behind. Do not use `IF NOT EXISTS` to skip that failed index.
+Fix the reported cause, remove only the invalid index, and resolve the failed migration before retrying.
+
+The duplicate check is a snapshot. The unique index build itself verifies any writes that race
+with deployment. A conflict fails the migration rather than renaming or deleting existing circles.
+
+
 The `@reintersect/database/zero` export composes the generated schema with hand-maintained
 relationships in `src/zero/schema.ts`. Feed events relate directly to post activity and subscribers
 through `postId`, allowing sidebar activity queries to synchronize read markers without post bodies.

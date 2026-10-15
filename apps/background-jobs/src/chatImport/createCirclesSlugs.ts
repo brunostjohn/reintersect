@@ -41,7 +41,12 @@ export const circleSlugCandidates = (slug: string) =>
   );
 
 export const collidingSlugCandidates = (circles: ReadonlyArray<PendingCircle>) =>
-  Array.dedupe(Array.flatMap(circles, ({ requestedSlug }) => circleSlugCandidates(requestedSlug)));
+  Array.dedupe(
+    Array.flatMap(circles, ({ requestedSlug, groupId }) => [
+      ...circleSlugCandidates(requestedSlug),
+      `${requestedSlug}-${groupId}`,
+    ]),
+  );
 
 interface PlanCirclesOptions {
   readonly circles: ReadonlyArray<PendingCircle>;
@@ -57,9 +62,9 @@ export const planCircles = ({ circles, takenSlugs }: PlanCirclesOptions) =>
       { groupId, name, emoji, requestedSlug, kind, visibility, memberSourceIds, joinedSourceIds },
     ) => {
       const slug = pipe(
-        circleSlugCandidates(requestedSlug),
+        [...circleSlugCandidates(requestedSlug), `${requestedSlug}-${groupId}`],
         Array.findFirst((candidate) => !HashSet.has(taken, candidate)),
-        Option.getOrElse(() => `${requestedSlug}-${groupId}`),
+        Option.getOrElse(() => `${requestedSlug}-${createId()}`),
       );
       const planned: PlannedCircle = {
         groupId,

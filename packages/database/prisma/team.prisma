@@ -86,7 +86,7 @@ model Team {
   activityItems            ActivityItem[]
   memberPromises           MemberPromise[]
   dmMoveRequests           DmMoveRequest[]
-  @@index([slug, orgId])
+  @@unique([slug, orgId])
   @@index([orgId, visibility])
 }
 

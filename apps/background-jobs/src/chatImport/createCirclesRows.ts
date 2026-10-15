@@ -47,6 +47,10 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
 
   yield* db.$transaction(
     Effect.gen(function* () {
+      yield* db.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "organization" WHERE "id" = ${orgId} FOR NO KEY UPDATE`,
+      );
+
       const slugTaken = yield* db.team.count({
         where: { orgId, slug: { in: Array.map(circles, ({ slug }) => slug) } },
       });
@@ -55,7 +59,7 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
         return yield* new SlackCircleChunkConflict({ importId, reason: "slugTaken" });
       }
 
-      yield* db.team.createMany({
+      const inserted = yield* db.team.createMany({
         data: Array.map(circles, ({ teamId, name, emoji, slug, visibility, kind }) => ({
           id: teamId,
           name,
@@ -68,7 +72,13 @@ export const writeCircleChunk = Effect.fn("chatImport.writeCircleChunk")(functio
           eventCount: 0,
           ...(kind === null ? {} : { kind }),
         })),
+        skipDuplicates: true,
       });
+
+      if (inserted.count !== circles.length) {
+        return yield* new SlackCircleChunkConflict({ importId, reason: "slugTaken" });
+      }
+
       yield* db.teamMember.createMany({
         data: Array.map(circles, ({ teamId, ownerMembershipId }) => ({
           id: ownerMembershipId,

@@ -18,13 +18,18 @@ import {
   InvalidArgumentException,
   NotAllowedException,
 } from "#effect/errors";
-import { withConnectionPeers } from "#helpers/index";
+import {
+  CircleSlugSuffixesSchema,
+  circleSlugCandidates,
+  withConnectionPeers,
+} from "#helpers/index";
 import { SetCircleKindArgsSchema } from "#mutations/circleChat/schemas";
 import { logCircleTombstones } from "#mutations/circleChat/serverHooks";
 import {
   findLockedAccessibleTeamById,
   findLockedAccessibleTeamBySlug,
 } from "#mutations/lockedEntities";
+import { lockOrganizationRow } from "#mutations/locking";
 
 export const TEAM_DESCRIPTION_MAX_LENGTH = 500;
 
@@ -42,23 +47,24 @@ export const UpdateCircleEmojiArgsSchema = Schema.Struct({
   emoji: Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(32)),
 });
 
-const CIRCLE_SLUG_ATTEMPTS = 50;
-
 interface FreeCircleSlugOptions {
+  readonly suffixes: readonly string[];
   readonly slug: string;
   readonly orgId: string;
 }
 
 export const freeCircleSlug = Effect.fn("team.freeCircleSlug")(function* ({
   slug,
+  suffixes,
   orgId,
 }: FreeCircleSlugOptions) {
   const tx = yield* TransactionService;
 
+  yield* lockOrganizationRow(orgId);
+
   const free = yield* Effect.findFirst(
     pipe(
-      Array.range(1, CIRCLE_SLUG_ATTEMPTS),
-      Array.map((suffix) => (suffix === 1 ? slug : `${slug}-${suffix}`)),
+      circleSlugCandidates({ slug, suffixes }),
       Array.filter((candidate) => !isReservedCircleSlug(candidate)),
     ),
     (candidate) =>
@@ -71,7 +77,7 @@ export const freeCircleSlug = Effect.fn("team.freeCircleSlug")(function* ({
     onNone: () =>
       Effect.fail(
         new AlreadyExistsException({
-          message: "Too many Circles share this name. Pick another one.",
+          message: "Circle URL candidates are taken. Try again.",
           entityName: "team",
         }),
       ),
@@ -166,13 +172,15 @@ export const teamClientMutators = {
       teamMemberId: Cuid2Schema,
       visibility: Schema.Literal("public", "private"),
       external: Schema.optional(Schema.Boolean),
+      slugSuffixes: Schema.optional(CircleSlugSuffixesSchema),
       kind: Schema.optional(TeamKindSchema),
       createdAt: Schema.Int,
     }),
     Effect.fn("team.create.client")(function* ({
       args: {
         name,
-        slug,
+        slug: requestedSlug,
+        slugSuffixes,
         emoji,
         id: teamId,
         teamMemberId,
@@ -184,6 +192,13 @@ export const teamClientMutators = {
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
+
+      yield* lockOrganizationRow(orgId).pipe(Effect.when(() => !slugSuffixes));
+
+      const slug = yield* Option.match(Option.fromNullable(slugSuffixes), {
+        onSome: (suffixes) => freeCircleSlug({ slug: requestedSlug, suffixes, orgId }),
+        onNone: () => Effect.succeed(requestedSlug),
+      });
 
       yield* Effect.fail(
         new InvalidArgumentException({

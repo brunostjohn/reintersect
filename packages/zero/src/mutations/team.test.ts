@@ -28,6 +28,113 @@ import { freeCircleSlug, teamClientMutators } from "#mutations/index";
 
 describe("[zero.client] team.create", () => {
   it.effect(
+    "automatically suffixes private and reserved slugs within the workspace",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const otherOrg = yield* db.organization.create({ data: { name: "Other workspace" } });
+        yield* db.team.create({
+          data: { name: "Elsewhere", slug: "elsewhere", emoji: "🌍", orgId: otherOrg.id },
+        });
+
+        yield* Effect.forEach(
+          [
+            {
+              slug: "bruno-only",
+              collision: true,
+              external: false,
+              id: "abcdefghijklmnopqrstuvwx",
+            },
+            { slug: "bruno-only", collision: true, external: true, id: "abcdefghijklmnopqrstuvyz" },
+            { slug: "all", collision: true, external: false, id: "abcdefghijklmnopqrstuvab" },
+            {
+              slug: "elsewhere",
+              collision: false,
+              external: false,
+              id: "abcdefghijklmnopqrstuvcd",
+            },
+          ],
+          Effect.fn(function* ({ slug, collision, external, id }) {
+            yield* runMutator(teamClientMutators.create, {
+              args: {
+                id,
+                teamMemberId: createId(),
+                name: "New circle",
+                slug,
+                slugSuffixes: external ? ["p9"] : ["k7"],
+                emoji: "🌍",
+                visibility: "private",
+                external,
+                createdAt: Date.now(),
+              },
+              ctx: {
+                memberId: AUSTIN_MEMBER_ID,
+                orgId: REINTERSECT_ORG_ID,
+                userId: AUSTIN_USER_ID,
+              },
+            });
+
+            const circle = yield* db.team.findUniqueOrThrow({ where: { id } });
+            expect(circle.slug).toBe(collision ? `${slug}-${external ? "p9" : "k7"}` : slug);
+            expect(circle.external).toBe(external);
+          }),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "can retry exhausted candidates with a fresh batch and the same circle ID",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+        const args = {
+          id,
+          teamMemberId: createId(),
+          name: "Another circle",
+          slug: "bruno-only",
+          emoji: "🌍",
+          visibility: "private" as const,
+          createdAt: Date.now(),
+        };
+        const ctx = {
+          memberId: AUSTIN_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: AUSTIN_USER_ID,
+        };
+
+        yield* db.team.create({
+          data: { name: "Taken", slug: "bruno-only-k7", emoji: "🌍", orgId: ctx.orgId },
+        });
+        const exhausted = yield* runMutator(teamClientMutators.create, {
+          args: { ...args, slugSuffixes: ["k7"] },
+          ctx,
+        }).pipe(Effect.exit);
+
+        expect(exhausted).toStrictEqual(
+          Exit.fail(
+            new AlreadyExistsException({
+              message: "Circle URL candidates are taken. Try again.",
+              entityName: "team",
+            }),
+          ),
+        );
+        yield* runMutator(teamClientMutators.create, {
+          args: { ...args, slugSuffixes: ["p9"] },
+          ctx,
+        });
+        expect(yield* db.team.findUniqueOrThrow({ where: { id } })).toMatchObject({
+          slug: "bruno-only-p9",
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should create a team and add creator as owner",
     Effect.fn(
       function* () {
@@ -326,14 +433,46 @@ describe("[zero.client] team.create", () => {
 
 describe("[zero.client] freeCircleSlug", () => {
   it.effect(
+    "tries an independent candidate after an occupied random suffix",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.create({
+          data: {
+            name: "Existing suffix",
+            slug: "bruno-only-wx",
+            emoji: "🌍",
+            orgId: REINTERSECT_ORG_ID,
+          },
+        });
+        const slug = yield* runTransaction(
+          freeCircleSlug({
+            slug: "bruno-only",
+            suffixes: ["wx", "k7p9"],
+            orgId: REINTERSECT_ORG_ID,
+          }),
+        );
+
+        expect(slug).toBe("bruno-only-k7p9");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "suffixes past the reserved all slug",
     Effect.fn(
       function* () {
         const slug = yield* runTransaction(
-          freeCircleSlug({ slug: "all", orgId: REINTERSECT_ORG_ID }),
+          freeCircleSlug({
+            slug: "all",
+            suffixes: ["wx", "k7p9"],
+            orgId: REINTERSECT_ORG_ID,
+          }),
         );
 
-        expect(slug).toBe("all-2");
+        expect(slug).toBe("all-wx");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -344,7 +483,11 @@ describe("[zero.client] freeCircleSlug", () => {
     Effect.fn(
       function* () {
         const slug = yield* runTransaction(
-          freeCircleSlug({ slug: "all-hands-offsite", orgId: REINTERSECT_ORG_ID }),
+          freeCircleSlug({
+            slug: "all-hands-offsite",
+            suffixes: ["k7"],
+            orgId: REINTERSECT_ORG_ID,
+          }),
         );
 
         expect(slug).toBe("all-hands-offsite");

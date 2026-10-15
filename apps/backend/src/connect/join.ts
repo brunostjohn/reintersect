@@ -6,6 +6,7 @@ import { CONNECT_LIVE_PEER_STATUSES } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { wakeConnectDrain } from "@reintersect/effect/services/connect";
 import { AlreadyExistsException, InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { createCircleSlugSuffixes } from "@reintersect/zero/helpers";
 import { freeCircleSlug } from "@reintersect/zero/mutations";
 import { Clock, Effect, Match, Option, Predicate, pipe, Schema } from "effect";
 import slugify from "slugify";
@@ -45,7 +46,11 @@ const createMirroredCircle = Effect.fn("connect.createMirroredCircle")(
   function* ({ paid, teamId, name, emoji, createdAt }: CreateMirroredCircleOptions) {
     const ctx = { memberId: paid.member.id, orgId: paid.org.id, userId: paid.user.id };
 
-    const slug = yield* freeCircleSlug({ slug: circleSlug(name), orgId: ctx.orgId });
+    const slug = yield* freeCircleSlug({
+      slug: circleSlug(name),
+      suffixes: createCircleSlugSuffixes(),
+      orgId: ctx.orgId,
+    });
 
     yield* teamServerMutators.create.effect({
       args: {

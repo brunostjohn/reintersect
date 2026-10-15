@@ -9,6 +9,7 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { assert, defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { CircleSlugSuffixesSchema } from "@reintersect/zero/helpers";
 import {
   CircleDescriptionSchema,
   findLockedAccessibleTeamById,
@@ -54,6 +55,7 @@ export const teamServerMutators = {
       emoji: Schema.String,
       visibility: Schema.Literal("public", "private"),
       external: Schema.optional(Schema.Boolean),
+      slugSuffixes: Schema.optional(CircleSlugSuffixesSchema),
       kind: Schema.optional(TeamKindSchema),
       createdAt: Schema.Int,
     }),
@@ -62,6 +64,7 @@ export const teamServerMutators = {
         id,
         teamMemberId,
         slug: rawSlug,
+        slugSuffixes,
         name,
         emoji,
         visibility,
@@ -100,12 +103,23 @@ export const teamServerMutators = {
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
 
       yield* teamClientMutators.create.effect({
-        args: { id, teamMemberId, slug, name, emoji, visibility, external, kind, createdAt },
+        args: {
+          id,
+          teamMemberId,
+          slug,
+          slugSuffixes,
+          name,
+          emoji,
+          visibility,
+          external,
+          kind,
+          createdAt,
+        },
         ctx,
       });
 
       const createdTeam = yield* tx
-        .run(builder.team.where("slug", "=", slug).where("orgId", "=", ctx.orgId).one())
+        .run(builder.team.where("id", "=", id).where("orgId", "=", ctx.orgId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* tx

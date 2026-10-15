@@ -16,7 +16,7 @@ const FIXTURE_SQL = `
   INSERT INTO "Team" ("id", "name", "emoji", "slug", "orgId", "visibility", "createdAt",
     "latestActivityId", "latestStreamEntryId") VALUES
     ('general', 'General', 'speech', 'general', 'acme', 'public', '2026-01-01', 'activity-9', 'entry-9'),
-    ('general-copy', 'General', 'speech', 'general', 'acme', 'public', '2026-02-01', NULL, NULL),
+    ('general-copy', 'General', 'speech', 'general-copy', 'acme', 'public', '2026-02-01', NULL, NULL),
     ('launch', 'Launch', 'rocket', 'launch', 'acme', 'public', '2026-01-02', NULL, NULL),
     ('hidden', 'General', 'lock', 'general', 'globex', 'private', '2026-01-01', NULL, NULL),
     ('random', 'Random', 'dice', 'random', 'initech', 'public', '2026-01-01', NULL, NULL),

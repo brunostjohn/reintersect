@@ -66,7 +66,7 @@ const seedPolicyCircles = Effect.fn("test.seedPolicyCircles")(function* (organiz
       {
         id: everyoneTeamId,
         name: "General",
-        slug: "general",
+        slug: "general-everyone",
         emoji: "💬",
         visibility: "public",
         joinPolicy: "everyone",
@@ -103,7 +103,12 @@ const seedOpenGenerals = Effect.fn("test.seedOpenGenerals")(function* (organizat
   yield* db.team.createMany({
     data: [
       { ...general, id: oldest, createdAt: new Date("2026-01-01T00:00:00.000Z") },
-      { ...general, id: newer, createdAt: new Date("2026-02-01T00:00:00.000Z") },
+      {
+        ...general,
+        id: newer,
+        slug: "general-newer",
+        createdAt: new Date("2026-02-01T00:00:00.000Z"),
+      },
     ],
   });
 
@@ -352,7 +357,7 @@ describe("completeMemberJoin", () => {
         const joined = yield* joinedAtByTeam(memberId);
         const invitedJoins = yield* joinedAtByTeam(invited.memberId);
         const policies = yield* db.team.findMany({
-          where: { slug: "general", orgId: { in: [organizationId, invited.organizationId] } },
+          where: { name: "General", orgId: { in: [organizationId, invited.organizationId] } },
           select: { joinPolicy: true },
         });
 

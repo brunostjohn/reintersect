@@ -35,7 +35,10 @@ const joinNewestFirst = Effect.gen(function* () {
 
 type PageArgs = Parameters<typeof circleQueries.memberPage.fn>[0]["args"];
 
-const page = (ctx: typeof bruno, args: Omit<PageArgs, "circleSlug" | "dir">) =>
+const page = (
+  ctx: typeof bruno,
+  args: Omit<PageArgs, "circleSlug" | "dir"> & { circleSlug?: string },
+) =>
   runZQL(
     circleQueries.memberPage.fn({
       args: { circleSlug: "all-hands", dir: "backward", ...args },
@@ -136,11 +139,15 @@ describe("circles.memberPage", () => {
         const sandboxMember = yield* db.member.findFirstOrThrow({
           where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
         });
+        yield* db.team.update({
+          where: { id: ALL_HANDS_TEAM_ID },
+          data: { slug: "member-page-shared" },
+        });
         yield* db.team.create({
           data: {
             id: "duplicate-all-hands-sandbox",
             name: "Sandbox All Hands",
-            slug: "all-hands",
+            slug: "member-page-shared",
             emoji: "👩‍💻",
             orgId: SANDBOX_ORG_ID,
             teamMembers: { create: { memberId: sandboxMember.id, role: "owner" } },
@@ -150,7 +157,7 @@ describe("circles.memberPage", () => {
           data: {
             id: "bruno-only-circle",
             name: "Bruno only",
-            slug: "bruno-only",
+            slug: "member-page-private",
             emoji: "🔒",
             orgId: REINTERSECT_ORG_ID,
             visibility: "private",
@@ -163,10 +170,14 @@ describe("circles.memberPage", () => {
           orgId: SANDBOX_ORG_ID,
           userId: BRUNO_USER_ID,
         };
-        const sandboxRows = yield* page(sandbox, { limit: 10, start: null });
+        const sandboxRows = yield* page(sandbox, {
+          circleSlug: "member-page-shared",
+          limit: 10,
+          start: null,
+        });
         const outsiderRows = yield* runZQL(
           circleQueries.memberPage.fn({
-            args: { circleSlug: "bruno-only", limit: 10, dir: "backward", start: null },
+            args: { circleSlug: "member-page-private", limit: 10, dir: "backward", start: null },
             ctx: fabia,
           }),
         );

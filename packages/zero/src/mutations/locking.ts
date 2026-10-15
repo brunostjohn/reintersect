@@ -19,13 +19,19 @@ interface LockPostMentionParticipantsOptions {
   ctx: SessionCtx;
 }
 
-type LockableTable = "member" | "team" | "teamMember" | "teamMessageBoardPost";
+type LockableTable = "organization" | "member" | "team" | "teamMember" | "teamMessageBoardPost";
 
 const lockRow = Effect.fn("locking.lockRow")(function* (table: LockableTable, id: string) {
   const tx = yield* TransactionService;
   const tableSchema: TableSchema = schema.tables[table];
 
   yield* tx.lockForUpdate({ table: tableSchema.serverName ?? tableSchema.name, id });
+});
+
+export const lockOrganizationRow = Effect.fn("locking.lockOrganizationRow.client")(function* (
+  orgId: string,
+) {
+  yield* lockRow("organization", orgId);
 });
 
 export const lockTeamRow = Effect.fn("locking.lockTeamRow.client")(function* (teamId: string) {

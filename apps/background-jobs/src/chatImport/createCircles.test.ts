@@ -21,7 +21,11 @@ import {
 } from "@reintersect/zero/test";
 import { Array, Context, Effect, Exit, Layer, Option, Ref } from "effect";
 import { CREATE_CIRCLES_CHUNK, runChatImportCreateCircles } from "#chatImport/createCircles";
-import { circleSlugCandidates, planCircles } from "#chatImport/createCirclesSlugs";
+import {
+  circleSlugCandidates,
+  collidingSlugCandidates,
+  planCircles,
+} from "#chatImport/createCirclesSlugs";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { MarketingScheduling } from "#services/marketingScheduling";
 
@@ -33,6 +37,7 @@ const CIRCLES_RESTART_KEY = `circles-${CONFIRMED_AT.getTime()}`;
 
 const CHUNK_STATEMENTS = [
   "begin",
+  "queryRaw",
   "team.count",
   "team.createMany",
   "teamMember.createMany",
@@ -100,6 +105,7 @@ const recordStatements = (db: PrismaService, log: Ref.Ref<ReadonlyArray<string>>
         Effect.tap(() => record("commit")),
       ),
     $executeRaw: recorded("executeRaw", db.$executeRaw),
+    $queryRaw: recorded("queryRaw", db.$queryRaw),
     team: {
       ...db.team,
       count: recorded("team.count", db.team.count),
@@ -237,25 +243,39 @@ describe("planCircles", () => {
     expect(new Set(Array.map(planned, ({ teamId }) => teamId)).size).toBe(3);
   });
 
-  it("falls back to the group id once every numbered slug is taken", () => {
-    const [planned] = planCircles({
-      circles: [
+  it.each([false, true])(
+    "checks the group-id fallback before using it (taken: %s)",
+    (fallbackTaken) => {
+      const circles = [
         {
           groupId: "group-busy",
           name: "Busy",
           emoji: "🧭",
           requestedSlug: "busy",
           kind: null,
-          visibility: "private",
+          visibility: "private" as const,
           memberSourceIds: [],
           joinedSourceIds: [],
         },
-      ],
-      takenSlugs: circleSlugCandidates("busy"),
-    });
+      ];
+      const [planned] = planCircles({
+        circles,
+        takenSlugs: [
+          ...circleSlugCandidates("busy"),
+          ...(fallbackTaken ? ["busy-group-busy"] : []),
+        ],
+      });
 
-    expect(planned?.slug).toBe("busy-group-busy");
-  });
+      if (fallbackTaken) {
+        expect(planned?.slug).toMatch(/^busy-[a-z0-9]{24}$/);
+        expect(planned?.slug).not.toBe("busy-group-busy");
+      } else {
+        expect(planned?.slug).toBe("busy-group-busy");
+      }
+
+      expect(collidingSlugCandidates(circles)).toContain("busy-group-busy");
+    },
+  );
 
   it("never plans the reserved all slug, even when nothing else holds it", () => {
     const planned = planCircles({
@@ -421,13 +441,16 @@ describe("runChatImportCreateCircles", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.live("recomputes a chunk's slugs when another circle takes one mid-flight", () =>
+  it.live("rolls back a partial chunk and replans after a database uniqueness conflict", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
       const raced = yield* Ref.make(false);
 
-      yield* seedImport({ groups: [createGroup("race", "private")], optionsConfirmed: false });
+      yield* seedImport({
+        groups: [createGroup("fresh", "private"), createGroup("race", "private")],
+        optionsConfirmed: false,
+      });
       yield* withPrisma(
         runChatImportCreateCircles(IMPORT_ID),
         (base) =>
@@ -435,6 +458,7 @@ describe("runChatImportCreateCircles", () => {
             ...base,
             team: {
               ...base.team,
+              count: () => Effect.succeed(0),
               findMany: (args: Parameters<typeof base.team.findMany>[0]) =>
                 base.team.findMany(args).pipe(
                   Effect.tap(() =>
@@ -458,11 +482,13 @@ describe("runChatImportCreateCircles", () => {
           }) as unknown as PrismaService,
       );
 
-      const [group] = yield* loadGroups;
+      const groups = yield* loadGroups;
       const racers = yield* db.team.count({ where: { orgId: REINTERSECT_ORG_ID, slug: "race" } });
+      const fresh = yield* db.team.count({ where: { orgId: REINTERSECT_ORG_ID, slug: "fresh" } });
 
-      expect(group?.team?.slug).toBe("race-2");
+      expect(Array.map(groups, ({ team }) => team?.slug)).toEqual(["fresh", "race-2"]);
       expect(racers).toBe(1);
+      expect(fresh).toBe(1);
     }).pipe(Effect.provide(testLayer)),
   );
 
