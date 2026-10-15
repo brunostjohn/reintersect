@@ -225,6 +225,7 @@
         {menu}
         publicChip={chipInBar ? undefined : publicChip}
         anchor={paneTop.anchor}
+        onrename={rename}
         onrenamed={renamed}
         {onjump}
         {reason}

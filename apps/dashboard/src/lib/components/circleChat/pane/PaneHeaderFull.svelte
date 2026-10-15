@@ -39,6 +39,7 @@
     menu: Snippet;
     publicChip?: Snippet;
     anchor: Attachment<HTMLElement>;
+    onrename: () => void;
     onrenamed: () => void;
     onjump: (messageId: string) => void;
     reason?: Snippet;
@@ -63,6 +64,7 @@
     menu,
     publicChip,
     anchor,
+    onrename,
     onrenamed,
     onjump,
     reason,
@@ -87,14 +89,32 @@
       <Skeleton class="h-4 w-3/4" />
     {:else if renaming}
       <ConversationTitleInput postId={card.postId} title={card.title} onclose={onrenamed} />
-    {:else if card.titleSource === "machine"}
-      <h2 class="min-w-0">
-        <MachineText wrap class={cn(titleClass, "text-primary")}>
-          <span class="line-clamp-2">{card.title}</span>
-        </MachineText>
-      </h2>
     {:else}
-      <h2 class={cn(titleClass, "line-clamp-2 text-primary")}>{card.title}</h2>
+      {#snippet title()}
+        {#if card.titleSource === "machine"}
+          <MachineText wrap class={cn(titleClass, "text-primary")}>
+            <span class="line-clamp-2">{card.title}</span>
+          </MachineText>
+        {:else}
+          <span class={cn(titleClass, "line-clamp-2 text-primary")}>{card.title}</span>
+        {/if}
+      {/snippet}
+
+      <h2 class="min-w-0">
+        {#if writable}
+          <button
+            type="button"
+            class="-mx-1.5 -my-1 block w-[calc(100%+0.75rem)] min-w-0 cursor-text rounded-md px-1.5 py-1 text-start transition-colors duration-150 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+            title={m.common_actions_rename()}
+            onclick={onrename}
+            data-conversation-title-edit=""
+          >
+            {@render title()}
+          </button>
+        {:else}
+          {@render title()}
+        {/if}
+      </h2>
     {/if}
   </div>
 
