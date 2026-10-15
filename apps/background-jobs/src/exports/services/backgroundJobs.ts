@@ -14,12 +14,13 @@ import { enqueueWithResilience } from "#lib/jobs/enqueueWithResilience";
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",
   {
-    effect: Effect.gen(function* () {
-      const jobsMap = new Map<string, Queue>();
-      for (const job of jobs) {
-        const queueClient = yield* job.client;
-        jobsMap.set(job.id, queueClient);
-      }
+    scoped: Effect.gen(function* () {
+      const queues = yield* Effect.forEach(jobs, (job) =>
+        Effect.acquireRelease(job.client, (queue) =>
+          Effect.tryPromise(() => queue.close()).pipe(Effect.ignoreLogged),
+        ).pipe(Effect.map((queue) => [job.id, queue] as const)),
+      );
+      const jobsMap = new Map<string, Queue>(queues);
 
       const scheduleJobImplementation = Effect.fn("backgroundJobs.scheduleJob")(function* (
         ...[jobId, request]: ScheduleJobArguments

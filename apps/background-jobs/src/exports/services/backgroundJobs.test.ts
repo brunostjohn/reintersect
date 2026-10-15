@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { GetQueueError } from "#exports/errors/index";
@@ -8,6 +9,20 @@ import { BackgroundJobs } from "./backgroundJobs";
 const TestLayer = BackgroundJobs.DefaultWithoutDependencies.pipe(Layer.provide(RedisTestLayer));
 
 describe("BackgroundJobs", () => {
+  it.effect("closes its queues without closing the shared Redis connection", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+
+      const queues = yield* BackgroundJobs.pipe(
+        Effect.flatMap((backgroundJobs) => backgroundJobs.listQueues),
+        Effect.provide(BackgroundJobs.DefaultWithoutDependencies),
+      );
+
+      expect(queues.every(({ queue }) => queue.closing !== undefined)).toBe(true);
+      expect(yield* Effect.promise(() => redis.getConnection.ping())).toBe("PONG");
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
   it.effect("lists one queue per registered job", () =>
     Effect.gen(function* () {
       const backgroundJobs = yield* BackgroundJobs;

@@ -607,6 +607,11 @@ skipped without a model call. A memory tagged `counterpart_promise`, `counterpar
 supersede it. Each clarification the run returns is queued as
 `memory-clarification` with the call's post id.
 
+`BackgroundJobs` owns its BullMQ queues in an Effect scope. Scope release closes every acquired
+queue before its Redis dependency is released, including after failure or interruption. Closing a
+queue preserves the shared Redis connection; a close failure is logged without skipping the other
+queues' cleanup.
+
 Jobs never import `BackgroundJobs`. Its scheduling signature is derived from `jobsList.ts`, which
 includes every job, so a job file importing it makes TypeScript report a circular base expression.
 A job that enqueues other work depends instead on a narrow `Context.Tag` scheduler such as
