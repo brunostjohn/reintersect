@@ -66,7 +66,9 @@ see those reads. The root analytics, CI project-cohort, and related-selection co
 Configuration and setup inputs, non-code assets, and generated-input changes run full tests in
 their package and its consumers. UI source remains eligible for related selection: its codegen
 reads emoji JSON, and JSON or generator changes already trigger full affected runs. Deleted or
-renamed files, shared root inputs, missing Git history, and selector failures run all checks.
+renamed files inside a known workspace run that package and its consumers fully; deleted paths
+are excluded from source reads and related-test arguments. Removed workspaces, shared root inputs,
+missing Git history, and selector failures run all checks.
 Documentation under `docs/`, agent instructions, and `.impeccable` metadata do not select checks.
 Keep non-imported test setup under a path containing `setup`; when adding computed local imports
 or source-reading test helpers, extend the conservative rules in `packages/dev-stack/src/checks`.

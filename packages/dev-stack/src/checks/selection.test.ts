@@ -67,6 +67,51 @@ it.scopedLive(
         selectChecks({ cwd, base, tests: includeTests, full: false });
       expect((yield* select()).projects).toEqual([]);
 
+      yield* fs.remove(join(cwd, "packages/shared/src/index.ts"));
+      const deletedSource = yield* select(true);
+      expect([...deletedSource.full].sort()).toEqual([
+        "@fixture/app",
+        "@fixture/middle",
+        "@fixture/shared",
+      ]);
+      expect(deletedSource.related).not.toContain(join(cwd, "packages/shared/src/index.ts"));
+      expect(deletedSource.related).toContain(join(cwd, "packages/unrelated/src/contract.test.ts"));
+      expect((yield* select()).projects.map((entry) => entry.name).sort()).toEqual([
+        "@fixture/app",
+        "@fixture/middle",
+        "@fixture/shared",
+      ]);
+      yield* write("packages/shared/src/index.ts", "export const value = 1;\n");
+
+      yield* fs.remove(join(cwd, "packages/unrelated/src/contract.test.ts"));
+      const deletedTest = yield* select(true);
+      expect(deletedTest.projects.map((entry) => entry.name)).toEqual(["@fixture/unrelated"]);
+      expect(deletedTest.full).toEqual(["@fixture/unrelated"]);
+      expect(deletedTest.related).toEqual([]);
+      yield* write(
+        "packages/unrelated/src/contract.test.ts",
+        'import { readFileSync } from "node:fs";',
+      );
+
+      yield* write("tooling.config.ts", "export default {};\n");
+      expect((yield* select(true)).full).toHaveLength(4);
+      yield* fs.remove(join(cwd, "tooling.config.ts"));
+
+      const unrelatedManifest = yield* fs.readFileString(
+        join(cwd, "packages/unrelated/package.json"),
+      );
+      yield* fs.remove(join(cwd, "packages/unrelated"), { recursive: true });
+      const removedWorkspace = yield* select(true);
+      expect(removedWorkspace.full).toHaveLength(3);
+      expect(removedWorkspace.reasons).toContain("Shared input: packages/unrelated/package.json");
+      yield* fs.makeDirectory(join(cwd, "packages/unrelated/src"), { recursive: true });
+      yield* write("packages/unrelated/package.json", unrelatedManifest);
+      yield* write("packages/unrelated/src/index.ts", "export const value = 1;\n");
+      yield* write(
+        "packages/unrelated/src/contract.test.ts",
+        'import { readFileSync } from "node:fs";',
+      );
+
       yield* write("packages/shared/src/index.ts", "export const value = 2;\n");
       const typechecks = yield* select();
       expect(typechecks.projects.map((entry) => entry.name).sort()).toEqual([
@@ -91,7 +136,11 @@ it.scopedLive(
       ]);
       yield* git(["mv", "packages/middle/src/index.ts", "packages/middle/src/renamed.ts"]);
       const renamed = yield* select();
-      expect(renamed.full).toHaveLength(4);
+      expect([...renamed.full].sort()).toEqual([
+        "@fixture/app",
+        "@fixture/middle",
+        "@fixture/shared",
+      ]);
       expect(renamed.reasons).toContain("Deleted: packages/middle/src/index.ts");
       expect(
         (yield* selectChecks({ cwd, base: "missing-ref", tests: false, full: false })).full,

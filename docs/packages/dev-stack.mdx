@@ -307,3 +307,8 @@ for comparison bases, full-run fallbacks, and CI behavior. `test --ci --shard <i
 `--shard` to every selected package runner and keeps root contract tests on shard one. The `Shard`
 schema lives in `src/checks/types.ts` and the Turbo argument builder in `src/checks/runner.ts` (see
 [unit test sharding](/engineering/workflows#unit-test-sharding)).
+
+Deleted or renamed files inside a known workspace run full checks for that workspace and its
+transitive consumers. Deleted paths remain in the change summary but are excluded from source
+reads and related-test arguments. A removed workspace or another input with no current owner still
+falls back to all checks because its former dependency graph may no longer be available.

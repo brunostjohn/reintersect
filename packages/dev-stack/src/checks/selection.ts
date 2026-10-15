@@ -76,7 +76,7 @@ export const selectChecks = Effect.fn("checks.select")(function* (options: Selec
   );
   const unknown = changed.filter((file) => !ownerOf(file, projects));
 
-  if (deleted.length || unknown.length) {
+  if (unknown.length) {
     return {
       base,
       changed,
@@ -108,14 +108,17 @@ export const selectChecks = Effect.fn("checks.select")(function* (options: Selec
     const owner = ownerOf(file, projects);
     return owner && needsFullTests(file, owner);
   });
-  const full = yield* consumersOf(broadInputs);
+  const full = yield* consumersOf([...broadInputs, ...deleted]);
   const tracked =
     options.tests && changed.length
       ? yield* gitFiles(["ls-files", "--cached", "--others", "--exclude-standard", "-z"])
       : [];
   const readers = yield* Effect.filter(
     Array.dedupe(tracked).filter(
-      (file) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file) && !file.includes("/e2e/"),
+      (file) =>
+        /\.(test|spec)\.[cm]?[jt]sx?$/.test(file) &&
+        !file.includes("/e2e/") &&
+        !deleted.includes(file),
     ),
     (file) => fs.readFileString(join(cwd, file)).pipe(Effect.map(isSourceReadingTest)),
   );
@@ -138,10 +141,13 @@ export const selectChecks = Effect.fn("checks.select")(function* (options: Selec
   return {
     base,
     changed,
-    related: [...changed, ...readers].map((file) => join(cwd, file)),
+    related: [...changed.filter((file) => !deleted.includes(file)), ...readers].map((file) =>
+      join(cwd, file),
+    ),
     full: Array.dedupe([...full, ...unsupported.map((project) => project.name)]),
     projects: selectedProjects,
     reasons: [
+      ...deleted.map((file) => `Deleted: ${file}`),
       ...broadInputs.map((file) => `Full tests for input and consumers: ${file}`),
       ...unsupported.map(
         (project) => `Full tests across runner or bundle boundary: ${project.name}`,
