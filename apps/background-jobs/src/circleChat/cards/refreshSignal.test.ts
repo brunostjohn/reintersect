@@ -50,9 +50,19 @@ const run = <A, E, R>(effect: Effect.Effect<A, E, R>, planId: string, agreed: bo
   );
 
 const refreshAt = Effect.fn("test.refreshAt")(function* (postId: string, atMs: number) {
+  const db = yield* PrismaService;
+  const requestKey = createId();
+
   yield* TestClock.setTime(atMs);
 
-  return yield* runCardRefresh({ teamId: ALL_HANDS_TEAM_ID, postId, requestKey: createId() });
+  const result = yield* runCardRefresh({ teamId: ALL_HANDS_TEAM_ID, postId, requestKey });
+
+  yield* db.cardTaskLog.updateMany({
+    where: { postId, requestKey },
+    data: { createdAt: new Date(atMs) },
+  });
+
+  return result;
 });
 
 const thumbsUp = Effect.fn("test.thumbsUp")(function* (commentId: string, createdAt: number) {

@@ -17,7 +17,7 @@ export default defineConfig({
     server: { deps: { inline: ["@effect/vitest"] } },
     pool: "forks",
     maxWorkers,
-    isolate: true,
+    isolate: false,
     watch: false,
 
     globalSetup: "./src/__test__/dbSetup.ts",

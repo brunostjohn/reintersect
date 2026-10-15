@@ -2170,8 +2170,27 @@ system mutators the worker runs write their `ConversationCorrection` and `Messag
 in the same transaction. Client mutators defined with `defineEffectMutator` receive the caller's
 runtime context on the server for this reason; in the browser there is none.
 
-The test harness runs on one PGlite instance with a single connection, and a PGlite query waits
-while any transaction is open. A server override that reads through `PrismaService` inside its Zero
+The test harness reuses separate seeded and unseeded PGlite instances within each Vitest module
+context. Zero uses `isolate: false`, so these instances and the imported graph survive across files
+in a worker. Other consumers retain file isolation. Each fixture opens a real transaction and
+rolls it back at release; Prisma, drizzle, and Zero transactions use savepoints inside it. Failed
+statements roll back to their own savepoint so they cannot poison the fixture transaction.
+
+Every fixture receives a lease-bound PGlite facade. Calls through a released fixture, including
+previously captured methods, fail even after another fixture begins. Release restores instance
+spies and drains queued work; a callback still running after five seconds fails cleanup and cannot
+use its old transaction inside a later fixture. Tests remain sequential within each worker.
+
+The harness restores transaction-local settings after emulated transactions and statements,
+including `SET LOCAL TIME ZONE`. Raw transaction-control SQL is rejected; use
+`pglite.transaction()`. Rollback restores rows, DDL, and session settings, but does not reset
+sequences. Database-generated `now()` and `CURRENT_TIMESTAMP` remain fixed for the entire fixture:
+set ordering/recency timestamps explicitly. Prisma's client-managed `@updatedAt` still advances.
+Tests requiring real commits, deferred-constraint commit checks, session advisory locks, prepared
+statements, or LISTEN/NOTIFY must use their own fresh PGlite instance rather than this fixture.
+
+The PGlite instance still has a single connection, and a PGlite query waits while any transaction
+is open. A server override that reads through `PrismaService` inside its Zero
 transaction therefore hangs under `runMutator` in tests, though production gives Prisma its own
 pool connection. Backend tests for those overrides use `runInServerTransaction` from
 `apps/backend/src/__test__/serverTransaction.ts`: it opens one Prisma interactive transaction, runs

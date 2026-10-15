@@ -33,6 +33,7 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"],
 
     environment: "node",
+    env: { TZ: "UTC" },
 
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI ? { junit: "test-reports/junit.xml" } : undefined,

@@ -8,9 +8,10 @@ import { AnalyticsTestLayer, type PosthogTest } from "@reintersect/effect/test";
 import { makeServerZeroDatabase, ServerZero, ServerZeroDatabase } from "@reintersect/zero/server";
 import { Context, Effect, Layer } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";
-import { inject } from "vitest";
+import { inject, vi } from "vitest";
 import { getSchemaSql } from "./dbSetupHelpers";
 import "./vitest-extend";
+import { TransactionalTestPGlite } from "./pgliteTestTransactions";
 import { type ZQLDatabase, zeroPglite } from "./pgliteZero";
 
 export const setupPglite = (): {
@@ -40,22 +41,58 @@ export class PgliteTestService extends Context.Tag("PgliteTestService")<
   }
 >() {}
 
+const createSharedPglite = (seed: boolean) =>
+  Effect.gen(function* () {
+    const pglite = seed
+      ? new TransactionalTestPGlite({ loadDataDir: new Blob([inject("pgliteSnapshot")]) })
+      : new TransactionalTestPGlite();
+
+    yield* Effect.if(seed, {
+      onTrue: () => Effect.promise(() => pglite.waitReady),
+      onFalse: () =>
+        Effect.promise(() => pglite.exec(`${getSchemaSql()}\n\n${renderAll(DB_OBJECT_GROUPS)}`)),
+    });
+
+    return pglite;
+  });
+
+const sharedPglite = {
+  seeded: Effect.runSync(Effect.cached(createSharedPglite(true))),
+  unseeded: Effect.runSync(Effect.cached(createSharedPglite(false))),
+};
+
+const restoreInstanceSpies = (instance: object) => {
+  for (const name of Object.getOwnPropertyNames(instance)) {
+    const value = Reflect.get(instance, name);
+    if (vi.isMockFunction(value)) value.mockRestore();
+  }
+};
+
 export const createTestPgliteLayer = (seed: boolean) =>
   Layer.scoped(
     PgliteTestService,
     Effect.gen(function* () {
-      const pglite = seed
-        ? new PGlite({ loadDataDir: new Blob([inject("pgliteSnapshot")]) })
-        : new PGlite();
-
-      yield* Effect.if(seed, {
-        onTrue: () => Effect.promise(() => pglite.waitReady),
-        onFalse: () =>
-          Effect.promise(() => pglite.exec(`${getSchemaSql()}\n\n${renderAll(DB_OBJECT_GROUPS)}`)),
+      const pglite = yield* seed ? sharedPglite.seeded : sharedPglite.unseeded;
+      const release = yield* Effect.promise(() => pglite.beginTestTransaction());
+      const lease = { active: true };
+      const scopedPglite = new Proxy(pglite, {
+        get(target, property) {
+          const value = Reflect.get(target, property, target);
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            if (!lease.active) throw new Error("The PGlite test fixture has been released");
+            return Reflect.apply(value, target, args);
+          };
+        },
       });
 
-      yield* Effect.addFinalizer(() => Effect.promise(() => pglite.close()));
-      return { pglite };
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          lease.active = false;
+          restoreInstanceSpies(pglite);
+        }).pipe(Effect.andThen(Effect.promise(release))),
+      );
+      return { pglite: scopedPglite };
     }),
   );
 

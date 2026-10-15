@@ -19,6 +19,7 @@ import {
   quoteNode,
   textDocument,
 } from "@reintersect/tiptap/isomorphic";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import { vi } from "vitest";
@@ -678,6 +679,15 @@ describe("[zero.server] circleChat.unmergeConversation", () => {
         const db = yield* PrismaService;
 
         const { source, target, mergeCorrectionId } = yield* mergeTwoConversations();
+        const merge = yield* db.conversationCorrection.findUniqueOrThrow({
+          where: { id: mergeCorrectionId },
+        });
+
+        yield* db.conversationCorrection.update({
+          where: { id: mergeCorrectionId },
+          data: { createdAt: new Date(merge.createdAt.getTime() - 1000) },
+        });
+
         const late = yield* sendUnfiled();
 
         yield* runMutator(circleChatSystemMutators.applyStructuring, {
@@ -704,6 +714,14 @@ describe("[zero.server] circleChat.unmergeConversation", () => {
         }).pipe(Effect.exit);
 
         expect(Exit.isFailure(result)).toBe(true);
+        expect(result).toEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              message: "New messages were filed into that conversation since the merge",
+              argumentName: "mergeCorrectionId",
+            }),
+          ),
+        );
         expect(
           yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: source } }),
         ).toMatchObject({ mergedIntoPostId: target });
