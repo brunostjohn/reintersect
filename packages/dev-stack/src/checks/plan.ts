@@ -1,6 +1,7 @@
 import { relative, resolve } from "node:path";
 import { FileSystem } from "@effect/platform";
-import { Console, Effect, Schema } from "effect";
+import { Console, Effect, Option, Schema } from "effect";
+import { cachedShards, packRunners } from "#checks/cache";
 import { affectedJobs } from "#checks/jobs";
 import { ownerOf } from "#checks/rules";
 import { CheckPlan, type CheckSelection, MAX_UNIT_SHARDS } from "#checks/types";
@@ -95,14 +96,27 @@ export const writePlan = Effect.fn("checks.writePlan")(function* (options: Write
   const fs = yield* FileSystem.FileSystem;
 
   const plan = yield* planChecks(options).pipe(Effect.flatMap(Schema.validate(CheckPlan)));
+  const cached =
+    options.selection && plan.shardCount > 1
+      ? yield* cachedShards({
+          cwd: options.cwd,
+          selection: options.selection,
+          shardCount: plan.shardCount,
+        })
+      : Option.none();
+  const runners = Option.match(cached, {
+    onNone: () => Array.from({ length: plan.shardCount }, (_, index) => [index + 1]),
+    onSome: packRunners,
+  });
   yield* fs.writeFileString(options.path, JSON.stringify(plan));
   yield* Console.error(
-    `Unit test plan: ${plan.shardCount} shards, ${plan.selection?.projects.length ?? "all"} packages`,
+    `Unit test plan: ${plan.shardCount} shards on ${runners.length} runners, ${plan.selection?.projects.length ?? "all"} packages`,
   );
   return JSON.stringify({
-    include: Array.from({ length: plan.shardCount }, (_, index) => ({
-      shardIndex: index + 1,
-      shardTotal: plan.shardCount,
+    include: runners.map((shards, index) => ({
+      runner: index + 1,
+      runnerTotal: runners.length,
+      shards: shards.map((shard) => `${shard}/${plan.shardCount}`).join(" "),
     })),
   });
 });

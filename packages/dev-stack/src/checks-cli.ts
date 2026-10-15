@@ -1,10 +1,11 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { FetchHttpClient } from "@effect/platform";
 import { BunContext, BunRuntime } from "@effect/platform-bun";
-import { Console, Effect, Either, Option, Schema } from "effect";
+import { Console, Effect, Either, Layer, Option, Schema } from "effect";
 import { readPlan, writePlan } from "#checks/plan";
-import { runsRootChecks, shardInputs, turboRunArgs } from "#checks/runner";
+import { checkRunGroups, runsRootChecks, shardInputs, turboRunArgs } from "#checks/runner";
 import { selectChecks } from "#checks/selection";
 import { Shard } from "#checks/types";
 import { runCommand } from "#process";
@@ -90,9 +91,10 @@ const program = Effect.gen(function* () {
     kind === "test" && runsRootChecks(shard)
       ? runCommand({ command: "pnpm", args: ["test:contracts"], cwd })
       : Effect.void;
+  const savedSelection = kind === "build" ? saved?.buildSelection : saved?.selection;
   const selection = saved
     ? Either.fromNullable(
-        kind === "build" ? saved.buildSelection : saved.selection,
+        savedSelection,
         () => new StackConfigurationError({ message: "Planning failed; full coverage requested" }),
       )
     : yield* selectChecks({
@@ -149,37 +151,31 @@ const program = Effect.gen(function* () {
 
   yield* rootChecks;
 
-  const runnable = selected.projects.filter((project) => project.scripts[task]);
-  if (!runnable.length) return yield* Console.error("No affected checks.");
-
-  const full = runnable.filter(
-    (project) => kind !== "test" || selected.full.includes(project.name),
-  );
-  const related = runnable.filter((project) => !full.includes(project));
-  const groups = [
-    { task, projects: full, inputs: runnerInputs },
-    {
-      task: `test:changed${suffix}`,
-      projects: related,
-      inputs: [...runnerInputs, ...selected.related],
-    },
-  ];
-  const results = yield* Effect.forEach(
-    groups.filter((group) => group.projects.length),
-    (group) =>
-      runCommand({
-        command: "pnpm",
-        args: turboRunArgs({
-          task: group.task,
-          serial,
-          projects: group.projects.map((project) => project.name),
-          inputs: group.inputs,
-        }),
-        cwd,
-      }).pipe(Effect.either),
+  const groups = checkRunGroups({
+    selection: selected,
+    task,
+    relatedTask: `test:changed${suffix}`,
+    tests: kind === "test",
+    shard,
+  });
+  if (!groups.length) return yield* Console.error("No affected checks.");
+  const results = yield* Effect.forEach(groups, (group) =>
+    runCommand({
+      command: "pnpm",
+      args: turboRunArgs({
+        task: group.task,
+        serial,
+        projects: group.projects.map((project) => project.name),
+        inputs: group.inputs,
+      }),
+      cwd,
+    }).pipe(Effect.either),
   );
   const failed = results.find(Either.isLeft);
   if (failed) return yield* failed.left;
 });
 
-program.pipe(Effect.provide(BunContext.layer), BunRuntime.runMain);
+program.pipe(
+  Effect.provide(Layer.mergeAll(FetchHttpClient.layer, BunContext.layer)),
+  BunRuntime.runMain,
+);

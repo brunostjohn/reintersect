@@ -331,3 +331,10 @@ and performance benches. `build --ci --read-plan <path>` runs selected build scr
 Turbo prerequisites. Backend, worker and dev-stack changes retain browser and performance suites
 without relying on frontend imports. Unknown inputs, release PRs and failed selection keep broad
 coverage. Generic workflow contracts run independently of these gates.
+
+`src/checks/cache.ts` probes the exact full/related Turbo task groups and shard arguments used by
+execution. It packs at most four shards with cached test tasks onto one runner, leaving cold shards
+separate. Unavailable probes preserve one runner per shard. Remote lookups use the configured Turbo
+cache, bounded timeouts, and omit authorization when following its storage redirect. Every logical
+shard still runs through Turbo; predictions affect allocation only, including if a cache entry
+expires. Prerequisite work is not predicted, so hosted timings remain necessary for tuning.

@@ -600,6 +600,9 @@ jobs:
           echo "jobs=$(jq -c .jobs "$RUNNER_TEMP/unit-test-plan.json")" >> "$GITHUB_OUTPUT"
         env:
           PR_BASE: ${{ github.event.pull_request.base.ref }}
+          GITHUB_ACTIONS: 1
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          TURBO_TELEMETRY_DISABLED: 1
       - uses: actions/upload-artifact@v7
         with:
           name: unit-test-plan
@@ -608,7 +611,7 @@ jobs:
           retention-days: 1
 
   run-unit-test-shards:
-    name: Unit tests 🧪 (${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    name: Unit tests 🧪 (${{ matrix.runner }}/${{ matrix.runnerTotal }})
     timeout-minutes: 40
     needs: [optimize_ci, plan-unit-tests]
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && github.actor != 'dependabot[bot]' }}
@@ -658,9 +661,26 @@ jobs:
           path: ${{ runner.temp }}
       - name: Run tests 🧪
         run: |
-          pnpm test:changed --ci --read-plan "$RUNNER_TEMP/unit-test-plan.json" --shard "$UNIT_TEST_SHARD"
+          test -n "$UNIT_TEST_SHARDS"
+          status=0
+          for shard in $UNIT_TEST_SHARDS; do
+            echo "::group::Shard $shard"
+            pnpm test:changed --ci --read-plan "$RUNNER_TEMP/unit-test-plan.json" --shard "$shard" || status=1
+            echo "::endgroup::"
+            reports="$RUNNER_TEMP/unit-test-reports/${shard%/*}"
+            for report in apps/*/test-reports/*.xml packages/*/test-reports/*.xml; do
+              [ -f "$report" ] || continue
+              mkdir -p "$reports/$(dirname "$report")"
+              mv "$report" "$reports/$report"
+            done
+            if [ -d test-results ]; then
+              mkdir -p "$reports"
+              mv test-results "$reports/test-results"
+            fi
+          done
+          exit "$status"
         env:
-          UNIT_TEST_SHARD: ${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+          UNIT_TEST_SHARDS: ${{ matrix.shards }}
           GITHUB_ACTIONS: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
@@ -670,11 +690,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: unit-test-results-${{ matrix.shardIndex }}
-          path: |
-            test-results
-            apps/*/test-reports/*.xml
-            packages/*/test-reports/*.xml
+          name: unit-test-results-${{ matrix.runner }}
+          path: ${{ runner.temp }}/unit-test-reports
           if-no-files-found: ignore
           retention-days: 1
 

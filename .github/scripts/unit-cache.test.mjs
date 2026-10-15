@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 const root = new URL("../../", import.meta.url);
@@ -108,5 +111,62 @@ test("effect build excludes its overridden heap option from the cache key", () =
 
     assert.ok(env.includes("BUN_VERSION"), `${owner}: BUN_VERSION`);
     assert.ok(env.includes("RAILWAY_GIT_COMMIT_SHA"), `${owner}: RAILWAY_GIT_COMMIT_SHA`);
+  }
+});
+
+test("packed runners retain failure and preserve reports from every logical shard", () => {
+  const workflow = read(".github/workflows/pr.yml");
+  const [, remaining] = workflow.split("  run-unit-test-shards:\n");
+  const [job] = remaining.split("  run-unit-tests:\n");
+  const [, runStep] = job.split("      - name: Run tests 🧪\n        run: |\n");
+  const [body] = runStep.split("        env:\n");
+  const script = body.replace(/^ {10}/gm, "");
+  const directory = mkdtempSync(join(tmpdir(), "packed-unit-reports-"));
+  try {
+    mkdirSync(join(directory, "bin"));
+    writeFileSync(
+      join(directory, "bin/pnpm"),
+      `#!/bin/bash
+mkdir -p packages/fixture/test-reports test-results/nested
+shard="\${@: -1}"
+printf '%s' "$shard" > packages/fixture/test-reports/junit.xml
+printf '%s' "$shard" > test-results/nested/junit.xml
+if [ "$shard" = "1/2" ]; then exit 7; fi
+`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync(
+      "bash",
+      ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+      {
+        cwd: directory,
+        env: {
+          ...process.env,
+          RUNNER_TEMP: directory,
+          UNIT_TEST_SHARDS: "1/2 2/2",
+          PATH: `${directory}/bin:${process.env.PATH}`,
+        },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    for (const shard of [1, 2]) {
+      assert.equal(
+        readFileSync(
+          join(directory, `unit-test-reports/${shard}/test-results/nested/junit.xml`),
+          "utf8",
+        ),
+        `${shard}/2`,
+      );
+      assert.equal(
+        readFileSync(
+          join(directory, `unit-test-reports/${shard}/packages/fixture/test-reports/junit.xml`),
+          "utf8",
+        ),
+        `${shard}/2`,
+      );
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });
