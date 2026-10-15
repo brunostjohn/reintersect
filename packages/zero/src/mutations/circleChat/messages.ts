@@ -1,3 +1,4 @@
+import { clampSortPath, decodeUlidTime } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { Array, Effect, Option, Predicate, pipe } from "effect";
@@ -142,12 +143,27 @@ export const circleChatMessageMutators = {
   send: defineEffectMutator(
     SendChatMessageArgsSchema,
     Effect.fn("circleChat.send.client")(function* ({
-      args: { teamId, id, eventId, createdAt, content, replyToMessageId, postId, postSubscriberId },
+      args: {
+        teamId,
+        id,
+        eventId: requestedEventId,
+        createdAt: requestedCreatedAt,
+        content,
+        replyToMessageId,
+        postId,
+        postSubscriberId,
+      },
       ctx,
     }) {
       const tx = yield* TransactionService;
 
       const team = yield* lockWritableCircle({ teamId, ctx, access: "member" });
+      const eventId = clampSortPath({
+        candidate: requestedEventId,
+        lastSortPath: team.latestStreamEntryId,
+        nowMs: requestedCreatedAt,
+      });
+      const createdAt = eventId === requestedEventId ? requestedCreatedAt : decodeUlidTime(eventId);
 
       yield* joinCircle({ teamId: team.id, ctx, source: "message" });
 

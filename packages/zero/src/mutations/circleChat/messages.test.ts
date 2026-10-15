@@ -11,7 +11,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { createUlid, ulidJustBefore } from "@reintersect/database/ulid";
+import { createUlid, ulidJustBefore, withUlidTimestamp } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Effect, Equal, Exit } from "effect";
@@ -249,6 +249,56 @@ const sendAt = Effect.fn("test.sendAt")(function* (createdAt: number, postId?: s
   yield* runMutator(circleChatClientMutators.send, { args, ctx: BRUNO_CTX });
 
   return args;
+});
+
+describe("[zero.client] circleChat.send behind the circle's latest entry", () => {
+  it.effect(
+    "places a message from a sender whose clock is behind after the circle's latest entry",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const now = Date.now();
+        const latest = yield* sendAt(now + 60_000);
+        const behind = yield* sendAt(now);
+
+        const entry = yield* db.circleStreamEntry.findUniqueOrThrow({
+          where: { messageId: behind.id },
+        });
+        const message = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: behind.id },
+        });
+        const team = yield* db.team.findUniqueOrThrow({ where: { id: ALL_HANDS_TEAM_ID } });
+
+        expect(entry.id).toBe(withUlidTimestamp(behind.eventId, now + 60_001));
+        expect(entry.id > latest.eventId).toBe(true);
+        expect(entry.createdAt.getTime()).toBe(now + 60_001);
+        expect(message.createdAt.getTime()).toBe(now + 60_001);
+        expect(team.latestStreamEntryId).toBe(entry.id);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps the requested entry for a sender whose clock is ahead of the circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const now = Date.now();
+
+        yield* sendAt(now);
+
+        const ahead = yield* sendAt(now + 60_000);
+        const entry = yield* db.circleStreamEntry.findUniqueOrThrow({
+          where: { messageId: ahead.id },
+        });
+
+        expect(entry.id).toBe(ahead.eventId);
+        expect(entry.createdAt.getTime()).toBe(ahead.createdAt);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
 });
 
 const flagUnread = Effect.fn("test.flagUnread")(function* (postId: string, teamMemberId: string) {
