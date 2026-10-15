@@ -115,7 +115,7 @@
     "checkly:login": "checkly login",
     "checkly:deploy": "checkly deploy",
     "checkly:test": "checkly test",
-    "test:contracts": "pnpm test:analytics-contracts && node --test scripts/e2e-projects.test.mjs scripts/vitest-related.test.mjs"
+    "test:contracts": "pnpm test:analytics-contracts && node --test scripts/e2e-projects.test.mjs scripts/vitest-related.test.mjs scripts/report-merge-workflow.test.mjs"
   },
   "config": {
     "commitizen": {

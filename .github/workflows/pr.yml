@@ -847,19 +847,11 @@ jobs:
         run: |
           npm install -g corepack
           corepack enable
-      - name: Get pnpm store directory 📁
-        shell: bash
+      - name: Read pinned Playwright version 📌
         run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache/restore@v5
-        name: Setup pnpm cache 💾
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies 📦
-        run: pnpm install
+          version="$(sed -nE "s/^  '@playwright\/test': (.+)$/\1/p" pnpm-workspace.yaml)"
+          test -n "$version"
+          echo "PLAYWRIGHT_VERSION=$version" >> "$GITHUB_ENV"
       - name: Download blob reports from GitHub Actions Artifacts 📥
         uses: actions/download-artifact@v8
         with:
@@ -867,7 +859,7 @@ jobs:
           pattern: blob-report-*
           merge-multiple: true
       - name: Merge into JSON Report 📊
-        run: PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json pnpm playwright merge-reports --reporter json ../../all-blob-reports
+        run: PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json pnpm dlx "playwright@$PLAYWRIGHT_VERSION" merge-reports --reporter json ../../all-blob-reports
         working-directory: apps/dashboard
       - name: Generate report summary 📝
         if: always()
@@ -1004,19 +996,11 @@ jobs:
         run: |
           npm install -g corepack
           corepack enable
-      - name: Get pnpm store directory 📁
-        shell: bash
+      - name: Read pinned Playwright version 📌
         run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache/restore@v5
-        name: Setup pnpm cache 💾
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies 📦
-        run: pnpm install
+          version="$(sed -nE "s/^  '@playwright\/test': (.+)$/\1/p" pnpm-workspace.yaml)"
+          test -n "$version"
+          echo "PLAYWRIGHT_VERSION=$version" >> "$GITHUB_ENV"
       - name: Download blob reports from GitHub Actions Artifacts 📥
         uses: actions/download-artifact@v8
         with:
@@ -1024,7 +1008,7 @@ jobs:
           pattern: shared-blob-report-*
           merge-multiple: true
       - name: Merge into JSON Report 📊
-        run: PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json pnpm playwright merge-reports --reporter json ../../all-shared-blob-reports
+        run: PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json pnpm dlx "playwright@$PLAYWRIGHT_VERSION" merge-reports --reporter json ../../all-shared-blob-reports
         working-directory: apps/shared
       - name: Generate report summary 📝
         if: always()
