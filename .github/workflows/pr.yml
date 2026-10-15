@@ -1307,155 +1307,203 @@ jobs:
       - name: Make JSONs 📝
         run: pnpm make-jsons
         working-directory: packages/ui
-      - name: Detect Svelte and TypeScript projects 🔍
+      - name: Select affected typecheck packages 🔍
         id: detect
         env:
           PR_BASE: ${{ github.event.pull_request.base.ref }}
         run: |
           args=(--paths --base origin/dev)
           if [ "$PR_BASE" = "main" ]; then args+=(--full); fi
-          affected_projects="$RUNNER_TEMP/affected-projects.txt"
-          pnpm --silent typecheck:changed "${args[@]}" > "$affected_projects"
-          cat "$affected_projects"
-          # --- Svelte projects ---
-          # Every directory with svelte.config.js
-          svelte_dirs=""
-          for cfg in $(find apps packages -maxdepth 2 -name 'svelte.config.js' | sort); do
-            dir="$(dirname "$cfg")"
-            if ! grep -Fxq '*' "$affected_projects" && ! grep -Fxq "$dir" "$affected_projects"; then
-              continue
-            fi
-            dir="./$dir"
-            svelte_dirs="${svelte_dirs}${dir}"$'\n'
-          done
-          # Trim trailing newline and output
-          svelte_dirs="$(echo "$svelte_dirs" | sed '/^$/d')"
-          echo "Detected Svelte projects:"
-          echo "$svelte_dirs"
-          {
-            echo "svelte_paths<<SVELTE_EOF"
-            echo "$svelte_dirs"
-            echo "SVELTE_EOF"
-          } >> "$GITHUB_OUTPUT"
-
-          # --- TypeScript projects (non-Svelte, non-root, non-database) ---
-          # Find all tsconfig.json under apps/ and packages/, excluding:
-          #   - the repo root tsconfig.json
-          #   - directories that have svelte.config.js (pure Svelte projects)
-          #   - packages/database (generated code)
-          : > ts-projects.txt
-          for tsconfig in $(find apps packages -maxdepth 3 -name 'tsconfig.json' -not -path '*/.svelte-kit/*' -not -path '*/node_modules/*' | sort); do
-            dir="$(dirname "$tsconfig")"
-            owner="$(echo "$dir" | cut -d/ -f1-2)"
-            if ! grep -Fxq '*' "$affected_projects" && ! grep -Fxq "$owner" "$affected_projects"; then
-              continue
-            fi
-            # Skip excluded directories
-            if [ "$dir" = "packages/database" ]; then
-              continue
-            fi
-            # Skip directories with svelte.config.js (they use svelte-check instead)
-            if [ -f "$dir/svelte.config.js" ]; then
-              continue
-            fi
-            echo "$tsconfig" >> ts-projects.txt
-          done
-          echo "Detected TypeScript projects:"
-          cat ts-projects.txt
+          pnpm --silent typecheck:changed "${args[@]}" > "$RUNNER_TEMP/affected-projects.txt"
+          cat "$RUNNER_TEMP/affected-projects.txt"
+          node --input-type=module <<'JS'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const paths = readFileSync(`${process.env.RUNNER_TEMP}/affected-projects.txt`, "utf8").trim().split(/\r?\n/).filter(Boolean);
+          appendFileSync(process.env.GITHUB_OUTPUT, `projects=${JSON.stringify(paths)}\n`);
+          JS
       - name: Set up reviewdog 🐶
         id: typecheck-setup
         uses: reviewdog/action-setup@v1
-      - name: Typecheck Svelte projects 📝
-        id: svelte-typechecks
-        if: ${{ steps.detect.outputs.svelte_paths != '' }}
-        env:
-          SVELTE_PATHS: ${{ steps.detect.outputs.svelte_paths }}
-          TURBO_TELEMETRY_DISABLED: 1
-        run: |
-          filters=()
-          while IFS= read -r path; do
-            [ -z "$path" ] && continue
-            if ! node -e 'process.exit(require(process.argv[1]).scripts?.["typecheck:ci"] ? 0 : 1)' "$path/package.json"; then
-              echo "::error::$path has svelte.config.js but no typecheck:ci script, so Turbo would skip it"
-              exit 1
-            fi
-            filters+=("--filter=$path")
-          done <<< "$SVELTE_PATHS"
-          pnpm exec turbo run typecheck:ci --continue=dependencies-successful \
-            --concurrency=4 --output-logs=errors-only "${filters[@]}"
-      - name: Typecheck TypeScript projects 📝
-        id: typescript-typechecks
+      - name: Typecheck apps/dashboard
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/dashboard')) }}
+        run: bash .github/scripts/typecheck-package.sh apps/dashboard typecheck:ci
+      - name: Typecheck apps/landing
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/landing')) }}
+        run: bash .github/scripts/typecheck-package.sh apps/landing typecheck:ci
+      - name: Typecheck apps/memo
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/memo')) }}
+        run: bash .github/scripts/typecheck-package.sh apps/memo typecheck:ci
+      - name: Typecheck apps/shared
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/shared')) }}
+        run: bash .github/scripts/typecheck-package.sh apps/shared typecheck:ci
+      - name: Typecheck packages/agent-markdown-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/agent-markdown-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/agent-markdown-svelte typecheck:ci
+      - name: Typecheck packages/connect-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/connect-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/connect-svelte typecheck:ci
+      - name: Typecheck packages/effect-atom-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/effect-atom-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/effect-atom-svelte typecheck:ci
+      - name: Typecheck packages/facehash
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/facehash')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/facehash typecheck:ci
+      - name: Typecheck packages/passport-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/passport-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/passport-svelte typecheck:ci
+      - name: Typecheck packages/recap-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/recap-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/recap-svelte typecheck:ci
+      - name: Typecheck packages/rivetkit-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/rivetkit-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/rivetkit-svelte typecheck:ci
+      - name: Typecheck packages/tiptap-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/tiptap-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/tiptap-svelte typecheck:ci
+      - name: Typecheck packages/ui
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/ui')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/ui typecheck:ci
+      - name: Typecheck packages/virtual-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/virtual-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/virtual-svelte typecheck:ci
+      - name: Typecheck packages/zero-svelte
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/zero-svelte')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/zero-svelte typecheck:ci
+      - name: Typecheck packages/zero-virtual-list
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/zero-virtual-list')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/zero-virtual-list typecheck:ci
+      - name: Typecheck apps/backend
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/backend')) }}
+        run: bash .github/scripts/typecheck-package.sh apps/backend typecheck:ci
+      - name: Typecheck apps/background-jobs
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/background-jobs')) }}
+        run: bash .github/scripts/typecheck-package.sh apps/background-jobs typecheck:ci
+      - name: Typecheck apps/mobile
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/mobile')) }}
+        run: bash .github/scripts/typecheck-package.sh apps/mobile typecheck:ci
+      - parallel:
+          - name: Typecheck apps/desktop
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/desktop')) }}
+            run: bash .github/scripts/typecheck-package.sh apps/desktop typecheck:ci
+          - name: Typecheck apps/motion-videos
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/motion-videos')) }}
+            run: bash .github/scripts/typecheck-package.sh apps/motion-videos typecheck:ci
+      - parallel:
+          - name: Typecheck apps/preview-url-proxy
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/preview-url-proxy')) }}
+            run: bash .github/scripts/typecheck-package.sh apps/preview-url-proxy typecheck:ci
+          - name: Typecheck apps/rsvp-mail-worker
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/rsvp-mail-worker')) }}
+            run: bash .github/scripts/typecheck-package.sh apps/rsvp-mail-worker typecheck:ci
+      - parallel:
+          - name: Typecheck packages/agent-memory
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/agent-memory')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/agent-memory typecheck:ci
+          - name: Typecheck packages/api
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/api')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/api typecheck:ci
+      - parallel:
+          - name: Typecheck packages/calls
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/calls')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/calls typecheck:ci
+          - name: Typecheck packages/chat-import
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/chat-import')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/chat-import typecheck:ci
+      - parallel:
+          - name: Typecheck packages/chat-structuring
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/chat-structuring')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/chat-structuring typecheck:ci
+          - name: Typecheck packages/copy
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/copy')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/copy typecheck:ci
+      - parallel:
+          - name: Typecheck packages/decisions
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/decisions')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/decisions typecheck:ci
+          - name: Typecheck packages/dev-stack
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/dev-stack')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/dev-stack typecheck:ci
+      - parallel:
+          - name: Typecheck packages/discord-export
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/discord-export')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/discord-export typecheck:ci
+          - name: Typecheck packages/drizzle-prisma-generator
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/drizzle-prisma-generator')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/drizzle-prisma-generator typecheck:ci
+      - parallel:
+          - name: Typecheck packages/effect
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/effect')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/effect typecheck:ci
+          - name: Typecheck packages/emails
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/emails')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/emails typecheck:ci
+      - parallel:
+          - name: Typecheck packages/frecency
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/frecency')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/frecency typecheck:ci
+          - name: Typecheck packages/jsx
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/jsx')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/jsx typecheck:ci
+      - parallel:
+          - name: Typecheck packages/rivetkit-effect
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/rivetkit-effect')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/rivetkit-effect typecheck:ci
+          - name: Typecheck packages/sdk
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/sdk')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/sdk typecheck:ci
+      - parallel:
+          - name: Typecheck packages/sdk-playground
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/sdk-playground')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/sdk-playground typecheck:ci
+          - name: Typecheck packages/slack-export
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/slack-export')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/slack-export typecheck:ci
+      - parallel:
+          - name: Typecheck packages/tiptap
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/tiptap')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/tiptap typecheck:ci
+          - name: Typecheck packages/ui-react-native
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/ui-react-native')) }}
+            run: bash .github/scripts/typecheck-package.sh packages/ui-react-native typecheck:ci
+      - name: Typecheck packages/zero
+        if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'packages/zero')) }}
+        run: bash .github/scripts/typecheck-package.sh packages/zero typecheck:ci
+      - parallel:
+          - name: Typecheck apps/dashboard E2E
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/dashboard')) }}
+            run: bash .github/scripts/typecheck-package.sh apps/dashboard typecheck:e2e
+          - name: Typecheck apps/shared E2E
+            if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' && (contains(fromJSON(steps.detect.outputs.projects), '*') || contains(fromJSON(steps.detect.outputs.projects), 'apps/shared')) }}
+            run: bash .github/scripts/typecheck-package.sh apps/shared typecheck:e2e
+      - name: Annotate TypeScript errors 📝
         if: ${{ !cancelled() && steps.typecheck-setup.outcome == 'success' }}
         env:
-          TSGO_CONCURRENCY: 2
           REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/annotate-typechecks.sh
+      - name: Select Svelte annotation paths
+        id: svelte-annotations
+        if: ${{ failure() && steps.typecheck-setup.outcome == 'success' }}
+        env:
+          PROJECTS: ${{ steps.detect.outputs.projects }}
         run: |
-          failed=0
-
-          mkdir -p .tsgo-logs
-
-          # Each project is an independent program, so they compile
-          # concurrently across the ~20 tsconfigs in ts-projects.txt.
-          # reviewdog stays serial on purpose: concurrent reporters race each
-          # other posting review comments to the same pull request.
-          #
-          # tsgo's exit code is the gate. reviewdog only annotates lines the
-          # PR added, so it exits 0 on errors the PR caused elsewhere in the
-          # program and cannot be the pass/fail signal on its own.
-          projects=()
-          while IFS= read -r project; do
-            while [ "$(jobs -rp | wc -l)" -ge "$TSGO_CONCURRENCY" ]; do
-              sleep 1
-            done
-            projects+=("$project")
-            log=".tsgo-logs/$(echo "$project" | tr '/' '_').log"
-            (
-              set +e
-              pnpm exec tsgo --noEmit --project "$project" --pretty false > "$log" 2>&1
-              echo "$?" > "$log.status"
-            ) &
-          done < ts-projects.txt
-          wait
-
-          tsgo_statuses=()
-          for project in "${projects[@]}"; do
-            tsgo_statuses+=("$(cat ".tsgo-logs/$(echo "$project" | tr '/' '_').log.status")")
-          done
-
-          for index in "${!projects[@]}"; do
-            project="${projects[$index]}"
-
-            echo "::group::Typecheck $project"
-
-            set +e
-            reviewdog \
-                -f=tsc \
-                -name="TypeScript typechecks 📝 ($project)" \
-                -reporter=github-pr-review \
-                -filter-mode=added \
-                -level=error \
-                -fail-level=error \
-                -tee < ".tsgo-logs/$(echo "$project" | tr '/' '_').log"
-            reviewdog_status=$?
-            set -e
-
-            echo "tsgo exited with ${tsgo_statuses[$index]}; reviewdog exited with $reviewdog_status"
-
-            if [ "${tsgo_statuses[$index]}" -ne 0 ] || [ "$reviewdog_status" -ne 0 ]; then
-              failed=1
-            fi
-
-            echo "::endgroup::"
-          done
-
-          exit "$failed"
+          node --input-type=module <<'JS'
+          import { appendFileSync, readdirSync, existsSync, readFileSync } from "node:fs";
+          const projects = JSON.parse(process.env.PROJECTS);
+          const paths = ["apps", "packages"].flatMap(root => readdirSync(root).map(name => `${root}/${name}`))
+            .filter(path => existsSync(`${path}/svelte.config.js`) && (projects.includes("*") || projects.includes(path)))
+            .filter(path => {
+              const status = `${process.env.RUNNER_TEMP}/typecheck-logs/${path}/typecheck-ci.status`;
+              return existsSync(status) && readFileSync(status, "utf8").trim() !== "0";
+            });
+          appendFileSync(process.env.GITHUB_OUTPUT, `paths<<SVELTE_EOF\n${paths.join("\n")}\nSVELTE_EOF\n`);
+          JS
       - name: Annotate Svelte errors 📝
-        if: ${{ failure() && steps.svelte-typechecks.outcome == 'failure' }}
+        if: ${{ failure() && steps.svelte-annotations.outputs.paths != '' }}
         uses: reintersect/svelte-check-action@main
         continue-on-error: true
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           failOnError: false
           filterChanges: false
-          paths: ${{ steps.detect.outputs.svelte_paths }}
+          paths: ${{ steps.svelte-annotations.outputs.paths }}
           tsgo: true

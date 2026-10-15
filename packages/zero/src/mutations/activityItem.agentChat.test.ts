@@ -1,7 +1,12 @@
+import type { TranscriptPendingClientTool } from "@reintersect/database/agentTranscript";
 import type { ActivityReasonEntry } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import {
+  foldAssistantTranscript,
+  summarizeTranscript,
+} from "@reintersect/database/agentTranscript";
 import { createUlid } from "@reintersect/database/ulid";
 import { activitySubjectKey, NotificationKeys } from "@reintersect/effect/schema";
 import { Array, Effect } from "effect";
@@ -169,7 +174,7 @@ const openChat = (conversationId: string) =>
 const brunoChat = seedConversation({ memberId: BRUNO_MEMBER_ID, lastMessageAt: at(0) });
 
 const seedLatestReply = Effect.fn("test.seedLatestReply")(function* (
-  pendingToolTypes: ReadonlyArray<string>,
+  pendingToolTypes: ReadonlyArray<TranscriptPendingClientTool["type"]>,
 ) {
   const db = yield* PrismaService;
 
@@ -183,7 +188,12 @@ const seedLatestReply = Effect.fn("test.seedLatestReply")(function* (
       conversationId,
       message: { id: assistantMessageId, role: "assistant", parts: [] },
       transcriptSummary: {
-        pendingClientTools: Array.map(pendingToolTypes, (type) => ({ toolCallId: "call-1", type })),
+        ...summarizeTranscript({ fold: foldAssistantTranscript([]) }),
+        pendingClientTools: Array.map(pendingToolTypes, (type) => ({
+          toolCallId: "call-1",
+          type,
+          input: {},
+        })),
       },
     },
   });

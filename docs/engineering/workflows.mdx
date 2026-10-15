@@ -80,18 +80,22 @@ Keep non-imported test setup under a path containing `setup`; when adding comput
 or source-reading test helpers, extend the conservative rules in `packages/dev-stack/src/checks`.
 
 Typechecking selects whole packages and their dependents. It does not suppress diagnostics in
-unchanged files: a changed exported type can break an unchanged caller. PR CI runs the selected
-Svelte packages through Turbo's `typecheck:ci`, at most four at a time, then runs at most six
-TypeScript programs at a time. The two groups do not overlap, limiting peak compiler memory use.
-Unchanged Svelte checks can replay from the Turbo cache. Every selected Svelte package must declare `typecheck:ci`; a missing script fails the check instead of silently skipping it.
-The Svelte checker patch writes shared overlays to temporary files outside the overlay tree and
-renames them into place so concurrent readers do not see partially written files.
+unchanged files: a changed exported type can break an unchanged caller. PR CI gives each package
+its own named step, sharing dependency installation and code generation. TypeScript steps run in
+pairs at most; backend, background-jobs, and mobile run alone to limit peak compiler memory.
+Svelte steps run individually through Turbo's dependency-aware `typecheck:ci` graph, preserving
+cache invalidation and avoiding concurrent restores of shared generated outputs. Do not use
+Turbo's `--only`: it removes dependency hashes from the check's cache key.
 
-The Svelte action runs only after a failed Svelte check to add annotations with
-`filterChanges: false`. TypeScript keeps reviewdog annotations. Each compiler step fails directly
-on errors. TypeScript still runs after a Svelte failure unless the job is cancelled. Annotation
-reporting cannot turn a compiler failure into a pass. Empty Svelte selections skip the Svelte check
-explicitly.
+Dashboard and shared E2E have separate `typecheck:e2e` steps after Svelte synchronization.
+The preview URL proxy's package script also checks its nested benchmark project. The workflow
+contract test compares the named steps with the previous project-discovery coverage, so adding
+a package or nested TypeScript project requires updating its explicit check.
+
+Package steps continue after earlier compiler failures but require successful shared setup.
+Every compiler failure fails its own step and the job. TypeScript logs are annotated serially
+with reviewdog, and only failed Svelte packages are rerun by the annotation action with
+`filterChanges: false`. Annotation reporting cannot turn a compiler failure into a pass.
 PRs to `main` always run all unit tests and typechecks; stacked PRs compare their cumulative change
 against `dev`.
 
