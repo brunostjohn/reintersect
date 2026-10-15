@@ -8,7 +8,7 @@
     "build": {
       "dependsOn": ["$TURBO_EXTENDS$", "@reintersect/tiptap#build"],
       "outputs": ["app-dist/**"],
-      "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
+      "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA", "BUN_VERSION"]
     },
     "test:ci": {
       "inputs": [

@@ -378,7 +378,10 @@ jobs:
           npm install -g corepack
           corepack enable
       - uses: oven-sh/setup-bun@v2
+        id: bun
         name: Install Bun 🍯
+        with:
+          bun-version: "1.3.12"
       - name: Get pnpm store directory 📁
         shell: bash
         run: |
@@ -407,6 +410,7 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           TURBO_TELEMETRY_DISABLED: 1
           NODE_OPTIONS: --max_old_space_size=4096
+          BUN_VERSION: ${{ steps.bun.outputs.bun-version }}
           DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
           IN_GHA: 1
           SHARED_ISR_BYPASS_TOKEN: pr-build-only-never-deployed-isr-bypass

@@ -198,6 +198,13 @@ pnpm --filter @reintersect/tiptap build
 pnpm --filter @reintersect/ui build
 ```
 
+Backend and worker builds compile Bun binaries. Their CI build cache keys include `BUN_VERSION`,
+set from the installed `setup-bun` version in the PR build and both deployment preparation jobs.
+The PR build pins the same Bun version as those deployment jobs. Changing Bun therefore invalidates
+cached CI binaries. For local binary builds, supply `BUN_VERSION=$(bun --version)` before invoking
+Turbo; an unset local value does not share a key with a versioned CI build. `NODE_OPTIONS` hashing
+is unchanged.
+
 ## Graphite and commits
 
 Prefer Graphite (`gt`) for branch and stack workflows. Commit messages are Conventional Commits and commitlint-enforced. Pre-commit runs Biome over staged files.
