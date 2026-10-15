@@ -5,8 +5,8 @@
   const ROW_INSET_PX = 16;
   const BAR_INSET_PX = 12;
   const BAR_GAP_PX = 6;
-  const BAR_TOP_PX = -2;
-  const GROUPED_BAR_TOP_PX = -4;
+  const BAR_TOP_PX = -12;
+  const GROUPED_BAR_TOP_PX = -14;
 </script>
 
 <script lang="ts">

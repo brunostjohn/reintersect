@@ -182,6 +182,12 @@
 />
 
 <Story
+  name="Hover shows the action bar, light"
+  args={{ scenario: "conversation", theme: "light" }}
+  play={hoverMessage}
+/>
+
+<Story
   name="More menu on your own message"
   args={{ scenario: "conversation", theme: "dark" }}
   play={openMoreMenu}

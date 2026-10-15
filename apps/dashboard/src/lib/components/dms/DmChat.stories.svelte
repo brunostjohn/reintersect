@@ -67,32 +67,43 @@
     expect(rowOf(canvasElement, "dm-photo")?.querySelector("[data-chat-tray]")).not.toBeNull();
   };
 
+  const hoverActions = async (row: HTMLElement) => {
+    await waitFor(async () => {
+      await userEvent.unhover(row);
+      await userEvent.hover(row);
+      const actions = row.querySelector("[data-chat-actions]");
+      await expect(actions).toHaveStyle({ pointerEvents: "auto" });
+    }, SETTLE);
+  };
+
   const messageActions = async ({ canvasElement }: PlayContext) => {
     const own = await waitFor(() => {
       const row = rowOf(canvasElement, "dm-signed");
-      if (row === null) throw new Error("Own message is missing");
+      if (row?.querySelector("[data-chat-actions]") == null)
+        throw new Error("Own message actions are not ready");
 
       return row;
     }, SETTLE);
     const other = await waitFor(() => {
       const row = rowOf(canvasElement, "dm-hold");
-      if (row === null) throw new Error("Partner message is missing");
+      if (row?.querySelector("[data-chat-actions]") == null)
+        throw new Error("Partner message actions are not ready");
 
       return row;
     }, SETTLE);
 
-    await userEvent.hover(own);
+    await hoverActions(own);
     await userEvent.click(within(own).getByRole("button", { name: m.common_actions_edit() }));
     await waitFor(() => expect(own.querySelector('[contenteditable="true"]')).not.toBeNull());
     await userEvent.click(
       within(own).getByRole("button", { name: m.circle_chat_stream_edit_cancel() }),
     );
 
-    await userEvent.hover(other);
+    await hoverActions(other);
     await userEvent.click(within(other).getByRole("button", { name: m.common_actions_reply() }));
     await waitFor(() => expect(other.hasAttribute("data-reply-target")).toBe(true));
 
-    await userEvent.hover(own);
+    await hoverActions(own);
     await userEvent.click(within(own).getByRole("button", { name: m.common_a11y_more_options() }));
     await userEvent.click(
       await within(canvasElement.ownerDocument.body).findByRole("menuitem", {
@@ -112,6 +123,8 @@
 <Story name="Populated, dark" args={{ theme: "dark" }} play={showsThread} />
 
 <Story name="Message actions" args={{ theme: "dark" }} play={messageActions} />
+
+<Story name="Message actions, light" args={{ theme: "light" }} play={messageActions} />
 
 <Story name="Populated, light" args={{ theme: "light" }} />
 
