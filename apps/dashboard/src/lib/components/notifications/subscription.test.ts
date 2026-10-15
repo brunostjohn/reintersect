@@ -5,8 +5,9 @@ import type {
 } from "@reintersect/effect/schema";
 import { Socket } from "@effect/platform";
 import { RpcClientError } from "@effect/rpc/RpcClientError";
+import { it as effectIt } from "@effect/vitest";
 import { Atom, Registry } from "@reintersect/effect-atom-svelte";
-import { Effect, Layer, Mailbox, type Stream } from "effect";
+import { Effect, Layer, Mailbox, type Stream, TestClock } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { NotificationsRPCClient } from "$lib/effect/rpc";
 import { notificationSubscriptionAtom } from "./subscription";
@@ -45,6 +46,7 @@ afterEach(() => {
 
 const createFixture = (
   mailboxes: Array<Mailbox.Mailbox<NotificationStreamEvent, RpcClientError>>,
+  clockLayer = Layer.empty,
 ) => {
   const requests: number[] = [];
   function client(
@@ -73,7 +75,7 @@ const createFixture = (
     initialValues: [
       Atom.initialValue(
         NotificationsRPCClient.runtime.layer,
-        Layer.succeed(NotificationsRPCClient, client),
+        Layer.merge(Layer.succeed(NotificationsRPCClient, client), clockLayer),
       ),
     ],
   });
@@ -175,16 +177,29 @@ describe("notificationSubscriptionAtom", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("stops after five reconnect attempts when the transport never recovers", async () => {
-    const mailbox = await makeMailbox();
-    const { registry, requests } = createFixture([mailbox]);
-    await Effect.runPromise(mailbox.fail(closedSocket()));
-    await expect
-      .poll(() => registry.get(notificationSubscriptionAtom).waiting, {
-        timeout: 20_000,
-      })
-      .toBe(false);
-    expect(registry.get(notificationSubscriptionAtom)._tag).toBe("Failure");
-    expect(requests).toHaveLength(6);
-  }, 25_000);
+  effectIt.effect("stops after five reconnect attempts when the transport never recovers", () =>
+    Effect.gen(function* () {
+      const testClock = yield* TestClock.testClock();
+      const mailbox = yield* Mailbox.make<NotificationStreamEvent, RpcClientError>();
+
+      const clockLayer = Layer.scopedDiscard(Effect.withClockScoped(testClock));
+      const { registry, requests } = createFixture([mailbox], clockLayer);
+      yield* mailbox.fail(closedSocket());
+
+      yield* Effect.promise(() =>
+        expect
+          .poll(() =>
+            Effect.runPromise(testClock.sleeps).then((sleeps) => Array.from(sleeps).length),
+          )
+          .toBeGreaterThan(0),
+      );
+      yield* testClock.adjust("1 minute");
+      yield* Effect.promise(() =>
+        expect.poll(() => registry.get(notificationSubscriptionAtom).waiting).toBe(false),
+      );
+
+      expect(registry.get(notificationSubscriptionAtom)._tag).toBe("Failure");
+      expect(requests).toHaveLength(6);
+    }),
+  );
 });
