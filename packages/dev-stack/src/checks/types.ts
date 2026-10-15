@@ -48,7 +48,16 @@ export interface CheckSelection extends Schema.Schema.Type<typeof CheckSelection
 export const MAX_UNIT_SHARDS = 12;
 
 export const CheckPlan = Schema.Struct({
+  jobs: Schema.Struct({
+    build: Schema.Boolean,
+    preview: Schema.Boolean,
+    rsvp: Schema.Boolean,
+    dashboard: Schema.Boolean,
+    shared: Schema.Boolean,
+    perf: Schema.Boolean,
+  }),
   selection: Schema.NullOr(CheckSelection),
+  buildSelection: Schema.NullOr(CheckSelection),
   shardCount: Schema.Number.pipe(Schema.int(), Schema.between(1, MAX_UNIT_SHARDS)),
 });
 

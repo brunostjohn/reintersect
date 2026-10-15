@@ -104,7 +104,12 @@ test("only the share app build receives the real ISR bypass token", async () => 
   const prBuild = jobSection(pr, "build-monorepo");
   const [, placeholder] = prBuild.match(/SHARED_ISR_BYPASS_TOKEN: (\S+)\n/u) ?? [];
   assert.ok(placeholder !== undefined && placeholder.length >= 32);
-  assert.match(prBuild, /pnpm build/u);
+  assert.match(
+    prBuild,
+    /pnpm exec bun packages\/dev-stack\/src\/checks-cli\.ts build --ci --read-plan "\$RUNNER_TEMP\/unit-test-plan\.json"/u,
+  );
+  assert.match(prBuild, /uses: actions\/download-artifact@v\d+/u);
+  assert.match(prBuild, /name: unit-test-plan/u);
   assert.equal(workflow.includes(placeholder), false);
 });
 
@@ -301,4 +306,19 @@ test("preview activation restores the artifact and waits for the accepted backen
   assert.match(deployment, /--path=\/preview-url-proxy/u);
   assert.doesNotMatch(deployment, /SMOKE|preview-release-credentials/u);
   assert.doesNotMatch(deployment, /pnpm.* build/u);
+});
+
+test("Dependabot retains preview and RSVP validation when planning fails", async () => {
+  const workflow = await readFile(new URL("../workflows/pr.yml", import.meta.url), "utf8");
+  for (const [job, flag] of [
+    ["preview-url-proxy", "preview"],
+    ["rsvp-mail-worker", "rsvp"],
+  ]) {
+    const section = jobSection(workflow, job);
+    assert.ok(
+      section.includes(
+        `if: \${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' && (github.actor == 'dependabot[bot]' || (needs.plan-unit-tests.result == 'success' && fromJSON(needs.plan-unit-tests.outputs.jobs).${flag})) }}`,
+      ),
+    );
+  }
 });

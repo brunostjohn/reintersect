@@ -32,10 +32,10 @@ const readOptions = Effect.gen(function* () {
     catch: (error) => new StackConfigurationError({ message: String(error) }),
   });
   const [kind] = positionals;
-  if ((kind !== "test" && kind !== "typecheck") || positionals.length !== 1) {
+  if ((kind !== "test" && kind !== "typecheck" && kind !== "build") || positionals.length !== 1) {
     return yield* new StackConfigurationError({
       message:
-        "Expected test or typecheck, with --base, --ci, --full, --list, --paths or --shard <index>/<count>; test --ci also accepts --write-plan or --read-plan <path>",
+        "Expected test, typecheck or build, with --base, --ci, --full, --list, --paths or --shard <index>/<count>; test --ci also accepts --write-plan or --read-plan <path>",
     });
   }
 
@@ -54,8 +54,8 @@ const readOptions = Effect.gen(function* () {
 
   if (values["write-plan"] || values["read-plan"]) {
     if (
-      kind !== "test" ||
       !values.ci ||
+      (kind !== "test" && !(kind === "build" && values["read-plan"])) ||
       values.list ||
       values.paths ||
       (values["read-plan"] && values.full) ||
@@ -63,7 +63,7 @@ const readOptions = Effect.gen(function* () {
     ) {
       return yield* new StackConfigurationError({
         message:
-          "Plans require test --ci; write-plan cannot use read-plan or shard; read-plan cannot use full; plans cannot use list or paths",
+          "Writing plans requires test --ci; reading plans requires test or build --ci; write-plan cannot use read-plan or shard; read-plan cannot use full; plans cannot use list or paths",
       });
     }
   }
@@ -82,7 +82,7 @@ const readOptions = Effect.gen(function* () {
 const program = Effect.gen(function* () {
   const { kind, shard, saved, ...values } = yield* readOptions;
 
-  const suffix = values.ci ? ":ci" : "";
+  const suffix = values.ci && kind !== "build" ? ":ci" : "";
   const task = `${kind}${suffix}`;
   const serial = values.ci && kind === "test";
   const runnerInputs = shardInputs(shard);
@@ -92,7 +92,7 @@ const program = Effect.gen(function* () {
       : Effect.void;
   const selection = saved
     ? Either.fromNullable(
-        saved.selection,
+        kind === "build" ? saved.buildSelection : saved.selection,
         () => new StackConfigurationError({ message: "Planning failed; full coverage requested" }),
       )
     : yield* selectChecks({
@@ -111,6 +111,12 @@ const program = Effect.gen(function* () {
       cwd,
       path: values["write-plan"],
       selection: Either.getOrNull(selection),
+      buildSelection: yield* selectChecks({
+        cwd,
+        base: values.base,
+        full: values.full,
+        tests: false,
+      }).pipe(Effect.either, Effect.map(Either.getOrNull)),
     }).pipe(Effect.flatMap(Console.log));
   }
 
@@ -147,7 +153,7 @@ const program = Effect.gen(function* () {
   if (!runnable.length) return yield* Console.error("No affected checks.");
 
   const full = runnable.filter(
-    (project) => kind === "typecheck" || selected.full.includes(project.name),
+    (project) => kind !== "test" || selected.full.includes(project.name),
   );
   const related = runnable.filter((project) => !full.includes(project));
   const groups = [

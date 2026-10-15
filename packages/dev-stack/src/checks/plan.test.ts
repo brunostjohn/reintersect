@@ -3,6 +3,7 @@ import { FileSystem } from "@effect/platform";
 import { BunContext } from "@effect/platform-bun";
 import { expect, it } from "@effect/vitest";
 import { Effect, Either, Schema } from "effect";
+import { affectedJobs } from "#checks/jobs";
 import { planChecks, readPlan } from "#checks/plan";
 import { CheckPlan, type CheckSelection } from "#checks/types";
 import { readCommand } from "#process";
@@ -30,17 +31,33 @@ it.scopedLive("sizes plans from runnable test inventories and relocates saved pa
       ],
       reasons: [],
     };
-    expect((yield* planChecks(cwd, selection)).shardCount).toBe(1);
+    expect((yield* planChecks({ cwd, selection, buildSelection: selection })).shardCount).toBe(1);
     yield* fs.writeFileString(join(cwd, "packages/app/e2e/ignored.spec.ts"), "");
     yield* fs.writeFileString(join(cwd, "packages/other/ignored.test.ts"), "");
     yield* Effect.forEach(
       Array.from({ length: 80 }, (_, i) => i),
       (i) => fs.writeFileString(join(cwd, `packages/app/${i}.test.ts`), ""),
     );
-    expect((yield* planChecks(cwd, selection)).shardCount).toBe(1);
+    expect((yield* planChecks({ cwd, selection, buildSelection: selection })).shardCount).toBe(1);
     yield* fs.writeFileString(join(cwd, "packages/app/extra.spec.ts"), "");
-    const plan = yield* planChecks(cwd, selection);
+    const plan = yield* planChecks({ cwd, selection, buildSelection: selection });
     expect(plan.shardCount).toBe(2);
+    const runtimePlan = yield* planChecks({
+      cwd,
+      selection: {
+        ...selection,
+        projects: [{ ...selection.projects[0]!, name: "@reintersect/dev-stack" }],
+      },
+      buildSelection: {
+        ...selection,
+        projects: [{ ...selection.projects[0]!, name: "@reintersect/rsvp-mail-worker" }],
+      },
+    });
+    expect(runtimePlan.jobs.rsvp).toBe(true);
+    expect(runtimePlan.jobs.dashboard).toBe(false);
+    expect(runtimePlan.jobs.shared).toBe(false);
+    expect(runtimePlan.jobs.perf).toBe(false);
+
     expect(plan.selection?.related).toEqual(["packages/app/index.ts"]);
     expect(plan.selection?.projects[0]?.path).toBe("packages/app");
     const path = join(cwd, "plan.json");
@@ -48,6 +65,7 @@ it.scopedLive("sizes plans from runnable test inventories and relocates saved pa
     const restored = yield* readPlan({ cwd: "/different/checkout", path, shardCount: 2 });
     expect(restored.selection?.related).toEqual(["/different/checkout/packages/app/index.ts"]);
     expect(restored.selection?.projects[0]?.path).toBe("/different/checkout/packages/app");
+    expect(restored.buildSelection?.projects[0]?.path).toBe("/different/checkout/packages/app");
     expect(restored.selection?.changed).toEqual(selection.changed);
     const mismatched = yield* readPlan({ cwd, path, shardCount: 12 }).pipe(Effect.flip);
     expect(mismatched._tag).toBe("StackConfigurationError");
@@ -69,10 +87,29 @@ it.scopedLive("sizes plans from runnable test inventories and relocates saved pa
       Array.from({ length: 1000 }, (_, i) => i),
       (i) => fs.writeFileString(join(cwd, `packages/app/more-${i}.test.ts`), ""),
     );
-    expect((yield* planChecks(cwd, selection)).shardCount).toBe(12);
-    expect((yield* planChecks(cwd, { ...selection, projects: [] })).shardCount).toBe(1);
-    expect(yield* planChecks(cwd, null)).toEqual({ selection: null, shardCount: 12 });
-    yield* fs.writeFileString(path, JSON.stringify({ selection: null, shardCount: 12 }));
+    expect((yield* planChecks({ cwd, selection, buildSelection: selection })).shardCount).toBe(12);
+    expect(
+      (yield* planChecks({
+        cwd,
+        selection: { ...selection, projects: [] },
+        buildSelection: selection,
+      })).shardCount,
+    ).toBe(1);
+    expect(yield* planChecks({ cwd, selection: null, buildSelection: null })).toEqual({
+      selection: null,
+      buildSelection: null,
+      shardCount: 12,
+      jobs: affectedJobs(null),
+    });
+    yield* fs.writeFileString(
+      path,
+      JSON.stringify({
+        selection: null,
+        buildSelection: null,
+        shardCount: 12,
+        jobs: affectedJobs(null),
+      }),
+    );
     expect((yield* readPlan({ cwd, path })).selection).toBeNull();
     expect(
       Either.isLeft(Schema.decodeUnknownEither(CheckPlan)({ selection: {}, shardCount: 0 })),

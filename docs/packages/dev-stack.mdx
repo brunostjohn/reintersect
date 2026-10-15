@@ -325,3 +325,9 @@ falls back to all checks because its former dependency graph may no longer be av
 GitHub matrix. `--read-plan <path> --shard <index>/<count>` consumes the same selection in another
 checkout. Plans store relative paths, validate their schema and shard count, and retain the full
 test fallback when affected selection is unavailable. Plan options are limited to CI test runs.
+
+Plans also carry flags for builds, preview-proxy and RSVP validation, dashboard and share E2E,
+and performance benches. `build --ci --read-plan <path>` runs selected build scripts with their
+Turbo prerequisites. Backend, worker and dev-stack changes retain browser and performance suites
+without relying on frontend imports. Unknown inputs, release PRs and failed selection keep broad
+coverage. Generic workflow contracts run independently of these gates.

@@ -164,6 +164,22 @@ startup, and Vitest still runs a package's global setup on a shard that receives
 That fixed cost dominates a selection of every package: on twelve shards the circle chat PR still
 took 19 to 25 minutes per shard, the same as on eight. Each shard allows 40 minutes.
 
+## Other affected CI jobs
+
+The saved plan gates builds, preview-proxy validation, RSVP validation, dashboard E2E, share E2E
+and performance benches before allocating runners. Job and build selection includes transitive workspace
+consumers. Unit selection additionally includes source-reading contracts; those extra test owners
+do not enable unrelated browser or build jobs. Backend, worker and dev-stack changes explicitly retain
+both browser suites and performance benches. Workflow contracts run in their own job on every
+non-optimized PR, including documentation changes.
+
+Builds reuse the selected workspace set with `build --ci --read-plan <path>` through
+`packages/dev-stack/src/checks-cli.ts`; Turbo retains each build's declared prerequisites.
+Unknown inputs and release PRs select all workspaces. Selector failure enables every job; missing
+or malformed plans fail the required unit gate. Report jobs follow their browser suite's selection.
+Dependabot retains unconditional preview-proxy and RSVP validation even if planning fails.
+These gates select whole suites, without feature-level E2E narrowing.
+
 ## E2E sharding
 
 Regular and release PR CI use eight isolated shards. Each shard lists its standard and
