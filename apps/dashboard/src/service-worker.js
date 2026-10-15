@@ -17,6 +17,7 @@ import {
   isEphemeralNotificationData,
   shouldCloseBrowserNotification,
   toBrowserNotificationArgs,
+  toFallbackBrowserNotificationArgs,
 } from "$lib/pushNotifications/browserNotification";
 import { markPushNotificationRead } from "$lib/pushNotifications/markPushNotificationRead";
 import { registerAppShell } from "$lib/pwa/appShell";
@@ -87,21 +88,20 @@ const handlePush = async (event) => {
     .catch(() => []);
 
   try {
-    if (!event.data) {
-      captureException(new Error("Web push payload was missing"), {
-        tags: { operation: "web-push-payload-validation" },
-      });
-      await flush(2000);
-      return;
-    }
-
     const payload = await Promise.resolve()
-      .then(() => Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(event.data.text())))
+      .then(() => {
+        if (!event.data) throw new Error("Web push payload was missing");
+        return Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(event.data.text()));
+      })
       .catch(async () => {
-        captureException(new Error("Web push payload failed validation"), {
-          tags: { operation: "web-push-payload-validation" },
-        });
-        await flush(2000);
+        try {
+          await self.registration.showNotification(...toFallbackBrowserNotificationArgs());
+        } finally {
+          captureException(new Error("Web push payload failed validation"), {
+            tags: { operation: "web-push-payload-validation" },
+          });
+          await flush(2000);
+        }
         return undefined;
       });
     if (!payload) return;

@@ -347,6 +347,18 @@ destination to runnable pages for preloading. This avoids
 Chrome synthesizing its generic background-update notification for a `userVisibleOnly` Push that
 finishes without a visible result.
 
+Push delivery keeps the existing envelope for installed workers, but replaces `readKeys` and
+`deleteKeys` with empty arrays in the push copy. Those internal cleanup keys are not used by the
+service worker, and new key variants otherwise fail validation in older workers. The stored row
+and realtime delivery retain their keys. The background-jobs sender owns this compatibility
+projection; keep it until workers that validate the full notification row are no longer supported.
+New workers validate only display and click fields, so internal schema changes do not block display.
+Missing, malformed, or invalid payloads display a generic Reintersect notification before reporting
+a sanitized validation error. The fallback carries no payload content, destination, or durable ID;
+it opens the app without marking a notification read. Previously revoked subscriptions still need
+to be enabled again on the device. Existing sent/open analytics retain their owners; this transport
+repair adds no product event, and the uncorrelated fallback cannot attribute an open to a durable row.
+
 After display, the worker sends `prefetchNotification` with `organizationId` and `redirectUrl`.
 `FallbackNotificationStream` also owns this page-side listener, independently of its realtime
 subscription. It validates the message and warms route code plus the existing notification-target

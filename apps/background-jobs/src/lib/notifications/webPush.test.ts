@@ -311,7 +311,8 @@ describe("web push delivery", () => {
       const payload = yield* Schema.decodeUnknown(WebPushPayloadSchema)(
         parse(String(sent[0]?.payload)),
       );
-      expect(payload.data.memberId).toBe(otherNotification.memberId);
+      expect(payload.data.id).toBe(otherNotification.id);
+      expect(payload.data.organizationId).toBe("other-organization-id");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),

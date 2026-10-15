@@ -112,7 +112,11 @@ export const serializeWebPushPayload = ({
   dismissedNotificationIds,
 }: SerializeWebPushPayloadOptions) => {
   const plainTextOptions = {
-    delivery: Struct.omit(delivery, "richSubject", "richBody"),
+    delivery: {
+      ...Struct.omit(delivery, "richSubject", "richBody"),
+      deleteKeys: [],
+      readKeys: [],
+    },
     dismissedNotificationIds,
   };
   const payload = serializeEnvelope(plainTextOptions);

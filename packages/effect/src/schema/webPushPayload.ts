@@ -3,7 +3,18 @@ import { NotificationDeliverySchema } from "./notification";
 
 export const WebPushPayloadSchema = Schema.Struct({
   type: Schema.Literal("newNotification"),
-  data: NotificationDeliverySchema,
+  data: NotificationDeliverySchema.pipe(
+    Schema.pick(
+      "id",
+      "subject",
+      "body",
+      "avatar",
+      "data",
+      "organizationId",
+      "redirectUrl",
+      "notificationType",
+    ),
+  ),
   dismissedNotificationIds: Schema.optional(Schema.Array(Schema.String)),
 });
 

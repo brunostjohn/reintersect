@@ -1,4 +1,4 @@
-import { WebPushPayloadSchema } from "@reintersect/effect/schema";
+import { NotificationDeliverySchema, WebPushPayloadSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { parse } from "superjson";
 import { assert, describe, expect, it } from "vitest";
@@ -32,6 +32,15 @@ const notification = {
   notificationType: "new-direct-message",
 };
 const delivery = { ...notification, organizationId: "organization-id" };
+const LegacyNotificationDeliverySchema = NotificationDeliverySchema.pipe(
+  Schema.omit("deleteKeys", "readKeys"),
+  Schema.extend(
+    Schema.Struct({
+      deleteKeys: Schema.Tuple(),
+      readKeys: Schema.Tuple(),
+    }),
+  ),
+);
 
 const byteLength = (value: string) => new TextEncoder().encode(value).byteLength;
 
@@ -45,8 +54,44 @@ describe("serializeWebPushPayload", () => {
     assert(payload !== undefined);
     expect(Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(payload))).toEqual({
       type: "newNotification",
-      data: delivery,
+      data: {
+        id: delivery.id,
+        subject: delivery.subject,
+        body: delivery.body,
+        avatar: delivery.avatar,
+        data: delivery.data,
+        organizationId: delivery.organizationId,
+        redirectUrl: delivery.redirectUrl,
+        notificationType: delivery.notificationType,
+      },
       dismissedNotificationIds: ["dismissed-notification"],
+    });
+  });
+
+  it("empties chat message keys in the Push projection for legacy workers", () => {
+    const sourceDelivery = {
+      ...delivery,
+      readKeys: ["chatMessage::message-id"],
+      deleteKeys: ["chatMessage::message-id"],
+    };
+    const originalDelivery = structuredClone(sourceDelivery);
+    const payload = serializeWebPushPayload({
+      dismissedNotificationIds: [],
+      delivery: sourceDelivery,
+    });
+
+    assert(payload !== undefined);
+
+    const parsed = parse<{ data: typeof delivery }>(payload);
+    expect(parsed.data).toEqual({
+      ...sourceDelivery,
+      readKeys: [],
+      deleteKeys: [],
+    });
+    expect(sourceDelivery).toEqual(originalDelivery);
+    expect(Schema.decodeUnknownSync(LegacyNotificationDeliverySchema)(parsed.data)).toMatchObject({
+      readKeys: [],
+      deleteKeys: [],
     });
   });
 

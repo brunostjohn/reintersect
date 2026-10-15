@@ -1,4 +1,4 @@
-import type { NotificationDelivery } from "@reintersect/effect/schema";
+import type { WebPushPayload } from "@reintersect/effect/schema";
 import { m } from "@reintersect/copy/messages";
 import { normalizeNotificationType } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
@@ -60,7 +60,7 @@ const formatPostActivityAuthorHeading = (authorNames: string[]) => {
 };
 
 const postActivityBrowserCopy = (
-  delivery: NotificationDelivery,
+  delivery: WebPushPayload["data"],
   browserData: BrowserNotificationData | undefined,
 ) => {
   if (
@@ -93,7 +93,13 @@ const postActivityBrowserCopy = (
   return { body: singleReplyBody ?? digestBody, subject: browserData.postTitle };
 };
 
-export const toBrowserNotificationArgs = (delivery: NotificationDelivery) => {
+export const toFallbackBrowserNotificationArgs = () =>
+  [
+    m.notifications_push_fallback_title(),
+    { body: m.notifications_push_fallback_body(), data: { ephemeral: true } },
+  ] as const;
+
+export const toBrowserNotificationArgs = (delivery: WebPushPayload["data"]) => {
   const browserData = decodeBrowserNotificationData(delivery.data);
   const copy = postActivityBrowserCopy(delivery, browserData);
   const options: NotificationOptions = {

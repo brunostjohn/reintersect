@@ -1,4 +1,6 @@
 {
+  "notifications_push_fallback_title": "Reintersect",
+  "notifications_push_fallback_body": "You have a new notification.",
   "notifications_permission_description": "To know when things happen in your circles, enable notifications for Reintersect.",
   "notifications_permission_enabling": "Enabling…",
   "notifications_filter_unread": "Unread",

@@ -61,9 +61,9 @@ describe("toBrowserNotificationArgs", () => {
       content: [{ type: "paragraph", content: [{ type: "text", text: "Rich copy" }] }],
     };
 
-    expect(
-      toBrowserNotificationArgs({ ...delivery, richSubject: richText, richBody: richText }),
-    ).toEqual(toBrowserNotificationArgs(delivery));
+    const richDelivery = { ...delivery, richSubject: richText, richBody: richText };
+
+    expect(toBrowserNotificationArgs(richDelivery)).toEqual(toBrowserNotificationArgs(delivery));
   });
 
   it("marks transport-only notifications for click and badge behavior", () => {
