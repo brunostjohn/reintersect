@@ -153,11 +153,20 @@ test("annotation failures fail the TypeScript step directly", async (t) => {
   );
 });
 
-test("parallel checks retain bounded concurrency and annotation fallback", () => {
-  assert.match(typechecks, /- parallel:\n\s+- name: Typecheck Svelte/u);
+test("compiler groups run sequentially even after Svelte failure", () => {
+  assert.doesNotMatch(typechecks, /- parallel:/u);
+  assert.match(typechecks, /id: typecheck-setup\n {8}uses: reviewdog\/action-setup@v1/u);
+  assert.match(
+    typechecks,
+    /\n {6}- name: Typecheck Svelte[\s\S]*\n {6}- name: Typecheck TypeScript/u,
+  );
+  assert.match(
+    typechecks,
+    /id: typescript-typechecks\n {8}if: \$\{\{ !cancelled\(\) && steps.typecheck-setup.outcome == 'success' \}\}/u,
+  );
   assert.match(typechecks, /if: \$\{\{ steps.detect.outputs.svelte_paths != '' \}\}/u);
   assert.match(scriptFor("id: svelte-typechecks"), /--concurrency=4/u);
-  assert.match(typechecks, /TSGO_CONCURRENCY: 6/u);
+  assert.match(typechecks, /TSGO_CONCURRENCY: 2/u);
   const annotate = typechecks.slice(typechecks.indexOf("- name: Annotate Svelte errors"));
   assert.match(
     annotate,

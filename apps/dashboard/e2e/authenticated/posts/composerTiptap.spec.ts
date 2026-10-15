@@ -227,7 +227,7 @@ test.describe("Composer TipTap menus", () => {
     await expect(details.getByText(userName, { exact: true })).toBeVisible();
     const sharedCircleCount = details.getByRole("button", { name: /circle with you/u });
     await expect(sharedCircleCount).toBeVisible();
-    const cardHeight = await details.evaluate((element) => element.getBoundingClientRect().height);
+    const cardHeight = await details.evaluate((element: HTMLElement) => element.offsetHeight);
     await sharedCircleCount.hover();
     const sharedCircles = adminPage.getByLabel("Shared circles");
     await expect(sharedCircles).toContainText(circle.name);
@@ -236,7 +236,7 @@ test.describe("Composer TipTap menus", () => {
       `/circles/${circle.slug}`,
     );
     await expect
-      .poll(() => details.evaluate((element) => element.getBoundingClientRect().height))
+      .poll(() => details.evaluate((element: HTMLElement) => element.offsetHeight))
       .toBe(cardHeight);
     await adminPage.keyboard.press("Escape");
     await expect(sharedCircles).not.toBeVisible();
