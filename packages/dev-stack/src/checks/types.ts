@@ -26,19 +26,33 @@ export const Shard = Schema.transform(
 
 export interface CheckShard extends Schema.Schema.Type<typeof Shard> {}
 
-export interface CheckWorkspace extends Schema.Schema.Type<typeof Workspace> {
-  readonly directory: string;
-  readonly scripts: Schema.Schema.Type<typeof Manifest>["scripts"];
-}
+export const CheckWorkspace = Schema.Struct({
+  ...Workspace.fields,
+  directory: Schema.String,
+  scripts: Schema.Record({ key: Schema.String, value: Schema.String }),
+});
 
-export interface CheckSelection {
-  readonly base: string;
-  readonly changed: readonly string[];
-  readonly related: readonly string[];
-  readonly full: readonly string[];
-  readonly projects: readonly CheckWorkspace[];
-  readonly reasons: readonly string[];
-}
+export interface CheckWorkspace extends Schema.Schema.Type<typeof CheckWorkspace> {}
+
+export const CheckSelection = Schema.Struct({
+  base: Schema.String,
+  changed: Schema.Array(Schema.String),
+  related: Schema.Array(Schema.String),
+  full: Schema.Array(Schema.String),
+  projects: Schema.Array(CheckWorkspace),
+  reasons: Schema.Array(Schema.String),
+});
+
+export interface CheckSelection extends Schema.Schema.Type<typeof CheckSelection> {}
+
+export const MAX_UNIT_SHARDS = 12;
+
+export const CheckPlan = Schema.Struct({
+  selection: Schema.NullOr(CheckSelection),
+  shardCount: Schema.Number.pipe(Schema.int(), Schema.between(1, MAX_UNIT_SHARDS)),
+});
+
+export interface CheckPlan extends Schema.Schema.Type<typeof CheckPlan> {}
 
 export interface SelectChecksOptions {
   readonly cwd: string;

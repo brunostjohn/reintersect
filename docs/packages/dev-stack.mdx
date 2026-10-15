@@ -318,3 +318,10 @@ Deleted or renamed files inside a known workspace run full checks for that works
 transitive consumers. Deleted paths remain in the change summary but are excluded from source
 reads and related-test arguments. A removed workspace or another input with no current owner still
 falls back to all checks because its former dependency graph may no longer be available.
+
+### Saved CI test plans
+
+`pnpm test:changed --ci --write-plan <path>` selects tests without running them and emits a
+GitHub matrix. `--read-plan <path> --shard <index>/<count>` consumes the same selection in another
+checkout. Plans store relative paths, validate their schema and shard count, and retain the full
+test fallback when affected selection is unavailable. Plan options are limited to CI test runs.

@@ -536,19 +536,61 @@ jobs:
   #       run: |
   #         security delete-keychain $RUNNER_TEMP/app-signing.keychain-db
 
+  plan-unit-tests:
+    name: Plan unit tests 🔢
+    timeout-minutes: 10
+    needs: optimize_ci
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && github.actor != 'dependabot[bot]' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm
+        run: corepack enable
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/ci-planner-store
+          key: ${{ runner.os }}-${{ runner.arch }}-ci-planner-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-ci-planner-pnpm-
+      - name: Install planner dependencies
+        run: pnpm --filter reintersect --filter '@reintersect/dev-stack...' install --frozen-lockfile --store-dir "$RUNNER_TEMP/ci-planner-store"
+      - name: Select tests and size the matrix
+        id: plan
+        run: |
+          args=(--ci --base origin/dev --write-plan "$RUNNER_TEMP/unit-test-plan.json")
+          if [ "$PR_BASE" = "main" ]; then args+=(--full); fi
+          pnpm --silent test:changed "${args[@]}" > "$RUNNER_TEMP/unit-test-matrix.json"
+          echo "matrix=$(cat "$RUNNER_TEMP/unit-test-matrix.json")" >> "$GITHUB_OUTPUT"
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-plan
+          path: ${{ runner.temp }}/unit-test-plan.json
+          if-no-files-found: error
+          retention-days: 1
+
   run-unit-test-shards:
     name: Unit tests 🧪 (${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
     timeout-minutes: 40
-    needs: optimize_ci
+    needs: [optimize_ci, plan-unit-tests]
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && github.actor != 'dependabot[bot]' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      matrix:
-        shardIndex: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-        shardTotal: [12]
+      matrix: ${{ fromJSON(needs.plan-unit-tests.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
@@ -583,13 +625,14 @@ jobs:
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: unit-test-plan
+          path: ${{ runner.temp }}
       - name: Run tests 🧪
         run: |
-          args=(--ci --base origin/dev --shard "$UNIT_TEST_SHARD")
-          if [ "$PR_BASE" = "main" ]; then args+=(--full); fi
-          pnpm test:changed "${args[@]}"
+          pnpm test:changed --ci --read-plan "$RUNNER_TEMP/unit-test-plan.json" --shard "$UNIT_TEST_SHARD"
         env:
-          PR_BASE: ${{ github.event.pull_request.base.ref }}
           UNIT_TEST_SHARD: ${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
           GITHUB_ACTIONS: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -611,7 +654,7 @@ jobs:
   run-unit-tests:
     name: Run unit tests 🧪
     timeout-minutes: 10
-    needs: [optimize_ci, run-unit-test-shards]
+    needs: [optimize_ci, plan-unit-tests, run-unit-test-shards]
     if: ${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' && github.actor != 'dependabot[bot]' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
@@ -633,11 +676,12 @@ jobs:
       - name: Require every unit test shard to pass 🧪
         if: always()
         run: |
-          if [ "$SHARDS_RESULT" != "success" ]; then
-            echo "::error::Unit test shards finished with result '$SHARDS_RESULT'"
+          if [ "$PLAN_RESULT" != "success" ] || [ "$SHARDS_RESULT" != "success" ]; then
+            echo "::error::Unit test plan finished with '$PLAN_RESULT'; shards finished with result '$SHARDS_RESULT'"
             exit 1
           fi
         env:
+          PLAN_RESULT: ${{ needs.plan-unit-tests.result }}
           SHARDS_RESULT: ${{ needs.run-unit-test-shards.result }}
 
   copy-audit:

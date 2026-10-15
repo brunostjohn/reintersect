@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { BunContext, BunRuntime } from "@effect/platform-bun";
 import { Console, Effect, Either, Option, Schema } from "effect";
+import { readPlan, writePlan } from "#checks/plan";
 import { runsRootChecks, shardInputs, turboRunArgs } from "#checks/runner";
 import { selectChecks } from "#checks/selection";
 import { Shard } from "#checks/types";
@@ -24,6 +25,8 @@ const readOptions = Effect.gen(function* () {
           list: { type: "boolean", default: false },
           paths: { type: "boolean", default: false },
           shard: { type: "string" },
+          "write-plan": { type: "string" },
+          "read-plan": { type: "string" },
         },
       }),
     catch: (error) => new StackConfigurationError({ message: String(error) }),
@@ -32,7 +35,7 @@ const readOptions = Effect.gen(function* () {
   if ((kind !== "test" && kind !== "typecheck") || positionals.length !== 1) {
     return yield* new StackConfigurationError({
       message:
-        "Expected test or typecheck, with --base, --ci, --full, --list, --paths or --shard <index>/<count>",
+        "Expected test or typecheck, with --base, --ci, --full, --list, --paths or --shard <index>/<count>; test --ci also accepts --write-plan or --read-plan <path>",
     });
   }
 
@@ -49,11 +52,35 @@ const readOptions = Effect.gen(function* () {
     return yield* new StackConfigurationError({ message: "--shard applies only to test --ci" });
   }
 
-  return { ...values, kind, shard };
+  if (values["write-plan"] || values["read-plan"]) {
+    if (
+      kind !== "test" ||
+      !values.ci ||
+      values.list ||
+      values.paths ||
+      (values["read-plan"] && values.full) ||
+      (values["write-plan"] && (values["read-plan"] || Option.isSome(shard)))
+    ) {
+      return yield* new StackConfigurationError({
+        message:
+          "Plans require test --ci; write-plan cannot use read-plan or shard; read-plan cannot use full; plans cannot use list or paths",
+      });
+    }
+  }
+
+  const saved = values["read-plan"]
+    ? yield* readPlan({
+        cwd,
+        path: values["read-plan"],
+        shardCount: Option.getOrUndefined(shard)?.count,
+      })
+    : undefined;
+
+  return { ...values, kind, shard, saved };
 });
 
 const program = Effect.gen(function* () {
-  const { kind, shard, ...values } = yield* readOptions;
+  const { kind, shard, saved, ...values } = yield* readOptions;
 
   const suffix = values.ci ? ":ci" : "";
   const task = `${kind}${suffix}`;
@@ -63,12 +90,29 @@ const program = Effect.gen(function* () {
     kind === "test" && runsRootChecks(shard)
       ? runCommand({ command: "pnpm", args: ["test:contracts"], cwd })
       : Effect.void;
-  const selection = yield* selectChecks({
-    cwd,
-    base: values.base,
-    full: values.full,
-    tests: kind === "test",
-  }).pipe(Effect.either);
+  const selection = saved
+    ? Either.fromNullable(
+        saved.selection,
+        () => new StackConfigurationError({ message: "Planning failed; full coverage requested" }),
+      )
+    : yield* selectChecks({
+        cwd,
+        base: values.base,
+        full: values.full,
+        tests: kind === "test",
+      }).pipe(Effect.either);
+
+  if (values["write-plan"]) {
+    yield* Either.match(selection, {
+      onLeft: (error) => Console.error(String(error)),
+      onRight: () => Effect.void,
+    });
+    return yield* writePlan({
+      cwd,
+      path: values["write-plan"],
+      selection: Either.getOrNull(selection),
+    }).pipe(Effect.flatMap(Console.log));
+  }
 
   if (Either.isLeft(selection)) {
     yield* Console.error(

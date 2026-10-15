@@ -105,16 +105,23 @@ run. Push workflows write the same cache.
 
 ## Unit test sharding
 
-PR CI runs unit tests as twelve `Unit tests 🧪 (i/12)` matrix jobs. Every shard repeats the same
-affected selection and runs `pnpm test:changed --ci --base origin/dev --shard <i>/12`. The CLI
-appends `--shard=<i>/12` to every selected package runner through Turbo, after the runner's own flags
-and before any related source files, so each package's Vitest (or Jest) files are split across all
-twelve runners. Turbo passes these arguments only to the requested test task, not to the codegen
-and build tasks it runs first. `--shard` requires `test --ci`; local defaults are unchanged.
+A lightweight planning job selects affected workspaces before allocating unit-test runners and
+saves that selection as an artifact. The matrix uses one shard per 80 discovered test files,
+with a minimum of one and a maximum of 12. Each runner reads the same plan instead of repeating
+selection. Planning uncertainty retains all tests on 12 shards; release PRs request full coverage.
+The final unit-test check requires both the planner and every shard to pass.
+
+The CLI appends `--shard=<index>/<count>` to each selected package runner through Turbo, after the
+runner's own flags and before related source files. Turbo passes these arguments only to the
+requested test task, not to prerequisite codegen or build tasks. `--shard` requires `test --ci`;
+local defaults are unchanged.
 
 ```sh
-pnpm test:changed --ci --base origin/dev --shard 3/12
+pnpm test:changed --ci --base origin/dev --write-plan /tmp/unit-test-plan.json
+pnpm test:changed --ci --read-plan /tmp/unit-test-plan.json --shard 1/12
 ```
+
+Use the shard count emitted by the planner; the reader rejects a mismatched count.
 
 Root checks that no package owns, currently `pnpm test:contracts`, run only on shard one. This
 suite also verifies that same-repository PR runs cancel after a lint, typecheck, or copy-audit

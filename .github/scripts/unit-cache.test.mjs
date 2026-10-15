@@ -74,7 +74,10 @@ test("artifact collection includes cached package reports and retains the shard 
   assert.match(workflow, /apps\/\*\/test-reports\/\*\.xml/);
   assert.match(workflow, /packages\/\*\/test-reports\/\*\.xml/);
   assert.match(workflow, /files: unit-test-results\/\*\*\/\*\.xml/);
-  assert.match(workflow, /if \[ "\$SHARDS_RESULT" != "success" \]/);
+  assert.match(
+    workflow,
+    /if \[ "\$PLAN_RESULT" != "success" \] \|\| \[ "\$SHARDS_RESULT" != "success" \]/,
+  );
   assert.match(read(".gitignore"), /^test-reports\/$/m);
 });
 
