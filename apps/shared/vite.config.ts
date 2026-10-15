@@ -27,6 +27,7 @@ export default defineConfig({
     server: {
       deps: {
         inline: [
+          "@effect/vitest",
           "bits-ui",
           "blobatar",
           "formsnap",

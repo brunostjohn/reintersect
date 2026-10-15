@@ -86,6 +86,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "server",
+          server: { deps: { inline: ["@effect/vitest"] } },
           environment: "node",
           include: ["src/**/*.{test,spec}.{js,ts}"],
           exclude: ["src/**/*.svelte.{test,spec}.{js,ts}"],

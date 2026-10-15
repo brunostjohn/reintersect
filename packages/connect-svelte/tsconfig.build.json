@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "dist", ".turbo", "build", "src/**/*.test.*", "src/**/*.stories.*"]
+}

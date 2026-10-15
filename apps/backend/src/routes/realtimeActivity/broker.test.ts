@@ -11,7 +11,7 @@ import {
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
-import { type Context, Duration, Effect, Layer, Mailbox, Option, TestClock } from "effect";
+import { Chunk, type Context, Duration, Effect, Layer, Mailbox, Option, TestClock } from "effect";
 import { RealtimeActivityService } from "#services/realtimeActivity";
 import {
   type OnlineAccess,
@@ -592,6 +592,18 @@ describe("realtime activity broker", () => {
     Effect.gen(function* () {
       const broker = yield* makeActivityBroker;
       const activity = yield* RealtimeActivityService;
+
+      const advanceSelfHeal = Effect.gen(function* () {
+        expect(yield* waitForRedis(TestClock.sleeps().pipe(Effect.map(Chunk.isNonEmpty)))).toBe(
+          true,
+        );
+        const sleeps = yield* TestClock.sleeps();
+        yield* TestClock.setTime(Chunk.unsafeHead(sleeps));
+        expect(yield* waitForRedis(TestClock.sleeps().pipe(Effect.map(Chunk.isNonEmpty)))).toBe(
+          true,
+        );
+      });
+
       const alice = yield* makeConnection({
         connectionId: "conn-alice",
         memberId: "alice",
@@ -612,8 +624,7 @@ describe("realtime activity broker", () => {
         silent: true,
       });
       yield* broker.attach(alice);
-      yield* publishInvalidation(ONLINE_INVALIDATION);
-      yield* flushBroker();
+      yield* advanceSelfHeal;
       expect(yield* expectNextSnapshot(alice)).toStrictEqual({
         kind: "onlineSnapshot",
         memberIds: ["alice", "carol"],
@@ -621,8 +632,7 @@ describe("realtime activity broker", () => {
       });
 
       yield* activity.releaseOnline({ actor: actorFor(carol), orgId: ORG_ID });
-      yield* TestClock.adjust(SELF_HEAL_INTERVAL);
-      yield* TestClock.adjust(SELF_HEAL_INTERVAL);
+      yield* advanceSelfHeal;
       yield* Effect.yieldNow();
 
       expect(yield* expectNextSnapshot(alice)).toStrictEqual({
@@ -632,7 +642,7 @@ describe("realtime activity broker", () => {
         idleMemberIds: [],
         activeMemberIds: [],
       });
-    }).pipe(Effect.provide(BrokerTestLayer)),
+    }).pipe(Effect.withRandomFixed([0.5]), Effect.provide(BrokerTestLayer)),
   );
 
   it.effect("tells watchers when a member goes idle and comes back", () =>

@@ -686,6 +686,10 @@ Four things look final in the server HTML without any measurement:
 
 ## Storybook and tests
 
+`build` uses `tsconfig.build.json` to exclude tests and stories as declaration entrypoints.
+The regular `typecheck` and `typecheck:ci` commands retain the full source and Storybook
+configuration through `tsconfig.json`.
+
 `pnpm --filter @reintersect/connect-svelte storybook` (port 6009) serves `Connect/Viewer/*` (shell,
 index, conversation, content types, reactions, post card, reply row, author row, breadcrumb, circle header,
 composer slot, decision, Slack lines, disconnected banner, rotated link), `Connect/Join/*` (join

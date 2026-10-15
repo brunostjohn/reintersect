@@ -6,6 +6,7 @@ export default defineConfig({
     conditions: ["browser"],
   },
   test: {
+    server: { deps: { inline: ["@effect/vitest"] } },
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: [...configDefaults.exclude, "**/*.jest.{test,spec}.{js,jsx,ts,tsx}"],
     reporters: isCI ? ["default", "junit"] : ["default"],

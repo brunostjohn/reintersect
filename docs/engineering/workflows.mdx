@@ -40,12 +40,28 @@ cross-package changes. API, JSX, and SDK keep their full affected-package comman
 manifest changes are SDK release inputs. Tiptap keeps its combined Vitest/Jest command. SDK Playground runs fully
 when affected because its imports cross the built SDK bundle boundary. Tiptap Svelte runs fully
 for cross-package changes because its global video mock imports computed source paths. The
-dashboard and background jobs have no `test:changed` scripts, so they always run fully when
-affected: Vitest's `related` builds their whole import graph in one process before filtering, which
-ran past CI's 4 GB heap on every shard that selected them (background jobs peaked near 12 GB
-locally for a single unrelated file).
+dashboard and background jobs use related-test selection. Vitest 5.0.4 shares discovered modules
+and bounds concurrent transforms instead of retaining a separate transitive dependency graph for
+every test. Selection follows the current import graph, including setup-file dependencies and
+factory mocks; experimental dependency recording remains disabled. `pnpm test:contracts` covers
+direct, transitive, dynamic, cyclic, mocked, setup-file, and force-rerun selection.
+
+Storybook 10.6.1 provides the matching Vitest 5 adapter. The existing Effect test-adapter peer
+exception targets Vitest 5. Projects whose pnpm peer contexts install different Vitest copies
+inline `@effect/vitest` through `test.server.deps.inline`, so its imports use the running Vitest
+instance instead of a second native module with no active suite. Exact release-age
+exceptions cover the requested Vitest 5.0.4 packages and tinybench 6.2.2; remove them once those
+versions satisfy the seven-day release delay. Discovery improvements do not bound test execution
+or TypeScript compiler memory.
+
+Keep temporary Storybook configuration directories directly inside the package, beside
+`.storybook`: the Vite builder derives its project root from the configuration directory's
+parent. A configuration under `/tmp` can skip the package's Vite/Svelte plugins and report raw
+Svelte parse errors. For a bounded toolchain smoke build, use an isolated story and TypeScript
+configuration so docgen does not load the entire package graph.
+
 Tests that directly read source files are included on every code change; import graphs cannot
-see those reads. The root analytics and CI project-cohort contract tests always run through `pnpm test:contracts`.
+see those reads. The root analytics, CI project-cohort, and related-selection contract tests always run through `pnpm test:contracts`.
 
 Configuration and setup inputs, non-code assets, and generated-input changes run full tests in
 their package and its consumers. UI source remains eligible for related selection: its codegen

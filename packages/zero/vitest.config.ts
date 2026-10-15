@@ -14,6 +14,7 @@ export default defineConfig({
     },
   },
   test: {
+    server: { deps: { inline: ["@effect/vitest"] } },
     pool: "forks",
     maxWorkers,
     isolate: true,

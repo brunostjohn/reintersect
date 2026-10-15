@@ -160,6 +160,8 @@ it.scopedLive(
           "--config",
           join(cwd, "vitest.config.mjs"),
           "--reporter=json",
+          "--outputFile",
+          join(cwd, "test-results.json"),
           join(cwd, "packages/shared/src/index.ts"),
         ],
       });
@@ -170,7 +172,7 @@ it.scopedLive(
             testResults: Schema.Array(Schema.Struct({ name: Schema.String })),
           }),
         ),
-      )(result.stdout);
+      )(yield* fs.readFileString(join(cwd, "test-results.json")));
       expect(report.testResults.map((entry) => entry.name).sort()).toEqual([
         join(cwd, "packages/app/src/consumer.test.ts"),
         join(cwd, "packages/shared/src/direct.test.ts"),
