@@ -281,7 +281,7 @@ export const openHarnessTurn: (
     workingDirectory: SANDBOX_WORKSPACE_DIR,
     environment,
     credential: credentials.accessToken,
-    logAnnotations: { conversationId, streamId },
+    logAnnotations: { conversationId },
     sensitiveValues,
   });
   const built = yield* adapters.build({

@@ -10,13 +10,17 @@ import type { Sandbox as SdkSandbox } from "@vercel/sandbox";
 import type { HarnessSandboxSession, HarnessSandboxSessionOptions } from "./types";
 import { Buffer } from "node:buffer";
 import { createVercelNetworkSandboxSessionFromNativeSandbox } from "@ai-sdk/sandbox-vercel";
+import { context, ROOT_CONTEXT } from "@opentelemetry/api";
 import {
   Array,
   Cause,
   Chunk,
+  Context,
+  DefaultServices,
   Effect,
   Equal,
   Exit,
+  FiberRef,
   HashSet,
   identity,
   Option,
@@ -26,6 +30,7 @@ import {
   Ref,
   Runtime,
   Stream,
+  Tracer,
   Utils,
 } from "effect";
 import { SECRET_KEY_NAME } from "#utils/redactSecrets";
@@ -79,11 +84,58 @@ const swapCredential =
     },
   });
 
+interface WatchStderrOptions {
+  readonly spawned: Experimental_SandboxProcess;
+  readonly environment: Readonly<Record<string, string>>;
+  readonly knownCredentials: Ref.Ref<Array.NonEmptyArray<Redacted.Redacted<string>>>;
+  readonly options: HarnessSandboxSessionOptions;
+}
+
+const watchStderr = ({ spawned, environment, knownCredentials, options }: WatchStderrOptions) =>
+  Effect.gen(function* () {
+    const credentials = yield* Ref.get(knownCredentials);
+    const [forwarded, watched] = yield* Effect.sync(() => spawned.stderr.tee());
+
+    yield* Effect.forkDaemon(
+      watchBridgeStderr({
+        stderr: watched,
+        sensitiveValues: [
+          ...Array.map(credentials, Redacted.value),
+          ...(options.sensitiveValues ?? []),
+          ...Record.values(
+            Record.filter(environment, (_value, name) => SECRET_KEY_NAME.test(name)),
+          ),
+        ],
+        annotations: options.logAnnotations ?? {},
+      }),
+    );
+
+    return {
+      ...spawned,
+      stdout: spawned.stdout,
+      stderr: forwarded,
+      wait: () => spawned.wait(),
+      kill: () => spawned.kill(),
+    } satisfies Experimental_SandboxProcess;
+  });
+
 export const makeHarnessSandboxSession = Effect.fn("vercelSandbox.harnessSession")(function* (
   nativeSandbox: SdkSandbox,
   options: HarnessSandboxSessionOptions,
 ) {
   const runtime = yield* Effect.runtime<never>();
+  const tracer = yield* Effect.tracer;
+  const loggers = yield* FiberRef.currentLoggers;
+  const minimumLogLevel = yield* FiberRef.currentMinimumLogLevel;
+
+  const bridgeRuntime = Runtime.defaultRuntime.pipe(
+    Runtime.setFiberRef(
+      DefaultServices.currentServices,
+      Context.add(DefaultServices.liveServices, Tracer.Tracer, tracer),
+    ),
+    Runtime.setFiberRef(FiberRef.currentLoggers, loggers),
+    Runtime.setFiberRef(FiberRef.currentMinimumLogLevel, minimumLogLevel),
+  );
   const currentCredential = yield* Ref.make(options.credential);
   const knownCredentials = yield* Ref.make(Array.of(options.credential));
   const installed = yield* Ref.make<Transformations>([]);
@@ -100,9 +152,9 @@ export const makeHarnessSandboxSession = Effect.fn("vercelSandbox.harnessSession
   );
 
   const toPromise =
-    (span: string) =>
+    (span: string, executionRuntime = runtime) =>
     <A>(effect: Effect.Effect<A, HarnessCredentialBrokerError | VercelSandboxError>) =>
-      Runtime.runPromiseExit(runtime, effect.pipe(Effect.withSpan(span))).then((exit) =>
+      Runtime.runPromiseExit(executionRuntime, effect.pipe(Effect.withSpan(span))).then((exit) =>
         Exit.match(exit, {
           onFailure: (cause) => Promise.reject(Cause.squash(cause)),
           onSuccess: (value) => value,
@@ -145,35 +197,6 @@ export const makeHarnessSandboxSession = Effect.fn("vercelSandbox.harnessSession
     );
   };
 
-  const watchStderr =
-    (environment: Readonly<Record<string, string>>) => (spawned: Experimental_SandboxProcess) =>
-      Effect.gen(function* () {
-        const credentials = yield* Ref.get(knownCredentials);
-        const [forwarded, watched] = yield* Effect.sync(() => spawned.stderr.tee());
-
-        yield* Effect.forkDaemon(
-          watchBridgeStderr({
-            stderr: watched,
-            sensitiveValues: [
-              ...Array.map(credentials, Redacted.value),
-              ...(options.sensitiveValues ?? []),
-              ...Record.values(
-                Record.filter(environment, (_value, name) => SECRET_KEY_NAME.test(name)),
-              ),
-            ],
-            annotations: options.logAnnotations ?? {},
-          }),
-        );
-
-        return {
-          ...spawned,
-          stdout: spawned.stdout,
-          stderr: forwarded,
-          wait: () => spawned.wait(),
-          kill: () => spawned.kill(),
-        } satisfies Experimental_SandboxProcess;
-      });
-
   const guard = (surface: Experimental_SandboxSession): Experimental_SandboxSession => ({
     description: surface.description,
     readFile: (request) =>
@@ -215,13 +238,17 @@ export const makeHarnessSandboxSession = Effect.fn("vercelSandbox.harnessSession
         toPromise("vercelSandbox.harnessSession.run"),
       ),
     spawn: (request) =>
-      withEnvironment(request).pipe(
-        Effect.flatMap((guarded) =>
-          sdkCall("spawn", () => surface.spawn(guarded)).pipe(
-            Effect.flatMap(watchStderr(guarded.env)),
+      context.with(ROOT_CONTEXT, () =>
+        withEnvironment(request).pipe(
+          Effect.flatMap((guarded) =>
+            sdkCall("spawn", () => surface.spawn(guarded)).pipe(
+              Effect.flatMap((spawned) =>
+                watchStderr({ spawned, environment: guarded.env, knownCredentials, options }),
+              ),
+            ),
           ),
+          toPromise("vercelSandbox.harnessSession.spawn", bridgeRuntime),
         ),
-        toPromise("vercelSandbox.harnessSession.spawn"),
       ),
   });
 

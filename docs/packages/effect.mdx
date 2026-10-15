@@ -1423,8 +1423,22 @@ the sandbox must already have a running session.
 
 `spawn` tees each spawned process's stderr, the harness bridge's included. The SDK reads one
 branch as before, and `watchBridgeStderr` (`harnessStderr.ts`, internal to the package) reads the
-other in a daemon fiber. It logs each non-empty line as the warning "The harness bridge wrote to
-stderr", annotated with `logAnnotations` (the worker passes `conversationId` and `streamId`). Each
+other in a bridge-lived daemon fiber. Spawn and its readers run in a fresh Effect runtime that
+keeps only the configured tracer, loggers and minimum log level, with an empty OpenTelemetry parent
+context. They do not inherit the spawning turn's services, FiberRefs, log annotations or trace
+ancestry. Later messages attach to the same bridge without spawning another reader. Logging
+continues between turns and during resumed turns until the remote logs close. The existing sandbox
+idle stop (30 minutes without qualifying activity, deferred by active turns and preview/terminal
+activity deadlines) stops the process and ends its readers; no separate per-turn logging timer is
+introduced.
+
+The watcher factory stays at module scope and receives only its process and logging inputs. A
+nested factory can retain the session closure and its captured turn runtime even when its daemon
+fibers run in a fresh runtime. The retention probe must keep remote readers open while checking
+that completed turn payloads are collectible; closing the readers would mask that failure.
+
+It logs each non-empty line as the warning "The harness bridge wrote to stderr", annotated with
+`logAnnotations` (the worker passes `conversationId`, without a stale turn `streamId`). Each
 line goes through `redactSecrets` with the session's known credentials, current and rotated away,
 the `sensitiveValues` option (the worker passes the configured coding variables it already redacts
 from the stream), and the spawn environment's values whose names look secret (`SECRET_KEY_NAME`),
