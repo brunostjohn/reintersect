@@ -61,6 +61,10 @@ Svelte action with `filterChanges: false`, parallel tsgo programs, reviewdog ann
 exit-status gates. Empty Svelte selections skip the action explicitly. PRs to `main` always run all
 unit tests and typechecks; stacked PRs compare their cumulative change against `dev`.
 
+The preview URL proxy PR job restores the pnpm store cache keyed by `pnpm-lock.yaml` before its full
+`pnpm install --frozen-lockfile`; database generation, backend checks, and Wrangler dry-runs still
+run. Push workflows write the same cache.
+
 ## Unit test sharding
 
 PR CI runs unit tests as twelve `Unit tests 🧪 (i/12)` matrix jobs. Every shard repeats the same
