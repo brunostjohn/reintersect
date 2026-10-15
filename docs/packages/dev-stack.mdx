@@ -225,6 +225,12 @@ only the dashboard's global setup starts it and the two apps never run in one E2
 cannot collide. The share app's `webServer.env` also sets `E2E_LOADTEST_SEED=0`, since its specs
 need none of the load-test rows.
 
+`STACK_E2E_SCRIPT` accepts only the registered E2E scripts. Dashboard PR CI uses
+`e2e:ci:combined`: it lists the standard and virtual project slices with the same shard index,
+deduplicates shared test-list entries, then runs their union in one Playwright invocation. The
+combined run sets a 60-minute Playwright global timeout to preserve each cohort's previous
+30-minute allowance; the CI job still has its existing 50-minute limit.
+
 `createE2eEnvironment` also keeps every chat model call on the machine. `AI_BASE_URL` and
 `TYPESAFE_BASE_URL` point at the fake Slack server (`/__openrouter/api/v1` and `/__typesafe`), and
 `AI_KEY` and `TYPESAFE_API_KEY` are replaced with placeholders, so an inherited live key never

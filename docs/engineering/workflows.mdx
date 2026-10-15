@@ -159,11 +159,17 @@ took 19 to 25 minutes per shard, the same as on eight. Each shard allows 40 minu
 
 ## E2E sharding
 
-Regular and release PR CI use eight isolated shards. Each shard runs standard projects
-and `virtual chromium` separately, uploading each cohort from its own blob-report directory. The merge job collects both cohorts. The virtual project retains one worker and an
-isolated database per shard. Auth setup runs for each cohort that needs it; Firefox and WebKit stay
-in the release cohort. Performance and PWA jobs are independent. The share app's suite is its own
-job, `run-shared-e2e-tests`, with one shard (see [Share app](/apps/shared#end-to-end-tests)).
+Regular and release PR CI use eight isolated shards. Each shard lists its standard and
+`virtual chromium` projects separately with the same `--shard` value, then combines those exact
+test slices into one Playwright run and one E2E stack. This preserves the virtual project's single
+worker and seeded fixtures while avoiding a second stack build and seed per shard. The shard uploads
+one blob report, which the existing merge job collects. Auth setup remains a dependency for each
+cohort that needs it, and the shared setup test is deduplicated when it appears in both slices;
+Firefox and WebKit stay in the release cohort. The combined Playwright run gets a 60-minute global
+timeout to retain the two cohorts' prior 30-minute allowances; the existing CI job limit remains
+50 minutes. Performance and PWA jobs are independent. The share app's suite is its own job,
+`run-shared-e2e-tests`, with one shard (see
+[Share app](/apps/shared#end-to-end-tests)).
 
 This fixes the observed contiguous-project imbalance: in
 [run 36381146740](https://github.com/reintersect/reintersect/actions/runs/36381146740), all 84 virtual

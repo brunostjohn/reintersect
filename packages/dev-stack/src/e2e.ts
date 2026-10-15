@@ -290,7 +290,11 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
 ) {
   const app = yield* selectE2eApp(runtime);
   const script = runtime.environment.STACK_E2E_SCRIPT ?? "e2e";
-  if (!["e2e", "e2e:ci", "e2e:ci:sharded", "e2e:perf:ci", "e2e:ui"].includes(script)) {
+  if (
+    !["e2e", "e2e:ci", "e2e:ci:combined", "e2e:ci:sharded", "e2e:perf:ci", "e2e:ui"].includes(
+      script,
+    )
+  ) {
     return yield* new StackConfigurationError({ message: `Unsupported E2E script: ${script}` });
   }
 

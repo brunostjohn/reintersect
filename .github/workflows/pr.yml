@@ -818,15 +818,9 @@ jobs:
         run: pnpm codegen
         env:
           TURBO_TELEMETRY_DISABLED: 1
-      - name: Run standard e2e tests 🧪
-        id: standard-e2e
-        run: |
-          release=()
-          if [ "$PR_BASE" = "main" ]; then release+=(--release); fi
-          node scripts/e2e-projects.mjs standard "${release[@]}" > e2e-projects.txt
-          args=()
-          while IFS= read -r project; do args+=("--project=$project"); done < e2e-projects.txt
-          pnpm stack e2e "${args[@]}" --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
+      - name: Run combined e2e tests 🧪
+        id: e2e
+        run: pnpm stack e2e
         env:
           PR_BASE: ${{ github.event.pull_request.base.ref }}
           GITHUB_ACTIONS: 1
@@ -835,36 +829,15 @@ jobs:
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
           PLAYWRIGHT_SHARD_INDEX: ${{ matrix.shardIndex }}
           PLAYWRIGHT_SHARD_TOTAL: ${{ needs.setup-e2e-shards.outputs.shardTotal }}
-          STACK_E2E_SCRIPT: e2e:ci
-          PLAYWRIGHT_BLOB_OUTPUT_DIR: blob-report/standard
+          STACK_E2E_SCRIPT: e2e:ci:combined
+          PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ matrix.shardIndex }}.zip
           TURBO_TELEMETRY_DISABLED: 1
-      - name: Upload standard blob report 📦
-        if: ${{ !cancelled() && steps.standard-e2e.outcome != 'skipped' }}
+      - name: Upload blob report 📦
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
-          name: blob-report-standard-${{ matrix.shardIndex }}
-          path: apps/dashboard/blob-report/standard
-          retention-days: 1
-      - name: Run virtual e2e tests 🧪
-        id: virtual-e2e
-        if: ${{ !cancelled() && steps.standard-e2e.outcome != 'skipped' }}
-        run: pnpm stack e2e --project='virtual chromium' --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
-        env:
-          GITHUB_ACTIONS: 1
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
-          PLAYWRIGHT_SHARD_INDEX: ${{ matrix.shardIndex }}
-          PLAYWRIGHT_SHARD_TOTAL: ${{ needs.setup-e2e-shards.outputs.shardTotal }}
-          STACK_E2E_SCRIPT: e2e:ci
-          PLAYWRIGHT_BLOB_OUTPUT_DIR: blob-report/virtual
-          TURBO_TELEMETRY_DISABLED: 1
-      - name: Upload virtual blob report 📦
-        if: ${{ !cancelled() && steps.virtual-e2e.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: blob-report-virtual-${{ matrix.shardIndex }}
-          path: apps/dashboard/blob-report/virtual
+          name: blob-report-${{ matrix.shardIndex }}
+          path: apps/dashboard/blob-report
           retention-days: 1
 
   merge-e2e-reports:

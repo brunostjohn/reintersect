@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getE2EProjects } from "./e2e-projects.mjs";
+import { combinePlaywrightTestLists, parsePlaywrightTestList } from "./e2e-test-list.mjs";
 
 const SCRIPT_PATH = fileURLToPath(new URL("./e2e-projects.mjs", import.meta.url));
 const STANDARD_CI_PROJECTS = [
@@ -67,4 +69,83 @@ test("CLI prints one project name per line", () => {
   });
 
   assert.deepEqual(output.trimEnd().split("\n"), getE2EProjects("standard", true));
+});
+
+test("combined shard test list preserves both cohorts and deduplicates shared setup", () => {
+  const standard = [
+    "Listing tests:",
+    "  [auth setup] › e2e/setup/auth.setup.ts:5:1 › authenticate as admin",
+    "  [authenticated chromium] › e2e/authenticated/posts.spec.ts:12:3 › creates a post",
+    "Total: 2 tests in 2 files",
+  ].join("\n");
+  const virtual = [
+    "Listing tests:",
+    "  [auth setup] › e2e/setup/auth.setup.ts:5:1 › authenticate as admin",
+    "  [virtual chromium] › e2e/authenticated/virtual/park.spec.ts:20:3 › parks a list",
+    "Total: 2 tests in 2 files",
+  ].join("\n");
+
+  assert.equal(
+    combinePlaywrightTestLists([standard, virtual]),
+    [
+      "[auth setup] › e2e/setup/auth.setup.ts:5:1 › authenticate as admin",
+      "[authenticated chromium] › e2e/authenticated/posts.spec.ts:12:3 › creates a post",
+      "[virtual chromium] › e2e/authenticated/virtual/park.spec.ts:20:3 › parks a list",
+      "",
+    ].join("\n"),
+  );
+  assert.throws(
+    () => combinePlaywrightTestLists([standard, "Listing tests:\nTotal: 0 tests in 0 files"]),
+    /non-empty standard and virtual/u,
+  );
+  assert.deepEqual(parsePlaywrightTestList(combinePlaywrightTestLists([standard, virtual])), [
+    "[auth setup] › e2e/setup/auth.setup.ts:5:1 › authenticate as admin",
+    "[authenticated chromium] › e2e/authenticated/posts.spec.ts:12:3 › creates a post",
+    "[virtual chromium] › e2e/authenticated/virtual/park.spec.ts:20:3 › parks a list",
+  ]);
+});
+
+test("dashboard E2E shards run both listed cohorts once and always upload their blob report", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/pr.yml", import.meta.url), "utf8");
+  const dashboardPackage = JSON.parse(
+    readFileSync(new URL("../apps/dashboard/package.json", import.meta.url), "utf8"),
+  );
+  const combinedRunner = readFileSync(new URL("./e2e-ci-combined.mjs", import.meta.url), "utf8");
+  const devStackE2e = readFileSync(
+    new URL("../packages/dev-stack/src/e2e.ts", import.meta.url),
+    "utf8",
+  );
+  const start = workflow.indexOf("\n  run-e2e-tests:\n");
+  const next = workflow.slice(start + 1).search(/\n {2}[a-z][a-z0-9-]+:\n/u);
+  const job = workflow.slice(start + 1, start + 1 + next);
+  const runStart = job.indexOf("      - name: Run combined e2e tests 🧪");
+  const uploadStart = job.indexOf("\n      - name: Upload blob report 📦", runStart);
+  const runStep = job.slice(runStart, uploadStart);
+  const uploadStep = job.slice(uploadStart);
+
+  assert.match(workflow, /echo 'shardTotal=8'/u);
+  assert.match(workflow, /echo 'shardIndexes=\[1,2,3,4,5,6,7,8\]'/u);
+  assert.match(runStep, /run: pnpm stack e2e/u);
+  assert.match(runStep, /STACK_E2E_SCRIPT: e2e:ci:combined/u);
+  assert.match(runStep, /PLAYWRIGHT_BLOB_OUTPUT_NAME: report-\$\{\{ matrix\.shardIndex \}\}\.zip/u);
+  assert.match(runStep, /PLAYWRIGHT_SHARD_INDEX: \$\{\{ matrix\.shardIndex \}\}/u);
+  assert.match(combinedRunner, /getE2EProjects\("standard", environment\.PR_BASE === "main"\)/u);
+  assert.match(combinedRunner, /getE2EProjects\("virtual"\)/u);
+  assert.match(combinedRunner, /const shard = `--shard=\$\{shardIndex\}\/\$\{shardTotal\}`/u);
+  assert.match(combinedRunner, /combinePlaywrightTestLists\(\[standardList, virtualList\]\)/u);
+  assert.match(combinedRunner, /"--test-list"/u);
+  assert.match(dashboardPackage.scripts["e2e:ci:combined"], /e2e-ci-combined\.mjs/u);
+  assert.match(devStackE2e, /"e2e:ci:combined"/u);
+  assert.match(uploadStep, /if: \$\{\{ !cancelled\(\) && steps\.e2e\.outcome != 'skipped' \}\}/u);
+  assert.match(uploadStep, /path: apps\/dashboard\/blob-report/u);
+
+  const mergeStart = workflow.indexOf("\n  merge-e2e-reports:\n");
+  const mergeNext = workflow.slice(mergeStart + 1).search(/\n {2}[a-z][a-z0-9-]+:\n/u);
+  const mergeJob = workflow.slice(mergeStart + 1, mergeStart + 1 + mergeNext);
+  assert.match(mergeJob, /pattern: blob-report-\*/u);
+  assert.match(
+    mergeJob,
+    /if: \$\{\{ !cancelled\(\) && needs\.optimize_ci\.outputs\.skip == 'false'/u,
+  );
+  assert.match(mergeJob, /if: always\(\)/u);
 });
