@@ -127,7 +127,7 @@ jobs:
     timeout-minutes: 20
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     outputs:
       image_ref: ${{ steps.immutable-image.outputs.image_ref }}
     permissions:
@@ -237,7 +237,7 @@ jobs:
     timeout-minutes: 20
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     outputs:
       image_ref: ${{ steps.immutable-image.outputs.image_ref }}
     permissions:
@@ -347,7 +347,7 @@ jobs:
     timeout-minutes: 20
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     strategy:
       fail-fast: false
       matrix:
@@ -509,7 +509,7 @@ jobs:
       needs.prepare-web.result == 'success' &&
       needs.prepare-preview-url-proxy.result == 'success' &&
       (needs.sdk-release-policy.outputs.release_required != 'true' || needs.prepare-sdk.result == 'success')
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍

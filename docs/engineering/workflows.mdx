@@ -192,6 +192,44 @@ or malformed plans fail the required unit gate. Report jobs follow their browser
 Dependabot retains unconditional preview-proxy and RSVP validation even if planning fails.
 These gates select whole suites, without feature-level E2E narrowing.
 
+## Typecheck runner
+
+Typechecks use 8 vCPU / 32 GB. The October 15, 2026
+[measured run](https://app.blacksmith.sh/reintersect/runs/38807547346/jobs/116672294581?attempt=1&tab=metrics)
+on 16 vCPU took 6m31s, peaked at 20.3 GB RAM, and recorded CPU P95 of 66% and P99 of 91%.
+Memory fits the smaller allocation, but CPU saturation may increase runtime. Verify the next
+hosted run's memory and duration; the allocation change does not alter package concurrency.
+
+## Build preparation runners
+
+The push workflow prepares dashboard, landing, memo, and shared builds on 8-vCPU / 32-GB
+Blacksmith runners. Two successful runs on October 15, 2026
+([38802386788](https://github.com/reintersect/reintersect/actions/runs/38802386788) and
+[38807701947](https://github.com/reintersect/reintersect/actions/runs/38807701947)) measured peak
+memory below 12 GB and P95 CPU of 17–29% on the previous 16-vCPU runners. Four-vCPU runners
+would leave less CPU headroom.
+
+The PR monorepo build uses 8 vCPU / 32 GB with `TURBO_CONCURRENCY=4`, reducing the default
+ten simultaneous tasks while retaining its 4-GB Node heap budget. Its previous 32.1-GB peak
+requires this concurrency reduction; the new peak and runtime still need hosted verification.
+Task concurrency is not a total memory limit because tasks can launch child processes.
+Capacities follow Blacksmith's
+[instance table](https://docs.blacksmith.sh/blacksmith-runners/overview).
+
+Backend and worker image preparation also use 8 vCPU / 32 GB. The
+[backend measurement](https://app.blacksmith.sh/reintersect/runs/38807701947/jobs/116672840070?attempt=1&tab=metrics)
+peaked at 7,387 MB, and the
+[worker measurement](https://app.blacksmith.sh/reintersect/runs/38802386788/jobs/116660206631?attempt=1&tab=metrics)
+peaked at 7,464 MB on 16-vCPU runners.
+
+These measurements support the allocation change; they do not establish its runtime or cost
+savings. Compare the next normally triggered push runs before reducing allocations further.
+
+The separate `migrate-monorepo` job uses 4 vCPU / 16 GB. It installs dependencies, applies
+Prisma migrations, generates database clients, checks database objects, and reconciles
+Meilisearch configuration. This allocation still needs verification on a normal push run;
+the monorepo build memory measurement does not describe this job.
+
 ## E2E sharding
 
 Regular and release PR CI use eight isolated shards. The dashboard job declares the fixed
