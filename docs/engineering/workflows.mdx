@@ -74,10 +74,20 @@ Keep non-imported test setup under a path containing `setup`; when adding comput
 or source-reading test helpers, extend the conservative rules in `packages/dev-stack/src/checks`.
 
 Typechecking selects whole packages and their dependents. It does not suppress diagnostics in
-unchanged files: a changed exported type can break an unchanged caller. PR CI keeps the existing
-Svelte action with `filterChanges: false`, parallel tsgo programs, reviewdog annotations, and compiler
-exit-status gates. Empty Svelte selections skip the action explicitly. PRs to `main` always run all
-unit tests and typechecks; stacked PRs compare their cumulative change against `dev`.
+unchanged files: a changed exported type can break an unchanged caller. PR CI runs the selected
+Svelte packages through Turbo's `typecheck:ci`, at most four at a time, alongside at most six
+TypeScript programs. Unchanged Svelte checks can replay from the Turbo cache. Every selected Svelte
+package must declare `typecheck:ci`; a missing script fails the check instead of silently skipping it.
+The Svelte checker patch writes shared overlays to temporary files outside the overlay tree and
+renames them into place so concurrent readers do not see partially written files.
+
+The Svelte action runs only after a failed Svelte check to add annotations with
+`filterChanges: false`. TypeScript keeps reviewdog annotations. Each compiler step fails directly
+on errors; GitHub propagates those failures from the parallel group without a separate summary
+gate. Annotation reporting cannot turn a compiler failure into a pass. Empty Svelte selections
+skip the Svelte check explicitly.
+PRs to `main` always run all unit tests and typechecks; stacked PRs compare their cumulative change
+against `dev`.
 
 The preview URL proxy PR job restores the pnpm store cache keyed by `pnpm-lock.yaml` before its full
 `pnpm install --frozen-lockfile`; database generation, backend checks, and Wrangler dry-runs still

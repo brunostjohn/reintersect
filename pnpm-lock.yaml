@@ -1557,6 +1557,7 @@ patchedDependencies:
   '@effect/ai@0.37.0': 5630e76cd4c89f21eb2a4f97c22630c59aa7ac4119f18ba3e00e0a32aec90349
   '@effect/experimental': 564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c
   '@egoist/tipc': bcd0d85c42de5139a6766921e4070b4325777adfea71489580c20a8826d31352
+  '@reintersect/svelte-check@4.8.1': b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4
   '@rivetkit/framework-base': 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
   '@rocicorp/zero@1.10.0': 5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741
   ai@7.0.123: 657434696e8eccba76136678a58cc88dffec4ff558e4fc5b7cfb24cd7ea3fd4b
@@ -2942,7 +2943,7 @@ importers:
         version: 1.0.1(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       svelte-keyboard-shortcuts:
         specifier: ^0.0.2
         version: 0.0.2(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -3295,7 +3296,7 @@ importers:
         version: 1.0.1(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       svelte-sonner:
         specifier: 'catalog:'
         version: 1.1.1(patch_hash=1bc70c6743d4e439b6444db8106eafcbe0be3f200a6b25a29010319a002445c1)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -3344,7 +3345,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -4261,7 +4262,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -4370,7 +4371,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -4660,7 +4661,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -5281,7 +5282,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -5357,7 +5358,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -5473,7 +5474,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -5573,7 +5574,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -5655,7 +5656,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -6461,7 +6462,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -6744,7 +6745,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       svelte-easy-crop:
         specifier: ^5.0.1
         version: 5.0.1(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -7292,7 +7293,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -7411,7 +7412,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -7460,7 +7461,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -46209,7 +46210,7 @@ snapshots:
       '@reintersect/effect-tsgo-win32-arm64': 0.27.3
       '@reintersect/effect-tsgo-win32-x64': 0.27.3
 
-  '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))':
+  '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@rsvelte/svelte2tsx': 0.2.7
@@ -46223,7 +46224,7 @@ snapshots:
     transitivePeerDependencies:
       - picomatch
 
-  '@reintersect/svelte-check@4.8.1(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))':
+  '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@rsvelte/svelte2tsx': 0.2.7

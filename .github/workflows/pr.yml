@@ -1297,6 +1297,8 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: "24.21.0"
+      - name: Test typecheck workflow contracts
+        run: node --test .github/scripts/typecheck-workflow.test.mjs
       - name: Enable Corepack 🧳
         run: |
           npm install -g corepack
@@ -1376,89 +1378,99 @@ jobs:
           done
           echo "Detected TypeScript projects:"
           cat ts-projects.txt
-      - name: Typecheck Svelte projects 📝
-        id: svelte-typechecks
-        if: ${{ steps.detect.outputs.svelte_paths != '' }}
+      - name: Set up reviewdog 🐶
+        uses: reviewdog/action-setup@v1
+      - parallel:
+          - name: Typecheck Svelte projects 📝
+            id: svelte-typechecks
+            if: ${{ steps.detect.outputs.svelte_paths != '' }}
+            env:
+              SVELTE_PATHS: ${{ steps.detect.outputs.svelte_paths }}
+              TURBO_TELEMETRY_DISABLED: 1
+            run: |
+              filters=()
+              while IFS= read -r path; do
+                [ -z "$path" ] && continue
+                if ! node -e 'process.exit(require(process.argv[1]).scripts?.["typecheck:ci"] ? 0 : 1)' "$path/package.json"; then
+                  echo "::error::$path has svelte.config.js but no typecheck:ci script, so Turbo would skip it"
+                  exit 1
+                fi
+                filters+=("--filter=$path")
+              done <<< "$SVELTE_PATHS"
+              pnpm exec turbo run typecheck:ci --continue=dependencies-successful \
+                --concurrency=4 --output-logs=errors-only "${filters[@]}"
+          - name: Typecheck TypeScript projects 📝
+            id: typescript-typechecks
+            env:
+              TSGO_CONCURRENCY: 6
+              REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            run: |
+              failed=0
+
+              mkdir -p .tsgo-logs
+
+              # Each project is an independent program, so they compile
+              # concurrently across the ~20 tsconfigs in ts-projects.txt.
+              # reviewdog stays serial on purpose: concurrent reporters race each
+              # other posting review comments to the same pull request.
+              #
+              # tsgo's exit code is the gate. reviewdog only annotates lines the
+              # PR added, so it exits 0 on errors the PR caused elsewhere in the
+              # program and cannot be the pass/fail signal on its own.
+              projects=()
+              while IFS= read -r project; do
+                while [ "$(jobs -rp | wc -l)" -ge "$TSGO_CONCURRENCY" ]; do
+                  sleep 1
+                done
+                projects+=("$project")
+                log=".tsgo-logs/$(echo "$project" | tr '/' '_').log"
+                (
+                  set +e
+                  pnpm exec tsgo --noEmit --project "$project" --pretty false > "$log" 2>&1
+                  echo "$?" > "$log.status"
+                ) &
+              done < ts-projects.txt
+              wait
+
+              tsgo_statuses=()
+              for project in "${projects[@]}"; do
+                tsgo_statuses+=("$(cat ".tsgo-logs/$(echo "$project" | tr '/' '_').log.status")")
+              done
+
+              for index in "${!projects[@]}"; do
+                project="${projects[$index]}"
+
+                echo "::group::Typecheck $project"
+
+                set +e
+                reviewdog \
+                    -f=tsc \
+                    -name="TypeScript typechecks 📝 ($project)" \
+                    -reporter=github-pr-review \
+                    -filter-mode=added \
+                    -level=error \
+                    -fail-level=error \
+                    -tee < ".tsgo-logs/$(echo "$project" | tr '/' '_').log"
+                reviewdog_status=$?
+                set -e
+
+                echo "tsgo exited with ${tsgo_statuses[$index]}; reviewdog exited with $reviewdog_status"
+
+                if [ "${tsgo_statuses[$index]}" -ne 0 ] || [ "$reviewdog_status" -ne 0 ]; then
+                  failed=1
+                fi
+
+                echo "::endgroup::"
+              done
+
+              exit "$failed"
+      - name: Annotate Svelte errors 📝
+        if: ${{ failure() && steps.svelte-typechecks.outcome == 'failure' }}
         uses: reintersect/svelte-check-action@main
         continue-on-error: true
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          failOnError: true
+          failOnError: false
           filterChanges: false
           paths: ${{ steps.detect.outputs.svelte_paths }}
-          # TypeScript diagnostics from tsgo rather than the TypeScript JS API.
-          # Same diagnostics (diffed file by file against the classic engine)
-          # at roughly a quarter of the wall clock on the dashboard.
           tsgo: true
-      - name: Set up reviewdog 🐶
-        uses: reviewdog/action-setup@v1
-      - name: Typecheck TypeScript projects 📝
-        id: typescript-typechecks
-        env:
-          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          failed=0
-
-          mkdir -p .tsgo-logs
-
-          # Each project is an independent program, so they compile
-          # concurrently across the ~20 tsconfigs in ts-projects.txt.
-          # reviewdog stays serial on purpose: concurrent reporters race each
-          # other posting review comments to the same pull request.
-          #
-          # tsgo's exit code is the gate. reviewdog only annotates lines the
-          # PR added, so it exits 0 on errors the PR caused elsewhere in the
-          # program and cannot be the pass/fail signal on its own.
-          pids=()
-          projects=()
-          while IFS= read -r project; do
-            projects+=("$project")
-            pnpm exec tsgo --noEmit --project "$project" --pretty false \
-              > ".tsgo-logs/$(echo "$project" | tr '/' '_').log" 2>&1 &
-            pids+=("$!")
-          done < ts-projects.txt
-
-          tsgo_statuses=()
-          for pid in "${pids[@]}"; do
-            set +e
-            wait "$pid"
-            tsgo_statuses+=("$?")
-            set -e
-          done
-
-          for index in "${!projects[@]}"; do
-            project="${projects[$index]}"
-
-            echo "::group::Typecheck $project"
-
-            set +e
-            reviewdog \
-                -f=tsc \
-                -name="TypeScript typechecks 📝 ($project)" \
-                -reporter=github-pr-review \
-                -filter-mode=added \
-                -level=error \
-                -fail-level=error \
-                -tee < ".tsgo-logs/$(echo "$project" | tr '/' '_').log"
-            reviewdog_status=$?
-            set -e
-
-            echo "tsgo exited with ${tsgo_statuses[$index]}; reviewdog exited with $reviewdog_status"
-
-            if [ "${tsgo_statuses[$index]}" -ne 0 ] || [ "$reviewdog_status" -ne 0 ]; then
-              failed=1
-            fi
-
-            echo "::endgroup::"
-          done
-
-          echo "failed=$failed" >> "$GITHUB_OUTPUT"
-      - name: Fail if typechecks failed 📝
-        if: always()
-        run: |
-          if [ "${{ steps.detect.outcome }}" != "success" ] || [ "${{ steps.typescript-typechecks.outputs.failed }}" != "0" ]; then
-            exit 1
-          fi
-          if [ -n "${{ steps.detect.outputs.svelte_paths }}" ] && [ "${{ steps.svelte-typechecks.outcome }}" != "success" ]; then
-            exit 1
-          fi

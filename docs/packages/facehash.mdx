@@ -56,6 +56,12 @@ headings accept only phrasing content, so a `<div>` there is invalid HTML, and i
 browser's parser closes the paragraph before it, so server-rendered markup would no longer match
 what hydration expects. Keep new wrapper elements as `<span>`.
 
+## Validation
+
+`pnpm --filter @reintersect/facehash typecheck` and `typecheck:ci` run the same SvelteKit sync and
+`svelte-check --tsgo` check as `check`. The standard task names include facehash in Turbo and the
+PR Svelte typecheck selection.
+
 ## Guidelines
 
 - Treat output stability as product behavior if generated values are persisted or displayed to users.

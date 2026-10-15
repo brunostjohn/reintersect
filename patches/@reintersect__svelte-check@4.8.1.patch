@@ -1,0 +1,69 @@
+diff --git a/dist/src/index.js b/dist/src/index.js
+index 61ba46644a8bc7f020d423fc6bee735f02dd3807..7eb7b643946195aa2615c8b6d7a091c002255136 100644
+--- a/dist/src/index.js
++++ b/dist/src/index.js
+@@ -121511,6 +121511,19 @@ const LEGACY_OVERLAY_DIR = '.svelte-ls-overlay';
+ const SHADOW_ROOT = 'svelte';
+ const SHADOW_LAYOUT_VERSION = 3;
+ const OUTSIDE_ROOT = '__outside';
++const OVERLAY_MARKER = '/node_modules/.cache/svelte-lsp/';
++let atomicWriteCount = 0;
++function writeOverlayFileAtomic(target, contents) {
++    const normalized = (0, utils_1$a.normalizePath)(target);
++    const at = normalized.lastIndexOf(OVERLAY_MARKER);
++    const tempDir = at === -1
++        ? (0, path_1$6.dirname)(target)
++        : (0, path_1$6.join)(normalized.slice(0, at + OVERLAY_MARKER.length), '.tmp');
++    fs_1$3.default.mkdirSync(tempDir, { recursive: true });
++    const temp = (0, path_1$6.join)(tempDir, `${process.pid}-${++atomicWriteCount}`);
++    fs_1$3.default.writeFileSync(temp, contents);
++    fs_1$3.default.renameSync(temp, target);
++}
+ class ShadowManager {
+     constructor(options) {
+         this.options = options;
+@@ -121670,7 +121683,7 @@ class ShadowManager {
+         if (!matched) {
+             try {
+                 fs_1$3.default.mkdirSync((0, path_1$6.dirname)(target), { recursive: true });
+-                fs_1$3.default.writeFileSync(target, fingerprint);
++                writeOverlayFileAtomic(target, fingerprint);
+             }
+             catch {
+                 return false;
+@@ -121712,7 +121725,7 @@ class ShadowManager {
+         }
+         this.ensureShadowDirectory(shadowPath);
+         try {
+-            fs_1$3.default.writeFileSync(shadowPath, text);
++            writeOverlayFileAtomic(shadowPath, text);
+             this.lastWritten.set(key, contentStamp(text));
+             return true;
+         }
+@@ -121812,7 +121825,7 @@ class ShadowManager {
+         try {
+             if (!fs_1$3.default.existsSync(this.overlayTsconfigPath) ||
+                 fs_1$3.default.readFileSync(this.overlayTsconfigPath, 'utf8') !== contents) {
+-                fs_1$3.default.writeFileSync(this.overlayTsconfigPath, contents);
++                writeOverlayFileAtomic(this.overlayTsconfigPath, contents);
+             }
+         }
+         catch (e) {
+@@ -121907,7 +121920,7 @@ class ShadowManager {
+         const contents = JSON.stringify(config, null, 4);
+         try {
+             if (!fs_1$3.default.existsSync(target) || fs_1$3.default.readFileSync(target, 'utf8') !== contents) {
+-                fs_1$3.default.writeFileSync(target, contents);
++                writeOverlayFileAtomic(target, contents);
+             }
+         }
+         catch (e) {
+@@ -121940,7 +121953,7 @@ class ShadowManager {
+                 const contents = JSON.stringify({ extends: this.overlayTsconfigPath }, null, 4);
+                 fs_1$3.default.mkdirSync(overlayDir, { recursive: true });
+                 if (!fs_1$3.default.existsSync(target) || fs_1$3.default.readFileSync(target, 'utf8') !== contents) {
+-                    fs_1$3.default.writeFileSync(target, contents);
++                    writeOverlayFileAtomic(target, contents);
+                 }
+             }
+             catch (e) {
