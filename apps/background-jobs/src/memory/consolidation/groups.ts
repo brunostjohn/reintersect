@@ -77,19 +77,23 @@ export const gatherConsolidationGroups = Effect.fn("memory.consolidation.groups"
               },
             })
             .pipe(
-              Effect.map((rows) =>
-                Array.appendAll(
-                  collected,
-                  duplicateGroups({
-                    maxGroups: maxGroups - collected.length,
-                    rows,
-                    threshold: MEMORY_CONSOLIDATION_JACCARD,
-                  }).map(
-                    ({ memories }, index): ConsolidationCandidateGroup => ({
-                      groupId: `g${collected.length + index}`,
-                      memories,
-                      scope,
-                    }),
+              Effect.flatMap((rows) =>
+                duplicateGroups({
+                  maxGroups: maxGroups - collected.length,
+                  rows,
+                  threshold: MEMORY_CONSOLIDATION_JACCARD,
+                }).pipe(
+                  Effect.map((groups) =>
+                    Array.appendAll(
+                      collected,
+                      groups.map(
+                        ({ memories }, index): ConsolidationCandidateGroup => ({
+                          groupId: `g${collected.length + index}`,
+                          memories,
+                          scope,
+                        }),
+                      ),
+                    ),
                   ),
                 ),
               ),

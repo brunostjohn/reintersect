@@ -1,7 +1,8 @@
+import type { Prisma } from "@reintersect/database";
 import { describe, expect, it } from "@effect/vitest";
 import { normalizeEntityName } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { backfillMemorySubjects, planMemorySubjects } from "#backfills/memorySubjects";
 
 const ORGANIZATION_ID = "organization-1";
@@ -58,7 +59,7 @@ interface UpdateCall {
 
 interface StubCalls {
   readonly updates: Array<UpdateCall>;
-  readonly revisions: Array<string>;
+  readonly revisions: Array<Prisma.Sql>;
 }
 
 const stubLayer = (calls: StubCalls) =>
@@ -82,14 +83,12 @@ const stubLayer = (calls: StubCalls) =>
           return { count: where.id.in.length };
         }),
     },
-    agentMemoryScopeProfile: {
-      upsert: ({ where }: { where: { organizationId_scopeKey: { scopeKey: string } } }) =>
-        Effect.sync(() => {
-          calls.revisions.push(where.organizationId_scopeKey.scopeKey);
+    $executeRaw: (query: Prisma.Sql) =>
+      Effect.sync(() => {
+        calls.revisions.push(query);
 
-          return {};
-        }),
-    },
+        return 1;
+      }),
   } as never);
 
 const noCalls = (): StubCalls => ({ updates: [], revisions: [] });
@@ -147,7 +146,19 @@ describe("backfillMemorySubjects", () => {
       expect(calls.updates).toStrictEqual([
         { ids: ["memory-subject"], aboutMemberId: "member-fabia" },
       ]);
-      expect(calls.revisions).toStrictEqual([CIRCLE_SCOPE_KEY]);
+      expect(calls.revisions).toHaveLength(1);
+      const [revision] = calls.revisions;
+
+      expect(revision?.sql).toContain('INSERT INTO "AgentMemoryScopeProfile"');
+      expect(revision?.values).toStrictEqual([expect.any(String)]);
+      expect(yield* Schema.decodeUnknown(Schema.parseJson())(revision?.values[0])).toStrictEqual([
+        expect.objectContaining({
+          organizationId: ORGANIZATION_ID,
+          scopeKind: "circle",
+          scopeKey: CIRCLE_SCOPE_KEY,
+          teamId: "team-1",
+        }),
+      ]);
     }),
   );
 });

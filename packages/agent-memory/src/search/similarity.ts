@@ -19,9 +19,14 @@ export const memoryTokens = (text: string) =>
   HashSet.fromIterable(matchesOf(normalizeMemoryText(text).toLowerCase(), WORD_TOKEN));
 
 export const tokenJaccard = (left: HashSet.HashSet<string>, right: HashSet.HashSet<string>) => {
-  const union = HashSet.size(HashSet.union(left, right));
+  const intersection = HashSet.reduce(
+    left,
+    0,
+    (count, token) => count + (HashSet.has(right, token) ? 1 : 0),
+  );
+  const union = HashSet.size(left) + HashSet.size(right) - intersection;
 
-  return union === 0 ? 0 : HashSet.size(HashSet.intersection(left, right)) / union;
+  return union === 0 ? 0 : intersection / union;
 };
 
 const dateTokens = (text: string) =>

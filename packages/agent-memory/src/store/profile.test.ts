@@ -1,17 +1,20 @@
 import type { MemoryScope } from "#schema/index";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_MEMORY_ID,
+  FABIA_MEMBER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
+  REINTERSECT_REPOSITORY_ID,
   REINTERSECT_WORKSPACE_MEMORY_PROFILE_ID,
   SUPERSEDED_MEMORY_ID,
   SUPERSEDING_MEMORY_ID,
 } from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Clock, Effect } from "effect";
-import { getScopeProfiles, listForSummary, putScopeProfile } from "./profile";
+import { Clock, Effect, Exit } from "effect";
+import { bumpScopeRevisions, getScopeProfiles, listForSummary, putScopeProfile } from "./profile";
 
 const MEMBER_SCOPE: MemoryScope = {
   kind: "member",
@@ -19,7 +22,26 @@ const MEMBER_SCOPE: MemoryScope = {
   memberId: BRUNO_MEMBER_ID,
 };
 
+const NEW_MEMBER_SCOPE: MemoryScope = {
+  kind: "member",
+  organizationId: REINTERSECT_ORG_ID,
+  memberId: FABIA_MEMBER_ID,
+};
+
 const WORKSPACE_SCOPE: MemoryScope = { kind: "workspace", organizationId: REINTERSECT_ORG_ID };
+
+const CIRCLE_SCOPE: MemoryScope = {
+  kind: "circle",
+  organizationId: REINTERSECT_ORG_ID,
+  teamId: ALL_HANDS_TEAM_ID,
+};
+
+const REPOSITORY_SCOPE: MemoryScope = {
+  kind: "repository",
+  organizationId: REINTERSECT_ORG_ID,
+  repositoryId: REINTERSECT_REPOSITORY_ID,
+  repositoryFullName: "reintersect/reintersect",
+};
 
 const deleteSeededWorkspaceProfile = Effect.flatMap(PrismaService, (db) =>
   db.agentMemoryScopeProfile.delete({ where: { id: REINTERSECT_WORKSPACE_MEMORY_PROFILE_ID } }),
@@ -34,6 +56,146 @@ const put = (factsRevision: number, summary: string) =>
     summary,
     summaryKind: "model",
   });
+
+describe("bumpScopeRevisions", () => {
+  it.effect(
+    "bumps each distinct scope once and creates profiles with their defaults",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const memberKey = `member:${BRUNO_MEMBER_ID}`;
+
+        yield* deleteSeededWorkspaceProfile;
+        yield* db.agentMemoryScopeProfile.deleteMany({
+          where: {
+            organizationId: REINTERSECT_ORG_ID,
+            scopeKey: `circle:${ALL_HANDS_TEAM_ID}`,
+          },
+        });
+        yield* db.agentMemoryScopeProfile.update({
+          where: {
+            organizationId_scopeKey: { organizationId: REINTERSECT_ORG_ID, scopeKey: memberKey },
+          },
+          data: { updatedAt: new Date("2000-01-01T00:00:00.000Z") },
+        });
+        const memberBefore = yield* db.agentMemoryScopeProfile.findUniqueOrThrow({
+          where: {
+            organizationId_scopeKey: { organizationId: REINTERSECT_ORG_ID, scopeKey: memberKey },
+          },
+        });
+        const {
+          factsRevision: previousRevision,
+          updatedAt: previousUpdatedAt,
+          ...memberFields
+        } = memberBefore;
+
+        yield* bumpScopeRevisions([
+          REPOSITORY_SCOPE,
+          WORKSPACE_SCOPE,
+          MEMBER_SCOPE,
+          CIRCLE_SCOPE,
+          NEW_MEMBER_SCOPE,
+          MEMBER_SCOPE,
+        ]);
+
+        const profiles = yield* db.agentMemoryScopeProfile.findMany({
+          where: {
+            organizationId: REINTERSECT_ORG_ID,
+            scopeKey: {
+              in: [
+                memberKey,
+                `member:${FABIA_MEMBER_ID}`,
+                `workspace:${REINTERSECT_ORG_ID}`,
+                `circle:${ALL_HANDS_TEAM_ID}`,
+                `repository:${REINTERSECT_REPOSITORY_ID}`,
+              ],
+            },
+          },
+        });
+
+        expect(profiles).toHaveLength(5);
+        const updatedMember = profiles.find(({ scopeKey }) => scopeKey === memberKey);
+
+        expect(updatedMember?.updatedAt.getTime()).toBeGreaterThan(previousUpdatedAt.getTime());
+        expect(updatedMember).toMatchObject({
+          ...memberFields,
+          factsRevision: previousRevision + 1,
+        });
+
+        const createdProfiles = profiles.filter(({ scopeKey }) => scopeKey !== memberKey);
+
+        expect(createdProfiles).toHaveLength(4);
+        expect(
+          createdProfiles.every(
+            ({
+              factsRevision,
+              summary,
+              summaryKind,
+              summaryModel,
+              summaryVersion,
+              knowHow,
+              knowHowGeneratedAt,
+              knowHowModel,
+              knowHowVersion,
+              summarizedRevision,
+              summarizedAt,
+              refreshFailures,
+              consolidatedAt,
+              createdAt,
+              updatedAt,
+            }) =>
+              factsRevision === 1 &&
+              summary === "" &&
+              summaryKind === null &&
+              summaryModel === null &&
+              summaryVersion === null &&
+              knowHow === "" &&
+              knowHowGeneratedAt === null &&
+              knowHowModel === null &&
+              knowHowVersion === null &&
+              summarizedRevision === -1 &&
+              summarizedAt === null &&
+              refreshFailures === 0 &&
+              consolidatedAt === null &&
+              createdAt instanceof Date &&
+              updatedAt instanceof Date,
+          ),
+        ).toBe(true);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "rolls back every revision when its enclosing transaction fails",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const scopes = [MEMBER_SCOPE, WORKSPACE_SCOPE];
+        const readRevisions = () =>
+          db.agentMemoryScopeProfile.findMany({
+            where: {
+              organizationId: REINTERSECT_ORG_ID,
+              scopeKey: { in: [`member:${BRUNO_MEMBER_ID}`, `workspace:${REINTERSECT_ORG_ID}`] },
+            },
+            orderBy: { scopeKey: "asc" },
+            select: { scopeKey: true, factsRevision: true },
+          });
+        const before = yield* readRevisions();
+        const result = yield* Effect.exit(
+          db.$transaction(
+            Effect.gen(function* () {
+              yield* bumpScopeRevisions(scopes);
+              return yield* Effect.fail("roll back scope revisions");
+            }),
+          ),
+        );
+
+        expect(Exit.isFailure(result)).toBe(true);
+        expect(yield* readRevisions()).toStrictEqual(before);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+});
 
 describe("getScopeProfiles", () => {
   it.effect(

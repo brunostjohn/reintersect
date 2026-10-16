@@ -1,6 +1,6 @@
 import type { Array as EffectArrayTypes, HashSet } from "effect";
 import type { MemoryKind, MemorySalience } from "#schema/index";
-import { Array as EffectArray, Option, Order, pipe, Record } from "effect";
+import { Clock, Effect, Array as EffectArray, Option, Order, pipe, Record, Ref } from "effect";
 import { memoryTokens, tokenJaccard } from "./similarity";
 
 export interface MemoryDuplicateRow {
@@ -26,6 +26,9 @@ interface TokenisedRow<Row extends MemoryDuplicateRow> {
   readonly tokens: HashSet.HashSet<string>;
 }
 
+const COMPARISONS_PER_CHUNK = 1024;
+const COMPARISON_SLICE_MS = 5;
+
 const rootOf = (parents: Map<string, string>, id: string): string => {
   const parent = parents.get(id);
 
@@ -37,20 +40,6 @@ const unite = (parents: Map<string, string>, left: string, right: string) => {
   const rightRoot = rootOf(parents, right);
 
   if (leftRoot !== rightRoot) parents.set(rightRoot, leftRoot);
-};
-
-const linkSimilarRows = <Row extends MemoryDuplicateRow>(
-  parents: Map<string, string>,
-  tokenised: ReadonlyArray<TokenisedRow<Row>>,
-  threshold: number,
-) => {
-  tokenised.forEach((left, leftIndex) => {
-    tokenised.forEach((right, rightIndex) => {
-      if (rightIndex <= leftIndex) return;
-      if (tokenJaccard(left.tokens, right.tokens) >= threshold)
-        unite(parents, left.row.id, right.row.id);
-    });
-  });
 };
 
 const newestMillis = ({ memories }: MemoryDuplicateGroup<MemoryDuplicateRow>) =>
@@ -73,22 +62,40 @@ const byGroupWeight = Order.combine(
   Order.mapInput(Order.reverse(Order.number), newestMillis),
 );
 
-export const duplicateGroups = <Row extends MemoryDuplicateRow>({
-  maxGroups,
-  rows,
-  threshold,
-}: DuplicateGroupsOptions<Row>) => {
+export const duplicateGroups = Effect.fn("agentMemory.duplicateGroups")(function* <
+  Row extends MemoryDuplicateRow,
+>({ maxGroups, rows, threshold }: DuplicateGroupsOptions<Row>) {
   if (maxGroups <= 0) return EffectArray.empty<MemoryDuplicateGroup<Row>>();
 
   const parents = new Map<string, string>();
+  const lastYieldAt = yield* Ref.make(yield* Clock.currentTimeMillis);
 
-  Record.toEntries(EffectArray.groupBy(rows, ({ kind }) => kind)).forEach(([, kindRows]) => {
-    linkSimilarRows(
-      parents,
-      kindRows.map((row): TokenisedRow<Row> => ({ row, tokens: memoryTokens(row.text) })),
-      threshold,
+  yield* Effect.annotateCurrentSpan({ "memory.duplicate_groups.rows": rows.length });
+
+  for (const [, kindRows] of Record.toEntries(EffectArray.groupBy(rows, ({ kind }) => kind))) {
+    const tokenised = kindRows.map(
+      (row): TokenisedRow<Row> => ({ row, tokens: memoryTokens(row.text) }),
     );
-  });
+
+    for (const [leftIndex, left] of tokenised.entries()) {
+      for (const chunk of EffectArray.chunksOf(
+        tokenised.slice(leftIndex + 1),
+        COMPARISONS_PER_CHUNK,
+      )) {
+        chunk.forEach((right) => {
+          if (tokenJaccard(left.tokens, right.tokens) >= threshold)
+            unite(parents, left.row.id, right.row.id);
+        });
+
+        const now = yield* Clock.currentTimeMillis;
+
+        if (now - (yield* Ref.get(lastYieldAt)) >= COMPARISON_SLICE_MS) {
+          yield* Effect.sleep(0);
+          yield* Ref.set(lastYieldAt, yield* Clock.currentTimeMillis);
+        }
+      }
+    }
+  }
 
   return pipe(
     EffectArray.groupBy(rows, ({ id }) => rootOf(parents, id)),
@@ -103,4 +110,4 @@ export const duplicateGroups = <Row extends MemoryDuplicateRow>({
     EffectArray.sort(byGroupWeight),
     EffectArray.take(maxGroups),
   );
-};
+});

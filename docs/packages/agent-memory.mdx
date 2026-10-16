@@ -363,8 +363,13 @@ or `supersededAt > consolidatedAt`, reported as `skipped_reason: "unchanged"`.
 Grouping is deterministic and free. For every scope that changed since the last pass, the 2000
 newest current rows are grouped by `duplicateGroups`: same kind, token Jaccard at or above 0.5,
 union-find over the pairs, groups of two or more, largest first, at most 200 groups per workspace.
+`duplicateGroups` returns an Effect. It checks elapsed time every 1,024 comparisons and yields to
+the clock scheduler after at least 5 ms, allowing other worker jobs and database callbacks to run.
+That interval is a scheduling target, not a hard latency bound: tokenization and each chunk are
+synchronous. Comparisons still visit every same-kind pair and preserve grouping and ordering.
 `search/similarity.ts` holds the shared `memoryTokens`, `tokenJaccard` and `specificity` that the
 near-duplicate pass uses too, so a repeat is measured the same way before the write and long after it.
+Jaccard counts shared tokens and derives the union size without allocating intermediate sets.
 
 The model only decides. Groups go out in batches of ten on OpenRouter Luna at low reasoning effort
 with `CONSOLIDATION_PROMPT_VERSION`, and each verdict is `merge` with one canonical sentence or
@@ -1441,9 +1446,9 @@ surface names a single fact and there is no dashboard write.
 A person who wants something forgotten asks the agent, and the agent's `Forget` tool does it.
 
 The profile card reads `summarizedAt` for its "Refreshed" line and treats a non-empty `summary` as
-"has a profile". `bumpScopeRevisions` upserts and increments `factsRevision` on every scope an
-extraction run touched, whether or not a summary was written, so the row's `updatedAt` would say
-"refreshed" for a profile the model has never seen; `summarizedAt` is written only by
+"has a profile". `bumpScopeRevisions` bulk upserts and increments `factsRevision` on every scope an
+extraction run touched in deterministic order, whether or not a summary was written. That lets the
+row's `updatedAt` say "refreshed" for a profile the model has never seen; `summarizedAt` is written only by
 `putScopeProfile`, next to the summary it belongs to. A row that exists with an empty summary is a
 scope waiting for its first refresh, and the card shows its empty state.
 

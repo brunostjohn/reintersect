@@ -1,6 +1,8 @@
-import type { Prisma } from "@reintersect/database";
+import type { Prisma as PrismaTypes } from "@reintersect/database";
 import type { MemoryScope, ProfileSummaryKind, ScopeProfile } from "#schema/index";
+import { createId } from "@paralleldrive/cuid2";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { Clock, Effect, Array as EffectArray, Match, Option, pipe } from "effect";
 import { scopeKey } from "#schema/index";
 import { MEMORY_ROW_SELECT, memoryRowScope, memoryScopeColumns, toMemoryRow } from "./rows";
@@ -39,7 +41,7 @@ const PROFILE_SELECT = {
   member: { select: { user: { select: { firstName: true } } } },
   team: { select: { name: true } },
   organization: { select: { name: true } },
-} satisfies Prisma.AgentMemoryScopeProfileSelect;
+} satisfies PrismaTypes.AgentMemoryScopeProfileSelect;
 
 const UNKNOWN_MEMBER_NAME = "Teammate";
 const UNKNOWN_CIRCLE_NAME = "Circle";
@@ -62,21 +64,34 @@ export const bumpScopeRevisions = Effect.fn("agentMemory.bumpScopeRevisions")(fu
 ) {
   const db = yield* PrismaService;
 
-  yield* Effect.forEach(
-    EffectArray.dedupeWith(scopes, (left, right) => scopeKey(left) === scopeKey(right)),
-    (scope) =>
-      db.agentMemoryScopeProfile.upsert({
-        where: {
-          organizationId_scopeKey: {
-            organizationId: scope.organizationId,
-            scopeKey: scopeKey(scope),
-          },
-        },
-        create: { ...memoryScopeColumns(scope), factsRevision: 1 },
-        update: { factsRevision: { increment: 1 } },
-      }),
-    { concurrency: 1 },
-  );
+  const rows = EffectArray.dedupeWith(
+    scopes,
+    (left, right) =>
+      left.organizationId === right.organizationId && scopeKey(left) === scopeKey(right),
+  ).map((scope) => ({ ...memoryScopeColumns(scope), id: createId() }));
+
+  yield* Effect.annotateCurrentSpan({ "memory.scope_revisions.count": rows.length });
+
+  if (rows.length === 0) return;
+
+  yield* db.$executeRaw(Prisma.sql`
+    INSERT INTO "AgentMemoryScopeProfile" (
+      "id", "organizationId", "scopeKind", "scopeKey", "memberId", "teamId",
+      "repositoryId", "repositoryFullName", "factsRevision", "updatedAt"
+    )
+    SELECT
+      row."id", row."organizationId", row."scopeKind"::"AgentMemoryScopeKind",
+      row."scopeKey", row."memberId", row."teamId", row."repositoryId",
+      row."repositoryFullName", 1, (now() AT TIME ZONE 'UTC')
+    FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS row(
+      "organizationId" text, "scopeKind" text, "scopeKey" text, "memberId" text,
+      "teamId" text, "repositoryId" text, "repositoryFullName" text, "id" text
+    )
+    ORDER BY row."organizationId", row."scopeKey"
+    ON CONFLICT ("organizationId", "scopeKey") DO UPDATE SET
+      "factsRevision" = "AgentMemoryScopeProfile"."factsRevision" + 1,
+      "updatedAt" = EXCLUDED."updatedAt"
+  `);
 });
 
 export const getScopeProfiles = Effect.fn("agentMemory.getScopeProfiles")(function* ({
