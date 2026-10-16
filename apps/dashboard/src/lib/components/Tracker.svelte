@@ -1,7 +1,12 @@
 <script lang="ts">
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { mutators, queries } from "@reintersect/zero";
-  import { type FeatureFlagsIntegration, getClient, setUser } from "@sentry/sveltekit";
+  import {
+    captureException,
+    type FeatureFlagsIntegration,
+    getClient,
+    setUser,
+  } from "@sentry/sveltekit";
   import { onDestroy } from "svelte";
   import { clearAnalyticsContext, setAnalyticsContext } from "$lib/analytics";
   import { captureAppOpened } from "$lib/analytics/appOpened";
@@ -64,6 +69,7 @@
       }
 
       captureAppOpened(isDesktop.current);
+      import("$lib/hexclave").catch(captureException);
 
       const featureFlags =
         getClient()?.getIntegrationByName<FeatureFlagsIntegration>("FeatureFlags");

@@ -43,6 +43,9 @@ names the share app's origin: every service derives it (see `shareUrl` below and
 | `POSTHOG_AI_PRIVACY_MODE` | Strips prompts, outputs, reasoning and state from LLM analytics events while keeping ids, tokens, cost and latency. The bounded `tool_input`, `tool_output` and `tool_error_code` span properties survive it, because they are redacted and budgeted at the source. Defaults to `false`. |
 | `POSTHOG_AI_SOURCE` | Tags LLM analytics events with `production`, `eval`, or `local`. Defaults to `local` under `APP_STAGE=local-dev`, otherwise `production`. |
 | `POSTHOG_AI_FEEDBACK_SURVEY_ID` | UUID of the PostHog API survey that receives agent message thumbs as `survey sent` events: the Reintersect Dev survey for `dev` and `staging`, the Reintersect survey for `prod`. Unset disables survey capture; a non-UUID value is logged and ignored. |
+| `HEXCLAVE_PROJECT_ID` | Hexclave project id read by the `Hexclave` service in `@reintersect/effect`. Each backend environment needs its own Hexclave project, because a project's Better Auth integration trusts exactly one issuer. |
+| `HEXCLAVE_SECRET_SERVER_KEY` | Hexclave secret server key for the same project. Only read by a process that provides `Hexclave.Default`. |
+| `HEXCLAVE_API_URL` | Optional Hexclave API origin. Defaults to `https://api.hexclave.com`. |
 | `R2_ACCESS_KEY_ID` | Object storage access key id. |
 | `R2_SECRET_ACCESS_KEY` | Object storage secret access key. |
 | `R2_ENDPOINT` | S3-compatible object storage endpoint. |
@@ -200,6 +203,8 @@ Railway. See [Mux secrets](/operations/deployment#mux-secrets) and [Video](/arch
 | `PUBLIC_AXIOM_PROD_TOKEN` | Browser-facing Axiom production token. |
 | `PUBLIC_POSTHOG_API_TOKEN` | PostHog browser token for the Reintersect project. Used only when `APP_DEPLOYMENT_ENV` is `production`. |
 | `PUBLIC_POSTHOG_DEV_API_TOKEN` | PostHog browser token for the Reintersect Dev project. Used by staging deployments and local development, matching the backend and worker `POSTHOG_API_TOKEN` in those environments. |
+| `PUBLIC_HEXCLAVE_PROJECT_ID_PROD` | Hexclave project id for the production dashboard, whose Better Auth integration trusts the production backend's issuer and `/auth/jwks`. Used only when `APP_DEPLOYMENT_ENV` is `production`. Empty disables Hexclave analytics. |
+| `PUBLIC_HEXCLAVE_PROJECT_ID_STAGING` | Hexclave project id for every other deployed dashboard. Undeployed builds (local development, CI, `vite preview`) never start Hexclave, because Hexclave cannot fetch a local backend's JWKS. Empty disables Hexclave analytics. |
 | `PUBLIC_STRIPE_PUBLISHABLE_KEY_DEV` | Development Stripe publishable key. |
 | `PUBLIC_STRIPE_PUBLISHABLE_KEY_PROD` | Production Stripe publishable key. |
 | `PUBLIC_INTERCOM_APP_ID` | Intercom browser app id. |

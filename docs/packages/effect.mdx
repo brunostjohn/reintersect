@@ -1244,6 +1244,30 @@ is that with the `orgProfiles/<orgId>` prefix. The backend's user and workspace 
 domain logo fetch, and the chat import's workspace or server icon and re-hosted profile pictures all go
 through these helpers, so the key layout lives in one place.
 
+### Hexclave
+
+`Hexclave` (`src/services/hexclave`) talks to Hexclave's REST API (`/api/v1`) through
+`HttpClient`, decoding the wire shapes from Hexclave's published OpenAPI spec with `Schema` rather
+than using their SDK. It reads `HEXCLAVE_PROJECT_ID`, `HEXCLAVE_SECRET_SERVER_KEY`, and an optional
+`HEXCLAVE_API_URL` (default `https://api.hexclave.com`) at construction and fails with
+`HexclaveConfigurationError` when one is missing. Every request carries the server access type,
+project id, and secret server key headers. `@effect/platform` records request headers on HTTP
+spans, so each request adds `x-hexclave-secret-server-key` to `Headers.currentRedactedNames` and
+the span shows `<redacted>`. Requests are interruptible and bounded by `Effect.timeoutFail`.
+
+| Method | Purpose |
+| --- | --- |
+| `exchangeBetterAuthToken(token)` | Exchanges a Better Auth JWT for a Hexclave session through `POST /auth/external/token` with the `better-auth-integration` provider. Runs once. Returns `{ accessToken, sessionId, userId, isNewUser }` with the access token `Redacted`. |
+| `query({ sql, row, params?, timeout? })` | Runs a read-only ClickHouse query through `POST /analytics/query` and decodes each row with `row`, dropping null rows. The server timeout defaults to 10 seconds and the client waits five seconds longer. Retries retryable failures twice with jittered exponential backoff from 500 ms. |
+
+`HexclaveError { operation, reason, retryable, status?, code?, message }` classifies failures:
+401 and 403 are `Unauthorized`, 429 is `RateLimited` and retryable, 5xx is `Upstream` and
+retryable, other 4xx is `Rejected`, transport failures are `Network` and retryable, timeouts are
+`Timeout` and retryable, and undecodable bodies are `InvalidResponse`. Request encoding and invalid
+URL failures are defects. `code` carries Hexclave's `x-hexclave-known-error` header when present.
+No application layer provides `Hexclave.Default` yet: the dashboard's `@hexclave/js` performs its
+own token exchange in the browser.
+
 ### Expo push
 
 `Expo` (`services/expo.ts`) wraps `expo-server-sdk` and re-exports its message, ticket and receipt

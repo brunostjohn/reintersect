@@ -1,0 +1,79 @@
+diff --git a/dist/esm/lib/hexclave-app/apps/implementations/client-app-impl.js b/dist/esm/lib/hexclave-app/apps/implementations/client-app-impl.js
+index 627d6eafa34e0144f3cfa2b4e786a1e86fb0f290..a0c6f6afb014aa1f8103894b4d6c0a1d65bb02c9 100644
+--- a/dist/esm/lib/hexclave-app/apps/implementations/client-app-impl.js
++++ b/dist/esm/lib/hexclave-app/apps/implementations/client-app-impl.js
+@@ -504,25 +504,29 @@ var _HexclaveClientAppImplIncomplete = class _HexclaveClientAppImplIncomplete {
+ 				from: "token",
+ 				or: "anonymous-if-exists"
+ 			})) return await this._getSession();
++			if (this.isExternalAuthApp()) return null;
+ 			return (await this.getUser({ or: "anonymous" }))._internalSession;
+ 		};
++		const sendWithAnalyticsSession = async (send) => {
++			const session = await getAnalyticsSession();
++			if (session == null) return Result.ok(new Response(null, { status: 204 }));
++			return this._handleAnalyticsUploadResult(await send(session));
++		};
+ 		const recordsAnalytics = this._getAnalyticsDisabledReason() == null && isBrowserLike();
+ 		const sessionReplayOptions = getSessionReplayOptions(this._analyticsOptions);
+ 		if (recordsAnalytics && sessionReplayOptions.enabled) {
+ 			this._sessionRecorder = new SessionRecorder({
+ 				projectId: this.projectId,
+-				sendBatch: async (body, opts) => {
+-					return this._handleAnalyticsUploadResult(await this._interface.sendSessionReplayBatch(body, await getAnalyticsSession(), opts));
+-				}
++				sendBatch: async (body, opts) => sendWithAnalyticsSession((session) => this._interface.sendSessionReplayBatch(body, session, opts))
+ 			}, sessionReplayOptions);
+ 			this._sessionRecorder.start();
+ 		}
+ 		if (recordsAnalytics) {
+ 			this._eventTracker = new EventTracker({
+ 				projectId: this.projectId,
+-				sendBatch: async (body, opts) => {
+-					return this._handleAnalyticsUploadResult(await this._interface.sendAnalyticsEventBatch(body, await getAnalyticsSession(), opts));
+-				}
++				sanitizeEvent: this._analyticsOptions?.sanitizeEvent,
++				ignoreClickSelector: this._analyticsOptions?.ignoreClickSelector,
++				sendBatch: async (body, opts) => sendWithAnalyticsSession((session) => this._interface.sendAnalyticsEventBatch(body, session, opts))
+ 			});
+ 			this._eventTracker.start();
+ 		}
+diff --git a/dist/esm/lib/hexclave-app/apps/implementations/event-tracker.js b/dist/esm/lib/hexclave-app/apps/implementations/event-tracker.js
+index 57a62134c301647d6455033a124ce7853e208817..76f89df8e1ffb65e9384e29f3c7146d90ef472bc 100644
+--- a/dist/esm/lib/hexclave-app/apps/implementations/event-tracker.js
++++ b/dist/esm/lib/hexclave-app/apps/implementations/event-tracker.js
+@@ -73,6 +73,7 @@ var EventTracker = class {
+ 			const target = event.target;
+ 			if (!(target instanceof Element)) return;
+ 			if (isInsideHexclaveUi(target)) return;
++			if (this._deps.ignoreClickSelector && target.closest(this._deps.ignoreClickSelector) != null) return;
+ 			const viewportWidth = window.innerWidth;
+ 			const viewportHeight = window.innerHeight;
+ 			const pointerTargetFixed = isPointerTargetFixed(target);
+@@ -329,7 +330,7 @@ var EventTracker = class {
+ 			session_replay_segment_id: this._sessionReplaySegmentId,
+ 			batch_id: batchId,
+ 			sent_at_ms: nowMs,
+-			events
++			events: this._deps.sanitizeEvent ? events.map(this._deps.sanitizeEvent) : events
+ 		};
+ 		const res = await this._deps.sendBatch(JSON.stringify(payload), { keepalive: options.keepalive });
+ 		if (res.status === "error") {
+diff --git a/dist/session-replay-8_3WCrsZ.d.ts b/dist/session-replay-8_3WCrsZ.d.ts
+index 4eace8444c05b1c91abc2cca71a6066c79828841..2059e632eaeb79b75f16dfcfd75150d753826c7e 100644
+--- a/dist/session-replay-8_3WCrsZ.d.ts
++++ b/dist/session-replay-8_3WCrsZ.d.ts
+@@ -41,6 +41,13 @@ type AnalyticsOptions = {
+    * set `enabled: false` to opt out.
+    */
+   replays?: AnalyticsReplayOptions;
++  sanitizeEvent?: (event: AnalyticsEvent) => AnalyticsEvent;
++  ignoreClickSelector?: string;
++};
++type AnalyticsEvent = {
++  event_type: "$page-view" | "$click";
++  event_at_ms: number;
++  data: Record<string, unknown>;
+ };
+ declare function getSessionReplayOptions(analyticsOptions: AnalyticsOptions | undefined): AnalyticsReplayOptions;
+ /**

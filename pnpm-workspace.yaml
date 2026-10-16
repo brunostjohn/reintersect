@@ -48,6 +48,8 @@ minimumReleaseAgeExclude:
   # regularly younger than the 7-day cutoff.
   - 'blobatar'
   - '@blobatar/*'
+  - '@hexclave/js@1.0.130'
+  - '@hexclave/shared@1.0.130'
 
 # Electron Forge 7 resolves @electron/node-gyp from Electron's GitHub tarball.
 # Remove this after upgrading to Forge 8, which uses a registry version instead.
@@ -63,6 +65,7 @@ catalog:
   '@fontsource-variable/geist': 5.3.0
   '@fontsource-variable/geist-mono': 5.3.0
   '@fontsource/geist': 5.3.0
+  '@hexclave/js': 1.0.130
   '@types/web-push': 3.6.4
   discord-api-types: 0.38.55
   firecrawl: 4.40.0
@@ -723,6 +726,7 @@ patchedDependencies:
   react-native-ios-context-menu@3.2.1: patches/react-native-ios-context-menu@3.2.1.patch
   zeego@3.0.6: patches/zeego@3.0.6.patch
   '@effect/ai-openrouter@0.12.0': patches/@effect__ai-openrouter@0.12.0.patch
+  '@hexclave/js@1.0.130': patches/@hexclave__js@1.0.130.patch
 publicHoistPattern:
   - '*prisma*'
   - '*@babel/*'

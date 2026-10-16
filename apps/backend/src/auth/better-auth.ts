@@ -54,6 +54,7 @@ import { resolveAuthCookiePrefix } from "#auth/authCookiePrefix";
 import { resolveDevStackCookieDomain, resolveDevStackTrustedOrigins } from "#auth/devStackOrigins";
 import { resolveGoogleOAuthProxyPlugin } from "#auth/googleOAuthProxy";
 import { enforceGoogleSignup } from "#auth/googleSignup";
+import { hexclaveJwtPlugin } from "#auth/hexclaveJwt";
 import { forcedConsentPrompt, MCP_AUTHORIZE_PATH } from "#auth/mcpHooks";
 import { ensureMemberActor } from "#auth/memberActor";
 import { secondaryStorage } from "#auth/redisStorage";
@@ -221,6 +222,7 @@ export const auth = betterAuth({
       },
     }),
     waitlistPlugin(),
+    hexclaveJwtPlugin(backendUrl),
     customSession(({ user, session }) => {
       const firstName =
         "firstName" in user && typeof user.firstName === "string" ? user.firstName : null;

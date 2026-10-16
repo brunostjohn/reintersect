@@ -76,6 +76,8 @@ export const clearAnalyticsContext = () => {
   context = {};
 };
 
+export const analyticsUserId = () => context.userId ?? null;
+
 const capture = <E extends FrontendAnalyticsEvent>(event: E, ...[properties]: CaptureArgs<E>) => {
   if (!(browser && !building && isDeployed)) return;
 

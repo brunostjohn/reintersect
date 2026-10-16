@@ -52,6 +52,7 @@
     "@better-auth/sso": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@better-fetch/fetch": "catalog:",
+    "@hexclave/js": "catalog:",
     "@reintersect/chat-import": "workspace:*",
     "@reintersect/chat-structuring": "workspace:*",
     "@reintersect/discord-export": "workspace:*",

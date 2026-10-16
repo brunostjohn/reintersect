@@ -1319,6 +1319,12 @@ for rosters).
     redacts again. Replay is never created for a session that starts on a secret page, and its
     `beforeAddRecordingEvent` redacts otherwise.
   - Vercel Analytics and Speed Insights (`src/routes/+layout.ts`) redact the URL in `beforeSend`.
+  - Hexclave (`src/lib/hexclave.ts`): the patched `@hexclave/js` runs every `$page-view` and
+    `$click` through `scrubHexclaveEvent` (`src/lib/analytics/hexclaveEvents.ts`) before upload,
+    which applies `redactBearerValues` and also drops the clicked element's `text` and the `text`
+    and `title` parts of `elements_chain`, because Hexclave's tracker reads ancestors' full
+    `textContent`. Clicks inside `ph-no-capture` are never recorded (`ignoreClickSelector`).
+    Session replay stays off: the patch scrubs events only, not replay chunks.
   - TanStack Query (`bearerQueries.ts`, `src/lib/backendClient.ts`): queries and mutations whose key
     starts with `connect`, `connect-view`, `connectInvite`, `connectJoinViewer`,
     `connectSlackChannels`, `invite`, `workspaceInvite` or `authenticatedInvite` are never written

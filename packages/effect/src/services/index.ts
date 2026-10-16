@@ -25,6 +25,7 @@ export * from "./githubReferences";
 export * from "./granola";
 export * from "./granolaFoldersCache";
 export * from "./granolaReferences";
+export * from "./hexclave";
 export * from "./imageTransform";
 export * from "./integrations";
 export * from "./linearIssues";

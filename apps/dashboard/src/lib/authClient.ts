@@ -18,6 +18,7 @@ import {
   emailOTPClient,
   inferAdditionalFields,
   inferOrgAdditionalFields,
+  jwtClient,
   oidcClient,
   organizationClient,
 } from "better-auth/client/plugins";
@@ -48,6 +49,7 @@ export const auth = createAuthClient({
       subscription: true,
     }),
     oidcClient(),
+    jwtClient(),
     waitlistClient(),
     inferAdditionalFields<Auth>(),
   ],
