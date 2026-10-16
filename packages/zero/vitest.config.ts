@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
-const LOCAL_MAX_WORKERS = 2;
+const LOCAL_MAX_WORKERS = "40%";
 const maxWorkers = isCI ? Math.max(1, cpus().length - 1) : LOCAL_MAX_WORKERS;
 
 export default defineConfig({

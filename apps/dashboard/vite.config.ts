@@ -15,7 +15,7 @@ import { qrcode } from "vite-plugin-qrcode";
 import { defineConfig } from "vitest/config";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
-const LOCAL_MAX_WORKERS = 3;
+const LOCAL_MAX_WORKERS = "40%";
 const isPwaDevEnabled = process.env.PWA_DEV === "true";
 const isPwaPreview = process.env.PWA_PREVIEW === "true";
 

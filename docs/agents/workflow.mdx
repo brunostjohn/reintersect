@@ -50,6 +50,10 @@ ceremony.
 Use repository package scripts and the runtime selected by the workspace. Do not hard-code a
 machine-specific Node installation or install unpinned tools to make validation pass.
 
+Local unit tests in backend, background-jobs, dashboard, and Zero use `maxWorkers: "40%"`.
+GitHub Actions keeps its existing worker limits. The cap applies to each test run, so concurrent
+agent sessions can still add up; use `--maxWorkers=1` for a focused run when the machine is busy.
+
 ## 5. Review cross-cutting changes
 
 An independent reviewer must inspect a new package, service, public API, or a change crossing three
