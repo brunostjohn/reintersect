@@ -813,6 +813,9 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       agentMessages: {
         filter: `orgId = "${org.id}" AND (memberIds = "${member.id}" OR circleIds IN ${circleIdsFilter})`,
       },
+      appObjects: {
+        filter: `orgId = "${org.id}" AND (installKind = "workspace" OR devMemberId = "${member.id}") AND (visibility = "workspace" OR circleIds IN ${circleIdsFilter})`,
+      },
       assets: {
         filter: `orgId = "${org.id}" AND (teamId IN ${circleIdsFilter} OR ownerMemberId = "${member.id}" OR sharedWithMembers = "${member.id}" OR sharedWithCircles IN ${circleIdsFilter})`,
       },

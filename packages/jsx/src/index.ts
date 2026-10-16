@@ -1,5 +1,9 @@
 export type { ReintersectDocumentErrorPath } from "#internal/errors";
 export type {
+  ReintersectComponent,
+  ReintersectComponentResult,
+} from "#runtime/types";
+export type {
   ReintersectCodeBlockLanguage,
   ReintersectEmojiName,
   ReintersectMimeType,
@@ -16,6 +20,7 @@ export type {
 export {
   ReintersectDocumentAssetError,
   ReintersectDocumentAttributeError,
+  ReintersectDocumentComponentError,
   ReintersectDocumentCyclicChildrenError,
   ReintersectDocumentEmptyError,
   ReintersectDocumentErrorPathSchema,

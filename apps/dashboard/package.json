@@ -108,6 +108,7 @@
     "@qwik.dev/partytown": "catalog:",
     "@reintersect/agent-markdown-svelte": "workspace:*",
     "@reintersect/agent-memory": "workspace:*",
+    "@reintersect/api": "workspace:*",
     "@reintersect/backend": "workspace:*",
     "@reintersect/background-jobs": "workspace:*",
     "@reintersect/calls": "workspace:*",

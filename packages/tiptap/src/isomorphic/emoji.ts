@@ -110,6 +110,9 @@ export const emojiNodePresentation = (name: unknown) =>
 export const emojiNodeCharacter = (name: unknown) =>
   Option.map(emojiNodePresentation(name), ({ character }) => character);
 
+export const emojiNodeText = (name: unknown) =>
+  Option.getOrElse(emojiNodeCharacter(name), () => `:${name}:`);
+
 export const emojiVersionSample = (version: number) => HashMap.get(emojiVersionSamples(), version);
 
 export const emojiNameToNative = (name: string | null | undefined) =>

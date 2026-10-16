@@ -4,6 +4,7 @@ import { Array, Option, Predicate, Schema } from "effect";
 export interface StoredConnectorCall {
   readonly index: number;
   readonly toolSlug?: string;
+  readonly connectorName?: string;
   readonly successful: boolean;
   readonly error?: string;
   readonly itemCount?: number;
@@ -28,6 +29,7 @@ const storedMarker = { outputStored: Schema.Literal(true), bytes: Schema.Number 
 const StoredConnectorCallSchema = Schema.Struct({
   index: Schema.Number,
   tool_slug: Schema.optional(Schema.String),
+  connector: Schema.optional(Schema.Struct({ name: Schema.String })),
   successful: Schema.Boolean,
   error: Schema.optional(Schema.String),
   itemCount: Schema.optional(Schema.Number),
@@ -53,9 +55,10 @@ export const storedOutputOf = (output: unknown) =>
       ({ error, data }): StoredOutputView => ({
         kind: "connector",
         ...(error === undefined ? {} : { error }),
-        calls: Array.map(data.results, ({ tool_slug, ...call }) => ({
+        calls: Array.map(data.results, ({ tool_slug, connector, ...call }) => ({
           ...call,
           ...(tool_slug === undefined ? {} : { toolSlug: tool_slug }),
+          ...(connector === undefined ? {} : { connectorName: connector.name }),
         })),
       }),
     ),

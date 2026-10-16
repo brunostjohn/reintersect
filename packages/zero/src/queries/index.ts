@@ -3,7 +3,10 @@ import { type DefaultSchema, defineQueries, type QueryRegistry } from "@reinters
 import { ACTIVITY_PAGE_SIZE, activityQueries } from "#queries/activity";
 import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
 import { aiQueries } from "#queries/ai";
+import { appInstallQueries } from "#queries/appInstalls";
+import { appInvocationQueries } from "#queries/appInvocations";
 import { appStreamQueries } from "#queries/appStreams";
+import { appQueries } from "#queries/apps";
 import { callDebriefQueries } from "#queries/callDebrief";
 import { callRecapQueries } from "#queries/callRecap";
 import { callQueries } from "#queries/calls";
@@ -27,7 +30,10 @@ import { eventQueries } from "#queries/events";
 import { favouriteQueries } from "#queries/favourites";
 import { fileQueries } from "#queries/files";
 import { homeQueries } from "#queries/home";
+import { integrationBlockMirrorQueries } from "#queries/integrationBlockMirrors";
+import { integrationBlockQueries } from "#queries/integrationBlocks";
 import { integrationQueries } from "#queries/integrations";
+import { agentToolApprovalQueries, mcpConnectionQueries, mcpConnectorQueries } from "#queries/mcp";
 import { memberProfileQueries } from "#queries/memberProfile";
 import { memoryQueries } from "#queries/memories";
 import { mySearches, mySearchHistory } from "#queries/mySearches";
@@ -45,6 +51,7 @@ import { reviewCommentQueries } from "#queries/reviewComments";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 
+export type { MyAppInstallsResult, WorkspaceAppInstallsResult } from "#queries/appInstalls";
 export type { CustomEmojiPageRow } from "#queries/customEmoji";
 export type {
   DmJointDecisionRow,
@@ -78,12 +85,20 @@ export {
   type ActivityNeedsYouCountRow,
 } from "#queries/activity";
 export {
+  type AppInvocationsOpenResult,
+  type AppInvocationsOpenRow,
+  type AppInvocationsPublicPendingResult,
+  type AppInvocationsPublicPendingRow,
+  isLiveAppInvocation,
+} from "#queries/appInvocations";
+export {
   APP_STREAM_LOG_PAGE_SIZE,
   APP_STREAM_LOG_STREAMS_MAX,
   type AppStreamLogEntryResult,
   type AppStreamLogRow,
   EXCLUDED_APP_STREAMS_MAX,
 } from "#queries/appStreams";
+export { APP_VERSIONS_LIMIT, type AppDetailResult, type MyAppsResult } from "#queries/apps";
 export {
   CALL_DEBRIEF_SOURCES_MAX,
   type CallDebriefResult,
@@ -134,7 +149,11 @@ export {
 type QueryDefinitionTree = {
   activity: typeof activityQueries;
   agentEnvironmentVariables: typeof agentEnvironmentVariableQueries;
+  agentToolApprovals: typeof agentToolApprovalQueries;
   ai: typeof aiQueries;
+  appInstalls: typeof appInstallQueries;
+  appInvocations: typeof appInvocationQueries;
+  apps: typeof appQueries;
   calls: typeof callQueries & typeof callDebriefQueries;
   callRecap: typeof callRecapQueries;
   appStreams: typeof appStreamQueries;
@@ -169,8 +188,12 @@ type QueryDefinitionTree = {
   files: typeof fileQueries;
   home: typeof homeQueries;
   developer: typeof developerQueries;
+  integrationBlocks: typeof integrationBlockQueries;
+  integrationBlockMirrors: typeof integrationBlockMirrorQueries;
   integrations: typeof integrationQueries;
   memberProfile: typeof memberProfileQueries;
+  mcpConnections: typeof mcpConnectionQueries;
+  mcpConnectors: typeof mcpConnectorQueries;
   memories: typeof memoryQueries;
   videoAssets: typeof videoAssetQueries;
   videoMomentReactions: typeof videoMomentReactionQueries;
@@ -181,7 +204,11 @@ type QueryDefinitionTree = {
 export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = defineQueries({
   activity: activityQueries,
   agentEnvironmentVariables: agentEnvironmentVariableQueries,
+  agentToolApprovals: agentToolApprovalQueries,
   ai: aiQueries,
+  appInstalls: appInstallQueries,
+  appInvocations: appInvocationQueries,
+  apps: appQueries,
   calls: { ...callQueries, ...callDebriefQueries },
   callRecap: callRecapQueries,
   appStreams: appStreamQueries,
@@ -216,8 +243,12 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   files: fileQueries,
   home: homeQueries,
   developer: developerQueries,
+  integrationBlocks: integrationBlockQueries,
+  integrationBlockMirrors: integrationBlockMirrorQueries,
   integrations: integrationQueries,
   memberProfile: memberProfileQueries,
+  mcpConnections: mcpConnectionQueries,
+  mcpConnectors: mcpConnectorQueries,
   memories: memoryQueries,
   videoAssets: videoAssetQueries,
   videoMomentReactions: videoMomentReactionQueries,
@@ -225,6 +256,17 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   chatImports: chatImportQueries,
 });
 
+export type { IntegrationBlockMirrorResult } from "#queries/integrationBlockMirrors";
+export type {
+  IntegrationBlockResult,
+  IntegrationBlockTalliesResult,
+  IntegrationBlockViewerValuesResult,
+} from "#queries/integrationBlocks";
+export type {
+  AgentToolApprovalsResult,
+  MyMcpConnectionsResult,
+  WorkspaceMcpConnectorsResult,
+} from "#queries/mcp";
 export { SLACK_THREAD_REPLY_LIMIT } from "#queries/chatArchive";
 export {
   HOME_AROUND_APP_CONVERSATIONS_PER_STREAM,

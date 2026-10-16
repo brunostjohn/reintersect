@@ -2,14 +2,23 @@ import type { AgentActivityPart } from "@/components/agents/AgentToolDetail";
 import { AgentActivityRow } from "@/components/agents/AgentActivityRow";
 import { useAgentToolDetail } from "@/components/agents/AgentToolDetail";
 import { ACTIVITY_ICONS } from "@/components/agents/activityIcons";
-import { activityIcon, activityTitle, toolPartName } from "@/components/agents/agentActivityMeta";
+import {
+  activityIcon,
+  activityTitle,
+  isConnectorExecuteTool,
+  isConnectorSearchTool,
+  toolPartName,
+} from "@/components/agents/agentActivityMeta";
+import { AgentConnectorExecute } from "@/components/agents/connectors/AgentConnectorExecute";
+import { AgentSearchConnector } from "@/components/agents/connectors/AgentSearchConnector";
 import { codingActivity } from "@/lib/agents/codingLabels";
 
 interface AgentToolResultProps {
   part: AgentActivityPart;
+  conversationId?: string;
 }
 
-export const AgentToolResult = ({ part }: AgentToolResultProps) => {
+const ToolResultRow = ({ part }: AgentToolResultProps) => {
   const name = toolPartName(part);
   const detail = useAgentToolDetail(part);
   const coding = codingActivity(part);
@@ -32,4 +41,21 @@ export const AgentToolResult = ({ part }: AgentToolResultProps) => {
       {detail}
     </AgentActivityRow>
   );
+};
+
+export const AgentToolResult = ({ part, conversationId }: AgentToolResultProps) => {
+  const name = toolPartName(part);
+
+  if (isConnectorExecuteTool(name))
+    return (
+      <AgentConnectorExecute
+        part={part}
+        conversationId={conversationId}
+        fallback={<ToolResultRow part={part} />}
+      />
+    );
+  if (isConnectorSearchTool(name))
+    return <AgentSearchConnector part={part} fallback={<ToolResultRow part={part} />} />;
+
+  return <ToolResultRow part={part} />;
 };

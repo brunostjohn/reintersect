@@ -3,9 +3,9 @@ import type { PartActivity, ToolMetadataEntry } from "./activity";
 import type { ChainPart, PartByType } from "./types";
 import { TOOL_PART_STATES } from "@reintersect/database/agentFixtures";
 import { describe, expect, it } from "vitest";
+import { getConnectionActivity } from "$lib/components/agents/integrations/connectionActivity";
 import {
   getAddTodoActivity,
-  getConnectionActivity,
   getMarkTodoDoneActivity,
   getMultiChoiceActivity,
   getMultiExecuteToolSlugs,

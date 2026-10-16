@@ -8,6 +8,7 @@ import { resolve } from "$app/paths";
 import { analytics, type SignInMethod } from "$lib/analytics";
 import { auth } from "$lib/authClient";
 import { connectInviteDestination, followConnectInvite } from "$lib/components/auth/connectInvite";
+import { safeReturnPath } from "$lib/components/auth/returnPath";
 import { getAuthRedirectDestination } from "$lib/components/authGuard/decision";
 import { createAuthQuery } from "$lib/components/authQuery";
 import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding/useOnboardingFlow.svelte";
@@ -26,12 +27,18 @@ export interface SignInCompletionInput {
 interface SignedInRoute {
   readonly connectInvite: string | null | undefined;
   readonly pendingInviteId: string | undefined;
+  readonly returnPath: Option.Option<string>;
 }
 
 const SESSION_FAILED_COPY = {
   email_otp: m.auth_sign_in_failed(),
   google: m.auth_google_sign_in_failed(),
 } satisfies Record<SignInMethod, string>;
+
+const externalContinuation = (continueTo: string | null | undefined) =>
+  Option.fromNullable(continueTo).pipe(
+    Option.filter((url) => url !== "" && Option.isNone(safeReturnPath(url))),
+  );
 
 export const createSignInCompletion = () => {
   const queryClient = useQueryClient();
@@ -61,7 +68,7 @@ export const createSignInCompletion = () => {
     }
   };
 
-  const routeSignedIn = async ({ connectInvite, pendingInviteId }: SignedInRoute) => {
+  const routeSignedIn = async ({ connectInvite, pendingInviteId, returnPath }: SignedInRoute) => {
     await queryClient.invalidateQueries({ queryKey: ["authContext"] });
     const { data } = await authQuery.refetch();
     const connectDestination = connectInviteDestination(data);
@@ -71,7 +78,10 @@ export const createSignInCompletion = () => {
       return;
     }
 
-    await goto(resolve(getAuthRedirectDestination(data, pendingInviteId).targetPath));
+    const destination = getAuthRedirectDestination(data, pendingInviteId).targetPath;
+    const returnTo = Option.filter(returnPath, () => destination === "/");
+
+    await goto(Option.getOrElse(returnTo, () => resolve(destination)));
   };
 
   const complete = async ({
@@ -104,14 +114,17 @@ export const createSignInCompletion = () => {
       },
     );
 
-    if (continueTo) {
-      await leaveAppForUrl(continueTo);
+    const leaveTo = externalContinuation(continueTo);
+
+    if (Option.isSome(leaveTo)) {
+      await leaveAppForUrl(leaveTo.value);
       return;
     }
 
     await routeSignedIn({
       connectInvite,
       pendingInviteId: Option.isSome(accepted) ? undefined : (inviteId ?? undefined),
+      returnPath: safeReturnPath(continueTo),
     });
   };
 

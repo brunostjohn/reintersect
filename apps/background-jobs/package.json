@@ -20,6 +20,7 @@
     "build:task": "bun run build.ts",
     "email:test": "infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- bun run src/scripts/sendTestEmails.ts",
     "evals": "bun run src/evals/evalCli.ts",
+    "evals:connected-tools": "APP_ENV=development APP_STAGE=local-dev infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- sh -c 'env DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" bun run src/evals/evalCli.ts connected-tools \"$@\"' sh",
     "evals:echo-replay": "APP_ENV=development APP_STAGE=local-dev infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- sh -c 'env DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" MEILISEARCH_URL=\"${STACK_MEILISEARCH_URL:-$MEILISEARCH_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" bun run src/evals/evalCli.ts calls echo-replay \"$@\"' sh",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
@@ -52,6 +53,14 @@
     "./services/codingSandboxRuntimeLive": {
       "types": "./src/exports/services/codingSandboxRuntimeLive.ts",
       "default": "./src/exports/services/codingSandboxRuntimeLive.ts"
+    },
+    "./ai/approvals": {
+      "types": "./src/ai/approvals/types.ts",
+      "default": "./src/ai/approvals/types.ts"
+    },
+    "./ai/integrations": {
+      "types": "./src/ai/tools/integrations/schemas.ts",
+      "default": "./src/ai/tools/integrations/schemas.ts"
     },
     "./meilisearchDocuments": {
       "types": "./src/exports/meilisearchDocuments.ts",
@@ -210,6 +219,7 @@
     "@livekit/rtc-node": "catalog:",
     "@lokesh.dhakar/quantize": "1.4.0",
     "@reintersect/agent-memory": "workspace:*",
+    "@reintersect/api": "workspace:*",
     "@reintersect/chat-import": "workspace:*",
     "@reintersect/chat-structuring": "workspace:*",
     "@reintersect/copy": "workspace:*",

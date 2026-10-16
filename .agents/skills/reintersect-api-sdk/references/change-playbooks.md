@@ -36,6 +36,21 @@ Preserve this flow:
   for the authenticated API; only the app stream client forwards a caller-supplied key.
 - Preserve fiber interruption and convert caller `AbortSignal` cancellation to `AbortError`.
 
+## Change an app piece, component or delivery type
+
+1. Change the wire schema in `packages/api/src/apps` first (delivery data, result, manifest entry,
+   error leaf), keeping requests strict and results forward-compatible.
+2. Update the Promise piece in `packages/sdk/src/app` and its Effect twin in `src/effect`; both must
+   produce the same manifest and wire output.
+3. For a new component, add the `ui*` node and attrs in `packages/tiptap/src/isomorphic/blockUi`,
+   regenerate the SDK mirrors (`node packages/tiptap/scripts/generateBlockUiIcons.mjs`), then add
+   the component in `src/components` with typed props.
+4. Extend the testing kit so the new behaviour is observable (`src/testing`), and add a type test
+   (`*.typecheck.tsx`) for every new type-level guarantee.
+5. Update `docs-public/` (the guide, the component or protocol reference, and `docs-public/api-reference`
+   for endpoints) and `docs/packages/sdk.mdx`. Run `node docs-public/scripts/check-sdk-imports.mjs`.
+6. If the backend must change too, follow `reintersect-apps`.
+
 ## Change API-key settings
 
 - Creation derives user, member, workspace, access policy, prefix, and expiry policy server-side.

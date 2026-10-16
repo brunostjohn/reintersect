@@ -14,6 +14,8 @@ import { queries } from "@reintersect/zero";
 import { Option } from "effect";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { Blobatar } from "@/components/Blobatar";
+import { AppMark } from "@/components/blocks/core/AppMark";
+import { useInstalledApps } from "@/components/blocks/core/useInstalledApps";
 import { ExternalPersonAvatar } from "@/components/connect/ExternalPersonAvatar";
 import { externalAuthor } from "@/components/connect/externalAuthor";
 import { ReintersectGlyph } from "@/components/content/ReintersectGlyph";
@@ -112,6 +114,23 @@ const AgentConversationMention = ({ attrs, id }: ResolvedMentionProps) => {
   );
 };
 
+const AppMention = ({ attrs }: { attrs: MentionNodeAttrs }) => {
+  const { byInstallId } = useInstalledApps();
+  const app = attrs.id === null ? undefined : byInstallId(attrs.id);
+
+  return (
+    <MentionChip
+      attrs={attrs}
+      label={mentionFallbackLabel(attrs)}
+      leading={
+        <ChipGlyph>
+          <AppMark src={app?.iconUrl} size="chip" />
+        </ChipGlyph>
+      }
+    />
+  );
+};
+
 export const ContentMention = ({ attrs }: { attrs: MentionNodeAttrs }) => {
   const { id } = attrs;
   if (attrs.itemType === "reintersect") {
@@ -127,6 +146,7 @@ export const ContentMention = ({ attrs }: { attrs: MentionNodeAttrs }) => {
       />
     );
   }
+  if (attrs.itemType === "app") return <AppMention attrs={attrs} />;
   if (id === null) return <StaticMention attrs={attrs} />;
   if (attrs.itemType === "person") return <PersonMention attrs={attrs} id={id} />;
   if (attrs.itemType === "circle") return <CircleMention attrs={attrs} id={id} />;

@@ -3,7 +3,12 @@
 
 import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
 import type {
+  IntegrationInsertTarget,
+  IntegrationReferencePlacement,
+} from "#svelte/editor/suggestions/slashMenu/integration/types.ts";
+import type {
   ExternalReferenceAdapter,
+  IntegrationReferencePasteAdapter,
   ResolvedCallShare,
 } from "#svelte/nodes/externalReference/index.ts";
 import type { SendSurface } from "./sendBehaviorContext";
@@ -154,6 +159,7 @@ const setup = (
   content = "<p></p>",
   host: Partial<ExternalReferenceAdapter> = {},
   surface: SendSurface = "comments",
+  extraContexts: ReadonlyArray<readonly [unknown, unknown]> = [],
 ) => {
   const pending = Promise.withResolvers<ExternalReferenceDetails>();
   const onSend = vi.fn();
@@ -169,6 +175,7 @@ const setup = (
   const contexts = new Map<unknown, unknown>([
     [EXTERNAL_REFERENCE_ADAPTER_KEY, adapter],
     [SEND_BEHAVIOR_CONTEXT_KEY, { sendsOnEnter: () => true }],
+    ...extraContexts,
   ]);
   const editorId = `paste-reference-${editors.length}`;
   const editor = new Editor({
@@ -872,5 +879,139 @@ describe("reference paste menu", () => {
     expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ display: "chip", method: "away", url: WEB_URL }),
     );
+  });
+});
+
+const PASTE_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/integration-reference-paste-adapter");
+const INSERT_TARGET_KEY = Symbol.for("@reintersect/tiptap/integration-insert-target");
+const DEPLOY_URL = "https://deploys.example.com/acme/dpl_1";
+const DEPLOY_PLACEMENT = { identifier: "app_deploys:deployment:dpl_1", url: DEPLOY_URL };
+const CIRCLE: IntegrationInsertTarget = { kind: "circle", circleId: "circle-1" };
+
+const appClaims = (claimable = true) => {
+  const answer = Promise.withResolvers<IntegrationReferencePlacement | undefined>();
+  const claim = vi.fn<IntegrationReferencePasteAdapter["claim"]>(() => answer.promise);
+  const contexts: ReadonlyArray<readonly [unknown, unknown]> = [
+    [PASTE_ADAPTER_KEY, { claimable, claim } satisfies IntegrationReferencePasteAdapter],
+    [INSERT_TARGET_KEY, () => CIRCLE],
+  ];
+
+  const answerWith = async (placement: IntegrationReferencePlacement | undefined) => {
+    answer.resolve(placement);
+    await answer.promise;
+    await Promise.resolve();
+    await Promise.resolve();
+    flushSync();
+  };
+
+  return { claim, contexts, answerWith };
+};
+
+describe("reference paste menu with installed apps", () => {
+  it("offers the app reference once an installed app claims the link", async () => {
+    const { answerWith, claim, contexts } = appClaims();
+    const { adapter, inline, menu, paste, press } = setup("<p></p>", {}, "comments", contexts);
+
+    expect(paste(DEPLOY_URL)).toBe(true);
+    expect(menu()).not.toBeNull();
+    expect(claim).toHaveBeenCalledExactlyOnceWith({ url: DEPLOY_URL, target: CIRCLE });
+
+    await answerWith(DEPLOY_PLACEMENT);
+    press("Enter");
+
+    expect(inline()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: {
+        provider: "integration",
+        identifier: DEPLOY_PLACEMENT.identifier,
+        url: DEPLOY_URL,
+        title: "deploys.example.com/acme/dpl_1",
+      },
+    });
+    expect(adapter.resolve).not.toHaveBeenCalled();
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "integration",
+      source: "paste_url",
+      display: "chip",
+      method: "keyboard",
+      url: DEPLOY_URL,
+    });
+  });
+
+  it("lands an early choice as the app reference once the app answers", async () => {
+    const { answerWith, contexts } = appClaims();
+    const { editor, inline, menu, paste, press } = setup("<p></p>", {}, "comments", contexts);
+    paste(DEPLOY_URL);
+
+    press("ArrowDown");
+    press("Enter");
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([linked(DEPLOY_URL)]);
+
+    await answerWith(DEPLOY_PLACEMENT);
+
+    expect(editor.getJSON().content?.[0]).toMatchObject({
+      type: "referenceBlock",
+      attrs: { provider: "integration", identifier: DEPLOY_PLACEMENT.identifier },
+    });
+  });
+
+  it("falls back to the web reference when no app claims the link", async () => {
+    const { answerWith, contexts } = appClaims();
+    const { adapter, inline, paste, press } = setup("<p></p>", {}, "comments", contexts);
+    paste(DEPLOY_URL);
+
+    await answerWith(undefined);
+    press("Enter");
+
+    expect(inline()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { provider: "web", url: DEPLOY_URL, title: null },
+    });
+    expect(adapter.resolve).toHaveBeenCalledWith(expect.objectContaining({ provider: "web" }));
+  });
+
+  it("lands a withheld link chosen early as a plain link chip and looks up its title", async () => {
+    const { answerWith, contexts } = appClaims();
+    const { adapter, inline, paste, press } = setup("<p></p>", {}, "comments", contexts);
+    paste(DEPLOY_URL);
+    press("Enter");
+
+    await answerWith(undefined);
+
+    expect(inline()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { provider: "web", url: DEPLOY_URL, title: null },
+    });
+    expect(adapter.resolve).toHaveBeenCalledWith(expect.objectContaining({ provider: "web" }));
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ provider: "web", display: "chip", method: "keyboard" }),
+    );
+  });
+
+  it("keeps the built-in menu when no installed app declares a reference", () => {
+    const { claim, contexts } = appClaims(false);
+    const { inline, paste, press } = setup("<p></p>", {}, "comments", contexts);
+    paste(WEB_URL);
+
+    press("Enter");
+
+    expect(claim).not.toHaveBeenCalled();
+    expect(inline()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { provider: "web", url: WEB_URL },
+    });
+  });
+
+  it("never asks apps about a link a built-in provider owns", () => {
+    const { claim, contexts } = appClaims();
+    const { inline, paste, press } = setup("<p></p>", {}, "comments", contexts);
+    paste(LINEAR_URL);
+
+    press("Enter");
+
+    expect(claim).not.toHaveBeenCalled();
+    expect(inline()?.[0]).toMatchObject({ attrs: { provider: "linear" } });
   });
 });

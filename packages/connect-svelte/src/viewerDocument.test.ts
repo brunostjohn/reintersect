@@ -72,6 +72,24 @@ describe("viewerDocument", () => {
     ]);
   });
 
+  it("keeps integration blocks for their node views", () => {
+    const block = {
+      type: "integrationBlock",
+      attrs: {
+        blockId: "block_1",
+        appId: "app_1",
+        blockType: "deploy",
+        title: "Deploy web",
+        summary: "Ships main to production.",
+      },
+    };
+
+    expect(render(block, paragraph({ type: "text", text: "Done." })).content).toEqual([
+      block,
+      paragraph({ type: "text", text: "Done." }),
+    ]);
+  });
+
   it("leaves agent blocks out at any depth", () => {
     const done = paragraph({ type: "text", text: "Done." });
 

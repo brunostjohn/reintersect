@@ -1,34 +1,38 @@
-import type { ReintersectChild, ReintersectElement } from "./types";
+import type { ReintersectComponentResult } from "#runtime/types";
+import type { ReintersectChild, ReintersectElement, RuntimeProps } from "./types";
 
-declare const __REINTERSECT_JSX_NAMESPACE__: string | undefined;
+const NO_CHILDREN: ReadonlyArray<ReintersectChild> = Object.freeze([]);
 
-const REINTERSECT_ELEMENT_FAMILY_SYMBOL = Symbol.for("@reintersect/jsx/element-family");
-const REINTERSECT_JSX_NAMESPACE =
-  typeof __REINTERSECT_JSX_NAMESPACE__ === "string"
-    ? __REINTERSECT_JSX_NAMESPACE__
-    : "@reintersect/jsx";
+export const REINTERSECT_ELEMENT_SYMBOL = Symbol.for("@reintersect/jsx/element");
 
-export const REINTERSECT_ELEMENT_SYMBOL = Symbol.for(`${REINTERSECT_JSX_NAMESPACE}/element`);
+export type StructuralElementKind = "catalog" | "fragment" | "intrinsic" | "mark" | "node";
 
-export type InternalElementKind = "fragment" | "intrinsic" | "mark" | "node";
-
-export interface InternalElement extends ReintersectElement {
+export interface StructuralElement extends ReintersectElement {
   readonly children: ReadonlyArray<ReintersectChild>;
-  readonly kind: InternalElementKind;
+  readonly kind: StructuralElementKind;
   readonly name: string;
   readonly properties: unknown;
 }
 
+export interface ComponentElement extends ReintersectElement {
+  readonly children: ReadonlyArray<ReintersectChild>;
+  readonly kind: "component";
+  readonly name: string;
+  readonly properties: unknown;
+  readonly type: (props: never) => ReintersectComponentResult;
+}
+
+export type InternalElement = ComponentElement | StructuralElement;
+
 interface CreateElementOptions {
   readonly children?: ReintersectChild;
-  readonly kind: InternalElementKind;
+  readonly kind: StructuralElementKind;
   readonly name: string;
   readonly properties?: unknown;
 }
 
 const createElement = ({ children, kind, name, properties = {} }: CreateElementOptions) =>
   Object.freeze({
-    [REINTERSECT_ELEMENT_FAMILY_SYMBOL]: true,
     [REINTERSECT_ELEMENT_SYMBOL]: true,
     children: Object.freeze(children === undefined ? [] : [children]),
     kind,
@@ -51,18 +55,30 @@ export const createIntrinsicElement = (
   children?: ReintersectChild,
 ) => createElement({ children, kind: "intrinsic", name, properties });
 
+export const createCatalogElement = (name: string, props: object) => {
+  const { children, ...properties } = props as RuntimeProps;
+  return createElement({ children, kind: "catalog", name, properties });
+};
+
+export const createComponentElement = (
+  type: (props: never) => ReintersectComponentResult,
+  properties: unknown,
+) =>
+  Object.freeze({
+    [REINTERSECT_ELEMENT_SYMBOL]: true,
+    children: NO_CHILDREN,
+    kind: "component",
+    name: type.name || "anonymous",
+    properties,
+    type,
+  }) as unknown as ReintersectElement;
+
 export const isReintersectElement = (value: unknown): value is ReintersectElement =>
   typeof value === "object" &&
   value !== null &&
   REINTERSECT_ELEMENT_SYMBOL in value &&
   (value as { readonly [REINTERSECT_ELEMENT_SYMBOL]?: unknown })[REINTERSECT_ELEMENT_SYMBOL] ===
     true;
-
-export const isReintersectElementFromAnotherRuntime = (value: unknown) =>
-  typeof value === "object" &&
-  value !== null &&
-  REINTERSECT_ELEMENT_FAMILY_SYMBOL in value &&
-  !isReintersectElement(value);
 
 export const inspectElement = (element: ReintersectElement): InternalElement =>
   element as InternalElement;

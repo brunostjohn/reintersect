@@ -46,7 +46,7 @@
     );
 
   const showsMentionGlyph = (itemType: string) =>
-    itemType !== "person" && itemType !== "reintersect";
+    itemType !== "person" && itemType !== "reintersect" && itemType !== "app";
 </script>
 
 <div class={cn("relative", className)}>

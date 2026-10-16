@@ -4,7 +4,7 @@ import { createFragmentElement } from "./ast";
 /**
  * Chooses authoring content using JavaScript truthiness.
  *
- * @remarks `Show` is evaluated immediately and adds no node to the document.
+ * @remarks `Show` is evaluated when the document renders and adds no node to the document.
  *
  * @example
  * ```tsx
@@ -24,7 +24,7 @@ export const Show = <Value>({ children, fallback, when }: ShowProps<Value>): Rei
 /**
  * Maps a readonly collection into transparent authoring content.
  *
- * @remarks `For` is evaluated immediately and adds no node to the document.
+ * @remarks `For` is evaluated when the document renders and adds no node to the document.
  *
  * @example
  * ```tsx

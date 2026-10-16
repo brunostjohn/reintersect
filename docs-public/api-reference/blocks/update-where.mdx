@@ -1,0 +1,38 @@
+---
+title: "Update blocks by state"
+description: "Merge state into every block of one type whose state matches."
+api: "PATCH /v0/blocks"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+Shallow-merges `state` into every block of `type` created by your install whose state matches
+`stateMatch`, and re-renders each. Final blocks are skipped.
+
+Authenticate with an install token that has the `blocks:write` scope.
+
+## Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `type` | `string` | Yes | The block type. |
+| `stateMatch` | `object` | Yes | Up to 8 top-level state keys with scalar values. |
+| `state` | `object` | Yes | Top-level keys to set on every match. |
+
+## Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `updatedCount` | `number` | How many blocks changed. |
+
+## Errors
+
+| `_tag` | Status | Cause |
+| --- | --- | --- |
+| `ReintersectAppScopeMissingError` | 403 | The install lacks `blocks:write`. |
+| `ReintersectAppBlockTypeUnknownError` | 422 | The installed version has no block of this type. |
+| `ReintersectAppBlockStateInvalidError` | 422 | The merged state would be invalid. |
+
+With the SDK, call `reintersect.blocks.updateWhere(TaskBlock, { stateMatch: { status: "doing" }, state: { status: "done" } })`.

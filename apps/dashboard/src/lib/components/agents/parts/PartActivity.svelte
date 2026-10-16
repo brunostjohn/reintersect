@@ -12,6 +12,7 @@
   import CheckCircleIcon from "@lucide/svelte/icons/circle-check";
   import CircleHelpIcon from "@lucide/svelte/icons/circle-help";
   import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
+  import Clock3Icon from "@lucide/svelte/icons/clock-3";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import FileCodeIcon from "@lucide/svelte/icons/file-code";
   import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
@@ -27,11 +28,14 @@
   import PencilRulerIcon from "@lucide/svelte/icons/pencil-ruler";
   import PlugZapIcon from "@lucide/svelte/icons/plug-zap";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import ServerIcon from "@lucide/svelte/icons/server";
+  import ShieldQuestionIcon from "@lucide/svelte/icons/shield-question";
   import SmileIcon from "@lucide/svelte/icons/smile";
   import SquareTerminalIcon from "@lucide/svelte/icons/square-terminal";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import UploadIcon from "@lucide/svelte/icons/upload";
   import { Shimmer } from "@reintersect/ui";
+  import { AppLogo } from "$lib/components/apps";
   import { ToolkitLogo } from "$lib/components/connections";
   import ShortcodeText from "$lib/components/ui/ShortcodeText.svelte";
 
@@ -50,6 +54,8 @@
 >
   {#if activity.icon.type === "alert"}
     <TriangleAlertIcon class="text-destructive size-4 shrink-0" />
+  {:else if activity.icon.type === "approval"}
+    <ShieldQuestionIcon class="text-foreground size-4 shrink-0" />
   {:else if activity.icon.type === "ban"}
     <BanIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "brain"}
@@ -62,8 +68,21 @@
     <CameraIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "check"}
     <CheckCircleIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "clock"}
+    <Clock3Icon class="size-4 shrink-0" />
   {:else if activity.icon.type === "connection"}
     <PlugZapIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "connector"}
+    {#if activity.icon.appId && activity.icon.iconAssetId}
+      <AppLogo
+        appId={activity.icon.appId}
+        name={activity.icon.name}
+        iconAssetId={activity.icon.iconAssetId}
+        class="size-4"
+      />
+    {:else}
+      <ServerIcon class="size-4 shrink-0" />
+    {/if}
   {:else if activity.icon.type === "dot"}
     <CircleIcon class="size-2 shrink-0 fill-current" />
   {:else if activity.icon.type === "eye"}

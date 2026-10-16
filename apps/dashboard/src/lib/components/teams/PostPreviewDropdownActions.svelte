@@ -25,6 +25,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import IntegrationMessageActionItems from "$lib/components/editor/integrations/IntegrationMessageActionItems.svelte";
   import { usePublicLink } from "$lib/components/publicLinks/usePublicLink.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
@@ -251,8 +252,8 @@
     </DropdownContextMenu.Item>
   {/if}
 
-  <DropdownContextMenu.Separator />
   {#if hasConversationActions}
+    <DropdownContextMenu.Separator />
     {#if canDecide}
       <DropdownContextMenu.Item
         closeOnSelect
@@ -307,9 +308,15 @@
         </DropdownContextMenu.Item>
       {/if}
     {/if}
-    <DropdownContextMenu.Separator />
   {/if}
+  <IntegrationMessageActionItems
+    messageId={post.id}
+    postId={post.id}
+    {teamSlug}
+    writable={canActOnConversation}
+  />
 
+  <DropdownContextMenu.Separator />
   <DropdownContextMenu.Item
     closeOnSelect
     disabled={!readState.canToggle}

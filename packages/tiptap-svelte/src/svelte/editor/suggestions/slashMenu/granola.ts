@@ -7,6 +7,7 @@ import { granolaSearchQuery } from "./searchQueries";
 export const granolaSlashCommand: ReferenceSlashCommand = {
   provider: "granola",
   item: {
+    kind: "reference",
     title: m.editor_references_granola_provider_label(),
     description: m.editor_slash_granola_description(),
     alias: ["granola", "note", "meeting"],

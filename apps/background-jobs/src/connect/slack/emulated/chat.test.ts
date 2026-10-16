@@ -10,13 +10,25 @@ import {
   SLACK_EMULATOR_CONNECT_APP,
   SlackEmulator,
 } from "@reintersect/effect/test/slackEmulator";
-import { textDocument } from "@reintersect/tiptap/isomorphic";
+import {
+  documentNode,
+  paragraphNode,
+  textDocument,
+  textNode,
+} from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, BRUNO_MEMBER_ID, REINTERSECT_ORG_ID, runMutator } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, type HashSet, Option } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { structuringSettings } from "#circleChat/config";
 import { loadTargets } from "#circleChat/load/request";
+import {
+  BLOCK_SUMMARY_AT_INSERT,
+  connectBlockNode,
+  renderConnectBlock,
+  seedConnectBlock,
+  seedConnectBlockApp,
+} from "#connect/blocks/testFixtures";
 import {
   CONNECTION_ID,
   connectEmulatedChannel,
@@ -30,7 +42,7 @@ import {
   postFromSlack,
   SLACK_PEER_ID,
 } from "./fixtures";
-import { deliveryStates, hostPosts } from "./host";
+import { chatInHost, deliveryStates, hostPosts } from "./host";
 
 const BOT = SLACK_EMULATOR_CONNECT_APP.botUserId;
 
@@ -449,6 +461,49 @@ describe("Connect 1:1 in a chat circle: Reintersect into Slack", () => {
           expect.stringContaining("Signed off."),
         ]);
         expect(object.replicas).toEqual([{ chatAnchorId: launch }]);
+      }).pipe(Effect.provide(EmulatedChatConnectLayer)),
+    EMULATED_FLOW_TIMEOUT,
+  );
+
+  it.live(
+    "shows a block in a chat message with its live summary and follows the block's changes",
+    () =>
+      Effect.gen(function* () {
+        const emulator = yield* SlackEmulator;
+
+        const { channelId } = yield* connectEmulatedChannel;
+        const app = yield* seedConnectBlockApp(REINTERSECT_ORG_ID);
+        const blockId = createId();
+        const { commentId } = yield* chatInHost(
+          documentNode([
+            paragraphNode([textNode("Vote before Thursday.")]),
+            connectBlockNode(app, blockId),
+          ]),
+        );
+
+        yield* seedConnectBlock({
+          app,
+          id: blockId,
+          teamId: HOST_TEAM_ID,
+          postId: null,
+          commentId,
+          summary: "Ship web? Two of three voted.",
+        });
+        yield* drainConnect;
+
+        const [posted] = botMessages(yield* emulator.history(channelId));
+        const shown = JSON.stringify(posted?.blocks);
+
+        yield* renderConnectBlock({ id: blockId, summary: "Ship web? Approved." });
+        yield* drainConnect;
+
+        const edited = yield* emulator.message(channelId, posted?.ts ?? "");
+
+        expect(shown).toContain("Ship web? Two of three voted.");
+        expect(shown).not.toContain(BLOCK_SUMMARY_AT_INSERT);
+        expect(Option.map(edited, ({ blocks }) => JSON.stringify(blocks))).toEqual(
+          Option.some(expect.stringContaining("Ship web? Approved.")),
+        );
       }).pipe(Effect.provide(EmulatedChatConnectLayer)),
     EMULATED_FLOW_TIMEOUT,
   );

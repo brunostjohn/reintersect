@@ -4,7 +4,7 @@ import { ACTOR_IDENTITY_SELECT, type Prisma } from "@reintersect/database";
 import { getChatMessagePermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { formatActorName } from "#ai/tools/lib";
 import { appendPollResults } from "#polls/results";
 import { CONNECT_LOCAL_AUTHOR_KINDS } from "#services/connectedCircles";
@@ -142,6 +142,7 @@ const replyTarget = ({ circleId, reply, sharedOnly }: ReplyTargetOptions) =>
 interface ResolveReplyOptions {
   readonly attachments?: ReadonlyArray<AttachmentSummary>;
   readonly circleId?: string;
+  readonly integrationBlocks?: HashMap.HashMap<string, string>;
   readonly pollResults?: ReadonlyArray<{ readonly text: string }>;
   readonly postId: string;
   readonly reply: ReplyRow;
@@ -152,6 +153,7 @@ interface ResolveReplyOptions {
 export const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* ({
   attachments = [],
   circleId,
+  integrationBlocks = HashMap.empty(),
   pollResults = [],
   postId,
   reply,
@@ -160,6 +162,7 @@ export const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(functio
 }: ResolveReplyOptions) {
   const content = yield* convertToPlainText("comments", reply.content as JSONContent, {
     assetMarkers: true,
+    integrationBlocks,
   });
   const replyTo = Option.getOrUndefined(yield* replyTarget({ circleId, reply, sharedOnly }));
 

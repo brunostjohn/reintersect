@@ -13,6 +13,7 @@ import {
   decodeAgentBlockAttrs,
 } from "#isomorphic/agentBlock/attrs.ts";
 import { CODE_BLOCK_COLLAPSE_LINES } from "#isomorphic/codeBlock/languages.ts";
+import { INTEGRATION_BLOCK } from "#isomorphic/integrationBlock/attrs.ts";
 import { PollAttrsSchema } from "#isomorphic/poll/attrs.ts";
 import {
   parseAspectRatio,
@@ -64,6 +65,7 @@ const TABLE_HEADER_ROW_HEIGHT = 44;
 const TABLE_BODY_ROW_HEIGHT = 37;
 const TABLE_FRAME_HEIGHT = 8;
 export const REFERENCE_BLOCK_HEIGHT = 132;
+export const INTEGRATION_BLOCK_HEIGHT = 160;
 const EMBED_BLOCK_MARGIN = 24;
 const EMBED_LANDSCAPE_ASPECT_RATIO = 16 / 9;
 const EMBED_PORTRAIT_MAX_HEIGHT = 520;
@@ -245,6 +247,8 @@ export const estimateBlockHeight = (
       return tableHeight(node);
     case AGENT_BLOCK:
       return agentBlockBodyHeight(node) + (first ? 0 : AGENT_BLOCK_GAP);
+    case INTEGRATION_BLOCK:
+      return INTEGRATION_BLOCK_HEIGHT;
     case "poll":
       return Option.match(Schema.decodeUnknownOption(PollAttrsSchema)(node.attrs), {
         onNone: () => 180,

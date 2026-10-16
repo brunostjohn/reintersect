@@ -192,6 +192,13 @@ const frequentCrons = [
     schedulerId: "force-release-stuck-generations-frequent",
   },
   {
+    jobId: "expire-stuck-app-invocations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "expire-stuck-app-invocations-frequent",
+  },
+  {
     jobId: "poll-granola-notes",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
@@ -292,6 +299,27 @@ const frequentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-activity-frequent",
+  },
+  {
+    jobId: "mcp-tool-snapshot-sweep",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 35, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "mcp-tool-snapshot-sweep-hourly",
+  },
+  {
+    jobId: "integration-block-pending-sweep",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 15, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "integration-block-pending-sweep-hourly",
+  },
+  {
+    jobId: "integration-block-image-sweep",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 45, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "integration-block-image-sweep-hourly",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
@@ -430,6 +458,20 @@ export const nightlyCrons = [
     schedulerId: "reindex-links-in-meilisearch-nightly",
   },
   {
+    jobId: "reindex-app-objects-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 55, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-app-objects-in-meilisearch-nightly",
+  },
+  {
+    jobId: "sync-connector-tool-catalog",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { onlyWhenEmpty: false },
+    schedule: dailyAt({ hour: 22, minute: 58, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sync-connector-tool-catalog-nightly",
+  },
+  {
     jobId: "reconcile-image-transforms",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: { drain: false },
@@ -449,6 +491,13 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 23, minute: 20, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "consolidate-circle-structure-nightly",
+  },
+  {
+    jobId: "prune-app-delivery-payloads",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 23, minute: 20, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "prune-app-delivery-payloads-nightly",
   },
   {
     jobId: "extract-circle-chat-smalltalk-memory",
@@ -515,6 +564,13 @@ export const localDevelopmentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "force-release-stuck-generations-frequent",
+  },
+  {
+    jobId: "expire-stuck-app-invocations",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "expire-stuck-app-invocations-frequent",
   },
   {
     jobId: "resolve-connector-resources",

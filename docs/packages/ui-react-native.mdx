@@ -17,6 +17,10 @@ The root entrypoint also exports `NAV_THEME`, a React Navigation theme derived f
 
 `lib/themeTokens.ts` holds the pure tokens (`THEME`, `BRAND`, `BRAND_DARK`, `hslWithAlpha`, `hslToRgb`) with no React Native or navigation imports, so node-side consumers such as style derivation and Vitest can import them; native-only pieces such as `NAV_THEME` live in `lib/theme.ts`. `BRAND` is `brand-600` from the Tailwind preset: use it wherever a native API needs the brand colour as a literal (tab bar icons, navigation tints) instead of hardcoding a hex. `hslWithAlpha` turns the space-separated `hsl(h s% l%)` tokens into comma-separated `hsla()` so an alpha can be applied.
 
+The status tones `info`, `success`, `warning` and `done` (each with a `-foreground`) and `chart-1` to `chart-5` mirror the web values in `config/tailwind-config/styles.css`, in `globals.css`, the preset and `THEME` together. The web chart tokens are grayscale `oklch`; the native ones are their sRGB grays in `hsl`.
+
+App blocks use their own tokens, mirrored from the web's [Block UI tokens](/packages/tailwind-config#block-ui-tokens). `globals.css` declares `--tone-{neutral,info,success,warning,danger}-ink` with the web's HSL values and the preset exposes them as `tone.*` colours (`text-tone-info`). `THEME` carries `toneNeutralInk`, `toneInfoInk`, `toneSuccessInk`, `toneWarningInk` and `toneDangerInk` for code that needs a literal colour, and `blockChart1` to `blockChart5`, the sRGB grays of the web's `--block-chart-*` slots (light `hsl(0 0% 9%)` to `hsl(0 0% 50.2%)`, dark `hsl(0 0% 98%)` to `hsl(0 0% 46.7%)`), which `components/blocks/data/chart` reads per series slot so block charts match on both platforms.
+
 `lib/constants.ts` only derives the `dev` flag (used for Sentry); the service URL table lives in `apps/mobile/lib/constants.ts`. It reads `EXPO_PUBLIC_APP_STAGE` and `EXPO_PUBLIC_IN_E2E`, because `EXPO_PUBLIC_*` variables are the only ones babel-preset-expo inlines into release bundles.
 
 ## Guidelines

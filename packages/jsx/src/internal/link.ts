@@ -1,3 +1,4 @@
+import type { ReintersectDocumentMark } from "#internal/types";
 import { Array, pipe } from "effect";
 
 const FIRST_PRINTABLE_CHARACTER_CODE = 32;
@@ -26,3 +27,9 @@ export const unsafeHrefReason = (href: string) => {
     ? ("unsupported-protocol" as const)
     : undefined;
 };
+
+export const makeLinkMark = (href: string, title: string | null = null) =>
+  ({
+    attrs: { class: null, href, rel: "noopener noreferrer nofollow", target: "_blank", title },
+    type: "link",
+  }) satisfies ReintersectDocumentMark;

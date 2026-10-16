@@ -28,6 +28,11 @@
       "./messages/{locale}/palette.json",
       "./messages/{locale}/home.json",
       "./messages/{locale}/mobile.json",
+      "./messages/{locale}/mobile-blocks-frame.json",
+      "./messages/{locale}/mobile-blocks-data.json",
+      "./messages/{locale}/mobile-blocks-actions.json",
+      "./messages/{locale}/mobile-blocks-inputs.json",
+      "./messages/{locale}/mobile-blocks-host.json",
       "./messages/{locale}/circles.json",
       "./messages/{locale}/circles-apps.json",
       "./messages/{locale}/dms.json",
@@ -98,7 +103,19 @@
       "./messages/{locale}/member-card.json",
       "./messages/{locale}/circle-about.json",
       "./messages/{locale}/member-profile.json",
-      "./messages/{locale}/people.json"
+      "./messages/{locale}/people.json",
+      "./messages/{locale}/integration-blocks.json",
+      "./messages/{locale}/app-commands.json",
+      "./messages/{locale}/app-invocations.json",
+      "./messages/{locale}/chat-app-actions.json",
+      "./messages/{locale}/integration-blocks-frame.json",
+      "./messages/{locale}/integration-blocks-data.json",
+      "./messages/{locale}/integration-blocks-interactive.json",
+      "./messages/{locale}/integration-references.json",
+      "./messages/{locale}/apps.json",
+      "./messages/{locale}/apps-install.json",
+      "./messages/{locale}/mcp-connectors.json",
+      "./messages/{locale}/agent-approvals.json"
     ]
   }
 }

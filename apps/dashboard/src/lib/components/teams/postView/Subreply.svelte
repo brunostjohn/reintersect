@@ -10,10 +10,13 @@
   import { SUBREPLY_IMAGE_COLUMN } from "@reintersect/tiptap-svelte/imageColumns";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import BoardAppInvocations from "$lib/components/circleChat/apps/invocations/BoardAppInvocations.svelte";
   import {
     INTERNAL_REPLY_CORNERS_CLASS,
     INTERNAL_REPLY_SURFACE_CLASS,
   } from "$lib/components/connect/internalReplySurface";
+  import { provideHostedIntegrationBlocks } from "$lib/components/editor/adapters/hostedIntegrationBlocks";
+  import { hostedIntegrationBlocksOf } from "$lib/components/editor/adapters/integrationBlockRows";
   import { ActorAvatar, hoverCardMemberId, MemberHoverCard } from "$lib/components/identity";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
@@ -44,6 +47,7 @@
 
   const auth = useAuthContext();
   provideReplyReferenceHost(() => reply.id);
+  provideHostedIntegrationBlocks(() => hostedIntegrationBlocksOf(reply));
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
   const hover = useHover(() => interactive.ready);
@@ -175,6 +179,7 @@
             {/if}
 
             {#if !isEditing}
+              <BoardAppInvocations target={{ kind: "reply", id: reply.id }} class="pl-8" />
               <ReplyReactionList {reply} {teamId} live={interactive.ready} class="p-0 pl-8" />
             {/if}
           </div>

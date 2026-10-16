@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { cn } from "@reintersect/ui-react-native";
 import { Option } from "effect";
 import { View } from "react-native";
+import { BlockRow } from "@/components/blocks/host/rowHost";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { authorIdentity, authorName, hasAuthorChip } from "@/components/posts/AuthorIdentity";
 import { CommentReactions } from "@/components/posts/CommentReactions";
@@ -16,7 +17,12 @@ import { useMyMemberId } from "@/lib/member";
 
 type ReplyAuthor = Reply["author"];
 
+const REPLY_BODY_INSET_PX = 50;
+
+const SUBREPLY_BODY_INSET_PX = 82;
+
 interface ReplyCardInnerProps {
+  rowKey: string | undefined;
   threadAuthor: ReplyAuthor | undefined;
   highlighted: boolean;
   blockStart: boolean;
@@ -37,6 +43,7 @@ const cardTone = ({ highlighted, selected, internal }: CardToneOptions) => {
 };
 
 const ReplyCardInner = ({
+  rowKey,
   threadAuthor,
   highlighted,
   blockStart,
@@ -104,12 +111,18 @@ const ReplyCardInner = ({
                 menuTitle={name}
                 onReply={targetThread}
               />
-              <TextReactionBody
-                content={reply.content as JSONContent}
-                reactions={reply.reactions}
-                className={cn("my-0.5 px-3", isSubreply && "pl-11")}
-                textClassName="text-[17px] leading-[25px]"
-              />
+              <BlockRow
+                rowKey={rowKey}
+                inset={isSubreply ? SUBREPLY_BODY_INSET_PX : REPLY_BODY_INSET_PX}
+                blocks={reply.integrationBlocks}
+              >
+                <TextReactionBody
+                  content={reply.content as JSONContent}
+                  reactions={reply.reactions}
+                  className={cn("my-0.5 px-3", isSubreply && "pl-11")}
+                  textClassName="text-[17px] leading-[25px]"
+                />
+              </BlockRow>
               <ReplyHint postId={post.id} replyId={reply.id} />
             </View>
           </NativeContextMenu>
@@ -132,6 +145,7 @@ const ReplyCardInner = ({
 };
 
 export interface ReplyCardProps {
+  rowKey?: string;
   reply: Reply;
   threadAuthor?: ReplyAuthor;
   highlighted?: boolean;
@@ -140,6 +154,7 @@ export interface ReplyCardProps {
 }
 
 export const ReplyCard = ({
+  rowKey,
   reply,
   threadAuthor,
   highlighted = false,
@@ -148,6 +163,7 @@ export const ReplyCard = ({
 }: ReplyCardProps) => (
   <ReplyProvider reply={reply}>
     <ReplyCardInner
+      rowKey={rowKey}
       threadAuthor={threadAuthor}
       highlighted={highlighted}
       blockStart={blockStart}

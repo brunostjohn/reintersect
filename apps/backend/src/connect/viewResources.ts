@@ -11,6 +11,7 @@ import { loadViewCustomEmoji } from "./viewCustomEmoji";
 import { loadViewDecisions } from "./viewDecisions";
 import { loadViewVideoResources, viewFileResources } from "./viewFileResources";
 import { loadVisibleFiles, referencedFileIds } from "./viewFiles";
+import { loadViewIntegrationBlocks } from "./viewIntegrationBlocks";
 import { loadViewLinkPreviews, viewScreenStudioMedia } from "./viewLinks";
 import { loadViewMentions } from "./viewMentions";
 import { collectViewNodes, customEmojiIdsOf } from "./viewNodes";
@@ -63,31 +64,33 @@ export const loadViewResources = Effect.fn("connect.view.resources")(function* (
       String.startsWith("video/")(file.mimeType),
     );
 
-  const [videos, customEmoji, mentions, quotes, calls, previews, why] = yield* Effect.all(
-    [
-      loadViewVideoResources({
-        context,
-        videos: Array.filterMap(
-          Array.filter(Array.dedupe([...nodes.fileIds, ...mediaIds]), isVideo),
-          (id) => HashMap.get(visible, id),
-        ),
-      }),
-      loadViewCustomEmoji({
-        orgId: circle.orgId,
-        emojiIds: [
-          ...nodes.customEmojiIds,
-          ...customEmojiIdsOf(Array.map(items, ({ title }) => title)),
-          ...Array.flatMap(items, ({ reactions }) => reactionCustomEmojiIds(reactions)),
-        ],
-      }),
-      loadViewMentions({ context, mentions: nodes.mentions }),
-      loadViewQuotes({ context, quotes: nodes.quotes, videos: visible }),
-      loadViewCalls({ context, callIds: [...callIds, ...referencedCallIds(documents)] }),
-      loadViewLinkPreviews({ context, items }),
-      loadViewReferenceWhy({ context, items }),
-    ],
-    { concurrency: 7 },
-  );
+  const [videos, customEmoji, mentions, quotes, calls, previews, why, integrationBlocks] =
+    yield* Effect.all(
+      [
+        loadViewVideoResources({
+          context,
+          videos: Array.filterMap(
+            Array.filter(Array.dedupe([...nodes.fileIds, ...mediaIds]), isVideo),
+            (id) => HashMap.get(visible, id),
+          ),
+        }),
+        loadViewCustomEmoji({
+          orgId: circle.orgId,
+          emojiIds: [
+            ...nodes.customEmojiIds,
+            ...customEmojiIdsOf(Array.map(items, ({ title }) => title)),
+            ...Array.flatMap(items, ({ reactions }) => reactionCustomEmojiIds(reactions)),
+          ],
+        }),
+        loadViewMentions({ context, mentions: nodes.mentions }),
+        loadViewQuotes({ context, quotes: nodes.quotes, videos: visible }),
+        loadViewCalls({ context, callIds: [...callIds, ...referencedCallIds(documents)] }),
+        loadViewLinkPreviews({ context, items }),
+        loadViewReferenceWhy({ context, items }),
+        loadViewIntegrationBlocks({ context, items }),
+      ],
+      { concurrency: 8 },
+    );
 
   const chat = Array.filterMap(items, ({ id, replica }) =>
     Option.map(viewChatContext(replica), (origin) => [id, origin] as const),
@@ -126,6 +129,7 @@ export const loadViewResources = Effect.fn("connect.view.resources")(function* (
     chat: Record.fromEntries(chat),
     screenStudio: viewScreenStudioMedia({ context, items }),
     calls,
+    integrationBlocks,
   } satisfies ConnectViewResources;
 });
 

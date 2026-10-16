@@ -151,6 +151,41 @@ const ConnectViewChatContextSchema = Schema.Struct({
   originChannelName: Schema.String,
 });
 
+const ConnectViewIntegrationBlockTallySchema = Schema.Struct({
+  input: Schema.String,
+  value: Schema.String,
+  count: Schema.Int,
+});
+
+const ConnectViewIntegrationBlockSchema = Schema.Struct({
+  app: Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    iconUrl: Schema.NullOr(Schema.String).annotations({
+      description: "The app icon on the public Apollo CDN, or null without an icon",
+    }),
+    workspaceName: Schema.NullOr(Schema.String).annotations({
+      description:
+        "The workspace the block came from when it is another workspace's snapshot, else null",
+    }),
+  }),
+  tree: ConnectViewDocumentSchema.annotations({
+    description:
+      "The block's public tree as the viewer shows it, without audience-restricted parts, action references or mention ids",
+  }),
+  summary: Schema.String,
+  revision: Schema.Int,
+  final: Schema.Boolean,
+  tallies: Schema.Array(ConnectViewIntegrationBlockTallySchema).annotations({
+    description:
+      "Counts for choice groups whose results the host shows and that are not anonymous, without voters",
+  }),
+  assets: Schema.Record({
+    key: resourceKey("Asset id from an image assetId or a person avatarAssetId in the tree"),
+    value: Schema.String,
+  }),
+});
+
 export const ConnectViewResourcesSchema = Schema.Struct({
   files: Schema.Record({
     key: resourceKey("FileUpload id from image, file and video node attrs.id"),
@@ -221,6 +256,13 @@ export const ConnectViewResourcesSchema = Schema.Struct({
     ),
     value: ConnectViewCallSchema,
   }),
+  integrationBlocks: Schema.optionalWith(
+    Schema.Record({
+      key: resourceKey("IntegrationBlock id from integrationBlock node attrs.blockId"),
+      value: ConnectViewIntegrationBlockSchema,
+    }),
+    { default: () => ({}) },
+  ),
 });
 
 export type ConnectViewResources = Schema.Schema.Type<typeof ConnectViewResourcesSchema>;

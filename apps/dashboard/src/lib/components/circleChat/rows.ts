@@ -17,6 +17,8 @@ import type {
 } from "./types";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { Array, Match, Option, pipe, Schema } from "effect";
+import { invokedByOf } from "$lib/components/circleChat/apps/invocations/invokedBy";
+import { hostedIntegrationBlocksOf } from "$lib/components/editor/adapters/integrationBlockRows";
 import { groupReactionActors, teamReactionActor } from "$lib/components/reactions/reactionActors";
 import { isGifContent, messageContent, trayItems, uploadOrder, withoutUploads } from "./rowContent";
 import {
@@ -114,6 +116,8 @@ export const messageRow = (
     ),
     hint: replyHint(message.hint),
     run: messageRun(message, context),
+    invocation: invokedByOf(message.appInvocationResult, context.viewerId),
+    integrationBlocks: hostedIntegrationBlocksOf(message),
   };
 };
 

@@ -2,11 +2,7 @@ import { HttpServerRequest, KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
-import {
-  ComposioConnectedAccountsCause,
-  ComposioError,
-  ComposioSessionCause,
-} from "@reintersect/effect/errors";
+import { ComposioConnectedAccountsCause, ComposioError } from "@reintersect/effect/errors";
 import { Composio, Integrations, RedisClientService } from "@reintersect/effect/services";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Option, Schema } from "effect";
@@ -60,19 +56,40 @@ const ownedAccount = {
   params: { client_secret: "very-secret" },
 };
 
-const authorizeFailure = (statusCode?: number) => {
+const linkFailure = (statusCode?: number) => {
   const upstream = Object.assign(new Error("No auth configs found for toolkit linear"), {
     ...(statusCode !== undefined && { statusCode }),
   });
 
   return new ComposioError({
-    cause: new ComposioSessionCause({
-      message: "Failed to authorize toolkit for session",
-      operation: "session.authorize",
+    cause: new ComposioConnectedAccountsCause({
+      message: "Failed to create connected account link",
+      operation: "connectedAccounts.link",
       originalError: Option.some(upstream),
     }),
   });
 };
+
+interface AuthConfigStub {
+  readonly id: string;
+  readonly status: "ENABLED" | "DISABLED";
+  readonly authScheme: string;
+  readonly toolkit: { readonly slug: string };
+}
+
+interface LinkCall {
+  readonly userId: string;
+  readonly authConfigId: string;
+  readonly callbackUrl: string | undefined;
+  readonly allowMultiple: boolean | undefined;
+}
+
+const enabledAuthConfig = (toolkit: string): AuthConfigStub => ({
+  id: `ac_${toolkit}`,
+  status: "ENABLED",
+  authScheme: "OAUTH2",
+  toolkit: { slug: toolkit },
+});
 
 interface UpstreamToolkitPage {
   readonly items: unknown[];
@@ -83,28 +100,30 @@ interface ComposioStubOptions {
   accounts?: unknown[];
   workspaceAccounts?: unknown[];
   listFails?: boolean;
-  onCreate?: (userId: string) => void;
   toolkitItems?: unknown[];
   toolkitPageAt?: (index: number) => UpstreamToolkitPage;
   onListRaw?: (cursor: string | undefined) => void;
   onDelete?: (id: string) => void;
-  onAuthorize?: (toolkit: string, callbackUrl: string | undefined) => void;
-  authorizeStatusCode?: number;
-  authorizeFails?: boolean;
+  authConfigsFor?: (toolkit: string) => ReadonlyArray<AuthConfigStub>;
+  onCreateAuthConfig?: (toolkit: string, type: string) => void;
+  onLink?: (call: LinkCall) => void;
+  linkStatusCode?: number;
+  linkFails?: boolean;
 }
 
 const composioStub = ({
   accounts = [ownedAccount],
   workspaceAccounts = [],
   listFails = false,
-  onCreate,
   toolkitItems = [],
   toolkitPageAt,
   onListRaw,
   onDelete,
-  onAuthorize,
-  authorizeStatusCode,
-  authorizeFails = false,
+  authConfigsFor = (toolkit) => [enabledAuthConfig(toolkit)],
+  onCreateAuthConfig,
+  onLink,
+  linkStatusCode,
+  linkFails = false,
 }: ComposioStubOptions = {}) => {
   const upstreamCalls = { count: 0 };
 
@@ -131,6 +150,44 @@ const composioStub = ({
 
         return Effect.succeed({ success: true });
       },
+      link: ({
+        userId,
+        authConfigId,
+        options,
+      }: {
+        userId: string;
+        authConfigId: string;
+        options?: { callbackUrl?: string; allowMultiple?: boolean };
+      }) => {
+        onLink?.({
+          userId,
+          authConfigId,
+          callbackUrl: options?.callbackUrl,
+          allowMultiple: options?.allowMultiple,
+        });
+
+        return linkFails
+          ? Effect.fail(linkFailure(linkStatusCode))
+          : Effect.succeed({
+              id: `ca_new_${authConfigId}`,
+              status: "INITIATED",
+              redirectUrl: `https://auth/${authConfigId}`,
+            });
+      },
+    },
+    authConfigs: {
+      list: ({ toolkit }: { toolkit: string }) =>
+        Effect.succeed({ items: authConfigsFor(toolkit), nextCursor: null, totalPages: 1 }),
+      create: (toolkit: string, { type }: { type: string }) => {
+        onCreateAuthConfig?.(toolkit, type);
+
+        return Effect.succeed({
+          id: `ac_managed_${toolkit}`,
+          authScheme: "OAUTH2",
+          isComposioManaged: true,
+          toolkit,
+        });
+      },
     },
     toolkits: {
       getBySlug: (slug: string) =>
@@ -146,25 +203,9 @@ const composioStub = ({
             : toolkitPageAt(index),
         );
       },
-      authorize: () => Effect.die(new Error("BeginConnection must authorize through a session")),
+      authorize: () => Effect.die(new Error("BeginConnection must link a connected account")),
     },
-    create: (userId: string) => {
-      onCreate?.(userId);
-
-      return Effect.succeed({
-        authorize: ({ toolkit, callbackUrl }: { toolkit: string; callbackUrl?: string }) => {
-          onAuthorize?.(toolkit, callbackUrl);
-
-          return authorizeFails
-            ? Effect.fail(authorizeFailure(authorizeStatusCode))
-            : Effect.succeed({
-                id: `ca_new_${toolkit}`,
-                status: "INITIATED",
-                redirectUrl: `https://auth/${toolkit}`,
-              });
-        },
-      });
-    },
+    create: () => Effect.die(new Error("BeginConnection must not open a tool-router session")),
   } as unknown as Composio);
 };
 
@@ -418,18 +459,30 @@ describe("ConnectionsRPC BeginConnection", () => {
     );
 
   it.effect(
-    "authorizes through a tool-router session rather than the project auth config",
+    "links the member's account on the toolkit's enabled auth config",
     Effect.fn(function* () {
-      const authorized: string[] = [];
+      const linked: LinkCall[] = [];
+      const created: string[] = [];
 
       const result = yield* callBegin(
-        composioStub({ onAuthorize: (t) => authorized.push(t) }),
+        composioStub({
+          onLink: (call) => linked.push(call),
+          onCreateAuthConfig: (toolkit) => created.push(toolkit),
+        }),
       ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)));
 
-      expect(authorized).toEqual(["notion"]);
+      expect(linked).toEqual([
+        {
+          userId: MEMBER_ID,
+          authConfigId: "ac_notion",
+          callbackUrl: undefined,
+          allowMultiple: true,
+        },
+      ]);
+      expect(created).toEqual([]);
       expect(result).toMatchObject({
-        connectedAccountId: "ca_new_notion",
-        redirectUrl: "https://auth/notion",
+        connectedAccountId: "ca_new_ac_notion",
+        redirectUrl: "https://auth/ac_notion",
         status: "INITIATED",
         ownedProvider: null,
       });
@@ -437,12 +490,54 @@ describe("ConnectionsRPC BeginConnection", () => {
   );
 
   it.effect(
+    "skips disabled and other apps' auth configs and creates a managed one when none fits",
+    Effect.fn(function* () {
+      const linked: LinkCall[] = [];
+      const created: Array<readonly [string, string]> = [];
+
+      yield* callBegin(
+        composioStub({
+          authConfigsFor: (toolkit) => [
+            { ...enabledAuthConfig(toolkit), id: "ac_disabled", status: "DISABLED" },
+            { ...enabledAuthConfig("other"), id: "ac_other" },
+          ],
+          onCreateAuthConfig: (toolkit, type) => created.push([toolkit, type]),
+          onLink: (call) => linked.push(call),
+        }),
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)));
+
+      expect(created).toEqual([["notion", "use_composio_managed_auth"]]);
+      expect(linked.map(({ authConfigId }) => authConfigId)).toEqual(["ac_managed_notion"]);
+    }),
+  );
+
+  it.effect(
+    "links a custom app such as Context7 on the token auth config it was registered with",
+    Effect.fn(function* () {
+      const linked: LinkCall[] = [];
+      const created: Array<readonly [string, string]> = [];
+
+      yield* callBegin(
+        composioStub({
+          authConfigsFor: (toolkit) => [
+            { ...enabledAuthConfig(toolkit), id: "ac_context7", authScheme: "BEARER_TOKEN" },
+          ],
+          onCreateAuthConfig: (toolkit, type) => created.push([toolkit, type]),
+          onLink: (call) => linked.push(call),
+        }),
+        "context7_mcp",
+      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)));
+
+      expect(created).toEqual([]);
+      expect(linked.map(({ authConfigId }) => authConfigId)).toEqual(["ac_context7"]);
+    }),
+  );
+
+  it.effect(
     "uses a fixed native callback for the authenticated mobile scope and leaves web unchanged",
     Effect.fn(function* () {
       const callbacks: Array<string | undefined> = [];
-      const stub = composioStub({
-        onAuthorize: (_toolkit, callbackUrl) => callbacks.push(callbackUrl),
-      });
+      const stub = composioStub({ onLink: ({ callbackUrl }) => callbacks.push(callbackUrl) });
       const begin = (scope: "member" | "workspace", mobile: boolean) =>
         runHandler("BeginConnection", stub, (handler) =>
           (
@@ -478,9 +573,10 @@ describe("ConnectionsRPC BeginConnection", () => {
   it.effect(
     "reports a rejected toolkit as not connectable and keeps Composio's reason",
     Effect.fn(function* () {
-      const error = yield* callBegin(
-        composioStub({ authorizeFails: true, authorizeStatusCode: 400 }),
-      ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)), Effect.flip);
+      const error = yield* callBegin(composioStub({ linkFails: true, linkStatusCode: 400 })).pipe(
+        Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)),
+        Effect.flip,
+      );
 
       expect(error._tag).toBe("ConnectionError");
       expect(error.cause._tag).toBe("ConnectionNotConnectableCause");
@@ -491,7 +587,7 @@ describe("ConnectionsRPC BeginConnection", () => {
   it.effect(
     "reports a failure Composio did not attribute to the request as upstream",
     Effect.fn(function* () {
-      const error = yield* callBegin(composioStub({ authorizeFails: true })).pipe(
+      const error = yield* callBegin(composioStub({ linkFails: true })).pipe(
         Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)),
         Effect.flip,
       );
@@ -503,17 +599,17 @@ describe("ConnectionsRPC BeginConnection", () => {
   it.effect(
     "starts our own OAuth flow for a toolkit we own instead of a Composio-managed one",
     Effect.fn(function* () {
-      const authorized: string[] = [];
+      const linked: LinkCall[] = [];
       const begun: string[] = [];
 
       const result = yield* callBegin(
-        composioStub({ onAuthorize: (t) => authorized.push(t) }),
+        composioStub({ onLink: (call) => linked.push(call) }),
         "github",
         { onIntegrationBegin: (provider) => begun.push(provider) },
       ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID)));
 
       expect(begun).toEqual(["Github"]);
-      expect(authorized).toEqual([]);
+      expect(linked).toEqual([]);
       expect(result).toStrictEqual({
         connectedAccountId: null,
         redirectUrl: "https://owned/github",
@@ -830,13 +926,13 @@ describe("ConnectionsRPC workspace scope", () => {
   );
 
   it.effect(
-    "authorizes a workspace-scoped connection on the workspace composio user",
+    "links a workspace-scoped connection on the workspace composio user",
     Effect.fn(function* () {
-      const created: string[] = [];
+      const linked: string[] = [];
 
       const result = yield* runHandler(
         "BeginConnection",
-        composioStub({ onCreate: (userId) => created.push(userId) }),
+        composioStub({ onLink: ({ userId }) => linked.push(userId) }),
         (handler) =>
           (
             handler as unknown as (payload: {
@@ -846,19 +942,19 @@ describe("ConnectionsRPC workspace scope", () => {
           )({ toolkitSlug: "posthog", scope: "workspace" }),
       ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "admin")));
 
-      expect(created).toEqual(["workspace-org_1"]);
-      expect(result.connectedAccountId).toBe("ca_new_posthog");
+      expect(linked).toEqual(["workspace-org_1"]);
+      expect(result.connectedAccountId).toBe("ca_new_ac_posthog");
     }),
   );
 
   it.effect(
     "refuses a workspace-scoped connection from a plain member",
     Effect.fn(function* () {
-      const created: string[] = [];
+      const linked: string[] = [];
 
       const error = yield* runHandler(
         "BeginConnection",
-        composioStub({ onCreate: (userId) => created.push(userId) }),
+        composioStub({ onLink: ({ userId }) => linked.push(userId) }),
         (handler) =>
           (
             handler as unknown as (payload: {
@@ -869,7 +965,7 @@ describe("ConnectionsRPC workspace scope", () => {
       ).pipe(Effect.provideService(CurrentPaid, paidFor(MEMBER_ID, "member")), Effect.flip);
 
       expect(error._tag).toBe("UnauthorizedError");
-      expect(created).toEqual([]);
+      expect(linked).toEqual([]);
     }),
   );
 

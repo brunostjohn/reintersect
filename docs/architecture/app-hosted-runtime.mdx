@@ -1,0 +1,80 @@
+---
+title: "Hosted runtime"
+description: "How Reintersect-hosted apps are built, uploaded, deployed to Workers for Platforms, dispatched to, given credentials, and logged."
+---
+
+A hosted app (`App.hosting = Hosted`) runs on Cloudflare: published versions as scripts in a Workers
+for Platforms namespace, previews as Dynamic Workers loaded from R2. The Workers themselves are
+[`apps/app-runtime`](/apps/app-runtime); the backend side is `packages/effect/src/services/apps/runtime`
+(`AppRuntime`, `CloudflareAppsClient`, `AppHostedRoutes`, `AppRuntimeLogs`) and
+`apps/backend/src/apps/runtime` (callbacks). Customer docs: `docs-public/hosting/reintersect-hosted.mdx`.
+
+## Build and upload
+
+`reintersect deploy` builds the app with esbuild for `workerd` (conditions `workerd`, `worker`,
+`browser`; at most 10 MB) and sends the bundle with the manifest to `POST /v0/apps/:appId/versions`.
+The backend stores the bundle in R2 by its SHA-256 (`<sha>.mjs` in `app-bundles` or
+`app-bundles-staging`) and records `bundleSha` and the SDK's pinned `compatDate` on the
+`AppVersion`.
+
+## Releases
+
+| Version | Where it runs |
+| --- | --- |
+| Preview | Not deployed. The dispatcher loads the bundle from R2 into a Dynamic Worker on demand, keyed by version, bundle sha and an env digest, so a changed preview env var loads a fresh worker. Only the deploying member's dev install runs it. |
+| Published | Deployed as script `app_<appId>_v<number>` to `apps-prod` (`apps-staging`) with tags `app-<id>`, `ws-<org>` and `version-<id>`, compatibility flag `nodejs_compat`, and the env bindings. |
+
+Production publishes deploy before they publish (`apps/backend/src/apps/registry/hostedPublish.ts`):
+the version is staged as `Superseded` without `publishedAt`, the script is deployed, and only then
+is the version promoted and installs rolled. A failed deploy leaves the live version alone and a
+rerun reuses the staged version. Changing a production env var redeploys the live scripts
+(`AppRuntime.redeployApp`); archiving an app deletes its scripts by tag (`AppRuntime.kill`).
+
+## Bindings
+
+Every script gets `REINTERSECT_BASE_URL`, `REINTERSECT_APP_CLIENT_ID`,
+`REINTERSECT_APP_SIGNING_SECRET` and `REINTERSECT_HOSTED=1`, plus the app's env vars for the
+environment (secrets opened from `AppEnvVar` with `AppSecretsEncryption`). The SDK uses
+`REINTERSECT_HOSTED` to pick hosted behaviour. A preview's signing secret is derived from the app's
+(`previewWebhookSecrets`), and its env comes from the `preview-env` callback, which answers only for
+an active dev install running that preview. The client secret is never bound.
+
+## Dispatch
+
+`AppDeliveryTransport` sends a hosted install's deliveries to
+`https://dispatch.<root>/i/<installId>/reintersect` (published) or `/p/<versionId>/reintersect`
+(preview), with the Standard Webhooks headers plus `reintersect-dispatch` (HMAC with
+`APP_DISPATCH_HMAC_KEY`) and `reintersect-dispatch-target` (script or preview bundle, install,
+version, egress hosts). A dev install whose version has no bundle (a `reintersect dev` sync) goes
+through the [dev relay](/architecture/app-deliveries#dev-relay) instead.
+
+Inbound HTTP to `<slug>.reintersect.app` reaches the app's routes after the dispatcher asks the
+backend's `inbound-target` callback which script serves that slug.
+
+## Egress and credentials
+
+Outbound requests from app code pass the gateway (`egressDenial`): `https`, default port, no URL
+credentials, no private or metadata addresses, and only the manifest's `egress` hosts plus the API
+host. On API calls the gateway asks the backend's `egress-credentials` callback for headers with
+`{ installId, appId, versionId, host }` and an optional `reintersect-install-request` hint (the
+install named by `reintersect.forInstall`). The backend mints an install token only when the install
+belongs to the app, is `Active`, and runs the calling version (a preview only for a dev install);
+otherwise it withholds credentials. Answers are cached for at most 60 seconds per version.
+
+Credentials are injected for the Reintersect API host only. Third-party APIs get whatever headers
+the app sets from its own env secrets.
+
+## Logs and limits
+
+`AppTail` and the gateway's tail batch `console.*` lines and exceptions per request and post them to
+the `logs` callback; `AppRuntimeLogs` keeps up to 500 entries per app in Redis for seven days, read
+by `reintersect logs` and Settings → Developer → Apps → Logs. Limits per request: 50 ms CPU (200 ms
+under `/mcp`) and 50 subrequests; interactive deliveries still have the 5 second
+[delivery deadline](/architecture/app-deliveries).
+
+## Configuration
+
+Backend: `CLOUDFLARE_APPS_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `APP_DISPATCH_HMAC_KEY`,
+`APP_RUNTIME_CALLBACK_KEY` (see [Environment variables](/reference/env-vars#apps-platform)). Missing
+Cloudflare settings fail hosted deploys with `AppRuntimeConfigurationError`, not boot. Runtime
+Workers: see [App runtime](/apps/app-runtime#secrets-and-bindings).

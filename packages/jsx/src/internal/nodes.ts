@@ -2,7 +2,6 @@ import type { InternalElement } from "#ast";
 import type { CompileChildren, ErrorPath, RenderState } from "#internal/types";
 import { Effect, Match } from "effect";
 import { compileAsset } from "#internal/assets";
-import { errorFields, ReintersectDocumentInvalidElementError } from "#internal/errors";
 import { compileListItem } from "#internal/listItem";
 import { compileMention } from "#internal/mention";
 import {
@@ -12,6 +11,7 @@ import {
   compileOrderedList,
 } from "#internal/nodeAttributes";
 import { compileContainer, compileLeafChildren, compilePlainLeaf } from "#internal/nodeStructure";
+import { compileRichNode } from "#internal/richNodes";
 
 export const compileNode = Effect.fn("@reintersect/jsx/compileNode")(function* (
   element: InternalElement,
@@ -19,6 +19,7 @@ export const compileNode = Effect.fn("@reintersect/jsx/compileNode")(function* (
   path: ErrorPath,
   compileChildren: CompileChildren,
 ) {
+  const options = { compileChildren, element, path, state };
   return yield* Match.value(element.name).pipe(
     Match.when("document", () =>
       compileContainer({
@@ -69,7 +70,7 @@ export const compileNode = Effect.fn("@reintersect/jsx/compileNode")(function* (
     Match.when("horizontalRule", () => compilePlainLeaf(element, state, path, compileChildren)),
     Match.when("hardBreak", () => compilePlainLeaf(element, state, path, compileChildren)),
     Match.when("emoji", () => compileEmoji(element, state, path, compileChildren)),
-    Match.when("mention", () => compileMention({ compileChildren, element, path, state })),
+    Match.when("mention", () => compileMention(options)),
     Match.when("image", () =>
       compileLeafChildren(element, state, path, compileChildren).pipe(
         Effect.andThen(compileAsset(element, path)),
@@ -80,15 +81,6 @@ export const compileNode = Effect.fn("@reintersect/jsx/compileNode")(function* (
         Effect.andThen(compileAsset(element, path)),
       ),
     ),
-    Match.orElse(() =>
-      Effect.fail(
-        new ReintersectDocumentInvalidElementError({
-          ...errorFields(`The element "${element.name}" is not supported.`, path),
-          element: element.name,
-          reason: "unsupported-element",
-          receivedType: "object",
-        }),
-      ),
-    ),
+    Match.orElse(() => compileRichNode(options)),
   );
 });

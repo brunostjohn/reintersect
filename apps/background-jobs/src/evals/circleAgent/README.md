@@ -75,7 +75,9 @@ Each fixture is a directory. `input.json` is what the model sees:
 - `thread`: null, or replies with `author`, `kind`, `text`, `isSource` and optional `reactions`
   (`emoji` as one unicode emoji or `:shortcode:`, and the `names` who reacted).
 - Prefetched `memories`, the member's `message`, `toolResults` (a fixed result per read tool) and
-  `connections` (tool slugs with a description and a fixed result).
+  `connections` (tool slugs with a description, an optional `readOnly` and a fixed result). A slug is
+  an upper-case catalog slug such as `LINEAR_GET_ISSUE` or an MCP connector key such as
+  `mcp_granola__list_meetings`.
 - Optional room fields, each empty or `member` when left out:
   - `role`: `owner`, `admin` or `member`. Owners and admins are offered `PinToCircle`.
   - `roster`: circle members as `{ id, name }` with `member-…` ids. When present it must list the
@@ -86,6 +88,11 @@ Each fixture is a directory. `input.json` is what the model sees:
     sits in the fixture directory, the `message` carries `<Image assetId="…" title="…" />` for it,
     and `shows` says what the picture holds, for people reading the fixture. The bytes reach the
     model as request images, the way production inlines photos.
+- Optional `integrations`: installed app blocks as `{ app, slug, type, title, description?, props,
+  text }`. Each is offered as its production insert tool (`integration_insert_<slug>_<type>`, the
+  same description and schema as the circle agent's), counts as the turn's one connection change,
+  and returns an inserted block that reads `text`. Leave it out and the offered tools and prompt are
+  unchanged.
 - Optional call fields: `now` (an ISO instant) and `timeZone` override the eval clock and time
   zone, and `circleMembers` lists the names `ScheduleCall` resolves against (the member alone when
   absent). Every call fixture sets all three.
@@ -136,10 +143,15 @@ No real tool runs. The read and memory tools keep their production names, descri
 schemas and answer from the fixture, or with an empty result, or with a not-found failure for tools
 that take an id. `ReadCircleChat` and `ReadAppLog` answer an empty chat and an empty Apps log
 unless the fixture gives a result. `ListEmojis` and `LookupEmoji` answer from `customEmoji` (by name, alias or
-`custom:emoji-<name>`). The connection tools have eval-written descriptions and schemas, since
-production takes them from Composio. `Remember`, `Forget` and connection changes enforce the same
-caps as `circleAgent/ledgerTools.ts` (one connection change, two memory changes, counted by the same
-slug classification) and refuse with the same messages. `PinToCircle` and `ScheduleCheckBack` keep
+`custom:emoji-<name>`). `SearchConnectorTools`, `GetConnectorToolSchemas` and
+`ExecuteConnectorTools` keep their production descriptions and input schemas
+(`ai/connectedTools/toolsDescriptions.ts` and `toolsSchemas.ts`, unattended). Search answers every
+fixture slug for each query in the production result shape, with schemas inlined for the first
+two; the schemas tool answers fixture slugs and lists any other as not found; execute answers in
+the production envelope, and a slug outside the fixture fails as a tool that no longer exists.
+`Remember`, `Forget` and connection changes enforce the same caps as `circleAgent/ledgerTools.ts`
+(one connection change, two memory changes) and refuse with the same messages. A connection item is
+a write unless its fixture tool sets `readOnly: true`; without `readOnly`, the slug's verb decides. `PinToCircle` and `ScheduleCheckBack` keep
 their production definitions, allow one each per turn (`MAX_CIRCLE_WRITES`) with the production
 limit messages, and the check back runs the production `checkBackDue` against the eval clock, so an
 unreadable, too soon or too late time is refused as `rejected`. `ScheduleCall` runs the production

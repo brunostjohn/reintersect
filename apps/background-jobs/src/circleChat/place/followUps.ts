@@ -9,6 +9,7 @@ export const NO_FOLLOW_UPS: PlacementFollowUps = {
   memoryExtraction: [],
   searchSync: [],
   burstNotifications: [],
+  filed: [],
   continuePlacement: false,
   promises: false,
 };
@@ -60,6 +61,9 @@ export const placementFollowUps = ({
             })),
           )
         : [],
+    filed: Array.filterMap(moved, ({ messageId, fromPostId, toPostId }) =>
+      Option.liftPredicate({ messageId, fromPostId, toPostId }, () => fromPostId !== toPostId),
+    ),
     continuePlacement: remaining,
     promises: false,
   };

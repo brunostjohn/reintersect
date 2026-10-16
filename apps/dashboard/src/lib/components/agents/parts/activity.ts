@@ -2,18 +2,25 @@ import type { PartByType } from "$lib/components/agents/parts/types";
 import type { CodingLabelSegment } from "./codingLabels";
 import { m } from "@reintersect/copy/messages";
 import { Array, Predicate } from "effect";
-import { presentToolkit } from "$lib/components/connections/providerPresentation";
 import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
 
 export type PartActivityIcon =
   | { type: "alert" }
+  | { type: "approval" }
   | { type: "ban" }
   | { type: "brain" }
   | { type: "bookOpen" }
   | { type: "bot" }
   | { type: "camera" }
   | { type: "check" }
+  | { type: "clock" }
   | { type: "connection" }
+  | {
+      type: "connector";
+      name: string;
+      appId?: string | undefined;
+      iconAssetId?: string | null | undefined;
+    }
   | { type: "dot" }
   | { type: "eye" }
   | { type: "file" }
@@ -38,7 +45,9 @@ export type PartActivityIcon =
   | { type: "workbench" };
 
 export const ALERT_ICON = { type: "alert" } as const;
+export const APPROVAL_ICON = { type: "approval" } as const;
 export const BAN_ICON = { type: "ban" } as const;
+export const CLOCK_ICON = { type: "clock" } as const;
 
 export interface PartActivity {
   icon: PartActivityIcon;
@@ -48,13 +57,7 @@ export interface PartActivity {
   title?: string;
 }
 
-interface ToolkitMetadata {
-  slug: string;
-  name: string;
-}
-
 export type {
-  MultiExecuteRow,
   PresentedToolProvider,
   ToolMetadataEntry,
   ToolProvider,
@@ -63,14 +66,13 @@ export type {
 export {
   formatNameList,
   formatProviderNames,
-  getConnectedAppsActivity,
   getMultiExecuteActivity,
-  getMultiExecuteRows,
   getMultiExecuteToolSlugs,
   getToolProviders,
   getToolUsage,
   getWebSearchActivity,
   presentToolProvider,
+  providerIconOf,
 } from "./multiExecuteActivity";
 export {
   getReasoningActivity,
@@ -332,79 +334,5 @@ export const getMultiChoiceActivity = (part: PartByType<"tool-multiChoice">): Pa
         icon: { type: "questions" },
         label: ongoingLabel(m.agents_activity_questions_asking_counted({ count })),
       };
-  }
-};
-
-export const getConnectionActivity = (
-  part: PartByType<"tool-createConnection">,
-  toolkit: ToolkitMetadata | undefined,
-): PartActivity => {
-  const inputSlug = part.state === "input-streaming" ? undefined : part.input?.toolkitSlug;
-  const toolkitSlug = toolkit?.slug ?? inputSlug ?? "";
-  const presentation = presentToolkit({
-    slug: toolkitSlug,
-    name: toolkit?.name ?? inputSlug ?? m.common_labels_an_app(),
-  });
-  const toolkitName = presentation.name;
-  const toolkitIcon =
-    presentation.kind === "webSearch"
-      ? ({ type: "search" } as const)
-      : ({ type: "toolkit", name: toolkitName, toolkitSlug } as const);
-
-  switch (part.state) {
-    case "input-streaming":
-      return {
-        icon: { type: "connection" },
-        label: ongoingLabel(m.agents_activity_connection_requesting_access()),
-      };
-    case "input-available":
-      return {
-        icon: toolkitIcon,
-        label: ongoingLabel(m.agents_activity_connection_requesting_access_to({ toolkitName })),
-      };
-    case "output-error":
-      return { icon: ALERT_ICON, label: m.agents_activity_connection_request_failed() };
-    case "output-denied":
-      return { icon: toolkitIcon, label: m.agents_activity_connection_declined({ toolkitName }) };
-    case "approval-requested":
-    case "approval-responded":
-      return {
-        icon: toolkitIcon,
-        label: ongoingLabel(m.agents_activity_connection_requesting_access_to({ toolkitName })),
-      };
-    case "output-available": {
-      switch (part.output?.outcome) {
-        case "connected":
-          return {
-            icon: toolkitIcon,
-            label: m.agents_activity_connection_connected({ toolkitName }),
-          };
-        case "alreadyConnected":
-          return {
-            icon: toolkitIcon,
-            label: m.agents_activity_connection_already_connected({ toolkitName }),
-          };
-        case "cancelled":
-          return {
-            icon: toolkitIcon,
-            label: m.agents_activity_connection_declined({ toolkitName }),
-          };
-        case "failed": {
-          const { reason } = part.output;
-
-          return {
-            icon: toolkitIcon,
-            label: reason
-              ? settledLabel(m.agents_activity_connection_failed({ toolkitName, reason }))
-              : m.agents_activity_connection_request_failed(),
-          };
-        }
-        default:
-          return {
-            icon: toolkitIcon,
-            label: settledLabel(m.agents_activity_connection_requested_access_to({ toolkitName })),
-          };
-      }
-    }
   }
 };

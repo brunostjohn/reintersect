@@ -31,6 +31,7 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Local applications, stateful services, URLs, logs, service-backed commands, and E2E infrastructure | `dev-stacks` |
 | Effect services, layers, errors, and tests | `effect-best-practices` |
 | Public API, JSX, SDK, customer handlers, and API keys | `reintersect-api-sdk` |
+| Apps platform: installs, deliveries, reach, app blocks, hosted runtime, deploys, agent app tools | `reintersect-apps` |
 | Zero query, mutation, frontend, or scalar work | `zero-queries`, `zero-mutations`, `zero-frontend`, `zero-scalar-check` |
 | Virtualized list surfaces, prefetches, skeletons, or row interactivity | `zero-frontend` |
 | Svelte files | `svelte-code-writer` and `svelte5-best-practices` |

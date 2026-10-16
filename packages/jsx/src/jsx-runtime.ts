@@ -1,6 +1,6 @@
 import type { ReintersectComponent } from "#runtime/types";
 import type { ReintersectChildrenProps, ReintersectElement, RuntimeProps } from "./types";
-import { createFragmentElement, createIntrinsicElement, isReintersectElement } from "./ast";
+import { createComponentElement, createFragmentElement, createIntrinsicElement } from "./ast";
 
 const isRuntimeProps = (value: unknown): value is RuntimeProps =>
   typeof value === "object" && value !== null;
@@ -9,10 +9,7 @@ const renderElement = <Props>(
   type: ReintersectComponent<Props> | string,
   props: Props | null | undefined,
 ): ReintersectElement => {
-  if (typeof type === "function") {
-    const result = type(props ?? ({} as Props));
-    return isReintersectElement(result) ? result : createFragmentElement(result);
-  }
+  if (typeof type === "function") return createComponentElement(type, props ?? {});
 
   const runtimeProps: RuntimeProps = isRuntimeProps(props) ? props : {};
   const { children, ...properties } = runtimeProps;
@@ -42,4 +39,4 @@ export const Fragment = (props: ReintersectChildrenProps): ReintersectElement =>
   return createFragmentElement(children, properties);
 };
 
-export type { JSX, ReintersectComponent } from "#runtime/types";
+export type { JSX, ReintersectComponent, ReintersectComponentResult } from "#runtime/types";

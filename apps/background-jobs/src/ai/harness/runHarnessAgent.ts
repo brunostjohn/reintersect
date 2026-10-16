@@ -6,12 +6,13 @@ import type { CreateAgentOptions } from "#ai/runAgent";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { BuildHarnessInstructionsOptions } from "./harnessInstructions";
-import type { HarnessTurnServices } from "./harnessReplyStream";
 import { Array, Effect, Option, Ref } from "effect";
 import { loadAgentTurnContext } from "#ai/agentTurnContext";
 import { startCodingTurn } from "#ai/codingTurnLifecycle";
 import { makeMemoryBlockState, maybeMemoryBlock } from "#ai/memoryBlock";
 import { prepareReplyMessage } from "#ai/replyMessage";
+import { loadAppBuilderTools } from "#ai/tools/appBuilder/index";
+import { loadAttendedIntegrationTools } from "#ai/tools/integrations/index";
 import { HarnessSessions } from "#services/harnessSessions";
 import { buildHarnessContextBlock } from "./harnessContext";
 import { buildHarnessInstructions } from "./harnessInstructions";
@@ -71,7 +72,6 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
   options: RunHarnessAgentOptions,
 ) {
   const sessions = yield* HarnessSessions;
-  const runtime = yield* Effect.runtime<HarnessTurnServices>();
 
   const { chatId, kind, memberId, modelId, purpose, triggeringUserMessageId } = options;
   const user = { memberId, orgId: options.orgId, userId: options.userId };
@@ -117,7 +117,6 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
     initiatedFromPostId: options.initiatedFromPostId,
     purpose,
     user,
-    runtime,
   });
   const memory: AgentMemoryToolContextValue = {
     allowedScopes: yield* Ref.make(turnContext.memory.allowedScopes),
@@ -133,6 +132,7 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
     repositories: turnContext.memory.repositories,
   };
 
+  const stored = yield* sessions.load(chatId);
   const current = yield* buildHarnessToolset({
     kind,
     purpose,
@@ -141,15 +141,41 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
     turnContext,
     memory,
     coding,
+    frozenToolNames: Option.match(stored, {
+      onNone: () => [],
+      onSome: ({ toolSpecs }) => Array.map(toolSpecs, ({ name }) => name),
+    }),
   });
-  const stored = yield* sessions.load(chatId);
+  const withIntegrationTools = yield* loadAttendedIntegrationTools({
+    conversationId: chatId,
+    user,
+    agentKind: kind,
+  });
+  const appBuilder = yield* loadAppBuilderTools({
+    user,
+    conversationId: chatId,
+    agentKind: kind,
+    codingSandbox: true,
+    mode: "attended",
+  });
   const frozen = yield* freezeHarnessToolset({
     frozen: Option.map(stored, ({ toolSpecs }) => toolSpecs),
-    current,
+    current: withIntegrationTools({ ...appBuilder.tools, ...current }),
   });
   const instructions = yield* Option.match(stored, {
     onNone: () =>
-      buildHarnessInstructions({ purpose, conversationId: chatId, ...options.instructionsContext }),
+      buildHarnessInstructions({
+        purpose,
+        conversationId: chatId,
+        ...options.instructionsContext,
+      }).pipe(
+        Effect.map((base) =>
+          Option.match(appBuilder.instructions, {
+            onNone: () => base,
+            onSome: (section) => `${base}\n\n${section}`,
+          }),
+        ),
+      ),
     onSome: (row) => Effect.succeed(row.instructions),
   });
 

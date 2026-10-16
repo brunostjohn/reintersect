@@ -15,6 +15,9 @@ import {
   Slack,
 } from "@reintersect/effect/services";
 import { Array, Duration, Effect, Layer, Logger, LogLevel, Option } from "effect";
+import { AppPublishSchedulerLive } from "#ai/tools/appBuilder/publishScheduler";
+import { McpSnapshotSchedulerLive } from "#ai/tools/integrations/mcpSnapshotScheduler";
+import { AppDeliveryLive } from "#apps/delivery/live";
 import { assetRuntimeStatus } from "#assets/runtimeCheck";
 import { BackfillRunnerLive } from "#backfills/central/runtime";
 import { BackfillSchedulingLive } from "#backfills/central/scheduling";
@@ -39,6 +42,8 @@ import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
 import { ConnectChatRosterReconcile } from "#jobs/connectChatRosterReconcile";
+import { ConnectorToolCatalogBootLive } from "#jobs/connectorToolCatalogBoot";
+import { ExpireStuckAppInvocations } from "#jobs/expireStuckAppInvocations";
 import { ForceReleaseStuckGenerations } from "#jobs/forceReleaseStuckGenerations";
 import { type JobLayers, jobsToConsume } from "#jobsList";
 import { MainLive } from "#layers";
@@ -136,7 +141,9 @@ const allJobs = Array.map(
 const JobSchedulingLive = Layer.mergeAll(
   AgentReferenceSchedulerLive,
   AgentTurnResumeSchedulerLive,
+  AppPublishSchedulerLive,
   BackfillSchedulingLive,
+  McpSnapshotSchedulerLive,
   CallDebriefSchedulerLive,
   CallDoItSchedulerLive,
   CodingRuntimeSchedulerLive,
@@ -168,6 +175,7 @@ const JobSchedulingLive = Layer.mergeAll(
   StructuringSchedulingLive,
   CircleChatPeriodicSchedulerLive,
   DmExtrasSchedulingLive,
+  ConnectorToolCatalogBootLive,
 ).pipe(
   Layer.provide(
     Layer.mergeAll(BackgroundJobs.Default, Notifications.Default, RedisClientService.Default),
@@ -231,6 +239,10 @@ const ConnectWorkerLive = ConnectLive.pipe(
   Layer.provide(Layer.mergeAll(MainLive, BackgroundJobs.Default, SlackLive, LivePrismaLayer)),
 );
 
+const AppDeliveryWorkerLive = AppDeliveryLive.pipe(
+  Layer.provide(Layer.merge(MainLive, BackgroundJobs.Default)),
+);
+
 const RetoolRpcLive = Layer.mergeAll(
   RetoolRPCService.layer,
   ListWaitlist.layer,
@@ -267,6 +279,15 @@ const StuckGenerationSweepLive = Layer.effectDiscard(
   Layer.provide(JobsLive),
 );
 
+const StuckAppInvocationSweepLive = Layer.effectDiscard(
+  ExpireStuckAppInvocations.run({}, Option.none()).pipe(
+    Effect.timeout(STARTUP_SWEEP_TIMEOUT),
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Failed to expire stuck app invocations at startup", cause),
+    ),
+  ),
+).pipe(Layer.provide(MainLive));
+
 const UnsyncedRosterSweepLive = Layer.effectDiscard(
   ConnectChatRosterReconcile.run({ unsyncedOnly: true }, Option.none()).pipe(
     Effect.timeout(STARTUP_SWEEP_TIMEOUT),
@@ -298,10 +319,12 @@ const AllLive = Layer.mergeAll(
   NotificationsLive,
   ConnectWorkerLive,
   ConnectDiscordGatewayLive.pipe(Layer.provide(MainLive)),
+  AppDeliveryWorkerLive,
   RetoolRpcLive.pipe(Layer.provide(RetoolRPCService.Default)),
   Http.pipe(Layer.provide([LivePrismaLayer, RedisClientService.Default])),
   RuntimeConfigurationLive,
   StuckGenerationSweepLive,
+  StuckAppInvocationSweepLive,
   UnsyncedRosterSweepLive,
 );
 

@@ -5,6 +5,7 @@ import type { SlackDeliveryContext } from "#connect/slack/types";
 import { shareUrl } from "@reintersect/effect/utils";
 import { sanitizeViewerDocument, tiptapToSlack } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option } from "effect";
+import { withLiveBlockSummaries } from "#connect/blocks/summaries";
 import { loadChatUserIds } from "#connect/chat/mentions";
 import { renderWithinBudget } from "#connect/chat/standInClip";
 import { withConversationLinks, withMomentLinks } from "#connect/chat/standInLinks";
@@ -65,7 +66,12 @@ export const renderOutgoing = Effect.fn("connect.slack.renderOutgoing")(function
     outgoing,
   });
   const standInUrl = slackCardUrl(viewUrl);
-  const repaired = repairBeforeSanitize(outgoing.content);
+  const live = yield* withLiveBlockSummaries({
+    postId: outgoing.rootPostId,
+    commentId: outgoing.kind === "post" ? null : outgoing.originRowId,
+    content: outgoing.content,
+  });
+  const repaired = repairBeforeSanitize(live);
   const repairedTitle = Option.map(outgoing.title, repairBeforeSanitize);
   const sourceDocuments = [...Option.toArray(repairedTitle), repaired];
   const scoped = yield* loadSlackDocumentScope({ context, documents: sourceDocuments });

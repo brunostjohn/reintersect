@@ -82,6 +82,10 @@ model Team {
   circleTaskLogs           CircleTaskLog[]
   reactionRemovals         CommentReactionRemoval[]
   proactiveFeedbackEvents  ProactiveFeedbackEvent[]
+  integrationBlocks        IntegrationBlock[]
+  integrationBlockMirrors  IntegrationBlockMirror[]
+  appInvocations           AppInvocation[]
+  appEventSubscriptions    AppEventSubscription[]
 
   activityItems            ActivityItem[]
   memberPromises           MemberPromise[]
@@ -161,6 +165,9 @@ model TeamMessageBoardPost {
   card                     ConversationCard?
   streamEntry              CircleStreamEntry?
   appStreamLog             AppStreamLogEntry[]
+  integrationBlocks        IntegrationBlock[]
+  integrationBlockMirrors  IntegrationBlockMirror[]
+  appInvocations           AppInvocation[]
 
   @@unique([appStreamId, appThreadKey])
   @@index([teamId, createdAt(sort: Desc)])
@@ -412,11 +419,16 @@ model TeamMessageBoardPostComment {
   placementLogs               MessagePlacementLog[]
   actLogs                     MessageActLog[]
   reactionRemovals            CommentReactionRemoval[]
-  agreedInCards              ConversationCard[]                            @relation("ConversationCardAgreedMessage")
+  agreedInCards               ConversationCard[]                            @relation("ConversationCardAgreedMessage")
   explainedStatusChanges      ConversationStatusChange[]                    @relation("ConversationStatusChangeWhy")
+  integrationBlocks           IntegrationBlock[]
+  integrationBlockMirrors     IntegrationBlockMirror[]
+  appInvocationTargets        AppInvocation[]                               @relation("AppInvocationTargetComment")
+  appInvocationResult         AppInvocation?                                @relation("AppInvocationResultComment")
 
   memberPromises MemberPromise[]
   followUps      FollowUp[]
+
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
   @@index([postId, createdAt(sort: Asc)])

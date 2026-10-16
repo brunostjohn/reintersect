@@ -1,5 +1,6 @@
 import type {
   AgentConversationsIndexDocument,
+  AppObjectsIndexDocument,
   AssetPartsIndexDocument,
   AssetsIndexDocument,
   CallsIndexDocument,
@@ -25,6 +26,7 @@ export interface BuildPaletteQueriesOptions {
   memoryExtras: boolean;
   callsEnabled: boolean;
   directMessagesEnabled: boolean;
+  appInstallIds?: ReadonlyArray<string>;
 }
 
 export interface BuildMentionQueriesOptions {
@@ -72,6 +74,14 @@ type HiddenImportedMessageField = "orgId" | "importId" | "threadText";
 
 type HiddenDirectMessageField = "orgId" | "participantMemberIds";
 
+type HiddenAppObjectField =
+  | "orgId"
+  | "installKind"
+  | "devMemberId"
+  | "visibility"
+  | "circleIds"
+  | "body";
+
 export const KEYWORD_DEBOUNCE_MS = 80;
 export const HYBRID_DEBOUNCE_MS = 350;
 export const PALETTE_RANKING_SCORE_THRESHOLD = 0.1;
@@ -93,6 +103,7 @@ const GENERAL_FEDERATION_WEIGHT: Record.ReadonlyRecord<PaletteIndex, number> = {
   agentConversations: 0.42,
   calls: 0.4,
   links: 0.38,
+  appObjects: 0.38,
 };
 const ONE_MOMENT_PER_CALL = { distinct: "callId" } as const;
 const PERSON_MENTION_FEDERATION_WEIGHT = 2;
@@ -232,6 +243,21 @@ const RETRIEVED_DIRECT_MESSAGE_FIELDS: Record.ReadonlyRecord<
   editedAt: true,
 };
 
+const RETRIEVED_APP_OBJECT_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof AppObjectsIndexDocument, HiddenAppObjectField>,
+  true
+> = {
+  id: true,
+  appId: true,
+  installId: true,
+  kind: true,
+  externalId: true,
+  title: true,
+  subtitle: true,
+  url: true,
+  updatedAt: true,
+};
+
 const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOptions> = {
   posts: { showMatchesPosition: true },
   comments: {
@@ -287,6 +313,12 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     attributesToRetrieve: Record.keys(RETRIEVED_DIRECT_MESSAGE_FIELDS),
     showMatchesPosition: true,
   },
+  appObjects: {
+    attributesToRetrieve: Record.keys(RETRIEVED_APP_OBJECT_FIELDS),
+    attributesToCrop: ["body"],
+    cropLength: SNIPPET_CROP_LENGTH,
+    showMatchesPosition: true,
+  },
 };
 
 const RECENT_SORT: Record.ReadonlyRecord<PaletteIndex, string> = {
@@ -302,7 +334,12 @@ const RECENT_SORT: Record.ReadonlyRecord<PaletteIndex, string> = {
   links: "lastSharedAt:desc",
   importedMessages: "createdAt:desc",
   directMessages: "createdAt:desc",
+  appObjects: "updatedAt:desc",
 };
+
+const appInstallFilter = (installIds: ReadonlyArray<string>) =>
+  // i18n-ignore: Meilisearch filter expression, never rendered
+  `installId IN ${JSON.stringify(installIds)}`;
 
 const MENTION_INDEX_FOR_TYPE: Record.ReadonlyRecord<SearchableMentionable, MeiliIndexName> = {
   person: "members",
@@ -326,8 +363,14 @@ export const buildPaletteQueries = ({
   memoryExtras,
   callsEnabled,
   directMessagesEnabled,
+  appInstallIds = [],
 }: BuildPaletteQueriesOptions) =>
-  paletteIndexesFor(category, { memoryExtras, callsEnabled, directMessagesEnabled })
+  paletteIndexesFor(category, {
+    memoryExtras,
+    callsEnabled,
+    directMessagesEnabled,
+    appObjects: appInstallIds.length > 0,
+  })
     .filter((index) => query.trim().length > 0 || index !== "assetParts")
     .map(
       (index): MultiSearchQueryWithFederation => ({
@@ -343,6 +386,7 @@ export const buildPaletteQueries = ({
         ...(index === "calls" &&
           (category === "everything" || query.trim().length === 0) &&
           ONE_MOMENT_PER_CALL),
+        ...(index === "appObjects" && { filter: appInstallFilter(appInstallIds) }),
         ...(!localRuntime &&
           query.trim().length > 0 && {
             hybrid: {

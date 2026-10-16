@@ -1,0 +1,32 @@
+{
+  "name": "@reintersect/app-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "scripts": {
+    "build": "wrangler deploy --dry-run --outdir dist/dispatcher --env staging && wrangler deploy --config wrangler.gateway.jsonc --dry-run --outdir dist/gateway --env staging",
+    "typegen": "wrangler types --env production --env-interface CloudflareBindings --include-runtime false --strict-vars false --env-file .dev.vars.example",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run",
+    "test:changed": "vitest related --run --passWithNoTests",
+    "test:ci": "vitest run --passWithNoTests",
+    "test:changed:ci": "vitest related --run --passWithNoTests"
+  },
+  "dependencies": {
+    "@effect/platform": "catalog:effect",
+    "@reintersect/api": "workspace:*",
+    "effect": "catalog:effect"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@effect/vitest": "catalog:effect",
+    "@reintersect/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

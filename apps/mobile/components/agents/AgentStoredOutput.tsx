@@ -13,8 +13,19 @@ const CODE_DISPLAY_LIMIT = 32_000;
 
 const ELLIPSIS_LINE = "\n…";
 
-const callTitle = ({ toolSlug, index }: StoredConnectorCall) =>
-  toolSlug ?? m.agents_activity_stored_output_call({ position: index + 1 });
+const MCP_TOOL_KEY = /^mcp_.+?__(.+)$/u;
+
+const toolTitleOf = (toolSlug: string) =>
+  MCP_TOOL_KEY.exec(toolSlug)?.[1]?.replace(/[_-]+/gu, " ") ?? toolSlug;
+
+const callTitle = ({ toolSlug, connectorName, index }: StoredConnectorCall) => {
+  if (toolSlug === undefined)
+    return connectorName ?? m.agents_activity_stored_output_call({ position: index + 1 });
+
+  return connectorName === undefined
+    ? toolTitleOf(toolSlug)
+    : `${connectorName} · ${toolTitleOf(toolSlug)}`;
+};
 
 const ConnectorCall = ({ call }: { call: StoredConnectorCall }) => (
   <View className="flex-row gap-2 px-3 py-2">

@@ -14,6 +14,7 @@ import {
 } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, pipe, Schema } from "effect";
 import { OpenRouterLive } from "#ai";
+import { APP_BUILDER_EVAL_USAGE, appBuilderCommandWithoutModel } from "#evals/appBuilder/commands";
 import { EvalBenchmarkLive, type WithBenchmarkRequirements } from "#evals/benchmarkLayer";
 import {
   CALL_DEBRIEF_EVAL_USAGE,
@@ -35,6 +36,11 @@ import {
   circleAgentCommandWithoutModel,
   circleAgentCommandWithSubscription,
 } from "#evals/circleAgent/commands/cli";
+import {
+  CONNECTED_TOOLS_EVAL_USAGE,
+  connectedToolsCommandWithModel,
+  connectedToolsCommandWithoutModel,
+} from "#evals/connectedTools/commands";
 import {
   DECISIONS_EVAL_USAGE,
   decisionsCommandWithModel,
@@ -159,6 +165,14 @@ const domains: readonly EvalDomain[] = [
     withBenchmark: () => Option.none(),
   },
   {
+    name: "app-builder",
+    usage: APP_BUILDER_EVAL_USAGE,
+    withoutModel: appBuilderCommandWithoutModel,
+    withModel: () => Option.none(),
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
     name: "circle-agent",
     usage: CIRCLE_AGENT_EVAL_USAGE,
     withoutModel: circleAgentCommandWithoutModel,
@@ -171,6 +185,14 @@ const domains: readonly EvalDomain[] = [
     usage: CHAT_IMPORT_EVAL_USAGE,
     withoutModel: chatImportCommandWithoutModel,
     withModel: chatImportCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "connected-tools",
+    usage: CONNECTED_TOOLS_EVAL_USAGE,
+    withoutModel: connectedToolsCommandWithoutModel,
+    withModel: connectedToolsCommandWithModel,
     withSubscription: () => Option.none(),
     withBenchmark: () => Option.none(),
   },

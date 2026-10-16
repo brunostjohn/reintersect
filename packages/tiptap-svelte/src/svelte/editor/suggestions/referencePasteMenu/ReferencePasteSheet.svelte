@@ -6,7 +6,7 @@
   } from "./referencePasteItems";
   import { m } from "@reintersect/copy/messages";
   import { cn, Drawer } from "@reintersect/ui";
-  import ReferencePasteChipPreview from "./ReferencePasteChipPreview.svelte";
+  import ReferencePasteItemDetail from "./ReferencePasteItemDetail.svelte";
   import { REFERENCE_PASTE_ITEMS } from "./referencePasteItems";
 
   interface Props {
@@ -78,17 +78,7 @@
           <item.icon class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span class="min-w-0 flex-1">
             <span class="block truncate">{item.label}</span>
-            {#if item.display === "chip" && attrs}
-              <ReferencePasteChipPreview
-                {attrs}
-                description={item.description}
-                class="text-[13px]"
-              />
-            {:else}
-              <span class="block truncate text-[13px] text-muted-foreground">
-                {item.description}
-              </span>
-            {/if}
+            <ReferencePasteItemDetail {item} {attrs} class="text-[13px]" />
           </span>
         </button>
       {/each}

@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Clock, Effect, Match, Option, pipe } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
+import { releaseBlockMirrors } from "#connect/blocks/mirrors";
 import { removeMirroredCallEvents } from "#connect/calls/mirrorEvents";
 import { releaseCopies } from "#connect/copies/attach";
 import { delivered, skipped } from "#connect/reintersect/mirror";
@@ -107,6 +108,7 @@ const retractPost = Effect.fn("connect.retractPost")(function* (
 
   const callMirrorIds = yield* retractPostCalls(context, mirrored);
 
+  yield* releaseBlockMirrors({ postId: Option.some(postId), commentIds: removedReplyIds });
   yield* Effect.if(holdsLocalContent, {
     onTrue: () =>
       writer.tombstoneConversation({ tx, postId, title: tombstone, content: tombstone }),
@@ -135,6 +137,7 @@ const retractReply = Effect.fn("connect.retractReply")(function* (
   const descendants = yield* loadDescendants(context, { repliesToId: commentId });
   const commentIds = Array.prepend(descendants.holdsLocalContent ? [] : descendants.ids, commentId);
 
+  yield* releaseBlockMirrors({ postId: Option.none(), commentIds });
   yield* Effect.if(descendants.holdsLocalContent, {
     onTrue: () => writer.tombstoneReply({ tx, commentId, content: tombstoneDocument(context) }),
     onFalse: () => writer.deleteReply({ tx, commentId }),

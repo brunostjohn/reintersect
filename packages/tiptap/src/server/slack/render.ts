@@ -19,7 +19,7 @@ import { EMPTY_PLAN, flushPlan, placePiece } from "./plan.ts";
 
 const EMPTY_TEXT = "(empty)";
 
-const AT_MENTION_TYPES: ReadonlyArray<string> = ["person", "reintersect"];
+const AT_MENTION_TYPES: ReadonlyArray<string> = ["person", "reintersect", "app"];
 
 export const EMPTY_SLACK_RESOURCES: SlackRenderResources = {
   references: {},

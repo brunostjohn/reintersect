@@ -46,6 +46,7 @@ export const ReferenceKindSchema = Schema.Literal(
   "decision",
   "agent_chat",
   "call",
+  "integration_item",
 );
 
 export type ReferenceKind = Schema.Schema.Type<typeof ReferenceKindSchema>;
@@ -56,6 +57,7 @@ export const ReferenceProviderSlugSchema = Schema.Literal(
   "granola",
   "web",
   "reintersect",
+  "integration",
 );
 
 export type ReferenceProviderSlug = Schema.Schema.Type<typeof ReferenceProviderSlugSchema>;

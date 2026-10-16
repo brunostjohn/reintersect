@@ -9,8 +9,10 @@ import type {
   SlackTableBlock,
 } from "./types.ts";
 import { Array, Data, Match, Option } from "effect";
+import { INTEGRATION_BLOCK } from "#isomorphic/index.ts";
 import { captionedQuote, collapsedElements, textElements } from "./blocks.ts";
 import { textElement } from "./inline.ts";
+import { integrationBlockCard } from "./integrationBlockCard.ts";
 import { richSection } from "./kit.ts";
 import { mediaCard, mediaFallbackLine } from "./mediaCards.ts";
 import { nativeTable } from "./nativeTable.ts";
@@ -79,6 +81,9 @@ export const nodePiece = (node: JSONContent, context: SlackRenderContext): Slack
     ),
     Match.when("poll", (type) =>
       cardOr(pollCard(context, node), () => textPiece(collapsedElements(type))),
+    ),
+    Match.when(INTEGRATION_BLOCK, (type) =>
+      cardOr(integrationBlockCard(context, node), () => textPiece(collapsedElements(type))),
     ),
     Match.when("table", () => {
       const text = tableElements(node);

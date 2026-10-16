@@ -13,7 +13,8 @@ import {
 import { Array, Effect, Order } from "effect";
 import { createAllDbsLayer, runZQL, validParagraphContent } from "#__test__/index";
 import { builder } from "#builder";
-import { isActive, paginate } from "#helpers/index";
+import { withAppInvocationHeader } from "#helpers/circleChat";
+import { directHostedBlocks, isActive, paginate } from "#helpers/index";
 import { personQueries } from "#queries/people";
 
 const ctx = {
@@ -78,6 +79,8 @@ describe("people.messagesPaginated", () => {
           file.where("status", "=", "Uploaded").orderBy("createdAt", "asc"),
         )
         .related("call")
+        .related("appInvocationResult", withAppInvocationHeader)
+        .related("integrationBlocks", directHostedBlocks(ctx))
         .related("replyToMessage", (reply) =>
           reply
             .where(({ or, and, cmp }) =>
@@ -86,7 +89,8 @@ describe("people.messagesPaginated", () => {
                 and(cmp("fromMemberId", "=", args.personId), cmp("toMemberId", "=", ctx.memberId)),
               ),
             )
-            .related("fromMember", (member) => member.related("user")),
+            .related("fromMember", (member) => member.related("user"))
+            .related("appInvocationResult", (invocation) => invocation.related("app")),
         );
       const rows = yield* runZQL(personQueries.messagesPaginated.fn({ args, ctx }));
 

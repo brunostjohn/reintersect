@@ -126,7 +126,13 @@ export const AgentConversationFooter = ({
         </GlassSurface>
       </View>
     ) : null}
-    {clientTool ? <AgentClientToolCard tool={clientTool} onRespond={onClientTool} /> : null}
+    {clientTool ? (
+      <AgentClientToolCard
+        tool={clientTool}
+        conversationId={conversationId}
+        onRespond={onClientTool}
+      />
+    ) : null}
     {myUserId && canWrite && !clientTool && !isProviderBlocked(providerBlock) ? (
       <AgentPrompt
         key={`${myUserId}:${conversation.organizationId}:${conversationId}:${prefill.revision}`}

@@ -1,4 +1,4 @@
-import type { JSONContent } from "@tiptap/core";
+import type { Extensions, JSONContent } from "@tiptap/core";
 import type { Schema } from "@tiptap/pm/model";
 import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
 import { getSchema } from "@tiptap/core";
@@ -22,11 +22,15 @@ type RenderDocument = (context: { content: Node }) => string;
 interface CachedRenderer {
   render: RenderDocument;
   schema: Schema;
+  extensions: Extensions;
 }
 
-interface RendererOptions {
+export interface ReadOnlyRendererOptions {
   type: PresetType;
   config: PresetConfig;
+}
+
+interface RendererOptions extends ReadOnlyRendererOptions {
   configKey: string;
 }
 
@@ -74,11 +78,14 @@ const rendererFor = ({ type, config, configKey }: RendererOptions) => {
   const [render] = renders;
   if (render === undefined) throw new Error("Static renderer did not build a document renderer");
 
-  const renderer: CachedRenderer = { render, schema };
+  const renderer: CachedRenderer = { render, schema, extensions };
   renderers.set(key, renderer);
 
   return renderer;
 };
+
+export const readOnlyRendererFor = ({ type, config }: ReadOnlyRendererOptions) =>
+  rendererFor({ type, config, configKey: JSON.stringify(config) });
 
 const renderHTML = ({ content, ...options }: RenderHTMLOptions) => {
   const { render, schema } = rendererFor(options);

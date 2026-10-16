@@ -9,11 +9,13 @@
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { Array } from "effect";
   import { untrack } from "svelte";
+  import { PendingTryApprovals } from "$lib/components/agents/appBuilder";
   import { useDisclosure } from "$lib/components/agents/disclosure";
   import {
     isHarnessConversation,
     projectHarnessDetail,
   } from "$lib/components/agents/harness/harnessItems";
+  import { PendingIntegrationRequests } from "$lib/components/agents/integrations";
   import ChainSummary from "$lib/components/agents/messages/ChainSummary.svelte";
   import {
     formatWorkingLabel,
@@ -324,6 +326,18 @@
           {/if}
         </div>
       </Collapsible.Root>
+      {#if !(wantOpen || motion.present)}
+        <PendingIntegrationRequests
+          items={chain.items}
+          fullParts={chain.fullParts}
+          conversationId={segment.conversationId}
+        />
+        <PendingTryApprovals
+          items={chain.items}
+          fullParts={chain.fullParts}
+          conversationId={segment.conversationId}
+        />
+      {/if}
     {:else if !dormant}
       <div
         class="text-muted-foreground animate-message-reveal motion-reduce-reveal-fade flex max-w-full items-center text-sm tabular-nums"

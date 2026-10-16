@@ -18,6 +18,7 @@ import {
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Effect, Option } from "effect";
 import { cancelUnansweredClientTools } from "#ai/cancelUnansweredClientTools";
+import { replayableModelMessage } from "#ai/connectedTools/toolsModelOutput";
 import { settleContinuedTail } from "#ai/continuedReply";
 import { type AgentConversationUserMessageRow, eventsToUiMessages } from "#ai/eventsToUiMessages";
 import { renderSystemEvent } from "#ai/renderSystemEvent";
@@ -160,5 +161,5 @@ export const eventsToModelMessages = Effect.fn("ai.eventsToModelMessages")(funct
   });
   const modelMessages = yield* convertToModelMessages(uiMessages);
 
-  return { uiMessages, modelMessages, cancelled };
+  return { uiMessages, modelMessages: Array.map(modelMessages, replayableModelMessage), cancelled };
 });

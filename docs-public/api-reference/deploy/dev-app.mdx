@@ -1,0 +1,48 @@
+---
+title: "Sync the development app"
+sidebarTitle: "Sync the dev app"
+description: "Create or update your personal development app and its development install."
+api: "PUT /v0/apps/dev"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+`reintersect dev` and `reintersect deploy --preview` call this endpoint. It finds your development app
+for the manifest's slug in this workspace, creating it the first time with a random suffix on the slug.
+Then it syncs the manifest as a preview and makes sure your development install exists and runs it.
+
+Authenticate with a member API key or an agent builder token. Deploy tokens are refused.
+
+## Query
+
+| Parameter | Description |
+| --- | --- |
+| `reveal` | `signing-secret` to include the development app's signing secret. Agent builder tokens never receive it. |
+
+## Body
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `manifest` | Yes | The [manifest](/reference/manifest). |
+
+## Response
+
+| Field | Description |
+| --- | --- |
+| `appId`, `slug`, `clientId` | The development app. |
+| `devInstallId` | Your development install. |
+| `signingSecret` | Only with `reveal=signing-secret`. |
+| `version` | The synced version. |
+| `playgroundUrl` | The playground. |
+| `created` | `true` when this call created the app. |
+
+## Errors
+
+| `_tag` | Status | Cause |
+| --- | --- | --- |
+| `ReintersectAppsUnavailableError` | 403 | Apps aren't available in this workspace. |
+| `ReintersectAppDevSlugUnavailableError` | 409 | No free slug could be found. |
+| `ReintersectAppDeployTargetForbiddenError` | 403 | A deploy token. |
+| `ReintersectAppManifestInvalidError`, `ReintersectAppPatternInvalidError` | 422 | As for [Sync a manifest](/api-reference/deploy/manifest-sync#errors). |

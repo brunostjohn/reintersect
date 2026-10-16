@@ -42,6 +42,7 @@ describe("CATEGORIES", () => {
         "importedMessages",
         "directMessages",
         "calls",
+        "appObjects",
       ],
       conversations: ["posts", "comments"],
       people: ["members"],
@@ -223,6 +224,17 @@ describe("paletteIndexesFor", () => {
     for (const { id } of filtered) {
       expect(paletteIndexesFor(id, gates)).not.toContain("directMessages");
     }
+  });
+
+  it("searches app objects from everything only when the member has a live install", () => {
+    const gates = { ...gatesOff, callsEnabled: true };
+
+    expect(paletteIndexesFor("everything", gates)).not.toContain("appObjects");
+    expect(paletteIndexesFor("everything", { ...gates, appObjects: true })).toEqual([
+      ...everythingWithoutCalls,
+      "calls",
+      "appObjects",
+    ]);
   });
 
   it("leaves every other category alone", () => {

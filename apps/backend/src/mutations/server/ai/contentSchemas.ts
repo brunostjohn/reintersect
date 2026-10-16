@@ -2,6 +2,7 @@ import {
   containsSystemMetadataSentinel,
   SYSTEM_METADATA_SENTINEL_REJECTION,
 } from "@reintersect/effect/utils";
+import { INTEGRATION_BLOCK } from "@reintersect/tiptap/isomorphic";
 import { getContentStatus, hasNode } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { JsonContentSchema, TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Schema } from "effect";
@@ -9,6 +10,8 @@ import { Schema } from "effect";
 const userContentIssue = (content: typeof JsonContentSchema.Type) => {
   if (content.type === "poll" || hasNode(content, "poll"))
     return "Polls belong in posts or replies";
+  if (content.type === INTEGRATION_BLOCK || hasNode(content, INTEGRATION_BLOCK))
+    return "App blocks belong in posts, replies or direct messages";
   return containsSystemMetadataSentinel(content) ? SYSTEM_METADATA_SENTINEL_REJECTION : true;
 };
 

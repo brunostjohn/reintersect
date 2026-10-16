@@ -7,3 +7,8 @@ export const CHECK_BACK_FAILED_LINE = "Couldn't schedule the check back.";
 
 export const CHECK_BACK_UNCONFIRMED_LINE =
   "A check back may not have been set. Mention me again if you still want one.";
+
+export const INTEGRATION_BLOCK_FAILED_LINE = "Couldn't add that block.";
+
+export const INTEGRATION_BLOCK_UNCONFIRMED_LINE =
+  "A block may not have been added. Mention me again if you still want it.";

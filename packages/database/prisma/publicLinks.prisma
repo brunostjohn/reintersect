@@ -13,32 +13,32 @@ enum PublicLinkShape {
 }
 
 model PublicLink {
-  id                    String                   @id @default(cuid())
+  id                    String                       @id @default(cuid())
   organizationId        String
-  organization          Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization          Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   kind                  PublicLinkKind
-  token                 String                   @unique
+  token                 String                       @unique
   teamId                String?
-  team                  Team?                    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team                  Team?                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
   postId                String?
-  post                  TeamMessageBoardPost?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post                  TeamMessageBoardPost?        @relation(fields: [postId], references: [id], onDelete: Cascade)
   decisionId            String?
-  agentConversationId   String?                  @unique
-  agentConversation     MemberAgentConversation? @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
-  passportMemberId      String?                  @unique
-  passportMember        Member?                  @relation("PublicLinkPassport", fields: [passportMemberId], references: [id], onDelete: Cascade)
-  messageId             String?                  @unique
+  agentConversationId   String?                      @unique
+  agentConversation     MemberAgentConversation?     @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
+  passportMemberId      String?                      @unique
+  passportMember        Member?                      @relation("PublicLinkPassport", fields: [passportMemberId], references: [id], onDelete: Cascade)
+  messageId             String?                      @unique
   message               TeamMessageBoardPostComment? @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  shape                 PublicLinkShape          @default(outcome)
-  includeReplies        Boolean                  @default(false)
-  includePeople         Boolean                  @default(false)
+  shape                 PublicLinkShape              @default(outcome)
+  includeReplies        Boolean                      @default(false)
+  includePeople         Boolean                      @default(false)
   title                 String
-  sourceCountAtSnapshot Int                      @default(0)
+  sourceCountAtSnapshot Int                          @default(0)
   createdById           String
-  createdBy             Member                   @relation("PublicLinkCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdBy             Member                       @relation("PublicLinkCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
   snapshotAt            DateTime
-  createdAt             DateTime                 @default(now())
-  updatedAt             DateTime                 @updatedAt
+  createdAt             DateTime                     @default(now())
+  updatedAt             DateTime                     @updatedAt
   snapshot              PublicLinkSnapshot?
 
   @@unique([postId, kind])

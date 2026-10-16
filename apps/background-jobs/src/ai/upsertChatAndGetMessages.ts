@@ -16,6 +16,7 @@ import {
   containsSystemMetadataSentinel,
   SYSTEM_METADATA_SENTINEL_REJECTION,
 } from "@reintersect/effect/utils";
+import { INTEGRATION_BLOCK } from "@reintersect/tiptap/isomorphic";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { cancelUnansweredClientTools } from "#ai/cancelUnansweredClientTools";
@@ -111,6 +112,17 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
 
   if (Option.exists(userTurn, ({ content }) => getMatchingNodes(content, "poll").length > 0)) {
     return yield* new InvalidTiptapContentError({ message: "Polls belong in posts or replies" });
+  }
+
+  if (
+    Option.exists(
+      userTurn,
+      ({ content }) => getMatchingNodes(content, INTEGRATION_BLOCK).length > 0,
+    )
+  ) {
+    return yield* new InvalidTiptapContentError({
+      message: "App blocks belong in posts, replies or direct messages",
+    });
   }
 
   if (Option.exists(userTurn, ({ content }) => containsSystemMetadataSentinel(content))) {

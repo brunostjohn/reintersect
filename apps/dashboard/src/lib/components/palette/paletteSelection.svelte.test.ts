@@ -1,5 +1,6 @@
 import type {
   ActionSearchResult,
+  AppObjectSearchResult,
   CallSearchResult,
   CallTurnSearchResult,
   DecisionSearchResult,
@@ -155,6 +156,19 @@ const link: LinkSearchResult = {
   siteName: "Svelte",
   webPageId: "page-1",
   connectorResourceId: "resource-1",
+};
+
+const appObject: AppObjectSearchResult = {
+  key: resultKey("appObject", "object-1"),
+  kind: "appObject",
+  id: "object-1",
+  title: "Ticket 42",
+  context: "Tracker",
+  url: "https://tracker.example.com/tickets/42",
+  subtitle: "Billing",
+  appId: "app-1",
+  appName: "Tracker",
+  appIconAssetId: null,
 };
 
 const importedMessage: ImportedMessageSearchResult = {
@@ -409,6 +423,7 @@ describe("destinationOf", () => {
     ["file without a destination", file, undefined],
     ["post without a circle", { ...post, circleSlug: "" }, undefined],
     ["link", link, "https://svelte.dev/blog/runes"],
+    ["app object", appObject, "https://tracker.example.com/tickets/42"],
     ["Slack message", importedMessage, "/base/circles/engineering/slack#message-sam_1"],
     [
       "Discord message",
@@ -460,6 +475,10 @@ describe("selectionRecordOf", () => {
 
   it("records a link by its type alone", () => {
     expect(selectionRecordOf(link)).toEqual({ type: "link" });
+  });
+
+  it("records an app object with its app", () => {
+    expect(selectionRecordOf(appObject)).toEqual({ type: "app_object", appId: "app-1" });
   });
 
   it("records a Slack message only once it opened as a conversation", () => {
@@ -525,6 +544,20 @@ describe("useSelectResult", () => {
     );
     expect(mocks.openUrl.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.mutate.mock.invocationCallOrder[0] ?? 0,
+    );
+    dispose();
+  });
+
+  it("opens an app object in a new context instead of navigating", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(appObject, { query: "ticket", phase: "keyword" });
+
+    expect(mocks.openUrl).toHaveBeenCalledExactlyOnceWith("https://tracker.example.com/tickets/42");
+    expect(mocks.goto).not.toHaveBeenCalled();
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "app_object", appId: "app-1", query: "ticket" }),
     );
     dispose();
   });

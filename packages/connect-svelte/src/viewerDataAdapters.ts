@@ -8,7 +8,18 @@ import {
   setReferenceDataAdapter,
   settledQuery,
 } from "@reintersect/tiptap-svelte/adapters";
+import {
+  setBlockUiAssetAdapter,
+  setIntegrationAppAdapter,
+  setIntegrationBlockDataAdapter,
+} from "@reintersect/tiptap-svelte/integrationBlocks";
 import { Array, Option, Record } from "effect";
+import {
+  viewerBlockAssetUrl,
+  viewerBlockRow,
+  viewerBlockTallies,
+  viewerIntegrationApp,
+} from "./viewerBlockData";
 import {
   callOf,
   callQuoteSourceData,
@@ -113,5 +124,28 @@ export const provideViewerData = (store: ViewerContentStore) => {
       screenStudio: ({ id, media }) =>
         screenStudioUrl({ resources: store.resources, backendUrl: store.backendUrl, id, media }),
     },
+  });
+
+  setIntegrationBlockDataAdapter({
+    viewer: undefined,
+    useBlock: (args) =>
+      fromTanstackQuery(
+        store.lookup((resources) => viewerBlockRow({ resources, blockId: args().blockId })),
+      ),
+    useViewerValues: () => settledQuery([]),
+    useTallies: (args) =>
+      fromTanstackQuery(
+        store.lookup((resources) => viewerBlockTallies({ resources, blockId: args().blockId })),
+      ),
+  });
+
+  setBlockUiAssetAdapter({
+    imageUrl: (assetId) =>
+      viewerBlockAssetUrl({ resources: store.resources, backendUrl: store.backendUrl, assetId }),
+  });
+
+  setIntegrationAppAdapter({
+    useApp: (args) =>
+      fromTanstackQuery(store.lookup((resources) => viewerIntegrationApp(resources, args()))),
   });
 };

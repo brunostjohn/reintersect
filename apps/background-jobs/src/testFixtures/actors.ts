@@ -34,6 +34,7 @@ export const memberActorRow = ({
     },
     appStream: null,
     sourcePeer: null,
+    appInstall: null,
   }) satisfies ActorIdentityRow;
 
 interface AppActorRowOptions {
@@ -66,6 +67,7 @@ export const appActorRow = ({
       avatarToolkitSlug: null,
     },
     sourcePeer: null,
+    appInstall: null,
   }) satisfies ActorIdentityRow;
 
 interface ExternalActorRowOptions {
@@ -92,4 +94,30 @@ export const externalActorRow = ({
     member: null,
     appStream: null,
     sourcePeer: { id: `peer-${id}`, kind: peerKind, displayName: workspaceName, avatarUrl: null },
+    appInstall: null,
+  }) satisfies ActorIdentityRow;
+
+interface InstalledAppActorRowOptions {
+  readonly id: string;
+  readonly appId?: string;
+  readonly name?: string;
+  readonly iconAssetId?: string | null;
+}
+
+export const installedAppActorRow = ({
+  id,
+  appId = `app-${id}`,
+  name = "Acme Deploys",
+  iconAssetId = null,
+}: InstalledAppActorRowOptions) =>
+  ({
+    id,
+    kind: "app",
+    displayName: name,
+    avatarUrl: null,
+    externalWorkspaceName: null,
+    member: null,
+    appStream: null,
+    sourcePeer: null,
+    appInstall: { app: { id: appId, name, slug: "acme-deploys", iconAssetId } },
   }) satisfies ActorIdentityRow;

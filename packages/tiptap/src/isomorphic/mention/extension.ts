@@ -1,15 +1,11 @@
-import type { MentionNodeAttrs, MentionOptions } from "./types";
+import type { MentionOptions } from "./types";
 import { createInlineMarkdownSpec, mergeAttributes } from "@tiptap/core";
 import { NodeSelection, PluginKey } from "@tiptap/pm/state";
 import { Suggestion } from "@tiptap/suggestion";
 import { createNodeBase } from "#lib/node.ts";
+import { mentionRawText } from "./attrs";
 
 const MENTION_TRIGGER = "@";
-
-const mentionRawText = (attrs: Partial<MentionNodeAttrs>): string => {
-  const display = attrs.text ?? attrs.id ?? "";
-  return `@${display}`;
-};
 
 export const Mention = createNodeBase<MentionOptions>({
   name: "mention",

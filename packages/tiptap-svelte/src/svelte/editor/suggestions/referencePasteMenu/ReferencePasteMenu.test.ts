@@ -52,17 +52,47 @@ const attrs: ExternalReferenceAttrs = {
   title: null,
 };
 
+const INTEGRATION_APP_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/integration-app-adapter");
+
+const DEPLOY_URL = "https://deploys.example.com/acme/dpl_1";
+
+const appAttrs: ExternalReferenceAttrs = {
+  provider: "integration",
+  identifier: "app_deploys:deployment:dpl_1",
+  url: DEPLOY_URL,
+  title: "deploys.example.com/acme/dpl_1",
+};
+
+const appContext = new Map<unknown, unknown>([
+  [
+    INTEGRATION_APP_ADAPTER_KEY,
+    {
+      useApp: (args: () => { appId: string } | undefined) => ({
+        get current() {
+          return args()?.appId === "app_deploys"
+            ? { name: "Deploys", iconUrl: "https://cdn.example.com/deploys.png" }
+            : undefined;
+        },
+      }),
+    },
+  ],
+]);
+
 const mounted: Array<ReturnType<typeof mount>> = [];
 
 const highlightedRow = () =>
   document.querySelector<HTMLElement>("[data-display][data-highlighted]")?.dataset.display;
 
-const render = (props: Partial<ComponentProps<typeof ReferencePasteMenu>> = {}) => {
+const render = (
+  props: Partial<ComponentProps<typeof ReferencePasteMenu>> = {},
+  context = new Map<unknown, unknown>(),
+) => {
   const onChoose = vi.fn();
   const onDismiss = vi.fn();
   const menu = mount(ReferencePasteMenu, {
     target: document.body.appendChild(document.createElement("div")),
     props: { attrs, onChoose, onDismiss, ...props },
+    context,
   });
   mounted.push(menu);
   flushSync();
@@ -214,6 +244,30 @@ describe("ReferencePasteMenu", () => {
     expect(
       document.querySelector('[data-testid="reference-paste-chip-title"]')?.textContent,
     ).toContain("How links become cards");
+  });
+
+  it("offers an app reference with the app's icon and the member's own title", () => {
+    reference.status = "ready";
+    reference.title = "Deploy dpl_1";
+    render({ attrs: appAttrs }, appContext);
+
+    const chip = document.querySelector('[data-testid="reference-paste-chip-title"]');
+
+    expect(chip?.textContent).toContain("Deploy dpl_1");
+    expect(chip?.querySelector("img")?.getAttribute("src")).toBe(
+      "https://cdn.example.com/deploys.png",
+    );
+    expect(document.querySelector('[data-display="block"]')?.textContent).toContain(
+      "A full preview from Deploys",
+    );
+  });
+
+  it("keeps the usual block description when the app is unknown", () => {
+    render({ attrs: appAttrs });
+
+    expect(document.querySelector('[data-display="block"]')?.textContent).toContain(
+      "A full preview with live details",
+    );
   });
 
   it("keeps the chip description while the title is loading or unknown", () => {

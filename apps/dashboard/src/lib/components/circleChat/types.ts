@@ -12,6 +12,8 @@ import type {
 import type { DmCallPhase } from "@reintersect/zero/mutations";
 import type { JSONContent } from "@tiptap/core";
 import type { MessageAttachmentView } from "$lib/components/agents/model";
+import type { AppInvokedBy } from "$lib/components/circleChat/apps/invocations/types";
+import type { HostedIntegrationBlocks } from "$lib/components/editor/adapters/integrationBlockRows";
 import type { ReactionGroup } from "$lib/components/reactions/reactionActors";
 import type { ActorIdentity } from "$lib/identity/actorIdentity";
 
@@ -202,6 +204,8 @@ export interface ChatMessageRow {
   readonly proactive: ProactiveMessage | null;
   readonly hint: ChatReplyHint | null;
   readonly run: RunCard | null;
+  readonly invocation?: AppInvokedBy | null;
+  readonly integrationBlocks?: HostedIntegrationBlocks;
 }
 
 export interface ChatAnchorRow {

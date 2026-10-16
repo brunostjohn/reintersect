@@ -2,30 +2,44 @@ import type { WorkspaceIntegrationMetadataPayload } from "@reintersect/database"
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
+import { openIntegrationSecrets } from "#services/integrations/secrets";
 import {
   stampGranolaDelivery,
   writeGranolaState,
 } from "#services/workspaceIntegrations/adapters/granola/state";
+import { AppSecretsEncryptionTestLayer } from "#testFixtures/appSecretsEncryption";
 
 interface UpdateCall {
   readonly where: { readonly id: string };
   readonly data: {
     readonly metadata: WorkspaceIntegrationMetadataPayload;
-    readonly granolaProviderSpecifics?: { readonly update: Record<string, unknown> };
+    readonly granolaProviderSpecifics?: {
+      readonly update: {
+        readonly webhookId?: string;
+        readonly webhookSecret?: string;
+        readonly lastDeliveryAt?: Date;
+      };
+    };
   };
 }
 
-const prismaStub = (metadata: WorkspaceIntegrationMetadataPayload | null, calls: UpdateCall[]) =>
-  Layer.succeed(PrismaService, {
-    workspaceIntegration: {
-      findUnique: () => Effect.succeed(metadata === null ? null : { metadata }),
-      update: (call: UpdateCall) => {
-        calls.push(call);
+const ORGANIZATION_ID = "org_1";
 
-        return Effect.succeed({ id: call.where.id });
+const prismaStub = (metadata: WorkspaceIntegrationMetadataPayload | null, calls: UpdateCall[]) =>
+  Layer.mergeAll(
+    AppSecretsEncryptionTestLayer,
+    Layer.succeed(PrismaService, {
+      workspaceIntegration: {
+        findUnique: () =>
+          Effect.succeed(metadata === null ? null : { metadata, organizationId: ORGANIZATION_ID }),
+        update: (call: UpdateCall) => {
+          calls.push(call);
+
+          return Effect.succeed({ id: call.where.id });
+        },
       },
-    },
-  } as never);
+    } as never),
+  );
 
 describe("writeGranolaState", () => {
   it.effect("seeds the state for an integration that has never registered a webhook", () =>
@@ -72,9 +86,15 @@ describe("writeGranolaState", () => {
           lastDeliveryAt: "2026-09-17T10:00:00.000Z",
         },
       });
-      expect(calls[0]?.data.granolaProviderSpecifics).toStrictEqual({
-        update: { webhookId: "whe_1", webhookSecret: "whsec_1" },
-      });
+      const written = calls[0]?.data.granolaProviderSpecifics?.update ?? {};
+      const opened = yield* openIntegrationSecrets(
+        { tier: "workspace", ownerId: ORGANIZATION_ID, provider: "Granola" },
+        written,
+      ).pipe(Effect.provide(AppSecretsEncryptionTestLayer));
+
+      expect(written.webhookId).toBe("whe_1");
+      expect(written.webhookSecret).not.toBe("whsec_1");
+      expect(opened).toStrictEqual({ webhookId: "whe_1", webhookSecret: "whsec_1" });
     }),
   );
 });

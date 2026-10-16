@@ -21,6 +21,7 @@ export type SearchKind =
   | "link"
   | "importedMessage"
   | "directMessage"
+  | "appObject"
   | "action"
   | "askAgent";
 
@@ -192,6 +193,23 @@ export interface DirectMessageSearchResult extends SearchResultBase<"directMessa
   createdAt: number;
 }
 
+export interface PaletteApp {
+  installId: string;
+  appId: string;
+  name: string;
+  iconAssetId: string | null;
+}
+
+export type PaletteAppsByInstall = ReadonlyMap<string, PaletteApp>;
+
+export interface AppObjectSearchResult extends SearchResultBase<"appObject"> {
+  url: string;
+  subtitle: string | null;
+  appId: string;
+  appName: string;
+  appIconAssetId: string | null;
+}
+
 export interface ActionSearchResult extends SearchResultBase<"action"> {
   path: string[];
   icon: Component;
@@ -217,6 +235,7 @@ export type SearchResult =
   | LinkSearchResult
   | ImportedMessageSearchResult
   | DirectMessageSearchResult
+  | AppObjectSearchResult
   | ActionSearchResult
   | AskAgentSearchResult;
 
@@ -234,6 +253,7 @@ export type PaletteIndex = Extract<
   | "links"
   | "importedMessages"
   | "directMessages"
+  | "appObjects"
 >;
 
 export interface RankedResult {

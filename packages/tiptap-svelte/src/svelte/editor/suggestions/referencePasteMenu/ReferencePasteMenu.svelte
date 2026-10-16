@@ -8,7 +8,7 @@
   import { COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
   import { untrack } from "svelte";
-  import ReferencePasteChipPreview from "./ReferencePasteChipPreview.svelte";
+  import ReferencePasteItemDetail from "./ReferencePasteItemDetail.svelte";
   import { REFERENCE_PASTE_ITEMS, referencePasteIndexOf } from "./referencePasteItems";
 
   interface Props {
@@ -101,11 +101,7 @@
       </span>
       <span class="min-w-0 flex-1">
         <span class="block truncate text-xs leading-5 text-primary">{item.label}</span>
-        {#if item.display === "chip" && attrs}
-          <ReferencePasteChipPreview {attrs} description={item.description} class="text-[11px]" />
-        {:else}
-          <span class="block truncate text-[11px] text-muted-foreground">{item.description}</span>
-        {/if}
+        <ReferencePasteItemDetail {item} {attrs} class="text-[11px]" />
       </span>
     </button>
   {/each}

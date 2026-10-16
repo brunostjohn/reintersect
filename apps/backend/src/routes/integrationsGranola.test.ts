@@ -14,16 +14,23 @@ import {
   GithubReferences,
   GRANOLA_FOLDERS_FRESH_FOR,
   GranolaClient,
+  isSealedSecret,
   LinearIssues,
   makeRedisKeyValueStoreKey,
+  openIntegrationSecrets,
   RedisClientService,
   readGranolaFolders,
+  sealIntegrationSecrets,
   WebPageCrawlScheduler,
   WebPages,
   WorkspaceIntegrations,
   writeGranolaFolders,
 } from "@reintersect/effect/services";
-import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
+import {
+  AnalyticsTestLayer,
+  AppSecretsEncryptionTestLayer,
+  PosthogTest,
+} from "@reintersect/effect/test";
 import { type Context, Duration, Effect, Layer, Option, Redacted, TestClock } from "effect";
 import { vi } from "vitest";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
@@ -36,6 +43,8 @@ vi.mock("#services/index", async () => {
 });
 
 const API_KEY = "grn_workspace_key";
+
+const GRANOLA_SECRETS = { tier: "workspace", ownerId: "org_1", provider: "Granola" } as const;
 
 const paidFor = (role: string) =>
   new Paid({
@@ -101,6 +110,7 @@ const granolaIntegration = (
   status: "Active" | "Revoked" = "Active",
 ) => ({
   id: "integration_1",
+  organizationId: "org_1",
   status,
   metadata: null,
   githubProviderSpecifics: null,
@@ -114,15 +124,32 @@ interface SentRequest {
   readonly authorization: string;
 }
 
+interface GranolaColumns {
+  readonly accessToken?: string;
+  readonly webhookId?: string | null;
+  readonly webhookSecret?: string | null;
+}
+
 interface UpsertCall {
-  readonly create: Record<string, unknown>;
-  readonly update: Record<string, unknown>;
+  readonly create: Record<string, unknown> & {
+    readonly granolaProviderSpecifics?: { readonly create: GranolaColumns };
+  };
+  readonly update: Record<string, unknown> & {
+    readonly granolaProviderSpecifics?: { readonly upsert: { readonly update: GranolaColumns } };
+  };
 }
 
 interface UpdateCall {
   readonly where: { readonly id: string };
-  readonly data: Record<string, unknown>;
+  readonly data: Record<string, unknown> & {
+    readonly granolaProviderSpecifics?: { readonly update: GranolaColumns };
+  };
 }
+
+const openGranola = (columns: GranolaColumns) =>
+  openIntegrationSecrets(GRANOLA_SECRETS, columns).pipe(
+    Effect.provide(AppSecretsEncryptionTestLayer),
+  );
 
 interface GranolaCalls {
   readonly sent: Array<SentRequest>;
@@ -184,6 +211,7 @@ const dependencies = ({
   );
 
   return Layer.mergeAll(
+    AppSecretsEncryptionTestLayer,
     cacheLayers({ store, expires, onExpire }),
     http,
     GranolaClient.Default.pipe(Layer.provide(http)),
@@ -295,15 +323,18 @@ describe("integrations.connectGranolaWorkspace", () => {
       expect(recorded.sent).toHaveLength(1);
       expect(recorded.sent[0]?.url).toContain("/notes");
       expect(recorded.sent[0]?.authorization).toBe(`Bearer ${API_KEY}`);
+      const created = recorded.upserts[0]?.create.granolaProviderSpecifics?.create ?? {};
+
       expect(recorded.upserts).toHaveLength(2);
       expect(recorded.upserts[0]?.create).toMatchObject({
         provider: "Granola",
         accountLabel: "Granola",
         accountExternalId: null,
-        granolaProviderSpecifics: {
-          create: { accessToken: API_KEY, webhookId: null, webhookSecret: null },
-        },
+        granolaProviderSpecifics: { create: { webhookId: null, webhookSecret: null } },
       });
+      expect(isSealedSecret(created.accessToken ?? "")).toBe(true);
+      expect(JSON.stringify(recorded.upserts)).not.toContain(API_KEY);
+      expect(yield* openGranola(created)).toMatchObject({ accessToken: API_KEY });
       expect(recorded.upserts[1]?.update).toMatchObject({ accountExternalId: "integration_1" });
       expect(captures.map(({ event }) => event)).toStrictEqual([
         "connection_started",
@@ -357,14 +388,15 @@ describe("integrations.connectGranolaWorkspace", () => {
         reply: () => json(NOTES_PAGE, 200),
       });
 
+      const updated = recorded.upserts[0]?.update.granolaProviderSpecifics?.upsert.update ?? {};
+
       expect(recorded.upserts).toHaveLength(1);
-      expect(recorded.upserts[0]?.update).toMatchObject({
-        accountExternalId: "integration_1",
-        granolaProviderSpecifics: {
-          upsert: {
-            update: { accessToken: API_KEY, webhookId: "whe_1", webhookSecret: "whsec_1" },
-          },
-        },
+      expect(recorded.upserts[0]?.update).toMatchObject({ accountExternalId: "integration_1" });
+      expect(isSealedSecret(updated.webhookSecret ?? "")).toBe(true);
+      expect(yield* openGranola(updated)).toMatchObject({
+        accessToken: API_KEY,
+        webhookId: "whe_1",
+        webhookSecret: "whsec_1",
       });
     }).pipe(Effect.provide(AnalyticsTestLayer)),
   );
@@ -409,6 +441,25 @@ describe("integrations.listGranolaFolders", () => {
       expect(recorded.expires).toStrictEqual([
         makeRedisKeyValueStoreKey(`granola-folders::${INTEGRATION_ID}`),
       ]);
+    }).pipe(Effect.provide(AnalyticsTestLayer)),
+  );
+
+  it.effect("opens a sealed key before calling Granola", () =>
+    Effect.gen(function* () {
+      const recorded = calls();
+      const sealed = yield* sealIntegrationSecrets(GRANOLA_SECRETS, connectedSpecifics).pipe(
+        Effect.provide(AppSecretsEncryptionTestLayer),
+      );
+
+      const result = yield* runListFolders({
+        ...recorded,
+        integration: granolaIntegration(sealed),
+        reply: () => json(GRANOLA_FOLDERS_BODY, 200),
+      });
+
+      expect(isSealedSecret(sealed.accessToken)).toBe(true);
+      expect(result).toStrictEqual({ folders: GRANOLA_FOLDERS, cached: false });
+      expect(recorded.sent[0]?.authorization).toBe(`Bearer ${connectedSpecifics.accessToken}`);
     }).pipe(Effect.provide(AnalyticsTestLayer)),
   );
 
@@ -502,12 +553,20 @@ describe("integrations.registerGranolaWebhook", () => {
       expect(result).toStrictEqual({ registered: true });
       expect(recorded.sent[0]?.method).toBe("POST");
       expect(recorded.sent[0]?.url).toContain("/webhook-endpoints");
+      const stored = recorded.updates[0]?.data.granolaProviderSpecifics?.update ?? {};
+
       expect(recorded.updates).toHaveLength(1);
       expect(recorded.updates[0]?.data).toMatchObject({
         metadata: {
           granola: { webhookRegistered: true, webhookReason: null, lastDeliveryAt: null },
         },
-        granolaProviderSpecifics: { update: { webhookId: "whe_1", webhookSecret: "whsec_1" } },
+        granolaProviderSpecifics: { update: { webhookId: "whe_1" } },
+      });
+      expect(isSealedSecret(stored.webhookSecret ?? "")).toBe(true);
+      expect(JSON.stringify(recorded.updates)).not.toContain("whsec_1");
+      expect(yield* openGranola(stored)).toStrictEqual({
+        webhookId: "whe_1",
+        webhookSecret: "whsec_1",
       });
       expect(captures.map(({ event }) => event)).toStrictEqual(["granola_webhook_registered"]);
       expect(captures[0]?.properties).toMatchObject({ registered: true });

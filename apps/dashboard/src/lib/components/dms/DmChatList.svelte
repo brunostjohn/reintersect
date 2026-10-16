@@ -23,6 +23,9 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import ChatListSkeleton from "$lib/components/chatSurface/ChatListSkeleton.svelte";
   import { provideChatExtras } from "$lib/components/chatSurface/chatExtras.svelte";
+  import AppInvocationMessages from "$lib/components/circleChat/apps/invocations/AppInvocationMessages.svelte";
+  import { AppInvocationRowHeights } from "$lib/components/circleChat/apps/invocations/appInvocationRowHeights.svelte";
+  import { answeredInvocationIds } from "$lib/components/circleChat/apps/invocations/invokedBy";
   import ChatListMenu from "$lib/components/circleChat/chat/ChatListMenu.svelte";
   import ChatTypingSlot, {
     CHAT_TYPING_SLOT_PX,
@@ -91,15 +94,13 @@
   let controller = $state.raw<ZeroVirtualListController<DmRow>>();
   let awayFromBottom = $state(false);
   let fadeReach = $state(0);
+  const invocationHeights = new AppInvocationRowHeights();
   const unreadLanding = { done: false };
 
   const rowKey = (message: DmRow) => message.id;
 
   const context = $derived({ viewerId: auth.memberId });
   const coverInset = $derived(fadeInset ?? 0);
-  const listEndInset = $derived(
-    chatListEndInset({ endInset, fadeInset, typingSlot: CHAT_TYPING_SLOT_PX }),
-  );
   const fadeMask = $derived(fadeInset === null ? undefined : chatFadeMaskStyle(fadeReach));
   const loadedRows = $derived(controller?.loadedRows ?? []);
   const views = new ChatRowViews({
@@ -109,6 +110,18 @@
   });
   const typingShown = $derived(
     loadedRows.length > 0 && controller?.provenEnd === true && !controller.openingPending,
+  );
+  const answered = $derived(answeredInvocationIds(loadedRows));
+  const invocations = $derived(
+    Array.filter(extras.invocations.atEnd, ({ id }) => !answered.has(id)),
+  );
+  const invocationsHeight = $derived(typingShown ? invocationHeights.total(invocations) : 0);
+  const listEndInset = $derived(
+    chatListEndInset({
+      endInset,
+      fadeInset,
+      typingSlot: CHAT_TYPING_SLOT_PX + invocationsHeight,
+    }),
   );
   const latestAgentMessageId = $derived(
     pipe(
@@ -344,7 +357,16 @@
             {/snippet}
           </ZeroVirtualList>
 
-          <div class="absolute inset-x-0" style:bottom="{listEndInset - CHAT_TYPING_SLOT_PX}px">
+          <div class="absolute inset-x-0" style:bottom="{listEndInset - invocationsHeight}px">
+            {#if typingShown}
+              <AppInvocationMessages {invocations} heights={invocationHeights} inline />
+            {/if}
+          </div>
+
+          <div
+            class="absolute inset-x-0"
+            style:bottom="{listEndInset - CHAT_TYPING_SLOT_PX - invocationsHeight}px"
+          >
             <ChatTypingSlot shown={typingShown} {latestAgentMessageId} />
           </div>
         </div>

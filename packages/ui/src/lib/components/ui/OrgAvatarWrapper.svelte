@@ -14,6 +14,7 @@
     class?: string;
     imageClass?: string;
     fallbackClass?: string;
+    neutral?: boolean;
   }
 
   const {
@@ -25,6 +26,7 @@
     class: className,
     imageClass,
     fallbackClass,
+    neutral = false,
   }: Props = $props();
 
   const TILE_RADIUS = "rounded-[20%]";
@@ -59,8 +61,11 @@
     <StaggeredShow delay={100}>
       {#if showFallback}
         <span
-          class="flex size-full items-center justify-center rounded-[inherit] font-medium text-white"
-          style="background-color: {bgColor}"
+          class={cn(
+            "flex size-full items-center justify-center rounded-[inherit] font-medium",
+            neutral ? "bg-muted text-muted-foreground" : "text-white",
+          )}
+          style:background-color={neutral ? undefined : bgColor}
         >
           {initials}
         </span>

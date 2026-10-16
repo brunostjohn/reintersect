@@ -18,6 +18,7 @@ export const searchesClientMutators = {
       fileUploadId: Schema.optional(Schema.String),
       agentConversationId: Schema.optional(Schema.String),
       actionId: Schema.optional(Schema.String),
+      appId: Schema.optional(Schema.String),
       createdAt: Schema.Int,
     }),
     Effect.fn("searches.create.client")(function* ({

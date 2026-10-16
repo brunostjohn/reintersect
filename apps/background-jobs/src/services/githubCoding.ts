@@ -3,6 +3,7 @@ import { HttpClient, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import {
   AnalyticsService,
+  AppSecretsEncryption,
   RedisClientService,
   readCodingRepositories,
   WorkspaceIntegrations,
@@ -73,6 +74,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
       const analytics = yield* AnalyticsService;
       const keyValueStore = yield* KeyValueStore.KeyValueStore;
       const redis = yield* RedisClientService;
+      const secrets = yield* AppSecretsEncryption;
 
       const services = Context.make(PrismaService, db).pipe(
         Context.add(WorkspaceIntegrations, integrations),
@@ -80,6 +82,7 @@ export class GithubCoding extends Effect.Service<GithubCoding>()(
         Context.add(AnalyticsService, analytics),
         Context.add(KeyValueStore.KeyValueStore, keyValueStore),
         Context.add(RedisClientService, redis),
+        Context.add(AppSecretsEncryption, secrets),
       );
       const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         Effect.provide(effect, services);

@@ -2,6 +2,7 @@ import type { FiledReply } from "./types";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
 import ReplyDropdownContentsTest from "./ReplyDropdownContents.test.svelte";
 
 const clipboard = vi.hoisted(() => ({ write: vi.fn(), capture: vi.fn(), error: vi.fn() }));
@@ -86,8 +87,25 @@ vi.mock("$lib/sharing", () => ({
   supportsNativeShare: () => false,
 }));
 
-const AUTH_CONTEXT = new Map([
-  [AUTH_CTX_KEY, { memberId: VIEWER, orgId: "org-1", userId: "user-me" }],
+const SESSION = { memberId: VIEWER, orgId: "org-1", userId: "user-me" };
+
+const CONTEXT = new Map<unknown, unknown>([
+  [AUTH_CTX_KEY, SESSION],
+  [
+    ZERO_CONTEXT_KEY,
+    {
+      clientID: "test",
+      context: SESSION,
+      current: {},
+      destroyView: vi.fn(),
+      materialize: () => ({
+        current: undefined,
+        details: { type: "complete" },
+        destroy: vi.fn(),
+        updateTTL: vi.fn(),
+      }),
+    },
+  ],
 ]);
 
 const onEdit = vi.fn();
@@ -137,7 +155,7 @@ const renderMenu = ({
         triggeredByMemberId,
       }),
     },
-    context: AUTH_CONTEXT,
+    context: CONTEXT,
   });
 
 const menuItem = (name: string) => screen.queryByRole("menuitem", { name });

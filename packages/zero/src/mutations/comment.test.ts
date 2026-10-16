@@ -16,7 +16,7 @@ import { buildSortPath, createUlid } from "@reintersect/database/ulid";
 import { createTextAnchor, projectAnchorText } from "@reintersect/tiptap/isomorphic";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator } from "#__test__/index";
+import { createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
 import { commentClientMutators, postClientMutators } from "#mutations/index";
 
 const brunoCtx = {
@@ -234,7 +234,7 @@ describe("[zero.client] comment.create", () => {
             postSubscriberId: createId(),
             id: commentId,
             postId: testPostId(5),
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
           },
           ctx: {
             memberId: AUSTIN_MEMBER_ID,
@@ -322,7 +322,7 @@ describe("[zero.client] comment.create", () => {
             postSubscriberId: createId(),
             id: commentId,
             postId: testPostId(7),
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
             repliesToId: parentComment.id,
           },
           ctx: {
@@ -388,7 +388,7 @@ describe("[zero.client] comment.create", () => {
             postSubscriberId: createId(),
             id: replyId,
             postId: testPostId(6),
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
             repliesToId: parentComment.id,
           },
           ctx: {
@@ -464,7 +464,7 @@ describe("[zero.client] comment.create", () => {
             postSubscriberId: createId(),
             id: createId(),
             postId,
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
           },
           ctx: {
             memberId: AUSTIN_MEMBER_ID,
@@ -597,7 +597,7 @@ describe("[zero.client] comment.create", () => {
             postSubscriberId: createId(),
             id: newSubreplyId,
             postId,
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
             repliesToId: topLevelComment.id,
           },
           ctx,

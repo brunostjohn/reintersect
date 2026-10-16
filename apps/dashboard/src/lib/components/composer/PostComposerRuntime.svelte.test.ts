@@ -45,6 +45,7 @@ vi.mock("@reintersect/tiptap-svelte", () => ({
     isFocused: false,
   }),
   getDocStatus: () => ({ isEmpty: true, ready: false }),
+  setIntegrationInsertTarget: () => undefined,
 }));
 vi.mock("@reintersect/ui", () => ({
   AlertDialog: {},

@@ -1,5 +1,6 @@
 export * from "./authConfigs";
 export * from "./connectedAccounts";
+export * from "./connectLink";
 export * from "./service";
 export * from "./session";
 export * from "./toolkitMetadata";

@@ -1,9 +1,23 @@
 import type { ConnectOp } from "@reintersect/database/generatedClient";
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { DiscordEmulator } from "@reintersect/effect/test/discordEmulator";
-import { textDocument } from "@reintersect/tiptap/isomorphic";
+import {
+  documentNode,
+  paragraphNode,
+  textDocument,
+  textNode,
+} from "@reintersect/tiptap/isomorphic";
+import { REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect, Option } from "effect";
+import {
+  BLOCK_SUMMARY_AT_INSERT,
+  connectBlockNode,
+  renderConnectBlock,
+  seedConnectBlock,
+  seedConnectBlockApp,
+} from "#connect/blocks/testFixtures";
 import {
   appendSourceMessage,
   applyDiscord,
@@ -13,6 +27,7 @@ import {
   DISCORD_TEST_NOW,
   DiscordDeliveryTestLayer,
   discordReplicaFor,
+  HOST_TEAM_ID,
   setupDiscordConnection,
 } from "#connect/discord/testFixtures";
 import { ApplyOutcome } from "#connect/types";
@@ -158,6 +173,53 @@ describe("DiscordApplier chat messages", () => {
       expect(message?.content).toContain("Final copy");
       expect(removed).toEqual(ApplyOutcome.delivered());
       expect(yield* emulator.webhookMessages(channel.id)).toEqual([]);
+    }).pipe(Effect.provide(DiscordDeliveryTestLayer)),
+  );
+
+  it.effect("shows a block in a chat message with its live summary and follows its changes", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const emulator = yield* DiscordEmulator;
+
+      const { channel } = yield* setupDiscordConnection("launch");
+      const app = yield* seedConnectBlockApp(REINTERSECT_ORG_ID);
+      const blockId = createId();
+      const { commentId } = yield* appendSourceMessage({
+        text: "Vote before Thursday.",
+        content: documentNode([
+          paragraphNode([textNode("Vote before Thursday.")]),
+          connectBlockNode(app, blockId),
+        ]),
+      });
+
+      yield* seedConnectBlock({
+        app,
+        id: blockId,
+        teamId: HOST_TEAM_ID,
+        postId: null,
+        commentId,
+        summary: "Ship web? Two of three voted.",
+      });
+
+      const insert = yield* messageDelivery(commentId, "insert");
+
+      yield* applyDiscord(insert);
+      yield* db.connectDelivery.update({
+        where: { id: insert.id },
+        data: { state: "delivered", finishedAt: new Date(DISCORD_TEST_NOW) },
+      });
+
+      const [posted] = yield* emulator.webhookMessages(channel.id);
+
+      yield* renderConnectBlock({ id: blockId, summary: "Ship web? Approved." });
+
+      const refreshed = yield* deliverMessage(commentId, "update");
+      const [edited] = yield* emulator.webhookMessages(channel.id);
+
+      expect(posted?.content).toContain("Ship web? Two of three voted.");
+      expect(posted?.content).not.toContain(BLOCK_SUMMARY_AT_INSERT);
+      expect(refreshed).toEqual(ApplyOutcome.delivered());
+      expect(edited?.content).toContain("Ship web? Approved.");
     }).pipe(Effect.provide(DiscordDeliveryTestLayer)),
   );
 });

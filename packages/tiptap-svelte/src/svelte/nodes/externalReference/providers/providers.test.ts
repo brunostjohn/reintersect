@@ -101,9 +101,14 @@ const note: GranolaReferenceDetails = {
 };
 
 describe("reference provider registry", () => {
-  it("registers the connector providers plus web and Reintersect", () => {
+  it("registers the connector providers plus web, Reintersect and integrations", () => {
     expect(Object.keys(referenceProviders).sort()).toEqual(
-      [...EXTERNAL_REFERENCE_PROVIDERS.map(({ name }) => name), "web", "reintersect"].sort(),
+      [
+        ...EXTERNAL_REFERENCE_PROVIDERS.map(({ name }) => name),
+        "web",
+        "reintersect",
+        "integration",
+      ].sort(),
     );
   });
 
@@ -135,6 +140,17 @@ describe("reference presentation", () => {
         title: null,
       }),
     ).toEqual({ providerName: "GitHub", typeLabel: "pull request" });
+  });
+
+  it("names an integration reference by its kind", () => {
+    expect(
+      referencePresentation({
+        provider: "integration",
+        identifier: "cm8x2k1v40000abcd1234efgh:pull-request:pr_12",
+        url: "https://code.example.com/acme/web/pull/12",
+        title: null,
+      }),
+    ).toEqual({ providerName: "App", typeLabel: "pull request" });
   });
 
   it("names a Granola note", () => {

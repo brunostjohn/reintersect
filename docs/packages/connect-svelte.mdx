@@ -452,6 +452,18 @@ through the reference adapter's `embedMedia` slot: its poster and video come fro
 `resources.screenStudio[shareId]` routes, and without that record it keeps its poster-less frame
 and the link to the share.
 
+### App blocks
+
+The viewer renders app blocks read-only from the page's resources: `ViewResources.integrationBlocks`
+(optional on the wire and read as empty when absent, merged across pages by the later `revision`,
+`viewerResources.ts`) holds each block's stored tree,
+summary, tallies and app attribution (name, icon url, workspace name). `viewerBlockData.ts` adapts
+them into the tiptap-svelte `IntegrationBlockDataAdapter` with voters always empty, so share pages and
+Connect peers show counts without faces, and `viewerDataAdapters.ts` installs it with
+`setIntegrationBlockDataAdapter`. No actions adapter is installed, so blocks render in static mode:
+actions, menus, forms and inputs are hidden and link and copy buttons stay. Images go through the
+viewer's asset route. The viewer never calls the app.
+
 ### Calls
 
 Calls in a shared conversation come from `resources.calls`, keyed by the origin call id, and the

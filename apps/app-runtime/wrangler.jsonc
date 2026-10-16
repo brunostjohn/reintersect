@@ -1,0 +1,73 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "reintersect-app-runtime",
+  "main": "src/entrypoint.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1
+  },
+  "env": {
+    "staging": {
+      "name": "reintersect-app-runtime-staging",
+      "routes": [
+        {
+          "pattern": "dispatch.staging.reintersect.app/*",
+          "zone_name": "reintersect.app"
+        },
+        {
+          "pattern": "*.staging.reintersect.app/*",
+          "zone_name": "reintersect.app"
+        }
+      ],
+      "vars": {
+        "APP_RUNTIME_ROOT": "staging.reintersect.app",
+        "APP_RUNTIME_BACKEND_URL": "https://dev.api-internal.corp.reintersect.com"
+      },
+      "dispatch_namespaces": [
+        {
+          "binding": "APPS",
+          "namespace": "apps-staging",
+          "outbound": {
+            "service": "reintersect-app-gateway-staging",
+            "parameters": ["installId", "appId", "versionId", "egressHosts"]
+          }
+        }
+      ],
+      "worker_loaders": [{ "binding": "LOADER" }],
+      "r2_buckets": [{ "binding": "APP_BUNDLES", "bucket_name": "app-bundles-staging" }]
+    },
+    "production": {
+      "name": "reintersect-app-runtime-production",
+      "routes": [
+        {
+          "pattern": "dispatch.reintersect.app/*",
+          "zone_name": "reintersect.app"
+        },
+        {
+          "pattern": "*.reintersect.app/*",
+          "zone_name": "reintersect.app"
+        }
+      ],
+      "vars": {
+        "APP_RUNTIME_ROOT": "reintersect.app",
+        "APP_RUNTIME_BACKEND_URL": "https://api.reintersect.com"
+      },
+      "dispatch_namespaces": [
+        {
+          "binding": "APPS",
+          "namespace": "apps-prod",
+          "outbound": {
+            "service": "reintersect-app-gateway-production",
+            "parameters": ["installId", "appId", "versionId", "egressHosts"]
+          }
+        }
+      ],
+      "worker_loaders": [{ "binding": "LOADER" }],
+      "r2_buckets": [{ "binding": "APP_BUNDLES", "bucket_name": "app-bundles" }]
+    }
+  }
+}

@@ -35,6 +35,7 @@ import { makeAgentToolsets } from "#ai/agentToolsets";
 import { makeCompactionState } from "#ai/compaction/index";
 import { createFixtureAdapter } from "#ai/fixtureModel";
 import { makeMemoryBlockState } from "#ai/memoryBlock";
+import { loadOwnAgentAppBuilder } from "#ai/tools/appBuilder/index";
 import { makeTranscriptWriter, stampStreamCursors } from "#ai/transcript/index";
 import { routeAgentInstructions } from "./agentInstructions";
 import { loadAgentTurnContext } from "./agentTurnContext";
@@ -132,11 +133,20 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     reasoningEffort: reasoningEffortToUse,
   });
   const currentReplyMessageId = yield* Ref.make(replyMessageId);
+  const appBuilder = yield* loadOwnAgentAppBuilder({
+    user,
+    conversationId: chatId,
+    codingEnabled,
+  });
   const codingConversationContext = {
     conversationId: chatId,
     attributionMemberId: commitInitiator,
     triggeringUserMessageId,
     assistantMessageId: currentReplyMessageId,
+    ...Option.match(appBuilder.sandbox, {
+      onNone: () => ({}),
+      onSome: (access) => ({ appBuilder: access, pushRules: access.rules }),
+    }),
   };
 
   yield* startCodingTurn({
@@ -154,7 +164,6 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     initiatedFromPostId,
     purpose,
     user,
-    runtime,
   });
 
   const memoryState = yield* makeMemoryBlockState;
@@ -173,9 +182,13 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     connectedCircle: turnContext.memory.connectedCircle,
     repositories: turnContext.memory.repositories,
   };
+  const appBuilderSection = Option.match(appBuilder.instructions, {
+    onNone: () => "",
+    onSome: (section) => `\n\n${section}`,
+  });
   const providerInstructions = routeAgentInstructions(
     modelProvider,
-    `${compiledPrompt}${turnContext.promptSuffix}`,
+    `${compiledPrompt}${turnContext.promptSuffix}${appBuilderSection}`,
   );
 
   const fixtureModels = yield* UserModelCredentials.agentFixtureModelsEnabled;
@@ -223,6 +236,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     runtime,
     turnRuntime,
     direct: directRun,
+    appBuilderTools: appBuilder.tools,
   });
 
   const meta = yield* makeMessageTiming(agentMessages, replyStartedAt);

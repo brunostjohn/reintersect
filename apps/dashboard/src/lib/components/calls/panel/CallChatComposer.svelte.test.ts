@@ -1,4 +1,6 @@
 import type { Editor } from "@tiptap/core";
+import type { ComponentProps } from "svelte";
+import { getIntegrationInsertTarget } from "@reintersect/tiptap-svelte";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
@@ -38,13 +40,32 @@ const settle = async () => {
   await tick();
 };
 
-const setup = async (phone: boolean) => {
-  stubPhone(phone);
-  const { container } = render(CallChatComposerHost, { props: { onSend: vi.fn() } });
+const CONVERSATION = {
+  callId: "call-1",
+  postId: "post-1",
+  teamId: "circle-1",
+  teamSlug: "design",
+  title: "Weekly design review",
+};
+
+const renderComposer = async (props: Partial<ComponentProps<typeof CallChatComposerHost>> = {}) => {
+  const { container } = render(CallChatComposerHost, { props: { onSend: vi.fn(), ...props } });
   await settle();
 
   const editable = container.querySelector<HTMLElement>("[contenteditable=true]");
-  const editor = (editable as unknown as { editor: Editor } | null)?.editor;
+
+  return (editable as unknown as { editor: Editor } | null)?.editor;
+};
+
+const insertTargetOf = (editor: Editor | undefined) =>
+  getIntegrationInsertTarget(
+    editor?.extensionManager.extensions.find(({ name }) => name === "SlashCommand")?.options
+      .contexts ?? new Map(),
+  );
+
+const setup = async (phone: boolean) => {
+  stubPhone(phone);
+  const editor = await renderComposer();
 
   await fireEvent.click(screen.getByRole("button", { name: "Insert emoji" }));
   await settle();
@@ -90,4 +111,24 @@ test("opens a guest's emoji picker in a popover on a desktop", async () => {
 
   expect(picker.closest("[data-vaul-drawer]")).toBeNull();
   expect(picker.closest("[data-popover-content]")).not.toBeNull();
+});
+
+test("keeps app blocks out of call chat and targets references at a member's circle", async () => {
+  stubPhone(false);
+  const editor = await renderComposer({ viewer: "member", conversation: CONVERSATION });
+
+  expect(editor?.schema.nodes.integrationBlock).toBeUndefined();
+  expect(editor?.schema.nodes.externalReference).toBeDefined();
+  expect(insertTargetOf(editor)).toEqual({
+    kind: "circle",
+    circleId: "circle-1",
+    conversationId: "post-1",
+  });
+});
+
+test("gives a guest's call chat no app reference target", async () => {
+  stubPhone(false);
+  const editor = await renderComposer({ conversation: CONVERSATION });
+
+  expect(insertTargetOf(editor)).toBeUndefined();
 });

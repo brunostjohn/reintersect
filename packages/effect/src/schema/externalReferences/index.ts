@@ -5,6 +5,7 @@ import {
   GranolaReferenceDetails,
   GranolaReferenceTarget,
 } from "./granola";
+import { IntegrationReferenceDetails, IntegrationReferenceTarget } from "./integration";
 import {
   LINEAR_REFERENCE_PROVIDER,
   LinearAccountRequired,
@@ -20,6 +21,7 @@ import { WebReferenceDetails, WebReferenceTarget } from "./web";
 export * from "./callSummaryTarget";
 export * from "./github";
 export * from "./granola";
+export * from "./integration";
 export * from "./linear";
 export * from "./reintersect";
 export * from "./reintersectCall";
@@ -37,6 +39,7 @@ export const ExternalReferenceTarget = Schema.Union(
   GranolaReferenceTarget,
   WebReferenceTarget,
   ReintersectReferenceTarget,
+  IntegrationReferenceTarget,
 );
 
 export type ExternalReferenceTarget = typeof ExternalReferenceTarget.Type;
@@ -49,6 +52,7 @@ export const ExternalReferenceDetails = Schema.Union(
   GranolaReferenceDetails,
   WebReferenceDetails,
   ReintersectReferenceDetails,
+  IntegrationReferenceDetails,
 );
 
 export type ExternalReferenceDetails = typeof ExternalReferenceDetails.Type;

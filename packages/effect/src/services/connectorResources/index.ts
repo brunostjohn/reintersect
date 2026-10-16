@@ -7,19 +7,25 @@ import type {
 import type { WebCrawlRequester, WebCrawlTrigger } from "#services/webReferences/index";
 import type { ResolvedExternalReference } from "./resolution";
 import { PrismaService } from "@reintersect/database";
+import { Prisma } from "@reintersect/database/generatedClient";
 import { Array, type Duration, Effect, Match, Option } from "effect";
 import { connectorLinkOfTarget } from "#schema/connectorReferences";
 import { snapshotOfReferenceDetails } from "#schema/connectorResourceProjection";
+import { ExternalReferenceUnavailable } from "#schema/externalReferences/index";
+import { AppReferences } from "#services/apps/references/service";
 import { GithubReferences } from "#services/githubReferences/index";
 import { GranolaReferences } from "#services/granolaReferences/index";
 import { LinearIssues } from "#services/linearIssues/index";
 import { ReintersectReferences } from "#services/reintersectReferences/index";
 import { WebReferences } from "#services/webReferences/index";
 import { canonicalResolvedRef, migrateConnectorResourceRef } from "./canonical";
-import { withCarriedAuthors, withCarriedIdentifiers } from "./details";
+import { snapshotWriteOf } from "./details";
+import { keepsGrantedIntegration } from "./integrationAccess";
 import { referenceContextRevision } from "./revision";
 
 export * from "./canonical";
+export * from "./integrationAccess";
+export * from "./memberAccess";
 export * from "./resolution";
 export * from "./revision";
 
@@ -70,6 +76,7 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
     const linear = yield* LinearIssues;
     const reintersect = yield* ReintersectReferences;
     const web = yield* WebReferences;
+    const appReferences = yield* Effect.serviceOption(AppReferences);
 
     const bodyRevisionOf = (details: ExternalReferenceDetails) =>
       details.provider === "web"
@@ -140,6 +147,21 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
                       }),
                     ),
                   ),
+              integration: (integrationTarget) =>
+                Option.match(appReferences, {
+                  onNone: () =>
+                    Effect.fail(
+                      new ExternalReferenceUnavailable({
+                        message: "App references can't be resolved here.",
+                      }),
+                    ),
+                  onSome: (references) =>
+                    references.resolveTarget({
+                      organizationId: orgId,
+                      target: integrationTarget,
+                      ...(session === undefined ? {} : { memberId: session.memberId }),
+                    }),
+                }),
             }),
           ),
       ),
@@ -160,45 +182,63 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
           organizationId,
           snapshot,
         }).pipe(Effect.provideService(PrismaService, db));
-        const stored = yield* db.connectorResource.findMany({
-          where: {
-            organizationId,
-            externalRef: { in: Array.dedupe([storedRef, externalRef]) },
-          },
-          select: {
-            details: true,
-            externalRef: true,
-            title: true,
-            description: true,
-            state: true,
-            authorLogin: true,
-            authorName: true,
-            authorAvatarUrl: true,
-          },
-        });
-        const movable = Array.findFirst(stored, (row) => row.externalRef === storedRef);
-        const storedRow = Option.getOrNull(
-          Option.orElse(movable, () =>
-            Array.findFirst(stored, (row) => row.externalRef === externalRef),
-          ),
-        );
-        const previous: ConnectorResourceStatus | null =
-          storedRow === null ? null : { details: storedRow.details, state: storedRow.state };
-        const carriedDetails = withCarriedIdentifiers(previous?.details, snapshot.details);
         const bodyRevision = yield* bodyRevisionOf(details);
-        const pending = details.provider === "web" && details.crawlStatus === "pending";
-        const write = {
-          ...snapshot,
-          ...withCarriedAuthors(storedRow, snapshot),
-          ...(details.provider === "web" ? { webPageId: details.webPageId } : {}),
-          details: carriedDetails,
-          syncedAt: pending ? null : now,
-          goneAt: null,
-          ...(pending ? {} : { resolveAttemptedAt: null, resolveAttempts: 0 }),
-        };
 
-        yield* db.$transaction(
+        return yield* db.$transaction(
           Effect.gen(function* () {
+            yield* db.$queryRaw(
+              Prisma.sql`SELECT "id" FROM "ConnectorResource" WHERE "organizationId" = ${organizationId} AND ("externalRef" = ${storedRef} OR "externalRef" = ${externalRef}) FOR UPDATE`,
+            );
+
+            const stored = yield* db.connectorResource.findMany({
+              where: {
+                organizationId,
+                externalRef: { in: Array.dedupe([storedRef, externalRef]) },
+              },
+              select: {
+                details: true,
+                externalRef: true,
+                title: true,
+                description: true,
+                state: true,
+                authorLogin: true,
+                authorName: true,
+                authorAvatarUrl: true,
+              },
+            });
+            const movable = Array.findFirst(stored, (row) => row.externalRef === storedRef);
+            const storedRow = Option.getOrNull(
+              Option.orElse(movable, () =>
+                Array.findFirst(stored, (row) => row.externalRef === externalRef),
+              ),
+            );
+            const previous: ConnectorResourceStatus | null =
+              storedRow === null ? null : { details: storedRow.details, state: storedRow.state };
+
+            if (storedRow !== null && keepsGrantedIntegration(storedRow.details, details)) {
+              const unchanged = referenceContextRevision({
+                title: storedRow.title,
+                description: storedRow.description,
+                state: storedRow.state,
+                details: storedRow.details,
+                bodyRevision: null,
+              });
+
+              return {
+                externalRef: storedRow.externalRef,
+                next: { details: storedRow.details, state: storedRow.state },
+                previous,
+                revision: { previous: unchanged, next: unchanged },
+              } satisfies WrittenConnectorResource;
+            }
+
+            const { carriedDetails, write } = snapshotWriteOf({
+              snapshot,
+              stored: storedRow,
+              details,
+              now,
+            });
+
             yield* migrateConnectorResourceRef({
               from: storedRef,
               organizationId,
@@ -213,33 +253,33 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
               create: { organizationId, provider: link.provider, externalRef, ...write },
               update: write,
             });
+
+            return {
+              externalRef,
+              next: { details: carriedDetails, state: snapshot.state },
+              previous,
+              revision: {
+                previous:
+                  storedRow === null
+                    ? null
+                    : referenceContextRevision({
+                        title: storedRow.title,
+                        description: storedRow.description,
+                        state: storedRow.state,
+                        details: storedRow.details,
+                        bodyRevision,
+                      }),
+                next: referenceContextRevision({
+                  title: snapshot.title,
+                  description: snapshot.description,
+                  state: snapshot.state,
+                  details: carriedDetails,
+                  bodyRevision,
+                }),
+              },
+            } satisfies WrittenConnectorResource;
           }),
         );
-
-        return {
-          externalRef,
-          next: { details: carriedDetails, state: snapshot.state },
-          previous,
-          revision: {
-            previous:
-              storedRow === null
-                ? null
-                : referenceContextRevision({
-                    title: storedRow.title,
-                    description: storedRow.description,
-                    state: storedRow.state,
-                    details: storedRow.details,
-                    bodyRevision,
-                  }),
-            next: referenceContextRevision({
-              title: snapshot.title,
-              description: snapshot.description,
-              state: snapshot.state,
-              details: carriedDetails,
-              bodyRevision,
-            }),
-          },
-        } satisfies WrittenConnectorResource;
       }),
     };
   }),

@@ -1,3 +1,4 @@
+import type { ReintersectRenderFamily } from "@reintersect/jsx/internal";
 import type {
   ReintersectCircleConversationsInput,
   ReintersectConversationRepliesInput,
@@ -36,6 +37,7 @@ const mapResponseDecodeError = (status: Option.Option<number>, error: ParseResul
 
 export const makeReintersectService = Effect.fn("ReintersectClient.makeService")(function* (
   options: ReintersectResolvedClientOptions,
+  family: ReintersectRenderFamily,
 ) {
   const httpClient = yield* HttpClient.HttpClient;
   const responseStatus = yield* FiberRef.make(Option.none<number>());
@@ -141,7 +143,11 @@ export const makeReintersectService = Effect.fn("ReintersectClient.makeService")
         input: ReintersectCreateReplyInput,
         documentOptions?: ReintersectDocumentCallOptions,
       ) {
-        const content = yield* prepareReplyDocument(input.content, { ...documentOptions, upload });
+        const content = yield* prepareReplyDocument(input.content, {
+          ...documentOptions,
+          family,
+          upload,
+        });
 
         return yield* request(
           client.replies.create({
@@ -158,7 +164,11 @@ export const makeReintersectService = Effect.fn("ReintersectClient.makeService")
         input: ReintersectUpdateReplyInput,
         documentOptions?: ReintersectDocumentCallOptions,
       ) {
-        const content = yield* prepareReplyDocument(input.content, { ...documentOptions, upload });
+        const content = yield* prepareReplyDocument(input.content, {
+          ...documentOptions,
+          family,
+          upload,
+        });
 
         return yield* request(
           client.replies.update({ path: { replyId: input.replyId }, payload: { content } }),

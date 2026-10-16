@@ -51,7 +51,7 @@ export const blocks: SlashMenuItem[] = [
   },
   {
     title: m.editor_slash_numbered_list_title(),
-    description: m.editor_numbered_list(),
+    description: m.editor_slash_numbered_list_description(),
     alias: ["numbered-list", "ol"],
     icon: ListOrdered,
     command: ({ editor, range }) =>
@@ -59,7 +59,7 @@ export const blocks: SlashMenuItem[] = [
   },
   {
     title: m.editor_slash_code_block_title(),
-    description: m.editor_code_block(),
+    description: m.editor_slash_code_block_description(),
     alias: ["code-block", "code"],
     icon: Code,
     command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),

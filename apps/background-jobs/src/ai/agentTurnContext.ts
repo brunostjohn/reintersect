@@ -5,24 +5,19 @@ import type {
   WorkspaceIntegrationFreshness,
 } from "@reintersect/effect/services";
 import type { ModelMessage } from "ai";
-import type { Context, Runtime } from "effect";
+import type { Context } from "effect";
 import type { MemoryProfileEntry, MemoryTodayEntry } from "#ai/prompts/index";
 import type { MemoryContext } from "#services/memoryContext";
-import { createHash } from "node:crypto";
 import {
-  Composio,
   CurrentUser,
-  composioWorkspaceUserId,
   Integrations,
   readWorkspaceIntegration,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Array, Effect, Either, Option, Order, pipe } from "effect";
+import { Array, Effect, Either, Option } from "effect";
 import { loadCircleBookmarksContext } from "#ai/circleBookmarksContext";
 import { customEmojiLegendContext } from "#ai/customEmojiContext";
-import { authTypesCacheKey } from "#ai/dualComposio/authTypesCache";
-import { buildDualComposioTools } from "#ai/dualComposio/wrap";
 import { executionBriefContext } from "#ai/executionResources";
 import {
   answerStyleSection,
@@ -53,33 +48,6 @@ interface EnvironmentPolicy {
   readonly personalAvailable: boolean;
   readonly sensitiveValues: ReadonlyArray<string>;
 }
-
-const memberConnectionIdentity = ({ connectionId, tokenExpiresAt }: IntegrationFreshness) =>
-  `${connectionId}:${tokenExpiresAt?.getTime() ?? 0}`;
-
-const workspaceConnectionIdentity = ({
-  integrationId,
-  tokenExpiresAt,
-}: WorkspaceIntegrationFreshness) => `${integrationId}:${tokenExpiresAt?.getTime() ?? 0}`;
-
-const freshnessDigest = <F>(
-  outcomes: ReadonlyArray<FreshnessOutcome<F>>,
-  identify: (freshness: F) => string,
-) =>
-  pipe(
-    outcomes,
-    Array.map(({ provider, outcome }) =>
-      Either.match(outcome, {
-        onLeft: (error) => `${provider}:failed:${error._tag}`,
-        onRight: Option.match({
-          onNone: () => `${provider}:absent`,
-          onSome: (freshness: F) => `${provider}:${identify(freshness)}`,
-        }),
-      }),
-    ),
-    Array.sort(Order.string),
-    Array.join("|"),
-  );
 
 export const refreshIntegrations = Effect.fn("ai.agentTurnContext.refreshIntegrations")(function* (
   user: TurnUser,
@@ -113,13 +81,6 @@ export const refreshIntegrations = Effect.fn("ai.agentTurnContext.refreshIntegra
       Effect.logWarning("Could not refresh an integration before the agent run", failure),
     { discard: true },
   );
-
-  return createHash("sha256")
-    .update(
-      `${freshnessDigest(member, memberConnectionIdentity)}#${freshnessDigest(workspace, workspaceConnectionIdentity)}`,
-    )
-    .digest("hex")
-    .slice(0, 32);
 });
 
 interface EnvironmentPolicyOptions {
@@ -257,47 +218,7 @@ const githubAccessContext = Effect.fn("ai.agentTurnContext.githubAccessContext")
   );
 });
 
-export interface ComposioToolsOptions<R> {
-  readonly blockGithubMutations: boolean;
-  readonly connectionFingerprint: string;
-  readonly runtime: Runtime.Runtime<R>;
-  readonly user: TurnUser;
-}
-
-export const openComposioTools = Effect.fn("ai.agentTurnContext.composioTools")(function* <R>({
-  blockGithubMutations,
-  connectionFingerprint,
-  runtime,
-  user,
-}: ComposioToolsOptions<R>) {
-  const composio = yield* Composio;
-
-  const [personal, workspace] = yield* Effect.all(
-    [
-      composio.create(user.memberId, { manageConnections: false, sandbox: { enable: false } }),
-      composio.create(composioWorkspaceUserId(user.orgId), {
-        manageConnections: false,
-        sandbox: { enable: false },
-      }),
-    ],
-    { concurrency: "unbounded" },
-  );
-  const sessions = { personal, workspace };
-  const tools = yield* buildDualComposioTools({
-    blockGithubMutations,
-    sessions,
-    runtime,
-    authTypesCacheKey: authTypesCacheKey({
-      memberId: user.memberId,
-      orgId: user.orgId,
-      connectionFingerprint,
-    }),
-  });
-
-  return { sessions, tools };
-});
-
-export interface AgentTurnContextOptions<R> {
+export interface AgentTurnContextOptions {
   readonly codingEnabled: boolean;
   readonly chatId: string;
   readonly continuationRepositoryIds: ReadonlyArray<string>;
@@ -305,10 +226,9 @@ export interface AgentTurnContextOptions<R> {
   readonly initiatedFromPostId?: string | null;
   readonly purpose: AgentConversationPurpose;
   readonly user: TurnUser;
-  readonly runtime: Runtime.Runtime<R>;
 }
 
-export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(function* <R>({
+export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(function* ({
   codingEnabled,
   chatId,
   continuationRepositoryIds,
@@ -316,18 +236,16 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
   initiatedFromPostId,
   purpose,
   user,
-  runtime,
-}: AgentTurnContextOptions<R>) {
-  const [privateConversation, connectionFingerprint, memoryAvailable, extrasEnabled] =
-    yield* Effect.all(
-      [
-        loadConversationPrivacy(chatId).pipe(Effect.provideService(CurrentUser, user)),
-        refreshIntegrations(user),
-        memoryEnabled({ organizationId: user.orgId, userId: user.userId }),
-        memoryExtrasEnabled({ organizationId: user.orgId, userId: user.userId }),
-      ],
-      { concurrency: "unbounded" },
-    );
+}: AgentTurnContextOptions) {
+  const [privateConversation, memoryAvailable, extrasEnabled] = yield* Effect.all(
+    [
+      loadConversationPrivacy(chatId).pipe(Effect.provideService(CurrentUser, user)),
+      memoryEnabled({ organizationId: user.orgId, userId: user.userId }),
+      memoryExtrasEnabled({ organizationId: user.orgId, userId: user.userId }),
+      refreshIntegrations(user),
+    ],
+    { concurrency: "unbounded" },
+  );
 
   const [
     environmentPolicy,
@@ -337,7 +255,6 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     customEmojiContext,
     githubContext,
     memory,
-    composio,
   ] = yield* Effect.all(
     [
       loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
@@ -355,12 +272,6 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
             user,
           })
         : Effect.succeed(EMPTY_MEMORY_CONTEXT),
-      openComposioTools({
-        blockGithubMutations: codingEnabled,
-        connectionFingerprint,
-        runtime,
-        user,
-      }),
     ],
     { concurrency: "unbounded" },
   );
@@ -382,7 +293,5 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     sensitiveValues: environmentPolicy.sensitiveValues,
     promptSuffix: `${environmentContext(environmentPolicy)}${executionBrief}${circleBookmarksContext}${favouritesContext}${customEmojiContext}${recentActivityContext}${memoryContext}${githubContext}`,
     memory,
-    sessions: composio.sessions,
-    composioTools: composio.tools,
   };
 });

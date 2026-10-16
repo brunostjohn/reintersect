@@ -166,6 +166,38 @@ describe("extractMessageReferences", () => {
       ),
     ).toEqual([ISSUE_REF, PULL_REQUEST_REF]);
   });
+  it("binds an app reference chip by its app identity, never by its link", () => {
+    const integrationNode = (url: string): JSONContent => ({
+      type: "externalReference",
+      attrs: {
+        provider: "integration",
+        identifier: "app_deploys:deployment:dpl_1",
+        url,
+        title: "Deploy dpl_1",
+      },
+    });
+
+    expect(
+      summary(
+        paragraph(integrationNode(PULL_REQUEST_URL)),
+        paragraph(integrationNode("https://deploys.example.com/acme/dpl_1")),
+      ),
+    ).toStrictEqual([
+      {
+        externalRef: "integration:app_deploys:deployment:dpl_1",
+        form: "chip",
+        nodeTitle: "Deploy dpl_1",
+        position: 0,
+      },
+    ]);
+    expect(extract(paragraph(integrationNode(PULL_REQUEST_URL))).references[0]?.link).toStrictEqual(
+      {
+        provider: "Integration",
+        externalRef: "integration:app_deploys:deployment:dpl_1",
+        url: PULL_REQUEST_URL,
+      },
+    );
+  });
 });
 
 describe("canonicalMessageReferences", () => {

@@ -115,6 +115,262 @@ gate's flip and the ungated default.
 
 Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only: descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look. A container whose whole subtree is chrome, such as the reference block frame, adds `notiptap-subtree`: the same guards also exclude every descendant of that class, so the block's title anchor, paragraphs and lists render from their own utilities.
 
+## App blocks
+
+App blocks render a block-UI document (see [App blocks](/packages/tiptap#app-blocks)) with Svelte
+components, never with app code.
+
+- **Catalog renderers.** `src/svelte/nodes/blockUi/` has one folder per catalog component, grouped
+  into `frame/`, `layout/`, `text/`, `data/` and `interactive/`, each with a story.
+  `blockUiNodeRenderers()` maps node names to components, and `renderToSvelteComponent` takes them
+  through its `nodeRenderers` option, so live, read-only and SSR paths render the same tree.
+  Renderers draw only what the view model in `@reintersect/tiptap/isomorphic/blockUiView` decided
+  (see [View model](/packages/tiptap#view-model)), through the shared primitives below. An
+  undecodable or unknown node renders `primitives/BlockUiNothing.svelte`, never `""`, so child
+  configs stay index-aligned with `node.content` for `flowEntries`.
+- **Primitives.** `src/svelte/nodes/blockUi/primitives/` holds the pieces every renderer must draw
+  through; none writes its own clamp, chip, list grid or button row.
+  - `BlockUiLabel` (`role`, `text`, `maxLines`, `as`, `id`, `class`, `children`) applies
+    `labelPolicy`: it wraps with `break-words` and clamps at the role's lines. Short roles reveal
+    the full value in a tooltip on hover, focus and a 500ms long-press (`longPress.ts`), and become
+    focusable only while clamped. Long roles get an inline Show more with `aria-expanded` and
+    `aria-controls`; `labelReveal.ts` plans the toggle per container-width bucket from the
+    grapheme count, so server HTML reserves or hides it, and the client measures the clamp once
+    at mount, before the first paint, so the toggle never flips after it. Labels observe size
+    changes only while the row is interactive, through the one shared `ResizeObserver` in
+    `primitives/sizeObserver.ts`; labels inside controls never measure.
+  - `BlockUiChip` (`tone`, `label`, `glyph`, `spoken`, `leading`, `href`, `dataType`) is the one
+    inline atom: `h-5` minimum, `max-w-full`, never narrower than `min(100%, 6ch)`, wrapping to the
+    next line as a unit, with the label through `BlockUiLabel role="chip"`, the tone's ink on its
+    soft surface, `dir="auto"` and the sr-only spoken text when it differs from the label.
+    Adjacent atoms get `ms-1` through `data-block-atom`.
+  - `BlockUiGlyph` maps `ToneGlyph`, `StatusGlyph` and `DeltaGlyph` names to Lucide components,
+    always `aria-hidden`.
+  - `BlockUiFlow` renders `FlowEntry` children in wrappers with `data-space` and
+    `BLOCK_UI_SPACE_CLASS` (`mt-0`, `mt-2`, `mt-3`, `mt-6`); `flow.ts` builds the configs and the
+    slot lookups (`useSlotTypeOf`, `useSlotNodeOf`).
+  - `BlockUiActionZone` (`node`, `scope`) reads `useBlockUiPrimary()` and `useActionScope()` from
+    `frame/primary.ts`, calls `actionZoneEntries` with the viewer's resolved slots and renders each
+    button or menu with its presentation in a wrapping row. Below 280px of zone width buttons go
+    full width and stack, primary first. A zone whose buttons are all hidden renders nothing, and
+    it shows `ControlFootnote` for the cannot-act reason and dispatch feedback.
+  - `BlockUiListGrid` and `BlockUiListRow` are the one list grid for items, facts, steps and meta
+    lists (`LIST_GRID`): one CSS grid per list with `subgrid` rows, so titles share one left edge.
+    The leading column is 24px, trailing is capped at 40% of the row, fact labels take
+    `fit-content(35%)` with a 96px floor, and below 320px of list width (`@container/list`)
+    trailing content and fact values stack. No list draws rules between rows. A linked row shows a
+    resting 14px `arrow-up-right` and lifts its links and buttons above the row's link overlay.
+  - `tones.ts` exports `TONE_CLASSES` (`ink`, `fill`, `soft` per role, built from `TONE_ROLES`)
+    plus the neutral chip text and tile surface classes. `visual.ts` exports `BLOCK_UI_TYPE` (the
+    type ramp: block title 16/22 semibold, section title 14/20 semibold, label 14/20 medium, body
+    14/21, meta 13/18, caption 12/16 medium, metric value 24/30 semibold tabular),
+    `BLOCK_UI_SPACE_CLASS`, `BLOCK_UI_FLOW_CLASS`, `BLOCK_UI_FOCUS_RING_CLASS`,
+    `BLOCK_UI_INSET_FOCUS_RING_CLASS` and `BLOCK_UI_INLINE_MARKS_CLASS`, which styles links and
+    inline code once.
+- **Anatomy and primary.** `frame/block/BlockUiRoot.svelte` runs `blockAnatomy` (header, body,
+  zone, footer, slot-transparent) and `primaryZoneOf` over the tree and the viewer's slot trees,
+  then provides the plan and scope `"root"` (`provideBlockUiPrimary`, `provideActionScope` in
+  `frame/primary.ts`). `AudienceSlotContents` provides scope `"root"` and `BlockUiForm` provides
+  `"form"`, so exactly one zone draws a primary: the first visible non-destructive button of the
+  root zone, or a lone form's submit when the block has no root zone. Primary is an ink fill,
+  never the violet brand; secondary is an outline; row buttons are `sm` accessories; destructive is
+  an outline in `text-tone-danger`, and its confirm repeats the trigger label with focus on Cancel.
+- **Renderer invariants.** Every flow container is `flex min-w-0 flex-col` and every grid track
+  `minmax(0,1fr)`; collapsible sections set `minmax(0,1fr)` on `::details-content`. Links are
+  underlined in `text-tone-info`, set once at the frame. A focus ring never sits inside an
+  `overflow` clip; anything in a scroller uses the inset ring, and the tab list pads 2px for it.
+  Every numeric role is `tabular-nums`. Every visual state has a text equivalent: a status speaks
+  its state word, a toned chip its tone word, a delta `deltaView.spoken`, progress sets
+  `aria-valuetext`, a callout prefixes its tone word, and chart values sit in a Show data table.
+  Success shows inline (a copy shows a check for 1.5s and a polite status region); toasts are
+  for errors only. No author can disable a control: only the host cannot-act mode dims, and it
+  always renders its reason. Metric values never clip: the sparkline drops below the value, then
+  the value steps from 24px to 20px under 160px, then it wraps, with the exact value in `title`.
+- **Columns, tables and charts.** `layout/columns/Columns.svelte` renders N tracks or one by its
+  own width (`@container/columns` against `columnsMinWidth`, 424px for two and 648px for three),
+  never 2+1. `data/table/` stacks into cards below 400px of the table's width (`@container/table`):
+  the first column is the card title, the rest are label and value pairs through the list grid,
+  the row menu sits at the card's top-right, and a Sort menu (`TableSortMenu`) above the cards
+  sorts by any sortable column, since the cards have no header to click. Nothing scrolls
+  sideways. The client measures the table's width at mount and renders only the grid or the
+  cards; server HTML and hydration render both and let the container query choose. Rows draw
+  plain menu buttons and share one dropdown per table (`rowMenus.svelte.ts`,
+  `TableRowMenuHost.svelte`), anchored to the row that asked. `data/chart/` is Reintersect's own SVG, not layerchart: series differ by dash
+  (`stroke-dasharray`), marker and bar pattern from `CHART_SERIES_IDENTITIES` as well as by the
+  `--block-chart-*` grays, the y gutter fits the widest tick, x ticks thin out and truncate with
+  the full label in the tooltip, donut slices under 2% merge into Other, an all-zero chart renders
+  one muted line, and a Show data disclosure opens `ChartTable` with every exact value.
+- **Hosting a block.** `src/svelte/nodes/integrationBlock/` is the node view for the
+  `integrationBlock` atom (`IntegrationBlockNode.svelte`, built with `SvelteNodeViewRenderer` and a
+  `stopEvent` that keeps clicks, Enter, Escape and composition inside the block). `IntegrationBlockView`
+  loads the synced row, renders `BlockUiTree` inside the attribution frame (app icon, "via", the Dev
+  label for other members' development blocks), shows `IntegrationBlockLock` with reopen when the
+  block is final, and falls back to `IntegrationBlockFallback` (title and summary) without a row.
+  `audienceSlot/` renders a `uiAudienceSlot` placeholder from the viewer's slot rows, or nothing when
+  the viewer does not pass it. `standalone.ts` renders a tree outside an editor (playground, agent
+  chat previews, Connect mirrors).
+- **Pending insert.** `IntegrationBlock` brings `IntegrationBlockPlaceholder` (`placeholder.ts`)
+  through `addExtensions`. A block slash item whose props need no input
+  (`IntegrationSlashBlock.needsInput` false) calls `insertPendingIntegrationBlock`, which replaces
+  the typed command with an `integrationBlockPlaceholder` at once: the block frame with the app's
+  attribution and the block title shimmering (`IntegrationBlockPending`), with no label. The node
+  carries a temporary id, so typing or moving the cursor never loses it. When the host's
+  `insertBlock` answers, the placeholder becomes the `integrationBlock` outside the undo history;
+  an empty answer or a failure removes it, and the host shows the error. The plugin remembers each
+  settled id, so undo then redo restores the finished block instead of a stuck placeholder. The
+  node has no parse rule, so it never pastes, and it counts as placeholder content, so composers
+  hold sending and drafts skip saving until it fills. A block that needs input keeps the typed
+  command while the host's props form is open.
+- **Adapters.** Hosts provide `IntegrationBlockDataAdapter` (`useBlock`, `useViewerValues`,
+  `useTallies`, `viewer`) and `IntegrationBlockActionsAdapter` (`dispatch`, `setViewerValue`,
+  `reopen`, `searchOptions`, `refresh`) through context (`blockUi/context`), and image urls through
+  `setBlockUiAssetAdapter({ imageUrl })`. The dashboard implements them over Zero and the
+  `IntegrationBlocks` RPC. Chat, DM and thread rows provide the block rows their page query
+  preloaded (`provideHostedIntegrationBlocks`), and the dashboard adapter serves them synchronously
+  as `complete`, so a block paints its full tree in the row's first frame. The block's own
+  `byId`, `viewerValues` and `tallies` views start only once the row is interactive, and the
+  adapter keeps the preloaded object while the live row reports the same version, so going live
+  never re-renders the tree. A settled empty tally list reads as known, not missing.
+- **Modes** (`hostModeOf` and `resolveInteraction` in `@reintersect/tiptap/isomorphic/blockUiView`, shared with mobile): interactive (adapter present, mutations enabled, not final), cannot-act
+  (controls disabled with a reason) and static (share and Connect viewers: actions, menus, forms and
+  inputs hidden, link and copy buttons kept, tabs stacked). Form values live in a block-level store
+  keyed by field (`context/store.svelte.ts`); viewer picks are optimistic with no pending label.
+- **Refresh.** `scheduleStaleRefresh` (`@reintersect/tiptap/isomorphic/blockUiView`) asks the host to refresh a block on view after its `staleAfter`.
+- **Static rows.** While its row is static a block node subscribes to nothing beyond the host's
+  preloaded read: the stale refresh and the Enter, Escape and composition containment attach only
+  once `useRichContentInteractive()` is true. `BlockUiTree` builds a tree's render config once per
+  tree object (`renderCache.ts`), so a row that scrolls back in reuses it.
+  Inside the tree, `BlockUiRoot` reads the row gate once and provides it as `useBlockUiLive()`
+  (`frame/live.svelte.ts`): live when the row is interactive, once a mouse rests on the block for
+  150ms (`HoverEngagement`, so content scrolling under a still cursor never upgrades), or once the
+  keyboard focuses into it. Touch never upgrades on entry, so a tap is never swapped from under. While it is false every renderer paints a stand-in with the same elements and classes
+  and no tooltip, popover, dialog, dropdown or select root and no observer: buttons without their
+  tooltip, menus, selects, the tabs' More, the avatar stack's +N, table sort and row menus and the
+  date picker as plain triggers, chips and titles without their reveal tooltip. Activating a
+  stand-in (click, Enter, Space) upgrades the block and opens its popup on the next frame
+  (`openWhenLive`). When the gate flips the leaves swap in place with no height change;
+  `BlockUiRoot` records the focused element's position just before the swap and refocuses the
+  element there after it. Popover, menu, select and dialog content mounts only while open
+  (`primitives/mountWhileOpen.svelte.ts`), popups close when their row goes static, and a tab
+  panel mounts once it has been shown. The select and date picker stand-ins draw with the
+  trigger classes `@reintersect/ui` exports, and the Row upgrade stories' plays assert every
+  control keeps its box when a static block upgrades.
+- **Image size.** The backend already fetches and decodes every app image when it rehosts it, so
+  stored `uiImage` attrs carry the natural `width` and `height` it read (stored trees only; apps
+  never send them), so `data/image/Image.svelte` reserves `aspect-ratio` for `aspect: "auto"`
+  before load. An auto image without them reserves 4:3 and covers it; nothing grows on load.
+  Host polls reserve their respondents row and counts (`pendingChoiceResults`) while tallies
+  load, and the donut sizes with CSS from a fixed `viewBox`.
+- **Render cost.** Every block UI spinner is `frame/spinner/BlockUiSpinner.svelte`: it spins an
+  HTML `<span>` around the lucide icon, never the `<svg>` (an SVG transform animation restyles on
+  the main thread every frame), shows a still icon under reduced motion, and stops while it is off
+  screen (one shared `IntersectionObserver` in `frame/offscreen.ts` sets `data-offscreen`). The
+  pending block's title sweep (`IntegrationBlockPending`) slides a surface-tinted gradient on
+  `::after` with `transform` (`tw-shimmer-slide`), stops off screen, shows plain text under
+  reduced motion, and is off in dark mode, where the old highlight was imperceptible. Block containers don't use
+  `content-visibility: auto`: off-screen rows in the virtualized chat lists would measure at the
+  placeholder size. Tables page at `pageSize` (default `DEFAULT_PAGE_SIZE`, 10). Steps, item
+  lists, meta lists, facts and metrics with more than `LIST_PREVIEW_LIMIT` (30) children render
+  the first `LIST_PREVIEW_SIZE` (25) through `data/listPreview/ListPreview.svelte`, with a
+  "Show all N items" and "Show fewer" disclosure. Schema limits are unchanged.
+- **Shared view logic.** Pure helpers (attr decoding, spacing and anatomy, tones and status, number, delta and progress formatting, metric and column layout, list grids, button roles, label policies, tabs overflow, choice results, select, dates, form fields, table, chart, sparkline, image boxes, file tags, reference display, heading levels, time labels, audience slots, integration reference presentation) live in `@reintersect/tiptap/isomorphic/blockUiView`; this package keeps only Svelte state, context and components. `context/types.ts` re-exports the shared types so `@reintersect/tiptap-svelte/integrationBlocks` keeps its type exports.
+- **Slash and paste.** App block slash items, the props form for required props, `/<app>` search
+  tabs and paste resolution of app urls are covered under
+  [Reference chips, blocks, and the paste menu](#reference-chips-blocks-and-the-paste-menu).
+- **App commands.** A host that runs app slash commands registers an `IntegrationCommandHost`
+  (`{ apps, choose }`, each app with its `commands`, their typed `options`, `choices` and
+  `objectKind`) through `setIntegrationCommandHost` (`slashMenu/integration/adapter.ts`). The slash
+  menu adds one row per command (`integrationCommandItems`, `kind: "command"`), with the command
+  name, app slug and app name as aliases: the app's icon, `/name` and one token per option
+  (`commandOptions`: a filled token for required, a dashed one for optional, both the same size),
+  then the description. When more than one app offers commands, each row also names its app on the
+  right (`detail`, with the dev marker for a dev install), where the block items show theirs.
+  Picking a row deletes the typed `/query` and hands `{ app, command }` to `choose`; the host owns
+  the command form and the run. Ranking: with an empty query, rows keep the menu order (editor
+  items, poll, table, references, app commands, then app blocks); otherwise Fuse ranks them and
+  `withExactCommandFirst` moves a command whose `/name` equals the query to the top.
+- **Slash menu rows.** Every row is one fixed 44px height (`SLASH_MENU_ROW_PX`, classes in
+  `slashMenu/menuRow.ts`): a 24px icon column (built-in glyphs at 16px, app marks at their `row`
+  size), a 13px medium title line (title, option tokens, app name), and a 12px muted description
+  line. Built-ins, references, app blocks (the manifest description, or "Add a block from {app}")
+  and app search rows all carry a description. A description never wraps in its row. The menu
+  measures each description against the row with canvas text metrics (`textFit.ts`, fonts and
+  widths read from hidden probe elements in the menu) and, when any row in the current list is
+  cut off, reserves a strip at the bottom tall enough for the longest one. The strip shows the
+  highlighted row's full description, so arrowing never changes the menu's height. A title line
+  that runs out of room fades at its right edge. Rows are windowed (`menuWindow.ts`): only the rows
+  in view plus four on each side render, and arrowing to a row outside the window scrolls to it
+  by arithmetic, because a menu with many installed apps can hold hundreds of commands and blocks.
+  `tiptap-svelte` has no virtual list dependency and a fixed row height makes the window exact.
+- **Slash menu segments.** `SlashMenuItem.kind` (`format` by default, `command`, `block`,
+  `reference`) puts each row in a segment: Format for built-ins, Commands for app commands, Blocks
+  for app blocks; references appear under All only. The extension computes the segments that have
+  items in this editor from the unfiltered list (`slashMenuSegments`) and the menu shows
+  All plus those as a filter bar (the mention picker's tab style) only when at least two have
+  items, so a post composer without commands shows All · Blocks · Format and a single-segment menu
+  shows none. Tab and Shift+Tab cycle the segments while typing continues in the editor; Enter
+  still picks the highlighted row, and Tab keeps picking it when there is no bar. Clicking a
+  segment keeps the editor's focus. Typing filters inside the active segment, and an empty result
+  shows the no results row.
+- **Slash menu width and anchor.** The menu takes its composer's width, at least 18rem
+  (`SLASH_MENU_WIDTH_CLASS` reads `--slash-menu-frame-width`, `slashMenu/menuFrame.ts`). On every
+  position update the extension measures the closest ancestor marked `data-slash-menu-frame` (the
+  chat composer's shell, used at its full width), or the editor element capped at
+  `EDITOR_SLASH_MENU_MAX_WIDTH_PX` (640). A marked frame is also the floating anchor, so the menu
+  docks 8px above (or below) the whole composer, flush with its left edge; an unmarked editor
+  anchors at the caret's line across the editor's width. The GitHub, Linear, Granola and app
+  search panels keep their own widths and share the anchor.
+- **Option picker.** `CommandOptionPicker` is the autocomplete popup for one option and uses the
+  same row geometry and type scale as the slash menu: a header with the option's name, a quiet
+  Required or Optional label and its description (with no `option`, the command's name, app and
+  description), then its values as 44px rows (people and circles with their 24px avatars, app
+  objects with their status and subtitle on the second line, single-line values centred), then the
+  host's `more` options as add rows (a 24px dashed plus tile) that call `onAdd`. Choices and
+  booleans filter locally, `member` and `circle` use the mention search, `appObject` uses the app's
+  search for its `objectKind` through the slash adapter, and text, integer and number options list
+  only the add rows. No matches and a failed search are rows of the same geometry. It hands back
+  an `IntegrationCommandValue`. With `selected` (the accepted label) it lists every value with a
+  check on the picked one and leaves Enter and Tab to the host until the arrow keys move. Key it
+  by option, because its entries source is chosen when it mounts. `IntegrationAppMark` (the app's
+  icon through `AppMark`, `chip` size by default) is exported for hosts that draw the command chip
+  and invocation lines.
+
+### Fuzzing block UI
+
+`src/svelte/nodes/blockUi/fuzz/` renders the fuzz generator (see
+[Fuzzing block UI](/packages/tiptap#fuzzing-block-ui)) through `IntegrationBlockNode`, the node
+view posts and chat use, with a story host per block (`storyFuzzHost.ts`: the block row, visible
+audience slots, tallies, viewer values, attribution and `fuzzImageUrl` assets). Chaos blocks push
+every knob left in the v2 contract to its extreme. A clean audit over them shows authors can't
+express an ugly block, and any hit is either a renderer bug or a contract gap.
+
+- **Gallery** (`tiptap-block-ui-fuzz--gallery`) renders `count` blocks from consecutive seeds in
+  one column. Args: `seed`, `count` (12), `width` (320, 400, 560 or 720), `mode` (`realistic`,
+  `chaos` or `both`, which interleaves the two per seed) and `theme` (`light` or `dark`, applied
+  to `<html>` and `<body>`). Each block sits in a `section` with `data-fuzz-seed`,
+  `data-fuzz-mode`, `data-fuzz-profile` and `data-fuzz-width`; the gallery root carries
+  `data-fuzz-page="<mode>:<seed>:<count>:<width>:<theme>"` once it has rendered. Args also come
+  from the URL: `iframe.html?id=tiptap-block-ui-fuzz--gallery&args=seed:100;count:12;width:320;mode:chaos;theme:dark`.
+  Fixed stories cover each mode at each width in both themes, for example
+  `tiptap-block-ui-fuzz--chaos-320-dark`.
+- **Review** (`tiptap-block-ui-fuzz--review`) is for scanning by eye: 6 seeds per page (12 rows
+  in `both` mode), each row the same block at 320, 560 and 720px. A row mounts its blocks only
+  within 1,200px of the viewport and unmounts them further away, keeping their last height. Previous, Next, ← and → change the `page` arg, so the URL
+  shares the page. Each row has a Flag toggle; flags live in `localStorage`
+  (`reintersect.blockUiFuzz.flags`) and "Copy flagged" copies `mode:seed` lines such as
+  `chaos:1043`. Only the current page renders.
+- **Audit.** With a Storybook running, run
+  `node packages/tiptap-svelte/scripts/blockFuzzAudit.mjs --url http://localhost:6006 --from 0 --to 499 --widths 320,560 --modes chaos --themes light,dark`.
+  It resolves the repo's Playwright from `node_modules/.pnpm`, keeps one page per width, theme
+  and mode, and pages through seeds by updating story args. For every block it reports
+  horizontal overflow past the block frame (elements and text runs), scroll containers with no
+  visible affordance, silently clipped text (no ellipsis, line clamp, title or fade), overlapping
+  siblings in flex and grid containers, targets under 24px or of zero size, empty bordered or
+  filled boxes, blocks taller than 2,000px, render fallbacks, and console errors, warnings and
+  page errors. It writes `violations.json`, `summary.json`, `summary.txt`, a screenshot per
+  violating block in `shots/` and the JSX-like source of each violating seed in `sources/` (from
+  `window.__blockFuzzSource`, which the gallery exposes). `--help` lists the options.
+
 ## Poll blocks
 
 `/poll` inserts an editable question with two options in posts and replies. Decisions, resolution
@@ -175,9 +431,10 @@ The core package owns the [table nodes and limits](/packages/tiptap#tables); `no
 editing. `getSvelteTableExtensions()` is the resizable node set plus `TableEditing` and
 `TablePaste`. `getCommentsPreset` and `getPostsPreset` install it through their `tables` option.
 Comments default to `true`; posts default to `referenceBlocks`, so the decisions preset
-(`referenceBlocks: false`) has no tables. `createTiptap` passes `TiptapConfig.tables` to the preset
-and appends `TiptapConfig.extensions` after the preset's own, which is how the call chat composer
-turns tables off and adds `CallChatQuotes`.
+(`referenceBlocks: false`) has no tables. `createTiptap` passes `TiptapConfig.tables` and
+`TiptapConfig.integrationBlocks` to the preset and appends `TiptapConfig.extensions` after the
+preset's own, which is how the call chat composer turns tables and app blocks off and adds
+`CallChatQuotes`.
 
 - **Inserting.** `/table` inserts a 3 by 3 table with a header row. The slash item appears only
   where the schema has tables and the cursor is outside one (`canInsertTable`).
@@ -941,6 +1198,16 @@ resolver. With `urls: true` (messages, agent prompts, decisions),
 `PasteExternalReferenceLinks` also turns a single call, recap, share or public post or decision
 link into a chip (`pastedLinkHref` then `pasteLink`) once it resolves with full access; a call
 chip keeps its anchor.
+
+**App references.** `appReferenceClaimsOf` asks the host's `setIntegrationReferencePasteAdapter` about
+a pasted url only while an installed app declares a reference, and a `Resolved` answer becomes an
+`integration` node whose attrs `appReferenceAttrsOf` builds from the host and path, the same builder
+the `/<app>` search pick uses. Both read the composer's `setIntegrationInsertTarget` and the host
+sends its `circleId`, so a Connect circle gets no app reference; a composer without a target
+resolves without a circle. The slash menu offers app block items only where the schema has the
+`integrationBlock` node and the composer names a target, and `/<app>` search items wherever it has
+either. Call chat is not a block host, so its composer turns `integrationBlocks` off and names a
+member's circle and call conversation as a reference-only target; a guest's call chat names none.
 
 **Pasted call clips.** A member recap or live call chat copy writes each quotable clip as a quote
 clipboard root (`callClipsHtml`). In a composer with quotes (posts, comments, and a messages

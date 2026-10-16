@@ -35,6 +35,72 @@ app, `packages/ui` and `packages/connect-svelte`, import `@fontsource-variable/g
 overrides `sans` with its own `Geist Variable` stack. Code that cannot read the theme, such as the
 xterm `TERMINAL_FONT_FAMILY` in the dashboard, repeats the `mono` order.
 
+## Status tokens
+
+`styles.css` declares four status tones beside `--destructive`, each with a `-foreground` pair, and
+`index.js` exposes them as Tailwind colors (`bg-success`, `text-success-foreground`,
+`text-warning`, `border-info/40`, `fill-done` and so on). Values are bare HSL channel triplets like
+every other semantic token, so opacity modifiers work.
+
+| Token | Role | Light | Dark |
+| --- | --- | --- | --- |
+| `--success` | Passed, open, going, positive delta | `#1d7735` | `#45b45d` |
+| `--warning` | Attention, pending, maybe | `#8f5d05` | `#d69126` |
+| `--info` | Neutral notice that still needs a colour | `#1367c1` | `#5aa1fa` |
+| `--done` | Merged, completed, closed as finished | `#9044bf` | `#c583f3` |
+
+Failure and danger keep using `destructive`. Foregrounds are `0 0% 98%` in light mode and
+`240 5.9% 10%` in dark mode, because the dark tokens are light enough to read as text on a dark
+card and so need dark text when used as a fill.
+
+Each light tone shares one OKLCH lightness band (about 0.50 to 0.54) and each dark tone another
+(about 0.69 to 0.72), with the hue held across themes: success 148, warning 72, info 255, done 310.
+`done` sits 19 degrees of OKLCH hue away from `brand-600` (291) so a completed state does not read
+as the brand accent; GitHub's merged purple (295) would collide with it.
+
+Measured WCAG 2 contrast:
+
+| Pair | Light | Dark |
+| --- | --- | --- |
+| Foreground on token (`bg-success text-success-foreground`) | 5.4:1 | 6.7:1 |
+| Token as text on `card` or `background` | 5.6:1 | 7.5:1 |
+| Token as text on its own `/10` or `/15` tint over a card | 4.5:1 or more | 6.2:1 or more |
+| Token as text on its own `/20` tint over a card | 4.2:1, fails AA | 5.7:1 |
+| Token as text on the dashboard's solid light `bg-muted` (`240 5% 88%`) | 4.2:1, fails AA | 5.6:1 |
+
+Use `/10` or `/15` for subtle status surfaces that carry token-coloured text, and keep that text off
+solid `bg-muted` in light mode. Pair every tone with an icon or label; colour is never the only
+signal.
+
+## Block UI tokens
+
+App blocks don't use the status tokens for text. `styles.css` adds two families in both `:root`
+and `.dark`, and Block UI is the only consumer; `--muted-foreground`, `--destructive`, `--done`
+and the shared `--chart-*` are unchanged app-wide.
+
+Tone inks are text and glyph colours, one per tone role, exposed by `index.js` as
+`tone.{neutral,info,success,warning,danger}` (`text-tone-info`, `text-tone-danger`,
+`decoration-tone-info/50`). Fills for bars, dots and washes stay on `--muted-foreground`, `--info`,
+`--success`, `--warning` and `--destructive`.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| `--tone-neutral-ink` | `240 3.8% 40%` | `240 5% 64.9%` |
+| `--tone-info-ink` | `211.1 81.8% 39%` | `213.3 94.5% 66.7%` |
+| `--tone-success-ink` | `135.9 60.4% 27.5%` | `133.4 44.8% 48.7%` |
+| `--tone-warning-ink` | `38.1 93.8% 27.5%` | `36.3 69.6% 49.5%` |
+| `--tone-danger-ink` | `0 72.2% 43%` | `0 72.2% 63%` |
+
+Every ink measures at least 4.5:1 on the page, on the dashboard's thread surface (`--muted` at 50%
+over the background, the worst case), on its own role's 10% wash over the thread and on the 4%
+metric tile, in both themes. `primitives/tones.test.ts` in `@reintersect/tiptap-svelte` parses this
+file and asserts it, so a token change that drops below the bar fails there.
+
+Chart slots `--block-chart-1` to `--block-chart-5` are achromatic `oklch` grays (light `0.205`,
+`0.33`, `0.43`, `0.52`, `0.6`; dark `0.985`, `0.86`, `0.75`, `0.65`, `0.57`), each at least 3:1
+against the page and the thread surface. Charts read them through `var(--block-chart-N)`; series
+never differ by lightness alone, because each also gets its own dash, marker and bar pattern.
+
 ## Shimmer utilities
 
 `styles.css` defines `.shimmer` (clipped to text via `background-clip: text`) and `.shimmer-block`

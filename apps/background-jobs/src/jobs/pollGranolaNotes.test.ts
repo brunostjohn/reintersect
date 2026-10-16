@@ -2,8 +2,12 @@ import type { ScheduledJob } from "#exports/services/jobScheduling";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, GranolaClient } from "@reintersect/effect/services";
-import { PosthogTestLayer } from "@reintersect/effect/test";
+import {
+  AnalyticsService,
+  GranolaClient,
+  sealIntegrationSecrets,
+} from "@reintersect/effect/services";
+import { AppSecretsEncryptionTestLayer, PosthogTestLayer } from "@reintersect/effect/test";
 import { Array, Effect, Layer, Logger, Option, TestClock } from "effect";
 import { beforeEach, vi } from "vitest";
 import { PollGranolaNotes } from "#jobs/pollGranolaNotes";
@@ -155,6 +159,7 @@ const harness = ({ reply, rows }: HarnessOptions) => {
   }) as typeof globalThis.fetch;
 
   const layer = Layer.mergeAll(
+    AppSecretsEncryptionTestLayer,
     ConnectorSchedulerLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer)),
     GranolaClient.Default.pipe(Layer.provide(FetchHttpClient.layer)),
     PosthogTestLayer,
@@ -163,7 +168,14 @@ const harness = ({ reply, rows }: HarnessOptions) => {
         findMany: (query: DueQuery) => {
           queries.push(query);
 
-          return Effect.succeed(rows.filter((row) => matchesDueFilter(row, query)));
+          return Effect.forEach(
+            rows.filter((row) => matchesDueFilter(row, query)),
+            (row) =>
+              sealIntegrationSecrets(
+                { tier: "workspace", ownerId: row.organizationId, provider: "Granola" },
+                row.granolaProviderSpecifics,
+              ).pipe(Effect.map((sealed) => ({ ...row, granolaProviderSpecifics: sealed }))),
+          ).pipe(Effect.provide(AppSecretsEncryptionTestLayer));
         },
         update: (call: UpdateCall) => {
           updates.push(call);

@@ -4,6 +4,7 @@ import type {
   ConnectOp,
   Prisma,
 } from "@reintersect/database/generatedClient";
+import type { JSONContent } from "@tiptap/core";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
 import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
 import { createUlid } from "@reintersect/database/ulid";
@@ -311,6 +312,7 @@ export const scheduledJobs = Effect.flatMap(
 
 export interface SourceMessageOptions {
   readonly text: string;
+  readonly content?: JSONContent;
   readonly createdAt: Date;
   readonly teamId?: string;
   readonly authorActorId?: string;
@@ -320,6 +322,7 @@ export interface SourceMessageOptions {
 
 export const sendSourceMessage = ({
   text,
+  content = textDocument(text),
   createdAt,
   teamId = HOST_TEAM_ID,
   authorActorId = BRUNO_MEMBER_ID,
@@ -334,7 +337,7 @@ export const sendSourceMessage = ({
         tx,
         teamId,
         authorActorId,
-        content: textDocument(text),
+        content,
         createdAt,
         eventId: createUlid(createdAt.getTime()),
         postId,

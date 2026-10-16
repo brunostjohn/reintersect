@@ -1,3 +1,4 @@
+import type { IntegrationSecretBinding } from "#types/integrations";
 import {
   FetchHttpClient,
   HttpClient,
@@ -8,7 +9,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Cause, Effect, Exit, Fiber, Layer, Option, TestClock } from "effect";
 import { parseGithubReferenceUrl } from "#schema/externalReferences/github";
+import { sealIntegrationSecrets } from "#services/integrations/secrets";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
+import { AppSecretsEncryptionTestLayer } from "#testFixtures/appSecretsEncryption";
 import { GithubReferences } from "./index";
 
 const WORKFLOW = { id: 42, name: "CI", path: ".github/workflows/ci.yml", state: "active" };
@@ -208,32 +211,44 @@ const respond = (url: string, options: FixtureOptions) => {
   return { body: options.body ?? WORKFLOW, status: options.status ?? 200 };
 };
 
-const fixture = (options: FixtureOptions) => {
-  const expiresAt = new Date(options.connection === "expired" ? -1 : 9_999_999_999_999);
-  const integration = {
-    status: options.connection === "inactive" ? "Disconnected" : "Active",
-    githubProviderSpecifics: {
-      accessToken: "workspace-secret",
-      expiresAt: options.connection === "unknown_expiry" ? null : expiresAt,
-      revokedAt: options.connection === "revoked" ? new Date(0) : null,
-      suspendedAt: options.connection === "suspended" ? new Date(0) : null,
-    },
-  };
+const sealedToken = (binding: IntegrationSecretBinding, accessToken: string) =>
+  sealIntegrationSecrets(binding, { accessToken }).pipe(Effect.map((sealed) => sealed.accessToken));
 
-  return Layer.mergeAll(
-    Layer.succeed(PrismaService, {
+const prismaFixture = (options: FixtureOptions) =>
+  Effect.gen(function* () {
+    const expiresAt = new Date(options.connection === "expired" ? -1 : 9_999_999_999_999);
+    const workspaceToken = yield* sealedToken(
+      { tier: "workspace", ownerId: "org_1", provider: "Github" },
+      "workspace-secret",
+    );
+    const personalToken = yield* Effect.transposeMapOption(
+      Option.fromNullable(options.personalToken),
+      (token) => sealedToken({ tier: "member", ownerId: "member_1", provider: "Github" }, token),
+    );
+    const integration = {
+      status: options.connection === "inactive" ? "Disconnected" : "Active",
+      githubProviderSpecifics: {
+        accessToken: workspaceToken,
+        expiresAt: options.connection === "unknown_expiry" ? null : expiresAt,
+        revokedAt: options.connection === "revoked" ? new Date(0) : null,
+        suspendedAt: options.connection === "suspended" ? new Date(0) : null,
+      },
+    };
+
+    return {
       integrationConnection: {
         findUnique: () =>
           Effect.succeed(
-            options.personalToken
-              ? {
-                  githubProviderSpecifics: {
-                    accessToken: options.personalToken,
-                    expiresAt: new Date(9_999_999_999_999),
-                    revokedAt: null,
-                  },
-                }
-              : null,
+            Option.match(personalToken, {
+              onNone: () => null,
+              onSome: (accessToken) => ({
+                githubProviderSpecifics: {
+                  accessToken,
+                  expiresAt: new Date(9_999_999_999_999),
+                  revokedAt: null,
+                },
+              }),
+            }),
           ),
       },
       workspaceIntegration: {
@@ -252,7 +267,15 @@ const fixture = (options: FixtureOptions) => {
           );
         },
       },
-    } as never),
+    } as never;
+  });
+
+const fixture = (options: FixtureOptions) =>
+  Layer.mergeAll(
+    AppSecretsEncryptionTestLayer,
+    Layer.effect(PrismaService, prismaFixture(options)).pipe(
+      Layer.provide(AppSecretsEncryptionTestLayer),
+    ),
     Layer.succeed(WorkspaceIntegrations, {
       begin: () => Effect.die("Unused"),
       complete: () => Effect.die("Unused"),
@@ -290,7 +313,6 @@ const fixture = (options: FixtureOptions) => {
       ),
     ),
   );
-};
 
 const resolve = (path: string, options: FixtureOptions = {}) =>
   Effect.gen(function* () {

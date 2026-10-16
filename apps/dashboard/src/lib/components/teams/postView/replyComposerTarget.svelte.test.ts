@@ -15,6 +15,15 @@ const MISMATCHED_ISSUE: AddressedExternalReferenceTarget = {
   identifier: "PLT-999",
 };
 
+const DEPLOYMENT: AddressedExternalReferenceTarget = {
+  provider: "integration",
+  appId: "app_acme",
+  kind: "deployment",
+  externalId: "dpl_9xk2",
+  identifier: "app_acme:deployment:dpl_9xk2",
+  url: "https://deploys.example.com/acme/web/dpl_9xk2",
+};
+
 const mounted: Array<ReturnType<typeof mount>> = [];
 
 const mountHarness = (props: { registered?: boolean } = {}) => {
@@ -105,6 +114,23 @@ describe("replyComposerTarget", () => {
     expect(paragraph(harness.replyContent())[0]).toEqual({
       type: "externalReference",
       attrs: { provider: "linear", identifier: "PLT-418", url: ISSUE.url, title: null },
+    });
+  });
+
+  it("keeps an app's title out of an inserted integration reference", () => {
+    const harness = mountHarness();
+
+    expect(
+      harness.composerTarget().insertExternalReference(DEPLOYMENT, { title: "Q3 access review" }),
+    ).toBe(true);
+    expect(paragraph(harness.replyContent())[0]).toEqual({
+      type: "externalReference",
+      attrs: {
+        provider: "integration",
+        identifier: DEPLOYMENT.identifier,
+        url: DEPLOYMENT.url,
+        title: "deploys.example.com/acme/web/dpl_9xk2",
+      },
     });
   });
 

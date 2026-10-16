@@ -1,11 +1,15 @@
 ---
 title: "Reintersect SDK"
-description: "Use the customer API through an ergonomic async client or an optional Effect entrypoint."
+description: "The customer SDK: API clients, document JSX, the app platform surface, the reintersect CLI and the testing kit."
 ---
 
 `@reintersect/sdk` combines document JSX with typed customer API clients. It renders JSX locally,
 uploads embedded assets, removes untrusted resolved metadata, and submits a validated semantic
-document to Reintersect.
+document to Reintersect. Since 0.4.0 it is also the whole app platform SDK: app pieces and
+composition (blocks, references, events, message actions, slash commands, routes, MCP), the block
+component catalog, recipes, the app client, the MCP token verifier, the testing kit and the
+`reintersect` CLI. The public developer docs for that surface live in
+`docs-public/`; this page covers how the package is built.
 
 ## Install
 
@@ -21,7 +25,7 @@ Applications using `@reintersect/sdk/effect` also install its optional peers:
 pnpm add @reintersect/sdk @effect/platform effect
 ```
 
-The document JSX implementation is bundled into the SDK and is not published as a separate
+The document JSX implementation is bundled into the SDK and isn't published as a separate
 customer package. Configure the automatic JSX transform with `jsxImportSource` set to
 `@reintersect/sdk`.
 
@@ -30,7 +34,7 @@ customer package. Configure the automatic JSX transform with `jsxImportSource` s
 The SDK sends `x-reintersect-product: sdk` on requests to its configured Reintersect API.
 The header is telemetry metadata and grants no permissions. The API accepts `web`, `mobile`,
 `pwa`, `desktop`, and `sdk`; absent or invalid values become `unknown`. MCP calls are attributed
-to `mcp` by the server. Signed storage uploads and third-party requests do not receive this header.
+to `mcp` by the server. Signed storage uploads and third-party requests don't receive this header.
 
 ## Async client
 
@@ -97,7 +101,7 @@ canonical ID.
 
 SDK request objects are strict and reject unknown keys before transport. Successful response DTOs
 drop additive unknown object properties recursively, including page items and nested authors, so a
-new server field does not break an older SDK. Missing fields, malformed known fields, unknown closed
+new server field doesn't break an older SDK. Missing fields, malformed known fields, unknown closed
 literals, and malformed JSON still fail as `ReintersectSdkInvalidResponseError`.
 
 ## Posting to an app stream
@@ -170,6 +174,16 @@ URL's origin, never the stream token. An invalid URL or missing Fetch implementa
 `ReintersectSdkInvalidConfigurationError` or `ReintersectSdkMissingFetchError` when the client is
 created. See [App streams](/architecture/app-streams) for how events become conversations.
 
+### App stream events from an installed app
+
+An installed app doesn't need a stream URL. The app client's `streams.sendEvent({ circleId,
+threadKey?, title?, content | markdown, persona?, idempotencyKey? })` posts to
+`POST /v0/streams/events` with the install token and lands in that install's own stream in the
+circle's App streams log (`replies:write`). It shares the URL client's document rules
+(`prepareStreamDocument` in `streamPayload.ts`: no files, images or mentions, rejected locally) and
+forwards `idempotencyKey` without retrying. The operation lives in `src/streamEvents.ts` so the
+stream exemption of the SDK audit covers it.
+
 ## Pagination and errors
 
 List operations accept `{ cursor, limit }` and return `{ items, nextCursor }`. A cursor is the final
@@ -188,24 +202,264 @@ the version increased: `dev` publishes `X.Y.Z-staging.<commit>` under the `stagi
 `main` publishes `X.Y.Z` under `latest`. A push with no qualifying SDK change is a successful
 no-op, as is an existing exact npm version. Creating either release branch is also a no-op because
 there is no prior ref to use as a release baseline. Before a new stable publish, the target must be
-greater than every stable version already present in the npm registry; prereleases do not count.
+greater than every stable version already present in the npm registry; prereleases don't count.
 
 The staging suffix is the first 12 commit characters. If those characters are all decimal digits
-and begin with zero, release detection fails closed because npm SemVer cannot represent that exact
+and begin with zero, release detection fails closed because npm SemVer can't represent that exact
 identifier; create a new commit before retrying.
 
 The npm package must trust GitHub organization `reintersect`, repository `reintersect`, workflow
 `push.yml`, with `npm publish` allowed. The publish job authenticates with OIDC and has no long-lived
-npm token. Because the repository is private, the package does not explicitly request provenance.
+npm token. Because the repository is private, the package doesn't explicitly request provenance.
 
 Response decoding validates documented fields and strips unknown fields so additive API responses
 remain compatible with older SDK clients. Request inputs remain strict.
 
 ## Entrypoints
 
-| Entrypoint | Purpose |
+| Entrypoint | Source | Purpose |
+| --- | --- | --- |
+| `@reintersect/sdk` | `src/index.ts` | Self-contained async client, app stream client, app client (`createReintersectClient(app, …)`), `renderPayload`, JSX, schemas, types, and semantic errors. |
+| `@reintersect/sdk/app` | `src/app/index.ts` | `createReintersectApp`, `defineBlock`, `defineAction`, `choice`, `defineReference`, `defineEvent`, `defineMessageAction`, `defineCommand`, `defineRoute`, `secret`, `log`, `manifestOf`, `toNodeHandler`. |
+| `@reintersect/sdk/components` | `src/components/index.ts` | The block-UI catalog components and rich text. |
+| `@reintersect/sdk/recipes` | `src/recipes/index.ts` | Eight block factories and their views, schemas and labels. |
+| `@reintersect/sdk/mcp` | `src/mcp/index.ts` | `verifyReintersectToken` and MCP handler types. |
+| `@reintersect/sdk/testing` | `src/testing/index.ts` | `createTestHost` and tree helpers. |
+| `@reintersect/sdk/effect` | `src/effect.ts` | Effect-native client, app client (`ReintersectAppClient`), app stream client plus the shared public surface; uses optional Effect peers. |
+| `@reintersect/sdk/effect/app` | `src/effect/app.ts` | Effect app pieces (including `defineCommand`), `provide`, `ReintersectApp.layer`. |
+| `@reintersect/sdk/effect/recipes` | `src/recipes/effect.ts` | Effect-family recipe factories. |
+| `@reintersect/sdk/effect/testing` | `src/testing/effect.ts` | `makeTestHost`, `ReintersectTestHost`. |
+| `@reintersect/sdk/jsx-runtime`, `/jsx-dev-runtime` | `src/jsx-runtime.ts` | Automatic JSX runtimes. |
+| `@reintersect/sdk/effect/jsx-runtime`, `/effect/jsx-dev-runtime` | `src/effect-jsx-runtime.ts` | Effect-family JSX runtimes (components may return an `Effect`). |
+| bin `reintersect` | `src/cli/bin.ts` | The CLI. |
+| `@reintersect/sdk/internal/check-project` | `src/cli/checkProject.ts` | Workspace only: `checkProject({ root, alias? })` runs `reintersect check` offline for create-reintersect's smoke test. `finalizeBuild.mjs` drops every `./internal/` export from the published manifest. |
+| `@reintersect/sdk/internal/cli-kit` | `src/cli/ui/kit.ts` | Workspace only: the help, argv, palette and task-row pieces create-reintersect bundles. |
+
+## App platform
+
+### Layout
+
+| Folder | Owns |
 | --- | --- |
-| `@reintersect/sdk` | Self-contained async client, app stream client, JSX, schemas, types, and semantic errors. |
-| `@reintersect/sdk/effect` | Effect-native client and app stream client plus the shared public surface; uses optional Effect peers. |
-| `@reintersect/sdk/jsx-runtime` | Production automatic JSX runtime. |
-| `@reintersect/sdk/jsx-dev-runtime` | Development automatic JSX runtime. |
+| `src/app/` | Pieces (`block.ts`, `action.ts`, `reference.ts`, `pieces.ts`, `command.ts`, `route.ts`), composition (`app.ts`, `appChecks.ts` type-level readiness), the manifest (`manifest.ts`), and serving: `fetch.ts` (the `app.fetch` handler, config provider from `env`, `waitUntil`), `serve.ts` (delivery path `/reintersect`, routes, `/mcp`), `router.ts` and `interactive.ts`/`lifecycle.ts`/`references.ts`/`messageActions.ts` (delivery handlers; `messageActions.ts` runs `messageAction.run` and `command.run`), `answers.ts` and `invocations.ts` (invocation answers and deferral), `webhookSignature.ts` (Standard Webhooks with WebCrypto, ±5 min, replay refusal for interactive deliveries and a 10 minute lifecycle dedupe per instance), `installSession.ts` (install tokens: delivery token, client-credential minting cached 55 min, or hosted `reintersect-install-request`), `node.ts` (`toNodeHandler`), `mcpServe.ts`. |
+| `src/components/` | The catalog: each component compiles to a `ui*` block-UI node through `catalogElement`; `compiler.ts` implements the JSX runtime's `CatalogCompiler`, turning bound actions into `a0…` refs and an action table; `contentRules.ts` runtime nesting guards; `lucideIcons.generated.ts` and `blockNames.generated.ts` are generated. |
+| `src/client/` | The app client shared by both families: typed by the app (`clientTypes.ts`, scope gating with `RequiresScope`), authorization (`auth.ts`, interaction token for the delivery's own block), read-only retries (`retry.ts`), `renderPayload` (`documents.ts`), reply and block targets (`targets.ts`: `conversationId`, `replyTo` or `circleId`), `invocations.respond` and `streams.sendEvent`. |
+| `src/effect/` | Effect variants of every piece (generator handlers, Effect Schema with `JSONSchema.make`, `secret()` as `Redacted`), `provide`, and `ReintersectApp.layer` for `HttpLayerRouter`. |
+| `src/mcp/` | ES256 call token verification with a JWKS keyring (`jwks.ts`, `token.ts`, `verify.ts`). |
+| `src/recipes/` | Recipe factories in two families plus shared `*Parts` views; `__examples__` feed the docs. |
+| `src/testing/` | The test host engine (signed deliveries through the real router, fake API recording pushes, `TestClock`), Promise and Effect fronts. |
+| `src/cli/` | The CLI (below). |
+
+### Block components
+
+`@reintersect/sdk/components` follows the Block UI v2 contract (see
+[App blocks](/packages/tiptap#app-blocks)): authors describe structure, numbers, states and
+`destructive`, and Reintersect owns spacing, emphasis, size and colour. The prop types encode the
+contract so most mistakes are type errors:
+
+- `Tone` has five roles (`neutral`, `info`, `success`, `warning`, `danger`). `CalloutProps`,
+  `BadgeProps` and `IconProps` are unions: a toned callout or badge takes no `icon`, a badge takes
+  either a tone or a `swatch`, and a toned icon needs a `label`. `Text` takes `muted` and
+  `maxLines`, nothing else.
+- `Metric` is numeric: `value: number` plus `NumberDisplayProps` (`format`, `unit` only for plain
+  numbers, `currency` only for currency) and `MetricDelta { value, percent?, goodWhen? }`.
+  Percents are fractions, so 0.08 is 8%. `Progress` takes `value`, `max`, `label` and a `unit`
+  that requires `max`. Number table columns and `Chart` take `NumberDisplayProps` too.
+- `Button` has no `emphasis`, `size`, `disabled` or `disabledReason`, and no `type="submit"`.
+  A bound action declared destructive writes `intent: "destructive"` and needs `confirm`
+  (`ConfirmSpec { title, body? }`); `MenuItem` does the same. Icons on buttons and menus are
+  `ActionIconName`, which excludes Reintersect's reserved control icons.
+- `Form` requires `submitLabel` and always appends its own `uiActions` with the one submit button.
+  Fields have no `labelHidden` or `disabled`; a search `Select` takes `selectedLabel`.
+- Audience per button is the `audience` prop on a `Button` or `Menu` inside `Actions`. There's no
+  `<Audience>` component: the backend splits each audience-bearing node into a `uiAudienceSlot`
+  when it renders the block, and the zone's primary comes from the buttons each viewer can see.
+  `Actions` itself also takes `audience` for the whole zone.
+- `contentRules.ts` wraps loose inline runs only under `BLOCK_UI_TEXT_WRAPPING_PARENTS`, and the
+  testing kit's `structure.ts` runs the server's validator (see the rules below).
+
+Removed exports and what replaced them: spacing roles the view model picks replace `Spacer`, `Gap`
+(the `gap` prop on `Stack`, `Row` and `Columns`) and `wrap`. Structural primary, secondary and
+accessory roles replace `Emphasis` and `Size` (button `emphasis` and `size`). `TextTone` and
+`Text tone` became `muted`. `Underline` is gone because only links are underlined. `Form`'s required
+`submitLabel` replaces `SubmitButtonProps` and `type="submit"`. `Section` lost `divider` (use
+`Divider` between siblings), table columns lost `align` (number columns align end), and `BadgeCell`
+lost `swatch`.
+
+### Rules the package enforces
+
+- One family per app: pieces from `@reintersect/sdk/app` and `@reintersect/sdk/effect/app` don't mix
+  (`AppFamilyMismatch`).
+- `app.fetch` only has a function type when the app is complete (`Ready` in `appChecks.ts`): missing
+  blocks, env or config mismatches, undeclared route scopes or unprovided Effect services are type
+  errors, and the same checks run at runtime in `add…`.
+- Schemas on the Promise entry must implement Standard Schema V1 and Standard JSON Schema V1 (ArkType
+  2.1.28+, Zod 4.2+, Valibot with `toStandardJsonSchema`); block state schemas may not transform.
+- Apps export `export const app`; the CLI warns on a default export.
+- The SDK ships no editor schema. Tree validation and the text projection come from the block
+  catalog's portable module, which the SDK's `package.json` `imports` maps to `#blockCatalog` so no
+  SDK source names the editor package. It's Effect-only, with no editor or DOM code: its content
+  model is a pure matcher over the catalog's content expressions, which the catalog's own tests hold
+  equal to the editor schema. `testing/structure.ts` decodes
+  with `ReintersectAppBlockTreeSchema` and runs `checkBlockUiDocument`, the same steps as
+  `POST /v0/apps/check/trees`, then checks the action table; `blockUiIssueText` adds where an issue
+  is. `textOf` is the server's `blockUiText`. `testing/warnings.ts` (`treeWarnings`) flags whole
+  numbers above 1 in percent metrics, percent deltas and percent table cells. Kit trees carry their
+  action table on a non-enumerable symbol (`withActions` in `testing/check.ts`), so
+  `expectTree(block.tree)` checks bound buttons.
+- Hosted mode is decided by the `REINTERSECT_HOSTED=1` binding the runtime sets, not by the
+  manifest's `hosting`: hosted apps send `reintersect-install-request` instead of minting tokens, and
+  `addMcp` checks the forwarded app id.
+- `forInstall` and `createReintersectClient(app, { installId })` surface
+  `ReintersectAppInstallNotFoundError`, `ReintersectAppInstallRevokedError` and
+  `ReintersectApiRateLimitExceededError` from the token endpoint directly (`InstallTokenFailure` in
+  `app/handlerClient.ts`), and never cache a failed mint.
+- `verifyReintersectToken({ audience, appId? })` and `addMcp(handler, { auth, appId? })` reject a
+  token whose `rei_app` differs with reason `AppMismatch`.
+- A reference `resolve` that throws answers `access: "unavailable"` (not cached by Reintersect);
+  other items in the batch are unaffected.
+- `toNodeHandler` streams responses (binary and server-sent events) and writes every `set-cookie`
+  header.
+- `reintersect dev` runs hosted apps behind a local gateway (`cli/devGateway.ts`) that enforces
+  `https` and the manifest `egressHosts` and adds the dev install's delivery token to API calls once
+  the first delivery arrives.
+
+### Commands, message actions and answers
+
+- `defineCommand(name, { description, options, scopes, blocks, env, config, progress }, handler)`
+  and `.addCommand(Command)`. `options` is a Standard Schema object schema (the documented form),
+  a record of option schemas (accepted, and the way to control order with ArkType), or a
+  `Schema.Struct` on the Effect API (converted with `decodingSchema`). `commandOptionShapes.ts` reads
+  each property's JSON Schema: `type` string, integer, number or boolean; an `enum`, or a
+  `oneOf`/`anyOf` of `const` members, is a choice labelled by each member's `title` or the humanized
+  value; the `x-reintersect-option` metadata (`memberOption`, `circleOption`,
+  `appObjectOption(kind)` with `x-reintersect-object-kind`) picks the special types. `member()`,
+  `circle()` and `appObject(kind)` add that metadata through the vendor's own method (Zod `.meta()`,
+  ArkType `.configure()`) and throw for other vendors; Valibot uses `v.metadata(memberOption)`, and
+  Effect uses `jsonSchema` annotations or the `effect/commandOptions.ts` helpers. A string-typed
+  picker property receives the picked ID; an object-typed one receives the wire value. Order is the
+  JSON Schema property order (Zod, Valibot and Effect keep declaration order; ArkType sorts keys by
+  hash, effectively alphabetically), then the manifest lists required options first. Required
+  comes from JSON Schema `required`, or from the schema rejecting `undefined` in the record form
+  (`optional()` wraps a schema). Unsupported shapes and a missing description throw from
+  `defineCommand` naming the option. `CommandOptionsOf` types the handler's `options` as the
+  schema output; `commandRun` validates the delivered values first (`parseOptions`), and a failure
+  answers `422 invalid_options`. The manifest lists required options first
+  (`commandManifest.ts`), and `manifestOf` runs the API validator for choices, object kinds and
+  order.
+- Streaming answers (`progress.ts`, `progressUpdates.ts`, `progressClients.ts`): an `async
+  function*` handler (adapted with `Stream.fromAsyncIterable` in `handlers.ts`, its return value
+  becomes the last element) or an Effect handler returning a `Stream` (detected by `StreamTypeId`).
+  The delivery races the first element against `STREAM_ANSWER_BUDGET` (3 seconds): in time it's the
+  `200` answer, otherwise a `202` with `{ visibility: progress.visibility ?? "private", streaming:
+  true }`. The rest runs in `waitUntil`: `Stream.peel` takes the first element, later elements are
+  validated (visibility and block type fixed by the first, else a `ReintersectAppProgressMismatchError`
+  defect), gathered by `progressBatches.ts` (a batch opens when an element arrives and closes 500ms
+  later or when the stream ends, keeping the latest), and sent with `HandlerClients.update`
+  (`invocations.update`); a `429` retries after `retryAfterMs` with a bounded jittered schedule,
+  then skips. `ReintersectAppInteractionPendingError` (the backend hasn't recorded the `200` answer
+  yet) retries every update, final included, on a jittered exponential schedule from 200ms, each wait
+  capped at 2 seconds, for about 10 seconds in all; later elements keep queuing meanwhile, so the next
+  batch carries the newest. `ReintersectAppInteractionExpiredError`, or a pending error that outlasts
+  the budget, stops the stream. A batch that sees the end of the stream sends its value once, with `final: true`; when
+  the stream ends after its last value already went out, the end sends that value again as the final
+  update, because the answer has to close. After `ReintersectAppInvocationClosedError` on a text update the runner
+  sends block-only answers until the stream ends. A failure mid-stream finishes with the deferred
+  failure answer at the established visibility. The testing kit records every answer per
+  interaction token (`answersOf`, `expectProgression`), emulates the update rules
+  (`testing/updateRules.ts`). `settle` moves the `TestClock` to the next sleep whenever the work is
+  idle. `runCommand` and `runMessageAction` jump only to sleeps other than the first-answer budget;
+  while the budget is the only one, the clock keeps pace with real time, so a handler awaiting real
+  I/O is deferred only when it takes 3 real seconds (`testing/clock.ts`).
+- `defineMessageAction(id, { label, icon, context, ... }, handler)`. The handler gets `message`
+  (with a nullable `conversationId`), `context` typed as `MessageActionContextData` up to the declared
+  level (an install on an older version may send a narrower level, so handlers switch on
+  `context.level`), `surface`, `invocation` (`{ id, interactionToken }`) and `defer`. A wider
+  declared context is an access change; `reintersect check` warns with `access-widened`.
+- Both return an `InvocationAnswer`: `{ visibility, content?, block?, notice? }` (a type error
+  without `visibility` when there is content or a block, and a `result` rejection at runtime),
+  `{ notice }` alone (sent as a public answer that posts nothing), nothing (`{ visibility: "public" }`),
+  or `defer(task?, { visibility? })`. `ResultRequires` turns a `block: Block.insert(...)` answer, deferred or not,
+  into a `block:<type>` requirement.
+- Deferral: the router answers `202` with `{ visibility }`. `defer` stores the visibility beside the
+  task (`DeferOptions`, default `"private"`; `"public"` is opt-in because the thinking row shows the
+  surface which command or action ran), and `answerInvocation` decodes it with
+  `ReintersectAppInvocationDeferralSchema` before scheduling the task, so an unknown visibility from plain JavaScript fails the delivery as a `result` rejection and the task
+  never runs. The deferral's visibility only says who sees the app working; the answer carries its
+  own. With a task, the follow-up runs through
+  `effectWaitUntil`, validates the block against the app and posts through
+  `HandlerClients.respond` (`POST /v0/invocations/respond` with the delivery's install token), so the
+  testing kit can capture it. When the task throws or fails (an Effect task runs as a Promise, so
+  both families share `followUp`), or its answer fails to decode, validate or wire, the failure is
+  logged and the SDK posts one private `danger` notice ("Couldn't finish this.
+  Try again."), which the backend stores as a Failed `app_error` invocation. An expired
+  interaction or an interruption posts nothing, and a failed failure post is only logged. The Effect
+  family's `defer` is an Effect (`return yield* defer(task)`) so the task's services count toward
+  the app's requirements.
+- The old message action `reply`, `run` and `actions` forms are gone with
+  `ReintersectAppMessageActionRunResultSchema`.
+- Testing kit: `host.runCommand(name, options?, { surface? })` and
+  `host.runMessageAction(id, message, { context?, surface? })` return
+  `{ status: "answered", visibility, content?, block?, notice? }` or
+  `{ status: "deferred", visibility, interactionToken }`; deferred answers arrive as `invocations.respond` pushes
+  after `host.settle()`, and `streams.sendEvent` calls are recorded as pushes too.
+
+### CLI
+
+`src/cli/` uses `@effect/cli` for parsing and Ink (`ink`, `@inkjs/ui`, `@effect-atom/atom-react`) for
+interactive output, with plain and `--json` renderers (`ui/plainOutput.ts`, `ui/jsonOutput.ts`;
+`--json` moves everything but the result to stderr). CLI commands: `login` (device flow,
+`credentials.json` mode 0600 under `$XDG_CONFIG_HOME/reintersect`), `logout`, `whoami`, `dev`
+(esbuild watch, `devRuntime.ts` runs Miniflare for hosted apps or a local Node server, `relay.ts`
+WebSocket relay with reconnects, `devSession.ts` caches the signing secret in
+`.reintersect/dev/session.json`), `build`, `deploy` (`--preview` without `--app` syncs the dev app
+first), `env`, `logs`, `check` (`checks/*`: render with sampled props, structure, sections, forms,
+icons, patterns with the bundled public suffix list, state, schemas, JSX block scan, Effect.fn handler
+lint, access widening against `GET /v0/apps/:appId/manifest`, and the block validator: locally
+through `checkTree`, which runs the server's rules, or through `POST /v0/apps/check/trees` when
+signed in, with no note either way; `#testing/warnings` adds `block-tree-warning` findings such as
+whole-number percents). Sample props follow each property's format and name: `*Id` keys get an
+identifier such as `member_1`, and `url`, `href` and `email` keys get a URL or address. `esbuild` and `miniflare` are optional peers loaded with a
+dynamic import (`CliMissingDependencyError` names the package). The compatibility date is pinned in
+`cli/constants.ts`; deploys always send it, while `reintersect dev` clamps it to the installed Miniflare's
+`supportedCompatibilityDate` and says so once in the panel when it has to. Templates ask for
+`miniflare` at the catalog version (`^4.20251202.1` in `create-reintersect` `templates/versions.ts`),
+which `versions.test.ts` enforces; the caret resolves fresh scaffolds to the newest 4.x release.
+
+Help is hand-written. `cli/help/spec.ts` holds each command's summary, details, flag descriptions,
+groups and examples, and `cli/help/usage.ts` reads the real flags, arguments and subcommands from the
+`@effect/cli` usage of `reintersectCommand`, so help can't list a flag the CLI doesn't have.
+`cli/help/argv.ts` handles `--help`, `-h`, `help <command>` and bare groups before `Command.run`, and
+reports usage mistakes itself: unknown commands and flags with the closest name, bad choices,
+non-numeric integers, and missing values and arguments. Boolean flags take a value only after `=`,
+as in gh (`--preview=false`); `--preview false` gets a message pointing at that form.
+`cli/help/layout.ts` (tables, sections, flag rows) and `cli/help/problems.ts` (the messages, worded
+through a `ProblemNaming`) are shared with create-reintersect through `cli/ui/kit.ts`, published to
+the workspace only as `@reintersect/sdk/internal/cli-kit`. Anything the parser passes through falls back to
+`@effect/cli`'s own error plus a `--help` hint. `--completions`, `--log-level` and `--wizard` still
+work but aren't listed. Help is styled only on a terminal without `NO_COLOR`. Ink output takes its
+colors from `ui/palette.ts` (a cyan accent plus green, yellow and red for status), and `NO_COLOR`
+removes them. Help footers and finding hints link to the public docs through `DOCS_BASE_URL` and
+`docsPage()` in `cli/constants.ts`; change that one constant when the docs domain moves.
+
+`checkReport.ts` is the check pipeline both `reintersect check` and `checkProject` run.
+`checkProject` resolves the app under `root`, bundles it with esbuild `alias` entries (so a workspace
+test can point `@reintersect/sdk/*` at source), and provides an offline environment: no
+credentials, API key, app id or network, so trees go through the local validator and the access
+comparison reports a note. Reference patterns on reserved hosts (`example.com`, `.net`, `.org`, `.example`, `.test`,
+`.invalid`, `localhost`) get the `pattern-host-placeholder` note instead of the
+`pattern-host-unclaimed` warning, so a fresh scaffold checks clean.
+
+### Build
+
+`tsdown.config.ts` has three lanes: `async` (inlines Effect so Promise users install nothing else),
+`effect` (externalizes `effect` and `@effect/platform`, output under `dist/effect`) and `cli` (Node
+bin with a shebang, output under `dist/cli`; `esbuild`, `miniflare` and `react-devtools-core` external). `scripts/prepareBuild.mjs`
+cleans, `scripts/finalizeBuild.mjs` writes the published `package.json`, `scripts/verifyPackedLanes.mjs`
+installs the packed tarball into scratch projects to prove each lane resolves, and
+`scripts/verifyDocumentation.mjs` checks the shipped JSDoc and README images.
+`docs-public/scripts/check-sdk-imports.mjs` checks that every `@reintersect/sdk*` import in the
+developer docs exists.
+
+Tests: `src/app/__tests__`, `src/cli/__tests__`, `src/recipes/__tests__`, `src/testing/__tests__`
+(Vitest, plus `*.typecheck.ts(x)` files that assert type errors with `@ts-expect-error`).

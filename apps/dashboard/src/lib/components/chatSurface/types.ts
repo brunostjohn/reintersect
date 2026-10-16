@@ -1,4 +1,5 @@
 import type { TimeInputSource, TypingScope } from "@reintersect/effect/schema";
+import type { IntegrationInsertTarget } from "@reintersect/tiptap-svelte";
 import type { FollowUpKind } from "@reintersect/zero/mutations";
 import type { JSONContent } from "@tiptap/core";
 import type { Snippet } from "svelte";
@@ -111,6 +112,7 @@ export interface ChatSurface {
   readonly kind: ChatSurfaceKind;
   readonly typingScope: TypingScope;
   readonly reactionTeamId: string | null;
+  readonly integrationTarget: IntegrationInsertTarget | undefined;
   readonly quotes: boolean;
   readonly editKey: (messageId: string) => string;
   readonly copyLink: (message: ChatMessageRow) => void;

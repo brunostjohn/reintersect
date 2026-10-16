@@ -18,6 +18,7 @@
     avatarUrl: null,
     avatarToolkitSlug: null,
     createdByMemberId: "member-story",
+    appInstallId: null,
     createdAt: NOW - 30 * 24 * HOUR_MS,
     updatedAt: NOW - 24 * HOUR_MS,
     revokedAt: null,

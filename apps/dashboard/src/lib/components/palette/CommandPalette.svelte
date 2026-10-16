@@ -7,6 +7,7 @@
   import { untrack } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
+  import { useIntegrationInstalledApps } from "$lib/components/editor/adapters/integrationApps.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useMemoryExtrasFeature } from "$lib/hooks";
   import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
@@ -41,6 +42,7 @@
   );
   const peopleQuery = useZeroQuery(() => queries.people.myPeople());
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
+  const installedApps = useIntegrationInstalledApps();
 
   const agentsEnabled = $derived(selection.agent.enabled === true);
   const callsEnabled = $derived(callsFlag.flagValue === true);
@@ -70,6 +72,7 @@
     directMessagesEnabled: () => directMessagesEnabled,
     enabled: () => paletteState.open,
     circles: () => (circlesQuery.current ?? []).flatMap(({ team }) => (team ? [team] : [])),
+    apps: () => installedApps?.apps ?? [],
   });
   const engine = createPaletteEngine({
     auth: () => auth,

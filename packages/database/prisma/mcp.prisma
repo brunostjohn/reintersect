@@ -1,0 +1,128 @@
+enum McpRegistrationMode {
+  Static
+  Cimd
+  Dcr
+  ReintersectAuth
+}
+
+enum McpProtocolEra {
+  Modern
+  Legacy
+}
+
+enum McpConnectorStatus {
+  Active
+  AwaitingReconsent
+  Disabled
+}
+
+enum AgentToolApprovalStatus {
+  Pending
+  Approved
+  Denied
+  Expired
+}
+
+model McpConnector {
+  id                String              @id @default(cuid())
+  organizationId    String
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  appId             String?
+  app               App?                @relation(fields: [appId], references: [id], onDelete: Cascade)
+  slug              String
+  name              String
+  url               String
+  resource          String
+  issuer            String?
+  registrationMode  McpRegistrationMode
+  staticClientId    String?
+  scopesSupported   String[]            @default([])
+  toolSnapshot      Json                @default("[]")
+  toolSnapshotAt    DateTime?
+  ttlMs             Int?
+  era               McpProtocolEra      @default(Modern)
+  discoverResult    Json?
+  allowlist         String[]            @default([])
+  status            McpConnectorStatus  @default(Active)
+  createdByMemberId String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  secret            McpConnectorSecret?
+  connections       McpConnection[]
+  toolApprovals     AgentToolApproval[]
+
+  @@unique([organizationId, slug])
+  @@unique([organizationId, appId])
+  @@index([appId])
+}
+
+model McpConnectorSecret {
+  connectorId                String       @id
+  connector                  McpConnector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+  staticClientSecretEnvelope String?      @db.Text
+  updatedAt                  DateTime     @updatedAt
+}
+
+model McpConnection {
+  id              String               @id @default(cuid())
+  connectorId     String
+  connector       McpConnector         @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+  memberId        String
+  member          Member               @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  grantedScopes   String[]             @default([])
+  tokenExpiresAt  DateTime?
+  refreshFailedAt DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  secret          McpConnectionSecret?
+
+  @@unique([connectorId, memberId])
+  @@index([memberId])
+}
+
+model McpConnectionSecret {
+  connectionId       String        @id
+  connection         McpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  credentialEnvelope String        @db.Text
+  updatedAt          DateTime      @updatedAt
+}
+
+model McpClientRegistration {
+  id                   String    @id @default(cuid())
+  issuer               String
+  clientId             String
+  clientSecretEnvelope String?   @db.Text
+  expiresAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@unique([issuer, clientId])
+  @@index([issuer, createdAt(sort: Desc)])
+}
+
+model AgentToolApproval {
+  id              String                  @id @default(cuid())
+  conversationId  String
+  conversation    MemberAgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  toolCallId      String
+  itemIndex       Int                     @default(0)
+  memberId        String
+  member          Member                  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  appId           String?
+  app             App?                    @relation(fields: [appId], references: [id], onDelete: Cascade)
+  connectorId     String?
+  connector       McpConnector?           @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+  toolName        String
+  argumentsDigest String
+  status          AgentToolApprovalStatus @default(Pending)
+  expiresAt       DateTime
+  decidedAt       DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([conversationId, toolCallId, itemIndex])
+  @@index([memberId, status])
+  @@index([status, expiresAt])
+  @@index([appId])
+  @@index([connectorId])
+}

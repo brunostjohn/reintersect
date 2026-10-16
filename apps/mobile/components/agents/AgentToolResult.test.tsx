@@ -9,6 +9,29 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
 jest.mock("@reintersect/ui-react-native", () => ({ Text: require("react-native").Text }));
 jest.mock("@/components/agents/AgentMarkdown", () => ({ AgentMarkdown: () => null }));
+jest.mock("@/components/agents/connectors/AgentSearchConnector", () => ({
+  SearchConnectorDetail: () => null,
+}));
+jest.mock("@/components/agents/connectors/AgentConnectorExecute", () => {
+  const { View } = require("react-native");
+
+  return { AgentConnectorExecute: () => <View testID="connector-execute" /> };
+});
+jest.mock("@/lib/effect/client", () => ({
+  eq: {
+    queryOptions: (options: unknown) => options,
+    mutationOptions: (options: unknown) => options,
+  },
+}));
+jest.mock("@/lib/effect/rpc", () => ({
+  AgentApprovalsRPCClient: {},
+  ConnectionsRPCClient: {},
+  ModelRPCClient: {},
+}));
+jest.mock("@/components/agents/useChainItemDetail", () => ({
+  useChainItemDetail: jest.fn(),
+  loadStoredOutput: jest.fn(),
+}));
 
 it("shows streamed coding command output and a denied tool reason", () => {
   const command = render(

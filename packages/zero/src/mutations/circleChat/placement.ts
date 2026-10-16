@@ -2,6 +2,7 @@ import type {
   CircleMessageRow,
   PlacementFiling,
   PlacementLogContext,
+  PlacementResult,
   SkippedPlacement,
   ThreadGroup,
 } from "#mutations/circleChat/types";
@@ -334,10 +335,16 @@ export const placeMessages = Effect.fn("circleChat.placeMessages.client")(functi
   yield* recountSourceConversations({ moved: movingMessages, now });
 
   const movedIds = Array.map([...stayingMessages, ...movingMessages], ({ id }) => id);
+  const refiled = Array.filterMap(movingMessages, (message) =>
+    Option.liftPredicate(
+      { messageId: message.id, fromPostId: message.postId ?? null, toPostId },
+      ({ fromPostId }) => fromPostId !== toPostId,
+    ),
+  );
 
   yield* logPlacements(
     placementLogEntries({ teamId, log, chosen: toPostId, filing, movedIds, skipped }),
   );
 
-  return { movedIds, fromPostIds, toPostId, skipped };
+  return { movedIds, fromPostIds, toPostId, skipped, refiled } satisfies PlacementResult;
 });

@@ -14,6 +14,7 @@ import {
   FirecrawlNotConfiguredCause,
   LinkDnsResolver,
   LinkFetcher,
+  PinnedFetch,
 } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, pipe } from "effect";
 import { readPageBody } from "#jobs/crawlWebPage/body";
@@ -90,6 +91,7 @@ const fixtureLayer = (fixture: UnfurlFixture) =>
             LinkDnsResolver,
             LinkDnsResolver.make({ lookup: () => Effect.succeed([PUBLIC_FIXTURE_ADDRESS]) }),
           ),
+          PinnedFetch.Default,
         ),
       ),
     ),

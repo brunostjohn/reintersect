@@ -11,6 +11,8 @@ import { setMentionPinnedItems } from "@reintersect/tiptap-svelte";
 import { Effect } from "effect";
 import { analytics } from "$lib/analytics";
 import { useModelProviderGate } from "$lib/components/agents/hooks";
+import { appMentionItemsOf } from "$lib/components/editor/adapters/integrationAppMentions";
+import { useIntegrationInstalledApps } from "$lib/components/editor/adapters/integrationApps.svelte";
 import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
 import { useAgentNoun } from "$lib/preferences";
 
@@ -96,7 +98,9 @@ export class ReintersectMentionItems {
     return this.#availability;
   }
 
-  readonly onInserted = (_item: MentionPinnedItem, method: "picked" | "typed") => {
+  readonly onInserted = (item: MentionPinnedItem, method: "picked" | "typed") => {
+    if (item.type !== "reintersect") return;
+
     const properties = {
       mention_surface: this.#surface,
       editing: this.#editing,
@@ -113,10 +117,15 @@ export class ReintersectMentionItems {
 
 export const provideReintersectMention = (options: ReintersectMentionOptions) => {
   const reintersect = new ReintersectMentionItems(options);
+  const apps = useIntegrationInstalledApps();
+  const appItems = $derived(appMentionItemsOf(apps?.apps ?? []));
+  const items = $derived(
+    appItems.length === 0 ? reintersect.items : [...reintersect.items, ...appItems],
+  );
 
   setMentionPinnedItems({
     get items() {
-      return reintersect.items;
+      return items;
     },
     onInserted: reintersect.onInserted,
   });

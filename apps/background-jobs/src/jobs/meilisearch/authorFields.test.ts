@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { CIRCLE_AGENT_ACTOR_ID, CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/effect/schema";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
-import { appActorRow } from "#testFixtures/actors";
+import { appActorRow, installedAppActorRow } from "#testFixtures/actors";
 import { searchAuthorFields } from "./authorFields";
 
 describe("searchAuthorFields", () => {
@@ -18,6 +18,7 @@ describe("searchAuthorFields", () => {
           member: null,
           appStream: null,
           sourcePeer: null,
+          appInstall: null,
         },
         appStream: null,
       });
@@ -43,6 +44,17 @@ describe("searchAuthorFields", () => {
         authorName: "GitHub",
         authorKind: "app",
       });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("indexes an installed app reply under the app name", () =>
+    Effect.gen(function* () {
+      const fields = yield* searchAuthorFields({
+        author: installedAppActorRow({ id: "actor-install-1" }),
+        appStream: null,
+      });
+
+      expect(fields).toStrictEqual({ authorName: "Acme Deploys", authorKind: "app" });
     }).pipe(Effect.provide(S3TestLayer)),
   );
 });

@@ -4,6 +4,7 @@ import type { HarnessKind } from "@reintersect/effect/ai/harness";
 import type { AgentConversationPurpose } from "@reintersect/effect/schema";
 import type { loadAgentTurnContext, TurnUser } from "#ai/agentTurnContext";
 import type { ClientToolName } from "#ai/clientTools/index";
+import type { ConnectedToolsTurn } from "#ai/connectedTools/index";
 import type { CodingConversationContextValue } from "#ai/tools/coding/context";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
 import type { AssetViewContextValue } from "#ai/tools/viewAsset";
@@ -22,8 +23,8 @@ import {
   currentAiTrace,
 } from "@reintersect/effect/services";
 import { Array, Effect, HashSet, Option, Record, Scope } from "effect";
-import { AgentComposioSessions } from "#ai/agentSession";
 import { clientTools } from "#ai/clientTools/index";
+import { CONNECTED_TOOL_NAMES, legacyMcpTools, makeConnectedTools } from "#ai/connectedTools/index";
 import { lookupEmojiModelOutput } from "#ai/lookupEmojiModelOutput";
 import { renderAssetPageModelOutput } from "#ai/renderAssetPageModelOutput";
 import { browserScreenshotModelOutput } from "#ai/tools/coding/browserScreenshotHandler";
@@ -35,6 +36,7 @@ import {
 } from "#ai/tools/coding/handlers";
 import { CodingToolkit, OpenRepository, SubmitDraftPullRequest } from "#ai/tools/coding/tools";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { integrationsEnabled } from "#ai/tools/integrations/flag";
 import {
   CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES,
   ExecuteToolkit,
@@ -158,14 +160,11 @@ export interface BuildHarnessToolsetOptions {
   readonly user: TurnUser;
   readonly turnContext: Pick<
     AgentTurnContext,
-    | "composioTools"
-    | "memoryAvailable"
-    | "memoryExtrasAvailable"
-    | "privateConversation"
-    | "sessions"
+    "memoryAvailable" | "memoryExtrasAvailable" | "privateConversation"
   >;
   readonly memory: AgentMemoryToolContextValue;
   readonly coding: CodingConversationContextValue;
+  readonly frozenToolNames: ReadonlyArray<string>;
 }
 
 export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function* ({
@@ -176,6 +175,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
   turnContext,
   memory,
   coding,
+  frozenToolNames,
 }: BuildHarnessToolsetOptions) {
   const runtime = yield* Effect.runtime<HarnessToolServices>();
   const scope = yield* Effect.scope;
@@ -217,7 +217,6 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     transformToolEffect: (effect, { toolCallId }) =>
       effect.pipe(
         Effect.provideService(CurrentUser, user),
-        Effect.provideService(AgentComposioSessions, turnContext.sessions),
         Effect.provideService(AgentConversationContext, { conversationId, todoSemaphore, memory }),
         Effect.provideService(AssetViewContext, HARNESS_ASSET_VIEW),
         withToolTrace(toolCallId),
@@ -227,11 +226,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
   const executeTools = yield* effectToolkitToAiSdkToolset({
     toolkit: ExecuteToolkit,
     transformToolEffect: (effect, { toolCallId }) =>
-      effect.pipe(
-        Effect.provideService(CurrentUser, user),
-        Effect.provideService(AgentComposioSessions, turnContext.sessions),
-        withToolTrace(toolCallId),
-      ),
+      effect.pipe(Effect.provideService(CurrentUser, user), withToolTrace(toolCallId)),
     runtime,
   }).pipe(Effect.provide(ExecuteToolkitLive));
   const privateConversationTools = yield* effectToolkitToAiSdkToolset({
@@ -245,9 +240,21 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     transformToolEffect: transformCodingToolEffect,
     runtime,
   }).pipe(Effect.provide(CodingToolkitLive));
+  const mcpConnectors = yield* integrationsEnabled(user);
+  const connectedTurn: ConnectedToolsTurn = {
+    actor: user,
+    agentKind: kind,
+    conversationId: Option.some(conversationId),
+    codingToolsActive: true,
+    host: "harness",
+    mode: "attended",
+    personalConnections: true,
+    mcpConnectors,
+  };
+  const connectedTools = yield* makeConnectedTools(connectedTurn);
 
   const allowed = HashSet.fromIterable([
-    ...Record.keys(turnContext.composioTools),
+    ...CONNECTED_TOOL_NAMES,
     ...harnessToolNames({
       kind,
       purpose,
@@ -260,7 +267,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
 
   const tools = Record.filter(
     {
-      ...turnContext.composioTools,
+      ...connectedTools,
       ...clientTools,
       ...workspaceTools,
       ...executeTools,
@@ -320,6 +327,11 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     },
     (_candidate, name) => HashSet.has(allowed, name),
   );
+  const legacyTools = legacyMcpTools({
+    turn: connectedTurn,
+    runtime,
+    names: Array.filter(frozenToolNames, (name) => !HashSet.has(allowed, name)),
+  });
 
-  return yield* spanHarnessHostTools(tools);
+  return yield* spanHarnessHostTools({ ...tools, ...legacyTools });
 });

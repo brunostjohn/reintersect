@@ -112,6 +112,8 @@ enum UploadLocation {
   Comment
   Message
   ChatArchive
+  IntegrationBlock
+  IntegrationBlockMirror
 }
 
 enum FileUploadStatus {

@@ -114,6 +114,8 @@ export class DecisionSourceMaterial extends Effect.Service<DecisionSourceMateria
                 github: (githubTarget) => github.readMaterial({ orgId, target: githubTarget }),
                 granola: (granolaTarget) =>
                   granola.readNoteMaterial({ orgId, target: granolaTarget }),
+                integration: ({ kind, provider }) =>
+                  Effect.fail(new SourceMaterialUnsupported({ provider, kind })),
               }),
             ),
         ),

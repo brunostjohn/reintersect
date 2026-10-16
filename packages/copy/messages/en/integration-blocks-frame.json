@@ -1,0 +1,10 @@
+{
+  "integration_blocks_frame_attribution": "via {app}",
+  "integration_blocks_frame_attribution_unknown": "via an app",
+  "integration_blocks_frame_attribution_workspace": "via {app} · {workspace}",
+  "integration_blocks_frame_dev_chip": "Dev",
+  "integration_blocks_frame_dev_install": "From a developer's test install",
+  "integration_blocks_frame_quote_source": "Source",
+  "integration_blocks_frame_show_more": "Show more",
+  "integration_blocks_frame_show_less": "Show less"
+}

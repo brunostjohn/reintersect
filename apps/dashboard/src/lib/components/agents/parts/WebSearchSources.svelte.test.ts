@@ -7,6 +7,9 @@ import Harness from "./WebSearchSourcesHarness.test.svelte";
 const capture = vi.hoisted(() => vi.fn());
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture } }));
+vi.mock("$lib/components/editor/adapters/integrationEditorData", () => ({
+  provideZeroIntegrationEditorData: () => undefined,
+}));
 
 const source = (hostname: string, title?: string): WebSearchSource => ({
   hostname,

@@ -36,6 +36,7 @@ import {
   findLockedDeletablePostByTeamSlug,
 } from "#mutations/lockedEntities";
 import { lockPostRow } from "#mutations/locking";
+import { validateMemberDocument } from "#mutations/memberDocument";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 import { postDraftClientMutators } from "#mutations/postDraft";
@@ -316,6 +317,8 @@ export const postClientMutators = {
       });
 
       yield* assertCircleWritable(team.id);
+      yield* validateMemberDocument({ type: "title", document: title });
+      yield* validateMemberDocument({ type: "posts", document: content });
       yield* joinCircle({ teamId: team.id, ctx, source: "message" });
 
       yield* tx.mutate.teamMessageBoardPost.insert({
@@ -443,6 +446,8 @@ export const postClientMutators = {
       const post = yield* assertPostOwnership(id, ctx);
 
       yield* assertCircleWritable(post.teamId);
+      yield* validateMemberDocument({ type: "title", document: title });
+      yield* validateMemberDocument({ type: "posts", document: content });
 
       const publishedContent = yield* syncDocumentPolls({
         content,

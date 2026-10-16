@@ -1,5 +1,6 @@
 import type { CodingEvalCase } from "#evals/coding/cases";
 import { Array } from "effect";
+import { CONNECTOR_ITEM_SEPARATOR } from "#evals/coding/cases";
 
 export interface CodingEvalTrace {
   readonly tools: readonly string[];
@@ -24,16 +25,26 @@ export interface CodingEvalScore {
 const ratio = (numerator: number, denominator: number) =>
   denominator === 0 ? 1 : numerator / denominator;
 
+const covers = (entry: string) => (tool: string) =>
+  tool === entry || tool.startsWith(`${entry}${CONNECTOR_ITEM_SEPARATOR}`);
+
+const coveredBy = (entries: readonly string[]) => (tool: string) =>
+  Array.some(entries, (entry) => covers(entry)(tool));
+
 export const scoreCodingEvalTrace = (
   evalCase: CodingEvalCase,
   trace: CodingEvalTrace,
 ): CodingEvalScore => {
-  const requiredCalled = evalCase.requiredTools.filter((tool) => trace.tools.includes(tool));
-  const relevantCalls = trace.tools.filter((tool) => evalCase.requiredTools.includes(tool));
-  const forbiddenCalls = trace.tools.filter((tool) => evalCase.forbiddenTools.includes(tool));
+  const requiredCalled = evalCase.requiredTools.filter((entry) =>
+    Array.some(trace.tools, covers(entry)),
+  );
+  const relevantCalls = trace.tools.filter(coveredBy(evalCase.requiredTools));
+  const forbiddenCalls = trace.tools.filter(coveredBy(evalCase.forbiddenTools));
+  const firstIndex = (entry: string | undefined) =>
+    entry === undefined ? -1 : trace.tools.findIndex(covers(entry));
   const orderingValid = Array.every(evalCase.orderedTools, ([before, after]) => {
-    const beforeIndex = before === undefined ? -1 : trace.tools.indexOf(before);
-    const afterIndex = after === undefined ? -1 : trace.tools.indexOf(after);
+    const beforeIndex = firstIndex(before);
+    const afterIndex = firstIndex(after);
 
     return beforeIndex >= 0 && afterIndex > beforeIndex;
   });

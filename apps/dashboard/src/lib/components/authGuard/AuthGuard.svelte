@@ -5,6 +5,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
+  import { returnPathSearch } from "$lib/components/auth/returnPath";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import { getAuthGuardModel } from "$lib/components/authGuard/decision";
   import { createAuthQuery } from "$lib/components/authQuery";
@@ -72,7 +73,12 @@
       target_route: decision.targetPath,
     });
 
-    void goto(resolve(decision.targetPath));
+    const returnTo =
+      decision.targetPath === "/auth" && sourcePath !== undefined
+        ? returnPathSearch(`${sourcePath}${location.search}`)
+        : "";
+
+    void goto(`${resolve(decision.targetPath)}${returnTo}`);
   };
 
   $effect(() => {

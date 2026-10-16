@@ -27,11 +27,29 @@
     --cell: 0 0% 100%;
     --tertiary: 240 5% 64.9%;
     --radius: 0.625rem;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    --success: 135.9 60.4% 29.1%;
+    --success-foreground: 0 0% 98%;
+    --warning: 38.1 93.8% 29%;
+    --warning-foreground: 0 0% 98%;
+    --info: 211.1 81.8% 41.7%;
+    --info-foreground: 0 0% 98%;
+    --done: 277.2 48.8% 50.6%;
+    --done-foreground: 0 0% 98%;
+    --chart-1: 0 0% 9.1%;
+    --chart-2: 0 0% 30.2%;
+    --chart-3: 0 0% 47.9%;
+    --chart-4: 0 0% 64.5%;
+    --chart-5: 0 0% 79.3%;
+    --tone-neutral-ink: 240 3.8% 37.7%;
+    --tone-info-ink: 211.1 81.8% 37.9%;
+    --tone-success-ink: 135.9 60.4% 26.5%;
+    --tone-warning-ink: 38.1 93.8% 26.5%;
+    --tone-danger-ink: 0 72.2% 41.5%;
+    --block-chart-1: 0 0% 9%;
+    --block-chart-2: 0 0% 20.8%;
+    --block-chart-3: 0 0% 31.4%;
+    --block-chart-4: 0 0% 41.2%;
+    --block-chart-5: 0 0% 50.2%;
   }
 
   .dark:root {
@@ -57,10 +75,28 @@
     --grouped: 240 10% 3.9%;
     --cell: 240 10% 3.9%;
     --tertiary: 240 5% 34%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    --success: 133.4 44.8% 48.7%;
+    --success-foreground: 240 5.9% 10%;
+    --warning: 36.3 69.6% 49.5%;
+    --warning-foreground: 240 5.9% 10%;
+    --info: 213.3 94.5% 66.7%;
+    --info-foreground: 240 5.9% 10%;
+    --done: 275.4 82.9% 73.4%;
+    --done-foreground: 240 5.9% 10%;
+    --chart-1: 0 0% 98%;
+    --chart-2: 0 0% 73.1%;
+    --chart-3: 0 0% 52.5%;
+    --chart-4: 0 0% 35.6%;
+    --chart-5: 0 0% 22.9%;
+    --tone-neutral-ink: 240 5% 64.9%;
+    --tone-info-ink: 213.3 94.5% 66.7%;
+    --tone-success-ink: 133.4 44.8% 48.7%;
+    --tone-warning-ink: 36.3 69.6% 49.5%;
+    --tone-danger-ink: 0 72.2% 64.6%;
+    --block-chart-1: 0 0% 98%;
+    --block-chart-2: 0 0% 82%;
+    --block-chart-3: 0 0% 68.2%;
+    --block-chart-4: 0 0% 56.1%;
+    --block-chart-5: 0 0% 46.7%;
   }
 }

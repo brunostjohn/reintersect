@@ -1,11 +1,15 @@
 import type { JSONContent } from "@tiptap/core";
 import type { DiscordFileResource, DiscordRenderContext, LinePrefix } from "./types.ts";
 import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
-import { Array, Match, Option, Predicate, pipe, Record, Schema, String } from "effect";
-import { PollAttrsSchema } from "#isomorphic/index.ts";
+import { Array, Either, Match, Option, Predicate, pipe, Record, Schema, String } from "effect";
+import { decodeIntegrationBlockAttrs, PollAttrsSchema } from "#isomorphic/index.ts";
 import { elementsPlainText } from "#server/slack/fallback.ts";
 import { fileSizeLabel, fileTypeLabel, joinDot } from "#server/slack/format.ts";
-import { clipLine } from "#server/slack/limits.ts";
+import {
+  clipLine,
+  SLACK_CARD_DESCRIPTION_MAX_CHARS,
+  SLACK_CARD_TITLE_MAX_CHARS,
+} from "#server/slack/limits.ts";
 import { tableElements } from "#server/slack/table.ts";
 import { rendered } from "./inline.ts";
 import { BOLD, linkedSegment, textSegment } from "./segments.ts";
@@ -128,6 +132,30 @@ export const pollUnits = (node: JSONContent) =>
         ]);
       }),
     ),
+  );
+
+export const integrationBlockUnits = (node: JSONContent, context: DiscordRenderContext) =>
+  Option.map(Either.getRight(decodeIntegrationBlockAttrs(node.attrs)), ({ title, summary }) =>
+    rendered([
+      ...inlineUnits({
+        gap: "paragraph",
+        segments: [
+          linkedSegment({
+            label: clipLine(title, SLACK_CARD_TITLE_MAX_CHARS),
+            url: context.viewUrl,
+            marks: [BOLD],
+          }),
+        ],
+      }),
+      ...Option.match(nonEmpty(summary), {
+        onNone: () => [],
+        onSome: (text) =>
+          inlineUnits({
+            gap: "line",
+            segments: [textSegment(clipLine(text, SLACK_CARD_DESCRIPTION_MAX_CHARS))],
+          }),
+      }),
+    ]),
   );
 
 export const tableUnits = (node: JSONContent) => {

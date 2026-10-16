@@ -27,6 +27,7 @@ import {
 } from "#mutations/comment.utils";
 import { rejectUnfiledPolls, syncDocumentPolls } from "#mutations/documentPolls";
 import { lockTeamMemberRow } from "#mutations/locking";
+import { validateMemberDocument } from "#mutations/memberDocument";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
 import { markConversationSubscriberRead } from "#mutations/postSubscriberRead";
 
@@ -165,6 +166,7 @@ export const circleChatMessageMutators = {
       });
       const createdAt = eventId === requestedEventId ? requestedCreatedAt : decodeUlidTime(eventId);
 
+      yield* validateMemberDocument({ type: "comments", document: content });
       yield* joinCircle({ teamId: team.id, ctx, source: "message" });
 
       const post = yield* Effect.transposeMapOption(Option.fromNullable(postId), (filedPostId) =>

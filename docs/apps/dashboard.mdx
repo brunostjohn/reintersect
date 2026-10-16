@@ -1026,7 +1026,9 @@ see
   `useWorkspaceIntegrationConnections`) appear as rows that manage through Settings → Workspace →
   Integrations rather than inline. Admins also get a "Sign in for workspace" action on the agent
   consent card; workspace connects thread `scope` through `ConnectionFlow.begin` into
-  `BeginConnection`.
+  `BeginConnection`. `/settings/agents/connectors` also lists the member's own MCP connections
+  (`mcpConnections.mine`), with Disconnect and, for expired connections to servers that still take
+  sign-ins, Reconnect.
 
   `/settings/agents/connectors/add` browses the Composio catalogue. It is a route rather than a
   dialog because the catalogue runs to thousands of toolkits, and it virtualizes rows with `virtua`'s
@@ -3522,9 +3524,9 @@ The normaliser reaches the segment rows in two places:
   - the generic harness tool step (`HarnessToolActivity`, through
     `useHarnessStepDetail({ summarizes: true })`), which is where a Claude Code or Codex
     `ExecuteConnectorTools` call lands;
-  - the native `MultiExecutePart`, whose search rows and connected-apps row each expand onto their
-    own calls (`multiExecuteRowScope`), the last row also carrying the output's own error or
-    preview;
+  - the native `MultiExecutePart`, which draws one row per item of the envelope
+    (`connectorItemsOf` in `parts/connectorItems.ts`), each expanding onto its own call, the last
+    row also carrying the output's own error or preview;
   - `CommandActivity`, which fills the terminal with the start of stdout decoded from the stored
     preview (`storedCommandText`).
 
@@ -3543,6 +3545,30 @@ The normaliser reaches the segment rows in two places:
   The `role="status"` regions here and in the turn's waiting line are mounted empty and filled 100 ms
   later (`useIdleArmed`), because a screen reader only announces a change to a live region that
   already existed.
+
+`ExecuteConnectorTools` items carry a status in the new envelope (queued, running,
+approval-requested, input-requested, connection-required, succeeded, failed, denied, expired,
+timed-out). `connectorItemsOf` reads it, and for parts stored before the envelope had one it derives
+the status from the part state and each result's `successful` and `error`, exactly as the old rows
+read it. Until every catalog slug's metadata settles, one combined row stands in for the batch, as
+before. Rows name their app through `useToolProviders`: catalog slugs go through `GetToolMetas`, and
+MCP keys (`mcp_<connector>__<tool>`) resolve against the workspace connectors from
+`useIntegrationInstalledApps` (`mcpToolProviderOf`), falling back to the connector the envelope names.
+The same lookup feeds chain summaries and run cards, so MCP calls inside execute read as their
+connector rather than "the connected apps". A waiting item gets its own card under its row through
+`IntegrationRequestCard`: approvals match their Zero row by `approvalId` and decide through the same
+approve and deny RPCs as MCP tool approvals, input requests reuse `McpInputRequest`, and a
+connection-required item shows the MCP connect card (`McpConnectRequest`) until the member's
+connection exists. The card reads app attribution from `useIntegrationInstalledApps` itself, so
+`executeItemRequestOf` takes only an `InstalledAppsLookup` (`byAppId` and `connectorById`). That
+lookup and the installed app and connector shapes live in `editor/adapters/types.ts`, which imports
+no Svelte module, because plain modules such as `agents/parts/types.ts` and the E2E coding
+transcript fixture import them and `tsgo` checks E2E without the Svelte toolchain.
+`PendingIntegrationRequests` surfaces waiting items under a collapsed chain. A truncated item's
+detail offers the full output through the same item-output route, keyed by its
+`fullOutputId`. `SearchConnectorToolsPart` keeps the old single line for stored searches and, for
+the new output, opens onto each use case's toolkits and lists connect suggestions and unhealthy
+connections with Connect or Reconnect under the line.
 
 The view parts have their own types. `AllParts`, `PartByType`, `ChainPart`, and `IndexedChainPart`
 (`parts/types.ts`) preserve the SDK's part envelope, including `type`, `state`, and `toolCallId`,
@@ -5211,6 +5237,22 @@ awaiting `client` does **not** guarantee an optimistic row exists.
 `apps/dashboard/src/lib/hooks/usePostSubscription.svelte.ts` is the reference implementation:
 branch on `type`, attach `.catch` as well, and dedupe the report so one mutation produces one toast
 across both legs.
+
+## Apps platform
+
+Every app surface sits behind the `integrations` flag (`lib/components/apps/useIntegrationsFlag`).
+
+| Surface | Where |
+| --- | --- |
+| Settings → Developer → Apps | `routes/(app)/settings/developer/apps/**`: list, create, and per app `general` (name, icon, distribution, endpoint, redirect URIs, archive), `manifest` (read-only per version), `versions` (rollback, GitHub trusts picked from the workspace's GitHub repositories, with typing `owner/repo` by hand as the fallback), `environment`, `domains`, `installs`, `deliveries` (replay, resume) and `logs`. Data comes from `apps.mine()`/`apps.byId()` and `AppsRPC`. |
+| Playground | `routes/(app)/dev/[appId]`: one column under the `{app} playground` header, whose trailing version select switches the dev install (`DevVersionPicker`, `SwitchDevInstallVersion`; a `?version=` link never switches on load and shows a "Run vN" notice instead). Blocks and References are segmented tabs when the manifest declares both (`DevAppView`; `?tab=references` keeps the tab through links and reloads, written with a replace-state `goto`), and the only declared surface shows without tabs. The Blocks surface (`DevBlocks`) shows the picked block's header (`DevBlockHeader`: a block select once there are two or more, then the type, where it's insertable and the description), then the canvas leading and the props editor trailing from a 48rem container (`DevBlock`, stacked canvas-first below that). Every block stays mounted while hidden, so drafts survive switching. The canvas (`DevPreview`, `DevBlockModes`) renders interactive, read-only and agent text modes, puts the last render time or a shimmer beside the mode tabs, and shows a dev server that didn't answer (`IntegrationBlockInsertFailedError` with `unavailable`), an invalid block or a failed render in place of the block. The props editor (`DevPropsEditor`) is the shared `IntegrationPropsFields` form by default with a JSON view beside it; both edit one JSON draft (`playgroundForm.ts` maps it to and from form values), re-render live 500ms after a valid edit, and Render forces a fresh render (Cmd or Ctrl+Enter in JSON). Schema issues sit on their field in the form and in the note (`DevPropsNote`) in JSON. A schema with a prop the form can't express is JSON only, and one with no props shows a single line. References (`DevReferences`, results in `DevReferenceCheck`) resolve a pasted url. Loading renders only a screen-reader status, never a skeleton. |
+| Install, reconsent and publish review | `routes/(app)/apps/install`: `?client_id=…` install consent (workspace picker, "Just me", access panels, generated install config form), `?reconsent=<installId>`, `?publish=<requestId>`. Framed pages refuse to render; `vercel.json` sends `frame-ancestors 'none'` and `X-Frame-Options: DENY`. Signed-out visitors return through `?returnTo=` (`lib/components/auth/returnPath.ts`). |
+| Workspace → Integrations | `settings/workspace/integrations/**`: installed apps (`installedApps/`: access, reconsent banner, uninstall, paused deliveries) and MCP servers (`mcpServers/`: add by url, tool allowlist and approval policy, snapshots). |
+| Editor integration | `lib/components/editor/adapters/integration*`: block data and actions adapters over Zero and `IntegrationBlocksRPC`, slash items per installed block type with the props form (`integrationPropsForm.ts`, JSON schema budget in `integrationJsonSchema.ts`), `/<app>` reference search tabs, paste resolution of app urls, app mentions, message action menus and their toasts, block previews and Connect mirrors. |
+| Agent chat | `lib/components/agents/approvals` (approval cards with the block preview, MCP input forms), `lib/components/agents/appBuilder` (preview card for `ShowAppPreview`, the run name, status, inline block and approval card for `TryAppPreview` with `PendingTryApprovals` under a collapsed chain, publish request card for `ProposeAppPublish`; own-agent and harness chains render them alike), and the MCP connect card (`lib/components/apps/mcpConnect.ts`). |
+
+Product copy for these surfaces lives in the `apps`, `apps-install`, `integration-*`,
+`mcp-connectors` and `agent-approvals` areas of `packages/copy`.
 
 ## Gotchas
 

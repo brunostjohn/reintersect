@@ -3,6 +3,7 @@ import { CALL_SUMMARY_PROMPT_VERSION, type CallSummary } from "@reintersect/call
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
+import { enqueueCallRecapReady } from "#apps/events/calls";
 import { writeDmCallPhase } from "#calls/dmCallMessage";
 import { invalidateSharedPublicRecap } from "#calls/publicRecapInvalidation";
 import { scheduleCallTopics } from "#circleChat/callTopics/schedule";
@@ -48,18 +49,28 @@ export const recordCallSummary = Effect.fn("call.summary.record")(function* ({
   const searchSync = yield* SearchSyncScheduler;
 
   const { transcriptVersion } = transcript;
-  const stored = yield* db.call.updateMany({
-    where: { id: callId, processingStatus: "summarizing", transcriptVersion },
-    data: {
-      summary,
-      summaryPromptVersion: CALL_SUMMARY_PROMPT_VERSION,
-      summaryTranscriptVersion: transcriptVersion,
-      summaryModel: model,
-      summaryAt: new Date(summaryAt),
-      processingStatus: "ready",
-      processingFailure: null,
-    },
-  });
+  const stored = yield* db.$transaction(
+    db.call
+      .updateMany({
+        where: { id: callId, processingStatus: "summarizing", transcriptVersion },
+        data: {
+          summary,
+          summaryPromptVersion: CALL_SUMMARY_PROMPT_VERSION,
+          summaryTranscriptVersion: transcriptVersion,
+          summaryModel: model,
+          summaryAt: new Date(summaryAt),
+          processingStatus: "ready",
+          processingFailure: null,
+        },
+      })
+      .pipe(
+        Effect.tap(({ count }) =>
+          enqueueCallRecapReady({ callId, transcriptVersion, summary }).pipe(
+            Effect.when(() => count > 0 && teamId !== null),
+          ),
+        ),
+      ),
+  );
 
   if (stored.count === 0) {
     return yield* Effect.logInfo("Discarded a call summary for a superseded transcript", {

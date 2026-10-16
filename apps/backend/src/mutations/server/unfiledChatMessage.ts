@@ -11,6 +11,7 @@ import {
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option } from "effect";
 import { scheduleReplyMemoryRetraction } from "#agentMemorySync";
+import { announceDeletedHostBlocks, syncIntegrationBlockHost } from "#apps/blocks/hostSync";
 import { scheduleChatEditAssistance } from "#circleChat/agentMention";
 import { requireCircleChat } from "#circleChat/availability";
 import { deferMessageEdited } from "#circleChat/effects";
@@ -71,6 +72,7 @@ export const deleteUnfiledChatMessage = Effect.fn("comment.delete.unfiled.server
     organizationId: ctx.orgId,
     replyIds: affectedCommentIds,
   });
+  yield* announceDeletedHostBlocks({ kind: "comments", ids: affectedCommentIds });
   yield* commentClientMutators.delete.effect({ args: { id }, ctx });
   yield* deleteAssociatedUploads("Comment", affectedCommentIds);
 
@@ -116,6 +118,7 @@ export const editUnfiledChatMessage = Effect.fn("comment.edit.unfiled.server")(f
     args: { id, content, confirmedRemovedPollIds },
     ctx,
   });
+  yield* syncIntegrationBlockHost({ kind: "comment", id }, ctx);
   yield* reassociateUploads(ctx.memberId, "Comment", id, content);
   yield* deferMessageEdited(id);
 

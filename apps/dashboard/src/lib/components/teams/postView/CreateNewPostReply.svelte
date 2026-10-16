@@ -8,7 +8,13 @@
   import { createId } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
   import { createUlid } from "@reintersect/database/ulid";
-  import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
+  import {
+    createTiptap,
+    getDocStatus,
+    setIntegrationInsertTarget,
+    Tiptap,
+    trimJsonContent,
+  } from "@reintersect/tiptap-svelte";
   import { IsPhone, ViewportFrame } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
@@ -102,6 +108,11 @@
     controller: () => tiptap,
   });
   provideRosterMentions(() => post.teamId);
+  setIntegrationInsertTarget(() => ({
+    kind: "circle",
+    circleId: post.teamId,
+    conversationId: post.id,
+  }));
   const tiptap = createTiptap({
     type: "comments",
     placeholder: () => threadPlaceholder.placeholder,

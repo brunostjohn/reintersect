@@ -5,6 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
 import { ORIGIN_ACTOR_SELECT } from "#connect/actors";
+import { blockMirrorsOf, draftBlockMirrors, syncBlockMirrors } from "#connect/blocks/mirrors";
 import { syncMirrorCopies } from "#connect/copies/attach";
 import { NO_COPIES } from "#connect/copies/types";
 import { deliveryPolicy } from "#connect/policy";
@@ -86,14 +87,21 @@ const transformMessage = Effect.fn("connect.transformMessage")(function* (
     targetPeerId: context.targetPeer.id,
     documents: [message.content],
   });
+  const mirrors = yield* draftBlockMirrors({
+    context,
+    postId: message.postId,
+    commentId: message.id,
+    content: message.content,
+    copies,
+  });
   const content = yield* transformForPeer({
     content: message.content,
     type: "comments",
     copies,
-    scope,
+    scope: { ...scope, blockMirrors: blockMirrorsOf(mirrors) },
   });
 
-  return { content, hash: contentHash(content) };
+  return { content, mirrors, hash: contentHash(content) };
 });
 
 const mirroredReplyTo = (targetPeerId: string, message: SourceMessage) =>
@@ -138,6 +146,8 @@ export const stageMessageCopies = Effect.fn("connect.stageMessageCopies")(functi
     registered: registeredObject(source.value),
     source: { uploadLocation: "Comment", locationId: source.value.id },
     documents: [source.value.content],
+    host: { postId: source.value.postId, commentId: source.value.id },
+    content: source.value.content,
   });
 });
 
@@ -185,7 +195,7 @@ export const applyMessageInsert = Effect.fn("connect.applyMessageInsert")(functi
   const author = yield* mirrorAuthor(context, message.author);
   const replyTo = yield* mirroredReplyTo(targetPeer.id, message);
   const postId = yield* mirroredFiling(targetPeer.id, message);
-  const { content, hash } = yield* transformMessage(context, { message, copies });
+  const { content, hash, mirrors } = yield* transformMessage(context, { message, copies });
   const created = yield* writer.appendChatMessage({
     tx,
     teamId: circle.teamId,
@@ -201,6 +211,13 @@ export const applyMessageInsert = Effect.fn("connect.applyMessageInsert")(functi
     copies,
     teamId: circle.teamId,
     location: { uploadLocation: "Comment", locationId: created.commentId },
+  });
+  yield* syncBlockMirrors({
+    context,
+    drafts: mirrors,
+    copies,
+    postId: Option.getOrNull(postId),
+    commentId: created.commentId,
   });
   yield* ensureReplica({
     objectId: object.id,
@@ -245,24 +262,44 @@ export const applyMessageUpdate = Effect.fn("connect.applyMessageUpdate")(functi
 
   if (Option.isNone(mirror) || Option.isNone(mirrorCommentId)) return skipped("not_mirrored");
 
-  const { content, hash } = yield* transformMessage(context, { message, copies });
+  const { content, hash, mirrors } = yield* transformMessage(context, { message, copies });
+  const edited = mirror.value.contentHash !== hash;
+  const mirrorMessage = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+    where: { id: mirrorCommentId.value },
+    select: { postId: true },
+  });
+  const refreshed = yield* syncBlockMirrors({
+    context,
+    drafts: mirrors,
+    copies,
+    postId: mirrorMessage.postId,
+    commentId: mirrorCommentId.value,
+  });
 
-  if (mirror.value.contentHash === hash) return skipped("unchanged");
+  if (!(edited || refreshed)) return skipped("unchanged");
 
   const circle = yield* targetCircle(context);
 
-  yield* writer.editReply({
-    tx,
-    commentId: mirrorCommentId.value,
-    content,
-    editedAt: message.editedAt ?? message.updatedAt,
-  });
-  yield* syncMirrorCopies({
-    copies,
-    teamId: circle.teamId,
-    location: { uploadLocation: "Comment", locationId: mirrorCommentId.value },
-  });
-  yield* db.connectReplica.update({ where: { id: mirror.value.id }, data: { contentHash: hash } });
+  yield* Effect.when(
+    Effect.all(
+      [
+        writer.editReply({
+          tx,
+          commentId: mirrorCommentId.value,
+          content,
+          editedAt: message.editedAt ?? message.updatedAt,
+        }),
+        syncMirrorCopies({
+          copies,
+          teamId: circle.teamId,
+          location: { uploadLocation: "Comment", locationId: mirrorCommentId.value },
+        }),
+        db.connectReplica.update({ where: { id: mirror.value.id }, data: { contentHash: hash } }),
+      ],
+      { discard: true },
+    ),
+    () => edited,
+  );
 
   return delivered(MirrorFollowUp.ReplyEdited({ commentId: mirrorCommentId.value }));
 });

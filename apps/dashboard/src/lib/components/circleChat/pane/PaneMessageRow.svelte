@@ -7,6 +7,7 @@
   import { cn, Timestamp } from "@reintersect/ui";
   import ChatMessageExtras from "$lib/components/chatSurface/ChatMessageExtras.svelte";
   import { useChatExtras } from "$lib/components/chatSurface/chatExtras.svelte";
+  import AppInvokedLine from "$lib/components/circleChat/apps/invocations/AppInvokedLine.svelte";
   import ChatMessageActions from "$lib/components/circleChat/chat/ChatMessageActions.svelte";
   import ChatMessageEditor from "$lib/components/circleChat/chat/ChatMessageEditor.svelte";
   import ChatReactions from "$lib/components/circleChat/chat/ChatReactions.svelte";
@@ -147,7 +148,9 @@
       replying && REPLY_TARGET_CLASS,
     )}
   >
-    {#if row.replyTo}
+    {#if row.invocation}
+      <AppInvokedLine invokedBy={row.invocation} />
+    {:else if row.replyTo}
       <ChatReplyLine target={row.replyTo} />
     {/if}
 
@@ -231,6 +234,7 @@
             messageId={row.messageId}
             content={row.content}
             {memoKey}
+            integrationBlocks={row.integrationBlocks}
             gif={row.isGif}
             onquote={replyWith}
           />

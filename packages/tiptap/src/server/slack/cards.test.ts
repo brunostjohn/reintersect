@@ -5,6 +5,7 @@ import { connectViewReferenceKey } from "@reintersect/effect/schema";
 import { Option } from "effect";
 import {
   documentNode,
+  makeIntegrationBlockNode,
   makePollNode,
   paragraphNode,
   parseReferenceUrl,
@@ -397,6 +398,24 @@ describe("tiptapToSlack cards", () => {
       context(md("Voting happens in Reintersect. Reply in this thread to share your pick.")),
       FOOTER,
     ]);
+  });
+
+  it("renders an integration block as its title and summary linking to the conversation", () => {
+    const result = render([
+      makeIntegrationBlockNode({
+        blockId: "block_deploy",
+        appId: "app_deploys",
+        blockType: "deploy",
+        title: "Deploy <web>",
+        summary: "Ships main to production after approval.",
+      }),
+    ]);
+
+    expect(result.blocks).toEqual([
+      section(`*<${CONVO}|Deploy &lt;web&gt;>*\nShips main to production after approval.`),
+      FOOTER,
+    ]);
+    expect(result.text).toBe("Deploy &lt;web&gt;: Ships main to production after approval.");
   });
 
   it("right-aligns numeric columns of a native table (P6)", () => {

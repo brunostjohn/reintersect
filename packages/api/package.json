@@ -29,12 +29,25 @@
     "./server": {
       "types": "./src/server.ts",
       "default": "./src/server.ts"
+    },
+    "./apps": {
+      "types": "./src/apps/index.ts",
+      "default": "./src/apps/index.ts"
+    },
+    "./apps/primitives": {
+      "types": "./src/apps/primitives.ts",
+      "default": "./src/apps/primitives.ts"
+    },
+    "./apps/runtime": {
+      "types": "./src/apps/runtime/index.ts",
+      "default": "./src/apps/runtime/index.ts"
     }
   },
   "scripts": {
     "build": "node ../../scripts/run-build.mjs",
     "build:task": "tsdown",
     "format": "biome format --write .",
+    "generate:public-suffixes": "node scripts/generatePublicSuffixList.mjs",
     "lint": "biome lint --write .",
     "test": "node scripts/verifyTsconfig.mjs && vitest run --config vitest.config.ts",
     "test:ci": "node scripts/verifyTsconfig.mjs && vitest run --retry 2 --config vitest.config.ts",

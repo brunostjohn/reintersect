@@ -7,9 +7,17 @@ import { presentToolkit } from "$lib/components/connections/providerPresentation
 import { phraseSegment, textSegment } from "./codingLabels";
 import { ELLIPSIS, ongoingLabel } from "./sentence";
 
+export interface ToolProviderConnector {
+  connectorId: string;
+  appId: string | null;
+  iconAssetId: string | null;
+}
+
 export interface ToolProvider {
   toolkitSlug: string;
   name: string;
+  toolName?: string;
+  connector?: ToolProviderConnector;
 }
 
 export interface PresentedToolProvider extends ToolProvider {
@@ -33,12 +41,6 @@ interface WebSearchActivityOptions {
   call: WebSearchCall;
 }
 
-interface ConnectedAppsActivityOptions {
-  state: string;
-  totalCalls: number;
-  providers: PresentedToolProvider[];
-}
-
 export interface ToolUsage {
   providers: PresentedToolProvider[];
   connectedAppProviders: PresentedToolProvider[];
@@ -53,8 +55,16 @@ export const presentToolProvider = (provider: ToolProvider): PresentedToolProvid
   return { ...provider, ...presentation };
 };
 
-const providerIcon = (provider?: PresentedToolProvider): PartActivityIcon => {
+export const providerIconOf = (provider?: PresentedToolProvider): PartActivityIcon => {
   if (provider?.kind === "webSearch") return { type: "search" };
+  if (provider?.connector !== undefined) {
+    return {
+      type: "connector",
+      name: provider.name,
+      appId: provider.connector.appId ?? undefined,
+      iconAssetId: provider.connector.iconAssetId,
+    };
+  }
   if (provider !== undefined) {
     return { type: "toolkit", name: provider.name, toolkitSlug: provider.toolkitSlug };
   }
@@ -200,50 +210,6 @@ export const getToolUsage = (entries: ToolMetadataEntry[]): ToolUsage => {
   };
 };
 
-export type MultiExecuteRow =
-  | { kind: "webSearch"; call: WebSearchCall }
-  | { kind: "connectedApps" }
-  | { kind: "combined" };
-
-interface MultiExecuteRowsOptions {
-  calls: readonly WebSearchCall[];
-  usage: ToolUsage;
-  metadataReady: boolean;
-}
-
-export const getMultiExecuteRows = ({
-  calls,
-  usage,
-  metadataReady,
-}: MultiExecuteRowsOptions): MultiExecuteRow[] => {
-  if (!metadataReady || (calls.length === 0 && usage.connectedAppCalls === 0)) {
-    return [{ kind: "combined" }];
-  }
-
-  const searchRows = calls.map((call): MultiExecuteRow => ({ kind: "webSearch", call }));
-
-  if (usage.connectedAppCalls === 0) return searchRows;
-  if (searchRows.length === 0) return [{ kind: "connectedApps" }];
-
-  return usage.webSearchFirst
-    ? [...searchRows, { kind: "connectedApps" }]
-    : [{ kind: "connectedApps" }, ...searchRows];
-};
-
-export const getConnectedAppsActivity = ({
-  state,
-  totalCalls,
-  providers,
-}: ConnectedAppsActivityOptions): PartActivity => {
-  const icon = providerIcon(providers.length === 1 ? providers[0] : undefined);
-  const names = usedProviderNames(providers);
-
-  if (state === "output-error") return { icon, label: m.agents_activity_apps_failed({ names }) };
-  if (state === "output-denied") return { icon, label: m.agents_activity_apps_declined({ names }) };
-
-  return providerActivity(state, totalCalls, providers, icon);
-};
-
 const countedWebSearchLabel = (state: string, totalCalls: number) => {
   if (state !== "output-available") return ongoingLabel(m.agents_activity_web_searching());
 
@@ -261,7 +227,7 @@ export const getMultiExecuteActivity = ({
   const presentedProviders = providers.map(presentToolProvider);
   const oneProvider =
     metadataReady && presentedProviders.length === 1 ? presentedProviders[0] : undefined;
-  const icon = providerIcon(oneProvider);
+  const icon = providerIconOf(oneProvider);
 
   if (oneProvider?.kind === "webSearch") {
     if (state === "output-error") return { icon, label: m.agents_activity_web_search_failed() };

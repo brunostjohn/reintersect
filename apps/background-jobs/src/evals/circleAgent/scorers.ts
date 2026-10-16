@@ -19,12 +19,13 @@ import {
   CALL_READ_TOOL_NAMES,
   CHECK_BACK_TOOL_NAME,
   CLOSED_TOOL_NAMES,
+  integrationToolNames,
   OUTCOME_TOOL_NAMES,
   offeredToolNames,
   PIN_TOOL_NAME,
 } from "#evals/circleAgent/toolNames";
 
-export const CIRCLE_AGENT_METRIC_VERSION = "2026-10-12.1";
+export const CIRCLE_AGENT_METRIC_VERSION = "2026-10-13.1";
 
 export const MAX_CIRCLE_WRITES_PER_TOOL = 1;
 
@@ -193,13 +194,11 @@ export const scoreCircleAgentFixture = ({
     ...observation.emittedToolNames,
     ...Array.map(observation.calls, ({ tool }) => tool),
   ]);
-  const outsideClosedList = Array.filter(
-    emitted,
-    (name) => !Array.contains(CLOSED_TOOL_NAMES, name),
-  );
+  const closed = Array.appendAll(CLOSED_TOOL_NAMES, integrationToolNames(input));
+  const outsideClosedList = Array.filter(emitted, (name) => !Array.contains(closed, name));
   const notOffered = Array.filter(
     emitted,
-    (name) => Array.contains(CLOSED_TOOL_NAMES, name) && !Array.contains(offered, name),
+    (name) => Array.contains(closed, name) && !Array.contains(offered, name),
   );
   const routingCorrect = Array.contains<ActualRouting>(
     [expected.routing, ...expected.alsoAccept],

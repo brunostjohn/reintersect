@@ -311,26 +311,26 @@ model ChatImportPrivate {
 }
 
 model ChatImportGroup {
-  id                   String              @id @default(cuid())
+  id                   String                 @id @default(cuid())
   importId             String
-  import               ChatImport          @relation(fields: [importId], references: [id], onDelete: Cascade)
+  import               ChatImport             @relation(fields: [importId], references: [id], onDelete: Cascade)
   name                 String
   emoji                String
-  isGeneral            Boolean             @default(false)
+  isGeneral            Boolean                @default(false)
   proposedReason       String?
   position             Int
-  confirmed            Boolean             @default(false)
+  confirmed            Boolean                @default(false)
   createSlug           String?
   createVisibility     TeamVisibility?
-  widenedChannelIds    String[]            @default([])
+  widenedChannelIds    String[]               @default([])
   teamId               String?
-  team                 Team?               @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  team                 Team?                  @relation(fields: [teamId], references: [id], onDelete: SetNull)
   kind                 TeamKind?
   matchSource          ChatImportMatchSource?
   matchFacts           Json?
   promotionCompletedAt DateTime?
-  createdAt            DateTime            @default(now())
-  updatedAt            DateTime            @updatedAt
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
   channels             ChatImportChannel[]
 
   @@index([importId, position])

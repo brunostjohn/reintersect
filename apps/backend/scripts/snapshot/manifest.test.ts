@@ -141,6 +141,24 @@ describe("snapshot manifest", () => {
     expect(order.indexOf("member")).toBeLessThan(order.indexOf("DmPairState"));
   });
 
+  it("exports the installs behind app-authored actors, suspended and pointed at this workspace", () => {
+    const order = SNAPSHOT_TABLES.map((entry) => entry.table);
+    const entryFor = (table: string) => SNAPSHOT_TABLES.find((entry) => entry.table === table);
+
+    expect(order.indexOf("App")).toBeLessThan(order.indexOf("AppVersion"));
+    expect(order.indexOf("AppVersion")).toBeLessThan(order.indexOf("AppInstall"));
+    expect(order.indexOf("AppInstall")).toBeLessThan(order.indexOf("Actor"));
+    expect(entryFor("Actor")?.where).toContain('"appInstallId" IN');
+    expect(entryFor("App")?.overrides).toMatchObject({
+      organizationId: "$1::text",
+      endpointUrl: "NULL",
+    });
+    expect(entryFor("AppInstall")?.overrides?.status).toContain("'Suspended'");
+    expect([...EXCLUDED_TABLES]).toEqual(
+      expect.arrayContaining(["AppSecret", "AppInstallConfig", "AppAuthorizationCode"]),
+    );
+  });
+
   it("keeps the export free of write statements", async () => {
     const source = await readFile(join(snapshotDirectory, "export.ts"), "utf8");
 

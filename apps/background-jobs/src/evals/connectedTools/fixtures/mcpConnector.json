@@ -1,0 +1,631 @@
+{
+  "connectorSlug": "atlassian",
+  "connectorName": "Atlassian",
+  "tools": [
+    {
+      "name": "atlassianUserInfo",
+      "title": "Get Atlassian user info",
+      "description": "Get the account id, name and email of the signed-in Atlassian user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getAccessibleAtlassianResources",
+      "title": "List accessible Atlassian sites",
+      "description": "List the Atlassian cloud sites the signed-in user can access, with each site's id and URL. Call this first to find the cloudId other tools need.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getJiraIssue",
+      "title": "Get Jira issue",
+      "description": "Get a Jira issue by key or id, with its summary, description, status, assignee and comments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "issueIdOrKey": {
+            "type": "string",
+            "description": "The Jira issue key or id, for example ENG-142."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional fields to return."
+          }
+        },
+        "required": ["cloudId", "issueIdOrKey"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "searchJiraIssuesUsingJql",
+      "title": "Search Jira issues with JQL",
+      "description": "Search Jira issues with a JQL query and return the matching issues with key fields. Use it to find issues by project, assignee, status, labels or text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "jql": {
+            "type": "string",
+            "description": "The JQL query, for example project = WEB AND status = Open."
+          },
+          "maxResults": {
+            "type": "integer",
+            "description": "The maximum number of results to return."
+          },
+          "nextPageToken": {
+            "type": "string",
+            "description": "The pagination cursor from a previous call."
+          }
+        },
+        "required": ["cloudId", "jql"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "createJiraIssue",
+      "title": "Create Jira issue",
+      "description": "Create a new Jira issue in a project with a summary, description and issue type.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "projectKey": {
+            "type": "string",
+            "description": "The Jira project key, for example OPS."
+          },
+          "issueTypeName": {
+            "type": "string",
+            "description": "The issue type, for example Task or Bug."
+          },
+          "summary": {
+            "type": "string",
+            "description": "The issue title."
+          },
+          "description": {
+            "type": "string",
+            "description": "The issue description in Markdown."
+          },
+          "assigneeAccountId": {
+            "type": "string",
+            "description": "The account id of the assignee."
+          }
+        },
+        "required": ["cloudId", "projectKey", "issueTypeName", "summary"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "editJiraIssue",
+      "title": "Edit Jira issue",
+      "description": "Update fields on an existing Jira issue, such as its summary, description, priority, labels or assignee.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "issueIdOrKey": {
+            "type": "string",
+            "description": "The Jira issue key or id, for example ENG-142."
+          },
+          "fields": {
+            "type": "object",
+            "description": "The fields to change and their new values."
+          }
+        },
+        "required": ["cloudId", "issueIdOrKey", "fields"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getTransitionsForJiraIssue",
+      "title": "Get Jira issue transitions",
+      "description": "List the workflow transitions available for a Jira issue, such as moving it to In Progress or Done.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "issueIdOrKey": {
+            "type": "string",
+            "description": "The Jira issue key or id, for example ENG-142."
+          }
+        },
+        "required": ["cloudId", "issueIdOrKey"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "transitionJiraIssue",
+      "title": "Transition Jira issue",
+      "description": "Move a Jira issue to another workflow status using a transition id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "issueIdOrKey": {
+            "type": "string",
+            "description": "The Jira issue key or id, for example ENG-142."
+          },
+          "transition": {
+            "type": "object",
+            "description": "The transition to apply, with its id."
+          }
+        },
+        "required": ["cloudId", "issueIdOrKey", "transition"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "addCommentToJiraIssue",
+      "title": "Add comment to Jira issue",
+      "description": "Add a comment to a Jira issue.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "issueIdOrKey": {
+            "type": "string",
+            "description": "The Jira issue key or id, for example ENG-142."
+          },
+          "commentBody": {
+            "type": "string",
+            "description": "The comment text in Markdown."
+          }
+        },
+        "required": ["cloudId", "issueIdOrKey", "commentBody"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getJiraIssueRemoteIssueLinks",
+      "title": "Get Jira issue remote links",
+      "description": "List the remote links attached to a Jira issue, such as linked pull requests or documents.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "issueIdOrKey": {
+            "type": "string",
+            "description": "The Jira issue key or id, for example ENG-142."
+          }
+        },
+        "required": ["cloudId", "issueIdOrKey"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getVisibleJiraProjects",
+      "title": "List visible Jira projects",
+      "description": "List the Jira projects the user can view or create issues in, with their keys and names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "searchString": {
+            "type": "string",
+            "description": "Optional text to filter projects by name or key."
+          },
+          "maxResults": {
+            "type": "integer",
+            "description": "The maximum number of results to return."
+          }
+        },
+        "required": ["cloudId"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getJiraProjectIssueTypesMetadata",
+      "title": "Get Jira project issue types",
+      "description": "List the issue types available in a Jira project and the fields each one needs when creating an issue.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "projectIdOrKey": {
+            "type": "string",
+            "description": "The Jira project key or id."
+          }
+        },
+        "required": ["cloudId", "projectIdOrKey"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "lookupJiraAccountId",
+      "title": "Look up Jira account id",
+      "description": "Find Jira user account ids by display name or email, for assigning issues or mentioning people.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "searchString": {
+            "type": "string",
+            "description": "The name or email to search for."
+          }
+        },
+        "required": ["cloudId", "searchString"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getConfluenceSpaces",
+      "title": "List Confluence spaces",
+      "description": "List the Confluence spaces the user can access, with their ids, keys and names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "The maximum number of results to return."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The pagination cursor from a previous call."
+          }
+        },
+        "required": ["cloudId"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getConfluencePage",
+      "title": "Get Confluence page",
+      "description": "Get a Confluence page by id, with its title and body converted to Markdown.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "pageId": {
+            "type": "string",
+            "description": "The Confluence page id."
+          }
+        },
+        "required": ["cloudId", "pageId"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getPagesInConfluenceSpace",
+      "title": "List pages in a Confluence space",
+      "description": "List the pages in a Confluence space, with their ids and titles.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "spaceId": {
+            "type": "string",
+            "description": "The Confluence space id."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "The maximum number of results to return."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The pagination cursor from a previous call."
+          }
+        },
+        "required": ["cloudId", "spaceId"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getConfluencePageFooterComments",
+      "title": "Get Confluence page footer comments",
+      "description": "List the footer comments on a Confluence page.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "pageId": {
+            "type": "string",
+            "description": "The Confluence page id."
+          }
+        },
+        "required": ["cloudId", "pageId"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "getConfluencePageDescendants",
+      "title": "Get Confluence page descendants",
+      "description": "List the child and descendant pages under a Confluence page.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "pageId": {
+            "type": "string",
+            "description": "The Confluence page id."
+          },
+          "depth": {
+            "type": "integer",
+            "description": "How many levels of children to return."
+          }
+        },
+        "required": ["cloudId", "pageId"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "searchConfluenceUsingCql",
+      "title": "Search Confluence with CQL",
+      "description": "Search Confluence pages, blog posts and attachments with a CQL query.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "cql": {
+            "type": "string",
+            "description": "The CQL query, for example title ~ \"onboarding\"."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "The maximum number of results to return."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The pagination cursor from a previous call."
+          }
+        },
+        "required": ["cloudId", "cql"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "createConfluencePage",
+      "title": "Create Confluence page",
+      "description": "Create a new Confluence page in a space, optionally under a parent page, with a Markdown body.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "spaceId": {
+            "type": "string",
+            "description": "The Confluence space id."
+          },
+          "title": {
+            "type": "string",
+            "description": "The page title."
+          },
+          "body": {
+            "type": "string",
+            "description": "The page body in Markdown."
+          },
+          "parentId": {
+            "type": "string",
+            "description": "The id of the parent page."
+          }
+        },
+        "required": ["cloudId", "spaceId", "title", "body"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "updateConfluencePage",
+      "title": "Update Confluence page",
+      "description": "Replace the title or body of an existing Confluence page.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "pageId": {
+            "type": "string",
+            "description": "The Confluence page id."
+          },
+          "title": {
+            "type": "string",
+            "description": "The new page title."
+          },
+          "body": {
+            "type": "string",
+            "description": "The new page body in Markdown."
+          },
+          "versionMessage": {
+            "type": "string",
+            "description": "A note describing the change."
+          }
+        },
+        "required": ["cloudId", "pageId", "body"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "createConfluenceFooterComment",
+      "title": "Add Confluence footer comment",
+      "description": "Add a footer comment to a Confluence page or reply to an existing footer comment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cloudId": {
+            "type": "string",
+            "description": "The Atlassian site id or site URL to act on."
+          },
+          "pageId": {
+            "type": "string",
+            "description": "The Confluence page id."
+          },
+          "body": {
+            "type": "string",
+            "description": "The comment text in Markdown."
+          }
+        },
+        "required": ["cloudId", "pageId", "body"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "search",
+      "title": "Search Atlassian",
+      "description": "Search across Jira and Confluence with natural language and return matching issues and pages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "What to search for."
+          }
+        },
+        "required": ["query"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    },
+    {
+      "name": "fetch",
+      "title": "Fetch Atlassian resource",
+      "description": "Fetch the full content of a Jira issue or Confluence page by the id a search result returned.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The resource id from a search result."
+          }
+        },
+        "required": ["id"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      }
+    }
+  ]
+}

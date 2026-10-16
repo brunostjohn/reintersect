@@ -19,6 +19,10 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
   [Connect](#connect))
 - `@reintersect/effect/services/discordGateway` (`DiscordGatewayConnector` and `connectDiscordGateway`;
   kept out of `services` because `@discordjs/ws` must not reach bundles such as the landing app)
+- `@reintersect/effect/services/appBlockErrors`, `@reintersect/effect/services/appDeliveryErrors`,
+  `@reintersect/effect/services/appInvocationErrors`, `@reintersect/effect/services/appRuntimeErrors`,
+  `@reintersect/effect/services/appRuntimeLogSchemas`, `@reintersect/effect/services/mcpOAuthErrors`,
+  `@reintersect/effect/services/mcpInputFields`, and `@reintersect/effect/services/mcpToolPolicy`
 - `@reintersect/effect/clientServices`
 - `@reintersect/effect/clientUtils`
 - `@reintersect/effect/errors`
@@ -41,6 +45,7 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
 - `@reintersect/effect/schema/connectorReferences`,
   `@reintersect/effect/schema/connectorResourceProjection`, and
   `@reintersect/effect/schema/connectorResources`
+- `@reintersect/effect/schema/integrations` and `@reintersect/effect/schema/connectorTools`
 - `@reintersect/effect/types`
 - `@reintersect/effect/types/passport` (the Passport wire schema, `PassportSchema` and its parts; see
   [Public links](#public-links))
@@ -75,6 +80,18 @@ or `/\`, at most `PREVIEW_PATH_MAX_LENGTH` (2,048) characters. Run its service-f
 
 `links`, `referenceLines`, and `schema/referenceUrls` are browser-safe: the editor, the dashboard,
 the backend, and the worker all import them, so they import no services and no database.
+`services/appBlockErrors`, `services/appDeliveryErrors`, `services/appInvocationErrors`,
+`services/appRuntimeErrors`, `services/appRuntimeLogSchemas` (the runtime tail and log entry schemas that
+`services/apps/runtime/logs.ts` stores in Redis), `services/mcpOAuthErrors`, `services/mcpInputFields`
+and `services/mcpToolPolicy` are browser-safe leaves of the services folder.
+`services/mcpToolPolicy` (`services/mcp/client/policy.ts`) is the one MCP tool approval policy: the
+agent toolkit and the dashboard's tool settings both read `requiresApprovalOf`, `approvalForChoice` and
+`toolPolicyOf` from it, so the setting shows what the server does. `mcpToolKey` needs `node:crypto` and
+lives in `services/mcp/client/toolKey.ts`, outside that subpath.
+The backend's RPC definitions import their error classes and wire schemas from these subpaths,
+because `@reintersect/backend/client` must never evaluate the `services` barrel (it reaches the
+Redis connection's `import("bun")`). `appBlockErrors` also reaches `services/apps/jsonSchema.ts`
+and its `@cfworker/json-schema` validator, which is browser-safe.
 `schema/reactionKey` and `schema/callChatReaction` are browser-safe leaves for the share app's guest
 recap, which must not evaluate the `schema` barrel (it reaches `@reintersect/database` through
 `schema/modelProvider.ts`). The Connect read-only viewer uses the same kind of leaves:
@@ -119,6 +136,10 @@ Slack renderer print. `embedFamily` (`video`, `audio`,
 
 `schema/realtimeActivity` exposes presence scopes, snapshots, and keys without loading the wider
 schema barrel, so native presence tests can import only their protocol contract.
+`schema/integrations` (toolkit slug helpers such as `internalToolkitSlug` and `isWebSearchToolkit`)
+and `schema/connectorTools` (`CONNECTOR_TOOL_NAMES` and the connector tool name helpers) do the same
+for the mobile connector cards: the barrel reaches `@reintersect/calls`, whose `ics` dependency
+loads `nanoid` ESM that Jest does not transform. Each imports only `effect`.
 `@reintersect/effect/schema/videoMoments` is a browser-safe leaf shared by tiptap, ui, tiptap-svelte,
 the dashboard, and the worker: `MAX_VIDEO_UPLOAD_BYTES` (2 GB), `formatVideoTimestamp` (`m:ss` or
 `h:mm:ss`, floored to seconds), and the `?video=<fileUploadId>&t=<seconds>` helpers
@@ -513,8 +534,8 @@ not use Meilisearch or personal credentials, and it does not accept a caller-sel
 workspace, assignee, or GraphQL document.
 
 The backend owns `external_reference_request_completed` telemetry at the terminal RPC operation
-boundary. Its closed fields record provider (`linear`, `github`, `granola`, `web` or
-`reintersect`), operation, optional search filter, outcome, failure category, duration in
+boundary. Its closed fields record provider (`linear`, `github`, `granola`, `web`,
+`reintersect` or `integration`), operation, optional search filter, outcome, failure category, duration in
 milliseconds, and result count. Existing authenticated identity metadata is
 retained; queries, issue identifiers, URLs, titles, descriptions, credentials, and raw errors are
 not included. Analytics delivery failure cannot change the original request result. Browser-cache
@@ -527,7 +548,8 @@ the backend analytics registry and the dashboard: `ReferenceContextStatusSchema`
 `ready`, `skipped`, `failed`), `ReferenceContextModelSkipSchema` (the four skips the model may
 choose), `ReferenceContextReasonSchema` (those skips plus the system reasons, matching the Prisma
 `ReferenceContextReason` enum member for member), `ReferenceKindSchema` and
-`ReferenceProviderSlugSchema` (`github`, `linear`, `granola`, `web`, `reintersect`).
+`ReferenceProviderSlugSchema` (`github`, `linear`, `granola`, `web`, `reintersect`, `integration`;
+app references take the `integration_item` kind).
 
 The backend analytics registry records `web_reference_resolved` (trigger, outcome, closed failure
 category, content source, image and favicon presence, duration), `reference_context_written`
@@ -566,6 +588,80 @@ back as an `Option`. A recap anchor of kind `summary` carries one.
 provider of a record (`Github`, `Linear`, `Granola`, `Web`, `Reintersect`), separate from
 `IntegrationProvider`, with `isIntegrationProvider` and `isWriteBackProvider` to narrow it.
 `EXTERNAL_REFERENCE_PROVIDERS` and `parseConnectorResourceUrl` stay provider-only.
+
+### App references
+
+`schema/externalReferences/integration.ts` adds the `integration` provider for objects an installed
+app resolves from a url. `IntegrationReferenceTarget` carries `appId`, `kind`, `externalId`, the
+identifier `<appId>:<kind>:<externalId>` (`integrationReferenceIdentifier`,
+`parseIntegrationReferenceIdentifier`) and an https url; `integrationReferenceTargetOf` builds one
+from node attrs and `integrationRef` stores it as `integration:<identifier>` under the
+`Integration` record provider. Nothing parses an app reference from a url on the client: the
+server owns the app's patterns. `IntegrationReferenceDetails` is either granted (title, `summary`
+mirrored into `description`, optional `subtitle`, `icon`, `status { state, label }`, `updatedAt`,
+`block` envelope and `blockText`) or withheld (`unauthorized`, `forbidden`, `notFound`) with only
+the url and a host title. The stored `ConnectorResourceIntegrationDetailsSchema` (tag
+`integration`) keeps the access and presentation fields and reads its identity from the
+`externalRef`, like every other provider; the summary lives in the record's description and the
+status label in its state. `integrationProjection.ts` holds the snapshot, the record projection and
+the state (a status maps to a tone, a withheld record reads "Unavailable", an unresolved one
+"Pending"). App references resolve through `AppReferences` (below): the backend and worker call the
+installed app's `resolve`, persist an `Integration` row per kind and `externalId`, and record each
+member's access. Decision source material still declines app references as unsupported.
+
+## App platform services
+
+`services/apps/` holds the server side of Reintersect apps, re-exported from
+`@reintersect/effect/services`. Each folder is one concern; the backend wires them per RPC group and
+the worker per job. See [Apps platform](/architecture/apps-platform) for how they fit together.
+
+| Folder | Owns |
+| --- | --- |
+| `registry/` | Client ids and secret hashes, signing keys (sealed, 24 hour rotation overlap), env var sealing (`sealAppEnvVar`, `openAppEnvVar`), domain challenges (`_reintersect-challenge` TXT, `verifyAppDomain`), reserved domains, `appManifestHash`, the access digest (`appAccessGrants`, `widenedAppAccess`) that decides reconsent, and the shared install rules: `LIVE_APP_INSTALL_STATUSES` with `isLiveAppInstall` and `isUsableAppInstall` (live and the app not archived), `ADMIN_ROLES` with `isAdminRole`, and `manifestSubscribesTo` for manifest event subscriptions. |
+| `signing/` | `AppWebhookSigner` (Standard Webhooks, `whsec_` secrets, multi-secret, ±5 min, `previewWebhookSecrets`), `AppDispatchSigner` (dispatch and runtime callback HMACs), `AppTokenIssuer` (ES256 JWTs: `rei-call+jwt` 5 min, `rei-install+jwt` 1 hour with prefix `reiapp_`, `rei-interaction+jwt` 15 min with prefix `reiint_`; `publicJwks`), the one ES256 key loader and signer (`es256.ts`: `importEs256Key`, `signEs256Jws`, `jwtSegmentsOf`, `decodeJwtSegment`, also used by the MCP client key and GitHub OIDC parsing) and `opaqueRedisToken`, the hashed Redis bearer-token store behind builder and deploy tokens. |
+| `delivery/` | `AppInteractiveDeliveries` (one exchange per interactive type, 5 second deadline or 30 seconds for `command.run` and `messageAction.run`, `202` deferral for block actions, commands and message actions; a command or message action deferral decodes its `{ visibility }` body into `AppInvocationDeferred`, which `deferAppInvocation` stores), lifecycle enqueueing (`enqueueAppLifecycleDelivery`) into the `AppDelivery` outbox, the transport (`postAppDelivery`: dev relay, hosted dispatcher `/i` or `/p`, or the self-hosted endpoint through `PinnedFetch` from `services/linkFetch/pinnedFetch.ts`), install config secret sealing, and the delivery context. |
+| `invocations/` | Slash commands and message action runs: `declaredAppCommand` and `declaredAppMessageAction` (manifest lookups, context defaults to `message`), `resolveCommandOptions` (typed option values, members and circles looked up again, the " · " summary), `mintAppInvocationToken` and `hashAppInvocationToken` (`reiinv_` tokens stored as SHA-256), and the guarded `AppInvocation` transitions (`createAppInvocation`, `deferAppInvocation`, `claimAppInvocation`, `failAppInvocation`, `recordAppInvocationAnswer` (stores the answer's `notice` and sets a 24 hour `expiresAt` for a private answer or a notice), `findAppInvocationByToken`), `isAppFailureAnswer` (a notice-only `danger` or `warning` answer counts as a failure) and `isAppPreviewTry` (an invocation with no circle and no DM partner is an agent's preview try, whose answers stay private). Errors (`AppInvocationRejectedError`, `AppInvocationNotFoundError`, `AppInvocationExpiredError`) are browser-safe under `services/appInvocationErrors`. See [App commands](/architecture/app-commands). |
+| `devRelay/` | The `reintersect dev` relay: Redis registry of connections across replicas, a bus to the replica holding the socket, frame exchange and supersession. |
+| `blocks/` | `IntegrationBlockUi`: insert (pending placements, clones, API and message action inserts), render and store (validation, image rehosting through `IntegrationBlockAssetStore`, audience slots), `dispatchIntegrationBlockAction` (authorize, call, apply, re-render), select search, refresh after `staleAfter`, tallies, notify (60 a minute per app), push (`/v0/blocks` updates) and lifecycle events. |
+| `references/` | `AppReferences`: pattern index (`loadReferenceInstalls`, specificity ordering, verified domains), batched resolve, search, pushes with version guards, per-member access rows, and `reference.created`/`removed` events (`lifecycle.ts`: only installs with `conversations:read` that reach the conversation's circle, through the reach rule). |
+| `events/` | Chat structure events shared by the backend and the worker: `loadAppConversationSnapshots` (a card's title, line, phase, status label, Waiting on with names, agreement and revision), `AppConversationBaselineSchema` with `appConversationBaseline`, `changedConversationFields` and `conversationChangeSource`, and the job policy (`APP_STRUCTURE_EVENT_JOB_OPTIONS`, `APP_CONVERSATION_UPDATED_DELAY`, `appConversationUpdatedDeduplication`). See [Apps platform: Chat structure events](/architecture/apps-platform#chat-structure-events). |
+| `reach/` | The reach rule (`policy.ts`, pure: `appReachesCircle`, `appMayNotify`) and its storage (`reach.ts`: `loadAppCircleReach`, `recordAppCircleInvitations` writing `AppEventSubscription` rows of type `circle.invited`). |
+| `runtime/` | `AppRuntime` (upload bundles to R2, deploy published scripts with tags `app-<id>`, `ws-<org>`, `version-<id>`, redeploy on env changes, kill on archive, preview URLs), `CloudflareAppsClient`, hosted env bindings (`REINTERSECT_BASE_URL`, `REINTERSECT_HOSTED`, client id, signing secret) and `AppRuntimeLogs` (Redis, seven days). |
+| `builder/` | Agent builder tokens (`reibld_`, hashed in Redis, bound to member and conversation) and the record of which conversation deployed which preview (`rememberAgentPreview`, `deployedInConversation`, 30 days in Redis) that scopes `TryAppPreview`. |
+| `jsonSchema.ts` | JSON Schema validation for props, state, args, input and install config with `@cfworker/json-schema`, under the manifest budget. |
+
+`AppSecretsEncryption` (`services/agentEnvironmentEncryption/appSecrets.ts`) seals every app secret as an AES-256-GCM
+envelope with `APP_SECRETS_ENCRYPTION_KEY` and a per-purpose AAD (`[purpose-v1, ...subject]`). It fails with the
+`SecretEnvelope*Error` leaves from `envelope.ts`; `AgentEnvironmentEncryption` maps the same envelope failures back to
+its own `AgentEnvironment*Error` tags.
+Install config fields marked `writeOnly` or `format: "password"` are stored as `{ "$sealed": … }`
+and opened only by the delivery transport.
+
+`services/mcp/` holds the MCP client side: `McpAppClients` (official `@modelcontextprotocol/client`
+2.3.0 per agent turn, locked token refresh, egress guard, tool snapshots), the OAuth connect flow
+(CIMD, DCR, static clients, PKCE, `state` and `iss` checks) and the tool approval policy
+(`services/mcpToolPolicy`). `services/mcp/guardedFetch.ts` is the one https-only, SSRF-guarded pinned fetch both the
+OAuth flow and the client egress use.
+
+`utils/untrustedContent.ts` (`untrustedContent`, `untrustedNotice`, `untrustedText`) fences every app
+and MCP string that reaches a model. The fence format itself lives in
+`@reintersect/database/agentTranscript` (`untrustedFence`, `escapeUntrustedMarkup`,
+`untrustedNotice`, `untrustedContentText`) so the stored-output preview can unwrap it without
+depending on this package; this module adds the system metadata sentinel neutralization and
+re-exports `untrustedNotice` and `untrustedContentText`. `untrustedContentText` reverses exactly one
+fenced block for display and returns anything else unchanged. `untrustedStructuredContent` returns
+an MCP result's `structuredContent` as a fenced string of its JSON, or `Option.none()` when the text,
+parsed as JSON, deep-equals it (`Utils.structuralRegion` with `Equal.equals`). The reserved system character stays
+neutralized as the six characters `\u001E`, since `neutralizeSystemMetadataSentinel` can't be undone
+safely. The server `utils` barrel also holds `readCappedBody` (bounded stream reads for
+runtime callbacks, delivery responses and link fetches), `constantTimeEquals` and `canonicalBase64`.
+
+### Testing app services
+
+`packages/effect` runs Vitest with a Redis testcontainers `globalSetup`. For narrow runs of app
+services without Docker, use a scratch Vitest config that drops it. Tests that need Prisma use the
+PGlite helpers, which build the schema with `prisma migrate diff`, so partial unique indexes and
+triggers from `dbObjects/` are absent there.
 
 `@reintersect/effect/schema/referenceUrls` exports `classifyReferenceUrl(url, options?)`, which
 answers `{ _tag: "provider" | "reintersect" | "web", link }` or `{ _tag: "skip", reason }` with
@@ -3167,6 +3263,62 @@ meta tools are wrapped by `apps/background-jobs/src/ai/dualComposio`: search res
 scopes without an explicit `auth`, or one that mixes scopes, is rejected with instructions rather
 than merged, because the per-item response shapes are not merge-safe across two backends.
 
+### Connected tools: catalog, search and health
+
+`src/services/connectedTools` owns the `connectorTools` Meilisearch index (`CONNECTOR_TOOLS_INDEX`)
+and everything that reads or writes it. The architecture and the guarantees are in
+[Connected tools](/architecture/connected-tools); this is the API.
+
+- **Search.** `searchConnectorTools({ actor, mode, queries, toolkits? })` answers
+  `SearchConnectorToolsOutput` for up to `SEARCH_MAX_QUERIES` (5) use cases, filtered to what the
+  actor can run now (`readRunnableScope`; `mode: "unattended"` drops tools that need approval, and
+  `actor.personalConnections === false` drops MCP tools). `getConnectorToolSchemas({ actor, slugs })`
+  answers `GetConnectorToolSchemasOutput` for up to `SCHEMAS_MAX_SLUGS` (20) slugs, with
+  `did_you_mean` for the ones it cannot find. `DEFAULT_SEARCH_TUNING` holds the hybrid ratio and
+  the limits; `rankConnectorTools` and `shapeSearchOutput` are the pure halves the eval drives.
+  Both fail only with `ConnectedToolCatalogUnavailableError { dependency, message }`, where
+  `dependency` is `search-index`, `connections` or `connectors`.
+- **Resolve.** `resolveConnectedTool({ actor, slug })` gives a `ConnectedToolRef` or
+  `ConnectedToolNotFoundError { slug, didYouMean }`; `findConnectedTools` and
+  `suggestRunnableSlugs` back it. `ConnectedToolCatalogLive` provides the `ConnectedToolExecuteCatalog`
+  tag the executor heals through.
+- **Connections.** `readComposioConnections` reads the actor's personal and workspace Composio
+  connections with a `CONNECTION_STATE_TTL` (60 second) cache; `invalidateConnectionState` drops it.
+  Connection state is never indexed.
+- **Health.** `recordConnectorAuthFailure` and `clearConnectorAuthFailure` keep a Redis record of
+  401 and 403 answers per toolkit, scope or account for `CONNECTOR_HEALTH_WINDOW` (one hour), which
+  search reports as `healthy: false`. `recordMcpSnapshotFailure` and `clearMcpSnapshotFailure` do the
+  same for MCP snapshots.
+- **Sync.** `syncComposioToolCatalog({ onlyWhenEmpty })` reconciles every Composio toolkit
+  (`syncCatalogToolkit`), with the wipe guard and the two-sync rule for vanished toolkits.
+  `syncMcpConnectorTools(connectorId)` rebuilds one connector's documents from its stored snapshot
+  and deletes them when the connector is gone or disabled; `removeMcpConnectorTools` deletes them
+  outright; `reconcileMcpConnectorTools` syncs every indexed or enabled connector. The worker runs
+  these as `sync-connector-tool-catalog` and `sync-mcp-connector-tools`, and the backend schedules
+  the second through `scheduleMcpConnectorToolsSync`.
+- **Heal.** `removeConnectorTool`, `setConnectorToolVersion` and `refreshConnectorToolVersion` update
+  one document when execute finds a tool gone or its pinned version replaced.
+
+### Connected tools: execute
+
+`src/services/connectedTools/execute` runs one Composio item of `ExecuteConnectorTools` without a
+Tool Router session. `ComposioExecuteClient` holds the raw REST client (`getClient()` with
+`maxRetries: 0`) and calls `tools.execute` with the catalog's pinned `version`, an explicit
+`connectedAccountId` and a per-request `timeout` the caller passes (the SDK default is one minute).
+`executeComposioItem` routes the item with `routeComposioItem` (personal runs as the member,
+workspace as `workspace-${orgId}`, both connected without `auth` asks the model to choose), reading
+connections through `readComposioConnections`. Read-only items retry twice with jittered backoff
+from 200 ms on 429, 5xx and unreachable Composio; writes run once. A tool Composio no longer has, or
+a pinned version that is gone, heals the index through `ConnectedToolExecuteCatalog` (a
+`Context.Tag` that `ConnectedToolCatalogLive` provides): a read reruns once at the current version,
+a write never reruns, and a gone tool answers "This tool no longer exists." with suggestions. A 401
+or 403 from the app, or a gone connected account, goes to `recordConnectionFailure`. Errors come
+back as one sentence that says whether retrying helps. `isGuardedGithubMutation` and `isWriteItem`
+are the predicates the executor and the circle ledger share.
+
+`McpToolInvocation.timeout` (and `McpCallToolOptions.timeout`) lets one MCP call wait longer than
+`MCP_CALL_TOOL_TIMEOUT`; nothing else changes the default.
+
 ### Granola client
 
 `src/services/granola` is the only place that speaks HTTP to Granola. `GranolaClient` is an
@@ -3238,7 +3390,7 @@ These services back [Web and Reintersect references](/architecture/references).
 
 | Module | What it owns |
 | --- | --- |
-| `services/linkFetch` | `LinkFetcher`: `fetchPage(url)` answers `{ finalUrl, contentType, kind: "html" \| "pdf" \| "other", html?, bytes?, truncated }` with `ReintersectBot/1.0`, an 8 second timeout, 3 manual redirects with the SSRF guard (`ssrfGuard.ts`, resolving through `LinkDnsResolver`) on every hop, HTML truncated at 1 MiB, and a PDF over 10 MiB refused; `fetchImage(url, { maxBytes })`. `htmlMeta.ts` reads the title, description, site name, Open Graph type, canonical url, dates, author, language, image, and icon candidates, plus `video` (the first https `og:video:secure_url`, `og:video`, or `og:video:url`, else `null`), and `charset.ts` sniffs `<meta charset>`. Failures are the tagged `Link*Error` leaves in `errors/linkFetch.ts`. |
+| `services/linkFetch` | `LinkFetcher`: `fetchPage(url)` answers `{ finalUrl, contentType, kind: "html" \| "pdf" \| "other", html?, bytes?, truncated }` with `ReintersectBot/1.0`, an 8 second timeout, 3 manual redirects with the SSRF guard (`ssrfGuard.ts`, resolving through `LinkDnsResolver`) on every hop and each hop connected only to the addresses the guard returned (`pinnedFetch.ts`: `PinnedFetch.to(addresses)` is a fetch over `node:http(s)` with a pinned `lookup`, keeping the original Host and SNI, verified on Node and Bun; app deliveries to self-hosted endpoints, `McpClientEgress` and `McpOAuthEgress` use it too), HTML truncated at 1 MiB, and a PDF over 10 MiB refused; `fetchImage(url, { maxBytes })`. `htmlMeta.ts` reads the title, description, site name, Open Graph type, canonical url, dates, author, language, image, and icon candidates, plus `video` (the first https `og:video:secure_url`, `og:video`, or `og:video:url`, else `null`), and `charset.ts` sniffs `<meta charset>`. Failures are the tagged `Link*Error` leaves in `errors/linkFetch.ts`. |
 | `services/webContent` | `Firecrawl`, configured by `Config.option(Config.redacted("FIRECRAWL_API_KEY"))` and answering a not-configured cause when the key is unset; `extractMainText({ html, url })` over `@mozilla/readability` and `linkedom`; `capWebText` at `WEB_PAGE_BODY_MAX_CHARS` (20,000); `markdownToText`. |
 | `services/webPages` | `WebPages` over Prisma: `read(normalizedUrl)`, `seed({ normalizedUrl, url, title?, publishedAt? })` which never overwrites an existing row, `recordCrawl`, `recordFailure`, `readContent(webPageId)` (the body with its `summaryShort` and `summaryText`), and `fanOut(webPageId)`, which rewrites every workspace record of the page in one `updateMany` and returns `{ organizationId, externalRef }` for each. `webReferenceDetailsOfPage` and `webPageContentHash` are the pure halves. |
 | `services/webReferences` | `WebReferences.resolve({ orgId, target, requestedBy?, trigger })`, which reads or seeds the global row, answers details from it, and schedules a crawl through the `WebPageCrawlScheduler` tag when the row is stale or retryable; it never fetches. A seed that loses a concurrent unique-constraint race re-reads the row the other view saved. `webReferenceStartsCrawl(normalizedUrl)` answers whether a resolve would start a crawl (a missing row, or a stale or retryable row that is not already `Pending`), so the backend charges its lookup budget only then. The worker provides the scheduler and exports it for the backend. |
@@ -3884,7 +4036,10 @@ query parameter names `CONNECT_VIEW_HANDOFF_PARAM`, `CONNECT_VIEW_GATE_PARAM` an
 `/connect/<id>/<key>/auth`) and `connectViewSignInUrl` (the backend's sign-in begin route).
 `ConnectViewResourcesSchema` gained `chat` (`{ provider, originChannelName }` per item, default
 `{}`) beside the older `slack`, and `ConnectViewOpenedFromSchema` is `slack_card` or
-`discord_card`.
+`discord_card`. It later gained `integrationBlocks` (by block id: `app`, the public `tree`,
+`summary`, `revision`, `final`, `tallies` and keyed `assets`), also default `{}`. A table added
+here must decode when absent, because stored public link snapshots and responses from a backend
+that predates it carry no such key; encoding always writes it.
 
 Two more modules are re-exported through `connectView.ts`. `src/schema/connectViewReactions.ts`
 holds `ConnectViewReactionSchema` (`{ emoji, count, names }`, with up to

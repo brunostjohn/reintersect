@@ -8,7 +8,7 @@ import { invalidDocument } from "./errors";
 const attributesOf = (occurrence: DocumentNodeOccurrence) =>
   Effect.succeed(occurrence.node.attrs).pipe(
     Effect.filterOrFail(isRecord, () =>
-      invalidDocument([...occurrence.path, "attrs"], "invalid-attributes"),
+      invalidDocument({ path: [...occurrence.path, "attrs"], reason: "invalid-attributes" }),
     ),
   );
 

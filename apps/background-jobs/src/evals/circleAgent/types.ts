@@ -59,6 +59,7 @@ export const CircleAgentEvalInputFieldSchema = Schema.Literal(
   "roster",
   "customEmoji",
   "images",
+  "integrations",
 );
 
 export type CircleAgentEvalInputField = typeof CircleAgentEvalInputFieldSchema.Type;
@@ -116,10 +117,27 @@ const ThreadReplySchema = Schema.Struct({
 export type CircleAgentEvalThreadReply = typeof ThreadReplySchema.Type;
 
 const ConnectionToolSchema = Schema.Struct({
-  slug: Schema.String.pipe(Schema.pattern(/^[A-Z][A-Z0-9_]+$/)),
+  slug: Schema.String.pipe(
+    Schema.pattern(/^(?:[A-Z][A-Z0-9_]+|mcp_[a-zA-Z0-9_-]+__[a-zA-Z0-9_-]+)$/),
+  ),
   description: Schema.NonEmptyString,
+  readOnly: Schema.optional(Schema.Boolean),
   result: Schema.Unknown,
 }).annotations(STRICT);
+
+export type CircleAgentEvalConnectionTool = typeof ConnectionToolSchema.Type;
+
+const IntegrationBlockFixtureSchema = Schema.Struct({
+  app: Schema.NonEmptyTrimmedString,
+  slug: Schema.String.pipe(Schema.pattern(/^[a-z0-9-]{3,32}$/)),
+  type: Schema.String.pipe(Schema.pattern(/^[a-z0-9-]{1,48}$/)),
+  title: Schema.NonEmptyTrimmedString,
+  description: Schema.optional(Schema.NonEmptyTrimmedString),
+  props: Schema.Record({ key: Schema.String, value: Schema.Unknown }),
+  text: Schema.NonEmptyString,
+}).annotations(STRICT);
+
+export type CircleAgentEvalIntegrationBlock = typeof IntegrationBlockFixtureSchema.Type;
 
 export const CircleAgentEvalInputSchema = Schema.Struct({
   mode: CircleAgentTriggerModeSchema,
@@ -163,6 +181,9 @@ export const CircleAgentEvalInputSchema = Schema.Struct({
     Schema.Array(RequestImageSchema).pipe(Schema.maxItems(MAX_REQUEST_IMAGES)),
     { default: () => [] },
   ),
+  integrations: Schema.optionalWith(Schema.Array(IntegrationBlockFixtureSchema), {
+    default: () => [],
+  }),
 }).annotations(STRICT);
 
 export type CircleAgentEvalInput = typeof CircleAgentEvalInputSchema.Type;

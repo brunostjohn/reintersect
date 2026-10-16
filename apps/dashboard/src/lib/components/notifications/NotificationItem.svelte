@@ -37,9 +37,11 @@
     "chat-inline-reply": Reply,
     "connect-call-started": Phone,
     "connect-call-summary-ready": AudioLines,
+    "app-publish-requested": Blocks,
     "app-stream-activity": Blocks,
     "conversation-loop-changes": ListChecks,
     "conversation-waiting-on-you": Hourglass,
+    "integration-block-notify": Blocks,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
     "new-post-activity": MessageCircleReply,
@@ -80,6 +82,7 @@
   } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { untrack } from "svelte";
+  import { AppLogo } from "$lib/components/apps";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { getDayGroupLabel, getDayKey } from "$lib/components/dateGrouping";
   import { AppStreamAvatar } from "$lib/components/identity";
@@ -244,6 +247,15 @@
     <div class="relative">
       {#if appIcon}
         {@render iconCircle(Blocks)}
+      {:else if notificationVisual.integrationApp}
+        <AppLogo
+          appId={notificationVisual.integrationApp.id}
+          name={notificationVisual.integrationApp.name}
+          iconAssetId={notificationVisual.integrationApp.iconAssetId}
+          size="toast"
+          class="size-10 xl:size-12"
+        />
+        {@render workflowBadge()}
       {:else if notificationVisual.appStream}
         <AppStreamAvatar avatar={notificationVisual.appStream.avatar} class="size-10 xl:size-12" />
         {@render workflowBadge()}

@@ -13,7 +13,7 @@ interface ChainItemDetailOptions {
   readonly itemId: string;
 }
 
-const loadStoredOutput = ({ conversationId, itemId }: ChainItemDetailOptions) =>
+export const loadStoredOutput = ({ conversationId, itemId }: ChainItemDetailOptions) =>
   Effect.flatMap(APIClient, (client) =>
     client.Chat.chatItemOutput({ path: { id: conversationId, itemId } }),
   ).pipe(

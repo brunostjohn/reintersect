@@ -287,8 +287,11 @@ describe("crons", () => {
       "40 22 * * *",
       "45 22 * * *",
       "50 22 * * *",
+      "55 22 * * *",
+      "58 22 * * *",
       "0 23 * * *",
       "10 23 * * *",
+      "20 23 * * *",
       "20 23 * * *",
       "30 23 * * *",
       "40 23 * * 0",
@@ -308,6 +311,23 @@ describe("crons", () => {
       "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59 * * * *",
       "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59 * * * *",
     ]);
+  });
+
+  it("expires stuck app invocations every minute in both registries", () => {
+    const entries = [...scheduledCrons, ...localDevelopmentCrons].filter(
+      ({ jobId }) => jobId === "expire-stuck-app-invocations",
+    );
+
+    expect(entries).toHaveLength(2);
+    expect(
+      entries.map(({ schedule, schedulerId }) => ({ pattern: schedule.pattern, schedulerId })),
+    ).toEqual(
+      Array.from({ length: 2 }, () => ({
+        pattern:
+          "0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59 * * * *",
+        schedulerId: "expire-stuck-app-invocations-frequent",
+      })),
+    );
   });
 
   it("schedules file cleanup and the image transform reconcile", () => {
@@ -338,7 +358,7 @@ describe("crons", () => {
     );
   });
 
-  it("keeps the agent recovery sweeps, poll closures, the resource resolver, the video reconcile, the model limit sweep, the chat structuring sweep and the activity sweep as local development crons", () => {
+  it("keeps the agent recovery sweeps, the stuck app invocation sweep, poll closures, the resource resolver, the video reconcile, the model limit sweep, the chat structuring sweep and the activity sweep as local development crons", () => {
     expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
       "recover-backfills",
       "process-poll-closures",
@@ -346,6 +366,7 @@ describe("crons", () => {
       "sweep-pending-task-continuations",
       "sweep-stale-generations",
       "force-release-stuck-generations",
+      "expire-stuck-app-invocations",
       "resolve-connector-resources",
       "reconcile-video-assets",
       "sweep-model-limit-schedules",

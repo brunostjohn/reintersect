@@ -6,6 +6,7 @@ import type {
   FileSearchResult,
   LinkSearchResult,
   MemberSearchResult,
+  PaletteAppsByInstall,
   PostSearchResult,
   ReplySearchResult,
   SearchAuthor,
@@ -16,6 +17,7 @@ import { m } from "@reintersect/copy/messages";
 import { conversationHasByline } from "@reintersect/effect/clientUtils";
 import { FilePreviewKind } from "@reintersect/effect/types";
 import { Array, Match, Option, Schema } from "effect";
+import { toAppObject } from "./appObjectHits";
 import { mergeFileResults, toAssetPart } from "./assetPartHits";
 import { toCallHit } from "./callHits";
 import { conversationHitTitle } from "./conversationHit";
@@ -35,9 +37,12 @@ export interface HitsToResultsOptions {
   hits: readonly Hit[];
   circles?: CirclesById;
   memberId?: string;
+  apps?: PaletteAppsByInstall;
 }
 
 type HitContext = Omit<HitsToResultsOptions, "hits">;
+
+const NO_APPS: PaletteAppsByInstall = new Map();
 
 const MeiliCircle = Schema.Struct({
   id: Schema.String,
@@ -429,7 +434,7 @@ const toLink = (hit: Hit) =>
     ),
   );
 
-const resultOf = (hit: Hit, { circles, memberId }: HitContext) =>
+const resultOf = (hit: Hit, { circles, memberId, apps = NO_APPS }: HitContext) =>
   Match.value(hit._federation?.indexUid ?? "").pipe(
     Match.when("posts", () => toPost(hit)),
     Match.when("comments", () => toReply(hit)),
@@ -443,6 +448,7 @@ const resultOf = (hit: Hit, { circles, memberId }: HitContext) =>
     Match.when("links", () => toLink(hit)),
     Match.when("importedMessages", () => toImportedMessage(hit)),
     Match.when("directMessages", () => toDirectMessage(hit, memberId)),
+    Match.when("appObjects", () => toAppObject(hit, apps)),
     Match.orElse(() => Option.none<SearchResult>()),
   );
 

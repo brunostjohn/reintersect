@@ -88,6 +88,30 @@ describe("public reply document preparation", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
+  it.effect("rejects authoring integration blocks through the public API", () =>
+    Effect.gen(function* () {
+      const error = yield* prepareReplyDocument(
+        {
+          type: "doc",
+          content: [
+            {
+              type: "integrationBlock",
+              attrs: {
+                blockId: "block_1",
+                appId: "app_1",
+                blockType: "deploy",
+                title: "Deploy web",
+                summary: "Ships main to production.",
+              },
+            },
+          ],
+        },
+        { principal },
+      ).pipe(Effect.flip);
+      expect(error).toMatchObject({ reason: "unsupported" });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("normalizes supported emoji before persistence", () =>
     Effect.gen(function* () {
       const document: ReintersectDocument = {

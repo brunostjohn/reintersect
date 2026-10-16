@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement } from "react";
+import type { ComponentProps, ReactElement, RefObject } from "react";
 import type { NativeMenuItem } from "@/components/native/types";
 import * as Haptics from "expo-haptics";
 import * as DropdownMenu from "zeego/dropdown-menu";
@@ -6,19 +6,31 @@ import { renderMenuItems } from "@/components/menus/menuItems";
 
 export type NativeDropdownItem = NativeMenuItem;
 
+export interface MenuPresenter {
+  presentMenu: () => Promise<void>;
+}
+
 export interface NativeDropdownProps {
   items: ReadonlyArray<NativeDropdownItem>;
   children: ReactElement;
   label?: string;
   style?: ComponentProps<typeof DropdownMenu.Trigger>["style"];
+  presenter?: RefObject<MenuPresenter | null>;
 }
 
-export const NativeDropdown = ({ items, children, label, style }: NativeDropdownProps) => {
+export const NativeDropdown = ({
+  items,
+  children,
+  label,
+  style,
+  presenter,
+}: NativeDropdownProps) => {
   const rootPropsWithNativeStyle = {
     onOpenChange: (open: boolean) => {
       if (open) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     },
     style,
+    __unsafeIosProps: presenter === undefined ? undefined : { ref: presenter },
   } as ComponentProps<typeof DropdownMenu.Root>;
 
   return (

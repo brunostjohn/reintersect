@@ -50,6 +50,34 @@ describe("public link read endpoint", () => {
   );
 
   it.scoped(
+    "serves a post snapshot stored before integration blocks existed",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+
+      const { token, linkId } = yield* seedPostLink();
+      const { payload } = yield* db.publicLinkSnapshot.findUniqueOrThrow({
+        where: { publicLinkId: linkId },
+        select: { payload: true },
+      });
+      const stored = JSON.parse(
+        JSON.stringify(payload, (key, value) => (key === "integrationBlocks" ? undefined : value)),
+      );
+
+      yield* db.publicLinkSnapshot.update({
+        where: { publicLinkId: linkId },
+        data: { payload: stored },
+      });
+
+      const { status, body } = yield* readPublicLinkJson(`/public-links/${token}`);
+
+      expect(JSON.stringify(stored)).not.toContain("integrationBlocks");
+      expect(status).toBe(200);
+      expect(body.payload.conversation.resources.integrationBlocks).toStrictEqual({});
+      expect(body.payload.replies.resources.integrationBlocks).toStrictEqual({});
+    }, Effect.provide(createPublicLinksTestLayer())),
+  );
+
+  it.scoped(
     "serves a passport snapshot with no circle and no entity or people names",
     Effect.fn(function* () {
       const { token } = yield* seedPassportLink();

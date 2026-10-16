@@ -13,8 +13,13 @@ import {
   AgentEnvironmentEncryption,
   AiObservability,
   AnalyticsService,
+  AppDomainResolver,
+  AppSecretsEncryption,
   AttioService,
   Composio,
+  ComposioExecuteClient,
+  ConnectedToolCatalogLive,
+  ConnectorCatalogComposio,
   ConnectorResources,
   log as createLog,
   DecisionSourceMaterial,
@@ -32,6 +37,7 @@ import {
   LivePrismaLayer,
   Loops,
   MarketingService,
+  McpAppClients,
   MeilisearchService,
   Mux,
   PosthogService,
@@ -60,6 +66,8 @@ import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { ServerZero, ServerZeroDatabaseLive } from "@reintersect/zero/server";
 import { type ConfigError, Layer } from "effect";
 import { OpenRouterLive } from "#ai";
+import { IntegrationBlocksAgentLive } from "#ai/tools/integrations/blocksLayer";
+import { AppReferencesLayer } from "#apps/live";
 import { CardTaskModel } from "#circleChat/cards/model";
 import { CircleChatFlagLive } from "#circleChat/flag";
 import { DormantCardSearch } from "#circleChat/load/retrieval";
@@ -112,6 +120,7 @@ const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
       FetchHttpClient.layer,
       Composio.Default,
       AnalyticsLayer,
+      AppSecretsEncryption.Default,
     ),
   ),
 );
@@ -120,6 +129,7 @@ const ReferenceDependenciesLayer = Layer.mergeAll(
   PrismaLayer,
   WorkspaceIntegrationsLayer,
   FetchHttpClient.layer,
+  AppSecretsEncryption.Default,
 );
 const GithubReferencesLayer = GithubReferences.Default.pipe(
   Layer.provide(ReferenceDependenciesLayer),
@@ -155,6 +165,7 @@ const ConnectorResourcesLayer = ConnectorResources.Default.pipe(
       LinearIssuesLayer,
       WebReferencesLayer,
       ReintersectReferencesLayer,
+      AppReferencesLayer,
     ),
   ),
 );
@@ -167,6 +178,7 @@ const GithubCodingLayer = GithubCoding.Default.pipe(
       RedisClientService.Default,
       RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
       AnalyticsLayer,
+      AppSecretsEncryption.Default,
     ),
   ),
 );
@@ -254,7 +266,27 @@ export const MainLive = Layer.mergeAll(
   ),
   ResumableStreams.Default,
   Composio.Default,
+  ConnectorCatalogComposio.Default,
+  ComposioExecuteClient.Default,
+  ConnectedToolCatalogLive.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        ConnectorCatalogComposio.Default,
+        MeilisearchLayer,
+        PrismaLayer,
+        RedisClientService.Default,
+      ),
+    ),
+  ),
   AgentEnvironmentEncryption.Default,
+  AppSecretsEncryption.Default,
+  AppDomainResolver.Default,
+  McpAppClients.Default.pipe(
+    Layer.provide(
+      Layer.mergeAll(PrismaLayer, RedisClientService.Default, AppSecretsEncryption.Default),
+    ),
+  ),
+  IntegrationBlocksAgentLive,
   VercelSandbox.Default,
   CodingSandboxRuntimeLayer,
   CodingEnvironmentVariablesLayer,
@@ -276,6 +308,7 @@ export const MainLive = Layer.mergeAll(
         FetchHttpClient.layer,
         Composio.Default,
         AnalyticsLayer,
+        AppSecretsEncryption.Default,
       ),
     ),
   ),

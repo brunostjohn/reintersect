@@ -12,6 +12,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect } from "effect";
 import { createServerTestLayer, validParagraphContent } from "#__test__/index";
 import { loadAccessibleReply, loadAccessibleTopLevelReply } from "#public/access";
@@ -157,6 +158,27 @@ describe("public reply domain rules", () => {
       _tag: "ReintersectApiInternalServerError",
       message: "The reply could not be saved.",
       path: [],
+    });
+  });
+
+  it("maps rejected reply content to a semantic document error", () => {
+    const quote = new InvalidArgumentException({
+      argumentName: "content",
+      message: "Quotes must reference a conversation you can read",
+    });
+    const parent = new InvalidArgumentException({
+      argumentName: "repliesToId",
+      message: "Replies can only target top-level replies of the same conversation",
+    });
+
+    expect(replyMutationFailure(quote, [])).toMatchObject({
+      _tag: "ReintersectApiInvalidDocumentError",
+      message: "Quotes must reference a conversation you can read",
+      path: ["content"],
+      reason: "invalid-structure",
+    });
+    expect(replyMutationFailure(parent, [])).toMatchObject({
+      _tag: "ReintersectApiInternalServerError",
     });
   });
 });

@@ -10,7 +10,12 @@ export {
   COMPACTION_REQUEST_KIND,
   compactionRequestMessage,
 } from "./compactionPrompt";
-export { promptContextValue, promptMemoryText, promptProfileText } from "./contextValue";
+export {
+  promptContextValue,
+  promptMemoryText,
+  promptProfileText,
+  promptUntrustedMemoryText,
+} from "./contextValue";
 export { CUSTOM_EMOJI_NOTATION_SECTION } from "./customEmojiSection";
 export {
   DEV_EXECUTE_PROMPT,

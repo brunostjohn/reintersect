@@ -11,12 +11,16 @@
   import { previewContinuation } from "$lib/components/agents/previewLink";
   import { LoginForm } from "$lib/components/auth";
   import { connectInviteFromUrl } from "$lib/components/auth/connectInvite";
+  import { returnPathFromUrl } from "$lib/components/auth/returnPath";
   import { inviteInvalidReason } from "$lib/components/connect/join/joinErrors";
   import { APIClient, eq } from "$lib/effect";
 
   const { data }: PageProps = $props();
 
-  const continueTo = $derived(previewContinuation(page.url.searchParams.get("preview"), page.url));
+  const continueTo = $derived(
+    previewContinuation(page.url.searchParams.get("preview"), page.url) ??
+      Option.getOrUndefined(returnPathFromUrl(page.url)),
+  );
   const connectInvite = $derived(Option.getOrUndefined(connectInviteFromUrl(page.url)));
 
   const showInvalidInvite = () =>

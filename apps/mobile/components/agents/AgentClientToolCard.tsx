@@ -19,10 +19,15 @@ export interface AgentPendingClientTool {
 
 export interface AgentClientToolCardProps {
   tool: AgentPendingClientTool;
+  conversationId: string;
   onRespond: (response: AgentClientToolResponse) => Promise<void>;
 }
 
-export const AgentClientToolCard = ({ tool, onRespond }: AgentClientToolCardProps) => {
+export const AgentClientToolCard = ({
+  tool,
+  conversationId,
+  onRespond,
+}: AgentClientToolCardProps) => {
   const { messageId, part } = tool;
 
   return (
@@ -46,6 +51,7 @@ export const AgentClientToolCard = ({ tool, onRespond }: AgentClientToolCardProp
           <AgentConnectionCard
             key={part.toolCallId}
             part={part}
+            conversationId={conversationId}
             onCancel={(output) =>
               onRespond({
                 messageId,

@@ -2,7 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess, hasAccessToTeam } from "#helpers/index";
+import { hasAccess, hasAccessToTeam, visibleConnectorResource } from "#helpers/index";
 
 export const CALL_DEBRIEF_SOURCES_MAX = 50;
 
@@ -52,7 +52,9 @@ export const callDebriefQueries = {
             .related("call", (call) =>
               call.related("post", (post) => post.related("team").one()).one(),
             )
-            .related("connectorResource", (resource) => resource.one())
+            .related("connectorResource", (resource) =>
+              visibleConnectorResource(ctx)(resource).one(),
+            )
             .orderBy("observedAt", "desc")
             .orderBy("id", "desc")
             .one(),

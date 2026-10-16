@@ -7,6 +7,7 @@ import { AnalyticsService } from "#services/analytics/index";
 import { Composio } from "#services/composio/index";
 import { reconcileGithubInstallation } from "#services/integrations/reconcileGithubInstallation";
 import { RedisClientService } from "#services/redis";
+import { AppSecretsEncryptionTestLayer } from "#testFixtures/appSecretsEncryption";
 
 const CONFIG = ConfigProvider.fromMap(new Map([["GITHUB_APP_SLUG", "reintersect-dev"]]));
 
@@ -55,6 +56,7 @@ const prismaLayer = ({ metadata, writes }: Recorder) =>
   } as unknown as PrismaService);
 
 const unusedRefreshServices = Layer.mergeAll(
+  AppSecretsEncryptionTestLayer,
   Layer.succeed(RedisClientService, {} as unknown as RedisClientService),
   Layer.succeed(Composio, {} as unknown as Composio),
   Layer.succeed(AnalyticsService, {} as unknown as AnalyticsService),

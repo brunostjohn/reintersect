@@ -214,3 +214,50 @@ describe("connector references", () => {
     ).toBeUndefined();
   });
 });
+
+describe("integration references", () => {
+  const url = "https://vercel.com/acme/web/dpl_9fJ2kQ?tab=logs";
+  const attrs = {
+    provider: "integration" as const,
+    identifier: "cm8x2k1v40000abcd1234efgh:deployment:dpl_9fJ2kQ",
+    url,
+    title: "Production deploy",
+  };
+
+  it("accepts an app id, a kind and an external id over https", () => {
+    expect(isAttrs(attrs)).toBe(true);
+    expect(isAttrs({ ...attrs, identifier: "app_1:deployment:org/repo:42" })).toBe(true);
+    expect(makeExternalReferenceNode(attrs)).toEqual({ type: "externalReference", attrs });
+  });
+
+  it.each([
+    ["a missing kind", "cm8x2k1v40000abcd1234efgh:dpl_9fJ2kQ"],
+    ["an empty external id", "cm8x2k1v40000abcd1234efgh:deployment:"],
+    ["an uppercase kind", "cm8x2k1v40000abcd1234efgh:Deployment:dpl_9fJ2kQ"],
+    ["a kind past 48 characters", `app_1:${"k".repeat(49)}:dpl_9fJ2kQ`],
+    ["an app id past 128 characters", `${"a".repeat(129)}:deployment:dpl_9fJ2kQ`],
+    ["an external id past 200 characters", `app_1:deployment:${"x".repeat(201)}`],
+  ])("rejects %s", (_, identifier) => {
+    expect(isAttrs({ ...attrs, identifier })).toBe(false);
+  });
+
+  it("rejects addresses that are not https", () => {
+    expect(isAttrs({ ...attrs, url: "http://vercel.com/acme/web/dpl_9fJ2kQ" })).toBe(false);
+    expect(isAttrs({ ...attrs, url: "javascript:alert(1)" })).toBe(false);
+    expect(isAttrs({ ...attrs, url: "https://user:secret@vercel.com/acme" })).toBe(false);
+  });
+
+  it("is never read from a pasted address", () => {
+    expect(parseReferenceUrl(url, { appOrigins })).toMatchObject({ provider: "web" });
+  });
+
+  it("labels a reference by its title or its trimmed address", () => {
+    expect(externalReferenceLabel(attrs)).toBe("Production deploy");
+    expect(externalReferenceLabel({ ...attrs, title: null })).toBe(
+      "vercel.com/acme/web/dpl_9fJ2kQ",
+    );
+    expect(externalReferenceText({ ...attrs, title: null })).toBe(
+      `vercel.com/acme/web/dpl_9fJ2kQ (${url})`,
+    );
+  });
+});

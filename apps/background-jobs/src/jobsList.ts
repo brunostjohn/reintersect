@@ -1,7 +1,18 @@
 import { Array, HashSet, pipe } from "effect";
+import { ResumeMcpConnection } from "#ai/tools/integrations/resumeMcpConnection";
+import { IntegrationBlockImageSweep, IntegrationBlockPendingSweep } from "#apps/blocks/cleanup";
+import { SendAppDeliveriesDisabledEmail } from "#apps/delivery/disabledEmail";
+import { EmitAppConversationAgreedEvents } from "#apps/events/agreements";
+import { EmitAppConversationEvents } from "#apps/events/conversation";
+import { EmitAppConversationUpdatedEvents } from "#apps/events/conversationUpdates";
+import { EmitAppMessageFiledEvents } from "#apps/events/filing";
+import { RecordAppMemory } from "#apps/memories/recordAppMemory";
+import { VerifyAppDomain } from "#apps/registry/verifyAppDomain";
+import { PruneAppDeliveryPayloads } from "#jobs/appDeliveryPayloadRetention";
 import { BindChatMessageReferences } from "#jobs/bindChatMessageReferences";
 import { BindDirectMessageReferences } from "#jobs/bindDirectMessageReferences";
 import { CheckPromise } from "#jobs/checkPromise";
+import { CloseAppAnswerStream } from "#jobs/closeAppAnswerStream";
 import { ConnectAdoptImportedActors } from "#jobs/connectAdoptImportedActors";
 import { ConnectCallMirrorNotify } from "#jobs/connectCallMirrorNotify";
 import { ConnectChatForgetPerson } from "#jobs/connectChatForgetPerson";
@@ -13,6 +24,7 @@ import { ConnectConversionTransitions } from "#jobs/connectConversionTransitions
 import { ConnectDiscordTitle } from "#jobs/connectDiscordTitle";
 import { ConnectGoneSweep } from "#jobs/connectGoneSweep";
 import { ConnectLapseRevoke } from "#jobs/connectLapseRevoke";
+import { SyncConnectorToolCatalog, SyncMcpConnectorTools } from "#jobs/connectorToolCatalog";
 import { ConnectPauseOrganization } from "#jobs/connectPauseOrganization";
 import { ConnectPrune } from "#jobs/connectPrune";
 import { ConnectResumeOrganization } from "#jobs/connectResumeOrganization";
@@ -25,7 +37,9 @@ import { ExtractCircleChatPromises } from "#jobs/extractCircleChatPromises";
 import { ExtractDmPairMemory } from "#jobs/extractDmPairMemory";
 import { FlushConversationLoopChanges } from "#jobs/flushConversationLoopChanges";
 import { GenerateHomeBrief } from "#jobs/generateHomeBrief";
+import { McpToolSnapshot, McpToolSnapshotSweep } from "#jobs/mcpToolSnapshot";
 import { NotifyConversationStatusChange } from "#jobs/notifyConversationStatusChange";
+import { ResyncAppAnswerMirror } from "#jobs/resyncAppAnswerMirror";
 import { StructureDmPair } from "#jobs/structureDmPair";
 import { SweepActivity } from "#jobs/sweepActivity";
 import { SweepDmExtras } from "#jobs/sweepDmExtras";
@@ -83,6 +97,7 @@ import {
   DeleteExpiredNotifications,
   DrainQueuedMessages,
   EndCallAtCap,
+  ExpireStuckAppInvocations,
   ExtractCallMemories,
   ExtractCircleChatSmalltalkMemory,
   ExtractCodingSessionMemories,
@@ -133,6 +148,7 @@ import {
   RefreshReferenceContexts,
   ReindexAgentConversationsInMeilisearch,
   ReindexAgentMessagesInMeilisearch,
+  ReindexAppObjectsInMeilisearch,
   ReindexAssetsInMeilisearch,
   ReindexCallsInMeilisearch,
   ReindexCirclesInMeilisearch,
@@ -147,6 +163,7 @@ import {
   ReindexPostsInMeilisearch,
   ReinforceMemories,
   RelayCallDoIt,
+  RemoveAppInstallObjectsFromMeilisearch,
   RemoveCircleMemberNotifications,
   RemoveCommentSubtreeArtifacts,
   RemoveNotifications,
@@ -192,6 +209,7 @@ import {
   SweepStaleGenerations,
   SweepStaleQueuedMessages,
   SyncAgentConversationMessagesToMeilisearch,
+  SyncAppObjectToMeilisearch,
   SyncAssetToMeilisearch,
   SyncCallMirrorToMeilisearch,
   SyncCallTranscriptToMeilisearch,
@@ -244,6 +262,7 @@ export const agentMemoryJobs = [
   MirrorDecisionMemory,
   OpenAgentInitiatedConversation,
   PollGranolaNotes,
+  RecordAppMemory,
   RefreshMemoryProfile,
   ReinforceMemories,
   ResolveConnectorResources,
@@ -299,6 +318,21 @@ const agentMemoryJobIds = jobIdSet(agentMemoryJobs);
 
 export const jobs = [
   AddWaitlistContactToAttioAndLoops,
+  SendAppDeliveriesDisabledEmail,
+  EmitAppConversationEvents,
+  EmitAppMessageFiledEvents,
+  EmitAppConversationUpdatedEvents,
+  EmitAppConversationAgreedEvents,
+  VerifyAppDomain,
+  McpToolSnapshot,
+  McpToolSnapshotSweep,
+  SyncConnectorToolCatalog,
+  SyncMcpConnectorTools,
+  ResumeMcpConnection,
+  IntegrationBlockPendingSweep,
+  IntegrationBlockImageSweep,
+  PruneAppDeliveryPayloads,
+  ExpireStuckAppInvocations,
   AnswerReplyQuestion,
   ApplyConnectorResourceSignals,
   ApplyConversationStatusEvent,
@@ -368,6 +402,7 @@ export const jobs = [
   PostWaitlistStreamEvent,
   PurgeCallRecap,
   ProcessPollClosures,
+  RecordAppMemory,
   ScanAgentInitiations,
   ScanOverdueCounterpartPromises,
   StopCodingSandbox,
@@ -385,6 +420,8 @@ export const jobs = [
   DmAgentTurn,
   BindDirectMessageReferences,
   BindChatMessageReferences,
+  ResyncAppAnswerMirror,
+  CloseAppAnswerStream,
   SummarizeDocument,
   SummarizeWebPage,
   SweepExpiredCodingSandboxes,
@@ -403,6 +440,7 @@ export const jobs = [
   ReconcileVideoAssets,
   ReindexAgentConversationsInMeilisearch,
   ReindexAgentMessagesInMeilisearch,
+  ReindexAppObjectsInMeilisearch,
   ReindexAssetsInMeilisearch,
   ReindexCallsInMeilisearch,
   ReindexCirclesInMeilisearch,
@@ -418,9 +456,11 @@ export const jobs = [
   ReinforceMemories,
   ReconcileCalls,
   RecomputeTopCommenters,
+  RemoveAppInstallObjectsFromMeilisearch,
   RemoveCircleMemberNotifications,
   RemoveCommentSubtreeArtifacts,
   SyncAgentConversationMessagesToMeilisearch,
+  SyncAppObjectToMeilisearch,
   SyncAssetToMeilisearch,
   SyncCallMirrorToMeilisearch,
   SyncCallTranscriptToMeilisearch,

@@ -3,6 +3,7 @@ import type { PrismaService, WorkspaceIntegration } from "@reintersect/database"
 import type { Duration, Effect } from "effect";
 import type { IntegrationAdapterError } from "#errors/index";
 import type { WorkspaceSetupSession } from "#schema/integrations";
+import type { AppSecretsEncryption } from "#services/agentEnvironmentEncryption/appSecrets";
 import type { AnalyticsService } from "#services/analytics/index";
 import type { Composio } from "#services/composio/index";
 import type { IntegrationsError } from "#types/integrations";
@@ -18,7 +19,8 @@ export type WorkspaceAdapterContext =
   | PrismaService
   | Composio
   | HttpClient.HttpClient
-  | AnalyticsService;
+  | AnalyticsService
+  | AppSecretsEncryption;
 
 export type WorkspaceAdapterEffect<A> = Effect.Effect<
   A,

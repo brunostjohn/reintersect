@@ -1,0 +1,383 @@
+---
+title: "App commands and invocations"
+description: "How app slash commands and message actions run in circle chat and DMs: the manifest, the invocation record, answers, deferrals, private cards, sharing and app writes into chat."
+---
+
+An invocation is one run of an app's slash command or message action by a member. It is stored as an
+`AppInvocation` row (Zero-synced) so the runner's thinking row, private answer and failure survive
+reloads and other devices, and so a public answer can say who asked ("Bruno used /deploy api ·
+prod", "Bruno used Create issue"). Everything is behind the `integrations` flag. Customer docs live in
+`docs-public/`; the wire shapes are in `@reintersect/api/apps`.
+
+## Code map
+
+| Area | Code |
+| --- | --- |
+| Contract | `packages/api/src/apps/manifest.ts` (`commands`, `messageActions[].context`), `interactive.ts` (`command.run`, `messageAction.run`), `interactiveResults.ts` (`ReintersectAppInvocationAnswerSchema`), `invocations.ts` (`POST /v0/invocations/respond`, `POST /v0/invocations/update`, the update limits), `push.ts` (`circleId` targets, `ReintersectAppReplySchema`) |
+| Domain service | `packages/effect/src/services/apps/invocations/**`: declared commands and actions, option resolution, tokens, state transitions (`store.ts`), the update window (`updates.ts`), mirror resyncs (`mirror.ts`), stream state and its end event (`stream.ts`); `delivery/interactive.ts` (`commandRun`, `messageActionRun`) |
+| Backend | `apps/backend/src/apps/invocations/**` (`AppInvocationsRPC` at `/rpc/app-invocations`, context builder, answer placement, share, `update*.ts` for streamed updates, `answerStream.ts`), `apps/background-jobs/src/jobs/{resyncAppAnswerMirror,closeAppAnswerStream}.ts`, `src/public/apps/invocationRespond.ts`, `invocationUpdate.ts`, `chatMessageWriter.ts`, `dmMessageWriter.ts`, `replyTarget.ts` |
+| Zero | `queries.appInvocations.open`, `queries.appInvocations.publicPending`, the `appInvocationResult` relation on chat and DM rows, `mutators.appInvocation.dismiss` |
+| Data | `AppInvocation`, `AppInvocationToken` (server-only), `IntegrationBlock.invocationId` in `packages/database/prisma/apps.prisma` |
+
+## Manifest
+
+```ts
+commands?: Array<{
+  name: string            // /^[a-z][a-z0-9-]{0,31}$/, unique per app
+  description: string     // 1 to 100 characters
+  options: Array<{        // at most 25, required ones first
+    name: string
+    description: string
+    type: "string" | "integer" | "number" | "boolean" | "choice" | "member" | "circle" | "appObject"
+    required: boolean
+    choices?: Array<{ value: string; label: string }>  // only and always for "choice"
+    objectKind?: string   // only and always for "appObject"; one of the app's reference kinds
+  }>
+}>                         // at most 25
+messageActions[].context?: "message" | "thread" | "conversation"   // absent means "message"
+```
+
+`validateReintersectAppManifest` refuses duplicate command and option names, choices on a non-choice
+option (`command-option-choices`), an `objectKind` that is not one of the app's reference kinds
+(`command-option-object-kind`), and a required option after an optional one (`command-option-order`).
+A wider message action context is an access change: `appAccessGrants` adds
+`message-action:<id>#thread` for thread and both `#thread` and `#conversation` for conversation, so
+widening waits for reconsent and narrowing does not. Commands send only what the member picks and are
+not part of the access digest.
+
+## Running
+
+`AppInvocationsRPC` (`OrgRpcMiddleware`, `requireAppsAccess`):
+
+| RPC | Does |
+| --- | --- |
+| `RunAppCommand { installId, command, options, surface }` | Checks the install (live, the member's dev install or a workspace install), the declared command, the surface, then resolves the options. Fails with `AppInvocationRejectedError` (`missing`, `invalid` or `unavailable`, with the option name when one is at fault) before anything is stored. Records a `circle.invited` row for circle surfaces, then delivers. Returns `{ invocationId }`. |
+| `RunAppMessageAction { installId, actionId, target }` | `target` is `{ kind: "comment" \| "post" \| "message", id }`. Loads the message the member can read, records a `circle.invited` row for circle targets, builds the declared context and delivers. Returns `{ invocationId, outcome? }`; `outcome` is the board's toast payload when the app answered synchronously. |
+| `ShareAppInvocation { invocationId }` | The invoker turns a private answer (not dismissed, not expired) into a public one. |
+
+The surface is `{ kind: "circle", circleId, conversationId }` or `{ kind: "dm", partnerMemberId }`. A
+circle surface needs an active membership, a circle without `external` and a writable circle; a named
+conversation must be in that circle and not merged. Running a command invites the app, like a mention
+or a message action: a workspace install may run in a private circle it was not invited to, and once
+the options resolve the run records a `circle.invited` row (`recordAppCircleInvitations`, see
+[App reach](/architecture/app-reach#invitations)). A developer's dev install keeps the
+developer-membership rule (`appInstallReachesCircle`). A DM surface needs an active partner in the
+workspace other than the runner.
+
+Option values are resolved on the server (`resolveCommandOptions`): strings are trimmed (1 to 1000
+characters), integers and finite numbers are checked, a choice must be one of the declared values,
+members and circles are looked up again (a circle must be public or one the runner is in) and their
+names come from the database, and app objects pass through as `{ kind, id, title }` with a URL-length
+id. Unknown option names are `invalid`. `optionsSummary` joins the values in declared order with
+" · " ("api · prod").
+
+## Delivery and answers
+
+The invocation row is created `Running` together with an `AppInvocationToken` holding the SHA-256 of
+a random `reiinv_` token and `respondBy` (15 minutes). `command.run` and `messageAction.run` carry
+`surface`, `invocationId` and `interactionToken` and wait up to 30 seconds
+(`APP_INVOCATION_ANSWER_DEADLINE`). Both answer with an `InvocationAnswer`
+(`{ visibility: "public" | "private", content?, block?, notice?, streaming? }`) or `202` with a
+`ReintersectAppInvocationDeferralSchema` body, `{ visibility: "public" | "private", streaming? }`.
+`streaming: true` says more answers follow through `POST /v0/invocations/update` (see Streaming
+answers). The SDK's
+`defer(task, { visibility })` sends `private` unless the app opts into `public`, because a public
+thinking row shows the whole surface which command ran and with which options. `AppInteractiveDeliveries` decodes
+that body strictly, so an empty or unknown `202` body fails the run as an invalid response.
+
+`settleInvocation` turns the outcome into state:
+
+| Outcome | Result |
+| --- | --- |
+| Delivery failed | `Failed` with `failureReason` `timeout`, `unreachable` or `app_error` (a non-2xx status) |
+| `202` | `Deferred` with the deferral's `visibility` (`Public` or `Private`); `expiresAt` is the respond deadline so the card can retire it |
+| Only a `danger` or `warning` notice | `Failed` with `app_error` and the notice text as `failureMessage` |
+| Public answer | Claimed (`Answered`), then placed; `resultCommentId` or `resultMessageId` set. A notice-only public answer posts nothing |
+| Private answer | Claimed, `privateContent` stores the prepared document, the block is hosted on the invocation (`IntegrationBlock.invocationId`, no post, comment or message), `expiresAt` 24 hours |
+| Any answer with a notice | `notice` stores `{ tone, text }` and `expiresAt` is 24 hours, so the runner sees it where the line was |
+| Answer could not be placed | `Failed` with `invalid_answer` (or the delivery reason of the block insert) |
+
+Every transition is a guarded `updateMany` on the status, so a late synchronous answer, a respond call
+and a timeout cannot both win, and an `Answered` run never moves back to `Deferred`. Claiming keeps the token for updates (its `respondBy` becomes the update
+window, see Streaming answers) and clears `visibility`; failing deletes the token and clears it too, but only when it moved the run to `Failed`, so a late reply that loses the claim leaves the winner's token alone: a `Deferred` row's visibility only says who sees the app thinking, and the answer records its own.
+
+A public deferral that ends in a private answer is stored `Private`; nothing coerces it.
+
+`runAppCommand` and `runAppMessageAction` create the run, deliver and settle in a daemon fiber that the
+RPC joins, and log its failures as warnings with ids and failure tags only. A caller that goes away (a
+closed tab, a proxy timeout) interrupts only the join, so the run still settles: the app's answer is
+placed, or the 30-second deadline fails it as `timeout`. A reply that finds the run already settled
+through `respond` (its claim loses, or `failAppInvocation` returns `false` because nothing was open)
+settles as `Superseded`, which captures no analytics and gives a message action no outcome. The
+`expire-stuck-app-invocations` job fails stale runs as `timeout` every minute: a `Running` run older
+than 90 seconds, and a `Deferred` run past its `expiresAt` (the respond deadline).
+
+`applyInvocationAnswer` applies an answer in two steps. First everything that reads or calls out: the
+document is prepared, the reply target resolved, the block inserted through `block.insert` and the app
+actor ensured. Then one transaction claims the run, writes the chat message, board reply or DM message
+(claiming the block), or for a private answer attaches the block to the run, and records the answer
+with `resultCommentId` / `resultMessageId`, so Zero sees the answered run and its linked message in
+one commit. Search sync, comment notifications, structuring, reference jobs and `block.created` run
+after the commit. A failure before the commit leaves the run open and fails it; an answer whose claim
+loses (the run was already answered or failed) rolls back and writes nothing.
+
+Public answer placement (`invocationPlacement`, `draftPublicAnswer`, `placePublicDraft`):
+
+| Surface | Placement |
+| --- | --- |
+| Chat circle | An app chat message with a stream entry: filed `explicit` into the invocation's conversation when it has one, otherwise unfiled; a message action answers as an inline reply (`replyToMessageId`) to its target. |
+| Posts circle | Today's app reply on the conversation (a reply to a board reply goes to its thread root). |
+| DM | A `MemberChatMessage` from the runner to the partner with `kind: "system"` and `systemData: { type: "app", appId, installId, invocationId }`, replying inline to the target for a message action. |
+
+A block in the answer is inserted with insert source `Command` or `MessageAction`, created by the
+runner, and claimed by the new message. Sharing builds the same message from `privateContent` plus the
+block node, moves the block host from the invocation to the message, sets `visibility: Public`, links
+the result and clears `privateContent`, `notice` and `expiresAt` in one transaction (the same
+`placePublicDraft` write), then announces the message and `block.created` with the new location after
+the commit.
+
+## Deferred answers
+
+`POST /v0/invocations/respond` (install token) takes `{ interactionToken, answer }`. The token must
+match an open invocation of the same install before `respondBy`; otherwise the app gets
+`ReintersectAppInteractionExpiredError`, which also covers a second answer and a place that vanished.
+Invalid blocks and documents answer with the matching block or document errors and leave the
+invocation `Failed`. When a deferred task throws or fails, the SDK answers for the app with a private
+`danger` notice ("Couldn't finish this. Try again."), so the run ends
+as `Failed` with `app_error` instead of waiting out the 15 minutes.
+
+The deferral's visibility decides who sees the "thinking" row while the app works. A public deferral is
+visible to everyone on the surface through `appInvocations.publicPending`; a private one, and every run
+before the app acknowledges it (`Running`), stays with the runner through `appInvocations.open`.
+`privateContent` and `notice` are written only by `recordAppInvocationAnswer`, in the transaction whose
+claim moved the row to `Answered`, and the claim also clears `visibility`, so a `Deferred` and `Public`
+row never carries private content or a notice.
+
+## Streaming answers
+
+A handler that yields answers (an async generator, or an Effect `Stream`) sends its first answer as
+the `200` or through `invocations.respond`, with `streaming: true`, then sends later answers to
+`POST /v0/invocations/update` (install token) with `{ interactionToken, answer, final? }`.
+
+The token stays valid for updates while the answer's window is open, enforced on the server: the
+`AppInvocationToken` row is kept when the run is claimed, and its `respondBy` is 15 minutes after the
+last accepted update (claiming counts as one). `final: true` and sharing a private answer set it to now.
+There are two windows over that one column:
+
+| Update | Open while |
+| --- | --- |
+| Block-only (`answer.block`, no `content` or `notice`) | `respondBy` is ahead, so it slides for as long as updates keep coming |
+| Anything with `content` or `notice` | `respondBy` is ahead and the run started less than 2 hours ago (`AppInvocation.createdAt`) |
+
+A block-only update only reaches the answer's own block and needs no `blocks:write`, since the
+person's command created it. `respond` still needs a `Running` or `Deferred` run, so it can't reuse the
+token. `findAnsweredAppInvocationByToken` and `lockOpenAppInvocation` take `blockOnly` and answer a
+lapsed window with `ReintersectAppInvocationClosedError` (409). A run that is still `Running` inside
+its respond window has no recorded answer yet and is `ReintersectAppInteractionPendingError` (409):
+the SDK answers a fast stream's first value with the `200` and sends its first update 500ms later,
+often before the backend has placed that answer. A `Deferred` run is answered only through `respond`,
+so an update before that, like an unknown token, a failed run or a lapsed respond window, is
+`ReintersectAppInteractionExpiredError`.
+
+`applyInvocationUpdate` (`update.ts`) checks, in order:
+
+| Check | Failure |
+| --- | --- |
+| The answer's visibility is the run's | `ReintersectAppInvocationVisibilityMismatchError` (422) |
+| A `block` names the answer's block type; the answer had a block | `ReintersectAppInvocationBlockMismatchError` (422) |
+| At most one update per 250ms per run (`RateLimiter`, Redis); `final` is exempt | `ReintersectAppInvocationUpdateRateLimitedError { retryAfterMs }` (429) |
+
+Then it prepares outside the transaction: the document, the block (a changed `props` re-runs
+`block.insert` for the new state and tree, then `prepareBlockRender`; unchanged props and a removed
+block are left alone, a final block is `ReintersectAppBlockFinalError`) and the edit. One transaction
+locks the token row and checks the window again, commits the block (`commitBlockChanges` plus the new
+`props`), writes the edit, records the notice (and `privateContent`, refreshing `expiresAt`) on the run,
+and slides or closes the window. Absent fields leave their part alone.
+
+| Answer | Edit |
+| --- | --- |
+| Public, posted in a circle | The chat message or board reply's `content` (the new document plus the existing block node) and `updatedAt`; `editedAt` stays empty |
+| Public, posted in a DM | The `MemberChatMessage` content |
+| Public, nothing posted yet (a notice-only first answer) | Placed like a first answer (`draftPublicAnswer`, `placePublicDraft`), with the usual announce and notifications |
+| Private | `privateContent` |
+
+After the commit: search sync for each edited message (`sync-comment-to-meilisearch`,
+`sync-direct-message-to-meilisearch`), no notifications, and on the final update the hooks a person's
+edit runs once (a structuring recheck and reference binding in chat, resource and link binding for a
+filed message or board reply). Connect mirrors come from the existing capture triggers on `content`
+and block columns. Slack and Discord copies of a run's message change at most once every 3 seconds,
+trailing, and the last write wins (`updateMirror.ts`, with `mirror.ts` in the invocations service):
+
+| Update | Mirror |
+| --- | --- |
+| The first edit after 3 quiet seconds (`answerMirrorDelay`, a `RateLimiter` gate per message) | Captured now by the triggers |
+| An edit inside the 3 seconds | `reintersect.connect_capture = off` for its transaction, and the Redis marker `app-answer-mirror-pending:<messageId>` is set. The edit that sets it schedules one `resync-app-answer-mirror` job for when the gate reopens (job ID `<messageId>-<second it fires>`, 3 attempts with jittered backoff) |
+| The final update | Captured now. A pending marker is taken in the same transaction and the message is captured again, so a final that repeats the last answer still mirrors it |
+
+The job (`apps/background-jobs/src/jobs/resyncAppAnswerMirror.ts`) captures the message's current
+state only while the marker is still there, through
+`connect_enqueue_coalesced` for every peer (the call the block capture trigger makes). It then clears
+the marker and wakes the Connect drain. A mirrored edit or the final takes the marker first, which
+turns the job into a no-op.
+
+## Message action context
+
+| Level | Sent in `data.context` |
+| --- | --- |
+| `message` | `{ level, message }` |
+| `thread` | `thread`: the inline reply chain (chat and DMs follow `replyToMessageId`, board replies `repliesToId`), from its root down, at most 40 messages |
+| `conversation`, filed message or post | `conversation`: `{ id, title, status, agreed, participants, messages }` with the latest 40 messages |
+| `conversation`, unfiled chat message or DM | `surrounding`: about 30 messages around it (15 before and 15 after in the stream or the DM) |
+
+Each message is plain text capped at 2000 characters, and the newest messages are kept within a
+32,000 character budget. `data.message` keeps the target with `conversationId` (null when unfiled or a
+DM).
+
+## App writes into chat circles
+
+`/v0/replies` and `/v0/blocks` accept `{ circleId }` besides `{ conversationId }` and `{ replyTo }`.
+`resolveAppReplyTarget` returns a `chat` target only while the circle's chat surface is active
+(`appChatSurfaceActive`: the circle chat flag on for the workspace and its connected partners,
+`Team.kind` `chat`, and a chat-capable connection) and a `board` target otherwise. With chat inactive,
+a write that names only a `circleId` is refused with `ReintersectAppCircleNotFoundError` (the board path
+never creates conversations for apps), and a command run without a conversation is refused as
+`unavailable`. In a chat circle, `replyTo` a message is an
+inline reply, and a conversation target files the message `explicit`. The chat writer locks the
+team, mints the entry id above the stream, activity and conversation tails, writes the comment with
+`teamId`, the event and activity rows when filed, the `CircleStreamEntry`, and bumps
+`latestStreamEntryId`. After commit it runs the chat send effects that apply to an app author: search
+sync, comment notifications, structuring (placement for unfiled messages), reference binding and
+reference contexts. `/v0/replies` answers `ReintersectAppReplySchema` with `circleId` and a nullable
+`conversationId`; blocks carry `circleId`. Events about chat messages carry `circleId` with
+`conversationId: null` when unfiled.
+
+## Zero
+
+- `queries.appInvocations.open({ teamId } | { partnerMemberId })`: the caller's own invocations on that
+  surface that are running, deferred, failed and not dismissed, or answered with an `expiresAt` (a
+  private answer or a notice) and not dismissed, with the app and live blocks. Expiry is not filtered
+  in ZQL; the dashboard hides rows with `isLiveAppInvocation(row, now)`.
+- `queries.appInvocations.publicPending({ teamId } | { partnerMemberId })`: other members' runs that
+  are `Deferred` with `visibility: Public`, oldest first, with the app and the invoker (and their
+  user) for the "is thinking" row. In a circle the caller needs access to the circle (`hasAccessToTeam`,
+  scalar). In a DM, `partnerMemberId` is the invoker and the caller must be the invocation's partner
+  (an active member, scalar through `partner`). The caller's own runs are excluded; `open` already
+  has them. Expired deferrals are filtered with `isLiveAppInvocation` the same way.
+- Chat rows and DM rows relate `appInvocationResult` (the invocation with `installId`, `kind`, `name`,
+  `optionsSummary`, the target, the invoker and the app) for the invocation line above the answer
+  (see Dashboard).
+- `mutators.appInvocation.dismiss({ invocationId })`: the invoker sets `dismissedAt`.
+
+## Dashboard
+
+`apps/dashboard/src/lib/components/circleChat/apps/invocations/` renders invocations. In chat (the
+circle stream, the conversation pane and DMs) everything an app does is an ordinary message row from
+the app, the Discord model: app avatar, app name, the App badge, the time and a body.
+
+`AppInvokedLine` sits above the app's row, built on the inline reply line's frame
+(`chat/ReplyLineFrame.svelte`, same geometry and curved connector onto the app's avatar): the invoker's
+small avatar, "You" or their first name, "used /deploy", then the options summary in mono. A message
+action reads "Sam used Create issue" and jumps to its target (`revealMessage`). `invokedBy` builds it
+from `appInvocationResult` on answer rows (`CircleChatRow`, `PaneMessageRow`), which then render the
+invocation line instead of a reply line, and from the open invocation on thinking rows. The estimates
+price it like a reply line (`CHAT_ROW_PX.replyLine`, `PANE_ROW_PX.replyLine`).
+
+The stream end holds the rows that are not messages yet, in invocation order, rendered by one shared
+`AppInvocationMessages` / `AppInvocationMessage` pair in `CircleChatList`, `DmChatList` and
+`PaneEventList` (the stream shows commands without a conversation and every message action; the pane
+shows runs in its conversation). `useChatAppInvocations` (provided through `chatExtras`) merges the
+caller's `open` rows with other members' `publicPending` rows, deduped by id, live rows only, without
+rows that already have a result message. `invocationMessageBody` picks the body:
+
+| Invocation | Body |
+| --- | --- |
+| `Running`, `Deferred` (yours or a public deferral of someone else's) | "Acme Deploys is thinking…" with a transform-only sweep (`AppThinking`); after 10 seconds a run of yours that the app hasn't acknowledged reads "Still waiting on Acme Deploys…" |
+| `Failed` | `AppInvocationNoticeCard` without the app mark: the failing notice's tone (danger by default), `failureMessage` or the timeout or reach reason, Dismiss and Run again |
+| `Answered`, notice only | The notice card with Dismiss |
+| `Answered`, private | The notice card (if any) without actions, the content, the block, a Share in chat button and the footer "Only you can see this · Dismiss" |
+
+Someone else's thinking row has no controls. A public answer with a notice keeps the notice under the
+answer message for the runner (`forResult`, through `ChatMessageExtras`).
+
+The answer replaces the thinking row in place. Both live at the stream end: the thinking row in the
+list's end inset (positioned right after the last row, its height added to `endInset`), the answer as
+the list's new last row. Each list derives `answeredInvocationIds` from its own `loadedRows`
+(`appInvocationResult.id`) and drops a thinking row in the same update that loads its answer, so the
+row the list appends and the row the end inset loses are swapped in one flush. The end inset's height
+is the sum of the rows' measured heights (`AppInvocationRowHeights`, a missing row counting
+`APP_INVOCATION_ROW_PX`, 71), computed from the rows still shown, so it shrinks synchronously and
+does not wait for a resize observation. The thinking row has the answer row's geometry (`pt-2`, the
+20px line, the 20px header, a 21px body line), so a one-line answer lands on the same pixels. The
+backend claims the run, writes the answer message and links it (`resultCommentId` /
+`resultMessageId`) in one transaction, so the invocation leaves `open` (or `publicPending`) in the same
+Zero update that brings the linked answer row. `AnswerHolds` (`answerHolds.ts`, used by
+`useChatAppInvocations`) still keeps a row that stops being pending for up to `ANSWER_HOLD_MS`
+(4 seconds), releasing it early when a terminal state (failed, private, notice) comes back for the same
+id; the list drops it as soon as its answer loads. A deferral that ends private or fails for someone
+else disappears when the hold lapses.
+
+On the board (`PostView`, `Reply`, `Subreply`), `BoardAppInvocations` still shows the runner's lines,
+notices, failures and private answers under the post or reply as cards (`AppInvocationStack`,
+`AppInvocationItem`, `forPost`, `forMessage`). Outcomes stay inline on every surface: the public reply
+appearing in the thread is the success signal, and the only toast is an error for a run refused before
+any invocation row exists
+(`messageActionErrorToastOf`: a missing action, no reach, apps off). The command form shows its own
+rejections inline. Message action menu rows are the app mark and the label on one line; what each
+action reads (the message, the thread or the conversation) is listed where an admin approves it, in
+the message actions group of `AppAccessGroups` (install consent, reconsent review and the installed
+app's access panel), from the consent access's `messageActions[].context`.
+
+### Command form
+
+Picking a command in the slash menu turns the chat composer into the command form
+(`circleChat/composer/ChatCommandForm.svelte`, state in `AppCommandForm`), the Discord model:
+
+- The line starts with the command chip, `/`, the app's 14px icon and the command name, built
+  like the first pill: the same 28px height, tint and line box, 13px medium text with a muted
+  slash. Each option follows as a pill (`ChatCommandSlot`): a tinted label segment with the option name,
+  then the value typed inline, with no input border. The focused pill takes a ring and a deeper
+  tint; a pill whose value doesn't parse, or that the app refused, takes a destructive ring.
+  Required options are always there; optional ones are added on demand (`add`, `remove`), in the
+  order they were added, and a rerun restores only the optional options it used.
+- While a pill or the chip has focus, a popup docks 8px above the composer's left edge, as wide
+  as the composer, the same place and width as the slash menu. It is
+  `CommandOptionPicker` keyed by the focused option: the option's name, Required or Optional and
+  its description, then its choices, people, circles or app search results (with a check on the
+  accepted value), then the optional options not added yet. On the chip it shows the command's
+  description and the optional options.
+- Keys: Tab and Shift+Tab move between pills (Tab also accepts a typed match), the arrow keys move
+  through the popup rows, Enter accepts a row or, with nothing to accept, runs once every required
+  option has a value (otherwise it moves to the next pill or the missing one), ArrowLeft and
+  ArrowRight at a pill's edge step to the neighbouring pill, Backspace on an empty pill removes an
+  optional pill or steps back (on the first required pill or the chip it leaves the command, which
+  returns to the editor as `/name`), and Escape leaves the command.
+- Run replaces the send button. A refusal (`commandRejection`) shows under the pills and marks the
+  option it names.
+
+## Analytics
+
+Server-side: `app_command_run { app_id, command, command_surface, visibility, deferred_visibility?, streamed }`
+(`visibility` is `public`, `private` or `deferred`, and a deferral adds `deferred_visibility` `public` or
+`private`; `surface` is a reserved property), `app_command_failed { app_id, command, reason }`, and
+`app_message_action_run` with `context`, `visibility` and `deferred_visibility` alongside the existing
+properties (`host` now also `chat_message` or `dm_message`), plus `streamed`. Every run captures its run
+event when it settles; `streamed` is the first answer's or the deferral's `streaming` flag.
+
+A streamed answer captures one end event when it stops: `app_command_stream_ended { app_id, command,
+command_surface, reason, update_count?, duration_ms }` or `app_message_action_stream_ended { app_id,
+install_kind, action_id, host, context, reason, update_count?, duration_ms }`. `reason` is `final`,
+`window_closed` or `shared`; `update_count` counts accepted updates, the final one included (Redis,
+`app-invocation-updates:<id>`); `duration_ms` runs from `answeredAt` to the end (`respondBy` for a lapsed
+window).
+
+| Reason | Captured by |
+| --- | --- |
+| `final` | The final update's post-commit effects (`finishAnswerStream`) |
+| `shared` | The share's post-commit effects |
+| `window_closed` | `close-app-answer-stream`, a delayed job scheduled when a streamed answer settles or is answered through `respond`, and again after each accepted update. Its ID is `<invocationId>-<minute it fires>`, at or after `respondBy`; it ends the stream only once `respondBy` has passed |
+
+A Redis marker, `app-answer-stream:<id>`, opens before a streamed first answer is applied (so a final
+update that lands right after the claim can't be followed by a reopened marker) and is refreshed by
+each update (15 minutes plus 5 minutes of slack); the close job is scheduled after the answer commits. `endAppAnswerStream` takes it with `GETDEL`, so whichever ending
+comes first captures and the others are no-ops. Updates themselves and deferred answers that arrive
+later are not separate events.

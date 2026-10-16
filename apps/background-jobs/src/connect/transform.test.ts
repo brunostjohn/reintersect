@@ -188,6 +188,7 @@ describe("transformForPeer", () => {
         { type: "image", attrs: { id: "upload-4", src: "upload-4", title: null, alt: "Chart" } },
       ]);
       const copies = {
+        ...NO_COPIES,
         targets: HashMap.make(["upload-1", "copy1"], ["upload-2", "copy2"], ["upload-3", "copy3"]),
         owned: HashSet.make("copy1", "copy2", "copy3"),
       };
@@ -260,6 +261,7 @@ describe("transformForPeer", () => {
         attrs: { ...parseReferenceUrl(YOUTUBE_URL, { appOrigins: [] }), title: "Launch demo" },
       };
       const copies = {
+        ...NO_COPIES,
         targets: HashMap.make(["upload-3", "copy3"]),
         owned: HashSet.make("copy3"),
       };

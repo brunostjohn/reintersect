@@ -4,6 +4,8 @@ import { Array, Cause, Match, Option, Predicate, pipe, Schema } from "effect";
 
 const READ_SLUG_PATTERN = /_(GET|LIST|SEARCH|FETCH|FIND|READ|RETRIEVE|QUERY)(_|$)/;
 
+const MCP_SLUG_PATTERN = /^mcp_(.+?)__/;
+
 const URL_KEYS = ["url", "html_url", "web_url", "permalink"];
 
 const REF_KEYS = ["id", "identifier", "key", "number"];
@@ -77,8 +79,9 @@ export const actionEffect = (toolSlug: string) =>
 
 export const toolkitOfSlug = (toolSlug: string) =>
   pipe(
-    toolSlug.split("_"),
-    Array.head,
+    Option.fromNullable(MCP_SLUG_PATTERN.exec(toolSlug)),
+    Option.flatMapNullable(([, connector]) => connector),
+    Option.orElse(() => Array.head(toolSlug.split("_"))),
     Option.getOrElse(() => toolSlug),
   ).toLowerCase();
 

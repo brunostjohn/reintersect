@@ -2,7 +2,9 @@ import type { CircleChatPaneEventRow } from "@reintersect/zero";
 import type { ChatMessageRow, StatusHistoryItem } from "$lib/components/circleChat/types";
 import type { PaneOpening } from "./paneRows";
 import { Array, Option } from "effect";
+import { textBesideBlocks } from "$lib/components/circleChat/chat/blockEstimate";
 import { continuesChatGroup } from "$lib/components/circleChat/chat/chatGrouping";
+import { integrationBlocksPx } from "$lib/components/circleChat/chat/chatRowEstimate";
 import {
   decisionTimesAround,
   paneEventShownTime,
@@ -107,8 +109,9 @@ export const paneRowEstimates = ({
 
   const messageHeight = (message: ChatMessageRow, grouped: boolean) =>
     (grouped ? PANE_ROW_PX.grouped : PANE_ROW_PX.message) +
-    (lineCount(message.plainText, listWidth) - 1) * PANE_ROW_PX.line +
-    (message.replyTo === null ? 0 : PANE_ROW_PX.replyLine) +
+    (lineCount(textBesideBlocks(message), listWidth) - 1) * PANE_ROW_PX.line +
+    integrationBlocksPx(message, PANE_ROW_PX.line) +
+    (message.replyTo === null && message.invocation == null ? 0 : PANE_ROW_PX.replyLine) +
     (message.reactions.length === 0 ? 0 : PANE_ROW_PX.reactions);
 
   const estimate = (event: PaneEvent, index: number) => {

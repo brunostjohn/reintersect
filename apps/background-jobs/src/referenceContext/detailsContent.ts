@@ -235,5 +235,6 @@ export const detailsContent = (
       granola: granolaContent,
       web: (page) => webContent(page, body),
       reintersect: reintersectContent,
+      integration: () => NO_CONTENT,
     }),
   );

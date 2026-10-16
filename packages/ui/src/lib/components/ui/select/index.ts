@@ -5,7 +5,10 @@ import Item from "#lib/components/ui/select/select-item.svelte";
 import ScrollDownButton from "#lib/components/ui/select/select-scroll-down-button.svelte";
 import ScrollUpButton from "#lib/components/ui/select/select-scroll-up-button.svelte";
 import Separator from "#lib/components/ui/select/select-separator.svelte";
-import Trigger from "#lib/components/ui/select/select-trigger.svelte";
+import Trigger, {
+  SELECT_TRIGGER_CLASS,
+  SELECT_TRIGGER_ICON_CLASS,
+} from "#lib/components/ui/select/select-trigger.svelte";
 
 const { Root, Group } = SelectPrimitive;
 
@@ -25,6 +28,8 @@ export {
   ScrollDownButton as SelectScrollDownButton,
   ScrollUpButton,
   ScrollUpButton as SelectScrollUpButton,
+  SELECT_TRIGGER_CLASS,
+  SELECT_TRIGGER_ICON_CLASS,
   Separator,
   Separator as SelectSeparator,
   Trigger,

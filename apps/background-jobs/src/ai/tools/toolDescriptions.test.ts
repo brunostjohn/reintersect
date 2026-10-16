@@ -2,6 +2,7 @@ import type { Schema } from "effect";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { Context, JSONSchema, Option } from "effect";
 import { describe, expect, it } from "vitest";
+import { AppBuilderToolkit } from "#ai/tools/appBuilder/tools";
 import { CodingToolkit } from "#ai/tools/coding/tools";
 import { ScheduleCall } from "#circleAgent/scheduleCallTool";
 import { DirectScopedToolkit } from "#dmExtras/agent/scopedTools";
@@ -55,6 +56,7 @@ const toolsOf = (toolkit: { readonly tools: Record<string, unknown> }) =>
 const tools = [
   ...new Map(
     [
+      AppBuilderToolkit,
       CodingToolkit,
       ReintersectToolkit,
       AgentOnlyReintersectToolkit,

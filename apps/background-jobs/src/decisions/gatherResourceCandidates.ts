@@ -30,6 +30,7 @@ const resourceProvider = (
   Match.value(provider).pipe(
     Match.when("Web", () => Option.some("web" as const)),
     Match.when("Reintersect", () => Option.none()),
+    Match.when("Integration", () => Option.none()),
     Match.orElse((nativeProvider) => Option.some(integrationToolkitSlug(nativeProvider))),
   );
 
@@ -80,6 +81,7 @@ export const loadDecisionResourceCandidates = Effect.fn("decision.resourceCandid
       const candidateLink = referenceLink({
         appOrigins: [appUrl],
         form: attrs === null ? "link" : "chip",
+        ...(attrs === null ? {} : { node: attrs }),
         url,
       });
 

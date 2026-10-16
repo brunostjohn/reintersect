@@ -56,11 +56,6 @@
     return () => window.clearTimeout(timeout);
   });
 
-  const closeWith = (message: string) => {
-    toast.success(message);
-    dialogOpen = false;
-  };
-
   const softDelete = useZeroMutation(() => ({
     mutator: mutators.apiKey.softDelete,
     settlement: "authoritative",
@@ -68,7 +63,9 @@
     onMutate: () => {
       actionFailed = false;
     },
-    onSuccess: () => closeWith(m.settings_user_api_keys_deleted_toast()),
+    onSuccess: () => {
+      dialogOpen = false;
+    },
     onError: () => {
       actionFailed = true;
     },
@@ -88,7 +85,7 @@
       return;
     }
 
-    closeWith(m.settings_user_api_keys_revoked_toast());
+    dialogOpen = false;
   };
 
   const openAction = (action: ApiKeyAction, apiKey: ApiKeyTableRow) => {

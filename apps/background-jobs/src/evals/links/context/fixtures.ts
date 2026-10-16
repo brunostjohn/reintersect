@@ -34,6 +34,7 @@ const PROVIDER_VALUES = {
   granola: "Granola",
   web: "Web",
   reintersect: "Reintersect",
+  integration: "Integration",
 } as const satisfies Record<ContextFixture["record"]["provider"], ConnectorResourceProviderValue>;
 
 const hostIndexOf = ({ host }: ContextThread) => (host === "post" ? 0 : host.replyIndex);

@@ -17,9 +17,12 @@ The editor stores a chip as an inline `externalReference` node and a block as a 
 node. Both carry the same four attributes, `provider`, `identifier`, `url`, and `title`, decoded by the
 same `ExternalReferenceAttrsSchema` in [`@reintersect/tiptap`](/packages/tiptap), which refuses any
 combination whose url does not parse back to the same provider and identifier, so a node can never
-name one item and link to another. `provider` is `github`, `linear`, `granola`, `web`, or
-`reintersect`. A web node's identifier is the normalized url; a Reintersect node's is
-`post:<id>`, `decision:<id>`, `agent:<id>`, or `call:<id>`. A bare Granola share token has no stable identity, so
+name one item and link to another. `provider` is `github`, `linear`, `granola`, `web`,
+`reintersect`, or `integration`. A web node's identifier is the normalized url; a Reintersect node's is
+`post:<id>`, `decision:<id>`, `agent:<id>`, or `call:<id>`; an app reference's is
+`<appId>:<kind>:<externalId>` (app id `[A-Za-z0-9_-]{1,128}`, kind `[a-z0-9-]{1,48}`, external id up
+to 200 characters) over an https url. Only the server matches an app's url patterns, so the schema
+checks an `integration` node structurally and never parses its url. A bare Granola share token has no stable identity, so
 the schema refuses it and the paste stays a plain link until a lookup names the note it points at.
 Blocks are registered for posts and replies only; decisions, messages, and agent prompts keep chips.
 
@@ -28,7 +31,8 @@ workspace-unique string `externalRefOfTarget` builds from a target: `github:pr:<
 `github:issue:<owner>/<repo>#<n>`, `github:file:<owner>/<repo>:<ref>:<path>`,
 `github:run:<owner>/<repo>:<runId>[:<attempt>]`, `linear:issue:<identifier>`,
 `linear:project:<id>`, `granola:note:<id>`, `web:<normalized url>`, `reintersect:post:<id>`,
-`reintersect:decision:<id>`, `reintersect:agent:<id>`, `reintersect:call:<id>`, and the rest.
+`reintersect:decision:<id>`, `reintersect:agent:<id>`, `reintersect:call:<id>`,
+`integration:<appId>:<kind>:<externalId>`, and the rest.
 [`@reintersect/effect`](/packages/effect) owns the target union and that grammar, so the editor, the
 backend, the worker, and the agent all name an item the same way.
 
@@ -56,7 +60,15 @@ is settled. A row whose details do not decode still paints, because that reader 
 state column alone.
 
 The node's `title` is only what the author saw when they inserted it. Every surface that shows a
-state, a kind, or a current title reads the record instead.
+state, a kind, or a current title reads the record instead. The editor never copies an app's title
+into an `integration` node, because an app can withhold a reference from some members: the slash
+search, paste, and the resources ledger's insert into a reply all store the url's host and path
+(`webReferenceDisplayUrl`), and the chip reads its title from the row Zero shows that member, so a
+member whose access was withheld sees the plain link.
+
+A pasted url that an installed app claims goes through the editor's paste adapter to
+`ResolveIntegrationReferences` with `source: "paste"` (a slash search pick sends `"search"`), and both
+send the composer's `circleId`, so a Connect circle answers `Unmatched` and the url stays a web link.
 
 ## How a record is created
 
@@ -331,3 +343,30 @@ collapses the card (see [Connect: Slack delivery](/architecture/connect#slack-de
 The row write and the Slack refresh it causes (see
 [Connect: Slack delivery](/architecture/connect#slack-delivery)) commit in one transaction, so a
 failed enqueue rolls the line back and the BullMQ retry decides, writes and queues the edit again.
+
+## App references
+
+Apps add their own reference kinds (`provider: Integration`, external ref
+`integration:<appId>:<kind>:<externalId>`). `AppReferences`
+(`packages/effect/src/services/apps/references`) and `AppReferencesRPC`
+(`apps/backend/src/apps/references`) own them; customer docs are `docs-public/references/`.
+
+- **Matching.** `loadReferenceInstalls` loads the live installs the member can use (workspace
+  installs plus the member's own dev installs, dev installs first). `referencePatternIndex` compiles
+  every reference pattern (public suffix aware) and orders entries by specificity, then install
+  precedence; the first match wins. A pattern is live only on a host the app has verified
+  (`AppDomain`), except for a private app or a dev install in its own workspace. Matching runs on the
+  server only. In a connected circle every url answers `Unmatched`.
+- **Resolving.** `resolveUrls` batches `reference.resolve` deliveries per install. The app answers
+  `access: "granted"` with fields (stored on the `ConnectorResource`, with an optional custom block
+  rendered and validated like any block tree), `unauthorized`, `forbidden` or `notFound` (withheld:
+  the member sees the plain link), or `unavailable`, which the SDK also sends when `resolve` throws
+  and which is never cached. A `restricted` reference writes a `ConnectorResourceMemberAccess` row
+  per member resolved, and the Zero queries hide the record from members without a granted row, so
+  their editor resolves it for them.
+- **Search.** The `/<slug>` slash tab sends `reference.search` to kinds that declare `search`.
+- **Updates.** `PUT /v0/references` (`references.push`) updates a record's fields with a version
+  guard: an older `version` than the stored one is ignored. `references.revalidate` asks Reintersect
+  to resolve again.
+- **Events.** Adding or removing an occurrence emits `reference.created` and `reference.removed` to
+  installs with `conversations:read` that reach the circle (`references/lifecycle.ts`).

@@ -1,4 +1,5 @@
 import type { ReintersectResult, RunEffectResultOptions, RunPromiseResultOptions } from "./types";
+import { ReintersectDocumentComponentError } from "@reintersect/jsx";
 import { Cause, Effect, Exit, Option } from "effect";
 
 class ReintersectAbortError extends Error {
@@ -10,6 +11,18 @@ const abortError = (): Error =>
     ? new DOMException("The operation was aborted.", "AbortError")
     : new ReintersectAbortError("The operation was aborted.");
 
+function withoutComponentCause<E>(error: E): E;
+function withoutComponentCause(error: unknown): unknown {
+  return error instanceof ReintersectDocumentComponentError
+    ? new ReintersectDocumentComponentError({
+        component: error.component,
+        message: error.message,
+        path: error.path,
+        reason: error.reason,
+      })
+    : error;
+}
+
 const exitResult = <A, E>(exit: Exit.Exit<A, E>): ReintersectResult<A, E> => {
   if (Exit.isSuccess(exit)) return { data: exit.value, error: null };
   if (Cause.isInterrupted(exit.cause)) throw abortError();
@@ -19,7 +32,7 @@ const exitResult = <A, E>(exit: Exit.Exit<A, E>): ReintersectResult<A, E> => {
     onNone: () => {
       throw Cause.squash(exit.cause);
     },
-    onSome: (error) => ({ data: null, error }),
+    onSome: (error) => ({ data: null, error: withoutComponentCause(error) }),
   });
 };
 

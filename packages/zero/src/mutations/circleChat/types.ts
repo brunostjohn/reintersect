@@ -94,9 +94,16 @@ export interface ThreadGroup {
   readonly detach: boolean;
 }
 
+export interface MessageRefiling {
+  readonly messageId: string;
+  readonly fromPostId: string | null;
+  readonly toPostId: string | null;
+}
+
 export interface PlacementResult {
   readonly movedIds: ReadonlyArray<string>;
   readonly fromPostIds: ReadonlyArray<string>;
   readonly toPostId: string | null;
   readonly skipped: ReadonlyArray<SkippedPlacement>;
+  readonly refiled: ReadonlyArray<MessageRefiling>;
 }

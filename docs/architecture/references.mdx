@@ -71,7 +71,9 @@ out of attempts is reused without a fetch unless `force` is set.
 - **Fetch.** `LinkFetcher.fetchPage` sends `ReintersectBot/1.0` with an 8 second timeout and follows at
   most 3 redirects by hand, running the SSRF guard on every hop: the host is resolved and refused when
   it is a private, loopback, link-local, or other reserved address, `localhost`, or a name under
-  `.local`, `.internal`, `.localhost`, or `.home.arpa`. HTML is read up to 1 MiB and
+  `.local`, `.internal`, `.localhost`, or `.home.arpa`. Each hop then connects to exactly the
+  addresses the guard validated (`PinnedFetch`, a pinned `lookup` with the original Host and SNI), so a
+  name that rebinds between the check and the connect cannot reach a private address. HTML is read up to 1 MiB and
   truncated there; a PDF may be up to 10 MiB and fails beyond it; anything else is unsupported. The
   charset comes from the header or the page's own `<meta charset>`.
 - **Blocked by the host.** A 401, 403, 429, or 503 is retried once through Firecrawl when

@@ -3,7 +3,7 @@ import type { SimulatedResult, SimulatorState } from "#evals/circleAgent/simulat
 import type { CircleAgentEvalInput } from "#evals/circleAgent/types";
 import { Toolkit } from "@effect/ai";
 import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
-import { jsonSchema, tool } from "ai";
+import { tool } from "ai";
 import {
   Array,
   Effect,
@@ -16,6 +16,11 @@ import {
   Runtime,
   Schema,
 } from "effect";
+import {
+  executeInputSchema,
+  schemasInputSchema,
+  searchInputSchema,
+} from "#ai/connectedTools/toolsSchemas";
 import { ReadAppLog, ReadCircleChat } from "#ai/tools/circleChat/index";
 import { ExploreRelations } from "#ai/tools/exploreRelations";
 import { FindInAsset } from "#ai/tools/findInAsset";
@@ -43,14 +48,13 @@ import { makeOutcomeTools } from "#circleAgent/outcomeTools";
 import { PinToCircle } from "#circleAgent/pinToCircle";
 import { ScheduleCall } from "#circleAgent/scheduleCallTool";
 import { ScheduleCheckBack } from "#circleAgent/scheduleCheckBack";
+import { simulatedInsertTools } from "#evals/circleAgent/blockInsertSimulator";
 import { simulateScheduleCall } from "#evals/circleAgent/callSimulator";
 import { simulateCheckBack, simulatePin } from "#evals/circleAgent/circleWriteSimulator";
 import {
-  CONNECTION_EXECUTE_DESCRIPTION,
-  CONNECTION_EXECUTE_PARAMETERS,
-  CONNECTION_SEARCH_DESCRIPTION,
-  CONNECTION_SEARCH_PARAMETERS,
+  CONNECTION_TOOL_DESCRIPTIONS,
   simulateConnectionExecute,
+  simulateConnectionSchemas,
   simulateConnectionSearch,
 } from "#evals/circleAgent/connectionSimulator";
 import { simulateListEmojis, simulateLookupEmoji } from "#evals/circleAgent/emojiSimulator";
@@ -65,6 +69,7 @@ import {
 } from "#evals/circleAgent/simulatorState";
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
+  CONNECTION_SCHEMAS_TOOL_NAME,
   CONNECTION_SEARCH_TOOL_NAME,
   EVAL_CHAT_OFFER,
   offeredOutcomeNames,
@@ -275,17 +280,26 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
   );
   const connectionTools: ToolSet = {
     [CONNECTION_SEARCH_TOOL_NAME]: tool({
-      description: CONNECTION_SEARCH_DESCRIPTION,
-      inputSchema: jsonSchema(CONNECTION_SEARCH_PARAMETERS),
+      description: CONNECTION_TOOL_DESCRIPTIONS.search,
+      inputSchema: searchInputSchema,
       execute: async (args: unknown) =>
         Either.getOrThrowWith(
           await runPromise(simulateConnectionSearch(input, state)(args)),
           identity,
         ),
     }),
+    [CONNECTION_SCHEMAS_TOOL_NAME]: tool({
+      description: CONNECTION_TOOL_DESCRIPTIONS.schemas,
+      inputSchema: schemasInputSchema,
+      execute: async (args: unknown) =>
+        Either.getOrThrowWith(
+          await runPromise(simulateConnectionSchemas(input, state)(args)),
+          identity,
+        ),
+    }),
     [CONNECTION_EXECUTE_TOOL_NAME]: tool({
-      description: CONNECTION_EXECUTE_DESCRIPTION,
-      inputSchema: jsonSchema(CONNECTION_EXECUTE_PARAMETERS),
+      description: CONNECTION_TOOL_DESCRIPTIONS.execute,
+      inputSchema: executeInputSchema,
       execute: async (args: unknown) =>
         Either.getOrThrowWith(
           await runPromise(simulateConnectionExecute(input, state)(args)),
@@ -322,7 +336,12 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
   );
 
   const offered = offeredToolNames(input);
-  const assembled: ToolSet = { ...handlerTools, ...connectionTools, ...outcomeTools };
+  const assembled: ToolSet = {
+    ...handlerTools,
+    ...connectionTools,
+    ...simulatedInsertTools({ input, state, runtime }),
+    ...outcomeTools,
+  };
 
   return {
     tools: Record.filter(assembled, (_, name) => Array.contains(offered, name)),

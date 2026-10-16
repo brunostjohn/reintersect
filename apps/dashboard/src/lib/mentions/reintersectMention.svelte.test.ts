@@ -35,6 +35,9 @@ vi.mock("$lib/components/agents/hooks", () => ({ useModelProviderGate: () => moc
 vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({ useFeatureFlag: () => mocks.flag }));
 vi.mock("$lib/preferences", () => ({ useAgentNoun: () => mocks.noun }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
+vi.mock("$lib/components/editor/adapters/integrationApps.svelte", () => ({
+  useIntegrationInstalledApps: () => undefined,
+}));
 vi.mock("@reintersect/tiptap-svelte", () => ({
   setMentionPinnedItems: mocks.setPinned,
   getMentionPinnedItems: (contexts: ReadonlyMap<unknown, unknown>) =>

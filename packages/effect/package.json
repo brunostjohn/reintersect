@@ -96,6 +96,38 @@
       "types": "./src/services/workspaceIntegrations/adapters/github/pullRequests.ts",
       "default": "./src/services/workspaceIntegrations/adapters/github/pullRequests.ts"
     },
+    "./services/appBlockErrors": {
+      "types": "./src/services/apps/blocks/errors.ts",
+      "default": "./src/services/apps/blocks/errors.ts"
+    },
+    "./services/appDeliveryErrors": {
+      "types": "./src/services/apps/delivery/errors.ts",
+      "default": "./src/services/apps/delivery/errors.ts"
+    },
+    "./services/appInvocationErrors": {
+      "types": "./src/services/apps/invocations/errors.ts",
+      "default": "./src/services/apps/invocations/errors.ts"
+    },
+    "./services/appRuntimeErrors": {
+      "types": "./src/services/apps/runtime/errors.ts",
+      "default": "./src/services/apps/runtime/errors.ts"
+    },
+    "./services/appRuntimeLogSchemas": {
+      "types": "./src/services/apps/runtime/logSchemas.ts",
+      "default": "./src/services/apps/runtime/logSchemas.ts"
+    },
+    "./services/mcpOAuthErrors": {
+      "types": "./src/services/mcp/oauth/errors.ts",
+      "default": "./src/services/mcp/oauth/errors.ts"
+    },
+    "./services/mcpInputFields": {
+      "types": "./src/services/mcp/client/inputRequired.ts",
+      "default": "./src/services/mcp/client/inputRequired.ts"
+    },
+    "./services/mcpToolPolicy": {
+      "types": "./src/services/mcp/client/policy.ts",
+      "default": "./src/services/mcp/client/policy.ts"
+    },
     "./clientServices": {
       "types": "./src/clientServices/index.ts",
       "default": "./src/clientServices/index.ts"
@@ -163,6 +195,14 @@
     "./schema/singleLineText": {
       "types": "./src/schema/singleLineText.ts",
       "default": "./src/schema/singleLineText.ts"
+    },
+    "./schema/integrations": {
+      "types": "./src/schema/integrations.ts",
+      "default": "./src/schema/integrations.ts"
+    },
+    "./schema/connectorTools": {
+      "types": "./src/schema/connectorTools.ts",
+      "default": "./src/schema/connectorTools.ts"
     },
     "./types/passport": {
       "types": "./src/types/passport.ts",
@@ -275,6 +315,8 @@
     "@effect/vitest": "catalog:effect",
     "@emulators/core": "catalog:",
     "@emulators/slack": "catalog:",
+    "@modelcontextprotocol/sdk": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/sdk-node": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
@@ -292,6 +334,7 @@
     "effect": "catalog:effect",
     "ioredis": "catalog:",
     "meilisearch": "catalog:",
+    "oidc-provider": "catalog:",
     "posthog-node": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -333,7 +376,9 @@
     "@ai-sdk/harness-claude-code": "catalog:ai",
     "@ai-sdk/harness-codex": "catalog:ai",
     "@ai-sdk/mcp": "catalog:ai",
+    "@cfworker/json-schema": "catalog:",
     "@ai-sdk/openai": "catalog:ai",
+    "@modelcontextprotocol/client": "catalog:",
     "@ai-sdk/otel": "catalog:ai",
     "@ai-sdk/provider": "catalog:ai",
     "@ai-sdk/provider-utils": "catalog:ai",
@@ -353,6 +398,7 @@
     "@octokit/webhooks-methods": "catalog:",
     "@openrouter/ai-sdk-provider": "catalog:ai",
     "@posthog/ai": "catalog:",
+    "@reintersect/api": "workspace:*",
     "@reintersect/calls": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@sentry/core": "catalog:",

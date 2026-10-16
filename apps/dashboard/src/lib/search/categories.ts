@@ -15,6 +15,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "link",
       "importedMessage",
       "directMessage",
+      "appObject",
       "agentConversation",
       "call",
       "callTurn",
@@ -34,6 +35,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "importedMessages",
       "directMessages",
       "calls",
+      "appObjects",
     ],
   },
   {
@@ -109,15 +111,17 @@ interface PaletteIndexGates {
   memoryExtras: boolean;
   callsEnabled: boolean;
   directMessagesEnabled: boolean;
+  appObjects?: boolean;
 }
 
 export const paletteIndexesFor = (
   category: SearchCategory,
-  { memoryExtras, callsEnabled, directMessagesEnabled }: PaletteIndexGates,
+  { memoryExtras, callsEnabled, directMessagesEnabled, appObjects = false }: PaletteIndexGates,
 ): readonly PaletteIndex[] =>
   (CATEGORIES.find((definition) => definition.id === category)?.meiliIndexes ?? []).filter(
     (index) =>
       (memoryExtras || index !== "agentConversations") &&
       (callsEnabled || index !== "calls") &&
-      (directMessagesEnabled || index !== "directMessages"),
+      (directMessagesEnabled || index !== "directMessages") &&
+      (appObjects || index !== "appObjects"),
   );

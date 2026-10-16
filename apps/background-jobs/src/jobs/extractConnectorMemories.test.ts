@@ -10,7 +10,12 @@ import {
   GranolaClient,
   RedisKeyValueStoreLayer,
 } from "@reintersect/effect/services";
-import { MeilisearchTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
+import {
+  AppSecretsEncryptionTestLayer,
+  MeilisearchTestLayer,
+  PosthogTest,
+  RedisTestLayer,
+} from "@reintersect/effect/test";
 import { appUrl } from "@reintersect/effect/utils";
 import {
   ALL_HANDS_TEAM_ID,
@@ -206,6 +211,7 @@ const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
     Layer.mergeAll(
       createAllDbsLayer({ seed: true }),
       MeilisearchTestLayer,
+      AppSecretsEncryptionTestLayer,
       RedisTestLayer,
       RedisKeyValueStoreLayer.pipe(Layer.provide(RedisTestLayer)),
       ConnectorSchedulerLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer)),

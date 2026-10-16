@@ -12,6 +12,11 @@ import type {
 import type { ConnectorResourceProviderValue } from "./integrations";
 import { Match, Option, Schema } from "effect";
 import { GithubIssueState } from "#schema/externalReferences/github";
+import {
+  integrationCandidate,
+  integrationSnapshot,
+  integrationState,
+} from "#schema/externalReferences/integrationProjection";
 import { LinearReferenceColor, LinearStatusType } from "#schema/externalReferences/linear";
 import {
   parseGithubFileRef,
@@ -541,6 +546,7 @@ const referenceCandidate = (record: ConnectorResourceRecord, details: ConnectorR
     Match.tag("granola", (granola) => granolaCandidate(record, granola)),
     Match.tag("web", (web) => webCandidate(record, web)),
     Match.tag("reintersect", (reintersect) => reintersectCandidate(record, reintersect)),
+    Match.tag("integration", (integration) => integrationCandidate(record, integration)),
     Match.exhaustive,
   );
 
@@ -960,6 +966,7 @@ export const snapshotOfReferenceDetails = (
       granola: granolaSnapshot,
       web: webSnapshot,
       reintersect: reintersectSnapshot,
+      integration: integrationSnapshot,
     }),
   );
 
@@ -1211,6 +1218,7 @@ export const connectorResourceStateOf = (
           label: REINTERSECT_REFERENCE_LABELS[kind],
           terminal: true,
         })),
+        Match.tag("integration", integrationState),
         Match.exhaustive,
       ),
   });

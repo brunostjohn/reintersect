@@ -161,6 +161,7 @@ const detailsKind = (details: ConnectorResourceDetails): ExecutionResourceKind =
         }),
       ),
     ),
+    Match.tag("integration", () => "integration item" as const),
     Match.exhaustive,
   );
 
@@ -269,6 +270,12 @@ export const boundPostResourcesWhere = (postId: string, user: ActivitySession) =
     dismissedAt: null,
     boundBy: { not: "dismissed" },
     post: { team: teamAccessibleBy(user) },
+    resource: {
+      OR: [
+        { restricted: false },
+        { memberAccess: { some: { memberId: user.memberId, granted: true } } },
+      ],
+    },
   }) satisfies Prisma.PostResourceWhereInput;
 
 export interface ExecutionResourcesOptions {

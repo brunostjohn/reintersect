@@ -93,3 +93,37 @@ The token is client-controlled and unsigned, so it feeds analytics dimensions on
 `/mcp` and the OAuth well-known routes use a dedicated wildcard-origin policy in `apps/backend/src/cors.ts` that allows the `mcp-protocol-version` and `mcp-session-id` request headers and exposes `WWW-Authenticate` and `mcp-session-id`.
 
 The OAuth endpoints a browser-based client calls directly (`/auth/mcp/register`, `/auth/mcp/token`, `/auth/mcp/jwks`, and `/auth/mcp/userinfo`) get their own wildcard-origin, credential-free policy so dynamic client registration and the token exchange work from any origin. `/auth/mcp/authorize` stays on the credentialed internal policy because it is a top-level navigation carrying the dashboard session, not a cross-origin fetch.
+
+## MCP connectors (Reintersect as a client)
+
+The rest of this page is Reintersect's own server. Reintersect is also an MCP client: workspace
+admins add remote MCP servers in Settings → Workspace → Integrations, and members connect their own
+accounts, so agents can call those tools. Code: `packages/effect/src/services/mcp/client` (sessions,
+snapshots, tool policy, input requests) and `services/mcp/oauth` (discovery, client registration,
+token exchange and refresh), `apps/backend/src/mcpConnectors` (`McpConnectorsRPC`) and
+`routes/mcpConnect.ts`.
+
+- **`McpConnector`** (workspace): url, OAuth resource and issuer, registration mode (`Static`,
+  `Cimd`, `Dcr`, or `ReintersectAuth` for app servers), protocol era, the tool snapshot (at most 200
+  tools, refreshed by `mcp-tool-snapshot`), the admin's tool allowlist, per-tool approval policy, and
+  status (`Active`, `AwaitingReconsent`, `Disabled`). `McpClientRegistration` caches dynamic
+  registrations; `McpConnection` holds a member's sealed tokens.
+- **Client identity.** Reintersect publishes a client metadata document at
+  `/oauth/mcp-client-metadata.json` and authenticates with `private_key_jwt` assertions signed by
+  `MCP_CLIENT_PRIVATE_KEY`, falling back to dynamic registration where a server has no metadata
+  document support.
+- **Egress.** Connector urls and OAuth endpoints must be public `https` hosts; fetches are pinned to
+  the checked addresses.
+- **Tools.** Allowed tools whose annotations still match what was consented become agent tools
+  `mcp_<slug>__<tool>`. Approval rules, input requests and the connect card are in
+  [Agent tools and approvals](/architecture/agent-tool-approvals).
+
+App-declared MCP servers (`addMcp` in an app) become connectors on install
+(`apps/backend/src/mcpConnectors/appConnectors.ts`). A live workspace install whose version declares
+`mcp` gets one connector with the manifest url, kept in sync after install approval, reconsent,
+publish-request installs, every production publication and hosted rollback; uninstall, archive and
+Link → Private delete it. Dev installs get no connector. `mcp.auth: "reintersect"` and `"none"`
+become `ReintersectAuth` connectors, which need no member connection: every request to the exact
+connector url carries a fresh Reintersect-signed call token (`reintersectCallFetch`) instead of the
+member's OAuth tokens, and `mcp-tool-snapshot-sweep` refreshes them like connected ones. `"oauth"`
+runs the same discovery as a custom connector and stores `Cimd` or `Dcr`.

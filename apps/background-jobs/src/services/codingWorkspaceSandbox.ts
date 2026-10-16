@@ -143,7 +143,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const github = yield* GithubCoding;
   const attachments = yield* Effect.serviceOption(CodingWorkspaceAttachments);
   const materialize = yield* Effect.serviceOption(CodingWorkspaceMaterialize);
-  const { conversationId } = yield* CodingConversationContext;
+  const { conversationId, appBuilder } = yield* CodingConversationContext;
   const leaseCache = yield* Effect.serviceOption(CodingSandboxLeaseCache);
 
   const cachedLease = yield* Option.match(leaseCache, {
@@ -325,6 +325,10 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
     onNone: () => Effect.void,
     onSome: (leases) =>
       Ref.update(leases, (current) => new Map(current).set(conversationId, lease)),
+  }).pipe(Effect.when(() => options.touchTurn !== false));
+  yield* Option.match(Option.fromNullable(appBuilder), {
+    onNone: () => Effect.void,
+    onSome: (access) => access.install(wrapper),
   }).pipe(Effect.when(() => options.touchTurn !== false));
 
   return lease;

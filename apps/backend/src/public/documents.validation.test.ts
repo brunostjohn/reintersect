@@ -9,8 +9,10 @@ import {
   AUSTIN_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { TABLE_MAX_COLUMNS } from "@reintersect/tiptap/isomorphic";
 import { Effect } from "effect";
 import { createFileUpload, createServerTestLayer } from "#__test__/index";
 import { prepareReplyDocument } from "#public/documents";
@@ -33,6 +35,24 @@ const mentionDocument = (attributes: ReintersectJsonObject) =>
     ],
     type: "doc",
   }) satisfies ReintersectDocument;
+
+const oversizedTable: ReintersectDocument = {
+  content: [
+    {
+      content: [
+        {
+          content: Array.from({ length: TABLE_MAX_COLUMNS + 1 }, () => ({
+            content: [{ content: [{ text: "cell", type: "text" }], type: "paragraph" }],
+            type: "tableCell",
+          })),
+          type: "tableRow",
+        },
+      ],
+      type: "table",
+    },
+  ],
+  type: "doc",
+};
 
 const TestLayer = createServerTestLayer({ seed: true });
 
@@ -144,7 +164,11 @@ describe("public reply document validation", () => {
 
   it.effect("returns precise semantic document errors before persistence", () =>
     Effect.gen(function* () {
-      const cases = [
+      const cases: ReadonlyArray<{
+        readonly document: ReintersectDocument;
+        readonly expected: Readonly<Record<string, unknown>>;
+        readonly name: string;
+      }> = [
         {
           document: { content: [], type: "doc" },
           expected: {
@@ -191,11 +215,86 @@ describe("public reply document validation", () => {
             type: "doc",
           },
           expected: {
+            _tag: "ReintersectApiInvalidEmojiNameError",
+            name: "party",
+            path: ["content", "content", 0, "content", 0, "attrs", "id"],
+          },
+          name: "custom emoji outside the workspace",
+        },
+        {
+          document: {
+            content: [
+              { content: [{ text: "Status", type: "text" }], type: "paragraph" },
+              { attrs: { id: "run-1", kind: "run" }, type: "agentBlock" },
+            ],
+            type: "doc",
+          },
+          expected: {
             _tag: "ReintersectApiInvalidDocumentError",
-            path: ["content", "content", 0, "content", 0],
+            path: ["content", "content", 1],
             reason: "unsupported",
           },
-          name: "custom emoji",
+          name: "agent block",
+        },
+        {
+          document: {
+            content: [{ attrs: { id: "upload-1" }, type: "imagePlaceholder" }],
+            type: "doc",
+          },
+          expected: {
+            _tag: "ReintersectApiInvalidDocumentError",
+            path: ["content", "content", 0],
+            reason: "unsupported",
+          },
+          name: "upload placeholder",
+        },
+        {
+          document: oversizedTable,
+          expected: {
+            _tag: "ReintersectApiInvalidDocumentError",
+            message: `Tables can have at most ${TABLE_MAX_COLUMNS} columns`,
+            path: ["content", "content", 0],
+            reason: "invalid-structure",
+          },
+          name: "oversized table",
+        },
+        {
+          document: {
+            content: [
+              {
+                attrs: { source: { id: ALL_HANDS_DISCUSSION_POST_ID, kind: "post" } },
+                content: [{ content: [{ text: "Quoted", type: "text" }], type: "paragraph" }],
+                type: "quote",
+              },
+            ],
+            type: "doc",
+          },
+          expected: {
+            _tag: "ReintersectApiInvalidDocumentError",
+            message: "A quote needs text alongside it.",
+            path: ["content", "content", 0],
+            reason: "invalid-structure",
+          },
+          name: "quote without text",
+        },
+        {
+          document: {
+            content: [
+              { content: [{ text: "See this", type: "text" }], type: "paragraph" },
+              {
+                attrs: { source: { kind: "post" } },
+                content: [{ content: [{ text: "Quoted", type: "text" }], type: "paragraph" }],
+                type: "quote",
+              },
+            ],
+            type: "doc",
+          },
+          expected: {
+            _tag: "ReintersectApiInvalidDocumentError",
+            path: ["content", "content", 1, "attrs"],
+            reason: "invalid-attributes",
+          },
+          name: "quote with invalid attributes",
         },
         {
           document: {
@@ -276,11 +375,7 @@ describe("public reply document validation", () => {
           },
           name: "blank asset ID",
         },
-      ] satisfies ReadonlyArray<{
-        readonly document: ReintersectDocument;
-        readonly expected: Readonly<Record<string, unknown>>;
-        readonly name: string;
-      }>;
+      ];
 
       yield* Effect.forEach(
         cases,
@@ -300,6 +395,50 @@ describe("public reply document validation", () => {
           ),
         { discard: true },
       );
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("accepts a workspace custom emoji and trusts its stored name", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const emoji = yield* db.customEmoji.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          name: "shipit",
+          activeName: "shipit",
+          image: "emoji/shipit.png",
+        },
+        select: { id: true },
+      });
+      const prepared = yield* prepareReplyDocument(
+        {
+          content: [
+            {
+              content: [
+                { text: "Done ", type: "text" },
+                { attrs: { id: emoji.id, name: "forged" }, type: "customEmoji" },
+              ],
+              type: "paragraph",
+            },
+          ],
+          type: "doc",
+        },
+        { principal },
+      );
+
+      expect(prepared.document).toEqual({
+        content: [
+          {
+            content: [
+              { text: "Done ", type: "text" },
+              { attrs: { id: emoji.id, name: "shipit" }, type: "customEmoji" },
+            ],
+            type: "paragraph",
+          },
+        ],
+        type: "doc",
+      });
     }).pipe(Effect.provide(TestLayer)),
   );
 

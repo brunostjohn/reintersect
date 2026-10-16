@@ -21,6 +21,7 @@ import {
 } from "@reintersect/zero/mutations";
 import { ServerDbTransaction } from "@reintersect/zero/server";
 import { Array, Effect, pipe, Schema } from "effect";
+import { syncIntegrationBlockHost } from "#apps/blocks/hostSync";
 import { requireCircleChat } from "#circleChat/availability";
 import { circleChatEnabled } from "#circleChat/flag";
 import { withCircleChatHooks } from "#circleChat/hooks";
@@ -245,6 +246,11 @@ export const dmServerMutators = {
         })
         .pipe(withCircleChatHooks);
 
+      yield* Effect.forEach(
+        resolved.moved,
+        ({ commentId }) => syncIntegrationBlockHost({ kind: "comment", id: commentId }, ctx),
+        { discard: true },
+      );
       yield* copyMovedUploads(resolved.moved);
       yield* defer(
         analytics

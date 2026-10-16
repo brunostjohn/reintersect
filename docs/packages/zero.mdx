@@ -688,7 +688,9 @@ reference chip or block stands for: a row of the caller's organization for that 
 `externalRef` matches, or whose `url` matches the canonical url the node carries. The url leg is
 what makes the Granola alias work, because a `granola:doc:<uuid>` node points at a row the bind
 path canonicalised onto `granola:note:<id>` under the same document url. A node with no url
-matches on the reference alone. Ties resolve to the most recently written row and the query is
+matches on the reference alone, and so does every `Integration` row: an app reference matches its
+`externalRef` only, because two installs may claim the same url and the url must not pick another
+install's record. Ties resolve to the most recently written row and the query is
 `.one()`. Rows with `goneAt` set still come back, because the chip renders a removed record rather
 than pretending it was never there.
 
@@ -2243,3 +2245,89 @@ Backend overrides own the committed `poll_created`, `poll_response_changed`, `po
 `poll_reopened`, and `poll_deadline_changed` analytics events. Repeated identical responses and
 repeated closes do not capture duplicate outcomes. Poll text and voter identities are not analytics
 properties. Public API, app stream, direct message, and agent-message authoring reject poll nodes.
+
+## Apps and app blocks
+
+App platform reads use Zero; anything secret stays in Zero-excluded tables (`AppSecret`,
+`AppEnvVar`, `IntegrationBlockData`, `IntegrationBlockActionRef`, `AppDelivery`,
+`AppSearchObject`, `AppPublishRequest`, the MCP secret tables).
+
+| Query | Returns | Scope |
+| --- | --- | --- |
+| `integrationBlocks.byId({ blockId })` | The block row (public `tree`, `treeText`, summary, placement, `final`, `reopenable`, `revision`, `staleAfter`) with its `app`, `install` and the audience slots the caller passes. | `accessibleIntegrationBlock` (`helpers/integrationBlock.ts`): the caller's workspace and one host the caller can see. A block on a post needs active membership of the post's circle; a block in a chat message (filed or not) needs active membership of the message's circle (`comment.team`); a block in a direct message needs the caller to be its sender or recipient; a block hosted on an invocation (a private command or message action answer) is visible only to the member who ran it. |
+| `integrationBlocks.viewerValues({ blockId })` | Only the caller's own picks. | Same, scalar `whereExists`. |
+| `integrationBlocks.tallies({ blockId })` | Server-maintained counts with `voters` (always empty for anonymous inputs). | Same, and `restricted = false` or a slot the caller passes (`visibleAudienceSlots`). |
+| `integrationBlockMirrors.byId({ mirrorId })` | A read-only copy of a block in a Connect peer. | `accessibleIntegrationBlockMirror`: the caller's workspace and active membership of the mirror's own circle (`team`). Mirrors of blocks in chat messages have no `postId`, so access never goes through a conversation. |
+| `apps.mine()`, `apps.byId({ appId })` | Developer → Apps list and detail (display fields, the latest 20 versions). | Owner, or workspace owners and admins for `byId`. |
+| `appInstalls.workspace()` | Workspace installs (not revoked) with app, published version and installer; every member sees it because the slash menu needs installed apps. | Active workspace. |
+| `appInstalls.mine()` | The caller's development installs. | Caller. |
+| `mcpConnectors.workspace()`, `mcpConnections.mine()` | Custom MCP servers (display fields) and the caller's connections. | Workspace, caller. |
+| `agentToolApprovals.forConversation({ conversationId })` | Approval rows for an agent chat. | Agent conversation access. |
+| `connectorResources.byRef`, `byRefs`, `search` | Reference records; restricted app references only when the caller has a granted `ConnectorResourceMemberAccess` row (`visibleConnectorResource`), so a hidden row looks missing and the client resolves it for that member. | Workspace. |
+
+Chat surfaces load the blocks their rows hold, so a block paints complete in its row's first frame
+instead of each block subscribing after mount. Every circle chat message and pane reply
+(`withMessageBody` in `helpers/circleChat.ts`, so `circleChat.stream`, `streamEntry`,
+`paneEvents` and `paneEvent`) relates `integrationBlocks` and `integrationBlockMirrors`; DM
+messages (`people.messagesPaginated`, `oneSingularMessage`) relate `integrationBlocks`; thread
+replies (`events.conversationEvents` and the three single-event queries) relate
+`reply.integrationBlocks`. Each block carries `install`, `audienceSlots` (the slots the caller
+passes), `viewerValues` (the caller's own) and `tallies` (restricted ones only through a slot the
+caller passes), built by `withIntegrationBlockViewer`. Scope comes from the host row the page
+already authorized plus literal filters: `circleHostedBlocks` keeps the caller's workspace, the
+page's `teamId` and blocks that are not removed; `directHostedBlocks` keeps the workspace and blocks
+that are not removed. None of these relations claims a scalar, and their slot and tally checks are
+parent-driven (`flip: false` on every join), because the relation has already narrowed them to one
+block's rows and each unhinted join would double the plans zero-cache prices for the page.
+
+`visibleAudienceSlots(ctx)` passes a slot when its kind is `Creator` and `creatorMemberId` is the
+caller, `Members` and an `IntegrationBlockAudienceMember` row names the caller, or `Admins` and the
+caller is an owner or admin of the block's circle or the workspace.
+It judges each slot on its own, which is sound because audiences are one level deep:
+`validateBlockUiDocument` refuses an `audience` inside another audience, so no slot is ever stored
+inside another slot.
+
+Mutators (`mutations/integrationBlock.ts`):
+
+- `integrationBlock.setViewerValue({ blockId, input, value })` writes or clears the caller's pick.
+  The backend override validates the input against the installed manifest, applies audience and
+  install checks, and updates `IntegrationBlockTally` in the same transaction.
+- `integrationBlock.reopen({ blockId })` clears `final` for the creator or a circle or workspace
+  admin when the block is `reopenable`; the override re-checks the install and marks the block stale
+  so it renders on the next view.
+
+Action dispatch is not a Zero mutator: it needs a result (notice, field errors, open url), so it is
+the backend RPC `DispatchIntegrationBlockAction`. Inserts go through the `IntegrationBlocks` RPC as
+well, because they call the app.
+
+### App invocations
+
+Slash commands and message actions run through the backend `AppInvocationsRPC`, which records an
+`AppInvocation` row. `AppInvocationToken` is server-only and never syncs.
+
+- `appInvocations.open({ teamId })` or `appInvocations.open({ partnerMemberId })` (exactly one
+  surface) returns the caller's invocations on that circle or direct message that are `Running` or
+  `Deferred`, `Failed` and not dismissed, or `Answered` with an `expiresAt` and not dismissed,
+  oldest first, with the `app` and the live `blocks` hosted on the invocation. An answered
+  invocation has an `expiresAt` exactly when the runner still has something to see: a private
+  answer or an answer's `notice` (Zero cannot filter on the JSON `notice` column). Scope: the
+  caller's workspace and `invokerMemberId = ctx.memberId`, plus circle access for `teamId` or an
+  active invoker for `partnerMemberId`. Zero cannot compare against the current time, so the query
+  keeps expired answers; the dashboard drops them with `isLiveAppInvocation(row, nowMs)` (`true`
+  while `expiresAt` is null or still ahead).
+- `appInvocations.publicPending({ teamId })` or `appInvocations.publicPending({ partnerMemberId })`
+  (the same args as `open`) returns other members' invocations that are `Deferred` with
+  `visibility: "Public"`, oldest first, with the `app` and the `invoker` and its `user`
+  (`withAppInvocationHeader`), for the "is thinking" row everyone sees. Scope: the caller's
+  workspace, `invokerMemberId` not the caller, plus `hasAccessToTeam` for `teamId`, or for
+  `partnerMemberId` the invoker is that member and the caller is the invocation's active partner
+  (scalar through `partner`). Such rows never hold `privateContent` or a `notice`: both are written
+  only after a claim moves the row to `Answered` and clears `visibility`. `expiresAt` is the respond
+  deadline, so `isLiveAppInvocation` drops an abandoned deferral. Types:
+  `AppInvocationsPublicPendingResult` and `AppInvocationsPublicPendingRow`.
+- Chat rows (`withMessageBody`, used by the circle stream and the conversation pane) and direct
+  message rows (`withDirectMessageBody`) relate `appInvocationResult` with its `invoker` (and user)
+  and `app`, so a public answer can say "Bruno used /deploy · api · prod" from `kind`, `name` and
+  `optionsSummary`.
+- `appInvocation.dismiss({ invocationId })` sets `dismissedAt` for the invoker only; anyone else
+  gets a not-found failure. The shared mutator runs unchanged on the server.

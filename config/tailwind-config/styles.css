@@ -25,6 +25,14 @@
     --accent-foreground: 240 5.9% 10%;
     --destructive: 0 72.2% 50.6%;
     --destructive-foreground: 0 0% 98%;
+    --success: 135.9 60.4% 29.1%;
+    --success-foreground: 0 0% 98%;
+    --warning: 38.1 93.8% 29%;
+    --warning-foreground: 0 0% 98%;
+    --info: 211.1 81.8% 41.7%;
+    --info-foreground: 0 0% 98%;
+    --done: 277.2 48.8% 50.6%;
+    --done-foreground: 0 0% 98%;
     --ring: 240 10% 3.9%;
     --radius: 0.5rem;
     --chart-1: oklch(0.205 0 0);
@@ -32,6 +40,16 @@
     --chart-3: oklch(0.58 0 0);
     --chart-4: oklch(0.72 0 0);
     --chart-5: oklch(0.84 0 0);
+    --tone-neutral-ink: 240 3.8% 37.7%;
+    --tone-info-ink: 211.1 81.8% 37.9%;
+    --tone-success-ink: 135.9 60.4% 26.5%;
+    --tone-warning-ink: 38.1 93.8% 26.5%;
+    --tone-danger-ink: 0 72.2% 41.5%;
+    --block-chart-1: oklch(0.205 0 0);
+    --block-chart-2: oklch(0.33 0 0);
+    --block-chart-3: oklch(0.43 0 0);
+    --block-chart-4: oklch(0.52 0 0);
+    --block-chart-5: oklch(0.6 0 0);
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
     --sidebar-primary: 240 5.9% 10%;
@@ -62,6 +80,14 @@
     --accent-foreground: 0 0% 98%;
     --destructive: 0 72.2% 50.6%;
     --destructive-foreground: 0 0% 98%;
+    --success: 133.4 44.8% 48.7%;
+    --success-foreground: 240 5.9% 10%;
+    --warning: 36.3 69.6% 49.5%;
+    --warning-foreground: 240 5.9% 10%;
+    --info: 213.3 94.5% 66.7%;
+    --info-foreground: 240 5.9% 10%;
+    --done: 275.4 82.9% 73.4%;
+    --done-foreground: 240 5.9% 10%;
     --ring: 240 4.9% 83.9%;
     --sidebar-background: 240 5.9% 10%;
     --sidebar-foreground: 240 4.8% 95.9%;
@@ -76,6 +102,16 @@
     --chart-3: oklch(0.62 0 0);
     --chart-4: oklch(0.47 0 0);
     --chart-5: oklch(0.35 0 0);
+    --tone-neutral-ink: 240 5% 64.9%;
+    --tone-info-ink: 213.3 94.5% 66.7%;
+    --tone-success-ink: 133.4 44.8% 48.7%;
+    --tone-warning-ink: 36.3 69.6% 49.5%;
+    --tone-danger-ink: 0 72.2% 64.6%;
+    --block-chart-1: oklch(0.985 0 0);
+    --block-chart-2: oklch(0.86 0 0);
+    --block-chart-3: oklch(0.75 0 0);
+    --block-chart-4: oklch(0.65 0 0);
+    --block-chart-5: oklch(0.57 0 0);
   }
 }
 

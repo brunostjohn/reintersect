@@ -1,3 +1,4 @@
+import type { ScriptConnectionOutput } from "./scriptTypes";
 import type { ToolPartState } from "./types";
 import { toolInvocation } from "./toolInvocation";
 
@@ -85,7 +86,10 @@ export const multiChoicePart = ({
 
 export type ConnectionOutcome = "connected" | "alreadyConnected" | "cancelled" | "failed";
 
-const connectionOutput = (toolkitSlug: string, outcome: ConnectionOutcome) =>
+const connectionOutput = (
+  toolkitSlug: string,
+  outcome: ConnectionOutcome,
+): ScriptConnectionOutput =>
   outcome === "failed"
     ? { toolkitSlug, outcome, reason: "the provider returned invalid_scope during the callback" }
     : { toolkitSlug, outcome };

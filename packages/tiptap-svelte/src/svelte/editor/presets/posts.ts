@@ -10,6 +10,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
 import GlobalDragHandle from "tiptap-extension-global-drag-handle";
+import { appReferenceClaimsOf } from "#svelte/editor/editorExtensions/appReferenceClaims.ts";
 import {
   collapseSelectionOnEscape,
   PasteMentionLinks,
@@ -37,6 +38,7 @@ import {
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
+import { IntegrationBlock } from "#svelte/nodes/integrationBlock/extension.ts";
 import { EditorMention } from "#svelte/nodes/mention/editorExtension.ts";
 import { getMentionAdapter } from "#svelte/nodes/mention/index.ts";
 import { Poll } from "#svelte/nodes/poll/extension.ts";
@@ -62,11 +64,17 @@ export interface PostsPresetOptions {
   referenceBlocks?: boolean;
   polls?: boolean;
   tables?: boolean;
+  integrationBlocks?: boolean;
 }
 
 export const getPostsPreset = (
   config: PostsPresetConfig,
-  { referenceBlocks = true, polls = true, tables = referenceBlocks }: PostsPresetOptions = {},
+  {
+    referenceBlocks = true,
+    polls = true,
+    tables = referenceBlocks,
+    integrationBlocks = true,
+  }: PostsPresetOptions = {},
 ): Extensions => {
   const {
     editable = true,
@@ -95,6 +103,7 @@ export const getPostsPreset = (
     createCodeBlock(contexts),
     createQuote(contexts),
     ...(polls ? [Poll.configure({ contexts })] : []),
+    ...(integrationBlocks ? [IntegrationBlock.configure({ contexts })] : []),
     ...(tables ? getSvelteTableExtensions() : []),
     typography(),
     FileNode.configure({ contexts }),
@@ -118,7 +127,10 @@ export const getPostsPreset = (
           }),
         ]
       : [
-          PasteExternalReferenceLinks.configure({ adapter: referenceAdapter }),
+          PasteExternalReferenceLinks.configure({
+            adapter: referenceAdapter,
+            appReferences: appReferenceClaimsOf(contexts),
+          }),
           PasteMentionLinks.configure({ resolveLink }),
         ]),
     LinkHoverPreview.configure({ contexts }),

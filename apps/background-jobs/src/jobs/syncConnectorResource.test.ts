@@ -11,7 +11,10 @@ import {
   LinearIssues,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
-import { ReferenceProvidersTestLayer } from "@reintersect/effect/test";
+import {
+  AppSecretsEncryptionTestLayer,
+  ReferenceProvidersTestLayer,
+} from "@reintersect/effect/test";
 import { createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Layer, Option, TestClock } from "effect";
 import { afterEach, vi } from "vitest";
@@ -86,7 +89,12 @@ const dbLayer = createAllDbsLayer({ seed: true });
 
 const granolaClientLayer = GranolaClient.Default.pipe(Layer.provide(FetchHttpClient.layer));
 
-const providerDependencies = Layer.mergeAll(dbLayer, IntegrationsStub, FetchHttpClient.layer);
+const providerDependencies = Layer.mergeAll(
+  dbLayer,
+  IntegrationsStub,
+  FetchHttpClient.layer,
+  AppSecretsEncryptionTestLayer,
+);
 
 const fetcherLayers = Layer.mergeAll(
   GithubReferences.Default.pipe(Layer.provide(providerDependencies)),

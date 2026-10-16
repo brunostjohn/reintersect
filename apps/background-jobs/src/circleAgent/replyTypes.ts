@@ -1,4 +1,4 @@
-import type { AgentBlockAttrs } from "@reintersect/tiptap/isomorphic";
+import type { AgentBlockAttrs, IntegrationBlockAttrs } from "@reintersect/tiptap/isomorphic";
 import type { Option } from "effect";
 import { Data, Schema } from "effect";
 
@@ -52,6 +52,7 @@ export type ReplyFooterEntry = Data.TaggedEnum<{
   memoryChangeFailed: { readonly kind: MemoryChangeKind };
   line: { readonly text: string };
   call: { readonly url: string };
+  integrationBlock: { readonly attrs: IntegrationBlockAttrs };
 }>;
 
 export const ReplyFooterEntry = Data.taggedEnum<ReplyFooterEntry>();

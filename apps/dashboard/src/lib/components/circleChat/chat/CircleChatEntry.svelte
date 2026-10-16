@@ -114,7 +114,7 @@
           labelled: label !== null,
           kind: row.kind,
           grouped,
-          replying: row.kind === "message" && row.replyTo !== null,
+          replying: row.kind === "message" && (row.replyTo !== null || row.invocation != null),
         })}
       />
     {/if}

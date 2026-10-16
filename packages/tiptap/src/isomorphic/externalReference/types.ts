@@ -14,6 +14,7 @@ export type ReferenceNodeForm = Exclude<ReferenceDisplay, "link">;
 
 export interface ReferenceNodeOccurrence {
   readonly provider: ExternalReferenceAttrs["provider"];
+  readonly identifier: string;
   readonly url: string;
   readonly title: string | null;
   readonly form: ReferenceNodeForm;

@@ -1,7 +1,7 @@
 import { Array, Effect, HashSet, pipe } from "effect";
 import { buildScopedKey, RedisClientService } from "#services/redis";
 
-export const MEILISEARCH_SEARCH_RULES_VERSION = 9;
+export const MEILISEARCH_SEARCH_RULES_VERSION = 10;
 
 export const meilisearchTokenKey = (memberId: string) =>
   `${buildScopedKey(`reintersect::{meilisearchTokens}::v${MEILISEARCH_SEARCH_RULES_VERSION}`)}::${memberId}`;

@@ -1,5 +1,5 @@
 import { m } from "@reintersect/copy/messages";
-import { internalToolkitSlug, isWebSearchToolkit } from "@reintersect/effect/schema";
+import { internalToolkitSlug, isWebSearchToolkit } from "@reintersect/effect/schema/integrations";
 import { useQuery } from "@tanstack/react-query";
 import { Effect } from "effect";
 import { eq } from "@/lib/effect/client";

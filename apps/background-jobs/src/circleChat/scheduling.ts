@@ -1,3 +1,9 @@
+import type {
+  AppConversationAgreedPayload,
+  AppConversationUpdatedPayload,
+  AppMessageFiledPayload,
+} from "#apps/events/schemas";
+import type { KeyedAppEvent } from "#apps/events/types";
 import type { CircleAgentTurnPayload } from "#circleAgent/turnRunTypes";
 import type { CallTopicsPayload } from "#circleChat/callTopics/schema";
 import type { ConversationStatusEventPayload } from "#circleChat/status/schema";
@@ -14,5 +20,8 @@ export class CircleChatScheduling extends Context.Tag(
     readonly statusEvent: Enqueue<ConversationStatusEventPayload>;
     readonly callTopics: Enqueue<CallTopicsPayload>;
     readonly agentTurn: Enqueue<CircleAgentTurnPayload>;
+    readonly appMessageFiled: Enqueue<KeyedAppEvent<AppMessageFiledPayload>>;
+    readonly appConversationUpdated: Enqueue<AppConversationUpdatedPayload>;
+    readonly appConversationAgreed: Enqueue<KeyedAppEvent<AppConversationAgreedPayload>>;
   }
 >() {}

@@ -6,8 +6,14 @@ import { PrismaService } from "@reintersect/database";
 import { Effect, Equal, Exit, Fiber, Layer, Option, Schema, TestClock } from "effect";
 import { LinearIssueSearchQuery } from "#schema/externalReferences/index";
 import { LinearAccountWorkspaceMismatch } from "#schema/externalReferences/linear";
+import { sealIntegrationSecrets } from "#services/integrations/secrets";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
+import { AppSecretsEncryptionTestLayer } from "#testFixtures/appSecretsEncryption";
 import { LinearIssues } from "./index";
+
+interface WorkspaceIntegrationRead {
+  readonly where: { readonly organizationId_provider: { readonly organizationId: string } };
+}
 
 const ISSUE = {
   identifier: "REI-123",
@@ -158,6 +164,7 @@ const fixture = (options: FixtureOptions = {}) => {
     } as unknown);
 
   return Layer.mergeAll(
+    AppSecretsEncryptionTestLayer,
     Layer.succeed(PrismaService, {
       integrationConnection: {
         findFirst: (args: unknown) => {
@@ -179,22 +186,32 @@ const fixture = (options: FixtureOptions = {}) => {
         },
       },
       workspaceIntegration: {
-        findUnique: (args: unknown) => {
+        findUnique: (args: WorkspaceIntegrationRead) => {
           options.onRead?.(args);
 
-          return Effect.succeed(
-            options.connected === false
-              ? null
-              : {
-                  status: "Active",
-                  accountExternalId: "linear_org_1",
-                  refreshFailedAt: options.refreshFailedAt ?? null,
-                  linearProviderSpecifics: {
-                    accessToken: "workspace-token",
-                    expiresAt: options.expiresAt ?? null,
-                    revokedAt: null,
+          return sealIntegrationSecrets(
+            {
+              tier: "workspace",
+              ownerId: args.where.organizationId_provider.organizationId,
+              provider: "Linear",
+            },
+            {
+              accessToken: "workspace-token",
+              expiresAt: options.expiresAt ?? null,
+              revokedAt: null,
+            },
+          ).pipe(
+            Effect.map((linearProviderSpecifics) =>
+              options.connected === false
+                ? null
+                : {
+                    status: "Active",
+                    accountExternalId: "linear_org_1",
+                    refreshFailedAt: options.refreshFailedAt ?? null,
+                    linearProviderSpecifics,
                   },
-                },
+            ),
+            Effect.provide(AppSecretsEncryptionTestLayer),
           );
         },
       },

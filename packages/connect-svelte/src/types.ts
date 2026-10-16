@@ -88,6 +88,8 @@ export type ViewCall = ViewResources["calls"][string];
 
 export type ViewCallPerson = ViewCall["people"][number];
 
+export type ViewIntegrationBlock = NonNullable<ViewResources["integrationBlocks"]>[string];
+
 export type ViewCallSummary = NonNullable<ViewCall["summary"]>;
 
 export type ViewCallRecap = Schema.Schema.Encoded<typeof ConnectViewCallRecapSchema>;

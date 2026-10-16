@@ -7,6 +7,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
+import { BlockRow } from "@/components/blocks/host/rowHost";
 import { DayDivider } from "@/components/dms/DayDivider";
 import { useDM } from "@/components/dms/dmContext";
 import { NewMessageDivider } from "@/components/dms/NewMessageDivider";
@@ -23,6 +24,8 @@ export type DMMessageReaction = ChatMessage["reactions"][number];
 const GROUP_WINDOW_MS = 300_000;
 
 const ENTERING_ANIMATION_MAX_AGE_MS = 5000;
+
+const BODY_INSET_PX = 76;
 
 const startsDay = (earlier: ChatMessage | undefined, later: ChatMessage) =>
   earlier === undefined || startOfDay(earlier.createdAt) !== startOfDay(later.createdAt);
@@ -106,7 +109,9 @@ export const MessageGroup = ({
                 ) : null}
               </View>
             ) : null}
-            <TiptapContent content={message.content as JSONContent} textClassName="text-body" />
+            <BlockRow rowKey={message.id} inset={BODY_INSET_PX} blocks={message.integrationBlocks}>
+              <TiptapContent content={message.content as JSONContent} textClassName="text-body" />
+            </BlockRow>
           </View>
         </View>
       </NativeContextMenu>

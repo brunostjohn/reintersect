@@ -156,6 +156,49 @@ describe("actorIdentity for apps", () => {
   });
 });
 
+const installedAppActor = {
+  id: "actor-install",
+  kind: "app" as const,
+  displayName: "Old name",
+  avatarUrl: null,
+  member: null,
+  appStream: null,
+  appInstall: {
+    app: { id: "app-1", name: "Acme Deploys", slug: "acme-deploys", iconAssetId: null },
+  },
+};
+
+describe("actorIdentity for installed apps", () => {
+  it("uses the current app name and no stream", () => {
+    const identity = actorIdentity(installedAppActor);
+
+    expect(identity).toMatchObject({ id: "actor-install", kind: "app", name: "Acme Deploys" });
+    expect(identity.firstName).toBe("Acme Deploys");
+    expect(identity.appStream).toStrictEqual(Option.none());
+    expect(identity.app).toStrictEqual(Option.some({ id: "app-1", name: "Acme Deploys" }));
+    expect(identity.memberId).toStrictEqual(Option.none());
+    expect(identity.avatar).toStrictEqual(Option.none());
+  });
+
+  it("maps the app icon to a storage key", () => {
+    const identity = actorIdentity({
+      ...installedAppActor,
+      appInstall: {
+        app: { ...installedAppActor.appInstall.app, iconAssetId: "appIcons/app-1/icon.png" },
+      },
+    });
+
+    expect(identity.avatar).toStrictEqual(
+      Option.some(ActorAvatar.StorageKey({ key: "appIcons/app-1/icon.png" })),
+    );
+  });
+
+  it("keeps the stream identity for app stream personas", () => {
+    expect(actorIdentity(appActor).app).toStrictEqual(Option.none());
+    expect(actorDisplayName(installedAppActor)).toBe("Acme Deploys");
+  });
+});
+
 describe("actorIdentity for the circle agent", () => {
   it("falls back to the product name with no member, user, avatar or stream", () => {
     const identity = actorIdentity(agentActor);
@@ -195,10 +238,13 @@ describe("actorIdentity defects", () => {
     );
   });
 
-  it("throws for an app actor without a stream", () => {
+  it("throws for an app actor without a stream or an install", () => {
     expect(() => actorIdentity({ ...appActor, appStream: null })).toThrow(
-      "App actor actor-app has no app stream row",
+      "App actor actor-app has no app stream or app install row",
     );
+    expect(() =>
+      actorIdentity({ ...appActor, appStream: null, appInstall: { app: null } }),
+    ).toThrow("App actor actor-app has no app stream or app install row");
   });
 });
 
@@ -231,6 +277,8 @@ describe("hasActorIdentitySource", () => {
     expect(hasActorIdentitySource({ ...memberActor, member: null })).toBe(false);
     expect(hasActorIdentitySource({ ...appActor, appStream: null })).toBe(false);
     expect(hasActorIdentitySource({ ...memberActor, member: null, appStream })).toBe(false);
+    expect(hasActorIdentitySource(installedAppActor)).toBe(true);
+    expect(hasActorIdentitySource({ ...installedAppActor, appInstall: { app: null } })).toBe(false);
   });
 });
 

@@ -1,9 +1,8 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
-import type {
-  TranscriptPendingClientTool,
-  TranscriptSummary,
-} from "@reintersect/database/agentTranscript";
+import type { TranscriptSummary } from "@reintersect/database/agentTranscript";
 import type { ConversationType } from "@reintersect/database/browser";
+import type { BlockedConnectionLineOptions } from "$lib/components/agents/integrations/connectionActivity";
+import type { IntegrationActivityNames } from "$lib/components/agents/integrations/integrationActivity";
 import type { PartActivity, ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import type {
   ChainPart,
@@ -20,6 +19,12 @@ import {
   isHarnessConversation,
 } from "$lib/components/agents/harness/harnessItems";
 import {
+  blockedConnectionLine,
+  connectionToolkitOf,
+  getConnectionActivity,
+} from "$lib/components/agents/integrations/connectionActivity";
+import { integrationPartActivityOf } from "$lib/components/agents/integrations/integrationActivity";
+import {
   getChainConnectedSlugs,
   getChainHarnessStepCount,
   getChainQuestionCount,
@@ -34,7 +39,6 @@ import {
   progressUpdateText,
 } from "$lib/components/agents/messages/executeParts";
 import {
-  getConnectionActivity,
   getMultiExecuteActivity,
   getMultiExecuteToolSlugs,
   getReasoningActivity,
@@ -160,6 +164,8 @@ interface ActivityLabelOptions {
   readonly entries: ToolMetadataEntry[];
   readonly metadataReady: boolean;
   readonly toolkitName?: (slug: string) => string | undefined;
+  readonly connectorName?: (connectorId: string) => string | undefined;
+  readonly integrationNames?: (slug: string) => IntegrationActivityNames;
 }
 
 type StepLineOptions = ActivityLabelOptions & Pick<RunSourceOptions, "conversationType">;
@@ -176,9 +182,12 @@ const providersFor = (toolSlugs: string[], entries: ToolMetadataEntry[]) =>
 
 const partActivity = (
   part: ViewChainPart,
-  { entries, metadataReady, toolkitName }: ActivityLabelOptions,
+  { entries, metadataReady, toolkitName, connectorName, integrationNames }: ActivityLabelOptions,
 ): PartActivity => {
   const codingPart = getCodingToolPart(part);
+  const integration = integrationPartActivityOf(part, integrationNames);
+
+  if (Option.isSome(integration)) return integration.value;
 
   if (codingPart) {
     return {
@@ -200,15 +209,8 @@ const partActivity = (
         metadataReady,
       });
     }
-    case "tool-createConnection": {
-      const slug = part.state === "input-streaming" ? undefined : part.input?.toolkitSlug;
-      const name = slug === undefined ? undefined : toolkitName?.(slug);
-
-      return getConnectionActivity(
-        part,
-        slug !== undefined && name !== undefined ? { slug, name } : undefined,
-      );
-    }
+    case "tool-createConnection":
+      return getConnectionActivity(part, connectionToolkitOf(part, { toolkitName, connectorName }));
     default:
       return (
         getChainPartActivity(part) ?? { icon: { type: "dot" }, label: m.common_status_working() }
@@ -297,36 +299,16 @@ export const getRunningLine = ({ message, summary, ...options }: RunningLineOpti
   persistedProgressLine(summary) ??
   persistedActivityLine(summary, options);
 
-const ConnectionInput = Schema.Struct({ toolkitSlug: Schema.String });
-
 const QuestionsInput = Schema.Struct({
   questions: Schema.Array(Schema.Struct({ title: Schema.String })),
 });
 
-export const getPendingConnectionSlug = (tool: TranscriptPendingClientTool | undefined) =>
-  pipe(
-    Option.fromNullable(tool),
-    Option.filter(({ type }) => type === "tool-createConnection"),
-    Option.flatMap(({ input }) => Schema.decodeUnknownOption(ConnectionInput)(input)),
-    Option.map(({ toolkitSlug }) => toolkitSlug),
-    Option.getOrUndefined,
-  );
+export const getBlockedLine = (options: BlockedConnectionLineOptions) => {
+  const { tool } = options;
 
-interface BlockedLineOptions {
-  readonly tool: TranscriptPendingClientTool;
-  readonly toolkitName: string | undefined;
-}
-
-export const getBlockedLine = ({ tool, toolkitName }: BlockedLineOptions) => {
   switch (tool.type) {
-    case "tool-createConnection": {
-      const slug = getPendingConnectionSlug(tool);
-
-      return {
-        text: m.circles_run_needs_access({ app: toolkitName ?? slug ?? m.common_labels_an_app() }),
-        key: `blocked:connection:${slug ?? ""}`,
-      };
-    }
+    case "tool-createConnection":
+      return blockedConnectionLine(options);
     case "tool-multiChoice": {
       const title = pipe(
         Schema.decodeUnknownOption(QuestionsInput)(tool.input),

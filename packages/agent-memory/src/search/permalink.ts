@@ -38,6 +38,10 @@ export interface MemoryCallLink {
   readonly post: MemoryCallPostLink | null;
 }
 
+export interface MemoryAppInstallLink {
+  readonly app: { readonly name: string };
+}
+
 export interface MemoryProvenanceLink {
   readonly sourceKind: MemorySourceKind;
   readonly codingSession: MemoryCodingSessionLink | null;
@@ -54,12 +58,20 @@ export interface MemoryProvenanceLink {
   readonly callSegmentStartMs?: number | null;
   readonly externalRef?: string | null;
   readonly externalUrl?: string | null;
+  readonly externalTitle?: string | null;
+  readonly appInstall?: MemoryAppInstallLink | null;
 }
+
+export const MEMORY_APP_SOURCE_SELECT = {
+  externalTitle: true,
+  appInstall: { select: { app: { select: { name: true } } } },
+} as const satisfies Prisma.AgentMemoryProvenanceSelect;
 
 export const MEMORY_SOURCE_LINK_SELECT = {
   sourceKind: true,
   externalRef: true,
   externalUrl: true,
+  ...MEMORY_APP_SOURCE_SELECT,
   quote: true,
   observedAt: true,
   codingSession: { select: { host: true, repositoryFullName: true } },
@@ -95,6 +107,8 @@ const memoryCodingSessionLabel = ({ host, repositoryFullName }: MemoryCodingSess
 const DEFAULT_CONVERSATION_LABEL = "Conversation";
 
 const DEFAULT_CONNECTOR_LABEL = "Connector";
+
+const DEFAULT_APP_LABEL = "an app";
 
 const GITHUB_PULL_REQUEST_PREFIX = "github:pr:";
 
@@ -139,6 +153,7 @@ const SOURCE_VIEW = {
   connector: { link: "connector", label: null },
   fileUpload: { link: "document", label: "Document" },
   directMessage: { link: "directMessage", label: "Direct message" },
+  app: { link: "app", label: null },
 } as const satisfies Record<MemorySourceKind, MemorySourceView>;
 
 export const memorySourceLinkKind = (sourceKind: MemorySourceKind) => SOURCE_VIEW[sourceKind].link;
@@ -207,6 +222,9 @@ const fallbackLabel = ({ codingSession, conversation, sourceKind }: MemoryProven
     : DEFAULT_CONVERSATION_LABEL;
 };
 
+const appSourceLabel = ({ appInstall, externalTitle }: MemoryProvenanceLink) =>
+  `${externalTitle ?? "Remembered"} via ${appInstall?.app.name ?? DEFAULT_APP_LABEL}`;
+
 const connectorResourceLabel = (resource: MemoryConnectorResourceLink) =>
   resource.state === null ? resource.title : `${resource.title} (${resource.state})`;
 
@@ -242,5 +260,6 @@ export const memorySourceLabel = (link: MemoryProvenanceLink) =>
     Match.when("call", () =>
       link.call === null ? standardLabel(link) : callLabel(link.call, link.callSegmentStartMs),
     ),
+    Match.when("app", () => appSourceLabel(link)),
     Match.orElse(() => standardLabel(link)),
   );

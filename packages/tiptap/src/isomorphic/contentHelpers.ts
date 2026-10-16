@@ -5,6 +5,7 @@ import { Array, Option, pipe, Schema } from "effect";
 import { AGENT_BLOCK } from "#isomorphic/agentBlock/attrs.ts";
 import { customEmojiAttrsOption } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
+import { INTEGRATION_BLOCK } from "#isomorphic/integrationBlock/attrs.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { hasIncompletePoll } from "#isomorphic/poll/content.ts";
 import { isQuoteNode } from "#isomorphic/quote/attrs.ts";
@@ -133,6 +134,7 @@ const INTERACTIVE_NODES = [
   "quote",
   "referenceBlock",
   AGENT_BLOCK,
+  INTEGRATION_BLOCK,
   "poll",
   "video",
   "videoMoment",
@@ -334,6 +336,7 @@ export const getReferenceNodes = (
         Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(node.attrs),
         Option.map((attrs) => ({
           provider: attrs.provider,
+          identifier: attrs.identifier,
           url: attrs.url,
           title: attrs.title,
           form: node.type === "referenceBlock" ? ("block" as const) : ("chip" as const),

@@ -20,6 +20,10 @@
   <ReplyDropdownContentsPlayground isSubReply />
 </Story>
 
+<Story name="With app actions">
+  <ReplyDropdownContentsPlayground appActions />
+</Story>
+
 <Story name="Right-click menu">
   <ReplyDropdownContentsPlayground menu="contextMenu" />
 </Story>

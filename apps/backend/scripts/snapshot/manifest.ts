@@ -93,6 +93,9 @@ const CONNECT_PEERS = `SELECT id FROM "TeamConnectionPeer" WHERE "connectionId" 
 const ON_EXPORTED_MESSAGE = `("dmMessageId" IS NULL OR "dmMessageId" IN (${CHAT_MESSAGES})) AND ("chatMessageId" IS NULL OR "chatMessageId" IN (${COMMENTS}))`;
 const OWNED_PROMISES = `"ownerMemberId" IN (${MEMBERS}) AND ${ON_EXPORTED_MESSAGE} AND ("teamId" IS NULL OR "teamId" IN (${TEAMS}))`;
 const PROMISES = `SELECT id FROM "MemberPromise" WHERE ${OWNED_PROMISES}`;
+const APP_INSTALLS = 'SELECT id FROM "AppInstall" WHERE "organizationId" = $1';
+const INSTALLED_APPS = 'SELECT "appId" FROM "AppInstall" WHERE "organizationId" = $1';
+const INSTALLED_VERSIONS = `SELECT "versionId" FROM "AppInstall" WHERE "organizationId" = $1 UNION SELECT "pinnedVersionId" FROM "AppInstall" WHERE "organizationId" = $1 AND "pinnedVersionId" IS NOT NULL`;
 
 export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   MIGRATIONS_TABLE,
@@ -192,6 +195,33 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "ActivityItem",
   "MemberActivityState",
   "MemberBrief",
+  "AppSecret",
+  "AppEnvVar",
+  "AppInstallConfig",
+  "AppAuthorizationCode",
+  "AppDomain",
+  "AppGithubTrust",
+  "AppDelivery",
+  "AppInvocation",
+  "AppInvocationToken",
+  "AppEventSubscription",
+  "AppSearchObject",
+  "AppPublishRequest",
+  "IntegrationBlock",
+  "IntegrationBlockData",
+  "IntegrationBlockActionRef",
+  "IntegrationBlockViewerValue",
+  "IntegrationBlockAudienceSlot",
+  "IntegrationBlockAudienceMember",
+  "IntegrationBlockTally",
+  "IntegrationBlockMirror",
+  "McpConnector",
+  "McpConnectorSecret",
+  "McpConnection",
+  "McpConnectionSecret",
+  "McpClientRegistration",
+  "AgentToolApproval",
+  "ConnectorResourceMemberAccess",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -239,6 +269,30 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "Team", where: '"orgId" = $1' },
   { table: "AppStream", where: `"teamId" IN (${TEAMS})` },
   {
+    table: "App",
+    where: `id IN (${INSTALLED_APPS})`,
+    overrides: {
+      organizationId: "$1::text",
+      ownerMemberId: `(CASE WHEN "ownerMemberId" IN (${MEMBERS}) THEN "ownerMemberId" END)`,
+      endpointUrl: "NULL",
+    },
+  },
+  {
+    table: "AppVersion",
+    where: `id IN (${INSTALLED_VERSIONS})`,
+    overrides: {
+      createdByMemberId: `(CASE WHEN "createdByMemberId" IN (${MEMBERS}) THEN "createdByMemberId" END)`,
+    },
+  },
+  {
+    table: "AppInstall",
+    where: ORGANIZATION_OWNED,
+    overrides: {
+      status: `(CASE WHEN "status"::text = 'Revoked' THEN 'Revoked' ELSE 'Suspended' END)${ENUM_CAST_TOKEN}`,
+      installedByMemberId: `(CASE WHEN "installedByMemberId" IN (${MEMBERS}) THEN "installedByMemberId" END)`,
+    },
+  },
+  {
     table: "TeamConnection",
     where: `id IN (${CONNECTIONS})`,
     overrides: {
@@ -257,7 +311,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   },
   {
     table: "Actor",
-    where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS}) OR id IN (${SLACK_IMPORTED_ACTORS}) OR "kind" = 'agent' OR "sourcePeerId" IN (${CONNECT_PEERS})`,
+    where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS}) OR "appInstallId" IN (${APP_INSTALLS}) OR id IN (${SLACK_IMPORTED_ACTORS}) OR "kind" = 'agent' OR "sourcePeerId" IN (${CONNECT_PEERS})`,
     overrides: {
       claimedByMemberId: `(CASE WHEN "claimedByMemberId" IN (${MEMBERS}) THEN "claimedByMemberId" END)`,
     },

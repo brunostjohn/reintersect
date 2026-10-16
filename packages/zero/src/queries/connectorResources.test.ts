@@ -4,8 +4,12 @@ import type {
 } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
@@ -321,6 +325,103 @@ describe("connectorResources.search", () => {
         expect(
           yield* search({ query: "retry" }, { ...ctx, memberId: sandboxMember.id }),
         ).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("restricted integration references", () => {
+  const INTEGRATION_REF = "integration:app_1:deployment:dpl_1";
+  const fabia = { memberId: FABIA_MEMBER_ID, userId: FABIA_USER_ID, orgId: REINTERSECT_ORG_ID };
+  const austin = { memberId: AUSTIN_MEMBER_ID, userId: AUSTIN_USER_ID, orgId: REINTERSECT_ORG_ID };
+
+  const seedIntegration = (restricted: boolean) =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      return yield* db.connectorResource.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          provider: "Integration",
+          externalRef: INTEGRATION_REF,
+          url: "https://deploys.example.com/acme/web/dpl_1",
+          title: "web: dpl_1",
+          description: "Deployment dpl_1 is building.",
+          restricted,
+          details: { _tag: "integration", access: "granted", visibility: "restricted" },
+        },
+      });
+    });
+
+  const recordAccess = (connectorResourceId: string, memberId: string, granted: boolean) =>
+    Effect.flatMap(PrismaService, (db) =>
+      db.connectorResourceMemberAccess.create({
+        data: { connectorResourceId, memberId, granted, checkedAt: new Date() },
+      }),
+    );
+
+  const lookup = { externalRef: INTEGRATION_REF, provider: "Integration" as const };
+
+  it.effect(
+    "serves a restricted row only to members whose own resolve was granted",
+    () =>
+      Effect.gen(function* () {
+        const row = yield* seedIntegration(true);
+
+        yield* recordAccess(row.id, BRUNO_MEMBER_ID, true);
+        yield* recordAccess(row.id, FABIA_MEMBER_ID, false);
+
+        expect((yield* byRef(lookup))?.id).toBe(row.id);
+        expect(yield* byRef(lookup, fabia)).toBeUndefined();
+        expect(yield* byRef(lookup, austin)).toBeUndefined();
+        expect(
+          yield* byRefs({ externalRefs: [INTEGRATION_REF], provider: "Integration" }, fabia),
+        ).toEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "answers an app reference by its identity only, never by another app's row for the same url",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const row = yield* seedIntegration(false);
+        const otherApp = yield* db.connectorResource.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            provider: "Integration",
+            externalRef: "integration:app_dev:deployment:dpl_1",
+            url: row.url,
+            title: "Replaced title",
+            description: "Replaced summary",
+            restricted: false,
+            details: { _tag: "integration", access: "granted", visibility: "public" },
+          },
+        });
+
+        const found = yield* byRef({ ...lookup, url: row.url });
+        const missing = yield* byRef({
+          externalRef: "integration:app_2:deployment:dpl_1",
+          provider: "Integration",
+          url: row.url,
+        });
+
+        expect(found?.id).toBe(row.id);
+        expect(found?.id).not.toBe(otherApp.id);
+        expect(missing).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "serves a public row to every workspace member",
+    () =>
+      Effect.gen(function* () {
+        const row = yield* seedIntegration(false);
+
+        expect((yield* byRef(lookup, austin))?.id).toBe(row.id);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

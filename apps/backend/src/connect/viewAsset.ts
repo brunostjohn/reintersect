@@ -15,6 +15,7 @@ import { requestedVariantSelector, resolveAttachmentVariant } from "#utils/asset
 import { issueFileDownloadUrl } from "#utils/fileDownload";
 import { READ_ONLY_LINK_CONNECTION_WHERE } from "./link";
 import { consumeConnectBudget } from "./rateLimit";
+import { loadVisibleBlockFiles } from "./viewBlockFiles";
 import { rejectInvalidViewKey, VIEW_LINK_PEERS, viewLinkState } from "./viewContext";
 import { loadVisibleFiles } from "./viewFiles";
 
@@ -199,12 +200,12 @@ export const serveViewAsset = Effect.fn("connect.view.asset")(function* ({
     verify: (linkNonce) => verifyViewAssetKey({ nonce: linkNonce, fileId, key }),
   });
 
-  const { file } = yield* loadVisibleFiles({
-    visibility: scope.visibility,
-    orgId: scope.orgId,
-    fileIds: [fileId],
-  }).pipe(
+  const visible = { visibility: scope.visibility, orgId: scope.orgId, fileIds: [fileId] };
+  const { file } = yield* loadVisibleFiles(visible).pipe(
     Effect.flatMap((files) => HashMap.get(files, fileId)),
+    Effect.catchTag("NoSuchElementException", () =>
+      Effect.flatMap(loadVisibleBlockFiles(visible), (files) => HashMap.get(files, fileId)),
+    ),
     Effect.catchTag("NoSuchElementException", () => Effect.fail(assetNotFound())),
   );
   const query = viewAssetQuery(request.url);

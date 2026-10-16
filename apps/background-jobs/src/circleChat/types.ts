@@ -113,12 +113,19 @@ export interface BurstFollowUp {
   readonly messageIds: ReadonlyArray<string>;
 }
 
+export interface FiledFollowUp {
+  readonly messageId: string;
+  readonly fromPostId: string | null;
+  readonly toPostId: string | null;
+}
+
 export interface PlacementFollowUps {
   readonly recheck: Option.Option<RecheckFollowUp>;
   readonly cardRefresh: ReadonlyArray<string>;
   readonly memoryExtraction: ReadonlyArray<string>;
   readonly searchSync: ReadonlyArray<string>;
   readonly burstNotifications: ReadonlyArray<BurstFollowUp>;
+  readonly filed: ReadonlyArray<FiledFollowUp>;
   readonly continuePlacement: boolean;
   readonly promises: boolean;
 }

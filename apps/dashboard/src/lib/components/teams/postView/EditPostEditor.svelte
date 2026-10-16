@@ -6,6 +6,7 @@
   import {
     createTiptap,
     getContentStatus,
+    setIntegrationInsertTarget,
     Tiptap,
     trimJsonContent,
   } from "@reintersect/tiptap-svelte";
@@ -49,6 +50,7 @@
   const awaitingPolls = $derived(originallyHadPolls && !polls.complete);
   let confirmRemoval = $state(false);
 
+  setIntegrationInsertTarget(() => ({ kind: "circle", circleId: teamId, conversationId: postId }));
   // svelte-ignore state_referenced_locally -- these props select create-time editor content
   const titleEditor = createTiptap({
     type: "title",

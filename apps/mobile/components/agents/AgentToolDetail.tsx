@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { webSearchCallSources } from "@reintersect/background-jobs/ai";
 import { m } from "@reintersect/copy/messages";
+import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema/connectorTools";
 import { Text } from "@reintersect/ui-react-native";
-import { Array as Arr, Schema } from "effect";
+import { Array as Arr, Option, Schema } from "effect";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, View } from "react-native";
 import { AgentDiff } from "@/components/agents/AgentDiff";
@@ -31,12 +32,15 @@ import {
   Todos,
 } from "@/components/agents/AgentToolOutputSchemas";
 import { toolPartName } from "@/components/agents/agentActivityMeta";
+import { SearchConnectorDetail } from "@/components/agents/connectors/AgentSearchConnector";
 import { hasCodingLabel } from "@/lib/agents/codingLabels";
 import { codingTodosOf } from "@/lib/agents/codingTodoLabels";
+import { toolSearchViewOf } from "@/lib/agents/connectorSearch";
 
 export interface AgentActivityPart {
   type: string;
   state: string;
+  preliminary?: boolean;
   toolName?: string;
   input?: unknown;
   output?: unknown;
@@ -243,7 +247,12 @@ export const useAgentToolDetail = (part: AgentActivityPart): ReactNode => {
             ))
           : null;
       }
-      case "ExecuteConnectorTools": {
+      case CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS:
+        return Option.match(toolSearchViewOf(part.output), {
+          onNone: () => null,
+          onSome: (view) => <SearchConnectorDetail view={view} />,
+        });
+      case CONNECTOR_TOOL_NAMES.COMPOSIO_MULTI_EXECUTE_TOOL: {
         const calls = webSearchCallSources(part);
         return calls.length > 0
           ? calls

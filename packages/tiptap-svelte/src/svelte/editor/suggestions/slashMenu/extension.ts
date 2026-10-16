@@ -9,7 +9,6 @@ import Fuse from "fuse.js";
 import { useSuggestionState } from "#svelte/editor/editorExtensions/index.ts";
 import {
   consumeSuggestionKeydown,
-  fallbackClientRect,
   getSuggestionAppendTarget,
   updateFloatingPosition,
 } from "#svelte/editor/suggestions/floatingPosition.ts";
@@ -19,8 +18,19 @@ import { canInsertTable } from "#svelte/nodes/table/limits.ts";
 import { tableSlashItem } from "#svelte/nodes/table/slashItem.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import { blocks } from "./blocks";
+import {
+  getIntegrationCommandHost,
+  getIntegrationInsertTarget,
+  getIntegrationSlashAdapter,
+  integrationCommandItems,
+  integrationSearchFor,
+  integrationSlashItems,
+  withExactCommandFirst,
+} from "./integration";
+import { SLASH_MENU_FRAME_WIDTH_PROPERTY, slashMenuAnchor, slashMenuFrameWidth } from "./menuFrame";
 import { referenceSearchFor, referenceSlashCommands } from "./referenceCommands";
 import SlashSuggestion from "./SlashSuggestion.svelte";
+import { slashMenuSegments } from "./segments";
 
 export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
   name: "SlashCommand", // i18n-ignore: extension name
@@ -37,6 +47,28 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
   addProseMirrorPlugins() {
     const { menuLabel, dismissWhenEmpty, contexts } = this.options;
     const adapter = getExternalReferenceAdapter(contexts);
+    const integrations = getIntegrationSlashAdapter(contexts);
+    const isSearchQuery = (query: string) =>
+      referenceSearchFor(query) !== undefined ||
+      integrationSearchFor(integrations, query) !== undefined;
+    const availableItems = () => {
+      const availability = { adapter, zero: contexts.has(ZERO_CONTEXT_KEY) };
+
+      return [
+        ...this.options.items,
+        ...(this.editor.schema.nodes.poll ? [pollSlashItem] : []),
+        ...(canInsertTable(this.editor.state) ? [tableSlashItem] : []),
+        ...referenceSlashCommands
+          .filter((command) => command.available(availability))
+          .map(({ item }) => item),
+        ...integrationCommandItems(getIntegrationCommandHost(contexts)),
+        ...integrationSlashItems({
+          adapter: integrations,
+          editor: this.editor,
+          target: getIntegrationInsertTarget(contexts),
+        }),
+      ].filter(({ available }) => available?.() !== false);
+    };
 
     return [
       Suggestion({
@@ -52,25 +84,20 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
         },
         editor: this.editor,
         items: ({ query }) => {
-          const availability = { adapter, zero: contexts.has(ZERO_CONTEXT_KEY) };
-          const availableItems = [
-            ...this.options.items,
-            ...(this.editor.schema.nodes.poll ? [pollSlashItem] : []),
-            ...(canInsertTable(this.editor.state) ? [tableSlashItem] : []),
-            ...referenceSlashCommands
-              .filter((command) => command.available(availability))
-              .map(({ item }) => item),
-          ].filter(({ available }) => available?.() !== false);
+          const available = availableItems();
 
           return query.trim() === ""
-            ? availableItems
-            : new Fuse(availableItems, {
-                includeScore: true,
-                keys: ["title", { name: "alias", weight: 2 }],
-              })
-                .search(query)
-                .sort(({ score: scoreA }, { score: scoreB }) => (scoreA ?? 0) - (scoreB ?? 0))
-                .map(({ item }) => item);
+            ? available
+            : withExactCommandFirst(
+                new Fuse(available, {
+                  includeScore: true,
+                  keys: ["title", { name: "alias", weight: 2 }],
+                })
+                  .search(query)
+                  .sort(({ score: scoreA }, { score: scoreB }) => (scoreA ?? 0) - (scoreB ?? 0))
+                  .map(({ item }) => item),
+                query,
+              );
         },
         shouldShow: ({ editor }) => editor.isFocused,
         render: () => {
@@ -88,7 +115,16 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
           let currentRange: Range = { from: 0, to: 0 };
           const reference: VirtualElement = {
             contextElement: editor.view.dom,
-            getBoundingClientRect: () => currentClientRect?.() ?? fallbackClientRect(),
+            getBoundingClientRect: () =>
+              slashMenuAnchor({ dom: editor.view.dom, caret: currentClientRect?.() ?? null }),
+          };
+
+          const place = (element: HTMLElement) => {
+            element.style.setProperty(
+              SLASH_MENU_FRAME_WIDTH_PROPERTY,
+              slashMenuFrameWidth(editor.view.dom),
+            );
+            updateFloatingPosition(reference, element);
           };
 
           const dismissSuggestion = () => {
@@ -125,6 +161,7 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
                   range: currentRange,
                   menuLabel,
                   query: props.query,
+                  segments: slashMenuSegments(availableItems()),
                   onNoResultsSelect: dismissSuggestion,
                 },
               });
@@ -134,7 +171,7 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
               suggestionState.attachSuggestion(suggestionId, true);
 
               if (
-                referenceSearchFor(props.query) === undefined &&
+                !isSearchQuery(props.query) &&
                 props.items.length === 0 &&
                 (dismissWhenEmpty || props.query.includes(" "))
               ) {
@@ -149,10 +186,10 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
               currentClientRect = props.clientRect;
               cleanupAutoUpdate = autoUpdate(reference, container, () => {
                 if (container) {
-                  updateFloatingPosition(reference, container);
+                  place(container);
                 }
               });
-              updateFloatingPosition(reference, container);
+              place(container);
             },
 
             onKeyDown(props) {
@@ -168,7 +205,7 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
               }
 
               if (
-                referenceSearchFor(props.query) === undefined &&
+                !isSearchQuery(props.query) &&
                 props.items.length === 0 &&
                 (dismissWhenEmpty || props.query.includes(" "))
               ) {
@@ -178,13 +215,16 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
 
               syncItems(props.items);
               syncRange(props.range);
-              renderer?.updateProps({ query: props.query });
+              renderer?.updateProps({
+                query: props.query,
+                segments: slashMenuSegments(availableItems()),
+              });
               suggestionState.setIsOpen(suggestionId, true);
 
               currentClientRect = props.clientRect;
               if (container) {
                 container.style.display = "";
-                updateFloatingPosition(reference, container);
+                place(container);
               }
             },
 

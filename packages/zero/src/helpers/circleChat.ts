@@ -9,6 +9,7 @@ import {
 } from "./agentConversation";
 import { executeConversationsChip, withConversationFilter } from "./agentConversationQuery";
 import { commentReactions } from "./comment";
+import { circleHostedBlockMirrors, circleHostedBlocks } from "./integrationBlock";
 import { inAccessibleTeam, inAccessibleTeamBySession, postReactions } from "./post";
 import { ilikeContains } from "./search";
 import { hasAccess } from "./team";
@@ -92,17 +93,23 @@ const withProactive =
         card.whereExists("team", hasAccess(ctx)).related("team"),
       );
 
+export const withAppInvocationHeader = <TReturn>(q: Query<"appInvocation", LiveSchema, TReturn>) =>
+  q.related("invoker", (member) => member.related("user")).related("app");
+
 const withMessageBody =
-  (teamId: string) =>
+  (scope: CircleChatScope) =>
   <TReturn>(q: Query<"teamMessageBoardPostComment", LiveSchema, TReturn>) =>
     q
       .related("author", withActorIdentity)
       .related("reactions", commentReactions)
       .related("attachments", uploadedAttachments)
       .related("hint", (hint) => hint.where("status", "=", "answered"))
+      .related("appInvocationResult", withAppInvocationHeader)
+      .related("integrationBlocks", circleHostedBlocks(scope))
+      .related("integrationBlockMirrors", circleHostedBlockMirrors(scope))
       .related("replyToMessage", (reply) =>
         reply
-          .where("teamId", "=", teamId)
+          .where("teamId", "=", scope.teamId)
           .related("author", withActorIdentity)
           .related("streamEntry"),
       );
@@ -110,7 +117,7 @@ const withMessageBody =
 export const withChatMessage =
   ({ ctx, teamId }: CircleChatScope) =>
   <TReturn>(q: Query<"teamMessageBoardPostComment", LiveSchema, TReturn>) =>
-    withMessageBody(teamId)(q.where("teamId", "=", teamId))
+    withMessageBody({ ctx, teamId })(q.where("teamId", "=", teamId))
       .related("proactive", withProactive(ctx))
       .related("continuedInConversations", (run) =>
         executeConversationsChip(ctx)(run).related("member", (member) =>
@@ -152,7 +159,7 @@ export const withPaneEvent =
   ({ ctx, teamId }: CircleChatScope) =>
   <T extends Query<"teamMessageBoardPostEvent", LiveSchema>>(q: T) =>
     q
-      .related("reply", (reply) => withMessageBody(teamId)(reply).related("streamEntry"))
+      .related("reply", (reply) => withMessageBody({ ctx, teamId })(reply).related("streamEntry"))
       .related("sourcePost", (post) => post.related("team"))
       .related("sourceComment", (comment) => comment.related("author", withActorIdentity))
       .related("agentConversation", accessibleNarrowedAgentConversation(ctx))

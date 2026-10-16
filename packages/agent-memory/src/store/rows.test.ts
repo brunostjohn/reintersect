@@ -90,9 +90,11 @@ describe("memoryProvenanceColumns", () => {
       decisionId: null,
       externalRef: null,
       externalUrl: null,
+      externalTitle: null,
       connectorResourceId: null,
       fileUploadId: "upl_7",
       memberChatMessageId: null,
+      appInstallId: null,
       callId: null,
       callTranscriptVersion: null,
       callSegmentSeq: null,
@@ -153,6 +155,43 @@ describe("memoryProvenanceColumns", () => {
     });
 
     expect(columns.fileUploadId).toBeNull();
+  });
+
+  it("writes an app source with its install, page and title", () => {
+    expect(
+      memoryProvenanceColumns({
+        source: {
+          sourceKind: "app",
+          appInstallId: "install_9",
+          nonce: "nonce_1",
+          externalUrl: "https://tracker.example.com/tickets/42",
+          externalTitle: "Ticket 42",
+        },
+        authorMemberId: null,
+        observedAt: OBSERVED_AT,
+        quote: null,
+      }),
+    ).toMatchObject({
+      sourceKind: "app",
+      sourceKey: "app:install_9:nonce_1",
+      appInstallId: "install_9",
+      externalUrl: "https://tracker.example.com/tickets/42",
+      externalTitle: "Ticket 42",
+      externalRef: null,
+      conversationId: null,
+      postId: null,
+    });
+  });
+
+  it("leaves the app columns empty for other sources", () => {
+    const columns = memoryProvenanceColumns({
+      source: { sourceKind: "post", postId: "post_5m1" },
+      authorMemberId: null,
+      observedAt: OBSERVED_AT,
+      quote: null,
+    });
+
+    expect(columns).toMatchObject({ appInstallId: null, externalTitle: null });
   });
 });
 

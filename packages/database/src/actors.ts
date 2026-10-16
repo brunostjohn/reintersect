@@ -28,6 +28,9 @@ export const ACTOR_IDENTITY_SELECT = {
   sourcePeer: {
     select: { id: true, kind: true, displayName: true, avatarUrl: true },
   },
+  appInstall: {
+    select: { app: { select: { id: true, name: true, slug: true, iconAssetId: true } } },
+  },
 } satisfies Prisma.ActorSelect;
 
 export type ActorIdentityRow = Prisma.ActorGetPayload<{ select: typeof ACTOR_IDENTITY_SELECT }>;

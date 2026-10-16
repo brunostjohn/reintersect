@@ -1,0 +1,93 @@
+---
+title: "Agent tools and approvals"
+description: "How agents get tools from installed apps and MCP servers, when a call needs a member's approval, how approvals and MCP input requests are stored and answered, and how app output is fenced."
+---
+
+Agents in Reintersect chat, in Claude Code and Codex conversations, and in circle agent turns can
+use installed apps and the member's MCP connections as tools. The tools are built in
+`apps/background-jobs/src/ai/tools/integrations`; the approval gate is
+`apps/background-jobs/src/ai/approvals`; decisions and input answers arrive through
+`AgentApprovalsRPC` (`apps/backend/src/agentApprovals`). Everything is behind the `integrations`
+flag.
+
+## Tools
+
+| Tool | From | Does |
+| --- | --- | --- |
+| `integration_insert_<slug>_<type>` | An insertable block type of an installed app | Prepares a block from props (`block.insert`). In chat it returns a preview card the member places; in a reply host it places the block in that conversation, after checking the circle is writable. |
+| `integration_action_<slug>_<type>_<action>` | An action declared with `agent: true` | Runs the action on a block the agent read (`blockId` from `GetConversation`), through `dispatchIntegrationBlockAction` as the member. |
+| `mcp_<slug>__<tool>` | An allowed tool on one of the member's MCP connections | Calls the tool with a 2 minute timeout; results over 40,000 characters are cut. |
+
+Keys from a development install end in `_dev`. Keys longer than 64 characters are cut and suffixed
+with an 8 character hash. `blockTexts.ts` gives `GetConversation` the agent text of live blocks so
+the agent can see them and their `blockId`.
+
+Agent chat turns (`runAgent`, `runHarnessAgent`) load tools attended. Circle agent turns load them
+unattended: every tool that would need approval is left out, and in a connected circle the MCP tools
+are left out too (`personalConnections: false`). Claude Code and Codex conversations freeze their
+tool set at the first turn, so apps installed later reach only new conversations (see
+[AI](/architecture/ai)).
+
+## When a call needs approval
+
+| Tool | Needs approval when |
+| --- | --- |
+| App insert | The install is a development install. |
+| App action | Unless the install is a workspace install and the action is `readOnly`, and the action is not `destructive` and has no `input`. Development installs always ask. |
+| MCP tool | The connector's per-tool policy (`requiresApprovalOf` in `services/mcp/client/policy.ts`): `always`, `never` (ignored for destructive tools), or `default`, which asks unless the tool is read-only and declares `openWorldHint: false`. |
+
+MCP tools are only offered when allowed on the connector and still matching what was consented: a
+tool that became writable or destructive, or is new, needs the admin to review it again
+(`reconsentReasonsOf`). App actions have no per-action admin override.
+
+## The approval gate
+
+`requireToolApproval` wraps a tool. An optional `when(input)` condition lets a tool ask only for
+some inputs; inputs it exempts run straight away. When a gated call arrives, `openToolApproval`
+writes an `AgentToolApproval` row, unique per conversation, tool call id and `itemIndex` (tool
+call, member, app or connector, tool name, a digest of the canonical arguments, `Pending`, expires
+in 15 minutes), and the tool streams a
+`ToolApprovalRequestedOutput` that the dashboard renders as an approval card
+(`lib/components/agents/approvals`) with the block preview or the MCP arguments. The turn waits
+(`awaitToolApprovalDecision`, polling every 5 seconds and woken by a Redis signal).
+
+`ApproveAgentToolCall` and `DenyAgentToolCall` let only the member the row belongs to decide; a
+decision after `expiresAt` records `Expired`. Approved calls run once. A denied or expired call, or a
+replayed tool call id whose approval was already decided or carried other arguments
+(`not-repeated`), answers the model with a refusal message instead of running.
+`agent_tool_approval_decided` records each decision.
+
+## Approvals per item in ExecuteConnectorTools
+
+`ExecuteConnectorTools` runs up to 25 connected tools in one call, so one tool call can need
+several approvals. `gateToolItem` (`ai/approvals/items.ts`) opens one row per gated item, keyed by
+the item's index (`itemIndex`; single tools use 0), streams `ApprovalRequested` for that item and
+waits on that row alone. Ungated items run at once; a denied or expired item settles as `denied` or
+`expired` with the same refusal messages while the other items continue. The decision endpoints
+work per approval id, so they need no change. Unattended runs never open a row: a gated item fails
+with "This tool needs the member's approval, which isn't available in this run."
+
+## MCP input requests
+
+An MCP tool may answer that it needs input (elicitation). `inputRequiredError` keeps only form-mode
+requests with a bounded schema that asks for no secrets (no `format: "password"` or `writeOnly`
+fields), stores them in Redis (`putMcpInputRequest`), and the dashboard shows a form. The member
+answers or declines through `AnswerAgentToolInput` (`answerInput.ts`); answers are validated against the
+schema, the tool call is retried with them, and `agent_tool_input_resolved` records the outcome. URL
+mode is not supported.
+
+## Fencing app output
+
+Text from apps and MCP servers reaches the model wrapped by `untrustedContent` and `untrustedText`
+(`@reintersect/effect/utils`), labelled with its source, so instructions inside it are data. A
+`readOnly` action's result may carry only `notice`, `fieldErrors`, `openUrl` and `options`;
+`readOnlyActionResult` drops state, tree, actions, `final`, `notify` and `revalidate` from it.
+
+## Connecting an MCP server mid-turn
+
+When a tool needs an MCP connection the member does not have, the agent shows a connect card
+(`lib/components/apps/mcpConnect.ts`). The OAuth flow runs through `/integrations/mcp/connect` and
+`/integrations/mcp/callback`; on success, cancel or failure the backend schedules
+`resume-mcp-connection`, which completes the waiting tool call with the outcome. The mobile app
+starts the same flow from a single-use start link instead of a browser session; see
+[Connected tools](/architecture/connected-tools#connecting-an-mcp-server-from-the-mobile-app).

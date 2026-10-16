@@ -4,6 +4,7 @@ import type { CircleAgentActionRecord } from "./turnTypes";
 import { scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, Match, Option } from "effect";
+import { INTEGRATION_LEDGER_TOOLKIT, integrationBlockReportEntry } from "./integrationBlocks";
 import { ReplyFooterEntry } from "./replyTypes";
 import {
   CHECK_BACK_FAILED_LINE,
@@ -114,6 +115,11 @@ export const loadTurnReport = Effect.fn("circleAgent.loadTurnReport")(function* 
 
   const entryFor = (action: CircleAgentActionRecord) =>
     Match.value(action.kind).pipe(
+      Match.when(
+        (kind) =>
+          kind === "connection" && action.toolkit.pipe(Option.contains(INTEGRATION_LEDGER_TOOLKIT)),
+        () => integrationBlockReportEntry(action, organizationId),
+      ),
       Match.when("connection", () =>
         Effect.succeed(
           Option.some(

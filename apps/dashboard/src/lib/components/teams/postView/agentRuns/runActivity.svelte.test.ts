@@ -9,12 +9,10 @@ import { m } from "@reintersect/copy/messages";
 import { projectItemPreview } from "@reintersect/database/agentTranscript";
 import { describe, expect, it } from "vitest";
 import {
-  getBlockedLine,
   getPendingConnectionSlug,
-  getRunDurationMs,
-  getRunFacts,
-  getRunningLine,
-} from "./runActivity";
+  getPendingConnector,
+} from "$lib/components/agents/integrations/connectionActivity";
+import { getBlockedLine, getRunDurationMs, getRunFacts, getRunningLine } from "./runActivity";
 
 const message = (parts: unknown[], timing?: unknown) =>
   ({
@@ -815,5 +813,132 @@ describe("getBlockedLine", () => {
     expect(getBlockedLine({ tool: question([]), toolkitName: undefined }).text).toBe(
       "Has a question",
     );
+  });
+});
+
+describe("integration and MCP steps in a run", () => {
+  const options = {
+    entries: [],
+    metadataReady: false,
+    summary: undefined,
+    conversationType: "reintersect" as const,
+  };
+
+  it("names the connector a pending MCP connect is waiting on", () => {
+    const tool = {
+      toolCallId: "connect-mcp",
+      type: "tool-createConnection",
+      input: { connectorId: "connector-linear", purpose: "file the bug" },
+    } satisfies TranscriptPendingClientTool;
+
+    expect(getBlockedLine({ tool, toolkitName: undefined, connectorName: "Linear" }).text).toBe(
+      "Needs access to Linear",
+    );
+    expect(getBlockedLine({ tool, toolkitName: undefined }).key).toBe(
+      getBlockedLine({ tool, toolkitName: undefined, connectorName: "Linear" }).key,
+    );
+  });
+
+  it("asks for more access when the connector named a missing scope", () => {
+    const tool = {
+      toolCallId: "connect-scope",
+      type: "tool-createConnection",
+      input: { connectorId: "connector-linear", scope: "issues:write", purpose: "file it" },
+    } satisfies TranscriptPendingClientTool;
+
+    expect(getBlockedLine({ tool, toolkitName: undefined, connectorName: "Linear" }).text).toBe(
+      "Needs more access to Linear",
+    );
+  });
+
+  it("describes a finished MCP step with its connector", () => {
+    const line = getRunningLine({
+      ...options,
+      integrationNames: () => ({ connectorName: "Linear" }),
+      message: message([
+        { type: "step-start" },
+        {
+          type: "tool-mcp_linear__create_issue",
+          toolCallId: "mcp-1",
+          state: "output-available",
+          input: {},
+          output: { status: "completed", isError: false, text: "Created", truncated: false },
+        },
+      ]),
+    });
+
+    expect(line).toBe("Used create issue in Linear.");
+  });
+
+  it("names the connector in a finished MCP connect step", () => {
+    const line = getRunningLine({
+      ...options,
+      connectorName: (connectorId) => (connectorId === "connector-linear" ? "Linear" : undefined),
+      message: message([
+        { type: "step-start" },
+        {
+          type: "tool-createConnection",
+          toolCallId: "connect-1",
+          state: "output-available",
+          input: { connectorId: "connector-linear", purpose: "file it" },
+          output: { connectorId: "connector-linear", outcome: "connected" },
+        },
+      ]),
+    });
+
+    expect(line).toBe(m.agents_activity_connection_connected({ toolkitName: "Linear" }));
+  });
+
+  it("names the toolkit in a finished app connect step and keeps MCP targets off toolkit names", () => {
+    const connectStep = (input: Record<string, string>, output: Record<string, string>) =>
+      message([
+        { type: "step-start" },
+        {
+          type: "tool-createConnection",
+          toolCallId: "connect-1",
+          state: "output-available",
+          input: { ...input, purpose: "file it" },
+          output,
+        },
+      ]);
+    const toolkitName = (slug: string) => (slug === "linear" ? "Linear" : undefined);
+
+    expect(
+      getRunningLine({
+        ...options,
+        toolkitName,
+        message: connectStep(
+          { toolkitSlug: "linear" },
+          { toolkitSlug: "linear", outcome: "connected" },
+        ),
+      }),
+    ).toBe(m.agents_activity_connection_connected({ toolkitName: "Linear" }));
+    expect(
+      getRunningLine({
+        ...options,
+        toolkitName,
+        message: connectStep(
+          { connectorId: "linear", toolkitSlug: "linear" },
+          { connectorId: "linear", outcome: "connected" },
+        ),
+      }),
+    ).toBe(m.agents_activity_connection_connected({ toolkitName: m.common_labels_an_app() }));
+  });
+
+  it("reads the connector a pending MCP connect is waiting on", () => {
+    expect(
+      getPendingConnector({
+        toolCallId: "connect-mcp",
+        type: "tool-createConnection",
+        input: { connectorId: "connector-linear", purpose: "file the bug" },
+      }),
+    ).toStrictEqual({ kind: "mcp", connectorId: "connector-linear" });
+    expect(
+      getPendingConnector({
+        toolCallId: "connect-app",
+        type: "tool-createConnection",
+        input: { toolkitSlug: "linear", purpose: "file the bug" },
+      }),
+    ).toBeUndefined();
   });
 });

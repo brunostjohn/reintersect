@@ -245,4 +245,21 @@ describe("DecisionSourceMaterial", () => {
       );
     }),
   );
+
+  it.effect("declines app references as unsupported material", () =>
+    Effect.gen(function* () {
+      const exit = yield* read({
+        provider: "integration",
+        appId: "cm8x2k1v40000abcd1234efgh",
+        kind: "deployment",
+        externalId: "dpl_9fJ2kQ",
+        identifier: "cm8x2k1v40000abcd1234efgh:deployment:dpl_9fJ2kQ",
+        url: "https://vercel.com/acme/web/dpl_9fJ2kQ",
+      }).pipe(Effect.provide(webPrisma()), Effect.exit);
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new SourceMaterialUnsupported({ provider: "integration", kind: "deployment" })),
+      );
+    }),
+  );
 });

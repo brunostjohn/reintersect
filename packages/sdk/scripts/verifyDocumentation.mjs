@@ -1,12 +1,29 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { Array, pipe } from "effect";
+
+const declarationNames = pipe(
+  await readdir(new URL("../dist/", import.meta.url), { recursive: true }),
+  Array.filter((name) => name.endsWith(".d.mts")),
+);
+
+const readLaneDeclarations = async (isEffectLane) =>
+  pipe(
+    await Promise.all(
+      pipe(
+        declarationNames,
+        Array.filter((name) => name.startsWith("effect/") === isEffectLane),
+        Array.map((name) => readFile(new URL(`../dist/${name}`, import.meta.url), "utf8")),
+      ),
+    ),
+    Array.join("\n"),
+  );
 
 // packages/jsx is consumed as source and inlined into the sdk's published
 // lanes, so it no longer emits a dist to read. Its JSDoc is verified through
 // the declarations that actually ship.
 const [asyncDeclaration, effectDeclaration, sdkReadme] = await Promise.all([
-  readFile(new URL("../dist/index.d.mts", import.meta.url), "utf8"),
-  readFile(new URL("../dist/effect/index.d.mts", import.meta.url), "utf8"),
+  readLaneDeclarations(false),
+  readLaneDeclarations(true),
   readFile(new URL("../README.md", import.meta.url), "utf8"),
 ]);
 
@@ -71,3 +88,10 @@ if (missingSdkSnippets.length > 0 || missingImages.length > 0 || missingReadmeIm
     ].join(", ")}`,
   );
 }
+
+const documentedImportsCheck = new URL(
+  "../../../docs-public/scripts/check-sdk-imports.mjs",
+  import.meta.url,
+);
+
+await import(documentedImportsCheck.href);

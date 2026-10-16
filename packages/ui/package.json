@@ -273,6 +273,36 @@
       "svelte": "./src/lib/components/leaves/Select.ts",
       "default": "./src/lib/components/leaves/Select.ts"
     },
+    "./components/Switch": {
+      "types": "./src/lib/components/leaves/Switch.ts",
+      "svelte": "./src/lib/components/leaves/Switch.ts",
+      "default": "./src/lib/components/leaves/Switch.ts"
+    },
+    "./components/Tabs": {
+      "types": "./src/lib/components/leaves/Tabs.ts",
+      "svelte": "./src/lib/components/leaves/Tabs.ts",
+      "default": "./src/lib/components/leaves/Tabs.ts"
+    },
+    "./components/Input": {
+      "types": "./src/lib/components/leaves/Input.ts",
+      "svelte": "./src/lib/components/leaves/Input.ts",
+      "default": "./src/lib/components/leaves/Input.ts"
+    },
+    "./components/Textarea": {
+      "types": "./src/lib/components/leaves/Textarea.ts",
+      "svelte": "./src/lib/components/leaves/Textarea.ts",
+      "default": "./src/lib/components/leaves/Textarea.ts"
+    },
+    "./components/AlertDialog": {
+      "types": "./src/lib/components/leaves/AlertDialog.ts",
+      "svelte": "./src/lib/components/leaves/AlertDialog.ts",
+      "default": "./src/lib/components/leaves/AlertDialog.ts"
+    },
+    "./components/Command": {
+      "types": "./src/lib/components/leaves/Command.ts",
+      "svelte": "./src/lib/components/leaves/Command.ts",
+      "default": "./src/lib/components/leaves/Command.ts"
+    },
     "./isMobile": {
       "types": "./src/lib/hooks/is-mobile.svelte.ts",
       "svelte": "./src/lib/hooks/is-mobile.svelte.ts",
@@ -312,6 +342,11 @@
       "types": "./src/lib/overflowFade.ts",
       "svelte": "./src/lib/overflowFade.ts",
       "default": "./src/lib/overflowFade.ts"
+    },
+    "./menuAppearance": {
+      "types": "./src/lib/components/ui/menuAppearance.ts",
+      "svelte": "./src/lib/components/ui/menuAppearance.ts",
+      "default": "./src/lib/components/ui/menuAppearance.ts"
     },
     "./serverFaces": {
       "types": "./src/lib/serverFaces.ts",

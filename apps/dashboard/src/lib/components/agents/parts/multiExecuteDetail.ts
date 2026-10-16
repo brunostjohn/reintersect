@@ -1,43 +1,38 @@
-import type { MultiExecuteRow } from "./activity";
 import type { MultiExecuteScope, StoredToolOutputView } from "./types";
-import { Array, Option, Schema } from "effect";
+import { ConnectorExecuteOutput, readableMcpData } from "@reintersect/database/agentTranscript";
+import { Array, Option, pipe, Record, Schema } from "effect";
 import { stepCodeBlock } from "$lib/components/agents/harness/harnessStepActivity";
 import { largeOutputAsPlaintext } from "./storedToolOutput";
-
-interface RowScopeOptions {
-  readonly rows: ReadonlyArray<MultiExecuteRow>;
-  readonly index: number;
-  readonly toolCount: number;
-}
 
 const ConnectorResults = Schema.Struct({
   data: Schema.Struct({ results: Schema.Array(Schema.Struct({ index: Schema.Number })) }),
 });
 
+const McpResult = Schema.Struct({
+  source: Schema.Literal("mcp"),
+  response: Schema.Struct({ data: Schema.Unknown }),
+});
+
 const isConnectorResults = Schema.is(ConnectorResults);
+
+const isMcpResult = Schema.is(McpResult);
+
+const FullOutputs = ConnectorExecuteOutput.pipe(Schema.pick("fullOutputs"));
 
 const outputBlock = (value: unknown) => Option.map(stepCodeBlock(value), largeOutputAsPlaintext);
 
-export const multiExecuteRowScope = ({ rows, index, toolCount }: RowScopeOptions) => {
-  const row = rows[index];
-  const whole = index === rows.length - 1;
+const readableResult = <A>(result: A) =>
+  isMcpResult(result)
+    ? { ...result, response: { ...result.response, data: readableMcpData(result.response.data) } }
+    : result;
 
-  if (rows.length === 1 || row === undefined || row.kind === "combined") {
-    return { indices: undefined, whole };
-  }
-  if (row.kind === "webSearch") return { indices: new Set([row.call.index]), whole };
-
-  const searchIndices = new Set(
-    Array.filterMap(rows, (candidate) =>
-      candidate.kind === "webSearch" ? Option.some(candidate.call.index) : Option.none(),
-    ),
-  );
-
-  return {
-    indices: new Set(Array.filter(Array.range(0, toolCount - 1), (at) => !searchIndices.has(at))),
-    whole,
-  };
-};
+const readableOutput = (output: unknown) =>
+  isConnectorResults(output)
+    ? {
+        ...output,
+        data: { ...output.data, results: Array.map(output.data.results, readableResult) },
+      }
+    : output;
 
 export const scopedStoredOutput = (
   view: StoredToolOutputView,
@@ -56,9 +51,19 @@ export const scopedStoredOutput = (
 };
 
 export const scopedFullOutput = (output: unknown, { indices, whole }: MultiExecuteScope) => {
-  if (indices !== undefined && isConnectorResults(output)) {
-    return outputBlock(Array.filter(output.data.results, (result) => indices.has(result.index)));
+  const readable = readableOutput(output);
+
+  if (indices !== undefined && isConnectorResults(readable)) {
+    return outputBlock(Array.filter(readable.data.results, (result) => indices.has(result.index)));
   }
 
-  return whole ? outputBlock(output) : Option.none();
+  return whole ? outputBlock(readable) : Option.none();
 };
+
+export const truncatedOutputBlock = (output: unknown, fullOutputId: string) =>
+  pipe(
+    Schema.decodeUnknownOption(FullOutputs)(output),
+    Option.flatMapNullable(({ fullOutputs }) => fullOutputs),
+    Option.flatMap((fullOutputs) => Record.get(fullOutputs, fullOutputId)),
+    Option.flatMap(outputBlock),
+  );

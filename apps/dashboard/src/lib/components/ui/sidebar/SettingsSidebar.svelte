@@ -7,6 +7,7 @@
   import { goto, preloadData } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { useIntegrationsFlag } from "$lib/components/apps/useIntegrationsFlag.svelte";
   import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
   import { useChatImportFlag } from "$lib/components/chatImport/useChatImportFlag.svelte";
   import CircleListMarks from "$lib/components/connect/CircleListMarks.svelte";
@@ -44,6 +45,7 @@
   const callsFlag = useCallsFlag();
   const publicLinksFlag = usePublicLinksFlag();
   const passport = usePassportEligibility(() => true);
+  const integrationsFlag = useIntegrationsFlag();
 
   const settingsGroups = $derived(
     getSettingsNavigation({
@@ -55,6 +57,7 @@
       hasCallsFeatureFlag: callsFlag.flagValue,
       hasPublicLinksFeatureFlag: publicLinksFlag.flagValue,
       hasPassport: passport.eligible,
+      hasIntegrationsFeatureFlag: integrationsFlag.enabled,
       agentsLabel: agentNoun.titlePlural,
     }),
   );

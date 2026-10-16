@@ -241,6 +241,7 @@ export const freezeChat = Effect.fn("publicLinks.snapshot.freezeChat")(function*
     chat: {},
     screenStudio: {},
     calls: {},
+    integrationBlocks: {},
   } satisfies ConnectViewResources);
 
   const replyTarget = (row: PublicMessageRow) =>

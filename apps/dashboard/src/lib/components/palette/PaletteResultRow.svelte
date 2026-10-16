@@ -2,6 +2,7 @@
   import type { SearchResult } from "$lib/search/types";
   import ActionRow from "./ActionRow.svelte";
   import AgentChatRow from "./AgentChatRow.svelte";
+  import AppObjectRow from "./AppObjectRow.svelte";
   import AskAgentRow from "./AskAgentRow.svelte";
   import CallRow from "./CallRow.svelte";
   import CallTurnRow from "./CallTurnRow.svelte";
@@ -42,6 +43,8 @@
   <ImportedMessageRow {result} {onSelect} />
 {:else if result.kind === "directMessage"}
   <DirectMessageRow {result} {onSelect} />
+{:else if result.kind === "appObject"}
+  <AppObjectRow {result} {onSelect} />
 {:else if result.kind === "agentConversation"}
   <AgentChatRow {result} {onSelect} />
 {:else if result.kind === "call"}

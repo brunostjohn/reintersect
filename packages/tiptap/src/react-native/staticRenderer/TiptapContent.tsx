@@ -4,7 +4,7 @@ import { TextClassContext } from "@reintersect/ui-react-native";
 import { renderJSONContentToReactElement } from "@tiptap/static-renderer/json/react";
 import { useMemo } from "react";
 import { View } from "react-native";
-import { AgentBlockNode, PollNode } from "./embedNodes";
+import { AgentBlockNode, IntegrationBlockNode, PollNode } from "./embedNodes";
 import {
   BoldMark,
   CodeMark,
@@ -64,6 +64,7 @@ const nodeMapping = {
   horizontalRule: HorizontalRuleNode,
   image: ImageNode,
   imagePlaceholder: ImagePlaceholderNode,
+  integrationBlock: IntegrationBlockNode,
   listItem: ListItemNode,
   mediaPlaceholder: MediaPlaceholderNode,
   mention: MentionNode,

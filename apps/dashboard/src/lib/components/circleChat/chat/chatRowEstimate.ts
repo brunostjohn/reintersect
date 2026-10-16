@@ -1,12 +1,14 @@
-import type { ChatRow } from "$lib/components/circleChat/types";
+import type { ChatMessageRow, ChatRow } from "$lib/components/circleChat/types";
 import type { ChatNeighbour, ConversationMark } from "./chatGrouping";
 import type { ChatStructure } from "./chatStructure";
 import { Array, Option } from "effect";
+import { estimateContentBlocks } from "./blockEstimate";
 import { continuesChatGroup, startsChatDay } from "./chatGrouping";
 
 export const CHAT_ROW_PX = {
   message: 51,
   grouped: 25,
+  textLine: 21,
   replyLine: 20,
   reactions: 38,
   edited: 3,
@@ -18,6 +20,15 @@ export const CHAT_ROW_PX = {
 
 const reactionsPx = (reactions: ReadonlyArray<unknown>) =>
   reactions.length === 0 ? 0 : CHAT_ROW_PX.reactions;
+
+export const integrationBlocksPx = (
+  row: Pick<ChatMessageRow, "content" | "integrationBlocks">,
+  textLine: number,
+) =>
+  Option.match(estimateContentBlocks(row.content, row.integrationBlocks), {
+    onNone: () => 0,
+    onSome: ({ height, textless }) => height - (textless ? textLine : 0),
+  });
 
 interface ChatRowEstimateOptions {
   readonly row: ChatRow;
@@ -61,7 +72,8 @@ export const estimateChatRow = ({
   return (
     dividers +
     (grouped ? CHAT_ROW_PX.grouped : CHAT_ROW_PX.message) +
-    (row.replyTo === null ? 0 : CHAT_ROW_PX.replyLine) +
+    integrationBlocksPx(row, CHAT_ROW_PX.textLine) +
+    (row.replyTo === null && row.invocation == null ? 0 : CHAT_ROW_PX.replyLine) +
     reactionsPx(row.reactions) +
     (row.editedAt === null ? 0 : CHAT_ROW_PX.edited) +
     (extras ? CHAT_ROW_PX.extras : 0)

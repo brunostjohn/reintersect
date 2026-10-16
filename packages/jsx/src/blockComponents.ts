@@ -1,3 +1,4 @@
+import type { QuoteProps } from "./quoteTypes";
 import type {
   CodeBlockProps,
   HeadingProps,
@@ -43,6 +44,24 @@ export const Paragraph = (props: ReintersectChildrenProps) => node("paragraph", 
  * rendering is enabled.
  */
 export const Blockquote = (props: ReintersectRequiredChildrenProps) => node("blockquote", props);
+
+/**
+ * Quotes text from a post, reply, video, call, call message, or call summary.
+ *
+ * @remarks A quote cannot contain another quote, a table, an image, or a file. Freestanding
+ * inline content is grouped into paragraphs unless strict rendering is enabled.
+ *
+ * @example
+ * ```tsx
+ * <Quote
+ *   source={{ kind: "post", id: postId }}
+ *   anchor={{ exact: "Ship it", prefix: "", suffix: "", start: 0 }}
+ * >
+ *   Ship it
+ * </Quote>
+ * ```
+ */
+export const Quote = (props: QuoteProps) => node("quote", props);
 
 /**
  * Creates a bulleted list containing only {@link ListItem} children.

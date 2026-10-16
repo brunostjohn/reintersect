@@ -111,6 +111,41 @@ describe("paneRowEstimates", () => {
     expect(estimatesFor(specs).get("c")).toBe(PANE_ROW_PX.grouped);
   });
 
+  it("prices the invocation line above an app answer like a reply line", () => {
+    const asked = { id: "a", by: "ada", minutes: 0 };
+    const answer = { id: "b", by: "deploys", minutes: 1 };
+    const rows = new Map([
+      [asked.id, message(asked)],
+      [
+        answer.id,
+        {
+          ...message(answer),
+          invocation: {
+            invocationId: "invocation-b",
+            kind: "Command" as const,
+            name: "deploy",
+            installId: "install-deploys",
+            optionsSummary: "api · prod",
+            invoker: message(asked).author,
+            targetMessageId: null,
+          },
+        },
+      ],
+    ]);
+    const estimates = paneRowEstimates({
+      events: [asked, answer].map(event),
+      messageOf: (row) => rows.get(row.id) ?? null,
+      keyOf: (row) => row.id,
+      history: [],
+      opening: null,
+      provenStart: false,
+      provenEnd: false,
+      listWidth: 476,
+    });
+
+    expect(estimates.get("b")).toBe(PANE_ROW_PX.message + PANE_ROW_PX.replyLine);
+  });
+
   it("leaves a message carrying a quiet hint to measurement", () => {
     const plain = { id: "a", by: "ada", minutes: 0 };
     const hinted = { id: "b", by: "theo", minutes: 1 };

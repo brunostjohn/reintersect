@@ -60,8 +60,8 @@ export const extractReferences = ({
   appOrigins,
   documents,
 }: Pick<ExtractMessageReferencesOptions, "appOrigins" | "documents">) => {
-  const nodes = Array.filterMap(getReferenceNodes(...documents), ({ form, title, url }) =>
-    Option.map(referenceLink({ appOrigins, form, url }), (link) => ({
+  const nodes = Array.filterMap(getReferenceNodes(...documents), ({ form, title, url, ...node }) =>
+    Option.map(referenceLink({ appOrigins, form, node, url }), (link) => ({
       form,
       link,
       nodeTitle: title,

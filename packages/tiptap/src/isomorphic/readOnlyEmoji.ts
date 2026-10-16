@@ -1,13 +1,9 @@
 import { mergeAttributes, Node } from "@tiptap/core";
-import { Option } from "effect";
-import { emojiNodeCharacter } from "#isomorphic/emoji.ts";
+import { emojiNodeText } from "#isomorphic/emoji.ts";
 
 export interface ReadOnlyEmojiOptions {
   HTMLAttributes: Record<string, unknown>;
 }
-
-const emojiNodeText = (name: unknown) =>
-  Option.getOrElse(emojiNodeCharacter(name), () => `:${name}:`);
 
 export const ReadOnlyEmoji = Node.create<ReadOnlyEmojiOptions>({
   name: "emoji",

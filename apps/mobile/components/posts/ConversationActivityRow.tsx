@@ -170,6 +170,7 @@ export const ConversationActivityRow = ({
     if (!event.reply) return <ReplySkeleton />;
     return (
       <ReplyCard
+        rowKey={event.id}
         reply={event.reply}
         threadAuthor={threadAuthors?.get(event.reply.repliesToId ?? event.reply.id)}
         highlighted={event.reply.id === replyId || event.reply.id === parentReplyId}

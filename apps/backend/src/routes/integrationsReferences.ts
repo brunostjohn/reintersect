@@ -6,16 +6,18 @@ import { PrismaService } from "@reintersect/database";
 import { WEB_PAGE_RETRY_FAILED_AFTER, webPageFreshness } from "@reintersect/effect/links";
 import {
   connectorLinkOfTarget,
-  connectorResourceStateOf,
   ExternalReferenceRateLimited,
   ExternalReferenceUnavailable,
+  externalRefOfTarget,
 } from "@reintersect/effect/schema";
-import { ConnectorResources, WebPageCrawlScheduler, WebPages } from "@reintersect/effect/services";
-import { Clock, Duration, Effect, Match, Option } from "effect";
 import {
-  scheduleConnectorMemoryConsolidation,
-  scheduleReferenceContextRefresh,
-} from "#agentMemorySync";
+  ConnectorResources,
+  cachedIntegrationReference,
+  WebPageCrawlScheduler,
+  WebPages,
+} from "@reintersect/effect/services";
+import { Clock, Duration, Effect, Match, Option } from "effect";
+import { persistReferenceSnapshot, recordReferenceAccess } from "#apps/references/persist";
 
 const WEB_RESOLVE_RATE_LIMIT = 120;
 const WEB_RESOLVE_RATE_WINDOW = Duration.hours(1);
@@ -121,6 +123,29 @@ interface ResolveAndPersistOptions extends ReferenceRequestOptions {
   readonly trigger: WebCrawlTrigger;
 }
 
+interface MemberReferenceOptions extends ReferenceRequestOptions {
+  readonly now: Date;
+}
+
+export const cachedMemberReference = ({ session, target, now }: MemberReferenceOptions) =>
+  Match.value(target).pipe(
+    Match.when({ provider: "integration" }, (integrationTarget) =>
+      cachedIntegrationReference({
+        organizationId: session.orgId,
+        memberId: session.memberId,
+        target: integrationTarget,
+        now,
+      }).pipe(
+        Effect.catchTag("PrismaConnectionError", (cause) =>
+          Effect.logWarning("Could not read a member's cached access to an app reference", {
+            cause,
+          }).pipe(Effect.as(Option.none())),
+        ),
+      ),
+    ),
+    Match.orElse(() => Effect.succeedNone),
+  );
+
 export const resolveAndPersist = Effect.fn("integrations.resolveAndPersist")(function* ({
   session,
   target,
@@ -129,6 +154,14 @@ export const resolveAndPersist = Effect.fn("integrations.resolveAndPersist")(fun
   const resources = yield* ConnectorResources;
 
   const { orgId } = session;
+  const cached = yield* cachedMemberReference({
+    session,
+    target,
+    now: new Date(yield* Clock.currentTimeMillis),
+  });
+
+  if (Option.isSome(cached)) return cached.value;
+
   const resolved = yield* resources.resolveExternalReference({
     orgId,
     requestedBy: session,
@@ -137,42 +170,31 @@ export const resolveAndPersist = Effect.fn("integrations.resolveAndPersist")(fun
     trigger,
   });
   const now = new Date(yield* Clock.currentTimeMillis);
-  const written = yield* resources
-    .writeConnectorResourceSnapshot({
-      details: resolved.details,
-      now,
-      organizationId: orgId,
-      target: resolved.target,
-    })
-    .pipe(
-      Effect.tapError((cause) =>
-        Effect.logWarning("Could not persist a resolved external reference", {
-          cause,
-          organizationId: orgId,
-          provider: target.provider,
-        }),
-      ),
-      Effect.option,
-    );
-
-  const settled = Option.exists(
-    written,
-    ({ next, previous }) =>
-      previous !== null &&
-      !connectorResourceStateOf(previous).terminal &&
-      connectorResourceStateOf(next).terminal,
+  const written = yield* persistReferenceSnapshot({
+    details: resolved.details,
+    now,
+    organizationId: orgId,
+    target: resolved.target,
+  }).pipe(
+    Effect.tapError((cause) =>
+      Effect.logWarning("Could not persist a resolved external reference", {
+        cause,
+        organizationId: orgId,
+        provider: target.provider,
+      }),
+    ),
+    Effect.option,
   );
 
-  const revised = Option.filter(
-    written,
-    ({ revision }) => revision.previous !== null && revision.previous !== revision.next,
-  );
-
-  yield* scheduleConnectorMemoryConsolidation(orgId).pipe(Effect.when(() => settled));
-  yield* Option.match(revised, {
-    onNone: () => Effect.void,
-    onSome: ({ externalRef }) =>
-      scheduleReferenceContextRefresh({ externalRef, organizationId: orgId }),
+  yield* recordReferenceAccess({
+    organizationId: orgId,
+    memberId: session.memberId,
+    details: resolved.details,
+    externalRef: Option.match(written, {
+      onNone: () => externalRefOfTarget(resolved.target),
+      onSome: ({ externalRef }) => externalRef,
+    }),
+    now,
   });
 
   return { details: resolved.details, syncedAt: Option.isSome(written) ? now : null };

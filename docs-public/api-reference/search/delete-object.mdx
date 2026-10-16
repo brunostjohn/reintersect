@@ -1,0 +1,20 @@
+---
+title: "Delete a search object"
+sidebarTitle: "Delete an object"
+description: "Remove one of your objects from Reintersect search."
+api: "DELETE /v0/search/objects/{kind}/{externalId}"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+Removes a search object. It answers `204 No Content` even when the object didn't exist.
+
+Authenticate with an install token that has the `search:write` scope.
+
+## Errors
+
+| `_tag` | Status | Cause |
+| --- | --- | --- |
+| `ReintersectAppScopeMissingError` | 403 | The install lacks `search:write`. |

@@ -1,4 +1,4 @@
-import type { ReintersectJsonValue } from "@reintersect/api";
+import type { ReintersectJsonObject, ReintersectJsonValue } from "@reintersect/api";
 import type { DocumentNodeOccurrence, ResolvedMention } from "./types";
 import { Array, HashMap, Option, pipe } from "effect";
 
@@ -33,47 +33,51 @@ const mentionKey = (attributes: Readonly<Record<string, unknown>>) => {
     : undefined;
 };
 
-export const enrichDocumentMentions = (
+export const rewriteNodeAttributes = (
   value: ReintersectJsonValue,
-  mentions: HashMap.HashMap<string, ResolvedMention>,
+  attributesFor: (node: Readonly<Record<string, unknown>>) => Option.Option<ReintersectJsonObject>,
 ): ReintersectJsonValue => {
   if (Array.isArray(value)) {
     return pipe(
       value,
-      Array.map((child) => enrichDocumentMentions(child as ReintersectJsonValue, mentions)),
+      Array.map((child) => rewriteNodeAttributes(child as ReintersectJsonValue, attributesFor)),
     );
   }
   if (!isRecord(value)) return value;
 
-  const attributes = isRecord(value.attrs) ? value.attrs : undefined;
-  const metadata = pipe(
-    value.type === "mention" && attributes ? mentionKey(attributes) : undefined,
-    Option.fromNullable,
-    Option.flatMap((reference) => HashMap.get(mentions, reference)),
-  );
   const entries = pipe(
     Object.entries(value),
     Array.map(
       ([key, child]) =>
-        [key, enrichDocumentMentions(child as ReintersectJsonValue, mentions)] as const,
+        [key, rewriteNodeAttributes(child as ReintersectJsonValue, attributesFor)] as const,
     ),
   );
-  const enriched = Object.fromEntries(entries);
+  const rewritten = Object.fromEntries(entries);
 
-  return Option.match(metadata, {
-    onNone: () => enriched,
-    onSome: (mention) => ({
-      ...enriched,
-      attrs: {
+  return Option.match(attributesFor(value), {
+    onNone: () => rewritten,
+    onSome: (attrs) => ({ ...rewritten, attrs }),
+  });
+};
+
+export const enrichDocumentMentions = (
+  value: ReintersectJsonValue,
+  mentions: HashMap.HashMap<string, ResolvedMention>,
+) =>
+  rewriteNodeAttributes(value, (node) =>
+    pipe(
+      node.type === "mention" && isRecord(node.attrs) ? mentionKey(node.attrs) : undefined,
+      Option.fromNullable,
+      Option.flatMap((reference) => HashMap.get(mentions, reference)),
+      Option.map((mention) => ({
         contextLabel: mention.contextLabel,
         emoji: mention.emoji,
         id: mention.id,
         itemType: mention.type === "conversation" ? "post" : mention.type,
         text: mention.text,
-      },
-    }),
-  });
-};
+      })),
+    ),
+  );
 
 export const documentText = (value: unknown): string => {
   if (!isRecord(value)) return "";

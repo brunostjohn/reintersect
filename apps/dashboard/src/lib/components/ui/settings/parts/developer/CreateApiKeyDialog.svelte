@@ -22,7 +22,6 @@
 
   const handleCreated = (key: string) => {
     secret = key;
-    toast.success(m.settings_user_api_keys_created_toast());
   };
 
   const copySecret = async () => {
@@ -31,7 +30,6 @@
     try {
       await navigator.clipboard.writeText(secret);
       copied = true;
-      toast.success(m.settings_user_api_keys_copied_toast());
     } catch {
       toast.error(m.settings_user_api_keys_copy_failed_toast());
     }

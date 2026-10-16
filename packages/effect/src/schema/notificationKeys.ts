@@ -55,6 +55,13 @@ const AppStreamNotificationKey = Brand.refined<AppStreamNotificationKey>(
   (s) => Brand.error(`Expected ${s} to be an app stream notification key`),
 );
 
+export type AppPublishRequestNotificationKey = string &
+  Brand.Brand<"AppPublishRequestNotificationKey">;
+const AppPublishRequestNotificationKey = Brand.refined<AppPublishRequestNotificationKey>(
+  (s) => /^appPublishRequest::[^:]+$/.test(s),
+  (s) => Brand.error(`Expected ${s} to be an app publish request notification key`),
+);
+
 export type PollNotificationKey = string & Brand.Brand<"PollNotificationKey">;
 const PollNotificationKey = Brand.refined<PollNotificationKey>(
   (s) => /^poll::[^:]+$/.test(s),
@@ -78,7 +85,8 @@ export type NotificationKey =
   | ConversationNotificationKey
   | AgentConversationNotificationKey
   | AppStreamNotificationKey
-  | ChatMessageNotificationKey;
+  | ChatMessageNotificationKey
+  | AppPublishRequestNotificationKey;
 
 export const TeamNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(TeamNotificationKey));
 
@@ -110,6 +118,10 @@ export const AppStreamNotificationKeySchema = Schema.String.pipe(
   Schema.fromBrand(AppStreamNotificationKey),
 );
 
+export const AppPublishRequestNotificationKeySchema = Schema.String.pipe(
+  Schema.fromBrand(AppPublishRequestNotificationKey),
+);
+
 export const PollNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(PollNotificationKey));
 
 export const ChatMessageNotificationKeySchema = Schema.String.pipe(
@@ -128,6 +140,7 @@ export const NotificationKeySchema = Schema.Union(
   AgentConversationNotificationKeySchema,
   AppStreamNotificationKeySchema,
   ChatMessageNotificationKeySchema,
+  AppPublishRequestNotificationKeySchema,
 );
 
 export const NotificationKeys = {
@@ -145,4 +158,6 @@ export const NotificationKeys = {
     AgentConversationNotificationKey(`agentConversation::${conversationId}::share::${memberId}`),
   appStream: (appStreamId: string) => AppStreamNotificationKey(`appStream::${appStreamId}`),
   chatMessage: (messageId: string) => ChatMessageNotificationKey(`chatMessage::${messageId}`),
+  appPublishRequest: (requestId: string) =>
+    AppPublishRequestNotificationKey(`appPublishRequest::${requestId}`),
 } as const;

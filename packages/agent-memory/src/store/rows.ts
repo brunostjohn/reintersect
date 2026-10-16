@@ -118,6 +118,7 @@ export interface MemorySourceColumns {
   readonly decisionId: string | null;
   readonly externalRef: string | null;
   readonly externalUrl: string | null;
+  readonly externalTitle: string | null;
   readonly connectorResourceId: string | null;
   readonly callId: string | null;
   readonly callTranscriptVersion: number | null;
@@ -125,6 +126,7 @@ export interface MemorySourceColumns {
   readonly callSegmentStartMs: number | null;
   readonly fileUploadId: string | null;
   readonly memberChatMessageId: string | null;
+  readonly appInstallId: string | null;
 }
 
 const EMPTY_SOURCE_COLUMNS = {
@@ -139,6 +141,7 @@ const EMPTY_SOURCE_COLUMNS = {
   decisionId: null,
   externalRef: null,
   externalUrl: null,
+  externalTitle: null,
   connectorResourceId: null,
   callId: null,
   callTranscriptVersion: null,
@@ -146,6 +149,7 @@ const EMPTY_SOURCE_COLUMNS = {
   callSegmentStartMs: null,
   fileUploadId: null,
   memberChatMessageId: null,
+  appInstallId: null,
 } satisfies Omit<MemorySourceColumns, "sourceKind" | "sourceKey">;
 
 const memorySourceColumns = Match.type<MemorySource>().pipe(
@@ -206,6 +210,12 @@ const memorySourceColumns = Match.type<MemorySource>().pipe(
     directMessage: (source) => ({
       ...EMPTY_SOURCE_COLUMNS,
       memberChatMessageId: source.memberChatMessageId,
+    }),
+    app: (source) => ({
+      ...EMPTY_SOURCE_COLUMNS,
+      appInstallId: source.appInstallId,
+      externalUrl: source.externalUrl ?? null,
+      externalTitle: source.externalTitle ?? null,
     }),
   }),
 );

@@ -5,6 +5,7 @@ This package owns platform-neutral Tiptap code: shared schemas, validators, cont
 ## Public Entry Points
 
 - `@reintersect/tiptap/isomorphic` is for pure shared types, schemas, validators, content helpers, and extension metadata that can run anywhere.
+- `@reintersect/tiptap/isomorphic/blockUi/portable` is the block-UI validator and text projection with no editor code. The SDK bundles it, so nothing it reaches may import `@tiptap/*`, ProseMirror, Svelte or the DOM, even as a type. Content expressions live in `blockUi/contentModel.ts`, which both the node factories and its pure matcher read.
 - `@reintersect/tiptap/isomorphic/codeBlock` is the shared lowlight instance and code-block language metadata used by the Svelte code-block UI and server-side parity tests.
 - `@reintersect/tiptap/server` is for Node/Bun/server-only rendering, conversion, and helpers.
 - `@reintersect/tiptap/lib` is the platform-neutral `createMarkBase`/`createNodeBase` factories that each platform's node-view adapters build on.

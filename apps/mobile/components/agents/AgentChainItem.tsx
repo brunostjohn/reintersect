@@ -60,7 +60,7 @@ const toolRow = (props: AgentChainItemProps, preview: TranscriptToolItemPreview)
   const part = view?.kind === "coding" ? view.part : (item.part as AgentActivityPart);
   const itemId = itemDetailId(item);
 
-  if (itemId === undefined) return <AgentToolResult part={part} />;
+  if (itemId === undefined) return <AgentToolResult part={part} conversationId={conversationId} />;
   return (
     <AgentToolLazyRow
       conversationId={conversationId}

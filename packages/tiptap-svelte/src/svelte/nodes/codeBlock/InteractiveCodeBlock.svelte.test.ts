@@ -146,6 +146,41 @@ describe("InteractiveCodeBlock while streaming", () => {
   });
 });
 
+describe("InteractiveCodeBlock without a detected language", () => {
+  it("falls back to the escaped source when auto-detection finds nothing", () => {
+    vi.spyOn(lowlight, "highlightAuto").mockReturnValue({
+      type: "root",
+      children: [],
+      data: { language: undefined, relevance: 0 },
+    });
+
+    const { code } = renderCode({
+      language: null,
+      content: "frob <qux> & zap",
+      streaming: false,
+    });
+
+    expect(code()?.textContent).toBe("frob <qux> & zap");
+    expect(markup(code())).toBe("frob &lt;qux&gt; &amp; zap");
+  });
+
+  it("falls back to the escaped source for a language it does not know", () => {
+    vi.spyOn(lowlight, "highlightAuto").mockReturnValue({
+      type: "root",
+      children: [],
+      data: { language: undefined, relevance: 0 },
+    });
+
+    const { code } = renderCode({
+      language: "not-a-real-language",
+      content: "frob qux",
+      streaming: false,
+    });
+
+    expect(code()?.textContent).toBe("frob qux");
+  });
+});
+
 describe("InteractiveCodeBlock expansion", () => {
   it("forwards a controlled expansion and its change handler to the shell", () => {
     const onExpandedChange = vi.fn();

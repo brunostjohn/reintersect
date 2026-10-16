@@ -71,6 +71,7 @@ export const EMPTY_RESOURCES_WIRE = {
   chat: {},
   screenStudio: {},
   calls: {},
+  integrationBlocks: {},
 };
 
 const paragraphs = (...texts: ReadonlyArray<string>) => ({

@@ -13,6 +13,7 @@ export type FeatureFlagsAndTypes = {
   "circle-chat-structuring-ultrafast": { type: boolean; payload: never };
   connect: { type: boolean; payload: never };
   decisions: { type: boolean; payload: never };
+  integrations: { type: boolean; payload: never };
   memoryExtras: { type: boolean; payload: never };
   "discord-connect": { type: boolean; payload: never };
   "discord-import": { type: boolean; payload: never };

@@ -10,33 +10,45 @@ import {
   readMutedMemberIds,
   readViewingMemberIds,
 } from "#notifications/agentAttention";
+import { loadAttentionRequest } from "#notifications/agentAttentionRequests";
 import { NotificationKeys } from "#notifications/utils";
+
+const PendingAttentionPayload = Schema.Struct({
+  conversationId: Schema.String,
+  approvalId: Schema.optional(Schema.String),
+  inputRequestId: Schema.optional(Schema.String),
+});
+
+const loadAttention = (payload: typeof PendingAttentionPayload.Type) =>
+  payload.approvalId === undefined && payload.inputRequestId === undefined
+    ? loadPendingAttention(payload.conversationId)
+    : loadAttentionRequest(payload);
 
 export const AgentNeedsAttentionNotification = createNotification({
   id: "agent-needs-attention",
-  payload: Schema.Struct({
-    conversationId: Schema.String,
-  }),
-  membersToNotify: Effect.fn("AgentNeedsAttentionNotification.membersToNotify")(function* ({
-    conversationId,
-  }) {
-    const pending = yield* loadPendingAttention(conversationId);
-    if (Option.isNone(pending)) return [];
+  payload: PendingAttentionPayload,
+  membersToNotify: Effect.fn("AgentNeedsAttentionNotification.membersToNotify")(
+    function* (payload) {
+      const { conversationId } = payload;
+      const pending = yield* loadAttention(payload);
+      if (Option.isNone(pending)) return [];
 
-    const recipient = pending.value.memberId;
-    const viewing = yield* readViewingMemberIds(conversationId);
-    const muted = yield* readMutedMemberIds(conversationId, [recipient]);
+      const recipient = pending.value.memberId;
+      const viewing = yield* readViewingMemberIds(conversationId);
+      const muted = yield* readMutedMemberIds(conversationId, [recipient]);
 
-    if (viewing.has(recipient) || muted.has(recipient)) return [];
+      if (viewing.has(recipient) || muted.has(recipient)) return [];
 
-    return yield* filterAlreadyNotified({
-      conversationId,
-      notificationType: "agent-needs-attention",
-      memberIds: [recipient],
-    });
-  }),
-  create: Effect.fn("AgentNeedsAttentionNotification.create")(function* ({ conversationId }) {
-    const pending = yield* loadPendingAttention(conversationId);
+      return yield* filterAlreadyNotified({
+        conversationId,
+        notificationType: "agent-needs-attention",
+        memberIds: [recipient],
+      });
+    },
+  ),
+  create: Effect.fn("AgentNeedsAttentionNotification.create")(function* (payload) {
+    const { conversationId } = payload;
+    const pending = yield* loadAttention(payload);
 
     if (Option.isNone(pending)) return undefined;
 

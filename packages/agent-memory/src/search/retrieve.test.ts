@@ -182,7 +182,87 @@ const seedCircleMemory = ({ kind, tag, text }: SeedCircleMemoryOptions) =>
     }),
   );
 
+const seedAppMemory = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const app = yield* db.app.create({
+    data: {
+      slug: "tracker-memory",
+      name: "Tracker",
+      organizationId: REINTERSECT_ORG_ID,
+      clientId: "client_tracker_memory",
+    },
+    select: { id: true },
+  });
+  const version = yield* db.appVersion.create({
+    data: {
+      appId: app.id,
+      number: 1,
+      manifest: {},
+      manifestHash: "manifest-hash",
+      accessDigest: "access-digest",
+      createdVia: "Member",
+    },
+    select: { id: true },
+  });
+  const install = yield* db.appInstall.create({
+    data: {
+      appId: app.id,
+      organizationId: REINTERSECT_ORG_ID,
+      kind: "Workspace",
+      versionId: version.id,
+    },
+    select: { id: true },
+  });
+
+  return yield* db.agentMemory.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      scopeKind: "workspace",
+      scopeKey: `workspace:${REINTERSECT_ORG_ID}`,
+      kind: "knowledge",
+      text: "Ticket 42 tracks the billing migration",
+      contentHash: "app-memory-content-hash",
+      provenance: {
+        create: {
+          sourceKind: "app",
+          sourceKey: `app:${install.id}:nonce`,
+          appInstallId: install.id,
+          externalUrl: "https://tracker.example.com/tickets/42",
+          externalTitle: "Ticket 42",
+          observedAt: new Date(Date.UTC(2026, 1, 1, 9)),
+        },
+      },
+    },
+    select: { id: true },
+  });
+});
+
 describe("retrieveMemories", () => {
+  it.effect(
+    "credits the app a fact came through",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        const fact = yield* seedAppMemory;
+
+        yield* meilisearch.setSearchResponses([[indexedHit(fact.id, {})]]);
+
+        const memories = yield* retrieve(BRUNO, [WORKSPACE_SCOPE]);
+
+        expect(memories.map(({ id }) => id)).toStrictEqual([fact.id]);
+        expect(memories[0]?.sources).toStrictEqual([
+          {
+            kind: "app",
+            permalink: "https://tracker.example.com/tickets/42",
+            label: "Ticket 42 via Tracker",
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
   it.effect(
     "serves what a company said and promised on a call like any other circle knowledge",
     () =>

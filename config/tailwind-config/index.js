@@ -54,6 +54,29 @@ const config = {
           DEFAULT: "hsl(var(--destructive) / <alpha-value>)",
           foreground: "hsl(var(--destructive-foreground) / <alpha-value>)",
         },
+        success: {
+          DEFAULT: "hsl(var(--success) / <alpha-value>)",
+          foreground: "hsl(var(--success-foreground) / <alpha-value>)",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning) / <alpha-value>)",
+          foreground: "hsl(var(--warning-foreground) / <alpha-value>)",
+        },
+        info: {
+          DEFAULT: "hsl(var(--info) / <alpha-value>)",
+          foreground: "hsl(var(--info-foreground) / <alpha-value>)",
+        },
+        done: {
+          DEFAULT: "hsl(var(--done) / <alpha-value>)",
+          foreground: "hsl(var(--done-foreground) / <alpha-value>)",
+        },
+        tone: {
+          neutral: "hsl(var(--tone-neutral-ink) / <alpha-value>)",
+          info: "hsl(var(--tone-info-ink) / <alpha-value>)",
+          success: "hsl(var(--tone-success-ink) / <alpha-value>)",
+          warning: "hsl(var(--tone-warning-ink) / <alpha-value>)",
+          danger: "hsl(var(--tone-danger-ink) / <alpha-value>)",
+        },
         muted: {
           DEFAULT: "hsl(var(--muted) / <alpha-value>)",
           foreground: "hsl(var(--muted-foreground) / <alpha-value>)",

@@ -17,6 +17,7 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { containsSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option, Ref, Schema } from "effect";
 import { loadActiveMemberNames, resolveUniqueMemberName } from "#ai/memberNames";
+import { memoryFactText } from "#ai/memoryBlockRender";
 import { promptMemoryText } from "#ai/prompts/index";
 import { ToolAudience } from "#ai/tools/audience";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
@@ -127,7 +128,7 @@ export const toMemoryFactOutput = ({ fact, sensitiveValues, sources }: MemoryFac
 
   return {
     memoryId: fact.id,
-    text: promptMemoryText(redactSecrets(fact.text, sensitiveValues)),
+    text: memoryFactText(fact, { sensitiveValues, sources }),
     kind: fact.kind,
     scope: scopeArgumentOf(fact.scope),
     circleId: fact.scope.kind === "circle" ? fact.scope.teamId : undefined,

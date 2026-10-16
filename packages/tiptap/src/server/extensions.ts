@@ -2,16 +2,21 @@ import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
-import { Either } from "effect";
+import { Array, Either, HashMap, Option, pipe, String } from "effect";
 import { agentBlockText } from "#isomorphic/agentBlock/attrs.ts";
 import { Emoji } from "#isomorphic/emojiExtension.ts";
 import {
   AGENT_BLOCK,
   AgentBlock,
+  decodeIntegrationBlockAttrs,
   decodeQuoteAttrs,
   ExternalReference,
   getDecisionDetailsExtensions,
   getTableExtensions,
+  INTEGRATION_BLOCK,
+  INTEGRATION_BLOCK_CONTENT_TYPES,
+  IntegrationBlock,
+  integrationBlockText,
   Poll,
   Provenance,
   QUOTABLE_CONTENT_TYPES,
@@ -28,6 +33,7 @@ import { Mention } from "./mention";
 
 export interface ServerExtensionOptions {
   type: TiptapContentType;
+  integrationBlocks?: HashMap.HashMap<string, string>;
 }
 
 const File = Node.create({
@@ -117,6 +123,35 @@ const MarkdownAgentBlock = AgentBlock().baseNodeCreate({
   },
 });
 
+const resolvedBlockText =
+  (integrationBlocks: HashMap.HashMap<string, string>) => (attrs: unknown) =>
+    pipe(
+      Either.getRight(decodeIntegrationBlockAttrs(attrs)),
+      Option.flatMap(({ blockId }) => HashMap.get(integrationBlocks, blockId)),
+      Option.getOrElse(() => integrationBlockText(attrs)),
+    );
+
+const MarkdownIntegrationBlock = (integrationBlocks: HashMap.HashMap<string, string>) => {
+  const textOf = resolvedBlockText(integrationBlocks);
+
+  return IntegrationBlock().baseNodeCreate({
+    renderHTML({ node }) {
+      return [
+        "div",
+        { "data-type": INTEGRATION_BLOCK, "data-block-id": node.attrs.blockId },
+        ...pipe(
+          String.split(textOf(node.attrs), "\n"),
+          Array.filter(String.isNonEmpty),
+          Array.map((line) => ["p", {}, line]),
+        ),
+      ];
+    },
+    renderText({ node }) {
+      return textOf(node.attrs);
+    },
+  });
+};
+
 const getStarterKit = ({ type }: ServerExtensionOptions) => {
   if (type === "title") {
     return StarterKit.configure({
@@ -180,6 +215,9 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
       : []),
     ...(options.type === "messages" ? [ReferenceBlock().baseNodeCreate()] : []),
     ...(options.type === "comments" ? [MarkdownAgentBlock] : []),
+    ...(INTEGRATION_BLOCK_CONTENT_TYPES.has(options.type)
+      ? [MarkdownIntegrationBlock(options.integrationBlocks ?? HashMap.empty())]
+      : []),
     File,
     Image,
     PlaceholderNode("filePlaceholder"),

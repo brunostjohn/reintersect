@@ -3361,6 +3361,13 @@ in this conversation.", and a tool added later never reaches an existing convers
 keeps a deploy from changing a live session under the CLI; Codex in particular fingerprints its turn
 configuration in the resume state and starts a new thread when it changes.
 
+Known limitation: the frozen set includes the integration tools (`integration_insert_*`,
+`integration_action_*`, `mcp_*`) and the app builder tools, so an app installed, a dev install
+created, or an MCP server connected after a conversation's first turn reaches only new Claude Code
+and Codex conversations. Re-freezing when the integration key set changes is deferred: it would
+rewrite the stored specs mid-conversation, and Codex would start a new thread each time. Reintersect
+chat (`runAgent`) has no frozen set and picks up integration tools on every turn.
+
 The CLIs bring their own file, search, shell, and web tools, so `buildHarnessToolset`
 (`harnessTools.ts`) offers only what they cannot do:
 

@@ -2,13 +2,19 @@ import type { JSONContent } from "@tiptap/core";
 import type { ReactNode } from "react";
 import { m } from "@reintersect/copy/messages";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
-import { TiptapContent } from "@reintersect/tiptap/react-native";
+import {
+  TiptapContent,
+  TiptapContentProvider,
+  useTiptapContentOptions,
+} from "@reintersect/tiptap/react-native";
 import { Text } from "@reintersect/ui-react-native";
 import { Option, Schema } from "effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { Gavel } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
+import { renderIntegrationBlockPreview } from "@/components/blocks/host/IntegrationBlockView";
+import { BlockRow } from "@/components/blocks/host/rowHost";
 import { Icon } from "@/components/native/Icon";
 import { useContextMenuLifted } from "@/components/native/NativeContextMenu";
 import { Timestamp } from "@/components/Timestamp";
@@ -17,6 +23,7 @@ import { hslWithAlpha } from "@/lib/theme";
 
 const PREVIEW_MAX_HEIGHT = 150;
 const PREVIEW_FADE_HEIGHT = 100;
+const PREVIEW_BODY_INSET_PX = 32;
 
 export interface FeedRowHeaderProps {
   avatar: ReactNode;
@@ -115,6 +122,18 @@ const DecisionPreview = ({ decision }: { decision: FeedDecision }) => {
   );
 };
 
+const PreviewContent = ({ content }: { content: JSONContent | null | undefined }) => {
+  const options = useTiptapContentOptions();
+
+  return (
+    <TiptapContentProvider {...options} renderIntegrationBlock={renderIntegrationBlockPreview}>
+      <BlockRow inset={PREVIEW_BODY_INSET_PX}>
+        <TiptapContent content={content} textClassName="text-base text-foreground" />
+      </BlockRow>
+    </TiptapContentProvider>
+  );
+};
+
 export interface ClampedContentProps {
   id: string;
   content: JSONContent | null | undefined;
@@ -142,11 +161,7 @@ export const ClampedContent = ({ id, content, decision }: ClampedContentProps) =
             setMeasured({ id, overflows: next });
         }}
       >
-        {decision ? (
-          <DecisionPreview decision={decision} />
-        ) : (
-          <TiptapContent content={content} textClassName="text-base text-foreground" />
-        )}
+        {decision ? <DecisionPreview decision={decision} /> : <PreviewContent content={content} />}
       </View>
       {overflows ? (
         <LinearGradient

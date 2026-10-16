@@ -207,10 +207,15 @@ surface must respect:
 - Estimate rows exactly where the row's own data allows. A first measure that differs from the
   estimate makes `resizeItem` write a scroll correction for rows above the fold and flush Svelte
   synchronously once per row, which was 100–300ms of a dev flick on chat and DMs. Circle chat
-  and DMs share `chat/chatRowEstimate.ts` (message 51, grouped 25, reply line +20, reactions +38,
+  and DMs share `chat/chatRowEstimate.ts` (message 51, grouped 25, reply or app invocation line +20
+  (once, an app answer shows only the invocation line), reactions +38,
   chip or reminder line +28, divider +40, anchor 144, move link row 30): DMs map their rows
   through `dms/chatRows.ts` first. Both price rows from their neighbours and fall back to
-  `itemSize` for trays, images, calls, move request cards and other variable content. The chip or
+  `itemSize` for trays, images, calls, move request cards and other variable content. A message
+  holding an integration block adds the block's height from its preloaded tree
+  (`chat/blockTreeEstimate.ts`: frame, header, flow gaps, table pages, chart and image boxes), or from
+  its title and summary when the page holds no row for it, less the text line when the message is
+  only blocks; the pane estimate uses the same pricing. The chip or
   reminder line is not on the row: each list calls `provideChatExtras` once
   (`chatSurface/chatExtras.svelte.ts`) and passes its `has` to the estimate as `hasExtras`, so a
   message is priced with the line exactly when the list-level map holds a promise or a reminder

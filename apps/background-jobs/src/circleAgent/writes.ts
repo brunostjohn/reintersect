@@ -6,6 +6,7 @@ import { circleAgentMutators } from "@reintersect/zero/mutations";
 import { failUnscheduledDecisionRun, ServerZero } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option, pipe } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
+import { attachReplyIntegrationBlocks } from "#circleAgent/integrationBlocks";
 import { CircleAgentScheduling } from "#circleAgent/scheduling";
 import {
   AgentDecisionRunMissingError,
@@ -80,6 +81,7 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
       }),
     );
 
+  yield* attachReplyIntegrationBlocks({ content, turn, member });
   yield* scheduling.scheduleReplyFollowUps({
     commentId: turn.agentReplyId,
     repliesToId,

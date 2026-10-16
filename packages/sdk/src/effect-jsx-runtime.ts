@@ -1,2 +1,2 @@
-export type { JSX } from "@reintersect/jsx/jsx-runtime";
-export { Fragment, jsx, jsxs } from "@reintersect/jsx/jsx-runtime";
+export type { JSX } from "./jsx-runtime";
+export { Fragment, jsx, jsxs } from "./jsx-runtime";

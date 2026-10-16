@@ -3,6 +3,7 @@ import type {
   ConnectorResourceProviderValue,
   ExternalReferenceDetails,
 } from "@reintersect/effect/schema";
+import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -18,6 +19,7 @@ import {
   getLinkHrefs,
 } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Effect, HashMap, Match, Option, pipe } from "effect";
+import { integrationReferenceLink } from "#memory/referenceLink";
 
 export const MEMORY_LINK_EXCERPT_MAX_CHARS = 1000;
 export const MEMORY_MESSAGE_LINKS_MAX = 4;
@@ -147,6 +149,7 @@ const PROVIDER_SOURCES = {
   Granola: "Granola",
   Web: null,
   Reintersect: "Reintersect",
+  Integration: null,
 } as const satisfies Record<ConnectorResourceProviderValue, string | null>;
 
 const REINTERSECT_KINDS = {
@@ -165,6 +168,7 @@ const kindOf = (details: ExternalReferenceDetails) =>
         granola: () => "meeting notes",
         web: () => "page",
         reintersect: ({ kind }) => REINTERSECT_KINDS[kind],
+        integration: ({ kind }) => kind,
       }),
     )
     .replaceAll("_", " ");
@@ -178,22 +182,26 @@ interface ReferenceOccurrence {
   readonly publicHeading: string;
 }
 
+const attrsLink = (attrs: ExternalReferenceAttrs) => {
+  if (attrs.provider === "integration") return integrationReferenceLink(attrs);
+
+  const classified = classifyReferenceUrl(attrs.url, { shareOrigins: [shareUrl] });
+
+  return classified._tag === "skip" ? Option.none() : Option.some(classified.link);
+};
+
 const occurrencesIn = (content: JSONContent): ReadonlyArray<ReferenceOccurrence> =>
   Array.dedupeWith(
     [
-      ...Array.filterMap(getExternalReferenceAttrs(content), (attrs) => {
-        const classified = classifyReferenceUrl(attrs.url, { shareOrigins: [shareUrl] });
-
-        return classified._tag === "skip"
-          ? Option.none()
-          : Option.some({
-              externalRef: classified.link.externalRef,
-              heading: () => externalReferenceText(attrs),
-              publicHeading: externalReferenceText(
-                attrs.provider === "reintersect" ? { ...attrs, title: null } : attrs,
-              ),
-            });
-      }),
+      ...Array.filterMap(getExternalReferenceAttrs(content), (attrs) =>
+        Option.map(attrsLink(attrs), ({ externalRef }) => ({
+          externalRef,
+          heading: () => externalReferenceText(attrs),
+          publicHeading: externalReferenceText(
+            attrs.provider === "reintersect" ? { ...attrs, title: null } : attrs,
+          ),
+        })),
+      ),
       ...Array.filterMap(getLinkHrefs(content), (href) =>
         Option.map(parseConnectorResourceUrl(href), ({ externalRef }) => {
           const parsed = Option.fromNullable(parseExternalReferenceUrl(href));
@@ -254,7 +262,13 @@ export const loadPostLinks = Effect.fn("memory.sourceLinks.loadPost")(function* 
     Array.isNonEmptyReadonlyArray(found),
   )
     ? yield* db.postResource.findMany({
-        where: { organizationId, postId, boundBy: "post", dismissedAt: null },
+        where: {
+          organizationId,
+          postId,
+          boundBy: "post",
+          dismissedAt: null,
+          resource: { restricted: false },
+        },
         select: { resource: { select: MEMORY_LINK_RECORD_SELECT } },
       })
     : [];

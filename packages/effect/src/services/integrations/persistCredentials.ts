@@ -8,6 +8,7 @@ import { Clock, Effect, Option } from "effect";
 import { integrationToolkitSlug } from "#schema/integrations";
 import { AnalyticsService } from "#services/analytics/index";
 import { dbFailure } from "#services/integrations/failures";
+import { sealIntegrationSecrets } from "#services/integrations/secrets";
 import { specificsCreate, specificsUpsert } from "#services/integrations/specificsWrite";
 import { tokenExpiryOf } from "#services/integrations/utils";
 
@@ -80,29 +81,40 @@ export const persistCredentials = Effect.fn("integrations.persistCredentials")(f
 }: PersistCredentialsOptions) {
   const db = yield* PrismaService;
 
+  const sealed = yield* sealIntegrationSecrets(
+    { tier: "member", ownerId: memberId, provider },
+    specifics,
+  );
   const health = { ...connectionHealthOf(specifics, identity), refreshFailedAt: null };
 
   return yield* db.integrationConnection
     .upsert({
       where: { memberId_provider: { memberId, provider } },
-      update: { ...health, ...specificsUpsert(provider, specifics) },
-      create: { memberId, provider, ...health, ...specificsCreate(provider, specifics) },
+      update: { ...health, ...specificsUpsert(provider, sealed) },
+      create: { memberId, provider, ...health, ...specificsCreate(provider, sealed) },
     })
     .pipe(Effect.mapError(dbFailure));
 });
 
 export interface UpdateSpecificsOptions {
   readonly connectionId: string;
+  readonly memberId: string;
   readonly provider: MemberIntegrationProvider;
   readonly specifics: AnyIntegrationSpecifics;
 }
 
 export const updateSpecifics = Effect.fn("integrations.updateSpecifics")(function* ({
   connectionId,
+  memberId,
   provider,
   specifics,
 }: UpdateSpecificsOptions) {
   const db = yield* PrismaService;
+
+  const sealed = yield* sealIntegrationSecrets(
+    { tier: "member", ownerId: memberId, provider },
+    specifics,
+  );
 
   yield* db.integrationConnection
     .update({
@@ -110,7 +122,7 @@ export const updateSpecifics = Effect.fn("integrations.updateSpecifics")(functio
       data: {
         tokenExpiresAt: tokenExpiryOf(specifics),
         refreshFailedAt: null,
-        ...specificsUpsert(provider, specifics),
+        ...specificsUpsert(provider, sealed),
       },
     })
     .pipe(Effect.mapError(dbFailure));

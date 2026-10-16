@@ -2,12 +2,21 @@ import { Headers } from "@effect/platform";
 import { BrowserSocket } from "@effect/platform-browser";
 import { RpcClient, RpcSerialization } from "@effect/rpc";
 import {
+  AgentApprovalsRPC,
   AgentEnvironmentVariablesRPC,
   AgentsRPC,
+  AppInstallsRPC,
+  AppInvocationsRPC,
+  AppPublishRequestsRPC,
+  AppReferencesRPC,
+  AppsRPC,
+  CliDeviceRPC,
   ConnectionsRPC,
   DomainJoinRPC,
+  IntegrationBlocksRPC,
   IntegrationsRPC,
   InviteRPC,
+  McpConnectorsRPC,
   McpRPC,
   MemberRPC,
   ModelRPC,
@@ -141,6 +150,78 @@ export class McpRPCClient extends Effect.Service<McpRPCClient>()(
   },
 ) {}
 
+export class AppInstallsRPCClient extends Effect.Service<AppInstallsRPCClient>()(
+  "@reintersect/backend/client/AppInstallsRPCClient",
+  {
+    scoped: RpcClient.make(AppInstallsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/app-installs`)],
+  },
+) {}
+
+export class AppsRPCClient extends Effect.Service<AppsRPCClient>()(
+  "@reintersect/backend/client/AppsRPCClient",
+  {
+    scoped: RpcClient.make(AppsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/apps`)],
+  },
+) {}
+
+export class AppPublishRequestsRPCClient extends Effect.Service<AppPublishRequestsRPCClient>()(
+  "@reintersect/backend/client/AppPublishRequestsRPCClient",
+  {
+    scoped: RpcClient.make(AppPublishRequestsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/app-publish-requests`)],
+  },
+) {}
+
+export class AgentApprovalsRPCClient extends Effect.Service<AgentApprovalsRPCClient>()(
+  "@reintersect/backend/client/AgentApprovalsRPCClient",
+  {
+    scoped: RpcClient.make(AgentApprovalsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/agent-approvals`)],
+  },
+) {}
+
+export class CliDeviceRPCClient extends Effect.Service<CliDeviceRPCClient>()(
+  "@reintersect/backend/client/CliDeviceRPCClient",
+  {
+    scoped: RpcClient.make(CliDeviceRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/cli`)],
+  },
+) {}
+
+export class McpConnectorsRPCClient extends Effect.Service<McpConnectorsRPCClient>()(
+  "@reintersect/backend/client/McpConnectorsRPCClient",
+  {
+    scoped: RpcClient.make(McpConnectorsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/mcp-connectors`)],
+  },
+) {}
+
+export class IntegrationBlocksRPCClient extends Effect.Service<IntegrationBlocksRPCClient>()(
+  "@reintersect/backend/client/IntegrationBlocksRPCClient",
+  {
+    scoped: RpcClient.make(IntegrationBlocksRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/integration-blocks`)],
+  },
+) {}
+
+export class AppInvocationsRPCClient extends Effect.Service<AppInvocationsRPCClient>()(
+  "@reintersect/backend/client/AppInvocationsRPCClient",
+  {
+    scoped: RpcClient.make(AppInvocationsRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/app-invocations`)],
+  },
+) {}
+
+export class AppReferencesRPCClient extends Effect.Service<AppReferencesRPCClient>()(
+  "@reintersect/backend/client/AppReferencesRPCClient",
+  {
+    scoped: RpcClient.make(AppReferencesRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/app-references`)],
+  },
+) {}
+
 export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>()(
   "@reintersect/dashboard/effect/rpc/NotificationsRPCClient",
   {
@@ -167,11 +248,20 @@ export class PushRPCClient extends Effect.Service<PushRPCClient>()(
 ) {}
 
 export const RPCClient = Layer.mergeAll(
+  IntegrationBlocksRPCClient.Default,
+  AppInvocationsRPCClient.Default,
+  AppReferencesRPCClient.Default,
   AgentEnvironmentVariablesRPCClient.Default,
   AgentsRPCClient.Default,
   WorkspaceRPCClient.Default,
   InviteRPCClient.Default,
   McpRPCClient.Default,
+  AppInstallsRPCClient.Default,
+  AppsRPCClient.Default,
+  AppPublishRequestsRPCClient.Default,
+  AgentApprovalsRPCClient.Default,
+  CliDeviceRPCClient.Default,
+  McpConnectorsRPCClient.Default,
   MemberRPCClient.Default,
   OrganisationRPCClient.Default,
   PushRPCClient.Default,

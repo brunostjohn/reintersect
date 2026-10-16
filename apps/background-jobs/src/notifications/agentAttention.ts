@@ -5,7 +5,7 @@ import {
   REALTIME_ACTIVITY_VIEWING_TTL,
 } from "@reintersect/effect/schema";
 import { readToolkitMetadata } from "@reintersect/effect/services";
-import { Array, Effect, Match, Option, Schema } from "effect";
+import { Array, Config, Duration, Effect, Match, Option, Schema } from "effect";
 import { connectionPurposeSentence } from "#ai/clientTools/createConnection.client";
 import { readLivePresenceInstances } from "#lib/notifications/redis";
 import { NotificationKeys } from "#notifications/utils";
@@ -14,10 +14,22 @@ export const AGENT_ATTENTION_BODY_LENGTH_LIMIT = 220;
 
 export const AGENT_ATTENTION_TAGS = ["agents"];
 
+export const AGENT_ATTENTION_NOTIFICATION_DELAY = Config.duration(
+  "AGENT_ATTENTION_NOTIFICATION_DELAY",
+).pipe(Config.withDefault(Duration.seconds(30)));
+
+const AppConnectionInput = Schema.Struct({ toolkitSlug: Schema.String, purpose: Schema.String });
+
+const McpConnectionInput = Schema.Struct({
+  connectorId: Schema.String,
+  scope: Schema.optional(Schema.String),
+  purpose: Schema.String,
+});
+
 const PendingAttentionTool = Schema.Union(
   Schema.Struct({
     type: Schema.Literal("tool-createConnection"),
-    input: Schema.Struct({ toolkitSlug: Schema.String, purpose: Schema.String }),
+    input: Schema.Union(AppConnectionInput, McpConnectionInput),
   }),
   Schema.Struct({
     type: Schema.Literal("tool-multiChoice"),
@@ -31,31 +43,71 @@ const PendingAttentionTool = Schema.Union(
 
 type PendingAttentionTool = typeof PendingAttentionTool.Type;
 
+export type AttentionRequest =
+  | PendingAttentionTool
+  | { readonly type: "approval"; readonly appName: string }
+  | { readonly type: "input"; readonly connectorName: string };
+
 export interface PendingAttention {
   readonly memberId: string;
   readonly organizationId: string;
   readonly title: string | null;
-  readonly part: PendingAttentionTool;
+  readonly part: AttentionRequest;
 }
 
-export const describePendingTool = Effect.fn("agentAttention.describePendingTool")(
-  (part: PendingAttentionTool, possessive: string) =>
-    Match.value(part).pipe(
-      Match.when({ type: "tool-createConnection" }, ({ input: { purpose, toolkitSlug } }) =>
-        readToolkitMetadata(toolkitSlug).pipe(
-          Effect.map(({ name }) => name),
-          Effect.catchAll((cause) =>
-            Effect.logWarning("Failed to read the toolkit name for an agent notification", {
-              cause,
-              toolkitSlug,
-            }).pipe(Effect.as(toolkitSlug)),
-          ),
-          Effect.map((toolkitName) => ({
-            reason: "authorization" as const,
-            subject: `${possessive} agent needs access to ${toolkitName}.`,
-            body: connectionPurposeSentence({ toolkitName, purpose }),
-          })),
+const MISSING_CONNECTOR_NAME = "an app";
+
+const describeAppConnection = (
+  { purpose, toolkitSlug }: typeof AppConnectionInput.Type,
+  possessive: string,
+) =>
+  readToolkitMetadata(toolkitSlug).pipe(
+    Effect.map(({ name }) => name),
+    Effect.catchAll((cause) =>
+      Effect.logWarning("Failed to read the toolkit name for an agent notification", {
+        cause,
+        toolkitSlug,
+      }).pipe(Effect.as(toolkitSlug)),
+    ),
+    Effect.map((toolkitName) => ({
+      reason: "authorization" as const,
+      subject: `${possessive} agent needs access to ${toolkitName}.`,
+      body: connectionPurposeSentence({ toolkitName, purpose }),
+    })),
+  );
+
+const describeMcpConnection = Effect.fn("agentAttention.describeMcpConnection")(function* (
+  { connectorId, scope, purpose }: typeof McpConnectionInput.Type,
+  possessive: string,
+) {
+  const db = yield* PrismaService;
+
+  const connectorName = yield* db.mcpConnector
+    .findFirst({ where: { id: connectorId }, select: { name: true } })
+    .pipe(
+      Effect.map((connector) =>
+        Option.fromNullable(connector).pipe(
+          Option.map(({ name }) => name),
+          Option.getOrElse(() => MISSING_CONNECTOR_NAME),
         ),
+      ),
+    );
+  const access = scope === undefined ? "access" : "more access";
+
+  return {
+    reason: "authorization" as const,
+    subject: `${possessive} agent needs ${access} to ${connectorName}.`,
+    body: connectionPurposeSentence({ toolkitName: connectorName, purpose }),
+  };
+});
+
+export const describePendingTool = Effect.fn("agentAttention.describePendingTool")(
+  (part: AttentionRequest, possessive: string) =>
+    Match.value(part).pipe(
+      Match.when({ type: "tool-createConnection" }, ({ input }) =>
+        "connectorId" in input
+          ? describeMcpConnection(input, possessive)
+          : describeAppConnection(input, possessive),
       ),
       Match.when({ type: "tool-multiChoice" }, ({ input: { questions } }) =>
         Effect.succeed({
@@ -65,6 +117,20 @@ export const describePendingTool = Effect.fn("agentAttention.describePendingTool
             onNone: () => "Open the conversation to answer.",
             onSome: ({ subtitle, title }) => (subtitle ? `${title} ${subtitle}` : title),
           }),
+        }),
+      ),
+      Match.when({ type: "approval" }, ({ appName }) =>
+        Effect.succeed({
+          reason: "approval" as const,
+          subject: `${possessive} agent needs your approval.`,
+          body: `It wants to use ${appName}. Open the conversation to approve or deny it.`,
+        }),
+      ),
+      Match.when({ type: "input" }, ({ connectorName }) =>
+        Effect.succeed({
+          reason: "input" as const,
+          subject: `${possessive} agent needs your input.`,
+          body: `${connectorName} is asking for a few details. Open the conversation to answer.`,
         }),
       ),
       Match.exhaustive,

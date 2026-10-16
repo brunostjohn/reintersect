@@ -25,6 +25,7 @@ const TYPE_LABELS: Record<MentionSuggestionItem["type"], string | null> = {
   person: null,
   post: m.mentions_type_post(),
   reintersect: null,
+  app: null,
 };
 
 const Leading = ({ candidate }: { candidate: MentionSuggestionItem }) => {

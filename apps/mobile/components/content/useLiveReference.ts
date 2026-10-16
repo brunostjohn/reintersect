@@ -1,12 +1,18 @@
-import type {
-  ConnectorResourceProviderValue,
-  ExternalReferenceTarget,
-} from "@reintersect/effect/schema";
+import type { ExternalReferenceTarget } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { useQuery } from "@reintersect/database/zero/react";
-import { connectorResourceDetailsOf, externalRefOfTarget } from "@reintersect/effect/schema";
 import {
+  connectorResourceProviderOfTarget,
+  externalRefOfTarget,
+} from "@reintersect/effect/schema/connectorReferences";
+import {
+  connectorResourceDetailsOf,
+  connectorResourceStateOf,
+  referenceDetailsOfRecord,
+} from "@reintersect/effect/schema/connectorResourceProjection";
+import {
+  integrationReferenceTargetOf,
   parseExternalReferenceUrl,
   parseReintersectReferenceLocation,
   parseWebReferenceUrl,
@@ -14,27 +20,20 @@ import {
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { queries } from "@reintersect/zero";
 import { Match, Option } from "effect";
+import { useMemo } from "react";
 
-const INTEGRATION_PROVIDERS: Record<
-  ExternalReferenceTarget["provider"],
-  ConnectorResourceProviderValue
-> = {
-  github: "Github",
-  linear: "Linear",
-  granola: "Granola",
-  web: "Web",
-  reintersect: "Reintersect",
-};
+export type LiveReferenceStatus = "loading" | "ready" | "placeholder" | "removed" | "error";
 
 const targetOf = (attrs: ExternalReferenceAttrs) =>
   Match.value(attrs.provider).pipe(
     Match.when("web", () => parseWebReferenceUrl(attrs.url)),
     Match.when("reintersect", () => parseReintersectReferenceLocation(attrs.url)),
+    Match.when("integration", () => integrationReferenceTargetOf(attrs)),
     Match.orElse(() => parseExternalReferenceUrl(attrs.url)),
   );
 
 const lookupOf = (target: ExternalReferenceTarget) => ({
-  provider: INTEGRATION_PROVIDERS[target.provider],
+  provider: connectorResourceProviderOfTarget(target.provider),
   externalRef: externalRefOfTarget(target),
   url: target.provider === "reintersect" ? "" : ((target.url ?? "").split("#")[0] ?? ""),
 });
@@ -52,13 +51,46 @@ const coverImageOf = (details: unknown) =>
     Option.getOrUndefined,
   );
 
+const dateOf = (value: number | null) => (value === null ? null : new Date(value));
+
+interface StatusOptions {
+  readonly targeted: boolean;
+  readonly gone: boolean;
+  readonly ready: boolean;
+  readonly row: boolean;
+  readonly query: string;
+}
+
+const statusOf = ({ targeted, gone, ready, row, query }: StatusOptions): LiveReferenceStatus => {
+  if (gone) return "removed";
+  if (ready) return "ready";
+  if (query === "error") return "error";
+  if (row || !targeted || query === "complete") return "placeholder";
+
+  return "loading";
+};
+
 export const useLiveReference = (attrs: ExternalReferenceAttrs) => {
   const target = targetOf(attrs);
-  const [row] = useQuery(target && queries.connectorResources.byRef(lookupOf(target)));
+  const [row, query] = useQuery(target && queries.connectorResources.byRef(lookupOf(target)));
   const [post] = useQuery(
     target?.provider === "reintersect" &&
       target.kind === "post" &&
       queries.posts.reference({ postId: target.identifier }),
+  );
+  const record = useMemo(
+    () =>
+      row && {
+        ...row,
+        externalCreatedAt: dateOf(row.externalCreatedAt),
+        externalUpdatedAt: dateOf(row.externalUpdatedAt),
+        syncedAt: dateOf(row.syncedAt),
+      },
+    [row],
+  );
+  const details = useMemo(
+    () => (record ? Option.getOrUndefined(referenceDetailsOfRecord(record)) : undefined),
+    [record],
   );
 
   return {
@@ -69,5 +101,14 @@ export const useLiveReference = (attrs: ExternalReferenceAttrs) => {
     removed: row?.goneAt != null,
     description: row?.description.trim() || undefined,
     image: row ? coverImageOf(row.details) : undefined,
+    details,
+    resourceState: record ? connectorResourceStateOf(record) : undefined,
+    status: statusOf({
+      targeted: target !== undefined,
+      gone: row?.goneAt != null,
+      ready: details !== undefined,
+      row: row !== undefined,
+      query: query.type,
+    }),
   };
 };

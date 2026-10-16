@@ -6,14 +6,23 @@ import type {
 import type { JSONContent } from "@tiptap/core";
 import { HashMap, HashSet } from "effect";
 
-export type MirrorUploadLocation = Extract<UploadLocation, "Post" | "Comment">;
+export type MirrorUploadLocation = Extract<
+  UploadLocation,
+  "Post" | "Comment" | "IntegrationBlock" | "IntegrationBlockMirror"
+>;
 
-export interface PeerCopies {
+export interface CopySet {
   readonly targets: HashMap.HashMap<string, string>;
   readonly owned: HashSet.HashSet<string>;
 }
 
-export const NO_COPIES: PeerCopies = { targets: HashMap.empty(), owned: HashSet.empty() };
+export interface PeerCopies extends CopySet {
+  readonly blocks: HashMap.HashMap<string, CopySet>;
+}
+
+export const NO_COPY_SET: CopySet = { targets: HashMap.empty(), owned: HashSet.empty() };
+
+export const NO_COPIES: PeerCopies = { ...NO_COPY_SET, blocks: HashMap.empty() };
 
 export interface CopyLocation {
   readonly uploadLocation: MirrorUploadLocation;

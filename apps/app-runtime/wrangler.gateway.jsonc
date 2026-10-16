@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "reintersect-app-gateway",
+  "main": "src/gateway.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1
+  },
+  "env": {
+    "staging": {
+      "name": "reintersect-app-gateway-staging",
+      "vars": {
+        "APP_RUNTIME_BACKEND_URL": "https://dev.api-internal.corp.reintersect.com"
+      }
+    },
+    "production": {
+      "name": "reintersect-app-gateway-production",
+      "vars": {
+        "APP_RUNTIME_BACKEND_URL": "https://api.reintersect.com"
+      }
+    }
+  }
+}

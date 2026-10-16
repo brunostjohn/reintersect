@@ -2,8 +2,8 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { DeepPartial } from "ai";
 import type { AllParts, PartByType } from "./types";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { getConnectionActivity } from "$lib/components/agents/integrations/connectionActivity";
 import { isChainPart, isErrorPart } from "$lib/components/agents/messages/messageSegments";
-import { getConnectionActivity } from "./activity";
 import { getChainPartActivity } from "./chainPartActivity";
 
 const activity = (part: AllParts) => {

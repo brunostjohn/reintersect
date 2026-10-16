@@ -13,14 +13,18 @@ export const reintersectApiErrorFields = (
 export const internalError = (message = "The request could not be completed.") =>
   new ReintersectApiInternalServerError(reintersectApiErrorFields(message));
 
-export const invalidDocument = (
-  path: ReadonlyArray<string | number>,
-  reason: "empty" | "invalid-structure" | "invalid-attributes" | "unsupported",
-) =>
-  new ReintersectApiInvalidDocumentError({
-    ...reintersectApiErrorFields("The document is invalid.", path),
-    reason,
-  });
+interface InvalidDocumentOptions {
+  readonly path: ReadonlyArray<string | number>;
+  readonly reason: typeof ReintersectApiInvalidDocumentError.fields.reason.Type;
+  readonly message?: string;
+}
+
+export const invalidDocument = ({
+  path,
+  reason,
+  message = "The document is invalid.",
+}: InvalidDocumentOptions) =>
+  new ReintersectApiInvalidDocumentError({ ...reintersectApiErrorFields(message, path), reason });
 
 export const invalidCursor = (cursor: string) =>
   new ReintersectApiInvalidCursorError({

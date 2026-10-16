@@ -112,4 +112,16 @@ describe("StaticMention", () => {
     expect(blobatar?.className).toContain("size-3.5");
     expect(document.querySelector(".mention-chip")?.textContent).toContain("Pricing rethink");
   });
+
+  it("shows an app mention as its name next to the square app mark when the icon is unknown", () => {
+    mountMention({ mentionId: "install-1", text: "Acme Deploys", itemType: "app" });
+
+    const chip = document.querySelector<HTMLElement>(".mention-chip");
+    const mark = chip?.querySelector<HTMLElement>("[data-app-mark='fallback']");
+
+    expect(chip?.dataset.mentionType).toBe("app");
+    expect(chip?.textContent).toContain("Acme Deploys");
+    expect(mark?.className).toContain("rounded-[3px]");
+    expect(mark?.className).toContain("size-3.5");
+  });
 });

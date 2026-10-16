@@ -117,3 +117,26 @@ export const scheduleAgentConversationMessagesSync = Effect.fn(
     },
   ]);
 });
+
+export const scheduleMcpConnectorToolsSync = Effect.fn("search.scheduleMcpConnectorToolsSync")(
+  function* (connectorIds: ReadonlyArray<string>) {
+    yield* Effect.forEach(
+      connectorIds,
+      (connectorId) =>
+        scheduleSearchSync("MCP connector tools", [
+          "sync-mcp-connector-tools",
+          { payload: { connectorId }, ...searchSyncOptions(`mcp-connector-tools:${connectorId}`) },
+        ]),
+      { discard: true },
+    );
+  },
+);
+
+export const scheduleAppObjectSync = Effect.fn("search.scheduleAppObjectSync")(function* (
+  objectId: string,
+) {
+  yield* scheduleSearchSync("app object", [
+    "sync-app-object-to-meilisearch",
+    { payload: { objectId }, ...searchSyncOptions(`app-object:${objectId}`) },
+  ]);
+});

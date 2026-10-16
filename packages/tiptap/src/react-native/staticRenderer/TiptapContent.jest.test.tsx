@@ -2,6 +2,7 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { TiptapContentProvider } from "./context";
+import { IntegrationBlockFallback } from "./embedNodes";
 import {
   agentReplyContent,
   callMessageSource,
@@ -28,6 +29,8 @@ jest.mock("@reintersect/ui-react-native", () => {
 
 // biome-ignore lint/correctness/noUndeclaredVariables: provided by Jest
 jest.mock("./symbol", () => ({ ContentIcon: () => null }));
+
+// biome-ignore lint/correctness/noUndeclaredVariables: provided by Jest
 
 // biome-ignore lint/correctness/noUndeclaredVariables: provided by Jest
 jest.mock("./codeHighlight", () => ({ highlightCode: () => undefined }));
@@ -135,4 +138,95 @@ it("opens conversation quote sources but never call sources through the press ha
   expect(onPressQuoteSource).toHaveBeenCalledWith({ kind: "reply", id: "reply-1" });
   fireEvent.press(screen.getByText("editor_quote_call_source"));
   expect(onPressQuoteSource).toHaveBeenCalledTimes(1);
+});
+
+const DEPLOY_BLOCK = {
+  blockId: "block_1",
+  appId: "app_deploys",
+  blockType: "deploy",
+  title: "Deploy web",
+  summary: "web v2.4.0 shipped.",
+};
+
+const blockContent = (attrs: Record<string, unknown>) => ({
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text: "Before" }] },
+    { type: "integrationBlock", attrs },
+  ],
+});
+
+it("hands integration blocks to the app slot with their decoded attributes", () => {
+  const renderIntegrationBlock = fn(() => <Text>live block</Text>);
+  const screen = render(
+    <TiptapContentProvider renderIntegrationBlock={renderIntegrationBlock}>
+      <TiptapContent content={blockContent(DEPLOY_BLOCK)} />
+    </TiptapContentProvider>,
+  );
+
+  expect(screen.getByText("live block")).toBeTruthy();
+  expect(renderIntegrationBlock).toHaveBeenCalledWith(DEPLOY_BLOCK);
+  expect(screen.queryByText("Deploy web")).toBeNull();
+});
+
+it("falls back to the block's title and summary without an app slot", () => {
+  const screen = render(
+    <TiptapContentProvider>
+      <TiptapContent content={blockContent(DEPLOY_BLOCK)} />
+    </TiptapContentProvider>,
+  );
+
+  expect(screen.getByText("Deploy web")).toBeTruthy();
+  expect(screen.getByText("web v2.4.0 shipped.")).toBeTruthy();
+});
+
+it("renders nothing for an integration block it cannot decode", () => {
+  const renderIntegrationBlock = fn(() => <Text>live block</Text>);
+  const screen = render(
+    <TiptapContentProvider renderIntegrationBlock={renderIntegrationBlock}>
+      <TiptapContent content={blockContent({ ...DEPLOY_BLOCK, blockType: "Not A Type" })} />
+    </TiptapContentProvider>,
+  );
+
+  expect(screen.getByText("Before")).toBeTruthy();
+  expect(screen.queryByText("live block")).toBeNull();
+  expect(renderIntegrationBlock).not.toHaveBeenCalled();
+});
+
+it("hides a summary that repeats the title and shows the notice and footer", () => {
+  const screen = render(
+    <IntegrationBlockFallback
+      title="Deploy web"
+      summary=" Deploy web "
+      notice="integration_blocks_load_failed"
+      footer={<Text>via Deploys</Text>}
+    />,
+  );
+
+  expect(screen.getAllByText(/Deploy web/)).toHaveLength(1);
+  expect(screen.getByText("integration_blocks_load_failed")).toBeTruthy();
+  expect(screen.getByText("via Deploys")).toBeTruthy();
+});
+
+it("anchors a paragraph that opens with an inline chip so it keeps its line height", () => {
+  const screen = render(
+    <TiptapContent
+      content={{
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "dev", marks: [{ type: "code" }] },
+              { type: "text", text: " ships" },
+            ],
+          },
+          { type: "paragraph", content: [{ type: "text", text: "Plain start" }] },
+        ],
+      }}
+    />,
+  );
+
+  expect(screen.getByText(/ships/).props.children[0]).toBe(String.fromCharCode(0x20_0b));
+  expect(screen.getByText("Plain start").props.children[0]).toBeNull();
 });

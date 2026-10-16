@@ -15,6 +15,9 @@ export interface AgentActivityRowProps {
   title: string;
   parts?: readonly LabelSegment[];
   failed?: boolean;
+  leading?: ReactNode;
+  aside?: ReactNode;
+  testID?: string;
   children?: ReactNode;
 }
 
@@ -37,14 +40,19 @@ export const AgentActivityRow = ({
   title,
   parts,
   failed = false,
+  leading,
+  aside,
+  testID,
   children,
 }: AgentActivityRowProps) => {
   const [expanded, setExpanded] = useState(false);
   const expandable = children !== undefined && children !== null && children !== false;
+  const trailing =
+    aside === undefined || aside === null ? null : <View className="mt-1 mb-1 pl-6">{aside}</View>;
   const header = (
     <View className="min-h-8 flex-row items-start gap-2 py-1.5">
       <View className="h-5 justify-center">
-        <Icon icon={icon} size={16} tone={failed ? "destructive" : "secondary"} />
+        {leading ?? <Icon icon={icon} size={16} tone={failed ? "destructive" : "secondary"} />}
       </View>
       <Text
         className={
@@ -63,9 +71,15 @@ export const AgentActivityRow = ({
     </View>
   );
 
-  if (!expandable) return <View className="py-0.5">{header}</View>;
+  if (!expandable)
+    return (
+      <View testID={testID} className="py-0.5">
+        {header}
+        {trailing}
+      </View>
+    );
   return (
-    <View className="py-0.5">
+    <View testID={testID} className="py-0.5">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title}
@@ -77,6 +91,7 @@ export const AgentActivityRow = ({
         {header}
       </Pressable>
       {expanded ? <View className="mt-1 mb-2 gap-2 pl-6">{children}</View> : null}
+      {trailing}
     </View>
   );
 };

@@ -41,6 +41,13 @@ import {
   TestClock,
 } from "effect";
 import { CircleTimelineWriter } from "#circleTimeline/writer";
+import {
+  connectBlockNode,
+  renderConnectBlock,
+  SLOT_TEXT,
+  seedConnectBlock,
+  seedConnectBlockApp,
+} from "#connect/blocks/testFixtures";
 import { createOriginUpload } from "#connect/copies/testFixtures";
 import { SlackApplier } from "#connect/slack/deliverSlack";
 import {
@@ -756,6 +763,86 @@ describe("SlackApplier", () => {
         options: { channelId: CHANNEL_ID, ts: slackTs(1) },
       });
       expect(calls[1]?.options.text).toContain("Friday");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("posts an integration block as its summary with a link to the conversation", () =>
+    Effect.gen(function* () {
+      yield* setup;
+
+      const app = yield* seedConnectBlockApp(REINTERSECT_ORG_ID);
+      const blockId = "deliver-slack-block";
+      const source = yield* createSourcePost(
+        "Vote",
+        documentNode([
+          paragraphNode([textNode("Vote by Thursday")]),
+          connectBlockNode(app, blockId),
+        ]),
+      );
+
+      yield* seedConnectBlock({
+        app,
+        id: blockId,
+        teamId: HOST_TEAM_ID,
+        postId: source.postId,
+        summary: "Ship web? Two of three voted.",
+      });
+      yield* deliver(source.postId, "insert");
+
+      const posted = Option.getOrThrow(Array.last(yield* slackCalls));
+      const blocks = JSON.stringify(posted.options.blocks);
+
+      expect(blocks).toContain("Ship web? Two of three voted.");
+      expect(blocks).toContain(`/c/${source.postId}|Go or no go`);
+      expect(blocks).not.toContain(blockId);
+      expect(blocks).not.toContain(SLOT_TEXT);
+      expect(posted.options.text).toContain("Go or no go: Ship web? Two of three voted.");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("updates the Slack message when its block shows a new summary", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* setup;
+
+      const app = yield* seedConnectBlockApp(REINTERSECT_ORG_ID);
+      const blockId = "deliver-slack-block";
+      const source = yield* createSourcePost(
+        "Vote",
+        documentNode([connectBlockNode(app, blockId)]),
+      );
+
+      yield* seedConnectBlock({
+        app,
+        id: blockId,
+        teamId: HOST_TEAM_ID,
+        postId: source.postId,
+        summary: "Ship web? Two of three voted.",
+      });
+      yield* deliver(source.postId, "insert");
+      yield* renderConnectBlock({ id: blockId, summary: "Ship web? Approved." });
+
+      const refresh = yield* db.connectDelivery.create({
+        data: {
+          connectionId: CONNECTION_ID,
+          sourcePeerId: HOST_PEER_ID,
+          targetPeerId: SLACK_PEER_ID,
+          objectKind: "post",
+          op: "update",
+          sourceRowId: source.postId,
+          sourceRootId: source.postId,
+        },
+      });
+      const outcome = yield* apply(refresh);
+      const updated = Option.getOrThrow(Array.last(yield* slackCalls));
+
+      expect(outcome).toEqual(ApplyOutcome.delivered());
+      expect(updated).toMatchObject({
+        method: "updateMessage",
+        options: { channelId: CHANNEL_ID, ts: slackTs(1) },
+      });
+      expect(JSON.stringify(updated.options.blocks)).toContain("Ship web? Approved.");
     }).pipe(Effect.provide(testLayer)),
   );
 

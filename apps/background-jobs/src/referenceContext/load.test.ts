@@ -246,6 +246,30 @@ describe("loadReferenceContext", () => {
   );
 
   it.effect(
+    "writes no shared line about a restricted record",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedWebRecord();
+        yield* db.connectorResource.update({
+          where: {
+            organizationId_externalRef: {
+              organizationId: REINTERSECT_ORG_ID,
+              externalRef: PAGE_REF,
+            },
+          },
+          data: { restricted: true },
+        });
+
+        expect(yield* load(PAGE_REF)).toStrictEqual(Option.none());
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "counts generated lines per post without the row itself and per workspace over a day",
     () =>
       Effect.gen(function* () {

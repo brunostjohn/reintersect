@@ -21,6 +21,7 @@
     | "pinned"
     | "pinnedFiltered"
     | "pinnedNoModel"
+    | "pinnedApps"
     | "typedConversion"
     | "resolving"
     | "resolvesLater"
@@ -68,6 +69,7 @@
     pinned: "",
     pinnedFiltered: "rei",
     pinnedNoModel: "",
+    pinnedApps: "",
     typedConversion: "",
     resolving: "",
     resolvesLater: "",
@@ -81,6 +83,7 @@
     mode === "pinned" ||
       mode === "pinnedFiltered" ||
       mode === "pinnedNoModel" ||
+      mode === "pinnedApps" ||
       mode === "typedConversion",
   );
   const resolvingMode = $derived(mode === "resolving" || mode === "resolvesLater");
@@ -96,8 +99,22 @@
     keywords: ["rei", "reintersect"],
   });
 
+  const apps: MentionPinnedItem[] = [
+    {
+      id: "install-deploys",
+      type: "app",
+      text: "Acme Deploys",
+      imageUrl: "https://avatars.githubusercontent.com/u/9919?s=64",
+      subtitle: "App",
+      keywords: ["deploys"],
+    },
+    { id: "install-tracker", type: "app", text: "Tracker", subtitle: "App", keywords: ["tracker"] },
+  ];
+
   setMentionPinnedItems({
     get items() {
+      if (mode === "pinnedApps") return [reintersect, ...apps];
+
       return pinnedMode ? [reintersect] : [];
     },
   });

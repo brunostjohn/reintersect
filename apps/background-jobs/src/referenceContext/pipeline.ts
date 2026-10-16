@@ -29,6 +29,7 @@ export const REFERENCE_PROVIDER_SLUGS = {
   Granola: "granola",
   Web: "web",
   Reintersect: "reintersect",
+  Integration: "integration",
 } as const satisfies Record<ConnectorResourceProviderValue, ReferenceProviderSlug>;
 
 export interface ReferenceContextHost {

@@ -13,6 +13,7 @@ import { GetCalls } from "#ai/tools/getCalls";
 import { GetCircles } from "#ai/tools/getCircles";
 import { GetConversation } from "#ai/tools/getConversation";
 import { GetConversations } from "#ai/tools/getConversations";
+import { insertToolKey } from "#ai/tools/integrations/toolKeys";
 import { ListCircleBookmarks } from "#ai/tools/listCircleBookmarks";
 import { ListEmojis } from "#ai/tools/listEmojis";
 import { LookupEmoji } from "#ai/tools/lookupEmoji";
@@ -72,10 +73,13 @@ export const SIMULATED_READ_TOOL_NAMES = [
 
 export const CONNECTION_SEARCH_TOOL_NAME = CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS;
 
+export const CONNECTION_SCHEMAS_TOOL_NAME = CONNECTOR_TOOL_NAMES.COMPOSIO_GET_TOOL_SCHEMAS;
+
 export const CONNECTION_EXECUTE_TOOL_NAME = CONNECTOR_TOOL_NAMES.COMPOSIO_MULTI_EXECUTE_TOOL;
 
 export const CONNECTION_TOOL_NAMES = [
   CONNECTION_SEARCH_TOOL_NAME,
+  CONNECTION_SCHEMAS_TOOL_NAME,
   CONNECTION_EXECUTE_TOOL_NAME,
 ] as const;
 
@@ -99,7 +103,14 @@ export const CLOSED_TOOL_NAMES: ReadonlyArray<string> = [
   ...OUTCOME_TOOL_NAMES,
 ];
 
-export interface OfferedToolsOptions {
+export interface IntegrationToolNamesOptions {
+  readonly integrations?: ReadonlyArray<{ readonly slug: string; readonly type: string }>;
+}
+
+export const integrationToolNames = ({ integrations = [] }: IntegrationToolNamesOptions) =>
+  Array.map(integrations, ({ slug, type }) => insertToolKey({ slug, blockType: type }));
+
+export interface OfferedToolsOptions extends IntegrationToolNamesOptions {
   readonly mode: CircleAgentTriggerMode;
   readonly capabilities: {
     readonly memory: boolean;
@@ -128,6 +139,7 @@ export const offeredToolNames = (options: OfferedToolsOptions) => {
     pinToCircleOffered({ mode, pin: canPin(role) }) ? [PIN_TOOL_NAME] : [],
     checkBackOffered(mode) ? [CHECK_BACK_TOOL_NAME] : [],
     connectionsAvailable ? CONNECTION_TOOL_NAMES : [],
+    integrationToolNames(options),
     [SCHEDULE_CALL_TOOL_NAME],
     offeredOutcomeNames(options),
   ]);

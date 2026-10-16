@@ -16,7 +16,7 @@ model User {
   normalizedEmail          String?
   firstName                String?
   lastName                 String?
-  productsUsed             String[]                  @default([])
+  productsUsed             String[]                       @default([])
   accounts                 Account[]
   members                  Member[]
   invitations              Invitation[]
@@ -145,6 +145,13 @@ model Organization {
   callMirrors               ConnectCallMirror[]                    @relation("ConnectCallMirrorOrganization")
   referralCode              InviteCode?
   publicLinks               PublicLink[]
+  apps                      App[]
+  appInstalls               AppInstall[]
+  appPublishRequests        AppPublishRequest[]
+  integrationBlocks         IntegrationBlock[]
+  integrationBlockMirrors   IntegrationBlockMirror[]
+  appInvocations            AppInvocation[]
+  mcpConnectors             McpConnector[]
 
   @@unique([slug])
   @@map("organization")
@@ -218,7 +225,7 @@ model Member {
   favourites                                    MemberFavourite[]                         @relation(name: "owner")
   personPins                                    MemberPersonPin[]                         @relation("MemberPersonPinOwner")
   pinnedBy                                      MemberPersonPin[]                         @relation("MemberPersonPinTarget")
-  conversationNudgeDismissals                  MemberConversationNudgeDismissal[]
+  conversationNudgeDismissals                   MemberConversationNudgeDismissal[]
   messageReactions                              MemberChatMessageReaction[]
   notifications                                 Notification[]
   polls                                         Poll[]
@@ -301,14 +308,30 @@ model Member {
   activityReasonItems                           ActivityItem[]                            @relation("ActivityItemReasonActor")
   activityState                                 MemberActivityState?
   homeBriefs                                    MemberBrief[]
+  ownedApps                                     App[]                                     @relation("AppOwner")
+  createdAppVersions                            AppVersion[]                              @relation("AppVersionCreatedBy")
+  devAppInstalls                                AppInstall[]                              @relation("AppDevInstall")
+  installedApps                                 AppInstall[]                              @relation("AppInstalledBy")
+  requestedAppPublishRequests                   AppPublishRequest[]                       @relation("AppPublishRequestRequestedBy")
+  decidedAppPublishRequests                     AppPublishRequest[]                       @relation("AppPublishRequestDecidedBy")
+  createdIntegrationBlocks                      IntegrationBlock[]                        @relation("IntegrationBlockCreatedBy")
+  invokedAppInvocations                         AppInvocation[]                           @relation("AppInvocationInvoker")
+  partnerAppInvocations                         AppInvocation[]                           @relation("AppInvocationPartner")
+  integrationBlockViewerValues                  IntegrationBlockViewerValue[]
+  createdIntegrationBlockAudienceSlots          IntegrationBlockAudienceSlot[]            @relation("IntegrationBlockAudienceSlotCreator")
+  integrationBlockAudienceMemberships           IntegrationBlockAudienceMember[]
+  mcpConnections                                McpConnection[]
+  agentToolApprovals                            AgentToolApproval[]
+  connectorResourceAccess                       ConnectorResourceMemberAccess[]
 
-  memberPromisesOwned                           MemberPromise[]                           @relation("MemberPromiseOwner")
-  memberPromiseCounterparts                     MemberPromiseCounterpart[]                @relation("MemberPromiseCounterpart")
-  dmMoveRequestsMade                            DmMoveRequest[]                           @relation("DmMoveRequestRequester")
-  dmMoveRequestsReceived                        DmMoveRequest[]                           @relation("DmMoveRequestPartner")
-  followUps                                     FollowUp[]
-  agentMemoriesPairA                            AgentMemory[]                             @relation("AgentMemoryPairMemberA")
-  agentMemoriesPairB                            AgentMemory[]                             @relation("AgentMemoryPairMemberB")
+  memberPromisesOwned       MemberPromise[]            @relation("MemberPromiseOwner")
+  memberPromiseCounterparts MemberPromiseCounterpart[] @relation("MemberPromiseCounterpart")
+  dmMoveRequestsMade        DmMoveRequest[]            @relation("DmMoveRequestRequester")
+  dmMoveRequestsReceived    DmMoveRequest[]            @relation("DmMoveRequestPartner")
+  followUps                 FollowUp[]
+  agentMemoriesPairA        AgentMemory[]              @relation("AgentMemoryPairMemberA")
+  agentMemoriesPairB        AgentMemory[]              @relation("AgentMemoryPairMemberB")
+
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])
   @@index([organizationId, deactivated, sortName, id])

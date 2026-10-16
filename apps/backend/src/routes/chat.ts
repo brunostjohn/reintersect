@@ -17,6 +17,7 @@ import {
   containsSystemMetadataSentinel,
   SYSTEM_METADATA_SENTINEL_REJECTION,
 } from "@reintersect/effect/utils";
+import { INTEGRATION_BLOCK } from "@reintersect/tiptap/isomorphic";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { GENERATION_REQUEST_STALE_MS } from "@reintersect/zero/mutations";
 import { Clock, Duration, Effect, Layer, Match, Option, Predicate, Schedule } from "effect";
@@ -91,6 +92,12 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         if (userContent && getMatchingNodes(userContent, "poll").length > 0) {
           return yield* new InvalidTiptapContentError({
             message: "Polls belong in posts or replies",
+          });
+        }
+
+        if (userContent && getMatchingNodes(userContent, INTEGRATION_BLOCK).length > 0) {
+          return yield* new InvalidTiptapContentError({
+            message: "App blocks belong in posts, replies or direct messages",
           });
         }
 

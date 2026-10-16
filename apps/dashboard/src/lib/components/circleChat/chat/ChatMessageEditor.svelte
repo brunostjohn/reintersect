@@ -6,6 +6,7 @@
     AgentBlock,
     createTiptap,
     getContentStatus,
+    setIntegrationInsertTarget,
     Tiptap,
     trimJsonContent,
   } from "@reintersect/tiptap-svelte";
@@ -62,6 +63,7 @@
     ...surface.useReintersectMention(),
     editing: true,
   });
+  setIntegrationInsertTarget(() => surface.integrationTarget);
   const tiptap = createTiptap({
     type: "messages",
     content: draft,

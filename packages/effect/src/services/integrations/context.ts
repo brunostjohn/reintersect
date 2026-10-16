@@ -18,6 +18,9 @@ export type {
   FreshnessOutcome,
   IntegrationFreshness,
   IntegrationFreshnessOutcome,
+  IntegrationSecretBinding,
+  IntegrationSecretColumns,
+  IntegrationSecretTier,
   IntegrationsError,
 } from "#types/integrations";
 

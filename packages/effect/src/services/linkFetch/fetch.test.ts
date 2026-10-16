@@ -1,5 +1,10 @@
 import type { LinkPage } from "#services/linkFetch/types";
-import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
+import {
+  FetchHttpClient,
+  HttpClient,
+  type HttpClientRequest,
+  HttpClientResponse,
+} from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Duration, Effect, Exit, Fiber, Layer, Option, TestClock } from "effect";
 import {
@@ -9,6 +14,7 @@ import {
   LINK_PDF_MAX_BYTES,
 } from "#services/linkFetch/fetch";
 import { parseHtmlMeta } from "#services/linkFetch/htmlMeta";
+import { PinnedFetch } from "#services/linkFetch/pinnedFetch";
 import { LinkDnsResolver } from "#services/linkFetch/ssrfGuard";
 
 interface Hop {
@@ -81,7 +87,7 @@ const testLayer = (
   calls: string[],
   script: (url: string) => Hop | undefined,
   addresses: Readonly<Record<string, ReadonlyArray<string>>> = PUBLIC_HOSTS,
-) => Layer.mergeAll(stubClient(calls, script), stubResolver(addresses));
+) => Layer.mergeAll(stubClient(calls, script), stubResolver(addresses), PinnedFetch.Default);
 
 const IMAGE_MAX_BYTES = 3_145_728;
 const PDF_HEADERS = { "content-type": "application/pdf" };
@@ -309,6 +315,67 @@ describe("fetchLinkPage", () => {
       });
     }),
   );
+});
+
+describe("pinned link fetches", () => {
+  it.effect("connects each hop to the addresses its guard validated, never a later answer", () => {
+    const lookups: string[] = [];
+    const connections: Array<{ readonly url: string; readonly addresses: ReadonlyArray<string> }> =
+      [];
+    const answers: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string>>>> = {
+      "example.com": [["93.184.216.34"], ["10.0.0.1"]],
+      "cdn.example.com": [["93.184.216.35"], ["127.0.0.1"]],
+    };
+    const rebinding = Layer.succeed(
+      LinkDnsResolver,
+      LinkDnsResolver.make({
+        lookup: (hostname) => {
+          const answer = answers[hostname]?.[lookups.filter((seen) => seen === hostname).length];
+
+          lookups.push(hostname);
+
+          return Effect.succeed([...(answer ?? [])]);
+        },
+      }),
+    );
+    const recordingPins = Layer.succeed(
+      PinnedFetch,
+      PinnedFetch.make({
+        to: (addresses) =>
+          Object.assign(
+            (input: string | URL | Request) => {
+              const url = String(input);
+
+              connections.push({ url, addresses });
+
+              return Promise.resolve(
+                url.endsWith("/a")
+                  ? new Response(null, {
+                      status: 302,
+                      headers: { location: "https://cdn.example.com/b" },
+                    })
+                  : new Response(PAGE, { headers: HTML_HEADERS }),
+              );
+            },
+            { preconnect: () => undefined },
+          ),
+      }),
+    );
+
+    return Effect.gen(function* () {
+      const result = yield* fetchLinkPage("https://example.com/a");
+
+      expect(result.finalUrl).toBe("https://cdn.example.com/b");
+      expect(lookups).toEqual(["example.com", "cdn.example.com"]);
+      expect(connections).toEqual([
+        { url: "https://example.com/a", addresses: ["93.184.216.34"] },
+        { url: "https://cdn.example.com/b", addresses: ["93.184.216.35"] },
+      ]);
+    }).pipe(
+      Effect.provide(Layer.mergeAll(FetchHttpClient.layer, rebinding, recordingPins)),
+      Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+    );
+  });
 });
 
 describe("fetchLinkImage", () => {

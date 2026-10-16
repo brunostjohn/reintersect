@@ -21,7 +21,7 @@ Use the explicit domain prefix in documentation and repeatable workflows. The CL
 an unprefixed command across all registered domains, but rejects it once multiple domains define
 that command.
 
-Ten domains are registered: `calls` (call summaries: `validate <directory>` and
+Twelve domains are registered: `calls` (call summaries: `validate <directory>` and
 `summarize <directory>`; the live minute pass: `live-validate <directory>` checks the
 `evals/calls/liveFixtures` windows without a model, and `live <directory> [--runs=<1..10>]
 [--model=<id>] [--out=<report.json>]` sends each window through `buildCallMinutePrompt` to
@@ -47,7 +47,9 @@ for circle grouping and `titles-validate|titles-run|titles-score` for thread tit
 [Slack grouping and titles](#slack-grouping-and-titles)), `chat-import` (member matching and
 Discord reply chains; see [Chat import matching and reply chains](#chat-import-matching-and-reply-chains)),
 `circle-agent` (routing of the agent
-that answers in circle conversations; see `circle-agent-commands-and-fixtures.md`) and
+that answers in circle conversations; see `circle-agent-commands-and-fixtures.md`), `app-builder`
+(the agent app builder; see `apps/background-jobs/src/evals/appBuilder`), `connected-tools`
+(connected tool search against a stack's Meilisearch; see [Connected tools search](#connected-tools-search)) and
 `structuring` (how circle chat is filed into conversations: `validate`, `assign run|tune-scorer`,
 `status run|rescore`, `settled run|rescore`, `cards run`, `irc import` and `shadow-report`; and
 the promise detection eval, `promise dry-run|run|rescore`, which gates whether due promises may
@@ -58,7 +60,8 @@ prefix the domain (`pnpm evals calls validate …`, `pnpm evals call-debrief val
 `pnpm evals decisions validate …`, `pnpm evals memory validate …`,
 `pnpm evals documents validate …`, `pnpm evals links validate …`,
 `pnpm evals slack grouping run …`, `pnpm evals chat-import matching run …`,
-`pnpm evals circle-agent validate …`, `pnpm evals structuring validate …`); an unprefixed collision
+`pnpm evals circle-agent validate …`, `pnpm evals connected-tools run …`,
+`pnpm evals structuring validate …`); an unprefixed collision
 fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
 and tests exist.
@@ -240,6 +243,44 @@ infisical run --env=dev -- pnpm evals chat-import channel-kind run [--runs=<1..5
   escalation model only about the channels the rules leave undecided and gates on accuracy and
   conversations-only precision of at least 0.95 over the channels not marked hard, with every asked
   channel answered. A chat channel turned conversations-only is the costly error.
+
+## Connected tools search
+
+`connected-tools` measures `SearchConnectorTools` (`searchConnectorTools` in
+`packages/effect/src/services/connectedTools`) on fixtures in
+`apps/background-jobs/src/evals/connectedTools/fixtures`: `real.json` holds the redacted real
+queries with the slug that ran afterwards as gold and Composio's own returned slugs as the baseline,
+`synthetic.json` holds hand-written app queries whose gold slugs are checked against the synced
+catalog at run time, and `mcpConnector.json` is the MCP connector the eval seeds. It needs a stack's
+Meilisearch, Redis and Composio, so run it through the stack, and only the orchestrator runs it:
+
+```bash
+pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals:connected-tools sync
+pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals:connected-tools run \
+  [fixtures] [--set=real|synthetic|all] [--baseline=composio] [--connected=<toolkit,...>] \
+  [--semantic-ratio=<0..1>] [--inline-schemas=<0..5>] [--rerank=on|off] [--out=<run.json>]
+```
+
+- `sync` runs the full Composio catalog sync (`onlyWhenEmpty: false`) and seeds the eval's MCP
+  connector into the index. Run it before the first `run` on a stack and after catalog changes.
+- `run` defaults to `--set=all`. `--baseline=composio` sends the synthetic queries through
+  Composio's own search too (a Tool Router `session.search`, used only here), so the report shows
+  both side by side, per toolkit. `--connected` limits the runnable toolkits; `--semantic-ratio`
+  and `--inline-schemas` override `DEFAULT_SEARCH_TUNING` for the run. `--rerank` defaults to `on`,
+  which searches the way production does, with the `openai/gpt-6-luna` reranker
+  (`CONNECTED_TOOLS_RERANK`); `--rerank=off` runs the deterministic order with no model and no
+  OpenRouter client.
+- Gates are reported per subset, because about two-thirds of the real queries are web search or
+  fetch, which the web pin nearly guarantees: real web top-1 (counting web-equivalent slugs) at
+  least 0.95; real app and synthetic app top-1 and any-hit at least Composio's on the queries that
+  carry a baseline; output tokens p50 at most 1,500 and p90 at most 4,000; latency p50 at most
+  Composio's own search p50 of 2,700 ms, measured in PostHog (`COMPOSIO_SEARCH_LATENCY_P50_MS`). A
+  subset with no baseline query fails its "has a Composio baseline" gate, so a synthetic run needs
+  `--baseline=composio`. A failed gate exits non-zero with `ConnectedToolsEvalGateError`.
+- With `--rerank=on`, the run makes one `openai/gpt-6-luna` call per query without a web pin
+  (about 275 calls and $0.04 for `--set=all`), using the `AI_KEY` that the script's Infisical run
+  injects. `--rerank=off` makes no model calls. `--baseline=composio` calls Composio's search API
+  for each synthetic query.
 
 ## Before any run
 

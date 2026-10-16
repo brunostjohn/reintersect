@@ -1,6 +1,6 @@
 import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
 import type { PollAttrs } from "@reintersect/tiptap/isomorphic";
-import type { Node } from "@tiptap/pm/model";
+import type { NodeRendererOptions } from "./types";
 import { createRender } from "@humanspeak/svelte-render";
 import AgentBlockNode from "#svelte/nodes/agentBlock/AgentBlockNode.svelte";
 import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
@@ -8,6 +8,7 @@ import CustomEmojiNode from "#svelte/nodes/customEmoji/CustomEmojiNode.svelte";
 import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
 import FileNodeChooser from "#svelte/nodes/file/components/FileNodeChooser.svelte";
 import ImageNode from "#svelte/nodes/image/components/ImageNode.svelte";
+import IntegrationBlockNode from "#svelte/nodes/integrationBlock/IntegrationBlockNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
 import PollNode from "#svelte/nodes/poll/PollNode.svelte";
 import QuoteNode from "#svelte/nodes/quote/QuoteNode.svelte";
@@ -15,19 +16,11 @@ import ReferenceBlockNode from "#svelte/nodes/referenceBlock/ReferenceBlockNode.
 import VideoNode from "#svelte/nodes/video/components/VideoNode.svelte";
 import VideoMomentNode from "#svelte/nodes/videoMoment/VideoMomentNode.svelte";
 import { StaticNodeViewWrapper } from "./components";
-import {
-  planRenderSegments,
-  type SvelteRenderConfig,
-  sanitizeRenderConfigs,
-} from "./renderSegments";
-
-interface NodeOptions {
-  node: Node;
-  children?: SvelteRenderConfig | SvelteRenderConfig[];
-}
+import { planRenderSegments, sanitizeRenderConfigs } from "./renderSegments";
 
 const createNodeViewRenderer =
-  (render: (options: NodeOptions) => ComponentRenderConfig) => (options: NodeOptions) =>
+  (render: (options: NodeRendererOptions) => ComponentRenderConfig) =>
+  (options: NodeRendererOptions) =>
     createRender(StaticNodeViewWrapper, {
       as: options.node.isInline ? "span" : "div",
       nodeType: options.node.type.name,
@@ -35,7 +28,7 @@ const createNodeViewRenderer =
 
 export const interactiveNodeRenderers: Record<
   string,
-  (options: NodeOptions) => ComponentRenderConfig
+  (options: NodeRendererOptions) => ComponentRenderConfig
 > = {
   poll: createNodeViewRenderer(({ node }) =>
     createRender(PollNode, { attrs: node.attrs as PollAttrs }),
@@ -48,6 +41,9 @@ export const interactiveNodeRenderers: Record<
   ),
   agentBlock: createNodeViewRenderer(({ node }) =>
     createRender(AgentBlockNode, { kind: node.attrs.kind, id: node.attrs.id }),
+  ),
+  integrationBlock: createNodeViewRenderer(({ node }) =>
+    createRender(IntegrationBlockNode, { attrs: node.attrs }),
   ),
   image: createNodeViewRenderer(({ node }) => createRender(ImageNode, { ...node.attrs })),
   codeBlock: createNodeViewRenderer(({ node }) =>

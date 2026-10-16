@@ -1,113 +1,179 @@
-import type { ComposioSession } from "@reintersect/effect/services";
+import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
-import { AgentComposioSessions } from "#ai/agentSession";
+import {
+  ComposioError,
+  ComposioToolkitsCause,
+  MeilisearchError,
+  MeilisearchSearchCause,
+} from "@reintersect/effect/errors";
+import {
+  Composio,
+  ConnectorCatalogComposio,
+  ConnectorCatalogFetchError,
+  CurrentUser,
+  MeilisearchService,
+  RedisClientService,
+} from "@reintersect/effect/services";
+import { Effect, Layer, Option } from "effect";
 import { CheckConnectionsLive } from "./checkConnections";
 
-const linear = {
-  slug: "linear",
-  name: "Linear",
-  logo: "https://logo/linear",
-  isNoAuth: false,
-  connection: {
-    isActive: true,
-    connectedAccount: { id: "ca_1", status: "ACTIVE" },
-  },
+const MEMBER_ID = "member_1";
+
+const ORG_ID = "org_1";
+
+const WORKSPACE_USER_ID = `workspace-${ORG_ID}`;
+
+const TOOLKIT_NAMES: Readonly<Record<string, string>> = {
+  linear: "Linear",
+  notion: "Notion",
+  posthog: "PostHog",
+  weather: "Weather",
 };
 
-const expired = {
-  slug: "notion",
-  name: "Notion",
-  isNoAuth: false,
-  connection: {
-    isActive: false,
-    connectedAccount: { id: "ca_2", status: "EXPIRED" },
-  },
-};
-
-const noAuth = { slug: "weather", name: "Weather", isNoAuth: true };
-const webSearch = {
-  slug: "composio_search",
-  name: "Composio Search",
-  isNoAuth: false,
-  connection: { isActive: false },
-};
-
-interface Harness {
-  readonly layer: Layer.Layer<AgentComposioSessions>;
-  readonly queries: unknown[];
+interface HarnessOptions {
+  readonly personal?: ReadonlyArray<string>;
+  readonly workspace?: ReadonlyArray<string>;
+  readonly noAuthToolkits?: ReadonlyArray<string>;
+  readonly catalogToolkits?: ReadonlyArray<string>;
+  readonly catalogDown?: boolean;
+  readonly connectionsDown?: boolean;
 }
 
-const sessionStub = (items: unknown[], queries: unknown[]) =>
-  ({
-    toolkits: (options: unknown) => {
-      queries.push(options);
+const accountsOf = (userId: string, toolkits: ReadonlyArray<string>) =>
+  toolkits.map((toolkit, index) => ({
+    id: `ca_${userId}_${index}`,
+    user_id: userId,
+    status: "ACTIVE",
+    is_disabled: false,
+    toolkit: { slug: toolkit },
+  }));
 
-      return Effect.succeed({ items, cursor: undefined, totalPages: 1 });
-    },
-  }) as unknown as ComposioSession;
+const searchFailure = new MeilisearchError({
+  cause: new MeilisearchSearchCause({
+    originalError: Option.none(),
+    message: "Failed to search Meilisearch indexes",
+  }),
+});
 
-const harness = (items: unknown[], workspaceItems: unknown[] = []): Harness => {
-  const queries: unknown[] = [];
+const toolkitMissing = new ComposioError({
+  cause: new ComposioToolkitsCause({
+    message: "Failed to get toolkit",
+    operation: "toolkits.getBySlug",
+    originalError: Option.none(),
+  }),
+});
 
-  const layer = Layer.succeed(AgentComposioSessions, {
-    personal: sessionStub(items, queries),
-    workspace: sessionStub(workspaceItems, []),
-  });
-
-  return { layer, queries };
-};
+const harness = ({
+  personal = [],
+  workspace = [],
+  noAuthToolkits = ["composio_search", "weather"],
+  catalogToolkits = ["composio_search", "weather", "linear", "notion", "posthog", "context7_mcp"],
+  catalogDown = false,
+  connectionsDown = false,
+}: HarnessOptions = {}) =>
+  Layer.mergeAll(
+    KeyValueStore.layerMemory,
+    Layer.succeed(CurrentUser, {
+      memberId: MEMBER_ID,
+      orgId: ORG_ID,
+      userId: "user_1",
+    } as never),
+    Layer.succeed(RedisClientService, {
+      get: () => Effect.succeed(null),
+      set: () => Effect.void,
+      expire: () => Effect.void,
+    } as unknown as RedisClientService),
+    Layer.succeed(ConnectorCatalogComposio, {
+      listActiveAccountsPage: ({ userIds }: { readonly userIds: ReadonlyArray<string> }) =>
+        connectionsDown
+          ? Effect.fail(
+              new ConnectorCatalogFetchError({
+                operation: "connectedAccounts.list",
+                message: "Connected accounts are unavailable",
+              }),
+            )
+          : Effect.succeed({
+              items: userIds.flatMap((userId) =>
+                accountsOf(userId, userId === WORKSPACE_USER_ID ? workspace : personal),
+              ),
+              next_cursor: null,
+            }),
+    } as unknown as ConnectorCatalogComposio),
+    Layer.succeed(MeilisearchService, {
+      multiSearch: ({
+        queries,
+      }: {
+        readonly queries: ReadonlyArray<{ readonly filter: string }>;
+      }) =>
+        catalogDown
+          ? Effect.fail(searchFailure)
+          : Effect.succeed({
+              results: [
+                {
+                  hits: [],
+                  facetDistribution: {
+                    toolkit: Object.fromEntries(
+                      (queries[0]?.filter.includes("noAuth = true")
+                        ? noAuthToolkits
+                        : catalogToolkits
+                      ).map((toolkit) => [toolkit, 1]),
+                    ),
+                  },
+                },
+              ],
+            }),
+    } as unknown as MeilisearchService),
+    Layer.succeed(Composio, {
+      toolkits: {
+        getBySlug: (slug: string) =>
+          slug in TOOLKIT_NAMES
+            ? Effect.succeed({ name: TOOLKIT_NAMES[slug] })
+            : Effect.fail(toolkitMissing),
+      },
+    } as unknown as Composio),
+  );
 
 describe("CheckConnections", () => {
-  it.effect("asks the session for only the toolkits the model named", () => {
-    const { layer, queries } = harness([linear]);
-
-    return CheckConnectionsLive({ toolkitSlugs: ["Linear", "NOTION"] }).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => expect(queries).toEqual([{ toolkits: ["linear", "notion"] }])),
-      ),
-      Effect.provide(layer),
-    );
-  });
-
-  it.effect("translates web search at the model boundary", () => {
-    const { layer, queries } = harness([webSearch]);
-
-    return CheckConnectionsLive({ toolkitSlugs: ["web_search"] }).pipe(
+  it.effect("lists connected apps with the scope that connected them when no app is named", () =>
+    CheckConnectionsLive({ toolkitSlugs: undefined }).pipe(
       Effect.tap((results) =>
-        Effect.sync(() => {
-          expect(queries).toEqual([{ toolkits: ["composio_search"] }]);
+        Effect.sync(() =>
           expect(results).toEqual([
             {
-              toolkitSlug: "web_search",
-              toolkitName: "Web search",
-              isActive: false,
+              toolkitSlug: "linear",
+              toolkitName: "Linear",
+              isActive: true,
               isNoAuth: false,
-              status: undefined,
-              authType: undefined,
+              status: "ACTIVE",
+              authType: "both",
             },
-          ]);
-        }),
+            {
+              toolkitSlug: "notion",
+              toolkitName: "Notion",
+              isActive: true,
+              isNoAuth: false,
+              status: "ACTIVE",
+              authType: "user",
+            },
+            {
+              toolkitSlug: "posthog",
+              toolkitName: "PostHog",
+              isActive: true,
+              isNoAuth: false,
+              status: "ACTIVE",
+              authType: "workspace",
+            },
+          ]),
+        ),
       ),
-      Effect.provide(layer),
-    );
-  });
+      Effect.provide(harness({ personal: ["linear", "notion"], workspace: ["linear", "posthog"] })),
+    ),
+  );
 
-  it.effect("lists what is already connected when the model names nothing", () => {
-    const { layer, queries } = harness([linear]);
-
-    return CheckConnectionsLive({ toolkitSlugs: undefined }).pipe(
-      Effect.tap(() => Effect.sync(() => expect(queries).toEqual([{ isConnected: true }]))),
-      Effect.provide(layer),
-    );
-  });
-
-  it.effect("separates a usable connection from an expired one and a no-auth app", () => {
-    const { layer } = harness([linear, expired, noAuth]);
-
-    return CheckConnectionsLive({ toolkitSlugs: undefined }).pipe(
+  it.effect("checks named apps, including unconnected and no-auth ones", () =>
+    CheckConnectionsLive({ toolkitSlugs: ["Linear", "NOTION", "weather", "web_search"] }).pipe(
       Effect.tap((results) =>
-        Effect.sync(() => {
+        Effect.sync(() =>
           expect(results).toEqual([
             {
               toolkitSlug: "linear",
@@ -122,7 +188,7 @@ describe("CheckConnections", () => {
               toolkitName: "Notion",
               isActive: false,
               isNoAuth: false,
-              status: "EXPIRED",
+              status: undefined,
               authType: undefined,
             },
             {
@@ -133,55 +199,79 @@ describe("CheckConnections", () => {
               status: undefined,
               authType: undefined,
             },
-          ]);
-        }),
-      ),
-      Effect.provide(layer),
-    );
-  });
-
-  it.effect(
-    "marks a toolkit connected on both scopes and one connected only for the workspace",
-    () => {
-      const workspaceLinear = {
-        slug: "linear",
-        name: "Linear",
-        isNoAuth: false,
-        connection: { isActive: true, connectedAccount: { id: "ca_ws", status: "ACTIVE" } },
-      };
-      const workspacePosthog = {
-        slug: "posthog",
-        name: "PostHog",
-        isNoAuth: false,
-        connection: { isActive: true, connectedAccount: { id: "ca_ph", status: "ACTIVE" } },
-      };
-      const { layer } = harness([linear], [workspaceLinear, workspacePosthog]);
-
-      return CheckConnectionsLive({ toolkitSlugs: undefined }).pipe(
-        Effect.tap((results) =>
-          Effect.sync(() => {
-            expect(results).toEqual([
-              {
-                toolkitSlug: "linear",
-                toolkitName: "Linear",
-                isActive: true,
-                isNoAuth: false,
-                status: "ACTIVE",
-                authType: "both",
-              },
-              {
-                toolkitSlug: "posthog",
-                toolkitName: "PostHog",
-                isActive: true,
-                isNoAuth: false,
-                status: "ACTIVE",
-                authType: "workspace",
-              },
-            ]);
-          }),
+            {
+              toolkitSlug: "web_search",
+              toolkitName: "Web search",
+              isActive: false,
+              isNoAuth: true,
+              status: undefined,
+              authType: undefined,
+            },
+          ]),
         ),
-        Effect.provide(layer),
+      ),
+      Effect.provide(harness({ personal: ["linear"] })),
+    ),
+  );
+
+  it.effect("reports Context7, a custom app with no toolkit metadata, as it really is", () =>
+    Effect.gen(function* () {
+      const connected = yield* CheckConnectionsLive({ toolkitSlugs: ["context7_mcp"] }).pipe(
+        Effect.provide(harness({ personal: ["context7_mcp"] })),
       );
-    },
+      const unconnected = yield* CheckConnectionsLive({ toolkitSlugs: ["context7_mcp"] }).pipe(
+        Effect.provide(harness()),
+      );
+
+      expect(connected).toEqual([
+        {
+          toolkitSlug: "context7_mcp",
+          toolkitName: "context7_mcp",
+          isActive: true,
+          isNoAuth: false,
+          status: "ACTIVE",
+          authType: "user",
+        },
+      ]);
+      expect(unconnected).toEqual([
+        {
+          toolkitSlug: "context7_mcp",
+          toolkitName: "context7_mcp",
+          isActive: false,
+          isNoAuth: false,
+          status: undefined,
+          authType: undefined,
+        },
+      ]);
+    }),
+  );
+
+  it.effect("leaves out a named app that does not exist", () =>
+    CheckConnectionsLive({ toolkitSlugs: ["not_an_app"] }).pipe(
+      Effect.tap((results) => Effect.sync(() => expect(results).toEqual([]))),
+      Effect.provide(harness()),
+    ),
+  );
+
+  it.effect("still reports web search as no-auth when the catalog is unreachable", () =>
+    CheckConnectionsLive({ toolkitSlugs: ["web_search", "weather"] }).pipe(
+      Effect.tap((results) =>
+        Effect.sync(() =>
+          expect(results.map(({ toolkitSlug, isNoAuth }) => ({ toolkitSlug, isNoAuth }))).toEqual([
+            { toolkitSlug: "web_search", isNoAuth: true },
+            { toolkitSlug: "weather", isNoAuth: false },
+          ]),
+        ),
+      ),
+      Effect.provide(harness({ catalogDown: true })),
+    ),
+  );
+
+  it.effect("fails safely when the connection state cannot be read", () =>
+    CheckConnectionsLive({ toolkitSlugs: undefined }).pipe(
+      Effect.flip,
+      Effect.tap((error) => Effect.sync(() => expect(error._tag).toBe("ToolExecutionFailedError"))),
+      Effect.provide(harness({ connectionsDown: true })),
+    ),
   );
 });

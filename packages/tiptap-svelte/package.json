@@ -27,6 +27,11 @@
       "svelte": "./src/svelte/leaves/adapters.ts",
       "default": "./src/svelte/leaves/adapters.ts"
     },
+    "./integrationBlocks": {
+      "types": "./src/svelte/nodes/integrationBlock/index.ts",
+      "svelte": "./src/svelte/nodes/integrationBlock/index.ts",
+      "default": "./src/svelte/nodes/integrationBlock/index.ts"
+    },
     "./anchorHighlights": {
       "types": "./src/svelte/staticRenderer/anchorHighlights.ts",
       "svelte": "./src/svelte/staticRenderer/anchorHighlights.ts",

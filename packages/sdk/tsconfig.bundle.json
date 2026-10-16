@@ -10,13 +10,22 @@
       "@reintersect/jsx/jsx-dev-runtime": ["../jsx/src/jsx-dev-runtime.ts"],
       "@reintersect/jsx/jsx-runtime": ["../jsx/src/jsx-runtime.ts"],
       "@reintersect/sdk": ["./src/index.ts"],
+      "@reintersect/sdk/app": ["./src/app/index.ts"],
+      "@reintersect/sdk/components": ["./src/components/index.ts"],
+      "@reintersect/sdk/mcp": ["./src/mcp/index.ts"],
       "@reintersect/sdk/effect": ["./src/effect.ts"],
+      "@reintersect/sdk/effect/app": ["./src/effect/app.ts"],
       "@reintersect/sdk/effect/jsx-dev-runtime": ["./src/effect-jsx-dev-runtime.ts"],
       "@reintersect/sdk/effect/jsx-runtime": ["./src/effect-jsx-runtime.ts"],
-      "@reintersect/sdk/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"],
-      "@reintersect/sdk/jsx-runtime": ["./src/jsx-runtime.ts"]
+      "@reintersect/sdk/effect/recipes": ["./src/recipes/effect.ts"],
+      "@reintersect/sdk/effect/testing": ["./src/testing/effect.ts"],
+      "@reintersect/sdk/jsx-dev-runtime": ["../jsx/src/jsx-dev-runtime.ts"],
+      "@reintersect/sdk/jsx-runtime": ["../jsx/src/jsx-runtime.ts"],
+      "@reintersect/sdk/recipes": ["./src/recipes/index.ts"],
+      "@reintersect/sdk/testing": ["./src/testing/index.ts"]
     },
     "sourceMap": false,
     "allowImportingTsExtensions": false
-  }
+  },
+  "exclude": ["node_modules", "dist", ".turbo", "build"]
 }

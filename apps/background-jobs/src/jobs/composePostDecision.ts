@@ -12,6 +12,7 @@ import {
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
+import { enqueueDecisionEvents } from "#apps/events/decisions";
 import { loadOrGenerateComposition } from "#decisions/compositionCheckpoint";
 import { createDecisionResourcesInTransaction } from "#decisions/decisionResources";
 import { decisionSummaryText } from "#decisions/decisionText";
@@ -179,6 +180,7 @@ export const ComposePostDecision = createJob({
           where: { id: run.postId },
           data: { currentDecisionId: decision.id },
         });
+        yield* enqueueDecisionEvents(decision.id).pipe(Effect.when(() => existing === null));
 
         yield* recordPostResolutionActivityInTransaction({ decision, teamId: run.post.teamId });
 

@@ -1,0 +1,9 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types/latest"]
+  },
+  "include": ["src/**/*.ts", "worker-configuration.d.ts"],
+  "exclude": ["dist", "node_modules"]
+}

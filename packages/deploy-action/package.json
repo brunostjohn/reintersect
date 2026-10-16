@@ -1,0 +1,45 @@
+{
+  "name": "@reintersect/deploy-action",
+  "version": "1.0.0",
+  "description": "GitHub Action that builds, checks and deploys a Reintersect app with GitHub OIDC.",
+  "license": "ISC",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "exports": {
+    "./workflow": {
+      "types": "./src/workflow.ts",
+      "default": "./src/workflow.ts"
+    }
+  },
+  "files": [
+    "action.yml",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "test": "vitest run --config vitest.config.ts",
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts --passWithNoTests",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit"
+  },
+  "devDependencies": {
+    "@actions/core": "catalog:",
+    "@actions/github": "catalog:",
+    "@effect/language-service": "catalog:effect",
+    "@effect/platform": "catalog:effect",
+    "@effect/platform-node": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
+    "@reintersect/api": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
+    "effect": "catalog:effect",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

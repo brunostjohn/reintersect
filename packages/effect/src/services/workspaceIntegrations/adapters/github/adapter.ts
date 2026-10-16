@@ -145,6 +145,7 @@ export const GithubWorkspaceAdapter = {
     yield* Effect.uninterruptible(
       updateWorkspaceSpecifics({
         integrationId: row.id,
+        orgId,
         provider: "Github",
         specifics: { ...specifics, accessToken: minted.accessToken, expiresAt: minted.expiresAt },
       }),

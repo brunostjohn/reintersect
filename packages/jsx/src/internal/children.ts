@@ -85,7 +85,7 @@ const compileArray: (
   );
 });
 
-const compileChild = (
+export const compileChild = (
   child: ReintersectChild,
   state: RenderState,
   path: ErrorPath,

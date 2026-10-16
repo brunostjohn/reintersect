@@ -143,6 +143,7 @@ export const LinearWorkspaceAdapter = {
     yield* Effect.uninterruptible(
       updateWorkspaceSpecifics({
         integrationId: row.id,
+        orgId,
         provider: "Linear",
         specifics: { ...specifics, ...fresh },
       }),

@@ -302,6 +302,7 @@
   "mobile_agent_connection_purpose": "To {purpose}.",
   "mobile_agent_connection_purpose_fallback": "To use your {toolkitName} account.",
   "mobile_agent_approval_denied": "Denied",
+  "mobile_agent_connector_full_output_failed": "Couldn't load the full output. Try again.",
   "mobile_agent_queue_load_failed": "Couldn't load queued messages.",
   "mobile_agent_model_preference_save_failed": "Couldn't save your model preference. Try again.",
   "mobile_agents_unavailable": "Agents are not available in this workspace.",

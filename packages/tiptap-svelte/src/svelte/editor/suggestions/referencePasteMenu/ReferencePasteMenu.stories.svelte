@@ -23,3 +23,10 @@
   args={{ mode: "unresolved", sheet: true, preferred: "block" }}
   globals={{ viewport: { value: "390-844" } }}
 />
+<Story name="App reference" args={{ mode: "ready", app: true }} />
+<Story name="App reference still loading" args={{ mode: "loading", app: true }} />
+<Story
+  name="App reference on a phone"
+  args={{ mode: "ready", app: true, sheet: true }}
+  globals={{ viewport: { value: "390-844" } }}
+/>

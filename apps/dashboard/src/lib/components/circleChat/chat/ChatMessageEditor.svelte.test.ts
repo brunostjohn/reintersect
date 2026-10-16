@@ -1,3 +1,4 @@
+import type { IntegrationInsertTarget } from "@reintersect/tiptap-svelte";
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { ReintersectMentionOptions } from "$lib/mentions/reintersectMention.svelte";
 import { m } from "@reintersect/copy/messages";
@@ -10,6 +11,7 @@ import {
   quoteNode,
   reintersectMentionNode,
 } from "@reintersect/tiptap/isomorphic";
+import { getIntegrationInsertTarget } from "@reintersect/tiptap-svelte";
 import { Option } from "effect";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   connection: { complete: true, identity: undefined } as CircleConnection,
   offered: [] as ReintersectMentionOptions[],
   sealed: vi.fn(),
+  target: undefined as IntegrationInsertTarget | undefined,
 }));
 
 vi.mock("@reintersect/tiptap-svelte", async (importOriginal) => {
@@ -54,6 +57,9 @@ vi.mock("./chatInteraction.svelte", async () => {
       surface: {
         get quotes() {
           return mocks.quotes;
+        },
+        get integrationTarget() {
+          return mocks.target;
         },
         provideMentions: () => undefined,
         useReintersectMention: () =>
@@ -273,6 +279,7 @@ afterEach(async () => {
   mocks.connection = { complete: true, identity: undefined };
   mocks.offered.length = 0;
   mocks.sealed.mockClear();
+  mocks.target = undefined;
 });
 
 describe("ChatMessageEditor", () => {
@@ -366,6 +373,23 @@ describe("ChatMessageEditor", () => {
 
     expect(editDrafts.get(editKey)).toEqual(message);
     expect(mocks.edits).toHaveLength(0);
+  });
+
+  it("inserts app blocks into the surface's circle or DM", () => {
+    const { editor } = open(messageWith());
+    const contexts =
+      editor.extensionManager.extensions.find(({ name }) => name === "integrationBlock")?.options
+        .contexts ?? new Map();
+
+    expect(getIntegrationInsertTarget(contexts)).toBeUndefined();
+
+    mocks.target = { kind: "circle", circleId: "team-launch", conversationId: "post-1" };
+
+    expect(getIntegrationInsertTarget(contexts)).toEqual(mocks.target);
+
+    mocks.target = { kind: "message", memberId: "member-partner" };
+
+    expect(getIntegrationInsertTarget(contexts)).toEqual(mocks.target);
   });
 
   it("lets go of the edit from the notice without saving anything", () => {

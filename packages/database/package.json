@@ -158,6 +158,7 @@
     "db:seed:model-auth": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/modelAuthCli.ts",
     "db:seed:polls": "bun ./seed/pollsCli.ts",
     "db:seed:scale": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./scripts/loadtest-circle-chat.ts",
+    "db:seed:blocks": "bun ./seed/integrationBlocksCli.ts",
     "db:seed:connect": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/connectStatesCli.ts",
     "db:studio": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma studio",
     "format": "biome format --write .",

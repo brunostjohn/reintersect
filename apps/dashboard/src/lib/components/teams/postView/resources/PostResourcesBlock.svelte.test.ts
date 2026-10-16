@@ -59,6 +59,7 @@ const linkedRow = (options: RowOptions): LinkedResource => ({
     resolveAttemptedAt: null,
     resolveAttempts: 0,
     goneAt: null,
+    restricted: false,
     webPageId: null,
     createdAt: 0,
     updatedAt: 0,

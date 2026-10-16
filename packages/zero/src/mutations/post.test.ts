@@ -780,8 +780,8 @@ describe("[zero.client] post.edit", () => {
     runMutator(postClientMutators.edit, {
       args: {
         id,
-        title: { type: "doc", content: [] },
-        content: { type: "doc", content: [] },
+        title: anchorTestDoc("An edited title"),
+        content: anchorTestDoc("An edited body"),
       },
       ctx,
     });

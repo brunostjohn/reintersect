@@ -68,41 +68,41 @@ enum FollowUpStatus {
 }
 
 model MemberPromise {
-  id                String                     @id @default(cuid())
-  organizationId    String
-  ownerMemberId     String
-  owner             Member                     @relation("MemberPromiseOwner", fields: [ownerMemberId], references: [id], onDelete: Cascade)
-  counterparts      MemberPromiseCounterpart[]
-  check             MemberPromiseCheck?
-  text              String
-  dueAt             DateTime?
-  source            MemberPromiseSource
-  sourceKey         String                     @unique
-  dmMessageId       String?
-  dmMessage         MemberChatMessage?         @relation(fields: [dmMessageId], references: [id], onDelete: Cascade)
-  chatMessageId     String?
-  chatMessage       TeamMessageBoardPostComment? @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
-  callId            String?
-  call              Call?                      @relation(fields: [callId], references: [id], onDelete: Cascade)
-  teamId            String?
-  team              Team?                      @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  postId            String?
-  pairMemberAId     String?
-  pairMemberBId     String?
-  status            MemberPromiseStatus        @default(open)
-  statusChangedAt   DateTime?
-  statusChangedById String?
+  id                      String                       @id @default(cuid())
+  organizationId          String
+  ownerMemberId           String
+  owner                   Member                       @relation("MemberPromiseOwner", fields: [ownerMemberId], references: [id], onDelete: Cascade)
+  counterparts            MemberPromiseCounterpart[]
+  check                   MemberPromiseCheck?
+  text                    String
+  dueAt                   DateTime?
+  source                  MemberPromiseSource
+  sourceKey               String                       @unique
+  dmMessageId             String?
+  dmMessage               MemberChatMessage?           @relation(fields: [dmMessageId], references: [id], onDelete: Cascade)
+  chatMessageId           String?
+  chatMessage             TeamMessageBoardPostComment? @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
+  callId                  String?
+  call                    Call?                        @relation(fields: [callId], references: [id], onDelete: Cascade)
+  teamId                  String?
+  team                    Team?                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId                  String?
+  pairMemberAId           String?
+  pairMemberBId           String?
+  status                  MemberPromiseStatus          @default(open)
+  statusChangedAt         DateTime?
+  statusChangedById       String?
   closedEvidenceSource    MemberPromiseSource?
   closedEvidenceMessageId String?
   closedKind              MemberPromiseClosedKind?
-  movedFromDueAt    DateTime?
-  movedAt           DateTime?
-  dueNotifiedAt     DateTime?
-  overdueNotifiedAt DateTime?
-  confidence        Float
-  extractorVersion  String
-  createdAt         DateTime                   @default(now())
-  updatedAt         DateTime                   @updatedAt
+  movedFromDueAt          DateTime?
+  movedAt                 DateTime?
+  dueNotifiedAt           DateTime?
+  overdueNotifiedAt       DateTime?
+  confidence              Float
+  extractorVersion        String
+  createdAt               DateTime                     @default(now())
+  updatedAt               DateTime                     @updatedAt
 
   @@index([ownerMemberId, status, dueAt])
   @@index([status, dueAt])
@@ -207,8 +207,8 @@ model MemberPromiseCheckRun {
 }
 
 model MemberPromiseCheck {
-  promiseId          String                    @id
-  promise            MemberPromise             @relation(fields: [promiseId], references: [id], onDelete: Cascade)
+  promiseId          String                     @id
+  promise            MemberPromise              @relation(fields: [promiseId], references: [id], onDelete: Cascade)
   checkKey           String
   verdict            MemberPromiseCheckVerdict
   modelVerdict       MemberPromiseCheckVerdict?
@@ -222,7 +222,7 @@ model MemberPromiseCheck {
   undoneById         String?
   extractorVersion   String
   checkedAt          DateTime
-  createdAt          DateTime                  @default(now())
+  createdAt          DateTime                   @default(now())
 
   @@index([checkedAt])
 }

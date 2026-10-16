@@ -5,6 +5,7 @@ import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { m } from "@reintersect/copy/messages";
 import { agentShiftEnter, EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
+import { appReferenceClaimsOf } from "#svelte/editor/editorExtensions/appReferenceClaims.ts";
 import {
   collapseSelectionOnEscape,
   PasteMentionLinks,
@@ -55,7 +56,10 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
     EditorMention.configure({ contexts }),
     ExternalReference.configure({ contexts }),
     PasteCallClip.configure({ adapter: getExternalReferenceAdapter(contexts) }),
-    PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
+    PasteExternalReferenceLinks.configure({
+      adapter: getExternalReferenceAdapter(contexts),
+      appReferences: appReferenceClaimsOf(contexts),
+    }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     sharedEmoji(),
     CustomEmoji.configure({ contexts }),

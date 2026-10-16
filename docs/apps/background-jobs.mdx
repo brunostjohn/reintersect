@@ -4565,10 +4565,11 @@ candidate set, the backoff and the gone, lost-access and terminal-state rules.
 
 `frequentCrons` holds the sub-daily entries: `refresh-integration-tokens-half-hourly`,
 `sweep-stale-queued-messages-frequent` and `sweep-stale-generations-frequent` every ten minutes, and
-`sweep-pending-task-continuations-frequent` and `force-release-stuck-generations-frequent` every
-minute, `reconcile-video-assets-frequent` every two minutes, `connect-conversion-transitions-hourly` at five to every hour, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. Both per-minute entries are user visible when they miss a tick: a conversation whose task
-finished stays silent until the first runs, and a conversation whose worker died keeps spinning
-until the second does.
+`sweep-pending-task-continuations-frequent`, `force-release-stuck-generations-frequent` and
+`expire-stuck-app-invocations-frequent` every minute, `reconcile-video-assets-frequent` every two minutes, `connect-conversion-transitions-hourly` at five to every hour, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. The per-minute entries are user visible when they miss a tick: a conversation whose task
+finished stays silent until the first runs, a conversation whose worker died keeps spinning
+until the second does, and an app command whose backend restarted stays "thinking" until the third
+does.
 
 `reconcile-calls-frequent` runs `reconcile-calls` every two minutes. It exits without calling
 LiveKit when no call is live, no instant call is waiting to be cancelled, no ended call is stuck in
@@ -4656,7 +4657,7 @@ Nightly reindexes get six total attempts with one-minute exponential backoff and
 
 Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued Voyage embedding work substantially longer than the one-minute incremental-write default.
 
-Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`) plus `resolve-connector-resources`, `reconcile-video-assets`, `process-poll-closures`, and `sweep-model-limit-schedules`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
+Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, `force-release-stuck-generations`, and `expire-stuck-app-invocations`) plus `resolve-connector-resources`, `reconcile-video-assets`, `process-poll-closures`, and `sweep-model-limit-schedules`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
 
 To run a deployed cron once without waiting for its tick, use the dashboard devtools Crons panel instead of editing the registry. It lists `scheduledCrons` and enqueues a job under the entry's scheduler id with the template's payload and options but without the `cron` check-in block, so the run does the work and leaves the Sentry monitor untouched. See [Crons devtools](/architecture/frontend#crons-devtools).
 
@@ -5306,6 +5307,102 @@ workspace revoke. Outside any transaction, it deletes the `PublicLink` rows matc
 `revokedLinksWhere` and sets `recapShareToken`, `recapSharedAt` and `recapSharedById` to null on the
 calls matching `revokedRecapsWhere`, then logs both counts. Both writes are idempotent, so a retry
 finishes whatever an earlier attempt left.
+
+## Apps platform
+
+The worker owns the lifecycle lane of app deliveries, app events, memories, block cleanup, the
+agent's app and MCP tools, and the agent builder tools. See
+[App deliveries](/architecture/app-deliveries) and [Agent tools and approvals](/architecture/agent-tool-approvals).
+
+### Delivery drain
+
+`AppDeliveryLive` (`src/apps/delivery/live.ts`) is a scoped layer beside `ConnectLive`; if it fails to
+build, the error is logged and the rest of the worker boots. Every 5 seconds (jittered) it selects up
+to 200 installs with due `Pending` `Lifecycle` rows in `AppDelivery`, skipping installs with
+`deliveryDisabledAt` set or status `Suspended`, and drains each install's lane in id order, 50 rows a
+batch, 8 lanes at once (`FiberMap` keyed by install, so one lane never runs twice).
+
+| Module | Role |
+| --- | --- |
+| `drain.ts`, `lane.ts` | Lane selection and the per-row step: a 2-minute attempt lease, `deliverAppLifecycle` from `@reintersect/effect`, settle by status. |
+| `outcomes.ts`, `retry.ts` | `2xx` delivered; `410` disables the install's deliveries (`gone`); anything else retries on an exponential schedule from 1 minute capped at 6 hours, up to 20 attempts, then dead-letters. The first failure stamps `deliveryFailingSince`; still failing 3 days later sets `deliveryDisabledAt` (`sustained_failure`). |
+| `disabledEmail.ts` | `send-app-deliveries-disabled-email`: tells the app owners why deliveries stopped. |
+
+`prune-app-delivery-payloads` (nightly, 23:10) clears payloads older than 14 days.
+
+### Stuck invocations
+
+`expire-stuck-app-invocations` (`src/jobs/expireStuckAppInvocations.ts`) runs every minute and once
+at worker startup. The answer deadline lives in the backend's dispatch fiber, so a backend restart
+mid-run leaves the run `Running` and its chat row thinking. The sweep fails `Running` runs older
+than `APP_INVOCATION_ANSWER_DEADLINE` plus a 60 second grace (90 seconds, so it never races the
+in-process deadline) and `Deferred` runs past `expiresAt`, oldest first, at most 200 of each per
+run. Each goes through `failAppInvocation` with `timeout` and no message, the write the deadline
+uses: it only moves an open run, deletes the token, and reports whether it moved the run, so a late
+answer wins. Only a run it moved captures `app_command_failed` or `app_message_action_failed` with
+`reason: timeout`; a deferral the app never answered therefore records a failure after its deferred
+run event. The job logs the two counts when either is non-zero.
+
+### Events
+
+`emit-app-conversation-events` (`src/apps/events/conversation.ts`, scheduled by the backend's
+`scheduleAppConversationEvents` only when the workspace has a live install) turns a post or reply into
+`post.created`, `reply.created` and `app.mentioned` rows. `enqueueDecisionEvents` (from
+`compose-post-decision`) and `enqueueCallRecapReady` (from the call summary record) add the decision
+and recap events. `subscriptions.ts` picks recipients: the install's manifest lists the event, it holds
+the read scope, and it reaches the circle (`appReachesCircle`; mentions use `hearsMention`). Payload
+text is cut to 300 (titles) and 4,000 (bodies) characters.
+
+`emit-app-message-filed-events` (`filing.ts`), `emit-app-conversation-updated-events`
+(`conversationUpdates.ts`) and `emit-app-conversation-agreed-events` (`agreements.ts`) send the chat
+structure events. `chatEventAudience` (`chatCircle.ts`) adds the open chat surface to the usual
+recipients. `structureHooks.ts` holds the worker hooks: `scheduleAppMessageFiled` from the placement
+follow-ups and `withAppCardEvents` around `applyCardChanges`, both through `CircleChatScheduling`. See
+[Apps platform: Chat structure events](/architecture/apps-platform#chat-structure-events).
+
+### Other app jobs
+
+| Job | Role |
+| --- | --- |
+| `record-app-memory` | Saves a `POST /v0/memories` request as a memory credited to the app: a circle or workspace memory, or the developer's own memory for a dev install. Skipped when agent memory is off. |
+| `verify-app-domain` | Re-checks a domain's `_reintersect-challenge` TXT record; fails with `AppDomainPendingError` so BullMQ retries while it is pending. |
+| `integration-block-pending-sweep` | Hourly (:15). Deletes up to 200 app blocks a run that were created more than 7 days ago and never placed (no post, reply or message, and no draft holds them). |
+| `integration-block-image-sweep` | Hourly (:45). Deletes rehosted block images (older than an hour) whose block or Connect mirror no longer exists, 500 a run. |
+| `sync-app-object-to-meilisearch`, `remove-app-install-objects-from-meilisearch`, `reindex-app-objects-in-meilisearch` | The `appObjects` index: one object, all of an uninstalled install's objects, and the nightly reindex (22:55). See [Search](/architecture/search). |
+| `mcp-tool-snapshot`, `mcp-tool-snapshot-sweep` | Refresh an MCP connector's tool list; the sweep runs hourly (:35) over enabled connectors that a member has connected, plus signed (`ReintersectAuth`) app connectors, which have no member connections. Each refresh then re-syncs the connector's `connectorTools` documents (deleting tools the server removed, or all of them once the connector is disabled or deleted) and records or clears the connector's snapshot-failure health record, which hides its tools from search. |
+| `sync-connector-tool-catalog` | Nightly (22:58) and once at worker boot with `onlyWhenEmpty`. Reconciles the `connectorTools` index per Composio toolkit (raw `tools.list` with `cursor`, `important: false`, deprecated tools included and marked): a toolkit is replaced only after its whole fetch succeeds, a fetch that comes back empty or drops more than half of a toolkit's tools waits for the next sync to confirm the same drop, and a toolkit that leaves the project is deleted after two syncs agree. Then re-syncs every MCP connector's documents. |
+| `sync-mcp-connector-tools` | Re-syncs one MCP connector's `connectorTools` documents from its stored snapshot; schedule it after a connector is created, updated, disabled or deleted. |
+| `resume-mcp-connection` | Finishes the agent tool call that asked a member to connect an MCP server, once the connection succeeds, is cancelled or fails. |
+
+`src/backfills/integrationSecretsCli.ts` seals connector tokens and webhook secrets still stored as
+plaintext with `AppSecretsEncryption`; it is a dry run unless `--apply` is passed.
+
+### Shared app layers
+
+`src/apps/live.ts` builds the app layers the backend and the worker both run, exported from
+`@reintersect/background-jobs`: `IntegrationBlockUiLive` (block-UI validation, text and action
+refs), `IntegrationBlocksLayer` (deliveries, token issuer, asset store and the
+`src/apps/notifier.ts` notifier, which queues `integration-block-notify` with the install; fully
+provided), `IntegrationReferenceBlocksLive` (validates app output, drops image media, then
+validates the stored tree) and `AppReferencesLayer`. Neither runtime catches their build failures, so a missing key stops
+the boot. The worker adds its Redis rate limiter in `IntegrationBlocksAgentLive`
+(`src/ai/tools/integrations/blocksLayer.ts`).
+
+### Agent tools
+
+`src/ai/tools/integrations` builds the app and MCP tools behind the `integrations` flag:
+`loadAttendedIntegrationTools` for agent chat turns (`runAgent`, `runHarnessAgent`) and
+`loadIntegrationAgentTools` with `mode: "unattended"` for circle agent turns, which leave out every
+tool that needs approval. `insertTools.ts` and `actionTools.ts` expose
+`integration_insert_<slug>_<type>` and `integration_action_<slug>_<type>_<action>` (keys in
+`toolKeys.ts`), `mcpTools.ts` exposes `mcp_<slug>__<tool>` for the member's MCP connectors,
+`invokeAction.ts` runs an action through `dispatchIntegrationBlockAction`, `approvalPreview.ts`
+renders the preview for an approval card, and `blockTexts.ts` gives `GetConversation` the agent text
+of live blocks. `src/ai/tools/appBuilder` adds `ShowAppPreview`, `TryAppPreview` and
+`ProposeAppPublish` to Claude Code and Codex turns when the `agent-harnesses` and `integrations` flags
+are on, and to Reintersect's own agent in a turn with coding enabled when `integrations` is on
+(`appBuilderEnabled`). It brokers the `reibld_` token into the sandbox for both. See
+[Agent builder](/architecture/app-agent-builder).
 
 ## Deployment
 

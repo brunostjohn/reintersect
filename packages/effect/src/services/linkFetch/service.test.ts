@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Cause, Context, Effect, Exit, FiberRef, Layer, Option } from "effect";
 import { LINK_HTML_MAX_BYTES } from "#services/linkFetch/fetch";
 import { parseHtmlMeta } from "#services/linkFetch/htmlMeta";
+import { PinnedFetch } from "#services/linkFetch/pinnedFetch";
 import { LinkFetcher } from "#services/linkFetch/service";
 import { LinkDnsResolver } from "#services/linkFetch/ssrfGuard";
 
@@ -50,7 +51,7 @@ interface FetcherLayerOptions {
 
 const fetcherLayer = ({ addresses, body, calls }: FetcherLayerOptions) =>
   LinkFetcher.DefaultWithoutDependencies.pipe(
-    Layer.provide(Layer.mergeAll(upstream(calls, body), resolver(addresses))),
+    Layer.provide(Layer.mergeAll(upstream(calls, body), resolver(addresses), PinnedFetch.Default)),
   );
 
 describe("LinkFetcher", () => {

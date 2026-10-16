@@ -2,6 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { tick } from "svelte";
 import { describe, expect, it } from "vitest";
 import * as agentsAllPage from "$lib/components/agents/all/AgentsAllPage.stories.svelte";
+import * as appBuilderToolStep from "$lib/components/agents/appBuilder/AppBuilderToolStep.stories.svelte";
+import * as appPreviewCard from "$lib/components/agents/appBuilder/AppPreviewCard.stories.svelte";
+import * as appPublishRequestCard from "$lib/components/agents/appBuilder/AppPublishRequestCard.stories.svelte";
+import * as toolApprovalCard from "$lib/components/agents/approvals/ToolApprovalCard.stories.svelte";
+import * as mcpConnectionCard from "$lib/components/agents/clientTools/createConnection/McpConnectionCard.stories.svelte";
 import * as agentLabel from "$lib/components/agents/composer/AgentLabel.stories.svelte";
 import * as agentMenu from "$lib/components/agents/composer/AgentMenu.stories.svelte";
 import * as attachmentRail from "$lib/components/agents/composer/AttachmentRail.stories.svelte";
@@ -15,6 +20,11 @@ import * as harnessDetailStep from "$lib/components/agents/harness/HarnessDetail
 import * as harnessToolActivity from "$lib/components/agents/harness/HarnessToolActivity.stories.svelte";
 import * as subagentGroupActivity from "$lib/components/agents/harness/SubagentGroupActivity.stories.svelte";
 import * as subagentStep from "$lib/components/agents/harness/SubagentStep.stories.svelte";
+import * as actionResult from "$lib/components/agents/integrations/ActionResult.stories.svelte";
+import * as insertedBlock from "$lib/components/agents/integrations/InsertedBlock.stories.svelte";
+import * as integrationToolStep from "$lib/components/agents/integrations/IntegrationToolStep.stories.svelte";
+import * as mcpInputCard from "$lib/components/agents/integrations/McpInputCard.stories.svelte";
+import * as pendingIntegrationRequests from "$lib/components/agents/integrations/PendingIntegrationRequests.stories.svelte";
 import * as agentCallLinks from "$lib/components/agents/mdx/AgentCallLinks.stories.svelte";
 import * as mdxAssetRef from "$lib/components/agents/mdx/components/MdxAssetRef.stories.svelte";
 import * as mdxGallery from "$lib/components/agents/mdx/components/MdxGallery.stories.svelte";
@@ -37,6 +47,7 @@ import * as assetReadGroupActivity from "$lib/components/agents/parts/AssetReadG
 import * as agentKindChip from "$lib/components/agents/rows/AgentKindChip.stories.svelte";
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
+import * as appLogo from "$lib/components/apps/AppLogo.stories.svelte";
 import * as doItButton from "$lib/components/calls/echo/DoItButton.stories.svelte";
 import * as guestEntry from "$lib/components/calls/guest/GuestEntry.stories.svelte";
 import * as guestLobby from "$lib/components/calls/guest/GuestLobby.stories.svelte";
@@ -155,9 +166,13 @@ import * as reintersectJoin from "$lib/components/connect/join/ReintersectJoin.s
 import * as peerRow from "$lib/components/connect/PeerRow.stories.svelte";
 import * as readOnlyLinkSection from "$lib/components/connect/ReadOnlyLinkSection.stories.svelte";
 import * as conversionStart from "$lib/components/connect/viewer/ConversionStart.stories.svelte";
+import * as integrationMessageActionItems from "$lib/components/editor/integrations/IntegrationMessageActionItems.stories.svelte";
+import * as integrationPropsDialog from "$lib/components/editor/integrations/IntegrationPropsDialog.stories.svelte";
 import * as identity from "$lib/components/identity/Identity.stories.svelte";
+import * as integrationBlockNotification from "$lib/components/notifications/IntegrationBlockNotification.stories.svelte";
 import * as notificationItem from "$lib/components/notifications/NotificationItem.stories.svelte";
 import * as onboardingFlows from "$lib/components/onboarding/story/OnboardingFlow.stories.svelte";
+import * as appObjectRow from "$lib/components/palette/AppObjectRow.stories.svelte";
 import * as commandPalette from "$lib/components/palette/CommandPalette.stories.svelte";
 import * as fileThumb from "$lib/components/palette/FileThumb.stories.svelte";
 import * as paletteRow from "$lib/components/palette/PaletteRow.stories.svelte";
@@ -188,7 +203,6 @@ import * as deletePostDialog from "$lib/components/teams/DeletePostDialog.storie
 import * as inviteTrigger from "$lib/components/teams/InviteTrigger.stories.svelte";
 import * as messageBoardPostPreview from "$lib/components/teams/MessageBoardPostPreview.stories.svelte";
 import * as memberDrawer from "$lib/components/teams/membersTable/MemberDrawer.stories.svelte";
-import * as mobileMembers from "$lib/components/teams/membersTable/MembersTableMobile.stories.svelte";
 import * as appConversationNotice from "$lib/components/teams/postView/AppConversationNotice.stories.svelte";
 import * as agentRunCard from "$lib/components/teams/postView/agentRuns/AgentRunCard.stories.svelte";
 import * as createNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.stories.svelte";
@@ -202,13 +216,39 @@ import * as replyMeta from "$lib/components/teams/postView/ReplyMeta.stories.sve
 import * as teamSidebar from "$lib/components/teams/TeamSidebar.stories.svelte";
 import * as avatarWrapper from "$lib/components/ui/AvatarWrapper.stories.svelte";
 import * as rowAvatar from "$lib/components/ui/RowAvatar.stories.svelte";
+import * as appDeliveries from "$lib/components/ui/settings/parts/apps/AppDeliveries.stories.svelte";
+import * as appDomains from "$lib/components/ui/settings/parts/apps/AppDomains.stories.svelte";
+import * as appEnvironment from "$lib/components/ui/settings/parts/apps/AppEnvironment.stories.svelte";
+import * as appGeneral from "$lib/components/ui/settings/parts/apps/AppGeneral.stories.svelte";
+import * as appInstalls from "$lib/components/ui/settings/parts/apps/AppInstalls.stories.svelte";
+import * as appManifest from "$lib/components/ui/settings/parts/apps/AppManifest.stories.svelte";
+import * as appOverview from "$lib/components/ui/settings/parts/apps/AppOverview.stories.svelte";
+import * as appParts from "$lib/components/ui/settings/parts/apps/AppParts.stories.svelte";
+import * as appRuntimeLogs from "$lib/components/ui/settings/parts/apps/AppRuntimeLogs.stories.svelte";
+import * as appVersions from "$lib/components/ui/settings/parts/apps/AppVersions.stories.svelte";
+import * as developerApps from "$lib/components/ui/settings/parts/apps/DeveloperApps.stories.svelte";
 import * as appStreamLogoGrid from "$lib/components/ui/settings/parts/circle/apps/AppStreamLogoGrid.stories.svelte";
 import * as appStreamLogoPicker from "$lib/components/ui/settings/parts/circle/apps/AppStreamLogoPicker.stories.svelte";
 import * as appStreamUrlDialogs from "$lib/components/ui/settings/parts/circle/apps/AppStreamUrlDialogs.stories.svelte";
 import * as circleSettingsApps from "$lib/components/ui/settings/parts/circle/apps/CircleSettingsApps.stories.svelte";
 import * as createAppStreamDialog from "$lib/components/ui/settings/parts/circle/apps/CreateAppStreamDialog.stories.svelte";
 import * as editAppStreamDialog from "$lib/components/ui/settings/parts/circle/apps/EditAppStreamDialog.stories.svelte";
-import * as userRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.stories.svelte";
+import * as agentConnectionsList from "$lib/components/ui/settings/parts/connections/ConnectionsList.stories.svelte";
+import * as integrationDirectoryRow from "$lib/components/ui/settings/parts/integrations/IntegrationDirectoryRow.stories.svelte";
+import * as integrationNotice from "$lib/components/ui/settings/parts/organisation/integrations/IntegrationNotice.stories.svelte";
+import * as installedAppAccess from "$lib/components/ui/settings/parts/organisation/integrations/installedApps/InstalledAppAccess.stories.svelte";
+import * as installedAppPage from "$lib/components/ui/settings/parts/organisation/integrations/installedApps/InstalledAppPage.stories.svelte";
+import * as installedAppsSection from "$lib/components/ui/settings/parts/organisation/integrations/installedApps/InstalledAppsSection.stories.svelte";
+import * as uninstallAppDialog from "$lib/components/ui/settings/parts/organisation/integrations/installedApps/UninstallAppDialog.stories.svelte";
+import * as addMcpServerForm from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/AddMcpServerForm.stories.svelte";
+import * as disconnectMcpServerDialog from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/DisconnectMcpServerDialog.stories.svelte";
+import * as mcpServerHeader from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/McpServerHeader.stories.svelte";
+import * as mcpServerPage from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/McpServerPage.stories.svelte";
+import * as mcpServerSettings from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/McpServerSettings.stories.svelte";
+import * as mcpServersSection from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/McpServersSection.stories.svelte";
+import * as mcpServerTools from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/McpServerTools.stories.svelte";
+import * as mcpToolRow from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/McpToolRow.stories.svelte";
+import * as removeMcpServerDialog from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/RemoveMcpServerDialog.stories.svelte";
 import * as publicLinksList from "$lib/components/ui/settings/parts/publicLinks/PublicLinksList.stories.svelte";
 import * as workspacePublicLinks from "$lib/components/ui/settings/parts/publicLinks/WorkspacePublicLinks.stories.svelte";
 import * as orgPicker from "$lib/components/ui/sidebar/OrgPickerHeader.stories.svelte";
@@ -288,8 +328,6 @@ const modules = {
   existingMembers,
   memberSearch,
   memberDrawer,
-  mobileMembers,
-  userRow,
   circleSettingsApps,
   createAppStreamDialog,
   appStreamUrlDialogs,
@@ -428,6 +466,48 @@ const modules = {
   channelPicker,
   channelPickerDone,
   conversionStart,
+  appBuilderToolStep,
+  appPreviewCard,
+  appPublishRequestCard,
+  toolApprovalCard,
+  mcpConnectionCard,
+  actionResult,
+  insertedBlock,
+  integrationToolStep,
+  mcpInputCard,
+  pendingIntegrationRequests,
+  appLogo,
+  integrationMessageActionItems,
+  integrationPropsDialog,
+  integrationBlockNotification,
+  appObjectRow,
+  appDeliveries,
+  appDomains,
+  appEnvironment,
+  appGeneral,
+  appInstalls,
+  appManifest,
+  appOverview,
+  appParts,
+  appRuntimeLogs,
+  appVersions,
+  developerApps,
+  installedAppAccess,
+  installedAppPage,
+  installedAppsSection,
+  uninstallAppDialog,
+  integrationDirectoryRow,
+  integrationNotice,
+  addMcpServerForm,
+  disconnectMcpServerDialog,
+  agentConnectionsList,
+  mcpServerHeader,
+  mcpServerPage,
+  mcpServerSettings,
+  mcpServersSection,
+  mcpServerTools,
+  mcpToolRow,
+  removeMcpServerDialog,
 };
 
 const composed = composeModules(modules);

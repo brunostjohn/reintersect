@@ -87,15 +87,7 @@ export const sameMarks = (
 
 export const structureError = (
   parent: string,
-  constraint:
-    | "blocks-only"
-    | "incompatible-marks"
-    | "inline-only"
-    | "list-item-leading-paragraph"
-    | "list-items-only"
-    | "no-children"
-    | "requires-child"
-    | "text-only",
+  constraint: ReintersectDocumentInvalidStructureError["constraint"],
   path: ErrorPath,
   child?: string,
 ) =>

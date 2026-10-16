@@ -1,0 +1,48 @@
+---
+title: "Deploy Action"
+description: "The reintersect/deploy GitHub Action: OIDC deploy tokens, preview and production rules, the CLI it drives, and how it is built and released."
+---
+
+`packages/deploy-action` (`@reintersect/deploy-action`) is the source of the public GitHub Action
+`reintersect/deploy@v1`. It exchanges the workflow's GitHub OIDC token for a short-lived deploy
+token, runs `reintersect check --json` and `reintersect deploy --json [--preview]` from the project's
+own dependencies, comments the preview playground link on pull requests, and sets outputs. The
+customer docs are `docs-public/ci.mdx`.
+
+## Inputs and outputs
+
+`action.yml` declares `app-id` (required), `working-directory`, `preview` (`auto`, `true`, `false`),
+`base-url` (also the OIDC audience), `comment` and `github-token`, and the outputs `version-id` and
+`playground-url`. It runs on `node24` from `dist/index.js`.
+
+## Flow
+
+| Module | Step |
+| --- | --- |
+| `inputs.ts` | Decode inputs; `DeployInputInvalidError` on bad values. |
+| `run.ts` | Skip pull requests from forks with a notice (no OIDC token), then deploy. |
+| `target.ts` | Pick `preview` or `production` from `preview` and the event: production needs `push` or `workflow_dispatch` and, for `auto`, the default branch or a tag. Shares `REINTERSECT_APP_GITHUB_*` constants with the backend through `@reintersect/api/apps`. |
+| `exchange.ts` | Request the OIDC token for `base-url` and call `POST /v0/apps/deploy-tokens/oidc` with transient retries; map `ReintersectAppOidcUntrustedError` and `ReintersectAppOidcTokenInvalidError` to Action errors; fail early when the server says `previewOnly` and production was requested. |
+| `cli.ts`, `cliReports.ts` | Find `node_modules/.bin/reintersect` in the working directory or an ancestor, run it with `REINTERSECT_API_KEY` (the deploy token), `REINTERSECT_APP_ID` and `REINTERSECT_BASE_URL`, and decode the `--json` reports. |
+| `steps.ts` | Check (each finding becomes an annotation; errors fail the job) and deploy (`ReintersectAppDeployTargetForbiddenError` becomes `PreviewOnlyDeployError`). |
+| `comment.ts` | Upsert one comment per app on the pull request, keyed by an HTML marker, with version, status and playground link. |
+| `workflow.ts` | `deployWorkflow({ packageManager })`, exported as `@reintersect/deploy-action/workflow`, which `create-reintersect` writes to `.github/workflows/reintersect.yml`: frozen installs when a lockfile exists, unfrozen otherwise. |
+
+The server makes the final production decision: production only on `push` or `workflow_dispatch`, from
+the pinned ref of the matching trust, or (without a pin) the default branch or a tag, re-checked on
+every use of the deploy token. See [Apps platform: Deploys](/architecture/apps-platform#deploys) for the
+deploy endpoints and `apps/backend/src/apps/deploy/` for the exchange and trust rules.
+
+## Build, tests and release
+
+`tsdown` bundles `src/main.ts` into `dist/index.js` (Node 24, unminified, all dependencies bundled).
+Tests (Vitest, real config): `exchange`, `target`, `steps`, `run`, `cli`, `comment`, `workflow`,
+`workflowContext`.
+
+The source stays here; the public [`reintersect/deploy`](https://github.com/reintersect/deploy)
+repository (MIT) only carries releases. On a `main` push, after the backend deploys, the
+`publish-deploy-action` job in `.github/workflows/push.yml` builds the action and pushes `action.yml`,
+`dist/` and `README.md` to that repository, then tags `v<version>` and moves the major tag (`v1`). It
+skips the release when `v<version>` already exists, so bump `version` in `package.json` to ship a
+change. It authenticates with the `DEPLOY_ACTION_PUBLISH_TOKEN` secret, a fine-grained token limited to
+that repository's contents. The README here is the public repository's front page.

@@ -9,6 +9,7 @@ describe("committed API key analytics", () => {
       const posthog = yield* PosthogTest;
       yield* recordApiKeyLifecycle({
         action: "created",
+        requestedBy: "member",
         userId: "user-1",
         product: "desktop",
         response: { id: "committed-key", key: "secret-key-value" },
@@ -35,6 +36,7 @@ describe("committed API key analytics", () => {
       const posthog = yield* PosthogTest;
       yield* recordApiKeyLifecycle({
         action: "revoked",
+        requestedBy: "member",
         userId: "user-1",
         response: { id: "committed-key" },
       });
@@ -52,6 +54,7 @@ describe("committed API key analytics", () => {
         (response) =>
           recordApiKeyLifecycle({
             action: "created",
+            requestedBy: "member",
             userId: "user-1",
             response,
             body: { id: "request-key" },
@@ -67,6 +70,7 @@ describe("committed API key analytics", () => {
       yield* posthog.failCaptures;
       yield* recordApiKeyLifecycle({
         action: "created",
+        requestedBy: "member",
         userId: "user-1",
         response: { id: "key-1" },
         body: { metadata: { access: "private-diagnostic" }, expiresIn: null },
@@ -75,6 +79,20 @@ describe("committed API key analytics", () => {
       expect(attempt?.properties).toMatchObject({ api_key_id: "key-1" });
       expect(attempt?.properties).not.toHaveProperty("access");
       expect(yield* posthog.getCapturedEvents).toEqual([]);
+    }).pipe(Effect.provide(AnalyticsTestLayer)),
+  );
+
+  it.effect("leaves keys the backend mints for the CLI to the CLI login outcome", () =>
+    Effect.gen(function* () {
+      const posthog = yield* PosthogTest;
+      yield* recordApiKeyLifecycle({
+        action: "created",
+        requestedBy: "backend",
+        userId: "user-1",
+        response: { id: "cli-key" },
+        body: { expiresIn: 2_592_000, metadata: { access: "readWrite" } },
+      });
+      expect(yield* posthog.getCaptureAttempts).toEqual([]);
     }).pipe(Effect.provide(AnalyticsTestLayer)),
   );
 });

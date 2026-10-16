@@ -1,5 +1,10 @@
 <script lang="ts">
   import type { WorkspaceGranolaFolder, WorkspaceLinearTeam } from "@reintersect/effect/schema";
+  import type {
+    MyMcpConnectionsResult,
+    WorkspaceAppInstallsResult,
+    WorkspaceMcpConnectorsResult,
+  } from "@reintersect/zero";
   import type { Snippet } from "svelte";
   import type {
     ConnectorImportRow,
@@ -21,6 +26,7 @@
   } from "$lib/components/ui/settings/parts/circle/connectorQueries";
   import {
     STORY_COMPLETE,
+    STORY_ERRORED,
     STORY_UNKNOWN,
     STORY_ZERO_SESSION,
   } from "$lib/components/zero/storyZero";
@@ -29,6 +35,8 @@
   const MUTATION_REPORTER_KEY = Symbol.for("zero-mutation-reporter");
   const SETTLED = { type: "success" as const };
   const ACTIVE_SUBSCRIPTION = { id: "subscription-story", status: "active" };
+
+  type StoryQueryState = "loading" | "error";
 
   interface StoryCircle {
     readonly team: { readonly id: string; readonly name: string; readonly emoji: string };
@@ -46,6 +54,10 @@
     folders?: readonly WorkspaceGranolaFolder[];
     paid?: boolean;
     loading?: boolean;
+    appInstalls?: WorkspaceAppInstallsResult;
+    mcpConnectors?: WorkspaceMcpConnectorsResult;
+    mcpConnections?: MyMcpConnectionsResult;
+    queryStates?: Readonly<Record<string, StoryQueryState>>;
   }
 
   const {
@@ -60,10 +72,23 @@
     folders = [],
     paid = false,
     loading = false,
+    appInstalls = [],
+    mcpConnectors = [],
+    mcpConnections = [],
+    queryStates = {},
   }: Props = $props();
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const { orgId } = STORY_ZERO_SESSION;
+
+  const detailsFor = (queryName: string | undefined) => {
+    const state = queryName === undefined ? undefined : queryStates[queryName];
+
+    if (state === "error") return STORY_ERRORED;
+    if (loading || state === "loading") return STORY_UNKNOWN;
+
+    return STORY_COMPLETE;
+  };
 
   const argProvider = (args: unknown) => {
     if (typeof args !== "object" || args === null || !("provider" in args)) return null;
@@ -74,6 +99,10 @@
   const rowsFor = (queryName: string | undefined, args: unknown) => {
     if (queryName === "orgs.subscriptions") return paid ? ACTIVE_SUBSCRIPTION : undefined;
     if (loading) return [];
+    if (queryName !== undefined && queryStates[queryName] !== undefined) return [];
+    if (queryName === "appInstalls.workspace") return appInstalls;
+    if (queryName === "mcpConnectors.workspace") return mcpConnectors;
+    if (queryName === "mcpConnections.mine") return mcpConnections;
     if (queryName === "integrations.workspaceIntegrations") return integrations;
     if (queryName === "integrations.workspaceLinks") return workspaceLinks;
     if (queryName === "integrations.workspaceConnectorImports") return imports;
@@ -128,7 +157,7 @@
         return rowsFor(queryName, args);
       },
       get details() {
-        return loading ? STORY_UNKNOWN : STORY_COMPLETE;
+        return detailsFor(queryName);
       },
       destroy: () => undefined,
       updateTTL: () => undefined,

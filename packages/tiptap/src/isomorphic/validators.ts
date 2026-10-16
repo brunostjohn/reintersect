@@ -4,6 +4,10 @@ import { Array, Effect, Either, HashMap, Option, ParseResult, Schema } from "eff
 import { AGENT_BLOCK, decodeAgentBlockAttrs } from "#isomorphic/agentBlock/attrs.ts";
 import { decodeCustomEmojiAttrs } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
+import {
+  decodeIntegrationBlockAttrs,
+  INTEGRATION_BLOCK,
+} from "#isomorphic/integrationBlock/attrs.ts";
 import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
 import { hasIncompletePoll, PublishedPollAttrsSchema } from "#isomorphic/poll/index.ts";
 import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
@@ -35,6 +39,7 @@ const NODE_ATTRS_DECODERS = HashMap.fromIterable<
   ["externalReference", decodeExternalReferenceAttrs],
   ["referenceBlock", decodeExternalReferenceAttrs],
   [AGENT_BLOCK, decodeAgentBlockAttrs],
+  [INTEGRATION_BLOCK, decodeIntegrationBlockAttrs],
   ["poll", Schema.decodeUnknownEither(PublishedPollAttrsSchema)],
   ["customEmoji", decodeCustomEmojiAttrs],
   ["video", Schema.decodeUnknownEither(VideoAttrsSchema)],
@@ -71,6 +76,9 @@ const quoteIssues = (
         ...attrsIssues(decodeQuoteAttrs(node.attrs), [...path, "attrs"]),
         ...(hasNode(node, "quote") ? [{ path, message: "Quotes cannot be nested" }] : []),
         ...(hasNode(node, "poll") ? [{ path, message: "Quotes cannot contain live polls" }] : []),
+        ...(hasNode(node, INTEGRATION_BLOCK)
+          ? [{ path, message: "Quotes cannot contain integration blocks" }]
+          : []),
         ...(hasQuotedMediaNodes(node)
           ? [{ path, message: "Quotes cannot contain files or images" }]
           : []),
@@ -161,7 +169,8 @@ export const validateTiptapDocument = Effect.fn("tiptap.validateDocument")((inpu
 export const TiptapTitleSchema: Schema.Schema<JSONContent> = TiptapContentSchema.pipe(
   Schema.filter((content) =>
     content.type === "poll" ||
-    hasNode(content, ["mention", "externalReference", "referenceBlock", "poll"])
+    content.type === INTEGRATION_BLOCK ||
+    hasNode(content, ["mention", "externalReference", "referenceBlock", "poll", INTEGRATION_BLOCK])
       ? "Mentions are not allowed in post titles"
       : true,
   ),

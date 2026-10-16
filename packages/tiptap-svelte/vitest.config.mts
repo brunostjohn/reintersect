@@ -35,6 +35,7 @@ export default defineConfig({
           include: ["src/**/*.test.{ts,tsx}"],
           exclude: ["src/**/*.server.test.ts"],
           setupFiles: [
+            "./src/testSetup/matchMediaMock.ts",
             "./src/testSetup/videoPlayerMock.ts",
             "./src/testSetup/overlayLeavesMock.ts",
           ],

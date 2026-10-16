@@ -140,6 +140,19 @@ const table = (...rows: ReadonlyArray<ReadonlyArray<JSONContent>>): JSONContent 
   content: rows.map((cells) => ({ type: "tableRow", content: [...cells] })),
 });
 
+const INTEGRATION_BLOCK_ID = "block_deploy_web";
+
+const integrationBlockNode: JSONContent = {
+  type: "integrationBlock",
+  attrs: {
+    blockId: INTEGRATION_BLOCK_ID,
+    appId: "app_deploys",
+    blockType: "deploy",
+    title: "Deploy web",
+    summary: "Ships main to production after approval.",
+  },
+};
+
 const POLL_ID = "poll_launch_day";
 
 const pollNode: JSONContent = {
@@ -211,6 +224,15 @@ describe("sanitizeSharedDocument", () => {
         ),
       ),
     );
+  });
+
+  it("turns app mentions into plain @ labels", () => {
+    expect(
+      sanitizeSharedDocument(
+        scope,
+        doc(paragraph(mention({ itemType: "app", id: "install_1", text: "Acme Deploys" }))),
+      ),
+    ).toStrictEqual(doc(paragraph(text("@Acme Deploys"))));
   });
 
   it("keeps quotes from shared conversations and replaces the others", () => {
@@ -380,6 +402,48 @@ describe("sanitizeSharedDocument", () => {
     );
     expect(JSON.stringify(sanitized)).not.toContain(POLL_ID);
     expect(JSON.stringify(sanitized)).not.toContain("option_");
+  });
+
+  it("replaces an integration block with its title and summary and no ids", () => {
+    const sanitized = sanitizeSharedDocument(
+      scope,
+      doc(paragraph(text("Ready to ship")), integrationBlockNode),
+    );
+
+    expect(sanitized).toStrictEqual(
+      doc(
+        paragraph(text("Ready to ship")),
+        paragraph(text("Deploy web")),
+        paragraph(text("Ships main to production after approval.")),
+      ),
+    );
+    expect(JSON.stringify(sanitized)).not.toContain(INTEGRATION_BLOCK_ID);
+    expect(JSON.stringify(sanitized)).not.toContain("app_deploys");
+  });
+
+  it("points an integration block at the target's snapshot of it when one exists", () => {
+    const mirrorId = "mirror_peer_copy";
+    const sanitized = sanitizeSharedDocument(
+      { ...scope, blockMirrors: HashMap.make([INTEGRATION_BLOCK_ID, mirrorId]) },
+      doc(integrationBlockNode),
+    );
+
+    expect(sanitized).toStrictEqual(
+      doc({
+        type: "integrationBlock",
+        attrs: { ...integrationBlockNode.attrs, blockId: mirrorId },
+      }),
+    );
+    expect(JSON.stringify(sanitized)).not.toContain(INTEGRATION_BLOCK_ID);
+  });
+
+  it("drops an integration block whose attributes do not decode", () => {
+    expect(
+      sanitizeSharedDocument(
+        scope,
+        doc({ type: "integrationBlock", attrs: { blockId: INTEGRATION_BLOCK_ID } }),
+      ),
+    ).toStrictEqual(doc());
   });
 
   it("drops a poll whose attributes do not decode", () => {
@@ -677,6 +741,12 @@ describe("sanitizeViewerDocument", () => {
       ),
     );
     expect(JSON.stringify(sanitized)).not.toContain("page_secret");
+  });
+
+  it("keeps an integration block as its node", () => {
+    expect(sanitizeViewerDocument(viewerScope, doc(integrationBlockNode))).toStrictEqual(
+      doc(integrationBlockNode),
+    );
   });
 
   it("keeps a poll as its node", () => {

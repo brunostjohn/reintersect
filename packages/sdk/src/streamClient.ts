@@ -1,7 +1,7 @@
 import type { ReintersectAsyncStream, ReintersectStreamOptions } from "./types";
 import { Either } from "effect";
 import { runEffectResult } from "./result";
-import { ReintersectStream } from "./streams";
+import { makeReintersectStream } from "./streams";
 
 /**
  * Creates a Promise-based client for one app stream URL. No API key is needed: the URL is the
@@ -19,7 +19,7 @@ import { ReintersectStream } from "./streams";
 export const createReintersectStream = (
   options: ReintersectStreamOptions,
 ): ReintersectAsyncStream => {
-  const stream = Either.getOrThrowWith(ReintersectStream.make(options), (error) => error);
+  const stream = Either.getOrThrowWith(makeReintersectStream(options, "async"), (error) => error);
   return {
     post: (input, callOptions) =>
       runEffectResult({ effect: stream.post(input), signal: callOptions?.signal }),

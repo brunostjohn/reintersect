@@ -8,5 +8,6 @@ export const normalizeMentionType = (type?: string | null): MentionDisplayType =
   if (type === "post") return "post";
   if (type === "agentConversation") return "agentConversation";
   if (type === "reintersect") return "reintersect";
+  if (type === "app") return "app";
   return "unknown";
 };

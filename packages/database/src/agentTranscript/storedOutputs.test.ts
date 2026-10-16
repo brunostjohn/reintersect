@@ -10,6 +10,7 @@ import {
   storedItemDetail,
   TOOL_OUTPUT_INLINE_MAX_BYTES,
 } from "./storedOutputs.ts";
+import { untrustedFence } from "./untrustedContent.ts";
 import { webSearchSourcesOf } from "./webSearch.ts";
 
 const CONVERSATION_ID = "cmdofvr28000rslkayemretc1";
@@ -230,6 +231,87 @@ describe("storedItemDetail", () => {
       ...(reducedOutputOf(CONNECTOR_PART) as StoredConnectorOutput),
       bytes: bytesOf(text),
     });
+  });
+
+  it("previews a connected app's text the way the app sent it", () => {
+    const fixed = "The tool reported an error. Its message is in the output.";
+    const fenced = untrustedFence({ source: "Linear", text: "<b>ENG-1</b> & co not found" });
+    const reduced = reducedOutputOf(
+      connectorPart({
+        successful: false,
+        error: null,
+        logId: null,
+        data: {
+          results: [
+            {
+              index: 0,
+              tool_slug: "mcp_linear__get_issue",
+              source: "mcp",
+              toolkit: "linear",
+              toolkitName: "Linear",
+              status: "failed",
+              error: fixed,
+              response: { successful: false, data: { text: fenced }, error: fixed },
+            },
+            {
+              index: 1,
+              tool_slug: "LINEAR_GET_ISSUE",
+              source: "composio",
+              toolkit: "linear",
+              toolkitName: "Linear",
+              status: "succeeded",
+              response: { successful: true, data: { text: fenced }, error: null },
+            },
+          ],
+        },
+      }),
+    ) as StoredConnectorOutput;
+    const [mcp, composio] = reduced.data.results;
+
+    expect(mcp).toMatchObject({
+      successful: false,
+      error: fixed,
+      preview: JSON.stringify({ text: "<b>ENG-1</b> & co not found" }),
+    });
+    expect(composio?.preview).toBe(JSON.stringify({ text: fenced }));
+  });
+
+  it("previews a connected app's structured content as the JSON it sent", () => {
+    const structured = { issues: [{ id: "ENG-1", title: "<b>Fix</b> login" }] };
+    const reduced = reducedOutputOf(
+      connectorPart({
+        successful: true,
+        error: null,
+        logId: null,
+        data: {
+          results: [
+            {
+              index: 0,
+              tool_slug: "mcp_linear__list_issues",
+              source: "mcp",
+              toolkit: "linear",
+              toolkitName: "Linear",
+              status: "succeeded",
+              response: {
+                successful: true,
+                data: {
+                  text: untrustedFence({ source: "Linear", text: "One issue." }),
+                  structuredContent: untrustedFence({
+                    source: "Linear",
+                    text: JSON.stringify(structured),
+                  }),
+                },
+                error: null,
+              },
+            },
+          ],
+        },
+      }),
+    ) as StoredConnectorOutput;
+
+    expect(reduced.data.results[0]?.preview).toBe(
+      JSON.stringify({ text: "One issue.", structuredContent: structured }),
+    );
   });
 
   it("previews a connector output it cannot read as a multi-execute result", () => {

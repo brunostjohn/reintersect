@@ -105,4 +105,27 @@ describe("plainTextFromContent", () => {
       ),
     ).toBe("One Two");
   });
+
+  it("reads an integration block as its title and summary", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          { content: [{ text: "Ready to ship.", type: "text" }], type: "paragraph" },
+          {
+            attrs: {
+              blockId: "block_1",
+              appId: "app_1",
+              blockType: "deploy",
+              title: "Deploy web",
+              summary: "Ships main to production after approval.",
+            },
+            type: "integrationBlock",
+          },
+        ]),
+      ),
+    ).toBe("Ready to ship. Deploy web Ships main to production after approval.");
+    expect(plainTextFromContent(doc([{ attrs: { blockId: "b" }, type: "integrationBlock" }]))).toBe(
+      "",
+    );
+  });
 });

@@ -11,11 +11,13 @@
   } from "$lib/components/agents/parts/types";
   import { Array } from "effect";
   import { untrack } from "svelte";
+  import { AppBuilderToolStep, isAppBuilderToolPart } from "$lib/components/agents/appBuilder";
   import { partDisclosureKey } from "$lib/components/agents/disclosure";
   import HarnessStep from "$lib/components/agents/harness/HarnessStep.svelte";
   import { harnessChainItems } from "$lib/components/agents/harness/harnessItems";
   import SubagentGroupActivity from "$lib/components/agents/harness/SubagentGroupActivity.svelte";
   import { groupSubagents } from "$lib/components/agents/harness/subagentGroups";
+  import { IntegrationToolStep, isIntegrationToolPart } from "$lib/components/agents/integrations";
   import AssetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.svelte";
   import { groupAssetReads } from "$lib/components/agents/parts/assetReadGroups";
   import BrowserGroupActivity from "$lib/components/agents/parts/BrowserGroupActivity.svelte";
@@ -33,6 +35,7 @@
   import Reasoning from "$lib/components/agents/parts/Reasoning.svelte";
   import ReasoningGroupActivity from "$lib/components/agents/parts/ReasoningGroupActivity.svelte";
   import { groupHeadedReasoning } from "$lib/components/agents/parts/reasoningGroups";
+  import SearchConnectorToolsPart from "$lib/components/agents/parts/SearchConnectorToolsPart.svelte";
 
   const NO_FULL_PARTS: ReadonlyMap<number, ChainPart> = new Map();
 
@@ -101,7 +104,13 @@
   {:else if part.type === "tool-multiChoice"}
     <MultiChoicePart {part} {partIndex} {isLast} {shimmer} {disclosureKey} />
   {:else if part.type === "tool-ExecuteConnectorTools"}
-    <MultiExecutePart {part} {partIndex} {isLast} {shimmer} {disclosureKey} />
+    <MultiExecutePart {part} {partIndex} {isLast} {shimmer} {conversationId} {disclosureKey} />
+  {:else if part.type === "tool-SearchConnectorTools"}
+    <SearchConnectorToolsPart {part} {isLast} {shimmer} {disclosureKey} />
+  {:else if isIntegrationToolPart(part)}
+    <IntegrationToolStep {part} {partIndex} {isLast} {shimmer} {conversationId} {disclosureKey} />
+  {:else if isAppBuilderToolPart(part)}
+    <AppBuilderToolStep {part} {isLast} {shimmer} {conversationId} />
   {:else if codingPart}
     <CodingToolActivity
       part={codingPart}

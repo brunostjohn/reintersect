@@ -101,7 +101,9 @@ const CONTEXT: CircleAgentLoadedContext = {
     sourcePostId: testPostId(0),
     sourceReplyId: Option.some("reply-1"),
   }),
-  toolConversation: {} as CircleAgentLoadedContext["toolConversation"],
+  toolConversation: {
+    memory: { connectedCircle: false },
+  } as CircleAgentLoadedContext["toolConversation"],
   capabilities: { memory: true, memoryExtras: false, decisions: true, pin: false },
   emoji: { cap: 0, usable: [], legend: "" },
   roster: { members: [], overflow: 0 },
@@ -204,6 +206,7 @@ const harness = (options: HarnessOptions = {}) =>
     const contended = yield* Queue.unbounded<string>();
     const failed = yield* Ref.make(false);
     const routeRequests = yield* Ref.make<ReadonlyArray<unknown>>([]);
+    const connectionRequests = yield* Ref.make<ReadonlyArray<unknown>>([]);
     const waits = yield* Ref.make<ReadonlyArray<ScheduledWait>>([]);
 
     const typing: string[] = [];
@@ -252,7 +255,11 @@ const harness = (options: HarnessOptions = {}) =>
           Effect.andThen(Ref.update(routeRequests, Array.append<unknown>(request))),
           Effect.andThen(options.resolveModel ?? Effect.succeed(ROUTE)),
         ),
-      loadConnections: () => record("loadConnections").pipe(Effect.as(Option.some({}))),
+      loadConnections: (request) =>
+        record("loadConnections").pipe(
+          Effect.andThen(Ref.update(connectionRequests, Array.append<unknown>(request))),
+          Effect.as(Option.some({})),
+        ),
       runModel: (runOptions) =>
         record("runModel").pipe(
           Effect.andThen(options.runModel?.(runOptions) ?? Effect.succeed(REPLY_RUN)),
@@ -307,6 +314,7 @@ const harness = (options: HarnessOptions = {}) =>
       runCheckBack: (checkBackId: string) =>
         runCircleAgentCheckBackTurn({ checkBackId }).pipe(Effect.provide(layer)),
       routeRequests: Ref.get(routeRequests),
+      connectionRequests: Ref.get(connectionRequests),
       typing: Effect.sync(() => Array.fromIterable(typing)),
       typingKeys: Effect.sync(() => Array.fromIterable(typingKeys)),
       steps: Ref.get(steps),
@@ -1379,6 +1387,42 @@ describe("runCircleAgentTurn model selection", () => {
         expect(yield* h.routeRequests).toEqual([
           { userId: member.userId, memberId: BRUNO_MEMBER_ID, organizationId: REINTERSECT_ORG_ID },
         ]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("runCircleAgentTurn connections", () => {
+  const connectionsFor = Effect.fn("test.connectionsFor")(function* (connectedCircle: boolean) {
+    const h = yield* harness({
+      context: {
+        toolConversation: {
+          memory: { connectedCircle },
+        } as CircleAgentLoadedContext["toolConversation"],
+      },
+    });
+
+    yield* h.run(payloadFor());
+
+    return yield* h.connectionRequests;
+  });
+
+  const user = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: USER_ID };
+
+  it.effect(
+    "asks for the asker's own connections in a normal circle",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* connectionsFor(false)).toEqual([{ user, connectedCircle: false }]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "asks for workspace connections only in a Connect circle",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* connectionsFor(true)).toEqual([{ user, connectedCircle: true }]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

@@ -196,6 +196,22 @@ describe("afterIngest", () => {
     ),
   );
 
+  it.effect("never gives an installed app's stream a toolkit logo", () =>
+    withServerLayer(
+      Effect.gen(function* () {
+        const stream = yield* createStream({});
+
+        yield* afterIngest({
+          stream,
+          event: { ...LINEAR_EVENT, source: "app" },
+          result: RESULT,
+        });
+
+        expect((yield* readAvatar(stream.id)).avatarToolkitSlug).toBeNull();
+      }),
+    ),
+  );
+
   it.effect("writes nothing when no toolkit is detected", () =>
     withServerLayer(
       Effect.gen(function* () {

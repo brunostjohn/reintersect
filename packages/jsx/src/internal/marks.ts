@@ -13,7 +13,7 @@ import {
   ReintersectDocumentInvalidAttributesError,
   ReintersectDocumentUnsafeLinkError,
 } from "#internal/errors";
-import { unsafeHrefReason } from "#internal/link";
+import { makeLinkMark, unsafeHrefReason } from "#internal/link";
 import {
   readProperties,
   sameMarks,
@@ -56,16 +56,7 @@ const compileLink = Effect.fn("@reintersect/jsx/compileLink")(function* (
     });
   }
 
-  return {
-    attrs: {
-      class: null,
-      href,
-      rel: "noopener noreferrer nofollow",
-      target: "_blank",
-      title: properties.title ?? null,
-    },
-    type: "link",
-  } satisfies ReintersectDocumentMark;
+  return makeLinkMark(href, properties.title ?? null);
 });
 
 const compileMarkAttributes = Effect.fn("@reintersect/jsx/compileMarkAttributes")(function* (

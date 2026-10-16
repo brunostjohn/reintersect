@@ -630,6 +630,96 @@ describe("call delete capture", () => {
   });
 });
 
+const BLOCK_APP_SQL = `
+INSERT INTO "App" ("id", "slug", "name", "organizationId", "clientId", "updatedAt")
+  VALUES ('app1', 'acme-deploys', 'Acme Deploys', 'org1', 'rac_acme', now())
+  ON CONFLICT DO NOTHING;
+INSERT INTO "AppVersion" ("id", "appId", "number", "manifest", "manifestHash", "accessDigest", "createdVia")
+  VALUES ('version1', 'app1', 1, '{}', 'hash', 'digest', 'Member')
+  ON CONFLICT DO NOTHING;
+INSERT INTO "AppInstall" ("id", "appId", "organizationId", "kind", "versionId", "updatedAt")
+  VALUES ('install1', 'app1', 'org1', 'Workspace', 'version1', now())
+  ON CONFLICT DO NOTHING;
+`;
+
+interface InsertBlockOptions {
+  readonly id: string;
+  readonly postId: string | null;
+  readonly commentId?: string;
+}
+
+const insertBlockSql = ({ id, postId, commentId }: InsertBlockOptions) =>
+  `INSERT INTO "IntegrationBlock" ("id", "appId", "installId", "organizationId", "teamId", "postId",
+     "commentId", "blockType", "tree", "treeText", "summary", "insertSource", "updatedAt")
+   VALUES ('${id}', 'app1', 'install1', 'org1', 'teamHost', ${postId === null ? "NULL" : `'${postId}'`},
+     ${commentId === undefined ? "NULL" : `'${commentId}'`}, 'deploy', '{}', '', 'Open', 'Api', now())`;
+
+const updateBlock = (id: string, assignments: string) =>
+  pglite.exec(`UPDATE "IntegrationBlock" SET ${assignments} WHERE "id" = '${id}'`);
+
+describe("integration block capture", () => {
+  it("queues an update of the post or reply that holds a block once it renders again", async () => {
+    await pglite.exec(BLOCK_APP_SQL);
+    await pglite.exec(insertPostSql({ id: "post-block", teamId: "teamHost" }));
+    await pglite.exec(insertReplySql({ id: "reply-block", postId: "post-block" }));
+    await pglite.exec(insertBlockSql({ id: "block-post", postId: "post-block" }));
+    await pglite.exec(
+      insertBlockSql({ id: "block-reply", postId: "post-block", commentId: "reply-block" }),
+    );
+    await clearDeliveries();
+    await updateBlock("block-post", `"revision" = 1, "summary" = 'Approved'`);
+    await updateBlock("block-post", `"final" = true`);
+    await updateBlock("block-reply", `"revision" = 1`);
+
+    expect(await deliveries()).toEqual([
+      {
+        sourcePeerId: "peerHost",
+        targetPeerId: "peerGuest",
+        objectKind: "post",
+        op: "update",
+        sourceRowId: "post-block",
+        sourceRootId: "post-block",
+      },
+      {
+        sourcePeerId: "peerHost",
+        targetPeerId: "peerGuest",
+        objectKind: "reply",
+        op: "update",
+        sourceRowId: "reply-block",
+        sourceRootId: "post-block",
+      },
+      {
+        sourcePeerId: "peerHost",
+        targetPeerId: "peerSlack",
+        objectKind: "post",
+        op: "update",
+        sourceRowId: "post-block",
+        sourceRootId: "post-block",
+      },
+      {
+        sourcePeerId: "peerHost",
+        targetPeerId: "peerSlack",
+        objectKind: "reply",
+        op: "update",
+        sourceRowId: "reply-block",
+        sourceRootId: "post-block",
+      },
+    ]);
+  });
+
+  it("ignores pending blocks and columns the copies do not carry", async () => {
+    await pglite.exec(BLOCK_APP_SQL);
+    await pglite.exec(insertBlockSql({ id: "block-pending", postId: null }));
+    await updateBlock("block-pending", `"revision" = 1`);
+    await pglite.exec(insertPostSql({ id: "post-quiet-block", teamId: "teamHost" }));
+    await pglite.exec(insertBlockSql({ id: "block-quiet", postId: "post-quiet-block" }));
+    await clearDeliveries();
+    await updateBlock("block-quiet", `"staleAfter" = now(), "renderedAt" = now(), "revision" = 0`);
+
+    expect(await summary()).toEqual([]);
+  });
+});
+
 describe("pending coalesce index", () => {
   it("indexes only pending deliveries", async () => {
     const result = await pglite.query<{ indexdef: string }>(

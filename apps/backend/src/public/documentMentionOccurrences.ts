@@ -7,7 +7,7 @@ import { invalidDocument } from "./errors";
 const attributesOf = (occurrence: DocumentNodeOccurrence) =>
   Effect.succeed(occurrence.node.attrs).pipe(
     Effect.filterOrFail(isRecord, () =>
-      invalidDocument([...occurrence.path, "attrs"], "invalid-attributes"),
+      invalidDocument({ path: [...occurrence.path, "attrs"], reason: "invalid-attributes" }),
     ),
   );
 
@@ -22,7 +22,9 @@ const mentionType = (
     attributes.itemType === "post" ? "conversation" : attributes.itemType,
   ).pipe(
     Effect.catchTag("ParseError", () =>
-      Effect.fail(invalidDocument([...path, "attrs", "itemType"], "invalid-attributes")),
+      Effect.fail(
+        invalidDocument({ path: [...path, "attrs", "itemType"], reason: "invalid-attributes" }),
+      ),
     ),
   );
 
@@ -36,20 +38,32 @@ export const inspectMentionOccurrence = Effect.fn(
 
   yield* Effect.if(hasId !== hasSlug, {
     onFalse: () =>
-      Effect.fail(invalidDocument([...occurrence.path, "attrs"], "invalid-attributes")),
+      Effect.fail(
+        invalidDocument({ path: [...occurrence.path, "attrs"], reason: "invalid-attributes" }),
+      ),
     onTrue: () => Effect.void,
   });
 
   if (hasSlug) {
     yield* Effect.if(type === "circle", {
       onFalse: () =>
-        Effect.fail(invalidDocument([...occurrence.path, "attrs", "slug"], "invalid-attributes")),
+        Effect.fail(
+          invalidDocument({
+            path: [...occurrence.path, "attrs", "slug"],
+            reason: "invalid-attributes",
+          }),
+        ),
       onTrue: () => Effect.void,
     });
 
     const slug = yield* Schema.decodeUnknown(ReintersectCircleSlugSchema)(attributes.slug).pipe(
       Effect.catchTag("ParseError", () =>
-        Effect.fail(invalidDocument([...occurrence.path, "attrs", "slug"], "invalid-attributes")),
+        Effect.fail(
+          invalidDocument({
+            path: [...occurrence.path, "attrs", "slug"],
+            reason: "invalid-attributes",
+          }),
+        ),
       ),
     );
 
@@ -64,7 +78,11 @@ export const inspectMentionOccurrence = Effect.fn(
   const id = yield* Effect.succeed(attributes.id).pipe(
     Effect.filterOrFail(
       (value): value is string => typeof value === "string" && value.trim().length > 0,
-      () => invalidDocument([...occurrence.path, "attrs", "id"], "invalid-attributes"),
+      () =>
+        invalidDocument({
+          path: [...occurrence.path, "attrs", "id"],
+          reason: "invalid-attributes",
+        }),
     ),
   );
 

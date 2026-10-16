@@ -37,6 +37,7 @@ const lineTitle = (context: DiscordRenderContext, target: ReferenceTarget) =>
       ),
     Conversation: ({ attrs }) => fallbackTitle(attrs, "Conversation"),
     Connector: ({ attrs }) => resourceTitle(context, attrs),
+    Integration: ({ attrs }) => resourceTitle(context, attrs),
     Web: ({ attrs }) => resourceTitle(context, attrs),
     Embed: ({ attrs }) => resourceTitle(context, attrs),
   });

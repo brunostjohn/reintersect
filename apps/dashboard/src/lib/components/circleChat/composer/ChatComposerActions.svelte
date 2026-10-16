@@ -18,6 +18,13 @@
     COMPOSER_HINT_CLASS,
   } from "./composerSurface";
 
+  interface CommandRun {
+    label: string;
+    problem: string | undefined;
+    pending: boolean;
+    onRun: () => void;
+  }
+
   interface Props {
     teamId: string | null;
     readyToSend: boolean;
@@ -26,12 +33,25 @@
     onPickEmoji: (pick: EmojiPick) => void;
     onPickGif: (gif: KlipyGif) => boolean;
     onSend: () => void;
+    command?: CommandRun;
   }
 
-  const { teamId, readyToSend, blockHint, onAttach, onPickEmoji, onPickGif, onSend }: Props =
-    $props();
+  const {
+    teamId,
+    readyToSend,
+    blockHint,
+    onAttach,
+    onPickEmoji,
+    onPickGif,
+    onSend,
+    command,
+  }: Props = $props();
 
   const keepEditorFocus = (event: Event) => event.preventDefault();
+
+  const run = (current: CommandRun) => {
+    if (current.problem === undefined && !current.pending) current.onRun();
+  };
 </script>
 
 {#snippet action(Icon: Component<{ class?: string }>, label: string, props: Record<string, unknown>)}
@@ -40,37 +60,62 @@
   </button>
 {/snippet}
 
+{#snippet runButton(current: CommandRun)}
+  <Tooltip.Root delayDuration={current.problem === undefined ? 700 : 0}>
+    <Tooltip.Trigger>
+      {#snippet child({ props })}
+        <button
+          {...mergeProps(props, { onclick: () => run(current) })}
+          type="button"
+          aria-disabled={current.problem !== undefined || current.pending}
+          class="ml-auto inline-flex h-8 shrink-0 items-center rounded-full bg-brand-600 px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:bg-brand-600/60 aria-disabled:text-white/80"
+          data-command-run=""
+        >
+          {m.app_commands_run()}
+        </button>
+      {/snippet}
+    </Tooltip.Trigger>
+    <Tooltip.Content>
+      {current.problem ?? m.app_commands_run_tooltip({ command: current.label })}
+    </Tooltip.Content>
+  </Tooltip.Root>
+{/snippet}
+
 <div class={COMPOSER_ACTIONS_ROW_CLASS}>
-  <div class={COMPOSER_ACTIONS_GROUP_CLASS}>
-    <Tooltip.Root delayDuration={800}>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          {@render action(
-            Paperclip,
-            m.circle_chat_composer_attach(),
-            mergeProps(props, { onclick: onAttach, onpointerdown: keepEditorFocus }),
-          )}
+  {#if command}
+    {@render runButton(command)}
+  {:else}
+    <div class={COMPOSER_ACTIONS_GROUP_CLASS}>
+      <Tooltip.Root delayDuration={800}>
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            {@render action(
+              Paperclip,
+              m.circle_chat_composer_attach(),
+              mergeProps(props, { onclick: onAttach, onpointerdown: keepEditorFocus }),
+            )}
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content>{m.circle_chat_composer_attach()}</Tooltip.Content>
+      </Tooltip.Root>
+      <ComposerEmojiPicker onPick={onPickEmoji} {teamId}>
+        {#snippet trigger(props)}
+          {@render action(SmilePlus, m.common_actions_insert_emoji(), props)}
         {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content>{m.circle_chat_composer_attach()}</Tooltip.Content>
-    </Tooltip.Root>
-    <ComposerEmojiPicker onPick={onPickEmoji} {teamId}>
-      {#snippet trigger(props)}
-        {@render action(SmilePlus, m.common_actions_insert_emoji(), props)}
-      {/snippet}
-    </ComposerEmojiPicker>
-    <ChatGifPicker onPick={onPickGif}>
-      {#snippet trigger(props)}
-        {@render action(Gif, m.circle_chat_composer_gif(), props)}
-      {/snippet}
-    </ChatGifPicker>
-  </div>
+      </ComposerEmojiPicker>
+      <ChatGifPicker onPick={onPickGif}>
+        {#snippet trigger(props)}
+          {@render action(Gif, m.circle_chat_composer_gif(), props)}
+        {/snippet}
+      </ChatGifPicker>
+    </div>
 
-  <p class={COMPOSER_HINT_CLASS} aria-live="polite">
-    {#if blockHint}
-      {m.circle_chat_composer_block_send_hint({ modifier: cmdOrCtrl })}
-    {/if}
-  </p>
+    <p class={COMPOSER_HINT_CLASS} aria-live="polite">
+      {#if blockHint}
+        {m.circle_chat_composer_block_send_hint({ modifier: cmdOrCtrl })}
+      {/if}
+    </p>
 
-  <SendMessageButton {readyToSend} onSendMessage={onSend} />
+    <SendMessageButton {readyToSend} onSendMessage={onSend} />
+  {/if}
 </div>

@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { ParseReferenceUrlOptions } from "./types.ts";
 import { linkHostname, normalizeLinkUrl, parseLinkUrl } from "@reintersect/effect/links";
 import {
+  integrationReferenceTargetOf,
   isReintersectAppUrl,
   parseExternalReferenceUrl as parseConnectorReferenceUrl,
   parseExternalReferenceIdentifier,
@@ -69,7 +70,7 @@ const matchesReintersectTarget = ({ identifier, url }: AttrsIdentity) => {
 };
 
 export const ExternalReferenceAttrsSchema = Schema.Struct({
-  provider: Schema.Literal("linear", "github", "granola", "web", "reintersect"),
+  provider: Schema.Literal("linear", "github", "granola", "web", "reintersect", "integration"),
   identifier: Schema.String,
   url: Schema.String,
   title: Schema.transform(
@@ -86,6 +87,7 @@ export const ExternalReferenceAttrsSchema = Schema.Struct({
     Match.value(attrs.provider).pipe(
       Match.when("web", () => matchesWebTarget(attrs)),
       Match.when("reintersect", () => matchesReintersectTarget(attrs)),
+      Match.when("integration", () => integrationReferenceTargetOf(attrs) !== undefined),
       Match.orElse(() => matchesConnectorTarget(attrs)),
     ),
   ),
@@ -155,10 +157,16 @@ const reintersectReferenceLabel = (identifier: string) => {
   );
 };
 
-export const externalReferenceLabel = ({ identifier, provider, title }: ExternalReferenceAttrs) =>
+export const externalReferenceLabel = ({
+  identifier,
+  provider,
+  title,
+  url,
+}: ExternalReferenceAttrs) =>
   Match.value(provider).pipe(
     Match.when("granola", () => title ?? identifier),
     Match.when("web", () => title ?? webReferenceDisplayUrl(identifier)),
+    Match.when("integration", () => title ?? webReferenceDisplayUrl(url)),
     Match.when("reintersect", () => title ?? reintersectReferenceLabel(identifier)),
     Match.orElse(() => (title ? `${identifier} · ${title}` : identifier)),
   );

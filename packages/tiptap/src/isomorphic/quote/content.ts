@@ -1,7 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
 import type { VideoMomentAttrs } from "#isomorphic/video/attrs.ts";
-import { Array, Schema } from "effect";
+import { Array, Option, Record, Schema } from "effect";
 import { paragraphNode, textParagraphNode } from "#isomorphic/contentBuilders.ts";
+import { INTEGRATION_BLOCK, integrationBlockLines } from "#isomorphic/integrationBlock/attrs.ts";
 import { pollText } from "#isomorphic/poll/attrs.ts";
 import { tableRowCells } from "#isomorphic/table/grid.ts";
 import {
@@ -55,10 +56,22 @@ const quotedTableRows = (table: JSONContent) =>
     ),
   );
 
+const QUOTED_TEXT_LINES: Readonly<Record<string, (attrs: unknown) => ReadonlyArray<string>>> = {
+  poll: (attrs) => [pollText(attrs)],
+  [INTEGRATION_BLOCK]: integrationBlockLines,
+};
+
+const quotedTextBlocks = (node: JSONContent) =>
+  Option.map(Record.get(QUOTED_TEXT_LINES, node.type ?? ""), (lines) =>
+    Array.map(lines(node.attrs), textParagraphNode),
+  );
+
 const withoutExcludedNodes = (nodes: readonly JSONContent[]): JSONContent[] =>
   Array.flatMap(nodes, (node) => {
     if (isExcludedQuoteNode(node)) return [];
-    if (node.type === "poll") return [textParagraphNode(pollText(node.attrs))];
+
+    const quotedText = quotedTextBlocks(node);
+    if (Option.isSome(quotedText)) return quotedText.value;
     if (node.type === "table") return quotedTableRows(node);
     if (!node.content) return [node];
 

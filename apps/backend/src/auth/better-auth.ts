@@ -820,6 +820,7 @@ export const auth = betterAuth({
             if (user?.id) {
               await captureApiKeyLifecycle({
                 action: ctx.path === "/api-key/create" ? "created" : "revoked",
+                requestedBy: ctx.request === undefined ? "backend" : "member",
                 response: ctx.context.returned,
                 body: ctx.body,
                 userId: user.id,

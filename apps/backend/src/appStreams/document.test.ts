@@ -43,6 +43,17 @@ const PATHOLOGICAL_MARKDOWN = [
   { label: "list and quote nesting", markdown: "- > ".repeat(9000) },
 ];
 
+const INTEGRATION_BLOCK_NODE = {
+  type: "integrationBlock",
+  attrs: {
+    blockId: "block_1",
+    appId: "app_1",
+    blockType: "deploy",
+    title: "Deploy web",
+    summary: "Ships main to production.",
+  },
+};
+
 const invalid = (reason: AppStreamInvalidPayloadError["reason"]) =>
   Exit.fail(new AppStreamInvalidPayloadError({ reason }));
 
@@ -163,6 +174,7 @@ describe("prepareStreamDocument", () => {
     { label: "image", document: withBlock({ type: "image", attrs: { id: "i1" } }) },
     { label: "image placeholder", document: withBlock({ type: "imagePlaceholder" }) },
     { label: "poll", document: withBlock({ type: "poll" }) },
+    { label: "integration block", document: withBlock(INTEGRATION_BLOCK_NODE) },
   ])("rejects a $label node", ({ document }) =>
     Effect.gen(function* () {
       expect(yield* prepareDocument(document)).toEqual(invalid("unsupported-node"));

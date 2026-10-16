@@ -1,8 +1,9 @@
 import type { ExternalReferenceTarget } from "#schema/externalReferences/index";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Layer } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import { CONNECTOR_RESOURCE_DETAILS_VERSION } from "#schema/connectorResources";
+import { ExternalReferenceUnavailable } from "#schema/externalReferences/index";
 import { GithubReferences } from "#services/githubReferences/index";
 import { GranolaReferences } from "#services/granolaReferences/index";
 import { LinearIssues } from "#services/linearIssues/index";
@@ -119,6 +120,15 @@ const RESTRICTED_POST = {
   description: null,
 } as const;
 
+const INTEGRATION_TARGET = {
+  provider: "integration",
+  appId: "cm8x2k1v40000abcd1234efgh",
+  kind: "deployment",
+  externalId: "dpl_9fJ2kQ",
+  identifier: "cm8x2k1v40000abcd1234efgh:deployment:dpl_9fJ2kQ",
+  url: "https://vercel.com/acme/web/dpl_9fJ2kQ",
+} satisfies ExternalReferenceTarget;
+
 const NOTE_TARGET = {
   provider: "granola",
   kind: "note",
@@ -173,14 +183,21 @@ interface FixtureOptions {
   readonly onDecisionResourceMove?: (call: unknown) => void;
   readonly onDelete?: () => void;
   readonly onResolve?: (options: unknown) => void;
+  readonly onStep?: (step: "begin" | "lock" | "read") => void;
 }
 
 const prisma = (options: FixtureOptions) =>
   Layer.succeed(PrismaService, {
-    $transaction: (effect: unknown) => effect,
+    $transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Effect.zipRight(
+        Effect.sync(() => options.onStep?.("begin")),
+        effect,
+      ),
+    $queryRaw: () => Effect.sync(() => options.onStep?.("lock")).pipe(Effect.as([])),
     connectorResource: {
       findFirst: () => Effect.succeed(null),
-      findMany: () => Effect.succeed(options.stored ?? []),
+      findMany: () =>
+        Effect.sync(() => options.onStep?.("read")).pipe(Effect.as(options.stored ?? [])),
       findUnique: () => Effect.succeed(options.occupied === true ? { id: "row_1" } : null),
       update: (call: unknown) => {
         options.onUpdate?.(call);
@@ -379,6 +396,28 @@ describe("ConnectorResources.resolveExternalReference", () => {
 
       expect(resolved).toStrictEqual({ details: RESTRICTED_POST, target: POST_TARGET });
       expect(calls).toStrictEqual([{ orgId: "org_1", target: POST_TARGET, session }]);
+    }),
+  );
+
+  it.effect("answers unavailable for an app reference where app references are not wired", () =>
+    Effect.gen(function* () {
+      const calls: unknown[] = [];
+      const upserts: UpsertCall[] = [];
+      const exit = yield* withService(
+        (service) =>
+          service
+            .resolveExternalReference({ orgId: "org_1", target: INTEGRATION_TARGET })
+            .pipe(Effect.exit),
+        { onResolve: (call) => calls.push(call), onUpsert: (call) => upserts.push(call) },
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new ExternalReferenceUnavailable({ message: "App references can't be resolved here." }),
+        ),
+      );
+      expect(calls).toStrictEqual([]);
+      expect(upserts).toStrictEqual([]);
     }),
   );
 });
@@ -581,6 +620,126 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
   );
 });
 
+const DEPLOY_TARGET = {
+  provider: "integration",
+  appId: "app_1",
+  kind: "deployment",
+  externalId: "dpl_1",
+  identifier: "app_1:deployment:dpl_1",
+  url: "https://deploys.example.com/acme/dpl_1",
+} as const;
+
+const grantedDeploy = (visibility: "public" | "restricted") =>
+  ({
+    ...DEPLOY_TARGET,
+    title: "web: dpl_1",
+    description: "Deployment dpl_1 is building.",
+    access: "granted",
+    summary: "Deployment dpl_1 is building.",
+    visibility,
+  }) as const;
+
+const withheldDeploy = {
+  ...DEPLOY_TARGET,
+  title: "",
+  description: null,
+  access: "forbidden",
+} as const;
+
+describe("ConnectorResources.writeConnectorResourceSnapshot for app references", () => {
+  it.effect.each([
+    ["restricted", true],
+    ["public", false],
+  ] as const)("marks a granted %s reference restricted=%s", ([visibility, restricted]) =>
+    Effect.gen(function* () {
+      const upserts: UpsertCall[] = [];
+
+      yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: grantedDeploy(visibility),
+            now: NOW,
+            organizationId: "org_1",
+            target: DEPLOY_TARGET,
+          }),
+        { onUpsert: (call) => upserts.push(call) },
+      );
+
+      expect(upserts[0]?.update).toMatchObject({ restricted });
+    }),
+  );
+
+  it.effect("keeps a granted row when a member's or a background resolve is withheld", () =>
+    Effect.gen(function* () {
+      const upserts: UpsertCall[] = [];
+      const stored = {
+        externalRef: "integration:app_1:deployment:dpl_1",
+        title: "web: dpl_1",
+        description: "Deployment dpl_1 is building.",
+        state: "Building",
+        details: {
+          _tag: "integration",
+          version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+          access: "granted",
+        },
+      };
+
+      const written = yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: withheldDeploy,
+            now: NOW,
+            organizationId: "org_1",
+            target: DEPLOY_TARGET,
+          }),
+        { stored: [stored], onUpsert: (call) => upserts.push(call) },
+      );
+
+      expect(upserts).toHaveLength(0);
+      expect(written.next).toStrictEqual({ details: stored.details, state: "Building" });
+      expect(written.revision.previous).toBe(written.revision.next);
+    }),
+  );
+
+  it.effect("reads the stored row under a lock inside the write transaction", () =>
+    Effect.gen(function* () {
+      const steps: Array<string> = [];
+
+      yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: withheldDeploy,
+            now: NOW,
+            organizationId: "org_1",
+            target: DEPLOY_TARGET,
+          }),
+        { onStep: (step) => steps.push(step) },
+      );
+
+      expect(steps).toStrictEqual(["begin", "lock", "read"]);
+    }),
+  );
+
+  it.effect("stores a withheld first answer as a restricted row", () =>
+    Effect.gen(function* () {
+      const upserts: UpsertCall[] = [];
+
+      yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: withheldDeploy,
+            now: NOW,
+            organizationId: "org_1",
+            target: DEPLOY_TARGET,
+          }),
+        { onUpsert: (call) => upserts.push(call) },
+      );
+
+      expect(upserts[0]?.update).toMatchObject({ restricted: true, description: "" });
+    }),
+  );
+});
+
 describe("ConnectorResources.writeConnectorResourceSnapshot for crawled and internal records", () => {
   it.effect("stamps the page on a pending web row and leaves it unsynced", () =>
     Effect.gen(function* () {
@@ -628,6 +787,39 @@ describe("ConnectorResources.writeConnectorResourceSnapshot for crawled and inte
       );
 
       expect(upserts[0]?.update).toMatchObject({ webPageId: "web_page_1", syncedAt: NOW });
+    }),
+  );
+
+  it.effect("stores a withheld app reference under the integration provider", () =>
+    Effect.gen(function* () {
+      const upserts: UpsertCall[] = [];
+      const written = yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: {
+              ...INTEGRATION_TARGET,
+              title: "vercel.com",
+              description: null,
+              access: "notFound",
+            },
+            now: NOW,
+            organizationId: "org_1",
+            target: INTEGRATION_TARGET,
+          }),
+        { onUpsert: (call) => upserts.push(call) },
+      );
+
+      expect(written.externalRef).toBe(`integration:${INTEGRATION_TARGET.identifier}`);
+      expect(upserts[0]?.create).toMatchObject({
+        provider: "Integration",
+        title: "vercel.com",
+        syncedAt: NOW,
+        details: {
+          _tag: "integration",
+          version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+          access: "notFound",
+        },
+      });
     }),
   );
 

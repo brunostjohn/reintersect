@@ -30,6 +30,7 @@ export interface PresetConfig {
   polls?: boolean;
   quotes?: boolean;
   sendSurface?: SendSurface;
+  integrationBlocks?: boolean;
   slashCommands?: SlashMenuItem[];
 }
 

@@ -109,7 +109,9 @@ const isReadableVideo = Effect.fn("quoteValidation.isReadableVideo")(function* (
             .run(builder.postDraft.where("id", "=", id).where("memberId", "=", ctx.memberId).one())
             .pipe(Effect.map(isFound)),
         ),
-        Match.when("ChatArchive", () => Effect.succeed(false)),
+        Match.whenOr("ChatArchive", "IntegrationBlock", "IntegrationBlockMirror", () =>
+          Effect.succeed(false),
+        ),
         Match.exhaustive,
       ),
   });

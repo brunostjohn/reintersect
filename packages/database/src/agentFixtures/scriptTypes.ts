@@ -19,7 +19,9 @@ export type ScriptMultiChoiceAnswer =
   | { question: string; selected: "skipped" };
 
 export type ScriptConnectionOutput =
-  | { toolkitSlug: string; outcome: "connected" | "alreadyConnected" | "cancelled" }
+  | { toolkitSlug: string; outcome: "connected" }
+  | { toolkitSlug: string; outcome: "alreadyConnected" }
+  | { toolkitSlug: string; outcome: "cancelled" }
   | { toolkitSlug: string; outcome: "failed"; reason: string };
 
 export type AgentScriptTools = {

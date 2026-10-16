@@ -4,7 +4,7 @@ import type { TiptapContentType } from "#isomorphic/index.ts";
 import { formatVideoTimestamp } from "@reintersect/effect/schema";
 import { generateText } from "@tiptap/core";
 import { generateHTML } from "@tiptap/html/server";
-import { Array, Effect, Number, Option, pipe } from "effect";
+import { Array, Effect, type HashMap, Number, Option, pipe } from "effect";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { ConvertToTextError, MarkdownConvertError } from "#errors/markdownConvert.ts";
 import { customEmojiShortcode, tableToMarkdown } from "#isomorphic/index.ts";
@@ -143,12 +143,22 @@ const ASSET_MARKER_SERIALIZERS: Record<string, TextSerializer> = {
     `[moment ${formatVideoTimestamp(node.attrs.timeMs)}${momentLabelPart(node.attrs.label)}${assetSuffix(node.attrs.assetId)}]`,
 };
 
+export interface ConvertOptions {
+  readonly integrationBlocks?: HashMap.HashMap<string, string>;
+}
+
+export interface ConvertToPlainTextOptions extends ConvertOptions {
+  readonly assetMarkers?: boolean;
+}
+
 export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
   type: TiptapContentType,
   content: JSONContent,
+  { integrationBlocks }: ConvertOptions = {},
 ) {
   return yield* Effect.try({
-    try: () => nhm.translate(generateHTML(content, getServerExtensions({ type }))),
+    try: () =>
+      nhm.translate(generateHTML(content, getServerExtensions({ type, integrationBlocks }))),
     catch: (e) =>
       new MarkdownConvertError({ message: "Failed to convert to markdown", originalError: e }),
   });
@@ -157,13 +167,13 @@ export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
 export const convertToPlainText = Effect.fn("convertToPlainText")(function* (
   type: TiptapContentType,
   content: JSONContent,
-  options: { readonly assetMarkers?: boolean } = {},
+  { assetMarkers, integrationBlocks }: ConvertToPlainTextOptions = {},
 ) {
   return yield* Effect.try({
     try: () =>
-      generateText(content, getServerExtensions({ type }), {
+      generateText(content, getServerExtensions({ type, integrationBlocks }), {
         blockSeparator: BLOCK_SEPARATOR,
-        textSerializers: options.assetMarkers ? ASSET_MARKER_SERIALIZERS : {},
+        textSerializers: assetMarkers ? ASSET_MARKER_SERIALIZERS : {},
       })
         .replace(/\n{3,}/g, BLOCK_SEPARATOR)
         .trim(),

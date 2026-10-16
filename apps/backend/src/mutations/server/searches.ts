@@ -1,7 +1,7 @@
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { AnalyticsService } from "@reintersect/effect/services";
+import { AnalyticsService, LIVE_APP_INSTALL_STATUSES } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
@@ -27,6 +27,7 @@ const CreateSearchArgs = Schema.Struct({
   fileUploadId: Schema.optional(Schema.String),
   agentConversationId: Schema.optional(Schema.String),
   actionId: Schema.optional(Schema.String),
+  appId: Schema.optional(Schema.String),
   createdAt: Schema.Int,
 });
 
@@ -113,6 +114,7 @@ const fileLocationReadable = Effect.fn("searches.fileLocationReadable")(function
 const targetsReadable = Effect.fn("searches.targetsReadable")(function* (
   {
     agentConversationId,
+    appId,
     circleId,
     decisionId,
     fileUploadId,
@@ -120,7 +122,13 @@ const targetsReadable = Effect.fn("searches.targetsReadable")(function* (
     postId,
   }: Pick<
     typeof CreateSearchArgs.Type,
-    "agentConversationId" | "circleId" | "decisionId" | "fileUploadId" | "memberId" | "postId"
+    | "agentConversationId"
+    | "appId"
+    | "circleId"
+    | "decisionId"
+    | "fileUploadId"
+    | "memberId"
+    | "postId"
   >,
   session: SessionCtx,
 ) {
@@ -167,6 +175,24 @@ const targetsReadable = Effect.fn("searches.targetsReadable")(function* (
         ),
       ),
     ),
+    Option.map(Option.fromNullable(appId), (id) =>
+      found(
+        tx.run(
+          builder.appInstall
+            .where("appId", "=", id)
+            .where("organizationId", "=", session.orgId)
+            .where("status", "IN", [...LIVE_APP_INSTALL_STATUSES])
+            .where(({ and, cmp, or }) =>
+              or(
+                cmp("kind", "=", "Workspace"),
+                and(cmp("kind", "=", "DevMember"), cmp("memberId", "=", session.memberId)),
+              ),
+            )
+            .whereExists("app", (app) => app.where("archivedAt", "IS", null))
+            .one(),
+        ),
+      ),
+    ),
   ]);
 
   return yield* Effect.every(checks, identity);
@@ -195,6 +221,7 @@ export const searchesServerMutators = {
       const {
         actionId,
         agentConversationId,
+        appId,
         circleId,
         decisionId,
         fileUploadId,
@@ -215,6 +242,7 @@ export const searchesServerMutators = {
           target_agent_conversation_id: agentConversationId,
         })),
         Match.when("link", () => ({})),
+        Match.when("app_object", () => ({ target_app_id: appId })),
         Match.when("action", () => ({ target_action_id: actionId })),
         Match.exhaustive,
       );

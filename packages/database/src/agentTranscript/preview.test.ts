@@ -977,6 +977,47 @@ describe("connector and client tool previews", () => {
     ).toMatchObject({ input: { emojis: [":party:"] }, output: { results: [{ name: "party" }] } });
   });
 
+  it("keeps the app builder's preview and publish request whole", () => {
+    const input = { appId: "app-1", versionId: "version-3" };
+    const shown = tool("ShowAppPreview", {
+      input,
+      providerExecuted: false,
+      output: {
+        status: "ready",
+        appId: "app-1",
+        appName: "Standup Poll",
+        versionId: "version-3",
+        versionNumber: 3,
+        playgroundUrl: "https://app.reintersect.com/dev/app-1?version=version-3",
+        environmentUrl: "https://app.reintersect.com/settings/developer/apps/app-1/environment",
+      },
+    });
+    const proposed = tool("ProposeAppPublish", {
+      input,
+      providerExecuted: false,
+      output: {
+        status: "proposed",
+        requestId: "request-1",
+        appId: "app-1",
+        appName: "Standup Poll",
+        versionId: "version-3",
+        versionNumber: 3,
+        reviewUrl: "https://app.reintersect.com/apps/install?publish=request-1",
+        reviewer: "admins",
+        firstPublish: false,
+        accessChanges: ["egress_hosts", "scopes"],
+      },
+    });
+    const refused = tool("ProposeAppPublish", {
+      input,
+      output: { status: "failed", reason: "already-published" },
+    });
+
+    expect(previewTool(shown)).toStrictEqual({ ...shown, hasDetail: false });
+    expect(previewTool(proposed)).toStrictEqual({ ...proposed, hasDetail: false });
+    expect(previewTool(refused)).toStrictEqual({ ...refused, hasDetail: false });
+  });
+
   it("falls back to the generic shape for a tool it does not know", () => {
     expect(
       previewTool(tool("Mystery", { input: { a: 1 }, output: { b: 2 }, preliminary: true })),

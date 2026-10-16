@@ -52,6 +52,7 @@ export {
   myCommentSubByTeamId,
 } from "./comment";
 export { isConnectedTeam, isDisconnectedPeerTeam, peerForTeam } from "./connect";
+export { visibleConnectorResource } from "./connectorResource";
 export { type ConversationTaskTarget, readableConversationTaskById } from "./conversationTask";
 export {
   activeCustomEmojiByName,
@@ -67,6 +68,18 @@ export {
   editorDraftId,
   fitsEditorDraftLimit,
 } from "./editorDraft";
+export {
+  accessibleIntegrationBlock,
+  accessibleIntegrationBlockMirror,
+  administeredIntegrationBlock,
+  circleHostedBlockMirrors,
+  circleHostedBlocks,
+  directHostedBlocks,
+  type HostedBlocksScope,
+  visibleAudienceSlots,
+  visibleTallies,
+  withIntegrationBlockViewer,
+} from "./integrationBlock";
 export { isActive, isActiveMemberByUserId, isAdminOrOwner, isMember, isMemberFull } from "./member";
 export {
   interpolateTimeStartRow,

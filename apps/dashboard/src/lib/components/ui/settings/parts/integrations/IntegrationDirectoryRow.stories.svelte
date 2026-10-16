@@ -1,9 +1,11 @@
 <script module lang="ts">
   import { Button } from "@reintersect/ui";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { AppLogo } from "$lib/components/apps";
   import GithubIcon from "$lib/components/ui/settings/parts/organisation/integrations/GithubIcon.svelte";
   import GranolaIcon from "$lib/components/ui/settings/parts/organisation/integrations/GranolaIcon.svelte";
   import LinearIcon from "$lib/components/ui/settings/parts/organisation/integrations/LinearIcon.svelte";
+  import McpServerTile from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/McpServerTile.svelte";
   import IntegrationDirectoryRow from "./IntegrationDirectoryRow.svelte";
 
   const { Story } = defineMeta({
@@ -24,6 +26,14 @@
 
 {#snippet connect()}
   <Button size="sm" class={CONNECT_CLASS}>Connect</Button>
+{/snippet}
+
+{#snippet appLogo()}
+  <AppLogo appId="app-hubble" name="Hubble" iconAssetId={null} />
+{/snippet}
+
+{#snippet serverTile()}
+  <McpServerTile />
 {/snippet}
 
 <Story name="Connected">
@@ -138,6 +148,56 @@
           muted
         />
       </div>
+    </div>
+  </div>
+</Story>
+
+<Story name="Installed app and MCP server">
+  <div class={FRAME}>
+    <div class={COLUMN}>
+      <div class={LIST}>
+        <IntegrationDirectoryRow
+          leading={appLogo}
+          title="Hubble"
+          detail="Version 4, installed on 28 Sept 2026"
+          href="/settings/workspace/integrations/apps/install-hubble"
+        />
+        <IntegrationDirectoryRow
+          leading={serverTile}
+          title="Linear"
+          detail="mcp.linear.app · 3 of 4 tools on"
+          href="/settings/workspace/integrations/mcp/connector-linear"
+        />
+      </div>
+    </div>
+  </div>
+</Story>
+
+<Story name="Needs review">
+  <div class={FRAME}>
+    <div class={COLUMN}>
+      <div class={LIST}>
+        <IntegrationDirectoryRow
+          leading={appLogo}
+          title="Hubble"
+          detail="Needs review: a new version asks for more access"
+          tone="warning"
+          href="/settings/workspace/integrations/apps/install-hubble"
+        />
+      </div>
+    </div>
+  </div>
+</Story>
+
+<Story name="Narrow, long names">
+  <div class="max-w-[360px] bg-background p-4 text-foreground">
+    <div class={LIST}>
+      <IntegrationDirectoryRow
+        leading={serverTile}
+        title="Quarterly planning and release coordination server"
+        detail="mcp.planning.internal.example.com · 12 of 40 tools on"
+        href="/settings/workspace/integrations/mcp/connector-long"
+      />
     </div>
   </div>
 </Story>

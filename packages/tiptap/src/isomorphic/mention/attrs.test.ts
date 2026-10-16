@@ -1,6 +1,7 @@
 import { Either, Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
+  appMentionNode,
   decodeMentionAttrs,
   MentionIdSchema,
   makeMentionNode,
@@ -160,5 +161,23 @@ describe("mention attr schemas", () => {
       emoji: null,
       contextLabel: null,
     });
+  });
+});
+
+describe("app mentions", () => {
+  it("decodes an app install mention and builds the node the composer inserts", () => {
+    const node = appMentionNode("install_1", "Acme Deploys");
+
+    expect(node).toEqual({
+      type: "mention",
+      attrs: {
+        itemType: "app",
+        id: "install_1",
+        text: "Acme Deploys",
+        emoji: null,
+        contextLabel: null,
+      },
+    });
+    expect(Option.isSome(mentionAttrsOption(node.attrs))).toBe(true);
   });
 });

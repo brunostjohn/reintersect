@@ -2,7 +2,7 @@ import type { Hit, MultiSearchQueryWithFederation } from "meilisearch";
 import type { AuthContext } from "$lib/components/authGuard/types";
 import type { CircleRef } from "./hitAdapters";
 import type { MeiliSearchMode } from "./meiliQueries";
-import type { SearchCategory, SearchResult } from "./types";
+import type { PaletteApp, SearchCategory, SearchResult } from "./types";
 import { resource } from "runed";
 import { localRuntime } from "$lib/constants";
 import { hitsToResults } from "./hitAdapters";
@@ -35,6 +35,7 @@ export interface MeiliSearchRunnerOptions {
   directMessagesEnabled: () => boolean;
   enabled: () => boolean;
   circles?: () => readonly CircleWithId[];
+  apps?: () => readonly PaletteApp[];
 }
 
 interface CircleWithId extends CircleRef {
@@ -95,6 +96,7 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
           !(mode === "hybrid" && localRuntime) &&
           (options.query().trim().length > 0 ||
             (options.category() !== "everything" && mode === "keyword")),
+        () => options.apps?.() ?? [],
       ],
       async (
         [
@@ -108,6 +110,7 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
           userId,
           memberId,
           enabled,
+          apps,
         ],
         _previous,
         { data, signal },
@@ -125,6 +128,7 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
           memoryExtras,
           callsEnabled,
           directMessagesEnabled,
+          appInstallIds: apps.map(({ installId }) => installId),
         });
 
         if (queries.length === 0) return { identity, results: [] };
@@ -133,7 +137,15 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
 
         const circles = new Map((options.circles?.() ?? []).map((circle) => [circle.id, circle]));
 
-        return { identity, results: hitsToResults({ hits, circles, memberId }) };
+        return {
+          identity,
+          results: hitsToResults({
+            hits,
+            circles,
+            memberId,
+            apps: new Map(apps.map((app) => [app.installId, app])),
+          }),
+        };
       },
       { debounce },
     );

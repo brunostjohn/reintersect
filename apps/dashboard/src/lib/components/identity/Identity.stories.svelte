@@ -107,6 +107,21 @@
     OPTIONS,
   );
 
+  const INSTALLED_APP = actorIdentity(
+    {
+      id: "app-install-acme",
+      kind: "app",
+      appInstall: { app: { id: "app-acme", name: "Acme Deploys", iconAssetId: null } },
+    },
+    OPTIONS,
+  );
+
+  const INSTALLED_APP_ICON = {
+    ...INSTALLED_APP,
+    id: "app-install-acme-icon",
+    avatar: { kind: "image" as const, url: PERSONA_IMAGE },
+  };
+
   const AGENT = actorIdentity({ id: "reintersect", kind: "agent" }, OPTIONS);
 
   const withAgentNoun = (noun: AgentNoun) => () => {
@@ -167,6 +182,8 @@
     { label: "App without avatar", identity: APP_GLYPH },
     { label: "App with broken image", identity: APP_BROKEN },
     { label: "Revoked app", identity: APP_REVOKED },
+    { label: "Installed app with icon", identity: INSTALLED_APP_ICON },
+    { label: "Installed app without icon", identity: INSTALLED_APP },
     { label: "Reintersect", identity: AGENT },
     { label: "External person from Slack", identity: EXTERNAL_SLACK },
     { label: "External person from Acme", identity: EXTERNAL_REINTERSECT },
@@ -317,6 +334,18 @@
             />
           {/if}
         </div>
+      </div>
+    {/each}
+  </div>
+</Story>
+
+<Story name="Installed app author in a reply">
+  <div class="flex flex-col gap-3 p-6 text-sm">
+    {#each [INSTALLED_APP_ICON, INSTALLED_APP] as identity (identity.id)}
+      <div class="flex items-center gap-2">
+        <ActorAvatar {identity} sizes="24px" class="size-6" />
+        <span class="font-medium leading-none">{identity.name}</span>
+        <ActorChip {identity} />
       </div>
     {/each}
   </div>

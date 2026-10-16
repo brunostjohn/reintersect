@@ -7,10 +7,11 @@ import {
   ReintersectApiReplyNotOwnedError,
 } from "@reintersect/api/errors";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
-import { Array, Effect, Option, pipe } from "effect";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { Array, Effect, Option, pipe, Schema } from "effect";
 import { loadAccessibleReply, requireCursor } from "#public/access";
 import { toReintersectReply } from "#public/dto";
-import { internalError, reintersectApiErrorFields } from "#public/errors";
+import { internalError, invalidDocument, reintersectApiErrorFields } from "#public/errors";
 import { nextPageCursor, pageRows, prismaCursor } from "#public/pagination";
 
 export const replyMutationContext = ({
@@ -25,15 +26,22 @@ const isAssetAssociationFailure = (error: unknown) => {
   return error._tag === "BadRequestError" || error._tag === "NotAllowedError";
 };
 
+const isRejectedContent = (error: unknown): error is InvalidArgumentException =>
+  Schema.is(InvalidArgumentException)(error) && error.argumentName === "content";
+
 export const replyMutationFailure = (error: unknown, assetIds: ReadonlyArray<string>) => {
   const assetId = pipe(assetIds[0], Option.fromNullable);
 
-  return isAssetAssociationFailure(error) && Option.isSome(assetId)
-    ? new ReintersectApiInvalidAssetReferenceError({
-        ...reintersectApiErrorFields("An asset reference is unavailable.", ["content"]),
-        assetId: assetId.value,
-        reason: "conflict",
-      })
+  if (isAssetAssociationFailure(error) && Option.isSome(assetId)) {
+    return new ReintersectApiInvalidAssetReferenceError({
+      ...reintersectApiErrorFields("An asset reference is unavailable.", ["content"]),
+      assetId: assetId.value,
+      reason: "conflict",
+    });
+  }
+
+  return isRejectedContent(error)
+    ? invalidDocument({ path: ["content"], reason: "invalid-structure", message: error.message })
     : internalError("The reply could not be saved.");
 };
 

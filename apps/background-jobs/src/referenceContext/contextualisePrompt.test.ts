@@ -1,5 +1,5 @@
-import { describe, expect, it } from "@effect/vitest";
 import { Either, Schema } from "effect";
+import { describe, expect, it } from "vitest";
 import {
   createReferenceContextPrompt,
   ReferenceContextOutputSchema,

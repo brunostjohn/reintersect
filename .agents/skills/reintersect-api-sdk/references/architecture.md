@@ -25,10 +25,11 @@ The API and JSX generated modules must remain byte-identical.
 ## SDK package
 
 `packages/sdk` bundles the private contract and authoring implementation into JavaScript and
-declarations. The async and Effect entrypoint families each contain their own JSX runtime and opaque
-element brand. Applications must use one family consistently; values and components do not cross
-between them. Effect and Effect Platform remain peers of the Effect family, while the async family
-ships without runtime peer imports.
+declarations. The async and Effect entrypoint families share one JSX runtime and one opaque element
+brand (`Symbol.for("@reintersect/jsx/element")`), so elements and components cross freely between
+them. Function components render lazily and may return JSX or a Promise of JSX; only the Effect
+entrypoint renders components that return an Effect. Effect and Effect Platform remain peers of the
+Effect family, while the async family ships without runtime peer imports.
 
 The Effect service is canonical. The Promise client owns one `ManagedRuntime`, returns modeled
 failures as a discriminated result, rejects cancellation as `AbortError`, rejects defects, and
@@ -44,6 +45,32 @@ client. It renders JSX through the reply document path with an upload that alway
 file, image, and mention nodes, encodes `ReintersectStreamEventPayloadSchema`, and makes one
 attempt. It forwards the caller's idempotency key, which only the webhook contract accepts, and
 reports network failures with the URL origin only.
+
+## App builder surface
+
+The SDK's app half (0.4.0) is mapped in `docs/packages/sdk.mdx` (App platform); the platform it talks
+to is the `reintersect-apps` skill. Ownership that matters when changing it:
+
+- `@reintersect/api/apps` is the wire contract for deliveries, results, the manifest, `/v0` app
+  endpoints and their errors. The SDK decodes deliveries and encodes results with these schemas;
+  never hand-write a second shape in `packages/sdk`.
+- `src/app/` composes pieces immutably (`createReintersectApp().addBlock()...`). Readiness is a type
+  (`appChecks.ts`): `app.fetch` only exists when blocks, env, config, route scopes and Effect services
+  line up, and the same checks run at runtime. Promise and Effect pieces never mix
+  (`AppFamilyMismatch`).
+- `src/components/` compiles JSX to `ui*` block-UI nodes through `catalogElement`; names, icons and
+  limits are generated mirrors of `packages/tiptap/src/isomorphic/blockUi`. Structure rules live on
+  the host (`rules.ts`) and run in `reintersect check` through `POST /v0/apps/check/trees`; the SDK
+  ships no editor schema.
+- `src/client/` is the app client for both families: scope-gated methods, interaction token for the
+  delivery's own block, read-only retries, `renderPayload`.
+- `src/testing/` drives signed deliveries through the real router against a fake API; recipes in
+  `src/recipes/__examples__` feed `docs-public/recipes`.
+- `src/cli/` is the `reintersect` bin (`@effect/cli` + Ink); `esbuild` and `miniflare` are optional
+  peers loaded on demand.
+- Build lanes (`tsdown.config.ts`): `async` inlines Effect, `effect` keeps it external under
+  `dist/effect`, `cli` is a Node bin. `verifyPackedLanes.mjs` installs the packed tarball to prove
+  each lane resolves.
 
 ## Backend and settings
 

@@ -78,7 +78,7 @@ export const ResolveConnectorResources = createJob({
         goneAt: null,
         OR: [
           {
-            provider: { in: ["Github", "Linear", "Granola"] },
+            provider: { in: ["Github", "Linear", "Granola", "Integration"] },
             OR: [
               { syncedAt: null },
               { syncedAt: { lt: staleBefore } },

@@ -1,4 +1,5 @@
 import type { PrismaService } from "@reintersect/database";
+import type { ConnectedToolsSearchActor } from "@reintersect/effect/services";
 import type { Tool, ToolSet } from "ai";
 import type {
   AgentActionStore,
@@ -9,21 +10,10 @@ import type {
 } from "./ledgerTypes";
 import type { CommittedStartedActionId } from "./turnTypes";
 import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema";
+import { ConnectedToolExecuteCatalog, isWriteItem } from "@reintersect/effect/services";
+import { Array, Effect, Either, identity, Match, Option, Record, Runtime, Schema } from "effect";
+import { ExecuteConnectorToolsInput } from "#ai/connectedTools/toolsSchemas";
 import {
-  Array,
-  Duration,
-  Effect,
-  Either,
-  identity,
-  Match,
-  Option,
-  Record,
-  Runtime,
-  Schema,
-} from "effect";
-import { MultiExecuteParamsSchema } from "#ai/schema";
-import {
-  actionEffect,
   failedOutcome,
   failureCategoryOf,
   memoryFailureCategory,
@@ -31,14 +21,23 @@ import {
   multiExecuteOutcomes,
   toolkitOfSlug,
 } from "./actionClassification";
+import { insertLedgerCall, isIntegrationInsertTool } from "./integrationBlocks";
+import {
+  type LedgerCall,
+  type RunToolOptions,
+  runTool,
+  type ToolCallOutcome,
+  type ToolExecuteOptions,
+  type ToolExecuteParams,
+} from "./ledgerRun";
+
+export { TOOL_TIMEOUT } from "./ledgerRun";
 
 export const MAX_CONNECTION_WRITES = 1;
 
 export const MAX_MEMORY_WRITES = 2;
 
 const MEMORY_KINDS: ReadonlyArray<string> = ["remember", "forget"];
-
-export const TOOL_TIMEOUT = Duration.seconds(20);
 
 export const CONNECTION_EXECUTE_TOOL_NAME = CONNECTOR_TOOL_NAMES.COMPOSIO_MULTI_EXECUTE_TOOL;
 
@@ -57,30 +56,13 @@ const CONNECTION_TIMEOUT_MESSAGE =
 const MEMORY_TIMEOUT_MESSAGE =
   "Memory did not answer within 20 seconds. The change may or may not have been saved, so do not try it again; say the result is unconfirmed.";
 
-class LedgerToolCallError extends Schema.TaggedError<LedgerToolCallError>()("LedgerToolCallError", {
-  cause: Schema.Defect,
-}) {}
-
-type ToolExecute = NonNullable<Tool["execute"]>;
-type ToolExecuteParams = Parameters<ToolExecute>[0];
-type ToolExecuteOptions = Parameters<ToolExecute>[1];
-
-interface RunToolOptions {
-  readonly execute: ToolExecute;
-  readonly params: ToolExecuteParams;
-  readonly options: ToolExecuteOptions;
-}
-
 interface MemoryCallOptions extends RunToolOptions {
   readonly kind: LedgerMemoryKind;
 }
 
-type LedgerCall = (
-  call: RunToolOptions,
-) => Effect.Effect<Either.Either<unknown, unknown>, unknown, PrismaService>;
-
 export interface WithActionLedgerOptions<T extends ToolSet> {
   readonly turnId: string;
+  readonly actor: ConnectedToolsSearchActor;
   readonly tools: T;
   readonly onLimitReached: Effect.Effect<void>;
   readonly store: AgentActionStore;
@@ -110,22 +92,8 @@ export const toolExecutionFailure = (message: string) =>
     { name: "" },
   );
 
-const classifyItem = (toolSlug: string) => ({
-  toolSlug,
-  toolkit: toolkitOfSlug(toolSlug),
-  effect: actionEffect(toolSlug),
-});
-
 const unresolvedOutcome = (item: ClassifiedConnectionItem, outcome: FinishedActionOutcome) =>
   item.effect === "write" ? Option.none() : Option.some(outcome);
-
-const runTool = ({ execute, params, options }: RunToolOptions) =>
-  Effect.tryPromise({
-    try: (signal) => Promise.resolve<unknown>(execute(params, { ...options, abortSignal: signal })),
-    catch: (cause) => new LedgerToolCallError({ cause }),
-  }).pipe(Effect.timeout(TOOL_TIMEOUT), Effect.either);
-
-type ToolCallOutcome = Effect.Effect.Success<ReturnType<typeof runTool>>;
 
 const connectionOutcomes = (
   started: ReadonlyArray<StartedConnectionItem>,
@@ -152,8 +120,9 @@ const connectionOutcomes = (
 
 export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(function* <
   T extends ToolSet,
->({ turnId, tools, onLimitReached, store }: WithActionLedgerOptions<T>) {
+>({ turnId, actor, tools, onLimitReached, store }: WithActionLedgerOptions<T>) {
   const runtime = yield* Effect.runtime<PrismaService>();
+  const catalog = yield* ConnectedToolExecuteCatalog;
 
   const { listActions, recordActionStarted, recordActionFinished } = store;
 
@@ -173,6 +142,22 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
   const logUnfinished = Effect.catchAll((cause: unknown) =>
     Effect.logWarning("Could not finish a circle agent ledger action", { turnId, cause }),
   );
+
+  const classifyItem = (toolSlug: string) =>
+    catalog.resolve(toolSlug, actor).pipe(
+      Effect.map(isWriteItem),
+      Effect.catchTags({
+        ConnectedToolNotFoundError: () => Effect.succeed(false),
+        ConnectedToolCatalogUnavailableError: () => Effect.succeed(true),
+      }),
+      Effect.map(
+        (write): ClassifiedConnectionItem => ({
+          toolSlug,
+          toolkit: toolkitOfSlug(toolSlug),
+          effect: write ? "write" : "read",
+        }),
+      ),
+    );
 
   const admitConnectionItems = (items: ReadonlyArray<ClassifiedConnectionItem>) =>
     admission.withPermits(1)(
@@ -225,13 +210,17 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
   const runConnectionCall = Effect.fn("circleAgent.ledger.connectionCall")(function* (
     call: RunToolOptions,
   ) {
-    const decoded = Schema.decodeUnknownOption(MultiExecuteParamsSchema)(call.params);
+    const decoded = Schema.decodeUnknownOption(ExecuteConnectorToolsInput)(call.params);
 
     if (Option.isNone(decoded)) {
       return Either.right<unknown>(connectionRejection(UNREADABLE_REQUEST_MESSAGE));
     }
 
-    const items = Array.map(decoded.value.tools, ({ tool_slug }) => classifyItem(tool_slug ?? ""));
+    const items = yield* Effect.forEach(
+      decoded.value.tools,
+      ({ tool_slug }) => classifyItem(tool_slug),
+      { concurrency: "unbounded" },
+    );
     const admitted = yield* admitConnectionItems(items);
 
     yield* Effect.annotateCurrentSpan({
@@ -342,6 +331,22 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
   const wrapped = Record.filterMap(ledgerCalls, (ledgerCall, name) =>
     Option.map(Record.get(toolSet, name), (tool) => wrapTool(tool, ledgerCall)),
   );
+  const inserts = Record.filterMap(toolSet, (tool, name) =>
+    isIntegrationInsertTool(name)
+      ? Option.some(
+          wrapTool(
+            tool,
+            insertLedgerCall({
+              turnId,
+              toolName: name,
+              admit: admitConnectionItems,
+              onLimitReached,
+              recordActionFinished,
+            }),
+          ),
+        )
+      : Option.none(),
+  );
 
-  return { ...tools, ...wrapped };
+  return { ...tools, ...wrapped, ...inserts };
 });

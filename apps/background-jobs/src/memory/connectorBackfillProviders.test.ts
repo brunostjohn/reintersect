@@ -8,7 +8,7 @@ import {
 import { PrismaService } from "@reintersect/database";
 import { GRANOLA_WORKSPACE_FOLDER_ID } from "@reintersect/effect/schema";
 import { GranolaClient, WorkspaceIntegrations } from "@reintersect/effect/services";
-import { AnalyticsTestLayer } from "@reintersect/effect/test";
+import { AnalyticsTestLayer, AppSecretsEncryptionTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { readProviderPage } from "#memory/connectorBackfillProviders";
@@ -116,6 +116,7 @@ const providerLayer = (options: RoutedStubOptions, access = MemoryRepositoryAcce
     IntegrationsStub,
     access,
     AnalyticsTestLayer,
+    AppSecretsEncryptionTestLayer,
   );
 
 const githubOptions: ReadProviderPageOptions = {

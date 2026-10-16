@@ -2,6 +2,10 @@ import type { AgentRunActivityInput } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { untrack } from "svelte";
 import {
+  getPendingConnectionSlug,
+  getPendingConnector,
+} from "$lib/components/agents/integrations/connectionActivity";
+import {
   formatDuration,
   getFailedSummary,
   getRunSummary,
@@ -9,9 +13,9 @@ import {
 import { getToolUsage } from "$lib/components/agents/parts/activity";
 import { useToolkitNames } from "$lib/components/agents/parts/useToolkitNames.svelte";
 import { useToolProviders } from "$lib/components/agents/parts/useToolProviders.svelte";
+import { useIntegrationInstalledApps } from "$lib/components/editor/adapters/integrationApps.svelte";
 import {
   getBlockedLine,
-  getPendingConnectionSlug,
   getRunDurationMs,
   getRunFacts,
   getRunningLine,
@@ -78,13 +82,21 @@ export const useAgentRunActivity = (
   const connectedToolkits = useToolkitNames(() => facts.connectedSlugs);
   const pendingTool = $derived(summary?.pendingClientTools[0]);
   const pendingConnectionSlug = $derived(getPendingConnectionSlug(pendingTool));
+  const pendingConnector = $derived(getPendingConnector(pendingTool));
   const blockedToolkit = useToolkitNames(() =>
     pendingConnectionSlug === undefined ? [] : [pendingConnectionSlug],
   );
+  const integrations = useIntegrationInstalledApps();
   const blockedLine = $derived(
     pendingTool === undefined
       ? undefined
-      : getBlockedLine({ tool: pendingTool, toolkitName: blockedToolkit.names[0] }),
+      : getBlockedLine({
+          tool: pendingTool,
+          toolkitName: blockedToolkit.names[0],
+          ...(pendingConnector === undefined
+            ? {}
+            : { connectorName: integrations?.connectorNameOf(pendingConnector.connectorId) }),
+        }),
   );
   const runningLine = $derived.by(() => {
     const text = getRunningLine({
@@ -94,6 +106,8 @@ export const useAgentRunActivity = (
       entries: toolProviders.entries,
       metadataReady: toolProviders.ready,
       toolkitName: connectedToolkits.nameFor,
+      connectorName: integrations?.connectorNameOf,
+      integrationNames: integrations?.namesFor,
     });
 
     return text === undefined ? STARTING_LINE : { text, key: text };

@@ -6,6 +6,7 @@ import { ConfigProvider, Effect, Layer } from "effect";
 import { AnalyticsService } from "#services/analytics/index";
 import { Composio } from "#services/composio/index";
 import { LinearWorkspaceAdapter } from "#services/workspaceIntegrations/adapters/linear/adapter";
+import { AppSecretsEncryptionTestLayer } from "#testFixtures/appSecretsEncryption";
 
 const ORG_ID = "org-reintersect";
 const EXPIRED_AT = new Date(0);
@@ -63,6 +64,7 @@ interface StubOptions {
 
 const stubLayer = ({ recorded, reply, row }: StubOptions) =>
   Layer.mergeAll(
+    AppSecretsEncryptionTestLayer,
     Layer.succeed(PrismaService, {
       workspaceIntegration: {
         findUnique: () => Effect.succeed(row),

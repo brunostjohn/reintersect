@@ -21,6 +21,23 @@ do not reference `@reintersect/jsx`.
 - Circle mentions may use an ID or an exact slug during submission; resolved documents contain the
   canonical circle ID.
 
+## Runtime model
+
+- Every element carries one brand, `Symbol.for("@reintersect/jsx/element")` (`ast.ts`), for both the
+  async and Effect families, so the SDK's lanes recognise each other's elements without sharing
+  module instances.
+- Function components are lazy: they are evaluated at render time and may return JSX, a `Promise`
+  of JSX, or, in the `effect` family (`ReintersectRenderFamily`), an `Effect` of JSX. A depth guard
+  stops runaway recursion (`depth-exceeded`), and a component that throws surfaces as
+  `ReintersectDocumentComponentError` whose cause never reaches the wire.
+- Block-UI catalog elements are carried opaquely. `renderReintersectTree(content, { catalog,
+  family })` (`internal/renderTree.ts`) renders a tree with a `CatalogCompiler` (`internal/types.ts`)
+  that the SDK implements in `packages/sdk/src/components/compiler.ts`: it turns catalog elements
+  into `ui*` block-UI nodes and bound actions into `a0…` references with an action table. The
+  document renderer stays editor-agnostic and never imports the block-UI schema.
+- `schema/` holds the document node, mark and attribute wire schemas used by the renderer. It is an
+  implementation detail of this package, not a customer surface.
+
 ## Workspace entrypoints
 
 The private package retains root, automatic-runtime, development-runtime, and `internal`

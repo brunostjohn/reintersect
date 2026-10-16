@@ -32,6 +32,7 @@ export interface TiptapConfig {
   polls?: boolean;
   quotes?: boolean;
   sendSurface?: SendSurface;
+  integrationBlocks?: boolean;
   extensions?: Extensions;
   onContentChangeSync?: () => void;
   onIgnoredEnter?: () => void;

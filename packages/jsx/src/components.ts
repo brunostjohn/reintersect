@@ -1,4 +1,26 @@
 export type {
+  CustomEmojiProps,
+  ReferenceProps,
+  ReintersectReferenceDisplay,
+  ReintersectReferenceProvider,
+  ReintersectTableCellAlign,
+  TableCellProps,
+  TableProps,
+  VideoMomentProps,
+  VideoProps,
+} from "./embedTypes";
+export type {
+  QuoteProps,
+  ReintersectCallSummaryTarget,
+  ReintersectQuoteAnchor,
+  ReintersectQuoteCallMessageSource,
+  ReintersectQuoteCallSource,
+  ReintersectQuoteCallSummarySource,
+  ReintersectQuotePostSource,
+  ReintersectQuoteSource,
+  ReintersectQuoteVideoSource,
+} from "./quoteTypes";
+export type {
   CodeBlockProps,
   EmojiProps,
   FileProps,
@@ -22,7 +44,10 @@ export {
   ListItem,
   OrderedList,
   Paragraph,
+  Quote,
   UnorderedList,
 } from "./blockComponents";
+export { CustomEmoji, Reference, Video, VideoMoment } from "./embedComponents";
 export { Emoji, HardBreak, Mention } from "./inlineComponents";
 export { Bold, Code, Italic, Link, Strike, Underline } from "./markComponents";
+export { Table, TableCell, TableHeader, TableRow } from "./tableComponents";

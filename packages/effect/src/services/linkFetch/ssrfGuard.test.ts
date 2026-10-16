@@ -54,6 +54,13 @@ describe("isPublicAddress", () => {
     "2002:7f00:1::",
     "2002:a00:1::1",
     "2001:db8::1",
+    "fec0::1",
+    "feff::1",
+    "64:ff9b:1::808:808",
+    "2001::1",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    "::ffff:0:808:808",
+    "100::1",
     "example.com",
     "",
     "1.2.3",
@@ -106,10 +113,14 @@ describe("isBlockedHostname", () => {
 });
 
 describe("assertPublicUrl", () => {
-  it.effect("passes a host whose addresses are all public", () =>
-    assertPublicUrl(new URL("https://example.com/a")).pipe(
-      Effect.provide(resolvingTo({ "example.com": ["93.184.216.34", "2606:2800::1"] })),
-    ),
+  it.effect("passes a host whose addresses are all public and returns them for pinning", () =>
+    Effect.gen(function* () {
+      const addresses = yield* assertPublicUrl(new URL("https://example.com/a"));
+      const literal = yield* assertPublicUrl(new URL("https://[2606:4700::1111]/a"));
+
+      expect(addresses).toEqual(["93.184.216.34", "2606:2800::1"]);
+      expect(literal).toEqual(["2606:4700::1111"]);
+    }).pipe(Effect.provide(resolvingTo({ "example.com": ["93.184.216.34", "2606:2800::1"] }))),
   );
 
   it.effect("blocks a host whose addresses are private", () =>

@@ -3,6 +3,7 @@ import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { WorkspaceIntegrations } from "@reintersect/effect/services";
+import { AppSecretsEncryptionTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { writeBackTitlePrefix } from "#memory/writeBackEmoji";
@@ -51,7 +52,12 @@ const integrationsLayer = Layer.succeed(WorkspaceIntegrations, {
 } as never);
 
 const emojiLayer = (options: ClientLayerOptions) =>
-  Layer.mergeAll(clientLayer(options), integrationsLayer, createAllDbsLayer({ seed: true }));
+  Layer.mergeAll(
+    clientLayer(options),
+    integrationsLayer,
+    AppSecretsEncryptionTestLayer,
+    createAllDbsLayer({ seed: true }),
+  );
 
 const inProduction = Effect.withConfigProvider(
   ConfigProvider.fromMap(new Map([["APP_STAGE", "production"]])),

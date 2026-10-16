@@ -68,6 +68,35 @@ describe("dashboard Zero schema", () => {
     expect(schema.tables).toHaveProperty("publicLink");
   });
 
+  it.each([
+    "appSecret",
+    "appEnvVar",
+    "appInstallConfig",
+    "appAuthorizationCode",
+    "appDelivery",
+    "appEventSubscription",
+    "integrationBlockData",
+    "integrationBlockActionRef",
+    "mcpConnectorSecret",
+    "mcpConnectionSecret",
+    "mcpClientRegistration",
+  ])("keeps the server-only %s table out of the client schema", (table) => {
+    expect(schema.tables).not.toHaveProperty(table);
+  });
+
+  it("synchronizes integration blocks without their raw props, state or app secrets", () => {
+    expect(schema.tables.integrationBlock.columns).not.toHaveProperty("props");
+    expect(schema.tables.integrationBlock.columns).not.toHaveProperty("state");
+    expect(schema.tables.app.columns).not.toHaveProperty("clientSecretHash");
+    expect(schema.tables.app.columns).not.toHaveProperty("signingKeyEnvelope");
+    expect(schema.tables).toHaveProperty("integrationBlockViewerValue");
+    expect(schema.tables).toHaveProperty("integrationBlockAudienceSlot");
+    expect(schema.tables).toHaveProperty("integrationBlockAudienceMember");
+    expect(schema.tables).toHaveProperty("integrationBlockTally");
+    expect(schema.tables).toHaveProperty("mcpConnection");
+    expect(schema.tables.mcpConnection.columns).not.toHaveProperty("credentialEnvelope");
+  });
+
   it("synchronizes the Better Auth API-key table directly", () => {
     expect(schema.tables).toHaveProperty("apikey");
     expect(schema.tables.apikey.columns).toHaveProperty("metadata");

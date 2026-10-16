@@ -132,6 +132,7 @@ model Call {
 
   memberPromises MemberPromise[]
   dmMessages     MemberChatMessage[]
+
   @@index([postId, createdAt(sort: Desc)])
   @@index([teamId, status])
   @@index([organizationId, status, scheduledFor])

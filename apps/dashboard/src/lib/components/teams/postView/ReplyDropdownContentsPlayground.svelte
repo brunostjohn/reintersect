@@ -9,15 +9,22 @@
 
 <script lang="ts">
   import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
+  import type { InstalledIntegrationApp } from "$lib/components/editor/adapters/types";
   import type { PostDecisionModel } from "./postDecisionState.svelte";
   import type { FiledReply } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu, setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { setContext } from "svelte";
+  import { Option } from "effect";
+  import { setContext, untrack } from "svelte";
   import { availableModelsQueryKey } from "$lib/components/agents/composer/modelQueries";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import { STORY_DISCONNECTED_CIRCLE } from "$lib/components/connect/connectStoryFixtures";
+  import {
+    IntegrationInstalledApps,
+    provideIntegrationInstalledApps,
+  } from "$lib/components/editor/adapters/integrationApps.svelte";
+  import { provideIntegrationMessageActionRunner } from "$lib/components/editor/adapters/integrationMessageActionContext";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import {
     STORY_COMPLETE,
@@ -36,6 +43,7 @@
     circleRole?: "owner" | "admin" | "member";
     readOnlyCopy?: boolean;
     state?: "populated" | "loading" | "error" | "empty";
+    appActions?: boolean;
   }
 
   const {
@@ -46,7 +54,30 @@
     circleRole = "member",
     readOnlyCopy = false,
     state: fixtureState = "populated",
+    appActions = false,
   }: Props = $props();
+
+  const STORY_APPS: ReadonlyArray<InstalledIntegrationApp> = [
+    {
+      installId: "install_tracker",
+      appId: "app_tracker",
+      name: "Acme Tracker",
+      slug: "tracker",
+      iconAssetId: null,
+      dev: false,
+      versionId: "app_tracker-v1",
+      manifest: Option.some({
+        blocks: [],
+        references: [],
+        messageActions: [
+          { id: "file-ticket", label: "File a ticket" },
+          { id: "link-ticket", label: "Link to an existing ticket" },
+        ],
+        commands: [],
+        events: [],
+      }),
+    },
+  ];
 
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } },
@@ -95,6 +126,7 @@
       get current() {
         if (fixtureState !== "populated") return undefined;
         if (queryName === "circles.meMember") return membership;
+        if (queryName === "circles.findBySlug") return { id: STORY_TEAM_ID, external: false };
         if (queryName === "connect.forCircle" && readOnlyCopy) {
           return STORY_DISCONNECTED_CIRCLE.connectPeer;
         }
@@ -108,6 +140,12 @@
     }),
   });
   setContext("postDecisionState", decisions);
+  const installedApps = untrack(() => (appActions ? STORY_APPS : []));
+
+  provideIntegrationInstalledApps(
+    new IntegrationInstalledApps(() => ({ apps: installedApps, connectors: [] })),
+  );
+  provideIntegrationMessageActionRunner(() => new Promise(() => undefined));
   providePostExecuteState(() => ({
     postId: STORY_POST_ID,
     teamId: STORY_TEAM_ID,

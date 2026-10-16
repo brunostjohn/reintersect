@@ -17,6 +17,16 @@ export const DocNode = ({ children }: NodeRendererProps) => <>{children}</>;
 
 const OrphanedParagraphContext = createContext(false);
 
+const LINE_ANCHOR = String.fromCharCode(0x20_0b);
+
+const isCodeMark = (mark: { type: string }) => mark.type === "code";
+
+const opensWithText = ({ content }: NodeRendererProps["node"]) => {
+  const first = content?.[0];
+
+  return first === undefined || (first.type === "text" && !first.marks?.some(isCodeMark));
+};
+
 export const TextNode = ({ node, parent }: NodeRendererProps) => {
   const orphaned = useContext(OrphanedParagraphContext);
   const text = textAfterChip(node, parent);
@@ -38,6 +48,7 @@ export const ParagraphNode = ({ node, parent, children }: NodeRendererProps) => 
           if (endsInOrphan(nativeEvent.lines.map((line) => line.text))) setOrphanedKey(textKey);
         }}
       >
+        {opensWithText(node) ? null : LINE_ANCHOR}
         {node.content?.length ? children : "​"}
       </Text>
     </OrphanedParagraphContext.Provider>

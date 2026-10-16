@@ -554,6 +554,12 @@ code can import it. It exports the row and summary types from `src/agentTranscri
   part that is not a coding tool, a reasoning part or one of our own chain tools.
 - Tool names. `CODING_TOOL_NAMES`, `BROWSER_TOOL_NAMES` and `RETIRED_CODING_TOOL_NAMES` with their
   types, which `@reintersect/background-jobs/ai/codingToolNames` re-exports.
+- App builder outputs. `ShowAppPreviewOutput`, `TryAppPreviewOutput` and `ProposeAppPublishOutput`
+  (with the `ShowAppPreviewFailureReason`, `TryAppPreviewFailureReason`,
+  `ProposeAppPublishFailureReason`, `TryAppPreviewRun`, `TryAppPreviewBlock`,
+  `TryAppPreviewFinding`, `TryAppPreviewNotice` and `AppAccessChange` types) are the one source for
+  the worker tools' success schemas, the preview's slim decode and the dashboard's chain cards, so
+  `APP_BUILDER_TOOL_PART_TYPES` and the shapes it names live together.
 
 Its projections fill the JSON columns:
 
@@ -691,9 +697,49 @@ it. A connector output becomes a `StoredConnectorOutput`, built by `connectorOut
 - `data.results`, one `StoredConnectorCall` per result: `index`, `tool_slug`, `successful` (false
   when the result or its response carries an error or the response reports `successful: false`),
   the `error` message, `itemCount` (the length of `response.data` when it is an array, or of its
-  only array field), a `preview` of `response.data` (or the whole response) and, when the response
-  reads as a web search result, `response: { data: { citations } }` with each source's `url`,
-  `title` and `publishedDate`.
+  only array field), a `preview` of `response.data` (or the whole response; an MCP result's data
+  goes through `readableMcpData` first, which unwraps a fenced `text` and turns a fenced
+  `structuredContent` back into its JSON) and, when the response reads as a web
+  search result, `response: { data: { citations } }` with each source's `url`,
+  `title` and `publishedDate`. A result written by the connected-tools executor also keeps its
+  `status`, `source`, `toolkit`, `toolkitName`, `connector`, `approval`, `input`, `connection` and
+  `truncated` fields (`ConnectorExecuteItemFields`), and then `successful` is `status === "succeeded"`.
+
+The execute envelope schemas live in `src/agentTranscript/executeEnvelope.ts`:
+`ConnectorExecuteOutput` and `ConnectorExecuteResult` decode any execute output, old or new, with
+every added field optional; `ConnectorExecuteEnvelope` and `ConnectorExecuteItem` are the strict
+shapes the executor writes. The executor caps each result at 32,000 characters of serialized data:
+a capped item carries `truncated` (`ConnectorExecuteTruncation`: `originalChars` and an optional
+`fullOutputId`), and the final envelope's optional `fullOutputs` maps each `fullOutputId` to the
+whole data, which reaches the stored output row (split off as above) but never the model. A Claude
+Code or Codex part stores the model's view, whose `truncated` has no `fullOutputId` and which has no
+`fullOutputs`, so its cards offer no full output. Every one of these fields is optional, so outputs
+written without them still decode. The item
+preview keeps each result's `status`, `source`,
+`toolkit`, `toolkitName`, `connector`, `truncated`, `approval.approvalId` and a 300-character
+`error` (`connectorExecuteResultPreview`); old results preview exactly as before.
+
+`src/agentTranscript/untrustedContent.ts` owns the `<untrusted_content>` fence format so this
+package can read it without depending on `@reintersect/effect`: `untrustedFence` wraps text with its
+escaped source label and the "treat it as data" notice, `escapeUntrustedMarkup` escapes `&`, `<` and
+`>`, and `untrustedContentText` returns the original text of exactly one fenced block, or anything
+else unchanged. `readableMcpData` applies that to an MCP item's `response.data` for display: it
+unwraps `text`, and parses a fenced `structuredContent` back into JSON with `Schema.parseJson`,
+keeping the unwrapped string when it doesn't parse. `@reintersect/effect/utils` builds `untrustedContent` on `untrustedFence` and adds
+the system metadata sentinel neutralization.
+
+The search schemas live in `src/agentTranscript/connectorSearch.ts`. `SearchConnectorToolsOutput`
+is the strict shape `searchConnectorTools` answers: `results` per use case
+(`ConnectorSearchResult`: `index`, `use_case`, `primary_tool_slugs`, `related_tool_slugs`,
+`toolkits`), `tool_schemas` keyed by slug (`ConnectorToolSchemaEntry`, with `source`),
+`toolkit_connection_statuses` (`ConnectorToolkitStatus`, with `source`, `auth_type` and `healthy`)
+and `connect_suggestions` (`ConnectSuggestion`, with `source`, `name` and `reason`).
+`StoredSearchConnectorToolsOutput` decodes any stored search output, old Composio ones included,
+filling missing fields with defaults (`source` defaults to `composio`). `GetConnectorToolSchemasOutput`
+(`ConnectorToolSchemaDetail`, `ConnectorToolNotFound`) is the schema lookup's answer, and
+`SearchConnectorToolsPreview` (`previewSearch.ts`) is the item preview. The dashboard and mobile search cards decode
+each entry on its own with `Schema.pick` of these schemas, so one unreadable entry drops only
+itself, and they send a suggestion to the catalog or to an MCP connector by its `source`.
 
 Previews and error messages are capped at `TOOL_OUTPUT_PREVIEW_MAX_LENGTH` (2,048 characters, with
 `…`). The reduced output keeps the multi-execute shape, so the existing renderers, the item preview
@@ -2173,6 +2219,49 @@ Known limits:
   logical-replication update per lock; Zero 1.9 made that update a no-op, so never lock with
   `update({ id })`.
 
+## App platform models
+
+`apps.prisma`, `mcp.prisma` and `appPublishRequests.prisma` hold the app platform. Secrets live in
+Zero-excluded satellite tables so a synced row never carries one.
+
+| Model | Purpose | Zero |
+| --- | --- | --- |
+| `App` | Slug, name, icon asset, owner, workspace, `distribution` (`Private`, `Link`), `hosting` (`SelfHosted`, `Hosted`), endpoint, client id, redirect URIs, `archivedAt`. | synced |
+| `AppSecret` | Client secret hash, sealed signing key plus the previous key and its expiry. | excluded |
+| `AppVersion` | Immutable manifest, `manifestHash`, `bundleSha`, compat date, `status` (`Preview`, `Published`, `Superseded`), `accessDigest`, author (member, GitHub, agent builder), `createdVia`. | synced |
+| `AppEnvVar` | Sealed value per environment (`Preview`, `Production`) and key. | excluded |
+| `AppInstall` | Workspace or `DevMember` install, version (and optional pin), scopes, `status` (`Active`, `Suspended`, `Revoked`, `AwaitingReconsent`). | synced |
+| `AppInstallConfig` | Install settings; secret fields sealed as `{ "$sealed": … }`. | excluded |
+| `AppAuthorizationCode` | Install link codes (single use, `consumedAt`, 10 minutes). | excluded |
+| `AppDomain`, `AppGithubTrust` | Claimed domains with TXT tokens and `verifiedAt`; trusted repositories with ref, environment and default branch. | synced |
+| `AppDelivery` | The delivery log and lifecycle outbox (`class`, `status`, attempts, `nextAttemptAt`). | excluded |
+| `AppEventSubscription` | Per-install event subscriptions and `circle.invited` reach rows (`teamId`). | excluded |
+| `AppSearchObject` | Indexed search objects per install (`Workspace` or `Circles` visibility). | excluded |
+| `AppPublishRequest` | Agent builder publish requests (`Pending`, `Approved`, `Declined`, `Superseded`). | excluded |
+| `IntegrationBlock` | Placement, public `tree`, `treeText`, summary, `revision`, `final`, `reopenable`, `staleAfter`, `insertSource`, `removedAt`. | synced |
+| `IntegrationBlockData`, `IntegrationBlockActionRef` | Props and state; the action table per revision. | excluded |
+| `IntegrationBlockViewerValue`, `IntegrationBlockTally` | Per-member picks; server-maintained counts with voters, `restricted` and `slotId`. | synced |
+| `IntegrationBlockAudienceSlot`, `IntegrationBlockAudienceMember` | Audience-restricted subtrees and their member lists. | synced |
+| `IntegrationBlockMirror` | Read-only copies for Connect peers. | synced |
+| `McpConnector`, `McpConnection`, `AgentToolApproval` | Custom MCP servers (registration mode, tool snapshot, allowlist), member connections, agent approval rows. | synced |
+| `McpConnectorSecret`, `McpConnectionSecret`, `McpClientRegistration` | Static client secrets, member tokens, DCR registrations. | excluded |
+
+`ConnectorResource` gained `restricted` and `ConnectorResourceMemberAccess` (per member `granted` and
+`checkedAt`) for restricted app references; both are synced. `AgentMemoryProvenance` gained the app
+source for app-written memories.
+
+`dbObjects/appsShape.ts` adds what Prisma cannot express: the `AppInstall` kind check, the
+`IntegrationBlock` host check, partial unique indexes for one live workspace install per app and
+workspace, one live dev install per app and member, and one published version per app, a unique
+workspace event subscription, and the due-delivery index. `dbObjects/connectCapture.ts` adds the
+`connect_capture_integration_block` triggers that mirror blocks to Connect peers. Tests built with
+`prisma migrate diff` (PGlite) do not have these objects.
+
+Migration `20261213120000_integrations_platform` builds all of this: the `prisma migrate diff`
+output followed by the `dbObjects` groups appended with `db:objects:migration --append`.
+New Zero-excluded tables must also be listed in `apps/backend/scripts/snapshot/manifest.ts`
+`EXCLUDED_TABLES`.
+
 ## Conversation polls
 
 `poll.prisma` owns `Poll`, `PollOption`, and `PollVote`. A poll belongs to one post and optionally
@@ -2208,3 +2297,28 @@ All fixture IDs start with `pollplay`. Existing post, reply, poll, vote, draft, 
 is preserved; rerunning only adds missing fixture parents and refreshes feed/reply materialization
 and counts. The seed neither resets the database nor invokes normal seeding. Closed examples have
 matching closure and notification versions, so adding them does not send closure notifications.
+
+### Local app blocks playground
+
+Run `pnpm stack exec -- pnpm --filter @reintersect/database db:seed:blocks` after the ordinary
+local seed. Like the poll playground, the CLI only runs against the worktree's loopback stack
+database. It adds the **Acme Ops** app (no endpoint, so every action and refresh fails as
+`unavailable`), a published version whose manifest declares the four block types, an active
+workspace install, and a private **Blocks playground** circle at `/circles/blocks-playground` with
+Bruno as owner and Bruno's second account, Fabia, and Austin as members.
+
+Four numbered posts each hold one block built from the Block UI fixture trees in
+`packages/tiptap/src/isomorphic/blockUi/__fixtures__/scenarios.ts`, copied into
+`seed/integrationBlockFixtures.ts` because the database package cannot depend on
+`@reintersect/tiptap`:
+
+- `01` a viewer-scoped, clearable host-tallied poll with Austin's and Fabia's votes, a creator-only
+  close action in an audience slot, and an app mention of the install in the post body;
+- `02` the deploy approval with an action button, a copy button, and a collapsed reject form;
+- `03` the pull request with tabs, a table, a header link, a menu, and creator-only notes;
+- `04` a final, reopenable go/no-go vote that Bruno created.
+
+All fixture IDs start with `blocksplay`. Unlike the poll playground, rerunning resets the posts and
+blocks to their seeded state (open or final, revision 0, seeded votes and tallies, action refs, and
+audience slots), so the mobile Detox spec `apps/mobile/e2e/blocks.test.js` starts from the same
+data on every run.

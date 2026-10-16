@@ -15,5 +15,6 @@ export { resolveEmojiShortcodes } from "./emojiShortcodes";
 export * from "./extensions";
 export * from "./markdownDocument";
 export * from "./mention";
+export * from "./sharedBlockTree";
 export * from "./sharedDocument";
 export * from "./slack";

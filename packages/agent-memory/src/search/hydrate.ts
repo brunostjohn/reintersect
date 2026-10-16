@@ -16,7 +16,12 @@ import {
   MEMORY_HYDRATION_OVER_FETCH,
   MEMORY_PROVENANCE_PREVIEW,
 } from "./constants";
-import { memorySourceLabel, memorySourceLinkKind, memorySourcePermalink } from "./permalink";
+import {
+  MEMORY_APP_SOURCE_SELECT,
+  memorySourceLabel,
+  memorySourceLinkKind,
+  memorySourcePermalink,
+} from "./permalink";
 import { rerankMemoryHits } from "./ranking";
 import { memoryTokens, tokenJaccard } from "./similarity";
 
@@ -36,6 +41,7 @@ const MEMORY_PROVENANCE_PREVIEW_SELECT = {
   codingSession: { select: { host: true, repositoryFullName: true } },
   externalRef: true,
   externalUrl: true,
+  ...MEMORY_APP_SOURCE_SELECT,
   connectorResource: { select: { state: true, syncedAt: true, title: true, url: true } },
   conversation: { select: { id: true, title: true } },
   post: { select: { id: true, teamId: true, team: { select: { slug: true } } } },

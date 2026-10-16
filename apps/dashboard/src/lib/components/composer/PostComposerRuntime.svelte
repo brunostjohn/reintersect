@@ -3,7 +3,11 @@
   import type { queries } from "@reintersect/zero";
   import type { ComposerCloseReason, ResolvedComposerSource } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { createTiptap, getDocStatus } from "@reintersect/tiptap-svelte";
+  import {
+    createTiptap,
+    getDocStatus,
+    setIntegrationInsertTarget,
+  } from "@reintersect/tiptap-svelte";
   import { AlertDialog, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { BeforePostStrip, draftText, useBeforePost } from "$lib/components/composer/beforePost";
@@ -64,6 +68,9 @@
       }),
   });
   provideRosterMentions(() => selectedCircle?.id);
+  setIntegrationInsertTarget(() =>
+    selectedCircle ? { kind: "circle", circleId: selectedCircle.id } : undefined,
+  );
   const contentEditor = createTiptap({
     type: "posts",
     placeholder: "/ for commands",

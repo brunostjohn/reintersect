@@ -326,6 +326,31 @@ describe("loadPostLinks", () => {
   );
 
   it.effect(
+    "leaves out a restricted record so its text never reaches shared memory",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedBoundRecords(false);
+        yield* db.connectorResource.update({
+          where: { id: "memory-source-links-issue" },
+          data: { restricted: true },
+        });
+
+        const loaded = yield* loadPostLinks({
+          contents: [{ content: postContent, key: POST_ID }],
+          organizationId: REINTERSECT_ORG_ID,
+          postId: POST_ID,
+        });
+
+        expect(
+          Array.map(linksFor(loaded, POST_ID), ({ externalRef }) => externalRef),
+        ).toStrictEqual([pricingRef]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "uses the page summary in place of the raw excerpt once it exists",
     () =>
       Effect.gen(function* () {

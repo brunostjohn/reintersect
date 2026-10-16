@@ -5,7 +5,9 @@ import type {
   StoredToolOutputPreview,
 } from "#agentTranscript/types";
 import { Array, Option, Predicate, pipe, Schema, String } from "effect";
+import { ConnectorExecuteItemFields } from "#agentTranscript/executeEnvelope";
 import { truncatePreviewText } from "#agentTranscript/previewFields";
+import { readableMcpData } from "#agentTranscript/untrustedContent";
 import { webSearchResponseSources } from "#agentTranscript/webSearch";
 
 export const TOOL_OUTPUT_PREVIEW_MAX_LENGTH = 2048;
@@ -51,6 +53,9 @@ export const outputPreview = (value: unknown) =>
 const errorMessageOf = (error: unknown) =>
   pipe(Option.fromNullable(error), Option.map(outputPreview), Option.filter(String.isNonEmpty));
 
+const readableData = (data: unknown, { source }: ConnectorExecuteItemFields) =>
+  source === "mcp" ? readableMcpData(data) : data;
+
 const itemCountOf = (data: unknown) =>
   pipe(
     Option.liftPredicate(data, isUnknownArray),
@@ -65,7 +70,10 @@ const itemCountOf = (data: unknown) =>
     Option.map((list) => list.length),
   );
 
-const connectorCallOf = ({ index, tool_slug, error, response }: typeof ConnectorResult.Type) => {
+const connectorCallOf = (
+  { index, tool_slug, error, response }: typeof ConnectorResult.Type,
+  fields: ConnectorExecuteItemFields,
+) => {
   const decoded = Schema.decodeUnknownOption(ConnectorResponse)(response);
   const message = Option.orElse(errorMessageOf(error), () =>
     Option.flatMap(decoded, (called) => errorMessageOf(called.error)),
@@ -79,12 +87,16 @@ const connectorCallOf = ({ index, tool_slug, error, response }: typeof Connector
   );
 
   return {
+    ...fields,
     index,
     ...Option.match(Option.fromNullable(tool_slug), {
       onNone: () => ({}),
       onSome: (slug) => ({ tool_slug: slug }),
     }),
-    successful: !failed,
+    successful: Option.match(Option.fromNullable(fields.status), {
+      onNone: () => !failed,
+      onSome: (status) => status === "succeeded",
+    }),
     ...Option.match(message, { onNone: () => ({}), onSome: (text) => ({ error: text }) }),
     ...Option.match(Option.flatMap(data, itemCountOf), {
       onNone: () => ({}),
@@ -92,7 +104,7 @@ const connectorCallOf = ({ index, tool_slug, error, response }: typeof Connector
     }),
     ...Option.match(data, {
       onNone: () => ({}),
-      onSome: (value) => ({ preview: outputPreview(value) }),
+      onSome: (value) => ({ preview: outputPreview(readableData(value, fields)) }),
     }),
     ...Option.match(webSearchResponseSources(response), {
       onNone: () => ({}),
@@ -124,7 +136,15 @@ export const connectorOutputSummary = ({ output, marker }: ConnectorOutputSummar
           }),
           data: {
             results: Array.filterMap(data?.results ?? [], (result) =>
-              Option.map(Schema.decodeUnknownOption(ConnectorResult)(result), connectorCallOf),
+              Option.map(Schema.decodeUnknownOption(ConnectorResult)(result), (call) =>
+                connectorCallOf(
+                  call,
+                  Option.getOrElse(
+                    Schema.decodeUnknownOption(ConnectorExecuteItemFields)(result),
+                    (): ConnectorExecuteItemFields => ({}),
+                  ),
+                ),
+              ),
             ),
             ...(data?.total_count === undefined ? {} : { total_count: data.total_count }),
             ...(data?.success_count === undefined ? {} : { success_count: data.success_count }),

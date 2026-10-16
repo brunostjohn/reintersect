@@ -53,6 +53,7 @@ export * from "./deleteExpiredMessageBoardActivity";
 export * from "./deleteExpiredNotifications";
 export * from "./drainQueuedMessages";
 export * from "./endCallAtCap";
+export * from "./expireStuckAppInvocations";
 export * from "./extractCallMemories";
 export * from "./extractCircleChatSmalltalkMemory";
 export * from "./extractCodingSessionMemories";

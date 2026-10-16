@@ -30,7 +30,7 @@ export type OwnedConnectionSource = Pick<
   "id" | "provider" | "composioConnectedAccountId" | "refreshFailedAt" | "createdAt"
 >;
 
-const connectionOrder = Order.combine(
+export const connectionOrder = Order.combine(
   Order.reverse(Order.mapInput(Order.string, ({ createdAt }: Connection) => createdAt)),
   Order.mapInput(Order.string, ({ toolkitName }: Connection) => toolkitName),
 );

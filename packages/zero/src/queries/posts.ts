@@ -14,6 +14,7 @@ import {
   myPostSub,
   postReactions,
   topCommenters,
+  visibleConnectorResource,
   withActorIdentity,
 } from "#helpers/index";
 import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/search";
@@ -66,7 +67,11 @@ export const postQueries = {
         )
         .related("memberAgentConversations", executeConversationsChip(ctx))
         .related("resources", (q) =>
-          q.where("dismissedAt", "IS", null).related("resource").orderBy("createdAt", "asc"),
+          q
+            .where("dismissedAt", "IS", null)
+            .whereExists("resource", visibleConnectorResource(ctx))
+            .related("resource")
+            .orderBy("createdAt", "asc"),
         )
         .related("mentions", (q) =>
           q

@@ -7,7 +7,9 @@ import type {
 import { Array, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
+import { withAppInvocationHeader } from "#helpers/circleChat";
 import {
+  directHostedBlocks,
   hasAccess,
   hasName,
   isActive,
@@ -99,12 +101,12 @@ const everyoneElse = (ctx: SessionCtx, search: string | undefined) =>
   );
 
 interface DirectMessagePair {
-  readonly memberId: string;
+  readonly ctx: SessionCtx;
   readonly personId: string;
 }
 
 const withDirectMessageBody =
-  ({ memberId, personId }: DirectMessagePair) =>
+  ({ ctx, personId }: DirectMessagePair) =>
   <TReturn, TPinned extends string = never>(
     q: Query<"memberChatMessage", LiveSchema, TReturn, TPinned>,
   ) =>
@@ -119,15 +121,18 @@ const withDirectMessageBody =
         file.where("status", "=", "Uploaded").orderBy("createdAt", "asc"),
       )
       .related("call")
+      .related("appInvocationResult", withAppInvocationHeader)
+      .related("integrationBlocks", directHostedBlocks(ctx))
       .related("replyToMessage", (reply) =>
         reply
           .where(({ or, and, cmp }) =>
             or(
-              and(cmp("fromMemberId", "=", memberId), cmp("toMemberId", "=", personId)),
-              and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", memberId)),
+              and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
+              and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
             ),
           )
-          .related("fromMember", (member) => member.related("user")),
+          .related("fromMember", (member) => member.related("user"))
+          .related("appInvocationResult", (invocation) => invocation.related("app")),
       );
 
 const directMessagesWith =
@@ -208,7 +213,7 @@ export const personQueries = {
     Schema.Struct({ personId: Schema.String }).pipe(WithPagination()),
     ({ args: { personId, dir, start, limit }, ctx }) =>
       paginate(
-        withDirectMessageBody({ memberId: ctx.memberId, personId })(
+        withDirectMessageBody({ ctx, personId })(
           builder.memberChatMessage.where(({ or, and, exists }) =>
             or(
               and(
@@ -245,7 +250,7 @@ export const personQueries = {
   oneSingularMessage: defineQuery(
     Schema.Struct({ id: Schema.String, personId: Schema.String }),
     ({ args: { id, personId }, ctx }) =>
-      withDirectMessageBody({ memberId: ctx.memberId, personId })(
+      withDirectMessageBody({ ctx, personId })(
         builder.memberChatMessage.where(directMessagesWith(ctx, personId)).where("id", "=", id),
       ).one(),
   ),

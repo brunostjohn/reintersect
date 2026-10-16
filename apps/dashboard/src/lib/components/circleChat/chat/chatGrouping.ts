@@ -77,7 +77,7 @@ interface GroupOptions extends NeighbourOptions {
 }
 
 export const continuesChatGroup = ({ row, previous, mark, firstUnread }: GroupOptions) => {
-  if (row.kind !== "message" || row.replyTo !== null) return false;
+  if (row.kind !== "message" || row.replyTo !== null || row.invocation != null) return false;
   if (mark === "label" || firstUnread || previous === undefined) return false;
   if (previous === null) return true;
   if (previous.kind !== "message") return false;

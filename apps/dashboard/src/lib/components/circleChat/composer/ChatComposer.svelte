@@ -9,12 +9,23 @@
   import type { LocalEditorDraftScope } from "$lib/hooks/useLocalEditorDraft.svelte";
   import type { ReintersectMentionOptions } from "$lib/mentions/reintersectMention.svelte";
   import { m } from "@reintersect/copy/messages";
-  import { createTiptap, getDocStatus, slashMenuBlocks, Tiptap } from "@reintersect/tiptap-svelte";
+  import {
+    createTiptap,
+    getDocStatus,
+    setIntegrationInsertTarget,
+    slashMenuBlocks,
+    Tiptap,
+  } from "@reintersect/tiptap-svelte";
   import { cn, IsPhone, ScrollArea } from "@reintersect/ui";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { watch } from "runed";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { analytics } from "$lib/analytics";
+  import { commandLabel } from "$lib/components/circleChat/apps/invocations/appInvocationText";
+  import {
+    commandSurfaceOf,
+    registerCommandComposer,
+  } from "$lib/components/circleChat/apps/invocations/commandRerun";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import { shouldAutofocusComposer } from "$lib/composerAutofocus";
   import { composerEscape } from "$lib/composerEscape";
@@ -26,7 +37,11 @@
   } from "$lib/mentions/reintersectMention.svelte";
   import { useSendKeyPreferences } from "$lib/preferences";
   import { testIdProps } from "$lib/utils";
+  import { AppCommandForm } from "./appCommandForm.svelte";
+  import { provideAppCommandHost } from "./appCommandHost.svelte";
+  import { useAppCommandRun } from "./appCommandRun.svelte";
   import ChatAttachmentRail from "./ChatAttachmentRail.svelte";
+  import ChatCommandForm from "./ChatCommandForm.svelte";
   import ChatComposerActions from "./ChatComposerActions.svelte";
   import ChatReplyChip from "./ChatReplyChip.svelte";
   import { createChatComposerAttachments } from "./chatComposerAttachments.svelte";
@@ -90,6 +105,20 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   const fileDrop = createFileDrop((files) => attachments.add(files));
 
+  let commandForm = $state.raw<AppCommandForm | null>(null);
+  let commandView = $state<ReturnType<typeof ChatCommandForm>>();
+
+  const openCommand = (form: AppCommandForm) => {
+    commandForm = form;
+    void tick().then(() => commandView?.focus());
+  };
+
+  setIntegrationInsertTarget(() => surface.integrationTarget);
+  const commands = provideAppCommandHost({
+    target: () => surface.integrationTarget,
+    choose: (pick) => openCommand(new AppCommandForm(pick)),
+  });
+
   const clearReplyOnEscape = () => {
     if (replyTarget === null) return false;
 
@@ -124,6 +153,45 @@
     id: () => draftId(),
     teamId: () => surface.reactionTeamId,
     controller: tiptap,
+  });
+
+  const commandRun = useAppCommandRun((form) => {
+    if (commandForm !== form) return;
+
+    commandForm = null;
+    void tick().then(focusEditor);
+  });
+
+  const runCommand = () => {
+    const form = commandForm;
+    const target = surface.integrationTarget;
+
+    if (form === null || target === undefined) return;
+    if (form.problem !== undefined || commandRun.pending) return;
+
+    commandRun.run({ form, surface: commandSurfaceOf(target) });
+  };
+
+  const cancelCommand = async () => {
+    const form = commandForm;
+
+    commandForm = null;
+    if (form === null) return;
+
+    await tick();
+    tiptap.editor.chain().focus().insertContent(commandLabel(form.pick.command.name)).run();
+  };
+
+  $effect(() => {
+    const target = surface.integrationTarget;
+
+    if (target === undefined) return;
+
+    return registerCommandComposer(commandSurfaceOf(target), (rerun) => {
+      const pick = commands.pickFor(rerun);
+
+      if (pick) openCommand(new AppCommandForm(pick, rerun.options));
+    });
   });
 
   const docStatus = tiptap.derived((editor) => getDocStatus(editor.state.doc));
@@ -225,16 +293,26 @@
   <ChatReplyChip target={replyTarget} onclear={() => onclearreply?.()} />
   <div
     {...testIdProps("chatComposerSurface")}
+    data-slash-menu-frame=""
     class={cn(
       COMPOSER_SHELL_CLASS,
       COMPOSER_SURFACE_CLASS,
-      tiptap.isFocused && COMPOSER_FOCUSED_CLASS,
+      (tiptap.isFocused || commandForm) && COMPOSER_FOCUSED_CLASS,
       fileDrop.active && "border-dashed border-muted-foreground/40",
     )}
   >
-    <ChatAttachmentRail {attachments} dropActive={fileDrop.active} />
+    {#if commandForm}
+      <ChatCommandForm
+        bind:this={commandView}
+        form={commandForm}
+        onRun={runCommand}
+        onCancel={() => void cancelCommand()}
+      />
+    {:else}
+      <ChatAttachmentRail {attachments} dropActive={fileDrop.active} />
+    {/if}
 
-    <ScrollArea.Root type="auto" class={COMPOSER_SCROLL_CLASS}>
+    <ScrollArea.Root type="auto" class={cn(COMPOSER_SCROLL_CLASS, commandForm && "hidden")}>
       <div {@attach editLastHotkey}>
         <Tiptap controller={tiptap} fuckYourPadding />
       </div>
@@ -248,6 +326,14 @@
       onPickEmoji={insertEmoji}
       onPickGif={sendGif}
       onSend={handleSend}
+      command={commandForm
+        ? {
+            label: commandLabel(commandForm.pick.command.name),
+            problem: commandForm.problem?.message,
+            pending: commandRun.pending,
+            onRun: runCommand,
+          }
+        : undefined}
     />
   </div>
   {#if footer}

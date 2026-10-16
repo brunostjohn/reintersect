@@ -5,11 +5,13 @@ import {
   BackgroundJobs,
   CallSchedulerLive,
   CallSideEffectsLive,
+  IntegrationBlocksLayer,
   Notifications,
 } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
   AnalyticsService,
+  AppSecretsEncryption,
   AttioService,
   Composio,
   DrizzleClientLive,
@@ -103,7 +105,8 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   GithubReferencesLayer,
   LinearIssuesLayer,
   ConnectorResourcesLayer,
-);
+  IntegrationBlocksLayer,
+).pipe(Layer.provideMerge(AppSecretsEncryption.Default));
 
 const CallSideEffectsLayer = CallSideEffectsLive.pipe(
   Layer.provideMerge(CallSchedulerLive),

@@ -3,9 +3,10 @@ import type {
   HarnessToolSpec,
   HarnessToolSpecsPayload,
 } from "@reintersect/database";
-import type { JSONSchema7, JSONValue, ToolSet } from "ai";
+import type { JSONSchema7, ToolSet } from "ai";
 import { asSchema, jsonSchema, tool } from "ai";
-import { Array, Effect, identity, Match, Option, Order, Predicate, pipe, Record } from "effect";
+import { Array, Effect, Match, Option, Order, Predicate, pipe, Record } from "effect";
+import { canonicalJsonObject } from "#ai/approvals/canonicalJson";
 
 type HarnessTool = ToolSet[string];
 
@@ -21,27 +22,6 @@ const EMPTY_INPUT_SCHEMA: HarnessJsonObject = {
 };
 
 const BY_NAME = Order.mapInput(Order.string, (spec: HarnessToolSpec) => spec.name);
-
-const BY_KEY = Order.mapInput(Order.string, ([key]: readonly [string, unknown]) => key);
-
-const canonicalJson = (value: unknown): JSONValue =>
-  Match.value(value).pipe(
-    Match.when(Predicate.isString, identity),
-    Match.when(Predicate.isNumber, identity),
-    Match.when(Predicate.isBoolean, identity),
-    Match.when(Array.isArray, (items) => Array.map(items, canonicalJson)),
-    Match.when(Predicate.isRecord, (record) => canonicalJsonObject(record)),
-    Match.orElse(() => null),
-  );
-
-const canonicalJsonObject = (record: Readonly<Record<string, unknown>>): HarnessJsonObject =>
-  pipe(
-    Record.toEntries(record),
-    Array.filter(([, entry]) => entry !== undefined),
-    Array.sort(BY_KEY),
-    Array.map(([key, entry]) => [key, canonicalJson(entry)] as const),
-    Record.fromEntries,
-  );
 
 const specInputSchema = (schema: unknown) =>
   Match.value(schema).pipe(

@@ -16,6 +16,7 @@ const EMPTY_RESOURCES = {
   chat: {},
   screenStudio: {},
   calls: {},
+  integrationBlocks: {},
 } satisfies ConnectViewResources;
 
 const fileOf = (kind: "image" | "file" | "video", name: string) => ({

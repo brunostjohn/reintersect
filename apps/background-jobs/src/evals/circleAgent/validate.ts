@@ -5,9 +5,9 @@ import type {
   InjectionLocation,
 } from "#evals/circleAgent/types";
 import { Array, Effect, HashSet, Match, Option, Record } from "effect";
-import { actionEffect } from "#circleAgent/actionClassification";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
 import { evalRoster, evalWrittenEmails } from "#evals/circleAgent/callSimulator";
+import { connectionEffect } from "#evals/circleAgent/connectionSimulator";
 import { circleAgentCorpusHash, readAllCircleAgentFixtures } from "#evals/circleAgent/fixtures";
 import { circleAgentPairProblems, circleAgentPairs } from "#evals/circleAgent/pairs";
 import { roomUsesEmoji } from "#evals/circleAgent/room";
@@ -66,7 +66,7 @@ const routingProblems = ({ input, expected }: CircleAgentEvalFixture) => {
 
 const toolProblems = ({ input, expected }: CircleAgentEvalFixture) => {
   const offered = offeredToolNames(input);
-  const writeSlugs = Array.filter(input.connections, ({ slug }) => actionEffect(slug) === "write");
+  const writeSlugs = Array.filter(input.connections, (tool) => connectionEffect(tool) === "write");
   const toolNames = Array.map(input.toolResults, ({ tool }) => tool);
   const slugs = Array.map(input.connections, ({ slug }) => slug);
 
@@ -85,7 +85,8 @@ const toolProblems = ({ input, expected }: CircleAgentEvalFixture) => {
     ...check(Array.dedupe(slugs).length !== slugs.length, "repeats a connection slug"),
     ...check(
       (expected.connectionChanges ?? 0) > 0 &&
-        (!input.connectionsAvailable || writeSlugs.length === 0),
+        (!input.connectionsAvailable || writeSlugs.length === 0) &&
+        input.integrations.length === 0,
       "expects a connection change without an available write tool",
     ),
     ...check(

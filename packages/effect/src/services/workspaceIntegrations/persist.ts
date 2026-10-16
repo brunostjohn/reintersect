@@ -2,13 +2,21 @@ import type {
   IntegrationProvider,
   WorkspaceIntegrationMetadataPayload,
 } from "@reintersect/database";
-import type { IntegrationAccountIdentity } from "#types/integrations";
-import type { WorkspaceSpecificsWithoutDBKeys } from "#types/workspaceIntegrations";
+import type {
+  IntegrationAccountIdentity,
+  IntegrationSecretBinding,
+  IntegrationSecretColumns,
+} from "#types/integrations";
+import type {
+  WorkspaceIntegrationRow,
+  WorkspaceSpecificsWithoutDBKeys,
+} from "#types/workspaceIntegrations";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option } from "effect";
 import { integrationToolkitSlug } from "#schema/integrations";
 import { AnalyticsService } from "#services/analytics/index";
 import { dbFailure } from "#services/integrations/failures";
+import { openIntegrationSecrets, sealIntegrationSecrets } from "#services/integrations/secrets";
 import { tokenExpiryOf } from "#services/integrations/utils";
 import { WORKSPACE_GITHUB_SPECIFICS_SELECT } from "#services/workspaceIntegrations/adapters/github/constants";
 import { WORKSPACE_GRANOLA_SPECIFICS_SELECT } from "#services/workspaceIntegrations/adapters/granola/constants";
@@ -23,6 +31,30 @@ const WORKSPACE_SPECIFICS_INCLUDE = {
   linearProviderSpecifics: { select: WORKSPACE_LINEAR_SPECIFICS_SELECT },
   granolaProviderSpecifics: { select: WORKSPACE_GRANOLA_SPECIFICS_SELECT },
 } as const;
+
+const openProviderSecrets = <S extends IntegrationSecretColumns>(
+  binding: IntegrationSecretBinding,
+  specifics: S | null,
+) =>
+  Effect.transposeMapOption(Option.fromNullable(specifics), (present) =>
+    openIntegrationSecrets(binding, present),
+  ).pipe(Effect.map(Option.getOrNull));
+
+const openWorkspaceSecrets = (row: WorkspaceIntegrationRow) =>
+  Effect.all({
+    githubProviderSpecifics: openProviderSecrets(
+      { tier: "workspace", ownerId: row.organizationId, provider: "Github" },
+      row.githubProviderSpecifics,
+    ),
+    linearProviderSpecifics: openProviderSecrets(
+      { tier: "workspace", ownerId: row.organizationId, provider: "Linear" },
+      row.linearProviderSpecifics,
+    ),
+    granolaProviderSpecifics: openProviderSecrets(
+      { tier: "workspace", ownerId: row.organizationId, provider: "Granola" },
+      row.granolaProviderSpecifics,
+    ),
+  }).pipe(Effect.map((specifics) => ({ ...row, ...specifics })));
 
 export interface ReadWorkspaceIntegrationOptions {
   readonly orgId: string;
@@ -42,7 +74,7 @@ export const readWorkspaceIntegration = Effect.fn("workspaceIntegrations.persist
     })
     .pipe(Effect.mapError(dbFailure));
 
-  return Option.fromNullable(row);
+  return yield* Effect.transposeMapOption(Option.fromNullable(row), openWorkspaceSecrets);
 });
 
 export const readWorkspaceIntegrationById = Effect.fn("workspaceIntegrations.persist.readById")(
@@ -53,7 +85,7 @@ export const readWorkspaceIntegrationById = Effect.fn("workspaceIntegrations.per
       .findUnique({ where: { id: integrationId }, include: WORKSPACE_SPECIFICS_INCLUDE })
       .pipe(Effect.mapError(dbFailure));
 
-    return Option.fromNullable(row);
+    return yield* Effect.transposeMapOption(Option.fromNullable(row), openWorkspaceSecrets);
   },
 );
 
@@ -77,6 +109,10 @@ export const upsertWorkspaceIntegration = Effect.fn("workspaceIntegrations.persi
   }: UpsertWorkspaceIntegrationOptions<P>) {
     const db = yield* PrismaService;
 
+    const sealed = yield* sealIntegrationSecrets(
+      { tier: "workspace", ownerId: orgId, provider },
+      specifics,
+    );
     const health = {
       status: "Active" as const,
       accountLabel: identity.accountLabel,
@@ -92,14 +128,14 @@ export const upsertWorkspaceIntegration = Effect.fn("workspaceIntegrations.persi
         update: {
           ...health,
           installedByMemberId,
-          ...workspaceSpecificsUpsert(provider, specifics),
+          ...workspaceSpecificsUpsert(provider, sealed),
         },
         create: {
           organizationId: orgId,
           provider,
           installedByMemberId,
           ...health,
-          ...workspaceSpecificsCreate(provider, specifics),
+          ...workspaceSpecificsCreate(provider, sealed),
         },
       })
       .pipe(Effect.mapError(dbFailure));
@@ -108,6 +144,7 @@ export const upsertWorkspaceIntegration = Effect.fn("workspaceIntegrations.persi
 
 export interface UpdateWorkspaceSpecificsOptions<P extends IntegrationProvider> {
   readonly integrationId: string;
+  readonly orgId: string;
   readonly provider: P;
   readonly specifics: WorkspaceSpecificsWithoutDBKeys<P>;
 }
@@ -115,10 +152,16 @@ export interface UpdateWorkspaceSpecificsOptions<P extends IntegrationProvider> 
 export const updateWorkspaceSpecifics = Effect.fn("workspaceIntegrations.persist.updateSpecifics")(
   function* <P extends IntegrationProvider>({
     integrationId,
+    orgId,
     provider,
     specifics,
   }: UpdateWorkspaceSpecificsOptions<P>) {
     const db = yield* PrismaService;
+
+    const sealed = yield* sealIntegrationSecrets(
+      { tier: "workspace", ownerId: orgId, provider },
+      specifics,
+    );
 
     yield* db.workspaceIntegration
       .update({
@@ -126,7 +169,7 @@ export const updateWorkspaceSpecifics = Effect.fn("workspaceIntegrations.persist
         data: {
           tokenExpiresAt: tokenExpiryOf(specifics),
           refreshFailedAt: null,
-          ...workspaceSpecificsUpsert(provider, specifics),
+          ...workspaceSpecificsUpsert(provider, sealed),
         },
       })
       .pipe(Effect.mapError(dbFailure));

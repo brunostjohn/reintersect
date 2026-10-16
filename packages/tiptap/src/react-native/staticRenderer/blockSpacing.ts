@@ -21,6 +21,7 @@ const BLOCK_MARGINS: Readonly<Record<string, BlockMargins>> = {
   table: { top: 12, bottom: 12 },
   quote: { top: 12, bottom: 12 },
   referenceBlock: CARD_MARGINS,
+  integrationBlock: CARD_MARGINS,
   image: MEDIA_MARGINS,
   imagePlaceholder: MEDIA_MARGINS,
   file: MEDIA_MARGINS,

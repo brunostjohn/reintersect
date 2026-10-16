@@ -1,6 +1,11 @@
 {
   "name": "@reintersect/sdk",
-  "version": "0.3.4",
+  "imports": {
+    "#blockCatalog": "@reintersect/tiptap/isomorphic/blockUi/portable",
+    "#blockDisplayNames": "@reintersect/tiptap/isomorphic/blockUi/displayNames",
+    "#*": "./src/*.ts"
+  },
+  "version": "0.4.0",
   "description": "The official Reintersect SDK for TypeScript applications.",
   "license": "ISC",
   "private": false,
@@ -14,9 +19,33 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
+    "./app": {
+      "types": "./dist/app.d.mts",
+      "import": "./dist/app.mjs"
+    },
+    "./components": {
+      "types": "./dist/components.d.mts",
+      "import": "./dist/components.mjs"
+    },
+    "./mcp": {
+      "types": "./dist/mcp.d.mts",
+      "import": "./dist/mcp.mjs"
+    },
+    "./recipes": {
+      "types": "./dist/recipes.d.mts",
+      "import": "./dist/recipes.mjs"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.mts",
+      "import": "./dist/testing.mjs"
+    },
     "./effect": {
       "types": "./dist/effect/index.d.mts",
       "import": "./dist/effect/index.mjs"
+    },
+    "./effect/app": {
+      "types": "./dist/effect/app.d.mts",
+      "import": "./dist/effect/app.mjs"
     },
     "./effect/jsx-runtime": {
       "types": "./dist/effect/jsx-runtime.d.mts",
@@ -26,6 +55,14 @@
       "types": "./dist/effect/jsx-dev-runtime.d.mts",
       "import": "./dist/effect/jsx-dev-runtime.mjs"
     },
+    "./effect/recipes": {
+      "types": "./dist/effect/recipes.d.mts",
+      "import": "./dist/effect/recipes.mjs"
+    },
+    "./effect/testing": {
+      "types": "./dist/effect/testing.d.mts",
+      "import": "./dist/effect/testing.mjs"
+    },
     "./jsx-runtime": {
       "types": "./dist/jsx-runtime.d.mts",
       "import": "./dist/jsx-runtime.mjs"
@@ -33,7 +70,12 @@
     "./jsx-dev-runtime": {
       "types": "./dist/jsx-dev-runtime.d.mts",
       "import": "./dist/jsx-dev-runtime.mjs"
-    }
+    },
+    "./internal/check-project": "./src/cli/checkProject.ts",
+    "./internal/cli-kit": "./src/cli/ui/kit.ts"
+  },
+  "bin": {
+    "reintersect": "./dist/cli/index.mjs"
   },
   "scripts": {
     "build": "node ../../scripts/run-build.mjs",
@@ -44,8 +86,8 @@
     "publint": "pnpm run build && publint dist",
     "test": "node scripts/verifyTsconfig.mjs && vitest run",
     "test:ci": "node scripts/verifyTsconfig.mjs && vitest run --retry 2",
-    "typecheck": "tsgo --noEmit",
-    "typecheck:ci": "tsgo --noEmit",
+    "typecheck": "tsgo --noEmit && tsgo --noEmit -p src/cli",
+    "typecheck:ci": "tsgo --noEmit && tsgo --noEmit -p src/cli",
     "verify:documentation": "node scripts/verifyDocumentation.mjs"
   },
   "keywords": [
@@ -70,7 +112,9 @@
   },
   "peerDependencies": {
     "@effect/platform": "catalog:effect",
-    "effect": "catalog:effect"
+    "effect": "catalog:effect",
+    "esbuild": ">=0.25.0",
+    "miniflare": ">=4.20251202.0"
   },
   "peerDependenciesMeta": {
     "@effect/platform": {
@@ -78,20 +122,48 @@
     },
     "effect": {
       "optional": true
+    },
+    "esbuild": {
+      "optional": true
+    },
+    "miniflare": {
+      "optional": true
     }
   },
   "devDependencies": {
+    "@effect-atom/atom": "catalog:effect",
+    "@effect-atom/atom-react": "catalog:effect",
+    "@effect/cli": "catalog:effect",
     "@effect/language-service": "catalog:effect",
     "@effect/platform": "catalog:effect",
+    "@effect/platform-node": "catalog:effect",
+    "@effect/printer": "catalog:effect",
+    "@effect/printer-ansi": "catalog:effect",
+    "@effect/typeclass": "catalog:effect",
     "@effect/vitest": "catalog:effect",
+    "@inkjs/ui": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
     "@reintersect/api": "workspace:*",
     "@reintersect/jsx": "workspace:*",
+    "@reintersect/tiptap": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "arktype": "catalog:",
     "effect": "catalog:effect",
+    "esbuild": "catalog:",
+    "ink": "catalog:",
+    "ink-testing-library": "catalog:",
+    "miniflare": "catalog:",
     "publint": "catalog:",
+    "react": "catalog:",
     "tsdown": "0.20.1",
     "typescript": "5.9.3",
-    "vitest": "catalog:"
+    "valibot": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
   }
 }

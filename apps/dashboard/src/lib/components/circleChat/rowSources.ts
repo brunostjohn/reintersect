@@ -1,5 +1,7 @@
 import type { ConversationStatusCause } from "@reintersect/effect/schema";
 import type { CircleChatCardRow, CircleChatStreamRow } from "@reintersect/zero";
+import type { InvokedBySource } from "$lib/components/circleChat/apps/invocations/invokedBy";
+import type { HostedBlockRelations } from "$lib/components/editor/adapters/integrationBlockRows";
 import type { TeamReactionActorSource } from "$lib/components/reactions/reactionActors";
 import type { ActorSource, ActorUser } from "$lib/identity/actorIdentity";
 import type { TrayFileSource } from "./rowContent";
@@ -110,17 +112,18 @@ export interface RunSource {
 }
 
 export interface MessageSource
-  extends Pick<
-    StreamMessageRow,
-    | "id"
-    | "content"
-    | "postId"
-    | "replyToMessageId"
-    | "filing"
-    | "createdAt"
-    | "editedAt"
-    | "authorId"
-  > {
+  extends HostedBlockRelations,
+    Pick<
+      StreamMessageRow,
+      | "id"
+      | "content"
+      | "postId"
+      | "replyToMessageId"
+      | "filing"
+      | "createdAt"
+      | "editedAt"
+      | "authorId"
+    > {
   readonly updatedAt?: number;
   readonly saidAt?: number | null | undefined;
   readonly author?: ActorSource | undefined;
@@ -131,6 +134,7 @@ export interface MessageSource
   readonly hint?: HintSource | undefined;
   readonly continuedInConversations?: ReadonlyArray<RunSource> | undefined;
   readonly post?: { readonly card?: StreamCardSource | undefined } | undefined;
+  readonly appInvocationResult?: InvokedBySource | null | undefined;
 }
 
 export interface AnchorSource

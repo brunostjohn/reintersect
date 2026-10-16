@@ -43,12 +43,17 @@ export const streamCreatorSubject = (stream: AppStreamHookStream) =>
 const payloadFormat = (event: AppStreamEvent) =>
   Match.value(event.source).pipe(
     Match.withReturnType<AppStreamPayloadFormat>(),
-    Match.when("reintersect", () => (event.body._tag === "Document" ? "jsx" : "reintersect")),
+    Match.whenOr("reintersect", "app", () =>
+      event.body._tag === "Document" ? "jsx" : "reintersect",
+    ),
     Match.orElse((source) => source),
   );
 
-const hasAvatar = (stream: AppStreamHookStream) =>
-  stream.avatarKey !== null || stream.avatarUrl !== null || stream.avatarToolkitSlug !== null;
+const adoptsToolkit = (stream: AppStreamHookStream, event: AppStreamEvent) =>
+  event.source !== "app" &&
+  stream.avatarKey === null &&
+  stream.avatarUrl === null &&
+  stream.avatarToolkitSlug === null;
 
 const adoptDetectedToolkit = Effect.fn("appStreams.adoptDetectedToolkit")(function* (
   stream: AppStreamHookStream,
@@ -58,7 +63,7 @@ const adoptDetectedToolkit = Effect.fn("appStreams.adoptDetectedToolkit")(functi
 
   yield* Effect.transposeMapOption(
     pipe(
-      Option.liftPredicate(event, () => !hasAvatar(stream)),
+      Option.liftPredicate(event, () => adoptsToolkit(stream, event)),
       Option.flatMap(detectToolkitSlug),
     ),
     (avatarToolkitSlug) =>

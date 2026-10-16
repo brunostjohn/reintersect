@@ -2,6 +2,7 @@ import type { AnalyticsService, Mux, S3Service } from "@reintersect/effect/servi
 import { RateLimiter } from "@effect/experimental";
 import { HttpApi, HttpLayerRouter, HttpServer, HttpServerRequest } from "@effect/platform";
 import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import {
   BRUNO_MEMBER_ID,
@@ -25,6 +26,13 @@ import {
   openViewAssetGate,
 } from "./viewAsset";
 import { seedChatConversation, seedChatMessage } from "./viewChatFixtures";
+import {
+  locateBlockImage,
+  seedViewBlock,
+  seedViewBlockApp,
+  viewBlockNode,
+  viewBlockTree,
+} from "./viewIntegrationBlockFixtures";
 import {
   minutesAfterBase,
   seedConnection,
@@ -323,6 +331,45 @@ describe("connect keyed asset route", () => {
       expect(notReferenced.status).toBe(404);
       expect(internalReply.status).toBe(404);
       expect(otherCircle.status).toBe(404);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.scoped(
+    "serves an image a shared integration block shows and hides one it does not",
+    Effect.fn(function* () {
+      const get = yield* makeViewClient;
+
+      const { connectionId, linkNonce, teamId } = yield* seedConnection;
+      const app = yield* seedViewBlockApp(teamId);
+      const blockId = createId();
+      const shown = yield* createFileUpload({ fileName: "chart.png", mimeType: "image/png" });
+      const hidden = yield* createFileUpload({ fileName: "slot.png", mimeType: "image/png" });
+      const post = yield* seedPost({
+        teamId,
+        authorId: BRUNO_MEMBER_ID,
+        title: "Ship web",
+        createdAt: minutesAfterBase(1),
+        content: documentOf(viewBlockNode(app, blockId)),
+      });
+
+      yield* seedViewBlock({
+        app,
+        id: blockId,
+        teamId,
+        postId: post.id,
+        tree: viewBlockTree(shown.id),
+      });
+      yield* locateBlockImage({ fileId: shown.id, blockId });
+      yield* locateBlockImage({ fileId: hidden.id, blockId });
+
+      const image = yield* get(assetPath({ connectionId, linkNonce, fileId: shown.id }));
+      const refused = yield* get(assetPath({ connectionId, linkNonce, fileId: hidden.id }));
+
+      expect(image.status).toBe(302);
+      expect(image.headers.get("location")).toBe(
+        `https://aphrodite.cdn.reintersect.com/${shown.objectUrl}`,
+      );
+      expect(refused.status).toBe(404);
     }, Effect.provide(createTestLayer())),
   );
 

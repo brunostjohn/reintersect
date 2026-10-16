@@ -176,6 +176,8 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
       "run its tools with `ExecuteConnectorTools`",
     );
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain("as the `tool_slug`");
+    expect(CODING_AGENT_PROMPT).toContain("`GetConnectorToolSchemas`");
     expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
       "what you already know or the connector web search",
     );

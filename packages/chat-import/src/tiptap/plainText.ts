@@ -12,6 +12,7 @@ const mentionPrefix = {
   post: "",
   agentConversation: "",
   reintersect: "@",
+  app: "@",
 };
 
 const inlinePlainText = (node: JSONContent): string => {

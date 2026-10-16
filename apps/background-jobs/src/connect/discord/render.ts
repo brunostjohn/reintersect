@@ -10,6 +10,7 @@ import {
   tiptapToDiscord,
 } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option } from "effect";
+import { withLiveBlockSummaries } from "#connect/blocks/summaries";
 import { loadChatUserIds } from "#connect/chat/mentions";
 import { loadChatRenderResources } from "#connect/chat/renderResources";
 import { loadChatDocumentScope } from "#connect/chat/renderScope";
@@ -92,7 +93,12 @@ export const renderDiscordOutgoing = Effect.fn("connect.discord.renderOutgoing")
     outgoing,
   });
   const standInUrl = discordCardUrl(viewUrl);
-  const repaired = repairBeforeSanitize(outgoing.content);
+  const live = yield* withLiveBlockSummaries({
+    postId: outgoing.rootPostId,
+    commentId: outgoing.kind === "post" ? null : outgoing.originRowId,
+    content: outgoing.content,
+  });
+  const repaired = repairBeforeSanitize(live);
   const repairedTitle = Option.map(outgoing.title, repairBeforeSanitize);
   const scoped = yield* loadChatDocumentScope({
     context,

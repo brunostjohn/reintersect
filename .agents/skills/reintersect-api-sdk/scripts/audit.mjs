@@ -54,11 +54,51 @@ const IGNORED_PARTS = new Set([".turbo", "dist", "node_modules"]);
 const LINE_BASELINES = new Map([["packages/api/src/schemas/documents/blocks/types.ts", 252]]);
 const PROMISE_BOUNDARIES = new Set([
   "packages/jsx/src/internal/render.ts",
-  "packages/jsx/src/internal/renderer/definitionProperties.ts",
+  "packages/sdk/src/app/fetch.ts",
+  "packages/sdk/src/app/handlers.ts",
+  "packages/sdk/src/app/node.ts",
+  "packages/sdk/src/app/signedDelivery.ts",
+  "packages/sdk/src/app/webhookSignature.ts",
   "packages/sdk/src/assets/sourceReader.ts",
+  "packages/sdk/src/cli/bundler.ts",
+  "packages/sdk/src/cli/nodePlatform.ts",
+  "packages/sdk/src/cli/ui/ink.tsx",
+  "packages/sdk/src/cli/workerRuntime.ts",
+  "packages/sdk/src/effect/boundary.ts",
+  "packages/sdk/src/mcp/verify.ts",
+  "packages/sdk/src/mcp/webCrypto.ts",
   "packages/sdk/src/promiseClient.ts",
   "packages/sdk/src/result.ts",
+  "packages/sdk/src/testing/check.ts",
+  "packages/sdk/src/testing/clients.ts",
+  "packages/sdk/src/testing/deliver.ts",
+  "packages/sdk/src/testing/index.ts",
 ]);
+const DELIVERY_SIGNING_BOUNDARIES = new Set(["packages/sdk/src/app/webhookSignature.ts"]);
+const PRIVATE_EDITOR_PACKAGE = /@reintersect\/tiptap(?:\/isomorphic\/blockUi)?/gu;
+const BLOCK_CATALOG_MIRRORS = [
+  {
+    mirror: "packages/sdk/src/components/blockNames.generated.ts",
+    source: "packages/tiptap/src/isomorphic/blockUi/names.ts",
+  },
+  {
+    mirror: "packages/sdk/src/components/lucideIcons.generated.ts",
+    source: "packages/tiptap/src/isomorphic/blockUi/icons/lucideIcons.generated.ts",
+  },
+];
+
+const BLOCK_LIMITS_MIRROR = "packages/sdk/src/testing/blockLimits.generated.ts";
+const BLOCK_LIMITS_GENERATOR = "packages/tiptap/scripts/generateBlockUiIcons.mjs";
+const BLOCK_LIMIT_SECTIONS = [
+  {
+    pattern: /^export const BLOCK_UI_LIMITS = \{\n[\s\S]*?\n\} as const;$/mu,
+    source: "packages/tiptap/src/isomorphic/blockUi/limits.ts",
+  },
+  {
+    pattern: /^export const BLOCK_UI_SUMMARY_MAX_LENGTH = \d+;$/mu,
+    source: "packages/tiptap/src/isomorphic/blockUi/attrs/vocabulary.ts",
+  },
+];
 
 const toRepoPath = (path) => relative(ROOT, path).replaceAll("\\", "/");
 const readText = (path) => readFileSync(path, "utf8");
@@ -85,7 +125,7 @@ const textFilesAt = (repoPaths) =>
   repoPaths.flatMap(filesAt).filter((path) => TEXT_EXTENSIONS.has(extname(path)));
 
 const isTestOrGenerated = (path) =>
-  /(?:^|\/)(?:__tests__|testing)(?:\/|$)|\.(?:generated|spec|test)\.[^.]+$|TestSupport\.[^.]+$/u.test(
+  /(?:^|\/)__tests__(?:\/|$)|\.(?:generated|spec|test)\.[^.]+$|TestSupport\.[^.]+$/u.test(
     toRepoPath(path),
   );
 
@@ -130,9 +170,21 @@ const FORBIDDEN_CUSTOMER_TERMS = [
   { pattern: /\bJSONContent\b/u, label: "editor storage type" },
 ];
 
+const usesPrivateEditorPackage = (path) => {
+  const repoPath = toRepoPath(path);
+  return (
+    repoPath.startsWith("packages/sdk/") &&
+    (repoPath === "packages/sdk/package.json" ||
+      repoPath === BLOCK_LIMITS_GENERATOR ||
+      isTestOrGenerated(path))
+  );
+};
+
 const auditCustomerTerminology = () =>
   textFilesAt(CUSTOMER_PACKAGE_ROOTS).flatMap((path) => {
-    const content = readText(path);
+    const content = usesPrivateEditorPackage(path)
+      ? readText(path).replace(PRIVATE_EDITOR_PACKAGE, "")
+      : readText(path);
     return FORBIDDEN_CUSTOMER_TERMS.flatMap(({ label, pattern }) =>
       pattern.test(content)
         ? [diagnostic("error", path, `contains forbidden customer-facing ${label}`)]
@@ -140,13 +192,15 @@ const auditCustomerTerminology = () =>
     );
   });
 
-const APP_STREAM_SOURCE = /^packages\/(?:api\/src\/schemas|sdk\/src)\/stream[\w.]*$/u;
+const APP_STREAM_SOURCE = /^packages\/(?:api\/src\/(?:schemas|apps)|sdk\/src)\/stream[\w.]*$/u;
+const APP_MANIFEST_HINT_SOURCE =
+  /^packages\/(?:api\/src\/apps\/manifest[\w.]*|sdk\/src\/(?:app|effect)\/(?:__tests__\/)?[\w.]+)$/u;
 const APP_STREAM_DOC_SECTION =
   /^#{2,6} [^\n]*\bstreams?\b[^\n]*\n[\s\S]*?(?=^#{2,6} |(?![\s\S]))/gimu;
 
 const idempotencyAuditText = (path) => {
   const repoPath = toRepoPath(path);
-  if (APP_STREAM_SOURCE.test(repoPath)) return "";
+  if (APP_STREAM_SOURCE.test(repoPath) || APP_MANIFEST_HINT_SOURCE.test(repoPath)) return "";
   const content = readText(path);
   const auditedContent =
     extname(path) === ".mdx" ? content.replace(APP_STREAM_DOC_SECTION, "") : content;
@@ -280,12 +334,15 @@ const auditRouteGroups = () =>
 const auditCursorEncoding = () => {
   const pattern =
     /createHmac|crypto\.subtle\.sign|base64url|Buffer\.[\s\S]{0,120}\.toString\(["']base64(?:url)?["']\)|\bbtoa\s*\(|(?:encode|sign|verify)Cursor|jsonwebtoken|SignJWT/u;
-  return textFilesAt(["packages/api/src", "packages/sdk/src", "apps/backend/src/public"]).flatMap(
-    (path) =>
+  return textFilesAt(["packages/api/src", "packages/sdk/src", "apps/backend/src/public"])
+    .filter(
+      (path) => !(isTestOrGenerated(path) || DELIVERY_SIGNING_BOUNDARIES.has(toRepoPath(path))),
+    )
+    .flatMap((path) =>
       pattern.test(readText(path))
         ? [diagnostic("error", path, "encodes or signs cursors instead of returning raw row IDs")]
         : [],
-  );
+    );
 };
 
 const auditMutationRetries = () => {
@@ -332,7 +389,15 @@ const requiredExportsFor = (repoPath) => {
   if (repoPath.includes("/sdk/")) {
     return [
       ".",
+      "./app",
+      "./components",
+      "./mcp",
+      "./recipes",
+      "./testing",
       "./effect",
+      "./effect/app",
+      "./effect/recipes",
+      "./effect/testing",
       "./effect/jsx-runtime",
       "./effect/jsx-dev-runtime",
       "./jsx-runtime",
@@ -381,6 +446,8 @@ const auditPackageBoundaries = () => {
     /outDir\s*:\s*["']dist\/effect["']/u.test(sdkConfig) &&
     /["']jsx-runtime["']\s*:\s*["']src\/effect-jsx-runtime\.ts["']/u.test(sdkConfig) &&
     /["']jsx-dev-runtime["']\s*:\s*["']src\/effect-jsx-dev-runtime\.ts["']/u.test(sdkConfig);
+  const buildsEffectAppInEffectLane =
+    isolatesEffectJsx && /\bapp\s*:\s*["']src\/effect\/app\.ts["']/u.test(sdkConfig);
   return [
     ...auditManifest("packages/api/package.json", true),
     ...auditManifest("packages/jsx/package.json", true),
@@ -405,7 +472,16 @@ const auditPackageBoundaries = () => {
           diagnostic(
             "error",
             sdkConfigPath,
-            "must isolate the Effect JSX runtime from the async bundle",
+            "must build the Effect JSX runtime entrypoints in the Effect lane",
+          ),
+        ]),
+    ...(buildsEffectAppInEffectLane
+      ? []
+      : [
+          diagnostic(
+            "error",
+            sdkConfigPath,
+            "must build the Effect app entrypoint in the Effect lane",
           ),
         ]),
   ];
@@ -505,6 +581,38 @@ const auditCatalogParity = () => {
     : [diagnostic("error", apiPath, "does not match the generated JSX document catalog")];
 };
 
+const auditBlockCatalogMirrors = () =>
+  BLOCK_CATALOG_MIRRORS.flatMap(({ mirror, source }) => {
+    const mirrorPath = resolve(ROOT, mirror);
+    const sourcePath = resolve(ROOT, source);
+    if (!(existsSync(mirrorPath) && existsSync(sourcePath))) {
+      return [diagnostic("error", mirrorPath, `must mirror ${source}`)];
+    }
+    return readText(mirrorPath) === readText(sourcePath)
+      ? []
+      : [diagnostic("error", mirrorPath, `is out of date; copy ${source} byte for byte`)];
+  });
+
+const auditBlockLimitsMirror = () => {
+  const mirrorPath = resolve(ROOT, BLOCK_LIMITS_MIRROR);
+  if (!existsSync(mirrorPath)) {
+    return [diagnostic("error", mirrorPath, `must be generated by ${BLOCK_LIMITS_GENERATOR}`)];
+  }
+  const mirror = readText(mirrorPath);
+  return BLOCK_LIMIT_SECTIONS.flatMap(({ pattern, source }) => {
+    const expected = pattern.exec(readText(resolve(ROOT, source)))?.[0];
+    return expected !== undefined && pattern.exec(mirror)?.[0] === expected
+      ? []
+      : [
+          diagnostic(
+            "error",
+            mirrorPath,
+            `is out of date with ${source}; run node ${BLOCK_LIMITS_GENERATOR}`,
+          ),
+        ];
+  });
+};
+
 const auditSdkDist = () => {
   const dist = resolve(ROOT, "packages/sdk/dist");
   if (!existsSync(dist)) return [];
@@ -554,6 +662,8 @@ const diagnostics = [
   ...auditPackageBoundaries(),
   ...auditApiKeyBoundaries(),
   ...auditCatalogParity(),
+  ...auditBlockCatalogMirrors(),
+  ...auditBlockLimitsMirror(),
   ...auditSdkDist(),
   ...auditCustomerDistTerminology(),
 ].sort((left, right) =>

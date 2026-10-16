@@ -7,8 +7,10 @@ import { AgentBlockFallback, ContentCard } from "@reintersect/tiptap/react-nativ
 import { queries } from "@reintersect/zero";
 import { isGenerationActive } from "@reintersect/zero/mutations";
 import { useRouter } from "expo-router";
+import { useRunWaitsOnMember } from "@/components/agents/useRunWaitsOnMember";
 import { Blobatar } from "@/components/Blobatar";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
+import { runAwaitsAnswer } from "@/lib/agents/runWaiting";
 import { useMyMemberId } from "@/lib/member";
 import { memberDisplayName } from "@/lib/people";
 import { AgentBlockNotice } from "./AgentBlockNotice";
@@ -20,23 +22,17 @@ interface AgentBlockBodyProps {
   id: string;
 }
 
-const awaitingAnswer = (run: ExecutionPreview) => {
-  const message = run.assistantMessages[0]?.message as unknown as AgentUIMessage | undefined;
-  return (
-    message?.parts.some(
-      (part) =>
-        (part.type === "tool-multiChoice" || part.type === "tool-createConnection") &&
-        part.state === "input-available",
-    ) ?? false
-  );
-};
+const messageOf = (run: ExecutionPreview | undefined) =>
+  run?.assistantMessages[0]?.message as unknown as AgentUIMessage | undefined;
 
-const runStatus = (run: ExecutionPreview) => {
+const runStatus = (run: ExecutionPreview, waitsOnMember: boolean) => {
+  if (waitsOnMember) return { label: m.circles_run_needs_answer(), failed: false };
   if (run.ongoingStreamId) return { label: m.common_status_running(), failed: false };
   if (isGenerationActive(run, Date.now()))
     return { label: m.circles_run_starting(), failed: false };
   if (run.hasError) return { label: m.common_status_failed(), failed: true };
-  if (awaitingAnswer(run)) return { label: m.circles_run_needs_answer(), failed: false };
+  if (runAwaitsAnswer(messageOf(run)))
+    return { label: m.circles_run_needs_answer(), failed: false };
   return { label: m.mobile_conversation_agent_run_finished(), failed: false };
 };
 
@@ -44,6 +40,7 @@ const AgentRunBlock = ({ id }: AgentBlockBodyProps) => {
   const router = useRouter();
   const noun = useAgentNoun();
   const [run, details] = useQuery(queries.ai.executionPreview({ id }));
+  const waitsOnMember = useRunWaitsOnMember({ conversationId: id, message: messageOf(run) });
 
   if (!run && details.type === "error") {
     return (
@@ -64,7 +61,7 @@ const AgentRunBlock = ({ id }: AgentBlockBodyProps) => {
   }
   if (!run) return <AgentBlockFallback kind="run" />;
 
-  const status = runStatus(run);
+  const status = runStatus(run, waitsOnMember);
 
   return (
     <ContentCard

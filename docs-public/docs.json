@@ -1,0 +1,329 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "palm",
+  "name": "Reintersect Developers",
+  "description": "Build Reintersect apps: interactive blocks, references for your links, slash commands, message actions, events, agent tools and MCP servers.",
+  "colors": {
+    "primary": "#773AED",
+    "light": "#9068F7",
+    "dark": "#773AED"
+  },
+  "background": {
+    "color": {
+      "light": "#FFFFFF",
+      "dark": "#09090B"
+    }
+  },
+  "fonts": {
+    "family": "Geist"
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "favicon": "/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "banner": {
+    "content": "Reintersect apps are in developer preview. Names and limits can still change before general release.",
+    "dismissible": true,
+    "color": {
+      "light": "#18181B",
+      "dark": "#27272A"
+    }
+  },
+  "api": {
+    "mdx": {
+      "server": "https://api.reintersect.com",
+      "auth": {
+        "method": "bearer"
+      }
+    },
+    "playground": {
+      "display": "simple"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": ["index", "quickstart"],
+            "icon": "rocket"
+          },
+          {
+            "group": "Concepts",
+            "pages": [
+              "concepts/apps-and-installs",
+              "concepts/install-and-consent",
+              "concepts/composition",
+              "concepts/env-and-config"
+            ],
+            "icon": "shapes"
+          },
+          {
+            "group": "Blocks",
+            "pages": [
+              "blocks/overview",
+              "blocks/state-and-actions",
+              "blocks/viewer-inputs",
+              "blocks/sections-and-forms",
+              "blocks/audience-and-lifecycle",
+              "blocks/rendering",
+              "blocks/limits"
+            ],
+            "icon": "square-stack"
+          },
+          {
+            "group": "Chat",
+            "pages": ["commands", "message-actions", "progress-updates", "writing-to-circles"],
+            "icon": "messages-square"
+          },
+          {
+            "group": "References",
+            "pages": [
+              "references/overview",
+              "references/patterns",
+              "references/resolving",
+              "references/search",
+              "references/updates",
+              "references/domain-verification"
+            ],
+            "icon": "link"
+          },
+          {
+            "group": "Events and delivery",
+            "pages": ["events/overview", "events/catalog", "webhooks-and-security"],
+            "icon": "webhook"
+          },
+          {
+            "group": "Search and agents",
+            "pages": ["search-and-memories", "agents", "agent-builder"],
+            "icon": "bot"
+          },
+          {
+            "group": "MCP",
+            "pages": ["mcp/overview", "mcp/authentication", "mcp/servers"],
+            "icon": "plug"
+          },
+          {
+            "group": "Ship",
+            "pages": [
+              "hosting/reintersect-hosted",
+              "hosting/self-hosted",
+              "hosting/routes",
+              "hosting/previews",
+              "ci",
+              "testing"
+            ],
+            "icon": "cloud-upload"
+          }
+        ],
+        "icon": "book-open"
+      },
+      {
+        "tab": "Components",
+        "groups": [
+          {
+            "group": "Catalog",
+            "pages": [
+              "components/overview",
+              "components/frame",
+              "components/layout",
+              "components/text",
+              "components/data",
+              "components/interactive"
+            ],
+            "icon": "component"
+          },
+          {
+            "group": "Recipes",
+            "pages": [
+              "recipes/overview",
+              "recipes/approval",
+              "recipes/poll",
+              "recipes/deployment",
+              "recipes/incident",
+              "recipes/ticket",
+              "recipes/checklist",
+              "recipes/metrics-panel",
+              "recipes/rsvp"
+            ],
+            "icon": "chef-hat"
+          }
+        ],
+        "icon": "layout-grid"
+      },
+      {
+        "tab": "Effect",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": ["effect", "effect/handlers"],
+            "icon": "rocket"
+          },
+          {
+            "group": "Build",
+            "pages": [
+              "effect/blocks-and-references",
+              "effect/commands-and-events",
+              "effect/deferring"
+            ],
+            "icon": "hammer"
+          },
+          {
+            "group": "Run and test",
+            "pages": [
+              "effect/services-and-layers",
+              "effect/errors",
+              "effect/client-and-streams",
+              "effect/testing"
+            ],
+            "icon": "flask-conical"
+          }
+        ],
+        "icon": "layers"
+      },
+      {
+        "tab": "SDK reference",
+        "groups": [
+          {
+            "group": "SDK and CLI",
+            "pages": [
+              "reference/sdk-entrypoints",
+              "reference/client",
+              "reference/cli",
+              "reference/manifest",
+              "reference/scopes",
+              "reference/delivery-protocol"
+            ],
+            "icon": "terminal"
+          }
+        ],
+        "icon": "library"
+      },
+      {
+        "tab": "HTTP API",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": ["api-reference/overview", "api-reference/errors"],
+            "icon": "info"
+          },
+          {
+            "group": "Install",
+            "pages": [
+              "api-reference/install/authorize",
+              "api-reference/install/token",
+              "api-reference/install/access-tokens"
+            ],
+            "icon": "key-round"
+          },
+          {
+            "group": "Blocks",
+            "pages": [
+              "api-reference/blocks/insert",
+              "api-reference/blocks/get",
+              "api-reference/blocks/update",
+              "api-reference/blocks/replace",
+              "api-reference/blocks/revalidate",
+              "api-reference/blocks/query",
+              "api-reference/blocks/update-where"
+            ],
+            "icon": "square-stack"
+          },
+          {
+            "group": "References",
+            "pages": ["api-reference/references/revalidate", "api-reference/references/push"],
+            "icon": "link"
+          },
+          {
+            "group": "Replies, streams and notifications",
+            "pages": [
+              "api-reference/replies/create",
+              "api-reference/streams/send-event",
+              "api-reference/notifications/create"
+            ],
+            "icon": "message-square-reply"
+          },
+          {
+            "group": "Invocations",
+            "pages": ["api-reference/invocations/respond"],
+            "icon": "square-terminal"
+          },
+          {
+            "group": "Search and memories",
+            "pages": [
+              "api-reference/search/upsert-object",
+              "api-reference/search/delete-object",
+              "api-reference/memories/create"
+            ],
+            "icon": "search"
+          },
+          {
+            "group": "Deploy",
+            "pages": [
+              "api-reference/deploy/oidc-token",
+              "api-reference/deploy/versions",
+              "api-reference/deploy/manifest-sync",
+              "api-reference/deploy/dev-app",
+              "api-reference/deploy/env-list",
+              "api-reference/deploy/env-set",
+              "api-reference/deploy/env-remove",
+              "api-reference/deploy/logs"
+            ],
+            "icon": "cloud-upload"
+          },
+          {
+            "group": "Tooling",
+            "pages": [
+              "api-reference/tooling/get-manifest",
+              "api-reference/tooling/check-trees",
+              "api-reference/tooling/cli-device",
+              "api-reference/tooling/dev-relay",
+              "api-reference/jwks"
+            ],
+            "icon": "wrench"
+          }
+        ],
+        "icon": "server"
+      }
+    ]
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Developer settings",
+        "href": "https://app.reintersect.com/settings/developer/apps"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open Reintersect",
+      "href": "https://app.reintersect.com"
+    }
+  },
+  "contextual": {
+    "options": ["copy", "view", "chatgpt", "claude", "perplexity", "mcp", "cursor", "vscode"]
+  },
+  "footer": {
+    "links": [
+      {
+        "header": "Reintersect",
+        "items": [
+          {
+            "label": "Website",
+            "href": "https://reintersect.com"
+          },
+          {
+            "label": "SDK on npm",
+            "href": "https://www.npmjs.com/package/@reintersect/sdk"
+          }
+        ]
+      }
+    ]
+  }
+}

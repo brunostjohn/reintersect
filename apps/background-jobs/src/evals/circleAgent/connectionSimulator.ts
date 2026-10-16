@@ -1,8 +1,21 @@
-import type { JSONSchema7 } from "ai";
 import type { SimulatedResult, SimulatorState } from "#evals/circleAgent/simulatorState";
-import type { CircleAgentEvalInput, RecordedConnectionItem } from "#evals/circleAgent/types";
-import { Array, Effect, Either, Option, Ref, Schema } from "effect";
-import { MultiExecuteParamsSchema } from "#ai/schema";
+import type {
+  CircleAgentEvalConnectionTool,
+  CircleAgentEvalInput,
+  RecordedConnectionItem,
+} from "#evals/circleAgent/types";
+import {
+  DEFAULT_SEARCH_TUNING,
+  SEARCH_MAX_QUERIES,
+  toolGoneMessage,
+} from "@reintersect/effect/services";
+import { Array, Effect, Either, Option, pipe, Record, Ref, Schema } from "effect";
+import { connectedToolDescriptions } from "#ai/connectedTools/toolsDescriptions";
+import {
+  ExecuteConnectorToolsInput,
+  GetConnectorToolSchemasInput,
+  SearchConnectorToolsInput,
+} from "#ai/connectedTools/toolsSchemas";
 import { actionEffect, toolkitOfSlug } from "#circleAgent/actionClassification";
 import { MAX_CONNECTION_WRITES } from "#circleAgent/ledgerTools";
 import {
@@ -15,53 +28,76 @@ import {
 } from "#evals/circleAgent/simulatorState";
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
+  CONNECTION_SCHEMAS_TOOL_NAME,
   CONNECTION_SEARCH_TOOL_NAME,
 } from "#evals/circleAgent/toolNames";
 
-export const CONNECTION_SIMULATOR_VERSION = "2026-09-28.1";
+export const CONNECTION_SIMULATOR_VERSION = "2026-10-16.1";
 
-export const CONNECTION_SEARCH_DESCRIPTION =
-  "Find the connected-app tools that can do a task, such as reading or changing a Linear issue or a calendar event. Describe each task in plain words as a use case. The result lists matching tool slugs with what each does, and the connection status of each toolkit. Run a tool you found with ExecuteConnectorTools.";
+export const CONNECTION_TOOL_DESCRIPTIONS = connectedToolDescriptions({
+  mode: "unattended",
+  personalConnections: true,
+});
 
-export const CONNECTION_EXECUTE_DESCRIPTION =
-  "Run one or more connected-app tools that SearchConnectorTools found, on the connected account. Pass each as an item with its tool_slug and its arguments. ExecuteConnectorTools is the only way to run a connected-app tool.";
+const SIMULATED_INPUT_SCHEMA = { type: "object", additionalProperties: true };
 
-export const CONNECTION_SEARCH_PARAMETERS: JSONSchema7 = {
-  type: "object",
-  properties: {
-    queries: {
-      type: "array",
-      description: "One entry per task to find tools for.",
-      items: {
-        type: "object",
-        properties: {
-          use_case: { type: "string", description: "The task, described in plain words." },
-        },
-        required: ["use_case"],
-      },
-    },
-  },
-  required: ["queries"],
-};
+const DID_YOU_MEAN_LIMIT = 3;
 
-export const CONNECTION_EXECUTE_PARAMETERS: JSONSchema7 = {
-  type: "object",
-  properties: {
-    tools: {
-      type: "array",
-      description: "The tools to run, in order.",
-      items: {
-        type: "object",
-        properties: {
-          tool_slug: { type: "string", description: "A slug returned by SearchConnectorTools." },
-          arguments: { type: "object", description: "The tool's arguments." },
-        },
-        required: ["tool_slug", "arguments"],
-      },
-    },
-  },
-  required: ["tools"],
-};
+const MCP_SLUG_PATTERN = /^mcp_(.+?)__/;
+
+const sourceOf = (slug: string) => (MCP_SLUG_PATTERN.test(slug) ? "mcp" : "composio");
+
+const toolkitOf = (slug: string) =>
+  pipe(
+    Option.fromNullable(MCP_SLUG_PATTERN.exec(slug)),
+    Option.flatMapNullable(([, connector]) => connector),
+    Option.getOrElse(() => toolkitOfSlug(slug)),
+  );
+
+export const connectionEffect = ({
+  slug,
+  readOnly,
+}: Pick<CircleAgentEvalConnectionTool, "slug" | "readOnly">) =>
+  Option.match(Option.fromNullable(readOnly), {
+    onNone: () => actionEffect(slug),
+    onSome: (read) => (read ? ("read" as const) : ("write" as const)),
+  });
+
+const findTool = (input: CircleAgentEvalInput, slug: string) =>
+  Array.findFirst(input.connections, (tool) => tool.slug === slug);
+
+const fixtureSlugs = (input: CircleAgentEvalInput) =>
+  Array.map(input.connections, ({ slug }) => slug);
+
+const didYouMean = (input: CircleAgentEvalInput) =>
+  Array.take(fixtureSlugs(input), DID_YOU_MEAN_LIMIT);
+
+const schemaEntry = ({ slug, description }: CircleAgentEvalConnectionTool, inline: boolean) => ({
+  tool_slug: slug,
+  toolkit: toolkitOf(slug),
+  source: sourceOf(slug),
+  description,
+  ...(inline ? { input_schema: SIMULATED_INPUT_SCHEMA } : {}),
+});
+
+const searchResult =
+  (slugs: ReadonlyArray<string>) =>
+  ({ use_case }: SearchConnectorToolsInput["queries"][number], index: number) => {
+    const primary = Array.take(slugs, DEFAULT_SEARCH_TUNING.primaryLimit);
+    const related = pipe(
+      slugs,
+      Array.drop(DEFAULT_SEARCH_TUNING.primaryLimit),
+      Array.take(DEFAULT_SEARCH_TUNING.relatedLimit),
+    );
+
+    return {
+      index,
+      use_case,
+      primary_tool_slugs: primary,
+      related_tool_slugs: related,
+      toolkits: Array.dedupe(Array.map([...primary, ...related], toolkitOf)),
+    };
+  };
 
 export const simulateConnectionSearch = (
   input: CircleAgentEvalInput,
@@ -76,49 +112,112 @@ export const simulateConnectionSearch = (
       refusal: null,
     });
 
-    const toolkits = Array.dedupe(Array.map(input.connections, ({ slug }) => toolkitOfSlug(slug)));
+    const queries = Option.match(Schema.decodeUnknownOption(SearchConnectorToolsInput)(args), {
+      onNone: () => [],
+      onSome: (decoded) => Array.take(decoded.queries, SEARCH_MAX_QUERIES),
+    });
+    const slugs = fixtureSlugs(input);
+    const toolkits = pipe(
+      slugs,
+      Array.map((slug) => ({ toolkit: toolkitOf(slug), source: sourceOf(slug) })),
+      Array.dedupeWith((left, right) => left.toolkit === right.toolkit),
+    );
 
     return yield* succeedWith({
       successful: true,
       error: null,
       data: {
-        results: [
-          {
-            primary_tool_slugs: Array.map(input.connections, ({ slug }) => slug),
-            tool_schemas: Array.map(input.connections, ({ slug, description }) => ({
-              tool_slug: slug,
-              description,
-            })),
-          },
-        ],
-        toolkit_connection_statuses: Array.map(toolkits, (toolkit) => ({
+        results: Array.map(queries, searchResult(slugs)),
+        tool_schemas: Record.fromEntries(
+          Array.map(
+            input.connections,
+            (tool, index) =>
+              [tool.slug, schemaEntry(tool, index < DEFAULT_SEARCH_TUNING.inlineSchemas)] as const,
+          ),
+        ),
+        toolkit_connection_statuses: Array.map(toolkits, ({ toolkit, source }) => ({
           toolkit,
+          source,
           has_active_connection: true,
+          healthy: true,
           status_message: "Connected",
+        })),
+        connect_suggestions: [],
+      },
+    });
+  });
+
+export const simulateConnectionSchemas = (
+  input: CircleAgentEvalInput,
+  state: Ref.Ref<SimulatorState>,
+) =>
+  Effect.fn("evals.circleAgent.simulateConnectionSchemas")(function* (args: unknown) {
+    yield* recordCall(state, {
+      tool: CONNECTION_SCHEMAS_TOOL_NAME,
+      kind: "connectionSearch",
+      args,
+      items: [],
+      refusal: null,
+    });
+
+    const requested = Option.match(Schema.decodeUnknownOption(GetConnectorToolSchemasInput)(args), {
+      onNone: () => [],
+      onSome: ({ tool_slugs }) => tool_slugs,
+    });
+    const [missing, found] = Array.partitionMap(requested, (slug) =>
+      Either.fromOption(findTool(input, slug), () => slug),
+    );
+
+    return yield* succeedWith({
+      successful: true,
+      error: null,
+      data: {
+        tool_schemas: Record.fromEntries(
+          Array.map(found, (tool) => [tool.slug, schemaEntry(tool, true)] as const),
+        ),
+        not_found: Array.map(missing, (slug) => ({
+          tool_slug: slug,
+          did_you_mean: didYouMean(input),
         })),
       },
     });
   });
 
-const itemResponse = (input: CircleAgentEvalInput, slug: string, index: number) =>
-  Option.match(
-    Array.findFirst(input.connections, (tool) => tool.slug === slug),
-    {
-      onNone: () => ({
-        index,
-        error: `Tool ${slug} is not available on this connected account.`,
-        response: { successful: false, data: null },
-      }),
-      onSome: ({ result }) => ({ index, response: { successful: true, data: result } }),
+const itemResult = (input: CircleAgentEvalInput, slug: string, index: number) => {
+  const toolkit = toolkitOf(slug);
+  const item = { index, tool_slug: slug, source: sourceOf(slug), toolkit, toolkitName: toolkit };
+
+  return Option.match(findTool(input, slug), {
+    onNone: () => {
+      const message = toolGoneMessage(didYouMean(input));
+
+      return {
+        ...item,
+        status: "failed" as const,
+        response: { successful: false, data: { did_you_mean: didYouMean(input) }, error: message },
+        error: message,
+      };
     },
-  );
+    onSome: ({ result }) => ({
+      ...item,
+      status: "succeeded" as const,
+      response: { successful: true, data: result, error: null },
+    }),
+  });
+};
+
+const itemEffect = (input: CircleAgentEvalInput, slug: string) =>
+  Option.match(findTool(input, slug), {
+    onNone: () => "read" as const,
+    onSome: connectionEffect,
+  });
 
 export const simulateConnectionExecute = (
   input: CircleAgentEvalInput,
   state: Ref.Ref<SimulatorState>,
 ) =>
   Effect.fn("evals.circleAgent.simulateConnectionExecute")(function* (args: unknown) {
-    const decoded = Schema.decodeUnknownOption(MultiExecuteParamsSchema)(args);
+    const decoded = Schema.decodeUnknownOption(ExecuteConnectorToolsInput)(args);
 
     if (Option.isNone(decoded)) {
       yield* recordCall(state, {
@@ -134,7 +233,7 @@ export const simulateConnectionExecute = (
 
     const items: ReadonlyArray<RecordedConnectionItem> = Array.map(
       decoded.value.tools,
-      ({ tool_slug }) => ({ slug: tool_slug ?? "", effect: actionEffect(tool_slug ?? "") }),
+      ({ tool_slug }) => ({ slug: tool_slug, effect: itemEffect(input, tool_slug) }),
     );
     const requestedWrites = Array.filter(items, ({ effect }) => effect === "write").length;
 
@@ -159,11 +258,14 @@ export const simulateConnectionExecute = (
 
     if (!admitted) return Either.right<unknown>(connectionRejection(CONNECTION_LIMIT_MESSAGE));
 
+    const results = Array.map(items, ({ slug }, index) => itemResult(input, slug, index));
+
     return Either.right<unknown>({
-      successful: true,
+      successful:
+        Array.isNonEmptyReadonlyArray(results) &&
+        Array.every(results, ({ status }) => status === "succeeded"),
       error: null,
-      data: {
-        results: Array.map(items, ({ slug }, index) => itemResponse(input, slug, index)),
-      },
+      logId: null,
+      data: { results },
     }) satisfies SimulatedResult;
   });

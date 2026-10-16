@@ -1,0 +1,20 @@
+{
+  "integration_references_provider_label": "App",
+  "integration_references_type_fallback": "item",
+  "integration_references_app_fallback": "this app",
+  "integration_references_settings_connect_action": "Check App access in workspace settings",
+  "integration_references_settings_connect_purpose": "to see this item.",
+  "integration_references_settings_admin_required": "Ask a workspace admin to check App access so you can see this item.",
+  "integration_references_rate_limited": "App request limit reached",
+  "integration_references_inaccessible": "This {noun} isn’t available to this workspace.",
+  "integration_references_removed": "This {noun} is no longer available.",
+  "integration_references_chip_not_found": "Not found",
+  "integration_references_chip_forbidden": "Restricted",
+  "integration_references_chip_unauthorized": "Not connected",
+  "integration_references_not_found": "This {noun} wasn’t found. It may have been moved or deleted.",
+  "integration_references_forbidden": "This {noun} is restricted, so its details aren’t shared with this workspace.",
+  "integration_references_unauthorized": "Reintersect isn’t connected to {app} right now.",
+  "integration_references_unauthorized_settings": "Check the connection in workspace settings",
+  "integration_references_unauthorized_admin": "Ask a workspace admin to check the connection.",
+  "integration_references_paste_block_description": "A full preview from {app}"
+}

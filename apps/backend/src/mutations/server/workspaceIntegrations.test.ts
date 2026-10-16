@@ -11,8 +11,12 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Composio } from "@reintersect/effect/services";
-import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
+import { Composio, sealIntegrationSecrets } from "@reintersect/effect/services";
+import {
+  AnalyticsTestLayer,
+  AppSecretsEncryptionTestLayer,
+  PosthogTest,
+} from "@reintersect/effect/test";
 import { ImportWindowNotAllowedError } from "@reintersect/zero/mutations";
 import { Effect, Layer } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
@@ -74,11 +78,18 @@ const runDisconnect = ({ provider, specifics }: DisconnectOptions) =>
         Layer.mergeAll(
           fakeTransaction({ id: "integration_1", composioConnectedAccountId: null }, deleted),
           AnalyticsTestLayer,
+          AppSecretsEncryptionTestLayer,
           Layer.succeed(Composio, {} as never),
           Layer.succeed(PrismaService, {
             workspaceIntegration: {
               findUnique: () =>
-                Effect.succeed({ id: "integration_1", granolaProviderSpecifics: specifics }),
+                Effect.succeed({
+                  id: "integration_1",
+                  organizationId: REINTERSECT_ORG_ID,
+                  githubProviderSpecifics: null,
+                  linearProviderSpecifics: null,
+                  granolaProviderSpecifics: specifics,
+                }),
             },
           } as never),
         ),
@@ -108,6 +119,25 @@ describe("workspace integration disconnect", () => {
           url: "https://public-api.granola.ai/v1/webhook-endpoints/whe_1",
           authorization: "Bearer grn_workspace_key",
         },
+      ]);
+    }),
+  );
+
+  it.effect("deletes the Granola webhook with a sealed stored key", () =>
+    Effect.gen(function* () {
+      const specifics = yield* sealIntegrationSecrets(
+        { tier: "workspace", ownerId: REINTERSECT_ORG_ID, provider: "Granola" },
+        { accessToken: "grn_workspace_key", webhookId: "whe_1", webhookSecret: "whsec_1" },
+      ).pipe(Effect.provide(AppSecretsEncryptionTestLayer));
+
+      const { recorded } = yield* runDisconnect({
+        provider: "Granola",
+        specifics: { ...specifics },
+      });
+
+      expect(specifics.accessToken).not.toBe("grn_workspace_key");
+      expect(recorded.map(({ authorization }) => authorization)).toStrictEqual([
+        "Bearer grn_workspace_key",
       ]);
     }),
   );

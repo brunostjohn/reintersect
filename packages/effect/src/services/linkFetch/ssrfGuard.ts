@@ -42,7 +42,13 @@ const IPV4_MAPPED_GROUPS = [0, 0, 0, 0, 0, 0xff_ff];
 const IPV4_COMPATIBLE_GROUPS = [0, 0, 0, 0, 0, 0];
 const NAT64_GROUPS = [0x64, 0xff_9b, 0, 0, 0, 0];
 const SIX_TO_FOUR_GROUP = 0x20_02;
-const DOCUMENTATION_GROUPS = [0x20_01, 0x0d_b8];
+const RESERVED_IPV6_PREFIXES: ReadonlyArray<ReadonlyArray<number>> = [
+  [0x20_01, 0x0d_b8],
+  [0x20_01, 0],
+  [0x64, 0xff_9b, 1],
+  [0x01_00, 0, 0, 0],
+  [0, 0, 0, 0, 0xff_ff, 0],
+];
 
 const ipv6GroupsOf = (address: string) => {
   const withoutQuad = address.replace(/(\d+\.\d+\.\d+\.\d+)$/u, (quad) => {
@@ -90,9 +96,9 @@ const isReservedIpv6 = (groups: ReadonlyArray<number>) => {
   const first = groups[0] ?? 0;
 
   return (
-    startsWithGroups(groups, DOCUMENTATION_GROUPS) ||
+    Array.some(RESERVED_IPV6_PREFIXES, (prefix) => startsWithGroups(groups, prefix)) ||
     (first >= 0xfc_00 && first <= 0xfd_ff) ||
-    (first >= 0xfe_80 && first <= 0xfe_bf) ||
+    (first >= 0xfe_80 && first <= 0xfe_ff) ||
     first >= 0xff_00
   );
 };
@@ -101,10 +107,8 @@ const isPublicIpv6 = (address: string) =>
   Option.match(ipv6GroupsOf(address), {
     onNone: () => false,
     onSome: (groups) =>
-      Option.match(embeddedIpv4Of(groups), {
-        onNone: () => !isReservedIpv6(groups),
-        onSome: isPublicIpv4,
-      }),
+      !isReservedIpv6(groups) &&
+      Option.match(embeddedIpv4Of(groups), { onNone: () => true, onSome: isPublicIpv4 }),
   });
 
 export const isPublicAddress = (address: string) =>
@@ -146,7 +150,11 @@ export const assertPublicUrl = Effect.fn("linkFetch.assertPublicUrl")(function* 
 
   if (!LINK_URL_PROTOCOLS.includes(url.protocol) || isBlockedHostname(host)) return yield* blocked;
 
-  const addresses = isIP(host) === 0 ? yield* resolver.lookup(host) : [host];
+  const addresses: ReadonlyArray<string> = isIP(host) === 0 ? yield* resolver.lookup(host) : [host];
 
-  if (addresses.length === 0 || !Array.every(addresses, isPublicAddress)) return yield* blocked;
+  if (!(Array.isNonEmptyReadonlyArray(addresses) && Array.every(addresses, isPublicAddress))) {
+    return yield* blocked;
+  }
+
+  return addresses;
 });

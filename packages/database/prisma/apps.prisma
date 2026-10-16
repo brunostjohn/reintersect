@@ -1,0 +1,572 @@
+enum AppDistribution {
+  Private
+  Link
+}
+
+enum AppHosting {
+  SelfHosted
+  Hosted
+}
+
+enum AppVersionStatus {
+  Preview
+  Published
+  Superseded
+}
+
+enum AppVersionAuthor {
+  Member
+  GithubOidc
+}
+
+enum AppEnvironment {
+  Preview
+  Production
+}
+
+enum AppInstallKind {
+  Workspace
+  DevMember
+}
+
+enum AppInstallStatus {
+  Active
+  Suspended
+  Revoked
+  AwaitingReconsent
+}
+
+enum AppDomainMethod {
+  DnsTxt
+  WellKnown
+}
+
+enum AppDeliveryClass {
+  Interactive
+  Lifecycle
+}
+
+enum AppDeliveryStatus {
+  Pending
+  Delivered
+  Failed
+  Dead
+}
+
+enum IntegrationBlockAudienceKind {
+  Creator
+  Members
+  Admins
+}
+
+enum IntegrationBlockSource {
+  Slash
+  Agent
+  Api
+  MessageAction
+  Clone
+  Playground
+  Command
+}
+
+enum AppInvocationKind {
+  Command
+  MessageAction
+}
+
+enum AppInvocationStatus {
+  Running
+  Deferred
+  Answered
+  Failed
+}
+
+enum AppInvocationVisibility {
+  Public
+  Private
+}
+
+enum AppMessageActionContext {
+  Message
+  Thread
+  Conversation
+}
+
+enum AppSearchObjectVisibility {
+  Workspace
+  Circles
+}
+
+model App {
+  id                 String                 @id @default(cuid())
+  slug               String                 @unique
+  name               String
+  description        String?
+  iconAssetId        String?
+  organizationId     String
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ownerMemberId      String?
+  ownerMember        Member?                @relation("AppOwner", fields: [ownerMemberId], references: [id], onDelete: SetNull)
+  distribution       AppDistribution        @default(Private)
+  hosting            AppHosting             @default(SelfHosted)
+  endpointUrl        String?
+  clientId           String                 @unique
+  redirectUris       String[]               @default([])
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  archivedAt         DateTime?
+  secret             AppSecret?
+  versions           AppVersion[]
+  envVars            AppEnvVar[]
+  installs           AppInstall[]
+  authorizationCodes AppAuthorizationCode[]
+  domains            AppDomain[]
+  githubTrusts       AppGithubTrust[]
+  deliveries         AppDelivery[]
+  integrationBlocks  IntegrationBlock[]
+  invocations        AppInvocation[]
+  mcpConnectors      McpConnector[]
+  agentToolApprovals AgentToolApproval[]
+  publishRequests    AppPublishRequest[]
+
+  @@index([organizationId, createdAt])
+  @@index([ownerMemberId])
+}
+
+model AppSecret {
+  appId                       String    @id
+  app                         App       @relation(fields: [appId], references: [id], onDelete: Cascade)
+  clientSecretHash            String
+  signingKeyEnvelope          String    @db.Text
+  previousSigningKeyEnvelope  String?   @db.Text
+  previousSigningKeyExpiresAt DateTime?
+  rotatedAt                   DateTime  @default(now())
+}
+
+model AppVersion {
+  id                String              @id @default(cuid())
+  appId             String
+  app               App                 @relation(fields: [appId], references: [id], onDelete: Cascade)
+  number            Int
+  manifest          Json
+  manifestHash      String
+  accessDigest      String
+  bundleSha         String?
+  compatDate        String?
+  status            AppVersionStatus    @default(Preview)
+  createdVia        AppVersionAuthor
+  createdByMemberId String?
+  createdByMember   Member?             @relation("AppVersionCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  githubRepository  String?
+  githubRef         String?
+  githubSha         String?
+  createdAt         DateTime            @default(now())
+  publishedAt       DateTime?
+  installs          AppInstall[]        @relation("AppInstallVersion")
+  pinnedInstalls    AppInstall[]        @relation("AppInstallPinnedVersion")
+  deliveries        AppDelivery[]
+  publishRequests   AppPublishRequest[] @relation("AppPublishRequestVersion")
+  publishedRequests AppPublishRequest[] @relation("AppPublishRequestPublishedVersion")
+
+  @@unique([appId, number])
+  @@index([appId, status])
+  @@index([createdByMemberId])
+}
+
+model AppEnvVar {
+  id            String         @id @default(cuid())
+  appId         String
+  app           App            @relation(fields: [appId], references: [id], onDelete: Cascade)
+  environment   AppEnvironment
+  key           String
+  valueEnvelope String         @db.Text
+  isSecret      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@unique([appId, environment, key])
+}
+
+model AppInstall {
+  id                   String                  @id @default(cuid())
+  appId                String
+  app                  App                     @relation(fields: [appId], references: [id], onDelete: Cascade)
+  organizationId       String
+  organization         Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind                 AppInstallKind
+  memberId             String?
+  member               Member?                 @relation("AppDevInstall", fields: [memberId], references: [id], onDelete: Cascade)
+  versionId            String
+  version              AppVersion              @relation("AppInstallVersion", fields: [versionId], references: [id], onDelete: NoAction)
+  pinnedVersionId      String?
+  pinnedVersion        AppVersion?             @relation("AppInstallPinnedVersion", fields: [pinnedVersionId], references: [id], onDelete: SetNull)
+  installedByMemberId  String?
+  installedByMember    Member?                 @relation("AppInstalledBy", fields: [installedByMemberId], references: [id], onDelete: SetNull)
+  scopes               String[]                @default([])
+  status               AppInstallStatus        @default(Active)
+  deliveryFailingSince DateTime?
+  deliveryDisabledAt   DateTime?
+  revokedAt            DateTime?
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+  config               AppInstallConfig?
+  authorizationCodes   AppAuthorizationCode[]
+  eventSubscriptions   AppEventSubscription[]
+  deliveries           AppDelivery[]
+  integrationBlocks    IntegrationBlock[]
+  searchObjects        AppSearchObject[]
+  invocations          AppInvocation[]
+  appStreams           AppStream[]
+  memoryProvenance     AgentMemoryProvenance[]
+  actor                Actor?
+
+  @@index([organizationId, status])
+  @@index([appId, status])
+  @@index([memberId])
+  @@index([installedByMemberId])
+  @@index([versionId])
+  @@index([pinnedVersionId])
+}
+
+model AppInstallConfig {
+  installId String     @id
+  install   AppInstall @relation(fields: [installId], references: [id], onDelete: Cascade)
+  settings  Json       @default("{}")
+  updatedAt DateTime   @updatedAt
+}
+
+model AppAuthorizationCode {
+  id             String      @id @default(cuid())
+  codeHash       String      @unique
+  appId          String
+  app            App         @relation(fields: [appId], references: [id], onDelete: Cascade)
+  organizationId String
+  memberId       String
+  installId      String?
+  install        AppInstall? @relation(fields: [installId], references: [id], onDelete: Cascade)
+  redirectUri    String
+  codeChallenge  String
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@index([appId])
+  @@index([installId])
+  @@index([expiresAt])
+}
+
+model AppDomain {
+  id            String          @id @default(cuid())
+  appId         String
+  app           App             @relation(fields: [appId], references: [id], onDelete: Cascade)
+  domain        String
+  method        AppDomainMethod
+  token         String
+  verifiedAt    DateTime?
+  lastCheckedAt DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([appId, domain])
+  @@index([domain])
+}
+
+model AppGithubTrust {
+  id            String   @id @default(cuid())
+  appId         String
+  app           App      @relation(fields: [appId], references: [id], onDelete: Cascade)
+  repository    String
+  repositoryId  String
+  ref           String?
+  environment   String?
+  defaultBranch String?
+  createdAt     DateTime @default(now())
+
+  @@index([appId])
+  @@index([repositoryId])
+}
+
+model AppDelivery {
+  id               String            @id @default(cuid())
+  appId            String
+  app              App               @relation(fields: [appId], references: [id], onDelete: Cascade)
+  installId        String?
+  install          AppInstall?       @relation(fields: [installId], references: [id], onDelete: Cascade)
+  versionId        String
+  version          AppVersion        @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  class            AppDeliveryClass
+  type             String
+  payload          Json?
+  status           AppDeliveryStatus @default(Pending)
+  attempts         Int               @default(0)
+  nextAttemptAt    DateTime          @default(now())
+  attemptStartedAt DateTime?
+  lastError        String?
+  responseStatus   Int?
+  latencyMs        Int?
+  deliveredAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([appId, createdAt(sort: Desc)])
+  @@index([installId, createdAt(sort: Desc)])
+  @@index([versionId])
+}
+
+model AppEventSubscription {
+  id        String     @id @default(cuid())
+  installId String
+  install   AppInstall @relation(fields: [installId], references: [id], onDelete: Cascade)
+  type      String
+  teamId    String?
+  team      Team?      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@unique([installId, type, teamId])
+  @@index([type, teamId])
+  @@index([teamId])
+}
+
+model AppSearchObject {
+  id                String                    @id @default(cuid())
+  installId         String
+  install           AppInstall                @relation(fields: [installId], references: [id], onDelete: Cascade)
+  kind              String
+  externalId        String
+  title             String
+  url               String
+  subtitle          String?
+  body              String?
+  visibility        AppSearchObjectVisibility
+  circleIds         String[]                  @default([])
+  externalUpdatedAt DateTime
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+
+  @@unique([installId, kind, externalId])
+}
+
+model IntegrationBlock {
+  id                String                         @id @default(cuid())
+  appId             String
+  app               App                            @relation(fields: [appId], references: [id], onDelete: Cascade)
+  installId         String
+  install           AppInstall                     @relation(fields: [installId], references: [id], onDelete: Cascade)
+  organizationId    String
+  organization      Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId            String?
+  team              Team?                          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId            String?
+  post              TeamMessageBoardPost?          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId         String?
+  comment           TeamMessageBoardPostComment?   @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  messageId         String?
+  message           MemberChatMessage?             @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  invocationId      String?
+  invocation        AppInvocation?                 @relation(fields: [invocationId], references: [id], onDelete: Cascade)
+  blockType         String
+  tree              Json
+  treeText          String
+  summary           String
+  revision          Int                            @default(0)
+  catalogVersion    Int                            @default(1)
+  final             Boolean                        @default(false)
+  reopenable        Boolean                        @default(false)
+  renderedAt        DateTime                       @default(now())
+  staleAfter        DateTime?
+  removedAt         DateTime?
+  createdByMemberId String?
+  createdByMember   Member?                        @relation("IntegrationBlockCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  insertSource      IntegrationBlockSource
+  createdAt         DateTime                       @default(now())
+  updatedAt         DateTime                       @updatedAt
+  data              IntegrationBlockData?
+  actionRefs        IntegrationBlockActionRef[]
+  viewerValues      IntegrationBlockViewerValue[]
+  audienceSlots     IntegrationBlockAudienceSlot[]
+  tallies           IntegrationBlockTally[]
+
+  @@index([postId])
+  @@index([commentId])
+  @@index([messageId])
+  @@index([invocationId])
+  @@index([teamId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([installId])
+  @@index([appId, blockType])
+  @@index([createdByMemberId])
+}
+
+model IntegrationBlockData {
+  blockId      String           @id
+  block        IntegrationBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  props        Json
+  state        Json
+  stateVersion Int              @default(0)
+  updatedAt    DateTime         @updatedAt
+}
+
+model IntegrationBlockActionRef {
+  blockId   String
+  block     IntegrationBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  revision  Int
+  ref       String
+  name      String
+  args      Json
+  createdAt DateTime         @default(now())
+
+  @@id([blockId, revision, ref])
+}
+
+model IntegrationBlockViewerValue {
+  blockId   String
+  block     IntegrationBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  input     String
+  value     Json
+  updatedAt DateTime         @default(now()) @updatedAt
+
+  @@id([blockId, memberId, input])
+  @@index([memberId])
+}
+
+model IntegrationBlockAudienceSlot {
+  id              String                           @id @default(cuid())
+  blockId         String
+  block           IntegrationBlock                 @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  slot            String
+  kind            IntegrationBlockAudienceKind
+  creatorMemberId String?
+  creatorMember   Member?                          @relation("IntegrationBlockAudienceSlotCreator", fields: [creatorMemberId], references: [id], onDelete: SetNull)
+  tree            Json
+  treeText        String
+  revision        Int
+  createdAt       DateTime                         @default(now())
+  updatedAt       DateTime                         @updatedAt
+  members         IntegrationBlockAudienceMember[]
+  tallies         IntegrationBlockTally[]
+
+  @@unique([blockId, slot])
+  @@index([creatorMemberId])
+}
+
+model IntegrationBlockAudienceMember {
+  slotId   String
+  slot     IntegrationBlockAudienceSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  memberId String
+  member   Member                       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([slotId, memberId])
+  @@index([memberId])
+}
+
+model IntegrationBlockTally {
+  blockId    String
+  block      IntegrationBlock              @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  input      String
+  value      String
+  count      Int                           @default(0)
+  voters     Json                          @default("[]")
+  restricted Boolean                       @default(false)
+  slotId     String?
+  slot       IntegrationBlockAudienceSlot? @relation(fields: [slotId], references: [id], onDelete: SetNull)
+  updatedAt  DateTime                      @default(now()) @updatedAt
+
+  @@id([blockId, input, value])
+  @@index([slotId])
+}
+
+model IntegrationBlockMirror {
+  id                  String                       @id
+  originBlockId       String
+  peerId              String
+  organizationId      String
+  organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId              String
+  team                Team                         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId              String?
+  post                TeamMessageBoardPost?        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId           String?
+  comment             TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  appId               String
+  appName             String
+  appIconKey          String?
+  originWorkspaceName String
+  blockType           String
+  title               String
+  summary             String
+  tree                Json
+  revision            Int
+  final               Boolean                      @default(false)
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+
+  @@unique([originBlockId, peerId])
+  @@index([postId])
+  @@index([commentId])
+  @@index([teamId])
+}
+
+model AppInvocation {
+  id              String                       @id @default(cuid())
+  kind            AppInvocationKind
+  name            String
+  appId           String
+  app             App                          @relation(fields: [appId], references: [id], onDelete: Cascade)
+  installId       String
+  install         AppInstall                   @relation(fields: [installId], references: [id], onDelete: Cascade)
+  organizationId  String
+  organization    Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invokerMemberId String
+  invoker         Member                       @relation("AppInvocationInvoker", fields: [invokerMemberId], references: [id], onDelete: Cascade)
+  teamId          String?
+  team            Team?                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId          String?
+  post            TeamMessageBoardPost?        @relation(fields: [postId], references: [id], onDelete: SetNull)
+  partnerMemberId String?
+  partner         Member?                      @relation("AppInvocationPartner", fields: [partnerMemberId], references: [id], onDelete: Cascade)
+  targetCommentId String?
+  targetComment   TeamMessageBoardPostComment? @relation("AppInvocationTargetComment", fields: [targetCommentId], references: [id], onDelete: SetNull)
+  targetMessageId String?
+  targetMessage   MemberChatMessage?           @relation("AppInvocationTargetMessage", fields: [targetMessageId], references: [id], onDelete: SetNull)
+  options         Json?
+  optionsSummary  String?
+  context         AppMessageActionContext?
+  status          AppInvocationStatus          @default(Running)
+  visibility      AppInvocationVisibility?
+  privateContent  Json?
+  notice          Json?
+  failureReason   String?
+  failureMessage  String?
+  resultCommentId String?                      @unique
+  resultComment   TeamMessageBoardPostComment? @relation("AppInvocationResultComment", fields: [resultCommentId], references: [id], onDelete: SetNull)
+  resultMessageId String?                      @unique
+  resultMessage   MemberChatMessage?           @relation("AppInvocationResultMessage", fields: [resultMessageId], references: [id], onDelete: SetNull)
+  dismissedAt     DateTime?
+  expiresAt       DateTime?
+  createdAt       DateTime                     @default(now())
+  answeredAt      DateTime?
+  token           AppInvocationToken?
+  blocks          IntegrationBlock[]
+
+  @@index([invokerMemberId, createdAt])
+  @@index([teamId, createdAt])
+  @@index([status, createdAt])
+  @@index([status, expiresAt])
+  @@index([partnerMemberId])
+  @@index([postId])
+  @@index([targetCommentId])
+  @@index([targetMessageId])
+  @@index([installId])
+  @@index([appId])
+  @@index([organizationId])
+}
+
+model AppInvocationToken {
+  invocationId String        @id
+  invocation   AppInvocation @relation(fields: [invocationId], references: [id], onDelete: Cascade)
+  tokenHash    String        @unique
+  respondBy    DateTime
+  createdAt    DateTime      @default(now())
+}

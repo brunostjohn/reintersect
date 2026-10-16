@@ -43,6 +43,13 @@ export interface ActorSource {
     readonly displayName: string;
     readonly avatarUrl?: string | null;
   } | null;
+  readonly appInstall?: {
+    readonly app?: {
+      readonly id: string;
+      readonly name: string;
+      readonly iconAssetId?: string | null;
+    } | null;
+  } | null;
 }
 
 export interface MemberIdentity {
@@ -64,6 +71,7 @@ export interface AppIdentity {
   readonly avatar: AppAvatar;
   readonly streamId: string | null;
   readonly streamName: string | null;
+  readonly appId: string | null;
   readonly revoked: boolean;
   readonly href: string | undefined;
 }

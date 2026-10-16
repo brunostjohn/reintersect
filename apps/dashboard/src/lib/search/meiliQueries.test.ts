@@ -480,6 +480,62 @@ describe("buildPaletteQueries", () => {
       }),
     ).toEqual([]);
   });
+
+  it("searches app objects only from the member's live installs", () => {
+    const queries = buildPaletteQueries({
+      query: "ticket",
+      category: "everything",
+      mode: "hybrid",
+      localRuntime: false,
+      memoryExtras: false,
+      callsEnabled: false,
+      directMessagesEnabled: false,
+      appInstallIds: ["install-1", "install-2"],
+    });
+
+    expect(queries.at(-1)).toEqual({
+      ...base,
+      q: "ticket",
+      indexUid: "appObjects",
+      attributesToRetrieve: [
+        "id",
+        "appId",
+        "installId",
+        "kind",
+        "externalId",
+        "title",
+        "subtitle",
+        "url",
+        "updatedAt",
+      ],
+      attributesToCrop: ["body"],
+      cropLength: 40,
+      showMatchesPosition: true,
+      federationOptions: { weight: 0.38 },
+      filter: 'installId IN ["install-1","install-2"]',
+      hybrid: { embedder: EMBEDDER_NAME_BY_INDEX.appObjects, semanticRatio: 0.5 },
+    });
+  });
+
+  it("leaves app objects out without a live install or outside everything", () => {
+    const options = {
+      query: "ticket",
+      mode: "keyword",
+      localRuntime: true,
+      memoryExtras: false,
+      callsEnabled: false,
+      directMessagesEnabled: false,
+    } as const;
+
+    expect(
+      buildPaletteQueries({ ...options, category: "everything" }).map(({ indexUid }) => indexUid),
+    ).not.toContain("appObjects");
+    expect(
+      buildPaletteQueries({ ...options, category: "links", appInstallIds: ["install-1"] }).map(
+        ({ indexUid }) => indexUid,
+      ),
+    ).toEqual(["links"]);
+  });
 });
 
 describe("buildMentionQueries", () => {

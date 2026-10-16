@@ -10,7 +10,10 @@ import {
   LinearIssues,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
-import { ReferenceProvidersTestLayer } from "@reintersect/effect/test";
+import {
+  AppSecretsEncryptionTestLayer,
+  ReferenceProvidersTestLayer,
+} from "@reintersect/effect/test";
 import { createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Layer, Option, TestClock } from "effect";
 import { afterEach, vi } from "vitest";
@@ -43,6 +46,8 @@ const pullRequestBody = {
 };
 
 const PULL_REQUEST_ENDPOINT = "/pulls/12";
+
+const INTEGRATION_REF = "integration:app_deploys:deployment:dpl_1";
 
 const jsonReply = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -94,7 +99,12 @@ const dbLayer = createAllDbsLayer({ seed: true });
 
 const granolaClientLayer = GranolaClient.Default.pipe(Layer.provide(FetchHttpClient.layer));
 
-const providerDependencies = Layer.mergeAll(dbLayer, IntegrationsStub, FetchHttpClient.layer);
+const providerDependencies = Layer.mergeAll(
+  dbLayer,
+  IntegrationsStub,
+  FetchHttpClient.layer,
+  AppSecretsEncryptionTestLayer,
+);
 
 const fetcherLayers = Layer.mergeAll(
   GithubReferences.Default.pipe(Layer.provide(providerDependencies)),
@@ -707,6 +717,39 @@ describe("ResolveConnectorResources", () => {
             select: { syncedAt: true },
           }),
         ).toStrictEqual({ syncedAt: NOW });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "picks up app references that were never synchronized",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(NOW.getTime());
+        yield* db.connectorResource.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            provider: "Integration",
+            externalRef: INTEGRATION_REF,
+            url: "https://deploys.example.com/acme/dpl_1",
+            title: "Deploy dpl_1",
+            description: "",
+            details: { _tag: "integration" },
+          },
+        });
+
+        yield* run(REINTERSECT_ORG_ID);
+
+        expect(yield* records()).toMatchObject([
+          {
+            externalRef: INTEGRATION_REF,
+            resolveAttemptedAt: NOW,
+            resolveAttempts: 1,
+            syncedAt: null,
+          },
+        ]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

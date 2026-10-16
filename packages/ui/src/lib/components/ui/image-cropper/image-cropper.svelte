@@ -25,6 +25,8 @@
   });
 
   onDestroy(() => rootState.dispose());
+
+  export const upload = (file: File) => rootState.onUpload(file);
 </script>
 
 {@render children?.()}

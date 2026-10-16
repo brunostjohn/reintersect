@@ -83,21 +83,4 @@ describe("reply documents", () => {
       });
     }),
   );
-
-  it.effect("rejects JSX from another SDK entrypoint before upload", () =>
-    Effect.gen(function* () {
-      const foreignElement = {
-        [Symbol.for("@reintersect/jsx/element-family")]: true,
-      } as never;
-      const error = yield* prepareReplyDocument(foreignElement, {
-        upload: () => Effect.die("unexpected upload"),
-      }).pipe(Effect.flip);
-
-      expect(error).toMatchObject({
-        _tag: "ReintersectSdkInvalidInputError",
-        message: "The document was created by a different SDK entrypoint family.",
-        path: ["content"],
-      });
-    }),
-  );
 });

@@ -19,6 +19,7 @@ import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import {
   ReindexAgentConversationsInMeilisearch,
   ReindexAgentMessagesInMeilisearch,
+  ReindexAppObjectsInMeilisearch,
   ReindexAssetsInMeilisearch,
   ReindexCallsInMeilisearch,
   ReindexCirclesInMeilisearch,
@@ -75,6 +76,7 @@ const REBUILDS: ReadonlyArray<IndexRebuild> = [
     index: "directMessages",
     run: ReindexDirectMessagesInMeilisearch.run({}, Option.none()),
   },
+  { index: "appObjects", run: ReindexAppObjectsInMeilisearch.run({}, Option.none()) },
 ];
 
 const IndexedPageLog = Schema.Tuple(

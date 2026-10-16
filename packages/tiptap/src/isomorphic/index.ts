@@ -13,6 +13,7 @@ export * from "./editorExtensions";
 export * from "./emoji";
 export * from "./extensions";
 export * from "./externalReference";
+export * from "./integrationBlock";
 export * from "./jumboEmoji";
 export * from "./memoExtension";
 export * from "./mention";

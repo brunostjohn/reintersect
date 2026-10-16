@@ -258,6 +258,27 @@ test("SDK publication waits for all runtime activation", async () => {
   assert.match(publishSdk, /needs\.deploy-preview-url-proxy\.result == 'success'/u);
 });
 
+test("create-reintersect publishes only after the SDK version it pins", async () => {
+  const workflow = await readWorkflow();
+  const preparation = jobSection(workflow, "prepare-create-reintersect");
+  const publication = jobSection(workflow, "publish-create-reintersect");
+  assert.match(preparation, /needs\.prepare-sdk\.outputs\.should_publish == 'true'/u);
+  assert.match(
+    preparation,
+    /REINTERSECT_SDK_VERSION: \$\{\{ needs\.sdk-release-policy\.outputs\.target_version \}\}/u,
+  );
+  assertOrdered(preparation, [
+    "Validate create-reintersect",
+    "Stage create-reintersect version",
+    "Check npm registry",
+    "Build create-reintersect",
+    "Pack create-reintersect",
+  ]);
+  assert.match(publication, /\[prepare-create-reintersect, publish-sdk\]/u);
+  assert.match(publication, /needs\.publish-sdk\.result == 'success'/u);
+  assert.match(publication, /--tag staging/u);
+});
+
 test("Vercel disables only dev and main Git deployments", async () => {
   const configs = await Promise.all(
     [DASHBOARD_VERCEL_PATH, LANDING_VERCEL_PATH, MEMO_VERCEL_PATH, SHARED_VERCEL_PATH].map(

@@ -11,6 +11,7 @@ import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { AvatarWrapper } from "@/components/AvatarWrapper";
 import { AgentKindChip } from "@/components/agents/AgentKindChip";
+import { useRunWaitsOnMember } from "@/components/agents/useRunWaitsOnMember";
 import { Blobatar } from "@/components/Blobatar";
 import { Icon } from "@/components/native/Icon";
 import { PostSectionHeader } from "@/components/posts/PostSectionHeader";
@@ -18,25 +19,22 @@ import { usePost } from "@/components/posts/postContext";
 import { LedgerRow } from "@/components/posts/resourceLedger";
 import { Timestamp } from "@/components/Timestamp";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
+import { runAwaitsAnswer } from "@/lib/agents/runWaiting";
 
 type Run = QueryResultType<typeof queries.ai.conversationsForPost>[number];
 type Phase = "running" | "queued" | "failed" | "awaiting" | "finished";
 
 const ALWAYS_OPEN_BELOW = 3;
 
-const phaseFor = (run: Run): Phase => {
-  const message = run.assistantMessages[0]?.message as unknown as AgentUIMessage | undefined;
+const messageOf = (run: Run) =>
+  run.assistantMessages[0]?.message as unknown as AgentUIMessage | undefined;
+
+const phaseFor = (run: Run, waitsOnMember: boolean): Phase => {
+  if (waitsOnMember) return "awaiting";
   if (run.ongoingStreamId !== null) return "running";
   if (isGenerationActive(run, Date.now())) return "queued";
   if (run.hasError) return "failed";
-  if (
-    message?.parts.some(
-      (part) =>
-        (part.type === "tool-multiChoice" || part.type === "tool-createConnection") &&
-        part.state === "input-available",
-    )
-  )
-    return "awaiting";
+  if (runAwaitsAnswer(messageOf(run))) return "awaiting";
   return "finished";
 };
 
@@ -60,7 +58,8 @@ const PhaseGlyph = ({ phase }: { phase: Phase }) => {
 const RunRow = ({ run }: { run: Run }) => {
   const router = useRouter();
   const noun = useAgentNoun();
-  const phase = phaseFor(run);
+  const waitsOnMember = useRunWaitsOnMember({ conversationId: run.id, message: messageOf(run) });
+  const phase = phaseFor(run, waitsOnMember);
   const title = run.title?.trim() || noun.title;
   const active = phase === "running" || phase === "queued";
 
@@ -103,7 +102,7 @@ export const PostAgentRuns = () => {
   );
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const attention = runs?.some((run) => {
-    const phase = phaseFor(run);
+    const phase = phaseFor(run, false);
     return phase === "running" || phase === "queued" || phase === "awaiting";
   });
   const open = expanded ?? (!!attention || (runs?.length ?? 0) < ALWAYS_OPEN_BELOW);

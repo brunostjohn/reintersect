@@ -1,4 +1,12 @@
 <script module lang="ts">
+  export const DATE_TIME_TRIGGER_CLASS =
+    "inline-flex h-8 items-center gap-2 rounded-md border border-input bg-transparent px-2.5 text-[13px] tabular-nums transition-colors hover:bg-foreground/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-foreground/[0.05]";
+  export const DATE_FIELD_INPUT_CLASS =
+    "inline-flex h-8 items-center rounded-md border border-input bg-transparent px-2 text-[13px] tabular-nums focus-within:ring-2 focus-within:ring-ring data-[disabled]:opacity-50";
+  export const DATE_FIELD_SEGMENT_CLASS =
+    "rounded-sm px-0.5 focus:bg-foreground/10 focus:outline-none data-[segment=literal]:px-0";
+  export const DATE_TIME_DEFAULT_HOUR = 17;
+
   const NAV_CLASS =
     "size-7 rounded-lg border-0 bg-transparent text-muted-foreground opacity-100 hover:bg-muted/50 hover:text-primary";
   const DAY_CLASS =
@@ -32,25 +40,26 @@
     disabled?: boolean;
     id?: string;
     class?: string;
+    open?: boolean;
   }
 
-  const {
+  let {
     value,
     onValueChange,
     datePlaceholder,
     timeLabel,
     minDate,
-    defaultHour = 17,
+    defaultHour = DATE_TIME_DEFAULT_HOUR,
     disabled = false,
     id,
     class: className,
+    open = $bindable(false),
   }: Props = $props();
 
   const zone = getLocalTimeZone();
   const { locale } = Intl.DateTimeFormat().resolvedOptions();
   const { hourCycle } = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions();
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-  let open = $state(false);
   const current = $derived(value ? toCalendarDateTime(fromDate(value, zone)) : undefined);
   const minValue = $derived(minDate ? toCalendarDate(fromDate(minDate, zone)) : undefined);
   const timePlaceholder = $derived.by(() => {
@@ -80,11 +89,7 @@
 
 <div class={cn("flex flex-wrap items-center gap-2", className)}>
   <Popover.Root bind:open>
-    <Popover.Trigger
-      {id}
-      {disabled}
-      class="inline-flex h-8 items-center gap-2 rounded-md border border-input bg-transparent px-2.5 text-[13px] tabular-nums transition-colors hover:bg-foreground/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-foreground/[0.05]"
-    >
+    <Popover.Trigger {id} {disabled} class={DATE_TIME_TRIGGER_CLASS}>
       <CalendarIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span class={cn(!value && "text-muted-foreground")}>
         {value ? dateFormat.format(value) : datePlaceholder}
@@ -154,16 +159,10 @@
     disabled={disabled || !current}
     onValueChange={pickTime}
   >
-    <DateField.Input
-      aria-label={timeLabel}
-      class="inline-flex h-8 items-center rounded-md border border-input bg-transparent px-2 text-[13px] tabular-nums focus-within:ring-2 focus-within:ring-ring data-[disabled]:opacity-50"
-    >
+    <DateField.Input aria-label={timeLabel} class={DATE_FIELD_INPUT_CLASS}>
       {#snippet children({ segments })}
         {#each segments.slice(Math.max( 0, segments.findIndex((segment) => segment.part === "hour"), )) as { part, value: text }, index (`${part}-${index}`)}
-          <DateField.Segment
-            {part}
-            class="rounded-sm px-0.5 focus:bg-foreground/10 focus:outline-none data-[segment=literal]:px-0"
-          >
+          <DateField.Segment {part} class={DATE_FIELD_SEGMENT_CLASS}>
             {text}
           </DateField.Segment>
         {/each}

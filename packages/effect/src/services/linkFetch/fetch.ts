@@ -1,6 +1,6 @@
 import type { FetchLinkImageOptions, LinkImage, LinkPage } from "#services/linkFetch/types";
-import { Headers, HttpClient, type HttpClientResponse } from "@effect/platform";
-import { Array, Duration, Effect, Match, Option, Stream } from "effect";
+import { FetchHttpClient, Headers, HttpClient, type HttpClientResponse } from "@effect/platform";
+import { Duration, Effect, Match, Option } from "effect";
 import {
   type LinkBlockedError,
   LinkInvalidUrlError,
@@ -12,7 +12,9 @@ import {
 } from "#errors/linkFetch";
 import { parseLinkUrl } from "#links/schema";
 import { decodeHtml } from "#services/linkFetch/charset";
+import { PinnedFetch } from "#services/linkFetch/pinnedFetch";
 import { assertPublicUrl, type LinkDnsResolver, linkHost } from "#services/linkFetch/ssrfGuard";
+import { readCappedBody } from "#utils/cappedBody";
 
 export const LINK_FETCH_USER_AGENT =
   "Mozilla/5.0 (compatible; ReintersectBot/1.0; +https://reintersect.com)";
@@ -40,26 +42,7 @@ const mediaTypeOf = (contentType: string) => contentType.split(";")[0].trim().to
 const contentTypeOf = (response: HttpClientResponse.HttpClientResponse) =>
   Headers.get(response.headers, "content-type").pipe(Option.getOrElse(() => ""));
 
-const concatBytes = (chunks: ReadonlyArray<Uint8Array>, size: number) => {
-  const bytes = new Uint8Array(size);
-
-  Array.reduce(chunks, 0, (offset, chunk) => {
-    bytes.set(chunk, offset);
-    return offset + chunk.byteLength;
-  });
-
-  return bytes;
-};
-
 type LinkBodyOverflow = "fail" | "truncate";
-
-interface CappedBody {
-  readonly chunks: ReadonlyArray<Uint8Array>;
-  readonly size: number;
-  readonly truncated: boolean;
-}
-
-const EMPTY_CAPPED_BODY: CappedBody = { chunks: [], size: 0, truncated: false };
 
 interface CollectBodyOptions {
   readonly host: string;
@@ -69,27 +52,11 @@ interface CollectBodyOptions {
 }
 
 const collectCappedBody = ({ host, limitBytes, overflow, response }: CollectBodyOptions) =>
-  Stream.runFoldWhileEffect(
-    response.stream,
-    EMPTY_CAPPED_BODY,
-    (accumulator) => !accumulator.truncated,
-    (accumulator, chunk: Uint8Array) => {
-      const size = accumulator.size + chunk.byteLength;
-
-      if (size <= limitBytes) {
-        return Effect.succeed({ chunks: [...accumulator.chunks, chunk], size, truncated: false });
-      }
-
-      return overflow === "fail"
-        ? Effect.fail(new LinkTooLargeError({ host, limitBytes, message: TOO_LARGE_MESSAGE }))
-        : Effect.succeed({
-            chunks: [...accumulator.chunks, chunk.subarray(0, limitBytes - accumulator.size)],
-            size: limitBytes,
-            truncated: true,
-          });
-    },
-  ).pipe(
-    Effect.map(({ chunks, size, truncated }) => ({ bytes: concatBytes(chunks, size), truncated })),
+  readCappedBody(response.stream, limitBytes).pipe(
+    Effect.filterOrFail(
+      ({ truncated }) => overflow === "truncate" || !truncated,
+      () => new LinkTooLargeError({ host, limitBytes, message: TOO_LARGE_MESSAGE }),
+    ),
     Effect.catchTag("ResponseError", () =>
       Effect.fail(new LinkUnreachableError({ host, message: UNREACHABLE_MESSAGE })),
     ),
@@ -110,21 +77,27 @@ type HopError = LinkBlockedError | LinkUnreachableError | LinkUpstreamStatusErro
 
 const fetchHop = (
   options: HopOptions,
-): Effect.Effect<HopResult, HopError, HttpClient.HttpClient | LinkDnsResolver> =>
+): Effect.Effect<HopResult, HopError, HttpClient.HttpClient | LinkDnsResolver | PinnedFetch> =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
+    const pinned = yield* PinnedFetch;
 
     const host = linkHost(options.url);
     const unreachable = () =>
       Effect.fail(new LinkUnreachableError({ host, message: UNREACHABLE_MESSAGE }));
 
-    yield* assertPublicUrl(options.url).pipe(Effect.catchTag("LinkDnsError", unreachable));
+    const addresses = yield* assertPublicUrl(options.url).pipe(
+      Effect.catchTag("LinkDnsError", unreachable),
+    );
 
     const response = yield* client
       .get(options.url, {
         headers: { accept: options.accept, "user-agent": LINK_FETCH_USER_AGENT },
       })
-      .pipe(Effect.catchTags({ RequestError: unreachable, ResponseError: unreachable }));
+      .pipe(
+        Effect.provideService(FetchHttpClient.Fetch, pinned.to(addresses)),
+        Effect.catchTags({ RequestError: unreachable, ResponseError: unreachable }),
+      );
 
     yield* Effect.annotateCurrentSpan({ host, status: response.status });
 

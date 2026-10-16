@@ -1,4 +1,14 @@
+export type {
+  IntegrationAppAdapter,
+  IntegrationReferenceClaimRequest,
+  IntegrationReferencePasteAdapter,
+} from "#svelte/nodes/externalReference/providers/integration/types.ts";
 export type * from "./types";
+export {
+  setIntegrationAppAdapter,
+  useIntegrationApp,
+} from "#svelte/nodes/externalReference/providers/integration/appAdapter.ts";
+export { setIntegrationReferencePasteAdapter } from "#svelte/nodes/externalReference/providers/integration/pasteAdapter.ts";
 export * from "./adapter";
 export { callReferenceHref } from "./callReference";
 export { type ConnectorResourceRow, connectorRecordOfRow } from "./connectorRow";

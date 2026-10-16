@@ -9,6 +9,7 @@ import {
   ExternalReferenceAttrsSchema,
   externalReferenceText,
 } from "#isomorphic/externalReference/attrs.ts";
+import { INTEGRATION_BLOCK, integrationBlockLines } from "#isomorphic/integrationBlock/attrs.ts";
 import { type MentionAttrs, mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { pollText } from "#isomorphic/poll/attrs.ts";
 import { quoteCaption } from "#isomorphic/quote/attrs.ts";
@@ -157,6 +158,9 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
       ]),
     ),
     Match.when(AGENT_BLOCK, (): readonly ProjectedSegment[] => []),
+    Match.when(INTEGRATION_BLOCK, () =>
+      Array.map(integrationBlockLines(node.attrs), (line) => textSegment(`${line}\n`)),
+    ),
     Match.when("poll", () => [textSegment(`${pollText(node.attrs)}\n`)]),
     Match.when("videoMoment", () =>
       pipe(videoMomentLabel(node), Option.map(textSegment), Array.fromOption),
@@ -257,6 +261,9 @@ const projectPreviewNode = (node: JSONContent, bold: boolean): readonly PreviewS
     Match.when("externalReference", () => [previewText(externalReferenceText(node.attrs))]),
     Match.when("referenceBlock", () => [previewText(`${externalReferenceText(node.attrs)}\n`)]),
     Match.when(AGENT_BLOCK, (): readonly PreviewSegment[] => []),
+    Match.when(INTEGRATION_BLOCK, () =>
+      Array.map(integrationBlockLines(node.attrs), (line) => previewText(`${line}\n`)),
+    ),
     Match.when("poll", () => [previewText(`${pollText(node.attrs)}\n`)]),
     Match.when("videoMoment", () =>
       pipe(

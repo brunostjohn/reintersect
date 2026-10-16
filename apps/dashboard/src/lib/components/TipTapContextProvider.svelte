@@ -210,7 +210,7 @@
     search: createMentionSearch(mentionSearchOptions),
     instant: createMentionInstant(mentionSearchOptions),
     onSelect: (item, query) => {
-      if (item.type === "reintersect") return;
+      if (item.type === "reintersect" || item.type === "app") return;
 
       z.tryMutate(
         mutators.searches.create({

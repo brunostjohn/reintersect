@@ -7,6 +7,7 @@
   import { FacehashAvatar, ReintersectMarkAvatar } from "@reintersect/ui";
   import { cn } from "@reintersect/ui/utils";
   import { setContext, untrack } from "svelte";
+  import { AppLogo } from "$lib/components/apps";
   import { AppStreamAvatar } from "$lib/components/identity";
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
@@ -59,6 +60,13 @@
         <div class="flex size-12 items-center justify-center rounded-full bg-muted">
           <Blocks class="size-6" />
         </div>
+      {:else if notificationVisual.integrationApp}
+        <AppLogo
+          appId={notificationVisual.integrationApp.id}
+          name={notificationVisual.integrationApp.name}
+          iconAssetId={notificationVisual.integrationApp.iconAssetId}
+          size="toast"
+        />
       {:else if notificationVisual.appStream}
         <AppStreamAvatar avatar={notificationVisual.appStream.avatar} class="size-12" />
       {:else if notificationVisual.replyAuthors.length > 1}
@@ -99,7 +107,7 @@
           {/if}
         </div>
       {/if}
-      {#if !appIcon && notificationVisual.replyAuthors.length <= 1 && (notificationVisual.appStream || primaryReplyAuthor || notificationVisual.notificationAvatar) && Icon}
+      {#if !appIcon && notificationVisual.replyAuthors.length <= 1 && (notificationVisual.appStream || notificationVisual.integrationApp || primaryReplyAuthor || notificationVisual.notificationAvatar) && Icon}
         <div
           class={cn(
             "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-border bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",

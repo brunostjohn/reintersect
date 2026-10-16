@@ -6,7 +6,7 @@ import {
 import { Array, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { activeWorkspace } from "#helpers/index";
+import { activeWorkspace, visibleConnectorResource } from "#helpers/index";
 
 const CONNECTOR_RESOURCE_SEARCH_LIMIT = 20;
 
@@ -30,20 +30,23 @@ const ConnectorResourceSearchArgs = Schema.Struct({
 });
 
 const workspaceResources = (ctx: SessionCtx) =>
-  builder.connectorResource
-    .where("organizationId", "=", ctx.orgId)
-    .whereExists("organization", activeWorkspace(ctx), { scalar: true });
+  visibleConnectorResource(ctx)(
+    builder.connectorResource
+      .where("organizationId", "=", ctx.orgId)
+      .whereExists("organization", activeWorkspace(ctx), { scalar: true }),
+  );
 
 export const connectorResourceQueries = {
   byRef: defineQuery(ConnectorResourceRefArgs, ({ args: { externalRef, provider, url }, ctx }) => {
     const rows = workspaceResources(ctx).where("provider", "=", provider);
+    const matchesUrl = url.length > 0 && provider !== "Integration";
 
     return (
-      url.length === 0
-        ? rows.where("externalRef", "=", externalRef)
-        : rows.where(({ cmp, or }) =>
+      matchesUrl
+        ? rows.where(({ cmp, or }) =>
             or(cmp("externalRef", "=", externalRef), cmp("url", "=", url)),
           )
+        : rows.where("externalRef", "=", externalRef)
     )
       .orderBy("updatedAt", "desc")
       .one();

@@ -4,8 +4,9 @@ import type {
 } from "@reintersect/database";
 import type { WorkspaceSpecificsWithoutDBKeys } from "#types/workspaceIntegrations";
 import { PrismaService } from "@reintersect/database";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { dbFailure } from "#services/integrations/failures";
+import { sealIntegrationSecrets } from "#services/integrations/secrets";
 import { workspaceSpecificsPatch } from "#services/workspaceIntegrations/specificsWrite";
 
 const EMPTY_METADATA: WorkspaceIntegrationMetadataPayload = {};
@@ -30,10 +31,18 @@ export const writeGranolaState = Effect.fn("workspaceIntegrations.granolaState.w
   const db = yield* PrismaService;
 
   const row = yield* db.workspaceIntegration
-    .findUnique({ where: { id: integrationId }, select: { metadata: true } })
+    .findUnique({ where: { id: integrationId }, select: { metadata: true, organizationId: true } })
     .pipe(Effect.mapError(dbFailure));
 
   const metadata = row?.metadata ?? EMPTY_METADATA;
+  const sealed = yield* Effect.transposeMapOption(
+    Option.all({ specifics: Option.fromNullable(specifics), row: Option.fromNullable(row) }),
+    (present) =>
+      sealIntegrationSecrets(
+        { tier: "workspace", ownerId: present.row.organizationId, provider: "Granola" },
+        present.specifics,
+      ),
+  );
 
   yield* db.workspaceIntegration
     .update({
@@ -43,7 +52,10 @@ export const writeGranolaState = Effect.fn("workspaceIntegrations.granolaState.w
           ...metadata,
           granola: { ...UNREGISTERED_GRANOLA_STATE, ...metadata.granola, ...patch },
         },
-        ...(specifics === undefined ? {} : workspaceSpecificsPatch("Granola", specifics)),
+        ...Option.match(sealed, {
+          onNone: () => ({}),
+          onSome: (columns) => workspaceSpecificsPatch("Granola", columns),
+        }),
       },
     })
     .pipe(Effect.mapError(dbFailure));

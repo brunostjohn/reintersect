@@ -6,6 +6,7 @@
   import {
     createTiptap,
     getContentStatus,
+    setIntegrationInsertTarget,
     Tiptap,
     trimJsonContent,
   } from "@reintersect/tiptap-svelte";
@@ -43,6 +44,7 @@
 
   provideRosterMentions(() => teamId);
   provideReintersectMention({ surface: "reply", editing: true });
+  setIntegrationInsertTarget(() => ({ kind: "circle", circleId: teamId, conversationId: postId }));
   // svelte-ignore state_referenced_locally -- this prop selects create-time editor content
   const tiptap = createTiptap({
     type: "comments",

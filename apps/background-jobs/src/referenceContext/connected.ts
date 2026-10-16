@@ -93,9 +93,9 @@ export interface ReferenceNodeTitleOptions {
 export const referenceNodeTitle = ({ content, externalRef }: ReferenceNodeTitleOptions) =>
   pipe(
     getExternalReferenceAttrs(content),
-    Array.findFirst(({ url }) =>
+    Array.findFirst((attrs) =>
       Option.exists(
-        referenceLink({ appOrigins: [appUrl], form: "block", url }),
+        referenceLink({ appOrigins: [appUrl], form: "block", node: attrs, url: attrs.url }),
         (link) => link.externalRef === externalRef,
       ),
     ),

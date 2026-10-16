@@ -6,7 +6,6 @@ import {
   type PollAttrs,
   PublishedPollAttrsSchema,
   pollDefinitionEqual,
-  validateTiptapDocument,
 } from "@reintersect/tiptap/isomorphic";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
@@ -163,10 +162,6 @@ export const syncDocumentPolls = Effect.fn("poll.syncDocument.client")(function*
 }: SyncDocumentPollsOptions) {
   const tx = yield* TransactionService;
   const now = yield* Clock.currentTimeMillis;
-
-  yield* validateTiptapDocument({ type: commentId ? "comments" : "posts", document: content }).pipe(
-    Effect.when(() => content.type === "poll" || hasNode(content, "poll")),
-  );
 
   const extracted = yield* Effect.try({
     try: () => getPolls(content),

@@ -42,6 +42,7 @@
 <Story name="Crowded workspace, typed" args={{ mode: "crowdedTyped" }} />
 <Story name="Pinned filtered by rei" args={{ mode: "pinnedFiltered" }} />
 <Story name="Pinned without a model" args={{ mode: "pinnedNoModel" }} />
+<Story name="Pinned apps" args={{ mode: "pinnedApps" }} />
 <Story
   name="Typed conversion"
   args={{ mode: "typedConversion" }}

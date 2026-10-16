@@ -1,0 +1,43 @@
+---
+title: "Create an install token"
+sidebarTitle: "Create an install token"
+description: "Mint a one-hour install token for one install with your app's client credentials."
+api: "POST /v0/apps/installs/{installId}/access-tokens"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+Mints a one-hour install token (`reiapp_…`) for calls made outside a delivery, such as from a route or
+a job. The SDK does this for you in `reintersect.forInstall(installId)` and
+`createReintersectClient(app, { installId })`, and caches the token.
+
+Authenticate with HTTP Basic, using your client ID and client secret. Each client can mint at most
+600 tokens a minute. Responses carry `cache-control: no-store`. Hosted apps never hold the client secret and
+don't call this endpoint.
+
+## Response
+
+| Field | Description |
+| --- | --- |
+| `token` | The install token. Send it as `authorization: Bearer …`. |
+| `expires_at` | When it expires, about an hour from now. |
+
+The token carries the scopes the install granted for its current version.
+
+## Errors
+
+| `_tag` | Status | Cause |
+| --- | --- | --- |
+| `ReintersectAppOAuthInvalidClientError` | 401 | Wrong client credentials. |
+| `ReintersectAppInstallNotFoundError` | 404 | No install with this id for your app. |
+| `ReintersectAppInstallRevokedError` | 403 | The install was uninstalled or suspended. |
+| `ReintersectApiRateLimitExceededError` | 429 | Too many tokens. |
+
+## Example
+
+```bash
+curl -X POST https://api.reintersect.com/v0/apps/installs/inst_123/access-tokens \
+  -u "$REINTERSECT_APP_CLIENT_ID:$REINTERSECT_APP_CLIENT_SECRET"
+```

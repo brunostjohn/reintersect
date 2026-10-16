@@ -331,6 +331,13 @@ describe("contentHelpers", () => {
       title: null,
     };
 
+    const deployment = {
+      provider: "integration" as const,
+      identifier: "app_deploys:deployment:dpl_1",
+      url: "https://deploys.example.com/acme/dpl_1",
+      title: "Deploy dpl_1",
+    };
+
     it("lists every chip and block in document order without deduping", () => {
       const first = documentNode([
         paragraphNode([textNode("See "), makeExternalReferenceNode(pullRequest)]),
@@ -342,10 +349,16 @@ describe("contentHelpers", () => {
       ]);
 
       expect(getReferenceNodes(first, null, second)).toStrictEqual([
-        { provider: "github", url: pullRequest.url, title: pullRequest.title, form: "chip" },
-        { provider: "linear", url: issue.url, title: null, form: "block" },
-        { provider: "github", url: pullRequest.url, title: pullRequest.title, form: "block" },
+        { ...pullRequest, form: "chip" },
+        { ...issue, form: "block" },
+        { ...pullRequest, form: "block" },
       ]);
+    });
+
+    it("carries the app identity of an integration chip", () => {
+      const content = documentNode([paragraphNode([makeExternalReferenceNode(deployment)])]);
+
+      expect(getReferenceNodes(content)).toStrictEqual([{ ...deployment, form: "chip" }]);
     });
   });
 

@@ -8,9 +8,12 @@ import { WebhookPayloadError, WebhookSignatureError } from "@reintersect/effect/
 import { Linear } from "@reintersect/effect/schema";
 import {
   GithubWebhooks,
+  isSealedSecret,
   LinearWebhooks,
+  sealIntegrationSecrets,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
+import { AppSecretsEncryptionTestLayer } from "@reintersect/effect/test";
 import { ConfigProvider, Effect, Layer, Option, Schema, TestClock } from "effect";
 import {
   scheduleGithubConnectorMemory,
@@ -105,6 +108,7 @@ interface StubOptions {
 
 const stubLayer = ({ integration, scheduled, updates = [], scheduleFails = false }: StubOptions) =>
   Layer.mergeAll(
+    AppSecretsEncryptionTestLayer,
     Layer.succeed(PrismaService, {
       workspaceIntegration: {
         findFirst: () => Effect.succeed(integration),
@@ -627,6 +631,27 @@ describe("granolaWebhook", () => {
           lastDeliveryAt: DELIVERED_AT.toISOString(),
         },
       });
+    }),
+  );
+
+  it.effect("verifies a delivery against a sealed signing secret", () =>
+    Effect.gen(function* () {
+      const scheduled: ScheduledJob[] = [];
+      const granolaProviderSpecifics = yield* sealIntegrationSecrets(
+        { tier: "workspace", ownerId: ORG_ID, provider: "Granola" },
+        GRANOLA_INTEGRATION.granolaProviderSpecifics,
+      ).pipe(Effect.provide(AppSecretsEncryptionTestLayer));
+
+      const result = yield* runGranolaWebhook({
+        body: GRANOLA_BODY,
+        signature: signatureFor(GRANOLA_BODY),
+        integration: { ...GRANOLA_INTEGRATION, granolaProviderSpecifics },
+        scheduled,
+      });
+
+      expect(isSealedSecret(granolaProviderSpecifics.webhookSecret)).toBe(true);
+      expect(result).toStrictEqual({ status: "ok" });
+      expect(scheduled).toHaveLength(1);
     }),
   );
 

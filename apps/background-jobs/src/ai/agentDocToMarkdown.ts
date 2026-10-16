@@ -1,21 +1,28 @@
 import type { QuoteCallSource } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { encodeCallSummaryTargetParam, getCallRecapPermalink } from "@reintersect/effect/schema";
-import { appUrl } from "@reintersect/effect/utils";
+import { appUrl, untrustedContent } from "@reintersect/effect/utils";
 import {
+  AGENT_BLOCK,
+  decodeAgentBlockAttrs,
+  decodeIntegrationBlockAttrs,
   decodeQuoteAttrs,
   ExternalReferenceAttrsSchema,
+  INTEGRATION_BLOCK,
   isQuoteNode,
+  PollAttrsSchema,
+  pollText,
   quoteCaption,
   serializeAgentMention,
   tableToMarkdown,
 } from "@reintersect/tiptap/isomorphic";
-import { Array, Either, Match, Option, Schema } from "effect";
+import { Array, DateTime, Either, Match, Option, Schema } from "effect";
 
 const BLOCK_SEPARATOR = "\n\n";
 const BULLET_MARKER = "- ";
 const QUOTE_LINE_PREFIX = "> ";
 const QUOTE_BLANK_LINE = ">";
+const INTEGRATION_BLOCK_SOURCE = "the app that owns this block";
 
 const escapeAttribute = (value: string) =>
   value
@@ -78,6 +85,36 @@ const videoMomentToken = (value: unknown) =>
       `<AssetRef ${jsxAttributes({ assetId, time: String(Math.floor(timeMs / 1000)), ...(label ? { label } : {}) })} />`,
   });
 
+const agentBlockToken = (value: unknown) =>
+  Either.match(decodeAgentBlockAttrs(value), {
+    onLeft: () => "",
+    onRight: ({ kind, id }) => `<AgentBlock ${jsxAttributes({ kind, id })} />`,
+  });
+
+const integrationBlockToMarkdown = (value: unknown) =>
+  Either.match(decodeIntegrationBlockAttrs(value), {
+    onLeft: () => "",
+    onRight: ({ blockId, appId, blockType, title, summary }) =>
+      `<IntegrationBlock ${jsxAttributes({ blockId, appId, blockType, title })} />\n${untrustedContent({ source: INTEGRATION_BLOCK_SOURCE, text: summary })}`,
+  });
+
+const pollToMarkdown = (value: unknown) =>
+  Option.match(Schema.decodeUnknownOption(PollAttrsSchema)(value), {
+    onNone: () => "",
+    onSome: (poll) => {
+      const header = [
+        `Poll ${poll.id}`,
+        poll.allowMultiple ? "multiple answers allowed" : "single choice",
+        ...Option.fromNullable(poll.closesAt).pipe(
+          Option.map((closesAt) => `deadline ${DateTime.formatIso(DateTime.unsafeMake(closesAt))}`),
+          Option.toArray,
+        ),
+      ].join("; ");
+
+      return `[${header}]\n${pollText(poll)}`;
+    },
+  });
+
 const mentionToken = (attrs: JSONContent["attrs"]) => {
   const itemType = attrs?.itemType;
   const id = attrs?.id;
@@ -87,6 +124,7 @@ const mentionToken = (attrs: JSONContent["attrs"]) => {
     const tag = serializeAgentMention({ itemType, id, label });
 
     if (tag) return tag;
+    if (itemType === "app" && label) return `@${label}`;
   }
 
   return label ?? "";
@@ -229,6 +267,9 @@ const blockToMarkdown = (node: JSONContent): string => {
   if (node.type === "video") return videoToken(node.attrs);
   if (node.type === "image") return imageToken(node.attrs);
   if (node.type === "file") return fileToken(node.attrs);
+  if (node.type === "poll") return pollToMarkdown(node.attrs);
+  if (node.type === AGENT_BLOCK) return agentBlockToken(node.attrs);
+  if (node.type === INTEGRATION_BLOCK) return integrationBlockToMarkdown(node.attrs);
   if (
     node.type === "text" ||
     node.type === "mention" ||

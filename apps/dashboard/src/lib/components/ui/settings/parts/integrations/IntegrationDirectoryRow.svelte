@@ -2,28 +2,52 @@
   import type { Component, Snippet } from "svelte";
   import type { SVGAttributes } from "svelte/elements";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { cn } from "@reintersect/ui";
 
   interface Props {
-    icon: Component<SVGAttributes<SVGSVGElement>>;
+    icon?: Component<SVGAttributes<SVGSVGElement>>;
+    leading?: Snippet;
     title: string;
     detail: string;
+    tone?: "neutral" | "warning";
     href?: string;
     onclick?: (event: MouseEvent) => void;
     muted?: boolean;
     action?: Snippet;
   }
 
-  const { icon, title, detail, href, onclick, muted = false, action }: Props = $props();
+  const {
+    icon,
+    leading,
+    title,
+    detail,
+    tone = "neutral",
+    href,
+    onclick,
+    muted = false,
+    action,
+  }: Props = $props();
 
   const Icon = $derived(icon);
   const dimmed = $derived(muted ? "text-muted-foreground" : "");
 </script>
 
 {#snippet body()}
-  <Icon class="size-6 shrink-0 {dimmed}" aria-hidden="true" />
+  {#if leading}
+    <span class="flex shrink-0" aria-hidden="true">{@render leading()}</span>
+  {:else if Icon}
+    <Icon class="size-6 shrink-0 {dimmed}" aria-hidden="true" />
+  {/if}
   <span class="min-w-0 flex-1">
     <span class="block truncate text-sm font-medium {dimmed}">{title}</span>
-    <span class="mt-px block truncate text-[13px] text-muted-foreground">{detail}</span>
+    <span
+      class={cn(
+        "mt-px block truncate text-[13px]",
+        tone === "warning" ? "text-warning" : "text-muted-foreground",
+      )}
+    >
+      {detail}
+    </span>
   </span>
 {/snippet}
 

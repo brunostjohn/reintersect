@@ -1,14 +1,18 @@
 import { internalToolkitSlug } from "@reintersect/effect/schema";
 import { readToolkitMetadata } from "@reintersect/effect/services";
 import { Effect } from "effect";
-import { createConnection } from "#ai/clientTools/createConnection.client";
+import { connectionTargetOf, createConnection } from "#ai/clientTools/createConnection.client";
 import { createClientToolHandler } from "#ai/clientTools/lib";
 
 export const handleCreateConnection = createClientToolHandler({
   toolName: "createConnection",
   tool: createConnection,
-  handler: ({ toolkitSlug }) => {
-    const providerSlug = internalToolkitSlug(toolkitSlug);
+  handler: (input) => {
+    const target = connectionTargetOf(input);
+
+    if (target.kind === "mcp") return Effect.void;
+
+    const providerSlug = internalToolkitSlug(target.toolkitSlug);
 
     return readToolkitMetadata(providerSlug).pipe(
       Effect.tap(({ name }) => Effect.annotateCurrentSpan({ "toolkit.name": name })),

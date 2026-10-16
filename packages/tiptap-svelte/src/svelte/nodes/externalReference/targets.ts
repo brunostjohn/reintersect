@@ -1,6 +1,7 @@
 import type { ExternalReferenceTarget } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import {
+  integrationReferenceTargetOf,
   parseExternalReferenceIdentifier,
   parseExternalReferenceUrl,
   parseReintersectReferenceLocation,
@@ -21,6 +22,7 @@ const connectorTargetOfAttrs = (attrs: ExternalReferenceAttrs) => {
 export const referenceTargetOfAttrs = (attrs: ExternalReferenceAttrs) => {
   if (attrs.provider === "web") return parseWebReferenceUrl(attrs.url);
   if (attrs.provider === "reintersect") return parseReintersectReferenceLocation(attrs.url);
+  if (attrs.provider === "integration") return integrationReferenceTargetOf(attrs);
 
   return connectorTargetOfAttrs(attrs);
 };

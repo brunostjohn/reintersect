@@ -1,6 +1,7 @@
 import { guestRecapFixture } from "@reintersect/recap-svelte/fixtures";
 import { QueryClient } from "@tanstack/svelte-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { INTEGRATION_BLOCK_REPLIES, integrationBlockResources } from "./viewerBlockFixtures";
 import { CHAT_ROWS, OPENING_MESSAGE } from "./viewerChatStoryFixtures";
 import {
   ViewerRequestError,
@@ -243,6 +244,20 @@ describe("viewerRepliesQuery", () => {
     expect(requestedUrls(fetch).map(({ pathname, search }) => `${pathname}${search}`)).toEqual([
       "/connect/conn_story/key_story/api/conversations/post_1/replies?around=reply_2&limit=50",
     ]);
+  });
+
+  it("keeps a shared integration block's snapshot through the wire decode", async () => {
+    const resources = integrationBlockResources(
+      "/connect/asset/conn_story/canary-key/asset_canary",
+    );
+    const page = storyReplyPage({ rows: INTEGRATION_BLOCK_REPLIES, param: {}, resources });
+    const fetch = stubFetch({ status: 200, body: page });
+
+    const data = await client().fetchInfiniteQuery(
+      viewerRepliesQuery({ apiUrl: API, fetch, postId: "post_1", around: null, ...LINK }),
+    );
+
+    expect(data.pages[0]?.resources.integrationBlocks).toEqual(resources.integrationBlocks);
   });
 
   it("reports a missing conversation instead of retrying it", async () => {

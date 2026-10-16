@@ -1829,6 +1829,40 @@ under the earlier rule (through the conversation's author only), and is rebound 
 next time someone edits it or replies in it. Nothing in the [rollout](#rollout) depends on
 rebinding them.
 
+## Integration blocks in chat
+
+A block in a chat message is hosted by the message: `IntegrationBlock.commentId` is the message,
+`teamId` its circle, and `postId` the conversation it's filed in, or `null` while it's unfiled.
+
+- **Binding.** `circleChat.send` runs `syncIntegrationBlockHost({ kind: "comment", id })` after the
+  write, like `comment.create`, so a block inserted from the composer with a circle target (and no
+  conversation) is claimed by the message, and a pasted block is cloned. An unfiled edit
+  (`editUnfiledChatMessage`) syncs too, and deleting an unfiled message announces `block.removed`
+  for the blocks of every message it deletes. `commentDocument`
+  (`apps/backend/src/apps/blocks/hostRecord.ts`) reads the circle from the message itself, so a
+  message without a conversation is a valid host.
+- **Moves.** `repointServerRows` sets the `postId` of each block and each peer workspace's
+  `IntegrationBlockMirror` to the target conversation, or `null` on an unfile, in the move's own
+  transaction. Every move, start, merge, split and the unfile before a
+  conversation delete goes through it, so an edit after a move keeps the block (`attachedHere`
+  compares `postId`) instead of cloning it, and a conversation delete leaves the blocks of its chat
+  messages alive. `post.delete` announces `block.removed` only for blocks on the post and its board
+  replies, not for blocks on messages with a stream entry.
+- **DM moves.** `dm.resolveMove` syncs every moved message, so its blocks take the clone path: the
+  circle gets fresh copies the circle's members can read, and the DM keeps its own.
+- **Reading.** Zero's `accessibleIntegrationBlock` allows a block whose message's circle the caller is
+  an active member of, and the backend's `integrationBlockVisibleTo` allows a block with a `postId`
+  or a `commentId` to the members of its circle. A block in a private command answer
+  (`invocationId`) is readable only by the member who ran the command. A block is pending (actions
+  refused) only while it has no post, chat message, direct message or invocation. Mirrors in peer
+  workspaces are read through the mirror's circle, since their `postId` is `null` for an unfiled
+  message.
+- **Validation.** `circleChat.send` runs `validateMemberDocument` (`comments`) like `comment.create`,
+  so a malformed block node is refused on both sides, and the server sync refuses a block the sender
+  can't reach.
+- **Text.** `plainTextFromContent` reads a block as its title and summary, so placement, card tasks
+  and the DM move see what a block is about.
+
 ## Search
 
 Unfiled messages are indexed in the existing `comments` index, whose tenant rule is already

@@ -1,0 +1,168 @@
+---
+title: "Apps platform"
+description: "How Reintersect apps are built: the packages, the data model, the lifecycle from create to deploy to install, and where each part lives."
+---
+
+Reintersect apps let a developer add blocks, references, slash commands, message actions, events,
+routes and an MCP server to Reintersect. An app is code the developer writes with `@reintersect/sdk`; Reintersect
+stores its manifest per version, installs it in workspaces, sends it signed deliveries, and renders
+what it answers. The customer docs are `docs-public/`; this page is the internal map. Every surface is
+behind the `integrations` PostHog flag.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| [`@reintersect/api`](/packages/api-contract) (`/apps`, `/apps/runtime`) | The wire contract: delivery envelopes and results, manifest schema, `/v0` app endpoints, error classes, block UI limits, runtime dispatch headers. |
+| [`@reintersect/jsx`](/packages/jsx) | The JSX runtime that turns components into the block UI tree. |
+| [`@reintersect/sdk`](/packages/sdk) | `createReintersectApp`, `defineBlock` and the other pieces, the app client, the CLI (`reintersect`), the testing kit and the recipes, in Promise and Effect flavours. |
+| [`create-reintersect`](/packages/create-reintersect) | Project templates. |
+| [`@reintersect/deploy-action`](/packages/deploy-action) | The `reintersect/deploy` GitHub Action. |
+| [`@reintersect/app-runtime`](/apps/app-runtime) | The Cloudflare Workers that run hosted apps. |
+| [`@reintersect/effect`](/packages/effect) (`services/apps/**`, `services/mcp/**`) | Registry, signing, deliveries, blocks, references, reach, runtime client, MCP client. |
+| [`@reintersect/tiptap`](/packages/tiptap), [`@reintersect/tiptap-svelte`](/packages/tiptap-svelte) | The `integrationBlock` atom, the block UI renderer, shared block trees for Connect and Slack. |
+| [`@reintersect/zero`](/packages/zero) | Apps, installs, block data, mirrors, approvals and publish requests for the dashboard. |
+
+The backend's `src/apps/**`, `src/public/apps/**`, `src/agentApprovals/**` and `src/mcpConnectors/**`
+are described in [Backend app](/apps/backend#apps-platform); the worker's delivery drain, events and
+agent tools in [Background jobs](/apps/background-jobs#apps-platform); the dashboard surfaces in
+[Dashboard](/apps/dashboard#apps-platform).
+
+## Data model
+
+`packages/database/prisma/apps.prisma`, `appPublishRequests.prisma` and `mcp.prisma`.
+
+| Model | Holds |
+| --- | --- |
+| `App` | An app owned by one workspace: globally unique slug, name, distribution (`Private` or `Link`), hosting (`Hosted` or `SelfHosted`), endpoint url, client id, redirect URIs, icon, owner member, `archivedAt`. |
+| `AppSecret`, `AppEnvVar` | The client secret hash and the sealed signing key (the previous key stays valid until `previousSigningKeyExpiresAt` after a rotation); sealed env vars per environment (`Preview`, `Production`). |
+| `AppVersion` | An immutable manifest per deploy, numbered per app, with its hash and access digest, status (`Preview`, `Published`, `Superseded`), author (`createdVia` `Member` or `GithubOidc`, `createdByMemberId`, GitHub repository, ref and sha), and bundle sha and compatibility date for hosted versions. |
+| `AppInstall` | `Workspace` (one live per app and workspace) or `DevMember` (one per developer and app). Status `Active`, `AwaitingReconsent`, `Suspended` or `Revoked`; the version it runs and an optional pinned version; granted scopes; delivery failure stamps. |
+| `AppInstallConfig`, `AppAuthorizationCode` | Sealed install config values; install link codes for the OAuth exchange. |
+| `AppDomain`, `AppGithubTrust` | Verified reference and MCP hosts; GitHub repositories (and optional pinned refs) that may deploy. |
+| `AppDelivery` | Every delivery, `Interactive` or `Lifecycle`, with status, attempts and response. Lifecycle rows are the outbox. |
+| `AppEventSubscription` | Per-install circle state; `circle.invited` rows are reach invitations. |
+| `AppSearchObject` | Objects for the `appObjects` search index. |
+| `AppInvocation`, `AppInvocationToken` | One run of a slash command or message action: surface, target, resolved options, status (`Running`, `Deferred`, `Answered`, `Failed`), visibility, the private answer and the public result message. The token row (server-only) holds the hashed interaction token and `respondBy`. See [App commands](/architecture/app-commands). |
+| `IntegrationBlock` and its `Data`, `ActionRef`, `ViewerValue`, `AudienceSlot`, `AudienceMember`, `Tally` tables | A placed block: host (post, reply, chat message, direct message or a private command answer), props, state, rendered tree, summary, revision, `final`, staleness; viewer inputs and vote tallies; audience slot membership. |
+| `IntegrationBlockMirror` | A peer workspace's read-only copy of a block in a connected circle. |
+| `AppPublishRequest` | An agent builder's request that an admin publish a preview version. |
+| `McpConnector`, `McpConnection`, `McpClientRegistration`, `McpWorkspaceSelection`, `AgentToolApproval` | Workspace MCP servers, members' connections, dynamic client registrations, and approval rows for agent tool calls. |
+| `ConnectorResource`, `ConnectorResourceMemberAccess` | App references (`provider: Integration`) and the members an app withheld them from or granted them to. |
+
+Database objects outside Prisma (`packages/database/src/dbObjects/appsShape.ts`): install kind and
+block host CHECKs and the partial unique index of one live workspace install per app.
+
+## Lifecycle
+
+1. **Create.** Settings → Developer → Apps (`AppsRPC.CreateApp`) or `reintersect dev`, which creates a
+   personal development app (`PUT /v0/apps/dev`) and a dev install for the member.
+2. **Develop.** `reintersect dev` syncs the manifest as a preview version for the dev install and
+   opens the [dev relay](/architecture/app-deliveries#dev-relay), so deliveries reach the local
+   server. The playground at `/dev/<appId>` renders the dev install's blocks.
+3. **Deploy.** `reintersect deploy` (or the GitHub Action with an OIDC deploy token) uploads the
+   manifest and, for hosted apps, the bundle. A preview reaches only the deploying member's dev
+   install. A production version is published and rolled to every install whose access does not
+   widen; the rest wait in `AwaitingReconsent`. See [Hosted runtime](/architecture/app-hosted-runtime).
+4. **Install.** An admin opens the install link (`/apps/install?client_id=…`), sees the access, picks
+   the workspace and fills the install config. A `Link` app can be installed in any workspace; a
+   `Private` app only in its own.
+5. **Run.** Members insert blocks, paste links, run slash commands and message actions in circle chat,
+   DMs and boards, and mention the app; agents use its tools. Commands and message actions are
+   [invocations](/architecture/app-commands): answered publicly as the app's message, privately to the
+   runner, or later through `POST /v0/invocations/respond`. App writes into chat circles
+   (`/v0/replies`, `/v0/blocks`, answers) are chat messages with a stream entry and may name only a
+   `circleId`. Every call is a signed delivery. What the app may touch is bounded by its scopes and the
+   [reach rule](/architecture/app-reach).
+6. **Uninstall or archive.** Uninstall revokes the install, clears its invitations and search
+   objects, and sends `app.uninstalled`. Archiving an app also kills its hosted scripts.
+
+## Deploys
+
+The developer API (`ReintersectAppDeveloperMiddleware`) accepts three bearers: a member API key with
+read-write access (the CLI), a `reidep_` deploy token (CI), and a `reibld_` agent builder token
+(see [Agent app builder](/architecture/app-agent-builder)). Endpoints:
+
+| Endpoint | Does |
+| --- | --- |
+| `PUT /v0/apps/dev` | Creates or syncs the member's development app and dev install (`reintersect dev`, `deploy --preview` without `--app`). |
+| `PUT /v0/apps/:appId/manifest` | Syncs a self-hosted version's manifest. |
+| `POST /v0/apps/:appId/versions` | Uploads a hosted version's bundle and manifest. |
+| `POST /v0/apps/deploy-tokens/oidc` | Exchanges a GitHub Actions OIDC token for a 15-minute deploy token. |
+
+The OIDC exchange (`apps/backend/src/apps/deploy/`) verifies the token against GitHub's keys, finds
+an `AppGithubTrust` for the repository, and marks the deploy token `previewOnly` unless the workflow
+ran on `push` or `workflow_dispatch` and the ref is the trust's pinned ref or, without a pin, the
+repository's default branch or a tag. The rule is checked again on every use of the token, and a
+preview-only token asking for production fails with `ReintersectAppDeployTargetForbiddenError`. The
+[Deploy Action](/packages/deploy-action) drives this from GitHub.
+
+## Contracts that span services
+
+- **Signing.** Deliveries follow Standard Webhooks with `whsec_` secrets (`AppWebhookSigner`); hosted
+  previews are signed with a secret derived from the app's (`previewWebhookSecrets`). Install,
+  interaction and call tokens are ES256 JWTs from `AppTokenIssuer`, published at
+  `/.well-known/reintersect/jwks.json`.
+- **Manifest validation.** `manifestSync.ts` refuses reserved names and domains, schemas over the
+  complexity budget, and an `mcp.url` on an unverified host (private apps and a hosted app's own host
+  are exempt).
+- **Access digest.** `appAccessGrants` and `widenedAppAccess` compare scopes, events, egress hosts,
+  MCP access, message actions and their context level between versions; widening is what forces
+  reconsent.
+- **Block UI.** Trees are validated against `BLOCK_UI_LIMITS` and the component schemas at render
+  time; images are rehosted; audience slots are resolved per viewer. See
+  [References](/architecture/references) for app references and
+  [Connect](/architecture/connect#app-blocks-in-connected-circles) for connected circles.
+
+## Events
+
+An install hears a lifecycle event when its manifest lists it (`manifestSubscribesTo`), it holds the
+event's read scope, and it [reaches](/architecture/app-reach) the circle. Every event goes through the
+lifecycle outbox ([App deliveries](/architecture/app-deliveries)). Events are part of the access
+digest, so a version that subscribes to a new one waits for reconsent. The type list is
+`REINTERSECT_APP_EVENT_TYPES` and the payloads are in `@reintersect/api/apps` (`lifecycle.ts`,
+`structureEvents.ts`).
+
+| Events | Produced by |
+| --- | --- |
+| `app.installed`, `app.uninstalled`, `app.reconsentRequired` | Install, uninstall and publish in the backend |
+| `block.created`, `block.removed` | `services/apps/blocks/lifecycle.ts` |
+| `reference.created`, `reference.removed` | `services/apps/references/lifecycle.ts` |
+| `post.created`, `reply.created`, `app.mentioned`, `decision.*`, `call.recapReady` | The worker's `src/apps/events/` jobs |
+| `message.filed`, `conversation.updated`, `conversation.agreed` | The worker's `src/apps/events/` jobs, from the chat structure hooks below |
+
+### Chat structure events
+
+Apps also hear the structure Reintersect derives from circle chat. These events exist only where the
+chat surface is open (`chatEventAudience`: `openCircle` with local work, so the `circle-chat` flag,
+`kind = chat` and a chat-capable circle), never in board circles or connected circles.
+
+| Event | Hooks | Job |
+| --- | --- | --- |
+| `message.filed` | Placement passes and agent-mention filing return a `filed` follow-up, which `schedulePlacementFollowUps` hands to `scheduleAppMessageFiled` (`filing: "machine"`). The person corrections in `circleChatServerMutators` (move, unfile, start, merge, split, unmerge) pass `refiled` from `placeMessages` to the backend's `scheduleAppMessageFiled` (`filing: "corrected"`). | `emit-app-message-filed-events`, keyed by the pass's `requestKey` or the correction id. One event per message whose conversation changed, never to the install that wrote the message. |
+| `conversation.updated` | `withAppCardEvents` wraps every machine card write in `applyCardChanges` (both card lanes, the line retry, status events and the Quiet sweep). `withAppConversationUpdate` wraps the person's `setStatus` and `renameConversation`. | `emit-app-conversation-updated-events`, delayed 30 s with BullMQ deduplication `app-conversation-updated:{postId}` (29 s TTL, the first payload wins). The payload holds the card's baseline (title, line, phase, status label, Waiting on) from before the window's first change. The job sends the latest card with `changed` against that baseline, and nothing when no visible field changed. `source` is `person` when a person set a changed field (`titleSource`, `phaseSource`). `revision` is the card's `revision` at send time; apps keep the highest per conversation and drop lower ones. A person's status or rename and phase-only machine changes keep the revision, so equal revisions still apply. |
+| `conversation.agreed` | `withAppCardEvents` when the card's agreed statement or proposal message changes (`source: "machine"`, which covers call agreed items), and `confirmAgreed` (`source: "person"`). | `emit-app-conversation-agreed-events`, keyed `{postId}-{revision}` or the correction id. The payload carries the card `revision` (after the recording update, or as it stood when a person confirmed). Dismissals send nothing. |
+
+The worker hooks reach the queue through `CircleChatScheduling` with `Effect.serviceOption`, skip
+workspaces with no live install, and log a failed enqueue without failing the write. The backend
+hooks check for a live install inside the mutation and schedule after commit. The card snapshot and
+baseline helpers are `loadAppConversationSnapshots`, `appConversationBaseline` and
+`changedConversationFields` in `services/apps/events`. Deleting a conversation unfiles its messages
+without a `message.filed` event. Delivery is not a product outcome, so these events capture no
+analytics.
+
+## Analytics
+
+Server-side captures (PostHog), all with `app_id` and an `install_kind` where an install is involved:
+
+| Area | Events |
+| --- | --- |
+| Registry and deploys | `app_created`, `app_preview_published`, `app_version_published`, `app_hosted_deployed` |
+| Installs | `app_installed`, `app_install_denied`, `app_reconsent_required`, `app_reconsent_approved`, `app_uninstalled` |
+| Deliveries | `app_delivery_dead_lettered`, `app_install_deliveries_disabled` |
+| Blocks and references | `integration_block_inserted`, `integration_block_action_committed`, `integration_block_action_failed`, `integration_block_value_set`, `integration_reference_resolved` |
+| Commands, message actions and memories | `app_command_run`, `app_command_failed`, `app_message_action_run` (with `context` and `visibility`), `app_message_action_failed`, `app_memory_written` |
+| Agent builder | `app_preview_tried`, `app_publish_proposed`, `app_publish_decided` |
+| Agent tools and MCP | `agent_tool_approval_decided`, `agent_tool_input_resolved`, `mcp_connector_added`, `mcp_connector_removed`, `mcp_connection_connected`, `mcp_connection_failed`, `mcp_connection_disconnected`, `mcp_tool_call_completed`, `composio_tool_call_completed` |
+
+These match the contract's event list; `mcp_connection_disconnected` is an addition.

@@ -22,7 +22,8 @@
     "@effect/platform": "catalog:effect",
     "@reintersect/sdk": "workspace:*",
     "effect": "catalog:effect",
-    "@effect/platform-bun": "catalog:effect"
+    "@effect/platform-bun": "catalog:effect",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@effect/language-service": "catalog:effect",

@@ -77,6 +77,30 @@ const openSeededConversation = async () => {
     .withTimeout(HYDRATION_TIMEOUT);
 };
 
+const BLOCKS_PLAYGROUND_POSTS = {
+  poll: "blocksplaypost0100000000",
+  approval: "blocksplaypost0200000000",
+  pullRequest: "blocksplaypost0300000000",
+  closedVote: "blocksplaypost0400000000",
+};
+
+const revealInPost = async (matcher) => {
+  await waitFor(element(matcher).atIndex(0)).toExist().withTimeout(HYDRATION_TIMEOUT);
+  if (await becomesVisible(matcher, 1000)) return;
+  await waitFor(element(matcher).atIndex(0))
+    .toBeVisible()
+    .whileElement(REPLIES_LIST)
+    .scroll(200, "down", Number.NaN, 0.5);
+};
+
+const openBlocksPlaygroundPost = async (key, blockTitle) => {
+  await ensureHome();
+  await device.openURL({
+    url: `com.reintersect.mobile:///conversation/${BLOCKS_PLAYGROUND_POSTS[key]}`,
+  });
+  await revealInPost(by.text(blockTitle));
+};
+
 const replyCardFor = (text) =>
   by.type("RNIContextMenuView").withDescendant(by.text(text)).withAncestor(REPLIES_LIST);
 
@@ -220,11 +244,13 @@ module.exports = {
   deleteOwnReply,
   openCircleSettings,
   openComposerFromAccessory,
+  openBlocksPlaygroundPost,
   openFrens,
   openPersonThread,
   openSeededConversation,
   openSettings,
   postReply,
+  revealInPost,
   signOut,
   switchWorkspace,
 };

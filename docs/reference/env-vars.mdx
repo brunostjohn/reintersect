@@ -303,6 +303,22 @@ rotated token or secret is written to both, then the Backend and Worker are rede
 the bot token in the Developer Portal disconnects the live Gateway until the worker restarts with
 the new value.
 
+### Apps platform
+
+Every value here is a secret read with `Config.redacted` and never logged. The backend and the worker
+both need the signing and encryption keys, since either may deliver, seal or open app secrets. See
+[Apps platform](/architecture/apps-platform).
+
+| Variable | Use |
+| --- | --- |
+| `APP_SECRETS_ENCRYPTION_KEY` | Canonical base64 for 32 bytes. `AppSecretsEncryption` seals app signing secrets, env vars, install config secrets, MCP tokens and connector tokens as AES-256-GCM envelopes with it. |
+| `REINTERSECT_APP_JWT_PRIVATE_KEY` | An ES256 private JWK (`kty: "EC"`, `crv: "P-256"`, `alg: "ES256"`, `use: "sig"`, `kid`). Signs install, interaction and call tokens; its public half is served at `/.well-known/reintersect/jwks.json`. |
+| `APP_DISPATCH_HMAC_KEY` | Canonical base64 for 32 bytes. Signs dispatch requests to the hosted app runtime. The same value is a wrangler secret on both runtime Workers. |
+| `APP_RUNTIME_CALLBACK_KEY` | Canonical base64 for 32 bytes. Verifies the runtime's callbacks (egress credentials, inbound targets, logs). The same value is a wrangler secret on both runtime Workers. |
+| `MCP_CLIENT_PRIVATE_KEY` | An ES256 private JWK that signs Reintersect's `private_key_jwt` client assertions to MCP authorization servers. |
+| `CLOUDFLARE_APPS_API_TOKEN` | Backend only. Cloudflare API token for the Workers for Platforms namespace and the bundle bucket. A missing value fails hosted deploys with `AppRuntimeConfigurationError`, not boot. |
+| `CLOUDFLARE_ACCOUNT_ID` | Backend only. The Cloudflare account that owns the namespace. |
+
 ## Chat import
 
 The chat import reads one OAuth application per provider and environment. The Slack names predate

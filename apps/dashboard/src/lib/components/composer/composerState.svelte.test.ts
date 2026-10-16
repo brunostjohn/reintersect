@@ -49,4 +49,14 @@ describe("composerState", () => {
     expect(composerState.takePendingSavedDraftId()).toBe("draft-2");
     expect(composerState.takePendingSavedDraftId()).toBeNull();
   });
+
+  it("hands a content seed to the next working session once", () => {
+    const content = { type: "doc", content: [{ type: "paragraph" }] };
+
+    composerState.openFrom({ entrypoint: "agent_block", circleId: "circle-1", content });
+
+    expect(composerState.takePendingCircleId()).toBe("circle-1");
+    expect(composerState.takePendingContent()).toEqual(content);
+    expect(composerState.takePendingContent()).toBeNull();
+  });
 });

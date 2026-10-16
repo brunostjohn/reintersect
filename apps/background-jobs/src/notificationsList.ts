@@ -5,6 +5,7 @@ import { Channel, Effect, Sink, Stream } from "effect";
 import { NodeInspectSymbol } from "effect/Inspectable";
 import { AgentChangesReadyNotification } from "#notifications/agentChangesReady";
 import { AgentToolApprovalNotification } from "#notifications/agentToolApproval";
+import { AppPublishRequestedNotification } from "#notifications/appPublishRequested";
 import { CallMissedNotification } from "#notifications/callMissed";
 import { CallMovedNotification } from "#notifications/callMoved";
 import { CallNudgeNotification } from "#notifications/callNudge";
@@ -41,6 +42,7 @@ import {
   PostActivityNotification,
   PostDecidedNotification,
 } from "#notifications/index";
+import { IntegrationBlockNotifyNotification } from "#notifications/integrationBlockNotify";
 import { MoveRequestedNotification } from "#notifications/moveRequested";
 import { PromiseDueNotification } from "#notifications/promiseDue";
 import { WorkspaceIntegrationNeedsReconnectNotification } from "#notifications/workspaceIntegrationNeedsReconnect";
@@ -52,6 +54,7 @@ export const notifications = [
   AgentNeedsAttentionNotification,
   AgentNeedsAttentionSharedNotification,
   AgentTaskOutcomeNotification,
+  AppPublishRequestedNotification,
   CallMissedNotification,
   CallMovedNotification,
   CallNudgeNotification,
@@ -66,6 +69,7 @@ export const notifications = [
   ConnectConversionReminderNotification,
   CounterpartPromiseOverdueNotification,
   AppStreamActivityNotification,
+  IntegrationBlockNotifyNotification,
   NewDirectMessageNotification,
   NewPostNotification,
   PersonMentionedInPostNotification,

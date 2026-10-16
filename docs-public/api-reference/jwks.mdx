@@ -1,0 +1,25 @@
+---
+title: "Signing keys"
+sidebarTitle: "Signing keys"
+description: "The public keys for Reintersect-signed call tokens."
+api: "GET /.well-known/reintersect/jwks.json"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+Returns the JSON Web Key Set with the public ES256 keys that Reintersect signs per-call tokens with,
+for MCP servers that use `auth: "reintersect"`. It needs no credential, and responses are cached for
+five minutes (`cache-control: public, max-age=300`).
+
+```json
+{
+  "keys": [
+    { "kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "kid": "…", "x": "…", "y": "…" }
+  ]
+}
+```
+
+`verifyReintersectToken` from `@reintersect/sdk/mcp` fetches and caches these for you. See
+[MCP authentication](/mcp/authentication#reintersect-signed-tokens).

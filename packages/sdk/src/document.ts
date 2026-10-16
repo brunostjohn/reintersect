@@ -1,12 +1,15 @@
 import type { ReintersectDocument, ReintersectFileUpload } from "@reintersect/api";
 import type { ReintersectElement } from "@reintersect/jsx";
-import type { ReintersectDocumentInput, ReintersectDocumentNode } from "@reintersect/jsx/internal";
+import type {
+  ReintersectDocumentInput,
+  ReintersectDocumentNode,
+  ReintersectRenderFamily,
+} from "@reintersect/jsx/internal";
 import type { ReintersectPendingAsset } from "./types";
 import { ReintersectDocumentSchema } from "@reintersect/api";
 import {
   inspectReintersectDocumentInput,
   isReintersectElement,
-  isReintersectElementFromAnotherRuntime,
   renderReintersect,
 } from "@reintersect/jsx/internal";
 import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
@@ -135,6 +138,7 @@ const validateAsset = (asset: ReintersectPendingAsset) => {
 };
 
 interface PrepareReplyDocumentOptions<E, R> {
+  readonly family?: ReintersectRenderFamily;
   readonly strict?: boolean;
   readonly upload: (asset: ReintersectPendingAsset) => Effect.Effect<ReintersectFileUpload, E, R>;
 }
@@ -163,25 +167,13 @@ export const prepareReplyDocument = Effect.fn("ReintersectDocument.prepare")(fun
   content: ReintersectDocument | ReintersectElement,
   options: PrepareReplyDocumentOptions<E, R>,
 ) {
-  const { strict, upload } = options;
-  const renderOptions = strict === undefined ? {} : { strict };
-  return yield* Effect.if(isReintersectElementFromAnotherRuntime(content), {
-    onFalse: () =>
-      Effect.if(isReintersectElement(content), {
-        onFalse: () => decodeRawDocument(content),
-        onTrue: () =>
-          renderReintersect(content as ReintersectElement, renderOptions).pipe(
-            Effect.flatMap((input) => prepareRenderedDocument(input, upload)),
-          ),
-      }),
+  const { family = "async", strict, upload } = options;
+  const renderOptions = strict === undefined ? { family } : { family, strict };
+  return yield* Effect.if(isReintersectElement(content), {
+    onFalse: () => decodeRawDocument(content),
     onTrue: () =>
-      Effect.fail(
-        new ReintersectSdkInvalidInputError({
-          ...reintersectSdkErrorFields(
-            "The document was created by a different SDK entrypoint family.",
-            ["content"],
-          ),
-        }),
+      renderReintersect(content as ReintersectElement, renderOptions).pipe(
+        Effect.flatMap((input) => prepareRenderedDocument(input, upload)),
       ),
   });
 });

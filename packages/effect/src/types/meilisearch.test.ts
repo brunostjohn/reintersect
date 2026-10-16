@@ -321,6 +321,33 @@ describe("Meilisearch index definitions", () => {
     expect(textDocumentTemplate("calls")).not.toContain("circleIds");
   });
 
+  it("keeps app object readership filterable but never displayed or embedded", () => {
+    const appObjects = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "appObjects",
+    );
+
+    if (!appObjects) throw new Error("Missing appObjects index definition");
+
+    expect(appObjects.settings.filterableAttributes).toEqual(
+      expect.arrayContaining([
+        "orgId",
+        "appId",
+        "installId",
+        "installKind",
+        "devMemberId",
+        "visibility",
+        "circleIds",
+      ]),
+    );
+    expect(appObjects.settings.searchableAttributes).toEqual(["title", "subtitle", "body"]);
+    expect(appObjects.settings.displayedAttributes).not.toContain("circleIds");
+    expect(appObjects.settings.displayedAttributes).not.toContain("devMemberId");
+    expect(appObjects.settings.foreignKeys).toBeUndefined();
+    expect(textDocumentTemplate("appObjects")).toMatch(new RegExp(`^${DOCUMENT_PREFIX}`));
+    expect(textDocumentTemplate("appObjects")).toContain("{{doc.title}}");
+    expect(textDocumentTemplate("appObjects")).not.toContain("circleIds");
+  });
+
   it("keeps agent conversation readership filterable but never displayed or embedded", () => {
     const agentConversations = MEILISEARCH_INDEX_DEFINITIONS.find(
       (definition) => definition.name === "agentConversations",
@@ -400,6 +427,41 @@ describe("Meilisearch index definitions", () => {
     ]);
     expect(assets.settings.displayedAttributes).toContain("summary");
     expect(assets.settings.displayedAttributes).toContain("summaryShort");
+  });
+
+  it("filters connector tools by runnability and keeps their input schema display-only", () => {
+    const connectorTools = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "connectorTools",
+    );
+
+    if (!connectorTools) throw new Error("Missing connectorTools index definition");
+
+    expect(connectorTools.settings.filterableAttributes).toEqual([
+      "id",
+      "source",
+      "toolkit",
+      "organizationId",
+      "connectorId",
+      "deprecated",
+      "readOnly",
+      "requiresApproval",
+      "noAuth",
+    ]);
+    expect(connectorTools.settings.searchableAttributes).toEqual([
+      "name",
+      "description",
+      "toolkitName",
+      "argumentNames",
+      "tags",
+    ]);
+    expect(connectorTools.settings.displayedAttributes).toContain("inputSchemaJson");
+    expect(connectorTools.settings.searchableAttributes).not.toContain("inputSchemaJson");
+    expect(connectorTools.settings.pagination?.maxTotalHits).toBeGreaterThanOrEqual(1000);
+    expect(textDocumentTemplate("connectorTools")).toMatch(new RegExp(`^${DOCUMENT_PREFIX}`));
+    expect(textDocumentTemplate("connectorTools")).toContain("{{doc.name}}");
+    expect(textDocumentTemplate("connectorTools")).toContain("{{doc.argumentText | truncatewords");
+    expect(connectorTools.settings.displayedAttributes).toContain("argumentText");
+    expect(textDocumentTemplate("connectorTools")).not.toContain("inputSchemaJson");
   });
 
   it("filters asset parts by the asset readership without hydrating their file", () => {

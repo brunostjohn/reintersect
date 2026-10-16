@@ -17,12 +17,23 @@ import { HarnessDisabledError, HarnessSandboxUnavailableError } from "@reinterse
 import {
   HarnessCredentialBrokerError,
   PosthogService,
+  readAppBuilderToken,
   UserModelCredentialsProvider,
   VercelSandboxOperationFailedError,
 } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
 import { agentRecallTokenHash } from "@reintersect/effect/utils";
-import { Deferred, Duration, Effect, Fiber, Layer, Option, Record, TestClock } from "effect";
+import {
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Record,
+  Redacted,
+  TestClock,
+} from "effect";
 import { vi } from "vitest";
 import { CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
@@ -56,6 +67,14 @@ vi.mock("@reintersect/effect/services", async (importOriginal) => {
         }),
       ),
   };
+});
+
+const appBuilder = vi.hoisted(() => ({ enabled: false }));
+
+vi.mock("#ai/tools/appBuilder/access", async () => {
+  const effect = await import("effect");
+
+  return { appBuilderEnabled: () => effect.Effect.sync(() => appBuilder.enabled) };
 });
 
 const REAL_TOKEN = "real-subscription-token";
@@ -693,6 +712,60 @@ describe("openHarnessTurn", () => {
       expect(Record.values(test.environments[0] ?? {})).not.toContain(token);
     }).pipe(Effect.provide(test.layer));
   });
+
+  it.effect(
+    "brokers an app builder token on the developer API path only, and revokes it with the turn",
+    () => {
+      const test = fixture();
+
+      return Effect.gen(function* () {
+        appBuilder.enabled = true;
+
+        const during = yield* Effect.scoped(
+          openHarnessTurn(OPTIONS).pipe(
+            Effect.zipRight(
+              Effect.suspend(() => {
+                const rule = test.added
+                  .flat()
+                  .find(({ match }) => JSON.stringify(match.path) === '{"startsWith":"/v0/apps"}');
+
+                return readAppBuilderToken(
+                  Redacted.make(
+                    (rule?.transform.headers.authorization ?? "").replace(/^Bearer /u, ""),
+                  ),
+                ).pipe(Effect.map((grant) => ({ rule, grant })));
+              }),
+            ),
+          ),
+        ).pipe(Effect.ensuring(Effect.sync(() => (appBuilder.enabled = false))));
+        const token = Redacted.make(
+          (during.rule?.transform.headers.authorization ?? "").replace(/^Bearer /u, ""),
+        );
+
+        expect(test.environments[0]).toMatchObject({
+          REINTERSECT_API_KEY: RECALL_ENVIRONMENT.REINTERSECT_API_KEY,
+          REINTERSECT_BASE_URL: RECALL_ENVIRONMENT.REINTERSECT_API_URL,
+        });
+        expect(during.rule?.match.headers).toStrictEqual([
+          {
+            key: { exact: "authorization" },
+            value: { exact: `Bearer ${RECALL_ENVIRONMENT.REINTERSECT_API_KEY}` },
+          },
+        ]);
+        expect(Redacted.value(token)).toMatch(/^reibld_/u);
+        expect(Record.values(test.environments[0] ?? {})).not.toContain(Redacted.value(token));
+        expect(during.grant).toStrictEqual(
+          Option.some({
+            memberId: OPTIONS.user.memberId,
+            userId: OPTIONS.user.userId,
+            workspaceId: OPTIONS.user.orgId,
+            conversationId: OPTIONS.conversationId,
+          }),
+        );
+        expect(yield* readAppBuilderToken(token)).toStrictEqual(Option.none());
+      }).pipe(Effect.provide(test.layer));
+    },
+  );
 
   it.effect(
     "gives the agent's shell a GitHub placeholder and swaps the real token in only on GitHub requests",

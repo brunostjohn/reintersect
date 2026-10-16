@@ -8,6 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emojiColourMapOf } from "./reactionColourMaps";
 import ViewerConversationHost from "./ViewerConversationHost.test.svelte";
 import {
+  CANARY_ASSET_ID,
+  INTEGRATION_BLOCK_REPLIES,
+  integrationBlockResources,
+} from "./viewerBlockFixtures";
+import {
   CALL_THREAD,
   CALLS_CONVERSATION,
   ENDED_CALL,
@@ -253,6 +258,33 @@ describe("ViewerConversation on the server", () => {
     expect(body).toContain(YOUTUBE_EMBED.url);
     expect(body).not.toContain("<iframe");
     expect(body).not.toContain('aria-busy="true"');
+  });
+
+  it("renders a shared integration block read-only, with its keyed image and its counts", () => {
+    const canary = `/connect/asset/conn_story/canary-key/${CANARY_ASSET_ID}`;
+    const body = renderBody({
+      pages: [
+        replyPage(INTEGRATION_BLOCK_REPLIES, { resources: integrationBlockResources(canary) }),
+      ],
+    });
+
+    expect(body).toContain("Canary has been healthy for 30 minutes.");
+    expect(body).toContain("Open in Vercel");
+    expect(body).not.toContain("Promote");
+    expect(body).toContain(`src="https://api.test${canary}"`);
+    expect(body).toContain(m.integration_blocks_interactive_choice_count({ count: 3 }));
+    expect(body).toContain(m.integration_blocks_frame_attribution({ app: "Acme Deploys" }));
+    expect(body).toContain(
+      m.integration_blocks_frame_attribution_workspace({
+        app: "Rocicorp Deploys",
+        workspace: "Rocicorp",
+      }),
+    );
+    expect(body).toContain("QA signed off on Friday.");
+    expect(body).toContain("Ship after the Monday standup.");
+    expect(body).toContain(m.common_labels_state_closed());
+    expect(body).toContain("Checkout errors in eu-west are back to normal.");
+    expect(body).not.toContain(m.integration_blocks_load_failed());
   });
 
   it("points keyed avatars and assets at the backend the browser calls", () => {

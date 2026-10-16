@@ -45,6 +45,7 @@ vi.mock("@reintersect/tiptap-svelte", () => ({
     editor: { commands: { attachFile: () => undefined } },
   }),
   getContentStatus: () => ({ ready: true }),
+  setIntegrationInsertTarget: () => undefined,
   trimJsonContent: (content: JSONContent) => content,
 }));
 

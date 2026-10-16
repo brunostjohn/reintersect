@@ -12,7 +12,7 @@ import { isSafeLink } from "./linkSafety";
 const attributesOf = (occurrence: DocumentNodeOccurrence) =>
   Effect.succeed(occurrence.node.attrs).pipe(
     Effect.filterOrFail(isRecord, () =>
-      invalidDocument([...occurrence.path, "attrs"], "invalid-attributes"),
+      invalidDocument({ path: [...occurrence.path, "attrs"], reason: "invalid-attributes" }),
     ),
   );
 
@@ -24,7 +24,10 @@ const inspectLink = (mark: unknown, path: ReadonlyArray<string | number>) =>
     const href = attributes?.href;
 
     if (typeof href !== "string" || href.trim().length === 0) {
-      return yield* invalidDocument([...path, "attrs", "href"], "invalid-attributes");
+      return yield* invalidDocument({
+        path: [...path, "attrs", "href"],
+        reason: "invalid-attributes",
+      });
     }
     if (!isSafeLink(href)) {
       return yield* new ReintersectApiUnsafeLinkError({

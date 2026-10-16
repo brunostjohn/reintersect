@@ -76,6 +76,8 @@ export const canAccessFile = Effect.fn("reintersectApi.files.canAccess")(functio
         Match.when("Message", () => Effect.succeed(false)),
         Match.when("PostDraft", () => Effect.succeed(false)),
         Match.when("ChatArchive", () => Effect.succeed(false)),
+        Match.when("IntegrationBlock", () => Effect.succeed(false)),
+        Match.when("IntegrationBlockMirror", () => Effect.succeed(false)),
         Match.exhaustive,
       ),
   }).pipe(

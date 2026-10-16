@@ -58,6 +58,7 @@ export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
     "**/.storybook/**",
   ]),
   scanRoot("packages/tiptap-svelte/src", ["stories/**", "**/harness*/**", "**/*Fixtures.ts"]),
+  scanRoot("packages/tiptap/src/isomorphic/blockUiView", []),
   scanRoot("packages/tiptap/src/react-native", ["**/*Fixtures.ts"]),
   scanRoot("packages/ui-react-native/components", []),
   scanRoot("packages/ui-react-native/constants", []),
@@ -125,6 +126,7 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/circleChat/proactive/sameTopic.ts",
   "apps/background-jobs/src/circleChat/proactive/stuck.ts",
   "apps/background-jobs/src/notifications/agentToolApproval.ts",
+  "apps/background-jobs/src/ai/tools/appBuilder/tryApproval.ts",
   "apps/background-jobs/src/notifications/agentChangesReady.ts",
   "apps/background-jobs/src/notifications/circleChat/agreed.ts",
   "apps/background-jobs/src/notifications/promiseDue.ts",
@@ -133,6 +135,8 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/notifications/dmAgentReplied.ts",
   "apps/background-jobs/src/notifications/conversationMovedFromDm.ts",
   "apps/background-jobs/src/home/briefTemplates.ts",
+  "apps/background-jobs/src/notifications/integrationBlockNotifyContent.ts",
+  "apps/background-jobs/src/notifications/appPublishRequested.ts",
 ];
 
 export const isScanned = (root: ScanRoot, relative: string) =>

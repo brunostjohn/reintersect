@@ -386,7 +386,7 @@ jobs:
     timeout-minutes: 20
     needs: [optimize_ci, plan-unit-tests]
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft && github.actor != 'dependabot[bot]' && needs.plan-unit-tests.result == 'success' && fromJSON(needs.plan-unit-tests.outputs.jobs).build }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
@@ -1445,6 +1445,7 @@ jobs:
           PROJECTS: ${{ steps.detect.outputs.projects }}
         run: >-
           node .github/scripts/typecheck-group.mjs 8
+          apps/app-runtime
           apps/desktop
           apps/motion-videos
           apps/preview-url-proxy
@@ -1455,7 +1456,9 @@ jobs:
           packages/chat-import
           packages/chat-structuring
           packages/copy
+          packages/create-reintersect
           packages/decisions
+          packages/deploy-action
           packages/dev-stack
           packages/discord-export
           packages/drizzle-prisma-generator

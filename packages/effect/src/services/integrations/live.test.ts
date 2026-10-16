@@ -9,6 +9,7 @@ import { Composio } from "#services/composio/index";
 import { Integrations } from "#services/integrations/context";
 import { IntegrationsLive } from "#services/integrations/live";
 import { RedisClientService } from "#services/redis";
+import { AppSecretsEncryptionTestLayer } from "#testFixtures/appSecretsEncryption";
 
 const MEMBER_ID = "mbr_fanout";
 const CONNECTION_ID = "conn_github";
@@ -59,6 +60,7 @@ const prismaLayer = (reads: Reads) =>
   } as unknown as PrismaService);
 
 const unusedRefreshServices = Layer.mergeAll(
+  AppSecretsEncryptionTestLayer,
   Layer.succeed(RedisClientService, {} as unknown as RedisClientService),
   Layer.succeed(Composio, {} as unknown as Composio),
   Layer.succeed(HttpClient.HttpClient, {} as HttpClient.HttpClient),

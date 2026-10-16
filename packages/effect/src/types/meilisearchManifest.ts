@@ -16,6 +16,8 @@ export const MeiliIndexNameSchema = Schema.Literal(
   "importedMessages",
   "calls",
   "directMessages",
+  "appObjects",
+  "connectorTools",
 );
 
 const StringArraySchema = Schema.mutable(Schema.Array(Schema.String));
@@ -23,6 +25,7 @@ const StringArraySchema = Schema.mutable(Schema.Array(Schema.String));
 const MeilisearchIndexSettingsSchema = Schema.Struct({
   displayedAttributes: StringArraySchema,
   distinctAttribute: Schema.optional(Schema.String),
+  faceting: Schema.optional(Schema.Struct({ maxValuesPerFacet: Schema.Number })),
   filterableAttributes: StringArraySchema,
   foreignKeys: Schema.optional(
     Schema.mutable(
@@ -36,6 +39,7 @@ const MeilisearchIndexSettingsSchema = Schema.Struct({
       ),
     ),
   ),
+  pagination: Schema.optional(Schema.Struct({ maxTotalHits: Schema.Number })),
   searchableAttributes: StringArraySchema,
   sortableAttributes: StringArraySchema,
   stopWords: Schema.optional(StringArraySchema),
@@ -123,5 +127,7 @@ export const MeilisearchIndexDefinitionsSchema = Schema.mutable(
     makeMeilisearchIndexDefinitionSchema("importedMessages", "importedMessages-text"),
     makeMeilisearchIndexDefinitionSchema("calls", "calls-text"),
     makeMeilisearchIndexDefinitionSchema("directMessages", "directMessages-text"),
+    makeMeilisearchIndexDefinitionSchema("appObjects", "appObjects-text"),
+    makeMeilisearchIndexDefinitionSchema("connectorTools", "connectorTools-text"),
   ),
 );

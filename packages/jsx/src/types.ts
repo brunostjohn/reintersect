@@ -4,12 +4,11 @@ import type {
   ReintersectMimeType,
 } from "./documentValues.generated";
 
-declare const reintersectElementBrand: unique symbol;
 declare const reintersectDocumentInputBrand: unique symbol;
 
 /** An opaque authoring value produced by Reintersect JSX components. */
 export interface ReintersectElement {
-  readonly [reintersectElementBrand]: true;
+  readonly "~reintersect/element": true;
 }
 
 /** A rendered in-memory document that may still contain binary asset sources. */

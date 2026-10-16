@@ -136,7 +136,6 @@
   "settings_user_api_keys_delete_failed_toast": "Couldn't delete the API key",
   "settings_user_api_keys_delete_key": "Delete key",
   "settings_user_api_keys_delete_title": "Delete API key?",
-  "settings_user_api_keys_deleted_toast": "API key deleted",
   "settings_user_api_keys_expires_on": "Expires {date}",
   "settings_user_api_keys_filter_active": "Active",
   "settings_user_api_keys_filter_any_access": "Any access",

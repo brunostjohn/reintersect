@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ConnectorResourceIntegrationDetailsSchema,
   ConnectorResourceReintersectDetailsSchema,
   ConnectorResourceWebDetailsSchema,
 } from "#schema/connectorResources";
@@ -29,5 +30,23 @@ describe("withCarriedIdentifiers", () => {
         reintersect,
       ),
     ).toStrictEqual(reintersect);
+  });
+
+  it("keeps an app reference's stored revision when a resolve brings none", () => {
+    const stored = { _tag: "integration", version: 3, access: "granted", revision: 5 };
+    const resolved = ConnectorResourceIntegrationDetailsSchema.make({
+      version: 3,
+      access: "granted",
+      visibility: "public",
+    });
+    const pushed = ConnectorResourceIntegrationDetailsSchema.make({
+      version: 3,
+      access: "granted",
+      revision: 6,
+    });
+
+    expect(withCarriedIdentifiers(stored, resolved)).toStrictEqual({ ...resolved, revision: 5 });
+    expect(withCarriedIdentifiers(stored, pushed)).toStrictEqual(pushed);
+    expect(withCarriedIdentifiers({ _tag: "integration" }, resolved)).toStrictEqual(resolved);
   });
 });

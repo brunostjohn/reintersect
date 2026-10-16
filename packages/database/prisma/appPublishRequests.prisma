@@ -1,0 +1,35 @@
+enum AppPublishRequestStatus {
+  Pending
+  Approved
+  Declined
+  Superseded
+}
+
+model AppPublishRequest {
+  id                  String                  @id @default(cuid())
+  appId               String
+  app                 App                     @relation(fields: [appId], references: [id], onDelete: Cascade)
+  versionId           String
+  version             AppVersion              @relation("AppPublishRequestVersion", fields: [versionId], references: [id], onDelete: Cascade)
+  organizationId      String
+  organization        Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requestedByMemberId String
+  requestedByMember   Member                  @relation("AppPublishRequestRequestedBy", fields: [requestedByMemberId], references: [id], onDelete: Cascade)
+  conversationId      String?
+  toolCallId          String?
+  status              AppPublishRequestStatus @default(Pending)
+  decidedByMemberId   String?
+  decidedByMember     Member?                 @relation("AppPublishRequestDecidedBy", fields: [decidedByMemberId], references: [id], onDelete: SetNull)
+  decidedAt           DateTime?
+  publishedVersionId  String?
+  publishedVersion    AppVersion?             @relation("AppPublishRequestPublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@index([organizationId, status])
+  @@index([appId, status])
+  @@index([versionId])
+  @@index([requestedByMemberId])
+  @@index([decidedByMemberId])
+  @@index([publishedVersionId])
+}

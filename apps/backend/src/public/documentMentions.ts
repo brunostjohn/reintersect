@@ -1,5 +1,4 @@
-import type { ReintersectApiPrincipal } from "@reintersect/api";
-import type { MentionOccurrence } from "./types";
+import type { DocumentAccessScope, MentionOccurrence } from "./types";
 import {
   ReintersectApiCircleMentionUnavailableError,
   ReintersectApiMentionUnavailableError,
@@ -44,8 +43,8 @@ const unavailableMention = Effect.fn("reintersectApi.document.unavailableMention
 );
 
 export const resolveDocumentMentions = Effect.fn("reintersectApi.document.resolveMentions")(
-  function* (occurrences: ReadonlyArray<MentionOccurrence>, principal: ReintersectApiPrincipal) {
-    const lookups = yield* loadDocumentMentionLookups(occurrences, principal);
+  function* (occurrences: ReadonlyArray<MentionOccurrence>, scope: DocumentAccessScope) {
+    const lookups = yield* loadDocumentMentionLookups(occurrences, scope);
 
     const entries = yield* Effect.forEach(occurrences, (occurrence) => {
       const metadata = Match.value(occurrence).pipe(

@@ -58,6 +58,7 @@ const resources = (quoted: ReadonlyArray<string>): ConnectViewResources => ({
   chat: {},
   screenStudio: {},
   calls: {},
+  integrationBlocks: {},
 });
 
 const replyQuote = (id: string, excerpt: string) => ({

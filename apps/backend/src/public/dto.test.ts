@@ -34,6 +34,7 @@ describe("public document responses", () => {
           },
           appStream: null,
           sourcePeer: null,
+          appInstall: null,
         },
         authorId: "member-id",
         content: {
@@ -91,6 +92,7 @@ describe("public document responses", () => {
           avatarToolkitSlug: "github",
         },
         sourcePeer: null,
+        appInstall: null,
       });
 
       expect(author).toEqual({
@@ -138,6 +140,7 @@ describe("public document responses", () => {
           member: null,
           appStream: null,
           sourcePeer: null,
+          appInstall: null,
         },
         authorId: CIRCLE_AGENT_ACTOR_ID,
         content,
@@ -176,6 +179,7 @@ describe("public document responses", () => {
           member: null,
           appStream: null,
           sourcePeer: null,
+          appInstall: null,
         },
         authorId: CIRCLE_AGENT_ACTOR_ID,
         content,
@@ -206,6 +210,7 @@ describe("public document responses", () => {
           displayName: "Rocicorp Slack",
           avatarUrl: null,
         },
+        appInstall: null,
       });
 
       expect(author).toEqual({
@@ -232,6 +237,7 @@ describe("public document responses", () => {
           member: null,
           appStream: null,
           sourcePeer: null,
+          appInstall: null,
         },
         commentCount: 3,
         content: { content: [{ type: "paragraph" }], type: "doc" },
@@ -264,6 +270,32 @@ describe("public document responses", () => {
       expect(written.title).toEqual({
         content: [{ content: [{ text: "Planning", type: "text" }], type: "paragraph" }],
         type: "doc",
+      });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("names an installed app author without a stream", () =>
+    Effect.gen(function* () {
+      const author = yield* toReintersectAuthor({
+        id: "actor-install",
+        kind: "app",
+        displayName: "Old name",
+        avatarUrl: null,
+        externalWorkspaceName: null,
+        member: null,
+        appStream: null,
+        sourcePeer: null,
+        appInstall: {
+          app: { id: "app-1", name: "Acme Deploys", slug: "acme-deploys", iconAssetId: null },
+        },
+      });
+
+      expect(author).toEqual({
+        id: "actor-install",
+        kind: "app",
+        displayName: "Acme Deploys",
+        avatarUrl: null,
+        appStream: null,
       });
     }).pipe(Effect.provide(S3TestLayer)),
   );

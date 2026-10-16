@@ -33,6 +33,7 @@ export const ConnectorResourceProviderSchema = Schema.Literal(
   "Granola",
   "Web",
   "Reintersect",
+  "Integration",
 );
 export type ConnectorResourceProviderValue = Schema.Schema.Type<
   typeof ConnectorResourceProviderSchema
@@ -67,6 +68,7 @@ export const connectorResourceProviderFromSlug = (slug: string) =>
   Match.value(slug.toLowerCase()).pipe(
     Match.when("web", () => Option.some<ConnectorResourceProviderValue>("Web")),
     Match.when("reintersect", () => Option.some<ConnectorResourceProviderValue>("Reintersect")),
+    Match.when("integration", () => Option.some<ConnectorResourceProviderValue>("Integration")),
     Match.orElse(() =>
       Option.map(
         integrationProviderFromSlug(slug),

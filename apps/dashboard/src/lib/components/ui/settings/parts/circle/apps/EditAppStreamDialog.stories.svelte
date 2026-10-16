@@ -22,6 +22,7 @@
     avatarUrl: null,
     avatarToolkitSlug: "github",
     createdByMemberId: "member-story",
+    appInstallId: null,
     createdAt: NOW - 30 * DAY_MS,
     updatedAt: NOW - DAY_MS,
     revokedAt: null,

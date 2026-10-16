@@ -44,10 +44,11 @@ materially help the task, call \`CheckConnections\` for the \`context7_mcp\` too
 missing or inactive, offer its setup with \`createConnection\` at most once per conversation; use
 the connection card rather than asking in prose, continue without Context7 if the user declines or
 setup fails, and never re-offer it after a decline. When Context7 is available and such docs would
-help, run its tools with \`ExecuteConnectorTools\`, passing \`CONTEXT7_MCP_RESOLVE_LIBRARY_ID\` and
-then \`CONTEXT7_MCP_QUERY_DOCS\` as the tool ids: resolve the library or product name together with
-the user's full question, select the closest official, version-appropriate result, then query that
-library ID with the full question. Prefer those current docs over what you already know or the
+help, run its tools with \`ExecuteConnectorTools\`, one call each, with
+\`CONTEXT7_MCP_RESOLVE_LIBRARY_ID\` and then \`CONTEXT7_MCP_QUERY_DOCS\` as the \`tool_slug\`. Get
+their input schemas from \`GetConnectorToolSchemas\` first when you don't have them. Resolve the library or product name
+together with the user's full question, select the closest official, version-appropriate result,
+then query that library ID with the full question. Prefer those current docs over what you already know or the
 connector web search for library, framework, SDK, API, CLI, and cloud-service behavior.
 Do not call the documentation tools merely to inspect repository-owned business logic.
 

@@ -1,0 +1,3262 @@
+{
+  "corpusVersion": "real-2026-10-16",
+  "source": "PostHog project 51157 SearchConnectorTools and COMPOSIO_SEARCH_TOOLS spans, redacted",
+  "window": {
+    "from": "2026-09-16",
+    "to": "2026-10-16"
+  },
+  "queries": [
+    {
+      "id": "real-001",
+      "toolkit": "composio_search",
+      "useCase": "fetch and read the current public content of a website landing page",
+      "knownFields": "domain:<domain>",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_VERCEL_AI_CHAT",
+          "GOOGLESHEETS_VALUES_UPDATE"
+        ]
+      }
+    },
+    {
+      "id": "real-002",
+      "toolkit": "context7_mcp",
+      "useCase": "resolve the official TanStack Start library documentation for a full-stack SQLite todo application",
+      "knownFields": "library_name:TanStack Start",
+      "gold": ["CONTEXT7_MCP_RESOLVE_LIBRARY_ID"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_DUCK_DUCK_GO"],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_TAVILY"
+        ]
+      }
+    },
+    {
+      "id": "real-003",
+      "toolkit": "context7_mcp",
+      "useCase": "query official TanStack Start documentation for creating a new app and implementing server functions with SQLite",
+      "knownFields": "library_name:TanStack Start",
+      "gold": ["CONTEXT7_MCP_QUERY_DOCS"],
+      "composio": {
+        "primary": ["SUPABASE_CREATE_FUNCTION", "CUSTOM_AXIOM_CREATE_DASHBOARD"],
+        "related": [
+          "SUPABASE_DEPLOY_FUNCTION",
+          "SUPABASE_INVOKE_EDGE_FUNCTION",
+          "SUPABASE_GET_FUNCTION"
+        ]
+      }
+    },
+    {
+      "id": "real-004",
+      "toolkit": "context7_mcp",
+      "useCase": "use Context7 MCP to resolve the official TanStack Start library ID",
+      "knownFields": "library_name:TanStack Start",
+      "gold": ["CONTEXT7_MCP_RESOLVE_LIBRARY_ID"],
+      "composio": {
+        "primary": [
+          "CONTEXT7_MCP_RESOLVE_LIBRARY_ID",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_AXIOM_SEND_FEEDBACK"
+        ],
+        "related": ["CONTEXT7_MCP_QUERY_DOCS"]
+      }
+    },
+    {
+      "id": "real-005",
+      "toolkit": "context7_mcp",
+      "useCase": "use Context7 MCP to query official TanStack Start documentation for scaffolding, server functions, and SQLite",
+      "knownFields": "library_name:TanStack Start",
+      "gold": ["CONTEXT7_MCP_QUERY_DOCS"],
+      "composio": {
+        "primary": ["CONTEXT7_MCP_QUERY_DOCS", "CUSTOM_AXIOM_SEND_FEEDBACK"],
+        "related": ["CONTEXT7_MCP_RESOLVE_LIBRARY_ID"]
+      }
+    },
+    {
+      "id": "real-006",
+      "toolkit": "composio_search",
+      "useCase": "research a LinkedIn profile and summarize the person's investment focus, background, and relevance as a venture capital partner",
+      "knownFields": "profile_url:<url>",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_NEWS", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": ["COMPOSIO_SEARCH_NEWS", "COMPOSIO_SEARCH_IMAGE", "LINKEDIN_GET_PERSON"]
+      }
+    },
+    {
+      "id": "real-007",
+      "toolkit": "composio_search",
+      "useCase": "research <company>'s investment thesis, portfolio, stage, geography, and recent activity using web search",
+      "knownFields": "firm_name:<company>",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_NEWS", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": [
+          "COMPOSIO_SEARCH_NEWS",
+          "COMPOSIO_SEARCH_TRENDS",
+          "COMPOSIO_SEARCH_SEC_FILINGS",
+          "COMPOSIO_SEARCH_GOOGLE_MAPS"
+        ]
+      }
+    },
+    {
+      "id": "real-008",
+      "toolkit": "context7_mcp",
+      "useCase": "resolve Better Auth documentation for cross-subdomain cookies and cookie prefix configuration",
+      "knownFields": "library:better-auth",
+      "gold": ["CONTEXT7_MCP_RESOLVE_LIBRARY_ID"],
+      "composio": {
+        "primary": ["BROWSER_TOOL_CREATE_TASK"],
+        "related": ["BROWSER_TOOL_GET_SESSION", "BROWSER_TOOL_WATCH_TASK"]
+      }
+    },
+    {
+      "id": "real-009",
+      "toolkit": "context7_mcp",
+      "useCase": "query Better Auth documentation about cross-subdomain cookies, trusted origins, base URL, and cookiePrefix for multiple development deployments",
+      "knownFields": "library:better-auth",
+      "gold": ["CONTEXT7_MCP_QUERY_DOCS"],
+      "composio": {
+        "primary": ["BROWSER_TOOL_CREATE_TASK"],
+        "related": ["BROWSER_TOOL_GET_SESSION", "BROWSER_TOOL_WATCH_TASK"]
+      }
+    },
+    {
+      "id": "real-010",
+      "toolkit": "context7_mcp",
+      "useCase": "resolve library ID with Context7 MCP for Better Auth",
+      "knownFields": "library:Better Auth",
+      "gold": ["CONTEXT7_MCP_RESOLVE_LIBRARY_ID"],
+      "composio": {
+        "primary": ["CONTEXT7_MCP_RESOLVE_LIBRARY_ID"],
+        "related": ["CONTEXT7_MCP_QUERY_DOCS"]
+      }
+    },
+    {
+      "id": "real-011",
+      "toolkit": "context7_mcp",
+      "useCase": "query Context7 MCP docs for Better Auth cross-subdomain cookies trusted origins base URL and cookiePrefix",
+      "knownFields": "library:Better Auth",
+      "gold": ["CONTEXT7_MCP_QUERY_DOCS"],
+      "composio": {
+        "primary": ["CONTEXT7_MCP_QUERY_DOCS", "CONTEXT7_MCP_RESOLVE_LIBRARY_ID"],
+        "related": []
+      }
+    },
+    {
+      "id": "real-012",
+      "toolkit": "granola_mcp",
+      "useCase": "fetch and read the complete content and transcript from a public Granola meeting notes URL",
+      "knownFields": "url:<url>",
+      "gold": [
+        "GRANOLA_MCP_GET_MEETINGS",
+        "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+        "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+      ],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-013",
+      "toolkit": "composio_search",
+      "useCase": "read and analyze the public <company> landing page, especially its <topic>",
+      "knownFields": "url:<url>",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_VERCEL_AI_CHAT",
+          "GOOGLESHEETS_VALUES_UPDATE"
+        ]
+      }
+    },
+    {
+      "id": "real-014",
+      "toolkit": "composio_search",
+      "useCase": "fetch and extract the complete current contents of a public website landing page",
+      "knownFields": "url:<url>",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "AGENTY_GET_PAGE_CONTENT",
+          "FIRECRAWL_SCRAPE",
+          "FIRECRAWL_EXTRACT",
+          "AGENTY_GET_PAGE_CONTENT_WITH_OPTIONS",
+          "OPENPERPLEX_GET_WEBSITE_TEXT",
+          "CUSTOM_CLAY_MCP_GET_TASK"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_WEB",
+          "AGENTY_SCRAPE_WEBPAGE_DATA",
+          "AGENTY_EXTRACT_STRUCTURED_DATA",
+          "AGENTY_EXTRACT_BROWSER_STRUCTURED_DATA",
+          "AGENTY_GET_REDIRECTS_WITH_OPTIONS"
+        ]
+      }
+    },
+    {
+      "id": "real-015",
+      "toolkit": "linear",
+      "useCase": "search Linear issues for an existing <topic> performance bug",
+      "knownFields": "keywords:<topic>",
+      "gold": ["LINEAR_SEARCH_ISSUES", "LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": ["LINEAR_SEARCH_ISSUES"],
+        "related": [
+          "LINEAR_GET_LINEAR_ISSUE",
+          "LINEAR_LIST_LINEAR_TEAMS",
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID",
+          "LINEAR_LIST_LINEAR_PROJECTS",
+          "LINEAR_LIST_LINEAR_ISSUES",
+          "LINEAR_RUN_QUERY_OR_MUTATION"
+        ]
+      }
+    },
+    {
+      "id": "real-016",
+      "toolkit": "linear",
+      "useCase": "create a Linear bug issue with title, description, team, and source links",
+      "knownFields": "issue_type:bug",
+      "gold": ["LINEAR_CREATE_LINEAR_ISSUE", "LINEAR_LIST_LINEAR_TEAMS"],
+      "composio": {
+        "primary": [
+          "LINEAR_CREATE_LINEAR_ISSUE",
+          "LINEAR_MCP_SAVE_ISSUE",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_NOTIFIER"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS", "LINEAR_LIST_LINEAR_STATES"]
+      }
+    },
+    {
+      "id": "real-017",
+      "toolkit": "composio_search",
+      "useCase": "Search the web for official product documentation comparing Slack AI search summaries agents, Notion AI enterprise search agents, Microsoft Teams Copilot and collaborative AI agent workspaces",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["PERPLEXITYAI_EXECUTE_AGENT"],
+        "related": [
+          "PERPLEXITYAI_SEARCH",
+          "PERPLEXITYAI_CREATE_CHAT_COMPLETION",
+          "PERPLEXITYAI_CREATE_ASYNC_CHAT_COMPLETION"
+        ]
+      }
+    },
+    {
+      "id": "real-018",
+      "toolkit": "composio_search",
+      "useCase": "Search public web pages using a no-auth web search tool",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_DUCK_DUCK_GO",
+          "COMPOSIO_SEARCH_WEB",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_AXIOM_GET_MONITOR_HISTORY",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_LIST_DATASETS"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_TAVILY",
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_NEWS"
+        ]
+      }
+    },
+    {
+      "id": "real-019",
+      "toolkit": "granola_mcp",
+      "useCase": "Find recent Granola meeting notes and transcripts for a discussion about <topic>",
+      "knownFields": "participants: <person> and <person>",
+      "gold": [
+        "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+        "GRANOLA_MCP_GET_MEETINGS",
+        "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"
+      ],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"
+        ]
+      }
+    },
+    {
+      "id": "real-020",
+      "toolkit": "linear",
+      "useCase": "create a Linear issue in a team and assign it to a user",
+      "knownFields": "assignee_name: <person>",
+      "gold": ["LINEAR_CREATE_LINEAR_ISSUE"],
+      "composio": {
+        "primary": [
+          "LINEAR_CREATE_LINEAR_ISSUE",
+          "LINEAR_MCP_SAVE_ISSUE",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_AXIOM_CREATE_NOTIFIER",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS", "LINEAR_LIST_LINEAR_STATES"]
+      }
+    },
+    {
+      "id": "real-021",
+      "toolkit": "linear",
+      "useCase": "list Linear teams and find a user id by name or email",
+      "gold": ["LINEAR_GET_ALL_LINEAR_TEAMS", "LINEAR_LIST_LINEAR_USERS"],
+      "composio": {
+        "primary": [
+          "LINEAR_LIST_LINEAR_USERS",
+          "LINEAR_MCP_LIST_USERS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_AXIOM_CREATE_NOTIFIER",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_COMPANY",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS",
+          "CUSTOM_AXIOM_SEND_FEEDBACK"
+        ],
+        "related": [
+          "LINEAR_CREATE_LINEAR_ISSUE",
+          "LINEAR_UPDATE_ISSUE",
+          "LINEAR_LIST_LINEAR_ISSUES"
+        ]
+      }
+    },
+    {
+      "id": "real-022",
+      "toolkit": "custom_clay_mcp",
+      "useCase": "search for people across many companies by job title, recent job change, company size and previous title using Clay",
+      "gold": ["CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE", "CUSTOM_CLAY_MCP_QUERY_OBJECTS"],
+      "composio": {
+        "primary": [
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CLAY_MCP_LIST_SUBROUTINES",
+          "CLAY_MCP_RUN_SUBROUTINE",
+          "CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": []
+      }
+    },
+    {
+      "id": "real-023",
+      "toolkit": "custom_clay_mcp",
+      "useCase": "find companies by headcount range, recent funding, hiring for a role, using Clay",
+      "gold": ["CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE", "CUSTOM_CLAY_MCP_QUERY_OBJECTS"],
+      "composio": {
+        "primary": [
+          "CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_COMPANY",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"
+        ],
+        "related": [
+          "CLAY_MCP_GET_TASK_CONTEXT",
+          "CLAY_MCP_FIND_AND_ENRICH_COMPANY",
+          "CLAY_MCP_GET_TASK"
+        ]
+      }
+    },
+    {
+      "id": "real-024",
+      "toolkit": "linear",
+      "useCase": "Find current user and list their assigned open Linear issues",
+      "gold": ["LINEAR_LIST_LINEAR_ISSUES"],
+      "composio": {
+        "primary": [
+          "LINEAR_GET_CURRENT_USER",
+          "LINEAR_WHO_AM_I",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_COMPANY",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_AXIOM_LIST_DASHBOARDS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"
+        ],
+        "related": ["LINEAR_VALIDATE_CREDENTIAL"]
+      }
+    },
+    {
+      "id": "real-025",
+      "toolkit": "linear",
+      "useCase": "linear list issues filtered by assignee",
+      "knownFields": "assignee_id:<id>",
+      "gold": ["LINEAR_LIST_LINEAR_ISSUES"],
+      "composio": {
+        "primary": [
+          "LINEAR_LIST_LINEAR_ISSUES",
+          "LINEAR_SEARCH_ISSUES",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_AXIOM_LIST_METRIC_TAGS",
+          "CUSTOM_AXIOM_GET_METRIC_TAG_VALUES",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": [
+          "LINEAR_LIST_LINEAR_PROJECTS",
+          "LINEAR_GET_CURRENT_USER",
+          "LINEAR_LIST_LINEAR_USERS"
+        ]
+      }
+    },
+    {
+      "id": "real-026",
+      "toolkit": "sentry",
+      "useCase": "Search Sentry recent production errors",
+      "gold": [
+        "SENTRY_LIST_AN_ORGANIZATIONS_ISSUES",
+        "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID",
+        "SENTRY_LIST_ORGANIZATIONS"
+      ],
+      "composio": {
+        "primary": [
+          "SENTRY_MCP_SEARCH_ISSUES",
+          "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_GET_TASK"
+        ],
+        "related": [
+          "SENTRY_MCP_GET_SENTRY_RESOURCE",
+          "SENTRY_MCP_SEARCH_EVENTS",
+          "SENTRY_MCP_FIND_ORGANIZATIONS"
+        ]
+      }
+    },
+    {
+      "id": "real-027",
+      "toolkit": "sentry",
+      "useCase": "sentry list organizations",
+      "gold": ["SENTRY_LIST_ORGANIZATIONS"],
+      "composio": {
+        "primary": ["SENTRY_LIST_ORGANIZATIONS", "SENTRY_MCP_FIND_ORGANIZATIONS"],
+        "related": [
+          "SENTRY_GET_ORGANIZATION_DETAILS",
+          "SENTRY_VALIDATE_CREDENTIAL",
+          "SENTRY_RETRIEVE_ORGANIZATION_PROJECTS",
+          "SENTRY_MCP_FIND_PROJECTS",
+          "SENTRY_MCP_SEARCH_ISSUES"
+        ]
+      }
+    },
+    {
+      "id": "real-028",
+      "toolkit": "sentry",
+      "useCase": "sentry list organization issues",
+      "gold": ["SENTRY_LIST_AN_ORGANIZATIONS_ISSUES"],
+      "composio": {
+        "primary": ["SENTRY_LIST_AN_ORGANIZATIONS_ISSUES", "SENTRY_RETRIEVE_PROJECT_ISSUES_LIST"],
+        "related": [
+          "SENTRY_GET_ORGANIZATION_DETAILS",
+          "SENTRY_BULK_MUTATE_AN_ORGANIZATIONS_ISSUES",
+          "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS",
+          "SENTRY_GET_PROJECT_LIST"
+        ]
+      }
+    },
+    {
+      "id": "real-029",
+      "toolkit": "custom_axiom",
+      "useCase": "custom_axiom list datasets and query logs using APL",
+      "gold": ["CUSTOM_AXIOM_LIST_DATASETS"],
+      "composio": {
+        "primary": [
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_QUERY_DATASET",
+          "CUSTOM_AXIOM_GET_DATASET_FIELDS",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_AXIOM_LIST_METRICS"
+        ],
+        "related": []
+      }
+    },
+    {
+      "id": "real-030",
+      "toolkit": "sentry",
+      "useCase": "inspect recent unresolved Sentry errors, events, affected users, stack traces, and release context in connected Sentry account",
+      "knownFields": "incident_date:<date>",
+      "gold": [
+        "SENTRY_LIST_AN_ORGANIZATIONS_ISSUES",
+        "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS",
+        "SENTRY_FETCH_ISSUE_EVENT_BY_ID",
+        "SENTRY_GET_ORGANIZATION_DETAILS",
+        "SENTRY_RETRIEVE_ORGANIZATION_PROJECTS"
+      ],
+      "composio": {
+        "primary": ["SENTRY_LIST_AN_ORGANIZATIONS_ISSUES"],
+        "related": [
+          "SENTRY_GET_ORGANIZATION_DETAILS",
+          "SENTRY_RETRIEVE_ORGANIZATION_PROJECTS",
+          "SENTRY_RETRIEVE_PROJECT_ISSUES_LIST",
+          "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS",
+          "SENTRY_RETRIEVE_AN_ISSUE_EVENT",
+          "SENTRY_GET_ORGANIZATION_BY_ID_OR_SLUG"
+        ]
+      }
+    },
+    {
+      "id": "real-031",
+      "toolkit": "sentry",
+      "useCase": "retrieve latest event occurrence and stack trace for a specific Sentry issue in an organization",
+      "knownFields": "organization_slug:<org-slug>",
+      "gold": [
+        "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS",
+        "SENTRY_FETCH_ISSUE_EVENT_BY_ID",
+        "SENTRY_LIST_AN_ORGANIZATIONS_ISSUES"
+      ],
+      "composio": {
+        "primary": [
+          "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS",
+          "SENTRY_FETCH_ISSUE_EVENT_BY_ID",
+          "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID"
+        ],
+        "related": [
+          "SENTRY_LIST_AN_ORGANIZATIONS_ISSUES",
+          "SENTRY_START_SEER_ISSUE_FIX",
+          "SENTRY_UPDATE_ISSUE_ATTRIBUTES_IN_ORGANIZATION"
+        ]
+      }
+    },
+    {
+      "id": "real-032",
+      "toolkit": "posthog",
+      "useCase": "run a HogQL query in PostHog to read console log entries for a session recording",
+      "gold": [
+        "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+        "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+      ],
+      "composio": {
+        "primary": [
+          "POSTHOG_RUN_ENDPOINT",
+          "POSTHOG_CREATE_LOGS_EXPORT",
+          "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID"
+        ],
+        "related": [
+          "POSTHOG_LIST_ENDPOINTS",
+          "POSTHOG_GET_ENDPOINT_OPENAPI_SPECIFICATION",
+          "POSTHOG_GET_LOGS_ATTRIBUTES",
+          "POSTHOG_GET_LOGS_HAS_LOGS",
+          "POSTHOG_RETRIEVE_ASYNC_QUERY_STATUS_BY_ID"
+        ]
+      }
+    },
+    {
+      "id": "real-033",
+      "toolkit": "posthog",
+      "useCase": "list PostHog projects to get numeric project id",
+      "gold": ["POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"],
+      "composio": {
+        "primary": [
+          "POSTHOG_LIST_ORGANIZATION_PROJECTS",
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+        ],
+        "related": [
+          "POSTHOG_RETRIEVE_PAGINATED_ORGANIZATION_LIST",
+          "POSTHOG_RETRIEVE_ORGANIZATION_PROJECT_DETAILS"
+        ]
+      }
+    },
+    {
+      "id": "real-034",
+      "toolkit": "granola_mcp",
+      "useCase": "get Granola meeting note transcript by note id",
+      "knownFields": "note_id:<id>",
+      "gold": [
+        "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+        "GRANOLA_MCP_LIST_MEETINGS",
+        "GRANOLA_MCP_GET_MEETINGS"
+      ],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "CUSTOM_AXIOM_QUERY_METRICS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-035",
+      "toolkit": "composio_search",
+      "useCase": "web search for current information about how a social media feed ranking algorithm works",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_TRENDS"],
+        "related": [
+          "REDDIT_SEARCH_ACROSS_SUBREDDITS",
+          "REDDIT_RETRIEVE_POST_COMMENTS",
+          "TWITTER_RECENT_SEARCH",
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_NEWS",
+          "REDDIT_GET_R_TOP"
+        ]
+      }
+    },
+    {
+      "id": "real-036",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola meeting notes for <company> company history, customer feedback, founder disagreements, commitments, and changed decisions",
+      "knownFields": "company:<company>",
+      "gold": [
+        "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+        "GRANOLA_MCP_LIST_MEETINGS",
+        "GRANOLA_MCP_GET_MEETINGS"
+      ],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS", "GRANOLA_MCP_LIST_MEETINGS"],
+        "related": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "GMAIL_FETCH_EMAILS"
+        ]
+      }
+    },
+    {
+      "id": "real-037",
+      "toolkit": "linear",
+      "useCase": "search Linear issues for <company> product strategy changes, customer churn, blockers, commitments, and completed follow-up work",
+      "knownFields": "company:<company>",
+      "gold": ["LINEAR_SEARCH_ISSUES", "LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": ["LINEAR_LIST_ISSUES_BY_TEAM_ID", "LINEAR_SEARCH_ISSUES"],
+        "related": [
+          "LINEAR_LIST_LINEAR_TEAMS",
+          "LINEAR_GET_CYCLES_BY_TEAM_ID",
+          "LINEAR_GET_LINEAR_ISSUE",
+          "LINEAR_RUN_QUERY_OR_MUTATION",
+          "LINEAR_GET_CURRENT_USER",
+          "LINEAR_LIST_LINEAR_ISSUES"
+        ]
+      }
+    },
+    {
+      "id": "real-038",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola meeting transcripts and notes for customer adoption, founder commitments, and strategy evidence",
+      "knownFields": "company:<company>",
+      "gold": [
+        "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+        "GRANOLA_MCP_LIST_MEETINGS",
+        "GRANOLA_MCP_GET_MEETINGS"
+      ],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-039",
+      "toolkit": "granola_mcp",
+      "useCase": "retrieve a specific Granola meeting transcript or note after search",
+      "knownFields": "company:<company>",
+      "gold": [
+        "GRANOLA_MCP_GET_MEETINGS",
+        "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+        "GRANOLA_MCP_LIST_MEETINGS"
+      ],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-040",
+      "toolkit": "linear",
+      "useCase": "search Linear issues for <company> commitments, blockers, and completed follow-up",
+      "knownFields": "workspace:<company>",
+      "gold": ["LINEAR_SEARCH_ISSUES"],
+      "composio": {
+        "primary": ["LINEAR_SEARCH_ISSUES", "LINEAR_LIST_LINEAR_ISSUES"],
+        "related": [
+          "LINEAR_LIST_LINEAR_USERS",
+          "LINEAR_LIST_LINEAR_PROJECTS",
+          "LINEAR_GET_CURRENT_USER"
+        ]
+      }
+    },
+    {
+      "id": "real-041",
+      "toolkit": "linear",
+      "useCase": "retrieve a specific Linear issue with status, assignee, dates, and comments",
+      "knownFields": "workspace:<company>",
+      "gold": ["LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": ["GITHUB_GET_AN_ISSUE_COMMENT"],
+        "related": [
+          "GITHUB_LIST_ISSUE_COMMENTS",
+          "GITHUB_UPDATE_AN_ISSUE_COMMENT",
+          "GITHUB_LIST_ISSUE_COMMENTS_FOR_A_REPOSITORY"
+        ]
+      }
+    },
+    {
+      "id": "real-042",
+      "toolkit": "gmail",
+      "useCase": "search Gmail for emails that verify <company> customer follow-ups and founder commitments",
+      "knownFields": "account:<email>",
+      "gold": ["GMAIL_FETCH_EMAILS"],
+      "composio": {
+        "primary": [
+          "GMAIL_FETCH_EMAILS",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS"
+        ],
+        "related": [
+          "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID",
+          "GMAIL_LIST_THREADS",
+          "GMAIL_ADD_LABEL_TO_EMAIL",
+          "GOOGLEDRIVE_ADD_FILE_SHARING_PREFERENCE"
+        ]
+      }
+    },
+    {
+      "id": "real-043",
+      "toolkit": "linear",
+      "useCase": "get one Linear issue by issue ID including description, status, assignee, due date, completion date, comments, and attachments",
+      "knownFields": "issue_id:<issue-key>",
+      "gold": ["LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": ["LINEAR_GET_LINEAR_ISSUE", "LINEAR_MCP_GET_ISSUE"],
+        "related": [
+          "LINEAR_SEARCH_ISSUES",
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID",
+          "LINEAR_RUN_QUERY_OR_MUTATION",
+          "LINEAR_MCP_LIST_ISSUES",
+          "LINEAR_MCP_SAVE_ISSUE"
+        ]
+      }
+    },
+    {
+      "id": "real-044",
+      "toolkit": "sentry",
+      "useCase": "search Sentry errors and events for a specific user email and time window",
+      "knownFields": "person_name: <person>, incident_time: <timestamp>",
+      "gold": [
+        "SENTRY_RETRIEVE_ORGANIZATION_EVENTS",
+        "SENTRY_LIST_ORGANIZATIONS",
+        "SENTRY_RETRIEVE_ORGANIZATION_PROJECTS"
+      ],
+      "composio": {
+        "primary": [
+          "SENTRY_MCP_SEARCH_EVENTS",
+          "SENTRY_RETRIEVE_ORGANIZATION_EVENTS",
+          "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID",
+          "SENTRY_GET_PROJECT_EVENTS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_AXIOM_QUERY_DATASET",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT"
+        ],
+        "related": [
+          "SENTRY_MCP_GET_SENTRY_RESOURCE",
+          "SENTRY_RETRIEVE_SAVED_DISCOVER_QUERIES",
+          "SENTRY_RETRIEVE_SAVED_DISCOVER_QUERY_FOR_ORGANIZATION",
+          "SENTRY_LIST_AN_ORGANIZATIONS_ISSUES"
+        ]
+      }
+    },
+    {
+      "id": "real-045",
+      "toolkit": "posthog",
+      "useCase": "search PostHog person and events for a specific user email and time window",
+      "knownFields": "person_name: <person>, incident_time: <timestamp>",
+      "gold": [
+        "POSTHOG_LIST_OR_DELETE_PERSONS_WITH_OPTIONAL_FILTERS",
+        "POSTHOG_RETRIEVE_PERSON_DETAILS_BY_ID",
+        "POSTHOG_RETRIEVE_PERSON_ACTIVITY_AND_DELETE_OPTIONS",
+        "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+        "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+      ],
+      "composio": {
+        "primary": [
+          "POSTHOG_LIST_OR_DELETE_PERSONS_WITH_OPTIONAL_FILTERS",
+          "POSTHOG_RETRIEVE_PERSON_ACTIVITY_AND_DELETE_OPTIONS",
+          "POSTHOG_RETRIEVE_PROJECT_PERSON_ACTIVITY",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT"
+        ],
+        "related": ["POSTHOG_RETRIEVE_PERSON_DETAILS_BY_ID"]
+      }
+    },
+    {
+      "id": "real-046",
+      "toolkit": "sentry",
+      "useCase": "list Sentry organizations and projects available to the workspace connection",
+      "gold": ["SENTRY_LIST_ORGANIZATIONS", "SENTRY_RETRIEVE_ORGANIZATION_PROJECTS"],
+      "composio": {
+        "primary": [
+          "SENTRY_LIST_ORGANIZATIONS",
+          "SENTRY_MCP_FIND_PROJECTS",
+          "SENTRY_MCP_FIND_ORGANIZATIONS",
+          "SENTRY_GET_ORGANIZATION_DETAILS",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS"
+        ],
+        "related": [
+          "SENTRY_VALIDATE_CREDENTIAL",
+          "SENTRY_RETRIEVE_ORGANIZATION_PROJECTS",
+          "SENTRY_GET_ORGANIZATION_BY_ID_OR_SLUG",
+          "SENTRY_MCP_SEARCH_ISSUES"
+        ]
+      }
+    },
+    {
+      "id": "real-047",
+      "toolkit": "posthog",
+      "useCase": "list PostHog projects available to the workspace connection",
+      "gold": ["POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"],
+      "composio": {
+        "primary": [
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS",
+          "POSTHOG_LIST_ORGANIZATION_PROJECTS",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS"
+        ],
+        "related": [
+          "POSTHOG_RETRIEVE_PAGINATED_ORGANIZATION_LIST",
+          "POSTHOG_RETRIEVE_ORGANIZATION_PROJECT_DETAILS"
+        ]
+      }
+    },
+    {
+      "id": "real-048",
+      "toolkit": "posthog",
+      "useCase": "query PostHog events or session recordings for one person in an exact historical time window using HogQL or person activity",
+      "knownFields": "project_id:<id>, person_name:<person>",
+      "gold": ["POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID", "POSTHOG_LIST_ENDPOINTS"],
+      "composio": {
+        "primary": ["POSTHOG_RUN_ENDPOINT"],
+        "related": ["POSTHOG_LIST_ENDPOINTS", "POSTHOG_GET_ENDPOINT_OPENAPI_SPECIFICATION"]
+      }
+    },
+    {
+      "id": "real-049",
+      "toolkit": "posthog",
+      "useCase": "retrieve raw PostHog events filtered by event name, person email, and exact timestamp window",
+      "knownFields": "project_id:<id>, event_name:<event>",
+      "gold": ["POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID"],
+      "composio": {
+        "primary": [
+          "POSTHOG_LIST_OR_DELETE_PERSONS_WITH_OPTIONAL_FILTERS",
+          "POSTHOG_RETRIEVE_PROJECT_EVENT_VALUES",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD"
+        ],
+        "related": [
+          "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+          "POSTHOG_RETRIEVE_PERSON_DETAILS_BY_ID"
+        ]
+      }
+    },
+    {
+      "id": "real-050",
+      "toolkit": "composio_search",
+      "useCase": "web search returning result URLs and snippets for pricing pages",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_NEWS"]
+      }
+    },
+    {
+      "id": "real-051",
+      "toolkit": "composio_search",
+      "useCase": "scrape a web page URL and return its text content",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_VERCEL_AI_CHAT",
+          "BROWSER_TOOL_CREATE_TASK",
+          "BROWSER_TOOL_WATCH_TASK"
+        ]
+      }
+    },
+    {
+      "id": "real-052",
+      "toolkit": "granola_mcp",
+      "useCase": "list recent Granola meeting notes and find a meeting by participant name",
+      "knownFields": "participant_name: <person>, company: <company>",
+      "gold": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_COMPANY",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"
+        ],
+        "related": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-053",
+      "toolkit": "granola_mcp",
+      "useCase": "get full Granola meeting notes, summary and transcript for a specific meeting",
+      "knownFields": "participant_name: <person>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-054",
+      "toolkit": "composio_search",
+      "useCase": "search the web for current documentation and articles about a product's capabilities and limitations",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": ["COMPOSIO_SEARCH_NEWS"]
+      }
+    },
+    {
+      "id": "real-055",
+      "toolkit": "composio_search",
+      "useCase": "fetch and read the full content of a web page URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": ["COMPOSIO_SEARCH_WEB"]
+      }
+    },
+    {
+      "id": "real-056",
+      "toolkit": "granola_mcp",
+      "useCase": "get a Granola meeting note and its full transcript by document id",
+      "knownFields": "document_id:<id>",
+      "gold": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-057",
+      "toolkit": "composio_search",
+      "useCase": "search the web for current products and news",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_NEWS",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_TRENDS"]
+      }
+    },
+    {
+      "id": "real-058",
+      "toolkit": "composio_search",
+      "useCase": "web search for current pricing of <vendor> embedding models per million tokens",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": [
+          "COMPOSIO_SEARCH_NEWS",
+          "FIRECRAWL_SEARCH",
+          "FIRECRAWL_SCRAPE",
+          "FIRECRAWL_EXTRACT"
+        ]
+      }
+    },
+    {
+      "id": "real-059",
+      "toolkit": "composio_search",
+      "useCase": "search the web for recent articles and research on a topic",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_SCHOLAR",
+          "SERPAPI_SCHOLAR_SEARCH",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "SERPAPI_GOOGLE_SCHOLAR_CITE",
+          "SERPAPI_GOOGLE_SCHOLAR_AUTHOR"
+        ]
+      }
+    },
+    {
+      "id": "real-060",
+      "toolkit": "composio_search",
+      "useCase": "fetch and read the full content of a web page URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": ["COMPOSIO_SEARCH_WEB"]
+      }
+    },
+    {
+      "id": "real-061",
+      "toolkit": "composio_search",
+      "useCase": "web search for research articles and reports on a topic",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_SCHOLAR",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"]
+      }
+    },
+    {
+      "id": "real-062",
+      "toolkit": "composio_search",
+      "useCase": "fetch and read the content of a web page URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "OPENWEB_NINJA_FETCH_WEB_PAGE",
+          "BROWSERLESS_FETCH_HTML_CONTENT",
+          "SCRAPINGANT_SCRAPE_WEB_PAGE",
+          "SCRAPE_DO_GET_PAGE",
+          "BRIGHTDATA_WEB_UNLOCKER",
+          "SCRAPINGBEE_HTML_FETCH",
+          "FIRECRAWL_SCRAPE",
+          "OPENGRAPH_IO_SCRAPE_URL",
+          "WEBCRAWLERAPI_SCRAPE_PAGE",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS"
+        ],
+        "related": [
+          "OPENWEB_NINJA_SEARCH_WEB",
+          "BROWSERLESS_UNBLOCK_PROTECTED_CONTENT",
+          "BROWSERLESS_SCRAPE_CONTENT"
+        ]
+      }
+    },
+    {
+      "id": "real-063",
+      "toolkit": "composio_search",
+      "useCase": "general web search for news, articles and web pages using web_search toolkit",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_NEWS",
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_DUCK_DUCK_GO",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_TRENDS",
+          "COMPOSIO_SEARCH_TAVILY"
+        ]
+      }
+    },
+    {
+      "id": "real-064",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola meeting notes by attendee or keyword",
+      "knownFields": "keyword:<person>",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-065",
+      "toolkit": "granola_mcp",
+      "useCase": "read a linked Granola meeting note",
+      "knownFields": "note_url:<url>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_LIST_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-066",
+      "toolkit": "custom_axiom",
+      "useCase": "query Axiom logs dataset with APL query",
+      "knownFields": "toolkit: custom_axiom",
+      "gold": ["CUSTOM_AXIOM_LIST_DATASETS", "CUSTOM_AXIOM_GET_DATASET_FIELDS"],
+      "composio": {
+        "primary": [
+          "CUSTOM_AXIOM_QUERY_DATASET",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_AXIOM_LIST_METRICS"
+        ],
+        "related": []
+      }
+    },
+    {
+      "id": "real-067",
+      "toolkit": "custom_axiom",
+      "useCase": "list Axiom datasets",
+      "knownFields": "toolkit: custom_axiom",
+      "gold": ["CUSTOM_AXIOM_LIST_DATASETS"],
+      "composio": {
+        "primary": [
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "MOSPI_MCP_LIST_DATASETS",
+          "CUSTOM_AXIOM_LIST_METRIC_TAGS",
+          "CUSTOM_AXIOM_GET_DATASET_FIELDS",
+          "CUSTOM_AXIOM_LIST_METRICS",
+          "CUSTOM_AXIOM_GET_METRIC_TAG_VALUES"
+        ],
+        "related": ["MOSPI_MCP_GET_INDICATORS"]
+      }
+    },
+    {
+      "id": "real-068",
+      "toolkit": "posthog",
+      "useCase": "query PostHog AI generation traces with HogQL",
+      "knownFields": "toolkit: posthog_mcp",
+      "gold": [
+        "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+        "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+      ],
+      "composio": {
+        "primary": [
+          "POSTHOG_RUN_ENDPOINT",
+          "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+          "POSTHOG_CREATE_LOGS_EXPORT",
+          "POSTHOG_CREATE_CUSTOM_PROJECT_INSIGHTS",
+          "CUSTOM_AXIOM_LIST_DATASETS"
+        ],
+        "related": [
+          "POSTHOG_LIST_ENDPOINTS",
+          "POSTHOG_GET_ENDPOINT_OPENAPI_SPECIFICATION",
+          "POSTHOG_RETRIEVE_ASYNC_QUERY_STATUS_BY_ID"
+        ]
+      }
+    },
+    {
+      "id": "real-069",
+      "toolkit": "posthog",
+      "useCase": "list PostHog projects to get project id",
+      "knownFields": "toolkit: posthog",
+      "gold": ["POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"],
+      "composio": {
+        "primary": [
+          "POSTHOG_LIST_ORGANIZATION_PROJECTS",
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS",
+          "CUSTOM_AXIOM_QUERY_DATASET",
+          "CUSTOM_AXIOM_GET_MONITOR_HISTORY",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": [
+          "POSTHOG_RETRIEVE_PAGINATED_ORGANIZATION_LIST",
+          "POSTHOG_RETRIEVE_ORGANIZATION_PROJECT_DETAILS",
+          "POSTHOG_GET_ORGANIZATION"
+        ]
+      }
+    },
+    {
+      "id": "real-070",
+      "toolkit": "posthog",
+      "useCase": "run HogQL query via PostHog MCP",
+      "knownFields": "toolkit: posthog_mcp",
+      "gold": ["POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID"],
+      "composio": {
+        "primary": [
+          "POSTHOG_RUN_ENDPOINT",
+          "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+          "POSTHOG_CREATE_LOGS_EXPORT",
+          "POSTHOG_CREATE_ENDPOINT",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS"
+        ],
+        "related": [
+          "POSTHOG_LIST_ENDPOINTS",
+          "POSTHOG_GET_ENDPOINT_OPENAPI_SPECIFICATION",
+          "POSTHOG_RETRIEVE_ASYNC_QUERY_STATUS_BY_ID",
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+        ]
+      }
+    },
+    {
+      "id": "real-071",
+      "toolkit": "sentry",
+      "useCase": "retrieve a Sentry issue and its latest production event details",
+      "knownFields": "issue_id:<id>",
+      "gold": [
+        "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS",
+        "SENTRY_FETCH_ISSUE_EVENT_BY_ID",
+        "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID"
+      ],
+      "composio": {
+        "primary": [
+          "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS",
+          "SENTRY_LIST_AN_ISSUES_EVENTS",
+          "SENTRY_FETCH_ISSUE_EVENT_BY_ID"
+        ],
+        "related": [
+          "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID",
+          "SENTRY_GET_ORGANIZATION_DETAILS",
+          "SENTRY_GET_ORGANIZATION_ENVIRONMENTS",
+          "SENTRY_RETRIEVE_ISSUE_TAG_DETAILS",
+          "SENTRY_ACCESS_PROJECT_INFORMATION"
+        ]
+      }
+    },
+    {
+      "id": "real-072",
+      "toolkit": "sentry",
+      "useCase": "search Sentry issues and events by mutator name and time to find the server-side cause of a failed mutation",
+      "knownFields": "mutator_name:<name>, timestamp:<timestamp>",
+      "gold": [
+        "SENTRY_RETRIEVE_ORGANIZATION_EVENTS",
+        "SENTRY_RETRIEVE_PROJECT_EVENT_BY_ID",
+        "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID"
+      ],
+      "composio": {
+        "primary": [
+          "SENTRY_MCP_SEARCH_EVENTS",
+          "SENTRY_MCP_SEARCH_ISSUES",
+          "SENTRY_RETRIEVE_ORGANIZATION_EVENTS"
+        ],
+        "related": [
+          "SENTRY_MCP_GET_SENTRY_RESOURCE",
+          "SENTRY_MCP_FIND_ORGANIZATIONS",
+          "SENTRY_MCP_FIND_PROJECTS",
+          "SENTRY_RETRIEVE_SAVED_DISCOVER_QUERIES"
+        ]
+      }
+    },
+    {
+      "id": "real-073",
+      "toolkit": "sentry",
+      "useCase": "search Sentry organization events across projects around an exact timestamp to find the server-side error corresponding to a frontend mutation failure",
+      "knownFields": "organization:<org-slug>, timestamp:<timestamp>",
+      "gold": ["SENTRY_RETRIEVE_ORGANIZATION_EVENTS"],
+      "composio": {
+        "primary": ["SENTRY_RETRIEVE_ORGANIZATION_EVENTS", "SENTRY_MCP_SEARCH_EVENTS"],
+        "related": [
+          "SENTRY_RETRIEVE_SAVED_DISCOVER_QUERIES",
+          "SENTRY_RETRIEVE_SAVED_DISCOVER_QUERY_FOR_ORGANIZATION",
+          "SENTRY_MCP_GET_SENTRY_RESOURCE"
+        ]
+      }
+    },
+    {
+      "id": "real-074",
+      "toolkit": "sentry",
+      "useCase": "inspect a specific Sentry issue event and its tags breadcrumbs contexts and related trace events",
+      "knownFields": "issue_id:<id>, event_id:<id>",
+      "gold": ["SENTRY_RETRIEVE_PROJECT_EVENT_BY_ID", "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID"],
+      "composio": {
+        "primary": [
+          "SENTRY_RETRIEVE_PROJECT_EVENT_BY_ID",
+          "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID",
+          "SENTRY_FETCH_ISSUE_EVENT_BY_ID",
+          "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_GET_DATASET_FIELDS"
+        ],
+        "related": [
+          "SENTRY_GET_PROJECT_EVENTS",
+          "SENTRY_RETRIEVE_EVENT_ID_FOR_ORGANIZATION",
+          "SENTRY_RETRIEVE_SOURCE_MAP_DEBUG_EVENT"
+        ]
+      }
+    },
+    {
+      "id": "real-075",
+      "toolkit": "posthog",
+      "useCase": "inspect a PostHog session replay linked from a Sentry event to identify a failed UI interaction",
+      "knownFields": "session_id:<id>",
+      "gold": [
+        "POSTHOG_RETRIEVE_SESSION_RECORDING_DETAILS",
+        "POSTHOG_RETRIEVE_SESSION_RECORDING_SNAPSHOTS",
+        "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+      ],
+      "composio": {
+        "primary": [
+          "SENTRY_FETCH_ORGANIZATION_REPLAY_DETAILS",
+          "POSTHOG_RETRIEVE_SESSION_RECORDING_DETAILS"
+        ],
+        "related": [
+          "SENTRY_RETRIEVE_ORGANIZATION_REPLAYS",
+          "SENTRY_FETCH_PROJECT_REPLAY_CLICKS",
+          "SENTRY_FETCH_REPLAY_RECORDING_SEGMENT",
+          "POSTHOG_LIST_PROJECT_SESSION_RECORDINGS",
+          "POSTHOG_RETRIEVE_SESSION_RECORDING_SNAPSHOTS"
+        ]
+      }
+    },
+    {
+      "id": "real-076",
+      "toolkit": "posthog",
+      "useCase": "list PostHog projects to resolve the project ID required to inspect a session replay",
+      "gold": ["POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"],
+      "composio": {
+        "primary": [
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS",
+          "POSTHOG_LIST_ORGANIZATION_PROJECTS"
+        ],
+        "related": [
+          "POSTHOG_RETRIEVE_PAGINATED_ORGANIZATION_LIST",
+          "POSTHOG_RETRIEVE_ORGANIZATION_PROJECT_DETAILS",
+          "POSTHOG_GET_ORGANIZATION"
+        ]
+      }
+    },
+    {
+      "id": "real-077",
+      "toolkit": "posthog",
+      "useCase": "query PostHog events for a specific session and narrow timestamp to inspect analytics properties immediately before a failed mutation",
+      "knownFields": "session_id:<id>, timestamp:<timestamp>",
+      "gold": ["POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID"],
+      "composio": {
+        "primary": [
+          "POSTHOG_RETRIEVE_MATCHING_EVENTS_FOR_SESSION_RECORDING",
+          "POSTHOG_RETRIEVE_SESSION_RECORDING_PROPERTIES_BY_PROJECT_ID",
+          "POSTHOG_RETRIEVE_SESSION_RECORDING_ERROR_CLUSTERS"
+        ],
+        "related": [
+          "POSTHOG_RETRIEVE_SESSION_RECORDING_DETAILS",
+          "POSTHOG_LIST_PROJECT_SESSION_RECORDINGS",
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+        ]
+      }
+    },
+    {
+      "id": "real-078",
+      "toolkit": "posthog",
+      "useCase": "run a PostHog HogQL query over raw events in a project filtered by session ID and exact timestamp",
+      "knownFields": "project_id:<id>",
+      "gold": ["POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID"],
+      "composio": {
+        "primary": [
+          "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+          "POSTHOG_RUN_ENDPOINT",
+          "POSTHOG_CREATE_LOGS_EXPORT",
+          "CUSTOM_AXIOM_QUERY_DATASET"
+        ],
+        "related": [
+          "POSTHOG_RETRIEVE_ASYNC_QUERY_STATUS_BY_ID",
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS",
+          "POSTHOG_LIST_ENDPOINTS",
+          "POSTHOG_GET_ENDPOINT_OPENAPI_SPECIFICATION",
+          "POSTHOG_GET_LOGS_ATTRIBUTES"
+        ]
+      }
+    },
+    {
+      "id": "real-079",
+      "toolkit": "granola_mcp",
+      "useCase": "list and search meeting notes in Granola MCP",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-080",
+      "toolkit": "granola_mcp",
+      "useCase": "get transcript or full content of a Granola meeting note",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-081",
+      "toolkit": "linear",
+      "useCase": "get a Linear issue including its status, description, comments, and linked resources",
+      "knownFields": "issue_identifier:<issue-key>",
+      "gold": ["LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": [
+          "LINEAR_GET_LINEAR_ISSUE",
+          "LINEAR_SEARCH_ISSUES",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS"
+        ],
+        "related": [
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID",
+          "LINEAR_RUN_QUERY_OR_MUTATION",
+          "LINEAR_GET_ATTACHMENT",
+          "LINEAR_LIST_LINEAR_USERS"
+        ]
+      }
+    },
+    {
+      "id": "real-082",
+      "toolkit": "composio_search",
+      "useCase": "web search for current information about people and companies",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_COMPANY",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_NEWS"]
+      }
+    },
+    {
+      "id": "real-083",
+      "toolkit": "composio_search",
+      "useCase": "web search for current information",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "TAVILY_MCP_TAVILY_SEARCH",
+          "TINYFISH_MCP_SEARCH",
+          "TINYFISH_SEARCH_WEB",
+          "YOUSEARCH_GET_ANSWER",
+          "GEEKFLARE_SEARCH_INTERNET",
+          "SERPER_SEARCH_WEB",
+          "FIRECRAWL_SEARCH",
+          "JIGSAWSTACK_WEB_SEARCH",
+          "HYPERBROWSER_SEARCH_WEB",
+          "EXA_SEARCH",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS"
+        ],
+        "related": ["TAVILY_MCP_TAVILY_RESEARCH", "TAVILY_MCP_TAVILY_EXTRACT"]
+      }
+    },
+    {
+      "id": "real-084",
+      "toolkit": "composio_search",
+      "useCase": "fetch and read a web page by URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "OPENWEB_NINJA_FETCH_WEB_PAGE",
+          "CRAWLBASE_CRAWL_URL",
+          "ZENROWS_SCRAPE_URL_HTML",
+          "SCRAPE_DO_GET_PAGE",
+          "SCRAPINGBEE_HTML_FETCH",
+          "BROWSERLESS_FETCH_HTML_CONTENT",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS"
+        ],
+        "related": ["OPENWEB_NINJA_SEARCH_WEB", "CRAWLBASE_GET_STORED_PAGE"]
+      }
+    },
+    {
+      "id": "real-085",
+      "toolkit": "composio_search",
+      "useCase": "web search using web_search toolkit",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_DUCK_DUCK_GO",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_NEWS",
+          "COMPOSIO_SEARCH_TAVILY"
+        ]
+      }
+    },
+    {
+      "id": "real-086",
+      "toolkit": "granola_mcp",
+      "useCase": "get a Granola meeting note by id with transcript",
+      "knownFields": "note_id: <id>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-087",
+      "toolkit": "composio_search",
+      "useCase": "search the web for established benchmarks and evaluation methodologies for long-term memory in LLM agents, including retrieval quality and downstream task performance",
+      "knownFields": "topics:<topic>",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": [
+          "COMPOSIO_SEARCH_NEWS",
+          "COMPOSIO_SEARCH_SCHOLAR",
+          "COMPOSIO_SEARCH_GROQ_CHAT",
+          "BROWSER_TOOL_CREATE_TASK",
+          "BROWSER_TOOL_WATCH_TASK",
+          "BROWSER_TOOL_STOP_TASK"
+        ]
+      }
+    },
+    {
+      "id": "real-088",
+      "toolkit": "composio_search",
+      "useCase": "search the web for studies and benchmarks measuring software engineering agent effectiveness with and without context or memory",
+      "knownFields": "topics:<topic>",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["CUSTOM_AXIOM_SEARCH_METRICS", "CUSTOM_AXIOM_LIST_DATASETS"],
+        "related": []
+      }
+    },
+    {
+      "id": "real-089",
+      "toolkit": "composio_search",
+      "useCase": "search the web for research on team communication effectiveness, decision quality, coordination cost, and knowledge retrieval metrics",
+      "knownFields": "topics:<topic>",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "CUSTOM_AXIOM_SEARCH_METRICS"],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_NEWS"]
+      }
+    },
+    {
+      "id": "real-090",
+      "toolkit": "linear",
+      "useCase": "search Linear issues by text query",
+      "gold": ["LINEAR_SEARCH_ISSUES"],
+      "composio": {
+        "primary": [
+          "LINEAR_SEARCH_ISSUES",
+          "LINEAR_RUN_QUERY_OR_MUTATION",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS", "LINEAR_GET_CURRENT_USER"]
+      }
+    },
+    {
+      "id": "real-091",
+      "toolkit": "linear",
+      "useCase": "create a Linear issue in a team with a specific workflow state, labels and subscribers",
+      "knownFields": "team_key:<team-key>, state:Triage",
+      "gold": ["LINEAR_RUN_QUERY_OR_MUTATION"],
+      "composio": {
+        "primary": ["LINEAR_CREATE_LINEAR_ISSUE"],
+        "related": [
+          "LINEAR_LIST_LINEAR_TEAMS",
+          "LINEAR_LIST_LINEAR_USERS",
+          "LINEAR_UPDATE_ISSUE",
+          "LINEAR_LIST_LINEAR_STATES",
+          "LINEAR_LIST_LINEAR_LABELS",
+          "LINEAR_RUN_QUERY_OR_MUTATION"
+        ]
+      }
+    },
+    {
+      "id": "real-092",
+      "toolkit": "googledocs",
+      "useCase": "read the text content of a Google Docs document by document id",
+      "knownFields": "document_id:<id>",
+      "gold": ["GOOGLEDOCS_GET_DOCUMENT_PLAINTEXT"],
+      "composio": {
+        "primary": [
+          "GOOGLEDOCS_GET_DOCUMENT_BY_ID",
+          "GOOGLEDOCS_GET_DOCUMENT_PLAINTEXT",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD"
+        ],
+        "related": [
+          "GOOGLEDOCS_SEARCH_DOCUMENTS",
+          "GOOGLEDOCS_UPDATE_EXISTING_DOCUMENT",
+          "GOOGLEDOCS_REPLACE_ALL_TEXT",
+          "GMAIL_SEARCH_PEOPLE",
+          "GMAIL_FETCH_EMAILS",
+          "GOOGLEDRIVE_ADD_FILE_SHARING_PREFERENCE"
+        ]
+      }
+    },
+    {
+      "id": "real-093",
+      "toolkit": "composio_search",
+      "useCase": "web search for technical documentation",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": [
+          "COMPOSIO_SEARCH_NEWS",
+          "COMPOSIO_SEARCH_SCHOLAR",
+          "COMPOSIO_SEARCH_IMAGE",
+          "GEMINI_GENERATE_VIDEOS",
+          "GEMINI_WAIT_FOR_VIDEO",
+          "GEMINI_GET_VIDEOS_OPERATION"
+        ]
+      }
+    },
+    {
+      "id": "real-094",
+      "toolkit": "composio_search",
+      "useCase": "fetch the contents of a web page URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "HYPERBROWSER_FETCH_WEB_PAGE",
+          "SCRAPFLY_GET_CRAWLER_CONTENTS",
+          "OPENWEB_NINJA_FETCH_WEB_PAGE",
+          "YOUSEARCH_FETCH_CONTENTS",
+          "BROWSERLESS_FETCH_HTML_CONTENT",
+          "SCRAPINGANT_SCRAPE_WEB_PAGE",
+          "WEBCRAWLERAPI_SCRAPE_PAGE",
+          "FIRECRAWL_SCRAPE",
+          "SCRAPINGBEE_HTML_FETCH",
+          "SUPADATA_GET_WEB_SCRAPE",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS"
+        ],
+        "related": ["HYPERBROWSER_CREATE_SCRAPE_JOB", "OPENWEB_NINJA_SEARCH_WEB"]
+      }
+    },
+    {
+      "id": "real-095",
+      "toolkit": "granola_mcp",
+      "useCase": "get a Granola meeting note by id with transcript and summary",
+      "knownFields": "note_id:<id>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-096",
+      "toolkit": "composio_search",
+      "useCase": "web search for a company and person",
+      "knownFields": "company:<company>",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "ROCKET_REACH_LOOKUP_PERSON_AND_COMPANY",
+          "LEADIQ_SEARCH_COMPANY",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY"
+        ],
+        "related": [
+          "ROCKET_REACH_SEARCH_PEOPLE",
+          "ROCKET_REACH_LOOKUP_PERSON",
+          "ROCKET_REACH_LOOKUP_COMPANY"
+        ]
+      }
+    },
+    {
+      "id": "real-097",
+      "toolkit": "composio_search",
+      "useCase": "general web search for information about a startup company",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_NEWS"]
+      }
+    },
+    {
+      "id": "real-098",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola meeting notes by attendee name or title",
+      "knownFields": "attendee:<person>, company:<company>",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-099",
+      "toolkit": "composio_search",
+      "useCase": "search the web for recent news about OpenAI product launches and announcements",
+      "gold": ["COMPOSIO_SEARCH_NEWS", "COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_NEWS", "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_TRENDS",
+          "COMPOSIO_SEARCH_WEB"
+        ]
+      }
+    },
+    {
+      "id": "real-100",
+      "toolkit": "composio_search",
+      "useCase": "fetch and read the content of a web page URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "CUSTOM_CLAY_MCP_QUERY_OBJECTS"],
+        "related": ["COMPOSIO_SEARCH_WEB"]
+      }
+    },
+    {
+      "id": "real-101",
+      "toolkit": "composio_search",
+      "useCase": "web search for information on a topic",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "SERPAPI_SEARCH",
+          "SEARCHAPI_MCP_GOOGLE_SEARCH_LIGHT",
+          "SEARCH_API_SEARCH",
+          "SERPAPI_SEARCH_INDEX",
+          "SERPAPI_GOOGLE_LIGHT_SEARCH",
+          "SERPAPI_NAVER_SEARCH",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS"
+        ],
+        "related": [
+          "SERPAPI_GET_AVAILABLE_LOCATION_OPTIONS_FOR_GOOGLE_SEARCHES",
+          "SERPAPI_NEWS_SEARCH",
+          "SERPAPI_GET_GOOGLE_ABOUT_THIS_RESULT"
+        ]
+      }
+    },
+    {
+      "id": "real-102",
+      "toolkit": "composio_search",
+      "useCase": "fetch and read a web page content",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "HYPERBROWSER_FETCH_WEB_PAGE",
+          "BROWSERLESS_FETCH_HTML_CONTENT",
+          "OPENWEB_NINJA_FETCH_WEB_PAGE",
+          "BRIGHTDATA_WEB_UNLOCKER",
+          "CRAWLBASE_CRAWL_URL",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_WEB",
+          "HYPERBROWSER_CREATE_SCRAPE_JOB",
+          "BROWSERLESS_UNBLOCK_PROTECTED_CONTENT"
+        ]
+      }
+    },
+    {
+      "id": "real-103",
+      "toolkit": "posthog",
+      "useCase": "run a HogQL query against PostHog events to find a user's events in a time range",
+      "knownFields": "toolkit:posthog",
+      "gold": [
+        "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+        "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+      ],
+      "composio": {
+        "primary": [
+          "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+          "POSTHOG_RUN_ENDPOINT",
+          "POSTHOG_CREATE_LOGS_EXPORT",
+          "POSTHOG_RETRIEVE_PROJECT_PERSON_ACTIVITY",
+          "POSTHOG_RETRIEVE_PROJECT_EVENT_VALUES",
+          "CUSTOM_AXIOM_CREATE_MONITOR",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": [
+          "POSTHOG_RETRIEVE_ASYNC_QUERY_STATUS_BY_ID",
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS",
+          "POSTHOG_LIST_ENDPOINTS",
+          "POSTHOG_GET_ENDPOINT_OPENAPI_SPECIFICATION"
+        ]
+      }
+    },
+    {
+      "id": "real-104",
+      "toolkit": "sentry",
+      "useCase": "search Sentry issues and events for a project filtered by user and time",
+      "knownFields": "toolkit:sentry",
+      "gold": ["SENTRY_RETRIEVE_ORGANIZATION_EVENTS"],
+      "composio": {
+        "primary": [
+          "SENTRY_RETRIEVE_ORGANIZATION_EVENTS",
+          "SENTRY_MCP_SEARCH_EVENTS",
+          "SENTRY_GET_PROJECT_EVENTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": [
+          "SENTRY_RETRIEVE_SAVED_DISCOVER_QUERIES",
+          "SENTRY_RETRIEVE_SAVED_DISCOVER_QUERY_FOR_ORGANIZATION"
+        ]
+      }
+    },
+    {
+      "id": "real-105",
+      "toolkit": "custom_axiom",
+      "useCase": "list Axiom datasets and run an APL query over backend traces or logs",
+      "knownFields": "toolkit:custom_axiom",
+      "gold": ["CUSTOM_AXIOM_LIST_DATASETS"],
+      "composio": {
+        "primary": [
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_QUERY_DATASET",
+          "CUSTOM_AXIOM_LIST_METRIC_TAGS",
+          "CUSTOM_AXIOM_LIST_METRICS",
+          "CUSTOM_AXIOM_GET_DATASET_FIELDS"
+        ],
+        "related": []
+      }
+    },
+    {
+      "id": "real-106",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola meeting notes and transcripts for a topic",
+      "knownFields": "query: <topic>",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"
+        ]
+      }
+    },
+    {
+      "id": "real-107",
+      "toolkit": "sentry",
+      "useCase": "list Sentry organizations and projects accessible to the token",
+      "knownFields": "toolkit:sentry",
+      "gold": ["SENTRY_LIST_ORGANIZATIONS"],
+      "composio": {
+        "primary": [
+          "SENTRY_LIST_ORGANIZATIONS",
+          "SENTRY_RETRIEVE_ORGANIZATION_PROJECTS",
+          "SENTRY_GET_PROJECT_LIST",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS"
+        ],
+        "related": [
+          "SENTRY_GET_ORGANIZATION_DETAILS",
+          "SENTRY_VALIDATE_CREDENTIAL",
+          "SENTRY_GET_ORGANIZATION_BY_ID_OR_SLUG",
+          "SENTRY_ACCESS_PROJECT_INFORMATION"
+        ]
+      }
+    },
+    {
+      "id": "real-108",
+      "toolkit": "sentry",
+      "useCase": "search Sentry issues in an organization by query string such as user email or tag",
+      "knownFields": "toolkit:sentry",
+      "gold": ["SENTRY_LIST_AN_ORGANIZATIONS_ISSUES"],
+      "composio": {
+        "primary": [
+          "SENTRY_MCP_SEARCH_ISSUES",
+          "SENTRY_LIST_AN_ORGANIZATIONS_ISSUES",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": [
+          "SENTRY_MCP_GET_SENTRY_RESOURCE",
+          "SENTRY_MCP_SEARCH_EVENTS",
+          "SENTRY_MCP_FIND_ORGANIZATIONS",
+          "SENTRY_GET_ORGANIZATION_DETAILS"
+        ]
+      }
+    },
+    {
+      "id": "real-109",
+      "toolkit": "composio_search",
+      "useCase": "web search for current information on a topic",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_NEWS",
+          "COMPOSIO_SEARCH_TAVILY",
+          "TAVILY_MCP_TAVILY_SEARCH",
+          "PERPLEXITYAI_EXECUTE_AGENT",
+          "SERPER_SEARCH_WEB",
+          "EXPLORIUM_MCP_WEB_SEARCH",
+          "SERPAPI_SEARCH",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_TRENDS"]
+      }
+    },
+    {
+      "id": "real-110",
+      "toolkit": "linear",
+      "useCase": "search Linear issues by text query",
+      "knownFields": "query:<topic>",
+      "gold": ["LINEAR_SEARCH_ISSUES", "LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": [
+          "LINEAR_SEARCH_ISSUES",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS"]
+      }
+    },
+    {
+      "id": "real-111",
+      "toolkit": "linear",
+      "useCase": "get a Linear issue by id with description",
+      "knownFields": "issue_id:<issue-key>",
+      "gold": ["LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": ["LINEAR_GET_LINEAR_ISSUE", "CUSTOM_AXIOM_SEND_FEEDBACK"],
+        "related": [
+          "LINEAR_SEARCH_ISSUES",
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID",
+          "LINEAR_RUN_QUERY_OR_MUTATION"
+        ]
+      }
+    },
+    {
+      "id": "real-112",
+      "toolkit": "custom_axiom",
+      "useCase": "query Axiom dataset with APL for background job errors",
+      "knownFields": "toolkit:custom_axiom",
+      "gold": ["CUSTOM_AXIOM_LIST_DATASETS"],
+      "composio": {
+        "primary": [
+          "CUSTOM_AXIOM_QUERY_DATASET",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD"
+        ],
+        "related": []
+      }
+    },
+    {
+      "id": "real-113",
+      "toolkit": "linear",
+      "useCase": "search Linear issues for recent unresolved bugs reported by someone and check status and assignee",
+      "knownFields": "reporter_name:<person>",
+      "gold": ["LINEAR_RUN_QUERY_OR_MUTATION"],
+      "composio": {
+        "primary": ["LINEAR_RUN_QUERY_OR_MUTATION", "LINEAR_LIST_LINEAR_ISSUES"],
+        "related": [
+          "LINEAR_GET_CURRENT_USER",
+          "LINEAR_LIST_LINEAR_USERS",
+          "LINEAR_LIST_LINEAR_TEAMS",
+          "LINEAR_LIST_LINEAR_STATES",
+          "LINEAR_GET_LINEAR_ISSUE",
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID"
+        ]
+      }
+    },
+    {
+      "id": "real-114",
+      "toolkit": "composio_search",
+      "useCase": "web search for current information about venture capital partners and their investment theses",
+      "gold": ["COMPOSIO_SEARCH_TAVILY", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["EXA_SEARCH", "EXA_GET_CONTENTS_ACTION"],
+        "related": [
+          "EXA_CREATE_RESEARCH",
+          "EXA_FIND_SIMILAR",
+          "EXA_CREATE_WEBSET",
+          "EXA_ANSWER",
+          "EXA_CREATE_IMPORT",
+          "EXA_CREATE_MONITOR"
+        ]
+      }
+    },
+    {
+      "id": "real-115",
+      "toolkit": "composio_search",
+      "useCase": "web_search toolkit: search the web for a query and return results with snippets",
+      "gold": ["COMPOSIO_SEARCH_TAVILY"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_DUCK_DUCK_GO",
+          "EXPLORIUM_MCP_WEB_SEARCH",
+          "ANAKIN_IO_SEARCH_WEB",
+          "TAVILY_MCP_TAVILY_SEARCH",
+          "SERPER_SEARCH_WEB",
+          "COMPOSIO_SEARCH_TAVILY",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_NEWS"]
+      }
+    },
+    {
+      "id": "real-116",
+      "toolkit": "composio_search",
+      "useCase": "web_search toolkit: fetch the contents of a web page URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "YOUSEARCH_FETCH_CONTENTS",
+          "HYPERBROWSER_FETCH_WEB_PAGE",
+          "FIRECRAWL_SCRAPE",
+          "SERPER_SCRAPE_WEBPAGE",
+          "GEEKFLARE_SCRAPE_WEBPAGE"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_WEB",
+          "YOUSEARCH_YOU_SEARCH",
+          "YOUSEARCH_CREATE_RESEARCH",
+          "HYPERBROWSER_CREATE_SCRAPE_JOB"
+        ]
+      }
+    },
+    {
+      "id": "real-117",
+      "toolkit": "composio_search",
+      "useCase": "web search for pages and URLs",
+      "gold": ["COMPOSIO_SEARCH_TAVILY", "COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_DUCK_DUCK_GO",
+          "COMPOSIO_SEARCH_TAVILY",
+          "TAVILY_MCP_TAVILY_SEARCH",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_NEWS"]
+      }
+    },
+    {
+      "id": "real-118",
+      "toolkit": "composio_search",
+      "useCase": "fetch the content of a web page by URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "CUSTOM_CLAY_MCP_QUERY_OBJECTS"],
+        "related": ["COMPOSIO_SEARCH_WEB"]
+      }
+    },
+    {
+      "id": "real-119",
+      "toolkit": "granola_mcp",
+      "useCase": "list recent Granola meeting notes",
+      "knownFields": "meeting title: <meeting-title>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-120",
+      "toolkit": "granola_mcp",
+      "useCase": "get Granola meeting transcript by meeting id",
+      "gold": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "CUSTOM_AXIOM_QUERY_METRICS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-121",
+      "toolkit": "composio_search",
+      "useCase": "web search for current facts and news articles",
+      "gold": ["COMPOSIO_SEARCH_NEWS", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_NEWS",
+          "SERPAPI_SEARCH",
+          "SERPER_SEARCH_WEB",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "SERPAPI_GET_AVAILABLE_LOCATION_OPTIONS_FOR_GOOGLE_SEARCHES",
+          "SERPAPI_NEWS_SEARCH",
+          "SERPAPI_GET_GOOGLE_ABOUT_THIS_RESULT"
+        ]
+      }
+    },
+    {
+      "id": "real-122",
+      "toolkit": "granola_mcp",
+      "useCase": "get a Granola meeting note transcript by id",
+      "knownFields": "note_id:<id>",
+      "gold": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "CUSTOM_AXIOM_QUERY_METRICS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-123",
+      "toolkit": "granola_mcp",
+      "useCase": "list recent meeting notes in Granola",
+      "knownFields": "attendee: <person>",
+      "gold": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-124",
+      "toolkit": "granola_mcp",
+      "useCase": "get full Granola meeting note transcript by id",
+      "gold": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "CUSTOM_AXIOM_QUERY_METRICS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-125",
+      "toolkit": "granola_mcp",
+      "useCase": "query Granola meeting notes content with natural language",
+      "knownFields": "meeting: <person> <> <person>",
+      "gold": ["GRANOLA_MCP_LIST_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-126",
+      "toolkit": "composio_search",
+      "useCase": "web search for current facts",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "PERPLEXITYAI_EXECUTE_AGENT",
+          "SERPER_SEARCH_WEB",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_NEWS",
+          "PERPLEXITYAI_SEARCH",
+          "PERPLEXITYAI_CREATE_CHAT_COMPLETION",
+          "SERPER_BATCH_SEARCH_WEB"
+        ]
+      }
+    },
+    {
+      "id": "real-127",
+      "toolkit": "granola_mcp",
+      "useCase": "list recent meeting notes in granola",
+      "knownFields": "attendee: <person>",
+      "gold": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-128",
+      "toolkit": "granola_mcp",
+      "useCase": "get full transcript of a granola meeting note",
+      "gold": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "CUSTOM_AXIOM_QUERY_METRICS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-129",
+      "toolkit": "granola_mcp",
+      "useCase": "read Granola meeting notes and extract discussion, decisions, action items, and open questions from four specified notes",
+      "knownFields": "note_urls: 4 Granola URLs supplied",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"
+        ]
+      }
+    },
+    {
+      "id": "real-130",
+      "toolkit": "granola_mcp",
+      "useCase": "list most recent Granola meeting notes",
+      "gold": ["GRANOLA_MCP_LIST_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-131",
+      "toolkit": "granola_mcp",
+      "useCase": "get Granola meeting note transcript and summary by id",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-132",
+      "toolkit": "linear",
+      "useCase": "search Linear issues by text query",
+      "knownFields": "query: <topic>",
+      "gold": ["LINEAR_SEARCH_ISSUES"],
+      "composio": {
+        "primary": [
+          "LINEAR_SEARCH_ISSUES",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS"]
+      }
+    },
+    {
+      "id": "real-133",
+      "toolkit": "composio_search",
+      "useCase": "web search for articles about <person> product keynote demo techniques",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB"],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_NEWS",
+          "COMPOSIO_SEARCH_SCHOLAR",
+          "COMPOSIO_SEARCH_TRENDS",
+          "COMPOSIO_SEARCH_IMAGE"
+        ]
+      }
+    },
+    {
+      "id": "real-134",
+      "toolkit": "composio_search",
+      "useCase": "fetch the content of a web page by URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "CUSTOM_CLAY_MCP_QUERY_OBJECTS"],
+        "related": ["COMPOSIO_SEARCH_WEB"]
+      }
+    },
+    {
+      "id": "real-135",
+      "toolkit": "granola_mcp",
+      "useCase": "list recent Granola meeting notes and read a meeting's transcript/summary",
+      "knownFields": "attendee: <person>, date: <date>",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-136",
+      "toolkit": "composio_search",
+      "useCase": "web search for a news article",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_NEWS", "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_TRENDS",
+          "COMPOSIO_SEARCH_WEB"
+        ]
+      }
+    },
+    {
+      "id": "real-137",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola meeting notes and transcripts for <company> prospect questions and objections asked by CEOs, CTOs, chiefs of staff, engineers, or VPs of Engineering",
+      "knownFields": "product_name: <company>",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"
+        ]
+      }
+    },
+    {
+      "id": "real-138",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola meeting notes and transcripts for recent clearly attributed statements by <person> about <company> positioning and customer pain",
+      "knownFields": "speaker_name: <person>",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"
+        ]
+      }
+    },
+    {
+      "id": "real-139",
+      "toolkit": "composio_search",
+      "useCase": "web search for current information about Slack API terms and rate limits for third-party apps",
+      "gold": ["COMPOSIO_SEARCH_NEWS", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["SLACK_SEARCH_MESSAGES", "SLACK_LIST_ALL_CHANNELS"],
+        "related": [
+          "SLACK_FIND_CHANNELS",
+          "SLACK_RETRIEVE_CONVERSATION_INFORMATION",
+          "SLACK_FETCH_CONVERSATION_HISTORY",
+          "SLACK_FETCH_MESSAGE_THREAD_FROM_A_CONVERSATION",
+          "SLACK_SEARCH_ALL",
+          "SLACK_RETRIEVE_MESSAGE_PERMALINK_URL"
+        ]
+      }
+    },
+    {
+      "id": "real-140",
+      "toolkit": "composio_search",
+      "useCase": "general web search using the web_search toolkit to find news articles",
+      "gold": ["COMPOSIO_SEARCH_NEWS", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_NEWS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_TRENDS",
+          "COMPOSIO_SEARCH_WEB"
+        ]
+      }
+    },
+    {
+      "id": "real-141",
+      "toolkit": "granola_mcp",
+      "useCase": "get a specific Granola meeting note by id with summary and transcript",
+      "knownFields": "note_id:<id>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-142",
+      "toolkit": "granola_mcp",
+      "useCase": "list recent Granola meeting notes in a date range",
+      "gold": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-143",
+      "toolkit": "granola_mcp",
+      "useCase": "get full content and transcript of a Granola meeting note by id",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-144",
+      "toolkit": "granola_mcp",
+      "useCase": "list recent meetings in Granola MCP",
+      "knownFields": "participant:<person>",
+      "gold": ["GRANOLA_MCP_LIST_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY"
+        ],
+        "related": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-145",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola MCP meeting notes by query text",
+      "knownFields": "query:<person>",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"
+        ]
+      }
+    },
+    {
+      "id": "real-146",
+      "toolkit": "granola_mcp",
+      "useCase": "get Granola MCP meeting transcript by meeting id",
+      "gold": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "CUSTOM_AXIOM_QUERY_METRICS",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_SUBROUTINE_INPUT_OPTIONS",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-147",
+      "toolkit": "posthog",
+      "useCase": "run a HogQL SQL query against PostHog events",
+      "knownFields": "event:<event>",
+      "gold": [
+        "POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID",
+        "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS"
+      ],
+      "composio": {
+        "primary": ["POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID"],
+        "related": [
+          "POSTHOG_LIST_ORGANIZATION_PROJECTS",
+          "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS",
+          "POSTHOG_RETRIEVE_ASYNC_QUERY_STATUS_BY_ID",
+          "POSTHOG_RETRIEVE_PROJECT_EVENT_VALUES",
+          "POSTHOG_LIST_AND_FILTER_PROJECT_EVENTS",
+          "POSTHOG_RETRIEVE_EVENT_DEFINITIONS_BY_PROJECT_ID"
+        ]
+      }
+    },
+    {
+      "id": "real-148",
+      "toolkit": "granola_mcp",
+      "useCase": "list recent Granola meeting notes",
+      "knownFields": "toolkit: granola_mcp",
+      "gold": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"]
+      }
+    },
+    {
+      "id": "real-149",
+      "toolkit": "granola_mcp",
+      "useCase": "get Granola meeting transcript or note content by id",
+      "knownFields": "toolkit: granola_mcp",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-150",
+      "toolkit": "linear",
+      "useCase": "list recently completed Linear issues in a team or project",
+      "knownFields": "toolkit: linear",
+      "gold": ["LINEAR_RUN_QUERY_OR_MUTATION"],
+      "composio": {
+        "primary": [
+          "LINEAR_LIST_LINEAR_PROJECTS",
+          "LINEAR_RUN_QUERY_OR_MUTATION",
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID"
+        ],
+        "related": [
+          "LINEAR_LIST_LINEAR_TEAMS",
+          "LINEAR_LIST_LINEAR_STATES",
+          "LINEAR_GET_LINEAR_ISSUE",
+          "LINEAR_GET_CYCLES_BY_TEAM_ID",
+          "LINEAR_CREATE_LINEAR_ISSUE",
+          "LINEAR_UPDATE_ISSUE"
+        ]
+      }
+    },
+    {
+      "id": "real-151",
+      "toolkit": "granola_mcp",
+      "useCase": "get a Granola meeting's notes and transcript by meeting id",
+      "knownFields": "meeting_id: <id>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-152",
+      "toolkit": "granola_mcp",
+      "useCase": "get full transcript of a Granola meeting by meeting id",
+      "knownFields": "meeting_id: <id>",
+      "gold": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETING_TRANSCRIPT", "CUSTOM_AXIOM_QUERY_METRICS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"
+        ]
+      }
+    },
+    {
+      "id": "real-153",
+      "toolkit": "composio_search",
+      "useCase": "search the web for current official product information about <company> team chat, threads, conversations, AI summaries, projects, work tracking, meetings, integrations, and positioning",
+      "knownFields": "company: <company>",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_NEWS", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_NEWS"],
+        "related": [
+          "COMPOSIO_SEARCH_SCHOLAR",
+          "COMPOSIO_SEARCH_TRENDS",
+          "COMPOSIO_SEARCH_FINANCE",
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT"
+        ]
+      }
+    },
+    {
+      "id": "real-154",
+      "toolkit": "composio_search",
+      "useCase": "search flights one-way",
+      "knownFields": "origin:<airport>, destination:<airport>, date:<date>",
+      "gold": ["COMPOSIO_SEARCH_FLIGHTS"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_FLIGHTS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY"
+        ],
+        "related": ["COMPOSIO_SEARCH_HOTELS", "COMPOSIO_SEARCH_TRIP_ADVISOR"]
+      }
+    },
+    {
+      "id": "real-155",
+      "toolkit": "granola_mcp",
+      "useCase": "get a Granola meeting note by its document id",
+      "knownFields": "document_id: <id>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_GET_MEETINGS", "CUSTOM_AXIOM_QUERY_METRICS"],
+        "related": [
+          "GRANOLA_MCP_LIST_MEETINGS",
+          "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT"
+        ]
+      }
+    },
+    {
+      "id": "real-156",
+      "toolkit": "granola_mcp",
+      "useCase": "search Granola meeting notes by attendee or keyword",
+      "knownFields": "query: <person>",
+      "gold": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+      "composio": {
+        "primary": ["GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_GET_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-157",
+      "toolkit": "composio_search",
+      "useCase": "web search for current information",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "SERPAPI_SEARCH",
+          "SERPER_SEARCH_WEB",
+          "PERPLEXITYAI_SEARCH",
+          "SEARCH_API_SEARCH",
+          "SEARCHAPI_MCP_GOOGLE_SEARCH_LIGHT",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "SERPAPI_GET_AVAILABLE_LOCATION_OPTIONS_FOR_GOOGLE_SEARCHES",
+          "SERPAPI_NEWS_SEARCH",
+          "SERPAPI_GET_GOOGLE_ABOUT_THIS_RESULT"
+        ]
+      }
+    },
+    {
+      "id": "real-158",
+      "toolkit": "composio_search",
+      "useCase": "general web search for current articles and documentation",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "SERPAPI_SEARCH",
+          "TAVILY_MCP_TAVILY_SEARCH",
+          "EXPLORIUM_MCP_WEB_SEARCH",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_AXIOM_UPDATE_DASHBOARD",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": [
+          "SERPAPI_GET_AVAILABLE_LOCATION_OPTIONS_FOR_GOOGLE_SEARCHES",
+          "SERPAPI_NEWS_SEARCH",
+          "SERPAPI_GET_GOOGLE_ABOUT_THIS_RESULT"
+        ]
+      }
+    },
+    {
+      "id": "real-159",
+      "toolkit": "composio_search",
+      "useCase": "fetch the contents of a web page by URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "HYPERBROWSER_FETCH_WEB_PAGE",
+          "OPENWEB_NINJA_FETCH_WEB_PAGE",
+          "BROWSERLESS_FETCH_HTML_CONTENT",
+          "BROWSERLESS_UNBLOCK_PROTECTED_CONTENT",
+          "WEBCRAWLERAPI_SCRAPE_PAGE",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS"
+        ],
+        "related": ["HYPERBROWSER_CREATE_SCRAPE_JOB", "OPENWEB_NINJA_SEARCH_WEB"]
+      }
+    },
+    {
+      "id": "real-160",
+      "toolkit": "composio_search",
+      "useCase": "web_search toolkit: search the web for a query",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_DUCK_DUCK_GO",
+          "COMPOSIO_SEARCH_WEB",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_NO_MAPPING",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_TAVILY",
+          "COMPOSIO_SEARCH_NEWS"
+        ]
+      }
+    },
+    {
+      "id": "real-161",
+      "toolkit": "composio_search",
+      "useCase": "web_search toolkit: fetch url contents",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "YOUSEARCH_FETCH_CONTENTS",
+          "FIRECRAWL_SCRAPE",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_WEB",
+          "YOUSEARCH_YOU_SEARCH",
+          "YOUSEARCH_CREATE_RESEARCH",
+          "FIRECRAWL_BATCH_SCRAPE"
+        ]
+      }
+    },
+    {
+      "id": "real-162",
+      "toolkit": "linear",
+      "useCase": "list Linear teams and their workflow states",
+      "gold": ["LINEAR_LIST_LINEAR_TEAMS", "LINEAR_LIST_LINEAR_STATES"],
+      "composio": {
+        "primary": [
+          "LINEAR_LIST_LINEAR_TEAMS",
+          "CUSTOM_AXIOM_LIST_DASHBOARDS",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_LIST_OF_CONTACTS",
+          "CUSTOM_CLAY_MCP_ASK_QUESTION_ABOUT_ACCOUNTS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_COMPANY"
+        ],
+        "related": [
+          "LINEAR_CREATE_LINEAR_ISSUE",
+          "LINEAR_LIST_LINEAR_STATES",
+          "LINEAR_LIST_LINEAR_PROJECTS"
+        ]
+      }
+    },
+    {
+      "id": "real-163",
+      "toolkit": "linear",
+      "useCase": "create a Linear issue with title, description, team, state and labels",
+      "gold": ["LINEAR_CREATE_LINEAR_ISSUE"],
+      "composio": {
+        "primary": [
+          "LINEAR_CREATE_LINEAR_ISSUE",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_NOTIFIER"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS", "LINEAR_LIST_LINEAR_STATES"]
+      }
+    },
+    {
+      "id": "real-164",
+      "toolkit": "linear",
+      "useCase": "list Linear issue labels for a team",
+      "gold": ["LINEAR_LIST_LINEAR_LABELS"],
+      "composio": {
+        "primary": ["LINEAR_LIST_LINEAR_LABELS", "CUSTOM_AXIOM_SEND_FEEDBACK"],
+        "related": ["LINEAR_UPDATE_ISSUE", "LINEAR_CREATE_LINEAR_ISSUE"]
+      }
+    },
+    {
+      "id": "real-165",
+      "toolkit": "granola_mcp",
+      "useCase": "get Granola meeting notes by document id",
+      "knownFields": "document_id: <id>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-166",
+      "toolkit": "composio_search",
+      "useCase": "web search for articles and blog posts",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_SCHOLAR",
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_NEWS",
+          "SEMANTICSCHOLAR_SEARCH_PAPERS",
+          "SEMANTICSCHOLAR_GET_DETAILS_FOR_MULTIPLE_PAPERS_AT_ONCE"
+        ]
+      }
+    },
+    {
+      "id": "real-167",
+      "toolkit": "composio_search",
+      "useCase": "web search for recent startup funding news and company information",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_NEWS"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_NEWS",
+          "SERPAPI_FINANCE_SEARCH",
+          "CUSTOM_CLAY_MCP_LIST_SUBROUTINES",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"]
+      }
+    },
+    {
+      "id": "real-168",
+      "toolkit": "composio_search",
+      "useCase": "general web search engine results for a query (not news)",
+      "gold": ["COMPOSIO_SEARCH_WEB"],
+      "composio": {
+        "primary": [
+          "SERPAPI_SEARCH",
+          "SEARCH_API_SEARCH",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": [
+          "SERPAPI_GET_AVAILABLE_LOCATION_OPTIONS_FOR_GOOGLE_SEARCHES",
+          "SERPAPI_NEWS_SEARCH",
+          "SERPAPI_GET_GOOGLE_ABOUT_THIS_RESULT"
+        ]
+      }
+    },
+    {
+      "id": "real-169",
+      "toolkit": "composio_search",
+      "useCase": "composio search: search the web with Exa or Tavily and return result links and snippets",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_NEWS"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_TAVILY",
+          "CUSTOM_AXIOM_SEARCH_METRICS",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE_DIRECT",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_WEB"]
+      }
+    },
+    {
+      "id": "real-170",
+      "toolkit": "composio_search",
+      "useCase": "search the web for current information about companies and products",
+      "gold": ["COMPOSIO_SEARCH_WEB", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_WEB",
+          "EXPLORIUM_MCP_WEB_SEARCH",
+          "TAVILY_MCP_TAVILY_SEARCH",
+          "EXA_SEARCH",
+          "JIGSAWSTACK_WEB_SEARCH",
+          "OPENWEB_NINJA_SEARCH_WEB",
+          "OPENWEB_NINJA_BULK_SEARCH_WEB",
+          "TINYFISH_MCP_SEARCH",
+          "ANAKIN_IO_SEARCH_WEB",
+          "SERPER_SEARCH_WEB",
+          "CUSTOM_CLAY_MCP_ADD_COMPANY_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_ADD_CONTACT_DATA_POINTS",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_GET_CURRENT_WORKSPACE",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY"
+        ],
+        "related": [
+          "COMPOSIO_SEARCH_FETCH_URL_CONTENT",
+          "COMPOSIO_SEARCH_NEWS",
+          "TAVILY_MCP_TAVILY_RESEARCH"
+        ]
+      }
+    },
+    {
+      "id": "real-171",
+      "toolkit": "composio_search",
+      "useCase": "web image search for a photo of a manul (Pallas's cat)",
+      "gold": ["COMPOSIO_SEARCH_IMAGE"],
+      "composio": {
+        "primary": ["COMPOSIO_SEARCH_IMAGE", "COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+        "related": ["COMPOSIO_SEARCH_WEB", "SERPAPI_IMAGE_SEARCH"]
+      }
+    },
+    {
+      "id": "real-172",
+      "toolkit": "notion",
+      "useCase": "Find Notion specification page by title and read page blocks",
+      "knownFields": "query: <topic>",
+      "gold": ["NOTION_SEARCH_NOTION_PAGE", "NOTION_RETRIEVE_PAGE", "NOTION_FETCH_BLOCK_CONTENTS"],
+      "composio": {
+        "primary": [
+          "NOTION_SEARCH_NOTION_PAGE",
+          "CUSTOM_CLAY_MCP_FIND_AND_ENRICH_CONTACTS_AT_COMPANY",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT",
+          "CUSTOM_CLAY_MCP_RUN_SUBROUTINE"
+        ],
+        "related": ["NOTION_FETCH_DATA", "NOTION_RETRIEVE_PAGE"]
+      }
+    },
+    {
+      "id": "real-173",
+      "toolkit": "notion",
+      "useCase": "Append a heading and two-column table to an existing Notion page",
+      "gold": ["NOTION_ADD_MULTIPLE_PAGE_CONTENT"],
+      "composio": {
+        "primary": ["NOTION_SEARCH_NOTION_PAGE", "NOTION_ADD_MULTIPLE_PAGE_CONTENT"],
+        "related": [
+          "NOTION_RETRIEVE_PAGE",
+          "NOTION_FETCH_BLOCK_CONTENTS",
+          "NOTION_DELETE_BLOCK",
+          "NOTION_GET_PAGE_MARKDOWN",
+          "NOTION_REPLACE_PAGE_CONTENT",
+          "NOTION_APPEND_TABLE_BLOCKS"
+        ]
+      }
+    },
+    {
+      "id": "real-174",
+      "toolkit": "granola_mcp",
+      "useCase": "get a Granola meeting note and its transcript by note id",
+      "knownFields": "note_id:<id>",
+      "gold": ["GRANOLA_MCP_GET_MEETINGS", "GRANOLA_MCP_LIST_MEETINGS"],
+      "composio": {
+        "primary": [
+          "GRANOLA_MCP_GET_MEETINGS",
+          "GRANOLA_MCP_GET_MEETING_TRANSCRIPT",
+          "CUSTOM_AXIOM_QUERY_METRICS"
+        ],
+        "related": ["GRANOLA_MCP_LIST_MEETINGS", "GRANOLA_MCP_QUERY_GRANOLA_MEETINGS"]
+      }
+    },
+    {
+      "id": "real-175",
+      "toolkit": "linear",
+      "useCase": "get a Linear issue by identifier with description and comments",
+      "knownFields": "issue_id: <issue-key>",
+      "gold": ["LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": ["LINEAR_GET_LINEAR_ISSUE", "CUSTOM_AXIOM_SEND_FEEDBACK"],
+        "related": [
+          "LINEAR_SEARCH_ISSUES",
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID",
+          "LINEAR_RUN_QUERY_OR_MUTATION"
+        ]
+      }
+    },
+    {
+      "id": "real-176",
+      "toolkit": "linear",
+      "useCase": "search Linear issues by text",
+      "knownFields": "query: <topic>",
+      "gold": ["LINEAR_SEARCH_ISSUES"],
+      "composio": {
+        "primary": ["LINEAR_SEARCH_ISSUES"],
+        "related": [
+          "LINEAR_LIST_LINEAR_TEAMS",
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID",
+          "LINEAR_GET_LINEAR_ISSUE",
+          "LINEAR_RUN_QUERY_OR_MUTATION",
+          "LINEAR_CREATE_LINEAR_ISSUE"
+        ]
+      }
+    },
+    {
+      "id": "real-177",
+      "toolkit": "composio_search",
+      "useCase": "web search for articles and pages",
+      "gold": ["COMPOSIO_SEARCH_TAVILY"],
+      "composio": {
+        "primary": [
+          "COMPOSIO_SEARCH_DUCK_DUCK_GO",
+          "COMPOSIO_SEARCH_WEB",
+          "COMPOSIO_SEARCH_TAVILY",
+          "COMPOSIO_SEARCH_NEWS",
+          "CUSTOM_CLAY_MCP_GET_TASK",
+          "CUSTOM_CLAY_MCP_GET_TASK_CONTEXT"
+        ],
+        "related": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT", "COMPOSIO_SEARCH_TRENDS"]
+      }
+    },
+    {
+      "id": "real-178",
+      "toolkit": "composio_search",
+      "useCase": "fetch the contents of a web page URL",
+      "gold": ["COMPOSIO_SEARCH_FETCH_URL_CONTENT"],
+      "composio": {
+        "primary": [
+          "HYPERBROWSER_FETCH_WEB_PAGE",
+          "OPENWEB_NINJA_FETCH_WEB_PAGE",
+          "BROWSERLESS_FETCH_HTML_CONTENT",
+          "FIRECRAWL_SCRAPE",
+          "WEBCRAWLERAPI_SCRAPE_PAGE",
+          "SUPADATA_GET_WEB_SCRAPE",
+          "SCRAPINGBEE_HTML_FETCH",
+          "CUSTOM_CLAY_MCP_QUERY_OBJECTS"
+        ],
+        "related": [
+          "HYPERBROWSER_CREATE_SCRAPE_JOB",
+          "OPENWEB_NINJA_SEARCH_WEB",
+          "BROWSERLESS_UNBLOCK_PROTECTED_CONTENT"
+        ]
+      }
+    },
+    {
+      "id": "real-179",
+      "toolkit": "linear",
+      "useCase": "get a Linear issue by identifier",
+      "knownFields": "issue_id:<issue-key>",
+      "gold": ["LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": ["LINEAR_GET_LINEAR_ISSUE"],
+        "related": [
+          "LINEAR_SEARCH_ISSUES",
+          "LINEAR_RUN_QUERY_OR_MUTATION",
+          "LINEAR_GET_ATTACHMENT",
+          "LINEAR_UPDATE_ISSUE",
+          "LINEAR_CREATE_LINEAR_COMMENT",
+          "LINEAR_LIST_LINEAR_STATES"
+        ]
+      }
+    },
+    {
+      "id": "real-180",
+      "toolkit": "linear",
+      "useCase": "search Linear issues by text query",
+      "gold": ["LINEAR_SEARCH_ISSUES"],
+      "composio": {
+        "primary": [
+          "LINEAR_SEARCH_ISSUES",
+          "LINEAR_RUN_QUERY_OR_MUTATION",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS", "LINEAR_GET_CURRENT_USER"]
+      }
+    },
+    {
+      "id": "real-181",
+      "toolkit": "linear",
+      "useCase": "create a Linear issue in a team",
+      "gold": ["LINEAR_CREATE_LINEAR_ISSUE", "LINEAR_RUN_QUERY_OR_MUTATION"],
+      "composio": {
+        "primary": [
+          "LINEAR_CREATE_LINEAR_ISSUE",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_NOTIFIER"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS", "LINEAR_LIST_LINEAR_STATES"]
+      }
+    },
+    {
+      "id": "real-182",
+      "toolkit": "linear",
+      "useCase": "search Linear issues by text query",
+      "knownFields": "query: <topic>",
+      "gold": ["LINEAR_SEARCH_ISSUES", "LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": [
+          "LINEAR_SEARCH_ISSUES",
+          "CUSTOM_AXIOM_SEND_FEEDBACK",
+          "CUSTOM_AXIOM_CREATE_DASHBOARD",
+          "CUSTOM_AXIOM_LIST_DATASETS",
+          "CUSTOM_AXIOM_SEARCH_METRICS"
+        ],
+        "related": ["LINEAR_LIST_LINEAR_USERS"]
+      }
+    },
+    {
+      "id": "real-183",
+      "toolkit": "linear",
+      "useCase": "get a Linear issue by identifier with its description",
+      "knownFields": "issue_id: <issue-key>",
+      "gold": ["LINEAR_GET_LINEAR_ISSUE"],
+      "composio": {
+        "primary": ["LINEAR_GET_LINEAR_ISSUE", "CUSTOM_AXIOM_SEND_FEEDBACK"],
+        "related": [
+          "LINEAR_SEARCH_ISSUES",
+          "LINEAR_LIST_ISSUES_BY_TEAM_ID",
+          "LINEAR_RUN_QUERY_OR_MUTATION"
+        ]
+      }
+    }
+  ]
+}

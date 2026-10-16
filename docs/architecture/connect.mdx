@@ -2853,10 +2853,11 @@ the domain code in `apps/backend/src/connect/` and are provided in `src/index.ts
 | `ConnectAvatar` | `ConnectAvatarApiLive` (`avatarApi.ts`) | `GET /connect/avatar/:actorId/:key` | no |
 
 The dashboard's typed client is built from `ClientApi`, so `api.ts` must stay importable in the
-browser. `apps/backend/src/api.client-safe.test.ts` walks the value-import graph from `api.ts` and
-fails when it reaches any `connect/` module other than `connect/rpc.ts`, the backend `services/`
-barrel, `@reintersect/database`, or `@reintersect/effect/services`. That is why the groups live in
-`api.ts` and the handlers do not.
+browser. `apps/backend/src/api.client-safe.test.ts` walks the value-import graph from `client.ts`
+(which re-exports `api.ts` and `rpc.ts`) across workspace packages and fails when it reaches any
+`connect/` module other than `connect/rpc.ts`, the backend `services/` folder, the
+`@reintersect/effect/services` barrel, the Prisma runtime, `bun`, or a Node built-in. That is why
+the groups live in `api.ts` and the handlers do not.
 
 ### RPC
 
@@ -3107,6 +3108,40 @@ its own writes are still captured (`connect_enqueue` accepts an `active` or `pau
 the other parties keep receiving them. Decision cards follow the same rule:
 `enqueueDecisionDeliveries` accepts an `active` or `paused` source peer
 (`CONNECT_RECEIVING_PEER_STATUSES`).
+
+## App blocks in connected circles
+
+Apps never act in a connected circle on their own: the [reach rule](/architecture/app-reach) leaves
+out every circle with `external` set, so no event, API write, message action or agent placement lands
+there, and message actions are not offered. A member may still place an app block by hand. The block
+stays an `IntegrationBlock` of the host workspace's install; peers see a copy.
+
+- **Capture.** `connect_capture_integration_block_update` fires `AFTER UPDATE OF revision, summary,
+  final` on `IntegrationBlock` when one of them changes, and enqueues a coalesced delivery for the
+  hosting post, reply or chat message (a `message` delivery when the comment has a stream entry,
+  filed or not), so a vote or an action re-renders every peer's copy.
+- **Finding a host's blocks.** `blockHostWhere` (`connect/blocks/summaries.ts`) finds a post's blocks
+  by `postId` with no comment, and every other host's by `commentId` alone. A chat message's post
+  changes when it is filed or moved, so the comment is the stable key for replies and chat messages.
+- **Reintersect peers.** The applier drafts one `IntegrationBlockMirror` per block and target peer
+  (`connect/blocks/mirrors.ts`, deterministic id from `integrationBlockMirrorId`): app name and icon,
+  the origin workspace's name, title, summary, revision, `final`, and the tree passed through
+  `sharedBlockTree` (`@reintersect/tiptap/server`), which drops audience slots, every action, `onChange`
+  and select search attribute, and row menus. Block images are copied like files
+  (`stageBlockCopies`) and the tree is rehosted onto the copies. Posts, replies and chat messages
+  (`connect/reintersect/message.ts`) all draft and sync mirrors. A mirror on a chat message copy
+  carries the target circle and the copy's comment, and the copy's post only when it is filed
+  (`postId` is null on an unfiled copy). An update that changes only a block refreshes the mirror
+  without marking the copy edited. Retracting a post, reply or chat message releases its mirrors.
+  The peer's editor renders the mirror read-only through `integrationBlockMirrors.byId` in Zero; it
+  never calls the app.
+- **Slack peers.** `withLiveBlockSummaries` swaps each block node's summary for the live one before
+  rendering, `standInDocument` keeps the block, and `integrationBlockCard` renders a section with the
+  title linked to the read-only view and the summary underneath, for conversations and chat messages
+  alike. Slack never sees the tree.
+- **Discord peers.** `renderDiscordOutgoing` applies the same `withLiveBlockSummaries`, and
+  `integrationBlockUnits` (`@reintersect/tiptap/server` Discord renderer) writes the bold title
+  linked to the read-only view with the summary on the next line. Discord never sees the tree.
 
 ## Calls in connected circles
 

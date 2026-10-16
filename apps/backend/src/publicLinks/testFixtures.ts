@@ -91,6 +91,7 @@ export const EMPTY_RESOURCES = {
   chat: {},
   screenStudio: {},
   calls: {},
+  integrationBlocks: {},
 } satisfies typeof ConnectViewResourcesSchema.Encoded;
 
 const memberAuthor = (id: string, name: string) => ({

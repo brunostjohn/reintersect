@@ -34,6 +34,7 @@ describe("posts.reference", () => {
       "member",
       "appStream",
       "sourcePeer",
+      "appInstall",
     ]);
     expect(
       ast.related?.[0]?.subquery.related?.[0]?.subquery.related?.map(

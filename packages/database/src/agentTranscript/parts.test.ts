@@ -229,6 +229,11 @@ describe("isChainPart for harness parts", () => {
     expect(isChainPart(updatePlan({ state: "output-error", input: {} }))).toBe(true);
   });
 
+  it("shows the app builder's preview and publish steps", () => {
+    expect(isChainPart(harness("tool-ShowAppPreview", { providerExecuted: false }))).toBe(true);
+    expect(isChainPart(harness("tool-ProposeAppPublish", { providerExecuted: false }))).toBe(true);
+  });
+
   it("keeps the existing classification of host and client tools", () => {
     expect(isChainPart(harness("tool-multiChoice", { providerExecuted: false }))).toBe(true);
     expect(isChainPart(harness("tool-TodoWrite"))).toBe(true);

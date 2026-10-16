@@ -1,6 +1,7 @@
 import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
 import type { MessageReferences } from "#memory/referenceExtraction";
 import { PrismaService } from "@reintersect/database";
+import { enqueueIntegrationReferenceEvents } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Data, Effect, HashSet, Option, pipe } from "effect";
 import { referenceContextHostKey } from "#exports/memorySync";
@@ -14,6 +15,18 @@ interface OccurrenceKeyFields {
 
 const occurrenceKey = ({ externalRef, sourceId, sourceKind }: OccurrenceKeyFields) =>
   Data.struct({ externalRef, sourceId, sourceKind });
+
+interface ProvidedOccurrence extends OccurrenceKeyFields {
+  readonly provider: ConnectorResourceProviderValue;
+}
+
+const integrationOccurrences = (rows: ReadonlyArray<ProvidedOccurrence>) =>
+  Array.filterMap(rows, ({ externalRef, provider, sourceId, sourceKind }) =>
+    Option.liftPredicate(
+      { externalRef, replyId: sourceKind === "reply" ? sourceId : null },
+      () => provider === "Integration",
+    ),
+  );
 
 export interface BlockOccurrence {
   readonly commentId: string | null;
@@ -50,7 +63,7 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
   );
   const currentKeys = HashSet.fromIterable(Array.map(current, occurrenceKey));
 
-  const { previous, removed } = yield* db.$transaction(
+  const { added, removed } = yield* db.$transaction(
     Effect.gen(function* () {
       const stored = yield* db.referenceOccurrence.findMany({
         where: { postId, sourceKind: { in: ["post", "reply"] } },
@@ -96,6 +109,8 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
         { discard: true },
       );
 
+      const storedKeys = HashSet.fromIterable(Array.map(stored, occurrenceKey));
+      const fresh = Array.filter(current, (row) => !HashSet.has(storedKeys, occurrenceKey(row)));
       const gone = Array.filter(
         stored,
         (row) =>
@@ -110,13 +125,17 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
           OR: [{ sourceKind: "post" }, { reply: { is: { postId } } }],
         },
       });
+      yield* enqueueIntegrationReferenceEvents({
+        organizationId,
+        conversationId: postId,
+        created: integrationOccurrences(fresh),
+        removed: integrationOccurrences(gone),
+      });
 
-      return { previous: stored, removed: gone };
+      return { added: fresh, removed: gone };
     }),
   );
 
-  const previousKeys = HashSet.fromIterable(Array.map(previous, occurrenceKey));
-  const added = Array.filter(current, (row) => !HashSet.has(previousKeys, occurrenceKey(row)));
   const changedWebRefs = pipe(
     [...added, ...removed],
     Array.filter(({ provider }) => provider === "Web"),

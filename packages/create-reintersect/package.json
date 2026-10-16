@@ -1,0 +1,78 @@
+{
+  "name": "create-reintersect",
+  "version": "0.1.0",
+  "description": "Create a Reintersect app: npm create reintersect@latest",
+  "license": "ISC",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "bin": {
+    "create-reintersect": "./dist/index.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "reintersect",
+    "create",
+    "scaffold",
+    "template"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/reintersect/reintersect.git",
+    "directory": "packages/create-reintersect"
+  },
+  "homepage": "https://github.com/reintersect/reintersect/tree/dev/packages/create-reintersect",
+  "bugs": {
+    "url": "https://github.com/reintersect/reintersect/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "prepack": "pnpm run build",
+    "test": "vitest run",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit"
+  },
+  "devDependencies": {
+    "@effect/cli": "catalog:effect",
+    "@effect/language-service": "catalog:effect",
+    "@effect/platform": "catalog:effect",
+    "@effect/platform-node": "catalog:effect",
+    "@effect/printer": "catalog:effect",
+    "@effect/printer-ansi": "catalog:effect",
+    "@effect/typeclass": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
+    "@inkjs/ui": "catalog:",
+    "@reintersect/api": "workspace:*",
+    "@reintersect/deploy-action": "workspace:*",
+    "@reintersect/sdk": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
+    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
+    "arktype": "catalog:",
+    "effect": "catalog:effect",
+    "hono": "catalog:",
+    "ink": "catalog:",
+    "react": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "valibot": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

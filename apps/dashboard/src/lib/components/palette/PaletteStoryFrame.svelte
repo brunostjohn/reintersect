@@ -10,6 +10,10 @@
   import { providePendingSendContext } from "$lib/components/agents/hooks/pendingSendContext.svelte";
   import { COMPLETE, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import {
+    provideIntegrationInstalledApps,
+    zeroIntegrationInstalledApps,
+  } from "$lib/components/editor/adapters/integrationApps.svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import { MEILISEARCH_URL } from "$lib/constants";
   import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
@@ -36,6 +40,7 @@
     recents?: boolean;
     hasModel?: boolean;
     decision?: unknown;
+    appInstalls?: readonly unknown[];
   }
 
   const {
@@ -48,6 +53,7 @@
     recents = true,
     hasModel = true,
     decision,
+    appInstalls = [],
   }: Props = $props();
 
   const ZERO_MUTATION_REPORTER_KEY = Symbol.for("zero-mutation-reporter");
@@ -84,6 +90,8 @@
     if (queryName === "people.myPeople") return STORY_PEOPLE;
     if (queryName === "circles.myCircles") return STORY_CIRCLES;
     if (queryName === "decisions.currentForPost") return decision;
+    if (queryName === "appInstalls.workspace") return appInstalls;
+    if (queryName === "appInstalls.mine") return [];
     if (queryName === "posts.reference" || queryName === "posts.thisPost") {
       return STORY_ZERO_MENTION_POST;
     }
@@ -108,6 +116,7 @@
   const storyZero = getContext<object>(ZERO_CONTEXT_KEY);
 
   setContext(ZERO_MUTATION_REPORTER_KEY, () => undefined);
+  provideIntegrationInstalledApps(zeroIntegrationInstalledApps());
 
   setContext(ZERO_CONTEXT_KEY, {
     ...storyZero,

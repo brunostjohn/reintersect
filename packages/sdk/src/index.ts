@@ -6,6 +6,6 @@ export type {
   ReintersectClientOptions,
   ReintersectResult,
 } from "./types";
-export { createReintersectClient } from "./promiseClient";
+export * from "#client/index";
 export * from "./shared";
 export { createReintersectStream } from "./streamClient";

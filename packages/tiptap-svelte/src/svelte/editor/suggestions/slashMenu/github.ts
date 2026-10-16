@@ -7,6 +7,7 @@ import { githubSearchQuery } from "./searchQueries";
 export const githubSlashCommand: ReferenceSlashCommand = {
   provider: "github",
   item: {
+    kind: "reference",
     title: m.editor_references_github_provider_label(),
     description: m.editor_slash_github_description(),
     alias: ["github", "repo", "pr", "code"],

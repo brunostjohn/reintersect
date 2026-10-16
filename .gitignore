@@ -3,6 +3,7 @@
 # Logs
 
 logs
+!apps/dashboard/src/routes/**/logs/
 _.log
 npm-debug.log_
 yarn-debug.log*

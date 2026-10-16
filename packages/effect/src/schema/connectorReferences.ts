@@ -25,8 +25,12 @@ import {
 } from "./connectorEvents";
 import {
   canonicalCallReferenceUrl,
+  integrationRef,
+  integrationReferenceIdentifier,
+  integrationReferenceTargetOf,
   isGranolaNoteIdentifier,
   parseExternalReferenceUrl,
+  parseIntegrationRef,
   parseReintersectReferenceLocation,
   parseWebReferenceUrl,
 } from "./externalReferences";
@@ -87,6 +91,7 @@ export const externalRefOfTarget = (target: ExternalReferenceTarget) =>
       granola: granolaRefOfTarget,
       web: ({ identifier }) => webRef(identifier),
       reintersect: reintersectRefOfTarget,
+      integration: ({ identifier }) => integrationRef(identifier),
     }),
   );
 
@@ -105,6 +110,7 @@ export const connectorResourceProviderOfTarget = Match.type<
   Match.when("granola", () => "Granola" as const),
   Match.when("web", () => "Web" as const),
   Match.when("reintersect", () => "Reintersect" as const),
+  Match.when("integration", () => "Integration" as const),
   Match.exhaustive,
 );
 
@@ -138,16 +144,24 @@ const matchesStoredRef = (externalRef: string, target: ExternalReferenceTarget) 
   return derived === externalRef || granolaNoteAlias(externalRef, derived);
 };
 
-const targetOfUrl = ({ provider, url }: ConnectorResourceLink) =>
-  Match.value(provider).pipe(
-    Match.when("Web", () => parseWebReferenceUrl(url)),
-    Match.when("Reintersect", () => parseReintersectReferenceLocation(url)),
-    Match.orElse(() => parseExternalReferenceUrl(url)),
+const integrationTargetOfLink = ({ externalRef, url }: ConnectorResourceLink) =>
+  Option.getOrUndefined(
+    Option.flatMapNullable(parseIntegrationRef(externalRef), (identity) =>
+      integrationReferenceTargetOf({ identifier: integrationReferenceIdentifier(identity), url }),
+    ),
+  );
+
+const targetOfLink = (link: ConnectorResourceLink) =>
+  Match.value(link.provider).pipe(
+    Match.when("Web", () => parseWebReferenceUrl(link.url)),
+    Match.when("Reintersect", () => parseReintersectReferenceLocation(link.url)),
+    Match.when("Integration", () => integrationTargetOfLink(link)),
+    Match.orElse(() => parseExternalReferenceUrl(link.url)),
   );
 
 export const targetOfConnectorResource = (link: ConnectorResourceLink) =>
   Option.filter(
-    Option.fromNullable(targetOfUrl(link)),
+    Option.fromNullable(targetOfLink(link)),
     (target) =>
       connectorResourceProviderOfTarget(target.provider) === link.provider &&
       matchesStoredRef(link.externalRef, target),

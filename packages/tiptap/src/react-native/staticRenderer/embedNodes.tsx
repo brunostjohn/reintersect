@@ -1,11 +1,14 @@
+import type { ReactNode } from "react";
 import type { NodeRendererProps } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { Either, Option, Schema } from "effect";
-import { Bot, Circle, Square } from "lucide-react-native";
+import { Bot, Circle, CircleAlert, Square } from "lucide-react-native";
 import { View } from "react-native";
 import { type AgentBlockKind, decodeAgentBlockAttrs } from "#isomorphic/agentBlock/attrs.ts";
+import { decodeIntegrationBlockAttrs } from "#isomorphic/integrationBlock/attrs.ts";
 import { type PollAttrs, PollAttrsSchema } from "#isomorphic/poll/attrs.ts";
+import { blockGapClass } from "./blockSpacing";
 import { ContentCard } from "./card";
 import { useTiptapContentOptions } from "./context";
 import { ContentIcon } from "./symbol";
@@ -66,4 +69,58 @@ export const PollNode = ({ node }: NodeRendererProps) => {
   if (!attrs) return null;
 
   return renderPoll ? renderPoll(attrs) : <PollFallback attrs={attrs} />;
+};
+
+export interface IntegrationBlockFallbackProps {
+  title: string;
+  summary: string;
+  notice?: string;
+  footer?: ReactNode;
+}
+
+export const IntegrationBlockFallback = ({
+  title,
+  summary,
+  notice,
+  footer,
+}: IntegrationBlockFallbackProps) => {
+  const body = summary.trim() === title.trim() ? "" : summary.trim();
+
+  return (
+    <View className="min-w-0 rounded-xl border border-border/70">
+      <View className="min-w-0 gap-3 px-4 pb-4 pt-3.5">
+        <Text className="text-[15px] font-medium leading-5 text-foreground">{title}</Text>
+        {body ? <Text className="text-sm leading-[21px] text-foreground">{body}</Text> : null}
+        {notice ? (
+          <View className="min-w-0 flex-row items-start gap-1.5">
+            <View className="h-[17px] justify-center">
+              <ContentIcon icon={CircleAlert} size={14} tone="secondary" />
+            </View>
+            <Text className="min-w-0 flex-1 text-xs leading-[17px] text-muted-foreground">
+              {notice}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      {footer ? (
+        <View className="min-w-0 gap-2 border-t border-border/70 px-4 py-2.5">{footer}</View>
+      ) : null}
+    </View>
+  );
+};
+
+export const IntegrationBlockNode = ({ node, parent }: NodeRendererProps) => {
+  const { renderIntegrationBlock } = useTiptapContentOptions();
+  const attrs = Either.getOrUndefined(decodeIntegrationBlockAttrs(node.attrs));
+  if (!attrs) return null;
+
+  return (
+    <View key={attrs.blockId} className={blockGapClass(parent, node)}>
+      {renderIntegrationBlock ? (
+        renderIntegrationBlock(attrs)
+      ) : (
+        <IntegrationBlockFallback title={attrs.title} summary={attrs.summary} />
+      )}
+    </View>
+  );
 };

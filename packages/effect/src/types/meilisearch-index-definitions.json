@@ -1225,5 +1225,139 @@
         }
       }
     }
+  },
+  {
+    "name": "appObjects",
+    "settings": {
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "appId",
+        "installId",
+        "installKind",
+        "devMemberId",
+        "kind",
+        "visibility",
+        "circleIds",
+        "updatedAt"
+      ],
+      "searchableAttributes": ["title", "subtitle", "body"],
+      "sortableAttributes": ["updatedAt"],
+      "displayedAttributes": [
+        "appId",
+        "body",
+        "externalId",
+        "id",
+        "installId",
+        "kind",
+        "subtitle",
+        "title",
+        "updatedAt",
+        "url"
+      ]
+    },
+    "embedder": {
+      "name": "appObjects-text",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: {{doc.title}}{% if doc.subtitle %} ({{doc.subtitle}}){% endif %}{% if doc.body %}: {{doc.body | truncatewords: 150}}{% endif %}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "connectorTools",
+    "settings": {
+      "filterableAttributes": [
+        "id",
+        "source",
+        "toolkit",
+        "organizationId",
+        "connectorId",
+        "deprecated",
+        "readOnly",
+        "requiresApproval",
+        "noAuth"
+      ],
+      "searchableAttributes": ["name", "description", "toolkitName", "argumentNames", "tags"],
+      "sortableAttributes": [],
+      "displayedAttributes": [
+        "argumentNames",
+        "argumentText",
+        "connectorId",
+        "deprecated",
+        "description",
+        "destructive",
+        "id",
+        "inputSchemaJson",
+        "name",
+        "noAuth",
+        "organizationId",
+        "readOnly",
+        "requiresApproval",
+        "slug",
+        "source",
+        "tags",
+        "toolkit",
+        "toolkitName",
+        "version"
+      ],
+      "pagination": { "maxTotalHits": 10000 },
+      "faceting": { "maxValuesPerFacet": 1000 }
+    },
+    "embedder": {
+      "name": "connectorTools-text",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A {{doc.toolkitName}} tool: {{doc.name}}. {{doc.description | truncatewords: 120}}{% if doc.argumentText != \"\" %} Arguments: {{doc.argumentText | truncatewords: 100}}{% endif %}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
+      }
+    }
   }
 ]

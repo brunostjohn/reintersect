@@ -15,6 +15,7 @@ import {
   ExternalReferenceInvalidTarget,
   ExternalReferenceUnavailable,
 } from "#schema/externalReferences/index";
+import { AppSecretsEncryption } from "#services/agentEnvironmentEncryption/appSecrets";
 import { GITHUB_API_BASE } from "#services/integrations/adapters/github/constants";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
 import {
@@ -55,11 +56,14 @@ export class GithubReferences extends Effect.Service<GithubReferences>()("Github
     const http = yield* HttpClient.HttpClient;
     const db = yield* PrismaService;
     const integrations = yield* WorkspaceIntegrations;
+    const secrets = yield* AppSecretsEncryption;
 
     const readCredential = Effect.fn("GithubReferences.readCredential")(function* (orgId: string) {
       yield* integrations.ensureFreshForOrg({ orgId, providers: ["Github"] });
 
-      return yield* readGithubInstallationCredential({ db, orgId });
+      return yield* readGithubInstallationCredential({ db, orgId }).pipe(
+        Effect.provideService(AppSecretsEncryption, secrets),
+      );
     });
 
     return {
@@ -144,7 +148,9 @@ export class GithubReferences extends Effect.Service<GithubReferences>()("Github
           }
 
           const personal = yield* githubSearchWants(filter, "code")
-            ? readGithubPersonalCredential({ db, memberId })
+            ? readGithubPersonalCredential({ db, memberId }).pipe(
+                Effect.provideService(AppSecretsEncryption, secrets),
+              )
             : Effect.succeed(Option.none<string>());
           const codeClient = Option.match(personal, {
             onNone: () => client,

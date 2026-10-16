@@ -3,7 +3,8 @@ import type { CircleScope, StructuringMessage } from "#circleChat/types";
 import { PrismaService } from "@reintersect/database";
 import { circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { ServerZero } from "@reintersect/zero/server";
-import { Effect, Option } from "effect";
+import { Array, Effect, Option } from "effect";
+import { withAppCardEvents } from "#apps/events/structureHooks";
 import { structuringCtx } from "#circleChat/place/actor";
 import { scheduleStatusChangeNotifications } from "#notifications/circleChat/scheduling";
 
@@ -27,17 +28,28 @@ export const applyCardChanges = Effect.fn("circleChat.cards.apply")(function* ({
 
   const ctx = yield* structuringCtx({ circle, targets: authors });
 
-  yield* zero.runMutator(circleChatSystemMutators.applyStructuring, {
-    args: {
-      teamId: circle.teamId,
-      requestKey,
-      newConversations: [],
-      placements: [],
-      cardUpdates,
-      phaseChanges: Option.toArray(phaseChange),
-    },
-    ctx,
-  });
+  yield* zero
+    .runMutator(circleChatSystemMutators.applyStructuring, {
+      args: {
+        teamId: circle.teamId,
+        requestKey,
+        newConversations: [],
+        placements: [],
+        cardUpdates,
+        phaseChanges: Option.toArray(phaseChange),
+      },
+      ctx,
+    })
+    .pipe(
+      withAppCardEvents({
+        teamId: circle.teamId,
+        organizationId: circle.organizationId,
+        postIds: [
+          ...Array.map(cardUpdates, ({ postId }) => postId),
+          ...Option.toArray(Option.map(phaseChange, ({ postId }) => postId)),
+        ],
+      }),
+    );
 
   const recorded = yield* Effect.transposeMapOption(phaseChange, ({ changeId }) =>
     db.conversationStatusChange

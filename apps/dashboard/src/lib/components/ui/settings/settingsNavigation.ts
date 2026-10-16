@@ -6,6 +6,7 @@ import Bell from "@lucide/svelte/icons/bell";
 import Blocks from "@lucide/svelte/icons/blocks";
 import BookUser from "@lucide/svelte/icons/book-user";
 import Bot from "@lucide/svelte/icons/bot";
+import CodeXml from "@lucide/svelte/icons/code-xml";
 import CreditCard from "@lucide/svelte/icons/credit-card";
 import Globe from "@lucide/svelte/icons/globe";
 import Import from "@lucide/svelte/icons/import";
@@ -55,6 +56,7 @@ interface GetSettingsNavigationOptions {
   hasCallsFeatureFlag?: boolean;
   hasPublicLinksFeatureFlag?: boolean;
   hasPassport?: boolean;
+  hasIntegrationsFeatureFlag?: boolean;
   agentsLabel: string;
 }
 
@@ -91,6 +93,7 @@ export const getSettingsNavigation = ({
   hasCallsFeatureFlag = false,
   hasPublicLinksFeatureFlag = false,
   hasPassport = false,
+  hasIntegrationsFeatureFlag = false,
   agentsLabel,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
@@ -267,6 +270,16 @@ export const getSettingsNavigation = ({
     id: "developer",
     name: m.settings_user_nav_developer(),
     subsections: [
+      ...(hasIntegrationsFeatureFlag
+        ? [
+            {
+              id: "developer-apps",
+              name: m.apps_title(),
+              icon: CodeXml,
+              href: "/settings/developer/apps",
+            },
+          ]
+        : []),
       {
         id: "api-keys",
         name: m.settings_user_nav_api_keys(),

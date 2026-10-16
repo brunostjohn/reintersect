@@ -80,6 +80,7 @@ export interface CircleAgentTurnStepsService {
   ) => Effect.Effect<CircleAgentModelRoute, ModelRouteError>;
   readonly loadConnections: (options: {
     readonly user: TurnUser;
+    readonly connectedCircle: boolean;
   }) => Effect.Effect<CircleAgentConnections>;
   readonly runModel: (
     options: RunCircleAgentModelOptions,

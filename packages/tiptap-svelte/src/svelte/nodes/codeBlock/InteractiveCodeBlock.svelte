@@ -44,7 +44,7 @@
     try {
       const result = name ? lowlight.highlight(name, source) : lowlight.highlightAuto(source);
 
-      return toHtml(result.children);
+      return result.children.length === 0 ? escapeHtml(source) : toHtml(result.children);
     } catch {
       return escapeHtml(source);
     }

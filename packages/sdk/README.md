@@ -1,19 +1,20 @@
 # `@reintersect/sdk`
 
-The official TypeScript SDK for reading Reintersect, authoring rich reply content with JSX, and
-creating or updating replies. The default entrypoint is an async client that returns discriminated
-`{ data, error }` results. Applications already using Effect can use the Effect-native client from
-`@reintersect/sdk/effect`.
+The official TypeScript SDK for Reintersect. Use it to read Reintersect, write rich reply content
+with JSX, and create or update replies. The default entrypoint is an async client that returns
+discriminated `{ data, error }` results. Applications that already use Effect can use the
+Effect-native client from `@reintersect/sdk/effect`.
 
-The package also includes the complete document JSX surface, API response types, schemas, and
-direct semantic errors. The async entrypoint bundles its Effect runtime dependencies, so most
-applications only install `@reintersect/sdk`.
+The package also ships the full document JSX surface, API response types, schemas, and semantic
+errors. The async entrypoint bundles its Effect runtime dependencies, so most applications only
+install `@reintersect/sdk`.
 
 > [!IMPORTANT]
-> Choose one SDK family for the whole application. Async imports and JSX use `@reintersect/sdk`;
-> Effect imports and JSX use `@reintersect/sdk/effect`. Values and components from the two bundled
-> families are intentionally incompatible, so mixing them will not work.
+> Pick one SDK family for the whole application: `@reintersect/sdk` for async imports and JSX, or
+> `@reintersect/sdk/effect` for Effect imports and JSX. Values and components from one family don't
+> work with the other, by design.
 
+- [Since 0.4.0: apps, the CLI and the testing kit](#since-040-apps-the-cli-and-the-testing-kit)
 - [Install](#install)
 - [Configure TypeScript JSX](#configure-typescript-jsx)
 - [Quick start](#quick-start)
@@ -27,14 +28,35 @@ applications only install `@reintersect/sdk`.
 - [Public response types and schemas](#public-response-types-and-schemas)
 - [Package entrypoints](#package-entrypoints)
 
+## Since 0.4.0: apps, the CLI and the testing kit
+
+Version 0.4.0 adds what you need to build Reintersect apps. The developer docs cover each piece.
+
+- `@reintersect/sdk/app` defines blocks, actions, references, events, message actions, routes and
+  MCP servers, and `createReintersectApp` composes them. `@reintersect/sdk/components` is the block
+  component catalog, `@reintersect/sdk/recipes` has ready-made block factories, and
+  `@reintersect/sdk/mcp` verifies tokens that Reintersect signed. The Effect versions are
+  `@reintersect/sdk/effect/app` and `@reintersect/sdk/effect/recipes`.
+- The app client, `createReintersectClient(app, { installId })`, calls the API as an installed app
+  and is typed by the app's scopes and blocks. On the Effect entry it's `ReintersectAppClient.make`.
+  `renderPayload` renders JSX to the exact JSON the API accepts.
+- The `reintersect` CLI signs you in (`login`) and runs apps locally with live deliveries (`dev`).
+  It also checks (`check`), bundles (`build`) and deploys (`deploy`) them, manages environment
+  variables (`env`) and shows hosted logs (`logs`). It loads the optional peers `esbuild` and
+  `miniflare` only when it needs them.
+- The testing kits, `@reintersect/sdk/testing` for Promise code and `@reintersect/sdk/effect/testing`
+  for `@effect/vitest`, run an app against an in-memory Reintersect host.
+
+Start a new app with `npm create reintersect@latest`.
+
 ## Install
 
 ```sh
 pnpm add @reintersect/sdk
 ```
 
-Create a read-write API key in **Settings → Developer → API keys**, then expose it to your
-server-side application as `REINTERSECT_API_KEY`. Do not ship a Reintersect API key in public
+Create a read-write API key in **Settings → Developer → API keys**, then give it to your
+server-side application as `REINTERSECT_API_KEY`. Don't ship a Reintersect API key in public
 browser code.
 
 Effect applications also install the optional peers used by `@reintersect/sdk/effect`:
@@ -62,7 +84,7 @@ For a single file, use a pragma instead:
 /** @jsxImportSource @reintersect/sdk */
 ```
 
-Effect applications must select the Effect entrypoint instead:
+Effect applications point it at the Effect entrypoint instead:
 
 ```json
 {
@@ -104,9 +126,9 @@ if (error) {
 }
 ```
 
-Expected document, SDK, network, and API failures are returned as `{ data: null, error }`.
-Successes are returned as `{ data, error: null }`. Caller cancellation and unexpected defects
-reject the Promise.
+The client returns expected document, SDK, network, and API failures as `{ data: null, error }`
+and successes as `{ data, error: null }`. Caller cancellation and unexpected defects reject the
+Promise.
 
 ### Effect client
 
@@ -135,16 +157,16 @@ const reply = await Effect.runPromise(
 ```
 
 `layerConfig()` reads `REINTERSECT_API_KEY`, optionally reads `REINTERSECT_BASE_URL`, and uses the
-global Fetch implementation. Effect callers receive ordinary typed effects and use fiber
-interruption, schedules, tracing, and error operators normally.
+global Fetch implementation. Effect callers get ordinary typed effects, so fiber interruption,
+schedules, tracing, and error operators work as usual.
 
 ## Async and Effect clients
 
 Both clients expose the same resource namespaces and decode the same response schemas. Request
-objects are strict: unknown keys are rejected before the request is sent. Successful response DTOs
-are forward-compatible: additive unknown object properties are removed recursively, including from
-page items and nested authors. Missing fields, invalid known-field values, unknown closed literals,
-and malformed JSON remain invalid-response failures.
+objects are strict: the client rejects unknown keys before it sends the request. Successful
+responses are forward compatible: the client strips object properties it doesn't know, recursively,
+including from page items and nested authors. Missing fields, invalid values in known fields,
+unknown values for closed literals, and malformed JSON still fail as invalid responses.
 
 | Concern | Async client | Effect client |
 | --- | --- | --- |
@@ -189,12 +211,12 @@ const layer = ReintersectClient.layer(options);
 | `fetch` | `globalThis.fetch` |
 
 Missing keys, missing Fetch support, and malformed base URLs are semantic configuration errors.
-The async client throws them immediately during construction. The Effect layer exposes them while
-the layer is built.
+The async client throws them as soon as you construct it. The Effect layer fails with them while
+it's being built.
 
 ### Effect Config
 
-Use `layerConfig()` when configuration should remain in Effect:
+Use `layerConfig()` when you want configuration to stay in Effect:
 
 ```ts
 import { ReintersectClient } from "@reintersect/sdk/effect";
@@ -225,13 +247,13 @@ await Effect.runPromise(program.pipe(Effect.provide(layer)));
 | `files` | `get()` | `{ fileId }` | file metadata and fresh URL |
 | `files` | `download()` | `{ fileId }` | `{ file, bytes: Uint8Array }` |
 
-Async methods take a second `{ signal? }` argument. `replies.create` and `replies.update`
-additionally accept `strict` there. Effect service methods return ordinary `Effect` values.
+Async methods take a second `{ signal? }` argument, and `replies.create` and `replies.update` also
+accept `strict` in it. Effect service methods return ordinary `Effect` values.
 
 ### Pagination
 
-List operations return `{ items, nextCursor }`. The default page size is 50 and `limit` may be
-between 1 and 100. `nextCursor` is `null` on the final page; otherwise, pass it back unchanged.
+List operations return `{ items, nextCursor }`. The default page size is 50, and `limit` can be
+anywhere from 1 to 100. `nextCursor` is `null` on the last page; otherwise, pass it back unchanged.
 
 ```ts
 const firstResult = await reintersect.conversations.list({ slug: "all-hands", limit: 25 });
@@ -248,12 +270,12 @@ if (first.nextCursor !== null) {
 }
 ```
 
-Response timestamps such as `createdAt`, `updatedAt`, and `downloadUrlExpiresAt` are decoded to
+The SDK decodes response timestamps such as `createdAt`, `updatedAt`, and `downloadUrlExpiresAt` to
 JavaScript `Date` values.
 
 ## Create and edit replies
 
-Reply mutations accept either JSX or a typed `ReintersectDocument`. JSX is the ergonomic default:
+Reply mutations accept either JSX or a typed `ReintersectDocument`. JSX is the easier one to write:
 
 ```tsx
 const createdResult = await reintersect.replies.create({
@@ -269,16 +291,17 @@ const updatedResult = await reintersect.replies.update({
 if (updatedResult.error) throw updatedResult.error;
 ```
 
-Set `parentReplyId` during creation to create a subreply. Reintersect supports one subreply level;
-the API returns `ReintersectApiReplyNestingLimitError` when a parent would exceed it.
+Set `parentReplyId` when you create a reply to make it a subreply. Reintersect allows one level of
+subreplies, and the API returns `ReintersectApiReplyNestingLimitError` when the new reply would go
+deeper.
 
-Updates replace the complete reply content. A raw `ReintersectDocument` is submitted as supplied;
-the `strict` option only affects JSX.
+An update replaces the reply's entire content. The SDK sends a raw `ReintersectDocument` exactly as
+you pass it; the `strict` option only affects JSX.
 
 ### Automatic paragraphs
 
-Freestanding inline runs at the root, inside `Document`, inside `Blockquote`, and inside `ListItem`
-are grouped into paragraphs automatically:
+The SDK groups loose inline content into paragraphs at the root and inside `Document`,
+`Blockquote`, and `ListItem`:
 
 ```tsx
 const shorthand = (
@@ -289,7 +312,7 @@ const shorthand = (
 );
 ```
 
-Explicit paragraphs remain supported and preserve exact boundaries:
+Write paragraphs explicitly when you want exact boundaries:
 
 ```tsx
 const explicit = (
@@ -302,8 +325,8 @@ const explicit = (
 
 ### Strict JSX
 
-Pass `{ strict: true }` when JSX must include an explicit `Document` root, explicit paragraphs in
-block containers, and a leading `Paragraph` in every `ListItem`.
+Pass `{ strict: true }` to require an explicit `Document` root, explicit paragraphs in block
+containers, and a leading `Paragraph` in every `ListItem`.
 
 ```tsx
 const content = (
@@ -331,16 +354,17 @@ JSX is validated before source-backed assets are uploaded or the reply request b
 
 ## JSX component reference
 
-JSX components create opaque authoring values; they do not render browser UI. Fragments, nested
-arrays, mapped arrays, nullable conditionals, strings, finite numbers, and function components are
-supported where their parent allows them. Lowercase HTML elements are intentionally rejected.
+JSX components create opaque authoring values and don't render any browser UI. You can use
+fragments, nested arrays, mapped arrays, nullable conditionals, strings, finite numbers, and
+function components wherever the parent allows them. Lowercase HTML elements are rejected on
+purpose.
 
 ### Blocks
 
 #### `Document`
 
-An optional explicit root. It requires meaningful content. The SDK supplies a root in default mode;
-strict mode requires this component.
+An optional explicit root, which must have meaningful content. In default mode the SDK adds a root
+for you; strict mode requires this component.
 
 ```tsx
 <Document>
@@ -360,7 +384,7 @@ An explicit paragraph and paragraph boundary.
 
 #### `Blockquote`
 
-An indented quotation. Inline content inside it receives an inferred paragraph in default mode.
+An indented quotation. In default mode, inline content inside it gets wrapped in a paragraph.
 
 ![A block quotation rendered in Reintersect](https://developers.cdn.reintersect.com/sdk-jsx-docs/jsx-blockquote.png)
 
@@ -396,9 +420,9 @@ A numbered list. `start` defaults to `1` and must be a positive integer.
 
 #### `ListItem`
 
-An item for either list type. Inline-first content becomes its leading paragraph automatically.
-When a valid block appears first, default rendering inserts the required empty leading paragraph.
-Strict mode requires an explicit leading `Paragraph`.
+An item for either list type. When it starts with inline content, that content becomes its leading
+paragraph. When it starts with a valid block, default mode inserts the empty leading paragraph the
+item needs. Strict mode requires an explicit leading `Paragraph`.
 
 ![A list item rendered in Reintersect](https://developers.cdn.reintersect.com/sdk-jsx-docs/jsx-list-item.png)
 
@@ -424,7 +448,7 @@ A heading with `level={1 | 2 | 3}`. The default level is `1`.
 #### `CodeBlock`
 
 A plain-text block with an optional supported language. `language` is statically typed as
-`ReintersectCodeBlockLanguage` and checked again at runtime. Elements and marks are not valid
+`ReintersectCodeBlockLanguage` and checked again at runtime. Elements and marks aren't valid
 children.
 
 ![A highlighted code block rendered in Reintersect](https://developers.cdn.reintersect.com/sdk-jsx-docs/jsx-code-block.png)
@@ -449,7 +473,7 @@ A thematic divider with no children.
 
 #### `HardBreak`
 
-A line break that does not end the surrounding paragraph.
+A line break that doesn't end the surrounding paragraph.
 
 ![A hard line break rendered in Reintersect](https://developers.cdn.reintersect.com/sdk-jsx-docs/jsx-hard-break.png)
 
@@ -475,8 +499,8 @@ Use `ReintersectEmojiNames` to inspect the generated catalog at runtime.
 
 #### `Mention`
 
-A reference to a person, circle, or conversation. Every type accepts an `id`; only circles may use
-an exact, case-sensitive slug instead. Exactly one reference is required.
+A reference to a person, circle, or conversation. Every type accepts an `id`, and circles can use an
+exact, case-sensitive slug instead. Pass exactly one of the two.
 
 ![Person, circle, and conversation mentions rendered in Reintersect](https://developers.cdn.reintersect.com/sdk-jsx-docs/jsx-mention.png)
 
@@ -487,22 +511,22 @@ an exact, case-sensitive slug instead. Exactly one reference is required.
 <Mention type="conversation" id={conversationId} />
 ```
 
-Circle slugs contain 1–128 ASCII letters, digits, `_`, or `-`. They are not trimmed or normalized.
-The API resolves a circle slug and returned replies contain its canonical ID.
+A circle slug is 1 to 128 ASCII letters, digits, `_`, or `-`, and it isn't trimmed or normalized.
+The API resolves the slug, and the replies it returns carry the circle's canonical ID.
 
 ### Assets
 
-Source-backed assets require `source`, `name`, and a generated `ReintersectMimeType`. Accepted
-sources are `Uint8Array`, `ArrayBuffer`, and `Blob`; Node.js `Buffer` works through its
-`Uint8Array` inheritance. A typed Blob must agree with the explicit `type`.
+A source-backed asset needs `source`, `name`, and a `type` from the generated `ReintersectMimeType`
+catalog. `source` can be a `Uint8Array`, `ArrayBuffer`, or `Blob`. A Node.js `Buffer` works too,
+because it extends `Uint8Array`. A Blob that has its own type must match `type`.
 
-The SDK uploads source-backed assets before it creates or updates the reply. Use the mutually
-exclusive `assetId` form to preserve an existing asset reference, such as while editing the same
-reply.
+The SDK uploads source-backed assets before it creates or updates the reply. To keep an asset that's
+already uploaded, for example while you edit the same reply, pass `assetId` in place of `source`,
+`name`, and `type`.
 
 #### `Image`
 
-An uploaded image with optional accessible alternative text.
+An uploaded image with optional alt text.
 
 ![An image rendered in Reintersect](https://developers.cdn.reintersect.com/sdk-jsx-docs/jsx-image.png)
 
@@ -532,7 +556,7 @@ Use `ReintersectMimeTypes` to inspect the accepted MIME catalog at runtime.
 
 ### Marks
 
-Marks wrap inline content and may be nested unless a mark documents a specific incompatibility.
+Marks wrap inline content and can be nested, except where a mark below says otherwise.
 
 #### `Bold`
 
@@ -568,7 +592,7 @@ Remember the <Underline>important detail</Underline>.
 
 #### `Code`
 
-Inline code. It cannot be combined with other marks.
+Inline code. It can't be combined with other marks.
 
 ![Inline code rendered in Reintersect](https://developers.cdn.reintersect.com/sdk-jsx-docs/jsx-code.png)
 
@@ -578,9 +602,9 @@ Run <Code>pnpm typecheck</Code> before shipping.
 
 #### `Link`
 
-A safe link with required `href` and optional `title`. HTTP, HTTPS, email, telephone, relative-path,
-query, and fragment destinations are supported. Protocol-relative URLs, backslashes, control
-characters, and unsupported protocols are rejected before a request begins.
+A safe link with a required `href` and an optional `title`. It accepts HTTP, HTTPS, email,
+telephone, relative-path, query, and fragment destinations. The SDK rejects protocol-relative URLs,
+backslashes, control characters, and other protocols before any request starts.
 
 ![A link rendered in Reintersect](https://developers.cdn.reintersect.com/sdk-jsx-docs/jsx-link.png)
 
@@ -590,9 +614,9 @@ Visit <Link href="https://reintersect.com" title="Reintersect">Reintersect</Link
 
 ### Fragments and control flow
 
-`Fragment` and the shorthand `<>…</>` group children without introducing a document node.
+`Fragment` and the shorthand `<>…</>` group children without adding a document node.
 
-`Show` chooses content using JavaScript truthiness:
+`Show` picks content by JavaScript truthiness:
 
 ```tsx
 <Show when={member} fallback="Anonymous">
@@ -608,13 +632,13 @@ Visit <Link href="https://reintersect.com" title="Reintersect">Reintersect</Link
 </For>
 ```
 
-Both helpers are evaluated immediately and produce transparent authoring content; they are not
-reactive UI primitives. User-defined function components may return any supported JSX child.
+Both helpers run immediately and produce transparent authoring content. They aren't reactive UI
+primitives. Your own function components can return any supported JSX child.
 
 ## Files and downloads
 
 `files.get({ fileId })` returns metadata with a short-lived `downloadUrl` and
-`downloadUrlExpiresAt`. Use `files.download({ fileId })` when you need bytes; it obtains fresh
+`downloadUrlExpiresAt`. Use `files.download({ fileId })` when you need the bytes. It fetches fresh
 metadata and returns:
 
 ```ts
@@ -624,8 +648,8 @@ interface ReintersectFileDownload {
 }
 ```
 
-Normal requests time out after 30 seconds. Uploads and downloads time out after five minutes.
-Timeouts are returned as `ReintersectSdkTimeoutError`.
+Normal requests time out after 30 seconds, and uploads and downloads after five minutes. A timeout
+comes back as `ReintersectSdkTimeoutError`.
 
 ## Cancellation and cleanup
 
@@ -643,7 +667,7 @@ controller.abort();
 await pending; // rejects with an error whose name is "AbortError"
 ```
 
-Close the async client when it is no longer needed:
+Close the async client when you're done with it:
 
 ```ts
 const reintersect = createReintersectClient();
@@ -657,12 +681,12 @@ try {
 
 `await using` calls the same cleanup through `Symbol.asyncDispose`.
 
-Effect callers cancel by interrupting the running fiber; layer scopes own client cleanup.
+Effect callers cancel by interrupting the running fiber, and the layer's scope cleans up the client.
 
 ## Semantic errors
 
-All modeled failures are direct tagged errors with a stable `_tag`, human-readable `message`, and
-precise `path`. Catch the semantic leaf you can handle instead of parsing messages.
+Every modeled failure is its own tagged error with a stable `_tag`, a human-readable `message`, and
+a precise `path`. Catch the specific error you can handle instead of parsing messages.
 
 ### Async
 
@@ -706,8 +730,8 @@ const reply = yield* reintersect.replies.create({ conversationId, content }).pip
   asset, rate-limit, and service failures returned by Reintersect. An unrecognized non-success
   response becomes `ReintersectApiUnknownError`, which exposes only a generic message, empty path,
   and HTTP status.
-- Operation types such as `ReintersectRepliesCreateError` compose exactly the failures modeled by
-  that method.
+- Operation types such as `ReintersectRepliesCreateError` combine exactly the failures that method
+  can produce.
 
 ### Direct error tags
 
@@ -727,7 +751,7 @@ const reply = yield* reintersect.replies.create({ conversationId, content }).pip
 | API assets | `ReintersectApiInvalidAssetNameError`, `ReintersectApiInvalidAssetMimeTypeError`, `ReintersectApiEmptyAssetError`, `ReintersectApiUploadFailedError` |
 | API services | `ReintersectApiInternalServerError`, `ReintersectApiServiceUnavailableError`, `ReintersectApiUnknownError` |
 
-Runtime schema unions are exported for validation and matching:
+The SDK also exports runtime schema unions for validation and matching:
 
 | Family | Runtime unions |
 | --- | --- |
@@ -738,8 +762,8 @@ Runtime schema unions are exported for validation and matching:
 ## Public response types and schemas
 
 Every response type has a matching Effect Schema value, so applications can reuse the SDK contract
-at their own boundaries. These schemas remove additive unknown object properties recursively while
-continuing to validate every known field.
+at their own boundaries. These schemas strip unknown object properties recursively and still
+validate every known field.
 
 | Values | Types | Schemas |
 | --- | --- | --- |
@@ -759,11 +783,11 @@ continuing to validate every known field.
 
 Since 0.3.1, author kinds include `"agent"`. Code that matches exhaustively on `ReintersectPublicAuthor.kind` needs to handle it. Earlier SDK versions report a reply written by Reintersect, and any reply page that contains one, as an invalid response, so upgrade before reading conversations where Reintersect has replied.
 
-Since 0.3.2, author kinds include `"external"`: someone who wrote from a connected Reintersect workspace or a connected Slack channel. An external author also carries `workspaceName`, the organisation they wrote from. Earlier SDK versions report a connected circle's conversations and replies as an invalid response, so upgrade before reading circles that are connected.
+Since 0.3.2, author kinds include `"external"`: someone who wrote from a connected Reintersect workspace or a connected Slack channel. An external author also has `workspaceName`, the organisation they wrote from. Earlier SDK versions report a connected circle's conversations and replies as an invalid response, so upgrade before reading circles that are connected.
 
-Branded identifier types and their schemas are also exported for users, members, workspaces,
+The SDK also exports branded identifier types and their schemas for users, members, workspaces,
 circles, conversations, replies, files, circle slugs, and cursors. `ReintersectApiAccess` is
-`"read" | "readWrite"`. JSON-safe raw document helpers are exported as `ReintersectJsonValue` and
+`"read" | "readWrite"`. The JSON-safe raw document helpers are `ReintersectJsonValue` and
 `ReintersectJsonObject`.
 
 The SDK exports opaque `ReintersectElement` and `ReintersectDocumentInput` types, child and
@@ -780,9 +804,18 @@ component prop types, `RenderReintersectOptions`, and the generated
 | `@reintersect/sdk/jsx-dev-runtime` | automatic development JSX transform |
 | `@reintersect/sdk/effect/jsx-runtime` | Effect-family automatic production JSX transform |
 | `@reintersect/sdk/effect/jsx-dev-runtime` | Effect-family automatic development JSX transform |
+| `@reintersect/sdk/app` | define and compose Reintersect apps |
+| `@reintersect/sdk/components` | the block component catalog |
+| `@reintersect/sdk/recipes` | ready-made block factories |
+| `@reintersect/sdk/mcp` | `verifyReintersectToken` for MCP servers |
+| `@reintersect/sdk/testing` | the Promise testing kit |
+| `@reintersect/sdk/effect/app` | Effect versions of the app pieces and `ReintersectApp.layer` |
+| `@reintersect/sdk/effect/recipes` | recipe factories for Effect apps |
+| `@reintersect/sdk/effect/testing` | the `@effect/vitest` testing kit |
+| `reintersect` (bin) | the CLI |
 
-The TypeScript JSX transform selects runtime entrypoints automatically; application code should
-normally import the async client and JSX from `@reintersect/sdk`. Effect applications import their
-client, components, schemas, and errors from `@reintersect/sdk/effect` and set `jsxImportSource` to
-`@reintersect/sdk/effect`. Do not pass JSX elements, components, schemas, errors, or client types
+The TypeScript JSX transform picks the runtime entrypoints for you, so application code normally
+imports the async client and JSX from `@reintersect/sdk`. Effect applications import their client,
+components, schemas, and errors from `@reintersect/sdk/effect` and set `jsxImportSource` to
+`@reintersect/sdk/effect`. Don't pass JSX elements, components, schemas, errors, or client types
 between the two families.

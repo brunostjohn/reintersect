@@ -1,79 +1,80 @@
 model MemberAgentConversation {
-  id                      String                                       @id @default(cuid())
-  memberId                String
-  member                  Member                                       @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  organizationId          String
-  organization            Organization                                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  parentId                String?
-  parent                  MemberAgentConversation?                     @relation(fields: [parentId], references: [id], name: "parent", onDelete: Cascade)
-  purpose                 AgentConversationPurpose                     @default(chat)
-  conversationType        ConversationType                             @default(reintersect)
-  title                   String?
-  modelProvider           ModelProvider?
-  modelId                 String?
-  todoListVersion         String?
-  todoListCompletedAt     DateTime?
+  id                           String                                       @id @default(cuid())
+  memberId                     String
+  member                       Member                                       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  organizationId               String
+  organization                 Organization                                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parentId                     String?
+  parent                       MemberAgentConversation?                     @relation(fields: [parentId], references: [id], name: "parent", onDelete: Cascade)
+  purpose                      AgentConversationPurpose                     @default(chat)
+  conversationType             ConversationType                             @default(reintersect)
+  title                        String?
+  modelProvider                ModelProvider?
+  modelId                      String?
+  todoListVersion              String?
+  todoListCompletedAt          DateTime?
   /// [AgentConversationTodos]
-  todos                   Json?
-  reasoningEffort         ReasoningEffort?
-  contextWindow           Int?
-  events                  MemberAgentConversationEvent[]
-  userMessages            MemberAgentConversationUserMessage[]
-  assistantMessages       MemberAgentConversationAssistantMessage[]
-  assistantSegments       MemberAgentConversationAssistantSegment[]
-  assistantItems          MemberAgentConversationAssistantItem[]
-  assistantItemDetails    MemberAgentConversationAssistantItemDetail[]
-  assistantItemOutputs    MemberAgentConversationAssistantItemOutput[]
-  systemEvents            MemberAgentConversationSystemEvent[]
-  eventCount              Int                                          @default(0)
-  messageCount            Int                                          @default(0)
-  ongoingStreamId         String?
-  generationRequestedAt   DateTime?
-  generationRequestedById String?
-  generationRequestedBy   Member?                                      @relation("AgentConversationGenerationRequestedBy", fields: [generationRequestedById], references: [id], onDelete: SetNull)
-  hasError                Boolean                                      @default(false)
-  hasMultipleParticipants Boolean                                      @default(false)
-  queuePausedAt           DateTime?
-  lastRespondedAt         DateTime?
-  lastRespondedById       String?
-  lastRespondedBy         Member?                                      @relation("AgentConversationLastRespondedBy", fields: [lastRespondedById], references: [id], onDelete: SetNull)
-  lastMessageAt           DateTime                                     @default(now())
-  readStates              MemberAgentConversationRead[]
-  participants            MemberAgentConversationParticipant[]
-  createdAt               DateTime                                     @default(now())
-  updatedAt               DateTime                                     @updatedAt
-  archivedAt              DateTime?
-  deletedAt               DateTime?
-  artifacts               MemberAgentConversationArtifact[]
-  memberFavourites        MemberFavourite[]
-  sharedWithMembers       SharedMemberToMemberAgentConversation[]
-  sharedWithCircles       SharedCircleToMemberAgentConversation[]
-  parentOf                MemberAgentConversation[]                    @relation("parent")
-  initiatedFromPost       TeamMessageBoardPost?                        @relation(fields: [initiatedFromPostId], references: [id])
-  initiatedFromPostId     String?
-  initiatedFromReply      TeamMessageBoardPostComment?                 @relation("ConversationInitiatedFromReply", fields: [initiatedFromReplyId], references: [id], onDelete: SetNull)
-  initiatedFromReplyId    String?
+  todos                        Json?
+  reasoningEffort              ReasoningEffort?
+  contextWindow                Int?
+  events                       MemberAgentConversationEvent[]
+  userMessages                 MemberAgentConversationUserMessage[]
+  assistantMessages            MemberAgentConversationAssistantMessage[]
+  assistantSegments            MemberAgentConversationAssistantSegment[]
+  assistantItems               MemberAgentConversationAssistantItem[]
+  assistantItemDetails         MemberAgentConversationAssistantItemDetail[]
+  assistantItemOutputs         MemberAgentConversationAssistantItemOutput[]
+  systemEvents                 MemberAgentConversationSystemEvent[]
+  eventCount                   Int                                          @default(0)
+  messageCount                 Int                                          @default(0)
+  ongoingStreamId              String?
+  generationRequestedAt        DateTime?
+  generationRequestedById      String?
+  generationRequestedBy        Member?                                      @relation("AgentConversationGenerationRequestedBy", fields: [generationRequestedById], references: [id], onDelete: SetNull)
+  hasError                     Boolean                                      @default(false)
+  hasMultipleParticipants      Boolean                                      @default(false)
+  queuePausedAt                DateTime?
+  lastRespondedAt              DateTime?
+  lastRespondedById            String?
+  lastRespondedBy              Member?                                      @relation("AgentConversationLastRespondedBy", fields: [lastRespondedById], references: [id], onDelete: SetNull)
+  lastMessageAt                DateTime                                     @default(now())
+  readStates                   MemberAgentConversationRead[]
+  participants                 MemberAgentConversationParticipant[]
+  createdAt                    DateTime                                     @default(now())
+  updatedAt                    DateTime                                     @updatedAt
+  archivedAt                   DateTime?
+  deletedAt                    DateTime?
+  artifacts                    MemberAgentConversationArtifact[]
+  memberFavourites             MemberFavourite[]
+  sharedWithMembers            SharedMemberToMemberAgentConversation[]
+  sharedWithCircles            SharedCircleToMemberAgentConversation[]
+  parentOf                     MemberAgentConversation[]                    @relation("parent")
+  initiatedFromPost            TeamMessageBoardPost?                        @relation(fields: [initiatedFromPostId], references: [id])
+  initiatedFromPostId          String?
+  initiatedFromReply           TeamMessageBoardPostComment?                 @relation("ConversationInitiatedFromReply", fields: [initiatedFromReplyId], references: [id], onDelete: SetNull)
+  initiatedFromReplyId         String?
   initiatedFromDirectMessageId String?
-  postExecutionEvent      TeamMessageBoardPostEvent?
-  summaries               MemberAgentConversationSummary[]
-  copiedFromId            String?
-  copiedFrom              MemberAgentConversation?                     @relation(fields: [copiedFromId], references: [id], name: "copiedFrom", onDelete: SetNull)
-  copies                  MemberAgentConversation[]                    @relation("copiedFrom")
-  mutes                   MemberAgentConversationMute[]
-  codingSandbox           MemberAgentConversationCodingSandbox?
-  harnessSession          MemberAgentConversationHarnessSession?
-  queuedMessages          MemberAgentConversationQueuedMessage[]
-  attachmentUploads       FileUpload[]
-  agentMemoryCursor       AgentMemoryConversationCursor?
-  agentMemoryProvenance   AgentMemoryProvenance[]
-  agentInitiations        MemberAgentInitiation[]
-  tasks                   MemberAgentConversationTask[]
-  subagentOf              MemberAgentConversationTask?                 @relation("AgentTaskSubagentConversation")
-  panelTabs               MemberAgentConversationPanelTab[]
-  reviewComments          MemberAgentConversationReviewComment[]
-  searches                SearchQuery[]                                @relation("searchesAgentConversation")
-  referenceOccurrences    ReferenceOccurrence[]
-  publicLink              PublicLink?
+  postExecutionEvent           TeamMessageBoardPostEvent?
+  summaries                    MemberAgentConversationSummary[]
+  copiedFromId                 String?
+  copiedFrom                   MemberAgentConversation?                     @relation(fields: [copiedFromId], references: [id], name: "copiedFrom", onDelete: SetNull)
+  copies                       MemberAgentConversation[]                    @relation("copiedFrom")
+  mutes                        MemberAgentConversationMute[]
+  codingSandbox                MemberAgentConversationCodingSandbox?
+  harnessSession               MemberAgentConversationHarnessSession?
+  queuedMessages               MemberAgentConversationQueuedMessage[]
+  attachmentUploads            FileUpload[]
+  agentMemoryCursor            AgentMemoryConversationCursor?
+  agentMemoryProvenance        AgentMemoryProvenance[]
+  agentInitiations             MemberAgentInitiation[]
+  tasks                        MemberAgentConversationTask[]
+  subagentOf                   MemberAgentConversationTask?                 @relation("AgentTaskSubagentConversation")
+  panelTabs                    MemberAgentConversationPanelTab[]
+  reviewComments               MemberAgentConversationReviewComment[]
+  searches                     SearchQuery[]                                @relation("searchesAgentConversation")
+  referenceOccurrences         ReferenceOccurrence[]
+  publicLink                   PublicLink?
+  toolApprovals                AgentToolApproval[]
 
   @@index([memberId])
   @@index([parentId])
@@ -242,7 +243,7 @@ model MemberAgentConversationCodingRepository {
   defaultBranch          String
   baseSha                String
   branchName             String?
-  branchHanded           Boolean                                  @default(false)
+  branchHanded           Boolean                                      @default(false)
   publishedHeadSha       String?
   publishedSourceHeadSha String?
   pullRequestNumber      Int?

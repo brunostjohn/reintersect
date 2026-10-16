@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { TrayFileSource } from "$lib/components/circleChat/rowContent";
 import type { DmMessageSource } from "./chatRows";
+import { m } from "@reintersect/copy/messages";
 import { describe, expect, it } from "vitest";
 import { dmChatRow, dmChatRows, dmMessageRow, isMemberMessage } from "./chatRows";
 
@@ -155,6 +156,35 @@ describe("dmMessageRow identity and replies", () => {
     const row = dmMessageRow(message({ replyToMessageId: "dm-0", replyToMessage }), CONTEXT);
 
     expect(row.replyTo).toMatchObject(expected);
+  });
+
+  it("heads an app's answer with who used what, pointing a message action at its target", () => {
+    const row = dmMessageRow(
+      message({
+        appInvocationResult: {
+          id: "invocation-1",
+          kind: "MessageAction",
+          name: "create-issue",
+          installId: "install-1",
+          optionsSummary: null,
+          invokerMemberId: PARTNER,
+          invoker: member(PARTNER, "Kai"),
+          targetMessageId: "dm-0",
+        },
+      }),
+      CONTEXT,
+    );
+
+    expect(dmMessageRow(message(), CONTEXT).invocation).toBeNull();
+    expect(row.invocation).toMatchObject({
+      invocationId: "invocation-1",
+      kind: "MessageAction",
+      name: "create-issue",
+      installId: "install-1",
+      optionsSummary: null,
+      invoker: { shortName: "Kai", isViewer: false, identity: { kind: "member" } },
+      targetMessageId: "dm-0",
+    });
   });
 
   it("groups reactions by emoji", () => {
@@ -345,6 +375,135 @@ describe("dmChatRow Reintersect replies", () => {
       kind: "message",
       plainText: "hey",
       author: { isViewer: false, identity: { kind: "agent" } },
+    });
+  });
+});
+
+const APP_DATA = {
+  type: "app",
+  appId: "app-deploys",
+  installId: "install-deploys",
+  invocationId: "invocation-1",
+};
+
+const DEPLOYS = { id: "app-deploys", name: "Acme Deploys", iconAssetId: "icons/deploys.png" };
+
+const appAnswer = (overrides: Partial<DmMessageSource> = {}) =>
+  message({
+    kind: "system",
+    fromMemberId: VIEWER,
+    toMemberId: PARTNER,
+    fromMember: member(VIEWER, "Theo"),
+    systemData: APP_DATA,
+    appInvocationResult: {
+      id: "invocation-1",
+      kind: "Command",
+      name: "deploy",
+      installId: "install-deploys",
+      optionsSummary: "api · prod",
+      invokerMemberId: VIEWER,
+      invoker: member(VIEWER, "Theo"),
+      app: DEPLOYS,
+    },
+    ...overrides,
+  });
+
+describe("dmChatRow app answers", () => {
+  it("renders an app's public answer as the app's message, headed by who used the command", () => {
+    const row = dmChatRow(appAnswer(), CONTEXT);
+
+    expect(row).toMatchObject({
+      kind: "message",
+      plainText: "hey",
+      author: {
+        actorId: "install-deploys",
+        name: "Acme Deploys",
+        isViewer: false,
+        identity: {
+          kind: "app",
+          appId: "app-deploys",
+          avatar: { kind: "image", url: expect.stringContaining("icons/deploys.png") },
+        },
+      },
+      invocation: {
+        invocationId: "invocation-1",
+        kind: "Command",
+        name: "deploy",
+        optionsSummary: "api · prod",
+        invoker: { shortName: "Theo", isViewer: true },
+        targetMessageId: null,
+      },
+    });
+  });
+
+  it("keeps an answer the app's when its invocation is gone", () => {
+    const row = dmChatRow(appAnswer({ appInvocationResult: null }), CONTEXT);
+
+    expect(row).toMatchObject({
+      kind: "message",
+      author: {
+        name: m.chat_app_actions_unknown_app(),
+        isViewer: false,
+        identity: { kind: "app", appId: "app-deploys", avatar: { kind: "glyph" } },
+      },
+      invocation: null,
+    });
+  });
+
+  it("leaves the answer out of the runner's own messages", () => {
+    const row = dmMessageRow(appAnswer(), CONTEXT);
+
+    expect(isMemberMessage(row)).toBe(false);
+  });
+
+  it("names the app on a reply to its answer", () => {
+    const row = dmMessageRow(
+      message({
+        replyToMessageId: "dm-answer",
+        replyToMessage: {
+          id: "dm-answer",
+          kind: "system",
+          content: doc(paragraph("api is on 4211")),
+          fromMemberId: VIEWER,
+          fromMember: member(VIEWER, "Theo"),
+          systemData: APP_DATA,
+          appInvocationResult: { app: DEPLOYS },
+        },
+      }),
+      CONTEXT,
+    );
+
+    expect(row.replyTo).toMatchObject({
+      kind: "message",
+      messageId: "dm-answer",
+      snippet: "api is on 4211",
+      author: { name: "Acme Deploys", isViewer: false, identity: { kind: "app" } },
+    });
+  });
+
+  it("keeps a reply to an answer the app's when its invocation is gone", () => {
+    const row = dmMessageRow(
+      message({
+        replyToMessageId: "dm-answer",
+        replyToMessage: {
+          id: "dm-answer",
+          kind: "system",
+          content: doc(paragraph("api is on 4211")),
+          fromMemberId: VIEWER,
+          fromMember: member(VIEWER, "Theo"),
+          systemData: APP_DATA,
+          appInvocationResult: null,
+        },
+      }),
+      CONTEXT,
+    );
+
+    expect(row.replyTo).toMatchObject({
+      author: {
+        name: m.chat_app_actions_unknown_app(),
+        isViewer: false,
+        identity: { kind: "app", appId: "app-deploys" },
+      },
     });
   });
 });

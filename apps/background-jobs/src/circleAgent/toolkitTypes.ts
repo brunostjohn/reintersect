@@ -64,6 +64,7 @@ export interface BuildCircleAgentToolsOptions {
   readonly memoryPermissions: AgentMemoryToolContextValue;
   readonly currentUser: Context.Tag.Service<typeof CurrentUser>;
   readonly connections: Option.Option<Record<string, AiSdkTool>>;
+  readonly integrationTools?: ToolSet;
   readonly outcomeTools: ToolSet;
   readonly callTools: ToolSet;
   readonly timeZone: string | null;

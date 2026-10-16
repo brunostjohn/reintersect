@@ -34,6 +34,16 @@ interface ActorAppStreamSource extends AppStreamAvatarSource {
   readonly name: string;
 }
 
+interface ActorAppSource {
+  readonly id: string;
+  readonly name: string;
+  readonly iconAssetId?: string | null;
+}
+
+interface ActorAppInstallSource {
+  readonly app?: ActorAppSource | null;
+}
+
 export type ActorIdentityKind = "member" | "app" | "imported" | "agent" | "external";
 
 export type ActorPeerKind = "reintersect" | "slack" | "discord";
@@ -52,6 +62,7 @@ export interface ActorIdentitySource {
   readonly externalWorkspaceName?: string | null;
   readonly member?: ActorMemberSource | null;
   readonly appStream?: ActorAppStreamSource | null;
+  readonly appInstall?: ActorAppInstallSource | null;
   readonly sourcePeer?: ActorSourcePeerSource | null;
 }
 
@@ -69,6 +80,7 @@ export interface ActorIdentity {
   readonly firstName: string;
   readonly avatar: Option.Option<ActorAvatar>;
   readonly appStream: Option.Option<{ readonly id: string; readonly name: string }>;
+  readonly app: Option.Option<{ readonly id: string; readonly name: string }>;
   readonly external: Option.Option<ActorExternalOrigin>;
 }
 
@@ -91,6 +103,56 @@ export const appStreamAvatar = (stream: AppStreamAvatarSource) =>
     ),
   ]);
 
+const appStreamIdentity = (
+  actor: ActorIdentitySource,
+  appStream: ActorAppStreamSource,
+): ActorIdentity => {
+  const name = pipe(
+    trimmedNonEmpty(actor.displayName),
+    Option.getOrElse(() => appStream.name),
+  );
+
+  return {
+    id: actor.id,
+    kind: actor.kind,
+    memberId: Option.none(),
+    userId: Option.none(),
+    name,
+    firstName: name,
+    avatar: pipe(
+      trimmedNonEmpty(actor.avatarUrl),
+      Option.map((url) => ActorAvatar.Url({ url })),
+      Option.orElse(() => appStreamAvatar(appStream)),
+    ),
+    appStream: Option.some({ id: appStream.id, name: appStream.name }),
+    app: Option.none(),
+    external: Option.none(),
+  };
+};
+
+const installedAppIdentity = (actor: ActorIdentitySource): ActorIdentity => {
+  const app = Option.getOrThrowWith(
+    Option.fromNullable(actor.appInstall?.app),
+    () => new Error(`App actor ${actor.id} has no app stream or app install row`),
+  );
+
+  return {
+    id: actor.id,
+    kind: actor.kind,
+    memberId: Option.none(),
+    userId: Option.none(),
+    name: app.name,
+    firstName: app.name,
+    avatar: pipe(
+      trimmedNonEmpty(app.iconAssetId),
+      Option.map((key) => ActorAvatar.StorageKey({ key })),
+    ),
+    appStream: Option.none(),
+    app: Option.some({ id: app.id, name: app.name }),
+    external: Option.none(),
+  };
+};
+
 export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
   Match.value(actor.kind).pipe(
     Match.when("member", () => {
@@ -112,35 +174,16 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
           Option.map((key) => ActorAvatar.StorageKey({ key })),
         ),
         appStream: Option.none(),
+        app: Option.none(),
         external: Option.none(),
       };
     }),
-    Match.when("app", () => {
-      const appStream = Option.getOrThrowWith(
-        Option.fromNullable(actor.appStream),
-        () => new Error(`App actor ${actor.id} has no app stream row`),
-      );
-      const name = pipe(
-        trimmedNonEmpty(actor.displayName),
-        Option.getOrElse(() => appStream.name),
-      );
-
-      return {
-        id: actor.id,
-        kind: actor.kind,
-        memberId: Option.none(),
-        userId: Option.none(),
-        name,
-        firstName: name,
-        avatar: pipe(
-          trimmedNonEmpty(actor.avatarUrl),
-          Option.map((url) => ActorAvatar.Url({ url })),
-          Option.orElse(() => appStreamAvatar(appStream)),
-        ),
-        appStream: Option.some({ id: appStream.id, name: appStream.name }),
-        external: Option.none(),
-      };
-    }),
+    Match.when("app", () =>
+      Option.match(Option.fromNullable(actor.appStream), {
+        onSome: (appStream) => appStreamIdentity(actor, appStream),
+        onNone: () => installedAppIdentity(actor),
+      }),
+    ),
     Match.when("imported", () => {
       const name = pipe(
         trimmedNonEmpty(actor.displayName),
@@ -159,6 +202,7 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
           Option.map((url) => ActorAvatar.Url({ url })),
         ),
         appStream: Option.none(),
+        app: Option.none(),
         external: Option.none(),
       };
     }),
@@ -180,6 +224,7 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
           Option.map((url) => ActorAvatar.Url({ url })),
         ),
         appStream: Option.none(),
+        app: Option.none(),
         external: pipe(
           Option.fromNullable(actor.sourcePeer),
           Option.map((peer) => ({
@@ -207,6 +252,7 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
         firstName: name,
         avatar: Option.none(),
         appStream: Option.none(),
+        app: Option.none(),
         external: Option.none(),
       };
     }),
@@ -216,7 +262,7 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
 export const hasActorIdentitySource = (actor: ActorIdentitySource) =>
   Match.value(actor.kind).pipe(
     Match.when("member", () => actor.member !== null && actor.member !== undefined),
-    Match.when("app", () => actor.appStream !== null && actor.appStream !== undefined),
+    Match.when("app", () => actor.appStream != null || actor.appInstall?.app != null),
     Match.when("imported", () => true),
     Match.when("agent", () => true),
     Match.when("external", () => true),

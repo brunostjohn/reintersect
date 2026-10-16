@@ -1,10 +1,17 @@
-import type { Effect } from "effect";
+import type { Effect, Option } from "effect";
 import type { InternalElement } from "#ast";
 import type { ReintersectDocumentRenderError } from "#internal/errors";
-import type { ReintersectChild, ReintersectDocumentInput } from "#types";
+import type { ReintersectChild, ReintersectDocumentInput, RenderReintersectOptions } from "#types";
 
 export type ErrorPath = ReadonlyArray<string | number>;
-export type CompiledCategory = "block" | "document" | "inline" | "listItem";
+export type CompiledCategory =
+  | "block"
+  | "document"
+  | "inline"
+  | "listItem"
+  | "tableCell"
+  | "tableRow";
+export type ReintersectRenderFamily = "async" | "effect";
 
 export interface ReintersectDocumentMark {
   readonly attrs?: Readonly<Record<string, unknown>>;
@@ -26,9 +33,38 @@ export interface CompiledNode {
   readonly path: ErrorPath;
 }
 
+export interface CatalogCompileInput {
+  readonly children: ReadonlyArray<CompiledNode>;
+  readonly name: string;
+  readonly path: ErrorPath;
+  readonly properties: unknown;
+}
+
+export interface CatalogCompiledNode {
+  readonly category: "block" | "inline";
+  readonly node: ReintersectDocumentNode;
+}
+
+export interface CatalogCompiler {
+  compile(
+    input: CatalogCompileInput,
+  ): Effect.Effect<CatalogCompiledNode, ReintersectDocumentRenderError>;
+}
+
 export interface RenderState {
   readonly activeContainers: ReadonlyArray<object>;
+  readonly catalog: Option.Option<CatalogCompiler>;
+  readonly family: ReintersectRenderFamily;
   readonly strict: boolean;
+}
+
+export interface RenderReintersectDocumentOptions extends RenderReintersectOptions {
+  readonly family?: ReintersectRenderFamily;
+}
+
+export interface RenderReintersectTreeOptions {
+  readonly catalog: CatalogCompiler;
+  readonly family?: ReintersectRenderFamily;
 }
 
 export interface ParagraphInferenceState {
@@ -78,6 +114,13 @@ export interface CompileContainerOptions {
 }
 
 export type EnsureChildrenOptions = Omit<CompileContainerOptions, "category">;
+
+export interface CompileElementOptions {
+  readonly compileChildren: CompileChildren;
+  readonly element: InternalElement;
+  readonly path: ErrorPath;
+  readonly state: RenderState;
+}
 
 export const makeDocumentInput = (node: ReintersectDocumentNode) =>
   node as unknown as ReintersectDocumentInput;

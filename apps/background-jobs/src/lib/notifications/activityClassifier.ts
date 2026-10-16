@@ -226,6 +226,30 @@ const dmAgentReply: ActivityClassifier = ({ fields }) =>
     sourceKey: Option.some(`agentAnswered:${partnerId}`),
   }));
 
+const integrationBlockActivity: ActivityClassifier = (input) =>
+  Option.match(fieldOf(input.fields.partnerMemberId), {
+    onNone: () =>
+      conversation({
+        reason: "appActivity",
+        tier: "worthKnowing",
+        verb: null,
+        target: ({ replyId, messageId }) => replyId ?? messageId,
+      })(input),
+    onSome: (partnerId) =>
+      Option.some(
+        classified(
+          { kind: "dm", id: partnerId },
+          {
+            reason: "appActivity",
+            tier: "worthKnowing",
+            verb: null,
+            target: ({ messageId }) => messageId,
+          },
+          input.fields,
+        ),
+      ),
+  });
+
 const kind = (facts: ActivityFactSource, classify: ActivityClassifier): ActivityKind => ({
   facts,
   classify,
@@ -289,6 +313,7 @@ export const ACTIVITY_KINDS: Readonly<Record<NotificationIds, ActivityKind>> = {
     verb: "approve",
     target: ({ toolCallId }) => toolCallId,
   }),
+  "app-publish-requested": NONE,
   "app-stream-activity": kind(
     "appStream",
     on(
@@ -354,6 +379,7 @@ export const ACTIVITY_KINDS: Readonly<Record<NotificationIds, ActivityKind>> = {
   ),
   "dm-agent-replied": kind("none", dmAgentReply),
   "follow-up-due": kind("conversation", followUpDue),
+  "integration-block-notify": kind("conversation", integrationBlockActivity),
   "move-requested": kind(
     "none",
     on(

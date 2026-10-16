@@ -24,6 +24,8 @@
   import { providePostCallsState } from "$lib/components/calls/postCallsState.svelte";
   import ScheduleCallDialog from "$lib/components/calls/ScheduleCallDialog.svelte";
   import PostImportOrigin from "$lib/components/chatArchive/PostImportOrigin.svelte";
+  import BoardAppInvocations from "$lib/components/circleChat/apps/invocations/BoardAppInvocations.svelte";
+  import { provideBoardAppInvocations } from "$lib/components/circleChat/apps/invocations/boardInvocationsContext.svelte";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
@@ -103,6 +105,8 @@
   const connection = $derived(circleConnection.identity);
   const circleWritable = () => circleConnection.writable;
   provideCircleWritable(circleWritable);
+
+  provideBoardAppInvocations(() => post.teamId);
 
   const threadComposer = provideThreadComposerState();
   provideQuoteComposer(threadComposer, () => post.id);
@@ -379,6 +383,7 @@
             <TextReactionMarkers anchors={textReactions.anchors} />
           </div>
 
+          <BoardAppInvocations target={{ kind: "post", id: post.id }} />
           <PostImportOrigin postId={post.id} {teamSlug} />
 
           <AgentRunsBlock postId={post.id} teamId={post.teamId} />

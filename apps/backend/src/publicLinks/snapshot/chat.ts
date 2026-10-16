@@ -329,6 +329,7 @@ export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function
     chat: {},
     screenStudio: {},
     calls: {},
+    integrationBlocks: {},
   } satisfies ConnectViewResources;
 
   const payload = yield* Schema.encode(PublicChatPayloadSchema)({

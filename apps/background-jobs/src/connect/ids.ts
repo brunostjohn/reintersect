@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { INTEGRATION_BLOCK_MIRROR_PREFIX } from "@reintersect/tiptap/isomorphic";
 
 const DETERMINISTIC_ID_BODY_LENGTH = 23;
 
@@ -13,3 +14,14 @@ export const deterministicConnectId = (seed: string) => {
 
   return `${letter}${body.slice(0, DETERMINISTIC_ID_BODY_LENGTH)}`;
 };
+
+export interface IntegrationBlockMirrorIdOptions {
+  readonly originBlockId: string;
+  readonly targetPeerId: string;
+}
+
+export const integrationBlockMirrorId = ({
+  originBlockId,
+  targetPeerId,
+}: IntegrationBlockMirrorIdOptions) =>
+  `${INTEGRATION_BLOCK_MIRROR_PREFIX}${deterministicConnectId(`connect-block-mirror:${originBlockId}:${targetPeerId}`)}`;

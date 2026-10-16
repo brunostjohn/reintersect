@@ -1,0 +1,76 @@
+import { describe, expect, it } from "@effect/vitest";
+import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { Effect } from "effect";
+import {
+  AUSTIN_CTX,
+  BRUNO_CTX,
+  createAllDbsLayer,
+  FABIA_CTX,
+  runZQL,
+  seedApp,
+  seedAppInstall,
+} from "#__test__/index";
+import { appQueries } from "#queries/apps";
+
+type Ctx = typeof BRUNO_CTX;
+
+const appFor = (appId: string, ctx: Ctx) => runZQL(appQueries.byId.fn({ args: { appId }, ctx }));
+
+describe("apps.mine", () => {
+  it.effect(
+    "lists the caller's live apps, newest first",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const older = yield* seedApp({ ownerMemberId: BRUNO_MEMBER_ID });
+        const newer = yield* seedApp({ ownerMemberId: BRUNO_MEMBER_ID });
+
+        yield* seedApp({ ownerMemberId: BRUNO_MEMBER_ID, archivedAt: new Date() });
+        yield* seedApp({ ownerMemberId: FABIA_MEMBER_ID });
+        yield* db.app.update({
+          where: { id: older.appId },
+          data: { createdAt: new Date("2030-01-01T00:00:00.000Z") },
+        });
+        yield* db.app.update({
+          where: { id: newer.appId },
+          data: { createdAt: new Date("2030-01-02T00:00:00.000Z") },
+        });
+
+        const mine = yield* runZQL(appQueries.mine.fn({ args: {}, ctx: BRUNO_CTX }));
+
+        expect(mine.map(({ id }) => id)).toStrictEqual([newer.appId, older.appId]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("apps.byId", () => {
+  it.effect(
+    "opens an app to its owner and workspace admins only",
+    () =>
+      Effect.gen(function* () {
+        const fabiaApp = yield* seedApp({ ownerMemberId: FABIA_MEMBER_ID });
+        const brunoApp = yield* seedApp({ ownerMemberId: BRUNO_MEMBER_ID });
+        const installId = yield* seedAppInstall({
+          appId: fabiaApp.appId,
+          versionId: fabiaApp.versionId,
+        });
+
+        yield* seedAppInstall({
+          appId: fabiaApp.appId,
+          versionId: fabiaApp.versionId,
+          status: "Revoked",
+        });
+
+        const forOwner = yield* appFor(fabiaApp.appId, FABIA_CTX);
+
+        expect(forOwner?.versions.map(({ id }) => id)).toStrictEqual([fabiaApp.versionId]);
+        expect(forOwner?.installs.map(({ id }) => id)).toStrictEqual([installId]);
+        expect((yield* appFor(fabiaApp.appId, AUSTIN_CTX))?.id).toBe(fabiaApp.appId);
+        expect((yield* appFor(fabiaApp.appId, BRUNO_CTX))?.id).toBe(fabiaApp.appId);
+        expect(yield* appFor(brunoApp.appId, FABIA_CTX)).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});

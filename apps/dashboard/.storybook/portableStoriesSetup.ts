@@ -61,6 +61,7 @@ vi.stubGlobal(
 );
 
 beforeEach(() => {
+  networkRequest.mockClear();
   vi.stubGlobal("fetch", storyFetch);
 });
 

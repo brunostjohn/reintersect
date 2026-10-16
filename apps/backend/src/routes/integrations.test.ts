@@ -29,16 +29,22 @@ import {
   GithubReferences,
   GranolaClient,
   GranolaReferences,
+  isSealedSecret,
   LinearIssues,
   RedisClientService,
   ReintersectReferences,
+  sealIntegrationSecrets,
   WebPageCrawlScheduler,
   WebPages,
   WebReferences,
   WorkspaceIntegrations,
   writeCodingRepositories,
 } from "@reintersect/effect/services";
-import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
+import {
+  AnalyticsTestLayer,
+  AppSecretsEncryptionTestLayer,
+  PosthogTest,
+} from "@reintersect/effect/test";
 import {
   Array,
   Cause,
@@ -121,6 +127,7 @@ const LINEAR_TEAMS_BODY = {
 
 const activeGithubIntegration = {
   id: "integration_1",
+  organizationId: "org_1",
   status: "Active",
   githubProviderSpecifics: {
     installationId: "1001",
@@ -132,6 +139,7 @@ const activeGithubIntegration = {
 
 const activeLinearIntegration = {
   id: "integration_2",
+  organizationId: "org_1",
   status: "Active",
   githubProviderSpecifics: null,
   linearProviderSpecifics: {
@@ -156,6 +164,7 @@ interface DependencyOptions {
   readonly onBegin: (call: BeginWorkspaceIntegrationOptions) => void;
   readonly integration: unknown;
   readonly onRequest: (url: string) => void;
+  readonly onAuthorization?: (authorization: string | undefined) => void;
   readonly onSchedule?: (call: ScheduledJobCall) => void;
   readonly record?: unknown;
   readonly onUpsert?: (call: UpsertCall) => void;
@@ -194,6 +203,7 @@ const dependencies = ({
   onBegin,
   integration,
   onRequest,
+  onAuthorization,
   onSchedule,
   record = null,
   onUpsert,
@@ -214,6 +224,7 @@ const dependencies = ({
     HttpClient.HttpClient,
     HttpClient.make((request: HttpClientRequest.HttpClientRequest) => {
       onRequest(request.url);
+      onAuthorization?.(request.headers.authorization);
 
       return Effect.succeed(
         HttpClientResponse.fromWeb(
@@ -228,6 +239,7 @@ const dependencies = ({
 
   const prisma = Layer.succeed(PrismaService, {
     $transaction: (effect: unknown) => effect,
+    $queryRaw: () => Effect.succeed([]),
     member: { findUnique: () => Effect.succeed({ userId: "user_1" }) },
     connectorResource: {
       findFirst: () => Effect.succeed(null),
@@ -344,6 +356,7 @@ const dependencies = ({
     }),
     RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
     AnalyticsTestLayer,
+    AppSecretsEncryptionTestLayer,
     KeyValueStore.layerMemory,
     Layer.succeed(RedisClientService, { expire: () => Effect.succeed(true) } as never),
   );
@@ -458,9 +471,15 @@ interface ListLinearTeamsOptions {
   readonly integration: unknown;
   readonly responseBody: unknown;
   readonly onRequest: (url: string) => void;
+  readonly onAuthorization?: (authorization: string | undefined) => void;
 }
 
-const runListLinearTeams = ({ integration, responseBody, onRequest }: ListLinearTeamsOptions) =>
+const runListLinearTeams = ({
+  integration,
+  responseBody,
+  onRequest,
+  onAuthorization,
+}: ListLinearTeamsOptions) =>
   IntegrationsRPC.accessHandler("ListWorkspaceLinearTeams").pipe(
     Effect.flatMap((handler) =>
       (
@@ -472,7 +491,9 @@ const runListLinearTeams = ({ integration, responseBody, onRequest }: ListLinear
     ),
     Effect.provide(
       IntegrationsRPCLive.pipe(
-        Layer.provide(dependencies({ onBegin: noop, integration, onRequest, responseBody })),
+        Layer.provide(
+          dependencies({ onBegin: noop, integration, onRequest, onAuthorization, responseBody }),
+        ),
       ),
     ),
     Effect.provideService(CurrentPaid, paidFor("owner")),
@@ -673,6 +694,27 @@ describe("integrations.listWorkspaceLinearTeams", () => {
 
       expect(result).toStrictEqual({ teams: LINEAR_TEAMS });
       expect(urls).toStrictEqual(["https://api.linear.app/graphql"]);
+    }),
+  );
+
+  it.effect("opens a sealed workspace token before calling Linear", () =>
+    Effect.gen(function* () {
+      const authorizations: Array<string | undefined> = [];
+      const linearProviderSpecifics = yield* sealIntegrationSecrets(
+        { tier: "workspace", ownerId: "org_1", provider: "Linear" },
+        activeLinearIntegration.linearProviderSpecifics,
+      ).pipe(Effect.provide(AppSecretsEncryptionTestLayer));
+
+      const result = yield* runListLinearTeams({
+        integration: { ...activeLinearIntegration, linearProviderSpecifics },
+        responseBody: LINEAR_TEAMS_BODY,
+        onRequest: noop,
+        onAuthorization: (authorization) => authorizations.push(authorization),
+      });
+
+      expect(isSealedSecret(linearProviderSpecifics.accessToken)).toBe(true);
+      expect(result).toStrictEqual({ teams: LINEAR_TEAMS });
+      expect(authorizations).toStrictEqual(["Bearer lin_oauth_token"]);
     }),
   );
 

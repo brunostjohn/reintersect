@@ -16,6 +16,8 @@ import type {
 import type { CircleAgentPlan } from "./turnState";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Either, Layer, Match, Option, Ref } from "effect";
+import { ToolAudience } from "#ai/tools/audience";
+import { loadIntegrationAgentTools } from "#ai/tools/integrations/index";
 import { agentWritesPaused } from "#services/agentWriteGate";
 import { usableTimeZone } from "./callStaging";
 import { loadCircleAgentConnections } from "./connections";
@@ -105,6 +107,16 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     relationships: capabilities.memoryExtras,
     connectedCircle,
   });
+  const currentUser = { memberId: member.memberId, orgId: member.orgId, userId: member.userId };
+  const integrationTools = yield* loadIntegrationAgentTools({
+    user: currentUser,
+    mode: "unattended",
+    insertHost: {
+      kind: "reply",
+      circleId: context.conversation.circle.id,
+      conversationId: context.audience.sourcePostId,
+    },
+  }).pipe(Effect.provideService(ToolAudience, context.audience));
   const tools = yield* buildCircleAgentTools({
     turnId,
     place: CircleAgentToolPlace.Circle({
@@ -114,8 +126,9 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     }),
     capabilities,
     memoryPermissions: context.toolConversation.memory,
-    currentUser: { memberId: member.memberId, orgId: member.orgId, userId: member.userId },
+    currentUser,
     connections,
+    integrationTools,
     outcomeTools: outcome.tools,
     callTools: schedule.tools,
     timeZone: member.timeZone,
@@ -140,7 +153,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     stopToolNames: offeredOutcomes,
     choice: Effect.zipWith(outcome.choice, schedule.staged, withStagedCall),
   });
-});
+}, Effect.scoped);
 
 type CircleAgentTurnStepsServices =
   | LayersProvidedByMainLive
@@ -230,7 +243,10 @@ const modelLoopTurn = Effect.fn("circleAgent.turn.modelLoop")(function* ({
   const steps = yield* CircleAgentTurnSteps;
 
   const { memberId, orgId, userId } = context.member;
-  const connections = yield* steps.loadConnections({ user: { memberId, orgId, userId } });
+  const connections = yield* steps.loadConnections({
+    user: { memberId, orgId, userId },
+    connectedCircle: context.toolConversation.memory.connectedCircle,
+  });
   const connectionsAvailable = Option.isSome(connections);
 
   return yield* steps

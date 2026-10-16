@@ -59,6 +59,7 @@ export const refreshCredentials = Effect.fn("integrations.refreshCredentials")(f
 
       yield* updateSpecifics({
         connectionId: current.value.id,
+        memberId,
         provider,
         specifics: outcome.specifics,
       }).pipe(Effect.when(() => outcome.refreshed));

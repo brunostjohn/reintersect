@@ -69,6 +69,7 @@ const POSTS_ONLY_EXTENSIONS = new Set([
   "referenceBlock",
   "pasteReferenceMenu",
   "poll",
+  "integrationBlock",
   "table",
   "tableRow",
   "tableHeader",

@@ -1,0 +1,21 @@
+{
+  "app_invocations_used_command": "used {command}",
+  "app_invocations_used_jump": "Jump to the message {name} used {action} on",
+  "app_invocations_used_jump_own": "Jump to the message you used {action} on",
+  "app_invocations_thinking": "{app} is thinking…",
+  "app_invocations_line_used": "You used {command}",
+  "app_invocations_line_sent": "Sent to {app}",
+  "app_invocations_line_waiting": "Still waiting on {app}…",
+  "app_invocations_line_deferred": "{app} is working on it",
+  "app_invocations_private_label": "Only you can see this",
+  "app_invocations_private_card_label": "{app} answered. Only you can see this.",
+  "app_invocations_share": "Share in chat",
+  "app_invocations_share_failed": "Couldn't share it in chat. Try again.",
+  "app_invocations_dismiss_failed": "Couldn't dismiss it. Try again.",
+  "app_invocations_failed_title": "{app} couldn't run {command}",
+  "app_invocations_failed_timeout": "{app} didn't answer in time.",
+  "app_invocations_failed_unreachable": "{app} can't reach this conversation right now.",
+  "app_invocations_run_again": "Run again",
+  "app_invocations_notice_card_label": "Note from {app}",
+  "app_invocations_notice_announcement": "{app}: {text}"
+}

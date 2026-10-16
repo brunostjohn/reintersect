@@ -10,6 +10,8 @@ interface NotificationVisualOptions {
 
 const APP_STREAM_WORKFLOW = "app-stream-activity";
 
+export const INTEGRATION_BLOCK_NOTIFY_WORKFLOW = "integration-block-notify";
+
 const ReplyAuthorSchema = Schema.Struct({
   id: TrimmedNonEmpty,
   kind: Schema.optional(Schema.Literal("member", "app", "imported", "agent", "external")),
@@ -29,6 +31,13 @@ const AppStreamDataSchema = Schema.Struct({
   appStreamId: TrimmedNonEmpty,
   appStreamName: TrimmedNonEmpty,
   delivery: Schema.Literal("digest", "instant"),
+});
+
+const IntegrationBlockDataSchema = Schema.Struct({
+  workflow: Schema.Literal(INTEGRATION_BLOCK_NOTIFY_WORKFLOW),
+  appId: TrimmedNonEmpty,
+  appName: TrimmedNonEmpty,
+  appIconAssetId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 const isReplyWorkflow = (workflow: string | undefined) => workflow === "new-post-activity";
@@ -73,8 +82,19 @@ export const getNotificationVisual = ({ avatar, data }: NotificationVisualOption
     Option.getOrUndefined,
   );
 
+  const integrationApp = pipe(
+    Schema.decodeUnknownOption(IntegrationBlockDataSchema)(data),
+    Option.map(({ appId, appName, appIconAssetId }) => ({
+      id: appId,
+      name: appName,
+      iconAssetId: appIconAssetId || undefined,
+    })),
+    Option.getOrUndefined,
+  );
+
   return {
     appStream,
+    integrationApp,
     notificationAvatar,
     replyAuthors,
     workflow,

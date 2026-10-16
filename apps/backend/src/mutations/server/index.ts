@@ -30,6 +30,7 @@ import {
 } from "#mutations/server/dmExtras";
 import { editorDraftServerMutators } from "#mutations/server/editorDraft";
 import { favouriteServerMutators } from "#mutations/server/favourite";
+import { integrationBlockServerMutators } from "#mutations/server/integrationBlock";
 import { integrationsServerMutators } from "#mutations/server/integrations";
 import { memberServerMutators } from "#mutations/server/member";
 import { memberProfileServerMutators } from "#mutations/server/memberProfile";
@@ -71,6 +72,7 @@ const __serverOverrides = {
   editorDraft: editorDraftServerMutators,
   favourite: favouriteServerMutators,
   followUp: followUpServerMutators,
+  integrationBlock: integrationBlockServerMutators,
   integrations: integrationsServerMutators,
   member: memberServerMutators,
   memberProfile: memberProfileServerMutators,

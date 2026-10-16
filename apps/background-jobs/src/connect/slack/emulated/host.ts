@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";
 import { Effect } from "effect";
@@ -59,6 +60,26 @@ export const startHostConversation = ({ title, content }: HostConversationOption
             title: textDocument(title),
             content,
             createdAt: new Date(now - 60_000),
+          }),
+        ),
+    ),
+  );
+
+export const chatInHost = (content: JSONContent) =>
+  Effect.flatMap(CircleTimelineWriter, (writer) =>
+    Effect.flatMap(
+      Effect.clockWith((clock) => clock.currentTimeMillis),
+      (now) =>
+        inTransaction((tx) =>
+          writer.appendChatMessage({
+            tx,
+            teamId: HOST_TEAM_ID,
+            authorActorId: BRUNO_MEMBER_ID,
+            content,
+            createdAt: new Date(now),
+            eventId: createUlid(now),
+            postId: null,
+            replyToMessageId: null,
           }),
         ),
     ),

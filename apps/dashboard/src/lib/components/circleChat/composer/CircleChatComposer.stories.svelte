@@ -169,6 +169,29 @@
     await userEvent.keyboard("/");
   };
 
+  const pickDeployCommand = async (context: PlayContext) => {
+    await focusEditor(context);
+    await userEvent.keyboard("/deploy");
+    await waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull(), SETTLE);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(
+      () => expect(element(context.canvasElement, "[data-command-panel]")).toBeVisible(),
+      SETTLE,
+    );
+  };
+
+  const tabToCommands = async (context: PlayContext) => {
+    await openSlashMenu(context);
+    await waitFor(
+      () => expect(within(document.body).getByRole("menuitemradio", { name: "All" })).toBeVisible(),
+      SETTLE,
+    );
+    await userEvent.keyboard("{Tab}");
+    await expect(
+      within(document.body).getByRole("menuitemradio", { name: "Commands" }),
+    ).toHaveAttribute("aria-checked", "true");
+  };
+
   const GIF_POPOVER_REM = 24.75;
 
   const openGifPicker = async ({ canvasElement }: PlayContext) => {
@@ -322,6 +345,41 @@
   play={wakeOnHover}
 />
 <Story name="Slash menu with blocks" args={{ scenario: "slash" }} play={openSlashMenu} />
+
+<Story
+  name="App commands in the slash menu"
+  args={{ scenario: "commands", theme: "dark" }}
+  play={openSlashMenu}
+/>
+<Story
+  name="App commands in the slash menu, light"
+  exportName="AppCommandsInTheSlashMenuLight"
+  args={{ scenario: "commands", theme: "light" }}
+  play={openSlashMenu}
+/>
+<Story
+  name="App commands in the slash menu, narrow composer"
+  exportName="AppCommandsInTheSlashMenuNarrow"
+  args={{ scenario: "commands", width: "narrow" }}
+  play={openSlashMenu}
+/>
+<Story
+  name="App commands in the slash menu, phone"
+  exportName="AppCommandsInTheSlashMenuPhone"
+  args={{ scenario: "commands" }}
+  globals={PHONE}
+  play={openSlashMenu}
+/>
+<Story
+  name="Tab moves the slash menu to Commands"
+  args={{ scenario: "commands", theme: "dark" }}
+  play={tabToCommands}
+/>
+<Story
+  name="App command picked from the slash menu"
+  args={{ scenario: "commands", theme: "dark" }}
+  play={pickDeployCommand}
+/>
 
 <Story
   name="Mention menu, Reintersect pinned"

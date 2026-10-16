@@ -13,7 +13,7 @@ import {
 import { Array, Cause, Effect } from "effect";
 import { internalError, reintersectApiErrorFields } from "#public/errors";
 
-const isSafePathPart = (part: PropertyKey): part is string | number =>
+export const isSafePathPart = (part: PropertyKey): part is string | number =>
   typeof part === "string" || (typeof part === "number" && Number.isFinite(part));
 
 const invalidRequest = ({ issues }: HttpApiError.HttpApiDecodeError) =>
@@ -27,13 +27,15 @@ const invalidRequest = ({ issues }: HttpApiError.HttpApiDecodeError) =>
     ),
   });
 
-const handleDecodeError = Effect.fn("reintersectApi.request.decodeError")(function* (
-  httpApp: HttpApp.Default<ReintersectApiInvalidRequestError | HttpApiError.HttpApiDecodeError>,
-) {
-  return yield* httpApp.pipe(
-    Effect.catchTag("HttpApiDecodeError", (error) => Effect.fail(invalidRequest(error))),
-  );
-});
+export const handleReintersectApiDecodeError = Effect.fn("reintersectApi.request.decodeError")(
+  function* (
+    httpApp: HttpApp.Default<ReintersectApiInvalidRequestError | HttpApiError.HttpApiDecodeError>,
+  ) {
+    return yield* httpApp.pipe(
+      Effect.catchTag("HttpApiDecodeError", (error) => Effect.fail(invalidRequest(error))),
+    );
+  },
+);
 
 const handleRequest = Effect.fn("reintersectApi.request.handle")(function* <E, R>(
   httpApp: HttpApp.Default<E, R>,
@@ -58,7 +60,7 @@ const handleRequest = Effect.fn("reintersectApi.request.handle")(function* <E, R
 
 export const ReintersectApiDecodeMiddlewareLive = HttpApiBuilder.middleware(
   ReintersectApi,
-  handleDecodeError,
+  handleReintersectApiDecodeError,
 );
 
 export const ReintersectApiRequestMiddlewareLive = HttpLayerRouter.middleware(handleRequest).layer;

@@ -145,17 +145,19 @@ describe("workspace integration provider cooldowns", () => {
 });
 
 describe("connector resource providers", () => {
-  it("keeps web and Reintersect out of the integration providers", () => {
+  it("keeps web, Reintersect and app references out of the integration providers", () => {
     expect(ConnectorResourceProviderSchema.literals).toStrictEqual([
       "Github",
       "Linear",
       "Granola",
       "Web",
       "Reintersect",
+      "Integration",
     ]);
     expect(isIntegrationProvider("Github")).toBe(true);
     expect(isIntegrationProvider("Web")).toBe(false);
     expect(isIntegrationProvider("Reintersect")).toBe(false);
+    expect(isIntegrationProvider("Integration")).toBe(false);
   });
 
   it.each([
@@ -164,6 +166,7 @@ describe("connector resource providers", () => {
     ["Granola", false],
     ["Web", false],
     ["Reintersect", false],
+    ["Integration", false],
   ] as const)("writes back to %s: %s", (provider, expected) => {
     expect(isWriteBackProvider(provider)).toBe(expected);
   });
@@ -174,6 +177,9 @@ describe("connector resource providers", () => {
       Option.some("Reintersect"),
     );
     expect(connectorResourceProviderFromSlug("granola")).toStrictEqual(Option.some("Granola"));
+    expect(connectorResourceProviderFromSlug("integration")).toStrictEqual(
+      Option.some("Integration"),
+    );
     expect(connectorResourceProviderFromSlug("notion")).toStrictEqual(Option.none());
   });
 });

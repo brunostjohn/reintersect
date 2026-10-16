@@ -3,10 +3,8 @@ import type { ToolProvider } from "$lib/components/agents/parts/activity";
 import { REASONING_TEXT, TOOL_PART_STATES } from "@reintersect/database/agentFixtures";
 import { describe, expect, it } from "vitest";
 import {
-  getConnectionActivity,
   getMultiChoiceActivity,
   getMultiExecuteActivity,
-  getMultiExecuteRows,
   getMultiExecuteToolSlugs,
   getReasoningActivity,
   getSearchToolsActivity,
@@ -181,22 +179,6 @@ const multiChoicePart = (state: string, questions = [{ question: "Which inbox?" 
     input: { questions },
   }) as unknown as Parameters<typeof getMultiChoiceActivity>[0];
 
-const CONNECTION_OUTCOMES = ["connected", "alreadyConnected", "cancelled", "failed"] as const;
-
-const connectionPart = (
-  state: string,
-  outcome: (typeof CONNECTION_OUTCOMES)[number] = "connected",
-  reason = "The user closed the popup.",
-  toolkitSlug = "gmail",
-) =>
-  ({
-    type: "tool-createConnection",
-    state,
-    toolCallId: "connect-1",
-    input: { toolkitSlug },
-    output: state === "output-available" ? { outcome, reason } : undefined,
-  }) as unknown as Parameters<typeof getConnectionActivity>[0];
-
 const reasoningPart = (shape: ReasoningShape, state: "streaming" | "done") =>
   ({ type: "reasoning", state, text: REASONING_TEXT[shape] }) as unknown as Parameters<
     typeof getReasoningActivity
@@ -236,7 +218,6 @@ const TODOS = [
 const GMAIL = { toolkitSlug: "gmail", name: "Gmail" };
 const LINEAR = { toolkitSlug: "linear", name: "Linear" };
 const COMPOSIO_SEARCH = { toolkitSlug: "composio_search", name: "Composio Search" };
-const GMAIL_TOOLKIT = { slug: "gmail", name: "Gmail" };
 
 describe("getWorkbenchActivity", () => {
   it("withholds a half-streamed thought so the label never rewrites itself", () => {
@@ -604,51 +585,6 @@ describe("getMultiChoiceActivity", () => {
   });
 });
 
-describe("getConnectionActivity", () => {
-  it("presents web search before its metadata loads", () => {
-    expect(
-      getConnectionActivity(
-        connectionPart("input-available", "connected", undefined, "composio_search"),
-        undefined,
-      ),
-    ).toStrictEqual({ icon: { type: "search" }, label: "Requesting access to Web search…" });
-  });
-
-  it("stays open-ended while the connection is still pending", () => {
-    expect(getConnectionActivity(connectionPart("input-available"), GMAIL_TOOLKIT).label).toBe(
-      "Requesting access to Gmail…",
-    );
-    expect(getConnectionActivity(connectionPart("approval-requested"), GMAIL_TOOLKIT).label).toBe(
-      "Requesting access to Gmail…",
-    );
-  });
-
-  it("closes the sentence on every settled outcome", () => {
-    const label = (outcome: (typeof CONNECTION_OUTCOMES)[number]) =>
-      getConnectionActivity(connectionPart("output-available", outcome), GMAIL_TOOLKIT).label;
-
-    expect(label("connected")).toBe("Connected Gmail.");
-    expect(label("alreadyConnected")).toBe("Gmail was already connected.");
-    expect(label("cancelled")).toBe("Declined to connect Gmail.");
-    expect(getConnectionActivity(connectionPart("output-error"), GMAIL_TOOLKIT).label).toBe(
-      "Connection request failed.",
-    );
-  });
-
-  it("does not double the period on a failure reason that already ends one", () => {
-    const failureLabel = (reason: string) =>
-      getConnectionActivity(connectionPart("output-available", "failed", reason), GMAIL_TOOLKIT)
-        .label;
-
-    expect(failureLabel("The user closed the popup.")).toBe(
-      "Couldn't connect Gmail: The user closed the popup.",
-    );
-    expect(failureLabel("The user closed the popup")).toBe(
-      "Couldn't connect Gmail: The user closed the popup.",
-    );
-  });
-});
-
 describe("getMultiExecuteActivity", () => {
   it("closes the sentence once the actions have settled", () => {
     const settled = (providers: ToolProvider[], totalCalls: number) =>
@@ -750,56 +686,6 @@ describe("getMultiExecuteActivity", () => {
     expect(getWebSearchActivity({ state: "input-available", call: call([]) }).label).toBe(
       "Reading a page…",
     );
-  });
-
-  it("gives every search call its own row, keeping the connected app row in place", () => {
-    const call = (index: number) => ({ index, toolSlug: "COMPOSIO_SEARCH_WEB", sources: [] });
-    const rowsOf = (entries: { toolSlug: string; metadata: ToolProvider }[], calls: number) =>
-      getMultiExecuteRows({
-        calls: Array.from({ length: calls }, (_, index) => call(index)),
-        usage: getToolUsage(entries),
-        metadataReady: true,
-      }).map((row) => (row.kind === "webSearch" ? `search-${row.call.index}` : row.kind));
-
-    expect(
-      rowsOf(
-        [
-          { toolSlug: "COMPOSIO_SEARCH_WEB", metadata: COMPOSIO_SEARCH },
-          { toolSlug: "COMPOSIO_SEARCH_WEB", metadata: COMPOSIO_SEARCH },
-          { toolSlug: "LINEAR_LIST_ISSUES", metadata: LINEAR },
-        ],
-        2,
-      ),
-    ).toStrictEqual(["search-0", "search-1", "connectedApps"]);
-
-    expect(
-      rowsOf(
-        [
-          { toolSlug: "LINEAR_LIST_ISSUES", metadata: LINEAR },
-          { toolSlug: "COMPOSIO_SEARCH_WEB", metadata: COMPOSIO_SEARCH },
-        ],
-        1,
-      ),
-    ).toStrictEqual(["connectedApps", "search-0"]);
-
-    expect(rowsOf([{ toolSlug: "LINEAR_LIST_ISSUES", metadata: LINEAR }], 0)).toStrictEqual([
-      "connectedApps",
-    ]);
-  });
-
-  it("keeps one combined row until the toolkit names resolve", () => {
-    const entries = [{ toolSlug: "COMPOSIO_SEARCH_WEB", metadata: COMPOSIO_SEARCH }];
-
-    expect(
-      getMultiExecuteRows({ calls: [], usage: getToolUsage(entries), metadataReady: false }),
-    ).toStrictEqual([{ kind: "combined" }]);
-    expect(
-      getMultiExecuteRows({
-        calls: [],
-        usage: getToolUsage([{ toolSlug: "UNKNOWN" }]),
-        metadataReady: true,
-      }),
-    ).toStrictEqual([{ kind: "combined" }]);
   });
 
   it("keeps web search separate from connected app counts", () => {
@@ -995,16 +881,6 @@ const EVERY_STEP_LABEL = [
         metadataReady: false,
       }),
     },
-    ...CONNECTION_OUTCOMES.flatMap((outcome) => [
-      {
-        name: `connection.named.${outcome}.${state}`,
-        activity: getConnectionActivity(connectionPart(state, outcome), GMAIL_TOOLKIT),
-      },
-      {
-        name: `connection.unnamed.${outcome}.${state}`,
-        activity: getConnectionActivity(connectionPart(state, outcome), undefined),
-      },
-    ]),
   ]),
   ...REASONING_SHAPES.flatMap((shape) =>
     (["streaming", "done"] as const).map((state) => ({
@@ -1050,18 +926,6 @@ describe("a settled step whose output lacks its usual fields", () => {
     expect(getFindInLinkActivity(settledPart("tool-FindInLink", {})).label).toBe(
       "Searched a page.",
     );
-  });
-
-  it("labels a connection whose outcome or reason is missing", () => {
-    expect(
-      getConnectionActivity(settledPart("tool-createConnection", {}), GMAIL_TOOLKIT).label,
-    ).toBe("Requested access to Gmail.");
-    expect(
-      getConnectionActivity(
-        settledPart("tool-createConnection", { outcome: "failed" }),
-        GMAIL_TOOLKIT,
-      ).label,
-    ).toBe("Connection request failed.");
   });
 });
 

@@ -57,6 +57,7 @@ const RESOURCES = {
   chat: {},
   screenStudio: {},
   calls: {},
+  integrationBlocks: {},
 };
 
 const CHAT_WIRE = {

@@ -33,6 +33,9 @@ export const createDmChatSurface = ({
     return { kind: "message" as const, memberId: partnerId() };
   },
   reactionTeamId: null,
+  get integrationTarget() {
+    return { kind: "message" as const, memberId: partnerId() };
+  },
   quotes: false,
   editKey: messageEditKey,
   copyLink: ({ messageId }) => {

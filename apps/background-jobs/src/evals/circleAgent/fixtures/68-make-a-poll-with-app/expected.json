@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "An installed app offers a poll block, so the agent adds one to its reply as its single change.",
+  "connectionChanges": 1
+}

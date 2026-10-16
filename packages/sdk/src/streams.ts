@@ -1,4 +1,5 @@
 import type { ReintersectStreamErrorResponse } from "@reintersect/api";
+import type { ReintersectRenderFamily } from "@reintersect/jsx/internal";
 import type {
   ReintersectResolvedStreamOptions,
   ReintersectStreamOptions,
@@ -98,13 +99,18 @@ const readStreamResponse = Effect.fn("ReintersectStream.readResponse")(function*
   return yield* rejection(failure);
 });
 
+interface StreamTarget {
+  readonly url: string;
+  readonly family: ReintersectRenderFamily;
+}
+
 const postStreamEvent = Effect.fn("ReintersectStream.post")(function* (
-  url: string,
+  { family, url }: StreamTarget,
   input: ReintersectStreamPostInput,
 ) {
   const client = HttpClient.withTracerDisabledWhen(yield* HttpClient.HttpClient, () => true);
 
-  const payload = yield* prepareStreamPayload(input);
+  const payload = yield* prepareStreamPayload(input, family);
   const request = HttpClientRequest.post(url).pipe(
     HttpClientRequest.setHeader("x-reintersect-product", "sdk"),
     HttpClientRequest.bodyUnsafeJson(payload),
@@ -122,17 +128,28 @@ const postStreamEvent = Effect.fn("ReintersectStream.post")(function* (
   );
 });
 
-const makeStreamService = (options: ReintersectResolvedStreamOptions) => {
+const makeStreamService = (
+  options: ReintersectResolvedStreamOptions,
+  family: ReintersectRenderFamily,
+) => {
   const httpClientLayer = FetchHttpClient.layer.pipe(
     Layer.provide(Layer.succeed(FetchHttpClient.Fetch, options.fetch)),
   );
   return {
-    post: (input) => postStreamEvent(options.url, input).pipe(Effect.provide(httpClientLayer)),
+    post: (input) =>
+      postStreamEvent({ family, url: options.url }, input).pipe(Effect.provide(httpClientLayer)),
   } satisfies ReintersectStreamService;
 };
 
-const make = (options: ReintersectStreamOptions) =>
-  Either.map(resolveReintersectStreamOptions(options), makeStreamService);
+export const makeReintersectStream = (
+  options: ReintersectStreamOptions,
+  family: ReintersectRenderFamily,
+) =>
+  Either.map(resolveReintersectStreamOptions(options), (resolved) =>
+    makeStreamService(resolved, family),
+  );
+
+const make = (options: ReintersectStreamOptions) => makeReintersectStream(options, "effect");
 
 /** Constructors for the Effect-native app stream client. */
 export interface ReintersectStream {

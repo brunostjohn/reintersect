@@ -1,3 +1,4 @@
+import { type UntrustedContentOptions, untrustedContent } from "@reintersect/effect/utils";
 import { MEMORY_FACT_CHAR_CAP, MEMORY_PROFILE_CHAR_CAP } from "./memoryBudget";
 
 const PROMPT_CONTEXT_VALUE_CHAR_CAP = 200;
@@ -15,15 +16,19 @@ const neutralizeControlCharacters = (value: string, keepNewlines: boolean) =>
 const escapeMarkup = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+const flattenedLine = (value: string, maxChars: number) =>
+  neutralizeControlCharacters(value, false).replaceAll(/\s+/g, " ").trim().slice(0, maxChars);
+
 const singleLine = (value: string, maxChars: number) =>
-  escapeMarkup(
-    neutralizeControlCharacters(value, false).replaceAll(/\s+/g, " ").trim().slice(0, maxChars),
-  );
+  escapeMarkup(flattenedLine(value, maxChars));
 
 export const promptContextValue = (value: string) =>
   singleLine(value, PROMPT_CONTEXT_VALUE_CHAR_CAP);
 
 export const promptMemoryText = (value: string) => singleLine(value, MEMORY_FACT_CHAR_CAP);
+
+export const promptUntrustedMemoryText = ({ source, text }: UntrustedContentOptions) =>
+  untrustedContent({ source, text: flattenedLine(text, MEMORY_FACT_CHAR_CAP) });
 
 export const promptProfileText = (value: string) =>
   escapeMarkup(

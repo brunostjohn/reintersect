@@ -24,7 +24,16 @@ const HIDDEN_CODING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "StopCommand",
 ] satisfies CodingToolName[]);
 
+export const APP_BUILDER_TOOL_PART_TYPES = [
+  "tool-ShowAppPreview",
+  "tool-TryAppPreview",
+  "tool-ProposeAppPublish",
+] as const;
+
+export type AppBuilderToolPartType = (typeof APP_BUILDER_TOOL_PART_TYPES)[number];
+
 const CHAIN_PART_TYPES: ReadonlySet<string> = new Set([
+  ...APP_BUILDER_TOOL_PART_TYPES,
   "tool-multiChoice",
   "tool-createConnection",
   "tool-SetTodos",
@@ -43,6 +52,8 @@ const CHAIN_PART_TYPES: ReadonlySet<string> = new Set([
   "tool-LookupEmoji",
   "tool-ListEmojis",
 ]);
+
+const INTEGRATION_TOOL_PART_TYPE = /^tool-(?:integration_(?:insert|action)_|mcp_.+__)/u;
 
 const DeclaredToolState = Schema.Literal(
   "input-available",
@@ -102,7 +113,9 @@ export const isChainPart = (part: TranscriptPart) =>
     onNone: () =>
       part.type === "reasoning"
         ? hasWords(part.text) || part.state === "streaming"
-        : CHAIN_PART_TYPES.has(part.type) || isHarnessChainPart(part),
+        : CHAIN_PART_TYPES.has(part.type) ||
+          INTEGRATION_TOOL_PART_TYPE.test(part.type) ||
+          isHarnessChainPart(part),
   });
 
 export const closerKind = (part: TranscriptPart) => {

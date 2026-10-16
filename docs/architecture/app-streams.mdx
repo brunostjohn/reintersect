@@ -1,31 +1,35 @@
 ---
 title: "App streams"
-description: "How webhook events from outside tools become app conversations in a circle."
+description: "How webhook events from outside tools and events from installed apps become app conversations in a circle."
 ---
 
-An app stream is a feed of app conversations in one circle. Today every app stream is fed by a
-webhook: a URL owned by the circle. Tools such as CI, monitoring, or a deploy script post events to
-it, and each event becomes an app conversation, or a reply in one. App conversations stay out of
+An app stream is a feed of app conversations in one circle. Two things feed one. A webhook is a URL
+owned by the circle: tools such as CI, monitoring, or a deploy script post events to it. An installed
+app sends events through the app API, and gets its own stream in each circle it writes to (see
+[Installed apps](#installed-apps)). Each event becomes an app conversation, or a reply in one. App conversations stay out of
 the circle feed until a member engages with them, so noisy tools don't bury the conversations people
 are having.
 
 Product copy keeps the two names apart. Circle surfaces (the sidebar, the circle menu, the view,
 chips, cards and empty states) say "App streams". Circle settings, where an admin creates the URL,
 copies it, regenerates it or revokes it, say "Webhooks", because a webhook is one way to feed an app
-stream. Apps built on the integration SDK will be the second way once they ship; until then the
-create flow offers only a webhook and shows no App option. In code and the database the model stays
-`AppStream`.
+stream. An installed app is the other way, and nobody creates its stream by hand: it appears on the
+app's first event, so the create flow offers only a webhook. In code and the database the model
+stays `AppStream`.
 
 ```mermaid
 flowchart LR
   Sender[Tool, SDK, Slack payload, or GitHub webhook] --> Route["POST /hooks/{streamId}/{token}"]
+  App[Installed app] --> AppRoute["POST /v0/streams/events"]
   Route --> Ingest[AppStreamIngest transaction]
+  AppRoute --> Ingest
   Ingest --> AppConversation[App conversation]
   AppConversation -->|member reply or Move to circle| Feed[Circle feed]
   Ingest --> Jobs[Search sync, app-stream-activity, memory]
 ```
 
-The route lives in `apps/backend/src/routes/appStreamHooks.ts`, the transaction in
+The webhook route lives in `apps/backend/src/routes/appStreamHooks.ts`, the app route in
+`apps/backend/src/public/apps/streamEvents.ts`, the transaction in
 `apps/backend/src/appStreams/ingest.ts`, the post-commit work in `afterIngest.ts`, and the payload
 parsers in `apps/backend/src/appStreams/sources/`.
 
@@ -37,7 +41,9 @@ identity: `name`, an avatar (`avatarKey` for an uploaded image, `avatarUrl` for 
 `remember` (parked: off by default, not exposed in the dashboard, and no longer read by memory
 extraction), and `revokedAt`. It also tracks
 `lastEventAt`, `eventCount`, and the last failed delivery in `lastFailureAt` and
-`lastFailureReason`. The same tool in two circles uses two streams with two URLs.
+`lastFailureReason`. The same tool in two circles uses two streams with two URLs. `appInstallId` is
+set only on an installed app's stream, which has no secret and no URL; `(teamId, appInstallId)` is
+unique, so an install has at most one stream per circle.
 
 Every author of a conversation, reply, or activity row is an `Actor`. A member actor shares the
 member's id, so ownership checks compare `authorId` with the member id directly. App actors
@@ -49,6 +55,62 @@ whose key is a hash of that pair; the actor is created on first use and reused b
 `actorIdentity` in `@reintersect/effect/utils` resolves an app actor's name as the persona's
 `displayName`, then the stream `name`. Its avatar resolves in the order persona `avatarUrl`, stream
 `avatarKey`, stream `avatarUrl`, then the toolkit logo; the dashboard falls back to a glyph.
+
+## Installed apps
+
+An installed app writes to a circle in one of two ways, and picks by use case. Event feeds (CI runs,
+deploys, alerts) go to its app stream with `POST /v0/streams/events`, land in the circle's App log,
+and reach the chat only when a person engages. Conversational writes (replies, blocks, message
+action results) are chat messages through `POST /v0/replies` and `POST /v0/blocks`.
+
+The endpoint takes an install token and needs the `replies:write` scope. The contract is
+`ReintersectAppStreamsApi` in `@reintersect/api/apps` (`packages/api/src/apps/streams.ts`):
+
+| Field | Rule |
+| --- | --- |
+| `circleId` | The circle to write to. |
+| `markdown` | Markdown, 1 to 40,000 characters. |
+| `content` | A semantic document, the same shape as public API reply content. |
+| `title` | Optional, at most 300 characters. Used only when the event creates a conversation. |
+| `threadKey` | Optional, at most 200 characters. |
+| `persona` | Optional `{ name, avatarUrl }`: a name of at most 80 characters and an `https://` avatar URL. |
+| `idempotencyKey` | Optional, at most 200 characters. |
+
+Exactly one of `markdown` or `content` is required, and unknown fields fail the request. Content
+goes through the same conversion and limits as a webhook event, so mentions, files and images are
+rejected. The answer is `{ conversationId, url, created }`.
+
+The handler checks, in order:
+
+1. The install has `replies:write` (`403 ReintersectAppScopeMissingError`).
+2. The circle is in the install's workspace and the install reaches it under the
+   [app reach rule](/architecture/app-reach), and the circle is writable. Otherwise the answer is
+   `404 ReintersectAppCircleNotFoundError`. The install's stream in that circle, if there is one,
+   is left alone, so events flow into the same stream again once the app can reach the circle.
+3. The install's stream in the circle is found or created (`ensureInstallAppStream` in
+   `appStreams/installStream.ts`), named after the app with the app's icon as its `avatarKey`, and
+   with the installing member as `createdByMemberId`. A revoked stream (the app was uninstalled)
+   answers `410 ReintersectAppStreamRevokedError` and stays revoked.
+4. The stream has budget: 60 events per minute, keyed `apps:streams:{streamId}`
+   (`429 ReintersectApiRateLimitExceededError`).
+5. A repeated `idempotencyKey` returns the stored answer (see [Idempotency](#idempotency)).
+6. `AppStreamIngest` writes the event with source `app`. Content that converts to nothing, or a
+   document with an unsupported node or an invalid shape, answers
+   `400 ReintersectAppStreamInvalidPayloadError` with `reason` `empty`, `unsupported_node` or
+   `invalid_document`.
+
+From there the event is an ordinary app event: the same thread keys, conversation, App log row,
+notifications, search sync and promotion. `app_conversation_created` reports `format` `jsx` for
+`content` and `reintersect` for `markdown`.
+
+Every event refreshes the stream's `name` and `avatarKey` from the app, so the App log, its app
+filter, notifications and search show the app's current name and icon without reading the app.
+Between an icon change and the app's next event the stream still holds the old key, whose object
+the icon upload has deleted, so the avatar falls back to the glyph until then. Revisit with a
+read-time join on `appInstall.app` if that window matters.
+
+`revokeInstallAppStreams` revokes an install's streams (all of them, or one circle's) and removes
+their notifications. Uninstalling an app calls it for every circle.
 
 ## URL and secret
 
@@ -251,7 +313,8 @@ that key for 24 hours with a set-if-absent write; a failure to store is logged a
 request. The lookup and the write aren't atomic, so two identical requests in flight at once can
 both write. GitHub deliveries use `X-GitHub-Delivery` as the key automatically; Slack payloads have
 none. The SDK stream client forwards the key and makes one attempt; it never retries on its own.
-The authenticated `/v0` API has no idempotency contract.
+`POST /v0/streams/events` takes the same key as `idempotencyKey` and stores its answer the same way,
+under the install's stream id. The rest of the authenticated `/v0` API has no idempotency contract.
 
 ## What an event writes
 
@@ -273,8 +336,9 @@ authors.
 
 ### Toolkit autodetection
 
-When a stream has no avatar (no `avatarKey`, `avatarUrl`, or `avatarToolkitSlug`), `afterIngest`
-picks a Composio toolkit logo from the first accepted event. `detectToolkitSlug`
+When a webhook stream has no avatar (no `avatarKey`, `avatarUrl`, or `avatarToolkitSlug`),
+`afterIngest` picks a Composio toolkit logo from the first accepted event. An installed app's stream
+never adopts one, because it shows the app's own icon or the glyph. `detectToolkitSlug`
 (`appStreams/toolkitDetection.ts`) returns `github` for a GitHub source; otherwise it maps the
 hosts of the persona avatar URL and the body's links (Markdown URLs or document link marks)
 through a domain table, matching the host or any parent domain, and takes the most frequent

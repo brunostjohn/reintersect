@@ -11,7 +11,7 @@ import {
   updateFloatingPosition,
 } from "#svelte/editor/suggestions/floatingPosition.ts";
 import Suggestion from "#svelte/nodes/mention/Suggestion.svelte";
-import MentionComponent from "./Component.svelte";
+import { MentionComponent } from "./extension.ts";
 import { reintersectMentionInputRule } from "./reintersectInputRule.ts";
 
 export const EditorMention = createSvelteNode(MentionBase)({

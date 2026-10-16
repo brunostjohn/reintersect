@@ -1,0 +1,290 @@
+---
+title: "Connected tools"
+description: "How agents find and run every connected app tool, Composio and MCP alike, through SearchConnectorTools, GetConnectorToolSchemas and ExecuteConnectorTools, and how the tool index stays honest when tools go away."
+icon: "plug"
+---
+
+Every agent kind (Reintersect's own agent, Claude Code and Codex conversations, and the circle and
+DM agents) reaches connected tools through the same three tools:
+
+- **`SearchConnectorTools`** finds the tools that fit up to five use cases.
+- **`GetConnectorToolSchemas`** returns the full input schema for up to 20 slugs.
+- **`ExecuteConnectorTools`** runs 1 to 25 tools in one call and streams each item's progress.
+
+The tools search and run Composio toolkits and the workspace's MCP connectors from one index. There
+is no Composio Tool Router session per turn and no Composio meta tool: Reintersect calls Composio's
+tool list, raw execute and connected accounts APIs itself. MCP connector tools no longer sit in the
+eager tool list; agents find them through search like any other tool.
+
+The names and stored shapes are compatibility contracts. Frozen Claude Code and Codex sessions keep
+calling the three names, old inputs are still accepted, and every stored part keeps rendering. Web
+search slugs stay `COMPOSIO_SEARCH_*`.
+
+## Where the code lives
+
+| Concern | Module |
+| --- | --- |
+| Catalog, index, search, schemas, health, sync | `packages/effect/src/services/connectedTools` |
+| Composio raw execute, routing, retries | `packages/effect/src/services/connectedTools/execute` |
+| Executor, MCP items, envelope | `apps/background-jobs/src/ai/connectedTools` |
+| Per-item approval gate | `apps/background-jobs/src/ai/approvals` |
+| Catalog and MCP sync jobs | `apps/background-jobs/src/jobs/connectorToolCatalog.ts` |
+| Stored search and execute schemas | `packages/database/src/agentTranscript` (`connectorSearch.ts`, `executeEnvelope.ts`) |
+| MCP index lifecycle scheduling | `apps/backend/src/meilisearchSync.ts` (`scheduleMcpConnectorToolsSync`) |
+| App-started MCP connect | `apps/backend/src/mcpConnectors/startConnection.ts`, `apps/backend/src/routes/mcpConnectApp.ts` |
+| Eval | `apps/background-jobs/src/evals/connectedTools` |
+
+The package APIs are listed in [Effect: connected tools](/packages/effect#connected-tools-catalog-search-and-health)
+and [Database: stored tool outputs](/packages/database#stored-tool-outputs).
+
+## Tool identity
+
+A `tool_slug` is durable across turns:
+
+- **Composio:** the slug as Composio returns it, such as `LINEAR_LIST_ISSUES`.
+- **MCP:** the MCP agent tool key, `mcp_<connector>__<tool>`, hash-truncated past 64 characters.
+
+`resolveConnectedTool` turns a slug into a `ConnectedToolRef` for the acting member: a Composio ref
+carries the toolkit, the pinned version and the read-only, destructive and no-auth tags; an MCP ref
+carries the connector, the tool name and whether it needs approval. MCP keys resolve through the
+member's live usable connectors, which also covers the old `mcp_*` keys frozen harness sessions
+send. A slug that resolves to nothing fails with `ConnectedToolNotFoundError` and the three nearest
+slugs the member can run.
+
+## Search
+
+`searchConnectorTools` runs a Meilisearch hybrid search (keyword plus the Voyage embedder) on the
+`connectorTools` index. `DEFAULT_SEARCH_TUNING` holds the semantic ratio (0.9, because keyword
+frequency let long tool descriptions win on common words) and the candidate and result limits, and
+the eval tunes them. The embedder reads each tool's toolkit, name, description and argument
+descriptions.
+
+- **Ranking inside a named app.** When a query names an app, its tools get two small boosts on top of
+  the semantic score: one when the query's leading verb (search, list, get, create and so on) matches
+  the verb in the tool's slug (`searchAction.ts`), and one per object word the query shares with the
+  slug.
+- **Related tools.** Related slots first take up to two tools that the primary hits' descriptions
+  point at, followed only inside the hit's own Composio toolkit because MCP descriptions are
+  untrusted, then one tool from another toolkit, then rank order (`searchRelated.ts`). Referenced
+  tools still pass the runnable filter.
+- **Model reranker.** After that deterministic order (`searchOrder.ts`), `searchRerank.ts` asks
+  `openai/gpt-6-luna` (reasoning `none`, through the worker's OpenRouter client) to pick up to five
+  of each query's top 20 candidates, best first. The candidates go in as numbered cards (slug,
+  toolkit, name, first sentence of the description and argument names) with MCP text inside
+  `untrustedContent` fences, and the answer is a strict `{ order: number[] }`. The picks move to the
+  front and the other candidates keep their order. Queries in one search rerank in parallel, and a
+  query with a web pin skips the model. After 2 seconds (`RERANK_TIMEOUT`), on a provider error or
+  on an answer that is not a usable order, the deterministic order stands. The
+  `connectedTools.search.rerank` span records the outcome and its latency: `reranked`, `timeout`,
+  `invalid` or `error` after a call, and `skipped` (web pin or fewer than two candidates), `off` or
+  `unavailable` (no OpenRouter client) without one. PostHog records each call as the
+  `connected_tools_rerank` generation. The `CONNECTED_TOOLS_RERANK` config turns it off: it
+  defaults to on, and setting it to `false` on the worker (a restart, no deploy) keeps search
+  deterministic. An invalid value logs a warning and also keeps it off.
+- **Only runnable tools.** The filter keeps toolkits with a live personal or workspace connection,
+  no-auth toolkits, and the organization's enabled MCP connectors the member can use. Connection
+  state is read live at query time, never indexed. Unattended runs leave out every tool that needs
+  approval.
+- **Results.** Each query returns at most 5 primary and 4 related slugs. Only the top results carry
+  an inline `input_schema`; the rest are a name and a one-line description.
+- **Web pin.** Web, search, news, fetch-URL and image intents put `COMPOSIO_SEARCH_WEB` and the
+  fetch tool first, whatever app the query names. A query that explicitly asks for the web ranks
+  web tools ahead of app tools.
+- **Connect suggestions.** Apps the member has not connected never appear as results. Up to three
+  appear in `connect_suggestions`, each with its `source`, and the reason points the agent at the
+  real connect path.
+- **Health.** `toolkit_connection_statuses` reports `healthy: false` when the Redis health record
+  holds a 401 or 403 for that toolkit, scope or account in the last hour
+  (`CONNECTOR_HEALTH_WINDOW`), and the status message asks the agent to have the member reconnect.
+
+The output never names connected account ids, account emails, or tools the agent does not have.
+
+## Execute
+
+`executeConnectorTools` returns a stream of envelopes: every envelope but the last is preliminary,
+and the last is final. The envelope keeps the stored shape
+`{ successful, error, logId, data: { results } }` and adds per-item fields: `status`, `source`,
+`toolkit`, `toolkitName`, `connector`, `approval`, `input` and `connection`.
+
+- **Statuses.** An item is `queued`, `running`, `approval-requested`, `input-requested` or
+  `connection-required` while it is open, and settles as `succeeded`, `failed`, `denied`, `expired`
+  or `timed-out`.
+- **Limits.** At most 25 items, five at a time, each with a 15 minute timeout
+  (`EXECUTE_ITEM_TIMEOUT`). Stopping the turn ends the wait sooner. A write that times out reads as
+  "may still have gone through", never as failed.
+- **Composio items** run through `executeComposioItem` with the catalog's pinned version and an
+  explicit connected account, routed to the member or the workspace per item. Read-only items retry
+  twice with jittered backoff; writes run once. A 401 or 403 writes the health record. Each item
+  records one `composio_tool_call_completed` event when it settles as `succeeded`, `failed` or
+  `timed-out`, with `blocked` set for the GitHub mutation guard. It carries ids, the toolkit and
+  slug, and booleans, never arguments, responses, error text or account ids. A failed capture only
+  logs a warning.
+- **MCP items** reuse the MCP execution internals: input requests, `connection-required` handed to
+  the connect flow, snapshot refresh on a stale or missing tool, the `mcp_tool_call_completed`
+  event and the abort signal. When the server reports an error, the item's `error` and
+  `response.error` carry a fixed line ("The tool reported an error. Its message is in the
+  output."), and the server's own message stays in `response.data.text`, where it is fenced like any
+  other app text.
+- **Per-item cap.** A result whose `response.data` serializes to more than 32,000 characters
+  (`ITEM_OUTPUT_MAX_CHARS` in `executeTruncation.ts`) is capped as it settles, so one huge result
+  or a batch of them can't overflow the model's context. `execute.ts` runs every settled item
+  through `cappedSnapshot`, which replaces its data with `truncated: true`, `originalChars`, a note
+  telling the model to ask for less, the data's `shape` and, for a web search, its `citations`, then
+  fills the rest of the 32,000 characters with the beginning of the result. A Composio result keeps
+  the beginning of its JSON (or of its `text`) as `preview`. An MCP result keeps it in the fields
+  the fence reads: when `structuredContent` adds nothing to the text (it is absent, or the text
+  parsed as JSON deep-equals it) the text gets the whole budget and the copy is left out; otherwise
+  the two split it evenly, either one handing the other whatever it doesn't need, a small
+  `structuredContent` stays whole, and a cut one becomes the first characters of its JSON as a
+  string. The cut always lands on the raw value, before `executeModelEnvelope` escapes and fences
+  it, so a fence is never left open and an entity never half-written; escaping and JSON encoding can
+  add a little on top of the 32,000. The item gets `truncated: { fullOutputId, originalChars }`
+  (`fullOutputId` is `<toolCallId>:<index>`), and only the final envelope carries the whole data in
+  `fullOutputs`. The model view drops both: it strips `fullOutputs` and keeps only `originalChars`
+  in each `truncated`. The agent's stored envelope keeps them, and the web
+  (`TruncatedItemOutput.svelte`) and mobile (`ConnectorTruncatedOutput.tsx`) cards load the full
+  output from there. A Claude Code or Codex part stores what its model saw, so its `truncated` has no
+  `fullOutputId`; for such an item the cards show only the note that the output was cut, with no
+  "Show the full output" button and no stored-output fetch. The legacy `mcp_*` keys store just a
+  `truncated: true` flag and never offered the full output.
+- **Model view.** The agent's model reads the envelope through `executeModelOutput`,
+  whose `executeModelEnvelope` fences MCP `text` with `untrustedContent`. MCP `structuredContent`
+  is raw server JSON and may be the only answer, so it is never dropped: the model gets it as a
+  fenced string of its JSON (`untrustedStructuredContent`) under the same source label, except when
+  the text, parsed as JSON, deep-equals it, as the MCP spec asks servers to mirror it. A cut
+  `structuredContent`, already a string, is fenced as it is. Replay gives later turns the same
+  output. The agent's part keeps the raw `structuredContent`, and the transcript writer splits the
+  whole part output into the unsynced stored output table as before. The MCP client itself cuts
+  nothing: it keeps the whole text and `structuredContent`, since the per-item cap bounds them, and
+  a direct MCP tool's `modelOutputOf` adds the same fenced copy after its text.
+- **Harness hosts.** Claude Code and Codex never call `toModelOutput`; their bridges stringify the
+  tool's final value as it is. So for the `harness` host, `executeConnectedTools` passes the final
+  envelope through `executeModelEnvelope` before handing it over, and the old `mcp_*` keys read
+  their `text` from that fenced envelope. Earlier envelopes stay raw because they only reach the
+  card. The transcript keeps what the model saw, so a harness part stores fenced MCP `text` and a
+  fenced `structuredContent` string, or none when the text mirrors it. The web
+  (`multiExecuteDetail.ts`) and mobile (`connectorItems.ts`) execute cards, and the stored summary's
+  preview (`connectorOutput.ts`), read MCP data through `readableMcpData`: the text comes back as the
+  app wrote it, and the structured content as the JSON it was, or as the unwrapped string when it
+  doesn't parse. Unfenced values, such as the agent's own parts, pass through untouched.
+
+Parts written while results went to the model whole carry neither `truncated` nor `fullOutputs`;
+both stay optional in the schemas.
+
+## Approvals per item
+
+MCP tools whose policy needs approval are gated per item: one `AgentToolApproval` row per gated item,
+keyed by `[conversationId, toolCallId, itemIndex]`, decided through the existing approve and deny
+endpoints by approval id. Ungated items run at once, and a denied or expired item settles while the
+rest of the batch continues. Single MCP tools keep item 0. See
+[Agent tools and approvals](/architecture/agent-tool-approvals#approvals-per-item-in-executeconnectortools).
+
+The dashboard matches an execute item's row by `approval.approvalId`, and a single MCP tool's row by
+its `toolCallId` and item 0 (`integrationRequest.svelte.ts`).
+
+## Index and sync
+
+The `connectorTools` index is declared with the other hybrid indexes. A document carries the slug,
+source, toolkit and toolkit name, name, description, argument names, tags, the read-only,
+destructive, deprecated, no-auth and approval flags, the version, the organization and connector
+(null for the Composio catalog) and the input schema as display-only JSON.
+
+- **Composio catalog.** `sync-connector-tool-catalog` runs nightly and at boot when the index is
+  empty. It fetches every toolkit the Composio project offers, page by page, and reconciles each
+  toolkit on its own.
+- **MCP connectors.** `sync-mcp-connector-tools { connectorId }` rebuilds one connector's documents
+  from its stored snapshot, and deletes them when the connector is gone or disabled. The
+  `mcp-tool-snapshot` job runs it after every snapshot. The backend schedules it, after the change
+  commits, when a connector is added, when its tools or approvals change, when it is enabled or
+  disabled, when it is removed, and when an app's connector is created, moved, renamed or removed
+  (install, publish, reconsent, uninstall, archive, distribution change). Scheduling uses the search
+  sync options with a per-connector deduplication key, and a scheduling failure is logged without
+  failing the change. The nightly sync also reconciles every indexed and enabled connector.
+
+## Tools going away
+
+The index must never strand an agent on a tool that no longer exists, and a glitch must never wipe
+it.
+
+1. **Connection state is live.** Connected, disconnected and health are read at query time, with a
+   60 second cache (`CONNECTION_STATE_TTL`) that a missing account or a 401 or 403 invalidates.
+2. **Per-toolkit reconciliation.** A toolkit's documents are replaced only after its whole fetch
+   succeeded. Removed tools are deleted and deprecated tools are filtered out of search.
+3. **Wipe guard.** A fetch that returns no tools, or drops more than half of a toolkit's indexed
+   tools, deletes nothing and logs the toolkit and counts until a later sync confirms the drop. A
+   toolkit that leaves the Composio project is deleted after two syncs agree.
+4. **Execute heals the index.** A tool Composio no longer has, or a pinned version that is gone,
+   updates or deletes the document at once. A read retries once at the current version; the item
+   then fails with "This tool no longer exists." and suggestions.
+5. **Connector lifecycle.** A disabled, deleted or failing MCP connector loses its documents, and
+   search also filters on the connector's live status, so there is no window between the change and
+   the sync.
+6. **Stale slugs.** Slugs from earlier turns, frozen sessions and old `mcp_*` keys all go through
+   `resolveConnectedTool`, so a gone tool answers with a clear error and suggestions.
+
+## UI
+
+The execute card renders one row per item for new and old parts, with per-item approve and deny,
+the MCP input form and the connect card. The search card shows the use cases, the toolkits found
+and the connect suggestions; a suggestion connects through the catalog when its `source` is
+`composio` and through the MCP connector when it is `mcp`. Rows name the app from the item's
+`toolkitName` and fall back to the catalog and connector lookups only for old parts.
+
+On web, collapsed chains show waiting approval and input cards (`PendingExecuteRequests.svelte`).
+On mobile, the post's agent runs and the agent block card read as waiting on the member when the
+conversation has a pending approval row or an execute item is waiting for approval, input or a
+connection the member does not have yet (`lib/agents/runWaiting.ts`).
+
+## Connecting an MCP server from the mobile app
+
+The web connect card opens `/integrations/mcp/connect`, which needs the browser's Reintersect
+session. The mobile app has no browser session, so it starts the flow from an authenticated request
+instead:
+
+1. The app calls `McpConnectorsRPC.StartMcpConnection { connectorId, scope?, turn? }`. The backend
+   checks the member's access and that the connector is in the workspace, stores a start record
+   (user, member, organization, connector, scope and turn ids) under a random 32-byte token for two
+   minutes, and returns `https://<api>/integrations/mcp/connect/start?token=<token>`.
+2. The app opens that URL in the system auth session. `GET /integrations/mcp/connect/start` takes
+   the record (single use), refuses a cross-site start, re-checks that the member is still active
+   and the integrations flag is on, and begins the MCP OAuth as that member.
+3. Before redirecting to the authorization server, it binds the browser to the flow: a second
+   one-time record (the start plus the OAuth `state`) lives for ten minutes under a random value
+   that is set as the `HttpOnly`, `SameSite=Lax` (and `Secure` on https) `reintersect_mcp_connect`
+   cookie on `/integrations/mcp`.
+4. `GET /integrations/mcp/callback` first looks for that cookie. When the bound record matches the
+   callback's `state`, it completes the connection for the stored member and redirects to
+   `com.reintersect.mobile:///settings/agents/connectors?mcpConnect=connected|failed`, which closes
+   the auth session. Without a binding it resolves the browser session as before.
+
+The start request is left out of the request log (`HttpMiddleware.withLoggerDisabled`) and out of
+tracing (the backend's `withTracerDisabledWhen` predicate), so the token reaches neither, and the
+link is spent after its first use or after two minutes. A connection started this way completes as
+the member who asked for the link, so anyone who opens an unspent link within those two minutes
+connects their account to that member; the cross-site check and the short life keep that window
+small. The existing `mcp_connection_connected` and `mcp_connection_failed` events cover the outcome,
+so the flow adds no analytics event.
+
+## Eval
+
+`pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals:connected-tools sync|run`
+measures search on the redacted real queries, gated per subset: the web subset needs top-1 of at
+least 0.95, and the real and synthetic app subsets must match or beat Composio's own search on top-1
+and any-hit. Output tokens (p50 at most 1,500, p90 at most 4,000) are gated too, and so is latency:
+p50 at most Composio's own search p50 of 2,700 ms, measured in PostHog
+(`COMPOSIO_SEARCH_LATENCY_P50_MS`). `run` searches with the model reranker by default;
+`--rerank=off` runs the deterministic order without a model. The `ai-evals` skill's
+`references/eval-cli.md` lists the flags.
+
+The latest runs, on the same synced catalog:
+
+| Run | Real app top-1 / any-hit (121) | Synthetic top-1 / any-hit (138) | Real web top-1, web-equivalent (62) | Search p50 / p90 |
+| --- | --- | --- | --- | --- |
+| Reranker on | 77.7% / 95.0% | 78.3% / 92.8% | 96.8% | 1,027 / 1,429 ms |
+| Reranker off | 69.4% / 94.2% | 55.8% / 89.9% | 96.8% | 57 / 62 ms |
+| Composio | 70.2% / 92.6% | 51.4% / 76.1% | 62.9% (strict) | 2,700 ms (p50) |
+
+With the reranker on, every gate passes and both halves of the real app queries (even and odd ids)
+beat Composio on top-1 and any-hit. In that run 259 of the 275 model calls reranked, 11 hit the
+2 second timeout and 5 returned no usable order; the 63 queries with a web pin skipped the model.
+Off, real app top-1 stays one query short of Composio.

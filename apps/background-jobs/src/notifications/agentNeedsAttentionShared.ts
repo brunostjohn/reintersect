@@ -101,14 +101,17 @@ export const AgentNeedsAttentionSharedNotification = createNotification({
     const pending = yield* loadPendingAttention(conversationId);
     if (Option.isNone(pending)) return [];
 
+    const { part } = pending.value;
+    if (part.type === "tool-createConnection" && "connectorId" in part.input) return [];
+
     const candidates = yield* loadParticipantCandidates(conversationId, pending.value.memberId);
     if (candidates.length === 0) return [];
 
     const recipients =
-      pending.value.part.type === "tool-createConnection"
+      part.type === "tool-createConnection" && "toolkitSlug" in part.input
         ? yield* credentialedCandidates({
             candidates,
-            toolkitSlug: pending.value.part.input.toolkitSlug,
+            toolkitSlug: part.input.toolkitSlug,
             orgId: pending.value.organizationId,
           })
         : candidates;

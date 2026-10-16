@@ -4,6 +4,7 @@ import type {
   MemoryScope,
   RetrievedMemory,
 } from "@reintersect/agent-memory";
+import type { MemorySourceVisibility } from "#ai/tools/memoryAudience";
 import {
   redactSecrets,
   SYSTEM_METADATA_CLOSE_TAG,
@@ -16,7 +17,10 @@ import {
   MEMORY_TURN_RELATION_LIMIT,
   promptContextValue,
   promptMemoryText,
+  promptUntrustedMemoryText,
 } from "#ai/prompts/index";
+
+const UNNAMED_APP_SOURCE = "an app";
 
 export const MEMORY_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -50,12 +54,38 @@ const sourceLabel = (fact: RetrievedMemory, sensitiveValues: ReadonlyArray<strin
       const safe = promptMemoryText(redactSecrets(label, sensitiveValues));
       const link = permalink === null ? "" : ` ${permalink}`;
 
-      return kind === "connector"
-        ? `, learned from ${safe}${link} (connector)`
-        : `, learned in "${safe}"${link}`;
+      return Match.value(kind).pipe(
+        Match.whenOr("connector", "app", (tool) => `, learned from ${safe}${link} (${tool})`),
+        Match.orElse(() => `, learned in "${safe}"${link}`),
+      );
     }),
     Option.getOrElse(() => ""),
   );
+
+export interface MemoryFactTextOptions {
+  readonly sensitiveValues: ReadonlyArray<string>;
+  readonly sources: MemorySourceVisibility;
+}
+
+export const memoryFactText = (
+  fact: RetrievedMemory,
+  { sensitiveValues, sources }: MemoryFactTextOptions,
+) => {
+  const text = redactSecrets(fact.text, sensitiveValues);
+
+  return Option.match(
+    Array.findFirst(fact.sources, ({ kind }) => kind === "app"),
+    {
+      onNone: () => promptMemoryText(text),
+      onSome: ({ label }) =>
+        promptUntrustedMemoryText({
+          source:
+            sources === "include" ? redactSecrets(label, sensitiveValues) : UNNAMED_APP_SOURCE,
+          text,
+        }),
+    },
+  );
+};
 
 const relationLine = (relation: MemoryRelation, sensitiveValues: ReadonlyArray<string>) =>
   `- ${promptMemoryText(
@@ -77,7 +107,7 @@ export const memoryFactLine = (
   fact: RetrievedMemory,
   { circleLabels, sensitiveValues }: MemoryFactLineOptions,
 ) =>
-  `- ${promptMemoryText(redactSecrets(fact.text, sensitiveValues))} (${fact.kind}, ${scopeLabel(circleLabels)(fact.scope)}, ${MEMORY_DATE_FORMAT.format(fact.createdAt)}${sourceLabel(fact, sensitiveValues)}, id ${fact.id})`;
+  `- ${memoryFactText(fact, { sensitiveValues, sources: "include" })} (${fact.kind}, ${scopeLabel(circleLabels)(fact.scope)}, ${MEMORY_DATE_FORMAT.format(fact.createdAt)}${sourceLabel(fact, sensitiveValues)}, id ${fact.id})`;
 
 export interface MemoryMetadataBlockOptions {
   readonly circleLabels: ReadonlyMap<string, string>;

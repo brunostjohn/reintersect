@@ -24,7 +24,6 @@ import {
   Array,
   Cause,
   Clock,
-  Config,
   Duration,
   Effect,
   Exit,
@@ -83,15 +82,11 @@ import { createJob, LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
 import { memoryEnabled } from "#memory/flag";
 import { MemoryScheduling } from "#memory/scheduling";
-import { loadTaskOutcome } from "#notifications/agentAttention";
+import { AGENT_ATTENTION_NOTIFICATION_DELAY, loadTaskOutcome } from "#notifications/agentAttention";
 import { NotificationKeys } from "#notifications/utils";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { MarketingScheduling } from "#services/marketingScheduling";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
-
-const AGENT_ATTENTION_NOTIFICATION_DELAY = Config.duration(
-  "AGENT_ATTENTION_NOTIFICATION_DELAY",
-).pipe(Config.withDefault(Duration.seconds(30)));
 
 const POSTHOG_SESSION_ID_MAX_LENGTH = 128;
 

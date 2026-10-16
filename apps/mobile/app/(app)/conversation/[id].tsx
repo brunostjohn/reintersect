@@ -11,6 +11,8 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BLOCK_ROW_TYPE, holdsIntegrationBlock } from "@/components/blocks/host/rowHost";
+import { RowLivenessContext, useRowLiveness } from "@/components/blocks/host/rowLiveness";
 import { KeyboardScreen } from "@/components/KeyboardScreen";
 import { ListFooterSpinner } from "@/components/ListFooterSpinner";
 import { NotFoundState } from "@/components/NotFoundState";
@@ -36,6 +38,11 @@ import { ScrollEdgeEffect } from "@/modules/scroll-edge-effect";
 const COMPOSER_GAP = 16;
 const INITIAL_COMPOSER_HEIGHT = 60;
 const LOAD_MORE_THRESHOLD = 2;
+
+const eventRowType = (event: ConversationEvent) =>
+  event.kind === "reply" && holdsIntegrationBlock(event.reply?.content)
+    ? BLOCK_ROW_TYPE
+    : event.kind;
 
 interface ConversationChromeProps {
   post: Post;
@@ -93,6 +100,7 @@ const ConversationContent = () => {
   const [bodyFlash, setBodyFlash] = useState(0);
   const thread = useThreadTargetState();
   const keyboardVisible = useKeyboardVisible();
+  const { liveness, viewabilityConfigCallbackPairs } = useRowLiveness<ConversationEvent>();
 
   useAssetPermalink({ postId: post?.id, assetId, assetPage });
 
@@ -157,69 +165,73 @@ const ConversationContent = () => {
               }}
             >
               <KeyboardScreen>
-                <FlashList
-                  {...follow.listProps}
-                  ref={listRef}
-                  testID="conversationRepliesList"
-                  data={events}
-                  keyExtractor={(event) => event.id}
-                  contentInsetAdjustmentBehavior="automatic"
-                  contentContainerStyle={{ paddingBottom: listBottomInset, paddingTop: topInset }}
-                  alwaysBounceVertical
-                  keyboardDismissMode="interactive"
-                  keyboardShouldPersistTaps="handled"
-                  ListHeaderComponent={
-                    <ConversationListHeader
-                      post={post}
-                      postDetails={postDetails}
-                      offline={replies.offline && events.length > 0}
-                      decisionId={decisionId}
-                      revealCallId={call}
-                      onDecisionOffset={scrollTargets.revealDecision}
-                      onCallOffset={scrollTargets.revealCall}
-                      bodyFlash={bodyFlash}
-                      onBodyOffset={setBodyOffset}
-                    />
-                  }
-                  ListEmptyComponent={
-                    post ? (
-                      <ConversationRepliesState
-                        details={replies.details}
-                        offline={replies.offline}
-                        commentCount={post.commentCount}
+                <RowLivenessContext value={liveness}>
+                  <FlashList
+                    {...follow.listProps}
+                    ref={listRef}
+                    testID="conversationRepliesList"
+                    data={events}
+                    keyExtractor={(event) => event.id}
+                    getItemType={eventRowType}
+                    viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs}
+                    contentInsetAdjustmentBehavior="automatic"
+                    contentContainerStyle={{ paddingBottom: listBottomInset, paddingTop: topInset }}
+                    alwaysBounceVertical
+                    keyboardDismissMode="interactive"
+                    keyboardShouldPersistTaps="handled"
+                    ListHeaderComponent={
+                      <ConversationListHeader
+                        post={post}
+                        postDetails={postDetails}
+                        offline={replies.offline && events.length > 0}
+                        decisionId={decisionId}
+                        revealCallId={call}
+                        onDecisionOffset={scrollTargets.revealDecision}
+                        onCallOffset={scrollTargets.revealCall}
+                        bodyFlash={bodyFlash}
+                        onBodyOffset={setBodyOffset}
                       />
-                    ) : null
-                  }
-                  ListFooterComponent={
-                    replies.growing && events.length > 0 ? <ListFooterSpinner /> : null
-                  }
-                  onEndReached={replies.requestMore}
-                  onEndReachedThreshold={LOAD_MORE_THRESHOLD}
-                  onStartReached={conversation.requestEarlier}
-                  onStartReachedThreshold={LOAD_MORE_THRESHOLD}
-                  scrollEventThrottle={16}
-                  onContentSizeChange={(width, height) => {
-                    scrollTargets.revealReply();
-                    follow.listProps.onContentSizeChange(width, height);
-                  }}
-                  renderItem={({ item, index }) =>
-                    post ? (
-                      <ConversationActivityRow
-                        event={item}
-                        previousEvent={events[index - 1]}
-                        nextEvent={events[index + 1]}
-                        postId={post.id}
-                        teamId={post.teamId}
-                        replyId={replyId}
-                        parentReplyId={parentReplyId}
-                        threadAuthors={conversation.threadAuthors}
-                        highlightCallId={call}
-                      />
-                    ) : null
-                  }
-                  onViewableItemsChanged={handleViewableItemsChanged}
-                  viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-                />
+                    }
+                    ListEmptyComponent={
+                      post ? (
+                        <ConversationRepliesState
+                          details={replies.details}
+                          offline={replies.offline}
+                          commentCount={post.commentCount}
+                        />
+                      ) : null
+                    }
+                    ListFooterComponent={
+                      replies.growing && events.length > 0 ? <ListFooterSpinner /> : null
+                    }
+                    onEndReached={replies.requestMore}
+                    onEndReachedThreshold={LOAD_MORE_THRESHOLD}
+                    onStartReached={conversation.requestEarlier}
+                    onStartReachedThreshold={LOAD_MORE_THRESHOLD}
+                    scrollEventThrottle={16}
+                    onContentSizeChange={(width, height) => {
+                      scrollTargets.revealReply();
+                      follow.listProps.onContentSizeChange(width, height);
+                    }}
+                    renderItem={({ item, index }) =>
+                      post ? (
+                        <ConversationActivityRow
+                          event={item}
+                          previousEvent={events[index - 1]}
+                          nextEvent={events[index + 1]}
+                          postId={post.id}
+                          teamId={post.teamId}
+                          replyId={replyId}
+                          parentReplyId={parentReplyId}
+                          threadAuthors={conversation.threadAuthors}
+                          highlightCallId={call}
+                        />
+                      ) : null
+                    }
+                    onViewableItemsChanged={handleViewableItemsChanged}
+                    viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+                  />
+                </RowLivenessContext>
                 {post ? (
                   <ConversationComposer
                     postId={post.id}

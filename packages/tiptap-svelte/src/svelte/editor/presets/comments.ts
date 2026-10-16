@@ -4,6 +4,7 @@ import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { m } from "@reintersect/copy/messages";
 import { EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
+import { appReferenceClaimsOf } from "#svelte/editor/editorExtensions/appReferenceClaims.ts";
 import {
   collapseSelectionOnEscape,
   PasteMentionLinks,
@@ -33,6 +34,7 @@ import {
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
+import { IntegrationBlock } from "#svelte/nodes/integrationBlock/extension.ts";
 import { EditorMention } from "#svelte/nodes/mention/editorExtension.ts";
 import { getMentionAdapter } from "#svelte/nodes/mention/index.ts";
 import { Poll } from "#svelte/nodes/poll/extension.ts";
@@ -52,6 +54,7 @@ export interface CommentsPresetConfig {
   allowUploads?: boolean;
   mentions?: boolean;
   tables?: boolean;
+  integrationBlocks?: boolean;
   contexts: Contexts;
 }
 
@@ -106,7 +109,10 @@ export const getResolutionNotePreset = (
             : []),
         ]
       : [
-          PasteExternalReferenceLinks.configure({ adapter: referenceAdapter }),
+          PasteExternalReferenceLinks.configure({
+            adapter: referenceAdapter,
+            appReferences: appReferenceClaimsOf(contexts),
+          }),
           ...(mentions ? [PasteMentionLinks.configure({ resolveLink })] : []),
         ]),
     LinkHoverPreview.configure({ contexts }),
@@ -119,7 +125,7 @@ export const getResolutionNotePreset = (
 };
 
 export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
-  const { contexts, allowUploads = true, tables = true } = config;
+  const { contexts, allowUploads = true, tables = true, integrationBlocks = true } = config;
 
   return [
     ...getResolutionNotePreset(config, { referenceBlocks: true }),
@@ -129,6 +135,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
     Image.configure({ contexts }),
     VideoMoment.configure({ contexts }),
     AgentBlock.configure({ contexts }),
+    ...(integrationBlocks ? [IntegrationBlock.configure({ contexts })] : []),
     ...(allowUploads
       ? [
           FileNode.configure({ contexts }),

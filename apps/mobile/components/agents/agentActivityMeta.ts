@@ -1,10 +1,13 @@
 import type { LucideIcon } from "lucide-react-native";
 import { m } from "@reintersect/copy/messages";
+import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema/connectorTools";
 import { Schema } from "effect";
 import {
   Ban,
   CircleCheck,
+  CodeXml,
   FileCode,
+  FlaskConical,
   GitCommitHorizontal,
   GitPullRequest,
   Hammer,
@@ -13,11 +16,20 @@ import {
   Pencil,
   PlugZap,
   Search,
+  Send,
   SquareTerminal,
   TriangleAlert,
   Upload,
 } from "lucide-react-native";
 import { decoded } from "@/components/agents/AgentToolOutputSchemas";
+
+const SEARCH_CONNECTOR_TOOLS = CONNECTOR_TOOL_NAMES.COMPOSIO_SEARCH_TOOLS;
+
+const EXECUTE_CONNECTOR_TOOLS = CONNECTOR_TOOL_NAMES.COMPOSIO_MULTI_EXECUTE_TOOL;
+
+export const isConnectorExecuteTool = (name: string) => name === EXECUTE_CONNECTOR_TOOLS;
+
+export const isConnectorSearchTool = (name: string) => name === SEARCH_CONNECTOR_TOOLS;
 
 const SearchToolsInput = Schema.Struct({
   queries: Schema.optional(
@@ -54,7 +66,7 @@ export const activityMeta = (name: string): ActivityMeta => {
   switch (name) {
     case "ViewAsset":
       return { title: m.agents_activity_view_asset_viewing(), icon: FileCode };
-    case "SearchConnectorTools":
+    case SEARCH_CONNECTOR_TOOLS:
       return {
         title: m.agents_activity_tool_search_searched({
           subject: m.agents_activity_tool_search_tools(),
@@ -97,16 +109,22 @@ export const activityMeta = (name: string): ActivityMeta => {
       return { title: m.agents_activity_questions_asking(), icon: MessageCircleQuestionMark };
     case "createConnection":
       return { title: m.agents_activity_connection_requesting_access(), icon: PlugZap };
-    case "ExecuteConnectorTools":
+    case EXECUTE_CONNECTOR_TOOLS:
       return { title: m.mobile_agent_activity(), icon: PlugZap };
+    case "ShowAppPreview":
+      return { title: m.agents_activity_app_builder_sharing_preview(), icon: CodeXml };
+    case "TryAppPreview":
+      return { title: m.agents_activity_app_builder_trying_preview(), icon: FlaskConical };
+    case "ProposeAppPublish":
+      return { title: m.agents_activity_app_builder_asking_to_publish(), icon: Send };
     default:
       return { title: m.mobile_agent_activity(), icon: Hammer };
   }
 };
 
 const INERT_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "GetConnectorToolSchemas",
-  "ManageConnections",
+  CONNECTOR_TOOL_NAMES.COMPOSIO_GET_TOOL_SCHEMAS,
+  CONNECTOR_TOOL_NAMES.COMPOSIO_MANAGE_CONNECTIONS,
   "ListRepositories",
   "CheckCommand",
   "CheckTasks",
@@ -143,8 +161,8 @@ interface ActivityTitleOptions {
 }
 
 const ownTitle = ({ name, input, state }: ActivityTitleOptions) => {
-  if (name === "SearchConnectorTools") return searchToolsTitle(input, state);
-  if (name === "ExecuteConnectorTools") return connectedAppsTitle(state);
+  if (isConnectorSearchTool(name)) return searchToolsTitle(input, state);
+  if (isConnectorExecuteTool(name)) return connectedAppsTitle(state);
   if (name === "multiChoice" && state === "output-error")
     return m.agents_activity_questions_failed();
   if (name === "multiChoice" && state === "output-denied")

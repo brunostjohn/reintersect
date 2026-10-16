@@ -1,9 +1,13 @@
-import { Data, Schema } from "effect";
+import { Schema } from "effect";
+import { ReintersectDocumentComponentError } from "#internal/componentErrors";
+import { ReintersectDocumentErrorPathSchema } from "#internal/errorFields";
 
-/** Schema for the property/index path attached to a document-rendering error. */
-export const ReintersectDocumentErrorPathSchema = Schema.Data(
-  Schema.Array(Schema.Union(Schema.String, Schema.JsonNumber)),
-);
+export { ReintersectDocumentComponentError } from "#internal/componentErrors";
+export {
+  errorFields,
+  type ReintersectDocumentErrorPath,
+  ReintersectDocumentErrorPathSchema,
+} from "#internal/errorFields";
 
 const receivedType = Schema.Literal(
   "array",
@@ -58,12 +62,16 @@ export class ReintersectDocumentInvalidStructureError extends Schema.TaggedError
     child: Schema.optional(Schema.String),
     constraint: Schema.Literal(
       "blocks-only",
+      "excluded-child",
       "incompatible-marks",
       "inline-only",
+      "limit-exceeded",
       "list-item-leading-paragraph",
       "list-items-only",
       "no-children",
       "requires-child",
+      "table-cells-only",
+      "table-rows-only",
       "text-only",
     ),
     parent: Schema.String,
@@ -80,6 +88,7 @@ export class ReintersectDocumentInvalidAttributesError extends Schema.TaggedErro
     reason: Schema.Literal(
       "blank",
       "conflicting",
+      "invalid-format",
       "missing",
       "not-object",
       "out-of-range",
@@ -180,6 +189,7 @@ export class ReintersectDocumentCyclicChildrenError extends Schema.TaggedError<R
 
 /** Runtime schema and union of document root, child, and hierarchy failures. */
 export const ReintersectDocumentStructureError = Schema.Union(
+  ReintersectDocumentComponentError,
   ReintersectDocumentInvalidRootError,
   ReintersectDocumentEmptyError,
   ReintersectDocumentInvalidElementError,
@@ -218,13 +228,3 @@ export const ReintersectDocumentRenderError = Schema.Union(
 export type ReintersectDocumentRenderError = Schema.Schema.Type<
   typeof ReintersectDocumentRenderError
 >;
-
-/** A precise location within an authored document. */
-export type ReintersectDocumentErrorPath = Schema.Schema.Type<
-  typeof ReintersectDocumentErrorPathSchema
->;
-
-export const errorFields = (message: string, path: ReadonlyArray<string | number>) => ({
-  message,
-  path: Data.array(path),
-});

@@ -2,6 +2,7 @@
   import type { ActorIdentity } from "$lib/identity/actorIdentity";
   import ExternalPersonAvatar from "@reintersect/connect-svelte/components/ExternalPersonAvatar";
   import { ReintersectMarkAvatar } from "@reintersect/ui";
+  import OrgAvatarWrapper from "@reintersect/ui/components/OrgAvatarWrapper";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import AppStreamAvatar from "./AppStreamAvatar.svelte";
 
@@ -35,6 +36,14 @@
   <RowAvatar
     memberId={identity.avatarId}
     user={{ name: identity.name }}
+    {sizes}
+    class={className}
+  />
+{:else if identity.kind === "app" && identity.appId !== null}
+  <OrgAvatarWrapper
+    src={identity.avatar.kind === "image" ? identity.avatar.url : null}
+    name={identity.name}
+    orgId={identity.appId}
     {sizes}
     class={className}
   />

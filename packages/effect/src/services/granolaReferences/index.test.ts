@@ -4,7 +4,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { type Prisma, PrismaService } from "@reintersect/database";
 import { Cause, Effect, Exit, Fiber, Layer, Option, TestClock } from "effect";
 import { GranolaClient, type GranolaNote } from "#services/granola/index";
+import { sealIntegrationSecrets } from "#services/integrations/secrets";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
+import { AppSecretsEncryptionTestLayer } from "#testFixtures/appSecretsEncryption";
 import { GranolaReferences } from "./index";
 
 const NOTE_ID = "not_1d3tmYTlCICgjy";
@@ -97,30 +99,23 @@ const defaultReply = (request: HttpClientRequest.HttpClientRequest) => {
   return json(NOTE);
 };
 
-const fixture = (options: FixtureOptions) => {
-  const integration = {
-    status: options.connection === "inactive" ? "Disconnected" : "Active",
-    refreshFailedAt:
-      options.connection === "lostAccess" ? new Date("2026-10-01T08:00:00.000Z") : null,
-    granolaProviderSpecifics: {
-      accessToken: "grn_workspace_key",
-      revokedAt: options.connection === "revoked" ? new Date(0) : null,
-    },
-  };
-  const http = Layer.succeed(
-    HttpClient.HttpClient,
-    HttpClient.make((request) =>
-      Effect.gen(function* () {
-        options.onRequest?.(request.url);
-        if (options.stall) return yield* Effect.never;
+const prismaFixture = (options: FixtureOptions) =>
+  Effect.gen(function* () {
+    const sealed = yield* sealIntegrationSecrets(
+      { tier: "workspace", ownerId: "org_1", provider: "Granola" },
+      {
+        accessToken: "grn_workspace_key",
+        revokedAt: options.connection === "revoked" ? new Date(0) : null,
+      },
+    );
+    const integration = {
+      status: options.connection === "inactive" ? "Disconnected" : "Active",
+      refreshFailedAt:
+        options.connection === "lostAccess" ? new Date("2026-10-01T08:00:00.000Z") : null,
+      granolaProviderSpecifics: sealed,
+    };
 
-        return HttpClientResponse.fromWeb(request, (options.reply ?? defaultReply)(request));
-      }),
-    ),
-  );
-
-  return Layer.mergeAll(
-    Layer.succeed(PrismaService, {
+    return {
       connectorResource: {
         findFirst: ({ where }: Prisma.ConnectorResourceFindFirstArgs) => {
           expect(where?.organizationId).toBe("org_1");
@@ -142,7 +137,29 @@ const fixture = (options: FixtureOptions) => {
           return Effect.succeed(options.connection === "missing" ? null : integration);
         },
       },
-    } as never),
+    } as never;
+  });
+
+const fixture = (options: FixtureOptions) => {
+  const http = Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request) =>
+      Effect.gen(function* () {
+        options.onRequest?.(request.url);
+        if (request.url.startsWith("https://public-api.granola.ai/"))
+          expect(request.headers.authorization).toBe("Bearer grn_workspace_key");
+        if (options.stall) return yield* Effect.never;
+
+        return HttpClientResponse.fromWeb(request, (options.reply ?? defaultReply)(request));
+      }),
+    ),
+  );
+
+  return Layer.mergeAll(
+    AppSecretsEncryptionTestLayer,
+    Layer.effect(PrismaService, prismaFixture(options)).pipe(
+      Layer.provide(AppSecretsEncryptionTestLayer),
+    ),
     Layer.succeed(WorkspaceIntegrations, {
       begin: () => Effect.die("Unused"),
       complete: () => Effect.die("Unused"),

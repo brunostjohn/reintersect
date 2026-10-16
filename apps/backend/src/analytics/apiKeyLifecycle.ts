@@ -5,6 +5,7 @@ import { Duration, Effect, Option, Schema } from "effect";
 
 interface RecordApiKeyLifecycleOptions {
   action: "created" | "revoked";
+  requestedBy: "member" | "backend";
   response: unknown;
   body?: unknown;
   userId: string;
@@ -18,12 +19,15 @@ const ApiKeyShape = Schema.Struct({
 
 export const recordApiKeyLifecycle = Effect.fn("analytics.recordApiKeyLifecycle")(function* ({
   action,
+  requestedBy,
   response,
   body,
   userId,
   product,
 }: RecordApiKeyLifecycleOptions) {
   const analytics = yield* AnalyticsService;
+
+  if (requestedBy === "backend") return;
 
   const key = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.NonEmptyString }))(response);
   if (Option.isNone(key)) return;

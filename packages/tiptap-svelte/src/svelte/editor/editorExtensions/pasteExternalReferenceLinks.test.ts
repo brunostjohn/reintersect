@@ -1,7 +1,9 @@
 /// <reference lib="es2024.promise" />
 // @vitest-environment jsdom
 
+import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
+import type { AppReferenceClaims } from "./appReferenceClaims";
 import { ExternalReference, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
 import { Link } from "@tiptap/extension-link";
@@ -65,7 +67,12 @@ const details = {
   updatedAt: null,
 };
 
-const setup = (adapter?: ExternalReferenceAdapter, withLink = true, urls = true) => {
+const setup = (
+  adapter?: ExternalReferenceAdapter,
+  withLink = true,
+  urls = true,
+  appReferences?: AppReferenceClaims,
+) => {
   const editor = new Editor({
     element: document.createElement("div"),
     extensions: [
@@ -73,7 +80,7 @@ const setup = (adapter?: ExternalReferenceAdapter, withLink = true, urls = true)
       ...(withLink ? [Link] : []),
       PasteMarkdown,
       ExternalReference().baseNodeCreate(),
-      PasteExternalReferenceLinks.configure({ adapter, urls }),
+      PasteExternalReferenceLinks.configure({ adapter, appReferences, urls }),
       PasteCleanup,
     ],
     content: "<p></p>",
@@ -626,6 +633,100 @@ describe("call links in a composer with chips only", () => {
     await settle();
 
     expect(content()?.[0]).toMatchObject({ type: "text", marks: [{ type: "link" }] });
+  });
+});
+
+describe("links an installed app claims", () => {
+  const deployUrl = "https://deploys.example.com/acme/dpl_1";
+  const deployAttrs: ExternalReferenceAttrs = {
+    provider: "integration",
+    identifier: "app_deploys:deployment:dpl_1",
+    url: deployUrl,
+    title: "deploys.example.com/acme/dpl_1",
+  };
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  const appClaims = (claimable = true) => {
+    const answer = Promise.withResolvers<ExternalReferenceAttrs | undefined>();
+    const claims: AppReferenceClaims = {
+      claims: () => claimable,
+      claim: vi.fn(() => answer.promise),
+    };
+
+    return { answer, claims };
+  };
+
+  it("turns the pasted link into the app's chip once the app claims it", async () => {
+    const { adapter } = resolver();
+    const { answer, claims } = appClaims();
+    const { paste, content } = setup(adapter, true, true, claims);
+
+    expect(paste(deployUrl)).toBe(true);
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      text: deployUrl,
+      marks: [{ type: "link" }],
+    });
+
+    answer.resolve(deployAttrs);
+    await settle();
+
+    expect(content()?.[0]).toMatchObject({ type: "externalReference", attrs: deployAttrs });
+    expect(claims.claim).toHaveBeenCalledExactlyOnceWith(deployUrl);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "integration",
+      source: "paste_url",
+      display: "chip",
+      url: deployUrl,
+    });
+  });
+
+  it("keeps a plain link when no app claims it or the app withholds it", async () => {
+    const { adapter } = resolver();
+    const { answer, claims } = appClaims();
+    const { paste, content } = setup(adapter, true, true, claims);
+
+    paste(deployUrl);
+    answer.resolve(undefined);
+    await settle();
+
+    expect(content()).toEqual([
+      { type: "text", text: deployUrl, marks: [expect.objectContaining({ type: "link" })] },
+    ]);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+  });
+
+  it("leaves the default paste alone when no installed app declares a reference", () => {
+    const { adapter } = resolver();
+    const { claims } = appClaims(false);
+    const { paste } = setup(adapter, true, true, claims);
+
+    expect(paste(deployUrl)).toBeFalsy();
+    expect(claims.claim).not.toHaveBeenCalled();
+  });
+
+  it("never asks apps about a link a built-in provider owns", () => {
+    const { adapter } = resolver();
+    const { claims } = appClaims();
+    const { paste, content } = setup(adapter, true, true, claims);
+
+    paste(url);
+
+    expect(claims.claim).not.toHaveBeenCalled();
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { provider: "linear" },
+    });
+  });
+
+  it("asks apps nothing in an identifier-only composer", () => {
+    const { adapter } = resolver();
+    const { claims } = appClaims();
+    const { paste } = setup(adapter, true, false, claims);
+
+    expect(paste(deployUrl)).toBeFalsy();
+    expect(claims.claim).not.toHaveBeenCalled();
   });
 });
 

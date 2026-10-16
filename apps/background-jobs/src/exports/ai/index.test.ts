@@ -1,12 +1,12 @@
 import type {
-  ComposioGetToolSchemasData,
   ComposioManagedConnection,
   ComposioMultiExecuteToolResult,
-  ComposioSearchToolsQuery,
-  ComposioSearchToolsResult,
   ComposioWaitConnection,
+  ConnectorGetToolSchemasOutput,
   ConnectorMetaToolName,
   ConnectorMetaToolPart,
+  ConnectorSearchToolsOutput,
+  ConnectorSearchToolsQuery,
 } from "./index";
 import { describe, expectTypeOf, it } from "vitest";
 
@@ -24,12 +24,13 @@ const assertMetaToolNarrowing = (part: ConnectorMetaToolPart) => {
 
   switch (part.type) {
     case "tool-SearchConnectorTools":
-      expectTypeOf(part.input.queries).toEqualTypeOf<ComposioSearchToolsQuery[]>();
-      expectTypeOf(part.output.data.results).toEqualTypeOf<ComposioSearchToolsResult[]>();
+      expectTypeOf(part.input.queries).toEqualTypeOf<ConnectorSearchToolsQuery[]>();
+      expectTypeOf(part.input.toolkits).toEqualTypeOf<string[] | undefined>();
+      expectTypeOf(part.output).toEqualTypeOf<ConnectorSearchToolsOutput>();
       break;
     case "tool-GetConnectorToolSchemas":
       expectTypeOf(part.input.tool_slugs).toEqualTypeOf<string[]>();
-      expectTypeOf(part.output.data).toEqualTypeOf<ComposioGetToolSchemasData>();
+      expectTypeOf(part.output).toEqualTypeOf<ConnectorGetToolSchemasOutput>();
       break;
     case "tool-ManageConnections":
       expectTypeOf(part.input.toolkits).toEqualTypeOf<string[]>();
@@ -44,7 +45,7 @@ const assertMetaToolNarrowing = (part: ConnectorMetaToolPart) => {
       >();
       break;
     case "tool-ExecuteConnectorTools":
-      expectTypeOf(part.input.sync_response_to_workbench).toEqualTypeOf<boolean>();
+      expectTypeOf(part.input.sync_response_to_workbench).toEqualTypeOf<boolean | undefined>();
       expectTypeOf(part.output.data.results).toEqualTypeOf<ComposioMultiExecuteToolResult[]>();
       break;
     case "tool-ConnectorWorkbenchShell":

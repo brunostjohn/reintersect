@@ -32,7 +32,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/run-build.mjs",
-    "build:task": "svelte-package -i src -o dist && rm -rf dist/*.test.*",
+    "build:task": "NODE_OPTIONS=--max-old-space-size=6144 svelte-package -i src -o dist && rm -rf dist/*.test.*",
     "format": "biome format --write .",
     "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",

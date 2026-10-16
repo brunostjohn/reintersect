@@ -63,6 +63,7 @@ export type ComposerEntrypoint =
   | "drafts_page"
   | "saved_draft"
   | "palette"
+  | "agent_block"
   | "unknown";
 
 export type ReactionAction = "add" | "remove";

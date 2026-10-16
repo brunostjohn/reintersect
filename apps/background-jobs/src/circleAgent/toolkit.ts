@@ -88,6 +88,7 @@ const circleOffers = ({
     pin: pinToCircleOffered({ mode, pin: capabilities.pin }),
     checkBack: checkBackOffered(mode),
     scheduleCall: !settled,
+    integrations: !settled,
   };
 };
 
@@ -98,6 +99,7 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
   memoryPermissions,
   currentUser,
   connections,
+  integrationTools = {},
   outcomeTools,
   callTools,
   timeZone,
@@ -122,6 +124,7 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
       pin: false,
       checkBack: false,
       scheduleCall: direct.offers.scheduleCall,
+      integrations: false,
     }),
   });
   const withToolContext = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -195,12 +198,14 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
     offers.pin ? [PinToCircle.name] : [],
     offers.checkBack ? [ScheduleCheckBack.name] : [],
     offers.scheduleCall ? [SCHEDULE_CALL_TOOL_NAME] : [],
+    offers.integrations ? Record.keys(integrationTools) : [],
     directToolNames,
     Record.keys(outcomeTools),
   ]);
   const assembled: ToolSet = {
     ...modelTools,
     ...Option.getOrElse(connections, (): Record<string, AiSdkTool> => ({})),
+    ...integrationTools,
     ...callTools,
     ...outcomeTools,
   };
@@ -222,6 +227,11 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
 
   return yield* withActionLedger({
     turnId,
+    actor: {
+      memberId: currentUser.memberId,
+      orgId: currentUser.orgId,
+      personalConnections: !memoryPermissions.connectedCircle,
+    },
     tools: { ...offered, ...timed },
     onLimitReached,
     store: CircleAgentToolPlace.$match(place, {

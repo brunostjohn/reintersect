@@ -1,50 +1,120 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { builtinModules, createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const SRC_ROOT = import.meta.dirname;
+const REPO_ROOT = resolve(SRC_ROOT, "../../..");
 
-const IMPORT_PATTERN = /^\s*(import|export)\s+(type\s+)?(?:([^;]*?)\s+from\s+)?["']([^"']+)["']/gm;
+const TRANSPILED_SOURCE = /(?<!\.d)\.[cm]?tsx?$/;
 
-const FORBIDDEN_PACKAGES = ["@reintersect/database", "@reintersect/effect/services"];
+const ALLOWED_CONNECT_FILES = new Set(["apps/backend/src/connect/rpc.ts"]);
 
-const ALLOWED_CONNECT_FILES = new Set(["connect/rpc.ts"]);
+const SERVER_ONLY_FILES = new Set([
+  "packages/effect/src/services/index.ts",
+  "packages/database/src/index.ts",
+  "packages/database/generatedClient/client.ts",
+]);
 
-interface ValueImport {
+const NODE_BUILTINS = new Set(builtinModules);
+
+const DASHBOARD_DIRECT_ENTRIES = [
+  "@reintersect/background-jobs/ai/approvals",
+  "@reintersect/background-jobs/ai/clientTools",
+  "@reintersect/background-jobs/ai/integrations",
+  "@reintersect/effect/services/mcpInputFields",
+  "@reintersect/effect/services/mcpToolPolicy",
+];
+
+interface ImportEdge {
   readonly importer: string;
   readonly specifier: string;
+  readonly target: string | undefined;
 }
 
-const isTypeOnly = (typeKeyword: string | undefined, clause: string | undefined) =>
-  typeKeyword !== undefined ||
-  (clause !== undefined &&
-    /^\{[\s\S]*\}$/.test(clause.trim()) &&
-    clause
-      .trim()
-      .slice(1, -1)
-      .split(",")
-      .map((part) => part.trim())
-      .filter((part) => part.length > 0)
-      .every((part) => part.startsWith("type ")));
+const fromRoot = (file: string) => relative(REPO_ROOT, file);
 
-const valueSpecifiers = (source: string) =>
-  [...source.matchAll(IMPORT_PATTERN)]
-    .filter(([, , typeKeyword, clause]) => !isTypeOnly(typeKeyword, clause))
-    .map(([, , , , specifier]) => specifier);
+const literalText = (node: ts.Expression | undefined) =>
+  node !== undefined && ts.isStringLiteralLike(node) ? [node.text] : [];
 
-const resolveLocal = (importer: string, specifier: string) => {
-  const base = specifier.startsWith("#")
-    ? join(SRC_ROOT, specifier.slice(1))
-    : resolve(dirname(importer), specifier);
+const ownSpecifiers = (node: ts.Node) => {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    return literalText(node.moduleSpecifier);
+  }
+
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    return literalText(node.arguments[0]);
+  }
+
+  return [];
+};
+
+const childNodes = (node: ts.Node) => {
+  const children: Array<ts.Node> = [];
+  ts.forEachChild(node, (child) => {
+    children.push(child);
+  });
+  return children;
+};
+
+const moduleSpecifiers = (node: ts.Node): ReadonlyArray<string> => [
+  ...ownSpecifiers(node),
+  ...childNodes(node).flatMap(moduleSpecifiers),
+];
+
+const valueSpecifiers = (file: string) => {
+  const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext },
+  });
+
+  return moduleSpecifiers(ts.createSourceFile(file, outputText, ts.ScriptTarget.ESNext));
+};
+
+const isSourceSpecifier = (specifier: string) =>
+  specifier.startsWith("#") ||
+  specifier.startsWith("@reintersect/") ||
+  (specifier.startsWith(".") && !specifier.includes("/node_modules/"));
+
+const isServerOnlyPackage = (specifier: string) =>
+  specifier === "bun" ||
+  specifier.startsWith("bun:") ||
+  specifier.startsWith("node:") ||
+  NODE_BUILTINS.has(specifier) ||
+  specifier.startsWith("@prisma/");
+
+const resolveRelative = (importer: string, specifier: string) => {
+  const base = resolve(dirname(importer), specifier);
 
   return [`${base}.ts`, join(base, "index.ts"), base].find(
-    (candidate) => candidate.endsWith(".ts") && existsSync(candidate),
+    (candidate) => existsSync(candidate) && statSync(candidate).isFile(),
   );
 };
 
+const resolvePackage = (importer: string, specifier: string) => {
+  try {
+    return createRequire(importer).resolve(specifier);
+  } catch {
+    return undefined;
+  }
+};
+
+const resolveSource = (importer: string, specifier: string) =>
+  specifier.startsWith(".")
+    ? resolveRelative(importer, specifier)
+    : resolvePackage(importer, specifier);
+
+const importEdges = (file: string): ReadonlyArray<ImportEdge> =>
+  valueSpecifiers(file).map((specifier) => ({
+    importer: file,
+    specifier,
+    target: isSourceSpecifier(specifier) ? resolveSource(file, specifier) : undefined,
+  }));
+
 const walkValueGraph = (entry: string) => {
   const visited = new Set<string>();
-  const external: Array<ValueImport> = [];
+  const edges: Array<ImportEdge> = [];
   const queue = [entry];
 
   while (queue.length > 0) {
@@ -56,46 +126,85 @@ const walkValueGraph = (entry: string) => {
 
     visited.add(file);
 
-    for (const specifier of valueSpecifiers(readFileSync(file, "utf8"))) {
-      const isLocal = specifier.startsWith("#") || specifier.startsWith(".");
-      const local = isLocal ? resolveLocal(file, specifier) : undefined;
-
-      if (local === undefined) {
-        external.push({ importer: relative(SRC_ROOT, file), specifier });
-      } else {
-        queue.push(local);
-      }
+    if (TRANSPILED_SOURCE.test(file) && !SERVER_ONLY_FILES.has(fromRoot(file))) {
+      const fileEdges = importEdges(file);
+      edges.push(...fileEdges);
+      queue.push(...fileEdges.flatMap(({ target }) => (target === undefined ? [] : [target])));
     }
   }
 
-  return { files: [...visited].map((file) => relative(SRC_ROOT, file)), external };
+  return {
+    files: [...visited].map(fromRoot),
+    edges: edges.map(({ importer, specifier, target }) => ({
+      importer: fromRoot(importer),
+      specifier,
+      target: target && fromRoot(target),
+    })),
+  };
 };
 
-describe("api.ts client safety", () => {
-  const graph = walkValueGraph(join(SRC_ROOT, "api.ts"));
+type ValueGraph = ReturnType<typeof walkValueGraph>;
 
-  it("resolves the local module graph", () => {
-    expect(graph.files).toContain("api.ts");
-    expect(graph.files).toContain("errors/index.ts");
+const unresolvedSourceEdges = (graph: ValueGraph) =>
+  graph.edges.filter(
+    ({ specifier, target }) => target === undefined && isSourceSpecifier(specifier),
+  );
+
+const serverOnlyFileEdges = (graph: ValueGraph) =>
+  graph.edges.filter(({ target }) => target !== undefined && SERVER_ONLY_FILES.has(target));
+
+const serverOnlyPackageEdges = (graph: ValueGraph) =>
+  graph.edges.filter(
+    ({ specifier, target }) => target === undefined && isServerOnlyPackage(specifier),
+  );
+
+const resolveFromDashboard = (specifier: string) =>
+  createRequire(join(REPO_ROOT, "apps/dashboard/package.json")).resolve(specifier);
+
+describe("backend client safety", () => {
+  const graph = walkValueGraph(join(SRC_ROOT, "client.ts"));
+
+  it("resolves the whole module graph", () => {
+    expect(graph.files).toContain("apps/backend/src/api.ts");
+    expect(graph.files).toContain("apps/backend/src/rpc.ts");
+    expect(graph.files).toContain("apps/backend/src/errors/index.ts");
+    expect(unresolvedSourceEdges(graph)).toEqual([]);
   });
 
   it("never reaches Connect server modules", () => {
     const connectFiles = graph.files.filter(
-      (file) => file.startsWith("connect/") && !ALLOWED_CONNECT_FILES.has(file),
+      (file) => file.startsWith("apps/backend/src/connect/") && !ALLOWED_CONNECT_FILES.has(file),
     );
 
     expect(connectFiles).toEqual([]);
   });
 
-  it("never value-imports server-only packages", () => {
-    const forbidden = graph.external.filter(({ specifier }) =>
-      FORBIDDEN_PACKAGES.some((name) => specifier === name || specifier.startsWith(`${name}/`)),
-    );
-
-    expect(forbidden).toEqual([]);
+  it("never reaches the backend services barrel", () => {
+    expect(graph.files.filter((file) => file.startsWith("apps/backend/src/services/"))).toEqual([]);
   });
 
-  it("never reaches the backend services barrel", () => {
-    expect(graph.files.filter((file) => file.startsWith("services/"))).toEqual([]);
+  it("never reaches the effect services barrel or the Prisma runtime", () => {
+    expect(serverOnlyFileEdges(graph)).toEqual([]);
+  });
+
+  it("never imports Bun, Node built-ins or Prisma packages", () => {
+    expect(serverOnlyPackageEdges(graph)).toEqual([]);
+  });
+});
+
+describe.each(DASHBOARD_DIRECT_ENTRIES)("dashboard entry %s client safety", (specifier) => {
+  const graph = walkValueGraph(resolveFromDashboard(specifier));
+
+  it("resolves the whole module graph", () => {
+    expect(graph.files.length).toBeGreaterThan(0);
+    expect(unresolvedSourceEdges(graph)).toEqual([]);
+  });
+
+  it("never reaches the effect services barrel or the Prisma runtime", () => {
+    expect(serverOnlyFileEdges(graph)).toEqual([]);
+  });
+
+  it("never imports Bun, Node built-ins or Prisma packages", () => {
+    expect(serverOnlyPackageEdges(graph)).toEqual([]);
   });
 });

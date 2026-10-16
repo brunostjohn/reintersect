@@ -1,0 +1,46 @@
+---
+title: "List runtime logs"
+sidebarTitle: "Runtime logs"
+description: "Read recent runtime logs of a Reintersect-hosted app."
+api: "GET /v0/apps/{appId}/logs"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+Returns recent log entries of a hosted app, newest first, kept for seven days. `reintersect logs`
+reads this endpoint.
+
+Authenticate with a member API key of the app's owner or of a workspace owner or admin, a deploy
+token for this app, or an agent builder token for an app the member owns. Any other caller gets
+`ReintersectAppNotFoundError`.
+
+## Query
+
+| Parameter | Description |
+| --- | --- |
+| `limit` | 1 to 200. |
+| `after` | ISO 8601: only entries received after this time. |
+
+## Response
+
+`{ items }`, each entry:
+
+| Field | Description |
+| --- | --- |
+| `deliveryId`, `installId` | The delivery and install, or `null` for route requests. |
+| `versionId` | The version that ran. |
+| `outcome` | How the request ended, such as `ok` or `exception`. |
+| `receivedAt` | ISO 8601. |
+| `cpuTimeMs`, `wallTimeMs` | CPU and wall time. |
+| `logs` | `{ level, message, timestamp }[]`, at most 50. |
+| `exceptions` | `{ name, message, timestamp }[]`, at most 10. |
+| `droppedLogs`, `truncated` | What didn't fit. |
+
+## Errors
+
+| `_tag` | Status | Cause |
+| --- | --- | --- |
+| `ReintersectAppNotFoundError` | 404 | No such app, or you may not manage it. |
+| `ReintersectAppNotHostedError` | 422 | The app is self-hosted. |

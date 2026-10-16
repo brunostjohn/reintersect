@@ -6,13 +6,17 @@ import { AgentSpinner } from "@/components/agents/AgentMessageParts";
 import { AgentCodeOutput, AgentStoredOutput } from "@/components/agents/AgentStoredOutput";
 import { useAgentToolDetail } from "@/components/agents/AgentToolDetail";
 import { ACTIVITY_ICONS } from "@/components/agents/activityIcons";
-import { activityIcon, activityTitle, toolPartName } from "@/components/agents/agentActivityMeta";
+import {
+  activityIcon,
+  activityTitle,
+  isConnectorExecuteTool,
+  toolPartName,
+} from "@/components/agents/agentActivityMeta";
+import { AgentConnectorExecuteLazy } from "@/components/agents/connectors/AgentConnectorExecute";
 import { useChainItemDetail } from "@/components/agents/useChainItemDetail";
 import { codingActivity } from "@/lib/agents/codingLabels";
 import { harnessView } from "@/lib/agents/harnessItems";
 import { codeBlockOf, partOutput } from "@/lib/agents/storedOutput";
-
-const CONNECTOR_TOOL = "ExecuteConnectorTools";
 
 interface ToolDetailOptions {
   conversationId: string;
@@ -37,7 +41,7 @@ const projected = (
 const LoadedToolDetail = ({ part, stored }: { part: AgentActivityPart; stored: boolean }) => {
   const detail = useAgentToolDetail(part);
   const fullOutput =
-    stored && toolPartName(part) === CONNECTOR_TOOL ? codeBlockOf(part.output) : Option.none();
+    stored && isConnectorExecuteTool(toolPartName(part)) ? codeBlockOf(part.output) : Option.none();
 
   return (
     <>
@@ -73,7 +77,7 @@ interface AgentToolLazyRowProps extends ToolDetailOptions {
   preview: AgentActivityPart;
 }
 
-export const AgentToolLazyRow = ({ preview, ...options }: AgentToolLazyRowProps) => {
+const LazyToolRow = ({ preview, ...options }: AgentToolLazyRowProps) => {
   const name = toolPartName(preview);
   const coding = codingActivity(preview);
   const detail = <ToolDetail {...options} />;
@@ -97,3 +101,15 @@ export const AgentToolLazyRow = ({ preview, ...options }: AgentToolLazyRowProps)
     </AgentActivityRow>
   );
 };
+
+export const AgentToolLazyRow = (props: AgentToolLazyRowProps) =>
+  isConnectorExecuteTool(toolPartName(props.preview)) ? (
+    <AgentConnectorExecuteLazy
+      preview={props.preview}
+      conversationId={props.conversationId}
+      itemId={props.itemId}
+      fallback={<LazyToolRow {...props} />}
+    />
+  ) : (
+    <LazyToolRow {...props} />
+  );

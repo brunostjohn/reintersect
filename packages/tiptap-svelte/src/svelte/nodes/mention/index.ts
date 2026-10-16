@@ -1,6 +1,6 @@
 export type * from "./types";
 export * from "./actorImage";
-export * from "./Component.svelte";
+export * from "./appMentionAdapter";
 export * from "./cards";
 export * from "./dataAdapter";
 export * from "./displayLabel";

@@ -22,6 +22,10 @@ the server commits an independent copy and replaces the image ID and source.
 - `@reintersect/tiptap/isomorphic/validators`
 - `@reintersect/tiptap/isomorphic/projection`
 - `@reintersect/tiptap/isomorphic/codeBlock`
+- `@reintersect/tiptap/isomorphic/blockUi`
+- `@reintersect/tiptap/isomorphic/blockUi/portable`
+- `@reintersect/tiptap/isomorphic/blockUi/fixtures`
+- `@reintersect/tiptap/isomorphic/blockUiView`
 - `@reintersect/tiptap/lib`
 - `@reintersect/tiptap/react-native`
 - `@reintersect/tiptap/server`
@@ -34,6 +38,10 @@ the server commits an independent copy and replaces the image ID and source.
 | `isomorphic` | Shared types, schemas, validators, content helpers, extension metadata. | Svelte, browser-only modules, UI packages, server-only APIs. |
 | `isomorphic/contentBuilders` | The JSON document builders (`documentNode`, `paragraphNode`, `textDocument` and the rest) without the barrel, for callers that only build documents, such as the Connect viewer. | Anything beyond `effect` and `@tiptap/core` types. |
 | `isomorphic/codeBlock` | The shared lowlight instance and code-block language metadata. | Anything UI. |
+| `isomorphic/blockUi` | The block-UI schema for app blocks: node specs, attr schemas, limits, validation, sanitizing and text projection. Built to `dist/isomorphic/blockUi`. | Anything UI, and the posts schema. |
+| `isomorphic/blockUi/portable` | The validator and text projection with no editor code: `checkBlockUiDocument` (the `Either` behind `validateBlockUiDocument`), `blockUiText`, and `blockUiIssueText`/`blockUiPathText` for readable issue locations. The SDK bundles it for `reintersect check` and the testing kit, so nothing reachable from it may import `@tiptap/*`, ProseMirror, Svelte or the DOM, even for types. Built to `dist/isomorphic/blockUi`. | Editor code, schemas built with `@tiptap/core`. |
+| `isomorphic/blockUi/fixtures` | Test and story fixtures for block-UI documents: the `block`/`node`/`text` builders, the node and scenario fixtures, and the seeded fuzz generator. Built to `dist/isomorphic/blockUi/fixtures`. Tests and stories only. | Anything UI. |
+| `isomorphic/blockUiView` | The platform-neutral view logic both block renderers share: host and session types, `hostModeOf`/`resolveInteraction`, `scheduleStaleRefresh`, lenient attr decoding, JSON structure helpers (sections, tab keys, menu entries with separator trimming, form fields), choice results, select, dates, table, list previews, chart (palette slots, the caller picks the colours), sparkline, status tones, time labels, `AudienceSlots`, mirror rows and integration reference presentation. The server and Zero mutators never import it, so it may use `@reintersect/copy/messages`. Built to `dist/isomorphic/blockUiView`. | Svelte, React Native, and ProseMirror nodes (helpers take block-UI JSON). |
 | `lib` | `createMarkBase`/`createNodeBase` factories that platform node-view adapters build on. | Platform runtimes. |
 | `server` | Server rendering, conversion, backend helpers. | Svelte components. |
 | `react-native` | Expo/React Native editor usage. | Svelte/browser DOM assumptions. |
@@ -600,6 +608,11 @@ semantics classify it as a placeholder, so both JSON and editor readiness remain
 validation replaces it. Drafts retain the URL and the Svelte paste extension resumes validation
 on restore. Settled replacements stay outside undo history.
 
+`PLACEHOLDER_NODE_TYPES` also names `integrationBlockPlaceholder`, the editor-only node
+`@reintersect/tiptap-svelte` shows while an app creates a block from the slash menu. It has no
+isomorphic or server definition, so composers hold sending until it fills and content that still
+holds one never validates.
+
 ## Image sizing helpers
 
 Image and file placeholder replacement after upload is excluded from editor undo history.
@@ -645,6 +658,178 @@ Tables render as rows of cells joined by ` | ` in plain text and as GFM tables i
 `convertToPlainText(type, content, { assetMarkers: true })` swaps Tiptap's text serializers for file and image nodes so attachments stay visible to an agent: an image renders as `[image "<title or alt>" asset:<id>]` and a file as `[file "<title>" (<mime type>, <size>) asset:<id>]`, with `unknown` standing in for a missing type and the `asset:<id>` suffix omitted when the id is missing. The worker's `GetConversation` and recent-activity tools pass it so the model can open a marker with `ViewAsset` or `DownloadAsset`; search indexing and notifications leave it off. The size renders as `B`, `KB`, or `MB` with one decimal above a kilobyte.
 
 The post-id slug path is deliberately separate and frozen: the Svelte `contentToPlainText` helper and the derivation inside `slugifyPostTitle` both go through `htmlToPlainText`, and this **must stay in lockstep** — post ids embed the slugified title, and `assertPostIdValid` re-derives the slug server-side and compares lengths. Do not reroute the slug functions through `convertToPlainText`: its output differs from the browser derivation (no entity round-trip, no `removeMarkdown` pass), which would break post-id length validation.
+
+## App blocks
+
+Reintersect apps render blocks as block-UI documents: tiptap-JSON-shaped trees from a closed catalog
+of `ui*` nodes, separate from the posts schema. Authors describe what a block holds (structure,
+numbers, states and one intent). Reintersect decides how it looks (spacing, emphasis, size, colour,
+wrapping, reveal and narrow layouts) in the view model, and the web and mobile renderers draw only
+what the view model decided. `src/isomorphic/blockUi/` owns the catalog:
+
+| Module | Exports |
+| --- | --- |
+| `schema.ts`, `nodes/` | `getBlockUiExtensions()`, `blockUiSchema()` (memoized ProseMirror schema, StarterKit with `underline: false`), node factories, `renderText` for leaves. The factories read each node's content, group and inline flag from `contentModel.ts` and its text from `nodes/text.ts` (`BLOCK_UI_LEAF_TEXT`). `nodes/leafText.ts` formats agent text for metrics, progress, status and durations through `blockUiView/number.ts`. |
+| `contentModel.ts`, `contentMatch.ts` | The catalog's content expressions (`BLOCK_UI_CONTENT`) and a mirror of the StarterKit, mention and emoji node shapes, plus a pure matcher for them (derivatives over the parsed expressions). `structure.ts` checks content with it, so the validator runs without ProseMirror. `contentModel.test.ts` holds the shapes equal to `blockUiSchema()` and checks that the matcher accepts exactly what the editor schema accepts on the fuzz corpus and structural mutations of it. |
+| `displayNames.ts`, `issueText.ts` | Component names for messages (`uiTabs` reads `<Tabs>`, `uiHeaderTitle` reads `<Header> title`) and `blockUiIssueText(doc, issue)`, which adds `(in the second <Section>, at content[0].content[0])`. |
+| `attrs/` | Effect Schema attr decoders per node: `text.ts` (grapheme helpers), `vocabulary.ts` (label schemas, tones, intents, number display, status states, `Audience`, `ConfirmSpec`), buttons, inputs, data, tables and charts, plus the split between app output (`App*` schemas: `uiImage { src }`, `uiPerson { avatarSrc }`) and stored trees (asset ids only, `BLOCK_UI_STORED_ATTRS_SCHEMAS`). |
+| `document.ts`, `check.ts`, `validate.ts`, `limits.ts`, `rawLimits.ts`, `structure.ts`, `rules.ts`, `structureRules.ts`, `labelRules.ts`, `inputRules.ts`, `issues.ts`, `errors.ts` | `checkBlockUiDocument(json, { stored? })` returns `Either<BlockUiDocument, BlockUiInvalid>`; `validateBlockUiDocument` is its Effect form, failing with `BlockUiInvalid { reason, issues }`. App output rejects `uiAudienceSlot`; `{ stored: true }` accepts it. Messages name components as authors write them, never node types. |
+| `sanitize.ts` | `sanitizeBlockUiDocument`: unknown nodes (including the deleted `uiSpacer`) become `uiUnsupported`/`uiUnsupportedInline`, and unknown marks (including `underline`) are dropped. Clients sanitize; they never run `check()`. |
+| `projection.ts` | `blockUiText(doc, { tallies })`: the plain-text projection for agents, notifications and search, walked over the sanitized JSON; audience-restricted nodes are skipped. |
+| `actionRefs.ts`, `audience.ts`, `icons/` | `collectActionRefs`, audience placement (`acceptsAudience`), and the generated Lucide allowlist (`generate:block-ui-icons`). |
+
+`names.ts` stays import-free and `BLOCK_UI_LIMITS` keeps its `export const BLOCK_UI_LIMITS = {...} as
+const;` shape, because `scripts/generateBlockUiIcons.mjs` copies both into the SDK by regex.
+`BLOCK_UI_CATALOG_VERSION` is still `1`. The v2 contract is a breaking change with no
+compatibility layer, so dev databases are re-seeded rather than migrated.
+
+### The v2 contract
+
+- **Anatomy.** Root content is header, body, action zone, footer, in that order:
+  `uiHeader | uiHeader? ((uiFlow | uiSection | uiColumns | uiTabs | uiForm)+ uiActions? | uiActions) uiFooter?`.
+  A header-only block is a valid compact status card; a header plus footer with nothing between
+  isn't. The header's leading slot holds one glyph atom (`uiIcon`, `uiPerson` or `uiStatus`), its
+  trailing slot one meta atom or short text, and the footer one `uiText` or `uiMetaList`.
+- **Zones.** `uiActions` exists only as the root zone (the last body child) or as the end of a
+  `uiForm`. A form zone holds exactly one submit button and nothing else. The root zone holds 1 to
+  5 buttons and an optional menu, or a menu alone, and may hold `uiAudienceSlot` children that each
+  wrap one `uiButton` or `uiMenu`, so per-button audiences work. Buttons otherwise sit only in a
+  `uiRow` (up to 3, as accessories).
+- **One deep.** At most one `uiSection` on any root-to-leaf path; sections sit at block, tab or form
+  level. `uiColumns` holds 2 or 3 `uiColumn`s of flow content, and tables, charts and prose can't
+  sit in a column. Tabs, forms and stacks don't nest, and callouts hold text only
+  (`uiText`, `uiProse`, `uiMetaList`).
+- **Removed knobs.** `gap`, `wrap`, `uiSpacer`, button `emphasis` and `size`, every `disabled` and
+  `disabledReason`, `labelHidden`, text `size` and free `tone` (only `muted` survives), section
+  `divider`, table column `align`, table badge-cell `swatch`, the `done` tone (status keeps its
+  `done` state), `ConfirmSpec.confirmLabel` and `tone`, metric string values and progress
+  `valueLabel`. The only semantic an author sets on an action is `intent: "destructive"`, which
+  requires a `confirm`.
+- **Labels.** `attrs/text.ts` counts graphemes (`graphemeLength`, `Intl.Segmenter` with a code
+  point fallback for Hermes) and rejects invisible-only text (`hasVisibleText` strips default
+  ignorables, whitespace, controls, format characters and U+2800, and refuses marks alone).
+  `normalizedLabel` (NFKC, strip ignorables, collapse spaces, lowercase) backs every uniqueness
+  rule. `VisibleLabelSchema(max)` builds the caps: chip and action labels 32, column labels 24,
+  short labels 60, titles 80, person names 64, file names 120, alt text 200, descriptions and
+  summaries 280, long text 2,000, units 12. Textblocks are capped by `BLOCK_UI_TEXT_CAPS`: header
+  title 80, header trailing 24, item title 80, item description 280, item trailing 24, meta item
+  60, fact 120 and footer text 120.
+- **Numbers.** `uiMetric.value` is a finite number with `format` (`number`, `percent`, `currency`,
+  `duration`, `bytes`), an optional `unit` and `currency`; `numberDisplayIssue` keeps them
+  coherent (currency needs a code, only currency takes one, only plain numbers take a unit). A
+  delta is `{ value, percent?, goodWhen? }`. Percent values are fractions, so 0.08 is 8%. Number
+  table columns and charts take the same display fields. Progress derives its text from
+  `value`, `max` and `unit` (a unit needs a max).
+- **Reserved icons.** Buttons, menus and menu items can't use `loader`, the four chevrons or `x`
+  (`RESERVED_ACTION_ICONS`); `ellipsis` stays allowed. Toned callouts and badges show their
+  tone's glyph instead of an icon, and a toned `uiIcon` needs a label.
+
+`BLOCK_UI_LIMITS`: 250 nodes, depth 12, 64 KB serialized, 2,000 characters per text node, 10,000 per
+`uiProse`, 20,000 total, 5 buttons per `uiActions`, 3 buttons per `uiRow`, 12 menu items, 20
+choices, 10 images, 2 or 3 columns, 2 to 6 tabs, 6 metrics per group, 6 meta items, prose lists 2
+levels deep and 2 KB of action args.
+
+### Validation order and rule names
+
+`validateBlockUiDocument` stops at the first stage that finds issues: raw limits on the JSON
+(depth and serialized size), the envelope decode, `limits.ts` (counts, sizes and text caps, so a
+"Tabs hold 2 to 6 tabs" message wins over the generic content-match one), node attrs (strict
+decode, audience placement), `structure.ts` (the content expressions through `contentMatch.ts`, and marks), then the
+rules (`rules.ts` with `structureRules.ts`, `labelRules.ts` and `inputRules.ts`).
+
+Every issue from limits, structure and rules carries a `rule` from `BlockUiRuleSchema`;
+attribute issues keep `reason: "invalidAttrs"` and identify themselves by message:
+
+| Rule | Checks |
+| --- | --- |
+| `BlockUiAnatomy` | The root content expression ("Blocks go header, body, actions, footer") |
+| `BlockUiContentModel` | Every other content expression |
+| `BlockUiSectionDepth`, `BlockUiTabsNesting`, `BlockUiFormNesting`, `BlockUiStackNesting` | No nested sections, tabs, forms or stacks |
+| `BlockUiFormZone`, `BlockUiSubmitPlacement`, `BlockUiFormOnlyField` | A form ends with one submit and nothing else; submits and text and date inputs belong in forms |
+| `BlockUiWideInColumn` | No table, chart or prose in a column |
+| `BlockUiCollapsedSectionReachable`, `BlockUiToggleTarget` | A collapsed section has a title or a toggle; toggles name a real handle |
+| `BlockUiUniqueLabel` | Unique labels within choices, menu items, tabs, a zone or row's buttons and menu, facts and metrics (arrays are checked in attrs: select options, table columns, chart series and points) |
+| `BlockUiVisibleText`, `BlockUiTextLength` | Visible text and grapheme caps for header titles, item titles, facts and meta items |
+| `BlockUiProseDepth`, `BlockUiMarkCombination`, `BlockUiLinkedHeaderTitle` | Prose nesting, struck links, links inside a linked header title |
+| `BlockUiDuplicateKey`, `BlockUiSharedInputChange`, `BlockUiAudienceNesting`, `BlockUiChoiceResults` | Duplicate handles, inputs and slots, shared inputs without `onChange`, nested audiences, counts outside integration results |
+| `BlockUiLimit` | Every count, size and depth check |
+
+`rule` is internal for now: the backend's `checkTrees.ts` and the CLI still show `code: reason` and
+the message, because exposing it would change `ReintersectAppTreeIssueSchema` in `packages/api`.
+
+### View model
+
+`src/isomorphic/blockUiView/` holds every derived decision, shared by the web and mobile renderers.
+`hydrated: false` gives stable `en-US` and UTC output for SSR; `true` gives the viewer's locale.
+
+| Module | Decides |
+| --- | --- |
+| `spacing.ts` | `flowEntries` and `blockAnatomy`: spacing roles `none`, `tight` (8), `flow` (12) and `group` (24) by neighbour, slot-transparent types, hidden slots and edge or doubled dividers skipped |
+| `tones.ts` | `TONE_ROLES` (glyph, spoken word, ink and fill token per role), `badgeChipGlyph`, `toneSpoken` |
+| `status.ts` | `STATUS_PRESENTATIONS` (tone, glyph, word per state) and `statusText` (visible and spoken text) |
+| `number.ts` | `formatBlockNumber` (compact from 1M at full density and 10K on axes, `<0.01`, fractions as percents, base-1000 bytes, U+2212 signs, an exact value for titles and data tables) and `formatBlockDuration` (two adjacent units, English letters when `Intl` unit style is missing) |
+| `delta.ts`, `progress.ts` | `deltaView` (direction, sentiment from `goodWhen`, glyph, text, spoken) and `progressView` (fraction, text, percent, spoken) |
+| `metrics.ts`, `columns.ts`, `lists.ts` | `metricColumns` and `metricColumnBreakpoints` (balanced rows from 128px tiles), `columnTrackCount` (N or 1 tracks at 200px each, never 2+1), `LIST_GRID` and `LIST_STACK_BELOW_PX` (320) |
+| `table.ts`, `chart.ts` | `stackedTableRows` and `TABLE_STACK_BELOW_PX` (400), `columnAlign`, `numberCellText`, sorting and paging; `CHART_SERIES_IDENTITIES` (dash, marker, pattern per series), `donutSlices` (slices under 2% merge into Other), `chartDataState`, `xAxisLayout`, `yAxisLayout`, `valueLabelFits` |
+| `buttons.ts`, `zone.ts` | `primaryZoneOf`, `actionZoneEntries` (the first visible non-destructive root-zone button is primary, slots resolved for this viewer), `buttonPresentation`, `ROW_BUTTON`, `menuAsButton` |
+| `labels.ts`, `tabs.ts`, `choices.ts` | `labelPolicy` (lines and tooltip or Show more per role), `tabsOverflow` (a trailing More menu that keeps the selected tab), `choiceAppearance` (segmented and chips downgrade to list) and derived result fills |
+| `avatarStack.ts`, `image.ts`, `file.ts`, `reference.ts`, `headings.ts`, `time.ts` | `avatarStackView`, `imageBox` (auto aspect clamped to 1:2 to 3:1, 48px minimum), `fileTypeTag`, `referenceDisplay`, `headingLevels`, and `timeLabel` with `calendarDayDiff` (relative units from calendar days) |
+
+### Fuzzing block UI
+
+`src/isomorphic/blockUi/__fixtures__/fuzz/` generates random block-UI documents from a seed, so a
+seed always reproduces the same block. `fuzzBlock({ seed, mode })` returns the stored tree (asset
+ids, `uiAudienceSlot` placeholders), its audience slot trees, host tallies, viewer values and an
+app attribution; `fuzzBlockSource(block)` prints it as JSX-like source for a bug report, and
+`fuzzImageUrl(assetId)` resolves the generator's asset ids to SVG data URIs (`fuzz_missing` stays
+unresolved and `fuzz_broken` fails to decode).
+
+- Node choice walks the real ProseMirror content rules (`blockUiSchema()` content matches), so a
+  new catalog node is generated without touching the fuzzer; a node with required attrs needs an
+  entry in the `attrs*.ts` generators, and the coverage test names any node it never produced.
+- The v2 rules hold by construction. `Placement` tracks `section`, `column`, `stack`, `quoted` and
+  `lists` beside `form`, `audience` and `tabs`, so the generator never nests sections, stacks,
+  tabs, forms or quotes, never puts a table, chart or prose in a column, and keeps prose lists two
+  deep. The root zone and footer are tails (`tails.ts`): the body is generated first, then the
+  zone (sometimes held whole in an audience slot) and the footer, so the zone always ends the
+  body. A form's zone is always exactly one submit. Inside the root `uiActions`, a slot wraps one
+  button, and the trailing menu can be slotted too. Labels are kept unique per group, slot-held
+  buttons included. `repair.ts` makes every collapsed section without a title reachable: it adds
+  a toggle to the root zone when there's room and gives the section a title otherwise. The 64 KB
+  limit is checked after generation and the seed is retried at a smaller scale.
+- `realistic` draws deploy, incident, poll, ticket and metrics content shaped like real apps.
+  `chaos` picks a profile per seed (`wide`, `deep`, `long`, `dense`, `mixed`, `table`) and still
+  pushes every remaining knob to its extreme: labels at their grapheme caps, unbroken words and
+  URLs, ZWJ emoji, CJK and right-to-left text, combining marks, invisible code points mixed into
+  visible text (never invisible-only), extreme numbers, extreme image aspect ratios and every
+  catalog icon, so a clean audit shows the contract can't produce an ugly block.
+- `fuzz.test.ts` validates 1,000 seeds in both modes (and every slot tree; a slot that holds a
+  button or menu is checked inside an action zone) with
+  `validateBlockUiDocument(json, { stored: true })`; a failure there is a generator bug. The chaos
+  coverage tests check every node type, every stored attribute, every icon, every count limit and
+  the grapheme caps of the main labels. The `deep` profile weights each type by the depth it can
+  still legally reach, so the 12-level limit stays covered even though sections, stacks and tabs
+  can't nest.
+
+Run the generator test with
+`pnpm --filter @reintersect/tiptap exec vitest run src/isomorphic/blockUi/__fixtures__/fuzz/fuzz.test.ts`
+and the native sweep with
+`pnpm --filter @reintersect/mobile exec jest components/blocks/fuzz.test.tsx`. The Storybook
+gallery, the review page and the layout audit are described under
+[Fuzzing block UI](/packages/tiptap-svelte#fuzzing-block-ui) in the Svelte package.
+
+### The `integrationBlock` atom
+
+`src/isomorphic/integrationBlock/` defines the document atom that places an app block in posts,
+comments and messages: `atom: true`, `selectable: false`, `draggable: false`, attrs
+`{ blockId, appId, blockType, title, summary }`. `title` and `summary` are the fallback for every
+surface without the synced row (plain text, Markdown, Slack, agent documents); `integrationBlockText`
+and `integrationBlockLines` project them. `getIntegrationBlocks` collects atoms from documents.
+Read-only copies in Connect peers use ids with the `mirror_` prefix (`isIntegrationBlockMirrorId`).
+Pasting an atom creates a fresh block on the server, like polls.
+
+App references reuse the external reference node with provider `integration`; see
+[References](/architecture/references).
 
 ## Poll blocks
 
@@ -720,7 +905,7 @@ Standard emoji aliases resolve through `standardEmojiName` before becoming nativ
 
 **Text.** A paragraph maps to `rich_text_section`, bold/italic/strike/code marks to `text.style`, link marks to `link` elements (only for an `http`, `https` or `mailto` address; any other href, which Slack would refuse in both renderings, stays plain text), bullet and ordered lists to `rich_text_list` elements with `indent` (at most three levels, deeper items flatten onto the third, and `offset` keeps ordered numbering across nested items), blockquotes and uncarded quotes to `rich_text_quote` (a quote keeps its caption, "Quoting a reply:"), code blocks to `rich_text_preformatted`, and headings to bold sections. Consecutive text between cards merges into one `rich_text` block, with neighbouring sections joined by a blank line, so prose costs blocks only where a card interrupts it. Standard emoji become `emoji` elements, custom emoji their `:name:` text, and mentions plain text from `mentionLabel` (default: `@Name` for people and `@Reintersect`, the bare title or name otherwise). A person mention for which `mentionUser(mention)` returns a Slack user id (`U…` or `W…`) becomes a `user` element instead, and `<@id>` in the fallback text, so the person is pinged. Nothing ever renders `<!channel>`, `<!here>`, `<!everyone>` or a user group: typed text stays escaped. The fallback text is built as escaped mrkdwn piece by piece, so only those user mentions survive unescaped, and clipping never cuts one in half. A title renders first as a bold section; an empty document renders `(empty)`.
 
-**Cards** (`pieces.ts` classifies top-level nodes, `referenceCards.ts`, `quoteCards.ts`, `mediaCards.ts`, `pollCard.ts`, `nativeTable.ts` build them). Every card shares one anatomy: a `context` eyebrow with a glyph image (`glyphBaseUrl` plus `<name>.png`, names in `SLACK_GLYPH_NAMES`, alt text naming the source) and muted text, a `section` whose bold title is the link, and an optional `context` why-line with the `why` glyph ("Why it matters"), from `resources.references[*].why.line`. Reference blocks: Linear, GitHub and Granola show kind and identifier ("Linear issue · PLT-482") and never state; a web page shows site name and host, the crawled title, its description clipped to 200 characters (or `> quote` once the why carries a page quote) and the preview image as a `section` accessory; a live embed shows its provider and the crawled image or the YouTube or Loom thumbnail; a Reintersect conversation shows "Conversation" and "Settled \<date>"; a `decision:` reference shows "Decision · Current" with the first outcome line and an owners and date line, or "Decision · Superseded" with the title only; a `call:` reference shows "Call" and the call's status line. Call quotes and conversation quotes put the caption in the eyebrow ("Quoting *Acme weekly sync* at 12:34 · Open the summary", "Quoting *Tomás Ruiz* in \<conversation> · Edited since") over a `rich_text_quote`; the "not shared here" notice becomes one muted glyph line. A poll is static: "Poll · Choose one answer", the bold question with bulleted options, and "Voting happens in Reintersect. Reply in this thread to share your pick." The first table becomes a native `table` block (bold header cells from a header row, numeric columns right-aligned, others wrapped, cells clipped to 200 characters, an empty cell sent as one space; at most 100 rows, 20 columns and 10,000 characters, otherwise text); later tables stay `rich_text_preformatted` as below. An image with a file resource (or an `https` source and no id) is an `image` block; a file is one glyph line with its download link, type and size; a video is a "Video · 2:31" eyebrow over its linked title with the poster as accessory; a `videoMoment` is an inline timestamp link to the viewer moment. Dates are Slack `<!date^…>` tokens; free text goes through `escapeMrkdwn`.
+**Cards** (`pieces.ts` classifies top-level nodes, `referenceCards.ts`, `quoteCards.ts`, `mediaCards.ts`, `pollCard.ts`, `nativeTable.ts` build them). Every card shares one anatomy: a `context` eyebrow with a glyph image (`glyphBaseUrl` plus `<name>.png`, names in `SLACK_GLYPH_NAMES`, alt text naming the source) and muted text, a `section` whose bold title is the link, and an optional `context` why-line with the `why` glyph ("Why it matters"), from `resources.references[*].why.line`. Reference blocks: Linear, GitHub and Granola show kind and identifier ("Linear issue · PLT-482") and never state; a web page shows site name and host, the crawled title, its description clipped to 200 characters (or `> quote` once the why carries a page quote) and the preview image as a `section` accessory; a live embed shows its provider and the crawled image or the YouTube or Loom thumbnail; a Reintersect conversation shows "Conversation" and "Settled \<date>"; a `decision:` reference shows "Decision · Current" with the first outcome line and an owners and date line, or "Decision · Superseded" with the title only; a `call:` reference shows "Call" and the call's status line; an app reference (provider `integration`) shows the web glyph and its host over the linked title, nothing more. Call quotes and conversation quotes put the caption in the eyebrow ("Quoting *Acme weekly sync* at 12:34 · Open the summary", "Quoting *Tomás Ruiz* in \<conversation> · Edited since") over a `rich_text_quote`; the "not shared here" notice becomes one muted glyph line. A poll is static: "Poll · Choose one answer", the bold question with bulleted options, and "Voting happens in Reintersect. Reply in this thread to share your pick." The first table becomes a native `table` block (bold header cells from a header row, numeric columns right-aligned, others wrapped, cells clipped to 200 characters, an empty cell sent as one space; at most 100 rows, 20 columns and 10,000 characters, otherwise text); later tables stay `rich_text_preformatted` as below. An image with a file resource (or an `https` source and no id) is an `image` block; a file is one glyph line with its download link, type and size; a video is a "Video · 2:31" eyebrow over its linked title with the poster as accessory; a `videoMoment` is an inline timestamp link to the viewer moment. Dates are Slack `<!date^…>` tokens; free text goes through `escapeMrkdwn`.
 
 **Budget** (`plan.ts`). The planner walks the pieces in order with three budgets: `SLACK_MAX_BLOCKS - 1` blocks (one for the footer), `SLACK_MAX_TEXT_CHARS` characters across every block, and `SLACK_MAX_CARDS` (4) expanded cards. A card expands when it fits with one block to spare for later text; otherwise it first drops its why-line, then collapses to its line form (a bold link and a short source suffix, "· GitHub pull request reintersect/app#1874") inside the text run. A second card for the same reference, decision or call in one message is always a line form, inline `externalReference` chips are always line forms, and a divider or native table that does not fit becomes text. The last text run is clipped with `…` at the character limit, which sets `truncated`. Unfinished upload placeholders and agent blocks are dropped; unknown nodes collapse to one `· <Node name>` line (inline nodes to `[Node name]`) and are listed in `unsupportedNodes`.
 
@@ -828,7 +1013,7 @@ Dialect rules the code relies on:
 `@reintersect/tiptap/react-native` exports the read path and theming:
 
 - `TiptapContent` / `TiptapContentProvider` — the read-only static renderer (built on `@tiptap/static-renderer`) maps every current schema node and mark to RN elements, styled with the iOS text styles (`text-body` paragraphs, `text-title2`/`text-title3`/`text-headline` headings, tinted links and mentions, a 3pt rail for blockquotes and quotes, Menlo code). The provider accepts link, image, file, mention, video, video-moment, quote-source, and provenance press handlers. It also accepts `resolveCustomEmoji(id)`; the mobile app resolves the ID from its workspace-scoped Zero query to a CDN URI. Missing or failed images fall back to the stored shortcode.
-- Render slots keep the package free of Zero: `renderPoll(attrs)`, `renderAgentBlock(attrs)`, and `renderCallQuoteSource(source)` replace the poll, agent block, and call-quote source line with the app's live components. Without a slot the renderer shows a read-only poll (`PollFallback`), the agent block's fallback card (`AgentBlockFallback`), and a call source line built from the quote attributes alone. `onPressQuoteSource` only fires for `post`, `reply`, and `video` sources; call sources have no press handler until the app has a call recap route.
+- Render slots keep the package free of Zero: `renderPoll(attrs)`, `renderAgentBlock(attrs)`, `renderIntegrationBlock(attrs)` and `renderCallQuoteSource(source)` replace the poll, agent block, app block, and call-quote source line with the app's live components. An app block with invalid attributes renders nothing; without the slot it renders `IntegrationBlockFallback` (the web fallback frame: title, the summary when it differs, an optional notice and an optional `footer` for the attribution), with the card spacing of a reference block. Without a slot the renderer shows a read-only poll (`PollFallback`), the agent block's fallback card (`AgentBlockFallback`), and a call source line built from the quote attributes alone. `onPressQuoteSource` only fires for `post`, `reply`, and `video` sources; call sources have no press handler until the app has a call recap route.
 - Tables render as a horizontally scrollable grid in a hairline-bordered rounded frame. Stored column widths are clamped to 64–320pt, other columns are sized from their longest single-column cell (64–220pt), merged cells are placed once with `tableGrid`, and every column grows proportionally when the table is narrower than the screen. Cells get an explicit `width` (the column width times the fill scale measured from the frame's `onLayout`), never `flexBasis`/`flexGrow`, because Yoga let each row size its cells from their content and the dividers stopped lining up.
 - Block spacing follows the web's post rhythm through `blockGapClass` (`staticRenderer/blockSpacing.ts`): consecutive paragraphs are 12pt apart, a list and the block after it 16pt (two adjacent lists never read as one), and blocks inside a list item 6pt. Inline code pads itself with narrow no-break spaces (U+202F) so a wrap never leaves an empty grey chip at the line end.
 - Code blocks highlight through `staticRenderer/codeHighlight.ts` with the same lowlight `common` grammar set as the web editor (`src/svelte/nodes/codeBlock/lowlight.ts`). Its classes mirror the dashboard hljs palette in `src/svelte/staticRenderer/tiptap.css`, so change the two together; `this` and `self` (`hljs-variable language_`) colour as keywords, as on the dashboard. An absent or unregistered language renders plain.

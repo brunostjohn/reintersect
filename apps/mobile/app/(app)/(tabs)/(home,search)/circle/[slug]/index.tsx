@@ -9,6 +9,7 @@ import { useFeatureFlagResult } from "posthog-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BLOCK_ROW_TYPE, holdsIntegrationBlock } from "@/components/blocks/host/rowHost";
 import { CircleAppStreamsRow } from "@/components/circles/CircleAppStreamsRow";
 import { CircleBookmarks } from "@/components/circles/CircleBookmarks";
 import { CircleCatchUpStrip } from "@/components/circles/CircleCatchUpStrip";
@@ -35,6 +36,10 @@ type FeedEvent = QueryResultType<typeof queries.events.circleFeed>[number];
 
 const SKELETON_ROWS = [0, 1, 2];
 const FEED_BOTTOM_CLEARANCE = 96;
+const POST_ROW_TYPE = "post";
+
+const feedRowType = (event: FeedEvent) =>
+  holdsIntegrationBlock(event.post?.content) ? BLOCK_ROW_TYPE : POST_ROW_TYPE;
 
 interface CircleFeedContentProps {
   slug: string;
@@ -114,6 +119,7 @@ const CircleFeedContent = ({ slug, onRetry }: CircleFeedContentProps) => {
           })
         }
         getRowKey={(event) => event.id}
+        getItemType={feedRowType}
         renderItem={({ item }) =>
           item.post ? (
             <PostPreview post={item.post} currentActivityId={item.activitySortPath} />

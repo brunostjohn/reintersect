@@ -22,6 +22,7 @@ import {
   type ScrollViewProps,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BLOCK_ROW_TYPE, holdsIntegrationBlock } from "@/components/blocks/host/rowHost";
 import { AppConversationCard } from "@/components/circles/AppConversationCard";
 import { AppStreamFilters } from "@/components/circles/AppStreamFilters";
 import { streamsReadyToMarkSeen } from "@/components/circles/appStreamVisit";
@@ -32,6 +33,10 @@ import { captureMobileEvent } from "@/lib/analytics";
 import { runMutation } from "@/lib/runMutation";
 
 const LIST_BOTTOM_CLEARANCE = 96;
+const CONVERSATION_ROW_TYPE = "conversation";
+
+const conversationRowType = (conversation: AppConversation) =>
+  holdsIntegrationBlock(conversation.content) ? BLOCK_ROW_TYPE : CONVERSATION_ROW_TYPE;
 
 interface CountState {
   count: number;
@@ -205,6 +210,7 @@ export const AppStreamsReader = ({
         })
       }
       getRowKey={(conversation) => conversation.id}
+      getItemType={conversationRowType}
       renderItem={({ item }) => <AppConversationCard conversation={item} slug={slug} />}
       beforeItems={() => (
         <>

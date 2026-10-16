@@ -30,6 +30,7 @@ export interface SharedDocumentScope {
   readonly sharedIds: HashSet.HashSet<string>;
   readonly personMentionIds?: HashMap.HashMap<string, string>;
   readonly calls: HashMap.HashMap<string, SharedCallTarget>;
+  readonly blockMirrors?: HashMap.HashMap<string, string>;
 }
 
 export interface ViewerCallTarget extends SharedCallTarget {

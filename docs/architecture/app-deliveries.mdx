@@ -1,0 +1,69 @@
+---
+title: "App deliveries"
+description: "How Reintersect calls apps: interactive exchanges, the lifecycle outbox and its drain, transports, the dev relay, signing, retries and pausing."
+---
+
+Every call from Reintersect to an app is a delivery: a signed `POST` of a JSON envelope
+(`{ id, timestamp, app, install, installToken, actor?, locale, timeZone, type, data }`, schemas in
+`@reintersect/api/apps/delivery.ts`) to the app's delivery path. Code lives in
+`packages/effect/src/services/apps/delivery` (exchange, transport, outbox) and
+`apps/background-jobs/src/apps/delivery` (drain). Customer docs:
+`docs-public/reference/delivery-protocol.mdx` and `docs-public/webhooks-and-security.mdx`.
+
+## Two classes
+
+| Class | Types | Behaviour |
+| --- | --- | --- |
+| Interactive | `block.render`, `block.action`, `block.insert`, `select.search`, `reference.resolve`, `reference.search`, `messageAction.run`, `command.run` | A member or agent waits. `AppInteractiveDeliveries` sends once with a 5 second deadline (`REINTERSECT_APP_INTERACTIVE_DEADLINE`; 30 seconds for `command.run` and `messageAction.run`), decodes the result against the type's schema, and records the exchange as an `AppDelivery` row with class `Interactive`. `block.action`, `command.run` and `messageAction.run` may answer `202` to defer (commands and message actions with a `{ visibility }` body that says who sees the app working); the app then finishes with the interaction token (see [App commands](/architecture/app-commands) for invocations). |
+| Lifecycle | `app.installed`, `app.uninstalled`, `app.reconsentRequired`, `block.created`, `block.removed`, `reference.created`, `reference.removed`, `decision.published`, `decision.updated`, `call.recapReady`, `post.created`, `reply.created`, `app.mentioned`, `message.filed`, `conversation.updated`, `conversation.agreed` | Nobody waits. `enqueueAppLifecycleDelivery` writes a `Pending` row in the producer's transaction (the outbox), and the worker drain delivers it with retries. |
+
+Every delivery carries a fresh one-hour install token in `installToken`, and `install.config` when
+the install has config; action deliveries also carry a 15-minute interaction token scoped to the
+block.
+
+## Transport
+
+`AppDeliveryTransport` signs the body (Standard Webhooks: `webhook-id`, `webhook-timestamp`,
+`webhook-signature` with every live `whsec_` secret) and routes it:
+
+1. A dev install whose app is self-hosted, or hosted with a version that has no bundle, goes to the
+   dev relay.
+2. A hosted app goes to the runtime dispatcher (`/i/<installId>` or `/p/<versionId>`), see
+   [Hosted runtime](/architecture/app-hosted-runtime#dispatch).
+3. A self-hosted app goes to `App.endpointUrl` through `PinnedFetch`: the host is resolved once,
+   private addresses are refused, and the connection is pinned to the checked addresses. Redirects are
+   not followed. Responses over 1 MB fail.
+
+Lifecycle sends time out after 15 seconds (`APP_LIFECYCLE_TIMEOUT`).
+
+## Lifecycle drain
+
+The worker's `AppDeliveryLive` polls every 5 seconds for installs with due lifecycle rows and drains
+each install's lane in order. Outcomes:
+
+| Response | Outcome |
+| --- | --- |
+| `2xx` | `Delivered`; clears `deliveryFailingSince`. |
+| `410` | Dead-letters the row, disables the install's deliveries (`deliveryDisabledAt`, reason `gone`) and emails the app's owners. |
+| Anything else, or a transport failure | Retried after 1 minute, doubling up to 6 hours, for up to 20 attempts, then `Dead` (`app_delivery_dead_lettered`). |
+| Still failing 3 days after the first failure | Deliveries disabled with reason `sustained_failure`, owners emailed. |
+
+A disabled install keeps its rows `Pending`; the developer resumes it from Settings → Developer →
+Apps → Deliveries (`AppsRPC`), which also replays a single delivery. Payloads are pruned after 14
+days (`prune-app-delivery-payloads`).
+
+## Dev relay
+
+`reintersect dev` opens `wss /v0/apps/dev/relay` with the member's API key. `AppDevRelay`
+(`services/apps/devRelay`) registers the connection in Redis under the install
+(`reintersect:apps:dev-relay:<installId>`, 45 second TTL, refreshed while open), so any backend
+replica can deliver: a replica without the socket publishes the frame on the owning replica's
+channel. A newer connection for the same install supersedes the older one. The relay forwards the
+exact signed request, so the local SDK verifies signatures as production would.
+
+## App-side guarantees
+
+The SDK verifies every delivery, refuses an interactive delivery whose `webhook-id` it has already
+seen, and skips a lifecycle delivery it handled in the last 10 minutes, so drain retries are safe for
+handlers that are not idempotent within that window. A handler that throws answers `500`, which the
+drain retries.

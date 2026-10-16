@@ -55,6 +55,12 @@
       "definition": "CREATE TRIGGER connect_capture_filing_update AFTER UPDATE OF \"postId\", filing ON public.\"TeamMessageBoardPostComment\" FOR EACH ROW WHEN (((new.\"teamId\" IS NOT NULL) AND ((old.\"postId\" IS DISTINCT FROM new.\"postId\") OR (old.filing IS DISTINCT FROM new.filing)))) EXECUTE FUNCTION connect_capture_filing()"
     },
     {
+      "name": "connect_capture_integration_block_update",
+      "table": "IntegrationBlock",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_integration_block_update AFTER UPDATE OF revision, summary, final ON public.\"IntegrationBlock\" FOR EACH ROW WHEN (((old.revision IS DISTINCT FROM new.revision) OR (old.summary IS DISTINCT FROM new.summary) OR (old.final IS DISTINCT FROM new.final))) EXECUTE FUNCTION connect_capture_integration_block()"
+    },
+    {
       "name": "connect_capture_message_delete",
       "table": "TeamMessageBoardPostComment",
       "enabled": "O",
@@ -201,6 +207,10 @@
       "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_filing()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF NOT EXISTS (SELECT 1 FROM \"CircleStreamEntry\" WHERE \"messageId\" = NEW.\"id\") THEN\n    RETURN NULL;\n  END IF;\n\n  PERFORM connect_enqueue_structure(NEW.\"teamId\", 'filing', NEW.\"id\", NEW.\"filing\" = 'corrected');\n\n  RETURN NULL;\nEND;\n$function$\n"
     },
     {
+      "name": "connect_capture_integration_block",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_integration_block()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() OR NEW.\"teamId\" IS NULL THEN\n    RETURN NULL;\n  END IF;\n\n  IF NEW.\"commentId\" IS NOT NULL\n    AND EXISTS (SELECT 1 FROM \"CircleStreamEntry\" WHERE \"messageId\" = NEW.\"commentId\") THEN\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"commentId\", NEW.\"commentId\", NULL);\n  ELSIF NEW.\"postId\" IS NULL THEN\n    RETURN NULL;\n  ELSIF NEW.\"commentId\" IS NULL THEN\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'post', NEW.\"postId\", NEW.\"postId\", NULL);\n  ELSE\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'reply', NEW.\"commentId\", NEW.\"postId\", NULL);\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
       "name": "connect_capture_message",
       "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_message()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    IF NOT EXISTS (SELECT 1 FROM \"Actor\" WHERE \"id\" = OLD.\"authorId\")\n      OR NOT EXISTS (SELECT 1 FROM \"Team\" WHERE \"id\" = OLD.\"teamId\") THEN\n      RETURN NULL;\n    END IF;\n\n    PERFORM connect_enqueue_chat_message(OLD.\"teamId\", OLD.\"id\", 'delete');\n\n    RETURN NULL;\n  END IF;\n\n  IF EXISTS (SELECT 1 FROM \"CircleStreamEntry\" WHERE \"messageId\" = NEW.\"id\") THEN\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'slack');\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'discord');\n\n    IF OLD.\"content\" IS DISTINCT FROM NEW.\"content\" THEN\n      PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'reintersect');\n    END IF;\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
     },
@@ -289,7 +299,7 @@
     {
       "name": "Actor_shape_check",
       "table": "Actor",
-      "definition": "CHECK ((((kind = 'member'::\"ActorKind\") AND (\"memberId\" = id) AND (\"appStreamId\" IS NULL) AND (\"personaKey\" IS NULL)) OR ((kind = 'app'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NOT NULL) AND (\"personaKey\" IS NOT NULL)) OR ((kind = 'imported'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"personaKey\" IS NULL) AND (\"displayName\" IS NOT NULL)) OR ((kind = 'agent'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"personaKey\" IS NULL)) OR ((kind = 'external'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"personaKey\" IS NULL) AND (\"sourcePeerId\" IS NOT NULL) AND (\"externalUserId\" IS NOT NULL) AND (\"displayName\" IS NOT NULL))))"
+      "definition": "CHECK ((((kind = 'member'::\"ActorKind\") AND (\"memberId\" = id) AND (\"appStreamId\" IS NULL) AND (\"appInstallId\" IS NULL) AND (\"personaKey\" IS NULL)) OR ((kind = 'app'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NOT NULL) AND (\"appInstallId\" IS NULL) AND (\"personaKey\" IS NOT NULL)) OR ((kind = 'app'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"appInstallId\" IS NOT NULL) AND (\"personaKey\" IS NULL)) OR ((kind = 'imported'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"appInstallId\" IS NULL) AND (\"personaKey\" IS NULL) AND (\"displayName\" IS NOT NULL)) OR ((kind = 'agent'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"appInstallId\" IS NULL) AND (\"personaKey\" IS NULL)) OR ((kind = 'external'::\"ActorKind\") AND (\"memberId\" IS NULL) AND (\"appStreamId\" IS NULL) AND (\"appInstallId\" IS NULL) AND (\"personaKey\" IS NULL) AND (\"sourcePeerId\" IS NOT NULL) AND (\"externalUserId\" IS NOT NULL) AND (\"displayName\" IS NOT NULL))))"
     },
     {
       "name": "AgentMemory_pair_scope_check",
@@ -297,9 +307,19 @@
       "definition": "CHECK ((((\"scopeKind\" <> 'pair'::\"AgentMemoryScopeKind\") AND (\"pairMemberAId\" IS NULL) AND (\"pairMemberBId\" IS NULL)) OR ((\"scopeKind\" = 'pair'::\"AgentMemoryScopeKind\") AND (\"pairMemberAId\" IS NOT NULL) AND (\"pairMemberBId\" IS NOT NULL) AND ((\"pairMemberAId\" COLLATE \"C\") < (\"pairMemberBId\" COLLATE \"C\")) AND (\"memberId\" IS NULL) AND (\"teamId\" IS NULL) AND (\"repositoryId\" IS NULL))))"
     },
     {
+      "name": "AppInstall_kind_check",
+      "table": "AppInstall",
+      "definition": "CHECK ((((kind = 'Workspace'::\"AppInstallKind\") AND (\"memberId\" IS NULL)) OR ((kind = 'DevMember'::\"AppInstallKind\") AND (\"memberId\" IS NOT NULL))))"
+    },
+    {
       "name": "Call_scope_check",
       "table": "Call",
       "definition": "CHECK ((((\"teamId\" IS NOT NULL) AND (\"postId\" IS NOT NULL) AND (\"dmMemberAId\" IS NULL) AND (\"dmMemberBId\" IS NULL) AND (\"ringOutcome\" IS NULL)) OR ((\"teamId\" IS NULL) AND (\"postId\" IS NULL) AND (\"dmMemberAId\" IS NOT NULL) AND (\"dmMemberBId\" IS NOT NULL) AND ((\"dmMemberAId\" COLLATE \"C\") < (\"dmMemberBId\" COLLATE \"C\")))))"
+    },
+    {
+      "name": "IntegrationBlock_host_check",
+      "table": "IntegrationBlock",
+      "definition": "CHECK ((((\"commentId\" IS NULL) OR (\"teamId\" IS NOT NULL)) AND ((\"postId\" IS NULL) OR (\"teamId\" IS NOT NULL)) AND ((\"messageId\" IS NULL) OR ((\"postId\" IS NULL) AND (\"teamId\" IS NULL))) AND ((\"invocationId\" IS NULL) OR ((\"postId\" IS NULL) AND (\"commentId\" IS NULL) AND (\"messageId\" IS NULL)))))"
     }
   ],
   "partialIndexes": [
@@ -307,6 +327,31 @@
       "name": "AgentMemory_current_scope_content_key",
       "table": "AgentMemory",
       "definition": "CREATE UNIQUE INDEX \"AgentMemory_current_scope_content_key\" ON public.\"AgentMemory\" USING btree (\"organizationId\", \"scopeKey\", \"contentHash\") WHERE ((\"supersededAt\" IS NULL) AND (\"forgottenAt\" IS NULL))"
+    },
+    {
+      "name": "AppDelivery_pending_due_idx",
+      "table": "AppDelivery",
+      "definition": "CREATE INDEX \"AppDelivery_pending_due_idx\" ON public.\"AppDelivery\" USING btree (\"nextAttemptAt\") WHERE (status = 'Pending'::\"AppDeliveryStatus\")"
+    },
+    {
+      "name": "AppEventSubscription_workspace_key",
+      "table": "AppEventSubscription",
+      "definition": "CREATE UNIQUE INDEX \"AppEventSubscription_workspace_key\" ON public.\"AppEventSubscription\" USING btree (\"installId\", type) WHERE (\"teamId\" IS NULL)"
+    },
+    {
+      "name": "AppInstall_live_dev_member_key",
+      "table": "AppInstall",
+      "definition": "CREATE UNIQUE INDEX \"AppInstall_live_dev_member_key\" ON public.\"AppInstall\" USING btree (\"appId\", \"memberId\") WHERE ((kind = 'DevMember'::\"AppInstallKind\") AND (status <> 'Revoked'::\"AppInstallStatus\"))"
+    },
+    {
+      "name": "AppInstall_live_workspace_key",
+      "table": "AppInstall",
+      "definition": "CREATE UNIQUE INDEX \"AppInstall_live_workspace_key\" ON public.\"AppInstall\" USING btree (\"appId\", \"organizationId\") WHERE ((kind = 'Workspace'::\"AppInstallKind\") AND (status <> 'Revoked'::\"AppInstallStatus\"))"
+    },
+    {
+      "name": "AppVersion_published_key",
+      "table": "AppVersion",
+      "definition": "CREATE UNIQUE INDEX \"AppVersion_published_key\" ON public.\"AppVersion\" USING btree (\"appId\") WHERE (status = 'Published'::\"AppVersionStatus\")"
     },
     {
       "name": "ConnectDelivery_pending_coalesce_idx",

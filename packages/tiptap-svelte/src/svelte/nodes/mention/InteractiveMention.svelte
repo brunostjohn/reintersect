@@ -66,7 +66,7 @@
     {contextLabel}
     class={className}
   />
-{:else if type === "reintersect"}
+{:else if type === "reintersect" || type === "app"}
   <StaticMention id={resolvedId} text={label} {itemType} class={className} />
 {:else}
   <UnknownMention

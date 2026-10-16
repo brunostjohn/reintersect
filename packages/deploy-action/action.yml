@@ -1,0 +1,41 @@
+name: Deploy to Reintersect
+description: Build, check and deploy a Reintersect app. Pull requests get a preview and a comment with the playground link.
+author: Reintersect
+branding:
+  icon: upload-cloud
+  color: purple
+
+inputs:
+  app-id:
+    description: The app id from Settings → Developer → Apps.
+    required: true
+  working-directory:
+    description: The folder that holds the app's package.json, relative to the repository root.
+    required: false
+    default: .
+  preview:
+    description: auto deploys production for pushes and manual runs on the default branch or a tag, and a preview otherwise. true always deploys a preview. false asks for production on any push or manual run, and Reintersect accepts it only from the branch or tag pinned on the repository's trust (without a pin, the default branch and tags).
+    required: false
+    default: auto
+  base-url:
+    description: The Reintersect API origin. Also the audience of the GitHub OIDC token.
+    required: false
+    default: https://api.reintersect.com
+  comment:
+    description: Comment the preview's playground link on pull requests.
+    required: false
+    default: "true"
+  github-token:
+    description: Token used to comment on pull requests. Needs pull-requests write permission.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  version-id:
+    description: The id of the deployed version.
+  playground-url:
+    description: The playground link for the deployed version. Empty when the API has none.
+
+runs:
+  using: node24
+  main: dist/index.js

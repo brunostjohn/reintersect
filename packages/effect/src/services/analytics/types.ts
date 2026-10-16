@@ -29,6 +29,8 @@ import type {
   ReferenceProviderSlug,
 } from "#schema/referenceContexts";
 import type { TimeInputSource } from "#schema/timeInput";
+import type { AppDeliveryFailureCode } from "#services/apps/delivery/errors";
+import type { AppAccessCategory } from "#services/apps/registry/types";
 import type { PublicLinkKind, PublicLinkShape } from "#types/publicLinkKind";
 
 export type AnalyticsPropertyValue =
@@ -111,7 +113,7 @@ export interface BackendAnalyticsEventProperties {
   poll_reopened: { poll_id: string; conversation_id: string; has_deadline: boolean };
   poll_deadline_changed: { poll_id: string; conversation_id: string; has_deadline: boolean };
   external_reference_request_completed: {
-    provider: "linear" | "github" | "granola" | "web" | "reintersect";
+    provider: "linear" | "github" | "granola" | "web" | "reintersect" | "integration";
     operation: "refresh" | "resolve" | "search";
     outcome: "success" | "failure";
     failure_category:
@@ -593,6 +595,215 @@ export interface BackendAnalyticsEventProperties {
   app_stream_subscription_changed: {
     stream_id: string;
     subscribed: boolean;
+  };
+  app_created: {
+    app_id: string;
+    hosting: AppAnalyticsHosting;
+    distribution: AppAnalyticsDistribution;
+    created_via: AppCreatedVia;
+  };
+  app_version_published: {
+    app_id: string;
+    version_id: string;
+    version_number: number;
+    created_via: AppCreatedVia;
+    access_widened: boolean;
+    installs_updated: number;
+    installs_awaiting_reconsent: number;
+  };
+  app_reconsent_required: {
+    app_id: string;
+    version_id: string;
+    version_number: number;
+    installs_awaiting_reconsent: number;
+    widened: ReadonlyArray<AppAccessCategory>;
+  };
+  app_installed: {
+    app_id: string;
+    install_id: string;
+    install_kind: AppInstallAnalyticsKind;
+    version_number: number;
+    scope_count: number;
+    same_workspace: boolean;
+    previously_uninstalled: boolean;
+  };
+  app_install_denied: {
+    app_id: string;
+    same_workspace: boolean;
+    workspace_admin: boolean;
+  };
+  app_reconsent_approved: {
+    app_id: string;
+    install_id: string;
+    version_id: string;
+    version_number: number;
+    previous_version_number: number;
+    scope_count: number;
+  };
+  app_uninstalled: {
+    app_id: string;
+    install_id: string;
+    install_kind: AppInstallAnalyticsKind;
+    installed_days: number;
+  };
+  app_delivery_dead_lettered: {
+    app_id: string;
+    install_id: string;
+    event_type: string;
+    reason: AppDeliveryFailureCode;
+    attempts: number;
+  };
+  app_install_deliveries_disabled: {
+    app_id: string;
+    install_id: string;
+    install_kind: AppInstallAnalyticsKind;
+    reason: AppDeliveriesDisabledAnalyticsReason;
+  };
+  app_hosted_deployed: {
+    app_id: string;
+    version_id: string;
+    version_number: number;
+    target: AppHostedDeployTarget;
+    source: AppHostedDeploySource;
+    created_via: AppCreatedVia;
+  };
+  app_preview_published: {
+    app_id: string;
+    version_id: string;
+    version_number: number;
+    hosting: AppAnalyticsHosting;
+    created_via: AppCreatedVia;
+  };
+  app_publish_proposed: {
+    app_id: string;
+    request_id: string;
+    version_id: string;
+    version_number: number;
+    access_widened: boolean;
+    first_publish: boolean;
+    requester_is_admin: boolean;
+  };
+  app_preview_tried: {
+    app_id: string;
+    version_id: string;
+    agent_kind: ConversationType;
+    run_kind: AppPreviewTryRunKind;
+    status: AppPreviewTryStatus;
+    failure_reason?: AppPreviewTryFailureReason;
+    approval_required: boolean;
+  };
+  app_publish_decided: {
+    app_id: string;
+    request_id: string;
+    version_id: string;
+    decision: AppPublishDecision;
+    decided_by_requester: boolean;
+    wait_ms: number;
+  };
+  integration_block_inserted: {
+    app_id: string;
+    block_id: string;
+    block_type: string;
+    install_kind: AppInstallAnalyticsKind;
+    source: IntegrationBlockInsertSource;
+    cloned_from_source?: IntegrationBlockInsertSource;
+    host: IntegrationBlockHostKind;
+  };
+  integration_block_action_committed: {
+    app_id: string;
+    block_id: string;
+    block_type: string;
+    install_kind: AppInstallAnalyticsKind;
+    action_name: string;
+    actor: IntegrationBlockActorKind;
+    deferred: boolean;
+    rendered: boolean;
+    final: boolean;
+  };
+  integration_block_action_failed: {
+    app_id: string;
+    block_id: string;
+    block_type: string;
+    install_kind: AppInstallAnalyticsKind;
+    action_name: string;
+    actor: IntegrationBlockActorKind;
+    reason: IntegrationBlockActionFailureReason;
+  };
+  integration_block_value_set: {
+    app_id: string;
+    block_id: string;
+    block_type: string;
+    install_kind: AppInstallAnalyticsKind;
+    input_kind: IntegrationBlockInputKind;
+    cleared: boolean;
+    selected_count: number;
+    anonymous: boolean;
+  };
+  app_memory_written: {
+    app_id: string;
+    install_id: string;
+    install_kind: AppInstallAnalyticsKind;
+    scope_kind: AppMemoryScopeKind;
+    has_subject_member: boolean;
+    has_source: boolean;
+  };
+  integration_reference_resolved: {
+    app_id: string;
+    reference_kind: string;
+    access: "granted" | "unauthorized" | "forbidden" | "notFound";
+    has_block: boolean;
+    install_kind: AppInstallAnalyticsKind;
+    source: IntegrationReferenceResolveSource;
+  };
+  app_message_action_run: {
+    app_id: string;
+    install_kind: AppInstallAnalyticsKind;
+    action_id: string;
+    host: AppMessageActionHost;
+    context: AppMessageActionAnalyticsContext;
+    visibility: AppInvocationAnalyticsVisibility;
+    deferred_visibility?: AppInvocationDeferredVisibility;
+    result: AppMessageActionResult;
+    has_notice: boolean;
+    streamed: boolean;
+  };
+  app_message_action_stream_ended: {
+    app_id: string;
+    install_kind: AppInstallAnalyticsKind;
+    action_id: string;
+    host: AppMessageActionHost;
+    context: AppMessageActionAnalyticsContext;
+    reason: AppAnswerStreamEndReason;
+    update_count?: number;
+    duration_ms: number;
+  };
+  app_command_run: {
+    app_id: string;
+    command: string;
+    command_surface: AppInvocationSurfaceKind;
+    visibility: AppInvocationAnalyticsVisibility;
+    deferred_visibility?: AppInvocationDeferredVisibility;
+    streamed: boolean;
+  };
+  app_command_stream_ended: {
+    app_id: string;
+    command: string;
+    command_surface: AppInvocationSurfaceKind;
+    reason: AppAnswerStreamEndReason;
+    update_count?: number;
+    duration_ms: number;
+  };
+  app_command_failed: {
+    app_id: string;
+    command: string;
+    reason: AppCommandFailureReason;
+  };
+  app_message_action_failed: {
+    app_id: string;
+    install_kind: AppInstallAnalyticsKind;
+    action_id: string;
+    host: AppMessageActionHost;
+    reason: AppMessageActionFailureReason;
   };
   dm_sent: {
     message_id: string;
@@ -1085,6 +1296,27 @@ export interface BackendAnalyticsEventProperties {
     tool_name: "createConnection" | "multiChoice";
     resolution: "answered" | "rejected";
     agent_kind: ConversationType;
+  };
+  agent_tool_approval_decided: {
+    conversation_id: string;
+    approval_id: string;
+    tool_call_id: string;
+    app_id?: string;
+    connector_id?: string;
+    decision: "approved" | "denied" | "expired";
+    ended_by: "member" | "timeout" | "turn_stopped";
+    wait_ms: number;
+    agent_kind: ConversationType;
+  };
+  agent_tool_input_resolved: {
+    conversation_id: string;
+    request_id: string;
+    tool_call_id: string;
+    connector_id: string;
+    resolution: "answered" | "declined" | "expired";
+    ended_by: "member" | "timeout" | "turn_stopped";
+    field_count: number;
+    wait_ms: number;
   };
   agent_queue_resumed: {
     conversation_id: string;
@@ -1698,6 +1930,67 @@ export interface BackendAnalyticsEventProperties {
   mcp_client_disconnected: {
     mcp_client_id: string;
   };
+  mcp_connector_added: {
+    connector_id: string;
+    connector_kind: "app" | "custom";
+    registration_mode: "static" | "cimd" | "dcr" | "reintersect_auth";
+  };
+  mcp_connection_connected: {
+    connector_id: string;
+    connection_id: string;
+    connector_kind: "app" | "custom";
+    registration_mode: "static" | "cimd" | "dcr";
+    reconnect: boolean;
+    scope_widened: boolean;
+    from_agent: boolean;
+  };
+  mcp_connection_failed: {
+    connector_id: string;
+    connector_kind: "app" | "custom";
+    registration_mode: "static" | "cimd" | "dcr";
+    reason: McpConnectionFailureReason;
+    reconnect: boolean;
+    from_agent: boolean;
+  };
+  mcp_connector_removed: {
+    connector_id: string;
+    connector_kind: "app" | "custom";
+    connection_count: number;
+  };
+  mcp_connection_disconnected: {
+    connector_id: string;
+    connector_kind: "app" | "custom";
+  };
+  mcp_tool_call_completed: {
+    connector_id: string;
+    conversation_id?: string;
+    tool_call_id: string;
+    agent_kind: McpToolAgentKind;
+    status: "completed" | "connection-required" | "scope-required" | "input-required" | "failed";
+    failure_reason?:
+      | "unavailable"
+      | "timeout"
+      | "blocked"
+      | "too-large"
+      | "protocol"
+      | "tool-not-found"
+      | "stale";
+    is_error: boolean;
+    read_only: boolean;
+    attended: boolean;
+  };
+  composio_tool_call_completed: {
+    toolkit: string;
+    tool_slug: string;
+    conversation_id?: string;
+    tool_call_id: string;
+    item_index: number;
+    agent_kind: McpToolAgentKind;
+    status: ComposioToolCallStatus;
+    blocked: boolean;
+    read_only: boolean;
+    attended: boolean;
+  };
   api_key_created: {
     api_key_id: string;
     expires_in?: string;
@@ -1716,6 +2009,7 @@ export interface BackendAnalyticsEventProperties {
   home_brief_feedback: {
     useful: boolean;
   };
+  cli_login_completed: { api_key_id: string };
   notification_created: {
     notification_id: string;
     notification_type: NotificationAnalyticsType;
@@ -1744,6 +2038,7 @@ export interface BackendAnalyticsEventProperties {
       | "file"
       | "agent_conversation"
       | "link"
+      | "app_object"
       | "action";
     search_surface?: "palette" | "mentions";
     target_post_id?: string;
@@ -1753,6 +2048,7 @@ export interface BackendAnalyticsEventProperties {
     target_file_upload_id?: string;
     target_agent_conversation_id?: string;
     target_action_id?: string;
+    target_app_id?: string;
   };
   post_draft_saved: {
     draft_id: string;
@@ -2242,7 +2538,8 @@ export type AgentMemorySourceKind =
   | "call"
   | "manual"
   | "connector"
-  | "directMessage";
+  | "directMessage"
+  | "app";
 
 export type AgentMemoryExtractionMode = "personal" | "work";
 
@@ -2451,6 +2748,44 @@ export type AgentHistoryLoadPurpose = "generation" | "compaction";
 
 export type ConnectionScope = "member" | "workspace";
 
+export type McpConnectionFailureReason =
+  | "access_denied"
+  | "authorization_rejected"
+  | "exchange_rejected"
+  | "unreachable"
+  | "unsupported_token_type"
+  | "issuer_mismatch"
+  | "session_mismatch"
+  | "registration_failed"
+  | "unavailable";
+
+export type McpToolAgentKind = ConversationType | "circle_agent";
+
+export type ComposioToolCallStatus = "succeeded" | "failed" | "timed-out";
+
+export type IntegrationBlockInsertSource =
+  | "slash"
+  | "agent"
+  | "api"
+  | "message_action"
+  | "clone"
+  | "playground"
+  | "command";
+
+export type IntegrationBlockHostKind = "conversation" | "reply" | "message";
+
+export type IntegrationReferenceResolveSource = "paste" | "search";
+
+export type IntegrationBlockActorKind = "member" | "agent";
+
+export type IntegrationBlockInputKind = "choice" | "select" | "toggle";
+
+export type IntegrationBlockActionFailureReason =
+  | AppDeliveryFailureCode
+  | "invalid_tree"
+  | "invalid_state"
+  | "conflict";
+
 export type ModelLimitScheduleAnalyticsChange = "enabled" | "disabled" | "updated";
 
 export type ModelWarmupAnalyticsOutcome =
@@ -2476,6 +2811,68 @@ export type AppStreamDelivery = "digest" | "instant";
 export type AppStreamSetting = "name" | "avatar" | "delivery";
 
 export type AppStreamPayloadFormat = "reintersect" | "jsx" | "slack" | "github";
+
+export type AppAnalyticsHosting = "self" | "reintersect";
+
+export type AppAnalyticsDistribution = "private" | "link";
+
+export type AppCreatedVia = "dashboard" | "cli" | "github_action" | "agent_builder";
+
+export type AppPublishDecision = "approved" | "declined";
+
+export type AppPreviewTryRunKind = "command" | "message_action";
+
+export type AppPreviewTryStatus = "answered" | "streaming" | "deferred" | "failed";
+
+export type AppPreviewTryFailureReason =
+  | "unknown_command"
+  | "unknown_action"
+  | "invalid_input"
+  | "app_error"
+  | "timeout"
+  | "unreachable"
+  | "invalid_answer"
+  | "not_installed";
+
+export type AppInstallAnalyticsKind = "workspace" | "dev";
+
+export type AppMemoryScopeKind = "workspace" | "circle" | "member";
+
+export type AppMessageActionHost = "conversation" | "reply" | "chat_message" | "dm_message";
+
+export type AppMessageActionResult = "reply" | "block" | "reply_and_block" | "none";
+
+export type AppMessageActionAnalyticsContext = "message" | "thread" | "conversation";
+
+export type AppInvocationAnalyticsVisibility = "public" | "private" | "deferred";
+
+export type AppInvocationDeferredVisibility = "public" | "private";
+
+export type AppInvocationSurfaceKind = "circle" | "dm";
+
+export type AppAnswerStreamEndReason = "final" | "window_closed" | "shared";
+
+export type AppCommandFailureReason =
+  | AppDeliveryFailureCode
+  | "app_error"
+  | "invalid_answer"
+  | "invalid_block"
+  | "unexpected";
+
+export type AppMessageActionFailureReason =
+  | AppDeliveryFailureCode
+  | "app_error"
+  | "invalid_answer"
+  | "invalid_reply"
+  | "invalid_block"
+  | "target_missing"
+  | "unexpected";
+
+export type AppHostedDeployTarget = "production" | "preview";
+
+export type AppHostedDeploySource = "deploy" | "rollback";
+
+export type AppDeliveriesDisabledAnalyticsReason = "sustained_failure" | "gone";
 
 export type AppStreamEventRejectedReason =
   | "invalid_json"

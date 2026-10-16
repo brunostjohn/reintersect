@@ -78,6 +78,7 @@ const lineTitle = (context: SlackRenderContext, target: ReferenceTarget) =>
       Conversation: ({ attrs }) => fallbackTitle(attrs, "Conversation"),
       Connector: ({ attrs }) => referenceTitle(attrs, referenceResource(context, attrs)),
       Web: ({ attrs }) => referenceTitle(attrs, referenceResource(context, attrs)),
+      Integration: ({ attrs }) => referenceTitle(attrs, referenceResource(context, attrs)),
       Embed: ({ attrs }) => referenceTitle(attrs, referenceResource(context, attrs)),
     }),
   );
@@ -160,6 +161,10 @@ const cardParts = ({ context, target, line }: CardPartsOptions): CardParts =>
         ),
       };
     },
+    Integration: ({ attrs }) => ({
+      eyebrow: glyphLine({ context, glyph: "web", text: escapeMrkdwn(webHost(attrs)) }),
+      body: sectionBlock(titleSection(line)),
+    }),
     Embed: ({ attrs, embed }) => ({
       eyebrow: glyphLine({
         context,
@@ -253,6 +258,7 @@ const cardFallback = (target: ReferenceTarget, line: LineFormOptions) =>
         ? `${kindLabel}: ${line.title}`
         : `${kindLabel} ${attrs.identifier}: ${line.title}`,
     Web: ({ attrs }) => `${line.title} (${webHost(attrs)})`,
+    Integration: ({ attrs }) => `${line.title} (${webHost(attrs)})`,
     Embed: ({ embed }) => `${EMBED_PROVIDER_NAMES[embed._tag]}: ${line.title}`,
     Conversation: () => `Conversation: ${line.title}`,
     Decision: () => `${line.suffix}: ${line.title}`,
@@ -265,6 +271,7 @@ const cardKey = (target: ReferenceTarget) =>
     Call: ({ id }) => `call:${id}`,
     Connector: ({ attrs }) => referenceKey(attrs),
     Web: ({ attrs }) => referenceKey(attrs),
+    Integration: ({ attrs }) => referenceKey(attrs),
     Embed: ({ attrs }) => referenceKey(attrs),
     Conversation: ({ attrs }) => referenceKey(attrs),
   });

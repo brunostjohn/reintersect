@@ -2,13 +2,18 @@ import type { ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import { createQueries } from "@tanstack/svelte-query";
 import { Array, Effect } from "effect";
 import { toolMetaQueryKey } from "$lib/components/connections";
+import { useIntegrationInstalledApps } from "$lib/components/editor/adapters/integrationApps.svelte";
 import { eq, ToolMetadataLoader } from "$lib/effect";
+import { isMcpToolSlug } from "./connectorItems";
+import { mcpToolProviderOf } from "./mcpToolProviders";
 
 export const useToolProviders = (toolSlugs: () => string[]) => {
+  const installed = useIntegrationInstalledApps();
+
   const slugs = $derived(toolSlugs());
-  const uniqueSlugs = $derived(Array.dedupe(slugs));
+  const remoteSlugs = $derived(Array.dedupe(Array.filter(slugs, (slug) => !isMcpToolSlug(slug))));
   const metadataQueries = createQueries(() => ({
-    queries: uniqueSlugs.map((toolId) =>
+    queries: remoteSlugs.map((toolId) =>
       eq.queryOptions({
         queryKey: toolMetaQueryKey(toolId),
         staleTime: Number.POSITIVE_INFINITY,
@@ -21,10 +26,10 @@ export const useToolProviders = (toolSlugs: () => string[]) => {
       }),
     ),
   }));
-  const resolved = $derived(uniqueSlugs.every((_, index) => !metadataQueries[index]?.isPending));
+  const resolved = $derived(remoteSlugs.every((_, index) => !metadataQueries[index]?.isPending));
   const metadataBySlug = $derived(
     Object.fromEntries(
-      uniqueSlugs.flatMap((toolSlug, index) => {
+      remoteSlugs.flatMap((toolSlug, index) => {
         const metadata = metadataQueries[index]?.data;
 
         return metadata === undefined ? [] : [[toolSlug, metadata]];
@@ -32,9 +37,19 @@ export const useToolProviders = (toolSlugs: () => string[]) => {
     ),
   );
   const entries = $derived(
-    slugs.map((toolSlug): ToolMetadataEntry => ({ toolSlug, metadata: metadataBySlug[toolSlug] })),
+    slugs.map(
+      (toolSlug): ToolMetadataEntry => ({
+        toolSlug,
+        metadata: isMcpToolSlug(toolSlug)
+          ? mcpToolProviderOf(toolSlug, installed?.connectors ?? [])
+          : metadataBySlug[toolSlug],
+      }),
+    ),
   );
   return {
+    get resolved() {
+      return resolved;
+    },
     get ready() {
       return resolved && entries.some(({ metadata }) => metadata !== undefined);
     },

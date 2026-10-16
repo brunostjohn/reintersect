@@ -35,6 +35,7 @@
       avatar: { kind: "toolkit", slug: "github" },
       streamId: "stream-github",
       streamName: "GitHub",
+      appId: null,
       revoked: false,
       href: undefined,
     },

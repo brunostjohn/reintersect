@@ -201,6 +201,20 @@ describe("GetMeilisearchJWT search rules versioning", () => {
     }),
   );
 
+  it.effect(
+    "scopes app objects to workspace or circle visibility and dev installs to the developer",
+    () =>
+      Effect.gen(function* () {
+        const redisStub = createRedisStub();
+
+        const { token } = yield* GetMeilisearchJWT().pipe(Effect.provide(infraStub(redisStub)));
+
+        expect(searchRulesOf(token).appObjects).toEqual({
+          filter: `orgId = "${ORG_ID}" AND (installKind = "workspace" OR devMemberId = "${MEMBER_ID}") AND (visibility = "workspace" OR circleIds IN ["team_1"])`,
+        });
+      }),
+  );
+
   it("keeps the versioned key inside the shared Redis hash slot", () => {
     expect(meilisearchTokenKey(MEMBER_ID)).not.toBe(LEGACY_TOKEN_KEY);
     expect(meilisearchTokenKey(MEMBER_ID)).toContain("{meilisearchTokens}");

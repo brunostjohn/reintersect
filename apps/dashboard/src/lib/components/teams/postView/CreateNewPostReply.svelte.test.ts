@@ -223,6 +223,7 @@ vi.mock("@reintersect/tiptap-svelte", () => ({
     isEmpty: document.kind === "empty",
     ready: document.kind !== "empty",
   }),
+  setIntegrationInsertTarget: () => undefined,
   trimJsonContent: (content: JSONContent) => content,
 }));
 vi.mock("@reintersect/ui", () => ({

@@ -28,6 +28,7 @@ enum AgentMemorySourceKind {
   call
   fileUpload
   directMessage
+  app
 }
 
 enum AgentCodingSessionHost {
@@ -225,6 +226,7 @@ model AgentMemoryProvenance {
   decision              TeamMessageBoardPostDecision?            @relation(fields: [decisionId], references: [id], onDelete: Cascade)
   externalRef           String?
   externalUrl           String?
+  externalTitle         String?
   connectorResourceId   String?
   connectorResource     ConnectorResource?                       @relation(fields: [connectorResourceId], references: [id], onDelete: SetNull)
   callId                String?
@@ -235,6 +237,8 @@ model AgentMemoryProvenance {
   fileUploadId          String?
   memberChatMessageId   String?
   memberChatMessage     MemberChatMessage?                       @relation(fields: [memberChatMessageId], references: [id], onDelete: Cascade)
+  appInstallId          String?
+  appInstall            AppInstall?                              @relation(fields: [appInstallId], references: [id], onDelete: SetNull)
   quote                 String?
   observedAt            DateTime
   createdAt             DateTime                                 @default(now())
@@ -256,6 +260,7 @@ model AgentMemoryProvenance {
   @@index([codingSessionId])
   @@index([callId])
   @@index([fileUploadId])
+  @@index([appInstallId])
 }
 
 model AgentCodingSession {

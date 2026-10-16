@@ -19,8 +19,10 @@ import {
   ExternalReferenceRateLimited,
   ExternalReferenceUnavailable,
 } from "#schema/externalReferences/index";
+import { AppSecretsEncryption } from "#services/agentEnvironmentEncryption/appSecrets";
 import { knownGranolaTarget } from "#services/connectorResources/canonical";
 import { GranolaClient } from "#services/granola/index";
+import { openIntegrationSecrets } from "#services/integrations/secrets";
 import { granolaNoteReferenceDetails } from "#services/workspaceIntegrations/adapters/granola/note";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
 import { granolaNoteMaterial } from "./material";
@@ -77,6 +79,7 @@ export class GranolaReferences extends Effect.Service<GranolaReferences>()("Gran
     const db = yield* PrismaService;
     const granola = yield* GranolaClient;
     const integrations = yield* WorkspaceIntegrations;
+    const secrets = yield* AppSecretsEncryption;
 
     const loadNoteWithin = Effect.fn("GranolaReferences.loadNoteWithin")(function* ({
       orgId,
@@ -127,7 +130,11 @@ export class GranolaReferences extends Effect.Service<GranolaReferences>()("Gran
         Effect.provideService(PrismaService, db),
         Effect.orElseSucceed(() => validated),
       );
-      const apiKey = Redacted.make(auth.accessToken);
+      const { accessToken } = yield* openIntegrationSecrets(
+        { tier: "workspace", ownerId: orgId, provider: "Granola" },
+        { accessToken: auth.accessToken },
+      ).pipe(Effect.provideService(AppSecretsEncryption, secrets));
+      const apiKey = Redacted.make(accessToken);
       const failure = (error: GranolaError) => granolaReferenceFailure(error, now);
       const documentId =
         known.kind === "share"

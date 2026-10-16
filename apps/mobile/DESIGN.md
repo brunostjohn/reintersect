@@ -460,6 +460,13 @@ The circle screen opens with its banner running under the status bar (140pt belo
 - **Bodies:** labels above fields, helper and error under their field, one muted intro line at most, no card inside a card, no title or divider block repeating the header.
 - **Bottom sheets:** quick pickers without a header (emoji, reactions, photos) use bottom sheets with a 16pt top radius. The emoji picker is a SwiftUI sheet with a medium and a 90% detent that paints its own `GlassSurface` over a transparent presentation background, because iOS 26 turns a system sheet opaque at its tallest detent and the picker must stay Liquid Glass while searching. It draws its own grabber (the system one goes near-black in dark), its glass runs behind the home indicator, and the floating category bar sits above the bottom safe area (or above the keyboard). When it picks a reaction for a text selection it shows the quoted text as one muted line at the top.
 
+### App blocks
+- **Source:** every Block UI node copies its web component in `packages/tiptap-svelte/src/svelte/nodes/blockUi/`; block "primary" is the near-black `primary`, never violet.
+- **Before the row syncs:** the bordered `rounded-xl` frame with the block's title and its summary when the two differ, and no skeleton. A load or render failure adds one muted 12pt line with a 14pt `CircleAlert`.
+- **Closed blocks:** a lock line 6pt under the frame on the 16pt gutter: a 14pt `Lock` and "Closed" in 12.5pt muted text, then "· Reopen" as a medium `text-foreground/80` text button with a 36pt hit height, only for someone who may reopen it. Mirrors never show it.
+- **Feed previews:** blocks render as they do in the post but inert, under the preview's fade.
+- **App mentions:** the mention chip with the app's 14pt rounded-square `AppMark` (the `Blocks` glyph on `bg-muted` without an icon) and the stored label; it does not navigate anywhere.
+
 ### Empty, error and offline states
 - **Empty:** `EmptyState` is quiet and never bold: a centred stack with 64pt of vertical padding (24pt when compact), a 24pt tertiary lucide icon at 1.75 stroke (20pt compact), the message in regular 15pt muted text, an optional 13pt muted detail, and an optional small outline button, as on the web. Use it only for a whole screen or main feed that would otherwise be blank. Where an empty list is self-evident (settings lists, emoji, members, integrations, bookmarks) show nothing, or one muted line with no icon and no detail.
 - **Errors:** the same stack with a "Try again" action. **Offline:** a quiet state with the reason in muted text; a slim offline banner when cached content is still showing.

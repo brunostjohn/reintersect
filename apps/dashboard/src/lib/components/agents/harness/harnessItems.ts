@@ -20,6 +20,8 @@ import type {
 import { DYNAMIC_TOOL_PART_TYPE } from "@reintersect/database/agentTranscript";
 import { HARNESS_MODEL_PROVIDER } from "@reintersect/effect/schema";
 import { Array, Match, Option, pipe, Schema, Struct } from "effect";
+import { isAppBuilderToolPart } from "$lib/components/agents/appBuilder/appBuilderParts";
+import { integrationToolKindOf } from "$lib/components/agents/integrations/integrationToolParts";
 import { getCodingToolPart } from "$lib/components/agents/parts/codingActivity";
 import { codexAgentStep, sendMessageStep } from "./harnessAgentCalls";
 import { applyPatchPart, fileChangePart } from "./harnessCodexFiles";
@@ -169,6 +171,8 @@ const unknownToolParts = (context: HarnessToolContext): Mapped => {
   const { part } = context;
 
   if (OWN_CHAIN_TOOL_TYPES.has(part.type)) return Option.none();
+  if (Option.isSome(integrationToolKindOf(part.type))) return Option.none();
+  if (isAppBuilderToolPart(part)) return Option.none();
   if (!(isItemPreview(part) || part.providerExecuted === true)) return Option.none();
 
   return Option.some(fallbackStep(context));

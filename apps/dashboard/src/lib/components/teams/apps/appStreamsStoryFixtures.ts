@@ -80,6 +80,7 @@ export const storyStream = ({
     updatedAt: STORY_JOINED_AT,
     lastEventAt: STORY_NOW,
     eventCount: 12,
+    appInstallId: null,
     subscriptions:
       subscribed && lastSeenAt === null
         ? undefined

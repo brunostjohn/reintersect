@@ -443,6 +443,28 @@ describe("tiptapToDiscord", () => {
     );
   });
 
+  it("renders an app block as its linked title over its summary", () => {
+    const result = render(
+      documentNode([
+        {
+          type: "integrationBlock",
+          attrs: {
+            blockId: "block_deploy_web",
+            appId: "app_deploys",
+            blockType: "deploy",
+            title: "Deploy web",
+            summary: "Ships main to production after approval.",
+          },
+        },
+      ]),
+    );
+
+    expect(result.content).toBe(
+      message(`[**Deploy web**](<${VIEW_URL}>)\nShips main to production after approval.`),
+    );
+    expect(result.lossy).toBe(false);
+  });
+
   it("collapses unsupported nodes, drops placeholders and uses the lossy footer", () => {
     const result = render(
       documentNode([

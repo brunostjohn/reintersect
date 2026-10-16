@@ -1,0 +1,1071 @@
+{
+  "corpusVersion": "synthetic-2026-10-16",
+  "queries": [
+    {
+      "id": "syn-github-001",
+      "toolkit": "github",
+      "useCase": "list open pull requests waiting on my review",
+      "knownFields": "repo: acme/web",
+      "gold": [
+        "GITHUB_FIND_PULL_REQUESTS",
+        "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS",
+        "GITHUB_SEARCH_ISSUES"
+      ]
+    },
+    {
+      "id": "syn-github-002",
+      "toolkit": "github",
+      "useCase": "create an issue for the flaky checkout test with repro steps",
+      "knownFields": "repo: acme/web, labels: bug",
+      "gold": ["GITHUB_CREATE_AN_ISSUE"]
+    },
+    {
+      "id": "syn-github-003",
+      "toolkit": "github",
+      "useCase": "get pull request details and the list of changed files",
+      "knownFields": "repo: acme/api, pull_number: 482",
+      "gold": ["GITHUB_GET_A_PULL_REQUEST", "GITHUB_LIST_PULL_REQUESTS_FILES"]
+    },
+    {
+      "id": "syn-github-004",
+      "toolkit": "github",
+      "useCase": "leave an inline review comment on a specific line of the diff",
+      "knownFields": "pull_number: 311, path: src/auth.ts",
+      "gold": ["GITHUB_CREATE_A_REVIEW_COMMENT_FOR_A_PULL_REQUEST"]
+    },
+    {
+      "id": "syn-github-005",
+      "toolkit": "github",
+      "useCase": "approve the pull request with a short summary",
+      "knownFields": "pull_number: 77",
+      "gold": [
+        "GITHUB_CREATE_A_REVIEW_FOR_A_PULL_REQUEST",
+        "GITHUB_SUBMIT_A_REVIEW_FOR_A_PULL_REQUEST"
+      ]
+    },
+    {
+      "id": "syn-github-006",
+      "toolkit": "github",
+      "useCase": "why did the last ci run fail on main",
+      "knownFields": "repo: acme/web, branch: main",
+      "gold": [
+        "GITHUB_LIST_WORKFLOW_RUNS_FOR_A_REPOSITORY",
+        "GITHUB_LIST_JOBS_FOR_A_WORKFLOW_RUN",
+        "GITHUB_DOWNLOAD_JOB_LOGS_FOR_A_WORKFLOW_RUN"
+      ]
+    },
+    {
+      "id": "syn-github-007",
+      "toolkit": "github",
+      "useCase": "rerun only the failed jobs from a workflow run",
+      "knownFields": "run_id: 9912",
+      "gold": ["GITHUB_RE_RUN_FAILED_JOBS_FROM_A_WORKFLOW_RUN"]
+    },
+    {
+      "id": "syn-github-008",
+      "toolkit": "github",
+      "useCase": "trigger the deploy workflow manually on the release branch",
+      "knownFields": "workflow: deploy.yml, ref: release/2.3",
+      "gold": ["GITHUB_CREATE_A_WORKFLOW_DISPATCH_EVENT"]
+    },
+    {
+      "id": "syn-github-009",
+      "toolkit": "github",
+      "useCase": "get the latest release and its notes",
+      "knownFields": "repo: acme/cli",
+      "gold": ["GITHUB_GET_THE_LATEST_RELEASE"]
+    },
+    {
+      "id": "syn-github-010",
+      "toolkit": "github",
+      "useCase": "draft release notes for the changes since the last tag",
+      "knownFields": "tag_name: v2.4.0, previous_tag_name: v2.3.0",
+      "gold": ["GITHUB_GENERATE_RELEASE_NOTES"]
+    },
+    {
+      "id": "syn-github-011",
+      "toolkit": "github",
+      "useCase": "publish a new release v2.4.0 from main",
+      "gold": ["GITHUB_CREATE_A_RELEASE"]
+    },
+    {
+      "id": "syn-github-012",
+      "toolkit": "github",
+      "useCase": "check the branch protection rules on main",
+      "knownFields": "repo: acme/web",
+      "gold": ["GITHUB_GET_BRANCH_PROTECTION", "GITHUB_GET_RULES_FOR_A_BRANCH"]
+    },
+    {
+      "id": "syn-github-013",
+      "toolkit": "github",
+      "useCase": "require two approving reviews before anything merges into main",
+      "gold": ["GITHUB_UPDATE_BRANCH_PROTECTION", "GITHUB_UPDATE_PULL_REQUEST_REVIEW_PROTECTION"]
+    },
+    {
+      "id": "syn-github-014",
+      "toolkit": "github",
+      "useCase": "create a secret gist with this sql snippet",
+      "gold": ["GITHUB_CREATE_A_GIST"]
+    },
+    {
+      "id": "syn-github-015",
+      "toolkit": "github",
+      "useCase": "list check runs for the head commit of my branch",
+      "knownFields": "ref: feature/billing",
+      "gold": ["GITHUB_LIST_CHECK_RUNS_FOR_A_REF"]
+    },
+    {
+      "id": "syn-github-016",
+      "toolkit": "github",
+      "useCase": "search the codebase for where the rate limiter is configured",
+      "knownFields": "org: acme",
+      "gold": ["GITHUB_SEARCH_CODE", "GITHUB_SEARCH_CODE_ALL_PAGES"]
+    },
+    {
+      "id": "syn-github-017",
+      "toolkit": "github",
+      "useCase": "read package.json from the default branch",
+      "knownFields": "repo: acme/web, path: package.json",
+      "gold": ["GITHUB_GET_REPOSITORY_CONTENT", "GITHUB_GET_RAW_REPOSITORY_CONTENT"]
+    },
+    {
+      "id": "syn-github-018",
+      "toolkit": "github",
+      "useCase": "compare main against the release branch and list the commits",
+      "knownFields": "base: release/2.3, head: main",
+      "gold": ["GITHUB_COMPARE_TWO_COMMITS"]
+    },
+    {
+      "id": "syn-github-019",
+      "toolkit": "github",
+      "useCase": "squash merge the pull request",
+      "knownFields": "pull_number: 482, merge_method: squash",
+      "gold": ["GITHUB_MERGE_A_PULL_REQUEST"]
+    },
+    {
+      "id": "syn-github-020",
+      "toolkit": "github",
+      "useCase": "request a review from the platform team on my pr",
+      "knownFields": "pull_number: 519, team: platform",
+      "gold": ["GITHUB_REQUEST_REVIEWERS_FOR_A_PULL_REQUEST", "GITHUB_REQUEST_REVIEWERS"]
+    },
+    {
+      "id": "syn-github-021",
+      "toolkit": "github",
+      "useCase": "comment on the issue that the fix shipped",
+      "knownFields": "issue_number: 1203",
+      "gold": ["GITHUB_CREATE_AN_ISSUE_COMMENT"]
+    },
+    {
+      "id": "syn-github-022",
+      "toolkit": "github",
+      "useCase": "add the needs-triage label to the new bug report",
+      "knownFields": "issue_number: 1301",
+      "gold": ["GITHUB_ADD_LABELS_TO_AN_ISSUE", "GITHUB_SET_LABELS_FOR_AN_ISSUE"]
+    },
+    {
+      "id": "syn-github-023",
+      "toolkit": "github",
+      "useCase": "close the stale issue as not planned",
+      "knownFields": "issue_number: 877",
+      "gold": ["GITHUB_UPDATE_AN_ISSUE", "GITHUB_CLOSE_ISSUE"]
+    },
+    {
+      "id": "syn-github-024",
+      "toolkit": "github",
+      "useCase": "list issues assigned to me across all repos",
+      "gold": ["GITHUB_LIST_ISSUES_ASSIGNED_TO_THE_AUTHENTICATED_USER"]
+    },
+    {
+      "id": "syn-github-025",
+      "toolkit": "github",
+      "useCase": "create a hotfix branch off main",
+      "knownFields": "branch: hotfix/login-loop",
+      "gold": ["GITHUB_CREATE_BRANCH"]
+    },
+    {
+      "id": "syn-github-026",
+      "toolkit": "github",
+      "useCase": "commit an updated readme to the docs branch",
+      "knownFields": "path: README.md, branch: docs",
+      "gold": ["GITHUB_CREATE_OR_UPDATE_FILE_CONTENTS", "GITHUB_COMMIT_MULTIPLE_FILES"]
+    },
+    {
+      "id": "syn-github-027",
+      "toolkit": "github",
+      "useCase": "who reviewed this pull request and what did they say",
+      "knownFields": "pull_number: 455",
+      "gold": [
+        "GITHUB_LIST_REVIEWS_FOR_A_PULL_REQUEST",
+        "GITHUB_LIST_REVIEW_COMMENTS_ON_A_PULL_REQUEST"
+      ]
+    },
+    {
+      "id": "syn-github-028",
+      "toolkit": "github",
+      "useCase": "which pull request introduced this commit",
+      "knownFields": "commit_sha: abc1234",
+      "gold": ["GITHUB_LIST_PULL_REQUESTS_ASSOCIATED_WITH_A_COMMIT"]
+    },
+    {
+      "id": "syn-github-029",
+      "toolkit": "github",
+      "useCase": "download the build artifact from the last nightly run",
+      "knownFields": "workflow: nightly.yml",
+      "gold": [
+        "GITHUB_LIST_WORKFLOW_RUN_ARTIFACTS",
+        "GITHUB_DOWNLOAD_AN_ARTIFACT",
+        "GITHUB_LIST_ARTIFACTS_FOR_A_REPOSITORY"
+      ]
+    },
+    {
+      "id": "syn-github-030",
+      "toolkit": "github",
+      "useCase": "list the repos i have access to",
+      "gold": ["GITHUB_LIST_REPOSITORIES_FOR_THE_AUTHENTICATED_USER"]
+    },
+    {
+      "id": "syn-github-031",
+      "toolkit": "github",
+      "useCase": "find the open bug about login timeouts and post it to the eng alerts channel in slack",
+      "knownFields": "channel: #eng-alerts",
+      "gold": [
+        "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS",
+        "GITHUB_SEARCH_ISSUES",
+        "SLACK_SEND_MESSAGE"
+      ]
+    },
+    {
+      "id": "syn-github-032",
+      "toolkit": "github",
+      "useCase": "rerun the check that timed out",
+      "knownFields": "check_run_id: 77120",
+      "gold": ["GITHUB_REREQUEST_A_CHECK_RUN"]
+    },
+    {
+      "id": "syn-slack-001",
+      "toolkit": "slack",
+      "useCase": "send a message to #eng-alerts summarizing the outage",
+      "knownFields": "channel: #eng-alerts",
+      "gold": ["SLACK_SEND_MESSAGE"]
+    },
+    {
+      "id": "syn-slack-002",
+      "toolkit": "slack",
+      "useCase": "search slack messages about the pricing migration from last week",
+      "gold": ["SLACK_SEARCH_MESSAGES", "SLACK_SEARCH_ALL"]
+    },
+    {
+      "id": "syn-slack-003",
+      "toolkit": "slack",
+      "useCase": "fetch the full thread under the deploy announcement",
+      "knownFields": "channel: C0123ABCD, thread_ts: 1726000000.000100",
+      "gold": ["SLACK_FETCH_MESSAGE_THREAD_FROM_A_CONVERSATION"]
+    },
+    {
+      "id": "syn-slack-004",
+      "toolkit": "slack",
+      "useCase": "get recent messages from the product channel",
+      "knownFields": "channel: #product",
+      "gold": ["SLACK_FETCH_CONVERSATION_HISTORY"]
+    },
+    {
+      "id": "syn-slack-005",
+      "toolkit": "slack",
+      "useCase": "list all public channels in the workspace",
+      "gold": ["SLACK_LIST_ALL_CHANNELS", "SLACK_LIST_CONVERSATIONS", "SLACK_FIND_CHANNELS"]
+    },
+    {
+      "id": "syn-slack-006",
+      "toolkit": "slack",
+      "useCase": "find a slack user by their email address",
+      "knownFields": "email: <member email>",
+      "gold": ["SLACK_FIND_USER_BY_EMAIL_ADDRESS"]
+    },
+    {
+      "id": "syn-slack-007",
+      "toolkit": "slack",
+      "useCase": "schedule a message for tomorrow at 9am in standup",
+      "knownFields": "channel: #standup",
+      "gold": ["SLACK_SCHEDULE_MESSAGE"]
+    },
+    {
+      "id": "syn-slack-008",
+      "toolkit": "slack",
+      "useCase": "react with a checkmark to the release message",
+      "knownFields": "name: white_check_mark, timestamp: 1726000123.000200",
+      "gold": ["SLACK_ADD_REACTION_TO_AN_ITEM"]
+    },
+    {
+      "id": "syn-slack-009",
+      "toolkit": "slack",
+      "useCase": "edit the message i posted earlier to fix a typo",
+      "knownFields": "ts: 1726000123.000200",
+      "gold": ["SLACK_UPDATES_A_SLACK_MESSAGE"]
+    },
+    {
+      "id": "syn-slack-010",
+      "toolkit": "slack",
+      "useCase": "dm the on-call engineer about the failing job",
+      "gold": ["SLACK_SEND_MESSAGE", "SLACK_OPEN_DM"]
+    },
+    {
+      "id": "syn-slack-011",
+      "toolkit": "slack",
+      "useCase": "create a new channel for the q4 launch",
+      "knownFields": "name: launch-q4",
+      "gold": ["SLACK_CREATE_CHANNEL"]
+    },
+    {
+      "id": "syn-slack-012",
+      "toolkit": "slack",
+      "useCase": "set the channel topic to the current incident status",
+      "gold": ["SLACK_SET_THE_TOPIC_OF_A_CONVERSATION"]
+    },
+    {
+      "id": "syn-slack-013",
+      "toolkit": "slack",
+      "useCase": "upload the csv report to the finance channel",
+      "gold": ["SLACK_UPLOAD_OR_CREATE_A_FILE_IN_SLACK"]
+    },
+    {
+      "id": "syn-slack-014",
+      "toolkit": "slack",
+      "useCase": "get a permalink to that message so i can share it",
+      "gold": ["SLACK_RETRIEVE_MESSAGE_PERMALINK_URL"]
+    },
+    {
+      "id": "syn-slack-015",
+      "toolkit": "slack",
+      "useCase": "who is in the design channel",
+      "knownFields": "channel: #design",
+      "gold": ["SLACK_RETRIEVE_CONVERSATION_MEMBERS_LIST"]
+    },
+    {
+      "id": "syn-slack-016",
+      "toolkit": "slack",
+      "useCase": "catch me up on unread messages in my channels",
+      "gold": ["SLACK_LIST_UNREAD_CHANNEL_MESSAGES"]
+    },
+    {
+      "id": "syn-linear-001",
+      "toolkit": "linear",
+      "useCase": "get a linear issue by identifier with description and comments",
+      "knownFields": "issue_key: ENG-142",
+      "gold": ["LINEAR_GET_LINEAR_ISSUE"]
+    },
+    {
+      "id": "syn-linear-002",
+      "toolkit": "linear",
+      "useCase": "search linear issues mentioning stripe webhooks",
+      "gold": ["LINEAR_SEARCH_ISSUES"]
+    },
+    {
+      "id": "syn-linear-003",
+      "toolkit": "linear",
+      "useCase": "create a linear ticket for the onboarding copy bug",
+      "knownFields": "team: Growth, priority: high",
+      "gold": ["LINEAR_CREATE_LINEAR_ISSUE"]
+    },
+    {
+      "id": "syn-linear-004",
+      "toolkit": "linear",
+      "useCase": "move the issue to in progress and assign it to me",
+      "knownFields": "issue_key: ENG-142",
+      "gold": ["LINEAR_UPDATE_ISSUE"]
+    },
+    {
+      "id": "syn-linear-005",
+      "toolkit": "linear",
+      "useCase": "list my open issues",
+      "gold": ["LINEAR_LIST_LINEAR_ISSUES", "LINEAR_SEARCH_ISSUES"]
+    },
+    {
+      "id": "syn-linear-006",
+      "toolkit": "linear",
+      "useCase": "comment on the ticket that the patch is deployed",
+      "knownFields": "issue_key: OPS-77",
+      "gold": ["LINEAR_CREATE_LINEAR_COMMENT"]
+    },
+    {
+      "id": "syn-linear-007",
+      "toolkit": "linear",
+      "useCase": "what projects is the platform team working on",
+      "gold": ["LINEAR_LIST_LINEAR_PROJECTS"]
+    },
+    {
+      "id": "syn-linear-008",
+      "toolkit": "linear",
+      "useCase": "post a weekly project update for the billing revamp",
+      "gold": ["LINEAR_CREATE_PROJECT_UPDATE"]
+    },
+    {
+      "id": "syn-linear-009",
+      "toolkit": "linear",
+      "useCase": "list the workflow states for the design team",
+      "gold": ["LINEAR_LIST_LINEAR_STATES"]
+    },
+    {
+      "id": "syn-linear-010",
+      "toolkit": "linear",
+      "useCase": "mark one issue as blocked by another",
+      "knownFields": "issue_key: ENG-201, blocked_by: ENG-198",
+      "gold": ["LINEAR_CREATE_LINEAR_ISSUE_RELATION"]
+    },
+    {
+      "id": "syn-linear-011",
+      "toolkit": "linear",
+      "useCase": "find the team id for the mobile team",
+      "gold": ["LINEAR_LIST_LINEAR_TEAMS"]
+    },
+    {
+      "id": "syn-linear-012",
+      "toolkit": "linear",
+      "useCase": "add a beta milestone to the search project",
+      "gold": ["LINEAR_CREATE_PROJECT_MILESTONE"]
+    },
+    {
+      "id": "syn-linear-013",
+      "toolkit": "linear",
+      "useCase": "run a graphql query to count issues per assignee",
+      "gold": ["LINEAR_RUN_QUERY_OR_MUTATION"]
+    },
+    {
+      "id": "syn-linear-014",
+      "toolkit": "linear",
+      "useCase": "archive the duplicate issue",
+      "knownFields": "issue_key: ENG-310",
+      "gold": ["LINEAR_ARCHIVE_ISSUE"]
+    },
+    {
+      "id": "syn-linear-015",
+      "toolkit": "linear",
+      "useCase": "which cycle is active for the core team right now",
+      "gold": ["LINEAR_GET_CYCLES_BY_TEAM_ID", "LINEAR_LIST_LINEAR_CYCLES"]
+    },
+    {
+      "id": "syn-gmail-001",
+      "toolkit": "gmail",
+      "useCase": "send an email to the customer with the incident summary",
+      "gold": ["GMAIL_SEND_EMAIL"]
+    },
+    {
+      "id": "syn-gmail-002",
+      "toolkit": "gmail",
+      "useCase": "find emails from the vendor about the contract renewal",
+      "knownFields": "query: from:<vendor domain> renewal",
+      "gold": ["GMAIL_FETCH_EMAILS"]
+    },
+    {
+      "id": "syn-gmail-003",
+      "toolkit": "gmail",
+      "useCase": "draft a reply to the latest message in this thread",
+      "knownFields": "thread_id: <thread id>",
+      "gold": ["GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_REPLY_TO_THREAD"]
+    },
+    {
+      "id": "syn-gmail-004",
+      "toolkit": "gmail",
+      "useCase": "reply to the thread confirming the meeting time",
+      "gold": ["GMAIL_REPLY_TO_THREAD"]
+    },
+    {
+      "id": "syn-gmail-005",
+      "toolkit": "gmail",
+      "useCase": "get the full body of a specific email",
+      "knownFields": "message_id: <message id>",
+      "gold": ["GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID"]
+    },
+    {
+      "id": "syn-gmail-006",
+      "toolkit": "gmail",
+      "useCase": "download the pdf attachment from the invoice email",
+      "gold": ["GMAIL_GET_ATTACHMENT"]
+    },
+    {
+      "id": "syn-gmail-007",
+      "toolkit": "gmail",
+      "useCase": "label all newsletters from last month as read later",
+      "gold": ["GMAIL_BATCH_MODIFY_MESSAGES", "GMAIL_ADD_LABEL_TO_EMAIL"]
+    },
+    {
+      "id": "syn-gmail-008",
+      "toolkit": "gmail",
+      "useCase": "create a filter that archives notifications from github",
+      "gold": ["GMAIL_CREATE_FILTER"]
+    },
+    {
+      "id": "syn-gmail-009",
+      "toolkit": "gmail",
+      "useCase": "check unread emails from today",
+      "gold": ["GMAIL_FETCH_EMAILS"]
+    },
+    {
+      "id": "syn-gmail-010",
+      "toolkit": "gmail",
+      "useCase": "forward the receipt to accounting",
+      "gold": ["GMAIL_FORWARD_MESSAGE"]
+    },
+    {
+      "id": "syn-gmail-011",
+      "toolkit": "gmail",
+      "useCase": "list my gmail labels",
+      "gold": ["GMAIL_LIST_LABELS"]
+    },
+    {
+      "id": "syn-gmail-012",
+      "toolkit": "gmail",
+      "useCase": "turn on my out of office reply until monday",
+      "gold": ["GMAIL_UPDATE_VACATION_SETTINGS"]
+    },
+    {
+      "id": "syn-gmail-013",
+      "toolkit": "gmail",
+      "useCase": "look up a contact's email address by name",
+      "gold": ["GMAIL_SEARCH_PEOPLE", "GMAIL_GET_CONTACTS"]
+    },
+    {
+      "id": "syn-gmail-014",
+      "toolkit": "gmail",
+      "useCase": "move the phishing email to trash",
+      "gold": ["GMAIL_MOVE_TO_TRASH"]
+    },
+    {
+      "id": "syn-notion-001",
+      "toolkit": "notion",
+      "useCase": "search notion for the q3 planning doc",
+      "gold": ["NOTION_SEARCH_NOTION_PAGE"]
+    },
+    {
+      "id": "syn-notion-002",
+      "toolkit": "notion",
+      "useCase": "create a notion page with the meeting notes under the team wiki",
+      "knownFields": "parent_page: Team Wiki",
+      "gold": ["NOTION_CREATE_NOTION_PAGE"]
+    },
+    {
+      "id": "syn-notion-003",
+      "toolkit": "notion",
+      "useCase": "read the full contents of a notion page",
+      "knownFields": "page_id: <page id>",
+      "gold": [
+        "NOTION_FETCH_ALL_BLOCK_CONTENTS",
+        "NOTION_GET_PAGE_MARKDOWN",
+        "NOTION_FETCH_BLOCK_CONTENTS"
+      ]
+    },
+    {
+      "id": "syn-notion-004",
+      "toolkit": "notion",
+      "useCase": "append a summary section to the end of the doc",
+      "gold": ["NOTION_ADD_MULTIPLE_PAGE_CONTENT", "NOTION_APPEND_TEXT_BLOCKS"]
+    },
+    {
+      "id": "syn-notion-005",
+      "toolkit": "notion",
+      "useCase": "query the roadmap database for items due this month",
+      "gold": [
+        "NOTION_QUERY_DATABASE_WITH_FILTER",
+        "NOTION_QUERY_DATABASE",
+        "NOTION_QUERY_DATA_SOURCE"
+      ]
+    },
+    {
+      "id": "syn-notion-006",
+      "toolkit": "notion",
+      "useCase": "add a row to the bug tracker database",
+      "gold": ["NOTION_INSERT_ROW_DATABASE", "NOTION_INSERT_ROW_FROM_NL"]
+    },
+    {
+      "id": "syn-notion-007",
+      "toolkit": "notion",
+      "useCase": "update the status of a task row to done",
+      "gold": ["NOTION_UPDATE_ROW_DATABASE"]
+    },
+    {
+      "id": "syn-notion-008",
+      "toolkit": "notion",
+      "useCase": "leave a comment on the spec page asking for review",
+      "gold": ["NOTION_CREATE_COMMENT"]
+    },
+    {
+      "id": "syn-notion-009",
+      "toolkit": "notion",
+      "useCase": "get the schema of the customers database",
+      "gold": ["NOTION_FETCH_DATABASE"]
+    },
+    {
+      "id": "syn-notion-010",
+      "toolkit": "notion",
+      "useCase": "archive the old onboarding page",
+      "gold": ["NOTION_ARCHIVE_NOTION_PAGE"]
+    },
+    {
+      "id": "syn-notion-011",
+      "toolkit": "notion",
+      "useCase": "list everyone in the notion workspace",
+      "gold": ["NOTION_LIST_USERS"]
+    },
+    {
+      "id": "syn-notion-012",
+      "toolkit": "notion",
+      "useCase": "duplicate the sprint template page",
+      "gold": ["NOTION_DUPLICATE_PAGE"]
+    },
+    {
+      "id": "syn-googlecalendar-001",
+      "toolkit": "googlecalendar",
+      "useCase": "create a 30 minute meeting with the design team tomorrow afternoon",
+      "gold": ["GOOGLECALENDAR_CREATE_EVENT"]
+    },
+    {
+      "id": "syn-googlecalendar-002",
+      "toolkit": "googlecalendar",
+      "useCase": "what's on my calendar today",
+      "gold": [
+        "GOOGLECALENDAR_EVENTS_LIST",
+        "GOOGLECALENDAR_FIND_EVENT",
+        "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS"
+      ]
+    },
+    {
+      "id": "syn-googlecalendar-003",
+      "toolkit": "googlecalendar",
+      "useCase": "find a free slot for everyone next week",
+      "knownFields": "attendees: 3",
+      "gold": ["GOOGLECALENDAR_FIND_FREE_SLOTS", "GOOGLECALENDAR_FREE_BUSY_QUERY"]
+    },
+    {
+      "id": "syn-googlecalendar-004",
+      "toolkit": "googlecalendar",
+      "useCase": "move my 1:1 to thursday at 2pm",
+      "gold": ["GOOGLECALENDAR_UPDATE_EVENT", "GOOGLECALENDAR_PATCH_EVENT"]
+    },
+    {
+      "id": "syn-googlecalendar-005",
+      "toolkit": "googlecalendar",
+      "useCase": "cancel the friday standup",
+      "gold": ["GOOGLECALENDAR_DELETE_EVENT"]
+    },
+    {
+      "id": "syn-googlecalendar-006",
+      "toolkit": "googlecalendar",
+      "useCase": "find the event called quarterly review",
+      "knownFields": "query: quarterly review",
+      "gold": ["GOOGLECALENDAR_FIND_EVENT"]
+    },
+    {
+      "id": "syn-googlecalendar-007",
+      "toolkit": "googlecalendar",
+      "useCase": "add a video link and an agenda to the kickoff event",
+      "gold": ["GOOGLECALENDAR_PATCH_EVENT", "GOOGLECALENDAR_UPDATE_EVENT"]
+    },
+    {
+      "id": "syn-googlecalendar-008",
+      "toolkit": "googlecalendar",
+      "useCase": "remove an attendee from the planning meeting",
+      "gold": ["GOOGLECALENDAR_REMOVE_ATTENDEE"]
+    },
+    {
+      "id": "syn-googlecalendar-009",
+      "toolkit": "googlecalendar",
+      "useCase": "list all calendars i can see",
+      "gold": ["GOOGLECALENDAR_LIST_CALENDARS"]
+    },
+    {
+      "id": "syn-googlecalendar-010",
+      "toolkit": "googlecalendar",
+      "useCase": "quick add lunch with the vendor on wednesday at noon",
+      "gold": ["GOOGLECALENDAR_QUICK_ADD", "GOOGLECALENDAR_CREATE_EVENT"]
+    },
+    {
+      "id": "syn-googlecalendar-011",
+      "toolkit": "googlecalendar",
+      "useCase": "show every instance of the recurring retro this quarter",
+      "gold": ["GOOGLECALENDAR_EVENTS_INSTANCES"]
+    },
+    {
+      "id": "syn-googlecalendar-012",
+      "toolkit": "googlecalendar",
+      "useCase": "check if the ops team is busy friday morning",
+      "gold": ["GOOGLECALENDAR_FREE_BUSY_QUERY", "GOOGLECALENDAR_FIND_FREE_SLOTS"]
+    },
+    {
+      "id": "syn-googledrive-001",
+      "toolkit": "googledrive",
+      "useCase": "find the board deck in google drive",
+      "knownFields": "name contains: board deck",
+      "gold": ["GOOGLEDRIVE_FIND_FILE"]
+    },
+    {
+      "id": "syn-googledrive-002",
+      "toolkit": "googledrive",
+      "useCase": "download the contract pdf from drive",
+      "knownFields": "file_id: <file id>",
+      "gold": ["GOOGLEDRIVE_DOWNLOAD_FILE"]
+    },
+    {
+      "id": "syn-googledrive-003",
+      "toolkit": "googledrive",
+      "useCase": "upload this csv to the finance folder",
+      "gold": ["GOOGLEDRIVE_UPLOAD_FILE"]
+    },
+    {
+      "id": "syn-googledrive-004",
+      "toolkit": "googledrive",
+      "useCase": "create a folder for the q4 offsite",
+      "gold": ["GOOGLEDRIVE_CREATE_FOLDER"]
+    },
+    {
+      "id": "syn-googledrive-005",
+      "toolkit": "googledrive",
+      "useCase": "share the roadmap doc with a teammate as editor",
+      "gold": ["GOOGLEDRIVE_CREATE_PERMISSION"]
+    },
+    {
+      "id": "syn-googledrive-006",
+      "toolkit": "googledrive",
+      "useCase": "read the values from the budget spreadsheet tab",
+      "knownFields": "range: Budget!A1:F50",
+      "gold": [
+        "GOOGLEDRIVE_GET_SPREADSHEET_VALUES",
+        "GOOGLEDRIVE_READ_SPREADSHEET_VALUES",
+        "GOOGLEDRIVE_BATCH_GET_SPREADSHEET_VALUES"
+      ]
+    },
+    {
+      "id": "syn-googledrive-007",
+      "toolkit": "googledrive",
+      "useCase": "export the google doc as a pdf",
+      "gold": ["GOOGLEDRIVE_EXPORT_GOOGLE_WORKSPACE_FILE"]
+    },
+    {
+      "id": "syn-googledrive-008",
+      "toolkit": "googledrive",
+      "useCase": "move the draft into the archive folder",
+      "gold": ["GOOGLEDRIVE_MOVE_FILE"]
+    },
+    {
+      "id": "syn-googledrive-009",
+      "toolkit": "googledrive",
+      "useCase": "who has access to this file",
+      "knownFields": "file_id: <file id>",
+      "gold": ["GOOGLEDRIVE_LIST_PERMISSIONS"]
+    },
+    {
+      "id": "syn-googledrive-010",
+      "toolkit": "googledrive",
+      "useCase": "list comments left on the proposal doc",
+      "gold": ["GOOGLEDRIVE_LIST_COMMENTS"]
+    },
+    {
+      "id": "syn-googledrive-011",
+      "toolkit": "googledrive",
+      "useCase": "create a text file with the release checklist",
+      "gold": ["GOOGLEDRIVE_CREATE_FILE_FROM_TEXT"]
+    },
+    {
+      "id": "syn-googledrive-012",
+      "toolkit": "googledrive",
+      "useCase": "find the folder named customer research",
+      "gold": ["GOOGLEDRIVE_FIND_FOLDER"]
+    },
+    {
+      "id": "syn-sentry-001",
+      "toolkit": "sentry",
+      "useCase": "which sentry issues had the most events this week",
+      "gold": ["SENTRY_LIST_AN_ORGANIZATIONS_ISSUES", "SENTRY_RETRIEVE_PROJECT_ISSUES_LIST"]
+    },
+    {
+      "id": "syn-sentry-002",
+      "toolkit": "sentry",
+      "useCase": "fetch the latest event and stack trace for a sentry issue",
+      "knownFields": "issue_id: 4512",
+      "gold": [
+        "SENTRY_RETRIEVE_ISSUE_EVENTS_BY_ID",
+        "SENTRY_FETCH_ISSUE_EVENT_BY_ID",
+        "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS"
+      ]
+    },
+    {
+      "id": "syn-sentry-003",
+      "toolkit": "sentry",
+      "useCase": "get sentry issue details by short id",
+      "knownFields": "short_id: WEB-3F2",
+      "gold": ["SENTRY_RETRIEVE_SHORT_ID_FOR_ORGANIZATION", "SENTRY_GET_ORGANIZATION_ISSUE_DETAILS"]
+    },
+    {
+      "id": "syn-sentry-004",
+      "toolkit": "sentry",
+      "useCase": "resolve the sentry issue now that the fix is out",
+      "knownFields": "issue_id: 4512",
+      "gold": [
+        "SENTRY_UPDATE_ISSUE_ATTRIBUTES_IN_ORGANIZATION",
+        "SENTRY_UPDATE_PROJECT_ISSUE_STATUS_AND_DETAILS",
+        "SENTRY_BULK_MUTATE_AN_ORGANIZATIONS_ISSUES"
+      ]
+    },
+    {
+      "id": "syn-sentry-005",
+      "toolkit": "sentry",
+      "useCase": "list unresolved errors in the api project",
+      "knownFields": "project: api",
+      "gold": ["SENTRY_RETRIEVE_PROJECT_ISSUES_LIST", "SENTRY_LIST_AN_ORGANIZATIONS_ISSUES"]
+    },
+    {
+      "id": "syn-sentry-006",
+      "toolkit": "sentry",
+      "useCase": "which browsers are hitting this error",
+      "knownFields": "issue_id: 4512, tag: browser",
+      "gold": [
+        "SENTRY_LIST_A_TAGS_VALUES_FOR_AN_ISSUE",
+        "SENTRY_FETCH_TAG_VALUES_FOR_ISSUE",
+        "SENTRY_RETRIEVE_ISSUE_TAG_DETAILS"
+      ]
+    },
+    {
+      "id": "syn-sentry-007",
+      "toolkit": "sentry",
+      "useCase": "list recent releases for the web project",
+      "gold": ["SENTRY_LIST_ORGANIZATION_RELEASES"]
+    },
+    {
+      "id": "syn-sentry-008",
+      "toolkit": "sentry",
+      "useCase": "query error counts per hour for the last day",
+      "gold": [
+        "SENTRY_QUERY_EXPLORE_EVENTS_IN_TIMESERIES_FORMAT",
+        "SENTRY_GET_PROJECT_EVENT_STATS",
+        "SENTRY_RETRIEVE_ORGANIZATION_EVENTS"
+      ]
+    },
+    {
+      "id": "syn-sentry-009",
+      "toolkit": "sentry",
+      "useCase": "show the alert rules configured for checkout",
+      "gold": [
+        "SENTRY_FETCH_ORGANIZATION_ALERT_RULES",
+        "SENTRY_RETRIEVE_PROJECT_RULES_BY_ORG_AND_PROJECT_ID"
+      ]
+    },
+    {
+      "id": "syn-sentry-010",
+      "toolkit": "sentry",
+      "useCase": "list the projects in our sentry org",
+      "gold": ["SENTRY_RETRIEVE_ORGANIZATION_PROJECTS", "SENTRY_GET_PROJECT_LIST"]
+    },
+    {
+      "id": "syn-sentry-011",
+      "toolkit": "sentry",
+      "useCase": "check the cron monitor check-ins for the nightly job",
+      "gold": ["SENTRY_RETRIEVE_MONITOR_CHECKINS", "SENTRY_RETRIEVE_MONITOR_CHECKINS_BY_ORG"]
+    },
+    {
+      "id": "syn-sentry-012",
+      "toolkit": "sentry",
+      "useCase": "ask seer to propose a fix for this issue",
+      "knownFields": "issue_id: 4512",
+      "gold": ["SENTRY_START_SEER_ISSUE_FIX"]
+    },
+    {
+      "id": "syn-posthog-001",
+      "toolkit": "posthog",
+      "useCase": "run a hogql query to count signups by day this month",
+      "knownFields": "project_id: <project id>",
+      "gold": ["POSTHOG_CREATE_QUERY_IN_PROJECT_BY_ID"]
+    },
+    {
+      "id": "syn-posthog-002",
+      "toolkit": "posthog",
+      "useCase": "list all posthog projects i can access",
+      "gold": [
+        "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS",
+        "POSTHOG_LIST_ORGANIZATION_PROJECTS"
+      ]
+    },
+    {
+      "id": "syn-posthog-003",
+      "toolkit": "posthog",
+      "useCase": "check whether the new onboarding feature flag is enabled",
+      "knownFields": "flag_key: new-onboarding",
+      "gold": [
+        "POSTHOG_GET_FEATURE_FLAG_DETAILS",
+        "POSTHOG_LIST_AND_MANAGE_PROJECT_FEATURE_FLAGS",
+        "POSTHOG_GET_FEATURE_FLAG_STATUS"
+      ]
+    },
+    {
+      "id": "syn-posthog-004",
+      "toolkit": "posthog",
+      "useCase": "roll the checkout flag out to 50 percent of users",
+      "gold": ["POSTHOG_UPDATE_FEATURE_FLAG", "POSTHOG_PATCH_PROJECT_FEATURE_FLAG"]
+    },
+    {
+      "id": "syn-posthog-005",
+      "toolkit": "posthog",
+      "useCase": "create a feature flag for the beta search ui",
+      "gold": ["POSTHOG_CREATE_FEATURE_FLAG"]
+    },
+    {
+      "id": "syn-posthog-006",
+      "toolkit": "posthog",
+      "useCase": "get the results of the pricing page experiment",
+      "gold": ["POSTHOG_RETRIEVE_PROJECT_EXPERIMENT_RESULTS", "POSTHOG_GET_EXPERIMENT_DETAILS"]
+    },
+    {
+      "id": "syn-posthog-007",
+      "toolkit": "posthog",
+      "useCase": "list dashboards in the product analytics project",
+      "gold": ["POSTHOG_LIST_PROJECT_DASHBOARDS"]
+    },
+    {
+      "id": "syn-posthog-008",
+      "toolkit": "posthog",
+      "useCase": "find recordings of users who hit the checkout error",
+      "gold": ["POSTHOG_LIST_PROJECT_SESSION_RECORDINGS"]
+    },
+    {
+      "id": "syn-posthog-009",
+      "toolkit": "posthog",
+      "useCase": "list saved insights about retention",
+      "gold": ["POSTHOG_RETRIEVE_PROJECT_INSIGHTS_WITH_PAGINATION"]
+    },
+    {
+      "id": "syn-posthog-010",
+      "toolkit": "posthog",
+      "useCase": "look up a person by distinct id and their properties",
+      "knownFields": "distinct_id: <distinct id>",
+      "gold": [
+        "POSTHOG_LIST_OR_DELETE_PERSONS_WITH_OPTIONAL_FILTERS",
+        "POSTHOG_RETRIEVE_PERSON_DETAILS_BY_ID"
+      ]
+    },
+    {
+      "id": "syn-posthog-011",
+      "toolkit": "posthog",
+      "useCase": "add an annotation for today's deploy",
+      "gold": ["POSTHOG_MANAGE_PROJECT_ANNOTATIONS", "POSTHOG_LIST_AND_MANAGE_PROJECT_ANNOTATIONS"]
+    },
+    {
+      "id": "syn-posthog-012",
+      "toolkit": "posthog",
+      "useCase": "summarize responses to the nps survey",
+      "gold": ["POSTHOG_SUMMARIZE_SURVEY_RESPONSES", "POSTHOG_GET_SURVEY_RESPONSE_STATISTICS"]
+    },
+    {
+      "id": "syn-posthog-013",
+      "toolkit": "posthog",
+      "useCase": "which events are tracked in this project",
+      "gold": ["POSTHOG_GET_EVENT_DEFINITIONS"]
+    },
+    {
+      "id": "syn-mcp-001",
+      "toolkit": "atlassian",
+      "useCase": "get the jira ticket with its comments",
+      "knownFields": "issue_key: ENG-142",
+      "gold": ["mcp_atlassian__getJiraIssue"]
+    },
+    {
+      "id": "syn-mcp-002",
+      "toolkit": "atlassian",
+      "useCase": "search jira for open bugs assigned to me in the web project",
+      "knownFields": "jql: project = WEB AND assignee = currentUser()",
+      "gold": ["mcp_atlassian__searchJiraIssuesUsingJql"]
+    },
+    {
+      "id": "syn-mcp-003",
+      "toolkit": "atlassian",
+      "useCase": "create a jira task for the dns cutover",
+      "knownFields": "project_key: OPS",
+      "gold": ["mcp_atlassian__createJiraIssue"]
+    },
+    {
+      "id": "syn-mcp-004",
+      "toolkit": "atlassian",
+      "useCase": "move the jira issue to done",
+      "knownFields": "issue_key: OPS-311",
+      "gold": ["mcp_atlassian__transitionJiraIssue", "mcp_atlassian__getTransitionsForJiraIssue"]
+    },
+    {
+      "id": "syn-mcp-005",
+      "toolkit": "atlassian",
+      "useCase": "update the summary and priority of the jira ticket",
+      "gold": ["mcp_atlassian__editJiraIssue"]
+    },
+    {
+      "id": "syn-mcp-006",
+      "toolkit": "atlassian",
+      "useCase": "comment on the jira issue that qa passed",
+      "knownFields": "issue_key: OPS-311",
+      "gold": ["mcp_atlassian__addCommentToJiraIssue"]
+    },
+    {
+      "id": "syn-mcp-007",
+      "toolkit": "atlassian",
+      "useCase": "list the jira projects i can see",
+      "gold": ["mcp_atlassian__getVisibleJiraProjects"]
+    },
+    {
+      "id": "syn-mcp-008",
+      "toolkit": "atlassian",
+      "useCase": "find the jira account id for a teammate",
+      "gold": ["mcp_atlassian__lookupJiraAccountId"]
+    },
+    {
+      "id": "syn-mcp-009",
+      "toolkit": "atlassian",
+      "useCase": "read the confluence page about the incident runbook",
+      "knownFields": "page_id: 98765",
+      "gold": ["mcp_atlassian__getConfluencePage"]
+    },
+    {
+      "id": "syn-mcp-010",
+      "toolkit": "atlassian",
+      "useCase": "search confluence for the onboarding guide",
+      "gold": ["mcp_atlassian__searchConfluenceUsingCql", "mcp_atlassian__search"]
+    },
+    {
+      "id": "syn-mcp-011",
+      "toolkit": "atlassian",
+      "useCase": "write a confluence page with the retro notes in the eng space",
+      "gold": ["mcp_atlassian__createConfluencePage"]
+    },
+    {
+      "id": "syn-mcp-012",
+      "toolkit": "atlassian",
+      "useCase": "update the architecture confluence page with a new section",
+      "knownFields": "page_id: 55120",
+      "gold": ["mcp_atlassian__updateConfluencePage"]
+    },
+    {
+      "id": "syn-mcp-013",
+      "toolkit": "atlassian",
+      "useCase": "list the confluence spaces i can see",
+      "gold": ["mcp_atlassian__getConfluenceSpaces"]
+    },
+    {
+      "id": "syn-mcp-014",
+      "toolkit": "atlassian",
+      "useCase": "list pages in the product space",
+      "gold": ["mcp_atlassian__getPagesInConfluenceSpace"]
+    },
+    {
+      "id": "syn-mcp-015",
+      "toolkit": "atlassian",
+      "useCase": "add a footer comment to the design review page",
+      "gold": ["mcp_atlassian__createConfluenceFooterComment"]
+    },
+    {
+      "id": "syn-mcp-016",
+      "toolkit": "atlassian",
+      "useCase": "which atlassian sites does my account have access to",
+      "gold": ["mcp_atlassian__getAccessibleAtlassianResources"]
+    },
+    {
+      "id": "syn-mcp-017",
+      "toolkit": "atlassian",
+      "useCase": "what issue types can i create in the ops project",
+      "gold": ["mcp_atlassian__getJiraProjectIssueTypesMetadata"]
+    }
+  ]
+}

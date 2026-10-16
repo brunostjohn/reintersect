@@ -15,6 +15,7 @@ import {
   ExternalReferenceAttrsSchema,
   isSafeLinkHref,
   makeAgentBlockNode,
+  makeIntegrationBlockNode,
   paragraphNode,
   parseExternalReferenceUrl,
   parseReferenceUrl,
@@ -221,6 +222,7 @@ const footerBlocks = (entry: ReplyFooterEntry) =>
     memoryChangeFailed: ({ kind }) => [textParagraphNode(memoryChangeFailedLine(kind))],
     line: ({ text }) => [textParagraphNode(text)],
     call: ({ url }) => callBlocks(url),
+    integrationBlock: ({ attrs }) => [makeIntegrationBlockNode(attrs)],
   });
 
 const validateComments = (content: ReadonlyArray<JSONContent>) =>

@@ -9,12 +9,13 @@
   "description": "",
   "scripts": {
     "clean:dist": "rm -rf dist temp-dist",
-    "build:ts": "NODE_OPTIONS=--max-old-space-size=6144 tsdown",
+    "build:ts": "NODE_OPTIONS=--max-old-space-size=10240 tsdown",
     "remove-excess-files": "node scripts/remove-excess-files.mjs",
     "build:outputs": "pnpm run remove-excess-files && pnpm run build:ts && pnpm run remove-excess-files",
     "build": "node ../../scripts/run-build.mjs",
     "build:task": "pnpm run clean:dist && pnpm run build:outputs",
     "generate:reintersect-document-values": "node scripts/generateReintersectDocumentValues.mjs",
+    "generate:block-ui-icons": "node scripts/generateBlockUiIcons.mjs",
     "test": "vitest run --passWithNoTests && jest --passWithNoTests --testMatch '**/*.jest.test.[jt]s?(x)' '**/*.jest.spec.[jt]s?(x)'",
     "test:ci": "jest --passWithNoTests --testMatch '**/*.jest.test.[jt]s?(x)' '**/*.jest.spec.[jt]s?(x)' && vitest run --retry 2 --passWithNoTests",
     "typecheck": "tsgo --noEmit",
@@ -65,6 +66,26 @@
     "./isomorphic/codeBlock": {
       "types": "./src/isomorphic/codeBlock/index.ts",
       "default": "./src/isomorphic/codeBlock/index.ts"
+    },
+    "./isomorphic/blockUi": {
+      "types": "./src/isomorphic/blockUi/index.ts",
+      "default": "./src/isomorphic/blockUi/index.ts"
+    },
+    "./isomorphic/blockUi/displayNames": {
+      "types": "./src/isomorphic/blockUi/displayNames.ts",
+      "default": "./src/isomorphic/blockUi/displayNames.ts"
+    },
+    "./isomorphic/blockUi/portable": {
+      "types": "./src/isomorphic/blockUi/portable.ts",
+      "default": "./src/isomorphic/blockUi/portable.ts"
+    },
+    "./isomorphic/blockUi/fixtures": {
+      "types": "./src/isomorphic/blockUi/__fixtures__/index.ts",
+      "default": "./src/isomorphic/blockUi/__fixtures__/index.ts"
+    },
+    "./isomorphic/blockUiView": {
+      "types": "./src/isomorphic/blockUiView/index.ts",
+      "default": "./src/isomorphic/blockUiView/index.ts"
     },
     "./lib": {
       "types": "./src/lib/index.ts",

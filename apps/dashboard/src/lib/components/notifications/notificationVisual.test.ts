@@ -380,3 +380,43 @@ describe("showsAppIcon", () => {
     expect(showsAppIcon(getNotificationVisual({ avatar, data }))).toBe(expected);
   });
 });
+
+describe("integration block notifications", () => {
+  it("reads the app behind the block for a rounded-square app icon", () => {
+    const visual = getNotificationVisual({
+      avatar: null,
+      data: {
+        workflow: "integration-block-notify",
+        blockId: "block-1",
+        appId: "app-1",
+        appName: "Acme Deploys",
+        appIconAssetId: "asset-1",
+        circleId: "circle-1",
+        postId: "post-1",
+      },
+    });
+
+    expect(visual.integrationApp).toEqual({
+      id: "app-1",
+      name: "Acme Deploys",
+      iconAssetId: "asset-1",
+    });
+    expect(showsAppIcon(visual)).toBe(false);
+  });
+
+  it("falls back to the app initial when the app has no icon", () => {
+    const visual = getNotificationVisual({
+      avatar: null,
+      data: {
+        workflow: "integration-block-notify",
+        blockId: "block-1",
+        appId: "app-1",
+        appName: "Acme Deploys",
+        appIconAssetId: null,
+      },
+    });
+
+    expect(visual.integrationApp).toEqual({ id: "app-1", name: "Acme Deploys" });
+    expect(visual.integrationApp?.iconAssetId).toBeUndefined();
+  });
+});

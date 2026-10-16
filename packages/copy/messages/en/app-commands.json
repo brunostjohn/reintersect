@@ -1,0 +1,22 @@
+{
+  "app_commands_form_label": "{command} from {app}",
+  "app_commands_boolean_yes": "Yes",
+  "app_commands_boolean_no": "No",
+  "app_commands_option_required": "Required",
+  "app_commands_option_optional": "Optional",
+  "app_commands_option_searching": "Searching for {option}…",
+  "app_commands_option_no_matches": "Nothing matches that",
+  "app_commands_option_values_label": "Values for {option}",
+  "app_commands_add_option": "Add {option}",
+  "app_commands_run": "Run",
+  "app_commands_run_tooltip": "Run {command}",
+  "app_commands_run_needs": "Add {option} to run this",
+  "app_commands_run_needs_number": "{option} needs a number",
+  "app_commands_run_needs_whole_number": "{option} needs a whole number",
+  "app_commands_rejected_missing": "{app} needs {option} to run this.",
+  "app_commands_rejected_missing_any": "{app} needs more options to run this.",
+  "app_commands_rejected_invalid": "{app} can't use that value for {option}.",
+  "app_commands_rejected_invalid_any": "{app} can't use those options.",
+  "app_commands_rejected_unavailable": "{app} can't run commands here.",
+  "app_commands_run_failed": "Couldn't run {command}. Try again."
+}

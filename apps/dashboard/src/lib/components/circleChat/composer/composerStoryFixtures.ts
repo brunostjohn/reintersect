@@ -27,6 +27,7 @@ export type ComposerStoryScenario =
   | "pane"
   | "gif"
   | "slash"
+  | "commands"
   | "sendFails"
   | "paneParity"
   | "paneDeferred";

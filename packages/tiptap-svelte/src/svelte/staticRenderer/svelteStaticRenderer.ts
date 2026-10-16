@@ -1,7 +1,8 @@
-import type { Extensions, JSONContent, MarkType, Node, NodeType } from "@tiptap/core";
+import type { Extensions, JSONContent, MarkType, NodeType } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { MarkProps, NodeProps, TiptapStaticRendererOptions } from "@tiptap/static-renderer";
 import type { PresetConfig } from "#svelte/editor/presets/index.ts";
+import type { NodeRenderers } from "./types";
 import { createRender } from "@humanspeak/svelte-render";
 import { renderToElement, TiptapStaticRenderer } from "@tiptap/static-renderer";
 import { Document } from "./components";
@@ -56,8 +57,9 @@ export function renderJSONContentToSvelteComponent<
 }
 
 interface RenderToSvelteComponentOptions {
-  content: Node | JSONContent;
+  content: ProseMirrorNode | JSONContent;
   extensions: Extensions;
+  nodeRenderers?: NodeRenderers;
   options?: PresetConfig;
 }
 
@@ -76,6 +78,7 @@ const blockRenderers = {
 export const renderToSvelteComponent = ({
   content,
   extensions,
+  nodeRenderers = interactiveNodeRenderers,
   options,
 }: RenderToSvelteComponentOptions) =>
   renderToElement<SvelteRenderConfig>({
@@ -94,7 +97,7 @@ export const renderToSvelteComponent = ({
       },
       text: ({ node }: NodeOptions) => escapeHtml(node.text ?? ""),
       ...blockRenderers,
-      ...interactiveNodeRenderers,
+      ...nodeRenderers,
     },
     content,
     extensions,

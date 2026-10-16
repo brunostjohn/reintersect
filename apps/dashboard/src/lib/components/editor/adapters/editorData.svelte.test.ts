@@ -80,6 +80,7 @@ vi.mock("@reintersect/zero", () => {
   };
 });
 vi.mock("@reintersect/zero/helpers", () => ({ uniqueMemoryTexts: (rows: unknown) => rows }));
+vi.mock("./integrationEditorData", () => ({ provideZeroIntegrationEditorData: () => undefined }));
 vi.mock("@reintersect/zero-svelte", () => ({
   useZero: () => ({
     get context() {

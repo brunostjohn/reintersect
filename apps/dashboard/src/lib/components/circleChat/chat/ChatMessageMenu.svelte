@@ -10,8 +10,10 @@
   import Trash from "@lucide/svelte/icons/trash";
   import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
+  import IntegrationMessageActionItems from "$lib/components/editor/integrations/IntegrationMessageActionItems.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import CopyTextMenuItem from "$lib/components/teams/CopyTextMenuItem.svelte";
+  import { useChatAppActions } from "./chatAppActions";
   import { useChatInteraction } from "./chatInteraction.svelte";
 
   interface Props {
@@ -41,8 +43,10 @@
   }: Props = $props();
 
   const phone = new IsPhone();
-  const { surface } = useChatInteraction();
+  const interaction = useChatInteraction();
+  const { surface } = interaction;
   const permissions = surface.usePermissions();
+  const runAppAction = useChatAppActions();
 
   const canEdit = $derived(permissions.canEdit(row));
   const canDelete = $derived(permissions.canDelete(row));
@@ -95,6 +99,19 @@
   {#if surface.extraMenuItems}
     {@render surface.extraMenuItems(row, surface)}
   {/if}
+
+  <IntegrationMessageActionItems
+    messageId={row.messageId}
+    teamSlug={surface.kind === "circle" ? interaction.teamSlug : undefined}
+    writable={permissions.canWrite}
+    onRun={(action) =>
+      runAppAction({
+        installId: action.installId,
+        actionId: action.actionId,
+        appName: action.appName,
+        messageId: row.messageId,
+      })}
+  />
 
   {#if canEdit || canDelete}
     <DropdownContextMenu.Separator />

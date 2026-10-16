@@ -21,6 +21,11 @@ import {
 } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Duration, Effect, HashSet, Option, Record, Ref, Schedule } from "effect";
+import {
+  appBuilderEnabled,
+  appBuilderEnvironment,
+  brokerAppBuilderAccess,
+} from "#ai/tools/appBuilder/index";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { touchCodingSandboxTurn } from "#exports/services/codingRuntime";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
@@ -64,6 +69,7 @@ const AUTH_ROUTING_VARIABLES = HashSet.make(
   "BRIDGE_CHANNEL_TOKEN",
   "REINTERSECT_API_KEY",
   "REINTERSECT_API_URL",
+  "REINTERSECT_BASE_URL",
   "REINTERSECT_AGENT_HOME",
   "REINTERSECT_AGENT_RECALL_ONLY",
 );
@@ -277,9 +283,10 @@ export const openHarnessTurn: (
     harnessSessionId: row.harnessSessionId,
     shellGit,
   });
+  const appBuilder = yield* appBuilderEnabled({ user, agentKind: kind, codingSandbox: true });
   const harnessSandbox = yield* lease.wrapper.harnessSession({
     workingDirectory: SANDBOX_WORKSPACE_DIR,
-    environment,
+    environment: { ...environment, ...(appBuilder ? appBuilderEnvironment : {}) },
     credential: credentials.accessToken,
     logAnnotations: { conversationId },
     sensitiveValues,
@@ -324,6 +331,10 @@ export const openHarnessTurn: (
     memberId: user.memberId,
     harnessSessionId: row.harnessSessionId,
   });
+  yield* Effect.when(
+    brokerAppBuilderAccess({ harnessSandbox, user, conversationId, placeholder: recallApiKey }),
+    () => appBuilder,
+  );
   yield* Effect.forEach(
     Option.toArray(github),
     (placeholder) =>

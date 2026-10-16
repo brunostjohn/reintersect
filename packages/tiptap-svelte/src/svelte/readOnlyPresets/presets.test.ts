@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
 
 import type { PresetConfig, PresetType } from "#svelte/editor/presets/presets.ts";
-import { TiptapContentTypeSchema } from "@reintersect/tiptap/isomorphic";
-import { type Extensions, flattenExtensions, getSchema } from "@tiptap/core";
+import {
+  documentNode,
+  makeIntegrationBlockNode,
+  TiptapContentTypeSchema,
+} from "@reintersect/tiptap/isomorphic";
+import { type Extensions, flattenExtensions, getHTMLFromFragment, getSchema } from "@tiptap/core";
+import { Node } from "@tiptap/pm/model";
 import { describe, expect, it, vi } from "vitest";
 import { getPresetExtensions } from "#svelte/editor/presets/presets.ts";
 import { getReadOnlyPresetExtensions } from "./presets";
@@ -67,4 +72,35 @@ describe("read-only presets", () => {
 
     expect(names.filter((name) => EDITOR_ONLY_EXTENSIONS.includes(name))).toEqual([]);
   });
+});
+
+describe("read-only integration blocks", () => {
+  const block = makeIntegrationBlockNode({
+    blockId: "block_1",
+    appId: "app_1",
+    blockType: "deploy",
+    title: "Deploy web",
+    summary: "Ships main to production.",
+  });
+
+  it.each(["posts", "comments", "messages"] as const)(
+    "renders a stored block in %s as an empty atom",
+    (type) => {
+      const schema = getSchema(getReadOnlyPresetExtensions(type, { editable: false }));
+      const document = Node.fromJSON(schema, documentNode([block]));
+
+      expect(getHTMLFromFragment(document.content, schema)).toBe(
+        '<div data-type="integrationBlock" data-block-id="block_1" data-app-id="app_1" data-block-type="deploy" data-title="Deploy web" data-summary="Ships main to production."></div>',
+      );
+    },
+  );
+
+  it.each(["decisions", "resolutionNote", "title", "agentPrompt"] as const)(
+    "keeps the block out of %s",
+    (type) => {
+      expect(
+        getSchema(getReadOnlyPresetExtensions(type, {})).nodes.integrationBlock,
+      ).toBeUndefined();
+    },
+  );
 });

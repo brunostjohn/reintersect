@@ -16,7 +16,7 @@ import {
   IntegrationFailedToExecuteRequestCause,
 } from "@reintersect/effect/errors";
 import { RedisClientService, WorkspaceIntegrations } from "@reintersect/effect/services";
-import { AnalyticsTestLayer } from "@reintersect/effect/test";
+import { AnalyticsTestLayer, AppSecretsEncryptionTestLayer } from "@reintersect/effect/test";
 import { ConfigProvider, type Context, Effect, Either, Layer, Option, Redacted } from "effect";
 import { GithubCoding } from "./githubCoding";
 import {
@@ -374,6 +374,7 @@ const testLayer = (
   return GithubCoding.Default.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
+        AppSecretsEncryptionTestLayer,
         Layer.succeed(HttpClient.HttpClient, http),
         Layer.succeed(PrismaService, {
           workspaceIntegration: {

@@ -1,0 +1,9 @@
+export const RECONSENT_PARAM = "reconsent";
+
+export const PUBLISH_PARAM = "publish";
+
+export const reconsentSearchOf = (installId: string) =>
+  new URLSearchParams({ [RECONSENT_PARAM]: installId }).toString();
+
+export const appReconsentHref = (installId: string) =>
+  `/apps/install?${reconsentSearchOf(installId)}`;

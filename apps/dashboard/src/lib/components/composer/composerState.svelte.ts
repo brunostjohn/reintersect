@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import type { ComposerEntrypoint } from "$lib/analytics";
 import type { ComposerSource } from "./types";
 import { analytics } from "$lib/analytics";
@@ -5,11 +6,13 @@ import { analytics } from "$lib/analytics";
 interface OpenComposerOptions {
   entrypoint: ComposerEntrypoint;
   circleId?: string;
+  content?: JSONContent;
 }
 
 const createComposerState = () => {
   let open = $state(false);
   let pendingCircleId = $state<string | null>(null);
+  let pendingContent = $state.raw<JSONContent | null>(null);
   let source = $state<ComposerSource>({ type: "working" });
   let pendingSavedDraftId = $state<string | null>(null);
 
@@ -23,10 +26,11 @@ const createComposerState = () => {
     get source() {
       return source;
     },
-    openFrom({ circleId, entrypoint }: OpenComposerOptions) {
+    openFrom({ circleId, entrypoint, content }: OpenComposerOptions) {
       if (open) return;
 
       pendingCircleId = circleId ?? null;
+      pendingContent = content ?? null;
       source = { type: "working" };
       analytics.capture("composer_opened", { target_circle_id: circleId, entrypoint });
       open = true;
@@ -54,6 +58,11 @@ const createComposerState = () => {
       const circleId = pendingCircleId;
       pendingCircleId = null;
       return circleId;
+    },
+    takePendingContent() {
+      const content = pendingContent;
+      pendingContent = null;
+      return content;
     },
   };
 };

@@ -131,6 +131,7 @@ export const destinationOf = (result: SearchResult) =>
           : `${resolve(`/circles/${circleSlug}/${provider}`)}${formatMessagePermalinkHash(id)}`,
       directMessage: ({ id, partnerId }) =>
         `${resolve(`/people/${partnerId}`)}${formatMessagePermalinkHash(id)}`,
+      appObject: ({ url }) => url,
       action: () => undefined,
       askAgent: () => undefined,
     }),
@@ -162,6 +163,7 @@ export const selectionRecordOf = (result: SearchResult) =>
       link: () => ({ type: "link" as const }),
       importedMessage: ({ postId }) => (postId ? { type: "post" as const, postId } : null),
       directMessage: () => null,
+      appObject: ({ appId }) => ({ type: "app_object" as const, appId }),
       action: ({ id }) => ({ type: "action" as const, actionId: id }),
       askAgent: () => null,
     }),
@@ -219,7 +221,7 @@ export const useSelectResult = () => {
       return;
     }
 
-    if (result.kind === "link") {
+    if (result.kind === "link" || result.kind === "appObject") {
       openUrlInNewContext(result.url);
       paletteState.close();
       await record(result, options.query);

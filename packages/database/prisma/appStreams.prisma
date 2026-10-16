@@ -24,37 +24,39 @@ enum AppStreamFailureReason {
 }
 
 model Actor {
-  id                    String                                @id @default(cuid())
-  kind                  ActorKind
-  memberId              String?                               @unique
-  member                Member?                               @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  appStreamId           String?
-  appStream             AppStream?                            @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
-  personaKey            String?
-  displayName           String?
-  avatarUrl             String?
-  sourcePeerId          String?
-  sourcePeer            TeamConnectionPeer?                   @relation(fields: [sourcePeerId], references: [id], onDelete: Restrict)
-  externalUserId        String?
-  externalWorkspaceName String?
-  profileRefreshedAt    DateTime?
-  claimedByMemberId     String?
-  private               ActorPrivate?
-  claimedByMember       Member?                               @relation("ActorClaimedBy", fields: [claimedByMemberId], references: [id], onDelete: SetNull)
-  createdAt             DateTime                              @default(now())
-  posts                 TeamMessageBoardPost[]
-  comments              TeamMessageBoardPostComment[]
-  activity              TeamMessageBoardActivity[]
-  chatImportPerson      ChatImportPerson?
-  postReactions         TeamMessageBoardPostReaction[]
-  commentReactions      TeamMessageBoardPostCommentReaction[]
+  id                     String                                @id @default(cuid())
+  kind                   ActorKind
+  memberId               String?                               @unique
+  member                 Member?                               @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  appStreamId            String?
+  appStream              AppStream?                            @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
+  appInstallId           String?                               @unique
+  appInstall             AppInstall?                           @relation(fields: [appInstallId], references: [id], onDelete: Cascade)
+  personaKey             String?
+  displayName            String?
+  avatarUrl              String?
+  sourcePeerId           String?
+  sourcePeer             TeamConnectionPeer?                   @relation(fields: [sourcePeerId], references: [id], onDelete: Restrict)
+  externalUserId         String?
+  externalWorkspaceName  String?
+  profileRefreshedAt     DateTime?
+  claimedByMemberId      String?
+  private                ActorPrivate?
+  claimedByMember        Member?                               @relation("ActorClaimedBy", fields: [claimedByMemberId], references: [id], onDelete: SetNull)
+  createdAt              DateTime                              @default(now())
+  posts                  TeamMessageBoardPost[]
+  comments               TeamMessageBoardPostComment[]
+  activity               TeamMessageBoardActivity[]
+  chatImportPerson       ChatImportPerson?
+  postReactions          TeamMessageBoardPostReaction[]
+  commentReactions       TeamMessageBoardPostCommentReaction[]
   directMessageReactions DmAgentReaction[]
-  callParticipants      CallParticipant[]                     @relation("CallParticipantActor")
-  postEvents            TeamMessageBoardPostEvent[]           @relation("PostEventActor")
-  createdCallMirrors    ConnectCallMirror[]                   @relation("ConnectCallMirrorCreatedBy")
-  rosterMembers         ConnectChannelMember[]
-  placementLogs         MessagePlacementLog[]
-  correctionsMade       ConversationCorrection[]
+  callParticipants       CallParticipant[]                     @relation("CallParticipantActor")
+  postEvents             TeamMessageBoardPostEvent[]           @relation("PostEventActor")
+  createdCallMirrors     ConnectCallMirror[]                   @relation("ConnectCallMirrorCreatedBy")
+  rosterMembers          ConnectChannelMember[]
+  placementLogs          MessagePlacementLog[]
+  correctionsMade        ConversationCorrection[]
 
   @@unique([appStreamId, personaKey])
   @@unique([sourcePeerId, externalUserId])
@@ -84,8 +86,12 @@ model AppStream {
   conversations     TeamMessageBoardPost[]  @relation("AppStreamConversations")
   subscriptions     AppStreamSubscription[]
   logEntries        AppStreamLogEntry[]
+  appInstallId      String?
+  appInstall        AppInstall?             @relation(fields: [appInstallId], references: [id], onDelete: SetNull)
 
+  @@unique([teamId, appInstallId])
   @@index([teamId, createdAt])
+  @@index([appInstallId])
 }
 
 model AppStreamLogEntry {

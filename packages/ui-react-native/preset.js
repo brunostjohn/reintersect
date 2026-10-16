@@ -73,6 +73,43 @@ module.exports = {
         grouped: "hsl(var(--grouped))",
         cell: "hsl(var(--cell))",
         tertiary: "hsl(var(--tertiary))",
+        info: {
+          DEFAULT: "hsl(var(--info))",
+          foreground: "hsl(var(--info-foreground))",
+        },
+        success: {
+          DEFAULT: "hsl(var(--success))",
+          foreground: "hsl(var(--success-foreground))",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning))",
+          foreground: "hsl(var(--warning-foreground))",
+        },
+        done: {
+          DEFAULT: "hsl(var(--done))",
+          foreground: "hsl(var(--done-foreground))",
+        },
+        tone: {
+          neutral: "hsl(var(--tone-neutral-ink))",
+          info: "hsl(var(--tone-info-ink))",
+          success: "hsl(var(--tone-success-ink))",
+          warning: "hsl(var(--tone-warning-ink))",
+          danger: "hsl(var(--tone-danger-ink))",
+        },
+        "block-chart": {
+          1: "hsl(var(--block-chart-1))",
+          2: "hsl(var(--block-chart-2))",
+          3: "hsl(var(--block-chart-3))",
+          4: "hsl(var(--block-chart-4))",
+          5: "hsl(var(--block-chart-5))",
+        },
+        chart: {
+          1: "hsl(var(--chart-1))",
+          2: "hsl(var(--chart-2))",
+          3: "hsl(var(--chart-3))",
+          4: "hsl(var(--chart-4))",
+          5: "hsl(var(--chart-5))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

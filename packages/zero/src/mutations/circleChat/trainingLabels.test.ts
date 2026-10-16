@@ -211,7 +211,11 @@ describe("[zero.client] post.edit on a chat conversation", () => {
         const before = yield* db.conversationCard.findUniqueOrThrow({ where: { id: postId } });
 
         yield* runMutator(postClientMutators.edit, {
-          args: { id: postId, title: textDocument("Friday launch"), content: textDocument("") },
+          args: {
+            id: postId,
+            title: textDocument("Friday launch"),
+            content: textDocument("Shall we ship on Friday?"),
+          },
           ctx: BRUNO_CTX,
         });
 

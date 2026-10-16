@@ -84,7 +84,7 @@ export const askDmAgent = Effect.fn("dmExtras.agent.ask")(function* ({
     requestNamesAgents: [],
   });
   const connections = yield* Effect.if(DM_AGENT_ACTIONS.connections, {
-    onTrue: () => loadCircleAgentConnections({ user: subject }),
+    onTrue: () => loadCircleAgentConnections({ user: subject, connectedCircle: false }),
     onFalse: () => Effect.succeed(Option.none()),
   });
   const schedule = yield* makeDirectScheduleCallTool(

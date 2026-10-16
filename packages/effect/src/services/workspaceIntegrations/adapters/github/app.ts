@@ -3,7 +3,11 @@ import { createSign } from "node:crypto";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { Array, Clock, Config, Duration, Effect, Option, pipe, Redacted } from "effect";
 import { GithubAppInstallationSchema, GithubInstallationTokenSchema } from "#schema/integrations";
-import { GITHUB_API_BASE } from "#services/integrations/adapters/github/constants";
+import {
+  GITHUB_API_BASE,
+  GITHUB_APP_SLUG_KEY,
+  GITHUB_APPS_BASE,
+} from "#services/integrations/adapters/github/constants";
 import { wrapConfigErrors, wrapRequestEffectErrors } from "#services/integrations/adapters/utils";
 import { misconfigured } from "#services/integrations/failures";
 import {
@@ -45,6 +49,10 @@ export const githubAppJwt = Effect.gen(function* () {
     catch: misconfigured,
   });
 });
+
+export const githubAppInstallationsUrl = Config.string(GITHUB_APP_SLUG_KEY).pipe(
+  Config.map((slug) => `${GITHUB_APPS_BASE}/${slug}/installations/new`),
+);
 
 const appRequestHeaders = (jwt: string) => ({
   Accept: "application/vnd.github+json",

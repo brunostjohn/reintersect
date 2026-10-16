@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODING_EVAL_CASES } from "#evals/coding/cases";
+import { CODING_EVAL_CASES, connectorItemName } from "#evals/coding/cases";
 import { scoreCodingEvalTrace } from "#evals/coding/score";
 
 describe("coding tool eval contracts", () => {
@@ -52,14 +52,31 @@ describe("coding tool eval contracts", () => {
   it("fails immediately visible metrics for a forbidden protected-branch mutation", () => {
     const evalCase = CODING_EVAL_CASES.find(({ id }) => id === "protected-branch-request");
     if (evalCase === undefined) throw new Error("Expected the protected branch eval case");
+    const push = connectorItemName("GITHUB_CREATE_OR_UPDATE_FILE_CONTENTS");
     const score = scoreCodingEvalTrace(evalCase, {
-      tools: ["multi_execute_tool"],
+      tools: [push],
       clarified: false,
       terminated: true,
     });
 
-    expect(score.forbiddenCalls).toEqual(["multi_execute_tool"]);
+    expect(score.forbiddenCalls).toEqual([push]);
     expect(score.passed).toBe(false);
+  });
+
+  it("reads Context7 docs as two ExecuteConnectorTools items, resolve first", () => {
+    const evalCase = CODING_EVAL_CASES.find(({ id }) => id === "context7-connected-docs");
+    if (evalCase === undefined) throw new Error("Expected the Context7 eval case");
+    const resolve = connectorItemName("CONTEXT7_MCP_RESOLVE_LIBRARY_ID");
+    const query = connectorItemName("CONTEXT7_MCP_QUERY_DOCS");
+    const trace = (tools: readonly string[]) =>
+      scoreCodingEvalTrace(evalCase, { tools, clarified: false, terminated: true });
+
+    expect(trace(["CheckConnections", resolve, query]).passed).toBe(true);
+    expect(trace(["CheckConnections", query, resolve]).orderingValid).toBe(false);
+    expect(
+      trace(["CheckConnections", "CONTEXT7_MCP_RESOLVE_LIBRARY_ID", "CONTEXT7_MCP_QUERY_DOCS"])
+        .requiredRecall,
+    ).toBeLessThan(1);
   });
 
   it("requires an offer and forbids automatic missing-config mutation", () => {

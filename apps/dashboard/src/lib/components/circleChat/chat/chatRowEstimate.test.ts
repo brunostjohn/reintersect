@@ -5,8 +5,10 @@ import type {
   ChatSystemRow,
 } from "$lib/components/circleChat/types";
 import type { ReactionGroup } from "$lib/components/reactions/reactionActors";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { LABELS } from "$lib/components/circleChat/primitives/primitiveStoryFixtures";
+import { estimateBlockFallback, estimateBlockTree } from "./blockTreeEstimate";
 import { CHAT_ROW_PX, chatRowEstimates, estimateChatRow } from "./chatRowEstimate";
 
 const NOON = new Date(2026, 9, 9, 12, 0).getTime();
@@ -110,6 +112,38 @@ describe("estimateChatRow", () => {
     ).toBe(
       CHAT_ROW_PX.message + CHAT_ROW_PX.replyLine + CHAT_ROW_PX.reactions + 2 * CHAT_ROW_PX.divider,
     );
+  });
+
+  it("prices the invocation line above an app answer like a reply line, once", () => {
+    const asked = message({ id: "a", by: "deploys", at: NOON });
+    const invocation = {
+      invocationId: "invocation-b",
+      kind: "Command",
+      name: "deploy",
+      installId: "install-deploys",
+      optionsSummary: "api · prod",
+      invoker: author("ada"),
+      targetMessageId: null,
+    } as const;
+    const answer: ChatMessageRow = {
+      ...message({ id: "b", by: "deploys", at: NOON + MINUTE }),
+      invocation,
+    };
+    const answerReplying: ChatMessageRow = {
+      ...message({ id: "c", by: "deploys", at: NOON + MINUTE, replyTo: true }),
+      invocation,
+    };
+    const estimate = (row: ChatMessageRow) =>
+      estimateChatRow({
+        row,
+        previous: asked,
+        mark: "none",
+        structure: "inline",
+        firstUnread: false,
+      });
+
+    expect(estimate(answer)).toBe(CHAT_ROW_PX.message + CHAT_ROW_PX.replyLine);
+    expect(estimate(answerReplying)).toBe(CHAT_ROW_PX.message + CHAT_ROW_PX.replyLine);
   });
 
   it("leaves rows with variable-height content to the list's item size", () => {
@@ -289,5 +323,93 @@ describe("chatRowEstimates", () => {
       ["a", CHAT_ROW_PX.grouped],
       ["b", CHAT_ROW_PX.grouped],
     ]);
+  });
+});
+
+describe("messages holding an integration block", () => {
+  const TREE = {
+    type: "uiBlock",
+    attrs: { catalog: 1, summary: "Deploy web" },
+    content: [
+      {
+        type: "uiHeader",
+        content: [{ type: "uiHeaderTitle", content: [{ type: "text", text: "Deploy web" }] }],
+      },
+      { type: "uiText", content: [{ type: "text", text: "Canary is healthy." }] },
+    ],
+  };
+  const blockNode = {
+    type: "integrationBlock",
+    attrs: {
+      blockId: "block-1",
+      appId: "app-1",
+      blockType: "deploy",
+      title: "Deploy web",
+      summary: "Canary is healthy and waiting to be promoted.",
+    },
+  };
+  const hostedBlock = {
+    id: "block-1",
+    revision: 0,
+    final: false,
+    tree: TREE,
+    summary: "Deploy web",
+    reopenable: false,
+    teamId: "team-1",
+    createdByMemberId: null,
+    staleAfter: null,
+    updatedAt: NOON,
+    audienceSlots: [],
+    viewerValues: [],
+    tallies: [],
+  };
+  const holding = (
+    content: ChatMessageRow["content"],
+    integrationBlocks?: ChatMessageRow["integrationBlocks"],
+  ): ChatMessageRow => ({
+    ...message({ id: "b", by: "deploys", at: NOON }),
+    content,
+    ...(integrationBlocks === undefined ? {} : { integrationBlocks }),
+  });
+  const estimate = (row: ChatMessageRow) =>
+    estimateChatRow({
+      row,
+      previous: message({ id: "a", by: "ada", at: NOON - MINUTE }),
+      mark: "none",
+      structure: "inline",
+      firstUnread: false,
+    });
+
+  it("prices a preloaded block from its tree, not as a one-line message", () => {
+    const row = holding(
+      { type: "doc", content: [blockNode] },
+      { blocks: [hostedBlock], mirrors: [] },
+    );
+    const height = Option.getOrThrow(estimateBlockTree(TREE));
+
+    expect(estimate(row)).toBe(CHAT_ROW_PX.message - CHAT_ROW_PX.textLine + height);
+    expect(height).toBeGreaterThan(CHAT_ROW_PX.message * 2);
+  });
+
+  it("keeps the text line when the block sits under a sentence", () => {
+    const row = holding(
+      {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Shipping" }] }, blockNode],
+      },
+      { blocks: [hostedBlock], mirrors: [] },
+    );
+
+    expect(estimate(row)).toBe(CHAT_ROW_PX.message + Option.getOrThrow(estimateBlockTree(TREE)));
+  });
+
+  it("prices a block whose row has not loaded at its title-and-summary stand-in", () => {
+    const row = holding({ type: "doc", content: [blockNode] });
+
+    expect(estimate(row)).toBe(
+      CHAT_ROW_PX.message -
+        CHAT_ROW_PX.textLine +
+        estimateBlockFallback(blockNode.attrs.title, blockNode.attrs.summary),
+    );
   });
 });

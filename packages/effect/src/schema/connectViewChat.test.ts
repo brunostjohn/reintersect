@@ -145,7 +145,7 @@ describe("ConnectViewChatPageSchema", () => {
       previousCursor: null,
       nextCursor: null,
       anchorId: null,
-      resources: { ...RESOURCES, chat: {} },
+      resources: { ...RESOURCES, chat: {}, integrationBlocks: {} },
     };
     const page = Schema.decodeUnknownSync(ConnectViewChatPageSchema)(wire);
 

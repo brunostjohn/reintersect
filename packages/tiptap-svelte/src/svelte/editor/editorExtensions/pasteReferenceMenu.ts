@@ -2,6 +2,7 @@ import type { ExternalReferenceDetails, ExternalReferenceTarget } from "@reinter
 import type { Contexts } from "#lib/svelte/index.ts";
 import type { ReferencePasteChooseMethod } from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
 import type { ReferenceInsertMethod } from "#svelte/nodes/externalReference/index.ts";
+import type { PendingClaim } from "./appReferenceClaims";
 import type { OpenReferencePaste } from "./referencePasteState";
 import {
   type ExternalReferenceAttrs,
@@ -12,10 +13,11 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import { Plugin, type Selection } from "@tiptap/pm/state";
+import { Plugin, type Selection, type Transaction } from "@tiptap/pm/state";
 import { Option, Schema } from "effect";
 import { getExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
 import { referenceDetailIdentity } from "#svelte/nodes/externalReference/presentation.ts";
+import { appReferenceClaimsOf, pastedClaimOf, settleClaim } from "./appReferenceClaims";
 import { PasteExternalReferenceLinks } from "./pasteExternalReferenceLinks";
 import {
   addPendingReference,
@@ -44,6 +46,10 @@ interface DeferredChoice {
   method: ReferenceInsertMethod;
 }
 
+interface DeferredPlacement extends DeferredChoice {
+  target: ExternalReferenceTarget | undefined;
+}
+
 interface LandReferenceOptions extends DeferredChoice {
   open: OpenReferencePaste;
   attrs: ExternalReferenceAttrs;
@@ -60,6 +66,13 @@ interface ResolveTitleOptions {
   token: symbol;
   attrs: ExternalReferenceAttrs;
   target: ExternalReferenceTarget;
+}
+
+interface TrackTitleOptions {
+  attrs: ExternalReferenceAttrs;
+  display: Exclude<ReferenceDisplay, "link">;
+  from: number;
+  target: ExternalReferenceTarget | undefined;
 }
 
 const MENU_PICK_METHODS: ReadonlySet<ReferenceInsertMethod> = new Set(["keyboard", "pointer"]);
@@ -83,7 +96,8 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
     const { editor } = this;
     const { contexts } = this.options;
     const adapter = getExternalReferenceAdapter(contexts);
-    const deferred = new Map<symbol, DeferredChoice>();
+    const appReferences = appReferenceClaimsOf(contexts);
+    const deferred = new Map<symbol, DeferredPlacement>();
     const session = { reported: true };
     const sharesPendingPlugin = editor.extensionManager.extensions.some(
       ({ name }) => name === PasteExternalReferenceLinks.name,
@@ -131,9 +145,17 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       );
     };
 
+    const trackTitle = (tr: Transaction, { attrs, display, from, target }: TrackTitleOptions) => {
+      if (!(target && adapter && attrs.title === null)) return undefined;
+
+      const at = display === "block" ? (placedReferenceBlockPos(tr) ?? from) : from;
+
+      return addPendingReference(tr, { from: at, to: at + (tr.doc.nodeAt(at)?.nodeSize ?? 1) });
+    };
+
     const land = ({ attrs, display, method, open }: LandReferenceOptions) => {
       const { view } = editor;
-      const { from, to } = open;
+      const { from, to, target } = open;
       const { selection } = view.state;
       const tr = replaceRangeWithReference(closeHistory(view.state.tr), {
         from,
@@ -141,11 +163,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
         attrs,
         display,
       });
-      const at = display === "block" ? (placedReferenceBlockPos(tr) ?? from) : from;
-      const target = attrs.title === null && adapter ? open.target : undefined;
-      const token = target
-        ? addPendingReference(tr, { from: at, to: at + (tr.doc.nodeAt(at)?.nodeSize ?? 1) })
-        : undefined;
+      const token = trackTitle(tr, { attrs, display, from, target });
 
       if (hasLeftReferencePaste(open, view.state)) {
         tr.setSelection(selection.map(tr.doc, tr.mapping));
@@ -175,7 +193,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       }
       if (display !== "link" && open.pendingToken) {
         session.reported = true;
-        deferred.set(open.pendingToken, { display, method });
+        deferred.set(open.pendingToken, { display, method, target: open.target });
       }
 
       view.dispatch(view.state.tr.setMeta(referencePasteKey, CLOSE_REFERENCE_PASTE));
@@ -189,6 +207,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       const { view } = editor;
       const open = referencePasteKey.getState(view.state);
       const { selection } = view.state;
+      const placed: { titleToken?: symbol } = {};
 
       deferred.delete(token);
       const tr = finishPendingReference(view, {
@@ -204,6 +223,12 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
             replaceRangeWithReference(transaction, { from, to, attrs, display: choice.display })
               .setSelection(selection.map(transaction.doc, transaction.mapping))
               .setMeta("addToHistory", false);
+            placed.titleToken = trackTitle(transaction, {
+              attrs,
+              from,
+              display: choice.display,
+              target: choice.target,
+            });
             return;
           }
 
@@ -218,6 +243,9 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
 
       if (tr?.docChanged && attrs && choice) {
         report({ provider: attrs.provider, ...choice, url: attrs.url });
+      }
+      if (placed.titleToken && attrs && choice?.target) {
+        resolveTitle({ token: placed.titleToken, attrs, target: choice.target });
       }
     };
 
@@ -242,8 +270,20 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       );
     };
 
-    const resolveOpened = ({ href, pendingToken, target }: OpenReferencePaste) => {
+    const resolveOpened = (
+      { href, pendingToken, target }: OpenReferencePaste,
+      claim: PendingClaim | undefined,
+    ) => {
       if (!pendingToken) return;
+      if (claim) {
+        settleClaim({
+          href,
+          claim,
+          scopeKey: () => adapter?.scopeKey("integration"),
+          settle: (attrs) => settle(pendingToken, attrs),
+        });
+        return;
+      }
       if (target) resolvePending(pendingToken, target);
       else resolvePendingShare(pendingToken, href);
     };
@@ -312,6 +352,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
             if (!(paste && (paste.attrs || adapter))) return false;
 
             const { href } = paste;
+            const { attrs, claim } = pastedClaimOf(appReferences, paste);
             const to = from + href.length;
             const tr = closeHistory(view.state.tr)
               .insertText(href, from)
@@ -321,11 +362,11 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
               );
             const open: OpenReferencePaste = {
               href,
-              attrs: paste.attrs,
+              attrs,
               target: paste.target,
               from,
               to,
-              pendingToken: paste.attrs ? undefined : addPendingReference(tr, { from, to }),
+              pendingToken: attrs ? undefined : addPendingReference(tr, { from, to }),
               preferred: preferredDisplay(paste.call || paste.embed, selection),
             };
 
@@ -333,7 +374,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
             session.reported = false;
             event.preventDefault();
             view.dispatch(tr);
-            resolveOpened(open);
+            resolveOpened(open, claim);
             return true;
           },
         },

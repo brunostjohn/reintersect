@@ -42,7 +42,6 @@
     try {
       await copyTextToClipboard(url);
       copied = true;
-      toast.success(m.settings_circle_apps_url_copied());
     } catch {
       toast.error(m.settings_circle_apps_copy_url_failed());
     }

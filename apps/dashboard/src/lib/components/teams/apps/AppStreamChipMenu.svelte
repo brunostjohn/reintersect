@@ -56,7 +56,7 @@
   {m.circles_apps_chip_menu_subscribed()}
 </DropdownContextMenu.CheckboxItem>
 
-{#if canManage}
+{#if canManage && stream.appInstallId === null}
   <DropdownContextMenu.Separator />
 
   <DropdownContextMenu.Item onSelect={openSettings}>

@@ -483,6 +483,42 @@ describe("recordProjectionOf without decoded details", () => {
 
     expect(projection).toMatchObject({ kind: "web_page", sourceLabel: "svelte.dev" });
   });
+
+  it("keeps an app reference to its title and host", () => {
+    const url = "https://vercel.com/acme/web/dpl_9fJ2kQ";
+    const details = decodeDetails({
+      provider: "integration",
+      appId: "cm8x2k1v40000abcd1234efgh",
+      kind: "deployment",
+      externalId: "dpl_9fJ2kQ",
+      identifier: "cm8x2k1v40000abcd1234efgh:deployment:dpl_9fJ2kQ",
+      url,
+      title: "Production deploy",
+      description: "Deployed main to production.",
+      access: "granted",
+      summary: "Deployed main to production.",
+    });
+    const record = {
+      ...RECORD,
+      provider: "Integration" as const,
+      externalRef: "integration:cm8x2k1v40000abcd1234efgh:deployment:dpl_9fJ2kQ",
+      url,
+    };
+
+    expect(recordProjectionOf(input({ details, record }))).toEqual({
+      kind: "integration_item",
+      kindLabel: "integration item",
+      sourceLabel: "vercel.com",
+      title: "Production deploy",
+      facts: [],
+      text: null,
+      quotable: false,
+    });
+    expect(recordProjectionOf(input({ record }))).toMatchObject({
+      kind: "integration_item",
+      sourceLabel: "vercel.com",
+    });
+  });
 });
 
 describe("referenceKindOf and kindLabelOf", () => {

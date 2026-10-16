@@ -1,4 +1,5 @@
-import type { CopyLocation, StageCopiesOptions } from "#connect/copies/types";
+import type { TeamConnectionPeer } from "@reintersect/database/generatedClient";
+import type { CopyLocation, CopySet, StageCopiesOptions } from "#connect/copies/types";
 import { PrismaService } from "@reintersect/database";
 import {
   getMatchingNodes,
@@ -7,7 +8,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashMap, HashSet, Option, Schema } from "effect";
 import { stageCopy } from "#connect/copies/create";
-import { NO_COPIES, ORIGIN_UPLOAD_SELECT } from "#connect/copies/types";
+import { NO_COPY_SET, ORIGIN_UPLOAD_SELECT } from "#connect/copies/types";
 import { targetFileOwner } from "#connect/fileOwner";
 
 const loadOrigins = Effect.fn("connect.copies.loadOrigins")(function* (
@@ -67,6 +68,71 @@ const linkMoments = Effect.fn("connect.copies.linkMoments")(function* ({
   );
 });
 
+interface StagedOwner {
+  readonly orgId: string;
+  readonly memberId: string;
+}
+
+interface StageOwnedOptions {
+  readonly targetPeer: TeamConnectionPeer;
+  readonly owner: StagedOwner;
+  readonly source: CopyLocation;
+  readonly uploadIds: ReadonlyArray<string>;
+}
+
+const stageOwned = Effect.fn("connect.copies.stageOwned")(function* ({
+  targetPeer,
+  owner,
+  source,
+  uploadIds,
+}: StageOwnedOptions) {
+  const origins = yield* loadOrigins(uploadIds, source);
+  const staged = yield* Effect.forEach(origins, (origin) =>
+    stageCopy({ origin, targetPeerId: targetPeer.id, ...owner }).pipe(
+      Effect.map(Option.map((copyId) => [origin.id, copyId] as const)),
+    ),
+  );
+
+  return HashMap.fromIterable(Array.getSomes(staged));
+});
+
+const copyOwner = Effect.fn("connect.copies.owner")(function* (
+  targetPeer: TeamConnectionPeer,
+  createdByMemberId: string | null,
+) {
+  const owner = yield* targetFileOwner(targetPeer, createdByMemberId);
+
+  if (Option.isNone(owner)) {
+    yield* Effect.logWarning("No member can own connect copies", { peerId: targetPeer.id });
+  }
+
+  return owner;
+});
+
+export interface StageUploadCopiesOptions {
+  readonly targetPeer: TeamConnectionPeer;
+  readonly createdByMemberId: string | null;
+  readonly source: CopyLocation;
+  readonly uploadIds: ReadonlyArray<string>;
+}
+
+export const stageUploadCopies = Effect.fn("connect.copies.stageUploads")(function* ({
+  targetPeer,
+  createdByMemberId,
+  source,
+  uploadIds,
+}: StageUploadCopiesOptions) {
+  if (!Array.isNonEmptyReadonlyArray(uploadIds)) return NO_COPY_SET;
+
+  const owner = yield* copyOwner(targetPeer, createdByMemberId);
+
+  if (Option.isNone(owner)) return NO_COPY_SET;
+
+  const owned = yield* stageOwned({ targetPeer, owner: owner.value, source, uploadIds });
+
+  return { targets: owned, owned: HashSet.fromIterable(HashMap.values(owned)) } satisfies CopySet;
+});
+
 export const stageCopies = Effect.fn("connect.copies.stage")(function* ({
   targetPeer,
   sourceOrgId,
@@ -87,29 +153,18 @@ export const stageCopies = Effect.fn("connect.copies.stage")(function* ({
   );
 
   if (Array.isEmptyReadonlyArray(uploads) && Array.isEmptyReadonlyArray(moments)) {
-    return NO_COPIES;
+    return NO_COPY_SET;
   }
 
-  const owner = yield* targetFileOwner(targetPeer, createdByMemberId);
+  const owner = yield* copyOwner(targetPeer, createdByMemberId);
 
-  if (Option.isNone(owner)) {
-    yield* Effect.logWarning("No member can own connect copies", { peerId: targetPeer.id });
+  if (Option.isNone(owner)) return NO_COPY_SET;
 
-    return NO_COPIES;
-  }
-
-  const { orgId, memberId } = owner.value;
-  const origins = yield* loadOrigins(uploads, source);
-  const staged = yield* Effect.forEach(origins, (origin) =>
-    stageCopy({ origin, targetPeerId: targetPeer.id, orgId, memberId }).pipe(
-      Effect.map(Option.map((copyId) => [origin.id, copyId] as const)),
-    ),
-  );
-  const owned = HashMap.fromIterable(Array.getSomes(staged));
+  const owned = yield* stageOwned({ targetPeer, owner: owner.value, source, uploadIds: uploads });
   const linked = yield* linkMoments({
     assetIds: Array.filter(moments, (id) => !HashMap.has(owned, id)),
     sourceOrgId,
-    targetOrgId: orgId,
+    targetOrgId: owner.value.orgId,
   });
 
   yield* Effect.annotateCurrentSpan({
@@ -121,5 +176,5 @@ export const stageCopies = Effect.fn("connect.copies.stage")(function* ({
   return {
     targets: HashMap.union(owned, linked),
     owned: HashSet.fromIterable(HashMap.values(owned)),
-  };
+  } satisfies CopySet;
 });

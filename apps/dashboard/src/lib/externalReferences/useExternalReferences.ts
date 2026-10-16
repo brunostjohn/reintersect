@@ -76,7 +76,7 @@ export const useExternalReferences = () => {
   const personal = useZeroQuery(() => queries.integrations.integrationConnections({}));
   queryClient.setQueryDefaults(["externalReferenceCooldown"], { gcTime: 86_400_000 });
   const scopeKey: ExternalReferenceAdapter["scopeKey"] = (provider = "linear") => {
-    if (provider === "web" || provider === "reintersect") {
+    if (provider === "web" || provider === "reintersect" || provider === "integration") {
       return JSON.stringify([auth.orgId, auth.memberId, provider]);
     }
 

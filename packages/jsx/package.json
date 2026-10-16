@@ -40,7 +40,7 @@
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "test": "node scripts/verifyTsconfig.mjs && vitest run",
-    "test:ci": "node scripts/verifyTsconfig.mjs && vitest run --retry 2",
+    "test:ci": "node scripts/verifyTsconfig.mjs && vitest run --retry 2 --passWithNoTests",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit"
   },

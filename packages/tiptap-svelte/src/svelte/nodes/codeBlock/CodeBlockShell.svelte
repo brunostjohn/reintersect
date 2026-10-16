@@ -228,7 +228,9 @@
     {:else if onLanguageChange && interactive.current}
       <LanguageSelect {language} {onLanguageChange} />
     {:else}
-      <span class="px-2 text-xs text-muted-foreground">{formatLanguageLabel(language)}</span>
+      <span class="min-w-0 break-words px-2 text-xs text-muted-foreground" data-code-language
+        >{formatLanguageLabel(language)}</span
+      >
     {/if}
     <div
       class={cn(

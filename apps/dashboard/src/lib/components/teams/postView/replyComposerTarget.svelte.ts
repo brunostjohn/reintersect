@@ -7,6 +7,7 @@ import {
   MentionAttrsSchema,
   makeExternalReferenceNode,
   makeMentionNode,
+  webReferenceDisplayUrl,
 } from "@reintersect/tiptap/isomorphic";
 import { Option, Schema } from "effect";
 import { getContext, setContext } from "svelte";
@@ -76,12 +77,15 @@ class ReplyComposerTarget {
     const composer = this.#composer;
     if (composer === null) return false;
 
+    const storedTitle =
+      target.provider === "integration" ? webReferenceDisplayUrl(target.url) : title;
+
     return Option.match(
       Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)({
         provider: target.provider,
         identifier: target.identifier,
         url: target.url,
-        title: title === null ? null : title.slice(0, INSERTED_TITLE_LIMIT),
+        title: storedTitle === null ? null : storedTitle.slice(0, INSERTED_TITLE_LIMIT),
       }),
       {
         onNone: () => false,

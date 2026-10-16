@@ -342,3 +342,41 @@ describe("web and Reintersect targets", () => {
     expect(parseConnectorResourceUrl(conversation)).toStrictEqual(Option.none());
   });
 });
+
+describe("integration targets", () => {
+  const identifier = "cm8x2k1v40000abcd1234efgh:deployment:dpl_9fJ2kQ";
+  const url = "https://vercel.com/acme/web/dpl_9fJ2kQ";
+  const target = {
+    provider: "integration" as const,
+    appId: "cm8x2k1v40000abcd1234efgh",
+    kind: "deployment",
+    externalId: "dpl_9fJ2kQ",
+    identifier,
+    url,
+  };
+  const link = {
+    provider: "Integration" as const,
+    externalRef: `integration:${identifier}`,
+    url,
+  };
+
+  it("takes an app reference to one stored ref and back", () => {
+    expect(Schema.is(ExternalReferenceTarget)(target)).toBe(true);
+    expect(externalRefOfTarget(target)).toBe(`integration:${identifier}`);
+    expect(connectorResourceProviderOfTarget("integration")).toBe("Integration");
+    expect(connectorLinkOfTarget(target)).toStrictEqual(link);
+    expect(targetOfConnectorResource(link)).toStrictEqual(Option.some(target));
+  });
+
+  it.each([
+    { ...link, url: "http://vercel.com/acme/web/dpl_9fJ2kQ" },
+    { ...link, externalRef: "integration:cm8x2k1v40000abcd1234efgh:dpl_9fJ2kQ" },
+    { ...link, provider: "Web" as const },
+  ])("returns None for $provider $externalRef at $url", (stored) => {
+    expect(targetOfConnectorResource(stored)).toStrictEqual(Option.none());
+  });
+
+  it("never reads an app reference from an address", () => {
+    expect(parseConnectorResourceUrl(url)).toStrictEqual(Option.none());
+  });
+});

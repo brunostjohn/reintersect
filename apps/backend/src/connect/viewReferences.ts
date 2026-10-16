@@ -1,14 +1,21 @@
 import type { ConnectViewWebPreview } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
-import { connectViewReferenceKey, parseExternalReferenceUrl } from "@reintersect/effect/schema";
+import {
+  connectViewReferenceKey,
+  parseExternalReferenceUrl,
+  parseIntegrationReferenceIdentifier,
+} from "@reintersect/effect/schema";
 import { externalReferenceLabel } from "@reintersect/tiptap/isomorphic";
 import { Array, HashMap, Match, Option, Predicate, pipe, Record } from "effect";
 
-const referenceKind = ({ provider, url }: ExternalReferenceAttrs) =>
+const referenceKind = ({ identifier, provider, url }: ExternalReferenceAttrs) =>
   Match.value(provider).pipe(
     Match.withReturnType<Option.Option<string>>(),
     Match.when("reintersect", () => Option.none()),
     Match.when("web", () => Option.some("page")),
+    Match.when("integration", () =>
+      Option.map(parseIntegrationReferenceIdentifier(identifier), ({ kind }) => kind),
+    ),
     Match.orElse(() =>
       pipe(
         Option.fromNullable(parseExternalReferenceUrl(url)),

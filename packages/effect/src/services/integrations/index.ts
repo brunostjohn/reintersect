@@ -6,3 +6,4 @@ export * from "./live";
 export * from "./readConnection";
 export * from "./reconcileGithubInstallation";
 export * from "./resolveCredentials";
+export * from "./secrets";

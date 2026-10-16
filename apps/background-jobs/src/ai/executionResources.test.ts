@@ -275,6 +275,26 @@ describe("loadExecutionResources", () => {
     );
   });
 
+  it.effect("keeps a restricted record out unless the member's own resolve was granted", () => {
+    const prisma = makeLayer();
+
+    return loadExecutionResources({ postId: POST_ID, user: USER }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          const [resourceArgs] = prisma.resourceFindMany.mock.calls[0] ?? [];
+
+          expect(resourceArgs?.where.resource).toStrictEqual({
+            OR: [
+              { restricted: false },
+              { memberAccess: { some: { memberId: USER.memberId, granted: true } } },
+            ],
+          });
+        }),
+      ),
+      Effect.provide(prisma.layer),
+    );
+  });
+
   it.effect("orders explicit links first and keeps one entry per linked conversation", () => {
     const prisma = makeLayer();
 

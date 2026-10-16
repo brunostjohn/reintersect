@@ -36,6 +36,11 @@ export const createCircleChatSurface = ({
   get reactionTeamId() {
     return teamId();
   },
+  get integrationTarget() {
+    return teamId() === ""
+      ? undefined
+      : { kind: "circle" as const, circleId: teamId(), conversationId: postId() };
+  },
   quotes: true,
   editKey: commentEditKey,
   copyLink: ({ messageId }) => copyMessageLink({ teamSlug: teamSlug(), messageId }),

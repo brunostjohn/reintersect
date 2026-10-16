@@ -11,7 +11,7 @@ import { MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { connectorMemoryDeduplicationId } from "@reintersect/effect/schema";
 import { GranolaClient, WorkspaceIntegrations } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { AppSecretsEncryptionTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect, Layer } from "effect";
 import { failConnectorImport, runConnectorBackfill } from "#memory/connectorBackfill";
@@ -212,6 +212,7 @@ const providerLayer = (options: LinearStubOptions) =>
     GithubCodingStub,
     IntegrationsStub,
     MemoryRepositoryAccessAllowAll,
+    AppSecretsEncryptionTestLayer,
   );
 
 const testLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), SchedulingStub);

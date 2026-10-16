@@ -29,6 +29,7 @@ const KIND_LABELS = {
   decision: "decision",
   agent_chat: "agent chat",
   call: "call",
+  integration_item: "integration item",
 } as const satisfies Record<ReferenceKind, string>;
 
 const GITHUB_KINDS = {
@@ -77,6 +78,7 @@ const RECORD_PROVIDER_KINDS = {
   Granola: "meeting_notes",
   Web: "web_page",
   Reintersect: "conversation",
+  Integration: "integration_item",
 } as const satisfies Record<ConnectorResourceProviderValue, ReferenceKind>;
 
 const PROVIDER_SOURCE_LABELS = {
@@ -85,6 +87,7 @@ const PROVIDER_SOURCE_LABELS = {
   Granola: "Granola",
   Web: "Web",
   Reintersect: "Reintersect",
+  Integration: "Integration",
 } as const satisfies Record<ConnectorResourceProviderValue, string>;
 
 const PRIVATE_KINDS: ReadonlyArray<ReferenceKind> = [
@@ -110,6 +113,7 @@ export const referenceKindOf = (details: ExternalReferenceDetails) =>
       granola: (): ReferenceKind => "meeting_notes",
       web: (): ReferenceKind => "web_page",
       reintersect: ({ kind }) => REINTERSECT_KINDS[kind],
+      integration: (): ReferenceKind => "integration_item",
     }),
   );
 
@@ -117,7 +121,7 @@ const kindOfRecord = ({ externalRef, provider }: ConnectorResourceRecord) =>
   RECORD_REF_KINDS[externalRef.split(":", 2).join(":")] ?? RECORD_PROVIDER_KINDS[provider];
 
 const recordSourceLabel = ({ provider, url }: ConnectorResourceRecord) =>
-  provider === "Web" && URL.canParse(url)
+  (provider === "Web" || provider === "Integration") && URL.canParse(url)
     ? new URL(url).hostname
     : PROVIDER_SOURCE_LABELS[provider];
 

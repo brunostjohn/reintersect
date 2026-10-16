@@ -126,6 +126,7 @@ export class TiptapController {
             polls: config.polls,
             quotes: config.quotes,
             sendSurface: config.sendSurface,
+            integrationBlocks: config.integrationBlocks,
             slashCommands: config.slashCommands,
           },
         }),

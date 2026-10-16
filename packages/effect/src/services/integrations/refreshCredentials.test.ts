@@ -9,9 +9,12 @@ import {
   IntegrationFailedToExecuteRequestCause,
   IntegrationProviderRejectedGrantCause,
 } from "#errors/index";
+import { isSealedSecret } from "#services/agentEnvironmentEncryption/envelope";
 import { Composio } from "#services/composio/index";
 import { refreshCredentials } from "#services/integrations/refreshCredentials";
+import { openIntegrationSecrets } from "#services/integrations/secrets";
 import { AnalyticsTestLayer } from "#testFixtures/analytics";
+import { AppSecretsEncryptionTestLayer } from "#testFixtures/appSecretsEncryption";
 import { RedisTestLayer } from "#testFixtures/redis";
 
 type GithubSpecifics = IntegrationSpecificsWithoutDBKeys<"Github">;
@@ -166,6 +169,7 @@ const run = ({
   }).pipe(
     Effect.provide(
       Layer.mergeAll(
+        AppSecretsEncryptionTestLayer,
         prismaLayer(recorder, composioConnectedAccountId),
         composioLayer(recorder),
         Layer.orDie(RedisTestLayer),
@@ -249,8 +253,26 @@ describe("integrations refreshCredentials", () => {
 
       expect(written?.refreshFailedAt).toBeNull();
       expect(written?.tokenExpiresAt).toStrictEqual(FRESH);
-      expect(written?.githubProviderSpecifics.upsert.update.accessToken).toBe("ghu_new");
       expect(yield* Ref.get(recorder.stamps)).toBe(0);
+    }),
+  );
+
+  it.live("stores the rotated tokens sealed to the member and opens them on the next read", () =>
+    Effect.gen(function* () {
+      const recorder = yield* makeRecorder;
+
+      const outcome = yield* run({ recorder, exchange: rotate });
+
+      const stored = yield* Ref.get(recorder.row);
+      const opened = yield* openIntegrationSecrets(
+        { tier: "member", ownerId: "mbr_refresh", provider: "Github" },
+        stored,
+      ).pipe(Effect.provide(AppSecretsEncryptionTestLayer));
+
+      expect(outcome.specifics.accessToken).toBe("ghu_new");
+      expect(isSealedSecret(stored.accessToken)).toBe(true);
+      expect(isSealedSecret(stored.refreshToken)).toBe(true);
+      expect(opened).toMatchObject({ accessToken: "ghu_new", refreshToken: "ghr_new" });
     }),
   );
 });

@@ -1,5 +1,13 @@
 import { Array } from "effect";
 import { describe, expect, it } from "vitest";
+import { AgentApprovalsRPC } from "#agentApprovals/rpc";
+import { IntegrationBlocksRPC } from "#apps/blocks/rpc";
+import { AppInstallsRPC } from "#apps/install/rpc";
+import { AppInvocationsRPC } from "#apps/invocations/rpc";
+import { AppPublishRequestsRPC } from "#apps/publishRequests/rpc";
+import { AppReferencesRPC } from "#apps/references/rpc";
+import { AppsRPC } from "#apps/registry/rpc";
+import { McpConnectorsRPC } from "#mcpConnectors/rpc";
 import {
   AgentEnvironmentVariablesRPC,
   AgentsRPC,
@@ -40,6 +48,14 @@ const SERVED_GROUPS = [
   ConnectRPC,
   ChatImportRPC,
   ChatImportJoinRPC,
+  AppsRPC,
+  AgentApprovalsRPC,
+  AppInstallsRPC,
+  AppPublishRequestsRPC,
+  AppReferencesRPC,
+  IntegrationBlocksRPC,
+  AppInvocationsRPC,
+  McpConnectorsRPC,
 ];
 
 describe("served RPC groups", () => {

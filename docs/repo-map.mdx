@@ -18,6 +18,7 @@ Reintersect is split into deployable apps, shared packages, and config packages.
 | `apps/memo` | Prerendered investor memo SvelteKit site deployed with the Vercel adapter. |
 | `apps/shared` | Public, server-rendered SvelteKit app on `shared.reintersect.com` for call recap links (`/call/<token>`), guest RSVP pages (`/rsvp/<token>`), the Connect read-only viewer (`/connect/<connectionId>/<key>`) and invite landing (`/connect/join/<token>`), and their Open Graph images, deployed with the Vercel adapter. |
 | `apps/motion-videos` | Remotion project for generated motion/video assets. |
+| `apps/app-runtime` | Cloudflare Workers for Reintersect-hosted apps: the dispatcher and the egress gateway with its tail consumer. See [App runtime](/apps/app-runtime). |
 
 ## Packages
 
@@ -40,6 +41,10 @@ Reintersect is split into deployable apps, shared packages, and config packages.
 | `packages/frecency` | LocalStorage-backed frecency scoring for search result ordering. |
 | `packages/facehash` | Svelte deterministic avatar generator and SvelteKit SVG handler. |
 | `packages/drizzle-prisma-generator` | Internal generator that emits Drizzle schema from Prisma DMMF. |
+| `packages/api` | Private Effect HTTP contract for the member API (`@reintersect/api`) and the app platform (`@reintersect/api/apps`, `@reintersect/api/apps/runtime`). |
+| `packages/sdk` | The published `@reintersect/sdk`: clients, document JSX, the app platform surface, the `reintersect` CLI and the testing kit. |
+| `packages/create-reintersect` | The published `create-reintersect` scaffolder. |
+| `packages/deploy-action` | Source of the `reintersect/deploy` GitHub Action. |
 | `packages/ui-react-native` | React Native UI/story assets. |
 
 ## Config packages

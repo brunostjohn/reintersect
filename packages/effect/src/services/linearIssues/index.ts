@@ -17,7 +17,9 @@ import {
   parseExternalReferenceIdentifier,
   parseLinearReferenceUrl,
 } from "#schema/externalReferences/index";
+import { AppSecretsEncryption } from "#services/agentEnvironmentEncryption/appSecrets";
 import { LINEAR_GRAPHQL_URL } from "#services/integrations/adapters/linear/constants";
+import { openIntegrationSecrets } from "#services/integrations/secrets";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
 import {
   LINEAR_ASSIGNEE_QUERY,
@@ -94,6 +96,7 @@ export class LinearIssues extends Effect.Service<LinearIssues>()("LinearIssues",
     const httpClient = yield* HttpClient.HttpClient;
     const db = yield* PrismaService;
     const integrations = yield* WorkspaceIntegrations;
+    const secrets = yield* AppSecretsEncryption;
 
     const client = httpClient.pipe(
       HttpClient.transformResponse(Effect.flatMap(readLinearHttpResponse)),
@@ -141,8 +144,13 @@ export class LinearIssues extends Effect.Service<LinearIssues>()("LinearIssues",
         });
       }
 
+      const { accessToken } = yield* openIntegrationSecrets(
+        { tier: "workspace", ownerId: orgId, provider: "Linear" },
+        { accessToken: auth.accessToken },
+      ).pipe(Effect.provideService(AppSecretsEncryption, secrets));
+
       return {
-        token: Redacted.make(auth.accessToken),
+        token: Redacted.make(accessToken),
         accountExternalId: integration.accountExternalId,
       };
     });

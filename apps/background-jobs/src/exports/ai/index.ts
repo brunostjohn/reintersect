@@ -3,11 +3,15 @@ import type { createClaudeCode } from "@ai-sdk/harness-claude-code";
 import type { createCodex } from "@ai-sdk/harness-codex";
 import type { Tool, Toolkit } from "@effect/ai";
 import type { ModelProvider } from "@reintersect/database";
+import type {
+  GetConnectorToolSchemasOutput,
+  StoredSearchConnectorToolsOutput,
+} from "@reintersect/database/agentTranscript";
 import type { ConnectorToolNames, ConnectorToolSlug } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { FlexibleSchema, InferSchema, InferUITools, ToolUIPart, UIMessage } from "ai";
 import type { clientTools } from "#ai/clientTools/index";
-import type { MultiExecuteAuth, ToolkitAuthType } from "#ai/schema";
+import type { MultiExecuteAuth } from "#ai/schema";
 import type {
   AgentOnlyReintersectToolkit,
   ExecuteToolkit,
@@ -28,84 +32,21 @@ export interface ComposioToolOutput<Data = ComposioJsonObject> {
   sessionInfo?: unknown;
 }
 
-export interface ComposioSearchToolsQuery {
+export interface ConnectorSearchToolsQuery {
   use_case: string;
   known_fields?: string;
 }
 
-export interface ComposioSearchToolsInput {
-  queries: ComposioSearchToolsQuery[];
-  session?: {
-    id?: string;
-    generate_id?: boolean;
-  };
+export interface ConnectorSearchToolsInput {
+  queries: ConnectorSearchToolsQuery[];
+  toolkits?: string[];
+  session?: unknown;
   model?: string;
 }
 
-export interface ComposioSearchToolsReferenceSnippet {
-  description: string;
-  code: string;
-}
-
-export interface ComposioSearchToolsResult {
-  index: number;
-  use_case: string;
-  primary_tool_slugs: string[];
-  related_tool_slugs: string[];
-  toolkits: string[];
-  reasoning: string;
-  task_difficulty: string;
-  recommended_plan_steps?: string[];
-  known_pitfalls?: string[];
-  reference_workbench_snippets?: ComposioSearchToolsReferenceSnippet[];
-  error?: string | null;
-}
-
-/** Search output intentionally keeps schema bodies opaque because Composio may change them. */
-export interface ComposioSearchToolSchema {
-  tool_slug?: string;
-  toolkit?: string;
-  description?: string | null;
-  input_schema?: ComposioJsonObject | null;
-  usage_guidelines?: string | null;
-}
+export type ConnectorSearchToolsOutput = typeof StoredSearchConnectorToolsOutput.Encoded;
 
 export type ComposioConnectionAccountType = "PRIVATE" | "SHARED";
-
-export interface ComposioToolkitConnectionStatus {
-  toolkit: string;
-  description: string;
-  has_active_connection: boolean;
-  connection_details: ComposioJsonObject;
-  status_message: string;
-  current_user_info?: ComposioJsonObject | null;
-  account_type?: ComposioConnectionAccountType | null;
-  /** Injected by the dual-session wrapper: which credential scope(s) this toolkit is connected with. */
-  auth_type?: ToolkitAuthType;
-}
-
-export interface ComposioSearchToolsTimeInfo {
-  current_time_utc: string;
-  current_time_utc_epoch_seconds: number;
-  message: string;
-}
-
-export interface ComposioSearchToolsSession {
-  id: string;
-  generate_id: boolean;
-  instructions: string;
-}
-
-export interface ComposioSearchToolsData {
-  results: ComposioSearchToolsResult[];
-  tool_schemas: Record<string, ComposioSearchToolSchema>;
-  toolkit_connection_statuses: ComposioToolkitConnectionStatus[];
-  time_info: ComposioSearchToolsTimeInfo;
-  session: ComposioSearchToolsSession;
-  next_steps_guidance: string[];
-}
-
-export type ComposioSearchToolsOutput = ComposioToolOutput<ComposioSearchToolsData>;
 
 export type ComposioToolSchemaPart = "input_schema" | "output_schema";
 
@@ -113,6 +54,7 @@ export interface ComposioGetToolSchemasInput {
   tool_slugs: string[];
   include?: ComposioToolSchemaPart[];
   session_id?: string;
+  session?: unknown;
 }
 
 export interface ComposioToolSchema {
@@ -132,6 +74,10 @@ export interface ComposioGetToolSchemasData {
 }
 
 export type ComposioGetToolSchemasOutput = ComposioToolOutput<ComposioGetToolSchemasData>;
+
+export type ConnectorGetToolSchemasOutput =
+  | GetConnectorToolSchemasOutput
+  | ComposioGetToolSchemasOutput;
 
 export interface ComposioManageConnectionsInput {
   toolkits: string[];
@@ -219,7 +165,7 @@ export interface ComposioMultiExecuteToolCall {
 
 export interface ComposioMultiExecuteToolInput {
   tools: ComposioMultiExecuteToolCall[];
-  sync_response_to_workbench: boolean;
+  sync_response_to_workbench?: boolean;
   thought?: string;
   current_step?: string;
   current_step_metric?: string;
@@ -302,12 +248,12 @@ export type ComposioRemoteWorkbenchOutput = ComposioToolOutput<ComposioRemoteWor
 
 interface ConnectorMetaToolIO {
   COMPOSIO_SEARCH_TOOLS: {
-    input: ComposioSearchToolsInput;
-    output: ComposioSearchToolsOutput;
+    input: ConnectorSearchToolsInput;
+    output: ConnectorSearchToolsOutput;
   };
   COMPOSIO_GET_TOOL_SCHEMAS: {
     input: ComposioGetToolSchemasInput;
-    output: ComposioGetToolSchemasOutput;
+    output: ConnectorGetToolSchemasOutput;
   };
   COMPOSIO_MANAGE_CONNECTIONS: {
     input: ComposioManageConnectionsInput;

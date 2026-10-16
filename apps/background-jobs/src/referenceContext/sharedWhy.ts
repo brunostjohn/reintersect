@@ -55,7 +55,7 @@ export const loadSharedReferenceWhy = Effect.fn("referenceContext.sharedWhy")(fu
     references,
     Array.filterMap((attrs) =>
       pipe(
-        referenceLink({ appOrigins: [appUrl], form: "block", url: attrs.url }),
+        referenceLink({ appOrigins: [appUrl], form: "block", node: attrs, url: attrs.url }),
         Option.flatMap(({ externalRef }) => HashMap.get(byRef, externalRef)),
         Option.map((why) => [connectViewReferenceKey(attrs), why] as const),
       ),

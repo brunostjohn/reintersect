@@ -5,9 +5,22 @@ import type {
   AllTools,
   WebSearchSource,
 } from "@reintersect/background-jobs/ai";
+import type { ToolApprovalSummary } from "@reintersect/background-jobs/ai/approvals";
 import type { ClientToolName, ClientTools } from "@reintersect/background-jobs/ai/clientTools";
+import type {
+  ConnectorExecuteApproval,
+  ConnectorExecuteConnection,
+  ConnectorExecuteConnector,
+  ConnectorExecuteInputRequest,
+  ConnectorExecuteItemStatus,
+  ConnectorExecuteTruncation,
+  ConnectorToolkitStatus,
+  ConnectorToolSource,
+  ConnectSuggestion,
+} from "@reintersect/database/agentTranscript";
 import type { DeepPartial, UIMessagePart } from "ai";
 import type { HarnessNormalizedPart } from "$lib/components/agents/harness/types";
+import type { IntegrationInstalledConnector } from "$lib/components/editor/adapters/types";
 import type { CodingToolName } from "./codingActivity";
 
 type PartialPayload<Part> = {
@@ -97,6 +110,62 @@ export type StoredToolOutputView = StoredConnectorOutputView | StoredPreviewOutp
 export interface MultiExecuteScope {
   readonly indices: ReadonlySet<number> | undefined;
   readonly whole: boolean;
+}
+
+export interface ConnectorItemApproval extends Pick<ConnectorExecuteApproval, "approvalId"> {
+  readonly summary: ToolApprovalSummary;
+  readonly expiresAt: number | undefined;
+}
+
+export interface ConnectorItemView {
+  readonly index: number;
+  readonly toolSlug: string;
+  readonly source: ConnectorToolSource;
+  readonly toolkit: string | undefined;
+  readonly toolkitName: string | undefined;
+  readonly connector: ConnectorExecuteConnector | undefined;
+  readonly status: ConnectorExecuteItemStatus;
+  readonly error: string | undefined;
+  readonly approval: ConnectorItemApproval | undefined;
+  readonly input: ConnectorExecuteInputRequest | undefined;
+  readonly connection: ConnectorExecuteConnection | undefined;
+  readonly truncated: ConnectorExecuteTruncation | undefined;
+}
+
+export interface ExecutePartSource {
+  readonly state: string;
+  readonly input?: unknown;
+  readonly output?: unknown;
+  readonly preliminary?: boolean;
+}
+
+export type ToolSearchAuthType = NonNullable<ConnectorToolkitStatus["auth_type"]>;
+
+export interface ToolSearchQueryView {
+  readonly index: number;
+  readonly useCase: string;
+  readonly toolkits: ReadonlyArray<string>;
+}
+
+export type ToolSearchSuggestionView = Pick<ConnectSuggestion, "toolkit" | "source" | "name">;
+
+export interface ToolSearchUnhealthyView
+  extends Pick<ConnectorToolkitStatus, "toolkit" | "source"> {
+  readonly authType: ToolSearchAuthType | undefined;
+}
+
+export interface ToolSearchView {
+  readonly queries: ReadonlyArray<ToolSearchQueryView>;
+  readonly suggestions: ReadonlyArray<ToolSearchSuggestionView>;
+  readonly unhealthy: ReadonlyArray<ToolSearchUnhealthyView>;
+}
+
+export interface ToolkitTarget {
+  readonly kind: "suggestion" | "unhealthy";
+  readonly toolkit: string;
+  readonly name: string;
+  readonly authType: ToolSearchAuthType | undefined;
+  readonly connector: IntegrationInstalledConnector | undefined;
 }
 
 export type ClientToolProps<T extends ClientToolName> = {

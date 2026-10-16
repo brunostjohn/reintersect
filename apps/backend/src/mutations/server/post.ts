@@ -42,6 +42,9 @@ import {
   scheduleBindPostResources,
   scheduleResourceWriteBack,
 } from "#agentMemorySync";
+import { announceDeletedHostBlocks, syncIntegrationBlockHost } from "#apps/blocks/hostSync";
+import { scheduleAppMessageFiled } from "#apps/events/chatStructure";
+import { scheduleAppConversationEvents } from "#apps/events/schedule";
 import { isConnectedCircle } from "#circleAgent/connection";
 import { scheduleOpeningPostTurn } from "#circleAgent/schedule";
 import { circleAgentEditTrigger, circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
@@ -116,6 +119,7 @@ const ensureConnectorResource = Effect.fn("post.dismissResource.ensureResource")
     syncedAt: null,
     resolveAttemptedAt: null,
     resolveAttempts: 0,
+    restricted: provider === "Integration",
     createdAt: now,
     updatedAt: now,
   });
@@ -238,6 +242,8 @@ export const postServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
+      yield* syncIntegrationBlockHost({ kind: "post", id }, { memberId, userId, orgId });
+
       yield* scheduleDocumentPollEffects({ content, postId: id, ctx: { memberId, userId, orgId } });
 
       yield* lockPostMentionParticipants({
@@ -326,6 +332,7 @@ export const postServerMutators = {
       yield* defer(scheduleBindPostLinks({ postId: id, trigger: "post" }));
       yield* defer(scheduleActivation("posted", userId));
       yield* defer(activity.record(memberId, { kind: "postCreated", postId: id }));
+      yield* scheduleAppConversationEvents({ kind: "post", id, orgId });
       yield* scheduleOpeningPostTurn({
         trigger,
         member: { memberId, orgId, userId },
@@ -360,17 +367,33 @@ export const postServerMutators = {
           .where(({ exists, not }) => not(exists("streamEntry"))),
       );
       const commentIds = comments.map((c) => c.id);
+      const chatMessages = yield* tx.run(
+        builder.teamMessageBoardPostComment
+          .where("postId", "=", postId)
+          .where(({ exists }) => exists("streamEntry")),
+      );
 
       yield* removePostMentionEventsBySource(postId);
 
       const publicCallIds = yield* publicPostCallIds(postId);
       const publicLinks = yield* tx.run(builder.publicLink.where("postId", "=", postId));
 
+      yield* announceDeletedHostBlocks({ kind: "post", id: postId });
       yield* postClientMutators.delete.effect({
         args: { postId, teamSlug },
         ctx: { memberId, userId, orgId },
       });
 
+      yield* scheduleAppMessageFiled({
+        teamId: team.id,
+        orgId,
+        correctionId: `delete-${postId}`,
+        refiled: chatMessages.map(({ id }) => ({
+          messageId: id,
+          fromPostId: postId,
+          toPostId: null,
+        })),
+      });
       yield* deleteAssociatedUploads("Post", postId);
       yield* deleteAssociatedUploads("Comment", commentIds).pipe(
         Effect.when(() => commentIds.length > 0),
@@ -430,6 +453,8 @@ export const postServerMutators = {
         args: { id, title, content, confirmedRemovedPollIds },
         ctx: { memberId, ...restCtx },
       });
+
+      yield* syncIntegrationBlockHost({ kind: "post", id }, { memberId, ...restCtx });
 
       yield* scheduleDocumentPollEffects({
         content,

@@ -63,6 +63,13 @@ import {
 import { RecentActivityEntry } from "@reintersect/effect/services/recentActivity";
 import { CodingRepositorySummarySchema } from "@reintersect/effect/types";
 import { Layer, Schema } from "effect";
+import { AgentApprovalsRPC } from "#agentApprovals/rpc";
+import { IntegrationBlocksRPC } from "#apps/blocks/rpc";
+import { AppInstallsRPC } from "#apps/install/rpc";
+import { AppInvocationsRPC } from "#apps/invocations/rpc";
+import { AppPublishRequestsRPC } from "#apps/publishRequests/rpc";
+import { AppReferencesRPC } from "#apps/references/rpc";
+import { AppsRPC } from "#apps/registry/rpc";
 import {
   DiscordAnnounceChannelGoneError,
   DiscordAnnounceMissingAccessError,
@@ -72,6 +79,7 @@ import {
   DiscordJoinNotFoundError,
   DiscordJoinNotOnListError,
 } from "#chatImport/discord/errors";
+import { CliDeviceRPC } from "#cli/rpc";
 import { ConnectRPC } from "#connect/rpc";
 import {
   BetterAuthError,
@@ -85,6 +93,7 @@ import {
   UnauthorizedError,
   UnpaidError,
 } from "#errors/index";
+import { McpConnectorsRPC } from "#mcpConnectors/rpc";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "#middleware/definitions";
 import {
   BeginConnectionPayloadSchema,
@@ -110,8 +119,17 @@ import {
   NotWorkspaceOwner,
 } from "#workspaceDomains/errors";
 
+export * from "#agentApprovals/rpc";
+export * from "#apps/blocks/rpc";
+export * from "#apps/install/rpc";
+export * from "#apps/invocations/rpc";
+export * from "#apps/publishRequests/rpc";
+export * from "#apps/references/rpc";
+export * from "#apps/registry/rpc";
 export * from "#chatImport/discord/errors";
+export * from "#cli/rpc";
 export * from "#connect/rpc";
+export * from "#mcpConnectors/rpc";
 
 export class McpRPC extends RpcGroup.make(
   Rpc.make("SetMcpWorkspaceSelection", {
@@ -1387,6 +1405,60 @@ const ChatImportJoinHttpProtocol = RpcServer.layerHttpRouter({
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const AppsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/apps",
+  group: AppsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const AgentApprovalsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/agent-approvals",
+  group: AgentApprovalsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const AppInstallsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/app-installs",
+  group: AppInstallsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const AppPublishRequestsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/app-publish-requests",
+  group: AppPublishRequestsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const AppReferencesHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/app-references",
+  group: AppReferencesRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const IntegrationBlocksHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/integration-blocks",
+  group: IntegrationBlocksRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const AppInvocationsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/app-invocations",
+  group: AppInvocationsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const McpConnectorsHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/mcp-connectors",
+  group: McpConnectorsRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
+const CliDeviceHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/cli",
+  group: CliDeviceRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 export const AllRPCs = Layer.mergeAll(
   WorkspaceHttpProtocol,
   InviteHttpProtocol,
@@ -1406,4 +1478,13 @@ export const AllRPCs = Layer.mergeAll(
   ChatImportHttpProtocol,
   ChatImportJoinHttpProtocol,
   ConnectHttpProtocol,
+  AppsHttpProtocol,
+  AgentApprovalsHttpProtocol,
+  AppInstallsHttpProtocol,
+  AppPublishRequestsHttpProtocol,
+  AppReferencesHttpProtocol,
+  IntegrationBlocksHttpProtocol,
+  AppInvocationsHttpProtocol,
+  McpConnectorsHttpProtocol,
+  CliDeviceHttpProtocol,
 );

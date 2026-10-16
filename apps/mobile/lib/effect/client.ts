@@ -3,13 +3,16 @@ import { Layer, ManagedRuntime } from "effect";
 import { createEffectQueryFromManagedRuntime } from "effect-query";
 import { APIClient } from "@/lib/effect/api";
 import {
+  AgentApprovalsRPCClient,
   AgentEnvironmentVariablesRPCClient,
   AgentsRPCClient,
   ConnectionsRPCClient,
   ConnectRPCClient,
   DomainJoinRPCClient,
+  IntegrationBlocksRPCClient,
   IntegrationsRPCClient,
   InviteRPCClient,
+  McpConnectorsRPCClient,
   McpRPCClient,
   MemberRPCClient,
   ModelRPCClient,
@@ -28,9 +31,12 @@ const LiveLayer = Layer.mergeAll(
   ModelRPCClient.Default,
   AgentEnvironmentVariablesRPCClient.Default,
   AgentsRPCClient.Default,
+  AgentApprovalsRPCClient.Default,
   ConnectionsRPCClient.Default,
   ConnectRPCClient.Default,
   IntegrationsRPCClient.Default,
+  IntegrationBlocksRPCClient.Default,
+  McpConnectorsRPCClient.Default,
   McpRPCClient.Default,
   // @ts-expect-error - monorepo type resolution skill issue, this works fine
   Sentry.effectLayer(sentryOptions),

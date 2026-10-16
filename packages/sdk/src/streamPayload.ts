@@ -1,3 +1,4 @@
+import type { ReintersectRenderFamily } from "@reintersect/jsx/internal";
 import type { ReintersectReplyContent, ReintersectStreamPostInput } from "./types";
 import {
   ReintersectStreamEventPayloadSchema,
@@ -30,10 +31,12 @@ const containsUnsupportedNode = (node: StreamDocumentNode): boolean =>
   Array.contains(STREAM_UNSUPPORTED_NODE_TYPES, node.type) ||
   Array.some(node.content ?? [], containsUnsupportedNode);
 
-const prepareStreamDocument = Effect.fn("ReintersectStream.prepareDocument")(function* (
+export const prepareStreamDocument = Effect.fn("ReintersectStream.prepareDocument")(function* (
   content: ReintersectReplyContent,
+  family: ReintersectRenderFamily,
 ) {
   const document = yield* prepareReplyDocument(content, {
+    family,
     upload: () => Effect.fail(unsupportedContent()),
   }).pipe(
     Effect.catchTag("ReintersectSdkUnreadableAssetSourceError", () =>
@@ -54,14 +57,14 @@ const prepareStreamDocument = Effect.fn("ReintersectStream.prepareDocument")(fun
 
 export const prepareStreamPayload = Effect.fn("ReintersectStream.preparePayload")(function* (
   input: ReintersectStreamPostInput,
+  family: ReintersectRenderFamily = "async",
 ) {
   if ((input.content === undefined) === (input.markdown === undefined)) {
     return yield* invalidStreamInput("Provide exactly one of content or markdown.");
   }
 
-  const document = yield* Effect.transposeMapOption(
-    Option.fromNullable(input.content),
-    prepareStreamDocument,
+  const document = yield* Effect.transposeMapOption(Option.fromNullable(input.content), (content) =>
+    prepareStreamDocument(content, family),
   );
 
   return yield* Schema.encodeUnknown(ReintersectStreamEventPayloadSchema)({

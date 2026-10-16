@@ -1,0 +1,34 @@
+---
+title: "Remove an environment variable"
+sidebarTitle: "Remove an env var"
+description: "Delete an environment variable from one environment of an app."
+api: "DELETE /v0/apps/{appId}/env/{target}/{key}"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+Authenticate with a member API key of the app's owner or of a workspace owner or admin, a deploy
+token for this app, or an agent builder token for an app the member owns. Any other caller gets
+`ReintersectAppNotFoundError`.
+
+## Path
+
+| Parameter | Description |
+| --- | --- |
+| `appId` | The app. |
+| `target` | `preview` or `production`. |
+| `key` | A letter or `_`, then up to 63 letters, digits or `_`. |
+
+## Response
+
+`{ key, target, runtimeWarning }`.
+
+## Errors
+
+| `_tag` | Status | Cause |
+| --- | --- | --- |
+| `ReintersectAppNotFoundError` | 404 | No such app, or you may not manage it. |
+| `ReintersectAppDeployTargetForbiddenError` | 403 | The credential may not change production. |
+| `ReintersectAppEnvVarNotFoundError` | 404 | No such variable. |

@@ -27,6 +27,7 @@ const RENDERED_BLOCKS: ReadonlyArray<string> = [
   "codeBlock",
   "poll",
   "referenceBlock",
+  "integrationBlock",
   "image",
   "file",
   "video",
@@ -55,6 +56,7 @@ const VISIBLE_LEAVES: ReadonlyArray<string> = [
   "videoMoment",
   "poll",
   "quote",
+  "integrationBlock",
 ];
 
 const AgentBlockKindSchema = Schema.Struct({ kind: Schema.Literal("run", "decision", "chat") });

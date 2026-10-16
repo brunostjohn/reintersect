@@ -21,9 +21,21 @@ interface ShellProps {
   readonly children?: Children;
 }
 
+interface StackedInvocation {
+  readonly id: string;
+  readonly kind?: "Command" | "MessageAction";
+  readonly postId: string | null;
+}
+
+interface StackProps {
+  readonly invocations: ReadonlyArray<StackedInvocation>;
+}
+
 const world = vi.hoisted(() => ({
   rows: [] as unknown[],
   state: undefined as ChatListFixtureState | undefined,
+  invocations: [] as ReadonlyArray<StackedInvocation>,
+  stack: undefined as StackProps | undefined,
 }));
 
 vi.mock("$lib/components/zero", async () => {
@@ -48,6 +60,12 @@ vi.mock("$lib/components/circleChat/quotes/ChatSelectionHost.svelte", () => ({
 
 vi.mock("./ChatListMenu.svelte", () => ({
   default: (anchor: unknown, props: ShellProps) => props.children?.(anchor, () => ({})),
+}));
+
+vi.mock("$lib/components/circleChat/apps/invocations/AppInvocationMessages.svelte", () => ({
+  default: (_anchor: unknown, props: StackProps) => {
+    world.stack = props;
+  },
 }));
 
 vi.mock("./ChatTypingSlot.svelte", () => ({
@@ -75,7 +93,14 @@ vi.mock("./chatReadState.svelte", () => ({
 vi.mock("./messageReactions.svelte", () => ({ provideMessageReactions: () => undefined }));
 
 vi.mock("$lib/components/chatSurface/chatExtras.svelte", () => ({
-  provideChatExtras: () => ({ has: () => false }),
+  provideChatExtras: () => ({
+    has: () => false,
+    invocations: {
+      get atEnd() {
+        return world.invocations;
+      },
+    },
+  }),
 }));
 
 vi.mock("$lib/components/authGuard/context", () => ({
@@ -166,10 +191,20 @@ const mountChat = () => {
 const tagOf = (messageId: string) =>
   screen.getByTestId(messageId).querySelector<HTMLElement>('[data-part="tag"]');
 
+class NoopResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+
 afterEach(() => {
   cleanup();
   world.rows = [];
   world.state = undefined;
+  world.invocations = [];
+  world.stack = undefined;
 });
 
 describe("CircleChatList rows", () => {
@@ -265,6 +300,46 @@ describe("CircleChatList rows", () => {
     expect(screen.queryByTestId("m-1")).toBeNull();
     expect(screen.getByTestId("m-2").dataset.grouped).toBe("no");
     expect(screen.getByTestId("m-3").dataset.previous).toBe("The thumbnail needs a pass");
+  });
+});
+
+const stackedIds = () => world.stack?.invocations.map(({ id }) => id);
+
+describe("CircleChatList open app invocations", () => {
+  it("leaves commands run from a conversation pane to that pane and keeps message actions", () => {
+    world.invocations = [
+      { id: "from-stream", kind: "Command", postId: null },
+      { id: "from-pane", kind: "Command", postId: "post-video" },
+      { id: "on-a-filed-message", kind: "MessageAction", postId: "post-video" },
+    ];
+    mountChat();
+
+    expect(stackedIds()).toEqual(["from-stream", "on-a-filed-message"]);
+  });
+
+  it("drops the thinking row in the same update that loads its answer", () => {
+    world.invocations = [{ id: "invocation-deploy", kind: "Command", postId: null }];
+    const chat = mountChat();
+
+    expect(stackedIds()).toEqual(["invocation-deploy"]);
+
+    chat.rows.push(
+      messageEntry("entry-4", {
+        ...unfiled({ id: "m-4", text: "api 4211 is live", minutes: 3 }),
+        appInvocationResult: {
+          id: "invocation-deploy",
+          kind: "Command",
+          name: "deploy",
+          installId: "install-deploys",
+          optionsSummary: "api · prod",
+          invokerMemberId: "member-kai",
+        },
+      }),
+    );
+    flushSync();
+
+    expect(stackedIds()).toEqual([]);
+    expect(screen.getByTestId("m-4")).not.toBeNull();
   });
 });
 

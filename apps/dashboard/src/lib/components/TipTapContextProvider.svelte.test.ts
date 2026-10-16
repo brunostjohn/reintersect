@@ -76,6 +76,9 @@ vi.mock("$lib/constants", () => ({
   SHARE_URL: "https://shared.example.test",
 }));
 vi.mock("$lib/customEmoji", () => ({ CustomEmojiStore: class CustomEmojiStoreStub {} }));
+vi.mock("$lib/components/editor/adapters/integrationEditorData", () => ({
+  provideZeroIntegrationEditorData: vi.fn(),
+}));
 vi.mock("$lib/effect", () => ({
   APIClient: {},
   eq: { mutationOptions: (options: unknown) => options },

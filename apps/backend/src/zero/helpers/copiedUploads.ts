@@ -203,6 +203,9 @@ export const updateCopiedUploadContent = Effect.fn("files.updateCopiedUploadCont
     Match.when("ChatArchive", () =>
       Effect.fail(new BadRequestError({ message: "Chat archives cannot be edited" })),
     ),
+    Match.whenOr("IntegrationBlock", "IntegrationBlockMirror", () =>
+      Effect.fail(new BadRequestError({ message: "Integration blocks cannot be edited" })),
+    ),
     Match.exhaustive,
     Effect.andThen(Option.fromNullable),
   );
@@ -218,6 +221,9 @@ export const updateCopiedUploadContent = Effect.fn("files.updateCopiedUploadCont
     Match.when("PostDraft", () => tx.mutate.postDraft.update(update)),
     Match.when("ChatArchive", () =>
       Effect.fail(new BadRequestError({ message: "Chat archives cannot be edited" })),
+    ),
+    Match.whenOr("IntegrationBlock", "IntegrationBlockMirror", () =>
+      Effect.fail(new BadRequestError({ message: "Integration blocks cannot be edited" })),
     ),
     Match.exhaustive,
   );

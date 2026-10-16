@@ -14,6 +14,7 @@ import {
   Bold,
   Code,
   CodeBlock,
+  CustomEmoji,
   Document,
   Emoji,
   File,
@@ -27,15 +28,25 @@ import {
   Mention,
   OrderedList,
   Paragraph,
+  Quote,
+  Reference,
   ReintersectCodeBlockLanguages,
   ReintersectEmojiNames,
   ReintersectMimeTypes,
   Strike,
+  Table,
+  TableCell,
+  TableHeader,
+  TableRow,
   Underline,
   UnorderedList,
+  Video,
+  VideoMoment,
 } from "@reintersect/jsx";
 import {
+  decodeReintersectDocumentNode,
   inspectReintersectDocumentInput,
+  REINTERSECT_PLAIN_DOCUMENT_NODE_TYPES,
   ReintersectEmojiCharacters,
   renderReintersect,
 } from "@reintersect/jsx/internal";
@@ -46,6 +57,8 @@ import { common } from "lowlight";
 import mimeDatabase from "mime-db/db.json";
 import { describe, expect, it } from "vitest";
 import { isLanguageRegistered, lowlight } from "#isomorphic/codeBlock/lowlight.ts";
+import { parseExternalReferenceUrl } from "#isomorphic/externalReference/attrs.ts";
+import { validateTiptapDocument } from "#isomorphic/validators.ts";
 import { getServerExtensions } from "./extensions";
 
 interface TrustedMentionMetadata {
@@ -56,6 +69,24 @@ interface TrustedMentionMetadata {
 
 const IMAGE_SOURCE = new Uint8Array([137, 80, 78, 71]);
 const FILE_SOURCE = new Uint8Array([37, 80, 68, 70]);
+const GITHUB_PULL_REQUEST_URL = "https://github.com/reintersect/reintersect/pull/1";
+const QUOTE_ANCHOR = { exact: "Ship it", prefix: "", start: 0, suffix: "" };
+
+const EXPECTED_EXTENDED_NODE_TYPES = [
+  "customEmoji",
+  "doc",
+  "externalReference",
+  "paragraph",
+  "quote",
+  "referenceBlock",
+  "table",
+  "tableCell",
+  "tableHeader",
+  "tableRow",
+  "text",
+  "video",
+  "videoMoment",
+];
 
 const EXPECTED_RICH_NODE_TYPES = [
   "blockquote",
@@ -138,6 +169,45 @@ const makeInferredParagraphDocument = () => (
     </UnorderedList>
   </Document>
 );
+
+const requireGithubReference = () => {
+  const reference = parseExternalReferenceUrl(GITHUB_PULL_REQUEST_URL);
+  if (!reference) {
+    throw new Error("The GitHub fixture URL must parse as a reference.");
+  }
+  return reference;
+};
+
+const makeExtendedDocument = () => {
+  const { identifier, url } = requireGithubReference();
+
+  return (
+    <Document>
+      <Paragraph>
+        Watch <VideoMoment assetId="video-1" timeMs={42_000} label="Demo" />{" "}
+        <CustomEmoji id="emoji-1" name="shipit" />{" "}
+        <Reference provider="github" identifier={identifier} url={url} />{" "}
+        <Reference display="link" provider="github" identifier={identifier} url={url} />
+      </Paragraph>
+      <Video assetId="video-1" />
+      <Reference display="block" provider="github" identifier={identifier} url={url} />
+      <Quote source={{ id: "post-1", kind: "post" }} anchor={QUOTE_ANCHOR}>
+        Ship it
+      </Quote>
+      <Table>
+        <TableRow>
+          <TableHeader>Owner</TableHeader>
+          <TableHeader align="right">Status</TableHeader>
+        </TableRow>
+        <TableRow>
+          <TableCell colspan={2}>
+            Ada <Bold>done</Bold>
+          </TableCell>
+        </TableRow>
+      </Table>
+    </Document>
+  );
+};
 
 const flattenNodes = <Node extends { readonly content?: ReadonlyArray<Node> }>(
   node: Node,
@@ -234,9 +304,19 @@ const resolveAssetAttrs = (node: ReintersectDocumentNode) => {
   };
 };
 
+const resolveVideoAttrs = (node: ReintersectDocumentNode) => ({
+  aspectRatio: "16:9",
+  durationMs: 90_000,
+  id: requireStringAttr(node, "id"),
+  size: 2048,
+  title: "demo.mp4",
+  type: "video/mp4",
+});
+
 const resolveForPersistedSchema = (node: ReintersectDocumentNode): JSONContent => {
   const attrs = Match.value(node.type).pipe(
     Match.when("mention", () => resolveMentionAttrs(node)),
+    Match.when("video", () => resolveVideoAttrs(node)),
     Match.when(
       (type) => type === "image" || type === "file",
       () => resolveAssetAttrs(node),
@@ -460,5 +540,33 @@ describe("Reintersect JSX server schema parity", () => {
 
     expect(() => document.check()).not.toThrow();
     expect(document.toJSON()).toEqual(persisted);
+  });
+
+  it("renders video, moment, emoji, reference, quote, and table kinds accepted by the reply schema", async () => {
+    const input = await Effect.runPromise(renderReintersect(makeExtendedDocument()));
+    const unresolved = inspectReintersectDocumentInput(input);
+    const schema = getSchema(getServerExtensions({ type: "comments" }));
+    const persisted = resolveForPersistedSchema(unresolved);
+    const document = schema.nodeFromJSON(persisted);
+
+    expect(uniqueSorted(flattenNodes(unresolved).map(({ type }) => type))).toStrictEqual(
+      EXPECTED_EXTENDED_NODE_TYPES,
+    );
+    expect(() => document.check()).not.toThrow();
+    expect(document.toJSON()).toEqual(persisted);
+    await expect(
+      Effect.runPromise(validateTiptapDocument({ type: "comments", document: persisted })),
+    ).resolves.toEqual(persisted);
+    await expect(Effect.runPromise(decodeReintersectDocumentNode(persisted))).resolves.toEqual(
+      persisted,
+    );
+  });
+
+  it("keeps the typed document schema's plain node types in the reply schema", () => {
+    const schema = getSchema(getServerExtensions({ type: "comments" }));
+
+    expect(
+      REINTERSECT_PLAIN_DOCUMENT_NODE_TYPES.filter((type) => !(type in schema.nodes)),
+    ).toStrictEqual([]);
   });
 });

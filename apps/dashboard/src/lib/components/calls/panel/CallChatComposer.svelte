@@ -9,6 +9,7 @@
     getDocStatus,
     SEND_BEHAVIOR_CONTEXT_KEY,
     type SendBehaviorContext,
+    setIntegrationInsertTarget,
     Tiptap,
     trimJsonContent,
   } from "@reintersect/tiptap-svelte";
@@ -43,12 +44,21 @@
     sendsOnEnter: () => sendsOnEnter,
   } satisfies SendBehaviorContext);
 
+  setIntegrationInsertTarget(() => {
+    const current = conversation();
+
+    return viewer === "member" && current !== undefined
+      ? { kind: "circle", circleId: current.teamId, conversationId: current.postId }
+      : undefined;
+  });
+
   const tiptap = createTiptap({
     type: "comments",
     placeholder: m.calls_panel_chat_composer_label(),
     allowUploads: false,
     mentions: untrack(() => viewer === "member"),
     tables: false,
+    integrationBlocks: false,
     extensions: [CallChatQuotes.configure({ callId: () => conversation()?.callId })],
     onSend: () => send(),
   });

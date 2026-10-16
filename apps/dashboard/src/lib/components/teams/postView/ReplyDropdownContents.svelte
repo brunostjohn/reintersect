@@ -14,6 +14,7 @@
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
+  import IntegrationMessageActionItems from "$lib/components/editor/integrations/IntegrationMessageActionItems.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import CopyTextMenuItem from "$lib/components/teams/CopyTextMenuItem.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
@@ -128,9 +129,8 @@
       })}
   />
 
-  <DropdownContextMenu.Separator />
-
   {#if decisions.enabled || executeIntent.enabled}
+    <DropdownContextMenu.Separator />
     {#if decisions.enabled}
       <DropdownContextMenu.Item
         closeOnSelect
@@ -167,8 +167,16 @@
         {/if}
       </DropdownContextMenu.Item>
     {/if}
-    <DropdownContextMenu.Separator />
   {/if}
+  <IntegrationMessageActionItems
+    messageId={reply.id}
+    postId={reply.postId}
+    {teamSlug}
+    replyParentId={reply.repliesToId ?? reply.id}
+    {writable}
+  />
+
+  <DropdownContextMenu.Separator />
   <DropdownContextMenu.Item
     closeOnSelect
     disabled={!notificationMute.isReady || notificationMute.isPending}

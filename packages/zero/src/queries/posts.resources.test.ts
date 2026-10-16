@@ -153,6 +153,45 @@ describe("posts.thisPost ledger", () => {
   );
 
   it.effect(
+    "leaves out a restricted record until the member's own resolve was granted",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const binding = yield* seedResource({
+          postId: DECISION_DEMO_POST_ID,
+          externalRef: "linear:issue:PLT-9",
+          createdAt: new Date("2026-06-21T11:40:00.000Z"),
+        });
+        const record = yield* db.connectorResource.update({
+          where: {
+            organizationId_externalRef: {
+              organizationId: REINTERSECT_ORG_ID,
+              externalRef: "linear:issue:PLT-9",
+            },
+          },
+          data: { restricted: true },
+        });
+
+        expect((yield* ledger(DECISION_DEMO_POST_ID)).resources).toStrictEqual([]);
+
+        yield* db.connectorResourceMemberAccess.create({
+          data: {
+            connectorResourceId: record.id,
+            memberId: BRUNO_MEMBER_ID,
+            granted: true,
+            checkedAt: new Date(),
+          },
+        });
+
+        expect((yield* ledger(DECISION_DEMO_POST_ID)).resources.map(({ id }) => id)).toStrictEqual([
+          binding.id,
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "carries the stored related bindings and leaves a dismissed one out",
     () =>
       Effect.gen(function* () {

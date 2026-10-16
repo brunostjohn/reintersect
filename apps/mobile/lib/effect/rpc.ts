@@ -1,13 +1,16 @@
 import { FetchHttpClient, Socket } from "@effect/platform";
 import { RpcClient, RpcSerialization } from "@effect/rpc";
 import {
+  AgentApprovalsRPC,
   AgentEnvironmentVariablesRPC,
   AgentsRPC,
   ConnectionsRPC,
   ConnectRPC,
   DomainJoinRPC,
+  IntegrationBlocksRPC,
   IntegrationsRPC,
   InviteRPC,
+  McpConnectorsRPC,
   McpRPC,
   MemberRPC,
   ModelRPC,
@@ -102,6 +105,14 @@ export class AgentsRPCClient extends Effect.Service<AgentsRPCClient>()(
   },
 ) {}
 
+export class AgentApprovalsRPCClient extends Effect.Service<AgentApprovalsRPCClient>()(
+  "@reintersect/backend/client/AgentApprovalsRPCClient",
+  {
+    dependencies: [httpProtocol("agent-approvals")],
+    scoped: RpcClient.make(AgentApprovalsRPC),
+  },
+) {}
+
 export class ConnectionsRPCClient extends Effect.Service<ConnectionsRPCClient>()(
   "@reintersect/backend/client/ConnectionsRPCClient",
   {
@@ -123,6 +134,22 @@ export class IntegrationsRPCClient extends Effect.Service<IntegrationsRPCClient>
   {
     dependencies: [httpProtocol("integrations")],
     scoped: RpcClient.make(IntegrationsRPC),
+  },
+) {}
+
+export class IntegrationBlocksRPCClient extends Effect.Service<IntegrationBlocksRPCClient>()(
+  "@reintersect/backend/client/IntegrationBlocksRPCClient",
+  {
+    dependencies: [httpProtocol("integration-blocks")],
+    scoped: RpcClient.make(IntegrationBlocksRPC),
+  },
+) {}
+
+export class McpConnectorsRPCClient extends Effect.Service<McpConnectorsRPCClient>()(
+  "@reintersect/backend/client/McpConnectorsRPCClient",
+  {
+    dependencies: [httpProtocol("mcp-connectors")],
+    scoped: RpcClient.make(McpConnectorsRPC),
   },
 ) {}
 

@@ -184,6 +184,7 @@ enum ConnectorResourceProvider {
   Granola
   Web
   Reintersect
+  Integration
 }
 
 enum ReferenceOccurrenceSource {
@@ -256,12 +257,14 @@ model ConnectorResource {
   resolveAttemptedAt DateTime?
   resolveAttempts    Int                                    @default(0)
   goneAt             DateTime?
+  restricted         Boolean                                @default(false)
   webPageId          String?
   webPage            WebPage?                               @relation(fields: [webPageId], references: [id], onDelete: SetNull)
   provenance         AgentMemoryProvenance[]
   postResources      PostResource[]
   occurrences        ReferenceOccurrence[]
   contexts           ReferenceContext[]
+  memberAccess       ConnectorResourceMemberAccess[]
   createdAt          DateTime                               @default(now())
   updatedAt          DateTime                               @updatedAt
   decisionResources  TeamMessageBoardPostDecisionResource[]
@@ -272,6 +275,21 @@ model ConnectorResource {
   @@index([goneAt])
   @@index([webPageId])
   @@index([organizationId, provider, goneAt, externalUpdatedAt(sort: Desc), id], map: "ConnectorResource_org_provider_goneAt_updated_idx")
+}
+
+model ConnectorResourceMemberAccess {
+  id                  String            @id @default(cuid())
+  connectorResourceId String
+  connectorResource   ConnectorResource @relation(fields: [connectorResourceId], references: [id], onDelete: Cascade)
+  memberId            String
+  member              Member            @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  granted             Boolean
+  checkedAt           DateTime
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@unique([connectorResourceId, memberId])
+  @@index([memberId])
 }
 
 model PostResource {

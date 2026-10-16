@@ -25,23 +25,25 @@ export const makeNode = (
   path,
 });
 
+const PARAGRAPH_INFERRING_CONTAINERS = ["blockquote", "document", "quote"];
+
 const childConstraint = (allowed: ReadonlyArray<CompiledCategory>) =>
   Match.value(allowed).pipe(
     Match.when(
-      (categories) =>
-        pipe(
-          categories,
-          Array.some((category) => category === "inline"),
-        ),
+      (categories) => pipe(categories, Array.contains<CompiledCategory>("inline")),
       () => "inline-only" as const,
     ),
     Match.when(
-      (categories) =>
-        pipe(
-          categories,
-          Array.some((category) => category === "listItem"),
-        ),
+      (categories) => pipe(categories, Array.contains<CompiledCategory>("listItem")),
       () => "list-items-only" as const,
+    ),
+    Match.when(
+      (categories) => pipe(categories, Array.contains<CompiledCategory>("tableRow")),
+      () => "table-rows-only" as const,
+    ),
+    Match.when(
+      (categories) => pipe(categories, Array.contains<CompiledCategory>("tableCell")),
+      () => "table-cells-only" as const,
     ),
     Match.orElse(() => "blocks-only" as const),
   );
@@ -52,7 +54,7 @@ export const ensureChildren = Effect.fn("@reintersect/jsx/ensureChildren")(funct
   const { allowed, compileChildren, element, path, requireChildren = false, state } = options;
   const compiled = yield* compileChildren(element.children, state, [...path, "children"]);
   const children =
-    !state.strict && (element.name === "document" || element.name === "blockquote")
+    !state.strict && pipe(PARAGRAPH_INFERRING_CONTAINERS, Array.contains(element.name))
       ? inferParagraphs(compiled)
       : compiled;
   const invalid = pipe(

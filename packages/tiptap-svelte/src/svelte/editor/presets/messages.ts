@@ -38,6 +38,7 @@ import {
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
+import { IntegrationBlock } from "#svelte/nodes/integrationBlock/extension.ts";
 import { EditorMention } from "#svelte/nodes/mention/editorExtension.ts";
 import { getMentionAdapter } from "#svelte/nodes/mention/index.ts";
 import { Poll } from "#svelte/nodes/poll/extension.ts";
@@ -109,6 +110,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     richTextLink(),
     createCodeBlock(contexts),
     ...(quotes ? [createQuote(contexts)] : []),
+    IntegrationBlock.configure({ contexts }),
     typography(),
     ...(tables ? getSvelteTableExtensions() : []),
     ...(polls ? [Poll.configure({ contexts })] : []),

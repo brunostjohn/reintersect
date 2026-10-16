@@ -44,6 +44,7 @@ export { PasteReferenceMenu } from "#svelte/editor/editorExtensions/pasteReferen
 export { parseReferencePaste } from "#svelte/editor/editorExtensions/referencePasteTarget.ts";
 export * from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
 export { blocks as slashMenuBlocks } from "#svelte/editor/suggestions/slashMenu/blocks.ts";
+export * from "#svelte/editor/suggestions/slashMenu/integration/index.ts";
 export { default as CitationExcerpt } from "#svelte/marks/provenance/CitationExcerpt.svelte";
 export {
   setCitationDataAdapter,
@@ -221,6 +222,8 @@ export {
 export {
   type ActorImageOptions,
   type AgentConversationMentionData,
+  type AppMentionAdapter,
+  type AppMentionApp,
   actorImageUrl,
   type CircleCardExtraProps,
   type CircleCardExtras,
@@ -260,6 +263,7 @@ export {
   type PostMentionCircleData,
   type PostMentionData,
   ReplyMentionCard,
+  setAppMentionAdapter,
   setCircleCardExtras,
   setMentionAdapter,
   setMentionDataAdapter,

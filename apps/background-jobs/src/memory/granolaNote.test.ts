@@ -2,7 +2,8 @@ import type { GranolaNotePointer } from "@reintersect/effect/schema";
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { GranolaClient } from "@reintersect/effect/services";
+import { GranolaClient, sealIntegrationSecrets } from "@reintersect/effect/services";
+import { AppSecretsEncryptionTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Layer, Logger, Option } from "effect";
 import { hydrateGranolaPointer } from "#memory/granolaNote";
@@ -85,10 +86,15 @@ const noteResponse = () =>
 
 const missingNoteResponse = () => new Response(null, { status: 404 });
 
-const testLayer = createAllDbsLayer({ seed: true });
+const testLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), AppSecretsEncryptionTestLayer);
 
 const seedGranolaIntegration = Effect.fn("test.seedGranolaIntegration")(function* () {
   const db = yield* PrismaService;
+
+  const specifics = yield* sealIntegrationSecrets(
+    { tier: "workspace", ownerId: REINTERSECT_ORG_ID, provider: "Granola" },
+    { accessToken: API_KEY },
+  );
 
   yield* db.workspaceIntegration.create({
     data: {
@@ -97,7 +103,7 @@ const seedGranolaIntegration = Effect.fn("test.seedGranolaIntegration")(function
       provider: "Granola",
       installedByMemberId: BRUNO_MEMBER_ID,
       status: "Active",
-      granolaProviderSpecifics: { create: { accessToken: API_KEY } },
+      granolaProviderSpecifics: { create: specifics },
     },
   });
 });

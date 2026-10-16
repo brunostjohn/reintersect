@@ -107,6 +107,7 @@ const appIdentity = (source: ActorSource, teamSlug: string | undefined): AppIden
     avatar: appAvatar(resolved.avatar),
     streamId,
     streamName,
+    appId: Option.getOrNull(Option.map(resolved.app, (app) => app.id)),
     revoked: source.appStream?.revokedAt != null,
     href:
       teamSlug === undefined || streamId === null
@@ -183,7 +184,7 @@ export const actorIdentity = (
     Option.filter(
       (source) =>
         (source.kind === "member" && source.member != null) ||
-        (source.kind === "app" && source.appStream != null) ||
+        (source.kind === "app" && (source.appStream != null || source.appInstall?.app != null)) ||
         source.kind === "imported" ||
         source.kind === "agent" ||
         source.kind === "external",

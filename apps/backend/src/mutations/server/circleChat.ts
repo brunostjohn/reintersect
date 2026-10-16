@@ -34,6 +34,13 @@ import {
 } from "@reintersect/zero/mutations";
 import { findMergeCorrection, writeCorrection } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option, Schema } from "effect";
+import { syncIntegrationBlockHost } from "#apps/blocks/hostSync";
+import {
+  scheduleAppConversationAgreed,
+  scheduleAppMessageFiled,
+  withAppConversationUpdate,
+} from "#apps/events/chatStructure";
+import { scheduleAppConversationEvents } from "#apps/events/schedule";
 import { rejectAgentBlock } from "#circleAgent/trigger";
 import { requireCircleChat } from "#circleChat/availability";
 import {
@@ -129,6 +136,8 @@ export const circleChatServerMutators = {
           ctx,
         })
         .pipe(withCircleChatHooks);
+      yield* syncIntegrationBlockHost({ kind: "comment", id }, ctx);
+      yield* scheduleAppConversationEvents({ kind: "reply", id, orgId: ctx.orgId });
 
       yield* Effect.transposeMapOption(filedPostId, (filed) =>
         recordFiledMessage({ ctx, postId: filed, messageId: id, content }),
@@ -219,6 +228,12 @@ export const circleChatServerMutators = {
           ...Option.toArray(Option.fromNullable(moved.toPostId)),
         ],
       });
+      yield* scheduleAppMessageFiled({
+        teamId,
+        orgId: ctx.orgId,
+        correctionId,
+        refiled: moved.refiled,
+      });
     }),
   ),
   startConversation: defineServerEffectMutator(
@@ -235,9 +250,10 @@ export const circleChatServerMutators = {
         builder.teamMessageBoardPostComment.where("id", "=", messageId).one(),
       );
 
-      yield* circleChatClientMutators.startConversation
+      const started = yield* circleChatClientMutators.startConversation
         .effect({ args: { teamId, messageId, postId, correctionId }, ctx })
         .pipe(withCircleChatHooks);
+
       yield* deferCorrectionMade({
         ctx,
         teamId,
@@ -245,6 +261,12 @@ export const circleChatServerMutators = {
         kind: "start_conversation",
         movedMessageIds: [messageId],
         conversationIds: [postId, ...Option.toArray(Option.fromNullable(message?.postId))],
+      });
+      yield* scheduleAppMessageFiled({
+        teamId,
+        orgId: ctx.orgId,
+        correctionId,
+        refiled: started.refiled,
       });
     }),
   ),
@@ -268,6 +290,12 @@ export const circleChatServerMutators = {
         movedMessageIds: merged.movedIds,
         conversationIds: [merged.sourcePostId, merged.targetPostId],
       });
+      yield* scheduleAppMessageFiled({
+        teamId,
+        orgId: ctx.orgId,
+        correctionId,
+        refiled: merged.refiled,
+      });
     }),
   ),
   splitConversation: defineServerEffectMutator(
@@ -290,6 +318,12 @@ export const circleChatServerMutators = {
         movedMessageIds: split.movedIds,
         conversationIds: [...split.fromPostIds, split.newPostId],
       });
+      yield* scheduleAppMessageFiled({
+        teamId,
+        orgId: ctx.orgId,
+        correctionId,
+        refiled: split.refiled,
+      });
     }),
   ),
   renameConversation: defineServerEffectMutator(
@@ -301,7 +335,7 @@ export const circleChatServerMutators = {
       yield* requireCircleChat({ teamId, ctx });
       yield* circleChatClientMutators.renameConversation
         .effect({ args: { teamId, postId, correctionId, ...restArgs }, ctx })
-        .pipe(withCircleChatHooks);
+        .pipe(withCircleChatHooks, withAppConversationUpdate({ teamId, postId, orgId: ctx.orgId }));
       yield* deferCorrectionMade({
         ctx,
         teamId,
@@ -322,7 +356,10 @@ export const circleChatServerMutators = {
 
       const change = yield* circleChatClientMutators.setStatus
         .effect({ args: { teamId, correctionId, ...restArgs }, ctx })
-        .pipe(withCircleChatHooks);
+        .pipe(
+          withCircleChatHooks,
+          withAppConversationUpdate({ teamId, postId: restArgs.postId, orgId: ctx.orgId }),
+        );
 
       yield* deferCorrectionMade({
         ctx,
@@ -420,6 +457,15 @@ export const circleChatServerMutators = {
         agreedStatement: card.agreedStatement,
         fromStatusLabel: null,
         cardRevision: card.revision,
+      });
+      yield* scheduleAppConversationAgreed({
+        teamId,
+        orgId: ctx.orgId,
+        postId,
+        correctionId,
+        statement: card.agreedStatement,
+        sourceMessageIds: [...Option.toArray(agreedMessageId), ...card.agreedEvidenceMessageIds],
+        revision: card.revision,
       });
 
       const session = analytics.sessionFromCtx(ctx, { circleId: teamId });
@@ -548,6 +594,12 @@ export const circleChatServerMutators = {
         kind: "unmerge",
         movedMessageIds: unmerged.movedIds,
         conversationIds: [postId, unmerged.targetPostId],
+      });
+      yield* scheduleAppMessageFiled({
+        teamId,
+        orgId: ctx.orgId,
+        correctionId,
+        refiled: unmerged.refiled,
       });
     }),
   ),

@@ -27,6 +27,8 @@ import {
   schedulePostMemoryExtraction,
   scheduleReplyMemoryRetraction,
 } from "#agentMemorySync";
+import { announceDeletedHostBlocks, syncIntegrationBlockHost } from "#apps/blocks/hostSync";
+import { scheduleAppConversationEvents } from "#apps/events/schedule";
 import { boardReplySource } from "#circleAgent/replySource";
 import { scheduleReplyAssistance } from "#circleAgent/schedule";
 import { circleAgentEditTrigger, circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
@@ -131,6 +133,7 @@ export const commentServerMutators = {
         replyIds: affectedCommentIds,
       });
 
+      yield* announceDeletedHostBlocks({ kind: "comments", ids: affectedCommentIds });
       yield* commentClientMutators.delete.effect({ args: { id }, ctx });
 
       const authorInTop = yield* tx
@@ -266,6 +269,8 @@ export const commentServerMutators = {
         })
         .pipe(Effect.provideService(CircleChatFlag, circleChatFlagHook(chatSurfaceEnabled)));
 
+      yield* syncIntegrationBlockHost({ kind: "comment", id }, { memberId, userId, orgId });
+
       yield* scheduleDocumentPollEffects({
         content,
         postId,
@@ -385,6 +390,7 @@ export const commentServerMutators = {
           parentReplyId: repliesToId,
         }),
       );
+      yield* scheduleAppConversationEvents({ kind: "reply", id, orgId });
 
       const promotion = Option.all({
         appStreamId: Option.fromNullable(post.appStreamId),
@@ -467,6 +473,8 @@ export const commentServerMutators = {
         ctx: { memberId, ...restCtx },
       });
       yield* deferMessageEdited(id);
+
+      yield* syncIntegrationBlockHost({ kind: "comment", id }, { memberId, ...restCtx });
 
       yield* scheduleDocumentPollEffects({
         content,

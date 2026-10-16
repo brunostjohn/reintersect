@@ -12,6 +12,7 @@ import {
   Composio,
   composioWorkspaceUserId,
   Integrations,
+  linkToolkitAccount,
   RedisClientService,
 } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option, Schema } from "effect";
@@ -161,7 +162,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
           };
         }
 
-        const sessionUserId = scope === "workspace" ? composioWorkspaceUserId(org.id) : member.id;
+        const composioUserId = scope === "workspace" ? composioWorkspaceUserId(org.id) : member.id;
 
         const inbound = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
         const mobileCallbackUrl = Match.value(scope).pipe(
@@ -176,8 +177,12 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
             ? mobileCallbackUrl
             : undefined;
 
-        const request = yield* composio.create(sessionUserId, { manageConnections: false }).pipe(
-          Effect.andThen((session) => session.authorize({ toolkit: toolkitSlug, callbackUrl })),
+        const request = yield* linkToolkitAccount({
+          userId: composioUserId,
+          toolkit: toolkitSlug,
+          callbackUrl,
+        }).pipe(
+          Effect.provideService(Composio, composio),
           Effect.tapError((error) =>
             Effect.logError("Composio refused to start a connection", { toolkitSlug, error }),
           ),
@@ -193,7 +198,7 @@ export const ConnectionsRPCLive = ConnectionsRPC.toLayer(
                       reason: clampUpstreamReason(reason),
                     }),
                   })
-                : upstreamFailure("session.authorize", "Failed to start this connection"),
+                : upstreamFailure("connectedAccounts.link", "Failed to start this connection"),
             );
           }),
         );

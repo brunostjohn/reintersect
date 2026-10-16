@@ -7,11 +7,13 @@ import type {
 import type {
   AgentConversationsIndexDocument,
   AgentMessagesIndexDocument,
+  AppObjectsIndexDocument,
   AssetPartsIndexDocument,
   AssetsIndexDocument,
   CallsIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
+  ConnectorToolsIndexDocument,
   DecisionsIndexDocument,
   DirectMessagesIndexDocument,
   EntitiesIndexDocument,
@@ -72,6 +74,8 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         meilisearch.index<ImportedMessagesIndexDocument>("importedMessages");
       const callsIndex = meilisearch.index<CallsIndexDocument>("calls");
       const directMessagesIndex = meilisearch.index<DirectMessagesIndexDocument>("directMessages");
+      const appObjectsIndex = meilisearch.index<AppObjectsIndexDocument>("appObjects");
+      const connectorToolsIndex = meilisearch.index<ConnectorToolsIndexDocument>("connectorTools");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
@@ -134,6 +138,14 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const directMessagesIndexEffects = createMeilisearchIndexEffects<DirectMessagesIndexDocument>(
         directMessagesIndex,
         "directMessages",
+      );
+      const appObjectsIndexEffects = createMeilisearchIndexEffects<AppObjectsIndexDocument>(
+        appObjectsIndex,
+        "appObjects",
+      );
+      const connectorToolsIndexEffects = createMeilisearchIndexEffects<ConnectorToolsIndexDocument>(
+        connectorToolsIndex,
+        "connectorTools",
       );
       return {
         federatedSearch: <Document extends RecordAny>(params: FederatedMultiSearchParams) =>
@@ -250,6 +262,8 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         importedMessages: importedMessagesIndexEffects,
         calls: callsIndexEffects,
         directMessages: directMessagesIndexEffects,
+        appObjects: appObjectsIndexEffects,
+        connectorTools: connectorToolsIndexEffects,
       };
     }),
   },

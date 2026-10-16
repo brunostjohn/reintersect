@@ -79,7 +79,19 @@ export const repointServerRows = Effect.fn("circleChat.repointServerRows")(funct
   const hints = yield* tx.run(builder.postReplyHint.where("replyId", "IN", ids));
   const shares = yield* tx.run(builder.referenceOccurrence.where("replyId", "IN", ids));
   const provenance = yield* tx.run(builder.agentMemoryProvenance.where("replyId", "IN", ids));
+  const blocks = yield* tx.run(builder.integrationBlock.where("commentId", "IN", ids));
+  const mirrors = yield* tx.run(builder.integrationBlockMirror.where("commentId", "IN", ids));
 
+  yield* Effect.forEach(
+    blocks,
+    ({ id }) => tx.mutate.integrationBlock.update({ id, postId: toPostId }),
+    { discard: true },
+  );
+  yield* Effect.forEach(
+    mirrors,
+    ({ id }) => tx.mutate.integrationBlockMirror.update({ id, postId: toPostId }),
+    { discard: true },
+  );
   yield* Effect.forEach(
     shares,
     ({ id }) => tx.mutate.referenceOccurrence.update({ id, postId: toPostId }),

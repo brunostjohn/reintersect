@@ -10,6 +10,7 @@ import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
 import { messageClientMutators } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, Schema } from "effect";
+import { announceDeletedHostBlocks, syncIntegrationBlockHost } from "#apps/blocks/hostSync";
 import { recordDirectMessageDeleted } from "#dmExtras/history";
 import {
   afterDirectMessageCreated,
@@ -78,6 +79,8 @@ export const messageServerMutators = {
         },
         ctx,
       });
+
+      yield* syncIntegrationBlockHost({ kind: "message", id }, ctx);
 
       yield* associateUploads(ctx.memberId, "Message", id, content);
 
@@ -163,6 +166,8 @@ export const messageServerMutators = {
         ctx: { memberId, ...restCtx },
       });
 
+      yield* syncIntegrationBlockHost({ kind: "message", id }, { memberId, ...restCtx });
+
       yield* reassociateUploads(memberId, "Message", id, content);
       yield* defer(
         afterDirectMessageEdited({
@@ -188,6 +193,7 @@ export const messageServerMutators = {
         organizationId: restCtx.orgId,
         actorId: memberId,
       });
+      yield* announceDeletedHostBlocks({ kind: "message", id });
       yield* messageClientMutators.delete.effect({
         args: { id },
         ctx: { memberId, ...restCtx },

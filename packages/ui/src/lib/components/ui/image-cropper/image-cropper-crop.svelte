@@ -14,7 +14,7 @@
   const cropState = useImageCropperCrop();
 </script>
 
-<Button {...rest} {size} {variant} onclick={cropState.onclick}>
+<Button {...rest} {size} {variant} disabled={!cropState.ready} onclick={cropState.onclick}>
   <Crop />
   <span>{m.ui_image_cropper_crop()}</span>
 </Button>

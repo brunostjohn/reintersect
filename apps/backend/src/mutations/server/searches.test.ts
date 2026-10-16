@@ -16,6 +16,8 @@ import {
   expectParseError,
   MockConfigProvider,
   runMutator,
+  seedApp,
+  seedAppInstall,
   seedDecision,
 } from "#__test__/index";
 import { searchesServerMutators } from "#mutations/server/searches";
@@ -231,6 +233,7 @@ describe("[zero.server] searches.create", () => {
           { type: "agent_conversation" as const, agentConversationId },
           { type: "member" as const, memberId: createId() },
           { type: "circle" as const, circleId: createId() },
+          { type: "app_object" as const, appId: createId() },
         ];
 
         for (const target of targets) {
@@ -246,6 +249,87 @@ describe("[zero.server] searches.create", () => {
         }
 
         expect(yield* posthog.getCapturedEvents).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "records an app object only for a usable workspace install or the caller's own dev install",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const revoked = yield* seedApp();
+        const othersDev = yield* seedApp();
+        const ownDev = yield* seedApp();
+
+        yield* seedAppInstall({ ...revoked, status: "Revoked" });
+        yield* seedAppInstall({ ...othersDev, kind: "DevMember", memberId: FABIA_MEMBER_ID });
+        yield* seedAppInstall({ ...ownDev, kind: "DevMember", memberId: BRUNO_MEMBER_ID });
+
+        const recorded = yield* Effect.forEach([revoked, othersDev, ownDev], ({ appId }) =>
+          Effect.gen(function* () {
+            const id = createId();
+
+            yield* runMutator(searchesServerMutators.create, {
+              args: {
+                id,
+                createdAt: Date.now(),
+                query: "ticket",
+                type: "app_object",
+                surface: "palette",
+                appId,
+              },
+              ctx,
+            });
+
+            return yield* db.searchQuery.count({ where: { id } });
+          }),
+        );
+
+        expect(recorded).toEqual([0, 0, 1]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "captures an opened app object with its app once",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const id = createId();
+        const { appId, versionId } = yield* seedApp();
+        yield* seedAppInstall({ appId, versionId });
+
+        yield* runMutator(searchesServerMutators.create, {
+          args: {
+            id,
+            createdAt: Date.now(),
+            query: "ticket",
+            type: "app_object",
+            surface: "palette",
+            appId,
+          },
+          ctx,
+        });
+
+        const captures = yield* posthog.getCapturedEvents;
+
+        expect(yield* db.searchQuery.count({ where: { id, type: "app_object" } })).toBe(1);
+        expect(captures.map(({ event }) => event)).toEqual(["search_result_opened"]);
+        expect(captures[0]?.properties).toMatchObject({
+          query_length: 6,
+          result_type: "app_object",
+          search_surface: "palette",
+          target_app_id: appId,
+        });
+        expect(JSON.stringify(captures[0]?.properties)).not.toContain("ticket");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

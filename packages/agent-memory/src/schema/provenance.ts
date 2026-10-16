@@ -12,6 +12,7 @@ export const MemorySourceKindSchema = Schema.Literal(
   "connector",
   "fileUpload",
   "directMessage",
+  "app",
 );
 
 export type MemorySourceKind = typeof MemorySourceKindSchema.Type;
@@ -29,6 +30,7 @@ export const MemorySourceLinkKindSchema = Schema.Literal(
   "connector",
   "document",
   "directMessage",
+  "app",
 );
 
 export interface MemorySourceAgentConversation {
@@ -111,6 +113,14 @@ export interface MemorySourceDirectMessage {
   readonly memberChatMessageId: string;
 }
 
+export interface MemorySourceApp {
+  readonly sourceKind: "app";
+  readonly appInstallId: string;
+  readonly nonce: string;
+  readonly externalUrl?: string;
+  readonly externalTitle?: string;
+}
+
 export type MemorySource =
   | MemorySourceAgentConversation
   | MemorySourceCodingCommand
@@ -122,7 +132,8 @@ export type MemorySource =
   | MemorySourceManual
   | MemorySourceConnector
   | MemorySourceFileUpload
-  | MemorySourceDirectMessage;
+  | MemorySourceDirectMessage
+  | MemorySourceApp;
 
 export interface MemoryProvenanceInput {
   readonly source: MemorySource;
@@ -193,5 +204,6 @@ export const sourceKey = Match.type<MemorySource>().pipe(
     connector: (source) => `connector:${source.externalRef}:${source.eventId}`,
     fileUpload: (source) => `fileUpload:${source.fileUploadId}:r${source.revision}`,
     directMessage: (source) => `directMessage:${source.memberChatMessageId}`,
+    app: (source) => `app:${source.appInstallId}:${source.nonce}`,
   }),
 );

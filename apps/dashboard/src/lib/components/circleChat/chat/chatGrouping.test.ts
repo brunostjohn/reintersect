@@ -117,6 +117,24 @@ describe("author grouping", () => {
     expect(group(message({ id: "m2", by: "ada", at: NOON + MINUTE }), note)).toBe(false);
   });
 
+  it("keeps the app's name on an answer headed by who ran the command", () => {
+    const answer: ChatRow = {
+      ...message({ id: "m2", by: "ada", at: NOON + MINUTE }),
+      invocation: {
+        invocationId: "invocation-m2",
+        kind: "Command",
+        name: "deploy",
+        installId: "install-deploys",
+        optionsSummary: null,
+        invoker: author("kai"),
+        targetMessageId: null,
+      },
+    };
+
+    expect(group(answer, first)).toBe(false);
+    expect(group(answer, null)).toBe(false);
+  });
+
   it("renders the smaller variant beside an unloaded neighbour and a header at the list start", () => {
     const next = message({ id: "m2", by: "ada", at: NOON + MINUTE });
 

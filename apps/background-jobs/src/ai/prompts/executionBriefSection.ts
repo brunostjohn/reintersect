@@ -23,6 +23,7 @@ export const EXECUTION_RESOURCE_KINDS = [
   "decision",
   "agent chat",
   "call",
+  "integration item",
 ] as const;
 
 export type ExecutionResourceKind = (typeof EXECUTION_RESOURCE_KINDS)[number];

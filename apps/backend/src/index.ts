@@ -5,10 +5,13 @@ import { FetchHttpClient, HttpApiScalar, HttpLayerRouter, HttpMiddleware } from 
 import { BunFileSystem, BunHttpServer, BunRuntime, BunSocket } from "@effect/platform-bun";
 import { ReintersectApi } from "@reintersect/api";
 import {
+  AppReferencesLayer,
   BackgroundJobs,
   CallSchedulerLive,
   CallSideEffectsLive,
   GithubCoding,
+  IntegrationBlocksLayer,
+  IntegrationReferenceBlocksLive,
   Notifications,
 } from "@reintersect/background-jobs";
 import { CodingSandboxRuntimeLive } from "@reintersect/background-jobs/services/codingSandboxRuntimeLive";
@@ -17,6 +20,12 @@ import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls
 import {
   AgentEnvironmentEncryption,
   AnalyticsService,
+  AppDevRelayLive,
+  AppDomainResolver,
+  AppHostedRoutesLive,
+  AppRuntime,
+  AppRuntimeLogs,
+  AppSecretsEncryption,
   AttioService,
   Composio,
   Discord,
@@ -29,6 +38,7 @@ import {
   LivePrismaLayer,
   Loops,
   MarketingService,
+  McpConnect,
   MeilisearchService,
   Mux,
   PosthogService,
@@ -49,9 +59,19 @@ import { dev, effectDevTools } from "@reintersect/effect/utils";
 import { makeServerZeroDatabase, ServerZero, ServerZeroDatabase } from "@reintersect/zero/server";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
+import { AgentApprovalsRPCLive } from "#agentApprovals/handlers";
 import { Api } from "#api";
 import { AppStreamIngest } from "#appStreams/ingest";
+import { IntegrationBlocksRPCLive } from "#apps/blocks/handlers";
+import { AppDevRelayRoute } from "#apps/devRelay/route";
+import { AppInstallsRPCLive } from "#apps/install/handlers";
+import { AppInvocationsRPCLive } from "#apps/invocations/handlers";
+import { AppPublishRequestsRPCLive } from "#apps/publishRequests/handlers";
+import { AppReferencesRPCLive } from "#apps/references/handlers";
+import { AppsRPCLive } from "#apps/registry/handlers";
+import { AppRuntimeCallbackRoutes } from "#apps/runtime/routes";
 import { CircleChatLayer } from "#circleChat/layer";
+import { CliDeviceRPCLive } from "#cli/handlers";
 import { ConnectAvatarApiLive } from "#connect/avatarApi";
 import { ConnectDiscordInteractionsApiLive } from "#connect/discord/interactionsApi";
 import { ConnectDiscordPublicApiLive } from "#connect/discord/publicApi";
@@ -66,6 +86,8 @@ import { drizzle } from "#db";
 import { DevCronsApi, DevPostsApi, DevQueuesApi } from "#devApi";
 import { LoggerLayer } from "#log";
 import { McpRoutes } from "#mcp/routes";
+import { MCP_APP_CONNECT_START_PATH } from "#mcpConnectors/appConnect";
+import { McpConnectorsRPCLive } from "#mcpConnectors/handlers";
 import {
   AuthRpcMiddlewareLive,
   OrgMiddlewareLive,
@@ -92,6 +114,8 @@ import {
 } from "#referenceLayers";
 import { AppStreamHookRoutes } from "#routes/appStreamHooks";
 import { AppStreamApiLive } from "#routes/appStreams";
+import { ReintersectAppApiRoutes } from "#routes/apps";
+import { AppTokenJwksRoute } from "#routes/appTokenJwks";
 import { AssetThumbnailRoute } from "#routes/assetThumbnail";
 import { CallRecapApiLive } from "#routes/calls/recap";
 import { CallRsvpApiLive } from "#routes/calls/rsvp";
@@ -155,6 +179,7 @@ import {
 } from "#routes/index";
 import { LinkAssetsApiLive } from "#routes/linkAssets";
 import { LinkThumbnailRoute } from "#routes/linkThumbnail";
+import { McpConnectRoutes } from "#routes/mcpConnect";
 import { PassportApiLive } from "#routes/passport";
 import { PreviewRoutes } from "#routes/previews";
 import { ScreenStudioEmbedApiLive } from "#routes/screenStudio/embedApi";
@@ -199,6 +224,15 @@ const RPCLayer = AllRPCs.pipe(
       ChatImportRPCLive,
       ChatImportJoinRPCLive,
       ConnectRPCLive,
+      AppsRPCLive,
+      AppInstallsRPCLive,
+      AppPublishRequestsRPCLive,
+      AppReferencesRPCLive,
+      AgentApprovalsRPCLive,
+      IntegrationBlocksRPCLive,
+      AppInvocationsRPCLive,
+      McpConnectorsRPCLive,
+      CliDeviceRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -278,6 +312,7 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   ...AgentAttachmentRoutes,
   ...PreviewRoutes,
   ...TerminalRoutes,
+  AppDevRelayRoute,
   BetterAuth,
   OAuthAuthorizationServer,
   AuthOAuthAuthorizationServer,
@@ -343,9 +378,14 @@ const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
 );
 
-const AllRoutes = Layer.mergeAll(InternalRoutes, ReintersectApiRoutes).pipe(
-  Layer.provide(CorsMiddleware),
-);
+const AllRoutes = Layer.mergeAll(
+  InternalRoutes,
+  ReintersectApiRoutes,
+  ReintersectAppApiRoutes,
+  McpConnectRoutes,
+  AppRuntimeCallbackRoutes,
+  AppTokenJwksRoute,
+).pipe(Layer.provide(CorsMiddleware));
 
 const AnalyticsLive = AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default));
 
@@ -433,6 +473,14 @@ const LayersLive = Layer.mergeAll(
       ),
     ),
   ),
+  AppDomainResolver.Default,
+  AppDevRelayLive.pipe(Layer.provide(RedisClientService.Default)),
+  AppHostedRoutesLive.pipe(Layer.provide(PrismaLayer)),
+  AppRuntime.Default.pipe(Layer.provide(Layer.mergeAll(PrismaLayer, FetchHttpClient.layer))),
+  AppRuntimeLogs.Default.pipe(Layer.provide(RedisClientService.Default)),
+  McpConnect.Default.pipe(
+    Layer.provide(Layer.mergeAll(PrismaLayer, RedisClientService.Default, AnalyticsLayer)),
+  ),
   WorkspaceIntegrationsLayer,
   GranolaClientLayer,
   GithubReferencesLayer,
@@ -443,7 +491,10 @@ const LayersLive = Layer.mergeAll(
   WebReferencesLayer,
   ReferenceDocumentTextLive,
   ReintersectReferencesLayer,
+  IntegrationReferenceBlocksLive,
+  AppReferencesLayer,
   ConnectorResourcesLayer,
+  IntegrationBlocksLayer,
   GithubCoding.Default.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -457,10 +508,17 @@ const LayersLive = Layer.mergeAll(
     ),
   ),
   ProductUsageLive,
-) satisfies Layer.Layer<Layer.Layer.Success<typeof CircleChatLayer>, unknown, unknown>;
+).pipe(Layer.provideMerge(AppSecretsEncryption.Default)) satisfies Layer.Layer<
+  Layer.Layer.Success<typeof CircleChatLayer>,
+  unknown,
+  unknown
+>;
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(
-  HttpMiddleware.withTracerDisabledWhen((request) => request.url.startsWith("/hooks/")),
+  HttpMiddleware.withTracerDisabledWhen(
+    (request) =>
+      request.url.startsWith("/hooks/") || request.url.startsWith(MCP_APP_CONNECT_START_PATH),
+  ),
   Layer.provide(LayersLive),
 );
 

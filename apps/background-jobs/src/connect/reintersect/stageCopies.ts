@@ -1,7 +1,9 @@
 import type { JSONContent } from "@tiptap/core";
-import type { CopyLocation } from "#connect/copies/types";
+import type { BlockLocation } from "#connect/blocks/summaries";
+import type { CopyLocation, PeerCopies } from "#connect/copies/types";
 import type { ApplyBase } from "#connect/reintersect/types";
 import { Effect, Option } from "effect";
+import { stageBlockCopies } from "#connect/blocks/hosted";
 import { stageCopies } from "#connect/copies/stage";
 import { NO_COPIES } from "#connect/copies/types";
 import { findObject, findReplica } from "#connect/replicas";
@@ -16,6 +18,8 @@ export interface StageMirrorCopiesOptions {
   readonly registered: Option.Option<RegisteredObject>;
   readonly source: CopyLocation;
   readonly documents: ReadonlyArray<JSONContent>;
+  readonly host: BlockLocation;
+  readonly content: JSONContent;
 }
 
 export const stageMirrorCopies = Effect.fn("connect.stageMirrorCopies")(function* ({
@@ -23,6 +27,8 @@ export const stageMirrorCopies = Effect.fn("connect.stageMirrorCopies")(function
   registered,
   source,
   documents,
+  host,
+  content,
 }: StageMirrorCopiesOptions) {
   const { delivery, sourcePeer, targetPeer, connection } = context;
   const updating = delivery.op === "update";
@@ -45,11 +51,14 @@ export const stageMirrorCopies = Effect.fn("connect.stageMirrorCopies")(function
 
   if (!mirrorable) return NO_COPIES;
 
-  return yield* stageCopies({
+  const files = yield* stageCopies({
     targetPeer,
     sourceOrgId: sourcePeer.organizationId,
     createdByMemberId: connection.createdByMemberId,
     source,
     documents,
   });
+  const blocks = yield* stageBlockCopies({ context, ...host, content });
+
+  return { ...files, blocks } satisfies PeerCopies;
 });

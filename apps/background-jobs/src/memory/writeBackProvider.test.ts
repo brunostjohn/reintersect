@@ -4,7 +4,7 @@ import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { WorkspaceIntegrations } from "@reintersect/effect/services";
-import { AnalyticsTestLayer } from "@reintersect/effect/test";
+import { AnalyticsTestLayer, AppSecretsEncryptionTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Exit, Layer, Option } from "effect";
 import { editWriteBackComment, postWriteBackComment } from "#memory/writeBackProvider";
@@ -89,6 +89,7 @@ const providerLayer = ({
     githubLayer(repositoryIds),
     integrationsLayer(refreshed),
     AnalyticsTestLayer,
+    AppSecretsEncryptionTestLayer,
     createAllDbsLayer({ seed: true }),
   );
 

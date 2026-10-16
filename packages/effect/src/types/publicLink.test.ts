@@ -28,6 +28,7 @@ const RESOURCES = {
   chat: {},
   screenStudio: {},
   calls: {},
+  integrationBlocks: {},
 };
 
 const BASE = {

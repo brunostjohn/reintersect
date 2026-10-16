@@ -1,4 +1,5 @@
 import { decodeHtmlEntities, type JSONContent } from "@tiptap/core";
+import { INTEGRATION_BLOCK, integrationBlockText } from "#isomorphic/integrationBlock/attrs.ts";
 import { emojiNameToNative } from "./emoji";
 
 /**
@@ -26,6 +27,7 @@ const collectPlainText = (node: JSONContent): string => {
     const label = node.attrs?.text ?? node.attrs?.id;
     return typeof label === "string" ? `@${label}` : "";
   }
+  if (node.type === INTEGRATION_BLOCK) return integrationBlockText(node.attrs);
 
   const children = node.content ?? [];
   const separator = children.some((child) => !INLINE_LEAF_TYPES.has(child.type ?? "")) ? " " : "";

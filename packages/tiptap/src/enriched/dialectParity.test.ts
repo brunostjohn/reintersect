@@ -17,6 +17,7 @@ const MOBILE_BLOCKED_NODE_TYPES = [
   "horizontalRule",
   "image",
   "imagePlaceholder",
+  "integrationBlock",
   "mediaPlaceholder",
   "poll",
   "quote",

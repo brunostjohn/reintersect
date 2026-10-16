@@ -1,0 +1,39 @@
+---
+title: "Replace block state"
+description: "Replace the whole state of one of your blocks and re-render it."
+api: "PUT /v0/blocks/{blockId}/state"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+Replaces the block's state with `state`, which must be a complete, valid state. Otherwise it works
+like [Update a block](/api-reference/blocks/update).
+
+Authenticate with an install token that has `blocks:write`, or with the interaction token for this
+block.
+
+## Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `state` | `object` | Yes | The whole new state. |
+| `expectedVersion` | `number` | No | Only replace if the block is at this version. |
+
+## Response
+
+The updated block.
+
+## Errors
+
+| `_tag` | Status | Cause |
+| --- | --- | --- |
+| `ReintersectAppScopeMissingError` | 403 | An install token without `blocks:write`. |
+| `ReintersectAppBlockNotFoundError` | 404 | No block with this id belongs to your install. |
+| `ReintersectAppBlockStateInvalidError` | 422 | The resulting state doesn't match the state schema; `issues` lists why. |
+| `ReintersectAppBlockVersionConflictError` | 409 | `expectedVersion` isn't the current version; `currentVersion` says what is. |
+| `ReintersectAppBlockFinalError` | 409 | The block is final. |
+| `ReintersectAppResponseInvalidError` | 502 | Re-rendering with the new state failed in your app. |
+
+With the SDK, call `reintersect.blocks.replace(TaskBlock, blockId, { state, expectedVersion })`.

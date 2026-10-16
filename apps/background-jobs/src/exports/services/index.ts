@@ -1,3 +1,9 @@
+export {
+  AppReferencesLayer,
+  IntegrationBlocksLayer,
+  IntegrationBlockUiLive,
+  IntegrationReferenceBlocksLive,
+} from "#apps/live";
 export { CallSchedulerLive } from "#calls/callScheduler";
 export {
   type CounterpartPromiseKeptVia,

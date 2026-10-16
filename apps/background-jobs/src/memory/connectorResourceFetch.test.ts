@@ -13,6 +13,7 @@ import {
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import {
+  AppSecretsEncryptionTestLayer,
   jsonResponse,
   type RecordedHttpRequest,
   ReferenceProvidersTestLayer,
@@ -175,7 +176,12 @@ const dbLayer = createAllDbsLayer({ seed: true });
 
 const testLayerWith = (http: Layer.Layer<HttpClient.HttpClient>) => {
   const granolaClient = GranolaClient.Default.pipe(Layer.provide(http));
-  const providerDependencies = Layer.mergeAll(dbLayer, IntegrationsStub, http);
+  const providerDependencies = Layer.mergeAll(
+    dbLayer,
+    IntegrationsStub,
+    http,
+    AppSecretsEncryptionTestLayer,
+  );
   const fetchers = Layer.mergeAll(
     GithubReferences.Default.pipe(Layer.provide(providerDependencies)),
     LinearIssues.Default.pipe(Layer.provide(providerDependencies)),

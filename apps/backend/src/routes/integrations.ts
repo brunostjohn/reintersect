@@ -34,6 +34,7 @@ import { mapIntegrationFailure, requireAdminOrOwner } from "./integrations.utils
 import { granolaIntegrationHandlers } from "./integrationsGranola";
 import { activeLinearIntegration, linearEmojiIntegrationHandlers } from "./integrationsLinearEmoji";
 import {
+  cachedMemberReference,
   consumeWebResolveBudget,
   readStoredReference,
   refreshWebReference,
@@ -127,11 +128,25 @@ const refreshConnectorReference = Effect.fn("integrations.refreshConnectorRefere
   return { status: "scheduled" as const, syncedAt, retryAt: null };
 });
 
+const refreshIntegrationReference = Effect.fn("integrations.refreshIntegrationReference")(
+  function* ({ session, target }: ReferenceRequestOptions) {
+    const now = new Date(yield* Clock.currentTimeMillis);
+    const cached = yield* cachedMemberReference({ session, target, now });
+
+    if (Option.isSome(cached)) return yield* refreshConnectorReference({ session, target });
+
+    const resolved = yield* resolveAndPersist({ session, target, trigger: "viewer" });
+
+    return { status: "resolved" as const, syncedAt: resolved.syncedAt, retryAt: null };
+  },
+);
+
 const refreshExternalReference = Effect.fn("integrations.refreshExternalReference")(function* ({
   session,
   target,
 }: ReferenceRequestOptions) {
   return yield* Match.value(target).pipe(
+    Match.when({ provider: "integration" }, () => refreshIntegrationReference({ session, target })),
     Match.when({ provider: "reintersect" }, () =>
       Effect.map(Clock.currentTimeMillis, (now) => ({
         status: "fresh" as const,

@@ -9,6 +9,7 @@ import { ExternalReferenceDisconnected } from "@reintersect/effect/schema";
 import {
   ConnectorResources,
   GranolaClient,
+  recordAppCircleInvitations,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import {
@@ -201,6 +202,67 @@ const occurrences = Effect.fn("test.occurrences")(function* () {
   });
 });
 
+const DEPLOY_URL = "https://deploys.example.com/acme/web/dpl_1";
+
+const seedDeployApp = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const app = yield* db.app.create({
+    data: {
+      slug: "deploys",
+      name: "Deploys",
+      organizationId: REINTERSECT_ORG_ID,
+      clientId: "deploys-client",
+    },
+    select: { id: true },
+  });
+  const version = yield* db.appVersion.create({
+    data: {
+      appId: app.id,
+      number: 1,
+      manifest: { events: ["reference.created", "reference.removed"] },
+      manifestHash: "manifest-hash",
+      accessDigest: "access-digest",
+      status: "Published",
+      createdVia: "Member",
+    },
+    select: { id: true },
+  });
+  const install = yield* db.appInstall.create({
+    data: {
+      appId: app.id,
+      organizationId: REINTERSECT_ORG_ID,
+      kind: "Workspace",
+      versionId: version.id,
+      scopes: ["conversations:read"],
+    },
+    select: { id: true },
+  });
+  const identifier = `${app.id}:deployment:dpl_1`;
+
+  yield* db.connectorResource.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      provider: "Integration",
+      externalRef: `integration:${identifier}`,
+      url: DEPLOY_URL,
+      title: "Deploy dpl_1",
+      description: "Ready in production",
+      details: { _tag: "integration", version: 3, access: "granted", revision: 7 },
+      syncedAt: new Date(),
+    },
+  });
+  yield* recordAppCircleInvitations([{ installId: install.id, circleId: ALL_HANDS_TEAM_ID }]);
+
+  return {
+    installId: install.id,
+    deployChip: {
+      type: "externalReference",
+      attrs: { provider: "integration", identifier, url: DEPLOY_URL, title: null },
+    } satisfies JSONContent,
+  };
+});
+
 const IN_THE_CIRCLE = {
   sourceKind: "reply",
   replyId: MESSAGE_ID,
@@ -382,6 +444,51 @@ describe("bindChatMessageReferences", () => {
             select: { externalRef: true },
           }),
         ).toStrictEqual([{ externalRef: ARTICLE_REF }]);
+      }).pipe(Effect.provide(testLayer())),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "tells an app about its references in an unfiled message, with no conversation",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        flags.extras = false;
+
+        const { deployChip, installId } = yield* seedDeployApp;
+        const deliveries = db.appDelivery.findMany({
+          where: { installId },
+          orderBy: { type: "asc" },
+          select: { type: true, payload: true },
+        });
+        const occurrence = {
+          reference: expect.objectContaining({
+            kind: "deployment",
+            externalId: "dpl_1",
+            circleId: ALL_HANDS_TEAM_ID,
+            conversationId: null,
+            replyId: MESSAGE_ID,
+          }),
+        };
+
+        yield* seedMessage(paragraph(plain("Shipped: "), deployChip));
+        yield* bindChatMessageReferences(MESSAGE_ID);
+        yield* bindChatMessageReferences(MESSAGE_ID);
+
+        const afterSend = yield* deliveries;
+
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: MESSAGE_ID },
+          data: { content: paragraph(plain("Never mind")) },
+        });
+        yield* bindChatMessageReferences(MESSAGE_ID);
+
+        expect(afterSend).toStrictEqual([{ type: "reference.created", payload: occurrence }]);
+        expect(yield* deliveries).toStrictEqual([
+          { type: "reference.created", payload: occurrence },
+          { type: "reference.removed", payload: occurrence },
+        ]);
       }).pipe(Effect.provide(testLayer())),
     TEST_TIMEOUT,
   );

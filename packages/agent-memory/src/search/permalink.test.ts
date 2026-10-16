@@ -1,7 +1,7 @@
 import type { MemoryProvenanceLink } from "./permalink";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { memorySourceLabel, memorySourcePermalink } from "./permalink";
+import { memorySourceLabel, memorySourceLinkKind, memorySourcePermalink } from "./permalink";
 
 const CONVERSATION_ID = "ltcvsharedactive";
 const POST_ID = "luhvy7bjek4hkhsqgbslzfm0";
@@ -170,6 +170,37 @@ describe("memorySourcePermalink of a connector record", () => {
 
     expect(Option.getOrThrow(permalink)).toBe(
       "https://github.com/reintersect/reintersect/pull/12/files",
+    );
+  });
+});
+
+describe("app sources", () => {
+  const appLink = link({
+    sourceKind: "app",
+    externalUrl: "https://tracker.example.com/tickets/42",
+    externalTitle: "Ticket 42",
+    appInstall: { app: { name: "Tracker" } },
+  });
+
+  it("links the page the app named", () => {
+    expect(Option.getOrThrow(memorySourcePermalink(appLink))).toBe(
+      "https://tracker.example.com/tickets/42",
+    );
+    expect(Option.isNone(memorySourcePermalink(link({ sourceKind: "app" })))).toBe(true);
+  });
+
+  it("keeps app sources apart from connectors so recall can fence their text", () => {
+    expect(memorySourceLinkKind("app")).toBe("app");
+    expect(memorySourceLinkKind("connector")).toBe("connector");
+  });
+
+  it("names the source and the app it came through", () => {
+    expect(memorySourceLabel(appLink)).toBe("Ticket 42 via Tracker");
+    expect(
+      memorySourceLabel(link({ sourceKind: "app", appInstall: { app: { name: "Tracker" } } })),
+    ).toBe("Remembered via Tracker");
+    expect(memorySourceLabel(link({ sourceKind: "app", appInstall: null }))).toBe(
+      "Remembered via an app",
     );
   });
 });

@@ -347,6 +347,52 @@ export interface ImportedMessagesIndexDocument {
 
 export const IMPORTED_MESSAGES_SEMANTIC_RATIO = 0.5;
 
+export type AppObjectInstallKind = "workspace" | "dev";
+
+export type AppObjectVisibility = "workspace" | "circles";
+
+export interface AppObjectsIndexDocument {
+  id: string;
+  orgId: string;
+  appId: string;
+  installId: string;
+  installKind: AppObjectInstallKind;
+  devMemberId: string | null;
+  kind: string;
+  externalId: string;
+  title: string;
+  subtitle: string | null;
+  body: string;
+  url: string;
+  visibility: AppObjectVisibility;
+  circleIds: ReadonlyArray<string>;
+  updatedAt: number;
+}
+
+export type ConnectorToolSource = "composio" | "mcp";
+
+export interface ConnectorToolsIndexDocument {
+  id: string;
+  slug: string;
+  source: ConnectorToolSource;
+  toolkit: string;
+  toolkitName: string;
+  name: string;
+  description: string;
+  argumentNames: ReadonlyArray<string>;
+  argumentText: string;
+  tags: ReadonlyArray<string>;
+  readOnly: boolean;
+  destructive: boolean;
+  deprecated: boolean;
+  version: string;
+  noAuth: boolean;
+  organizationId: string | null;
+  connectorId: string | null;
+  requiresApproval: boolean;
+  inputSchemaJson: string;
+}
+
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
   author?: MembersIndexDocument | null;
@@ -377,7 +423,9 @@ export type MeiliIndexDocument =
   | LinksIndexDocument
   | ImportedMessagesIndexDocument
   | CallsIndexDocument
-  | DirectMessagesIndexDocument;
+  | DirectMessagesIndexDocument
+  | AppObjectsIndexDocument
+  | ConnectorToolsIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -402,6 +450,8 @@ export type MeiliIndexByName = {
   importedMessages: ImportedMessagesIndexDocument;
   calls: CallsIndexDocument;
   directMessages: DirectMessagesIndexDocument;
+  appObjects: AppObjectsIndexDocument;
+  connectorTools: ConnectorToolsIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
@@ -431,6 +481,8 @@ const [
   importedMessages,
   calls,
   directMessages,
+  appObjects,
+  connectorTools,
 ] = MEILISEARCH_INDEX_DEFINITIONS;
 
 export const EMBEDDER_NAME_BY_INDEX = {
@@ -449,4 +501,6 @@ export const EMBEDDER_NAME_BY_INDEX = {
   importedMessages: importedMessages.embedder.name,
   calls: calls.embedder.name,
   directMessages: directMessages.embedder.name,
+  appObjects: appObjects.embedder.name,
+  connectorTools: connectorTools.embedder.name,
 } satisfies MeiliEmbedderNameByIndex;

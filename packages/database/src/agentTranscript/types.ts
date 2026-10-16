@@ -1,5 +1,6 @@
 import type { UIDataTypes, UIMessagePart, UITools } from "ai";
 import type { Option } from "effect";
+import type { ConnectorExecuteItemFields } from "#agentTranscript/executeEnvelope";
 
 export type TranscriptPart = UIMessagePart<UIDataTypes, UITools>;
 
@@ -281,7 +282,7 @@ export interface StoredWebSearchSource {
   publishedDate?: string;
 }
 
-export interface StoredConnectorCall {
+export interface StoredConnectorCall extends ConnectorExecuteItemFields {
   index: number;
   tool_slug?: string;
   successful: boolean;

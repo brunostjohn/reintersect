@@ -12,6 +12,11 @@ import {
 } from "#schema/externalReferences/github";
 import { GranolaMeetingFields } from "#schema/externalReferences/granola";
 import {
+  IntegrationReferenceAccessSchema,
+  IntegrationReferencePresentationFields,
+  parseIntegrationRef,
+} from "#schema/externalReferences/integration";
+import {
   LinearProjectDetails,
   LinearReferenceCycle,
   LinearReferenceDetails,
@@ -364,12 +369,22 @@ export const ConnectorResourceReintersectDetailsSchema = Schema.TaggedStruct("re
 export type ConnectorResourceReintersectDetails =
   typeof ConnectorResourceReintersectDetailsSchema.Type;
 
+export const ConnectorResourceIntegrationDetailsSchema = Schema.TaggedStruct("integration", {
+  version: DetailsVersion,
+  access: Schema.optional(IntegrationReferenceAccessSchema),
+  ...IntegrationReferencePresentationFields,
+});
+
+export type ConnectorResourceIntegrationDetails =
+  typeof ConnectorResourceIntegrationDetailsSchema.Type;
+
 export const ConnectorResourceDetailsSchema = Schema.Union(
   ConnectorResourceGithubDetailsSchema,
   ConnectorResourceLinearDetailsSchema,
   ConnectorResourceGranolaDetailsSchema,
   ConnectorResourceWebDetailsSchema,
   ConnectorResourceReintersectDetailsSchema,
+  ConnectorResourceIntegrationDetailsSchema,
 );
 
 export type ConnectorResourceDetails = typeof ConnectorResourceDetailsSchema.Type;
@@ -456,6 +471,10 @@ export const connectorResourceLabel = (externalRef: string) =>
       Option.map(
         reintersectRefDetails(externalRef),
         ({ kind }) => REINTERSECT_REFERENCE_LABELS[kind],
+      ),
+      Option.map(
+        parseIntegrationRef(externalRef),
+        ({ externalId, kind }) => `${kind} ${externalId}`,
       ),
     ]),
     () => "Connector item",
@@ -548,6 +567,7 @@ export const connectorResourceRefDetails = ({
         ConnectorResourceReintersectDetailsSchema.make({ kind: "post" }),
       ),
     ),
+    Match.when("Integration", () => ConnectorResourceIntegrationDetailsSchema.make({})),
     Match.exhaustive,
   );
 

@@ -135,9 +135,36 @@ describe("actorIdentity for apps", () => {
       avatar: { kind: "glyph" },
       streamId: "stream-1",
       streamName: "GitHub",
+      appId: null,
       revoked: false,
       href: "/circles/design/app-streams?stream=stream-1",
     });
+  });
+
+  it("resolves an installed app by its current name and icon", () => {
+    const installed = {
+      id: "app-actor-2",
+      kind: "app" as const,
+      displayName: "Old name",
+      appStream: null,
+      appInstall: {
+        app: { id: "app-1", name: "Acme Deploys", iconAssetId: "appIcons/app-1/icon.png" },
+      },
+    };
+
+    expect(actorIdentity(installed, { fallbackId: "f", teamSlug: "design" })).toMatchObject({
+      kind: "app",
+      id: "app-actor-2",
+      name: "Acme Deploys",
+      subtitle: null,
+      appId: "app-1",
+      streamId: null,
+      avatar: { kind: "image" },
+      href: undefined,
+    });
+    expect(
+      actorIdentity({ ...installed, appInstall: { app: null } }, { fallbackId: "f" }),
+    ).toMatchObject({ kind: "member", id: "f" });
   });
 
   it("names the stream in the subtitle when the persona overrides the name", () => {

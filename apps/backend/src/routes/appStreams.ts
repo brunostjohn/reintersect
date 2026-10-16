@@ -70,7 +70,7 @@ const findActiveAppStream = Effect.fn("appStreams.findActive")(function* ({
   const team = yield* findAdminCircle(slug);
   const stream = yield* db.appStream
     .findFirst({
-      where: { id, teamId: team.id },
+      where: { id, teamId: team.id, appInstallId: null },
       select: {
         id: true,
         revokedAt: true,

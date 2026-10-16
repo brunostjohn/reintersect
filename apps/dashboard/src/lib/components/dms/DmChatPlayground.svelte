@@ -1,5 +1,7 @@
 <script module lang="ts">
-  export type DmStoryRows = "thread" | "attachments" | "calls" | "long";
+  export type DmStoryRows = "thread" | "attachments" | "calls" | "apps" | "long";
+
+  export type DmStoryAppRuns = "all" | "partner";
 </script>
 
 <script lang="ts">
@@ -12,10 +14,22 @@
   import type { DmCirclesState, DmExtrasLoad, DmExtrasScenario } from "./dmExtrasStoryFixtures";
   import type { DmStoryState } from "./dmStoryFixtures";
   import { Option, Schema } from "effect";
+  import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import ChatStoryProvider from "$lib/components/circleChat/chat/ChatStoryProvider.svelte";
+  import { APP_ACTION_STORY_APPS } from "$lib/components/circleChat/chat/chatAppActionStoryFixtures";
   import { PROMISE_RECHECK_STORIES } from "$lib/components/dms/promises/promiseRecheckStoryFixtures";
+  import {
+    IntegrationInstalledApps,
+    provideIntegrationInstalledApps,
+  } from "$lib/components/editor/adapters/integrationApps.svelte";
   import DmChat from "./DmChat.svelte";
+  import {
+    DM_STORY_APP_ANSWERS,
+    DM_STORY_OWN_RUNS,
+    DM_STORY_PARTNER_RUNS,
+    dmAppRunsViewFor,
+  } from "./dmAppStoryFixtures";
   import { DM_EXTRAS_STORIES, dmExtrasViewFor } from "./dmExtrasStoryFixtures";
   import {
     DM_STORY_ATTACHMENTS,
@@ -38,6 +52,7 @@
     extrasFlag?: boolean;
     failActions?: boolean;
     circles?: DmCirclesState;
+    appRuns?: DmStoryAppRuns;
     theme?: StoryTheme;
     width?: StoryWidth;
   }
@@ -52,6 +67,7 @@
     extrasFlag,
     failActions = false,
     circles,
+    appRuns = "all",
     theme,
     width = "main",
   }: Props = $props();
@@ -60,6 +76,7 @@
     thread: DM_STORY_THREAD,
     attachments: DM_STORY_ATTACHMENTS,
     calls: DM_STORY_CALLS,
+    apps: DM_STORY_APP_ANSWERS,
     long: dmStoryMessages(200),
   };
 
@@ -74,11 +91,25 @@
   });
   const messages = $derived(extrasStory?.messages ?? ROWS[rows]);
   const viewFor = $derived(dmViewFor({ state, messages, unreadCount }));
+  const appRunsViewFor = $derived(
+    rows === "apps" && state === "populated"
+      ? dmAppRunsViewFor({
+          own: appRuns === "all" ? DM_STORY_OWN_RUNS : [],
+          partner: DM_STORY_PARTNER_RUNS,
+        })
+      : undefined,
+  );
   const extrasViewFor = $derived(
     extrasStory === undefined
       ? undefined
       : dmExtrasViewFor({ story: extrasStory, circles, load: extrasLoad, reopenedIds }),
   );
+
+  if (untrack(() => rows === "apps")) {
+    provideIntegrationInstalledApps(
+      new IntegrationInstalledApps(() => ({ apps: APP_ACTION_STORY_APPS, connectors: [] })),
+    );
+  }
 
   const mutate = ({ mutatorName, args }: StoryZeroMutation) => {
     if (mutatorName !== "promise.reopen") return Promise.resolve();
@@ -93,7 +124,8 @@
 </script>
 
 <ChatStoryProvider
-  viewFor={(queryName, args) => extrasViewFor?.(queryName, args) ?? viewFor(queryName, args)}
+  viewFor={(queryName, args) =>
+    appRunsViewFor?.(queryName) ?? extrasViewFor?.(queryName, args) ?? viewFor(queryName, args)}
   {mutate}
   memberId={DM_STORY_VIEWER.id}
   composer

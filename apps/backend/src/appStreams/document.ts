@@ -5,6 +5,7 @@ import { STREAM_UNSUPPORTED_NODE_TYPES } from "@reintersect/api";
 import {
   documentNode,
   getContentStatus,
+  INTEGRATION_BLOCK,
   paragraphNode,
   textNode,
 } from "@reintersect/tiptap/isomorphic";
@@ -22,7 +23,11 @@ import { collectDocumentNodes } from "#public/documentTraversal";
 import { AppStreamInvalidPayloadError } from "./errors";
 import { AppStreamEventBody } from "./types";
 
-const UNSUPPORTED_NODE_TYPES = HashSet.fromIterable<string>(STREAM_UNSUPPORTED_NODE_TYPES);
+const UNSUPPORTED_NODE_TYPES = HashSet.fromIterable<string>([
+  ...STREAM_UNSUPPORTED_NODE_TYPES,
+  "poll",
+  INTEGRATION_BLOCK,
+]);
 
 const DOCUMENT_SCHEMAS = {
   posts: getSchema(getServerExtensions({ type: "posts" })),
@@ -40,7 +45,7 @@ const inspectNode = Effect.fn("appStreams.document.inspectNode")(function* (
 ) {
   const { type } = occurrence.node;
 
-  if (type === "poll" || (typeof type === "string" && HashSet.has(UNSUPPORTED_NODE_TYPES, type))) {
+  if (typeof type === "string" && HashSet.has(UNSUPPORTED_NODE_TYPES, type)) {
     return yield* new AppStreamInvalidPayloadError({ reason: "unsupported-node" });
   }
 

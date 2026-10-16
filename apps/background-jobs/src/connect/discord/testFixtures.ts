@@ -219,11 +219,17 @@ export const appendSourceReply = ({
 
 export interface SourceMessageOptions {
   readonly text: string;
+  readonly content?: JSONContent;
   readonly postId?: string;
   readonly replyToMessageId?: string;
 }
 
-export const appendSourceMessage = ({ text, postId, replyToMessageId }: SourceMessageOptions) =>
+export const appendSourceMessage = ({
+  text,
+  content = textDocument(text),
+  postId,
+  replyToMessageId,
+}: SourceMessageOptions) =>
   Effect.gen(function* () {
     const writer = yield* CircleTimelineWriter;
 
@@ -234,7 +240,7 @@ export const appendSourceMessage = ({ text, postId, replyToMessageId }: SourceMe
         tx,
         teamId: HOST_TEAM_ID,
         authorActorId: BRUNO_MEMBER_ID,
-        content: textDocument(text),
+        content,
         createdAt,
         eventId: createUlid(createdAt.getTime()),
         postId: postId ?? null,

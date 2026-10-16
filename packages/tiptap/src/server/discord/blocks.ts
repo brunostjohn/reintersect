@@ -4,7 +4,7 @@ import { Array, Match, Option, Predicate } from "effect";
 import { quoteCaption } from "#isomorphic/index.ts";
 import { humaniseNodeName } from "#server/slack/inline.ts";
 import { referenceTargetOf } from "#server/slack/referenceTarget.ts";
-import { mediaUnits, pollUnits, tableUnits } from "./cards.ts";
+import { integrationBlockUnits, mediaUnits, pollUnits, tableUnits } from "./cards.ts";
 import { combine, flattenInline, inlineSegments, nodeInline, rendered } from "./inline.ts";
 import { referenceLineSegments } from "./references.ts";
 import { InlineSegment, textSegment } from "./segments.ts";
@@ -163,6 +163,9 @@ export const nodeUnits = (node: JSONContent, context: DiscordRenderContext) =>
     Match.when("table", () => tableUnits(node)),
     Match.when("poll", (type) => Option.getOrElse(pollUnits(node), () => collapsedUnits(type))),
     Match.when("referenceBlock", () => referenceUnits(node, context)),
+    Match.when("integrationBlock", (type) =>
+      Option.getOrElse(integrationBlockUnits(node, context), () => collapsedUnits(type)),
+    ),
     Match.when("image", () => mediaUnits({ context, node, kind: "image" })),
     Match.when("file", () => mediaUnits({ context, node, kind: "file" })),
     Match.when("video", () => mediaUnits({ context, node, kind: "video" })),

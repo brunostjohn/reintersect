@@ -25,6 +25,7 @@ import {
   findLockedAccessiblePostWithTeam,
   findLockedCircleMessage,
 } from "#mutations/lockedEntities";
+import { validateMemberDocument } from "#mutations/memberDocument";
 import { remapReactionAnchors } from "#mutations/reactionAnchors";
 
 interface RemoveFiledReplyRowsOptions {
@@ -140,6 +141,7 @@ export const commentCoreClientMutators = {
       const { post, team } = yield* findLockedAccessiblePostWithTeam({ postId, ctx });
 
       yield* assertCircleWritable(team.id);
+      yield* validateMemberDocument({ type: "comments", document: content });
       yield* joinCircle({ teamId: team.id, ctx, source: "message" });
 
       const repliesToInternal = yield* Option.match(Option.fromNullable(repliesToId), {
@@ -288,6 +290,7 @@ export const commentCoreClientMutators = {
 
       yield* assertCommentOwnership({ comment, ctx });
       yield* assertCircleWritable(teamId);
+      yield* validateMemberDocument({ type: "comments", document: content });
 
       const publishedContent = yield* Option.match(Option.fromNullable(comment.postId), {
         onNone: () => rejectUnfiledPolls(content),

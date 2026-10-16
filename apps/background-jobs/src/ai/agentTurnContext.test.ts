@@ -2,13 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import {
-  Composio,
   CurrentUser,
   Integrations,
   PosthogService,
   RedisClientService,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
+import { AppSecretsEncryptionTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
 import { loadAgentTurnContext } from "#ai/agentTurnContext";
@@ -75,12 +75,6 @@ beforeEach(() => {
       }),
     ),
   );
-});
-
-vi.mock("#ai/dualComposio/wrap", async () => {
-  const { Effect: EffectRuntime } = await import("effect");
-
-  return { buildDualComposioTools: () => EffectRuntime.succeed({}) };
 });
 
 vi.mock("#services/conversationPrivacy", async () => {
@@ -160,10 +154,10 @@ const LEDGER_RESOURCES = [
 ];
 
 const testLayer = Layer.mergeAll(
+  AppSecretsEncryptionTestLayer,
   Layer.succeed(PosthogService, { isFeatureEnabled: () => Effect.succeed(true) } as never),
   MemoryRepositoryAccessAllowAll,
   Layer.succeed(AgentMemory, {} as never),
-  Layer.succeed(Composio, { create: () => Effect.succeed({}) } as never),
   Layer.succeed(RedisClientService, {} as never),
   Layer.succeed(PrismaService, {
     workspaceIntegration: { findUnique: () => Effect.succeed(null) },
@@ -199,8 +193,6 @@ const testLayer = Layer.mergeAll(
 describe("loadAgentTurnContext", () => {
   it.effect("redacts the memory block with the sensitive values when coding is off", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       listedNames.length = 0;
 
       const context = yield* loadAgentTurnContext({
@@ -209,7 +201,6 @@ describe("loadAgentTurnContext", () => {
         continuationRepositoryIds: [],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.sensitiveValues).toEqual([SECRET_VALUE]);
@@ -221,8 +212,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("still lists the environment variable names when coding is on", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       listedNames.length = 0;
 
       const context = yield* loadAgentTurnContext({
@@ -231,7 +220,6 @@ describe("loadAgentTurnContext", () => {
         continuationRepositoryIds: [],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.sensitiveValues).toEqual([SECRET_VALUE]);
@@ -243,15 +231,12 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("seeds the memory context with every continuation repository", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       yield* loadAgentTurnContext({
         codingEnabled: true,
         chatId: CHAT_ID,
         continuationRepositoryIds: ["904812", "551100"],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(memoryContext.load).toHaveBeenCalledWith(
@@ -262,8 +247,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("keeps the extras unavailable while memory itself is off", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       flags.memory.mockReturnValue(Effect.succeed(false));
 
       const context = yield* loadAgentTurnContext({
@@ -272,7 +255,6 @@ describe("loadAgentTurnContext", () => {
         continuationRepositoryIds: [],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.memoryAvailable).toBe(false);
@@ -283,8 +265,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("renders the memory section unchanged when the extras are off", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       flags.memoryExtras.mockReturnValue(Effect.succeed(false));
 
       const context = yield* loadAgentTurnContext({
@@ -293,7 +273,6 @@ describe("loadAgentTurnContext", () => {
         continuationRepositoryIds: [],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.memoryExtrasAvailable).toBe(false);
@@ -305,15 +284,12 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("puts the dated memories after the profiles with the secrets redacted", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       const context = yield* loadAgentTurnContext({
         codingEnabled: false,
         chatId: CHAT_ID,
         continuationRepositoryIds: [],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.promptSuffix).toContain("</memory_profiles>\n\n## Today");
@@ -324,15 +300,12 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("teaches the conversation search once the extras are on", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       const context = yield* loadAgentTurnContext({
         codingEnabled: false,
         chatId: CHAT_ID,
         continuationRepositoryIds: [],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.memoryExtrasAvailable).toBe(true);
@@ -347,8 +320,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("turns the extras off for a conversation in a connected circle", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       memoryContext.load.mockReturnValueOnce({ connectedCircle: true });
 
       const context = yield* loadAgentTurnContext({
@@ -357,7 +328,6 @@ describe("loadAgentTurnContext", () => {
         continuationRepositoryIds: [],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.memoryExtrasAvailable).toBe(false);
@@ -369,8 +339,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("hands an execute run the resources bound to the conversation it came from", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       const context = yield* loadAgentTurnContext({
         codingEnabled: false,
         chatId: CHAT_ID,
@@ -378,7 +346,6 @@ describe("loadAgentTurnContext", () => {
         initiatedFromPostId: "post-origin",
         purpose: "execute",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.promptSuffix).toContain("## Execution brief");
@@ -392,8 +359,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("leaves a chat conversation without an execution brief", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       const context = yield* loadAgentTurnContext({
         codingEnabled: false,
         chatId: CHAT_ID,
@@ -401,7 +366,6 @@ describe("loadAgentTurnContext", () => {
         initiatedFromPostId: "post-origin",
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.promptSuffix).not.toContain("## Execution brief");
@@ -411,8 +375,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("puts the circle bookmarks between the execution brief and the favorites", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       favourites.load.mockReturnValue(
         Effect.succeed({ circles: ["Growth"], conversations: [], people: [] }),
       );
@@ -424,7 +386,6 @@ describe("loadAgentTurnContext", () => {
         initiatedFromPostId: "post-origin",
         purpose: "execute",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       const brief = context.promptSuffix.indexOf(EXECUTION_BRIEF_INSTRUCTION);
@@ -451,8 +412,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("leaves a private conversation without circle bookmarks", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       circleBookmarks.executeCircleId.mockClear();
 
       const context = yield* loadAgentTurnContext({
@@ -462,7 +421,6 @@ describe("loadAgentTurnContext", () => {
         initiatedFromPostId: "post-origin",
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.promptSuffix).not.toContain(CIRCLE_BOOKMARKS_HEADING);
@@ -472,8 +430,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("renders nothing for an execute run whose circle keeps no bookmarks", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       circleBookmarks.accessible.mockReturnValue(
         Effect.succeed(
           Option.some({
@@ -490,7 +446,6 @@ describe("loadAgentTurnContext", () => {
         initiatedFromPostId: "post-origin",
         purpose: "execute",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.promptSuffix).toContain(EXECUTION_BRIEF_INSTRUCTION);
@@ -500,8 +455,6 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("appends the custom emoji legend for the loaded messages before recent activity", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       const context = yield* loadAgentTurnContext({
         codingEnabled: false,
         chatId: CHAT_ID,
@@ -509,7 +462,6 @@ describe("loadAgentTurnContext", () => {
         contextMessages: [{ role: "user", content: "Ready? :shipitnow:" }],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.promptSuffix).toContain(
@@ -520,15 +472,12 @@ describe("loadAgentTurnContext", () => {
 
   it.effect("leaves the legend out without loaded messages", () =>
     Effect.gen(function* () {
-      const runtime = yield* Effect.runtime();
-
       const context = yield* loadAgentTurnContext({
         codingEnabled: false,
         chatId: CHAT_ID,
         continuationRepositoryIds: [],
         purpose: "chat",
         user: USER,
-        runtime,
       }).pipe(Effect.provideService(CurrentUser, USER));
 
       expect(context.promptSuffix).not.toContain(CUSTOM_EMOJI_LEGEND_HEADING);

@@ -1,17 +1,22 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
-  import { Button } from "@reintersect/ui";
+  import { Button, cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useConnectionCallbackToasts } from "$lib/components/connections";
   import { ConnectionsSkeleton } from "$lib/components/ui/settings/parts/connections";
-  import { IntegrationDirectoryRow } from "$lib/components/ui/settings/parts/integrations";
+  import {
+    IntegrationDirectoryRow,
+    IntegrationSection,
+  } from "$lib/components/ui/settings/parts/integrations";
   import SettingsPageShell from "$lib/components/ui/settings/parts/SettingsPageShell.svelte";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
   import { useMemoryExtrasFeature } from "$lib/hooks";
   import { providerHref, WORKSPACE_INTEGRATIONS } from "./definitions";
   import GranolaConnectFlow from "./GranolaConnectFlow.svelte";
+  import { InstalledAppsSection } from "./installedApps";
+  import { McpServersSection } from "./mcpServers";
   import { useGranolaConnect } from "./useGranolaConnect.svelte";
   import { useWorkspaceIntegrationConnect } from "./useWorkspaceIntegrationConnect.svelte";
   import { useWorkspaceIntegrationLinks } from "./useWorkspaceIntegrationLinks.svelte";
@@ -20,6 +25,12 @@
   const FRAME_CLASS = "overflow-hidden rounded-xl border border-muted-foreground/20";
   const CONNECT_CLASS =
     "h-8 rounded-full bg-brand-600 px-3 text-[13px] text-white hover:bg-brand-700 disabled:bg-brand-600/60 disabled:text-white/80";
+
+  interface Props {
+    platform?: boolean;
+  }
+
+  const { platform = false }: Props = $props();
 
   const extras = useMemoryExtrasFeature();
   const granola = useGranolaConnect();
@@ -66,20 +77,13 @@
   useConnectionCallbackToasts();
 </script>
 
-{#if extras.current}
-  <GranolaConnectFlow {granola} {links} importFor={granolaImportFor} />
-{/if}
-
-<SettingsPageShell
-  title={m.common_labels_integrations()}
-  description={m.settings_workspace_integrations_directory_description()}
->
+{#snippet builtIn(framed: boolean)}
   {#if loading}
-    <div class={FRAME_CLASS}>
+    <div class={framed ? FRAME_CLASS : undefined}>
       <ConnectionsSkeleton rows={listed.length} />
     </div>
   {:else}
-    <div class="{FRAME_CLASS} divide-y divide-muted-foreground/20">
+    <div class={cn(framed && FRAME_CLASS, "divide-y divide-muted-foreground/20")}>
       {#each rows as row (row.definition.provider)}
         {#snippet connectAction()}
           <Button
@@ -107,5 +111,26 @@
         />
       {/each}
     </div>
+  {/if}
+{/snippet}
+
+{#if extras.current}
+  <GranolaConnectFlow {granola} {links} importFor={granolaImportFor} />
+{/if}
+
+<SettingsPageShell
+  title={m.common_labels_integrations()}
+  description={m.settings_workspace_integrations_directory_description()}
+>
+  {#if platform}
+    <div class="space-y-4">
+      <IntegrationSection title={m.settings_workspace_integrations_built_in_title()}>
+        {@render builtIn(false)}
+      </IntegrationSection>
+      <InstalledAppsSection />
+      <McpServersSection />
+    </div>
+  {:else}
+    {@render builtIn(true)}
   {/if}
 </SettingsPageShell>

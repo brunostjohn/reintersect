@@ -4,6 +4,7 @@ const POST_TABLE = "TeamMessageBoardPost";
 const REPLY_TABLE = "TeamMessageBoardPostComment";
 const CALL_TABLE = "Call";
 const CALL_PARTICIPANT_TABLE = "CallParticipant";
+const INTEGRATION_BLOCK_TABLE = "IntegrationBlock";
 
 const CALL_CARD_COLUMNS = [
   "status",
@@ -28,6 +29,8 @@ const CALL_MIRROR_COLUMNS = [
 const CALL_CAPTURED_COLUMNS = [...CALL_CARD_COLUMNS, ...CALL_MIRROR_COLUMNS];
 
 const CALL_PARTICIPANT_COLUMNS = ["present", "firstJoinedAt", "rsvp", "invitedAt"];
+
+const INTEGRATION_BLOCK_COLUMNS = ["revision", "summary", "final"];
 
 const anyDistinct = (columns: ReadonlyArray<string>) =>
   columns.map((column) => `OLD."${column}" IS DISTINCT FROM NEW."${column}"`).join(" OR ");
@@ -188,6 +191,27 @@ BEGIN
 END;
 `;
 
+const CAPTURE_INTEGRATION_BLOCK_BODY = String.raw`
+BEGIN
+  IF connect_capture_skipped() OR NEW."teamId" IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  IF NEW."commentId" IS NOT NULL
+    AND EXISTS (SELECT 1 FROM "CircleStreamEntry" WHERE "messageId" = NEW."commentId") THEN
+    PERFORM connect_enqueue_coalesced(NEW."teamId", 'message', NEW."commentId", NEW."commentId", NULL);
+  ELSIF NEW."postId" IS NULL THEN
+    RETURN NULL;
+  ELSIF NEW."commentId" IS NULL THEN
+    PERFORM connect_enqueue_coalesced(NEW."teamId", 'post', NEW."postId", NEW."postId", NULL);
+  ELSE
+    PERFORM connect_enqueue_coalesced(NEW."teamId", 'reply', NEW."commentId", NEW."postId", NULL);
+  END IF;
+
+  RETURN NULL;
+END;
+`;
+
 const POST_CHANGED =
   'OLD."title" IS DISTINCT FROM NEW."title" OR OLD."content" IS DISTINCT FROM NEW."content"';
 
@@ -250,6 +274,13 @@ export const CONNECT_CAPTURE: DbObjectGroup = {
       returns: "trigger",
       language: "plpgsql",
       body: CAPTURE_CALL_PARTICIPANT_BODY,
+    },
+    {
+      name: "connect_capture_integration_block",
+      args: "",
+      returns: "trigger",
+      language: "plpgsql",
+      body: CAPTURE_INTEGRATION_BLOCK_BODY,
     },
   ],
   triggers: [
@@ -337,6 +368,15 @@ export const CONNECT_CAPTURE: DbObjectGroup = {
       updateOf: CALL_PARTICIPANT_COLUMNS,
       when: anyDistinct(CALL_PARTICIPANT_COLUMNS),
       functionName: "connect_capture_call_participant",
+    },
+    {
+      ...ROW_TRIGGER,
+      name: "connect_capture_integration_block_update",
+      table: INTEGRATION_BLOCK_TABLE,
+      events: ["UPDATE"],
+      updateOf: INTEGRATION_BLOCK_COLUMNS,
+      when: anyDistinct(INTEGRATION_BLOCK_COLUMNS),
+      functionName: "connect_capture_integration_block",
     },
   ],
   checks: [],

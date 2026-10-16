@@ -112,7 +112,7 @@ export const circleChatCorrectionMutators = {
         toPostId: postId,
         cardRevision,
       });
-      yield* placeMessages({
+      const placed = yield* placeMessages({
         teamId,
         messageIds: [messageId],
         toPostId: postId,
@@ -120,7 +120,7 @@ export const circleChatCorrectionMutators = {
         log: personPlacement(correctionId, ctx.memberId),
       });
 
-      return { postId };
+      return { ...placed, postId };
     }),
   ),
   splitConversation: defineEffectMutator(

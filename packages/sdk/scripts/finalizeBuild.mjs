@@ -9,7 +9,9 @@ const generatedOutputNames = await readdir(distDirectory);
 await Promise.all(
   pipe(
     generatedOutputNames,
-    Array.filter((name) => name !== "effect" && !/\.(?:d\.mts|mjs)(?:\.map)?$/u.test(name)),
+    Array.filter(
+      (name) => name !== "cli" && name !== "effect" && !/\.(?:d\.mts|mjs)(?:\.map)?$/u.test(name),
+    ),
     Array.map((name) =>
       rm(new URL(`../dist/${name}`, import.meta.url), { force: true, recursive: true }),
     ),
@@ -34,9 +36,9 @@ if (remainingMapNames.length > 0) {
 }
 const outputNames = await readdir(distDirectory, { recursive: true });
 const bundledSourcePattern =
-  /@reintersect\/(?:api|jsx)|(?:^|[\\/])(?:api|jsx)[\\/](?:src|dist)(?:[\\/]|$)/iu;
+  /@reintersect\/(?:api|jsx|tiptap)|(?:^|[\\/])(?:api|jsx|tiptap)[\\/](?:src|dist)(?:[\\/]|$)/iu;
 const bundledModuleReferencePattern =
-  /(?:from\s*|import\s*\()\s*["']@reintersect\/(?:api|jsx)(?:\/|["'])/iu;
+  /(?:from\s*|import\s*\()\s*["']@reintersect\/(?:api|jsx|tiptap)(?:\/|["'])/iu;
 
 const sanitizeJavaScript = (content) =>
   pipe(
@@ -77,6 +79,8 @@ const [effectManifest, effectPlatformManifest] = await Promise.all(
   ),
 );
 
+const WORKSPACE_ONLY_EXPORT_PREFIX = "./internal/";
+
 const rewriteExportTargets = (value) => {
   if (typeof value === "string") return value.replace(/^\.\/dist\//u, "./");
   if (globalThis.Array.isArray(value)) return pipe(value, Array.map(rewriteExportTargets));
@@ -97,7 +101,14 @@ const publishManifest = {
   private: sourceManifest.private,
   type: sourceManifest.type,
   sideEffects: sourceManifest.sideEffects,
-  exports: rewriteExportTargets(sourceManifest.exports),
+  exports: rewriteExportTargets(
+    Object.fromEntries(
+      Object.entries(sourceManifest.exports).filter(
+        ([subpath]) => !subpath.startsWith(WORKSPACE_ONLY_EXPORT_PREFIX),
+      ),
+    ),
+  ),
+  bin: rewriteExportTargets(sourceManifest.bin),
   keywords: sourceManifest.keywords,
   repository: sourceManifest.repository,
   homepage: sourceManifest.homepage,
@@ -146,13 +157,10 @@ if (privateReference._tag === "Some") {
 
 const asyncExternalImport = pipe(
   publishedFiles,
-  Array.filter(({ name }) => name.endsWith(".mjs") && !name.startsWith("effect/")),
-  Array.findFirst(({ content }) =>
-    pipe(
-      content.split("\n"),
-      Array.some((line) => /^import(?:\s.+?\sfrom)?\s*["'](?!\.\/)/u.test(line)),
-    ),
+  Array.filter(
+    ({ name }) => name.endsWith(".mjs") && !name.startsWith("effect/") && !name.startsWith("cli/"),
   ),
+  Array.findFirst(({ content }) => /\bfrom\s*["'](?!\.{1,2}\/)/u.test(content)),
 );
 if (asyncExternalImport._tag === "Some") {
   throw new Error(
@@ -174,7 +182,9 @@ const assertDeclarationBudget = async (name) => {
   }
 };
 
-await Promise.all([assertDeclarationBudget("effect/index"), assertDeclarationBudget("index")]);
+await Promise.all(
+  pipe(["app", "effect/app", "effect/index", "index"], Array.map(assertDeclarationBudget)),
+);
 
 // The dts pipeline emits declaration/JS siblings in place next to api/jsx/sdk
 // sources and reads them back mid-build. Left behind, they shadow the .ts

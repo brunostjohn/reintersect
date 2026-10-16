@@ -42,3 +42,10 @@ export const DmAgentSystemDataSchema = Schema.Struct({
 });
 
 export type DmAgentSystemData = typeof DmAgentSystemDataSchema.Type;
+
+export const DmAppSystemDataSchema = Schema.Struct({
+  type: Schema.Literal("app"),
+  appId: Schema.String,
+  installId: Schema.String,
+  invocationId: Schema.String,
+});

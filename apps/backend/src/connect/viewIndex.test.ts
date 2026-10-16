@@ -27,6 +27,7 @@ const NO_RESOURCES = {
   chat: {},
   screenStudio: {},
   calls: {},
+  integrationBlocks: {},
 };
 
 const titles = (items: ReadonlyArray<{ readonly title: string }>) =>

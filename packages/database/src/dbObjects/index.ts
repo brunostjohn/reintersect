@@ -2,6 +2,7 @@ import type { DbObjectGroup } from "./types.ts";
 import { ACTOR_SHAPE } from "./actorShape.ts";
 import { AGENT_MEMORY_INDEXES } from "./agentMemoryIndexes.ts";
 import { AGENT_MEMORY_PAIR_SCOPE } from "./agentMemoryPairScope.ts";
+import { APPS_SHAPE } from "./appsShape.ts";
 import { CALL_SCOPE } from "./callScope.ts";
 import { CONNECT_CAPTURE } from "./connectCapture.ts";
 import { CONNECT_MESSAGES } from "./connectMessages.ts";
@@ -43,6 +44,7 @@ export const DB_OBJECT_GROUPS: ReadonlyArray<DbObjectGroup> = [
   MEMBER_ACTOR_PROFILE,
   AGENT_MEMORY_INDEXES,
   AGENT_MEMORY_PAIR_SCOPE,
+  APPS_SHAPE,
   CALL_SCOPE,
   CONNECT_CAPTURE,
   CONNECT_REACTIONS,

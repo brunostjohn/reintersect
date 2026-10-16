@@ -193,7 +193,8 @@ model ConversationCard {
   relatedProactiveMessages ProactiveMessage[]           @relation("ProactiveRelatedConversation")
   taskLogs                 CardTaskLog[]
 
-  activityItems  ActivityItem[]
+  activityItems ActivityItem[]
+
   @@index([teamId, lastMessageAt])
   @@index([teamId, phase, lastMessageAt])
   @@index([teamId, phaseChangedAt])
@@ -427,19 +428,19 @@ model MessageActLog {
 }
 
 model ConversationCorrection {
-  id            String                     @id @default(cuid())
-  teamId        String
-  team          Team                       @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  kind          ConversationCorrectionKind
-  actorId       String?
-  actor         Actor?                     @relation(fields: [actorId], references: [id], onDelete: SetNull)
-  messageIds    String[]                   @default([])
-  fromPostId    String?
-  toPostId      String?
-  fromPhase     ConversationPhase?
-  toPhase       ConversationPhase?
-  fromStatusId  String?
-  toStatusId    String?
+  id              String                     @id @default(cuid())
+  teamId          String
+  team            Team                       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  kind            ConversationCorrectionKind
+  actorId         String?
+  actor           Actor?                     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  messageIds      String[]                   @default([])
+  fromPostId      String?
+  toPostId        String?
+  fromPhase       ConversationPhase?
+  toPhase         ConversationPhase?
+  fromStatusId    String?
+  toStatusId      String?
   fromTitle       String?
   toTitle         String?
   agreedStatement String?
@@ -505,9 +506,9 @@ model CardTaskLog {
 }
 
 model CircleTaskLog {
-  id              String            @id @default(cuid())
+  id              String               @id @default(cuid())
   teamId          String
-  team            Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team            Team                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
   task            CircleTaskKind
   role            PlacementRole
   pass            String
@@ -522,15 +523,15 @@ model CircleTaskLog {
   rulesVersion    String
   contractVersion String
   privacy         Boolean
-  postIds         String[]          @default([])
-  messageIds      String[]          @default([])
+  postIds         String[]             @default([])
+  messageIds      String[]             @default([])
   aliases         Json?
   input           Json?
   firstOutput     Json?
-  firstProblems   String[]          @default([])
+  firstProblems   String[]             @default([])
   output          Json?
-  problems        String[]          @default([])
-  repaired        Boolean           @default(false)
+  problems        String[]             @default([])
+  repaired        Boolean              @default(false)
   reviewed        Json?
   outcome         CircleTaskLogOutcome
   fallbackReason  String?
@@ -538,7 +539,7 @@ model CircleTaskLog {
   costUsd         Float?
   archivedAt      DateTime?
   archiveKey      String?
-  createdAt       DateTime          @default(now())
+  createdAt       DateTime             @default(now())
 
   @@index([teamId, createdAt])
   @@index([requestKey])

@@ -116,7 +116,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
   const environmentVariables = yield* CodingEnvironmentVariables;
   const currentUser = yield* CurrentUser;
   const runtime = yield* CodingSandboxRuntime;
-  const { conversationId } = yield* CodingConversationContext;
+  const { conversationId, appBuilder } = yield* CodingConversationContext;
 
   const previewEnvironment = yield* previewCommandEnvironment;
   const lease = yield* sandbox();
@@ -183,6 +183,7 @@ export const startCommand = Effect.fn("codingWorkspace.startCommand")(function* 
       ...previewEnvironment,
       ...shellGit,
       ...environment.values,
+      ...appBuilder?.environment,
       REINTERSECT_SENSITIVE_VALUES: Buffer.from(
         JSON.stringify(environment.sensitiveValues),
       ).toString("base64"),

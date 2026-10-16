@@ -113,14 +113,19 @@ sign-in.
 
 Every Connect HTTP group (`ConnectInvite`, `ConnectInviteClaim`, `ConnectView`, `ConnectViewAuth`,
 `ConnectSlackPublic`, `ConnectSlackEvents`, `ConnectDiscordPublic`, `ConnectDiscordInteractions`,
-`ConnectAvatar`) is declared in `src/api.ts`, never in
-`src/connect/`: `ClientApi` is imported by the dashboard, and `src/api.client-safe.test.ts` fails
-when `api.ts` value-imports a `connect/` module other than `connect/rpc.ts`, the `services/` barrel,
-`@reintersect/database` or `@reintersect/effect/services`. The `*Live` handler layers are provided
-in `src/index.ts`, beside `DiscordConnect.Default`. `ConnectSlackEvents`,
-`ConnectDiscordInteractions` and `ConnectAvatar` are left out of `ClientApi` because only Slack and
-Discord call them; `ConnectViewAuth` is left out too, since the dashboard never calls it (browsers
-reach it through redirects, and the share app's server redeems handoffs).
+`ConnectAvatar`) is declared in `src/api.ts`, never in `src/connect/`: `ClientApi` is imported by
+the dashboard. `src/api.client-safe.test.ts` walks the value-import graph of `src/client.ts`
+(everything the dashboard, mobile and share apps load through `@reintersect/backend/client`) across
+workspace packages, eliding type-only imports the way Vite does. It fails when that graph reaches a
+`connect/` module other than `connect/rpc.ts`, the backend `services/` folder, the
+`@reintersect/effect/services` barrel, the Prisma runtime (`@reintersect/database`, its generated
+client or `@prisma/*`), `bun`, or a Node built-in. RPC definition modules therefore import error
+classes and wire schemas from narrow subpaths such as `@reintersect/effect/services/appBlockErrors`,
+never from the barrel. The `*Live` handler layers are provided in `src/index.ts`, beside
+`DiscordConnect.Default`. `ConnectSlackEvents`, `ConnectDiscordInteractions` and `ConnectAvatar` are
+left out of `ClientApi` because only Slack and Discord call them; `ConnectViewAuth` is left out too,
+since the dashboard never calls it (browsers reach it through redirects, and the share app's server
+redeems handoffs).
 
 Outside `src/connect/`:
 
@@ -2337,6 +2342,51 @@ the RPC middleware's explicit headers or the ambient `HttpServerRequest`.
 ## Deployment
 
 The push workflow builds backend binaries, uploads Sentry sourcemaps to the `backend` Sentry project, builds a multi-arch GHCR image `ghcr.io/reintersect/server`, and triggers Railway deployment through GraphQL.
+
+## Apps platform
+
+`src/apps/**` implements Reintersect apps on top of `packages/effect/src/services/apps`. Every surface
+that creates apps or installs is gated by the `integrations` flag (`apps/registry/flag.ts`). See
+[Apps platform](/architecture/apps-platform) for the model.
+
+| Folder | Owns |
+| --- | --- |
+| `registry/` | `AppsRPC` (`/rpc/apps`): create, update, icon, redirect URIs, archive (kills hosted scripts), client and signing secret rotation, env vars, domains and TXT verification, GitHub trusts (the trust dialog's repository list, branches and environments come from the workspace GitHub connection through `GithubCoding`, the same cached list the trust check verifies against; `refresh` rereads GitHub and rewrites that cache), deliveries (list, replay, resume), runtime logs, rollback. Also the developer middleware (member API key, deploy token, agent builder token), manifest sync and validation (`manifestSync.ts`: reserved names and domains, `mcp-host-unverified`, hosting rules), `devAppSync.ts` (`PUT /v0/apps/dev`), publishing and rollout (`publish.ts`, `rollout.ts`: production to every install whose access does not widen, previews only to the deploying member's dev install), hosted publish and env redeploys. |
+| `install/` | `AppInstallsRPC` (`/rpc/app-installs`): install link view, approve or deny, reconsent, uninstall, `SwitchDevInstallVersion`; the OAuth code exchange and install access tokens (`oauthApi.ts`, `installsApi.ts`, no-store and per-client rate limits); sealed install config. |
+| `deploy/` | GitHub OIDC verification and trust matching (`githubOidc.ts`, `trust.ts`, `defaultBranch.ts`), deploy tokens (`reidep_`, 15 minutes, Redis), version uploads (`upload.ts`, `versionsApi.ts`) and hosted releases. |
+| `blocks/` | `IntegrationBlocksRPC` (`/rpc/integration-blocks`): insert, `DispatchIntegrationBlockAction`, refresh, select search; host sync after post, comment and message commits (placements, clones, removals, invitations); the playground; the asset route for block images. |
+| `references/` | `AppReferencesRPC` (`/rpc/app-references`): resolve, preview and search app references; push (`PUT /v0/references`); per-member access rows. |
+| `events/` | `AppMessageActionsRPC` (`/rpc/app-message-actions`), lifecycle event scheduling and subscriptions, reconsent events. |
+| `publishRequests/` | `AppPublishRequestsRPC` (`/rpc/app-publish-requests`): get, approve (env check, install config, production version from the preview bundle, deploy, workspace install), decline. |
+| `runtime/` | `/internal/apps/*` callbacks from `apps/app-runtime`, verified with `APP_RUNTIME_CALLBACK_KEY` and a body digest: `egress-credentials`, `logs`, `inbound-target`, `preview-env`. |
+| `devRelay/` | The `wss /v0/apps/dev/relay` route and its sessions. |
+| `tooling/` | `POST /v0/apps/check/trees` and `GET /v0/apps/:appId/manifest`. |
+| `builder/` | Agent builder token issuance for harness turns. |
+
+Hosted production releases deploy before they publish (`registry/hostedPublish.ts`): the version is
+staged as `Superseded` with no `publishedAt`, the script is deployed, and only then is it promoted
+to `Published` and the installs rolled. A failed deploy leaves the live version and installs alone;
+a rerun reuses the staged version. The manifest owns an app's name, description and endpoint URL
+after creation, so `UpdateApp` refuses edits to them (`AppFieldManagedByManifestError`). Going from
+`Link` to `Private` revokes other workspaces' installs; going from `Private` to `Link` refuses while
+the published `mcp.url` host is unverified. Dev sync keeps `App.hosting` once a version is published
+or a workspace install exists. Install approvals (link, reconsent, publish request) merge the
+submitted config over the saved one, and the views return `configuredKeys`. Uninstall, archive and
+revocation schedule `remove-app-install-objects-from-meilisearch`.
+
+The `/v0` app endpoints for blocks, replies, notifications, search objects and memories live in
+`src/routes/public/*` with domain logic in `src/public/apps/*` (reach-checked targets in
+`replyTarget.ts`, scope checks in `scopes.ts`). `GET /.well-known/reintersect/jwks.json`
+(`routes/appTokenJwks.ts`) publishes the app token key. Agent approvals and MCP input answers are `AgentApprovalsRPC` (`/rpc/agent-approvals`,
+`src/agentApprovals/`). MCP connectors are `McpConnectorsRPC`
+(`/rpc/mcp-connectors`, `src/mcpConnectors/`), and the member connect flow is
+`GET /integrations/mcp/connect` and `/integrations/mcp/callback` (`routes/mcpConnect.ts`). The
+mobile app starts the same flow without a browser session: `StartMcpConnection` issues a
+single-use start link, `GET /integrations/mcp/connect/start` begins the OAuth and binds the browser
+with a cookie, and the callback completes a bound flow for the stored member before it falls back to
+the session (`routes/mcpConnectApp.ts`). Connector changes schedule `sync-mcp-connector-tools`
+after they commit (`scheduleMcpConnectorToolsSync` in `src/meilisearchSync.ts`); see
+[Connected tools](/architecture/connected-tools#index-and-sync).
 
 ## Gotchas
 

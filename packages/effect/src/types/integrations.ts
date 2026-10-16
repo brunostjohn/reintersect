@@ -46,6 +46,22 @@ export type AnyIntegrationSpecifics =
   | IntegrationSpecificsWithoutDBKeys<"Github">
   | IntegrationSpecificsWithoutDBKeys<"Linear">;
 
+export type IntegrationSecretTier = "member" | "workspace";
+
+export type IntegrationSecretField = "accessToken" | "refreshToken" | "webhookSecret";
+
+export interface IntegrationSecretBinding {
+  readonly tier: IntegrationSecretTier;
+  readonly ownerId: string;
+  readonly provider: IntegrationProvider;
+}
+
+export interface IntegrationSecretColumns {
+  readonly accessToken?: string;
+  readonly refreshToken?: string;
+  readonly webhookSecret?: string | null;
+}
+
 export interface IntegrationAccountIdentity {
   readonly accountExternalId: string | null;
   readonly accountLabel: string | null;

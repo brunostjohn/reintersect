@@ -5,6 +5,7 @@ import {
   ExternalReferenceDisconnected,
   ExternalReferenceUnavailable,
 } from "#schema/externalReferences/index";
+import { openIntegrationSecrets } from "#services/integrations/secrets";
 
 type Database = Effect.Effect.Success<typeof PrismaService>;
 
@@ -65,7 +66,12 @@ export const readGithubInstallationCredential = Effect.fn(
       message: "GitHub connection is refreshing; try again",
     });
 
-  return { accessToken: auth.accessToken, accountLogin: integration.accountLabel ?? null };
+  const { accessToken } = yield* openIntegrationSecrets(
+    { tier: "workspace", ownerId: orgId, provider: "Github" },
+    { accessToken: auth.accessToken },
+  );
+
+  return { accessToken, accountLogin: integration.accountLabel ?? null };
 });
 
 export interface ReadPersonalCredentialOptions {
@@ -85,7 +91,7 @@ export const readGithubPersonalCredential = Effect.fn("GithubReferences.readPers
       .pipe(Effect.option);
     const now = yield* Clock.currentTimeMillis;
 
-    return Option.flatMap(connection, Option.fromNullable).pipe(
+    const stored = Option.flatMap(connection, Option.fromNullable).pipe(
       Option.flatMap((row) => {
         const auth = row.githubProviderSpecifics;
 
@@ -95,6 +101,13 @@ export const readGithubPersonalCredential = Effect.fn("GithubReferences.readPers
           ? Option.none<string>()
           : Option.some(auth.accessToken);
       }),
+    );
+
+    return yield* Effect.transposeMapOption(stored, (accessToken) =>
+      openIntegrationSecrets(
+        { tier: "member", ownerId: memberId, provider: "Github" },
+        { accessToken },
+      ).pipe(Effect.map((opened) => opened.accessToken)),
     );
   },
 );

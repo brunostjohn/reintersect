@@ -9,7 +9,7 @@ export type AppStreamEventBody = Data.TaggedEnum<{
 
 export const AppStreamEventBody = Data.taggedEnum<AppStreamEventBody>();
 
-export type AppStreamSource = "reintersect" | "slack" | "github";
+export type AppStreamSource = "reintersect" | "slack" | "github" | "app";
 
 export type AppStreamDocumentType = "posts" | "comments";
 

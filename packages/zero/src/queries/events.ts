@@ -4,8 +4,10 @@ import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
   accessibleAgentConversation,
+  circleHostedBlocks,
   commentReactions,
   executeConversationsChip,
+  type HostedBlocksScope,
   hasAccessToTeam,
   inAccessibleTeamBySession,
   isTeamMemberFull,
@@ -48,6 +50,18 @@ const withVisibleEventKinds =
         ),
       ),
     );
+
+const withThreadReply =
+  (scope: HostedBlocksScope) =>
+  <TReturn, TPinned extends string = never>(
+    query: Query<"teamMessageBoardPostComment", LiveSchema, TReturn, TPinned>,
+  ) =>
+    query
+      .related("author", withActorIdentity)
+      .related("reactions", commentReactions)
+      .related("subscribers", myCommentSubByTeamId(scope.ctx, scope.teamId))
+      .related("connectReplica")
+      .related("integrationBlocks", circleHostedBlocks(scope));
 
 interface AccessiblePostOptions {
   ctx: SessionCtx;
@@ -177,13 +191,7 @@ export const eventQueries = {
     ({ args: { limit, start, dir, postId, teamId, inclusive }, ctx }) =>
       paginate(
         accessibleConversationEvents({ ctx, postId, teamId })
-          .related("reply", (q) =>
-            q
-              .related("author", withActorIdentity)
-              .related("reactions", commentReactions)
-              .related("subscribers", myCommentSubByTeamId(ctx, teamId))
-              .related("connectReplica"),
-          )
+          .related("reply", withThreadReply({ ctx, teamId }))
           .related("sourcePost", (q) => q.related("team"))
           .related("sourceComment", (q) => q.related("author", withActorIdentity))
           .related("agentConversation", accessibleAgentConversation(ctx))
@@ -325,13 +333,7 @@ export const eventQueries = {
             { scalar: true },
           ),
       )
-        .related("reply", (q) =>
-          q
-            .related("author", withActorIdentity)
-            .related("reactions", commentReactions)
-            .related("subscribers", myCommentSubByTeamId(ctx, teamId))
-            .related("connectReplica"),
-        )
+        .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
         .related("agentConversation", accessibleAgentConversation(ctx))
@@ -351,13 +353,7 @@ export const eventQueries = {
               .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
           { scalar: true },
         )
-        .related("reply", (q) =>
-          q
-            .related("author", withActorIdentity)
-            .related("reactions", commentReactions)
-            .related("subscribers", myCommentSubByTeamId(ctx, teamId))
-            .related("connectReplica"),
-        )
+        .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
         .related("agentConversation", accessibleAgentConversation(ctx))
@@ -379,13 +375,7 @@ export const eventQueries = {
             { scalar: true },
           ),
       )
-        .related("reply", (replyQuery) =>
-          replyQuery
-            .related("author", withActorIdentity)
-            .related("reactions", commentReactions)
-            .related("subscribers", myCommentSubByTeamId(ctx, teamId))
-            .related("connectReplica"),
-        )
+        .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
         .related("agentConversation", accessibleAgentConversation(ctx))

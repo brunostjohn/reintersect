@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
 import {
   AgentConversationNotificationKeySchema,
+  AppPublishRequestNotificationKeySchema,
   AppStreamNotificationKeySchema,
   CallMirrorNotificationKeySchema,
   CallNotificationKeySchema,
@@ -72,6 +73,19 @@ describe("notification keys", () => {
     expect(Schema.decodeUnknownSync(NotificationKeySchema)(key)).toBe(key);
     expect(() =>
       Schema.decodeUnknownSync(ChatMessageNotificationKeySchema)("reply::message-id"),
+    ).toThrow();
+  });
+
+  it("round-trips app publish request keys in the notification key union", () => {
+    const key = NotificationKeys.appPublishRequest("request-id");
+
+    expect(key).toBe("appPublishRequest::request-id");
+    expect(Schema.decodeUnknownSync(AppPublishRequestNotificationKeySchema)(key)).toBe(key);
+    expect(Schema.decodeUnknownSync(NotificationKeySchema)(key)).toBe(key);
+    expect(() =>
+      Schema.decodeUnknownSync(AppPublishRequestNotificationKeySchema)(
+        "appPublishRequest::request-id::member::member-id",
+      ),
     ).toThrow();
   });
 });

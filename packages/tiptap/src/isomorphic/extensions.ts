@@ -5,6 +5,7 @@ import { AgentBlock } from "./agentBlock";
 import { CustomEmoji } from "./customEmoji";
 import { getDecisionDetailsExtensions } from "./decisionDetails";
 import { ExternalReference, ReferenceBlock } from "./externalReference";
+import { INTEGRATION_BLOCK_CONTENT_TYPES, IntegrationBlock } from "./integrationBlock";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder, MediaPlaceholder } from "./nodes";
 import { Poll } from "./poll";
@@ -94,6 +95,9 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
   const messageBlockExtensions =
     options.type === "messages" ? [ReferenceBlock().baseNodeCreate()] : [];
   const agentBlockExtensions = options.type === "comments" ? [AgentBlock().baseNodeCreate()] : [];
+  const integrationBlockExtensions = INTEGRATION_BLOCK_CONTENT_TYPES.has(options.type)
+    ? [IntegrationBlock().baseNodeCreate()]
+    : [];
   const textExtensions = [
     starterKit,
     Mention().baseNodeCreate(),
@@ -101,6 +105,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     ...referenceBlockExtensions,
     ...messageBlockExtensions,
     ...agentBlockExtensions,
+    ...integrationBlockExtensions,
     ReadOnlyEmoji,
     CustomEmoji().baseNodeCreate(),
   ];

@@ -114,6 +114,7 @@
             resolveAttemptedAt: null,
             resolveAttempts: 0,
             goneAt: null,
+            restricted: false,
             webPageId: null,
             createdAt: CREATED_AT + index,
             updatedAt: CREATED_AT + index,

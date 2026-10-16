@@ -1,5 +1,6 @@
 import type { ToolEffectContext } from "@reintersect/effect/ai";
 import type { AgentConversationPurpose, ModelDetails } from "@reintersect/effect/schema";
+import type { ToolSet } from "ai";
 import type { TurnUser } from "#ai/agentTurnContext";
 import type { CodingConversationContextValue } from "#ai/tools/coding/context";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
@@ -8,7 +9,7 @@ import type { DirectRunScope } from "#dmExtras/agent/runScope";
 import { effectStreamToolToAiSdkTool, effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
 import { CurrentAiTrace, CurrentUser, childTraceContext } from "@reintersect/effect/services";
 import { type Context, Effect, Option, Record, Runtime, Scope, Stream, Struct } from "effect";
-import { AgentComposioSessions } from "#ai/agentSession";
+import { makeConnectedTools } from "#ai/connectedTools/index";
 import { ToolAudience } from "#ai/tools/audience";
 import { browserScreenshotModelOutput } from "#ai/tools/coding/browserScreenshotHandler";
 import { CodingConversationContext } from "#ai/tools/coding/context";
@@ -28,6 +29,8 @@ import {
   SubmitDraftPullRequest,
 } from "#ai/tools/coding/tools";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { integrationsEnabled } from "#ai/tools/integrations/flag";
+import { loadAttendedIntegrationTools } from "#ai/tools/integrations/index";
 import {
   ExecuteToolkit,
   ExecuteToolkitLive,
@@ -60,6 +63,7 @@ export interface AgentToolsetsOptions {
   readonly runtime: Runtime.Runtime<AgentTurnServices>;
   readonly turnRuntime: Runtime.Runtime<AgentTurnServices>;
   readonly direct: Option.Option<DirectRunScope>;
+  readonly appBuilderTools: Readonly<Record<string, ToolSet[string]>>;
 }
 
 export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
@@ -75,12 +79,13 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
   runtime,
   turnRuntime,
   direct,
+  appBuilderTools,
 }: AgentToolsetsOptions) {
   const scope = yield* Effect.scope;
   const codingToolSemaphore = yield* Effect.makeSemaphore(1);
   const todoSemaphore = yield* Effect.makeSemaphore(1);
 
-  const { sessions, memory, privateConversation } = turnContext;
+  const { memory, privateConversation } = turnContext;
   const inputModalities = modelDetails.inputModalities ?? [];
 
   const withToolTrace =
@@ -113,7 +118,6 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
       effect.pipe(
         withAudience,
         Effect.provideService(CurrentUser, user),
-        Effect.provideService(AgentComposioSessions, sessions),
         Effect.provideService(AgentConversationContext, conversationContext),
         Effect.provideService(AssetViewContext, { codingEnabled, inputModalities }),
         withToolTrace(toolCallId),
@@ -171,11 +175,7 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
       effectToolkitToAiSdkToolset({
         toolkit: ExecuteToolkit,
         transformToolEffect: (effect, { toolCallId }) =>
-          effect.pipe(
-            Effect.provideService(CurrentUser, user),
-            Effect.provideService(AgentComposioSessions, sessions),
-            withToolTrace(toolCallId),
-          ),
+          effect.pipe(Effect.provideService(CurrentUser, user), withToolTrace(toolCallId)),
         runtime,
       }).pipe(Effect.provide(ExecuteToolkitLive)),
     onFalse: () => Effect.succeed({}),
@@ -325,24 +325,42 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
     transformToolEffect: transformCodingToolEffect,
   });
 
+  const withIntegrationTools = yield* loadAttendedIntegrationTools({
+    conversationId: chatId,
+    user,
+    agentKind: "reintersect",
+  });
+  const mcpConnectors = yield* integrationsEnabled(user);
+  const connectedTools = yield* makeConnectedTools({
+    actor: user,
+    agentKind: "reintersect",
+    conversationId: Option.some(chatId),
+    codingToolsActive: codingEnabled,
+    host: "agent",
+    mode: "attended",
+    personalConnections: true,
+    mcpConnectors,
+  });
+
   return {
     agentTools: agentChatTools({
       direct,
-      tools: {
-        ...turnContext.composioTools,
+      tools: withIntegrationTools({
+        ...connectedTools,
         ...clientTools,
         ...turnTools,
         ...executeTools,
         ...privateConversationTools,
         ...(codingEnabled && {
+          ...appBuilderTools,
           ...codingToolsForModel,
           OpenRepository: streamingOpenRepository,
           RunCommand: streamingRunCommand,
           AwaitTasks: streamingAwaitTasks,
           SubmitDraftPullRequest: streamingSubmitDraftPullRequest,
         }),
-      },
-      ownToolNames: [...Record.keys(turnContext.composioTools), ...Record.keys(clientTools)],
+      }),
+      ownToolNames: [...Record.keys(connectedTools), ...Record.keys(clientTools)],
       directTools,
       directVariants,
     }),

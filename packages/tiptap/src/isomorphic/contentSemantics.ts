@@ -2,6 +2,7 @@ const EMPTY_CONTENT_NODE_TYPES = new Set(["paragraph", "text", "hardBreak"]);
 const PLACEHOLDER_NODE_TYPES = new Set([
   "filePlaceholder",
   "imagePlaceholder",
+  "integrationBlockPlaceholder",
   "mediaPlaceholder",
   "videoPlaceholder",
 ]);

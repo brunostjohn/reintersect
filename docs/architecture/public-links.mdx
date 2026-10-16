@@ -714,7 +714,11 @@ Settled on 2026-10-12 after the independent review of chat links:
 - **Snapshots outlive schema changes.** A stored payload is decoded with today's `connectView*`
   schemas, and a passport's with `PassportSchema`. A non-additive change there makes old
   snapshots read as unavailable. Keep those schemas
-  additive, or re-snapshot the affected links (`createdById` is known) in the same change.
+  additive, or re-snapshot the affected links (`createdById` is known) in the same change. A new
+  required field is not additive: a new `ConnectViewResourcesSchema` table is
+  `Schema.optionalWith(..., { default: () => ({}) })`, as `chat` and `integrationBlocks` are, so
+  a snapshot written before it decodes with an empty table. The default can go only once a
+  backfill rewrites every older snapshot with the table.
 - **WebP avatars fall back in the OG card.** The card renderer draws a facehash in place of an
   avatar it cannot decode.
 - **The signup claim is not rechecked.** A claim minted while the link was live keeps working for

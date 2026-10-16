@@ -3,6 +3,7 @@ import type { ExtractedReferenceForm, MessageReferences } from "#memory/referenc
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { connectorResourceRefDetails } from "@reintersect/effect/schema";
+import { recordAppCircleInvitations } from "@reintersect/effect/services";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
@@ -34,6 +35,10 @@ const GUIDE: ConnectorResourceLink = {
   externalRef: "web:https://example.com/guide",
   url: "https://example.com/guide",
 };
+
+const DEPLOY_EXTERNAL_ID = "dpl_1";
+
+const DEPLOY_URL = "https://deploys.example.com/acme/web/dpl_1";
 
 const testLayer = createAllDbsLayer({ seed: true });
 
@@ -91,6 +96,76 @@ const replySource = {
   sourceId: REPLY_ID,
   sourceKind: "reply",
 } as const;
+
+const seedDeployApp = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const app = yield* db.app.create({
+    data: {
+      slug: "deploys",
+      name: "Deploys",
+      organizationId: REINTERSECT_ORG_ID,
+      clientId: "deploys-client",
+    },
+    select: { id: true },
+  });
+  const version = yield* db.appVersion.create({
+    data: {
+      appId: app.id,
+      number: 1,
+      manifest: { events: ["reference.created", "reference.removed"] },
+      manifestHash: "manifest-hash",
+      accessDigest: "access-digest",
+      status: "Published",
+      createdVia: "Member",
+    },
+    select: { id: true },
+  });
+  const install = yield* db.appInstall.create({
+    data: {
+      appId: app.id,
+      organizationId: REINTERSECT_ORG_ID,
+      kind: "Workspace",
+      versionId: version.id,
+      scopes: ["conversations:read"],
+    },
+    select: { id: true },
+  });
+  const deployment: ConnectorResourceLink = {
+    provider: "Integration",
+    externalRef: `integration:${app.id}:deployment:${DEPLOY_EXTERNAL_ID}`,
+    url: DEPLOY_URL,
+  };
+
+  yield* db.connectorResource.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      provider: deployment.provider,
+      externalRef: deployment.externalRef,
+      url: deployment.url,
+      title: "Deploy dpl_1",
+      description: "Ready in production",
+      details: { _tag: "integration", version: 3, access: "granted", revision: 7 },
+    },
+  });
+
+  return { deployment, installId: install.id };
+});
+
+const inviteToAllHands = (installId: string) =>
+  recordAppCircleInvitations([{ installId, circleId: ALL_HANDS_TEAM_ID }]);
+
+const referenceEvent = (replyId: string | null) => ({
+  reference: {
+    kind: "deployment",
+    externalId: DEPLOY_EXTERNAL_ID,
+    url: DEPLOY_URL,
+    version: 7,
+    circleId: ALL_HANDS_TEAM_ID,
+    conversationId: POST_ID,
+    replyId,
+  },
+});
 
 const replace = (...messages: ReadonlyArray<MessageReferences>) =>
   replacePostOccurrences({
@@ -245,6 +320,71 @@ describe("replacePostOccurrences", () => {
             externalRef: ARTICLE.externalRef,
           },
         ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("replacePostOccurrences app reference events", () => {
+  it.effect(
+    "enqueues reference.created and reference.removed with the occurrence writes",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread();
+
+        const { deployment, installId } = yield* seedDeployApp;
+        const deliveries = db.appDelivery.findMany({
+          where: { installId },
+          select: { class: true, type: true, payload: true },
+        });
+
+        yield* inviteToAllHands(installId);
+        yield* replace(
+          message(postSource, [deployment, "chip"], [ARTICLE, "link"]),
+          message(replySource, [deployment, "link"]),
+        );
+
+        const afterAdd = yield* deliveries;
+
+        yield* replace(
+          message(postSource, [deployment, "block"], [ARTICLE, "link"]),
+          message(replySource),
+        );
+
+        const afterRemove = yield* deliveries;
+
+        expect(afterAdd).toHaveLength(2);
+        expect(afterAdd).toEqual(
+          expect.arrayContaining([
+            { class: "Lifecycle", type: "reference.created", payload: referenceEvent(null) },
+            { class: "Lifecycle", type: "reference.created", payload: referenceEvent(REPLY_ID) },
+          ]),
+        );
+        expect(afterRemove).toHaveLength(3);
+        expect(afterRemove).toContainEqual({
+          class: "Lifecycle",
+          type: "reference.removed",
+          payload: referenceEvent(REPLY_ID),
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "tells no app about references in a private circle it was never invited to",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread();
+
+        const { deployment, installId } = yield* seedDeployApp;
+
+        yield* replace(message(postSource, [deployment, "chip"]));
+
+        expect(yield* db.appDelivery.count({ where: { installId } })).toBe(0);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

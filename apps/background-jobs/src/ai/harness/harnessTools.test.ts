@@ -1,8 +1,8 @@
 import type { HarnessSandboxSession } from "@reintersect/effect/services";
 import type { BuildHarnessToolsetOptions } from "./harnessTools";
 import { describe, expect, it } from "@effect/vitest";
-import { jsonSchema, tool } from "ai";
 import { Array, Effect, Option, Predicate, pipe, Ref, type Scope } from "effect";
+import { vi } from "vitest";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
   CONNECTED_CIRCLE_WITHHELD_TOOL_NAMES,
@@ -21,6 +21,12 @@ import {
   HARNESS_PRIVATE_TOOL_NAMES,
 } from "./harnessTools";
 
+vi.mock("#ai/tools/integrations/flag", async () => {
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return { integrationsEnabled: () => EffectRuntime.succeed(true) };
+});
+
 type Toolset = Effect.Effect.Success<ReturnType<typeof buildHarnessToolset>>;
 
 interface AssembleOptions {
@@ -29,13 +35,8 @@ interface AssembleOptions {
   readonly flags: boolean;
   readonly connectedCircle?: boolean;
   readonly pushRules?: Ref.Ref<Option.Option<HarnessSandboxSession>>;
+  readonly frozenToolNames?: ReadonlyArray<string>;
 }
-
-const connectorTool = tool({
-  description: "Connected app tool",
-  inputSchema: jsonSchema({ type: "object", properties: {} }),
-  execute: () => "ok",
-});
 
 const assemble = ({
   kind,
@@ -43,6 +44,7 @@ const assemble = ({
   flags,
   connectedCircle = false,
   pushRules = Ref.unsafeMake(Option.none<HarnessSandboxSession>()),
+  frozenToolNames = [],
 }: AssembleOptions) =>
   buildHarnessToolset({
     kind,
@@ -50,17 +52,13 @@ const assemble = ({
     conversationId: "conversation-1",
     user: { memberId: "member-1", orgId: "org-1", userId: "user-1" },
     turnContext: {
-      composioTools: {
-        SearchConnectorTools: connectorTool,
-        ExecuteConnectorTools: connectorTool,
-      },
       memoryAvailable: flags,
       memoryExtrasAvailable: flags,
       privateConversation: flags,
-      sessions: { personal: {} as never, workspace: {} as never },
     },
     memory: { connectedCircle } as never,
     coding: { conversationId: "conversation-1", pushRules },
+    frozenToolNames,
   }) as Effect.Effect<Toolset, never, Scope.Scope>;
 
 const namesOf = (tools: Toolset) => Object.keys(tools).sort();
@@ -157,7 +155,12 @@ describe("buildHarnessToolset", () => {
       const tools = yield* assemble({ kind: "codex", purpose: "execute", flags: true });
 
       expect(namesOf(tools)).toStrictEqual(
-        [...ALLOWED_NAMES, "ExecuteConnectorTools", "SearchConnectorTools"].sort(),
+        [
+          ...ALLOWED_NAMES,
+          "ExecuteConnectorTools",
+          "GetConnectorToolSchemas",
+          "SearchConnectorTools",
+        ].sort(),
       );
       expect(HARNESS_CODING_TOOL_NAMES.slice(0, 11)).toStrictEqual([
         "ListRepositories",
@@ -173,6 +176,28 @@ describe("buildHarnessToolset", () => {
         "StopPreview",
       ]);
     }),
+  );
+
+  it.scoped(
+    "answers a frozen session's old MCP tool keys through the connected-tools executor",
+    () =>
+      Effect.gen(function* () {
+        const tools = yield* assemble({
+          kind: "claudeCode",
+          purpose: "chat",
+          flags: false,
+          frozenToolNames: [
+            "mcp_linear__list_issues",
+            "ConnectorWorkbench",
+            "SearchConnectorTools",
+          ],
+        });
+
+        expect(namesOf(tools)).toContain("mcp_linear__list_issues");
+        expect(namesOf(tools)).toContain("SearchConnectorTools");
+        expect(namesOf(tools)).not.toContain("ConnectorWorkbench");
+        expect(namesOf(tools)).not.toContain("ManageConnections");
+      }),
   );
 
   it.scoped("lets every conversation hand files to the person with PublishFiles", () =>

@@ -5,6 +5,7 @@ import { toast } from "svelte-sonner";
 import { goto } from "$app/navigation";
 import { analytics } from "$lib/analytics";
 import { composerState } from "$lib/components/composer/composerState.svelte";
+import { seedComposerContent } from "./composerSeed";
 import { usePostComposerPublication } from "./usePostComposerPublication.svelte";
 
 export const usePostComposerSession = (options: PostComposerSessionOptions) => {
@@ -28,10 +29,12 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
 
     const { title, content, persistence } = options;
     const intentCircleId = composerState.takePendingCircleId();
+    const seedContent = composerState.takePendingContent();
     const composerIsBlank = title.isBlank && content.isBlank;
     if (intentCircleId && composerIsBlank && persistence.teamId !== intentCircleId) {
       persistence.teamId = intentCircleId;
     }
+    if (seedContent) seedComposerContent({ content, seed: seedContent, blank: composerIsBlank });
 
     if (!options.autoFocus) return;
 

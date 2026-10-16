@@ -17,6 +17,22 @@
       "headers": { "Content-Type": "application/json" },
       "continue": true
     },
+    {
+      "src": "/apps/install(?:/.*)?",
+      "headers": {
+        "Content-Security-Policy": "frame-ancestors 'none'",
+        "X-Frame-Options": "DENY"
+      },
+      "continue": true
+    },
+    {
+      "src": "/cli(?:/.*)?",
+      "headers": {
+        "Content-Security-Policy": "frame-ancestors 'none'",
+        "X-Frame-Options": "DENY"
+      },
+      "continue": true
+    },
     { "src": "/download/[^/]+/.*", "dest": "/", "status": 200 },
     { "src": "/[^.]+", "dest": "/", "status": 200 }
   ]

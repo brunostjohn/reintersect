@@ -10,6 +10,8 @@ if (!Array.prototype.toSorted) {
 
 require("@formatjs/intl-pluralrules/polyfill-force.js");
 require("@formatjs/intl-pluralrules/locale-data/en.js");
+require("@formatjs/intl-relativetimeformat/polyfill.js");
+require("@formatjs/intl-relativetimeformat/locale-data/en.js");
 require("@formatjs/intl-segmenter/polyfill.js");
 
 require("./secureRandom").installSecureRandom();

@@ -13,7 +13,7 @@
   import DecisionResources from "./DecisionResources.svelte";
 
   interface StoryResource {
-    readonly provider: Exclude<ConnectorResourceProviderValue, "Reintersect">;
+    readonly provider: Exclude<ConnectorResourceProviderValue, "Reintersect" | "Integration">;
     readonly externalRef: string;
     readonly url: string;
     readonly title: string;
@@ -102,6 +102,7 @@
             resolveAttemptedAt: null,
             resolveAttempts: 0,
             goneAt: null,
+            restricted: false,
             webPageId: null,
             createdAt: SYNCED_AT + index,
             updatedAt: SYNCED_AT + index,

@@ -18,6 +18,7 @@ import {
   MERGED_INTO_SELECT,
   mergedConversation,
 } from "#ai/tools/getConversationGuards";
+import { liveIntegrationBlockTexts } from "#ai/tools/integrations/blockTexts";
 import { formatConversationAuthor, formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
 import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
@@ -109,6 +110,12 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
   );
 
   const card = Option.fromNullable(conversation.card);
+  const integrationBlocks = yield* withSafeToolFailure(
+    liveIntegrationBlockTexts({
+      documents: [conversation.content as JSONContent],
+      user: currentUser,
+    }),
+  );
   const [title, writtenContent] = yield* withSafeToolFailure(
     Effect.all([
       Option.match(Option.flatMap(card, cardTitle), {
@@ -122,7 +129,10 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
             { assetMarkers: true },
           ),
       }),
-      convertToPlainText("posts", conversation.content as JSONContent, { assetMarkers: true }),
+      convertToPlainText("posts", conversation.content as JSONContent, {
+        assetMarkers: true,
+        integrationBlocks,
+      }),
     ]),
   );
   const content =
@@ -217,6 +227,10 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
           content: reply.content as JSONContent,
         })),
       ]);
+      const replyBlocks = yield* liveIntegrationBlockTexts({
+        documents: Array.map(rows, (reply) => reply.content as JSONContent),
+        user: currentUser,
+      });
       const pollResults = yield* loadPollResults({
         postId: conversation.id,
         documents: [conversation, ...rows].map(({ id, content: document }) => ({
@@ -228,6 +242,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
         resolveReply({
           attachments: replyAttachments[index] ?? [],
           circleId: conversation.team.id,
+          integrationBlocks: replyBlocks,
           pollResults: pollResults.filter(({ messageId }) => messageId === reply.id),
           postId: conversation.id,
           reply,

@@ -118,6 +118,12 @@ class ImageCropperCropState {
     this.onclick = this.onclick.bind(this);
   }
 
+  get ready() {
+    const area = this.rootState.pixelCrop;
+
+    return area !== undefined && area.width > 0 && area.height > 0;
+  }
+
   onclick() {
     void this.rootState.onCrop();
   }

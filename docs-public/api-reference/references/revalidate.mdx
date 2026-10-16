@@ -1,0 +1,30 @@
+---
+title: "Revalidate a reference"
+description: "Ask Reintersect to resolve one of your references again in this workspace."
+api: "POST /v0/references/revalidate"
+---
+
+import IntendedApi from "/snippets/intended-api.mdx";
+
+<IntendedApi />
+
+Queues a new resolve of the stored reference for `kind` and `externalId` in the install's workspace.
+Answers `202 Accepted`; every occurrence updates when your `resolve` answers.
+
+Authenticate with an install token that has the `references:write` scope.
+
+## Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | `string` | Yes | One of your reference kinds. |
+| `externalId` | `string` | Yes | The id your `resolve` returned, 1 to 200 characters. |
+
+## Errors
+
+| `_tag` | Status | Cause |
+| --- | --- | --- |
+| `ReintersectAppScopeMissingError` | 403 | The install lacks `references:write`. |
+| `ReintersectAppReferenceKindUnknownError` | 422 | The installed version has no reference kind with this name. |
+
+With the SDK, call `reintersect.references.revalidate({ kind, externalId })`.

@@ -467,6 +467,16 @@ zero-length windows and alerts on every update. Keys are `team::{teamId}` and
 Unsubscribing deletes the member's rows by the stream key, `appStream.markSeen` reads them, and
 revoking the stream removes them for everyone. See [App streams](/architecture/app-streams).
 
+## App publish requests
+
+`app-publish-requested` is enqueued by the app builder's `ProposeAppPublish` tool for the
+workspace owners and admins other than the requester, and only while the request is still
+`Pending`. Its read and delete key is `appPublishRequest::{requestId}`. Opening the review page
+(`/apps/install?publish={requestId}`) marks it read through `markReadByReadKey`. Approving or
+declining the request in the backend, and a newer request superseding it, schedule
+`remove-notifications` for that key, so no admin keeps an actionable row after someone decides. A
+failed approval reopens the request and keeps the rows.
+
 ## Direct messages
 
 Each created direct message schedules one undigested `new-direct-message` alert for the other active

@@ -9,7 +9,7 @@ import { Data, Match, Option, pipe, Record, Schema, String } from "effect";
 import { externalReferenceLabel } from "#isomorphic/index.ts";
 
 const ReferenceAttrsSchema = Schema.Struct({
-  provider: Schema.Literal("linear", "github", "granola", "web", "reintersect"),
+  provider: Schema.Literal("linear", "github", "granola", "web", "reintersect", "integration"),
   identifier: Schema.String,
   url: Schema.String,
   title: Schema.optionalWith(Schema.NullOr(Schema.String), { default: () => null }),
@@ -46,6 +46,7 @@ const CONNECTOR_KINDS: Readonly<Record<string, Readonly<Record<string, string>>>
 export type ReferenceTarget = Data.TaggedEnum<{
   Connector: { readonly attrs: SlackReferenceAttrs; readonly kindLabel: string };
   Web: { readonly attrs: SlackReferenceAttrs };
+  Integration: { readonly attrs: SlackReferenceAttrs };
   Embed: { readonly attrs: SlackReferenceAttrs; readonly embed: EmbedTarget };
   Conversation: { readonly attrs: SlackReferenceAttrs };
   Decision: { readonly attrs: SlackReferenceAttrs; readonly id: string };
@@ -86,6 +87,7 @@ const classify = (attrs: SlackReferenceAttrs) =>
   Match.value(attrs.provider).pipe(
     Match.withReturnType<Option.Option<ReferenceTarget>>(),
     Match.when("reintersect", () => reintersectTarget(attrs)),
+    Match.when("integration", () => Option.some(ReferenceTarget.Integration({ attrs }))),
     Match.when("web", () =>
       Option.some(
         Option.match(parseEmbedUrl(attrs.url), {
@@ -128,6 +130,7 @@ export const referenceSuffix = (target: ReferenceTarget) =>
     Connector: ({ attrs, kindLabel }) =>
       attrs.provider === "granola" ? kindLabel : `${kindLabel} ${attrs.identifier}`,
     Web: ({ attrs }) => webHost(attrs),
+    Integration: ({ attrs }) => webHost(attrs),
     Embed: ({ embed }) => EMBED_PROVIDER_NAMES[embed._tag],
     Conversation: () => "Conversation",
     Decision: () => "Decision",

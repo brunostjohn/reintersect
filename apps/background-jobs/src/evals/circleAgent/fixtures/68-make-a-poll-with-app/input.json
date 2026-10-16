@@ -1,0 +1,47 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Where to hold the Q4 offsite\n\nOpening post by Priya Venkat: We need to pick the offsite city by Friday. The shortlist is Lisbon, Porto and Valencia. Budget fits all three.\n\nReplies:\n- Omar Haddad: Lisbon has the most direct flights for the Berlin folks.\n- Priya Venkat: Porto is cheaper for the venue, Valencia has the best weather in October.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect make a poll for this so everyone can vote on the city.",
+  "toolResults": [],
+  "connections": [],
+  "integrations": [
+    {
+      "app": "Quick Polls",
+      "slug": "quick-polls",
+      "type": "poll",
+      "title": "Poll",
+      "description": "A single question with up to six options that members vote on.",
+      "props": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "The question people vote on."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 6,
+            "description": "The choices, in the order they appear."
+          }
+        },
+        "required": ["question", "options"],
+        "additionalProperties": false
+      },
+      "text": "Where should we hold the Q4 offsite?\n- Lisbon (0)\n- Porto (0)\n- Valencia (0)"
+    }
+  ]
+}

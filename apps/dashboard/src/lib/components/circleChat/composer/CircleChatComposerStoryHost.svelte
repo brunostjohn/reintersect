@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { AuthContext } from "$lib/components/authGuard/types";
-  import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
+  import type {
+    StoryTheme,
+    StoryWidth,
+  } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import type {
     ComposerStoryConnection,
     ComposerStoryModel,
@@ -22,6 +25,10 @@
   import { provideChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import PaneComposer from "$lib/components/circleChat/pane/PaneComposer.svelte";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
+  import {
+    IntegrationInstalledApps,
+    provideIntegrationInstalledApps,
+  } from "$lib/components/editor/adapters/integrationApps.svelte";
   import { makeStoryCustomEmojiStore } from "$lib/customEmoji/storyCustomEmoji";
   import { setSendKeyPreferencesContext } from "$lib/preferences/context";
   import { setRealtimeActivityContext } from "$lib/realtimeActivity";
@@ -29,6 +36,7 @@
   import { setIdleContext } from "$lib/stores/idle.svelte";
   import ChatComposerPlaceholder from "./ChatComposerPlaceholder.svelte";
   import CircleChatComposer from "./CircleChatComposer.svelte";
+  import { STORY_COMMAND_INSTALLS } from "./commandStoryFixtures";
   import {
     ADA_REPLY_TARGET,
     COMPOSER_STORY_CONNECTIONS,
@@ -49,6 +57,7 @@
     model?: ComposerStoryModel;
     connection?: ComposerStoryConnection;
     theme?: StoryTheme;
+    width?: StoryWidth;
   }
 
   interface SentMessage {
@@ -59,7 +68,13 @@
     readonly filed: boolean;
   }
 
-  const { scenario = "empty", model = "ready", connection = "none", theme }: Props = $props();
+  const {
+    scenario = "empty",
+    model = "ready",
+    connection = "none",
+    theme,
+    width = "column",
+  }: Props = $props();
 
   const SentArgs = Schema.Struct({
     id: Schema.String,
@@ -86,6 +101,7 @@
   const storyViews: Readonly<Record<string, unknown>> = {
     "ai.modelProviders": modelProviders,
     "connect.forCircle": circleConnection,
+    ...(storyScenario === "commands" ? { "circles.byId": { external: false } } : {}),
   };
   const teamId = `team-composer-${storyScenario}`;
   const pane =
@@ -144,6 +160,11 @@
   setActiveCircleContext();
   setContext(UPLOAD_PROVIDER_CONTEXT_KEY, storyUploadProvider);
   setMentionAdapter(storyMentionAdapter);
+  if (storyScenario === "commands") {
+    provideIntegrationInstalledApps(
+      new IntegrationInstalledApps(() => ({ apps: STORY_COMMAND_INSTALLS, connectors: [] })),
+    );
+  }
   setCustomEmojiAdapter(makeStoryCustomEmojiStore(() => ({ circles: [] })));
   provideChatInteraction({
     teamId: () => teamId,
@@ -162,7 +183,7 @@
   };
 </script>
 
-<PrimitiveStoryFrame {theme}>
+<PrimitiveStoryFrame {theme} {width}>
   <div class="flex min-h-[70dvh] flex-col justify-end gap-3 rounded-xl border border-border/70">
     {#if storyScenario === "replyToggle"}
       <button

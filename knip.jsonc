@@ -91,7 +91,15 @@
     },
     // PACKAGES //
     "packages/agent-memory": {},
+    "packages/create-reintersect": {
+      "project": ["src/**"],
+      "entry": ["src/bin.ts"]
+    },
     "packages/database": {},
+    "packages/deploy-action": {
+      "project": ["src/**"],
+      "entry": ["src/main.ts", "src/workflow.ts"]
+    },
     "packages/effect": {
       "project": ["src/**"],
       "entry": ["src/index.ts"]

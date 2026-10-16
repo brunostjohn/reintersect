@@ -5,6 +5,10 @@ import {
 } from "@reintersect/database";
 import { Effect, Match } from "effect";
 import { GenericError, NotAllowedError, NotFoundError } from "#errors/index";
+import {
+  hasAccessToIntegrationBlock,
+  hasAccessToIntegrationBlockMirror,
+} from "#services/apps/blocks/fileAccess";
 
 export type FileLocationAccessPolicy =
   | { readonly kind: "live" }
@@ -285,6 +289,12 @@ export const assertFileLocationAccess = Effect.fn("files.assertFileLocationAcces
     Match.when("PostDraft", () => hasAccessToPostDraft({ id: locationId, policy })),
     Match.when("Comment", () => hasAccessToComment({ id: locationId, policy })),
     Match.when("ChatArchive", () => hasAccessToChatArchiveMessage({ id: locationId, policy })),
+    Match.when("IntegrationBlock", () =>
+      hasAccessToIntegrationBlock({ id: locationId, fileId: file.id, policy }),
+    ),
+    Match.when("IntegrationBlockMirror", () =>
+      hasAccessToIntegrationBlockMirror({ id: locationId, policy }),
+    ),
     Match.exhaustive,
   );
 });

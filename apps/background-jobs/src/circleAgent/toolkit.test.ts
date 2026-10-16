@@ -22,13 +22,15 @@ import {
 } from "@reintersect/database";
 import {
   AnalyticsService,
+  ConnectedToolExecuteCatalog,
   ConnectorResources,
   MeilisearchService,
   S3Service,
   WebReferences,
 } from "@reintersect/effect/services";
+import { documentNode, makeIntegrationBlockNode } from "@reintersect/tiptap/isomorphic";
 import { ServerZero } from "@reintersect/zero/server";
-import { createAllDbsLayer } from "@reintersect/zero/test";
+import { createAllDbsLayer, seedIntegrationBlock, seedPost } from "@reintersect/zero/test";
 import { asSchema, jsonSchema, tool } from "ai";
 import {
   Array,
@@ -91,7 +93,11 @@ const MEMORY_EXTRAS_TOOLS = ["FindPeople"];
 
 const MEMORY_WRITE_TOOLS = ["Remember", "Forget"];
 
-const CONNECTION_TOOLS = ["SearchConnectorTools", "ExecuteConnectorTools"];
+const CONNECTION_TOOLS = [
+  "SearchConnectorTools",
+  "GetConnectorToolSchemas",
+  "ExecuteConnectorTools",
+];
 
 const NEVER_INCLUDED = [
   "GetRecentActivity",
@@ -100,7 +106,6 @@ const NEVER_INCLUDED = [
   "PromoteMemory",
   "RenderAssetPage",
   "CheckConnections",
-  "GetConnectorToolSchemas",
   "TaskComplete",
   "TaskFailed",
   "ReportProgress",
@@ -166,6 +171,7 @@ const CALL_TOOLS = { ScheduleCall: stubTool() };
 
 const CONNECTIONS = Option.some({
   SearchConnectorTools: stubTool(),
+  GetConnectorToolSchemas: stubTool(),
   ExecuteConnectorTools: stubTool(),
 });
 
@@ -192,6 +198,7 @@ const toolServices = (agentMemory: unknown) =>
     Layer.succeed(CircleAgentCheckBackScheduling, {} as never),
     Layer.succeed(PageRender, {} as never),
     Layer.succeed(VideoMedia, {} as never),
+    Layer.succeed(ConnectedToolExecuteCatalog, {} as never),
   );
 
 const withoutDatabase = (agentMemory: unknown) =>
@@ -243,6 +250,7 @@ interface BuildToolsOptions {
   readonly audience?: CircleAudience;
   readonly scopes?: ReadonlyArray<MemoryScope>;
   readonly connectedCircle?: boolean;
+  readonly integrationTools?: Record<string, Tool>;
 }
 
 const buildTools = Effect.fn("test.buildTools")(function* ({
@@ -252,6 +260,7 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
   audience = ALL_HANDS_AUDIENCE,
   scopes = [WORKSPACE_SCOPE, CIRCLE_SCOPE],
   connectedCircle = false,
+  integrationTools,
 }: BuildToolsOptions) {
   return yield* buildCircleAgentTools({
     turnId: "turn-1",
@@ -260,6 +269,7 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
     memoryPermissions: yield* memoryPermissions(scopes, connectedCircle),
     currentUser: BRUNO,
     connections,
+    ...(integrationTools === undefined ? {} : { integrationTools }),
     outcomeTools: outcomeToolsFor(mode, capabilities.decisions),
     callTools: CALL_TOOLS,
     timeZone: null,
@@ -395,6 +405,7 @@ describe("buildCircleAgentTools tool names", () => {
         "GetCall",
         "GetCalls",
         "GetCircles",
+        "GetConnectorToolSchemas",
         "GetConversation",
         "GetConversations",
         "ListCircleBookmarks",
@@ -433,6 +444,47 @@ describe("buildCircleAgentTools tool names", () => {
           }),
         ),
       );
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("offers the same tools and descriptions when no integration tools are usable", () =>
+    Effect.forEach(COMBINATIONS, (combination) =>
+      Effect.gen(function* () {
+        const connections = combination.withConnections ? CONNECTIONS : Option.none();
+        const without = yield* buildCombination(combination);
+        const empty = yield* buildTools({ ...combination, connections, integrationTools: {} });
+        const descriptions = (tools: Record<string, Tool>) =>
+          Array.sort(
+            Object.entries(tools).map(([name, offered]) => `${name}: ${offered.description ?? ""}`),
+            Order.string,
+          );
+
+        expect({ combination, tools: descriptions(empty) }).toStrictEqual({
+          combination,
+          tools: descriptions(without),
+        });
+      }),
+    ).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect("offers integration insert tools except when checking back", () =>
+    Effect.gen(function* () {
+      const integrationTools = { integration_insert_polls_poll: stubTool() };
+      const explicit = yield* buildTools({
+        mode: "explicit",
+        capabilities: NO_CAPABILITIES,
+        connections: Option.none(),
+        integrationTools,
+      });
+      const checkBack = yield* buildTools({
+        mode: "checkBack",
+        capabilities: NO_CAPABILITIES,
+        connections: Option.none(),
+        integrationTools,
+      });
+
+      expect(sortedNames(explicit)).toContain("integration_insert_polls_poll");
+      expect(sortedNames(checkBack)).not.toContain("integration_insert_polls_poll");
     }).pipe(Effect.provide(withoutDatabase({}))),
   );
 
@@ -526,6 +578,67 @@ describe("buildCircleAgentTools execution context", () => {
         expect(refused).toContain("ConversationNotFoundError");
         expect(openedInFrens).toMatchObject({ id: testPostId(0) });
         expect(circles).toMatchObject({ circles: [{ id: ALL_HANDS_TEAM_ID }] });
+      }).pipe(Effect.provide(withSeededDatabase)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "keeps an admins-only part of an app block out of a conversation read for the circle",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* seedPost({ teamId: ALL_HANDS_TEAM_ID });
+        const blockId = yield* seedIntegrationBlock({ postId, teamId: ALL_HANDS_TEAM_ID });
+        const { appId } = yield* db.integrationBlock.update({
+          where: { id: blockId },
+          data: {
+            tree: {
+              type: "uiBlock",
+              attrs: { catalog: 1, summary: "Deploy" },
+              content: [{ type: "uiAudienceSlot", attrs: { slot: "admins" } }],
+            },
+          },
+          select: { appId: true },
+        });
+
+        yield* db.integrationBlockAudienceSlot.create({
+          data: {
+            blockId,
+            slot: "admins",
+            kind: "Admins",
+            tree: { type: "uiBlock", attrs: { catalog: 1, summary: "Rollback" }, content: [] },
+            treeText: "Rollback key is in the admin vault",
+            revision: 0,
+          },
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: postId },
+          data: {
+            content: documentNode([
+              makeIntegrationBlockNode({
+                blockId,
+                appId,
+                blockType: "deploy",
+                title: "Deploy",
+                summary: "Deploy",
+              }),
+            ]),
+          },
+        });
+
+        const tools = yield* buildTools({
+          mode: "explicit",
+          capabilities: NO_CAPABILITIES,
+          connections: Option.none(),
+        });
+        const read = yield* callTool(tools.GetConversation, {
+          conversationId: postId,
+          includeReplies: false,
+        });
+
+        expect(JSON.stringify(read)).toContain("Content from Deploy board");
+        expect(JSON.stringify(read)).not.toContain("admin vault");
       }).pipe(Effect.provide(withSeededDatabase)),
     TEST_TIMEOUT,
   );

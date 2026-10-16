@@ -18,7 +18,7 @@ interface RejectionDetails {
   readonly retryAfterSeconds: Option.Option<number>;
 }
 
-const INVALID_PAYLOAD_MESSAGES = {
+export const INVALID_PAYLOAD_MESSAGES = {
   "invalid-json": "The body isn't valid JSON.",
   "unsupported-content-type": "Send application/json or a form-encoded payload field.",
   "unrecognized-payload":
@@ -28,7 +28,7 @@ const INVALID_PAYLOAD_MESSAGES = {
   empty: "The event has no content.",
 } satisfies Record<AppStreamInvalidPayloadError["reason"], string>;
 
-const INVALID_PAYLOAD_REASONS = {
+export const INVALID_PAYLOAD_REASONS = {
   "invalid-json": "invalid_json",
   "unsupported-content-type": "unsupported_content_type",
   "unrecognized-payload": "unrecognized_payload",

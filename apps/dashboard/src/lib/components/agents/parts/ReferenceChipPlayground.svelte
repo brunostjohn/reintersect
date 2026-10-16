@@ -7,6 +7,8 @@
   import type { WebSearchSource } from "./webSearchSources";
   import { setExternalReferenceAdapter } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
+  import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
+  import { setContext } from "svelte";
   import { setCitationContext } from "$lib/components/agents/mdx/citationContext";
   import { provideZeroEditorData } from "$lib/components/editor/adapters/editorData";
   import { provideStoryZero, STORY_UNKNOWN } from "$lib/components/zero/storyZero";
@@ -20,6 +22,8 @@
   const { details, citations = [], children }: Props = $props();
 
   setIsPhoneContext();
+  setQueryClientContext(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  setContext(Symbol.for("zero-mutation-reporter"), () => undefined);
   provideStoryZero(() => ({ current: undefined, details: STORY_UNKNOWN }));
   provideZeroEditorData();
   setCitationContext(() => new Map(citations.map((source) => [source.url, source])));

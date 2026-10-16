@@ -1,0 +1,76 @@
+---
+title: "App runtime"
+description: "The Cloudflare Workers that run Reintersect-hosted apps: the dispatcher, the egress gateway and tail consumer, their routes, signing, limits and deploys."
+---
+
+`apps/app-runtime` (`@reintersect/app-runtime`) holds the two Workers that run Reintersect-hosted
+apps. The backend side (uploads, secrets, callbacks) lives in
+`packages/effect/src/services/apps/runtime` and `apps/backend/src/apps/runtime`; see
+[Hosted runtime](/architecture/app-hosted-runtime) for the end-to-end design.
+
+## Workers
+
+| Worker | Config | Entry | Role |
+| --- | --- | --- | --- |
+| Dispatcher `reintersect-app-runtime-<env>` | `wrangler.jsonc` | `src/entrypoint.ts` | Serves `dispatch.<root>/*` and `*.<root>/*`. Verifies the backend's dispatch signature, then runs the app: a published script from the Workers for Platforms namespace (`APPS` binding), or a preview bundle from R2 in a Dynamic Worker (`LOADER`). Also exports the `Egress` and `AppTail` entrypoints that Dynamic Workers use through `ctx.exports`. |
+| Gateway `reintersect-app-gateway-<env>` | `wrangler.gateway.jsonc` | `src/gateway.ts` | The namespace's outbound Worker (egress policy and credential injection) and the tail consumer of uploaded scripts. |
+
+`<root>` is `reintersect.app` in production and `staging.reintersect.app` in staging. Namespaces are
+`apps-prod` and `apps-staging`; bundles live in R2 `app-bundles` (`app-bundles-staging`) as
+`<sha256>.mjs`.
+
+## Routes (`src/routes.ts`)
+
+| Request | Route |
+| --- | --- |
+| `dispatch.<root>/i/<installId>/<path>` | A delivery to an install's published version. |
+| `dispatch.<root>/p/<previewId>/<path>` | A delivery to a preview version (`previewId` is the version id). |
+| `dispatch.<root>/h/<appId>/<path>` | Inbound HTTP for an app, by id. |
+| `<slug>.<root>/<path>` | Inbound HTTP for an app, by slug (`dispatch`, `staging` and `www` are reserved). |
+
+Dispatch requests carry `reintersect-dispatch` (base64 HMAC-SHA256 with `APP_DISPATCH_HMAC_KEY` over
+the canonical string from `@reintersect/api/apps/runtime`) and `reintersect-dispatch-target`
+(base64url JSON naming the script or preview bundle, install, version and egress hosts). The
+dispatcher verifies both, strips them, sets `reintersect-ingress`, and forwards with limits of
+50 ms CPU (200 ms under `/mcp`) and 50 subrequests (`src/forward.ts`). Inbound requests resolve their
+target through the backend's `inbound-target` callback (`src/inbound.ts`).
+
+## Egress (`src/egress.ts`, `src/network.ts`)
+
+Every outbound request from app code passes `egressDenial`: `https` only, default port, no URL
+credentials, no private, loopback, link-local or metadata hosts (IPv4 and IPv6 ranges, `localhost`,
+`.local`, `.internal`), and only manifest `egressHosts` (with `*.` wildcards) plus the API host.
+Fetches use `redirect: "manual"`. On calls to the API host the gateway asks the backend's
+`egress-credentials` callback for headers, passing `{ installId, appId, versionId, host }` and any
+`reintersect-install-request` hint, caches them for at most 60 seconds per version, and strips the
+hint header. Dynamic Workers get `globalOutbound: ctx.exports.Egress`; published scripts get the
+gateway as the namespace outbound, which also disables `connect()` (confirmed by the M8 spike).
+
+## Tail (`src/tail.ts`)
+
+`AppTail` and the gateway's `tail` batch `console.*` lines and exceptions per request and post them to
+the backend's `logs` callback, signed with `APP_RUNTIME_CALLBACK_KEY` and a `sha256=` body digest.
+
+## Secrets and bindings
+
+Both Workers need `APP_DISPATCH_HMAC_KEY` and `APP_RUNTIME_CALLBACK_KEY` (wrangler secrets, the same
+values as the backend's) and `APP_RUNTIME_BACKEND_URL` (a var). The dispatcher also has
+`APP_RUNTIME_ROOT`, `APPS`, `LOADER` and `APP_BUNDLES`. `pnpm --filter @reintersect/app-runtime typegen`
+regenerates `worker-configuration.d.ts`.
+
+## Build, test and deploy
+
+`build` runs `wrangler deploy --dry-run` for both configs. Tests (`src/*.test.ts`, Vitest in Node with
+`cloudflare:workers` aliased to `test/cloudflareWorkers.ts`) cover dispatch signatures, egress policy and
+credential caching, inbound routing, the loader and tails. The `prepare-app-runtime` job in
+`.github/workflows/push.yml` (tests, typecheck and dry-run bundles uploaded as an artifact) runs only
+when the repository variable `APP_RUNTIME_DEPLOY` is `enabled`. `deploy-app-runtime` then deploys those
+exact bundles after the backend: `dev` deploys staging and `main` deploys production. It reads the deploy
+token from Infisical's `/preview-url-proxy` path and the two runtime secrets from the environment's root,
+sets `APP_DISPATCH_HMAC_KEY` and `APP_RUNTIME_CALLBACK_KEY` on the dispatcher and `APP_RUNTIME_CALLBACK_KEY`
+on the gateway with `wrangler secret put`, and deploys both with their routes.
+
+Before the first production deploy, create the bucket and the namespace the dispatcher binds:
+`wrangler r2 bucket create app-bundles` and `wrangler dispatch-namespace create apps-prod`. Staging uses
+`app-bundles-staging` and `apps-staging`. Deploy the gateway and the backend together when the callback
+contract changes: an older gateway that omits `versionId` gets `400`, which surfaces to apps as `502`.

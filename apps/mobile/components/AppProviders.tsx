@@ -16,6 +16,7 @@ import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { renderIntegrationBlock } from "@/components/blocks/host/IntegrationBlockView";
 import { AgentBlockCard } from "@/components/content/AgentBlockCard";
 import { CallQuoteSource } from "@/components/content/CallQuoteSource";
 import { renderContentMention } from "@/components/content/ContentMention";
@@ -106,7 +107,7 @@ const TiptapBridge = ({ children }: { children: ReactNode }) => {
     }
     z.run(queries.replies.location({ id: source.id }))
       .then((reply) => {
-        if (reply) {
+        if (reply?.postId) {
           router.push({
             pathname: "/conversation/[id]",
             params: {
@@ -182,6 +183,7 @@ const TiptapBridge = ({ children }: { children: ReactNode }) => {
       onPressQuoteSource={onPressQuoteSource}
       renderPoll={(attrs) => <LivePoll attrs={attrs} />}
       renderAgentBlock={(attrs) => <AgentBlockCard attrs={attrs} />}
+      renderIntegrationBlock={renderIntegrationBlock}
       renderCallQuoteSource={(source) => <CallQuoteSource source={source} />}
       renderReferenceIcon={renderReferenceIcon}
       renderMention={renderContentMention}

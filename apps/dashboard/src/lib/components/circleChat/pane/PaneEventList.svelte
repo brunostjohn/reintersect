@@ -1,9 +1,3 @@
-<script module lang="ts">
-  const FADE_BAND_PX = 40;
-
-  const HEADER_END_PAD_PX = 8;
-</script>
-
 <script lang="ts">
   import type { CircleChatPaneEventRow } from "@reintersect/zero";
   import type { Snippet } from "svelte";
@@ -26,6 +20,9 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import ChatListSkeleton from "$lib/components/chatSurface/ChatListSkeleton.svelte";
   import { provideChatExtras } from "$lib/components/chatSurface/chatExtras.svelte";
+  import AppInvocationMessages from "$lib/components/circleChat/apps/invocations/AppInvocationMessages.svelte";
+  import { AppInvocationRowHeights } from "$lib/components/circleChat/apps/invocations/appInvocationRowHeights.svelte";
+  import { answeredInvocationIds } from "$lib/components/circleChat/apps/invocations/invokedBy";
   import ChatTypingSlot, {
     CHAT_TYPING_SLOT_PX,
   } from "$lib/components/circleChat/chat/ChatTypingSlot.svelte";
@@ -33,7 +30,6 @@
   import { ChatRowViews } from "$lib/components/circleChat/chat/chatRowViews.svelte";
   import {
     CHAT_SCROLLER_CLASS,
-    chatFadeMaskStyle,
     useSettledOverscan,
   } from "$lib/components/circleChat/chat/chatScroller.svelte";
   import { provideMessageReactions } from "$lib/components/circleChat/chat/messageReactions.svelte";
@@ -47,6 +43,7 @@
   import PaneOpening from "./PaneOpening.svelte";
   import { usePaneDecisionJump } from "./paneDecisionJumpState.svelte";
   import { paneRowEstimates } from "./paneRowEstimate";
+  import { usePaneScrollGeometry } from "./paneScrollGeometry.svelte";
   import {
     comparePaneEvents,
     PANE_ITEM_SIZE,
@@ -107,9 +104,12 @@
   let scrollElement = $state<HTMLDivElement | null>(null);
   let contentElement = $state<HTMLDivElement | null>(null);
   let controller = $state.raw<ZeroVirtualListController<CircleChatPaneEventRow>>();
-  let listWidth = $state(0);
-  let gutter = $state(0);
-  let fadeReach = $state(0);
+  const invocationHeights = new AppInvocationRowHeights();
+  const scroller = usePaneScrollGeometry({
+    scrollElement: () => scrollElement,
+    contentElement: () => contentElement,
+    invocationsHeight: () => invocationsHeight,
+  });
 
   const context = $derived({ viewerId: auth.memberId, teamSlug });
   const views = new ChatRowViews({
@@ -129,43 +129,13 @@
       opening,
       provenStart: controller?.provenStart ?? false,
       provenEnd: controller?.provenEnd ?? false,
-      listWidth,
+      listWidth: scroller.listWidth,
       hasExtras: extras.has,
     });
   });
 
   const estimateRowSize = (event: CircleChatPaneEventRow) =>
     untrack(() => estimates.get(paneRowKey(event))) ?? PANE_ITEM_SIZE;
-
-  const fadeMask = $derived(chatFadeMaskStyle(fadeReach));
-
-  const syncFade = () => {
-    if (scrollElement === null) return;
-
-    const distance =
-      scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight;
-    fadeReach = Math.min(FADE_BAND_PX, Math.max(0, Math.round(distance)));
-  };
-
-  $effect(() => {
-    const element = scrollElement;
-    const content = contentElement;
-    if (element === null) return;
-
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target !== element) continue;
-
-        listWidth = entry.contentRect.width;
-        gutter = Math.max(0, element.offsetWidth - element.clientWidth);
-      }
-
-      syncFade();
-    });
-    observer.observe(element);
-    if (content !== null) observer.observe(content);
-    return () => observer.disconnect();
-  });
 
   const covered = $derived(
     (permalink.id !== null && controller?.provenStart !== true) ||
@@ -181,12 +151,21 @@
   const laneShown = $derived(
     PANE_SCROLL_DRIVEN && top !== undefined && collapseStyle !== undefined,
   );
-  const laneWidth = $derived(Math.max(gutter, HEADER_END_PAD_PX));
   const typingShown = $derived(
     (controller?.loadedRows.length ?? 0) > 0 &&
       controller?.provenEnd === true &&
       !controller.openingPending,
   );
+  const answered = $derived(
+    answeredInvocationIds(Array.map(controller?.loadedRows ?? [], ({ reply }) => reply)),
+  );
+  const invocations = $derived(
+    Array.filter(
+      extras.invocations.atEnd,
+      (invocation) => invocation.postId === postId && !answered.has(invocation.id),
+    ),
+  );
+  const invocationsHeight = $derived(typingShown ? invocationHeights.total(invocations) : 0);
   const latestAgentMessageId = $derived(
     pipe(
       Array.findLast(
@@ -252,7 +231,7 @@
 <div
   class="relative h-full w-full min-w-0 overflow-hidden"
   style={collapseStyle}
-  style:--pane-gutter="{gutter}px"
+  style:--pane-gutter="{scroller.gutter}px"
   data-pane-collapse={paneTop?.collapse}
   data-pane-follow={collapseStyle === undefined ? undefined : ""}
   bind:this={collapseRoot}
@@ -260,11 +239,11 @@
   <div
     bind:this={scrollElement}
     class={cn(CHAT_SCROLLER_CLASS, "bottom-0")}
-    style:mask-image={fadeMask?.image}
-    style:mask-size={fadeMask?.size}
-    style:mask-position={fadeMask?.position}
-    style:mask-repeat={fadeMask?.repeat}
-    onscroll={syncFade}
+    style:mask-image={scroller.fadeMask.image}
+    style:mask-size={scroller.fadeMask.size}
+    style:mask-position={scroller.fadeMask.position}
+    style:mask-repeat={scroller.fadeMask.repeat}
+    onscroll={scroller.syncFade}
     data-circle-pane-scroll=""
   >
     <div class="@container/reply relative w-full" bind:this={contentElement}>
@@ -292,7 +271,7 @@
               <ZeroVirtualList
                 bind:controller
                 getScrollElement={() => scrollElement}
-                endInset={CHAT_TYPING_SLOT_PX}
+                endInset={scroller.endInset}
                 viewportInsetTop={paneTop?.pinned ? barInset : 0}
                 listDir="forward"
                 initialAnchor="end"
@@ -364,6 +343,7 @@
                       {m.circle_chat_pane_empty()}
                     </p>
                   {/if}
+                  <AppInvocationMessages {invocations} />
                 {/snippet}
 
                 {#snippet error(_error)}
@@ -381,6 +361,12 @@
         </PaneListMenu>
       {/if}
 
+      <div class="absolute inset-x-0" style:bottom="{CHAT_TYPING_SLOT_PX}px">
+        {#if typingShown}
+          <AppInvocationMessages {invocations} heights={invocationHeights} />
+        {/if}
+      </div>
+
       <div class="absolute inset-x-0 bottom-0">
         <ChatTypingSlot shown={typingShown} {latestAgentMessageId} />
       </div>
@@ -393,7 +379,7 @@
         "pointer-events-none absolute right-0 top-0 z-[5] border-b bg-background",
         covered ? "border-transparent" : "border-border/70",
       )}
-      style:width="{laneWidth}px"
+      style:width="{scroller.laneWidth}px"
       style:height="{topHeight}px"
       data-circle-pane-lane=""
     ></div>

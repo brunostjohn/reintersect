@@ -9,6 +9,7 @@ import { hasName, isMemberFull } from "#helpers/index";
 import { clearActivityItemOnAct } from "#mutations/activityItem";
 import { clearDmActivityOnRead } from "#mutations/activityRead";
 import { lockConversationPair } from "#mutations/locking";
+import { validateMemberDocument } from "#mutations/memberDocument";
 import { outsidePairMentionIds, scopeDirectMessageMentions } from "#mutations/message.mentions";
 import {
   afterLatestDirectMessage,
@@ -93,6 +94,7 @@ export const messageCoreClientMutators = {
       });
 
       yield* assertParticipantsAllowed;
+      yield* validateMemberDocument({ type: "messages", document: content });
 
       yield* lockConversationPair({ fromMemberId: ctx.memberId, toMemberId });
 
@@ -225,12 +227,13 @@ export const messageCoreClientMutators = {
       content: Schema.Any,
     }),
     Effect.fn("message.edit.client")(function* ({ args: { id, content }, ctx }) {
-      const message = yield* assertMessageOwnership(id, ctx);
-
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
+      const message = yield* assertMessageOwnership(id, ctx);
       const pairMemberIds = [message.fromMemberId, message.toMemberId];
+
+      yield* validateMemberDocument({ type: "messages", document: content });
 
       yield* tx.mutate.memberChatMessage.update({
         id,

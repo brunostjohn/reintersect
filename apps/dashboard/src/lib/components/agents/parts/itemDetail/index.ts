@@ -11,6 +11,7 @@ export {
   provideItemDetailScope,
   useChainItemDetail,
   useChainItemDetailPrefetch,
+  useChainItemStoredOutput,
 } from "./itemDetailScope.svelte";
 export { retainedPart, retainPart } from "./retainedParts.svelte";
-export { provideStoredItemOutputs } from "./storedItemOutputs.svelte";
+export { provideStoredItemOutputs, useStoredItemOutput } from "./storedItemOutputs.svelte";

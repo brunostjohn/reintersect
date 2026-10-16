@@ -17,7 +17,8 @@ export const getChainConnectedSlugs = (parts: IndexedViewChainPart[]) =>
     Array.filterMap(({ part }) =>
       part.type === "tool-createConnection" &&
       part.state === "output-available" &&
-      part.output?.outcome === "connected"
+      part.output?.outcome === "connected" &&
+      "toolkitSlug" in part.output
         ? Option.fromNullable(part.output.toolkitSlug)
         : Option.none(),
     ),

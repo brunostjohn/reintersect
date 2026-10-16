@@ -57,6 +57,19 @@ export type {
   TranscriptWebSearchSource,
 } from "#agentTranscript/types";
 export {
+  type AppAccessChange,
+  type ProposeAppPublishFailureReason,
+  ProposeAppPublishOutput,
+  type ShowAppPreviewFailureReason,
+  ShowAppPreviewOutput,
+  type TryAppPreviewBlock,
+  type TryAppPreviewFailureReason,
+  type TryAppPreviewFinding,
+  type TryAppPreviewNotice,
+  TryAppPreviewOutput,
+  type TryAppPreviewRun,
+} from "#agentTranscript/appBuilder";
+export {
   type SummarizeChainOptions,
   summarizeChain,
   summarizeFacts,
@@ -79,12 +92,24 @@ export {
 export { commandWaits } from "#agentTranscript/commandWaits";
 export { TOOL_OUTPUT_PREVIEW_MAX_LENGTH } from "#agentTranscript/connectorOutput";
 export {
+  ConnectorSearchResult,
+  ConnectorToolkitStatus,
+  ConnectorToolNotFound,
+  ConnectorToolSchemaDetail,
+  ConnectorToolSchemaEntry,
+  ConnectSuggestion,
+  GetConnectorToolSchemasOutput,
+  SearchConnectorToolsOutput,
+  StoredSearchConnectorToolsOutput,
+} from "#agentTranscript/connectorSearch";
+export {
   contentLines,
   diffLineStats,
   replacementStats,
   StructuredPatchHunk,
   structuredPatchStats,
 } from "#agentTranscript/diffStats";
+export * from "#agentTranscript/executeEnvelope";
 export { type FoldStepOptions, foldAssistantTranscript, foldStep } from "#agentTranscript/fold";
 export {
   DYNAMIC_TOOL_PART_TYPE,
@@ -113,6 +138,8 @@ export {
   mainAgentMessagePart,
 } from "#agentTranscript/mainAgentMessage";
 export {
+  APP_BUILDER_TOOL_PART_TYPES,
+  type AppBuilderToolPartType,
   getReasoningHeading,
   isChainPart,
   isErrorPart,
@@ -126,6 +153,7 @@ export {
 } from "#agentTranscript/persistedBoundary";
 export { projectItemPreview } from "#agentTranscript/preview";
 export { PREVIEW_COMMAND_MAX_LENGTH } from "#agentTranscript/previewFields";
+export { SearchConnectorToolsPreview } from "#agentTranscript/previewSearch";
 export {
   type DiffTranscriptRowsOptions,
   diffTranscriptRows,
@@ -149,3 +177,11 @@ export {
   type SummarizeTranscriptOptions,
   summarizeTranscript,
 } from "#agentTranscript/transcriptSummary";
+export {
+  escapeUntrustedMarkup,
+  readableMcpData,
+  type UntrustedContentOptions,
+  untrustedContentText,
+  untrustedFence,
+  untrustedNotice,
+} from "#agentTranscript/untrustedContent";

@@ -79,6 +79,32 @@ describe("loadDecisionResourceCandidates", () => {
     }),
   );
 
+  it.effect("never offers an app reference chip as a web resource", () =>
+    Effect.gen(function* () {
+      const result = yield* candidates([
+        ...projectDocumentSegments({
+          type: "doc",
+          content: [
+            {
+              type: "externalReference",
+              attrs: {
+                provider: "integration",
+                identifier: "app_deploys:deployment:dpl_1",
+                url: "https://example.com/deploys/dpl_1",
+                title: "Deploy dpl_1",
+              },
+            },
+          ],
+        }),
+        { type: "text", text: "Evidence", href: "https://example.com/evidence" },
+      ]);
+
+      expect(result.candidates.map(({ candidate }) => candidate.link.externalRef)).toEqual([
+        "web:https://example.com/evidence",
+      ]);
+    }),
+  );
+
   it.effect("keeps explicitly included media while excluding plain media links", () =>
     Effect.gen(function* () {
       const result = yield* candidates([

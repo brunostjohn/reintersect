@@ -1,6 +1,8 @@
-import type { ItemDetailScope, StoredItemOutputSummary } from "./types";
+import type { ItemDetailScope, StoredItemOutput, StoredItemOutputSummary } from "./types";
 import { transcriptItemId } from "@reintersect/database/agentTranscript";
+import { Option } from "effect";
 import { getContext, setContext } from "svelte";
+import { useStoredItemOutput } from "./storedItemOutputs.svelte";
 import { useItemDetail } from "./useItemDetail.svelte";
 import { useItemDetailPrefetch } from "./useItemDetailPrefetch.svelte";
 
@@ -82,5 +84,23 @@ export const useChainItemDetailPrefetch = (getOptions: () => ChainItemDetailPref
       itemId: transcriptItemId(messageId, partIndex),
       active: active && livePart(partIndex) === undefined,
     };
+  });
+};
+
+interface ChainItemStoredOutputOptions {
+  partIndex: number;
+  enabled: boolean;
+}
+
+export const useChainItemStoredOutput = (getOptions: () => ChainItemStoredOutputOptions) => {
+  const scope = getContext<ItemDetailScopeLookup | undefined>(ITEM_DETAIL_SCOPE_KEY);
+
+  if (scope === undefined) return Option.none<StoredItemOutput>();
+
+  return useStoredItemOutput(() => {
+    const { conversationId, messageId } = scope();
+    const { partIndex, enabled } = getOptions();
+
+    return { conversationId, itemId: transcriptItemId(messageId, partIndex), enabled };
   });
 };

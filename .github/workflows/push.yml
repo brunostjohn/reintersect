@@ -122,6 +122,76 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  prepare-create-reintersect:
+    name: Prepare create-reintersect package 📦
+    timeout-minutes: 15
+    needs: [sdk-release-policy, prepare-sdk]
+    if: needs.prepare-sdk.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      should_publish: ${{ steps.registry.outputs.should_publish }}
+    env:
+      REINTERSECT_SDK_VERSION: ${{ needs.sdk-release-policy.outputs.target_version }}
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - uses: actions/setup-node@v6
+        name: Install Node 🌍
+        with:
+          node-version: "24.21.0"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Pin npm 📌
+        run: npm install --global npm@11.16.0
+      - name: Enable repository-pinned pnpm 🧳
+        run: corepack enable
+      - name: Install dependencies 📦
+        run: pnpm install --frozen-lockfile
+      - name: Validate create-reintersect 🧪
+        run: |
+          pnpm --filter create-reintersect test:ci
+          pnpm --filter create-reintersect typecheck:ci
+      - name: Stage create-reintersect version 🔢
+        if: github.ref_name == 'dev'
+        working-directory: packages/create-reintersect
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          STAGING_VERSION="$(node --input-type=module -e 'import { readFile } from "node:fs/promises"; import { createStagingVersion } from "../../.github/scripts/sdk-release-git.mjs"; const { version } = JSON.parse(await readFile("package.json", "utf8")); process.stdout.write(createStagingVersion(version, process.env.HEAD_SHA));')"
+          npm pkg set version="$STAGING_VERSION"
+      - name: Check npm registry 🔍
+        id: registry
+        working-directory: packages/create-reintersect
+        run: |
+          VERSION="$(npm pkg get version | tr -d '"')"
+          PUBLISHED="$(npm view "create-reintersect@$VERSION" version 2>/dev/null || true)"
+          if [ "$PUBLISHED" = "$VERSION" ]; then
+            echo "create-reintersect@$VERSION is already on npm; skipping."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build create-reintersect 🔨
+        if: steps.registry.outputs.should_publish == 'true'
+        run: pnpm --filter create-reintersect build
+      - name: Pack create-reintersect 📋
+        if: steps.registry.outputs.should_publish == 'true'
+        working-directory: packages/create-reintersect
+        run: |
+          npm pkg delete devDependencies scripts imports
+          mkdir -p "$RUNNER_TEMP/create-reintersect"
+          npm pack --pack-destination "$RUNNER_TEMP/create-reintersect" --json
+      - name: Upload create-reintersect package 📤
+        if: steps.registry.outputs.should_publish == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: create-reintersect-package-${{ github.sha }}
+          path: ${{ runner.temp }}/create-reintersect/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+
   prepare-backend:
     name: Prepare backend image 📦
     timeout-minutes: 20
@@ -495,6 +565,45 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  prepare-app-runtime:
+    name: Prepare app runtime 📦
+    timeout-minutes: 15
+    needs: optimize_ci
+    if: needs.optimize_ci.outputs.skip == 'false' && vars.APP_RUNTIME_DEPLOY == 'enabled'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Validate app runtime
+        run: |
+          pnpm --filter @reintersect/app-runtime test:ci
+          pnpm --filter @reintersect/app-runtime typecheck:ci
+      - name: Bundle dispatcher and gateway Workers
+        env:
+          APP_RUNTIME_ENVIRONMENT: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          pnpm --filter @reintersect/app-runtime exec wrangler deploy --env "$APP_RUNTIME_ENVIRONMENT" --dry-run --outdir dist/dispatcher
+          pnpm --filter @reintersect/app-runtime exec wrangler deploy --config wrangler.gateway.jsonc --env "$APP_RUNTIME_ENVIRONMENT" --dry-run --outdir dist/gateway
+      - name: Upload app runtime Worker artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-runtime-${{ github.sha }}
+          path: |
+            apps/app-runtime/dist/dispatcher/entrypoint.js
+            apps/app-runtime/dist/gateway/gateway.js
+          if-no-files-found: error
+          retention-days: 1
+
   migrate-monorepo:
     name: Migrate monorepo 🗄️
     timeout-minutes: 30
@@ -797,6 +906,59 @@ jobs:
           printf '%s' "$CALL_RSVP_INBOUND_SECRET" | pnpm --filter @reintersect/rsvp-mail-worker exec wrangler secret put CALL_RSVP_INBOUND_SECRET --env "$RSVP_MAIL_ENVIRONMENT"
           pnpm --filter @reintersect/rsvp-mail-worker exec wrangler deploy dist/entrypoint.js --no-bundle --env "$RSVP_MAIL_ENVIRONMENT"
 
+  deploy-app-runtime:
+    name: Deploy app runtime 🚀
+    timeout-minutes: 15
+    needs: [prepare-app-runtime, migrate-monorepo, deploy-backend]
+    if: |
+      always() &&
+      needs.prepare-app-runtime.result == 'success' &&
+      needs.migrate-monorepo.result == 'success' &&
+      needs.deploy-backend.result == 'success'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm
+        run: corepack enable
+      - name: Install release dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download exact app runtime Worker artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: app-runtime-${{ github.sha }}
+          path: apps/app-runtime/dist
+      - name: Set the runtime secrets and deploy both Workers
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          INFISICAL_ENVIRONMENT: ${{ github.ref_name == 'main' && 'prod' || 'staging' }}
+          APP_RUNTIME_ENVIRONMENT: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            export "$name"="$(pnpm infisical secrets get "$name" --env="$INFISICAL_ENVIRONMENT" --path=/preview-url-proxy --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --include-imports=false --secret-overriding=false --silent --plain)"
+          done
+          runtime_secret() {
+            pnpm infisical secrets get "$1" --env="$INFISICAL_ENVIRONMENT" --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain
+          }
+          APP_DISPATCH_HMAC_KEY="$(runtime_secret APP_DISPATCH_HMAC_KEY)"
+          APP_RUNTIME_CALLBACK_KEY="$(runtime_secret APP_RUNTIME_CALLBACK_KEY)"
+          test -n "$APP_DISPATCH_HMAC_KEY"
+          test -n "$APP_RUNTIME_CALLBACK_KEY"
+          printf '%s' "$APP_DISPATCH_HMAC_KEY" | pnpm --filter @reintersect/app-runtime exec wrangler secret put APP_DISPATCH_HMAC_KEY --env "$APP_RUNTIME_ENVIRONMENT"
+          printf '%s' "$APP_RUNTIME_CALLBACK_KEY" | pnpm --filter @reintersect/app-runtime exec wrangler secret put APP_RUNTIME_CALLBACK_KEY --env "$APP_RUNTIME_ENVIRONMENT"
+          printf '%s' "$APP_RUNTIME_CALLBACK_KEY" | pnpm --filter @reintersect/app-runtime exec wrangler secret put APP_RUNTIME_CALLBACK_KEY --config wrangler.gateway.jsonc --env "$APP_RUNTIME_ENVIRONMENT"
+          pnpm --filter @reintersect/app-runtime exec wrangler deploy dist/dispatcher/entrypoint.js --no-bundle --env "$APP_RUNTIME_ENVIRONMENT"
+          pnpm --filter @reintersect/app-runtime exec wrangler deploy dist/gateway/gateway.js --no-bundle --config wrangler.gateway.jsonc --env "$APP_RUNTIME_ENVIRONMENT"
+
   publish-sdk:
     name: Publish SDK to npm 📦
     timeout-minutes: 10
@@ -836,6 +998,91 @@ jobs:
       - name: Publish production SDK 🚀
         if: github.ref_name == 'main'
         run: npm publish ./packages/sdk/dist --access public
+
+  publish-create-reintersect:
+    name: Publish create-reintersect to npm 📦
+    timeout-minutes: 10
+    needs: [prepare-create-reintersect, publish-sdk]
+    if: |
+      always() &&
+      needs.prepare-create-reintersect.result == 'success' &&
+      needs.prepare-create-reintersect.outputs.should_publish == 'true' &&
+      needs.publish-sdk.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.21.0"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Pin npm 📌
+        run: npm install --global npm@11.16.0
+      - name: Download create-reintersect package 📥
+        uses: actions/download-artifact@v8
+        with:
+          name: create-reintersect-package-${{ github.sha }}
+          path: create-reintersect-package
+      - name: Publish staging create-reintersect 🚀
+        if: github.ref_name == 'dev'
+        run: npm publish create-reintersect-package/*.tgz --access public --tag staging
+      - name: Publish production create-reintersect 🚀
+        if: github.ref_name == 'main'
+        run: npm publish create-reintersect-package/*.tgz --access public
+
+  publish-deploy-action:
+    name: Publish deploy action 📦
+    timeout-minutes: 10
+    needs: [migrate-monorepo, deploy-backend]
+    if: |
+      always() &&
+      github.ref_name == 'main' &&
+      needs.migrate-monorepo.result == 'success' &&
+      needs.deploy-backend.result == 'success'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.21.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build the action
+        run: pnpm --filter @reintersect/deploy-action run build
+      - name: Release to reintersect/deploy
+        env:
+          PUBLISH_TOKEN: ${{ secrets.DEPLOY_ACTION_PUBLISH_TOKEN }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          version="$(node -p "require('./packages/deploy-action/package.json').version")"
+          major="v${version%%.*}"
+          remote="https://x-access-token:${PUBLISH_TOKEN}@github.com/reintersect/deploy.git"
+          if git ls-remote --exit-code --tags "$remote" "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already released"
+            exit 0
+          fi
+          git clone --depth 1 "$remote" "$RUNNER_TEMP/deploy"
+          cd "$RUNNER_TEMP/deploy"
+          rm -rf dist
+          cp -R "$GITHUB_WORKSPACE/packages/deploy-action/dist" dist
+          cp "$GITHUB_WORKSPACE/packages/deploy-action/action.yml" action.yml
+          cp "$GITHUB_WORKSPACE/packages/deploy-action/README.md" README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Release v$version" -m "From reintersect/reintersect@$SOURCE_SHA"
+          git tag "v$version"
+          git tag -f "$major"
+          git push origin HEAD:main "refs/tags/v$version"
+          git push --force origin "refs/tags/$major"
 
   # build-publish-desktop:
   #   name: Build and Publish Desktop App 💻

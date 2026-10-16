@@ -3,6 +3,7 @@ import type { MarkProps, NodeProps } from "@tiptap/static-renderer/json/react";
 import type { ReactNode } from "react";
 import type { AgentBlockAttrs } from "#isomorphic/agentBlock/attrs.ts";
 import type { ExternalReferenceAttrs } from "#isomorphic/externalReference/attrs.ts";
+import type { IntegrationBlockAttrs } from "#isomorphic/integrationBlock/attrs.ts";
 import type { MentionNodeAttrs } from "#isomorphic/mention/types.ts";
 import type { PollAttrs } from "#isomorphic/poll/attrs.ts";
 import type { ProvenanceSource } from "#isomorphic/provenance/attrs.ts";
@@ -61,6 +62,7 @@ export interface TiptapContentOptions {
   highlightMemberId?: string;
   renderPoll?: (attrs: PollAttrs) => ReactNode;
   renderAgentBlock?: (attrs: AgentBlockAttrs) => ReactNode;
+  renderIntegrationBlock?: (attrs: IntegrationBlockAttrs) => ReactNode;
   renderCallQuoteSource?: (source: CallQuoteSource) => ReactNode;
   renderConversationQuoteSource?: (source: QuoteConversationSource) => ReactNode;
   renderMention?: (attrs: MentionNodeAttrs) => ReactNode;

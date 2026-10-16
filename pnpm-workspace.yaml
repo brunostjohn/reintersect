@@ -51,6 +51,9 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/sandbox-vercel@1.0.134'
   - '@ai-sdk/svelte@5.0.123'
   - 'ai@7.0.123'
+  - '@modelcontextprotocol/client@2.3.0'
+  - '@modelcontextprotocol/core@2.3.0'
+  - '@modelcontextprotocol/server@2.3.0'
   - '@rocicorp/zero@1.10.0'
   # Pulled in by @reintersect/svelte-language-server. Both are first-party Svelte packages
   # (sveltejs/language-tools) that svelte-check already depended on before this fork.
@@ -72,11 +75,15 @@ minimumReleaseAgeExclude:
 blockExoticSubdeps: false
 
 catalog:
+  '@actions/core': 3.0.1
+  '@actions/github': 9.1.1
   '@atlaskit/pragmatic-drag-and-drop': 3.1.0
   '@atlaskit/pragmatic-drag-and-drop-hitbox': 2.2.2
   '@discordjs/rest': 2.6.3
   '@discordjs/ws': 2.0.4
+  '@inkjs/ui': 2.0.0
   '@mozilla/readability': 0.6.0
+  '@types/node': 24.19.0
   '@visulima/free-email-domains': 1.0.1
   '@fontsource-variable/geist': 5.3.0
   '@fontsource-variable/geist-mono': 5.3.0
@@ -85,8 +92,12 @@ catalog:
   '@types/web-push': 3.6.4
   discord-api-types: 0.38.55
   firecrawl: 4.40.0
+  hono: 4.13.9
   htmlparser2: 12.0.0
+  ink: 7.1.1
+  ink-testing-library: 4.0.0
   linkedom: 0.18.13
+  miniflare: 4.20251202.1
   web-push: 3.6.7
   attio-js: 0.1.1
   loops: 6.3.0
@@ -156,10 +167,14 @@ catalog:
   '@infisical/sdk': ^3.0.5
   '@internationalized/date': ^3.7.0
   '@deepgram/sdk': 5.11.0
+  '@cfworker/json-schema': 4.1.1
   '@livekit/krisp-noise-filter': 0.4.4
   '@linear/sdk': 89.0.0
   '@lucide/svelte': 0.482.0
   '@mcp-use/inspector': 20.2.3
+  '@modelcontextprotocol/client': 2.3.0
+  '@modelcontextprotocol/sdk': 1.29.0
+  '@modelcontextprotocol/server': 2.3.0
   '@mux/mux-node': 15.2.0
   '@mux/mux-video': 0.31.4
   '@mux/upchunk': 3.5.0
@@ -231,7 +246,7 @@ catalog:
   '@shuding/opentype.js': 1.4.0-beta.0
   '@sinclair/typebox': 0.34.41
   '@slack/web-api': ^8.1.1
-  '@standard-schema/spec': 1.0.0
+  '@standard-schema/spec': 1.1.0
   '@streamdown-svelte/code': ^1.1.3
   '@sveltejs/adapter-static': 3.0.10
   '@sveltejs/adapter-vercel': 6.3.4
@@ -283,6 +298,7 @@ catalog:
   '@types/three': 0.182.0
   '@types/web': 0.0.321
   '@types/yauzl': ^3.4.0
+  '@valibot/to-json-schema': 1.8.0
   '@types/yazl': ^3.3.1
   '@typeschema/class-validator': 0.2.0
   '@typescript/native': npm:typescript@7.1.0-dev.20261015.1
@@ -293,7 +309,7 @@ catalog:
   '@vitest/ui': 5.0.4
   '@xyflow/svelte': ^1.3.1
   ai: 6.0.116
-  arktype: 2.1.25
+  arktype: 2.2.5
   autoprefixer: ^10.4.20
   better-auth: 1.6.11
   better-call: 1.3.5
@@ -318,10 +334,12 @@ catalog:
   emoji-mart: ^5.6.0
   emoji-picker-element: ^1.26.1
   emoji-regex: 10.6.0
+  esbuild: 0.27.0
   esm-env: 1.2.2
   expo-server-sdk: 6.0.0
   fast-diff: ^1.3.0
   '@formatjs/intl-pluralrules': 6.3.15
+  '@formatjs/intl-relativetimeformat': 12.3.15
   '@formatjs/intl-segmenter': 12.2.15
   formsnap: 2.0.0
   fuse.js: ^7.1.0
@@ -405,7 +423,7 @@ catalog:
   undici-types: ^7.3.0
   unplugin: 2.3.11
   update-electron-app: 3.1.1
-  valibot: 0.42.1
+  valibot: 1.5.0
   vaul-svelte: 1.0.0-next.7
   virtua: 0.48.6
   vite: 8.0.0
@@ -429,6 +447,7 @@ catalog:
   jsuites: 6.4.3
   mammoth: 1.12.3
   odf-kit: 0.14.2
+  oidc-provider: 9.12.2
   pdfjs-dist: 6.3.289
   wavesurfer.js: 7.12.12
 
@@ -441,6 +460,10 @@ catalogs:
     '@effect/platform-browser': 0.77.1
     '@effect/platform-bun': 0.91.2
     '@effect/platform-node': 0.108.1
+    '@effect/cli': 0.77.0
+    '@effect/printer': 0.51.0
+    '@effect/printer-ansi': 0.51.0
+    '@effect/typeclass': 0.41.0
     '@effect/experimental': 0.61.1
     '@effect/rpc': 0.76.2
     '@effect/sql': 0.52.1
@@ -680,6 +703,7 @@ overrides:
   elysia: 'catalog:'
   sveltekit-superforms>typebox: 1.1.38
   'ws@^8.21.0': 8.21.1
+  'jose@^6': 6.2.12
   unplugin: 3.0.0-beta.3
   # '@types/react': 'catalog:react-native'
 

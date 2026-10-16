@@ -2,6 +2,15 @@
   import type { ComponentProps } from "svelte";
   import type { WorkspaceIntegrationCircleLinkRow, WorkspaceIntegrationQueryRow } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import {
+    STORY_APP_INSTALL,
+    STORY_APP_INSTALL_PAUSED,
+    STORY_APP_INSTALL_RETIRED,
+    STORY_APP_INSTALL_REVIEW,
+    STORY_CONNECTOR,
+    STORY_CONNECTOR_NEW,
+    STORY_CONNECTOR_OFF,
+  } from "./integrationStoryFixtures";
   import WorkspaceIntegrationsDirectory from "./WorkspaceIntegrationsDirectory.svelte";
   import WorkspaceIntegrationsPlayground from "./WorkspaceIntegrationsPlayground.svelte";
 
@@ -96,9 +105,9 @@
   ] satisfies WorkspaceIntegrationCircleLinkRow[];
 </script>
 
-{#snippet directory(world: World)}
+{#snippet directory(world: World, platform = false)}
   <WorkspaceIntegrationsPlayground {...world}>
-    <WorkspaceIntegrationsDirectory />
+    <WorkspaceIntegrationsDirectory {platform} />
   </WorkspaceIntegrationsPlayground>
 {/snippet}
 
@@ -112,4 +121,55 @@
 
 <Story name="Access lost">
   {@render directory({ integrations: [GITHUB_ROW, LINEAR_LOST_ROW], circleLinks: CIRCLE_LINKS })}
+</Story>
+
+<Story name="With apps and MCP servers">
+  {@render directory(
+    {
+      integrations: [GITHUB_ROW, LINEAR_ROW],
+      circleLinks: CIRCLE_LINKS,
+      appInstalls: [
+        STORY_APP_INSTALL_REVIEW,
+        STORY_APP_INSTALL_RETIRED,
+        STORY_APP_INSTALL_PAUSED,
+      ],
+      mcpConnectors: [STORY_CONNECTOR, STORY_CONNECTOR_NEW, STORY_CONNECTOR_OFF],
+    },
+    true,
+  )}
+</Story>
+
+<Story name="Apps and MCP servers loading">
+  {@render directory(
+    {
+      integrations: [GITHUB_ROW],
+      queryStates: { "appInstalls.workspace": "loading", "mcpConnectors.workspace": "loading" },
+    },
+    true,
+  )}
+</Story>
+
+<Story name="No apps or MCP servers yet">
+  {@render directory({ integrations: [GITHUB_ROW] }, true)}
+</Story>
+
+<Story name="Apps and MCP servers failed to load">
+  {@render directory(
+    {
+      integrations: [GITHUB_ROW],
+      queryStates: { "appInstalls.workspace": "error", "mcpConnectors.workspace": "error" },
+    },
+    true,
+  )}
+</Story>
+
+<Story name="Apps and MCP servers, one each">
+  {@render directory(
+    {
+      integrations: [GITHUB_ROW, LINEAR_ROW],
+      appInstalls: [STORY_APP_INSTALL],
+      mcpConnectors: [STORY_CONNECTOR],
+    },
+    true,
+  )}
 </Story>

@@ -42,6 +42,11 @@ describe("placementFollowUps", () => {
       memoryExtraction: ["post-a", "post-b"],
       searchSync: ["first-a", "first-b", "moved", "confirmed", "chatter"],
       burstNotifications: [{ postId: "post-a", messageIds: ["first-a", "first-b"] }],
+      filed: [
+        { messageId: "first-a", fromPostId: null, toPostId: "post-a" },
+        { messageId: "first-b", fromPostId: null, toPostId: "post-a" },
+        { messageId: "moved", fromPostId: "post-a", toPostId: "post-b" },
+      ],
       continuePlacement: true,
       promises: false,
     });

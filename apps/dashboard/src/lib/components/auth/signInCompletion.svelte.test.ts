@@ -144,6 +144,32 @@ describe("createSignInCompletion", () => {
     expect(mocks.goto).not.toHaveBeenCalled();
   });
 
+  it.each(["email_otp", "google"] as const)(
+    "returns %s sign-ins to the install link after refreshing auth",
+    async (method) => {
+      const installPath = "/apps/install?client_id=rac_acme&state=x";
+
+      await createSignInCompletion().complete({ method, continueTo: installPath });
+
+      expect(mocks.leaveAppForUrl).not.toHaveBeenCalled();
+      expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["authContext"] });
+      expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(installPath);
+    },
+  );
+
+  it("finishes onboarding before honouring the install link", async () => {
+    mocks.refetch.mockResolvedValue({
+      data: { _tag: "Partial", user: { id: "user-1", firstName: null, lastName: null } },
+    });
+
+    await createSignInCompletion().complete({
+      method: "email_otp",
+      continueTo: "/apps/install?client_id=rac_acme",
+    });
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/you");
+  });
+
   it("refreshes auth and navigates to the redirect destination without page state", async () => {
     await createSignInCompletion().complete({ method: "email_otp" });
 

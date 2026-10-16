@@ -1,4 +1,9 @@
-import type { ViewChatContext, ViewResources, ViewVideoResource } from "./types";
+import type {
+  ViewChatContext,
+  ViewIntegrationBlock,
+  ViewResources,
+  ViewVideoResource,
+} from "./types";
 import { Array, Option, Record } from "effect";
 
 export const EMPTY_VIEWER_RESOURCES: ViewResources = {
@@ -15,10 +20,14 @@ export const EMPTY_VIEWER_RESOURCES: ViewResources = {
   chat: {},
   screenStudio: {},
   calls: {},
+  integrationBlocks: {},
 };
 
 const laterExpiry = (loaded: ViewVideoResource, incoming: ViewVideoResource) =>
   (incoming.expiresAt ?? 0) >= (loaded.expiresAt ?? 0) ? incoming : loaded;
+
+const laterRevision = (loaded: ViewIntegrationBlock, incoming: ViewIntegrationBlock) =>
+  incoming.revision >= loaded.revision ? incoming : loaded;
 
 const mergePage = (merged: ViewResources, page: ViewResources): ViewResources => ({
   files: { ...merged.files, ...page.files },
@@ -34,6 +43,11 @@ const mergePage = (merged: ViewResources, page: ViewResources): ViewResources =>
   chat: { ...merged.chat, ...page.chat },
   screenStudio: { ...merged.screenStudio, ...page.screenStudio },
   calls: { ...merged.calls, ...page.calls },
+  integrationBlocks: Record.union(
+    merged.integrationBlocks ?? {},
+    page.integrationBlocks ?? {},
+    laterRevision,
+  ),
 });
 
 export const mergeViewerResources = (pages: ReadonlyArray<ViewResources>) =>

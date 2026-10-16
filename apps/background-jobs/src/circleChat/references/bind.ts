@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import { enqueueIntegrationReferenceEvents } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { ensureConnectorResources } from "#memory/connectorResourceFetch";
@@ -36,6 +37,16 @@ const unfiledChatMessage = ({ author, content, postId, team, teamId }: ChatMessa
         teamId,
       })
     : Option.none();
+
+interface ProvidedReference {
+  readonly externalRef: string;
+  readonly provider: string;
+}
+
+const integrationOccurrences = (messageId: string, rows: ReadonlyArray<ProvidedReference>) =>
+  Array.filterMap(rows, ({ externalRef, provider }) =>
+    Option.liftPredicate({ externalRef, replyId: messageId }, () => provider === "Integration"),
+  );
 
 interface SyncMessageContextsOptions {
   readonly messageId: string;
@@ -84,7 +95,7 @@ export const bindChatMessageReferences = Effect.fn("circleChat.references.bind")
   const references = settleReferences(canonical);
   const kept = HashSet.fromIterable(Array.map(references, ({ link }) => link.externalRef));
 
-  const { gone, stored } = yield* db.$transaction(
+  const { added, gone } = yield* db.$transaction(
     Effect.gen(function* () {
       const previous = yield* db.referenceOccurrence.findMany({
         where: { sourceKind: REPLY_SOURCE, sourceId: messageId },
@@ -119,23 +130,33 @@ export const bindChatMessageReferences = Effect.fn("circleChat.references.bind")
         { discard: true },
       );
 
+      const storedRefs = HashSet.fromIterable(
+        Array.map(previous, ({ externalRef }) => externalRef),
+      );
+      const fresh = pipe(
+        references,
+        Array.filter(({ link }) => !HashSet.has(storedRefs, link.externalRef)),
+        Array.map(({ link }) => ({ externalRef: link.externalRef, provider: link.provider })),
+      );
       const removed = Array.filter(previous, ({ externalRef }) => !HashSet.has(kept, externalRef));
 
       yield* db.referenceOccurrence.deleteMany({
         where: { id: { in: Array.map(removed, ({ id }) => id) }, replyId: messageId },
       });
+      yield* enqueueIntegrationReferenceEvents({
+        organizationId,
+        circleId: teamId,
+        conversationId: null,
+        created: integrationOccurrences(messageId, fresh),
+        removed: integrationOccurrences(messageId, removed),
+      });
 
-      return { gone: removed, stored: previous };
+      return { added: fresh, gone: removed };
     }),
   );
 
-  const storedRefs = HashSet.fromIterable(Array.map(stored, ({ externalRef }) => externalRef));
   const changed = [
-    ...pipe(
-      references,
-      Array.filter(({ link }) => !HashSet.has(storedRefs, link.externalRef)),
-      Array.map(({ link }) => ({ externalRef: link.externalRef, provider: link.provider })),
-    ),
+    ...added,
     ...Array.map(gone, ({ externalRef, provider }) => ({ externalRef, provider })),
   ];
 

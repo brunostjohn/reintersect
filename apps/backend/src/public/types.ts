@@ -5,6 +5,7 @@ import type {
   ReintersectMimeType,
 } from "@reintersect/api";
 import type { ActorIdentityRow, PrismaService } from "@reintersect/database";
+import type { UploadLocation } from "@reintersect/database/generatedClient";
 import type { Option, Redacted } from "effect";
 import type { BetterAuth } from "#services/index";
 
@@ -78,6 +79,12 @@ export interface DocumentAssetOccurrence {
   readonly path: ReadonlyArray<string | number>;
 }
 
+export interface CustomEmojiOccurrence {
+  readonly id: string;
+  readonly name: string;
+  readonly path: ReadonlyArray<string | number>;
+}
+
 export interface DocumentVideoMetadata {
   readonly durationMs: number | null;
   readonly aspectRatio: string | null;
@@ -91,6 +98,23 @@ export interface PrepareReplyDocumentOptions {
   readonly existingReplyId?: string;
   readonly principal: ReintersectApiPrincipal;
 }
+
+export interface MemberDocumentAccessScope {
+  readonly kind: "member";
+  readonly workspaceId: string;
+  readonly memberId: string;
+}
+
+export interface AppDocumentInstall {
+  readonly installId: string;
+  readonly workspaceId: string;
+}
+
+export interface AppDocumentAccessScope extends AppDocumentInstall {
+  readonly kind: "app";
+}
+
+export type DocumentAccessScope = MemberDocumentAccessScope | AppDocumentAccessScope;
 
 export interface ResolvedMention {
   readonly contextLabel: string | null;
@@ -131,5 +155,5 @@ export interface FileRow {
   readonly mimeType: string;
   readonly objectUrl: string;
   readonly status: string;
-  readonly uploadLocation: "Comment" | "Message" | "Post" | "PostDraft" | "ChatArchive" | null;
+  readonly uploadLocation: UploadLocation | null;
 }

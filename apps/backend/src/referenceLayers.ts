@@ -1,9 +1,14 @@
 import type { JSONContent } from "@tiptap/core";
 import { FetchHttpClient } from "@effect/platform";
-import { BackgroundJobs, WebPageCrawlSchedulerLive } from "@reintersect/background-jobs";
+import {
+  AppReferencesLayer,
+  BackgroundJobs,
+  WebPageCrawlSchedulerLive,
+} from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
   AnalyticsService,
+  AppSecretsEncryption,
   Composio,
   ConnectorResources,
   GithubReferences,
@@ -33,6 +38,7 @@ export const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
       FetchHttpClient.layer,
       Composio.Default,
       AnalyticsLayer,
+      AppSecretsEncryption.Default,
     ),
   ),
 );
@@ -43,6 +49,7 @@ const ReferenceDependenciesLayer = Layer.mergeAll(
   PrismaLayer,
   WorkspaceIntegrationsLayer,
   FetchHttpClient.layer,
+  AppSecretsEncryption.Default,
 );
 
 export const GithubReferencesLayer = GithubReferences.Default.pipe(
@@ -84,6 +91,7 @@ export const ConnectorResourcesLayer = ConnectorResources.Default.pipe(
       LinearIssuesLayer,
       WebReferencesLayer,
       ReintersectReferencesLayer,
+      AppReferencesLayer,
     ),
   ),
 );

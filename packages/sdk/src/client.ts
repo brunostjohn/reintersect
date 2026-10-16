@@ -1,3 +1,4 @@
+import type { ReintersectRenderFamily } from "@reintersect/jsx/internal";
 import type {
   ReintersectClientConfigOptions,
   ReintersectEffectClientOptions,
@@ -20,11 +21,14 @@ const resolvedOptions = (options: ReintersectEffectClientOptions) =>
     onRight: Effect.succeed,
   });
 
-export const makeReintersectLayer = (options: ReintersectResolvedClientOptions) => {
+export const makeReintersectLayer = (
+  options: ReintersectResolvedClientOptions,
+  family: ReintersectRenderFamily = "async",
+) => {
   const httpClientLayer = FetchHttpClient.layer.pipe(
     Layer.provide(Layer.succeed(FetchHttpClient.Fetch, options.fetch)),
   );
-  return Layer.scoped(Reintersect, makeReintersectService(options)).pipe(
+  return Layer.scoped(Reintersect, makeReintersectService(options, family)).pipe(
     Layer.provide(httpClientLayer),
   );
 };
@@ -39,7 +43,11 @@ const layerConfig = (options: ReintersectClientConfigOptions = {}) =>
         apiKey,
         baseUrl,
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-      }).pipe(Effect.map(makeReintersectLayer));
+      }).pipe(
+        Effect.map((resolved: ReintersectResolvedClientOptions) =>
+          makeReintersectLayer(resolved, "effect"),
+        ),
+      );
     }),
   );
 

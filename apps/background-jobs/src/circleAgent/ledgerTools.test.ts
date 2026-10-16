@@ -6,9 +6,27 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import {
+  ConnectedToolCatalogUnavailableError,
+  ConnectedToolExecuteCatalog,
+  ConnectedToolNotFoundError,
+  type ConnectedToolRef,
+} from "@reintersect/effect/services";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { jsonSchema, tool } from "ai";
-import { Deferred, Duration, Effect, Exit, Fiber, Option, Ref, Runtime, TestClock } from "effect";
+import {
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Match,
+  Option,
+  Ref,
+  Runtime,
+  TestClock,
+} from "effect";
 import { vi } from "vitest";
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
@@ -27,7 +45,61 @@ import {
 
 const TEST_TIMEOUT = { timeout: 30_000 };
 
-const testLayer = createAllDbsLayer({ seed: true });
+const READ_ONLY_SLUGS: ReadonlyArray<string> = ["LINEAR_LIST_ISSUES", "mcp_granola__list_notes"];
+
+const GONE_SLUG = "LINEAR_ARCHIVED_TOOL";
+
+const UNCHECKED_SLUG = "LINEAR_UNCHECKED_TOOL";
+
+const catalogRefOf = (slug: string): ConnectedToolRef =>
+  slug.startsWith("mcp_")
+    ? {
+        source: "mcp",
+        slug,
+        connectorId: "connector-granola",
+        connectorName: "Granola",
+        toolName: slug,
+        readOnly: READ_ONLY_SLUGS.includes(slug),
+        destructive: false,
+        requiresApproval: false,
+        inputSchema: {},
+      }
+    : {
+        source: "composio",
+        slug,
+        toolkit: "linear",
+        version: "20260101_00",
+        readOnly: READ_ONLY_SLUGS.includes(slug),
+        destructive: false,
+        noAuth: false,
+        inputSchema: {},
+      };
+
+const CatalogStub = Layer.succeed(ConnectedToolExecuteCatalog, {
+  resolve: (slug) =>
+    Match.value(slug).pipe(
+      Match.when(GONE_SLUG, () =>
+        Effect.fail(new ConnectedToolNotFoundError({ slug, didYouMean: [] })),
+      ),
+      Match.when(UNCHECKED_SLUG, () =>
+        Effect.fail(
+          new ConnectedToolCatalogUnavailableError({
+            dependency: "search-index",
+            message: "Tool search is unavailable right now.",
+          }),
+        ),
+      ),
+      Match.orElse(() => Effect.succeed(catalogRefOf(slug))),
+    ),
+  suggest: () => Effect.succeed([]),
+  removeTool: () => Effect.void,
+  updateToolVersion: () => Effect.void,
+  recordConnectionFailure: () => Effect.void,
+});
+
+const testLayer = Layer.merge(createAllDbsLayer({ seed: true }), CatalogStub);
+
+const ACTOR = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, personalConnections: true };
 
 const ISSUE_URL = "https://linear.app/acme/issue/ENG-1";
 
@@ -38,6 +110,14 @@ const createIssue = { tool_slug: "LINEAR_CREATE_ISSUE", arguments: { title: "Pri
 const updateIssue = { tool_slug: "LINEAR_UPDATE_ISSUE", arguments: { id: "ENG-1" } };
 
 const listIssues = { tool_slug: "LINEAR_LIST_ISSUES", arguments: { query: "Private query" } };
+
+const createNote = { tool_slug: "mcp_granola__create_note", arguments: { title: "Private note" } };
+
+const listNotes = { tool_slug: "mcp_granola__list_notes", arguments: {} };
+
+const goneTool = { tool_slug: GONE_SLUG, arguments: {} };
+
+const uncheckedTool = { tool_slug: UNCHECKED_SLUG, arguments: {} };
 
 const createdIssue = {
   successful: true,
@@ -81,6 +161,7 @@ const connectionTools = Effect.fn("test.connectionTools")(function* (
 
   const tools = yield* withActionLedger({
     turnId,
+    actor: ACTOR,
     tools: { SearchConnectorTools: search, [CONNECTION_EXECUTE_TOOL_NAME]: stubTool(executeTool) },
     onLimitReached: Effect.void,
     store: CIRCLE_AGENT_ACTION_STORE,
@@ -326,6 +407,69 @@ describe("withActionLedger connection execution", () => {
   );
 
   it.effect(
+    "counts an MCP connector write against the same one-change limit",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-a");
+        const { connections, executeTool } = yield* connectionTools(turn.id, async () =>
+          multiExecuteResult([listedIssues, createdIssue]),
+        );
+
+        yield* callTool(connections, { tools: [listNotes, createNote] });
+        const refused = yield* callTool(connections, { tools: [createIssue] });
+        const actions = yield* listActions(turn.id);
+
+        expect(executeTool).toHaveBeenCalledTimes(1);
+        expect(refused).toMatchObject({ error: expect.stringContaining("one change") });
+        expect(actions.map(({ effect, toolkit }) => ({ effect, toolkit }))).toEqual(
+          expect.arrayContaining([
+            { effect: "read", toolkit: Option.some("granola") },
+            { effect: "write", toolkit: Option.some("granola") },
+          ]),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "counts an item the catalog can't check as a write",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-a");
+        const { connections, executeTool } = yield* connectionTools(turn.id, async () =>
+          multiExecuteResult([createdIssue]),
+        );
+
+        const refused = yield* callTool(connections, { tools: [uncheckedTool, createIssue] });
+
+        expect(refused).toMatchObject({ successful: false });
+        expect(executeTool).not.toHaveBeenCalled();
+        expect(yield* listActions(turn.id)).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "lets a tool that no longer exists through as a read so the executor explains it",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-a");
+        const { connections, executeTool } = yield* connectionTools(turn.id, async () =>
+          multiExecuteResult([listedIssues, createdIssue]),
+        );
+
+        yield* callTool(connections, { tools: [goneTool, createIssue] });
+
+        expect(executeTool).toHaveBeenCalledTimes(1);
+        expect((yield* listActions(turn.id)).map(({ effect }) => effect).sort()).toEqual([
+          "read",
+          "write",
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "passes the search tool through unwrapped and unrecorded",
     () =>
       Effect.gen(function* () {
@@ -336,6 +480,78 @@ describe("withActionLedger connection execution", () => {
 
         expect(tools.SearchConnectorTools).toBe(search);
         expect(yield* listActions(turn.id)).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("withActionLedger integration block inserts", () => {
+  const INSERT_TOOL = "integration_insert_quick-polls_poll";
+
+  const inserted = { status: "inserted", block: { blockId: "block-1" } };
+
+  it.effect(
+    "records an insert as the turn's one connection change with the block as its target",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-insert-a");
+        const insert = vi.fn(async () => inserted);
+        const tools = yield* withActionLedger({
+          turnId: turn.id,
+          actor: ACTOR,
+          tools: { [INSERT_TOOL]: stubTool(insert) },
+          onLimitReached: Effect.void,
+          store: CIRCLE_AGENT_ACTION_STORE,
+        });
+
+        const first = yield* callTool(tools[INSERT_TOOL], { props: {} });
+        const second = yield* callTool(tools[INSERT_TOOL], { props: {} });
+        const actions = yield* listActions(turn.id);
+
+        expect(first).toEqual(inserted);
+        expect(second).toEqual({ status: "failed", reason: "limit-reached" });
+        expect(insert).toHaveBeenCalledTimes(1);
+        expect(actions).toMatchObject([
+          {
+            kind: "connection",
+            effect: "write",
+            status: "succeeded",
+            toolkit: Option.some("integration"),
+            toolName: INSERT_TOOL,
+            targetRef: Option.some("block-1"),
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "refuses an insert after a connected-app write in the same turn",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-insert-b");
+        const insert = vi.fn(async () => inserted);
+        const limit = yield* Ref.make(false);
+        const tools = yield* withActionLedger({
+          turnId: turn.id,
+          actor: ACTOR,
+          tools: {
+            [CONNECTION_EXECUTE_TOOL_NAME]: stubTool(async () =>
+              multiExecuteResult([createdIssue]),
+            ),
+            [INSERT_TOOL]: stubTool(insert),
+          },
+          onLimitReached: Ref.set(limit, true),
+          store: CIRCLE_AGENT_ACTION_STORE,
+        });
+
+        yield* callTool(tools[CONNECTION_EXECUTE_TOOL_NAME], { tools: [createIssue] });
+
+        const refused = yield* callTool(tools[INSERT_TOOL], { props: {} });
+
+        expect(refused).toEqual({ status: "failed", reason: "limit-reached" });
+        expect(insert).not.toHaveBeenCalled();
+        expect(yield* Ref.get(limit)).toBe(true);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -366,6 +582,7 @@ describe("withActionLedger memory writes", () => {
 
         const tools = yield* withActionLedger({
           turnId: turn.id,
+          actor: ACTOR,
           tools: { Remember: stubTool(remember) },
           onLimitReached: Effect.void,
           store: CIRCLE_AGENT_ACTION_STORE,
@@ -394,6 +611,7 @@ describe("withActionLedger memory writes", () => {
 
         const tools = yield* withActionLedger({
           turnId: turn.id,
+          actor: ACTOR,
           tools: { Remember: stubTool(remember), Forget: stubTool(forget) },
           onLimitReached: Ref.set(limitHit, true),
           store: CIRCLE_AGENT_ACTION_STORE,
@@ -451,6 +669,7 @@ describe("withActionLedger memory writes", () => {
 
         const tools = yield* withActionLedger({
           turnId: turn.id,
+          actor: ACTOR,
           tools: {
             Remember: stubTool(() => Promise.reject(refusal)),
           },
@@ -477,6 +696,7 @@ describe("withActionLedger memory writes", () => {
 
         const tools = yield* withActionLedger({
           turnId: turn.id,
+          actor: ACTOR,
           tools: { Forget: stubTool(forget) },
           onLimitReached: Effect.void,
           store: CIRCLE_AGENT_ACTION_STORE,
@@ -516,6 +736,7 @@ describe("withActionLedger memory writes", () => {
 
         const tools = yield* withActionLedger({
           turnId: turn.id,
+          actor: ACTOR,
           tools: { Forget: stubTool(() => Promise.reject(refusal)) },
           onLimitReached: Effect.void,
           store: CIRCLE_AGENT_ACTION_STORE,

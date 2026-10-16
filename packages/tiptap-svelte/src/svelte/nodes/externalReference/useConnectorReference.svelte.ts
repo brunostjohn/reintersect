@@ -79,6 +79,7 @@ const INTEGRATION_PROVIDERS: Record<
   granola: "Granola",
   web: "Web",
   reintersect: "Reintersect",
+  integration: "Integration",
 };
 
 const lookupUrlOf = (target: ExternalReferenceTarget) =>

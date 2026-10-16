@@ -37,6 +37,7 @@ const fixture = (
     roster: [],
     customEmoji: [],
     images: [],
+    integrations: [],
     ...input,
   },
   expected: {

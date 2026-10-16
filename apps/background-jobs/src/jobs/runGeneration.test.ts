@@ -3,6 +3,7 @@ import type { TranscriptRowsOptions } from "@reintersect/database/agentTranscrip
 import type { Milestone } from "@reintersect/effect/schema";
 import type { Context } from "effect";
 import { OpenRouterClient } from "@effect/ai-openrouter";
+import { RateLimiter } from "@effect/experimental";
 import { Resource } from "@effect/opentelemetry";
 import * as OtelTracer from "@effect/opentelemetry/Tracer";
 import { FetchHttpClient, FileSystem, HttpClient, KeyValueStore } from "@effect/platform";
@@ -21,15 +22,25 @@ import { HarnessAdapters } from "@reintersect/effect/ai/harness";
 import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
 import {
   AgentEnvironmentEncryption,
+  AppDomainResolver,
+  AppInteractiveDeliveries,
+  AppTokenIssuer,
   Composio,
+  ComposioExecuteClient,
+  ConnectedToolExecuteCatalog,
+  ConnectorCatalogComposio,
   ConnectorResources,
   DecisionSourceMaterial,
   Drizzle,
   Firecrawl,
   GranolaClient,
+  IntegrationBlockAssetStore,
+  IntegrationBlockNotifier,
+  IntegrationBlockUi,
   Integrations,
   LinkFetcher,
   MarketingService,
+  McpAppClients,
   ReferenceDocumentText,
   ReintersectReferences,
   ResumableStreams,
@@ -190,6 +201,9 @@ const unreached = <Identifier, Service>(tag: Context.Tag<Identifier, Service>) =
 
 const UnreachedTestLayer = Layer.mergeAll(
   unreached(AgentEnvironmentEncryption),
+  unreached(AppDomainResolver),
+  unreached(AppInteractiveDeliveries),
+  unreached(AppTokenIssuer),
   unreached(CodingEnvironmentVariables),
   unreached(CodingReviewSnapshots),
   unreached(CodingSandboxRuntime),
@@ -198,6 +212,9 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(CodingWorkspaceCache),
   unreached(CodingWorkspaceSetup),
   unreached(Composio),
+  unreached(ComposioExecuteClient),
+  unreached(ConnectedToolExecuteCatalog),
+  unreached(ConnectorCatalogComposio),
   unreached(ConnectorResources),
   unreached(DecisionSourceMaterial),
   unreached(Drizzle),
@@ -207,15 +224,20 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(HarnessSessionBackup),
   unreached(HarnessSessions),
   unreached(HttpClient.HttpClient),
+  unreached(IntegrationBlockAssetStore),
+  unreached(IntegrationBlockNotifier),
+  unreached(IntegrationBlockUi),
   unreached(Integrations),
   unreached(KeyValueStore.KeyValueStore),
   unreached(MarketingService),
+  unreached(McpAppClients),
   unreached(OpenRouterClient.OpenRouterClient),
   unreached(OtelTracer.OtelTracer),
   unreached(PageRender),
   unreached(PublicRecapQueries),
   unreached(PublicRsvpQueries),
   unreached(PushReceiptsQueue),
+  unreached(RateLimiter.RateLimiter),
   unreached(ReintersectSearch),
   unreached(Resource.Resource),
   unreached(ResumableStreams),

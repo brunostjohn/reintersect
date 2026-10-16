@@ -45,9 +45,7 @@ export type AgentTurnServices =
   | PageRender
   | SearchSyncScheduler;
 
-export type AgentTurnContext = Effect.Effect.Success<
-  ReturnType<typeof loadAgentTurnContext<AgentTurnServices>>
->;
+export type AgentTurnContext = Effect.Effect.Success<ReturnType<typeof loadAgentTurnContext>>;
 
 export type AgentToolsets = Effect.Effect.Success<ReturnType<typeof makeAgentToolsets>>;
 

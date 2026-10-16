@@ -7,6 +7,7 @@
   import ViewerConversation from "./ViewerConversation.svelte";
   import ViewerRepliesStoryHost from "./ViewerRepliesStoryHost.svelte";
   import ViewerStoryFrame from "./ViewerStoryFrame.svelte";
+  import { INTEGRATION_BLOCK_REPLIES, integrationBlockResources } from "./viewerBlockFixtures";
   import {
     BLOCK_REPLIES,
     BROKEN_REPLIES,
@@ -29,6 +30,10 @@
     readonly resources?: ViewResources;
     readonly mode?: StoryMode;
   }
+
+  const BLOCK_RESOURCES = integrationBlockResources(
+    "https://picsum.photos/seed/viewer-canary/1600/900",
+  );
 
   const UNSHARED_SCREEN_STUDIO: ViewResources = {
     ...PREVIEW_RESOURCES,
@@ -214,4 +219,27 @@
   }}
 >
   {@render contentStory({ conversation: EMPTY_BODY_CONVERSATION, rows: [] })}
+</Story>
+
+<Story
+  asChild
+  name="Integration blocks shared read-only"
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(await canvas.findByText("Canary has been healthy for 30 minutes.")).toBeVisible();
+    await expect(canvas.getByText("Open in Vercel")).toBeVisible();
+    await expect(canvas.queryByText("Promote")).toBeNull();
+    await expect(canvasElement.querySelector("img[src*='viewer-canary']")).not.toBeNull();
+    await expect(canvas.getByText("QA signed off on Friday. Docs and the changelog are ready.")).toBeVisible();
+    await expect(canvas.getByText("Ship after the Monday standup.")).toBeVisible();
+    await expect(canvas.getByText("Checkout errors in eu-west are back to normal.")).toBeVisible();
+    await expect(canvasElement.querySelectorAll("[data-integration-block]")).toHaveLength(3);
+  }}
+>
+  {@render contentStory({ rows: INTEGRATION_BLOCK_REPLIES, resources: BLOCK_RESOURCES })}
+</Story>
+
+<Story asChild name="Integration blocks shared read-only on a phone" globals={PHONE_VIEWPORT}>
+  {@render contentStory({ rows: INTEGRATION_BLOCK_REPLIES, resources: BLOCK_RESOURCES })}
 </Story>

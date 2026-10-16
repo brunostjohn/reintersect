@@ -52,7 +52,9 @@ const unavailableReasonOf = (
 
 const decisionTarget = (link: ConnectorResourceLink) =>
   targetOfConnectorResource(link).pipe(
-    Option.filter((target) => target.provider !== "reintersect"),
+    Option.filter(
+      (target) => target.provider !== "reintersect" && target.provider !== "integration",
+    ),
   );
 
 interface ReadMaterialOptions {

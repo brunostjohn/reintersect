@@ -40,6 +40,7 @@ const REFERENCE_PROVIDER_SLUGS = {
   Granola: "granola",
   Web: "web",
   Reintersect: "reintersect",
+  Integration: "integration",
 } as const satisfies Record<ConnectorResourceProviderValue, ExternalReferenceAttrs["provider"]>;
 
 const isReintersectKind = Schema.is(ReintersectReferenceKindSchema);
@@ -86,8 +87,8 @@ const webReference = (externalRef: string) =>
     (url): ResourceReference => ({ primary: linkHostname(url) || null, repository: null }),
   );
 
-const reintersectReference = (externalRef: string) =>
-  externalRef.startsWith("reintersect:")
+const unnamedReference = (externalRef: string) =>
+  externalRef.startsWith("reintersect:") || externalRef.startsWith("integration:")
     ? Option.some<ResourceReference>({ primary: null, repository: null })
     : Option.none<ResourceReference>();
 
@@ -131,7 +132,7 @@ export const externalReference = (externalRef: string): ResourceReference =>
     : Option.getOrElse(
         Option.firstSomeOf([
           webReference(externalRef),
-          reintersectReference(externalRef),
+          unnamedReference(externalRef),
           linearCommentReference(externalRef),
           Option.map(granolaReference(externalRef), (primary) => ({ primary, repository: null })),
           githubReference(externalRef),
@@ -162,7 +163,7 @@ export const referenceGlyphAttrs = (
 
 export const openResourceLabel = (provider: ConnectorResourceProviderValue, externalRef: string) =>
   Match.value(provider).pipe(
-    Match.when("Web", () => m.circles_resource_open_link()),
+    Match.whenOr("Web", "Integration", () => m.circles_resource_open_link()),
     Match.when("Reintersect", () =>
       m.circles_resource_open_reintersect({
         kind: Option.getOrElse(reintersectKind(externalRef), () => "post"),

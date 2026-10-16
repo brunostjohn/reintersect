@@ -1,4 +1,4 @@
-import type { CopyLocation, CopyLocations, PeerCopies } from "#connect/copies/types";
+import type { CopyLocation, CopyLocations, CopySet } from "#connect/copies/types";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashSet } from "effect";
@@ -19,7 +19,7 @@ const locationFilters = (locations: ReadonlyArray<CopyLocations>) =>
   }));
 
 export interface SyncMirrorCopiesOptions {
-  readonly copies: PeerCopies;
+  readonly copies: CopySet;
   readonly teamId: string;
   readonly location: CopyLocation;
 }

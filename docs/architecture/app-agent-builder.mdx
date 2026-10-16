@@ -1,0 +1,102 @@
+---
+title: "Agent app builder"
+description: "How Reintersect's own agent, Claude Code or Codex builds, previews, tests and proposes a Reintersect app for a member, and how an admin publishes it."
+---
+
+A member can ask an agent to build an app ("make me an approval block"). The agent scaffolds the
+project in its sandbox, deploys previews to the member's development app, tests them, shows the
+playground, and can ask an admin to publish. It never publishes to production itself.
+Customer docs: `docs-public/agent-builder.mdx`.
+
+## Who can build
+
+`appBuilderEnabled` (`apps/background-jobs/src/ai/tools/appBuilder/access.ts`) takes the agent kind
+and whether the turn has a coding sandbox as explicit inputs:
+
+| Agent | Needs |
+| --- | --- |
+| Claude Code, Codex | `agent-harnesses` and `integrations` flags (their turns always have a sandbox) |
+| Reintersect's own agent (`agentKind: "reintersect"`) | a turn with coding enabled and the `integrations` flag; not `agent-harnesses` |
+
+## Pieces
+
+| Piece | Where |
+| --- | --- |
+| Scaffolder and skill | `create-reintersect` writes `AGENTS.md` and `.agents/skills/reintersect-app/SKILL.md`, both with an agent sandbox section (skip `login` and `dev` when `REINTERSECT_API_KEY` is set; run `check --json`, `build`, `deploy --preview --json`) and links to `https://developers.reintersect.com` and its `llms.txt`. The sandbox image will also carry `sandbox/skills/reintersect-app-builder/SKILL.md`; see [Sandbox image: App builder](/operations/sandbox-image#app-builder). |
+| Instructions | `APP_BUILDER_INSTRUCTIONS`: appended to new harness sessions, and to the own agent's system instructions in `runAgent` on every coding turn where the builder is on. They point at the skill path, fall back to `npm create reintersect@latest` and `llms.txt` when the skill is missing, and cover `TryAppPreview`, the approval rule and the sandbox browser. |
+| Credential (harness) | `brokerAppBuilderAccess` (`appBuilder/broker.ts`) issues a `reibld_` token at turn open, bound to member, user, workspace and conversation, hashed in Redis, living for the harness turn cap plus 10 minutes and revoked when the turn's scope closes. A sandbox request transformation swaps the `REINTERSECT_API_KEY` placeholder for it on `<backend>/v0/apps…` only. |
+| Credential (own agent) | `loadOwnAgentAppBuilder` (`appBuilder/ownAgent.ts`) runs in `runAgent` and puts an `AppBuilderSandboxAccess` on the turn's `CodingConversationContext`. The first sandbox lease of the turn (`codingWorkspaceSandbox.sandbox`) calls its `install`, which opens one request-transformation session on the sandbox, stores it as the turn's `pushRules` (so GitHub pushes merge into it instead of colliding), and runs the same `brokerAppBuilderAccess` core. The placeholder is `appBuilderPlaceholder(conversationId)`. `startCommand` adds `REINTERSECT_BASE_URL` and `REINTERSECT_API_KEY` to every command. The token's lifetime, budget and revocation match the harness; the rule is withdrawn when the turn ends. |
+| Developer API | `ReintersectAppDeveloperMiddleware` accepts the token as an `agent` principal (`apps/backend/src/apps/builder/agentToken.ts`). It may sync and deploy previews of apps the member owns; production targets fail with `ReintersectAppDeployTargetForbiddenError`. A development app it creates is recorded with `createdVia: "agent_builder"`. Each preview it deploys is remembered for its conversation for 30 days (`rememberAgentDeploy` → `rememberAgentPreview`). |
+| Tools | `ShowAppPreview`, `TryAppPreview` and `ProposeAppPublish` (`AppBuilderToolkit`), offered to harness turns and own-agent coding turns. |
+| Review | `/apps/install?publish=<requestId>` in the dashboard and `AppPublishRequestsRPC` in the backend. |
+
+## Flow
+
+1. The agent scaffolds with `create-reintersect`, writes the app, runs the project's tests and
+   `reintersect check --json`, then `reintersect build` and `reintersect deploy --preview --json`. The
+   preview reaches only the member's dev install.
+2. `TryAppPreview` runs one of the preview's commands or message actions and returns what came back
+   (see below). The agent fixes what's wrong and deploys again.
+3. `ShowAppPreview({ appId, versionId })` checks the member owns the version and returns the
+   playground url (`/dev/<appId>?version=<versionId>`) and, when the app needs secrets, the
+   environment page. The chat renders it as a preview card.
+4. When the member wants the workspace to use it, `ProposeAppPublish` creates an `AppPublishRequest`
+   for the preview version (`not-preview` fails anything else), supersedes older pending requests for
+   the app, and notifies the workspace's owners and admins other than the requester
+   (`app-publish-requested`). It returns the review url and who reviews it, and the chat renders a
+   request card. This holds even when the member is an admin.
+5. An admin opens the review page: the version, its access, and the install config form.
+   `ApproveAppPublishRequest` claims the request, refuses when production env values are missing (`env-missing`) or the manifest no longer validates, publishes a
+   production version from the preview's manifest and bundle, deploys it, and installs the app in the
+   workspace (or approves the reconsent of an existing install). A failure releases the claim so the
+   request can be decided again. `DeclineAppPublishRequest` closes it. Deciding, or a newer request,
+   removes the other admins' notifications.
+
+## TryAppPreview
+
+The dashboard playground only previews blocks and matches reference URLs; a member runs commands and
+message actions in a real circle or DM. A try therefore runs in the worker on the same invocation
+services (`packages/effect/src/services/apps/invocations`) without a surface:
+
+- **Input.** `appId`, `versionId`, `run` (`{ kind: "command", command, options }` with the member
+  contract's option values, or `{ kind: "messageAction", action, message: { text, authorName? } }`,
+  a test message that is never posted) and the required `changesConnectedTools`.
+- **Scope** (`tryTarget.ts`). The version must belong to an app the member owns, be a `Preview`, have
+  been deployed by this conversation (`deployedInConversation`), and be the version the member's
+  live dev install runs. Otherwise it fails with `not-found`, `not-preview`, `not-this-conversation`
+  or `not-installed`.
+- **Run** (`tryRun.ts`, `trySettle.ts`). The command or action is looked up in the version's manifest
+  (`unknown-command`, `unknown-action`), command options go through `resolveCommandOptions`
+  (`invalid-input`), and an `AppInvocation` is created with no circle and no DM partner. The
+  delivery goes through `AppInteractiveDeliveries` with the surface `{ kind: "dm", partnerMemberId:
+  <the member> }` in a detached fiber, like the member path. An immediate answer is claimed as a
+  private answer; its block is inserted with source `Playground` and linked to the invocation, so the
+  member sees it through Zero. A deferral is stored as `Private`.
+- **Previews stay private.** `isAppPreviewTry` (no `teamId`, no `partnerMemberId`) makes the backend's
+  `applyInvocationAnswer` and `applyInvocationUpdate` treat a try's later public answer or update as
+  private, so nothing is posted. `expire-stuck-app-invocations` expires stuck tries without the
+  member-facing `app_command_failed` and `app_message_action_failed` events.
+- **Wait** (`tryFollow.ts`). Deferred and streaming runs are polled every `TRY_APP_PREVIEW_POLL` until
+  they settle or `TRY_APP_PREVIEW_WAIT` (20 seconds) passes; a run still going returns its current
+  state.
+- **Output** (`TryAppPreviewOutput`). `answered`, `streaming` (still sending updates), `deferred`
+  (still waiting for the app) or `failed` with a reason (`app-error`, `timeout`, `unreachable`,
+  `invalid-answer`, `needs-approval` and the scope reasons above). Answers carry the text, the notice,
+  the block as text (`IntegrationBlockUi.text`) and its findings from the portable validator
+  (`checkBlockUiDocument`), plus the streamed updates. App text is fenced as untrusted content.
+- **Approval** (`tryApproval.ts`). With `changesConnectedTools: true` the run waits for the member's
+  approval through the existing tool approval gate (`makeToolApprovalGate`, `requireToolApproval`);
+  the summary names the app, the version, the run and its options. Read-only runs go straight
+  through. In an unattended run a changing try fails with `needs-approval`. Every current caller is
+  attended.
+- **Analytics.** `app_preview_tried` (`app_id`, `version_id`, `agent_kind`, `run_kind`, `status`,
+  `failure_reason`, `approval_required`), captured once in the worker after a try reaches a real
+  preview. It never includes answer text or option values. The member-facing `app_command_run` and
+  `app_message_action_run` events don't fire for tries.
+
+The dashboard renders the three tools in own-agent and harness chains alike
+(`lib/components/agents/appBuilder`): the run name, the status, the inline block and the approval
+card, with `PendingTryApprovals` under a collapsed chain. Claude Code and Codex conversations freeze
+their tool set at the first turn, so `TryAppPreview` reaches only their new conversations.
+
+`app_preview_tried`, `app_publish_proposed` and `app_publish_decided` record the outcomes.

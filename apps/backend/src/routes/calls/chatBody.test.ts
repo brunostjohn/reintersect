@@ -123,6 +123,31 @@ describe("decodeCallChatBody", () => {
     }),
   );
 
+  it.effect("refuses an app block", () =>
+    Effect.gen(function* () {
+      const error = yield* decodeCallChatBody(
+        JSON.stringify({
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Deploy status" }] },
+            {
+              type: "integrationBlock",
+              attrs: {
+                blockId: "block_1",
+                appId: "app_1",
+                blockType: "deploy",
+                title: "Deploy web",
+                summary: "Ships main to production.",
+              },
+            },
+          ],
+        }),
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({ _tag: "CallChatMessageInvalidError", reason: "invalid" });
+    }),
+  );
+
   it.effect("refuses a table", () =>
     Effect.gen(function* () {
       const cell = (type: string, text: string) => ({

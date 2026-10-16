@@ -18,6 +18,8 @@ the SDK instead of depending on this package directly.
 | `@reintersect/api/schemas` | Document, DTO, request, pagination, and primitive schemas. |
 | `@reintersect/api/errors` | Direct semantic errors and runtime category unions. |
 | `@reintersect/api/server` | Bearer security, middleware tags, and the narrow authenticated principal. |
+| `@reintersect/api/apps` | The app platform contract: `ReintersectAppApi`, manifests, delivery envelopes, patterns, principals and every app error. Bundled into the SDK, the CLI and the deploy Action. |
+| `@reintersect/api/apps/runtime` | Internal wire contract between the hosted runtime Worker (`apps/app-runtime`) and the backend. Never used by customers. |
 
 ## Contract rules
 
@@ -135,6 +137,92 @@ An accepted event returns `200 { ok: true, conversation_id, url, created }`. Rej
 | 413 | `payload_too_large` | The body is over 256 KB (262,144 bytes). |
 | 429 | `rate_limited` | The stream's token bucket (60 events per minute) is empty. A `Retry-After` header is also set. |
 
-Webhook streams are the one customer surface that accepts an idempotency key. The authenticated
-`/v0` API still makes one attempt per mutation without replay. See
+Webhook streams, and an installed app's stream events through `POST /v0/streams/events` (the
+`streams` group below), are the only customer surfaces that accept an idempotency key. Every other
+authenticated `/v0` mutation makes one attempt without replay. See
 [App streams](/architecture/app-streams) for the full model.
+
+## App platform contract
+
+`@reintersect/api/apps` (`src/apps/**`) is the contract for Reintersect apps. It is a separate
+`HttpApi`, `ReintersectAppApi`, so the member API above keeps its own route list. The backend
+implements it in `apps/backend/src/routes/public/*` and `apps/backend/src/apps/**`; the SDK app client,
+the CLI and `@reintersect/deploy-action` derive their HTTP clients from the same groups. Public
+endpoint docs live in `docs-public/api-reference/`.
+
+| Group | File | Endpoints | Middleware |
+| --- | --- | --- | --- |
+| `blocks` | `api.ts`, `push.ts` | `POST /v0/blocks`, `POST /v0/blocks/query`, `PATCH /v0/blocks`, `GET`/`PATCH /v0/blocks/:blockId`, `PUT /v0/blocks/:blockId/state`, `POST /v0/blocks/:blockId/revalidate` | `ReintersectAppInstallMiddleware`, or `ReintersectAppBlockMiddleware` (install or interaction token) for single-block routes |
+| `references` | `api.ts`, `push.ts` | `PUT /v0/references`, `POST /v0/references/revalidate` | install |
+| `notifications`, `replies` | `api.ts`, `push.ts` | `POST /v0/notifications`, `POST /v0/replies` (target `conversationId`, `replyTo` or, in chat circles, `circleId`; answers `ReintersectAppReplySchema` with `circleId` and a nullable `conversationId`) | install |
+| `invocations` | `invocations.ts` | `POST /v0/invocations/respond` (`{ interactionToken, answer }` for a deferred command or message action) | install |
+| `streams` | `streams.ts` | `POST /v0/streams/events` (the install's own stream in a circle: `{ circleId, threadKey?, title?, content` or `markdown, persona? }`, answers `{ conversationId, url, created }`) | install, with `replies:write` checked by the handler |
+| `searchObjects`, `memories` | `knowledgeApi.ts`, `search.ts`, `memories.ts` | `PUT /v0/search/objects`, `DELETE /v0/search/objects/:kind/:externalId`, `POST /v0/memories` | install |
+| `oauth`, `installs` | `api.ts`, `deploy.ts` | `POST /v0/apps/oauth/token` (form-encoded), `POST /v0/apps/installs/:installId/access-tokens` | none, and `ReintersectAppClientMiddleware` (HTTP Basic client credentials) |
+| `deployTokens`, `manifests`, `versions`, `env` | `api.ts`, `manifestsApi.ts`, `deploy.ts`, `env.ts` | OIDC exchange, manifest sync and get, multipart version upload, env list, set and remove | `ReintersectAppDeveloperMiddleware` |
+| `devApps`, `logs`, `check`, `cli` | `toolingApi.ts` | `PUT /v0/apps/dev`, `GET /v0/apps/:appId/logs`, `POST /v0/apps/check/trees`, the CLI device flow and session | developer, or none for the device flow |
+
+The SDK app client (`packages/sdk/src/client`) exposes these as `blocks`, `references`,
+`notifications`, `replies`, `invocations.respond` and `streams.sendEvent`; replies and block inserts
+take `{ circleId }` as a third target beside `{ conversationId }` and `{ replyTo }`, and the SDK
+answers deliveries with `ReintersectAppInvocationAnswerSchema` or a `202` carrying
+`ReintersectAppInvocationDeferralSchema` (`{ visibility: "public" | "private" }`).
+
+Principals (`server.ts`): `ReintersectAppInstallPrincipal` (`installId`, `appId`, `workspaceId`,
+`scopes`), the interaction principal (adds `blockId` and `invocationId`), the developer principal union
+(`member`, `deploy` with `repository`, `ref`, `sha` and `previewOnly`, and `agent` for the agent builder
+with `conversationId`), and the client principal (`appId`, `clientId`). Each middleware's failure union
+lives in `errorUnions.ts`, next to one union per endpoint; leaves are in `errors.ts`, `deployErrors.ts`,
+`knowledgeErrors.ts`, `publishedManifest.ts` and `logs.ts`.
+
+Other modules:
+
+- `manifest.ts`, `manifestRules.ts`, `manifestCommandRules.ts`, `manifestFinding.ts`,
+  `manifestJsonSchema.ts`, `jsonSchemaMeasure.ts`: the strict
+  `ReintersectAppManifestSchema` (with optional `commands` and `messageActions[].context`),
+  `validateReintersectAppManifest` (duplicates, scopes, endpoints, patterns, command options, reserved
+  names and domains) and the JSON Schema budget (5,000 nodes and 256 KB per schema,
+  50,000 nodes and 2 MB per manifest, 128 levels; rejects cycles, remote and dynamic refs, nested
+  `$id`).
+- `patterns.ts`, `patternPath.ts`, `patternMatch.ts`: the reference pattern grammar
+  (`compileReferencePattern`), matching and `compareReferencePatternSpecificity`. Server only matches
+  urls; browsers validate structurally.
+- `publicSuffix.ts` with `publicSuffixRules.generated.ts`: the full Public Suffix List, generated by
+  `pnpm --filter @reintersect/api generate:public-suffixes` (`scripts/generatePublicSuffixList.mjs`), so
+  `reintersect check` and the backend never download it.
+- `delivery.ts`, `interactive.ts`, `interactiveResults.ts`, `lifecycle.ts`, `rendered.ts`: the
+  delivery envelope (headers, `installToken`, 5 second interactive deadline, 15 minute interaction
+  token, `202` deferral), every interactive data and result schema (`command.run` and
+  `messageAction.run` carry the invocation surface, context and interaction token and answer
+  `ReintersectAppInvocationAnswerSchema` or defer with `ReintersectAppInvocationDeferralSchema`, both
+  on `ReintersectAppInvocationVisibilitySchema`), the lifecycle event payloads (locations carry `circleId`)
+  and the rendered block and reference resolution schemas. See
+  [App commands](/architecture/app-commands).
+- `structureEvents.ts`, `eventLimits.ts`: the chat structure event payloads (`message.filed`,
+  `conversation.updated`, `conversation.agreed`, with open literals for filings, phases, changed
+  fields and sources, and the card `revision` on both conversation events) and the 300 and 4,000 character caps every event title and body share. See
+  [Apps platform: Chat structure events](/architecture/apps-platform#chat-structure-events).
+- `devRelay.ts`: dev relay frames, limits and close codes `4000` to `4007`.
+- `checkTrees.ts`, `publishedManifest.ts`, `cli.ts`, `logs.ts`, `env.ts`, `devApps.ts`, `deploy.ts`:
+  tooling payloads.
+- `reservedNames.ts`, `deployConstants.ts`, `primitives.ts`: reserved slugs and names, the GitHub
+  production event rules shared with the deploy Action, scopes, event types, tones, status states
+  and identifier schemas.
+
+App errors follow the same rules as the member API: direct `Schema.TaggedError` leaves with
+`message` and `path`, grouped by unions. Literal fields on responses (`status`, `target`, `reason`) use
+`openLiteral`, so a newer server value decodes as an unrecognized branded string in older SDKs.
+
+### Runtime wire contract
+
+`@reintersect/api/apps/runtime` (`src/apps/runtime/**`) is shared by `apps/app-runtime` and the
+backend's hosted runtime services, and nothing else:
+
+| Module | Holds |
+| --- | --- |
+| `target.ts` | The dispatch target (`v: 1`; `published`, `previewBundle` and `previewScript` kinds) carried base64url in `reintersect-dispatch-target`, the inbound lookup and target, and `reintersectAppScriptName` / `reintersectAppScriptOwner` for `app-<id>` script names. |
+| `signing.ts` | Header names (`reintersect-dispatch`, `reintersect-dispatch-target`, the forwarded app, install and version headers, `reintersect-ingress`, `reintersect-install-request`) and `reintersectAppDispatchCanonicalString`, the exact string both sides HMAC. |
+| `callbacks.ts` | The `/internal/apps/*` callbacks: `egress-credentials` (request carries `versionId` and an optional `requestedInstallId`; response headers plus `ttlSeconds`), `preview-env`, `inbound-target`, the `REINTERSECT_HOSTED` binding and body limits. |
+| `tail.ts` | Tail log batches: line, exception and entry schemas and their caps. |
+
+Changing this module changes two deployables: deploy the backend and the gateway together.

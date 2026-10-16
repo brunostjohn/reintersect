@@ -1,0 +1,69 @@
+---
+title: "App reach"
+description: "The one rule that decides which circles an app install can hear from and write to, how invitations are stored, and every place it is enforced."
+---
+
+Scopes say what kind of thing an app may read or write. Reach says where. Both must hold.
+
+## The rule
+
+`appReachesCircle(circle, reach)(install)` in `packages/effect/src/services/apps/reach/policy.ts` is
+pure:
+
+| Install | Reaches |
+| --- | --- |
+| `Workspace` | A public circle, or a private circle with a `circle.invited` invitation for this install. |
+| `DevMember` | A circle the developer (`install.memberId`) is an active member of. |
+| Any | Never a circle with `external` set (connected to another workspace or a Slack channel). |
+
+`appMayNotify(install)(memberId)` is the notification rule: a workspace install may notify any
+member, a dev install only its developer.
+
+`reach.ts` loads what the rule needs for one circle and a set of installs (`loadAppCircleReach`:
+developer memberships and invitations), and wraps the single-install checks
+(`appInstallReachesCircle`, `appInstallMayNotify`).
+
+## Invitations
+
+An invitation is an `AppEventSubscription` row with type `circle.invited` (`APP_CIRCLE_INVITATION`)
+for an install and a circle, written by `recordAppCircleInvitations` when a member:
+
+- mentions the app in a post or reply (`apps/background-jobs/src/apps/events/conversation.ts`),
+- runs one of its message actions (`apps/backend/src/apps/invocations/messageAction.ts`),
+- runs one of its slash commands in a circle (`apps/backend/src/apps/invocations/command.ts`), or
+- places one of its blocks, from the slash menu, an agent preview or a paste
+  (`apps/backend/src/apps/blocks/hostAnnounce.ts`).
+
+Invitations belong to the install, so uninstalling and installing again starts with none.
+`app.mentioned` is the one event that reaches a workspace install in a private circle it was not
+invited to, because the mention is the invitation.
+
+## Where it is enforced
+
+| Surface | Check |
+| --- | --- |
+| Conversation, decision and call events | `circleEventRecipients` and `receives` in `apps/background-jobs/src/apps/events/subscriptions.ts`. |
+| `message.filed`, `conversation.updated`, `conversation.agreed` | `chatEventAudience` (`apps/background-jobs/src/apps/events/chatCircle.ts`): `circleEventRecipients`, then only while the circle's chat surface is open (`openCircle`: the `circle-chat` flag, `kind = chat`, a chat-capable circle). `message.filed` also skips the install that wrote the message. |
+| `reference.created`, `reference.removed` | `references/lifecycle.ts`: installs with `conversations:read` that reach the conversation's circle. |
+| `POST /v0/replies`, `POST /v0/blocks`, message action replies and blocks | `resolveAppReplyTarget` (`apps/backend/src/public/apps/replyTarget.ts`); unreachable targets answer as not found. |
+| Mentions inside an app's reply | `documentMentionLookups.ts` only resolves circles and conversations the install reaches; others fail with `ReintersectApiMentionUnavailableError` or `ReintersectApiCircleMentionUnavailableError`. |
+| `POST /v0/memories` with `circleId` | `requireReachableCircle` in `public/apps/memories.ts`. |
+| Notifications (`POST /v0/notifications`, `notify` in action results) | `appMayNotify`, in `public/apps/notifications.ts` and `services/apps/blocks/notify.ts`. |
+| Message actions | `apps/backend/src/apps/invocations/target.ts` loads only messages in circles without `external`; the dashboard does not offer them there. |
+| Slash commands | `requireInvocationSurface` (`apps/backend/src/apps/invocations/surface.ts`) refuses circles with `external` and a developer's dev install in a circle the developer is not in. A workspace install runs in any other circle the member is in, and the run records the invitation once the options are valid. |
+
+Block updates (`PATCH`, `PUT /v0/blocks/…`) are not reach-checked: they only touch blocks the
+install itself created. Search objects with `visibility.circleIds` are checked only for existence in
+the workspace, not reach.
+
+## Connect
+
+A member may still place a block in a connected circle by hand. The install never acts there: no
+events, no API writes, no message actions, and agent turns in connected circles get no personal MCP
+tools. Peers see a read-only mirror. See
+[Connect: App blocks in connected circles](/architecture/connect#app-blocks-in-connected-circles).
+
+## Tests
+
+`policy.test.ts` covers the pure rule; `apps/backend/src/public/apps/reach.test.ts` covers the API
+surfaces against a real database.

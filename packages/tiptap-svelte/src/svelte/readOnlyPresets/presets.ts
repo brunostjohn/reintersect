@@ -17,6 +17,7 @@ import { File as FileNode } from "#svelte/nodes/file/fileNode.ts";
 import { FilePlaceholder } from "#svelte/nodes/file/filePlaceholderNode.ts";
 import { Image } from "#svelte/nodes/image/extension.ts";
 import { ImagePlaceholder } from "#svelte/nodes/image/imagePlaceholderNode.ts";
+import { IntegrationBlock } from "#svelte/nodes/integrationBlock/extension.ts";
 import { Mention } from "#svelte/nodes/mention/extension.ts";
 import { Poll } from "#svelte/nodes/poll/extension.ts";
 import { Video } from "#svelte/nodes/video/videoNode.ts";
@@ -32,6 +33,7 @@ import {
 interface PostsSchemaOptions {
   referenceBlocks: boolean;
   polls: boolean;
+  integrationBlocks: boolean;
 }
 
 interface NoteSchemaOptions {
@@ -43,13 +45,14 @@ const Quote = QuoteBase().baseNodeCreate({ atom: true });
 
 const ReferenceBlock = ReferenceBlockBase().baseNodeCreate();
 
-const postsSchema = ({ referenceBlocks, polls }: PostsSchemaOptions) => [
+const postsSchema = ({ referenceBlocks, polls, integrationBlocks }: PostsSchemaOptions) => [
   richTextStarterKit(),
   MediaPlaceholder,
   readOnlyLink(),
   createCodeBlock(new Map()),
   Quote,
   ...(polls ? [Poll] : []),
+  ...(integrationBlocks ? [IntegrationBlock] : []),
   ...(referenceBlocks ? getTableExtensions() : []),
   FileNode,
   FilePlaceholder,
@@ -78,9 +81,9 @@ const noteSchema = ({ mentions, referenceBlocks }: NoteSchemaOptions) => [
 ];
 
 const readOnlyPresets = {
-  posts: () => postsSchema({ referenceBlocks: true, polls: true }),
+  posts: () => postsSchema({ referenceBlocks: true, polls: true, integrationBlocks: true }),
   decisions: () => [
-    ...postsSchema({ referenceBlocks: false, polls: false }),
+    ...postsSchema({ referenceBlocks: false, polls: false, integrationBlocks: false }),
     Provenance().baseMarkCreate(),
     ...getDecisionDetailsExtensions(),
   ],
@@ -89,6 +92,7 @@ const readOnlyPresets = {
     MediaPlaceholder,
     readOnlyLink(),
     createCodeBlock(new Map()),
+    IntegrationBlock,
     FileNode,
     FilePlaceholder,
     ImagePlaceholder,
@@ -110,6 +114,7 @@ const readOnlyPresets = {
     Image,
     VideoMoment,
     AgentBlock,
+    IntegrationBlock,
     ...(allowUploads ? [FileNode, FilePlaceholder, ImagePlaceholder, VideoPlaceholder, Video] : []),
   ],
   resolutionNote: ({ mentions = true }) => noteSchema({ mentions, referenceBlocks: false }),

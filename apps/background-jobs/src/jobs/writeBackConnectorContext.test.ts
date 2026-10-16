@@ -2,7 +2,11 @@ import type { ConnectorMemoryEvent } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { WorkspaceIntegrations } from "@reintersect/effect/services";
-import { PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
+import {
+  AppSecretsEncryptionTestLayer,
+  PosthogTest,
+  RedisTestLayer,
+} from "@reintersect/effect/test";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
@@ -67,6 +71,7 @@ const closedPullRequest: ConnectorMemoryEvent = {
 const testLayer = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
   RedisTestLayer,
+  AppSecretsEncryptionTestLayer,
   Layer.succeed(GithubCoding, {} as never),
   Layer.succeed(WorkspaceIntegrations, {} as never),
 );

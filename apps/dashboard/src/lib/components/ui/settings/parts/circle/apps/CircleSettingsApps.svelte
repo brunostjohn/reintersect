@@ -27,6 +27,9 @@
   const loading = $derived(
     streamsQuery.stale || (!streamsQuery.notFound && (streamsQuery.current?.length ?? 0) === 0),
   );
+  const webhookStreams = $derived(
+    (streamsQuery.current ?? []).filter((stream) => stream.appInstallId === null),
+  );
 </script>
 
 <CircleSettingsPage
@@ -88,7 +91,7 @@
           </span>
         </button>
       </li>
-      {#each streamsQuery.current ?? [] as stream (stream.id)}
+      {#each webhookStreams as stream (stream.id)}
         <AppStreamSettingsRow {slug} {stream} {onedit} {onregenerate} {onrevoke} />
       {/each}
     </ul>

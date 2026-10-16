@@ -7,11 +7,23 @@ import type {
   ExternalReferenceProvider,
 } from "#svelte/nodes/externalReference/types.ts";
 
+export interface SlashMenuCommandOption {
+  readonly name: string;
+  readonly required: boolean;
+}
+
+export type SlashMenuItemKind = "format" | "command" | "block" | "reference";
+
 export interface SlashMenuItem {
   title: string;
   description: string;
   alias: string[];
   icon: Component;
+  readonly kind?: SlashMenuItemKind;
+  readonly key?: string;
+  readonly iconUrl?: string;
+  readonly detail?: string;
+  readonly commandOptions?: ReadonlyArray<SlashMenuCommandOption>;
   readonly available?: () => boolean;
   command: (props: { editor: Editor; range: Range }) => void;
 }

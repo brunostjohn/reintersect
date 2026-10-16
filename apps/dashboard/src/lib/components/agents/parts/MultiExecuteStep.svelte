@@ -1,13 +1,16 @@
 <script lang="ts">
+  import type { IntegrationRequestView } from "$lib/components/agents/integrations/types";
   import type { PartActivity as Activity } from "./activity";
-  import type { MultiExecuteScope, PartByType } from "./types";
+  import type { ConnectorItemView, MultiExecuteScope, PartByType } from "./types";
   import type { WebSearchSource } from "./webSearchSources";
   import { InteractiveCodeBlock } from "@reintersect/tiptap-svelte";
   import { Option, Predicate } from "effect";
   import { useDisclosure } from "$lib/components/agents/disclosure";
+  import IntegrationRequestCard from "$lib/components/agents/integrations/IntegrationRequestCard.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import ChainStep from "./ChainStep.svelte";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
+  import { isOngoingItem, isWaitingItem } from "./connectorItems";
   import { useChainItemDetail, useChainItemDetailPrefetch } from "./itemDetail";
   import { scopedFullOutput, scopedStoredOutput } from "./multiExecuteDetail";
   import PartActivity from "./PartActivity.svelte";
@@ -15,6 +18,7 @@
   import StoredOutputState from "./StoredOutputState.svelte";
   import StoredOutputSummary from "./StoredOutputSummary.svelte";
   import { storedToolOutputOf } from "./storedToolOutput";
+  import TruncatedItemOutput from "./TruncatedItemOutput.svelte";
   import WebSearchSources from "./WebSearchSources.svelte";
 
   interface Props {
@@ -25,11 +29,23 @@
     sources: ReadonlyArray<WebSearchSource>;
     isLast: boolean;
     shimmer: boolean;
+    item?: ConnectorItemView;
+    request?: IntegrationRequestView;
     disclosureKey?: string;
   }
 
-  const { part, partIndex, activity, calls, sources, isLast, shimmer, disclosureKey }: Props =
-    $props();
+  const {
+    part,
+    partIndex,
+    activity,
+    calls,
+    sources,
+    isLast,
+    shimmer,
+    item,
+    request,
+    disclosureKey,
+  }: Props = $props();
 
   const outputOf = (value: unknown) =>
     Predicate.hasProperty(value, "output") ? value.output : undefined;
@@ -37,8 +53,11 @@
   const disclosure = useDisclosure(() => disclosureKey);
   const intent = usePrefetchIntent();
 
+  const settledItem = $derived(item === undefined || !(isOngoingItem(item) || isWaitingItem(item)));
   const expandable = $derived(
-    part.state === "output-available" && (!("hasDetail" in part) || part.hasDetail === true),
+    settledItem &&
+      part.state === "output-available" &&
+      (!("hasDetail" in part) || part.hasDetail === true),
   );
   const wantOpen = $derived(expandable && (disclosure.intent ?? false));
   const presence = createCollapsiblePresence(() => wantOpen);
@@ -59,10 +78,11 @@
     ),
   );
   const fullPart = $derived(detail.part ?? ("hasDetail" in part ? undefined : part));
+  const fullPartOutput = $derived(fullPart === undefined ? undefined : outputOf(fullPart));
   const fullOutput = $derived(
     fullPart === undefined
       ? undefined
-      : Option.getOrUndefined(scopedFullOutput(outputOf(fullPart), calls)),
+      : Option.getOrUndefined(scopedFullOutput(fullPartOutput, calls)),
   );
   const storedStatus = $derived(wantOpen ? detail.stored?.status : undefined);
   const summarized = $derived(detail.stored !== undefined);
@@ -70,6 +90,7 @@
   const failed = $derived(detail.status === "error");
   const open = $derived(wantOpen && (summarized || !(loading || failed)));
   const failureShown = $derived(wantOpen && failed && !summarized);
+  const sourcesTrail = $derived(expandable && sources.length > 0);
 </script>
 
 {#snippet detailContent()}
@@ -82,13 +103,23 @@
     {:else if fullOutput}
       <InteractiveCodeBlock language={fullOutput.language} content={fullOutput.content} />
     {/if}
+    {#if item?.truncated}
+      <TruncatedItemOutput {partIndex} truncated={item.truncated} partOutput={fullPartOutput} />
+    {/if}
   </div>
 {/snippet}
 
-{#snippet sourceChips()}
-  <div class="-mt-0.5">
-    <WebSearchSources {sources} />
-  </div>
+{#snippet trailingContent()}
+  {#if sourcesTrail}
+    <div class="-mt-0.5">
+      <WebSearchSources {sources} />
+    </div>
+  {/if}
+  {#if request}
+    <div class={sourcesTrail ? "pt-2" : undefined} data-execute-item-request>
+      <IntegrationRequestCard integration={request} />
+    </div>
+  {/if}
 {/snippet}
 
 <ChainStep
@@ -99,7 +130,7 @@
   onOpenChange={() => disclosure.set(!wantOpen)}
   busy={wantOpen && loading}
   triggerAttachment={intent.attach}
-  trailing={expandable && sources.length > 0 ? sourceChips : undefined}
+  trailing={sourcesTrail || request !== undefined ? trailingContent : undefined}
 >
   <PartActivity {activity} shimmer={shimmer || storedStatus === "loading"} />
   {#if !expandable && sources.length > 0}

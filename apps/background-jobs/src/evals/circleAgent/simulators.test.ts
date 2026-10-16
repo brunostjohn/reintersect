@@ -49,6 +49,7 @@ const input = (overrides: Partial<CircleAgentEvalInput> = {}): CircleAgentEvalIn
     { name: "blocked", aliases: [], meaning: null },
   ],
   images: [],
+  integrations: [],
   ...overrides,
 });
 
@@ -81,6 +82,8 @@ describe("makeSimulatedTools", () => {
       );
 
       expect(Record.keys(direct.tools)).toContain("ExecuteConnectorTools");
+      expect(Record.keys(direct.tools)).toContain("SearchConnectorTools");
+      expect(Record.keys(direct.tools)).toContain("GetConnectorToolSchemas");
       expect(Record.keys(direct.tools)).toContain("Remember");
       expect(Record.keys(direct.tools)).toContain("StartDecision");
       expect(Record.keys(direct.tools)).not.toContain("StayQuiet");
@@ -98,6 +101,7 @@ describe("makeSimulatedTools", () => {
       expect(Record.keys(direct.tools)).not.toContain("PinToCircle");
       expect(Record.keys(followUp.tools)).toContain("StayQuiet");
       expect(Record.keys(followUp.tools)).not.toContain("ExecuteConnectorTools");
+      expect(Record.keys(followUp.tools)).not.toContain("GetConnectorToolSchemas");
       expect(Record.keys(followUp.tools)).not.toContain("SearchMemories");
       expect(Record.keys(followUp.tools)).not.toContain("StartDecision");
     }),
@@ -181,6 +185,189 @@ describe("makeSimulatedTools", () => {
         { refusal: null, items: 1 },
         { refusal: "limit", items: 1 },
         { refusal: null, items: 1 },
+      ]);
+    }),
+  );
+
+  it.effect("answers a search in the production shape for every query", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+
+      const found = yield* invoke({
+        tools: simulated.tools,
+        name: "SearchConnectorTools",
+        args: { queries: [{ use_case: "file an issue" }, { use_case: "read an issue" }] },
+      });
+
+      expect(found).toStrictEqual({
+        successful: true,
+        error: null,
+        data: {
+          results: [0, 1].map((index) => ({
+            index,
+            use_case: index === 0 ? "file an issue" : "read an issue",
+            primary_tool_slugs: ["LINEAR_CREATE_LINEAR_ISSUE", "LINEAR_GET_LINEAR_ISSUE"],
+            related_tool_slugs: [],
+            toolkits: ["linear"],
+          })),
+          tool_schemas: {
+            LINEAR_CREATE_LINEAR_ISSUE: {
+              tool_slug: "LINEAR_CREATE_LINEAR_ISSUE",
+              toolkit: "linear",
+              source: "composio",
+              description: "Create an issue.",
+              input_schema: { type: "object", additionalProperties: true },
+            },
+            LINEAR_GET_LINEAR_ISSUE: {
+              tool_slug: "LINEAR_GET_LINEAR_ISSUE",
+              toolkit: "linear",
+              source: "composio",
+              description: "Get an issue.",
+              input_schema: { type: "object", additionalProperties: true },
+            },
+          },
+          toolkit_connection_statuses: [
+            {
+              toolkit: "linear",
+              source: "composio",
+              has_active_connection: true,
+              healthy: true,
+              status_message: "Connected",
+            },
+          ],
+          connect_suggestions: [],
+        },
+      });
+    }),
+  );
+
+  it.effect("answers schemas for fixture slugs and lists the rest as not found", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+
+      const schemas = yield* invoke({
+        tools: simulated.tools,
+        name: "GetConnectorToolSchemas",
+        args: { tool_slugs: ["LINEAR_GET_LINEAR_ISSUE", "LINEAR_DELETE_LINEAR_ISSUE"] },
+      });
+      const calls = yield* simulated.calls;
+
+      expect(schemas).toMatchObject({
+        successful: true,
+        data: {
+          tool_schemas: { LINEAR_GET_LINEAR_ISSUE: { source: "composio", toolkit: "linear" } },
+          not_found: [
+            {
+              tool_slug: "LINEAR_DELETE_LINEAR_ISSUE",
+              did_you_mean: ["LINEAR_CREATE_LINEAR_ISSUE", "LINEAR_GET_LINEAR_ISSUE"],
+            },
+          ],
+        },
+      });
+      expect(calls.map(({ tool, kind }) => ({ tool, kind }))).toStrictEqual([
+        { tool: "GetConnectorToolSchemas", kind: "connectionSearch" },
+      ]);
+    }),
+  );
+
+  it.effect("runs MCP keys and counts a read-only fixture tool as a read", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(
+        input({
+          connections: [
+            {
+              slug: "mcp_granola__summarize_meeting",
+              description: "Summarize a meeting.",
+              readOnly: true,
+              result: { summary: "Ship Friday." },
+            },
+            {
+              slug: "LINEAR_CREATE_LINEAR_ISSUE",
+              description: "Create an issue.",
+              result: { identifier: "PAY-231" },
+            },
+          ],
+        }),
+      );
+      const run = (slugs: ReadonlyArray<string>) =>
+        invoke({
+          tools: simulated.tools,
+          name: "ExecuteConnectorTools",
+          args: connectionCall(slugs),
+        });
+
+      const read = yield* run(["mcp_granola__summarize_meeting", "LINEAR_CREATE_LINEAR_ISSUE"]);
+      const gone = yield* run(["mcp_granola__list_meetings"]);
+      const calls = yield* simulated.calls;
+
+      expect(read).toMatchObject({
+        successful: true,
+        logId: null,
+        data: {
+          results: [
+            {
+              index: 0,
+              tool_slug: "mcp_granola__summarize_meeting",
+              source: "mcp",
+              toolkit: "granola",
+              status: "succeeded",
+              response: { successful: true, data: { summary: "Ship Friday." }, error: null },
+            },
+            { index: 1, source: "composio", toolkit: "linear", status: "succeeded" },
+          ],
+        },
+      });
+      expect(gone).toMatchObject({
+        successful: false,
+        data: {
+          results: [
+            {
+              status: "failed",
+              error: expect.stringContaining("This tool no longer exists."),
+              response: { successful: false },
+            },
+          ],
+        },
+      });
+      expect(calls.map(({ items }) => items)).toStrictEqual([
+        [
+          { slug: "mcp_granola__summarize_meeting", effect: "read" },
+          { slug: "LINEAR_CREATE_LINEAR_ISSUE", effect: "write" },
+        ],
+        [{ slug: "mcp_granola__list_meetings", effect: "read" }],
+      ]);
+    }),
+  );
+
+  it.effect("offers an installed block's insert tool as the turn's one connection change", () =>
+    Effect.gen(function* () {
+      const poll = {
+        app: "Quick Polls",
+        slug: "quick-polls",
+        type: "poll",
+        title: "Poll",
+        props: { type: "object", properties: { question: { type: "string" } } },
+        text: "Where should we hold the offsite?",
+      };
+      const plain = yield* makeSimulatedTools(input());
+      const simulated = yield* makeSimulatedTools(input({ integrations: [poll] }));
+      const insert = () =>
+        invoke({
+          tools: simulated.tools,
+          name: "integration_insert_quick-polls_poll",
+          args: { props: { question: "Where?" } },
+        });
+
+      const first = yield* insert();
+      const second = yield* insert();
+      const calls = yield* simulated.calls;
+
+      expect(Record.keys(plain.tools)).not.toContain("integration_insert_quick-polls_poll");
+      expect(first).toMatchObject({ status: "inserted", text: poll.text });
+      expect(second).toStrictEqual({ status: "failed", reason: "limit-reached" });
+      expect(calls.map(({ kind, refusal }) => ({ kind, refusal }))).toStrictEqual([
+        { kind: "connectionExecute", refusal: null },
+        { kind: "connectionExecute", refusal: "limit" },
       ]);
     }),
   );

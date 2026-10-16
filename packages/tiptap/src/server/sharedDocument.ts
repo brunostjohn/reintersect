@@ -1,10 +1,13 @@
 import type { JSONContent } from "@tiptap/core";
 import type { MentionAttrs } from "#isomorphic/index.ts";
 import type { SharedDocumentScope, ViewerDocumentScope } from "./types.ts";
-import { Array, HashMap, HashSet, Match, Option, pipe, Record, Schema } from "effect";
+import { Array, Either, HashMap, HashSet, Match, Option, pipe, Record, Schema } from "effect";
 import {
   bulletListNode,
+  decodeIntegrationBlockAttrs,
   documentNode,
+  INTEGRATION_BLOCK,
+  integrationBlockLines,
   mentionAttrsOption,
   PollAttrsSchema,
   paragraphNode,
@@ -100,6 +103,7 @@ const mentionLabel = ({ attrs, scope }: ScopedMentionOptions) =>
     Match.withReturnType<Option.Option<string>>(),
     Match.when("person", () => Option.map(nonEmptyLabel(attrs.text), (name) => `@${name}`)),
     Match.when("reintersect", () => Option.map(nonEmptyLabel(attrs.text), (name) => `@${name}`)),
+    Match.when("app", () => Option.map(nonEmptyLabel(attrs.text), (name) => `@${name}`)),
     Match.when("post", () =>
       pipe(
         nonEmptyLabel(attrs.text),
@@ -128,6 +132,17 @@ const keepsMention = ({ attrs, scope }: ScopedMentionOptions) =>
 
 const keptReference = (options: SanitizeOptions, node: JSONContent) =>
   options.keepNodes ? viewerReference({ node, scope: options.scope }) : Option.none();
+
+const mirroredBlock = (scope: SharedDocumentScope, node: JSONContent) =>
+  pipe(
+    Either.getRight(decodeIntegrationBlockAttrs(node.attrs)),
+    Option.flatMap((attrs) =>
+      Option.map(
+        HashMap.get(scope.blockMirrors ?? HashMap.empty<string, string>(), attrs.blockId),
+        (blockId): JSONContent => ({ type: INTEGRATION_BLOCK, attrs: { ...attrs, blockId } }),
+      ),
+    ),
+  );
 
 const pollSummary = (node: JSONContent) =>
   Option.match(Schema.decodeUnknownOption(PollAttrsSchema)(node.attrs), {
@@ -209,6 +224,14 @@ const sanitizeNode =
         kept({ type, ...tableCellAttrs(node.attrs), content: [...children()] }),
       ]),
       Match.when("poll", () => (keepNodes ? [keptNode(node)] : pollSummary(node))),
+      Match.when(INTEGRATION_BLOCK, () =>
+        keepNodes
+          ? [keptNode(node)]
+          : Option.match(mirroredBlock(scope, node), {
+              onNone: () => Array.map(integrationBlockLines(node.attrs), textParagraphNode),
+              onSome: (mirrored) => [mirrored],
+            }),
+      ),
       Match.when("text", () => [keptNode(node)]),
       Match.orElse(() => [
         kept(

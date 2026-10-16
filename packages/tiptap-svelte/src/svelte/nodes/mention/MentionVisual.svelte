@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BlobatarAvatar, FacehashAvatar, ReintersectMarkAvatar } from "@reintersect/ui";
+  import AppMentionMark from "./AppMentionMark.svelte";
   import { normalizeMentionType } from "./mentionType";
 
   interface Props {
@@ -37,6 +38,8 @@
   </span>
 {:else if type === "reintersect"}
   <ReintersectMarkAvatar class="size-6" />
+{:else if type === "app"}
+  <AppMentionMark installId={id} {imageUrl} size="row" />
 {:else}
   <span
     class="bg-muted text-muted-foreground flex size-6 shrink-0 select-none items-center justify-center rounded-md text-xs font-semibold"

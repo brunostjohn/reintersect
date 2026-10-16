@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Connection, ConnectionScope } from "@reintersect/backend/schema";
   import type { OwnedConnectionRow } from "$lib/components/connections";
+  import type { MyMcpConnectionRow } from "./types";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
@@ -21,6 +22,7 @@
     useConnectionCallbackToasts,
     useScopedConnections,
   } from "$lib/components/connections";
+  import DisconnectMcpServerDialog from "$lib/components/ui/settings/parts/organisation/integrations/mcpServers/DisconnectMcpServerDialog.svelte";
   import {
     gotoWithinSettings,
     navigateWithinSettings,
@@ -31,8 +33,11 @@
   import ConnectionRow from "./ConnectionRow.svelte";
   import ConnectionsError from "./ConnectionsError.svelte";
   import ConnectionsSkeleton from "./ConnectionsSkeleton.svelte";
+  import McpConnectionRow from "./McpConnectionRow.svelte";
+  import { isMcpConnection, withMcpConnections } from "./mcpConnectionRows";
   import OwnedConnectionNotices from "./OwnedConnectionNotices.svelte";
   import RemoveConnectionDialog from "./RemoveConnectionDialog.svelte";
+  import { useMyMcpConnections } from "./useMyMcpConnections.svelte";
 
   interface Props {
     connectionScope?: ConnectionScope;
@@ -46,6 +51,7 @@
   const z = useZero();
   // svelte-ignore state_referenced_locally
   const scoped = useScopedConnections(connectionScope);
+  const mcp = useMyMcpConnections(() => connectionScope === "member");
 
   const WORKSPACE_INTEGRATIONS_HREF = "/settings/workspace/integrations";
 
@@ -57,6 +63,8 @@
   let search = $state("");
   let removeTarget = $state<Connection | null>(null);
   let removeDialogOpen = $state(false);
+  let disconnectTarget = $state<MyMcpConnectionRow | null>(null);
+  let disconnectDialogOpen = $state(false);
   let reconnectTarget = $state<Connection | null>(null);
   let reconnectError = $state<string | null>(null);
 
@@ -84,11 +92,14 @@
   );
 
   const connections = $derived(
-    mergeConnections({
-      composio: connectionsInScope(connectionsQuery.data ?? [], connectionScope),
-      owned: scoped.owned,
-      workspaceIntegrations: scoped.workspaceIntegrations,
-    }),
+    withMcpConnections(
+      mergeConnections({
+        composio: connectionsInScope(connectionsQuery.data ?? [], connectionScope),
+        owned: scoped.owned,
+        workspaceIntegrations: scoped.workspaceIntegrations,
+      }),
+      mcp.rows,
+    ),
   );
 
   const visibleConnections = $derived.by(() => {
@@ -186,6 +197,24 @@
 
     await (isOwnedConnection(target) ? removeOwned(target) : removeComposio(target));
   };
+
+  const requestDisconnect = (connection: MyMcpConnectionRow) => {
+    disconnectTarget = connection;
+    disconnectDialogOpen = true;
+  };
+
+  const confirmDisconnect = () => {
+    const target = disconnectTarget;
+    if (!target) return;
+
+    disconnectDialogOpen = false;
+    mcp.disconnect(target);
+  };
+
+  const retryLoad = () => {
+    if (connectionsQuery.isError) void connectionsQuery.refetch();
+    if (mcp.failed) mcp.refetch();
+  };
 </script>
 
 {#if removeTarget}
@@ -193,6 +222,14 @@
     bind:open={removeDialogOpen}
     toolkitName={removeTarget.toolkitName}
     onConfirm={confirmRemove}
+  />
+{/if}
+
+{#if disconnectTarget}
+  <DisconnectMcpServerDialog
+    bind:open={disconnectDialogOpen}
+    name={disconnectTarget.toolkitName}
+    onConfirm={confirmDisconnect}
   />
 {/if}
 
@@ -241,9 +278,9 @@
 {/if}
 
 <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
-  {#if connectionsQuery.isError && connections.length === 0}
-    <ConnectionsError onRetry={() => connectionsQuery.refetch()} />
-  {:else if connectionsQuery.isPending && connections.length === 0}
+  {#if (connectionsQuery.isError || mcp.failed) && connections.length === 0}
+    <ConnectionsError onRetry={retryLoad} />
+  {:else if (connectionsQuery.isPending || mcp.loading) && connections.length === 0}
     <ConnectionsSkeleton />
   {:else if connections.length === 0}
     <div class="flex min-h-56 flex-col items-center justify-center px-6 text-center">
@@ -280,13 +317,17 @@
     </div>
   {:else}
     {#each visibleConnections as connection, index (connection.id)}
-      <ConnectionRow
-        {connection}
-        reconnecting={reconnectTarget?.id === connection.id}
-        onRequestRemove={requestRemove}
-        onRequestReconnect={(target) => void requestReconnect(target)}
-        onRequestManage={() => gotoWithinSettings(WORKSPACE_INTEGRATIONS_HREF)}
-      />
+      {#if isMcpConnection(connection)}
+        <McpConnectionRow {connection} onRequestDisconnect={requestDisconnect} />
+      {:else}
+        <ConnectionRow
+          {connection}
+          reconnecting={reconnectTarget?.id === connection.id}
+          onRequestRemove={requestRemove}
+          onRequestReconnect={(target) => void requestReconnect(target)}
+          onRequestManage={() => gotoWithinSettings(WORKSPACE_INTEGRATIONS_HREF)}
+        />
+      {/if}
       {#if index < visibleConnections.length - 1}
         <div class="border-t border-border/70"></div>
       {/if}

@@ -8,6 +8,11 @@
     LONG_DECISION_POST,
     LONG_DECISION_QUERY,
   } from "$lib/components/palette/answer/answerStoryFixtures";
+  import {
+    STORY_APP_OBJECT_HITS,
+    STORY_APP_OBJECT_QUERY,
+    STORY_PALETTE_APP_INSTALLS,
+  } from "./appObjectStoryFixtures";
   import CommandPalette from "./CommandPalette.svelte";
   import PaletteStoryFrame from "./PaletteStoryFrame.svelte";
   import { STORY_CALL_HITS } from "./storyFixtures";
@@ -285,6 +290,56 @@
 <Story asChild name="Question with a long decision answer on a phone" globals={phoneViewport}>
   <PaletteStoryFrame query={LONG_DECISION_QUERY} decision={LONG_DECISION_POST.currentDecision}>
     <CommandPalette answer={answerStore("populated", LONG_DECISION_ANSWER)} />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="App objects"
+  parameters={{ docs: { description: { story: "Objects an installed app pushed, with the app's icon. Objects from a removed install never show." } } }}
+  play={async () => {
+    await expect(await palette().findByText("Move invoices to the new billing ledger")).toBeVisible();
+    await expect(palette().getByText("Release gate for the EU region")).toBeVisible();
+    await expect(
+      palette().queryByText("Billing release from an app that was removed"),
+    ).not.toBeInTheDocument();
+  }}
+>
+  <PaletteStoryFrame
+    query={STORY_APP_OBJECT_QUERY}
+    hits={STORY_APP_OBJECT_HITS}
+    appInstalls={STORY_PALETTE_APP_INSTALLS}
+    zeroRows={false}
+  >
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story asChild name="App objects loading">
+  <PaletteStoryFrame
+    query={STORY_APP_OBJECT_QUERY}
+    meili="pending"
+    appInstalls={STORY_PALETTE_APP_INSTALLS}
+    zeroRows={false}
+  >
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="App objects with no matches"
+  play={async () => {
+    await expect(await palette().findByText(/No matches for/)).toBeVisible();
+  }}
+>
+  <PaletteStoryFrame
+    query="hubble release notes"
+    meili="empty"
+    appInstalls={STORY_PALETTE_APP_INSTALLS}
+    zeroRows={false}
+  >
+    <CommandPalette />
   </PaletteStoryFrame>
 </Story>
 

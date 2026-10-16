@@ -60,8 +60,10 @@ describe("reference kinds and providers", () => {
     const decodeProvider = Schema.decodeUnknownEither(ReferenceProviderSlugSchema);
 
     expect(decodeKind("web_page")._tag).toBe("Right");
+    expect(decodeKind("integration_item")._tag).toBe("Right");
     expect(decodeKind("workflow")._tag).toBe("Left");
     expect(decodeProvider("reintersect")._tag).toBe("Right");
+    expect(decodeProvider("integration")._tag).toBe("Right");
     expect(decodeProvider("slack")._tag).toBe("Left");
   });
 });

@@ -1,5 +1,6 @@
 import type { CallRingOutcome, MemberChatMessageKind } from "@reintersect/database/zero";
 import type { JSONContent } from "@tiptap/core";
+import type { InvokedBySource } from "$lib/components/circleChat/apps/invocations/invokedBy";
 import type { TrayFileSource } from "$lib/components/circleChat/rowContent";
 import type { CallSource, MemberSource } from "$lib/components/circleChat/rowSources";
 import type {
@@ -11,18 +12,22 @@ import type {
   ChatSystemRow,
   InlineReplyTarget,
 } from "$lib/components/circleChat/types";
+import type { HostedBlockSource } from "$lib/components/editor/adapters/integrationBlockRows";
 import type {
   DirectAgentReactionSource,
   MemberReactionActorSource,
 } from "$lib/components/reactions/reactionActors";
+import { m } from "@reintersect/copy/messages";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { plainTextFromContent, UPLOAD_NODE_TYPES } from "@reintersect/tiptap/isomorphic";
 import {
+  DmAppSystemDataSchema,
   DmCallSystemDataSchema,
   DmMoveLinkSystemDataSchema,
   DmSystemDataSchema,
 } from "@reintersect/zero/mutations";
 import { Array, Match, Option, Order, Predicate, pipe, Schema } from "effect";
+import { invokedByOf } from "$lib/components/circleChat/apps/invocations/invokedBy";
 import {
   contentText,
   isGifContent,
@@ -32,7 +37,20 @@ import {
 } from "$lib/components/circleChat/rowContent";
 import { chatAuthor, memberAuthor } from "$lib/components/circleChat/rowLabels";
 import { callHeadline } from "$lib/components/circleChat/rows";
+import { hostedIntegrationBlocksOf } from "$lib/components/editor/adapters/integrationBlockRows";
 import { groupDirectReactions } from "$lib/components/reactions/reactionActors";
+
+interface DmAppSource {
+  readonly id: string;
+  readonly name: string;
+  readonly iconAssetId?: string | null;
+}
+
+interface DmInvocationAppSource {
+  readonly app?: DmAppSource | null | undefined;
+}
+
+type DmInvocationSource = InvokedBySource & DmInvocationAppSource;
 
 export interface DmReplySource {
   readonly id: string;
@@ -40,6 +58,8 @@ export interface DmReplySource {
   readonly content: unknown;
   readonly fromMemberId: string;
   readonly fromMember?: MemberSource | null | undefined;
+  readonly systemData?: unknown;
+  readonly appInvocationResult?: DmInvocationAppSource | null | undefined;
 }
 
 export interface DmCallSource
@@ -69,6 +89,8 @@ export interface DmMessageSource {
   readonly attachments: ReadonlyArray<TrayFileSource>;
   readonly reactions: ReadonlyArray<MemberReactionActorSource>;
   readonly agentReactions?: ReadonlyArray<DirectAgentReactionSource> | undefined;
+  readonly appInvocationResult?: DmInvocationSource | null | undefined;
+  readonly integrationBlocks?: ReadonlyArray<HostedBlockSource> | undefined;
 }
 
 export interface DmRowContext {
@@ -80,6 +102,8 @@ const decodeCallData = Schema.decodeUnknownOption(DmCallSystemDataSchema);
 const decodeMoveRequestData = Schema.decodeUnknownOption(DmSystemDataSchema);
 
 const decodeMoveLinkData = Schema.decodeUnknownOption(DmMoveLinkSystemDataSchema);
+
+const decodeAppData = Schema.decodeUnknownOption(DmAppSystemDataSchema);
 
 const UPLOAD_TYPES: ReadonlySet<string> = new Set(UPLOAD_NODE_TYPES);
 
@@ -103,14 +127,11 @@ const withoutLinkedUploads = (node: JSONContent, linked: ReadonlySet<string>): J
         ),
       };
 
-interface DmAuthorOptions {
-  readonly kind?: MemberChatMessageKind;
-  readonly fromMemberId: string;
-  readonly fromMember?: MemberSource | null | undefined;
+interface DmAuthorOptions extends Omit<DmReplySource, "id" | "content"> {
   readonly viewerId: string;
 }
 
-const dmAuthor = ({ kind, fromMemberId, fromMember, viewerId }: DmAuthorOptions): ChatAuthor =>
+const senderAuthor = ({ kind, fromMemberId, fromMember, viewerId }: DmAuthorOptions) =>
   kind === "agent"
     ? chatAuthor({
         actor: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
@@ -118,6 +139,26 @@ const dmAuthor = ({ kind, fromMemberId, fromMember, viewerId }: DmAuthorOptions)
         viewerId,
       })
     : memberAuthor(fromMember, { memberId: fromMemberId, viewerId });
+
+const dmAuthor = (options: DmAuthorOptions): ChatAuthor =>
+  Option.match(decodeAppData(options.systemData), {
+    onNone: () => senderAuthor(options),
+    onSome: ({ appId, installId }) =>
+      chatAuthor({
+        actor: {
+          id: installId,
+          kind: "app",
+          appInstall: {
+            app: options.appInvocationResult?.app ?? {
+              id: appId,
+              name: m.chat_app_actions_unknown_app(),
+            },
+          },
+        },
+        fallbackId: installId,
+        viewerId: options.viewerId,
+      }),
+  });
 
 const dmReplyTarget = (message: DmMessageSource, viewerId: string) =>
   pipe(
@@ -168,6 +209,8 @@ export const dmMessageRow = (
     proactive: null,
     hint: null,
     run: null,
+    invocation: invokedByOf(message.appInvocationResult, viewerId),
+    integrationBlocks: hostedIntegrationBlocksOf(message),
   };
 };
 
@@ -248,8 +291,11 @@ export const isMemberMessage = ({ author }: ChatMessageRow) => author.identity.k
 
 const MESSAGE_KINDS: ReadonlySet<MemberChatMessageKind> = new Set(["message", "agent"]);
 
+const isMessageRow = ({ kind, systemData }: DmMessageSource) =>
+  MESSAGE_KINDS.has(kind) || Option.isSome(decodeAppData(systemData));
+
 export const dmChatRow = (message: DmMessageSource, context: DmRowContext): ChatRow =>
-  MESSAGE_KINDS.has(message.kind) ? dmMessageRow(message, context) : dmSystemRow(message, context);
+  isMessageRow(message) ? dmMessageRow(message, context) : dmSystemRow(message, context);
 
 const chronological = Order.combine(
   Order.mapInput(Order.number, ({ createdAt }: DmMessageSource) => createdAt),

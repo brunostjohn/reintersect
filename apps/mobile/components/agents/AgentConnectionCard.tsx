@@ -1,11 +1,13 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { ClientTools } from "@reintersect/background-jobs/ai/clientTools";
 import { m } from "@reintersect/copy/messages";
-import { cn, Text } from "@reintersect/ui-react-native";
+import { Text } from "@reintersect/ui-react-native";
 import { captureException } from "@sentry/react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { AgentPill } from "@/components/agents/AgentPill";
+import { McpConnectionRequestCard } from "@/components/agents/connectors/McpConnectionRequestCard";
 import { ToolkitLogo } from "@/components/brand/ToolkitLogo";
 import { useToolkitName } from "@/hooks/agents/useToolkitName";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
@@ -17,42 +19,16 @@ type CreateConnectionPart = Extract<
   { type: "tool-createConnection" }
 >;
 
-interface PillProps {
-  label: string;
-  primary?: boolean;
-  disabled: boolean;
-  onPress: () => void;
-}
-
-const Pill = ({ label, primary = false, disabled, onPress }: PillProps) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityState={{ disabled }}
-    disabled={disabled}
-    onPress={onPress}
-    className={cn(
-      "h-9 justify-center rounded-full px-4",
-      primary ? "bg-primary active:opacity-80" : "active:bg-accent",
-      disabled && "opacity-40",
-    )}
-  >
-    <Text
-      className={cn(
-        "font-medium text-[15px]",
-        primary ? "text-primary-foreground" : "text-foreground",
-      )}
-    >
-      {label}
-    </Text>
-  </Pressable>
-);
-
 export interface AgentConnectionCardProps {
   part: CreateConnectionPart;
+  conversationId: string;
   onCancel: (output: ClientTools["createConnection"]["output"]) => Promise<void>;
 }
 
-export const AgentConnectionCard = ({ part, onCancel }: AgentConnectionCardProps) => {
+const AppConnectionCard = ({
+  part,
+  onCancel,
+}: Omit<AgentConnectionCardProps, "conversationId">) => {
   const router = useRouter();
   const noun = useAgentNoun();
   const [busy, setBusy] = useState(false);
@@ -98,16 +74,41 @@ export const AgentConnectionCard = ({ part, onCancel }: AgentConnectionCardProps
         </Text>
       ) : null}
       <View className="flex-row items-center gap-2">
-        <Pill
-          primary
+        <AgentPill
+          tone="primary"
           label={m.common_actions_connect()}
           disabled={busy}
           onPress={() =>
             router.push({ pathname: "/settings/agents/connectors", params: { toolkitSlug } })
           }
         />
-        <Pill label={m.common_actions_cancel()} disabled={busy} onPress={() => void cancel()} />
+        <AgentPill
+          label={m.common_actions_cancel()}
+          disabled={busy}
+          onPress={() => void cancel()}
+        />
       </View>
     </View>
+  );
+};
+
+export const AgentConnectionCard = ({
+  part,
+  conversationId,
+  onCancel,
+}: AgentConnectionCardProps) => {
+  const connectorId = part.state === "input-available" ? part.input.connectorId : undefined;
+
+  if (part.state !== "input-available" || connectorId === undefined)
+    return <AppConnectionCard part={part} onCancel={onCancel} />;
+  return (
+    <McpConnectionRequestCard
+      input={part.input}
+      connectorId={connectorId}
+      requiredScope={part.input.scope}
+      conversationId={conversationId}
+      toolCallId={part.toolCallId}
+      onCancel={onCancel}
+    />
   );
 };

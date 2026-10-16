@@ -21,7 +21,7 @@ export const referencedFileIds = (document: unknown) =>
     ),
   );
 
-const VIEW_FILE_INCLUDE = {
+export const VIEW_FILE_INCLUDE = {
   member: { select: { organizationId: true } },
   videoAsset: {
     select: {

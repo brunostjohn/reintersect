@@ -494,7 +494,12 @@ Tools that honour it:
 
 **The one exception.** Connected accounts are read and written through the triggering member's own
 Composio session, so a connection read can surface something not everyone in the circle could
-see. This is accepted by product decision.
+see. This is accepted by product decision. It stops at Connect: in a connected circle the turn gets
+no personal connections at all. `loadCircleAgentConnections` builds the connected-app tools from the
+workspace's Composio session only (`buildWorkspaceComposioTools`, `ai/dualComposio/workspaceTools.ts`),
+and `loadIntegrationAgentTools` runs with `personalConnections: false`, which leaves out every MCP
+connector tool (each one runs on the member's own MCP connection). App tools from workspace
+installs stay.
 
 **Connected circles.** A circle shared through [Connect](/architecture/connect) holds content from
 another organisation, so a turn there reads less, and what it reads holds only what the other

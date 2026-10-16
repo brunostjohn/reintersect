@@ -4,6 +4,7 @@
   import BlobatarAvatar from "@reintersect/ui/components/BlobatarAvatar";
   import ReintersectMark from "@reintersect/ui/components/ReintersectMark";
   import { cn } from "@reintersect/ui/utils";
+  import AppMentionMark from "./AppMentionMark.svelte";
   import { useMentionDataAdapter } from "./dataAdapter";
   import { normalizeMentionType } from "./mentionType";
   import PostMentionChip from "./PostMentionChip.svelte";
@@ -67,6 +68,8 @@
     <BlobatarAvatar id={id ?? ""} class="size-3.5 shrink-0" />
   {:else if type === "reintersect"}
     <ReintersectMark class="size-3.5 shrink-0" />
+  {:else if type === "app"}
+    <AppMentionMark installId={id ?? ""} size="chip" />
   {:else}
     <span
       class="flex size-3.5 shrink-0 select-none items-center justify-center bg-transparent text-[0.9em] leading-none"

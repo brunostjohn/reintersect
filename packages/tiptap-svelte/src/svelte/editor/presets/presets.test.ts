@@ -3,10 +3,12 @@
 import type { Schema } from "@tiptap/pm/model";
 import {
   getBaseExtensions,
+  INTEGRATION_BLOCK,
   TABLE_NODE_TYPES,
   TiptapContentTypeSchema,
 } from "@reintersect/tiptap/isomorphic";
 import { flattenExtensions, getSchema } from "@tiptap/core";
+import { Option } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { getPresetExtensions } from "./presets";
 
@@ -42,6 +44,17 @@ const tableSpecs = (schema: Schema) =>
       : [];
   });
 
+const integrationBlockSpec = (schema: Schema) =>
+  Option.map(Option.fromNullable(schema.nodes[INTEGRATION_BLOCK]?.spec), (spec) => ({
+    group: spec.group,
+    atom: spec.atom,
+    selectable: spec.selectable,
+    draggable: spec.draggable,
+    attrs: Object.fromEntries(
+      Object.entries(spec.attrs ?? {}).map(([key, attr]) => [key, attr.default]),
+    ),
+  }));
+
 describe("editor presets", () => {
   it.each(TiptapContentTypeSchema.literals)(
     "passes onEmptyEscape through the %s preset",
@@ -64,6 +77,16 @@ describe("editor presets", () => {
       const base = getSchema(getBaseExtensions({ type }));
 
       expect(preset.nodes.agentBlock !== undefined).toBe(base.nodes.agentBlock !== undefined);
+    },
+  );
+
+  it.each(TiptapContentTypeSchema.literals)(
+    "matches the base schema's integration block spec in the %s preset",
+    (type) => {
+      const preset = getSchema(getPresetExtensions(type, new Map(), {}));
+      const base = getSchema(getBaseExtensions({ type }));
+
+      expect(integrationBlockSpec(preset)).toEqual(integrationBlockSpec(base));
     },
   );
 
@@ -146,6 +169,29 @@ describe("editor presets", () => {
 
     expect(tableSpecs(getSchema(extensions))).toEqual([]);
     expect(extensions.map(({ name }) => name)).not.toContain("tablePaste");
+  });
+
+  it.each(["posts", "comments", "messages"] as const)(
+    "registers the integration block as a non-editable atom in the %s preset",
+    (type) => {
+      const schema = getSchema(getPresetExtensions(type, new Map(), { allowUploads: false }));
+
+      expect(Option.getOrThrow(integrationBlockSpec(schema))).toMatchObject({
+        group: "block",
+        atom: true,
+        selectable: false,
+        draggable: false,
+      });
+    },
+  );
+
+  it("keeps the integration block out of a comments preset that turns it off", () => {
+    const schema = getSchema(
+      getPresetExtensions("comments", new Map(), { allowUploads: false, integrationBlocks: false }),
+    );
+
+    expect(Option.isNone(integrationBlockSpec(schema))).toBe(true);
+    expect(schema.nodes.externalReference).toBeDefined();
   });
 
   it("registers the agent block in the comments preset without uploads", () => {

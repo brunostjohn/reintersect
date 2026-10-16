@@ -3,7 +3,11 @@ import type { GranolaNotePointer } from "@reintersect/effect/schema";
 import type { GranolaNoteSummary } from "@reintersect/effect/services";
 import { IntegrationProvider, PrismaService } from "@reintersect/database";
 import { granolaNoteRef } from "@reintersect/effect/schema";
-import { GRANOLA_POLL_INTERVAL, GranolaClient } from "@reintersect/effect/services";
+import {
+  GRANOLA_POLL_INTERVAL,
+  GranolaClient,
+  openIntegrationSecrets,
+} from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Option, Order, Redacted, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
@@ -92,6 +96,10 @@ const pollGranolaIntegration = Effect.fn("memory.pollGranolaNotes.integration")(
     Option.fromNullable(specifics.value.pollCursorAt),
     () => new Date(now - Duration.toMillis(GRANOLA_POLL_INTERVAL)),
   );
+  const { accessToken } = yield* openIntegrationSecrets(
+    { tier: "workspace", ownerId: organizationId, provider: "Granola" },
+    { accessToken: specifics.value.accessToken },
+  );
   const refused = recordConnectorAuthFailure({ organizationId, provider: "Granola" }).pipe(
     Effect.andThen(
       Effect.logWarning("Stopped polling a Granola workspace that refused its key", {
@@ -102,7 +110,7 @@ const pollGranolaIntegration = Effect.fn("memory.pollGranolaNotes.integration")(
     Effect.as(Array.empty<GranolaNoteSummary>()),
   );
   const notes = yield* readPolledNotes({
-    apiKey: Redacted.make(specifics.value.accessToken),
+    apiKey: Redacted.make(accessToken),
     updatedAfter: since.toISOString(),
   }).pipe(
     Effect.catchTags({

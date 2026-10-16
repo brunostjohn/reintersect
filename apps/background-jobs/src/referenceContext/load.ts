@@ -188,9 +188,11 @@ export const loadReferenceContext = Effect.fn("referenceContext.load")(function*
   const record = yield* db.connectorResource
     .findUnique({
       where: { organizationId_externalRef: { organizationId: team.orgId, externalRef } },
-      select: REFERENCE_RECORD_SELECT,
+      select: { ...REFERENCE_RECORD_SELECT, restricted: true },
     })
-    .pipe(Effect.map(Option.fromNullable));
+    .pipe(
+      Effect.map((row) => Option.filter(Option.fromNullable(row), ({ restricted }) => !restricted)),
+    );
   const rendered = yield* renderHostTranscript({ host, sharedOnly: connected });
 
   if (Option.isNone(record) || Option.isNone(rendered)) {

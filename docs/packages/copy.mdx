@@ -9,6 +9,14 @@ description: "Reference notes for the app copy catalog and audit in the @reinter
 
 Messages are split into one JSON file per app area and one per category of common phrase; the key prefix equals the file stem (`settings_workspace_*` in `settings-workspace.json`). `messages/README.md` lists every file, the key conventions, and the ICU rules that matter in practice: interpolate `{count}` inside plural branches, never use exact matches, keep the visible characters exact, and keep keys unique across files because the plugin silently lets the last file win.
 
+The app platform has its own areas: `apps` (Settings → Developer → Apps, the playground),
+`apps-install` (install, reconsent and publish review pages), `integration-blocks`,
+`integration-blocks-frame`, `integration-blocks-data` and `integration-blocks-interactive` (host chrome
+around and inside app blocks), `integration-references` (app reference chips and cards),
+`mcp-connectors` (MCP servers in workspace settings and connect cards) and `agent-approvals` (agent
+approval and input cards). App-provided text never goes through the catalog; only Reintersect's own
+chrome does.
+
 The catalog uses `@inlang/plugin-icu1`, loaded from the package's own `node_modules` path so compiles never fetch from a CDN. Locale detection is `baseLocale` only; nothing touches routes, cookies or storage.
 
 ## Compiled output
