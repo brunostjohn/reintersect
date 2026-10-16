@@ -3306,7 +3306,11 @@ the worker reports as failed (`wakeFailedAt`) re-enables Wake with a toast. `age
 written on a stored diff.
 
 Hovering a line number shows the gutter "+" (on touch screens, tapping the line number does the
-same) and opens `ReviewCommentForm` under that line. A saved comment becomes a `ReviewComment` in
+same) and opens `ReviewCommentForm` under that line. `CodeView` commits the selected range after
+`onGutterUtilityClick` returns, so `draftFromRange` clears the selection in a microtask. Clearing
+it inside the callback leaves the gutter pinned to the first commented line. Members can queue
+multiple comments on the same file or line, up to the existing 100 unsent comments per conversation.
+A saved comment becomes a `ReviewComment` in
 `ReviewComments`, which `Conversation.svelte` provides per conversation. Unsent comments are server
 state: the store reads `queries.reviewComments.forConversation({ conversationId })` and writes
 through `mutators.reviewComment.add`, `edit` and `remove`, so they survive a reload, a sleeping or

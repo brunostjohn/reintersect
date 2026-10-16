@@ -89,7 +89,7 @@
     const startLine = sameSide ? Math.min(range.start, range.end) : range.end;
 
     onDraft(path, { side, startLine, endLine: Math.max(range.start, range.end, startLine) });
-    view?.clearSelectedLines();
+    queueMicrotask(() => view?.clearSelectedLines());
   };
 
   const loadDiffFiles = (fileDiff: { readonly name: string }) => {

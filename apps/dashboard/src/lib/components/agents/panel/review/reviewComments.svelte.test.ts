@@ -137,41 +137,87 @@ describe("ReviewComments", () => {
     expect(seen).toStrictEqual([[], ["From my phone."], ["From my phone.", "From this laptop."]]);
   });
 
-  it("edits and deletes comments without touching the others", () => {
+  it.each([
+    { location: "different lines in the same file", lines: [4, 9, 14] },
+    { location: "the same file and line", lines: [4, 4, 4] },
+  ])("keeps multiple comments on $location", ({ lines }) => {
+    const { comments } = store();
+    const added = lines.map((line) => comments.add(input({ startLine: line, endLine: line })));
+
+    expect(added).not.toContain(undefined);
+    expect(new Set(added.map((comment) => comment?.id)).size).toBe(3);
+    expect(comments.items).toStrictEqual(added);
+    expect(synced.rows).toStrictEqual(added);
+    expect(sent).toHaveBeenCalledTimes(3);
+  });
+
+  it("independently edits and removes comments on the same file and line", () => {
     const { comments } = store();
     const first = comments.add(input());
-    const second = comments.add(input({ startLine: 9, endLine: 9 }));
+    const second = comments.add(input({ body: "A second comment." }));
+    const third = comments.add(input({ body: "A third comment." }));
 
-    if (first === undefined || second === undefined) throw new Error("comments were not added");
+    if (first === undefined || second === undefined || third === undefined)
+      throw new Error("comments were not added");
 
     comments.update(first.id, " Keep it, but rename it. ");
-    comments.update(second.id, "   ");
+
+    expect(comments.items).toStrictEqual([
+      { ...first, body: "Keep it, but rename it." },
+      second,
+      third,
+    ]);
+
+    comments.update(second.id, " A second thought. ");
+    comments.update(third.id, "   ");
+
+    expect(comments.items).toStrictEqual([
+      { ...first, body: "Keep it, but rename it." },
+      { ...second, body: "A second thought." },
+      third,
+    ]);
+    expect(sent).not.toHaveBeenCalledWith(mutators.reviewComment.edit, {
+      id: third.id,
+      body: "",
+    });
+
     comments.remove(second.id);
 
-    expect(comments.items.map(({ body }) => body)).toStrictEqual(["Keep it, but rename it."]);
-    expect(sent).not.toHaveBeenCalledWith(mutators.reviewComment.edit, {
-      id: second.id,
-      body: "",
+    expect(comments.items).toStrictEqual([{ ...first, body: "Keep it, but rename it." }, third]);
+    expect(sent).toHaveBeenLastCalledWith(mutators.reviewComment.remove, {
+      ids: [second.id],
+    });
+
+    comments.remove(first.id);
+
+    expect(comments.items).toStrictEqual([third]);
+    expect(sent).toHaveBeenLastCalledWith(mutators.reviewComment.remove, {
+      ids: [first.id],
     });
   });
 
-  it("holds comments back while a message sends and shows them again when sending fails", () => {
+  it("takes and restores every comment on the same file and line when sending fails", () => {
     const { comments } = store();
-
-    comments.add(input());
-    comments.add(input({ startLine: 9, endLine: 9 }));
+    const added = [
+      comments.add(input()),
+      comments.add(input({ body: "A second comment." })),
+      comments.add(input({ body: "A third comment." })),
+    ];
 
     const taken = comments.take();
 
-    expect(taken).toHaveLength(2);
+    expect(taken).toHaveLength(3);
+    expect(taken).toStrictEqual(added);
     expect(comments.items).toStrictEqual([]);
     expect(comments.take()).toStrictEqual([]);
-    expect(synced.rows).toHaveLength(2);
+    expect(synced.rows).toStrictEqual(added);
 
     comments.restore(taken);
     comments.restore(taken);
 
-    expect(comments.items).toStrictEqual(taken);
+    expect(comments.items).toStrictEqual(added);
+    expect(comments.take()).toStrictEqual(taken);
+    expect(sent).toHaveBeenCalledTimes(3);
   });
 
   it("deletes comments once their message is sent and keeps one that arrived meanwhile", async () => {

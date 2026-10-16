@@ -16,14 +16,14 @@
     scenario?: ReviewStoryScenario;
     canWrite?: boolean;
     width?: number;
-    withComment?: boolean;
+    commentCount?: number;
   }
 
   const {
     scenario = "populated",
     canWrite = true,
     width = 900,
-    withComment = false,
+    commentCount = 0,
   }: Props = $props();
 
   const STORY_SANDBOX_STATES: Partial<Record<ReviewStoryScenario, string>> = {
@@ -40,7 +40,13 @@
   setQueryClientContext(new QueryClient());
   setContext(Symbol.for("zero-mutation-reporter"), () => undefined);
   let savedComments = $state.raw<ReadonlyArray<ReviewComment>>(
-    untrack(() => withComment) ? [STORY_REVIEW_COMMENT] : [],
+    untrack(() =>
+      Array.from({ length: commentCount }, (_entry, index) => ({
+        ...STORY_REVIEW_COMMENT,
+        id: `${STORY_REVIEW_COMMENT.id}-${index}`,
+        body: index === 0 ? STORY_REVIEW_COMMENT.body : `Another comment on this line (${index}).`,
+      })),
+    ),
   );
 
   setStoryZero(
