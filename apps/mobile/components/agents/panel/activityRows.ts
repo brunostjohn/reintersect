@@ -87,16 +87,18 @@ export const taskOutputTarget = (task: ConversationTask): TaskOutputTarget | und
       taskId: task.id,
     })),
     Match.when("Command", () =>
-      Option.getOrUndefined(
-        Option.map(
-          Option.fromNullable(task.commandId),
-          (commandId): TaskOutputTarget => ({
-            kind: "commandOutput",
-            conversationId: task.conversationId,
-            commandId,
-          }),
-        ),
-      ),
+      Option.match(Option.fromNullable(task.commandId), {
+        onNone: (): TaskOutputTarget => ({
+          kind: "taskOutput",
+          conversationId: task.conversationId,
+          taskId: task.id,
+        }),
+        onSome: (commandId): TaskOutputTarget => ({
+          kind: "commandOutput",
+          conversationId: task.conversationId,
+          commandId,
+        }),
+      }),
     ),
     Match.orElse(() => undefined),
   );

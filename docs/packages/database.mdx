@@ -101,7 +101,9 @@ Package exports include:
 - `@reintersect/database/agentTranscript`: the pure fold that turns an assistant reply's parts into
   the [transcript tier](#agent-transcript-tiers) rows, with its key helpers and part predicates,
   and the classifiers and parsers for Claude Code and Codex parts
-  ([Harness parts in the transcript](#harness-parts-in-the-transcript))
+  ([Harness parts in the transcript](#harness-parts-in-the-transcript)). `commandWaits` classifies
+  explicit GitHub CLI watches and shell sleeps, including polling loops, for the worker and the
+  dashboard. It tokenizes shell words rather than matching quoted examples or heredoc bodies.
 - `@reintersect/database/agentTranscript/prisma`: the server-only Prisma adapters for those rows
   (create and update mappers, includes, reassembly, and the direct-write helpers)
 - `@reintersect/database/localModelCredentials`: `readLocalModelCredentials`, a plain async reader
@@ -369,9 +371,9 @@ delete, so deleting a `VideoAsset` removes its cues and reactions. `VideoAsset` 
 
 ## Agent conversation tasks
 
-`MemberAgentConversationTask` in `agents.prisma` is the single row for every piece of background
+`MemberAgentConversationTask` in `agents.prisma` is the single row for every piece of tracked
 work a conversation owns, whatever started it. `kind` is `AgentTaskKind` (`Command`,
-`RepositorySetup`, or, for harness conversations, `Subagent`, `BackgroundCommand`, and `Monitor`);
+`RepositorySetup`, `Subagent`, `BackgroundCommand`, or `Monitor`);
 `state` is `AgentTaskState` (`Running`, `Completed`, `Failed`, `Cancelled`, or `Lost`). It links
 optionally to the command it wraps (`commandId`, unique, `SetNull`), to the repository it set up
 (`repositoryId`), and to the member who started it (`initiatedByMemberId`, relation
@@ -454,6 +456,15 @@ command's output is appended to `MemberAgentConversationTaskOutputChunk` (`strea
 same shape as `MemberAgentConversationCodingCommandOutputChunk`), unique on `(taskId, cursor)`,
 cascading with the task, and excluded from Zero sync; the dashboard pages it through a backend route
 instead. A subagent's transcript is its child conversation (`subagentConversationId`).
+
+Native foreground shell watches also write `Monitor` rows; other non-read foreground commands
+write `Command` rows without a `commandId`. Both use the transcript tool's `toolCallId`, start when
+the call arrives, and settle on its final result or turn reconciliation. Completed output is
+redacted and stored in task output chunks. Pure read, list, and search commands do not add task
+rows. A Claude Code command promoted to the background keeps its row and adopts the reported
+background task's kind, id, and output stream. The dashboard uses the existing monitor step and
+waiting footer while a watch call remains open; streaming text, approvals, or unrelated active
+tools still suppress the footer. Mobile uses the same waiting distinction.
 
 `MemberAgentConversationHarnessSession` holds one Claude Code or Codex session per conversation,
 keyed by `conversationId` (cascade) and excluded from Zero sync. `harnessSessionId` (a cuid, unique)

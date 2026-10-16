@@ -27,10 +27,11 @@ interface AgentTurnWaitingProps {
 export const AgentTurnWaiting = ({ live, working, onStop }: AgentTurnWaitingProps) => {
   const panel = useAgentPanel();
   const parts = live?.parts ?? NO_PARTS;
+  const running = runningTasks(panel?.activity.tasks ?? []);
   const holders = waitingHolders({
     turnLive: working,
-    partOpen: livePartOpen(parts),
-    running: runningTasks(panel?.activity.tasks ?? []),
+    partOpen: livePartOpen(parts, running),
+    running,
   });
   const holding = holders.length > 0;
   const delay = betweenSteps(parts) ? STEP_GAP_REVEAL_DELAY_MS : WAITING_REVEAL_DELAY_MS;

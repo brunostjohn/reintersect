@@ -65,7 +65,7 @@
   const waitingHolders = $derived(
     turnWaitingHolders({
       turnLive: turn.turnActive && core.turnPhase === "working",
-      partOpen: () => turnPartOpen({ turn, tailRows: core.turns.tailRows }),
+      partOpen: (holders) => turnPartOpen({ turn, tailRows: core.turns.tailRows }, holders),
       tasks: conversationActivity?.tasks ?? [],
     }),
   );

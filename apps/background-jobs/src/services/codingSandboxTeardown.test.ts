@@ -221,7 +221,8 @@ describe("teardownCodingSandbox", () => {
       expect(fixture.taskUpdates).toContainEqual({
         where: {
           conversationId: "conversation-1",
-          kind: { in: ["Subagent", "BackgroundCommand", "Monitor"] },
+          commandId: null,
+          kind: { in: ["Subagent", "BackgroundCommand", "Monitor", "Command"] },
           state: "Running",
         },
         data: { state: "Lost", finishedAt: expect.any(Date) },

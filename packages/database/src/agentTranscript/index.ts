@@ -76,6 +76,7 @@ export {
   RETIRED_CODING_TOOL_NAMES,
   type RetiredCodingToolName,
 } from "#agentTranscript/codingToolNames";
+export { commandWaits } from "#agentTranscript/commandWaits";
 export { TOOL_OUTPUT_PREVIEW_MAX_LENGTH } from "#agentTranscript/connectorOutput";
 export {
   contentLines,

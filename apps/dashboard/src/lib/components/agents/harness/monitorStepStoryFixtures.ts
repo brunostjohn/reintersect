@@ -24,6 +24,14 @@ export const MONITOR_PART = {
   output: { taskId: "bfrk3r0na" },
 };
 
+export const FOREGROUND_MONITOR_PART = {
+  type: "tool-bash",
+  toolCallId: TOOL_CALL_ID,
+  state: "input-available",
+  providerExecuted: true,
+  input: MONITOR_PART.input,
+};
+
 const monitorRow = (fields: TaskFields) => [
   conversationTask({
     id: "task-pr-checks",

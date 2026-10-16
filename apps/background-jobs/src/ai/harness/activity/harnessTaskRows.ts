@@ -12,7 +12,12 @@ import {
   AGENT_TASK_SUMMARY_LIMIT,
 } from "#exports/services/agentTasks";
 
-const HARNESS_TASK_KINDS: HarnessTaskKind[] = ["Subagent", "BackgroundCommand", "Monitor"];
+const HARNESS_TASK_KINDS: HarnessTaskKind[] = [
+  "Subagent",
+  "BackgroundCommand",
+  "Monitor",
+  "Command",
+];
 
 interface UpsertHarnessTaskOptions {
   readonly conversationId: string;
@@ -50,6 +55,7 @@ export const upsertHarnessTask = Effect.fn("harness.activity.upsertTask")(functi
       toolCallId,
       assistantMessageId,
       kind,
+      commandId: null,
       description: description.slice(0, AGENT_TASK_DESCRIPTION_LIMIT),
       startedAt,
       ...agent,
@@ -111,6 +117,23 @@ export const summarizeHarnessTask = Effect.fn("harness.activity.summarizeTask")(
   });
 });
 
+interface UpdateHarnessTaskKindOptions {
+  readonly rowId: string;
+  readonly kind: HarnessTaskKind;
+}
+
+export const updateHarnessTaskKind = Effect.fn("harness.activity.updateTaskKind")(function* ({
+  rowId,
+  kind,
+}: UpdateHarnessTaskKindOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversationTask.updateMany({
+    where: { id: rowId, state: "Running", commandId: null },
+    data: { kind },
+  });
+});
+
 export const writeHarnessTaskActivity = Effect.fn("harness.activity.writeActivity")(function* ({
   rowId,
   activity,
@@ -156,7 +179,7 @@ export const settleRunningHarnessTasks = Effect.fn("harness.activity.settleRunni
 
   const finishedAt = new Date(yield* Clock.currentTimeMillis);
   const settled = yield* db.memberAgentConversationTask.updateMany({
-    where: { conversationId, kind: { in: HARNESS_TASK_KINDS }, state: "Running" },
+    where: { conversationId, kind: { in: HARNESS_TASK_KINDS }, state: "Running", commandId: null },
     data: { state, finishedAt },
   });
 

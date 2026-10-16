@@ -6,7 +6,7 @@ import type {
 } from "./harnessTaskEvents";
 import type { HarnessActivityContext, HarnessActivityServices, HarnessToolCall } from "./types";
 import { Array, Effect, HashMap, Match, Option, Predicate, Ref, Schema } from "effect";
-import { noteTaskActivity, updateTask } from "./harnessActivityFlush";
+import { bestEffort, noteTaskActivity, updateTask } from "./harnessActivityFlush";
 import { findTask } from "./harnessActivityState";
 import {
   recordCodexChild,
@@ -14,12 +14,14 @@ import {
   recordCodexChildStatus,
 } from "./harnessCodexChild";
 import { newCodexChild } from "./harnessCodexTranscript";
+import { noteForegroundCommand } from "./harnessForegroundCommand";
 import { noteSentMessage, SEND_MESSAGE_TOOL_NAME } from "./harnessSendMessage";
 import { transcribeSubagentMessage } from "./harnessSubagentParts";
 import { ToolUseBlock } from "./harnessSubagentTools";
 import { recordTaskNotification, recordTaskUpdated } from "./harnessTaskEnd";
 import { harnessTaskKind, MONITOR_TOOL_NAME, monitorDescription } from "./harnessTaskEvents";
 import { claudeTaskOutputPath, emptyTaskOutput } from "./harnessTaskOutput";
+import { updateHarnessTaskKind } from "./harnessTaskRows";
 import { adoptAgentTask, resumeTask, trackTask } from "./harnessTaskTracking";
 import { recordHarnessWait } from "./harnessTurnWait";
 
@@ -34,7 +36,8 @@ const noteMonitorCall = (
 export const noteToolCall = (context: HarnessActivityContext, call: HarnessToolCall) =>
   Effect.if(call.toolName === SEND_MESSAGE_TOOL_NAME, {
     onTrue: () => noteSentMessage(context, call),
-    onFalse: () => Effect.asVoid(noteMonitorCall(context, call)),
+    onFalse: () =>
+      noteMonitorCall(context, call).pipe(Effect.zipRight(noteForegroundCommand(context, call))),
   });
 
 const subagentToolCalls = ({ message }: SubagentMessageEvent) =>
@@ -93,12 +96,30 @@ const recordStarted = (context: HarnessActivityContext, event: TaskStartedEvent)
 
     if (kind === "Subagent") return yield* recordSubagentStarted(context, { event, toolCallId });
 
-    const known = HashMap.has(yield* Ref.get(context.tasks), toolCallId);
+    const known = HashMap.get(yield* Ref.get(context.tasks), toolCallId);
+    const output = Option.some(
+      emptyTaskOutput(claudeTaskOutputPath({ sessionId: event.session_id, taskId: event.task_id })),
+    ).pipe(Option.filter(() => event.task_type === "local_bash"));
 
-    if (known) {
+    if (Option.isSome(known)) {
+      if (Option.isSome(known.value.end)) return;
+
+      yield* updateHarnessTaskKind({ rowId: known.value.rowId, kind }).pipe(
+        bestEffort("Failed to update a harness task's kind", {
+          conversationId: context.options.conversationId,
+          taskId: known.value.rowId,
+        }),
+        Effect.when(() => known.value.kind !== kind),
+      );
+
       return yield* updateTask(context, {
         toolCallId,
-        update: (task) => ({ ...task, taskId: Option.some(event.task_id) }),
+        update: (task) => ({
+          ...task,
+          kind,
+          taskId: Option.some(event.task_id),
+          output: Option.orElse(task.output, () => output),
+        }),
       });
     }
 
@@ -110,11 +131,7 @@ const recordStarted = (context: HarnessActivityContext, event: TaskStartedEvent)
         Option.flatten(HashMap.get(monitorCalls, toolCallId)),
         () => event.description,
       ),
-      output: Option.some(
-        emptyTaskOutput(
-          claudeTaskOutputPath({ sessionId: event.session_id, taskId: event.task_id }),
-        ),
-      ).pipe(Option.filter(() => event.task_type === "local_bash")),
+      output,
       codex: Option.none(),
       prompt: Option.none(),
     });

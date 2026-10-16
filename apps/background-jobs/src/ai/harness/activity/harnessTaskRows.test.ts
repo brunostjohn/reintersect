@@ -40,53 +40,56 @@ const task = (conversationId: string, toolCallId: string, kind: HarnessTaskKind)
   });
 
 describe("harness task rows", () => {
-  it.effect("keeps one row per tool call and stores its output", () =>
-    Effect.gen(function* () {
-      const db = yield* PrismaService;
+  it.effect.each(["Subagent", "Command"] as const)(
+    "keeps one %s row per tool call and stores its output",
+    (kind) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
 
-      const { id: conversationId } = yield* seedConversation;
-      const rowId = yield* task(conversationId, "toolu_a", "Subagent");
-      const again = yield* task(conversationId, "toolu_a", "Subagent");
+        const { id: conversationId } = yield* seedConversation;
+        const rowId = yield* task(conversationId, "toolu_a", kind);
+        const again = yield* task(conversationId, "toolu_a", kind);
 
-      yield* appendHarnessTaskOutput({
-        rowId,
-        chunks: [
-          { cursor: 1, content: "tick 1\n" },
-          { cursor: 2, content: "tick 2\n" },
-        ],
-      });
-      yield* writeHarnessTaskActivity({ rowId, activity: "Reading the README" });
-      yield* endHarnessTask({
-        rowId,
-        state: "Completed",
-        finishedAt: new Date("2026-09-30T16:50:28.603Z"),
-        summary: Option.some("Three entries."),
-        activity: Option.some("Writing the summary"),
-      });
-      yield* summarizeHarnessTask({ rowId, summary: "Three entries, one visible." });
+        yield* appendHarnessTaskOutput({
+          rowId,
+          chunks: [
+            { cursor: 1, content: "tick 1\n" },
+            { cursor: 2, content: "tick 2\n" },
+          ],
+        });
+        yield* writeHarnessTaskActivity({ rowId, activity: "Reading the README" });
+        yield* endHarnessTask({
+          rowId,
+          state: "Completed",
+          finishedAt: new Date("2026-09-30T16:50:28.603Z"),
+          summary: Option.some("Three entries."),
+          activity: Option.some("Writing the summary"),
+        });
+        yield* summarizeHarnessTask({ rowId, summary: "Three entries, one visible." });
 
-      const row = yield* db.memberAgentConversationTask.findUniqueOrThrow({
-        where: { id: rowId },
-        include: { outputChunks: { orderBy: { cursor: "asc" } } },
-      });
+        const row = yield* db.memberAgentConversationTask.findUniqueOrThrow({
+          where: { id: rowId },
+          include: { outputChunks: { orderBy: { cursor: "asc" } } },
+        });
 
-      expect(again).toBe(rowId);
-      expect(row).toMatchObject({
-        conversationId,
-        toolCallId: "toolu_a",
-        assistantMessageId: "assistant-1",
-        kind: "Subagent",
-        state: "Completed",
-        activity: "Writing the summary",
-        summary: "Three entries, one visible.",
-        finishedAt: new Date("2026-09-30T16:50:28.603Z"),
-        continuationState: "Disabled",
-      });
-      expect(row.outputChunks.map(({ stream, content }) => [stream, content])).toStrictEqual([
-        ["Stdout", "tick 1\n"],
-        ["Stdout", "tick 2\n"],
-      ]);
-    }).pipe(Effect.provide(TEST_LAYER)),
+        expect(again).toBe(rowId);
+        expect(row).toMatchObject({
+          conversationId,
+          toolCallId: "toolu_a",
+          assistantMessageId: "assistant-1",
+          kind,
+          commandId: null,
+          state: "Completed",
+          activity: "Writing the summary",
+          summary: "Three entries, one visible.",
+          finishedAt: new Date("2026-09-30T16:50:28.603Z"),
+          continuationState: "Disabled",
+        });
+        expect(row.outputChunks.map(({ stream, content }) => [stream, content])).toStrictEqual([
+          ["Stdout", "tick 1\n"],
+          ["Stdout", "tick 2\n"],
+        ]);
+      }).pipe(Effect.provide(TEST_LAYER)),
   );
 
   it.effect("settles only this conversation's running harness tasks", () =>
@@ -130,7 +133,10 @@ describe("harness task rows", () => {
       expect(stateOf(monitor)).toMatchObject({ state: "Cancelled" });
       expect(stateOf(finished)).toMatchObject({ state: "Completed" });
       expect(stateOf(elsewhere)).toMatchObject({ state: "Lost" });
-      expect(stateOf(command.id)).toMatchObject({ state: "Running", finishedAt: null });
+      expect(stateOf(command.id)).toMatchObject({
+        state: "Cancelled",
+        finishedAt: expect.any(Date),
+      });
     }).pipe(Effect.provide(TEST_LAYER)),
   );
 

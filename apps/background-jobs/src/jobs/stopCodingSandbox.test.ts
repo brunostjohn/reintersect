@@ -337,7 +337,8 @@ describe("preview-aware sandbox stop", () => {
       expect(updates).toContainEqual({
         where: {
           conversationId: "conversation",
-          kind: { in: ["Subagent", "BackgroundCommand", "Monitor"] },
+          commandId: null,
+          kind: { in: ["Subagent", "BackgroundCommand", "Monitor", "Command"] },
           state: "Running",
         },
         data: { state: "Lost", finishedAt: expect.any(Date) },

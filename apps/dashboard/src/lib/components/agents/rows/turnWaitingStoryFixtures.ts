@@ -3,7 +3,13 @@ import type { ConversationTask } from "$lib/components/agents/activity/types";
 import type { LivePart, LiveSegmentRow } from "$lib/components/agents/live";
 import { conversationTask } from "$lib/components/agents/activity/taskFixtures";
 
-export type WaitingScenario = "none" | "monitor" | "several" | "subagent" | "streaming";
+export type WaitingScenario =
+  | "none"
+  | "monitor"
+  | "foreground"
+  | "several"
+  | "subagent"
+  | "streaming";
 
 type HolderFields = Partial<ConversationTask> &
   Pick<ConversationTask, "id" | "kind" | "description">;
@@ -68,6 +74,7 @@ export const scenarioTasks = (scenario: WaitingScenario, messageId: string) => {
   const tasks: Readonly<Record<WaitingScenario, ReadonlyArray<ConversationTask>>> = {
     none: [],
     monitor: holders.monitor,
+    foreground: holders.monitor,
     several: holders.several,
     subagent: holders.subagent,
     streaming: holders.monitor,
@@ -86,7 +93,7 @@ export const scenarioTailRows = (
   scenario: WaitingScenario,
   messageId: string,
 ): ReadonlyArray<LiveSegmentRow> =>
-  scenario === "streaming"
+  scenario === "streaming" || scenario === "foreground"
     ? [
         {
           id: "live-text",
@@ -100,11 +107,11 @@ export const scenarioTailRows = (
             conversationId: "conversation-story",
             assistantMessageId: messageId,
             anchor: 3,
-            kind: "text",
+            kind: scenario === "foreground" ? "chain" : "text",
             complete: false,
             firstStepIndex: 1,
             lastStepIndex: 1,
-            part: STREAMING_TEXT,
+            part: scenario === "foreground" ? null : STREAMING_TEXT,
             summary: null,
           },
         },

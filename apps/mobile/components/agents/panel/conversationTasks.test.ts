@@ -94,13 +94,30 @@ describe("activity rows", () => {
   it("opens subagents and expands output for commands, monitors and background commands", () => {
     expect(activityRowAction(task({ kind: "Subagent" }))).toBe("openSubagent");
     expect(activityRowAction(task({ kind: "Monitor" }))).toBe("toggleOutput");
-    expect(activityRowAction(task({ kind: "Command", commandId: null }))).toBe("none");
+    expect(activityRowAction(task({ kind: "Command", commandId: null }))).toBe("toggleOutput");
     expect(taskOutputTarget(task({ kind: "Command", commandId: "command-a" }))).toEqual({
       kind: "commandOutput",
       conversationId: "conversation-a",
       commandId: "command-a",
     });
     expect(activityRowAction(task({ kind: "RepositorySetup" }))).toBe("none");
+  });
+
+  it("routes native command chunks to task output while preserving host command output", () => {
+    const native = task({ kind: "Command", toolCallId: "native-call", commandId: null });
+
+    expect(taskOutputTarget(native)).toEqual({
+      kind: "taskOutput",
+      conversationId: "conversation-a",
+      taskId: "task-a",
+    });
+    expect(taskOutputTarget({ ...native, toolCallId: null })).toEqual(taskOutputTarget(native));
+    expect(taskOutputTarget({ ...native, commandId: "host-command" })).toEqual({
+      kind: "commandOutput",
+      conversationId: "conversation-a",
+      commandId: "host-command",
+    });
+    expect(taskOutputTarget(task({ kind: "RepositorySetup" }))).toBeUndefined();
   });
 
   it("names monitors as watching and falls back to the kind name", () => {

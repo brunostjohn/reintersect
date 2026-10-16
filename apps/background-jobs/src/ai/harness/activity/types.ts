@@ -21,7 +21,10 @@ import type { Effect, HashMap, HashSet, Option, Ref } from "effect";
 import type { TurnUser } from "#ai/agentTurnContext";
 import type { TranscriptWriter } from "#ai/transcript/index";
 
-export type HarnessTaskKind = Extract<AgentTaskKind, "Subagent" | "BackgroundCommand" | "Monitor">;
+export type HarnessTaskKind = Extract<
+  AgentTaskKind,
+  "Subagent" | "BackgroundCommand" | "Monitor" | "Command"
+>;
 
 export type HarnessTaskEndState = "Completed" | "Failed" | "Cancelled";
 
@@ -192,6 +195,7 @@ export interface HarnessToolCall {
 export interface HarnessToolResult extends HarnessToolCall {
   readonly type: "tool-result" | "tool-error";
   readonly output?: unknown;
+  readonly error?: unknown;
   readonly preliminary?: boolean;
 }
 

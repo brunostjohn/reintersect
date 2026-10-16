@@ -43,6 +43,48 @@ const commandOf = (part: ViewPart | undefined) => {
 };
 
 describe("harness shell commands", () => {
+  it.each([
+    "gh pr checks 2221 --watch --interval 60",
+    "gh run watch 123 --exit-status",
+    "sleep 60; gh pr checks 2221",
+  ])("uses the monitor UI for the foreground wait %s", (command) => {
+    const [part] = normalize(bash({ input: { command }, state: "input-available" }));
+
+    expect(part).toMatchObject({
+      type: "harness-step",
+      toolCallId: "bash-1",
+      state: "input-available",
+      step: { kind: "monitor", command },
+    });
+  });
+
+  it("keeps explicitly backgrounded watches on their existing lifecycle", () => {
+    const [part] = normalize(
+      bash({
+        input: { command: "gh pr checks 2221 --watch", run_in_background: true },
+        state: "input-available",
+      }),
+    );
+
+    expect(part).toMatchObject({ type: "harness-step", step: { kind: "backgroundCommand" } });
+  });
+
+  it("preserves saved output and failure for a completed watch without a task row", () => {
+    const [part] = normalize(
+      bash({
+        input: { command: "gh pr checks 2221 --watch" },
+        output: { status: "failed", exitCode: 1, output: "typecheck failed" },
+      }),
+    );
+
+    expect(commandOf(part)).toMatchObject({
+      command: "gh pr checks 2221 --watch",
+      status: "failed",
+      exitCode: 1,
+      output: "typecheck failed",
+    });
+  });
+
   it("joins Claude's stdout and stderr into one finished command", () => {
     const [part] = normalize(bash({ output: claudeOutput({ stdout: "ok", stderr: "warn" }) }));
 

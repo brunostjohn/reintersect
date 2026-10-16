@@ -14,6 +14,7 @@ import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Duration, Effect, Fiber, HashMap, HashSet, Option, Ref, Schema } from "effect";
 import { bestEffort, flushTasks, pollTaskOutputs, readTaskOutput } from "./harnessActivityFlush";
 import { handleHarnessTaskEvent, noteToolCall } from "./harnessActivityHandlers";
+import { noteForegroundCommandResult } from "./harnessForegroundCommand";
 import { noteSentMessageResult } from "./harnessSendMessage";
 import { flushSubagentTranscripts, sealSubagentTranscripts } from "./harnessSubagentTranscript";
 import { HarnessTaskEvent } from "./harnessTaskEvents";
@@ -138,6 +139,7 @@ export const makeHarnessActivityRecorder = <E>(options: HarnessActivityRecorderO
 
     const onToolResult = (result: HarnessToolResult) =>
       noteSentMessageResult(context, result).pipe(
+        Effect.zipRight(noteForegroundCommandResult(context, result)),
         logAndIgnoreFailure({
           label: "Failed to record a harness tool result",
           context: { conversationId },

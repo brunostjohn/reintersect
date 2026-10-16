@@ -7,6 +7,8 @@ interface LivePartShape {
   readonly type: string;
   readonly state?: string;
   readonly preliminary?: boolean;
+  readonly toolCallId?: string;
+  readonly toolName?: string;
 }
 
 interface WaitingHoldersOptions {
@@ -16,6 +18,9 @@ interface WaitingHoldersOptions {
 }
 
 const HOLD_KINDS: ReadonlySet<string> = new Set(["Monitor", "Subagent"]);
+
+const isWaitingHolder = ({ kind, state }: ConversationTask) =>
+  state === "Running" && HOLD_KINDS.has(kind);
 
 const STREAMED_TYPES: ReadonlySet<string> = new Set(["text", "reasoning"]);
 
@@ -35,7 +40,27 @@ const isOpenPart = (part: LivePartShape) => {
   return OPEN_TOOL_STATES.has(part.state) || part.preliminary === true;
 };
 
-export const livePartOpen = (parts: readonly LivePartShape[]) => Array.some(parts, isOpenPart);
+export const livePartOpen = (
+  parts: readonly LivePartShape[],
+  holders: readonly ConversationTask[] = [],
+) => {
+  const runningHolders = Array.filter(holders, isWaitingHolder);
+
+  return Array.some(parts, (part) => {
+    if (!isOpenPart(part)) return false;
+    if (!isToolPart(part) || part.state !== "input-available" || part.preliminary === true)
+      return true;
+
+    return !Array.some(
+      runningHolders,
+      (holder) =>
+        (part.toolCallId !== undefined && part.toolCallId === holder.toolCallId) ||
+        (holder.kind === "Subagent" &&
+          (part.type === "tool-wait_agent" ||
+            (part.type === "dynamic-tool" && part.toolName === "wait_agent"))),
+    );
+  });
+};
 
 export const betweenSteps = (parts: readonly LivePartShape[]) =>
   pipe(
@@ -47,7 +72,7 @@ export const betweenSteps = (parts: readonly LivePartShape[]) =>
 export const waitingHolders = ({ turnLive, partOpen, running }: WaitingHoldersOptions) => {
   if (!turnLive || partOpen) return [];
 
-  return Array.filter(running, ({ kind }) => HOLD_KINDS.has(kind));
+  return Array.filter(running, isWaitingHolder);
 };
 
 const holderName = ({ kind, description }: Pick<ConversationTask, "kind" | "description">) => {

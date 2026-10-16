@@ -179,7 +179,7 @@ export const makeActivityTestDatabase = (): ActivityTestDatabase => {
     failing,
     failingUntagged,
     seedTask: (row) => {
-      tasks.push(row);
+      tasks.push({ commandId: null, ...row });
     },
   };
 };

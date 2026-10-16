@@ -420,6 +420,7 @@ describe("TurnFooterRow while the turn waits on background work", () => {
 
   const monitor = conversationTask({
     id: "watch",
+    toolCallId: "watch-pr",
     kind: "Monitor",
     description: "PR 1948 checks",
     assistantMessageId: "an-earlier-reply",
@@ -458,6 +459,45 @@ describe("TurnFooterRow while the turn waits on background work", () => {
   afterEach(() => {
     activityTasks.current = [];
     vi.useRealTimers();
+  });
+
+  it("shows the existing waiting UI while a tracked foreground command remains open", async () => {
+    vi.useFakeTimers();
+    activityTasks.current = [monitor];
+
+    renderWaiting({
+      turn: turnFixture({
+        turnActive: true,
+        settled: false,
+        liveItems: () => [
+          {
+            key: "watch-pr",
+            partIndex: 3,
+            stepIndex: 1,
+            hidden: false,
+            part: {
+              type: "tool-bash",
+              toolCallId: "watch-pr",
+              state: "input-available",
+              input: { command: "gh pr checks 1948 --watch" },
+            },
+          },
+        ],
+      } as unknown as Partial<TurnView>),
+      tailRows: [
+        {
+          assistantSegment: {
+            assistantMessageId: "assistant1",
+            kind: "chain",
+            anchor: 3,
+            part: null,
+          },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(screen.getByText(WAITING)).toBeTruthy();
   });
 
   it("names what it waits for after a short settle and stops the turn", async () => {

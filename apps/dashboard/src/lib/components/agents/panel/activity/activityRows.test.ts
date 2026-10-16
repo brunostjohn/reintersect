@@ -72,7 +72,7 @@ describe("activity rows", () => {
     expect(activityRowAction(task({ id: "c", kind: "Command", commandId: "command-1" }))).toBe(
       "toggleOutput",
     );
-    expect(activityRowAction(task({ id: "d", kind: "Command" }))).toBe("none");
+    expect(activityRowAction(task({ id: "d", kind: "Command" }))).toBe("toggleOutput");
     expect(activityRowAction(task({ id: "e", kind: "RepositorySetup" }))).toBe("none");
   });
 
@@ -95,6 +95,14 @@ describe("activity rows", () => {
     expect(background && outputStreamKey(background)).toBe("task:conversation-fixture:task-1");
     expect(command && outputStreamKey(command)).toBe("command:conversation-fixture:command-2");
     expect(taskOutputTarget(task({ id: "task-3", kind: "Subagent" }))).toBeUndefined();
+  });
+
+  it("reads a native command without a coding command id from its task output", () => {
+    expect(taskOutputTarget(task({ id: "native-command", kind: "Command" }))).toStrictEqual({
+      kind: "taskOutput",
+      conversationId: "conversation-fixture",
+      taskId: "native-command",
+    });
   });
 
   it("names a row by its description and falls back to its kind", () => {

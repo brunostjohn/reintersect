@@ -1,6 +1,10 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import type { CodingPart, HarnessStep, HarnessToolSource, HarnessView } from "./types";
-import { DYNAMIC_TOOL_PART_TYPE, unwrapShellCommand } from "@reintersect/database/agentTranscript";
+import {
+  commandWaits,
+  DYNAMIC_TOOL_PART_TYPE,
+  unwrapShellCommand,
+} from "@reintersect/database/agentTranscript";
 import { HARNESS_MODEL_PROVIDER } from "@reintersect/effect/schema";
 import { Option, Schema, Struct } from "effect";
 import { CODEX_AGENT_ACTIONS, codexAgentStep, sendMessageStep } from "./harnessAgentCalls";
@@ -84,6 +88,7 @@ const HarnessToolPartSchema = Schema.Struct({
   errorText: Schema.optional(Schema.String),
   providerExecuted: Schema.optional(Schema.Boolean),
   hasDetail: Schema.optional(Schema.Boolean),
+  stopped: Schema.optional(Schema.Boolean),
 });
 
 const BackgroundInput = Schema.Struct({
@@ -109,25 +114,43 @@ const codingOr = (part: Option.Option<CodingPart>, fallback: () => HarnessView) 
 export const isHarnessConversation = (conversationType: ConversationType) =>
   Object.hasOwn(HARNESS_MODEL_PROVIDER, conversationType);
 
-const commandView = (part: HarnessToolSource) => {
+const commandView = (part: typeof HarnessToolPartSchema.Type, live: boolean) => {
   const input = decodedOf(BackgroundInput, part.input);
   const background =
     input !== undefined &&
     (input.run_in_background === true || Schema.is(BackgroundTask)(part.output));
 
-  return background
-    ? step(part, {
-        kind: "backgroundCommand",
-        command: unwrapShellCommand(input.command),
-        description: input.description,
-      })
-    : coding(runCommandPart(part));
+  if (background)
+    return step(part, {
+      kind: "backgroundCommand",
+      command: unwrapShellCommand(input.command),
+      description: input.description,
+    });
+
+  if (
+    live &&
+    part.state === "input-available" &&
+    !part.stopped &&
+    input !== undefined &&
+    commandWaits(input.command)
+  )
+    return step(part, {
+      kind: "monitor",
+      command: unwrapShellCommand(input.command),
+      description: input.description,
+    });
+
+  return coding(runCommandPart(part));
 };
 
 const todoView = (part: HarnessToolSource, todo: Option.Option<CodingPart>) =>
   codingOr(todo, () => (UNSETTLED_STATES.has(part.state) ? HIDDEN : step(part, toolStep(part))));
 
-const builtinView = (part: HarnessToolSource, name: string): Option.Option<HarnessView> => {
+const builtinView = (
+  part: typeof HarnessToolPartSchema.Type,
+  live: boolean,
+): Option.Option<HarnessView> => {
+  const name = toolNameOf(part);
   const action = CODEX_AGENT_ACTIONS[name];
 
   if (action !== undefined) return Option.some(step(part, codexAgentStep(part, action)));
@@ -145,7 +168,7 @@ const builtinView = (part: HarnessToolSource, name: string): Option.Option<Harne
     case "apply_patch":
       return Option.some(coding(fileChangePart(part)));
     case "bash":
-      return Option.some(commandView(part));
+      return Option.some(commandView(part, live));
     case "webSearch":
       return Option.some(step(part, webSearchStep(part)));
     case "WebFetch":
@@ -207,7 +230,7 @@ export const harnessView = (source: unknown, { live }: HarnessViewOptions) =>
       const view =
         part.type === DYNAMIC_TOOL_PART_TYPE
           ? Option.some(step(part, toolStep(part)))
-          : Option.orElse(builtinView(part, toolNameOf(part)), () => unknownView(part));
+          : Option.orElse(builtinView(part, live), () => unknownView(part));
 
       return live || !UNSETTLED_STATES.has(part.state) ? view : Option.map(view, stoppedView);
     },

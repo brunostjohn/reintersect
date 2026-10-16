@@ -173,23 +173,33 @@ describe("ActivityTab", () => {
     });
   });
 
-  it("shows a background command's output in place", async () => {
-    renderActivity();
+  it.each(["BackgroundCommand", "Command"] as const)(
+    "shows a %s task's output in place",
+    async (kind) => {
+      renderActivity({
+        tasks: () =>
+          CLAUDE_CODE_TASKS.map((task) =>
+            task.id === STORY_TASK_IDS.devServer ? { ...task, kind, commandId: null } : task,
+          ),
+      });
 
-    const toggle = screen.getByRole("button", { name: "Output: pnpm dev --port 3000" });
+      const toggle = screen.getByRole("button", { name: "Output: pnpm dev --port 3000" });
 
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.querySelector("[data-task-output]")).toBeNull();
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(document.querySelector("[data-task-output]")).toBeNull();
 
-    await fireEvent.click(toggle);
+      await fireEvent.click(toggle);
 
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(rowFor(STORY_TASK_IDS.devServer).querySelector("[data-command-output]")).not.toBeNull();
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(
+        rowFor(STORY_TASK_IDS.devServer).querySelector("[data-command-output]"),
+      ).not.toBeNull();
 
-    await fireEvent.click(toggle);
+      await fireEvent.click(toggle);
 
-    expect(document.querySelector("[data-task-output]")).toBeNull();
-  });
+      expect(document.querySelector("[data-task-output]")).toBeNull();
+    },
+  );
 
   it("expands the task the transcript asked to show, then lets the request go", async () => {
     const panel = renderActivity({

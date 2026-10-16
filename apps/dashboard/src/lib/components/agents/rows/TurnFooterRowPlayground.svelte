@@ -9,7 +9,10 @@
   } from "$lib/components/agents/model";
   import type { TurnView } from "$lib/components/agents/turns";
   import type { WaitingScenario } from "./turnWaitingStoryFixtures";
-  import { TRANSCRIPT_FOOTER_ANCHOR } from "@reintersect/database/agentTranscript";
+  import {
+    projectItemPreview,
+    TRANSCRIPT_FOOTER_ANCHOR,
+  } from "@reintersect/database/agentTranscript";
   import { AGENT_CAPABILITIES } from "@reintersect/effect/schema";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -155,6 +158,19 @@ Reorder them from the panel if something needs to jump ahead.`;
     },
   });
 
+  const FOREGROUND_WATCH = {
+    partIndex: 3,
+    stepIndex: 1,
+    segmentAnchor: 3,
+    hidden: false,
+    part: {
+      type: "tool-bash",
+      toolCallId: "toolu_pr-checks",
+      state: "input-available",
+      input: { command: "gh pr checks 1948 --watch" },
+    },
+  } as const;
+
   const turn: TurnView = $derived({
     messageId: MESSAGE_ID,
     isLatest: true,
@@ -171,7 +187,16 @@ Reorder them from the panel if something needs to jump ahead.`;
     citations: new Map(),
     inlineAttachmentIds: new Set(),
     attachments: source === "roots" && attachments ? ATTACHMENTS : [],
-    liveItems: () => [],
+    liveItems: () =>
+      waiting === "foreground"
+        ? [
+            {
+              key: "foreground-watch",
+              ...FOREGROUND_WATCH,
+              preview: projectItemPreview(FOREGROUND_WATCH),
+            },
+          ]
+        : [],
     openChainPatch: () => undefined,
     line: () => DEFAULT_WORKING_LINE,
   });

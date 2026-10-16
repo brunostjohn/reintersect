@@ -242,6 +242,27 @@ describe("a background command step with its task row", () => {
 });
 
 describe("a monitor step with its task row", () => {
+  it("renders a foreground CI command with the existing monitor clock and output action", async () => {
+    const showOutput = vi.fn();
+    const foreground = tool("tool-bash", "toolu_monitor", {
+      state: "input-available",
+      input: { command: "gh pr checks 1948 --watch" },
+    });
+    const { container } = renderChain([foreground], {
+      tasks: [monitorRow()],
+      navigation: { showOutput },
+    });
+
+    expect(rowText(container)).toContain("Watching PR 1948 checks…");
+    expect(normalized(container.querySelector("[data-task-elapsed]")?.textContent)).toBe("1m");
+    expect(container.textContent).not.toContain("Running command");
+
+    await openRow(container);
+    await fireEvent.click(screen.getByRole("button", { name: "Show output" }));
+
+    expect(showOutput).toHaveBeenCalledWith("task-monitor");
+  });
+
   it("keeps the step's own wording until a task row lands", () => {
     const { container } = renderChain([MONITOR]);
 

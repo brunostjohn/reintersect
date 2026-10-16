@@ -460,7 +460,7 @@ describe("makeHarnessActivityRecorder", () => {
       expect(rowOf(database, "toolu_b")).toMatchObject({ state: "Lost" });
       expect(rowOf(database, "toolu_earlier")).toMatchObject({ state: "Lost" });
       expect(database.tasks().find(({ id }) => id === "command")).toMatchObject({
-        state: "Running",
+        state: "Lost",
       });
     }).pipe(Effect.provide(database.layer));
   });

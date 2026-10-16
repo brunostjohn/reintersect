@@ -14,7 +14,12 @@ const part = (fields: Record<string, unknown>) => fields as unknown as LivePart;
 const hold = (fields: Partial<ConversationTask> & Pick<ConversationTask, "id" | "kind">) =>
   conversationTask({ assistantMessageId: MESSAGE_ID, startedAt: 1000, ...fields });
 
-const PR_CHECKS = hold({ id: "pr-checks", kind: "Monitor", description: "PR 1948 checks" });
+const PR_CHECKS = hold({
+  id: "pr-checks",
+  toolCallId: "watch-pr",
+  kind: "Monitor",
+  description: "PR 1948 checks",
+});
 
 const waitingFor = (tasks: ReadonlyArray<ConversationTask>, partOpen = false) =>
   turnWaitingHolders({ turnLive: true, partOpen: () => partOpen, tasks });
@@ -199,6 +204,65 @@ describe("an open part in a live chain", () => {
 });
 
 describe("turnPartOpen", () => {
+  const watching = part({
+    type: "tool-bash",
+    toolCallId: PR_CHECKS.toolCallId,
+    state: "input-available",
+  });
+
+  it("shows waiting while the tracked foreground watch is still open", () => {
+    const options = {
+      turn: turnOf({ 1: [watching] }),
+      tailRows: [segmentRow({ anchor: 1, kind: "chain" })],
+    };
+
+    expect(turnPartOpen(options, [PR_CHECKS])).toBe(false);
+    expect(turnPartOpen(options)).toBe(true);
+  });
+
+  it("does not treat completed tasks or generic commands as waiting holders", () => {
+    const options = {
+      turn: turnOf({ 1: [watching] }),
+      tailRows: [segmentRow({ anchor: 1, kind: "chain" })],
+    };
+
+    expect(turnPartOpen(options, [{ ...PR_CHECKS, state: "Completed" }])).toBe(true);
+    expect(turnPartOpen(options, [{ ...PR_CHECKS, kind: "Command" }])).toBe(true);
+  });
+
+  it("still suppresses waiting when another tool or text is active alongside a watch", () => {
+    const otherTool = part({ type: "tool-bash", toolCallId: "other", state: "input-available" });
+    const text = part({ type: "text", text: "Checking the logs", state: "streaming" });
+
+    for (const active of [otherTool, text]) {
+      expect(
+        turnPartOpen(
+          {
+            turn: turnOf({ 1: [watching, active] }),
+            tailRows: [segmentRow({ anchor: 1, kind: "chain" })],
+          },
+          [PR_CHECKS],
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("shows waiting for an explicit subagent wait, but not its approval or input stream", () => {
+    const subagent = hold({ id: "review", kind: "Subagent", toolCallId: "spawn" });
+
+    for (const state of ["input-available", "input-streaming", "approval-requested"]) {
+      expect(
+        turnPartOpen(
+          {
+            turn: turnOf({ 1: [part({ type: "tool-wait_agent", toolCallId: "wait", state })] }),
+            tailRows: [segmentRow({ anchor: 1, kind: "chain" })],
+          },
+          [subagent],
+        ),
+      ).toBe(state !== "input-available");
+    }
+  });
+
   it("is closed once every live part of the turn has settled", () => {
     const tailRows = [
       segmentRow({ anchor: 1, kind: "chain" }),

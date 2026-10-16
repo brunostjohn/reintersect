@@ -2,7 +2,7 @@ import type { AgentToolTiming } from "@reintersect/background-jobs/ai";
 import type { CommandOutput } from "$lib/components/agents/parts/codingActivity";
 import type { ViewChainPart } from "$lib/components/agents/parts/types";
 import type { HarnessCommandResult, HarnessToolContext, HarnessToolPart } from "./types";
-import { unwrapShellCommand } from "@reintersect/database/agentTranscript";
+import { commandWaits, unwrapShellCommand } from "@reintersect/database/agentTranscript";
 import { Array, Option, pipe, Schema, Struct } from "effect";
 import { harnessCodingPart } from "./harnessCodingPart";
 import { readCommandParts } from "./harnessReadCommands";
@@ -213,6 +213,25 @@ export const commandParts = (context: HarnessToolContext) => {
 
   if (input !== undefined && isBackground(context.part, input)) {
     return Option.some<ReadonlyArray<ViewChainPart>>([backgroundCommandPart(context, input)]);
+  }
+
+  if (
+    input !== undefined &&
+    context.part.state === "input-available" &&
+    !context.stopped &&
+    commandWaits(input.command)
+  ) {
+    return Option.some<ReadonlyArray<ViewChainPart>>([
+      harnessStepPart({
+        part: context.part,
+        timing: context.timing,
+        step: {
+          kind: "monitor",
+          command: unwrapShellCommand(input.command),
+          description: input.description,
+        },
+      }),
+    ]);
   }
 
   return runCommandParts({ ...context, input });

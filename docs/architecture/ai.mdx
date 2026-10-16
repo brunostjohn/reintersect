@@ -3055,6 +3055,10 @@ once its turn is no longer live reads Stopped instead of running forever. The fu
 
 ### Background work and subagents
 
+Foreground native commands appear in Activity, except pure reads, lists, and searches. Explicit
+GitHub CLI watches and shell polling sleeps use the existing monitor UI. A Claude Code command
+moved to the background adopts its reported task lifecycle without creating a second row.
+
 **Claude Code holds the turn for work that can wake the model.** Claude Code reports `idle` while a
 Monitor runs, because a Monitor is a `local_bash` task, so a bridge that ended the query on `idle`
 would let the SDK kill the CLI and its Monitor before the Monitor's event could wake the model.
@@ -3505,7 +3509,6 @@ model runs the scripted fixture harness instead
   ceiling: 30 quiet minutes for Claude Code, one hour for Codex. Claude Code background shells that
   are not monitors still end with the turn. Rows still running when it ends are settled
   `Cancelled`, or `Lost` when the sandbox went away.
-- A foreground `bash` the CLI moves to the background mid-run is not tracked as a task.
 - A conversation keeps the tool set and instructions it started with.
 - `classifyHarnessFailure` matches bridge error text, so a message it has not seen becomes an
   internal error card.

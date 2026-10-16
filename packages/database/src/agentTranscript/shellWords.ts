@@ -12,8 +12,14 @@ interface RedirectScan {
   readonly kept: ReadonlyArray<ShellToken>;
 }
 
+interface CommandScan {
+  readonly groups: ReadonlyArray<ReadonlyArray<string>>;
+  readonly comment: boolean;
+  readonly redirect: boolean;
+}
+
 const TOKEN =
-  /[ \t]*(?:(?<operator>\|\||\||&&|&|;|>>|>|<<|<|\(|\)|\n)|(?<word>(?:[^\s'"\\|&;<>()]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+))/gsuy;
+  /[ \t]*(?:(?<operator>\|\||\||&&|&|;|>>|>|<<|<|\(|\)|\n)|(?<comment>#[^\n]*)|(?<word>(?:[^\s'"\\|&;<>()]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+))/gsuy;
 
 const WORD_SEGMENT = /'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)|([^'"\\]+)/gsu;
 
@@ -25,10 +31,14 @@ const DOUBLE_QUOTED_ESCAPE = /\\([\\"$`])/gu;
 
 const NO_REDIRECTS: RedirectScan = { skip: 0, kept: [] };
 
+const EMPTY_COMMAND_SCAN: CommandScan = { groups: [[]], comment: false, redirect: false };
+
+const REDIRECT_OPERATORS = new Set([">", ">>", "<"]);
+
 const tokensOf = (command: string) => {
   const tokens = Array.map([...command.matchAll(TOKEN)], (match): ShellToken => {
     const operator = match.groups?.operator;
-    const raw = operator ?? match.groups?.word ?? "";
+    const raw = operator ?? match.groups?.comment ?? match.groups?.word ?? "";
     const end = match.index + match[0].length;
 
     return {
@@ -105,4 +115,40 @@ export const shellPipeline = (command: string) =>
     Option.map(withoutStderrRedirects),
     Option.flatMap(splitStages),
     Option.filter((stages) => stages.every((stage) => stage.length > 0)),
+  );
+
+const commandWord = (scan: CommandScan, raw: string): CommandScan => {
+  if (scan.comment) return scan;
+  if (raw.startsWith("#")) return { ...scan, comment: true };
+  if (scan.redirect) return { ...scan, redirect: false };
+
+  return {
+    ...scan,
+    groups: appendWord(
+      scan.groups,
+      Option.getOrElse(unquotedWord(raw), () => raw),
+    ),
+  };
+};
+
+const commandOperator = (scan: CommandScan, raw: string): CommandScan => {
+  if (scan.comment && raw !== "\n") return scan;
+  if (REDIRECT_OPERATORS.has(raw)) return { ...scan, redirect: true };
+  if (scan.redirect) return { ...scan, redirect: raw === "&" };
+
+  return { ...scan, groups: [...scan.groups, []], comment: false };
+};
+
+export const shellCommandGroups = (command: string) =>
+  pipe(
+    tokensOf(command),
+    Option.filter(
+      (tokens) => !tokens.some((token) => token.kind === "operator" && token.raw === "<<"),
+    ),
+    Option.map(
+      (tokens) =>
+        Array.reduce(tokens, EMPTY_COMMAND_SCAN, (scan, token) =>
+          token.kind === "word" ? commandWord(scan, token.raw) : commandOperator(scan, token.raw),
+        ).groups,
+    ),
   );

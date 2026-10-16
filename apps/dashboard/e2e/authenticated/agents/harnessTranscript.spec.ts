@@ -131,9 +131,12 @@ for (const agent of HARNESSES) {
       await expect(conversationRows(page)).toHaveCount(2);
 
       const reply = await latestTurnRows(page);
-      await expect(chainSteps(reply).filter({ hasText: "Running command" })).toBeVisible({
+      await expect(chainSteps(reply).filter({ hasText: "Watching " })).toBeVisible({
         timeout: 30_000,
       });
+      const waiting = reply.locator("[data-turn-waiting]");
+      await expect(waiting).toBeVisible();
+      await expect(waiting.getByRole("status")).toHaveText(/^Waiting for /);
 
       const note = `Keep the output short ${shortId()}`;
       const input = agentComposerInput(page);

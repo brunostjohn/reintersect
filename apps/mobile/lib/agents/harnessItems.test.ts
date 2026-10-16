@@ -43,6 +43,88 @@ const codingLabelOf = (raw: unknown, options = LIVE) => {
 };
 
 describe("harness chain items", () => {
+  it.each(["gh pr checks 42 --watch", "gh run watch 123", "sleep 30"])(
+    "normalizes an active foreground wait to a monitor: %s",
+    (command) => {
+      expect(
+        stepOf(
+          harness("tool-bash", {
+            toolCallId: "watch",
+            state: "input-available",
+            input: { command, description: "Wait for CI" },
+          }),
+        ).step,
+      ).toEqual({ kind: "monitor", command, description: "Wait for CI" });
+    },
+  );
+
+  it.each([{ run_in_background: true }, { output: { backgroundTaskId: "background-1" } }])(
+    "keeps background watches on background command rows",
+    ({ run_in_background, output }) => {
+      expect(
+        stepOf(
+          harness("tool-bash", {
+            toolCallId: "background-watch",
+            state: "input-available",
+            input: { command: "gh pr checks 42 --watch", run_in_background },
+            output,
+          }),
+        ).step.kind,
+      ).toBe("backgroundCommand");
+    },
+  );
+
+  it.each([
+    { command: "pnpm test", state: "input-available" },
+    { command: "gh pr checks 42 --watch", state: "input-streaming" },
+    { command: "gh pr checks 42 --watch", state: "approval-requested" },
+    { command: "gh pr checks 42 --watch", state: "output-error" },
+    { command: "gh pr checks 42 --watch", state: "input-available", stopped: true },
+  ])("keeps non-waiting or stopped commands as coding rows", ({ command, ...fields }) => {
+    expect(
+      viewOf(
+        harness("tool-bash", {
+          toolCallId: "command",
+          input: { command },
+          ...fields,
+        }),
+      ),
+    ).toMatchObject({ kind: "coding", part: { type: "tool-RunCommand" } });
+  });
+
+  it("keeps unfinished watches as stopped commands once the turn ends", () => {
+    expect(
+      viewOf(
+        harness("tool-bash", {
+          toolCallId: "stopped-watch",
+          state: "input-available",
+          input: { command: "gh pr checks 42 --watch" },
+        }),
+        ENDED,
+      ),
+    ).toMatchObject({
+      kind: "coding",
+      part: { type: "tool-RunCommand", state: "output-error", stopped: true },
+    });
+  });
+
+  it.each([
+    { status: "completed", exitCode: 0, output: "All checks passed" },
+    { status: "failed", exitCode: 1, output: "A check failed" },
+  ])("preserves stored output and exit code for $status watches", (output) => {
+    const settled = harness("tool-bash", {
+      toolCallId: "settled-watch",
+      input: { command: "gh pr checks 42 --watch" },
+      output,
+    });
+
+    expect(viewOf(settled)).toMatchObject({
+      kind: "coding",
+      part: { type: "tool-RunCommand", output },
+    });
+    expect(viewOf(settled, ENDED)).toEqual(viewOf(settled));
+  });
+
   it("only treats Claude Code and Codex conversations as harness transcripts", () => {
     expect(isHarnessConversation("claudeCode")).toBe(true);
     expect(isHarnessConversation("codex")).toBe(true);

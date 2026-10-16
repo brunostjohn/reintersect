@@ -2,7 +2,7 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import HarnessChainStory from "./HarnessChainStory.svelte";
   import HarnessStoryFrame from "./HarnessStoryFrame.svelte";
-  import { MONITOR_PART, MONITOR_TASKS } from "./monitorStepStoryFixtures";
+  import { FOREGROUND_MONITOR_PART, MONITOR_PART, MONITOR_TASKS } from "./monitorStepStoryFixtures";
 
   const { Story } = defineMeta({
     title: "Dashboard/Agents/Claude Code and Codex/Monitor step",
@@ -33,6 +33,21 @@
     note="The task row is running and the turn is live: it names what it watches, counts up and pops in the newest event."
   >
     <HarnessChainStory parts={PARTS} active tasks={MONITOR_TASKS.running} navigation={OUTPUT} />
+  </HarnessStoryFrame>
+</Story>
+
+<Story name="Foreground CI watch">
+  <HarnessStoryFrame
+    title="Foreground CI watch"
+    note="A native shell command watching CI uses the same monitor row while the command stays open."
+  >
+    <HarnessChainStory
+      parts={[FOREGROUND_MONITOR_PART]}
+      active
+      tasks={MONITOR_TASKS.running}
+      navigation={OUTPUT}
+      opened={OPENED}
+    />
   </HarnessStoryFrame>
 </Story>
 

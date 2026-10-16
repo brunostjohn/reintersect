@@ -3,13 +3,14 @@ import type { LivePart, LiveSegmentRow } from "$lib/components/agents/live";
 import type { TurnView } from "$lib/components/agents/turns";
 import type { ConversationTask } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { harnessToolName } from "@reintersect/database/agentTranscript";
 import { Array, Option, Order, pipe } from "effect";
 import { sentenceCase } from "$lib/components/agents/harness/harnessStepActivity";
 import { runningTasks } from "./conversationTasks";
 
 interface TurnWaitingOptions {
   readonly turnLive: boolean;
-  readonly partOpen: () => boolean;
+  readonly partOpen: (holders: ReadonlyArray<ConversationTask>) => boolean;
   readonly tasks: ReadonlyArray<ConversationTask>;
 }
 
@@ -85,8 +86,31 @@ const liveTurnParts = ({ turn, tailRows }: TurnPartsOptions) => {
   ];
 };
 
-export const turnPartOpen = (options: TurnPartsOptions) =>
-  Array.some(liveTurnParts(options), ({ part }) => isOpenPart(part));
+export const turnPartOpen = (
+  options: TurnPartsOptions,
+  holders: ReadonlyArray<ConversationTask> = [],
+) => {
+  const runningHolders = Array.filter(
+    holders,
+    ({ kind, state }) => state === "Running" && HOLD_KINDS.has(kind),
+  );
+
+  return Array.some(liveTurnParts(options), ({ part }) => {
+    if (!isOpenPart(part)) return false;
+    if (!("state" in part) || part.state !== "input-available" || isPreliminary(part)) return true;
+
+    const tracked =
+      "toolCallId" in part &&
+      runningHolders.some(
+        (holder) => holder.toolCallId !== null && holder.toolCallId === part.toolCallId,
+      );
+    const awaitingSubagent =
+      Option.contains(harnessToolName(part), "wait_agent") &&
+      runningHolders.some(({ kind }) => kind === "Subagent");
+
+    return !(tracked || awaitingSubagent);
+  });
+};
 
 export const turnBetweenSteps = (options: TurnPartsOptions) => {
   const lastSegment = options.turn.summary?.lastSegment;
@@ -108,7 +132,7 @@ export const turnWaitingHolders = ({ turnLive, partOpen, tasks }: TurnWaitingOpt
 
   const holders = Array.filter(runningTasks(tasks), ({ kind }) => HOLD_KINDS.has(kind));
 
-  return holders.length === 0 || partOpen() ? [] : holders;
+  return holders.length === 0 || partOpen(holders) ? [] : holders;
 };
 
 const holderName = ({ kind, description }: Pick<ConversationTask, "kind" | "description">) => {

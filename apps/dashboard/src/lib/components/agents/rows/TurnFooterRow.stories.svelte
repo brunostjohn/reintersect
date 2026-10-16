@@ -25,6 +25,8 @@
 
 <Story name="Waiting on a monitor" args={{ settled: false, waiting: "monitor" }} />
 
+<Story name="Waiting on foreground CI" args={{ settled: false, waiting: "foreground" }} />
+
 <Story name="Waiting on several" args={{ settled: false, waiting: "several" }} />
 
 <Story name="Waiting on a subagent" args={{ settled: false, waiting: "subagent" }} />
