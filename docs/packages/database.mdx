@@ -1832,6 +1832,12 @@ under `SEED_LOCAL_MODEL_AUTH=0`, `CI`, or `IN_PLAYWRIGHT`, and when neither sour
 
 ### Migrations on large tables
 
+Deploys apply migrations with `db:migrate:apply` (see
+[deployment](/operations/deployment#database-migrations)). It runs each folder as one transaction
+with zero-cache's DDL triggers paused, so locks taken early in a folder last until it commits.
+- **Enum values:** a folder that adds an enum value and also uses it has to split into two folders, because Postgres rejects a new enum value used in the transaction that added it.
+- **Fallback:** folders it can't wrap (`CONCURRENTLY`, explicit `BEGIN`/`COMMIT`) and the ones after them fall back to `prisma migrate deploy`.
+
 `prisma migrate deploy` (Prisma 7.9, the schema engine's `apply_migration_script`) splits a
 `migration.sql` into statements and sends each one on its own, so a file is not one transaction:
 each statement commits as it finishes and its locks end with it. Two consequences:

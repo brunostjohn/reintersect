@@ -273,11 +273,29 @@ Desktop publish jobs run on Windows, macOS, and Linux. macOS imports certificate
 
 GitHub Actions owns deployed database migrations. The `migrate-monorepo` job cannot start until both
 container images, all four validated Vercel outputs, the preview Worker artifact, and any required SDK package have completed
-preparation. It runs `prisma migrate deploy` and reconciles Meilisearch without activating an
-application. Dashboard, landing, memo, shared, backend, and worker activation jobs all depend on that job and
-start independently after it succeeds.
+preparation. It runs `pnpm --filter @reintersect/database db:migrate:apply` and reconciles
+Meilisearch without activating an application. Dashboard, landing, memo, shared, backend, and worker
+activation jobs all depend on that job and start independently after it succeeds.
 
-Right after `migrate deploy`, the job runs `pnpm --filter @reintersect/database db:objects:check`
+`db:migrate:apply` (`packages/database/scripts/migrateDeploy.ts`) applies each pending migration
+in one transaction with zero-cache's DDL event triggers paused. It then turns them back on and
+calls each shard's `update_schemas()`, so Zero receives one schema snapshot per migration. With the
+triggers on, every `CREATE TABLE`, `ALTER TABLE`, `CREATE INDEX` and `DROP INDEX` rebuilds the full
+published schema twice per shard, about 4 s a statement on staging. The integrations migration took
+899 s that way and well under a second paused. The script records each folder with
+`prisma migrate resolve --applied`, then runs `prisma migrate deploy` for anything left over.
+
+It leaves everything to plain `prisma migrate deploy` in these cases:
+- the database has no migration history;
+- a migration failed earlier;
+- no shard has the snapshot hook;
+- a replication slot belongs to no snapshot shard.
+
+It hands over at the first pending folder that can't run in one transaction (`CONCURRENTLY`, or
+its own `BEGIN`/`COMMIT`). A wrapped migration that fails rolls back entirely. If the apply
+commits but `migrate resolve` fails, run `prisma migrate resolve --applied <folder>` by hand.
+
+Right after the migrations, the job runs `pnpm --filter @reintersect/database db:objects:check`
 against the same database. It compares the live functions, triggers, CHECK constraints and partial
 indexes with the database objects registry (see the database package docs). Any drift (a missing,
 stale, disabled or unregistered object) fails the job and blocks the deploy. The PR

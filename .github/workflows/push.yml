@@ -647,12 +647,12 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install --frozen-lockfile
+      - name: Generate database clients 🧬
+        run: pnpm --filter @reintersect/database db:generate
       - name: Apply Prisma migrations 🗄️
         env:
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
-        run: pnpm --filter @reintersect/database --fail-if-no-match exec prisma migrate deploy
-      - name: Generate database clients 🧬
-        run: pnpm --filter @reintersect/database db:generate
+        run: pnpm --filter @reintersect/database --fail-if-no-match db:migrate:apply
       - name: Check database objects against the registry 🧷
         env:
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}

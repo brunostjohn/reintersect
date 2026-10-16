@@ -150,6 +150,7 @@
     "db:objects:reference": "bun scripts/dbObjects.ts reference",
     "db:migrate:check": "prisma migrate diff --exit-code --from-config-datasource --to-schema ./prisma",
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
+    "db:migrate:apply": "bun scripts/migrateDeploy.ts",
     "db:migrate:reset": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma migrate reset",
     "db:push": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db push --accept-data-loss --force-reset",
     "db:loadtest": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" sh -c 'bun scripts/loadtest-heavy-posts.ts && bun scripts/loadtest-replies.ts && bun scripts/loadtest-dms.ts && bun scripts/loadtest-notifications.ts && bun scripts/loadtest-agents.ts && bun scripts/loadtest-agent-conversations.ts && bun scripts/loadtest-agent-coding-turn.ts'",
