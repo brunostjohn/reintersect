@@ -350,14 +350,25 @@ describe("circle chat", () => {
     expect(paragraphCount(editor)).toBe(1);
   });
 
-  it("sends on Mod+Enter from a paragraph too", () => {
+  it("splits a paragraph on Control+Enter without sending", () => {
     const onSend = vi.fn();
     const editor = circleChat({ onSend });
 
     pressEnter(editor, "ctrlKey");
 
-    expect(onSend).toHaveBeenCalledOnce();
-    expect(paragraphCount(editor)).toBe(1);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(paragraphCount(editor)).toBe(2);
+    expect(hardBreakCount(editor)).toBe(0);
+  });
+
+  it.each(["ul", "ol"])("splits %s list items on Control+Enter without sending", (tag) => {
+    const onSend = vi.fn();
+    const editor = circleChat({ content: `<${tag}><li><p>Item</p></li></${tag}>`, onSend });
+
+    pressEnter(editor, "ctrlKey");
+
+    expect(onSend).not.toHaveBeenCalled();
+    expect(editor.view.dom.querySelectorAll("li")).toHaveLength(2);
     expect(hardBreakCount(editor)).toBe(0);
   });
 

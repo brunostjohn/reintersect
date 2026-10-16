@@ -117,6 +117,7 @@ const circleChatShortcuts = ({ options, sendsOnEnter }: CircleChatShortcutOption
     if (!(onSend || onModSend)) return false;
     if (suggestionIsOpen(editor)) return true;
     if (onModSend?.()) return true;
+    if (sendsOnEnter() && !inMultilineBlock(editor)) return insertNewline(editor);
     if (!onSend) return false;
 
     onSend();
