@@ -288,6 +288,47 @@ describe("startCircleChat", () => {
   );
 
   it.effect(
+    "retains chat tray attachments when moving the request into an agent chat",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedFixtureModel;
+        const rootId = yield* seedThread;
+        const fileId = createId();
+
+        yield* db.fileUpload.create({
+          data: {
+            id: fileId,
+            fileName: "spec.pdf",
+            mimeType: "application/pdf",
+            fileSize: 3,
+            memberId: FABIA_MEMBER_ID,
+            uploadLocation: "Comment",
+            locationId: rootId,
+            commentId: rootId,
+            teamId: ALL_HANDS_TEAM_ID,
+            bucket: "aphrodite",
+            objectUrl: fileId,
+            status: "Uploaded",
+          },
+        });
+
+        const options = chatOptions(rootId);
+
+        yield* startChat(options);
+
+        const attachments = yield* db.memberAgentConversationAttachment.findMany({
+          where: { userMessage: { conversationId: options.turn.chatConversationId } },
+          select: { fileUploadId: true, position: true },
+        });
+
+        expect(attachments).toEqual([{ fileUploadId: fileId, position: 0 }]);
+      }).pipe(withFixtureModels, Effect.provide(TestLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "starts the chat's memory cursor after the seeded answer",
     () =>
       Effect.gen(function* () {

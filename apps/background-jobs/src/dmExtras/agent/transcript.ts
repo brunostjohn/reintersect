@@ -1,9 +1,10 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Match, Option, String } from "effect";
-import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
-import { briefText, personLabel } from "#ai/execute/text";
+import { Array, Effect, Match, Option } from "effect";
+import { boundedMessageText } from "#ai/boundedMessageText";
+import { personLabel } from "#ai/execute/text";
+import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
 import { pairMessageWhere } from "#ai/tools/audience";
 
 export const DM_AGENT_MESSAGE_MAX_CHARS = 2000;
@@ -16,6 +17,7 @@ const TRANSCRIPT_SELECT = {
   id: true,
   kind: true,
   content: true,
+  attachments: MESSAGE_ATTACHMENTS_SELECT,
   createdAt: true,
   fromMember: { select: { user: { select: { firstName: true, lastName: true } } } },
 } satisfies Prisma.MemberChatMessageSelect;
@@ -48,16 +50,17 @@ export const transcriptWhere = ({ memberIds, organizationId }: DmTranscriptConve
   }) satisfies Prisma.MemberChatMessageWhereInput;
 
 const entryOf = (row: TranscriptRow): DmAgentTranscriptEntry => {
-  const text = String.trim(briefText(agentDocToMarkdown(row.content as JSONContent)));
-  const truncated = text.length > DM_AGENT_MESSAGE_MAX_CHARS;
   const fromReintersect = row.kind === "agent";
 
   return {
     id: row.id,
     author: fromReintersect ? REINTERSECT_AUTHOR : personLabel(row.fromMember.user),
     createdAt: row.createdAt,
-    text: truncated ? String.trimEnd(text.slice(0, DM_AGENT_MESSAGE_MAX_CHARS)) : text,
-    truncated,
+    ...boundedMessageText({
+      content: row.content as JSONContent,
+      attachments: row.attachments,
+      maxChars: DM_AGENT_MESSAGE_MAX_CHARS,
+    }),
     fromReintersect,
   };
 };

@@ -5,6 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, Option, String } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { briefText, personLabel } from "#ai/execute/text";
+import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
 import { promptContextValue } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
 import { Audience } from "#ai/tools/audience";
@@ -115,7 +116,7 @@ export const loadDmAgentContext = Effect.fn("dmExtras.agent.context")(function* 
   const source = yield* db.memberChatMessage
     .findFirst({
       where: { id: sourceMessageId, kind: "message", ...pairWhere(pair) },
-      select: { content: true },
+      select: { content: true, attachments: MESSAGE_ATTACHMENTS_SELECT },
     })
     .pipe(Effect.map(Option.fromNullable));
   const loaded = Option.all({
@@ -127,7 +128,10 @@ export const loadDmAgentContext = Effect.fn("dmExtras.agent.context")(function* 
   if (Option.isNone(loaded)) return Option.none();
 
   const { mentioner, partner } = loaded.value;
-  const requestContent = loaded.value.source.content as JSONContent;
+  const requestContent = withMessageAttachments({
+    content: loaded.value.source.content as JSONContent,
+    attachments: loaded.value.source.attachments,
+  });
   const request = briefText(agentDocToMarkdown(requestContent));
   const subject = {
     memberId: mentioner.memberId,

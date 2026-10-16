@@ -1,4 +1,3 @@
-import type { JSONContent } from "@tiptap/core";
 import type { SurfacedNotes } from "#ai/tools/surfacedNotes";
 import type {
   CircleAgentReaction,
@@ -6,9 +5,10 @@ import type {
   CircleAgentThreadReply,
 } from "./contextTypes";
 import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
-import { Array, Effect, Option, String } from "effect";
-import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
-import { actorLabel, briefText } from "#ai/execute/text";
+import { Array, Effect, Option } from "effect";
+import { boundedMessageText } from "#ai/boundedMessageText";
+import { actorLabel } from "#ai/execute/text";
+import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
 import { loadSurfacedNotes, surfacedFor } from "#ai/tools/surfacedNotes";
 import { loadThreadReactions } from "./threadReactions";
 
@@ -19,6 +19,7 @@ export const CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS = 1500;
 const THREAD_REPLY_SELECT = {
   id: true,
   content: true,
+  attachments: MESSAGE_ATTACHMENTS_SELECT,
   createdAt: true,
   saidAt: true,
   author: { select: ACTOR_IDENTITY_SELECT },
@@ -27,16 +28,6 @@ const THREAD_REPLY_SELECT = {
 type ThreadReplyRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
   select: typeof THREAD_REPLY_SELECT;
 }>;
-
-const boundedText = (content: ThreadReplyRow["content"]) => {
-  const text = String.trim(briefText(agentDocToMarkdown(content as JSONContent)));
-  const truncated = text.length > CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS;
-
-  return {
-    text: truncated ? String.trimEnd(text.slice(0, CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS)) : text,
-    truncated,
-  };
-};
 
 interface ThreadReplyContext {
   readonly sourceReplyId: string | null;
@@ -49,7 +40,7 @@ const toThreadReply =
   (row: ThreadReplyRow): CircleAgentThreadReply => ({
     authorName: actorLabel(row.author),
     authorKind: row.author.kind,
-    ...boundedText(row.content),
+    ...boundedMessageText({ ...row, maxChars: CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS }),
     createdAt: row.saidAt ?? row.createdAt,
     isSource: row.id === sourceReplyId,
     reactions: reactions.get(row.id) ?? [],

@@ -412,7 +412,7 @@ describe("McpToolRegistration", () => {
     }),
   );
 
-  it.scoped("opens the first replies page without a reply cursor", () =>
+  it.scoped("opens the first replies page with tray attachments and without a reply cursor", () =>
     Effect.gen(function* () {
       const { registered, layer } = buildRegistration({
         prisma: {
@@ -466,6 +466,20 @@ describe("McpToolRegistration", () => {
                 },
               ]),
           },
+          fileUpload: {
+            findMany: () =>
+              Effect.succeed([
+                {
+                  id: "reply-attachment",
+                  fileName: "diagram.png",
+                  mimeType: "image/png",
+                  fileSize: 1024,
+                  uploadLocation: "Comment",
+                  locationId: "reply-1",
+                  commentId: "reply-1",
+                },
+              ]),
+          },
         } as unknown as PrismaService,
       });
 
@@ -483,7 +497,19 @@ describe("McpToolRegistration", () => {
       expect(result.structuredContent).toMatchObject({
         id: "conversation-from-search",
         replyCount: 1,
-        replies: [{ id: "reply-1" }],
+        replies: [
+          {
+            id: "reply-1",
+            attachments: [
+              {
+                assetId: "reply-attachment",
+                fileName: "diagram.png",
+                mediaCategory: "image",
+                fileSize: 1024,
+              },
+            ],
+          },
+        ],
       });
     }),
   );

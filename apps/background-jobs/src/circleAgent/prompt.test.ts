@@ -263,7 +263,11 @@ describe("circleAgentInstructions", () => {
     const instructions = circleAgentInstructions(ALL_ON);
 
     expect(instructions).toContain('<Image assetId="ID" />');
+    expect(instructions).toContain('<Video assetId="ID" />');
+    expect(instructions).toContain('<FileDownload attachmentId="ID" />');
     expect(instructions).toContain("call ViewAsset");
+    expect(instructions).toContain("before answering");
+    expect(instructions).toContain("without trying ViewAsset");
     expect(instructions).toContain("Call StartChat when someone asks");
   });
 

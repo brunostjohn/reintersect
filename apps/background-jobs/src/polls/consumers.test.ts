@@ -89,6 +89,7 @@ const fixture = () => {
     Layer.succeed(AgentMemory, { retrieve: () => Effect.succeed([]) } as never),
     Layer.succeed(PrismaService, {
       poll: { findMany: findPolls },
+      fileUpload: { findMany: () => Effect.succeed([]) },
       member: {
         findFirst: () => Effect.succeed({ id: "member-1", userId: "user-1" }),
         findMany: () => Effect.succeed([{ id: "member-1", user: author.member?.user }]),

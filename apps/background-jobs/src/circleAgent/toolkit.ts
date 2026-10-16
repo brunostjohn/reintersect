@@ -5,6 +5,7 @@ import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, Option, Record, Runtime } from "effect";
 import { lookupEmojiModelOutput } from "#ai/lookupEmojiModelOutput";
+import { renderAssetPageModelOutput } from "#ai/renderAssetPageModelOutput";
 import { ToolAudience } from "#ai/tools/audience";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { AssetViewContext } from "#ai/tools/viewAsset";
@@ -172,6 +173,18 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
         output,
       }: Parameters<NonNullable<typeof handlerTools.ViewAsset.toModelOutput>>[0]) =>
         viewAssetModelOutput({ codingEnabled: false, inputModalities, input, output }).pipe(
+          Effect.provideService(ToolAudience, audience),
+          Effect.provideService(CurrentUser, currentUser),
+          runPromise,
+        ),
+    },
+    RenderAssetPage: {
+      ...handlerTools.RenderAssetPage,
+      toModelOutput: ({
+        input,
+        output,
+      }: Parameters<NonNullable<typeof handlerTools.RenderAssetPage.toModelOutput>>[0]) =>
+        renderAssetPageModelOutput({ inputModalities, input, output }).pipe(
           Effect.provideService(ToolAudience, audience),
           Effect.provideService(CurrentUser, currentUser),
           runPromise,

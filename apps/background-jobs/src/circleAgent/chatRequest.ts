@@ -4,6 +4,7 @@ import { hasAccessToFile } from "@reintersect/effect/services";
 import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, pipe } from "effect";
+import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
 
 interface ChatRequestOptions {
   readonly sourceReplyId: string | null;
@@ -17,12 +18,17 @@ export const loadChatRequest = Effect.fn("circleAgent.chatRequest")(function* ({
   const db = yield* PrismaService;
 
   const reply = yield* Effect.transposeMapOption(Option.fromNullable(sourceReplyId), (id) =>
-    db.teamMessageBoardPostComment.findUnique({ where: { id }, select: { content: true } }),
+    db.teamMessageBoardPostComment.findUnique({
+      where: { id },
+      select: { content: true, attachments: MESSAGE_ATTACHMENTS_SELECT },
+    }),
   );
   const content = pipe(
     reply,
     Option.flatMap(Option.fromNullable),
-    Option.map(({ content: stored }) => stored as JSONContent),
+    Option.map(({ content: stored, attachments }) =>
+      withMessageAttachments({ content: stored as JSONContent, attachments }),
+    ),
   );
   const plainText = yield* Option.match(content, {
     onNone: () => Effect.succeed(fallback),

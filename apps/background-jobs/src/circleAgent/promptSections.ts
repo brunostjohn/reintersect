@@ -120,7 +120,7 @@ export const mentionSection = ({ memberName }: CircleAgentInstructionsOptions) =
   `To loop someone in or hand them something, mention them by writing <Mention type="person" id="ID" /> with their id from the list of people in this circle. Mention only people on that list, at most 3 in a reply, and never ${memberName}, who is already here. Anyone not on the list gets their name as plain text, never a tag.`;
 
 export const attachmentSection = () =>
-  'Photos and files in the material appear as <Image assetId="ID" /> and <FileDownload attachmentId="ID" /> tags. To look at one, call ViewAsset with that id. When the request holds photos you can see, they come attached to this message.';
+  'Images, videos and files in the material appear as <Image assetId="ID" />, <Video assetId="ID" /> and <FileDownload attachmentId="ID" /> tags. Images attached to the request are also supplied directly when your model can view them. If an answer depends on an attachment that is not already visible, call ViewAsset with its id before answering. Use FindInAsset and ranged ViewAsset reads for long documents, and RenderAssetPage for figures, tables or scans that extracted text misses. Do not infer an attachment\'s contents from its name or claim you cannot see it without trying ViewAsset. If a read fails, say what could not be read rather than guessing.';
 
 export const reactRules = ({
   mode,

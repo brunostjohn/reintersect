@@ -19,6 +19,91 @@ const REPLIED_AT = new Date("2026-10-12T09:05:00.000Z");
 
 describe("loadCircleAgentThread", () => {
   it.effect(
+    "keeps uploaded attachments in empty roots and truncated replies, excluding pending uploads",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamMessageBoardPostComment.createMany({
+          data: [
+            {
+              id: "attachment-root",
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              authorId: BRUNO_MEMBER_ID,
+              content: { type: "doc", content: [] },
+              createdAt: ARRIVED_AT,
+            },
+            {
+              id: "attachment-child",
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              authorId: FABIA_MEMBER_ID,
+              repliesToId: "attachment-root",
+              content: {
+                type: "doc",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [{ type: "text", text: "See the uploads ".repeat(200) }],
+                  },
+                  { type: "image", attrs: { id: "attachment-child-image", title: "image.png" } },
+                ],
+              },
+              createdAt: REPLIED_AT,
+            },
+          ],
+        });
+        yield* db.fileUpload.createMany({
+          data: Array.flatMap(["attachment-root", "attachment-child"], (commentId) =>
+            Array.map(
+              [
+                { kind: "image", fileName: "image.png", mimeType: "image/png" },
+                { kind: "video", fileName: "video.mp4", mimeType: "video/mp4" },
+                { kind: "file", fileName: "notes.pdf", mimeType: "application/pdf" },
+                { kind: "pending", fileName: "pending.pdf", mimeType: "application/pdf" },
+              ],
+              ({ kind, ...file }) => ({
+                ...file,
+                id: `${commentId}-${kind}`,
+                commentId,
+                fileSize: 1024,
+                memberId: BRUNO_MEMBER_ID,
+                bucket: "test",
+                objectUrl: `https://files.example.com/${file.fileName}`,
+                status: kind === "pending" ? ("Pending" as const) : ("Uploaded" as const),
+              }),
+            ),
+          ),
+        });
+
+        const thread = yield* loadCircleAgentThread({
+          organizationId: REINTERSECT_ORG_ID,
+          postId: ALL_HANDS_DISCUSSION_POST_ID,
+          threadRootId: "attachment-root",
+          sourceReplyId: "attachment-child",
+          circleWhere: { orgId: REINTERSECT_ORG_ID },
+        });
+        const { replies } = Option.getOrThrow(thread);
+
+        expect(replies).toHaveLength(2);
+        for (const [index, reply] of replies.entries()) {
+          const id = index === 0 ? "attachment-root" : "attachment-child";
+
+          expect(reply.text).toContain(`<Image assetId="${id}-image" title="image.png" />`);
+          expect(reply.text).toContain(`<Video assetId="${id}-video" />`);
+          expect(reply.text).toContain(
+            `<FileDownload attachmentId="${id}-file" label="notes.pdf" />`,
+          );
+          expect(reply.text.match(/<Image /g)).toHaveLength(1);
+          expect(reply.text).not.toContain("pending.pdf");
+          expect(reply.truncated).toBe(index === 1);
+        }
+        expect(replies[1].text).toContain("See the uploads");
+        expect(replies[1].isSource).toBe(true);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "dates a reply moved in from a DM by when it was said and others by when they were sent",
     () =>
       Effect.gen(function* () {

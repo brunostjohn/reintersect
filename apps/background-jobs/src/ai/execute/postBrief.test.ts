@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { withMessageAttachments } from "#ai/messageAttachments";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
@@ -49,7 +50,9 @@ interface SurfacedHintRow {
 interface LayerOptions {
   readonly accessiblePost?: typeof post | null;
   readonly owner?: { userId: string } | null;
-  readonly replies?: ReadonlyArray<(typeof replies)[number]>;
+  readonly replies?: ReadonlyArray<
+    (typeof replies)[number] & Parameters<typeof withMessageAttachments>[0]
+  >;
   readonly hints?: ReadonlyArray<SurfacedHintRow>;
 }
 
@@ -187,7 +190,7 @@ describe("loadPostBrief", () => {
     );
   });
 
-  it.effect("cites uploaded images and files in a reply by their ids", () => {
+  it.effect("cites mixed embedded and relational attachments without duplicating assets", () => {
     const prisma = makeLayer({
       replies: [
         {
@@ -200,6 +203,11 @@ describe("loadPostBrief", () => {
               { type: "file", attrs: { id: "asset-spec", title: "spec.pdf" } },
             ],
           },
+          attachments: [
+            { id: "asset-home", fileName: "home.png", mimeType: "image/png" },
+            { id: "asset-spec", fileName: "spec.pdf", mimeType: "application/pdf" },
+            { id: "asset-demo", fileName: "demo.mp4", mimeType: "video/mp4" },
+          ],
         },
       ],
     });
@@ -213,7 +221,51 @@ describe("loadPostBrief", () => {
       Effect.tap((brief) =>
         Effect.sync(() => {
           expect(brief).toContain(
-            'Mockups attached\n\n<Image assetId="asset-home" title="home.png" />\n\n<FileDownload attachmentId="asset-spec" label="spec.pdf" />',
+            'Mockups attached\n\n<Image assetId="asset-home" title="home.png" />\n\n<FileDownload attachmentId="asset-spec" label="spec.pdf" />\n\n<Video assetId="asset-demo" />',
+          );
+          expect(brief.match(/asset-home/g)).toHaveLength(1);
+          expect(brief.match(/asset-spec/g)).toHaveLength(1);
+        }),
+      ),
+      Effect.provide(prisma.layer),
+    );
+  });
+
+  it.effect("keeps relational uploads in an attachment-only focus reply", () => {
+    const reply = {
+      ...replies[0],
+      content: { type: "doc", content: [] },
+      attachments: [
+        { id: "asset-home", fileName: "home.png", mimeType: "image/png" },
+        { id: "asset-demo", fileName: "demo.mp4", mimeType: "video/mp4" },
+        { id: "asset-spec", fileName: "spec.pdf", mimeType: "application/pdf" },
+      ],
+    };
+    const prisma = makeLayer({ replies: [reply] });
+    prisma.commentFindFirst.mockReturnValue(Effect.succeed(reply));
+
+    return loadPostBrief({
+      owner: OWNER,
+      postId: post.id,
+      asOf: AS_OF,
+      focusReplyId: reply.id,
+      requesterMemberId: ACTOR_ID,
+    }).pipe(
+      Effect.tap((brief) =>
+        Effect.sync(() => {
+          expect(brief).toContain(
+            '<Image assetId="asset-home" title="home.png" />\n\n<Video assetId="asset-demo" />\n\n<FileDownload attachmentId="asset-spec" label="spec.pdf" />',
+          );
+          expect(brief).not.toContain("(no written content)");
+          expect(prisma.commentFindFirst).toHaveBeenCalledWith(
+            expect.objectContaining({
+              select: expect.objectContaining({
+                attachments: {
+                  where: { status: "Uploaded" },
+                  select: { id: true, fileName: true, mimeType: true },
+                },
+              }),
+            }),
           );
         }),
       ),

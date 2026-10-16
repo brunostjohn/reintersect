@@ -37,7 +37,7 @@ import {
 } from "./promptSections";
 import { checkBackOffered } from "./scheduleCheckBack";
 
-export const CIRCLE_AGENT_PROMPT_VERSION = "7";
+export const CIRCLE_AGENT_PROMPT_VERSION = "8";
 
 const sourcesSection = ({ memberName, connectionsAvailable }: CircleAgentInstructionsOptions) =>
   [

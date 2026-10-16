@@ -1,5 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
+import {
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Option } from "effect";
 import {
@@ -42,6 +47,74 @@ const seedMentionedChat = Effect.gen(function* () {
 });
 
 describe("loadStreamWindow", () => {
+  it.effect(
+    "keeps relational uploads in attachment-only and mixed messages without duplicating assets",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedToolCircle;
+        yield* seedChatMessage({ id: "attachment-only", text: "", at: minute(1) });
+        yield* seedChatMessage({ id: "mixed-attachments", text: "See the uploads", at: minute(2) });
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: "mixed-attachments" },
+          data: {
+            content: {
+              type: "doc",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text: "See the uploads" }] },
+                { type: "image", attrs: { id: "mixed-attachments-image", title: "image.png" } },
+              ],
+            },
+          },
+        });
+        yield* db.fileUpload.createMany({
+          data: Array.flatMap(["attachment-only", "mixed-attachments"], (commentId) =>
+            Array.map(
+              [
+                { kind: "image", fileName: "image.png", mimeType: "image/png" },
+                { kind: "video", fileName: "video.mp4", mimeType: "video/mp4" },
+                { kind: "file", fileName: "notes.pdf", mimeType: "application/pdf" },
+              ],
+              ({ kind, ...file }) => ({
+                ...file,
+                id: `${commentId}-${kind}`,
+                commentId,
+                fileSize: 1024,
+                memberId: BRUNO_MEMBER_ID,
+                teamId: TOOL_CIRCLE.id,
+                bucket: "test",
+                objectUrl: `https://files.example.com/${file.fileName}`,
+                status: "Uploaded" as const,
+              }),
+            ),
+          ),
+        });
+        yield* seedChatMessage({ id: "mention", text: "@Reintersect help", at: minute(3) });
+
+        const window = yield* loadStreamWindow({
+          asOf: AS_OF,
+          messageId: "mention",
+          sharedRepliesOnly: false,
+          teamId: TOOL_CIRCLE.id,
+        });
+
+        expect(Array.map(window, ({ id }) => id)).toEqual(["attachment-only", "mixed-attachments"]);
+        for (const message of window) {
+          expect(message.body).toContain(
+            `<Image assetId="${message.id}-image" title="image.png" />`,
+          );
+          expect(message.body).toContain(`<Video assetId="${message.id}-video" />`);
+          expect(message.body).toContain(
+            `<FileDownload attachmentId="${message.id}-file" label="notes.pdf" />`,
+          );
+          expect(message.body.match(/<Image /g)).toHaveLength(1);
+        }
+        expect(window[1].body).toContain("See the uploads");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    TEST_TIMEOUT,
+  );
+
   it.effect(
     "reads the chat just before the mention, filed or not, oldest first",
     () =>

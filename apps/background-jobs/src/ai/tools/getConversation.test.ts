@@ -86,6 +86,7 @@ describe("GetConversation", () => {
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        fileUpload: { findMany: () => Effect.succeed([]) },
         teamMessageBoardPost: { findUnique: findConversation },
         teamMessageBoardPostComment: { findMany: findReplies },
       } as never),
@@ -156,6 +157,7 @@ describe("GetConversation", () => {
       Layer.succeed(CurrentUser, SUBJECT),
       ENGAGEMENT_SERVICES,
       Layer.succeed(PrismaService, {
+        fileUpload: { findMany: () => Effect.succeed([]) },
         teamMessageBoardPost: {
           findUnique: () =>
             Effect.succeed({
@@ -248,6 +250,7 @@ describe("GetConversation", () => {
           findFirst: findReplyCursor,
           findMany: findReplies,
         },
+        fileUpload: { findMany: () => Effect.succeed([]) },
       } as never),
     );
 
@@ -346,6 +349,7 @@ describe("GetConversation", () => {
           findFirst: () => Effect.succeed({ id: "reply-3" }),
           findMany: findReplies,
         },
+        fileUpload: { findMany: () => Effect.succeed([]) },
       } as never),
     );
 
@@ -374,7 +378,7 @@ describe("GetConversation", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("marks attachments in text and lists the uploaded ones", () => {
+  it.effect("lists embedded uploads and attachment-only reply uploads", () => {
     const findUploads = vi.fn(() =>
       Effect.succeed([
         {
@@ -384,6 +388,7 @@ describe("GetConversation", () => {
           fileSize: 2048,
           uploadLocation: "Comment",
           locationId: "reply-1",
+          commentId: "reply-1",
         },
         {
           id: "asset-image",
@@ -392,6 +397,16 @@ describe("GetConversation", () => {
           fileSize: 512,
           uploadLocation: "Post",
           locationId: "conversation-1",
+          commentId: null,
+        },
+        {
+          id: "asset-rail",
+          fileName: "rail.csv",
+          mimeType: "text/csv",
+          fileSize: 100,
+          uploadLocation: "Comment",
+          locationId: "reply-2",
+          commentId: "reply-2",
         },
       ]),
     );
@@ -413,7 +428,7 @@ describe("GetConversation", () => {
                 ],
               },
               createdAt: new Date("2026-08-20T09:00:00.000Z"),
-              commentCount: 1,
+              commentCount: 2,
               author: author("Ada", "Lovelace"),
               team: { emoji: "🚀", id: "circle-1", name: "Launch", slug: "launch" },
               currentDecision: null,
@@ -445,6 +460,13 @@ describe("GetConversation", () => {
                 },
                 createdAt: new Date("2026-08-20T10:00:00.000Z"),
                 author: author("Grace", "Hopper"),
+              },
+              {
+                id: "reply-2",
+                repliesToId: null,
+                content: { type: "doc", content: [] },
+                createdAt: new Date("2026-08-20T11:00:00.000Z"),
+                author: author("Ada", "Lovelace"),
               },
             ]),
         },
@@ -480,17 +502,36 @@ describe("GetConversation", () => {
                 },
               ],
             }),
+            expect.objectContaining({
+              id: "reply-2",
+              content: "",
+              attachments: [
+                {
+                  assetId: "asset-rail",
+                  fileName: "rail.csv",
+                  mediaCategory: "spreadsheet",
+                  fileSize: 100,
+                },
+              ],
+            }),
           ]);
           expect(findUploads).toHaveBeenCalledTimes(1);
           expect(findUploads).toHaveBeenCalledWith(
             expect.objectContaining({
               where: {
-                id: { in: ["asset-image", "asset-file", "asset-missing"] },
                 status: "Uploaded",
                 member: { organizationId: "org-1" },
                 OR: [
-                  { uploadLocation: "Post", locationId: "conversation-1" },
-                  { uploadLocation: "Comment", locationId: "reply-1" },
+                  {
+                    id: { in: ["asset-image", "asset-file", "asset-missing"] },
+                    OR: [
+                      { uploadLocation: "Post", locationId: "conversation-1" },
+                      { uploadLocation: "Comment", locationId: "reply-1" },
+                      { uploadLocation: "Comment", locationId: "reply-2" },
+                    ],
+                  },
+                  { commentId: "reply-1", uploadLocation: "Comment", locationId: "reply-1" },
+                  { commentId: "reply-2", uploadLocation: "Comment", locationId: "reply-2" },
                 ],
               },
             }),
@@ -851,6 +892,7 @@ describe("GetConversation in a connected circle", () => {
             }),
         },
         teamMessageBoardPostComment: { findMany: findReplies, count: countReplies },
+        fileUpload: { findMany: () => Effect.succeed([]) },
       } as never),
     );
 

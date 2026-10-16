@@ -1,5 +1,6 @@
 import type { CurrentUser } from "@reintersect/effect/services";
 import type { lookupEmojiModelOutput } from "#ai/lookupEmojiModelOutput";
+import type { renderAssetPageModelOutput } from "#ai/renderAssetPageModelOutput";
 import type { AgentConversationContext } from "#ai/tools/conversationContext";
 import type { AssetViewContext } from "#ai/tools/viewAsset";
 import type { viewAssetModelOutput } from "#ai/viewAssetModelOutput";
@@ -30,6 +31,7 @@ import { LookupEmoji, LookupEmojiLive } from "#ai/tools/lookupEmoji";
 import { ReadCallChat, ReadCallChatLive } from "#ai/tools/readCallChat";
 import { ReadCallTranscript, ReadCallTranscriptLive } from "#ai/tools/readCallTranscript";
 import { Remember, RememberLive } from "#ai/tools/remember";
+import { RenderAssetPage, RenderAssetPageLive } from "#ai/tools/renderAssetPage";
 import { SearchMemories, SearchMemoriesLive } from "#ai/tools/searchMemories";
 import { SearchReintersect, SearchReintersectLive } from "#ai/tools/searchReintersect";
 import { ViewAsset, ViewAssetLive } from "#ai/tools/viewAsset";
@@ -49,6 +51,7 @@ export const READ_TOOL_NAMES: ReadonlyArray<string> = [
   FindInLink.name,
   ViewAsset.name,
   FindInAsset.name,
+  RenderAssetPage.name,
   GetCalls.name,
   GetCall.name,
   ReadCallTranscript.name,
@@ -85,6 +88,7 @@ export const SharedAgentToolkit = Toolkit.make(
   FindInLink,
   ViewAsset,
   FindInAsset,
+  RenderAssetPage,
   GetCalls,
   GetCall,
   ReadCallTranscript,
@@ -106,6 +110,7 @@ type CircleWriteToolkitTools = (typeof CircleWriteToolkit)["tools"];
 
 type ModelOutputServices =
   | Effect.Effect.Context<ReturnType<typeof viewAssetModelOutput>>
+  | Effect.Effect.Context<ReturnType<typeof renderAssetPageModelOutput>>
   | Effect.Effect.Context<ReturnType<typeof lookupEmojiModelOutput>>;
 
 export type CircleAgentToolServices = Exclude<
@@ -132,6 +137,7 @@ export const SharedAgentToolkitLive = SharedAgentToolkit.toLayer(
     FindInLink: FindInLinkLive,
     ViewAsset: ViewAssetLive,
     FindInAsset: FindInAssetLive,
+    RenderAssetPage: RenderAssetPageLive,
     GetCalls: GetCallsLive,
     GetCall: GetCallLive,
     ReadCallTranscript: ReadCallTranscriptLive,

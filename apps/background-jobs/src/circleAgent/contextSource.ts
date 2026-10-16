@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { CircleAgentContextTurn, CircleAgentThread } from "./contextTypes";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
+import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
 import { checkBackIdFromSourceKey } from "./checkBackTypes";
 
 const loadCheckBackPromise = Effect.fn("circleAgent.loadCheckBackPromise")(function* (
@@ -53,8 +54,17 @@ export const loadCircleAgentSource = Effect.fn("circleAgent.loadSource")(functio
   );
   const replyContent = yield* Effect.transposeMapOption(sourceReplyId, (replyId) =>
     db.teamMessageBoardPostComment
-      .findFirst({ where: { id: replyId, postId: turn.postId }, select: { content: true } })
-      .pipe(Effect.map((row) => Option.fromNullable(row?.content))),
+      .findFirst({
+        where: { id: replyId, postId: turn.postId },
+        select: { content: true, attachments: MESSAGE_ATTACHMENTS_SELECT },
+      })
+      .pipe(
+        Effect.map((row) =>
+          Option.map(Option.fromNullable(row), ({ content, attachments }) =>
+            withMessageAttachments({ content: content as JSONContent, attachments }),
+          ),
+        ),
+      ),
   );
   const missing =
     (turn.trigger === "checkBack" && Option.isNone(checkBack)) ||

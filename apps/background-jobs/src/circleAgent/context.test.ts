@@ -20,6 +20,7 @@ import {
   PosthogError,
   PosthogFeatureFlagCause,
 } from "@reintersect/effect/errors";
+import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { makeAgentBlockNode } from "@reintersect/tiptap/isomorphic";
@@ -208,6 +209,75 @@ const seedThread = Effect.gen(function* () {
 });
 
 describe("loadCircleAgentContext", () => {
+  it.live(
+    "loads separate chat images as model input and exposes file markers without pending uploads",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const replyId = "source-with-attachments";
+        const imageBytes = new Uint8Array([1, 2, 3]);
+        const readFile = vi.fn(() => Effect.succeed(imageBytes));
+
+        yield* createReply({ id: replyId, text: "What is wrong here?", minute: 0 });
+        yield* db.fileUpload.createMany({
+          data: Array.map(
+            [
+              {
+                id: "request-image",
+                fileName: "screenshot.png",
+                mimeType: "image/png",
+                status: "Uploaded" as const,
+              },
+              {
+                id: "request-file",
+                fileName: "spec.pdf",
+                mimeType: "application/pdf",
+                status: "Uploaded" as const,
+              },
+              {
+                id: "pending-image",
+                fileName: "pending.png",
+                mimeType: "image/png",
+                status: "Pending" as const,
+              },
+            ],
+            (file) => ({
+              ...file,
+              fileSize: 3,
+              memberId: BRUNO_MEMBER_ID,
+              uploadLocation: "Comment" as const,
+              locationId: replyId,
+              commentId: replyId,
+              teamId: FRENS_TEAM_ID,
+              bucket: "aphrodite",
+              objectUrl: file.id,
+              width: 800,
+              transformStatus: "Completed" as const,
+              transformRevision: LADDER_REVISION,
+            }),
+          ),
+        });
+
+        const context = yield* loadCircleAgentContext({
+          turn: turnFor({ sourceReplyId: replyId }),
+        }).pipe(Effect.provideService(S3Service, { readFile } as never));
+
+        expect(context.source.text).toContain(
+          '<Image assetId="request-image" title="screenshot.png" />',
+        );
+        expect(context.source.text).toContain(
+          '<FileDownload attachmentId="request-file" label="spec.pdf" />',
+        );
+        expect(context.source.text).not.toContain("pending-image");
+        expect(context.requestImages).toEqual([
+          { assetId: "request-image", image: imageBytes, mediaType: "image/jpeg" },
+        ]);
+        expect(readFile).toHaveBeenCalledTimes(1);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
   it.live(
     "loads a mention in the opening post without a thread",
     () =>

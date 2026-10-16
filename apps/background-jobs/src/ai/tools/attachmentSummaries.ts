@@ -35,17 +35,32 @@ export const attachmentSummaries = Effect.fn("ai.attachmentSummaries")(function*
     Array.flatMap(([, refs]) => Array.map(refs, ({ id }) => id)),
     Array.dedupe,
   );
-  const uploads = yield* Effect.if(Array.isNonEmptyReadonlyArray(assetIds), {
+  const commentIds = pipe(
+    contents,
+    Array.filter(({ location }) => location === "Comment"),
+    Array.map(({ key }) => key),
+    Array.dedupe,
+  );
+  const uploads = yield* Effect.if(assetIds.length > 0 || commentIds.length > 0, {
     onTrue: () =>
       db.fileUpload.findMany({
         where: {
-          id: { in: [...assetIds] },
           status: "Uploaded",
           member: { organizationId: currentUser.orgId },
-          OR: Array.map(contents, ({ key, location }) => ({
-            uploadLocation: location,
-            locationId: key,
-          })),
+          OR: [
+            {
+              id: { in: assetIds },
+              OR: Array.map(contents, ({ key, location }) => ({
+                uploadLocation: location,
+                locationId: key,
+              })),
+            },
+            ...Array.map(commentIds, (commentId) => ({
+              commentId,
+              uploadLocation: "Comment" as const,
+              locationId: commentId,
+            })),
+          ],
         },
         select: {
           id: true,
@@ -54,6 +69,7 @@ export const attachmentSummaries = Effect.fn("ai.attachmentSummaries")(function*
           fileSize: true,
           uploadLocation: true,
           locationId: true,
+          commentId: true,
         },
       }),
     onFalse: () => Effect.succeed([]),
@@ -62,8 +78,18 @@ export const attachmentSummaries = Effect.fn("ai.attachmentSummaries")(function*
     Array.map(uploads, (upload) => [upload.id, upload] as const),
   );
 
-  return Array.map(refsByContent, ([{ key, location }, refs]) =>
-    Array.filterMap(refs, ({ id }) =>
+  return Array.map(refsByContent, ([{ key, location }, refs]) => {
+    const ids = pipe(
+      Array.map(refs, ({ id }) => id),
+      Array.appendAll(
+        Array.flatMap(uploads, ({ id, commentId }) =>
+          location === "Comment" && commentId === key ? [id] : [],
+        ),
+      ),
+      Array.dedupe,
+    );
+
+    return Array.filterMap(ids, (id) =>
       pipe(
         HashMap.get(uploadsById, id),
         Option.filter((upload) => upload.uploadLocation === location && upload.locationId === key),
@@ -74,6 +100,6 @@ export const attachmentSummaries = Effect.fn("ai.attachmentSummaries")(function*
           fileSize: upload.fileSize,
         })),
       ),
-    ),
-  );
+    );
+  });
 });

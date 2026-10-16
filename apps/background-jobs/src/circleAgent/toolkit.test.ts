@@ -79,6 +79,7 @@ const READ_TOOLS = [
   "FindInLink",
   "ViewAsset",
   "FindInAsset",
+  "RenderAssetPage",
   "GetCalls",
   "GetCall",
   "ReadCallTranscript",
@@ -104,7 +105,6 @@ const NEVER_INCLUDED = [
   "SearchConversations",
   "ReadConversation",
   "PromoteMemory",
-  "RenderAssetPage",
   "CheckConnections",
   "TaskComplete",
   "TaskFailed",
@@ -250,6 +250,7 @@ interface BuildToolsOptions {
   readonly audience?: CircleAudience;
   readonly scopes?: ReadonlyArray<MemoryScope>;
   readonly connectedCircle?: boolean;
+  readonly inputModalities?: ReadonlyArray<string>;
   readonly integrationTools?: Record<string, Tool>;
 }
 
@@ -260,6 +261,7 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
   audience = ALL_HANDS_AUDIENCE,
   scopes = [WORKSPACE_SCOPE, CIRCLE_SCOPE],
   connectedCircle = false,
+  inputModalities = ["text"],
   integrationTools,
 }: BuildToolsOptions) {
   return yield* buildCircleAgentTools({
@@ -273,7 +275,7 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
     outcomeTools: outcomeToolsFor(mode, capabilities.decisions),
     callTools: CALL_TOOLS,
     timeZone: null,
-    inputModalities: ["text"],
+    inputModalities,
     onLimitReached: Effect.void,
   });
 });
@@ -376,6 +378,7 @@ describe("buildCircleAgentTools tool names", () => {
         "ReadCallChat",
         "ReadCallTranscript",
         "ReadCircleChat",
+        "RenderAssetPage",
         "Reply",
         "ScheduleCall",
         "ScheduleCheckBack",
@@ -417,6 +420,7 @@ describe("buildCircleAgentTools tool names", () => {
         "ReadCallTranscript",
         "ReadCircleChat",
         "Remember",
+        "RenderAssetPage",
         "Reply",
         "ScheduleCall",
         "ScheduleCheckBack",
@@ -698,8 +702,78 @@ describe("buildCircleAgentTools emoji and assets", () => {
       });
 
       expect(typeof tools.ViewAsset?.toModelOutput).toBe("function");
+      expect(typeof tools.RenderAssetPage?.toModelOutput).toBe("function");
       expect(typeof tools.LookupEmoji?.toModelOutput).toBe("function");
     }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
+  it.effect.each(["circle", "direct"] as const)(
+    "delivers rendered attachment pages to the model as native images in a %s conversation",
+    (place) => {
+      const asset = {
+        id: "asset-report",
+        fileName: "report.pdf",
+        memberId: BRUNO_MEMBER_ID,
+        uploadLocation: "Post",
+        locationId: ALL_HANDS_DISCUSSION_POST_ID,
+      };
+      const bytes = new Uint8Array([1, 2, 3]);
+      const ensurePageRender = vi.fn(() =>
+        Effect.succeed({ bytes, mediaType: "image/jpeg" as const, width: 1536, height: 2048 }),
+      );
+      const output = { fileName: asset.fileName, page: 2, pageCount: 12, delivery: "native" };
+
+      return Effect.gen(function* () {
+        const tools = yield* place === "circle"
+          ? buildTools({
+              mode: "explicit",
+              capabilities: NO_CAPABILITIES,
+              connections: Option.none(),
+              inputModalities: ["text", "image"],
+            })
+          : buildDirectTools({
+              capabilities: NO_CAPABILITIES,
+              inputModalities: ["text", "image"],
+            });
+        const result = yield* Effect.promise(async () =>
+          tools.RenderAssetPage?.toModelOutput?.({
+            toolCallId: "render-page",
+            input: { assetId: asset.id, page: 2 },
+            output,
+          }),
+        );
+
+        expect(result).toStrictEqual({
+          type: "content",
+          value: [
+            { type: "text", text: JSON.stringify(output) },
+            {
+              type: "file",
+              mediaType: "image/jpeg",
+              filename: "report.pdf page 2.jpg",
+              data: { type: "data", data: bytes },
+            },
+          ],
+        });
+        expect(ensurePageRender).toHaveBeenCalledExactlyOnceWith({
+          fileUploadId: asset.id,
+          page: 1,
+        });
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            toolServices({}),
+            Layer.succeed(PrismaService, {
+              fileUpload: { findUnique: () => Effect.succeed(asset) },
+              teamMessageBoardPost: {
+                findFirst: () => Effect.succeed({ teamId: ALL_HANDS_TEAM_ID }),
+              },
+            } as never),
+            Layer.succeed(PageRender, PageRender.make({ ensurePageRender })),
+          ),
+        ),
+      );
+    },
   );
 });
 
@@ -840,6 +914,7 @@ interface BuildDirectToolsOptions {
   readonly offers?: DirectAgentToolOffers;
   readonly connections?: Option.Option<Record<string, Tool>>;
   readonly tools?: Record<string, Tool>;
+  readonly inputModalities?: ReadonlyArray<string>;
 }
 
 const buildDirectTools = Effect.fn("test.buildDirectTools")(function* ({
@@ -847,6 +922,7 @@ const buildDirectTools = Effect.fn("test.buildDirectTools")(function* ({
   offers = NO_DIRECT_OFFERS,
   connections = Option.none(),
   tools = {},
+  inputModalities = ["text"],
 }: BuildDirectToolsOptions) {
   return yield* buildCircleAgentTools({
     turnId: "dm-turn-1",
@@ -863,7 +939,7 @@ const buildDirectTools = Effect.fn("test.buildDirectTools")(function* ({
     outcomeTools: DIRECT_OUTCOME_TOOLS,
     callTools: CALL_TOOLS,
     timeZone: null,
-    inputModalities: ["text"],
+    inputModalities,
     onLimitReached: Effect.void,
   });
 });

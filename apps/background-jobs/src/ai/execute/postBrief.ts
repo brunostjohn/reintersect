@@ -9,6 +9,7 @@ import {
 import { conversationTitleText } from "@reintersect/effect/utils";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
+import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
 import { promptContextValue } from "#ai/prompts/index";
 import {
   CARD_SUMMARY_SELECT,
@@ -48,6 +49,7 @@ const replySelect = {
   id: true,
   repliesToId: true,
   content: true,
+  attachments: MESSAGE_ATTACHMENTS_SELECT,
   createdAt: true,
   saidAt: true,
   author: { select: ACTOR_IDENTITY_SELECT },
@@ -199,7 +201,7 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
     parentId: reply.repliesToId,
     author: actorLabel(reply.author),
     createdAt: reply.saidAt ?? reply.createdAt,
-    body: briefText(agentDocToMarkdown(reply.content)),
+    body: briefText(agentDocToMarkdown(withMessageAttachments(reply))),
     surfaced: surfacedFor(notes, reply.id),
   });
 

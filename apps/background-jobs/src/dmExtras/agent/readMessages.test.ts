@@ -98,6 +98,41 @@ const seededDatabase = () => createAllDbsLayer({ seed: true });
 
 describe("ReadDirectMessages", () => {
   it.effect(
+    "includes separately stored attachments after truncating the pair's long messages",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedMessages;
+        yield* db.memberChatMessage.update({
+          where: { id: "pair-message-5" },
+          data: { content: doc("Read the image ".repeat(200)) },
+        });
+        yield* db.fileUpload.create({
+          data: {
+            id: "dm-image",
+            fileName: "diagram.png",
+            mimeType: "image/png",
+            fileSize: 3,
+            memberId: BRUNO_MEMBER_ID,
+            memberChatMessageId: "pair-message-5",
+            uploadLocation: "Message",
+            locationId: "pair-message-5",
+            bucket: "aphrodite",
+            objectUrl: "dm-image",
+            status: "Uploaded",
+          },
+        });
+
+        const page = yield* ReadDirectMessagesLive({ limit: 4 }).pipe(inPair(BRUNO));
+
+        expect(page.text).toContain('<Image assetId="dm-image" title="diagram.png" />');
+        expect(page.text).toContain("[… truncated]");
+      }).pipe(Effect.provide(seededDatabase())),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "reads the latest messages of the pair's own conversation, oldest first, with Reintersect's answers",
     () =>
       Effect.gen(function* () {

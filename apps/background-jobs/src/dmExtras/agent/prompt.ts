@@ -23,7 +23,7 @@ import {
 } from "#circleAgent/promptSections";
 import { transcriptEntryBody, transcriptEntryHeading } from "./transcript.ts";
 
-export const DM_AGENT_PROMPT_VERSION = "dm-7";
+export const DM_AGENT_PROMPT_VERSION = "dm-8";
 
 const ISO_DATE_LENGTH = 10;
 

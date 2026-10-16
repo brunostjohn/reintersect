@@ -2,6 +2,7 @@ import type { BriefStreamMessage } from "./briefSections";
 import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
 import { Array, Effect, Option, pipe } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
+import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
 import {
   messageExcerpt,
   REPLY_TARGET_SELECT,
@@ -15,6 +16,7 @@ const STREAM_MESSAGE_SELECT = {
   id: true,
   postId: true,
   content: true,
+  attachments: MESSAGE_ATTACHMENTS_SELECT,
   createdAt: true,
   saidAt: true,
   author: { select: ACTOR_IDENTITY_SELECT },
@@ -88,7 +90,7 @@ export const loadStreamWindow = Effect.fn("ai.postBrief.streamWindow")(function*
         id: message.id,
         author: actorLabel(message.author),
         createdAt: message.saidAt ?? message.createdAt,
-        body: briefText(agentDocToMarkdown(message.content)),
+        body: briefText(agentDocToMarkdown(withMessageAttachments(message))),
         conversationId: message.postId,
         replyTo,
       }),
