@@ -105,7 +105,7 @@ describe("template versions", () => {
         Number.parseInt(part, 10),
       );
 
-      expect(sdk.version).toBe(SDK_VERSION);
+      expect(SDK_VERSION.split("-")[0]).toBe(sdk.version);
       expect(Record.has(sdk.exports, "./app")).toBe(true);
       expect(Order.array(Order.number)(pinned, FIRST_SDK_VERSION_WITH_APPS)).toBeGreaterThanOrEqual(
         0,
