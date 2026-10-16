@@ -100,6 +100,15 @@ test("keeps only the pins when Active is hidden", async () => {
   expect(links).toHaveLength(3);
 });
 
+test("does not show pinned external circles in Circles", async () => {
+  const view = await renderSection({ state: "external-pinned" });
+
+  expect(circleLinks(view)).toHaveLength(3);
+  expect(view.getAllByLabelText(m.circles_all_pinned())).toHaveLength(3);
+  expect(view.queryByRole("link", { name: /Partner/ })).toBeNull();
+  expect(view.queryByTestId("allCirclesRow")).toBeNull();
+});
+
 test("keeps everyone's General above the open circles a new member can join", async () => {
   const view = await renderSection({ state: "new-member" });
   const links = circleLinks(view);

@@ -24,7 +24,15 @@
   import Teams from "./Teams.svelte";
 
   interface Props {
-    state?: "fits" | "capped" | "active-hidden" | "new-member" | "loading" | "error" | "empty";
+    state?:
+      | "fits"
+      | "capped"
+      | "active-hidden"
+      | "external-pinned"
+      | "new-member"
+      | "loading"
+      | "error"
+      | "empty";
     admin?: boolean;
   }
 
@@ -57,6 +65,12 @@
   const circles = $derived.by((): ReadonlyArray<StoryCircle> => {
     if (state === "fits") return FEW;
     if (state === "new-member") return [EVERYONES, ...OPEN];
+    if (state === "external-pinned") {
+      return [
+        ...STORY_PINNED,
+        { slug: "partner", name: "Partner", emoji: "🤝", external: true, pin: "a9" },
+      ];
+    }
     if (state === "empty" || state === "loading" || state === "error") return [];
 
     return [

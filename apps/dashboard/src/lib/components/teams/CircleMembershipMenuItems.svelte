@@ -24,6 +24,7 @@
   }));
 
   const pinned = $derived(pins.isPinned(teamId));
+  const pinsFull = $derived(pins.isFull(teamId));
 </script>
 
 {#if pinned}
@@ -45,13 +46,13 @@
   {/if}
 {:else}
   <DropdownContextMenu.Item
-    disabled={pins.full || pins.isPending(teamId)}
+    disabled={pinsFull || pins.isPending(teamId)}
     onSelect={() => pins.pin(teamId)}
   >
     <Pin class="mr-2 size-4" />
     <span class="min-w-0 flex-1">
       <span class="block">{m.circles_actions_pin()}</span>
-      {#if pins.full}
+      {#if pinsFull}
         <span class="block text-sm leading-[1.4] text-muted-foreground md:text-[11px]">
           {m.circles_actions_pins_full()}
         </span>

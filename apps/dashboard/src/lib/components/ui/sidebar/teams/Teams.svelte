@@ -51,7 +51,12 @@
       )
       .join("|"),
   );
-  const pinned = $derived(Array.sort(Array.filter(circles.signals, isPinned), PIN_ORDER));
+  const pinned = $derived(
+    Array.sort(
+      Array.filter(circles.signals, (signal) => !signal.team.external && isPinned(signal)),
+      PIN_ORDER,
+    ),
+  );
   const pinnedDnd = new PinnedCircleDnd(() => pinned);
   const ranked = $derived.by(() => {
     void page.url.pathname;

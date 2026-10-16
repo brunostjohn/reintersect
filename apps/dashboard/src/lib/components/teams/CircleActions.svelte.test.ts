@@ -13,6 +13,7 @@ interface Fixture {
   connection: { connectionId: string; role: "host" | "peer" } | undefined;
   admin: boolean;
   connectFlag: boolean;
+  pinsFull: boolean;
 }
 
 const fixture = vi.hoisted(
@@ -21,6 +22,7 @@ const fixture = vi.hoisted(
     connection: undefined,
     admin: true,
     connectFlag: true,
+    pinsFull: false,
   }),
 );
 
@@ -66,7 +68,7 @@ vi.mock("$lib/components/zero", () => ({
 
 vi.mock("$lib/components/circlesAll/circlePins.svelte", () => ({
   useCirclePins: () => ({
-    full: false,
+    isFull: (teamId: string) => teamId === fixture.circle.id && fixture.pinsFull,
     isPinned: () => false,
     isPending: () => false,
     canMove: () => false,
@@ -115,9 +117,31 @@ beforeEach(() => {
   fixture.connection = undefined;
   fixture.admin = true;
   fixture.connectFlag = true;
+  fixture.pinsFull = false;
 });
 
 describe("CircleActions", () => {
+  it.each([
+    { external: false, full: false },
+    { external: false, full: true },
+    { external: true, full: false },
+    { external: true, full: true },
+  ])(
+    "uses the target circle's pin capacity (external=$external, full=$full)",
+    async ({ external, full }) => {
+      fixture.circle.external = external;
+      fixture.pinsFull = full;
+      render(CircleActionsTest, { props: { menu: "dropdown" } });
+
+      const pin = await screen.findByRole("menuitem", {
+        name: new RegExp(m.circles_actions_pin()),
+      });
+
+      expect(pin.getAttribute("aria-disabled") === "true").toBe(full);
+      expect(screen.queryByText(m.circles_actions_pins_full()) !== null).toBe(full);
+    },
+  );
+
   it("keeps circle settings but hides app creation for members", async () => {
     fixture.admin = false;
     render(CircleActionsTest, { props: { menu: "dropdown" } });

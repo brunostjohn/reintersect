@@ -30,8 +30,14 @@ export class CirclePinsState {
   }));
   readonly #rows = $derived(
     Array.sort(
-      Array.filterMap(this.#memberships.current ?? [], ({ teamId, pinPosition }) =>
-        Option.map(Option.fromNullable(pinPosition), (position) => ({ id: teamId, position })),
+      Array.filterMap(this.#memberships.current ?? [], ({ teamId, pinPosition, team }) =>
+        Option.flatMap(Option.fromNullable(team), ({ external }) =>
+          Option.map(Option.fromNullable(pinPosition), (position) => ({
+            id: teamId,
+            position,
+            external,
+          })),
+        ),
       ),
       BY_POSITION,
     ),
@@ -41,8 +47,15 @@ export class CirclePinsState {
     return this.#rows;
   }
 
-  get full() {
-    return this.#rows.length >= CIRCLE_PIN_LIMIT;
+  #rowsFor(teamId: string) {
+    const external = this.#memberships.current?.find((row) => row.teamId === teamId)?.team
+      ?.external;
+
+    return Array.filter(this.#rows, (row) => row.external === external);
+  }
+
+  isFull(teamId: string) {
+    return this.#rowsFor(teamId).length >= CIRCLE_PIN_LIMIT;
   }
 
   isPinned(teamId: string) {
@@ -58,7 +71,9 @@ export class CirclePinsState {
   }
 
   pin(teamId: string) {
-    const last = Option.getOrNull(Option.map(Array.last(this.#rows), ({ position }) => position));
+    const last = Option.getOrNull(
+      Option.map(Array.last(this.#rowsFor(teamId)), ({ position }) => position),
+    );
 
     void this.#pin.mutate({ teamId, position: generateKeyBetween(last, null) });
   }
@@ -78,11 +93,11 @@ export class CirclePinsState {
   }
 
   canMove(teamId: string, direction: DropPosition) {
-    return moveIntent({ items: this.#rows, id: teamId, direction }) !== null;
+    return moveIntent({ items: this.#rowsFor(teamId), id: teamId, direction }) !== null;
   }
 
   move(teamId: string, direction: DropPosition) {
-    const intent = moveIntent({ items: this.#rows, id: teamId, direction });
+    const intent = moveIntent({ items: this.#rowsFor(teamId), id: teamId, direction });
 
     if (intent !== null) this.reorder(intent, "menu");
   }

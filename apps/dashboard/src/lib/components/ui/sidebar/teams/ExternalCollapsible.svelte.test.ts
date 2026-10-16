@@ -79,6 +79,36 @@ test("shows exactly five external circles without a See more row", async () => {
   expect(view.queryByRole("link", { name: m.sidebar_circles_see_more() })).toBeNull();
 });
 
+test("shows external pins first in pin order without using the five active slots", async () => {
+  const view = await renderSection({
+    state: "mixed",
+    pinned: ["team-globex", "team-launch"],
+  });
+  const links = view.getAllByTestId("circleButton");
+
+  expect(links).toHaveLength(7);
+  expect(links[0]?.textContent).toContain("Globex pilot");
+  expect(links[1]?.textContent).toContain("Launch partners");
+  expect(view.getAllByLabelText(m.circles_all_pinned())).toHaveLength(2);
+  expect(view.getByRole("link", { name: /Hooli support/ })).toBeTruthy();
+  expect(view.getByRole("link", { name: m.sidebar_circles_see_more() })).toBeTruthy();
+});
+
+test("keeps External visible with only pinned circles and no create permission", async () => {
+  const view = await renderSection({
+    state: "populated",
+    pinned: ["team-rocicorp", "team-hooli-discord", "team-acme", "team-northwind"],
+  });
+
+  expect(view.getByRole("button", { name: m.connect_sidebar_section_external() })).toBeTruthy();
+  expect(view.getAllByLabelText(m.circles_all_pinned())).toHaveLength(4);
+  expect(view.getByRole("link", { name: /Rocicorp/ }).textContent).toContain(
+    m.connect_sidebar_connected_circle(),
+  );
+  expect(view.queryByRole("link", { name: m.sidebar_circles_see_more() })).toBeNull();
+  expect(view.queryByRole("button", createRow())).toBeNull();
+});
+
 test("keeps the section with only the create row before the first external circle", async () => {
   const view = await renderSection({ state: "empty", admin: true });
 

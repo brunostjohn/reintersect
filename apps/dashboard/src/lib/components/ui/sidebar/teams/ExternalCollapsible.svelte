@@ -18,6 +18,8 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions, useUnreadCounts } from "$lib/hooks";
   import CreateCircle from "./CreateCircle.svelte";
+  import PinnedCircles from "./PinnedCircles.svelte";
+  import { PinnedCircleDnd } from "./pinnedCircleDnd.svelte";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
 
   const circles = useCircleSignals();
@@ -45,6 +47,10 @@
       sidebarExternal({ signals: circles.signals, currentTeamId: circles.currentTeamId }),
     );
   });
+  const pinned = $derived(
+    Array.filterMap(ranked.pinned, ({ teamId }) => Option.fromNullable(signalsById.get(teamId))),
+  );
+  const pinnedDnd = new PinnedCircleDnd(() => pinned);
   const rows = $derived(
     connectedQuery.loading
       ? []
@@ -66,13 +72,14 @@
   const seeAllHref = `${allCirclesPath}${EXTERNAL_CIRCLES_SEARCH}`;
 </script>
 
-{#if rows.length > 0 || canCreate}
+{#if pinned.length > 0 || rows.length > 0 || canCreate}
   <SidebarSection
     sectionKey="external"
     label={m.connect_sidebar_section_external()}
     testId="externalSidebar"
   >
-    <Sidebar.Menu>
+    <Sidebar.Menu {@attach pinnedDnd.gaps}>
+      <PinnedCircles dnd={pinnedDnd} {counts} />
       {#each rows as { connectPeer, signal } (signal.teamId)}
         {@const { membership, team } = signal}
         <TeamsCollapsible

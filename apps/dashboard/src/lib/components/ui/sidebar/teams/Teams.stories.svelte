@@ -108,6 +108,7 @@
 <Story name="Menu on an active circle" play={activeCircleMenu} />
 <Story name="A few circles that all fit" args={{ state: "fits" }} play={allCirclesFit} />
 <Story name="Active hidden, pins only" args={{ state: "active-hidden" }} />
+<Story name="External pins stay out of Circles" args={{ state: "external-pinned" }} />
 <Story name="New member, open circles to join" args={{ state: "new-member" }} />
 <Story
   name="New member on a phone, open circles to join"

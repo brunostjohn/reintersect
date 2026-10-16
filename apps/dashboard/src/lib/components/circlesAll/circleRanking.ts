@@ -109,7 +109,7 @@ export const sidebarCircles = <S extends Signal>({
   activeHidden,
 }: SidebarCirclesOptions<S>) => {
   const internal = Array.filter(signals, ({ team }) => !team.external);
-  const pinned = Array.sort(Array.filter(signals, isPinned), PIN_ORDER);
+  const pinned = Array.sort(Array.filter(internal, isPinned), PIN_ORDER);
   const pool = activePool(signals);
   const fits = pool.length <= CIRCLE_ACTIVE_LIMIT;
   const ranked = fits
@@ -149,6 +149,10 @@ export const sidebarExternal = <S extends Signal>({
   signals,
   currentTeamId,
 }: SidebarExternalOptions<S>) => {
+  const pinned = Array.sort(
+    Array.filter(signals, (signal) => signal.team.external && isPinned(signal)),
+    PIN_ORDER,
+  );
   const pool = Array.sort(
     Array.filter(signals, (signal) => signal.team.external && !isPinned(signal)),
     ACTIVITY_ORDER,
@@ -161,6 +165,7 @@ export const sidebarExternal = <S extends Signal>({
   const shownTeamIds = Array.map(top, ({ teamId }) => teamId);
 
   return {
+    pinned,
     top,
     seeAll: Array.some(pool, ({ teamId }) => !Array.contains(shownTeamIds, teamId)),
     hiddenHasNew: hasHiddenNews({ signals, shownTeamIds, external: true }),
@@ -182,8 +187,8 @@ export const joinedNothing = (signals: ReadonlyArray<Signal>) =>
   !Array.some(
     signals,
     (signal) =>
-      isPinned(signal) ||
-      (signal.joined && !(signal.team.external || isEveryoneCircle(signal.team))),
+      !signal.team.external &&
+      (isPinned(signal) || (signal.joined && !isEveryoneCircle(signal.team))),
   );
 
 export interface SidebarPeeksOptions<S extends Signal> {

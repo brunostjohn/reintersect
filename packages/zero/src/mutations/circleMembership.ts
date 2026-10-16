@@ -85,11 +85,12 @@ export const joinCircle = Effect.fn("circleMembership.joinCircle")(function* ({
   return true;
 });
 
-const pinnedMemberships = (memberId: string) =>
+const pinnedMemberships = (memberId: string, external: boolean) =>
   builder.teamMember
     .where("memberId", "=", memberId)
     .where("disabled", "=", false)
     .where("pinPosition", "IS NOT", null)
+    .whereExists("team", (team) => team.where("external", "=", external))
     .orderBy("pinPosition", "asc");
 
 export const circleMembershipClientMutators = {
@@ -103,7 +104,10 @@ export const circleMembershipClientMutators = {
 
       if (membership.pinPosition != null) return;
 
-      const pinned = yield* tx.run(pinnedMemberships(ctx.memberId));
+      const circle = yield* tx
+        .run(builder.team.where("id", "=", teamId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+      const pinned = yield* tx.run(pinnedMemberships(ctx.memberId, circle.external));
 
       yield* Effect.fail(
         new NotAllowedException({ message: "Unpin a circle to pin another." }),
@@ -148,12 +152,19 @@ export const circleMembershipClientMutators = {
 
       if (membership?.pinPosition == null) return;
 
+      const circle = yield* tx
+        .run(builder.team.where("id", "=", teamId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
       const neighbourPosition = Effect.fn("circleMembership.neighbourPosition")(function* (
         neighbourTeamId: string | null,
       ) {
         if (neighbourTeamId === null) return null;
 
-        const neighbour = yield* tx.run(sessionMembershipQuery({ teamId: neighbourTeamId, ctx }));
+        const neighbour = yield* tx.run(
+          sessionMembershipQuery({ teamId: neighbourTeamId, ctx }).whereExists("team", (team) =>
+            team.where("external", "=", circle.external),
+          ),
+        );
 
         return neighbour?.pinPosition ?? null;
       });

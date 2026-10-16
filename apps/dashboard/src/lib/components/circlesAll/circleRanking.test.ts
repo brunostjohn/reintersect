@@ -234,11 +234,12 @@ describe("sidebarCircles", () => {
     expect(result.active).toHaveLength(CIRCLE_ACTIVE_LIMIT);
   });
 
-  it("keeps pins apart in their order and never in Active", () => {
+  it("keeps internal pins in their order and external pins out of Circles", () => {
     const result = sidebarCircles({
       signals: signalsOf([
         membership({ name: "second", pinPosition: "a1" }),
-        membership({ name: "first", pinPosition: "a0", external: true }),
+        membership({ name: "first", pinPosition: "a0" }),
+        membership({ name: "partner", pinPosition: "a2", external: true }),
         membership({ name: "loose" }),
       ]),
       now: NOW,
@@ -344,6 +345,34 @@ describe("isFaded", () => {
 });
 
 describe("sidebarExternal", () => {
+  it("keeps both active limits independent with pins in both groups", () => {
+    const signals = signalsOf([
+      ...Array.makeBy(CIRCLE_ACTIVE_LIMIT + 1, (index) =>
+        membership({ name: `internal-${index}` }),
+      ),
+      ...Array.makeBy(CIRCLE_EXTERNAL_LIMIT + 1, (index) =>
+        membership({ name: `external-${index}`, external: true }),
+      ),
+      membership({ name: "internal-pin", pinPosition: "a0" }),
+      membership({ name: "external-pin", pinPosition: "a0", external: true }),
+    ]);
+    const internal = sidebarCircles({
+      signals,
+      now: NOW,
+      currentTeamId: undefined,
+      activeHidden: false,
+    });
+    const external = sidebarExternal({ signals, currentTeamId: undefined });
+
+    expect(internal.active).toHaveLength(CIRCLE_ACTIVE_LIMIT);
+    expect(internal.active.every((signal) => !signal.team.external)).toBe(true);
+    expect(names(internal.pinned)).toEqual(["internal-pin"]);
+    expect(external.top).toHaveLength(CIRCLE_EXTERNAL_LIMIT);
+    expect(external.top.every((signal) => signal.team.external)).toBe(true);
+    expect(names(external.pinned)).toEqual(["external-pin"]);
+    expect(external.seeAll).toBe(true);
+  });
+
   const externalSignals = (count: number) =>
     Array.map(
       signalsOf(
@@ -355,6 +384,40 @@ describe("sidebarExternal", () => {
         hasNew: index === count - 1,
       }),
     );
+
+  it("keeps external pins in order outside the five active-circle limit", () => {
+    const result = sidebarExternal({
+      signals: [
+        ...externalSignals(CIRCLE_EXTERNAL_LIMIT),
+        ...signalsOf([
+          membership({ name: "second", pinPosition: "a1", external: true }),
+          membership({ name: "first", pinPosition: "a0", external: true }),
+          membership({ name: "internal", pinPosition: "a2" }),
+        ]),
+      ],
+      currentTeamId: "first",
+    });
+
+    expect(names(result.pinned)).toEqual(["first", "second"]);
+    expect(names(result.top)).toEqual(["ext-0", "ext-1", "ext-2", "ext-3", "ext-4"]);
+    expect(result.seeAll).toBe(false);
+    expect(result.hiddenHasNew).toBe(false);
+  });
+
+  it("shows every external pin even when pins exceed the active-circle limit", () => {
+    const result = sidebarExternal({
+      signals: signalsOf(
+        Array.makeBy(CIRCLE_EXTERNAL_LIMIT + 1, (index) =>
+          membership({ name: `pin-${index}`, pinPosition: `a${index}`, external: true }),
+        ),
+      ),
+      currentTeamId: undefined,
+    });
+
+    expect(result.pinned).toHaveLength(CIRCLE_EXTERNAL_LIMIT + 1);
+    expect(result.top).toEqual([]);
+    expect(result.seeAll).toBe(false);
+  });
 
   it("shows all five external circles without See all", () => {
     const result = sidebarExternal({
@@ -459,7 +522,7 @@ describe("sidebarPeeks", () => {
   it("knows when a member has joined nothing", () => {
     const peeking = signalsOf([
       membership({ name: "open", visibility: "public", joinedAt: null }),
-      membership({ name: "partner", external: true }),
+      membership({ name: "partner", external: true, pinPosition: "a0" }),
     ]);
     const joinedOne = signalsOf([
       membership({ name: "open", visibility: "public", joinedAt: null }),

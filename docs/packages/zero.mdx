@@ -912,7 +912,11 @@ stands in for the emoji.
 Pins are a per-member circle list on the membership itself: `pinPosition` holds a fractional key
 (`jittered-fractional-indexing`, the same scheme as favourites). `circleMembership.pin`, `unpin` and
 `movePin` (`beforeTeamId`/`afterTeamId`, `method: drag | menu`) mirror the favourite mutators and cap
-pins at `CIRCLE_PIN_LIMIT` (7). `circleMembership.markVisited` stamps `lastVisitedAt`, at most once per
+pins at `CIRCLE_PIN_LIMIT` (7) independently for internal and external circles. Pin capacity, append
+positions and menu-based ordering use the target circle's group; move neighbours from the other
+group are ignored. The sidebar keeps each group's pins above its own active list, without using
+active slots: seven internal active circles and five external active circles. The current circle
+can remain visible beyond those active limits. `circleMembership.markVisited` stamps `lastVisitedAt`, at most once per
 `CIRCLE_VISIT_THROTTLE` (15 minutes), from the circle route layout. Every `circleMembership` team id
 is a plain `Schema.String`, like the circle chat mutators, because connected circles can carry ids
 that aren't cuid2; membership of the session is what each mutator checks.

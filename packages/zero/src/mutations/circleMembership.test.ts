@@ -34,7 +34,7 @@ const membership = (teamId: string, memberId: string) =>
       .pipe(Effect.andThen(Option.fromNullable)),
   );
 
-const extraCircles = (count: number) =>
+const extraCircles = (count: number, external = false) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const teamIds = Array.makeBy(count, () => createId());
@@ -47,6 +47,7 @@ const extraCircles = (count: number) =>
         emoji: "📌",
         orgId: REINTERSECT_ORG_ID,
         visibility: "private" as const,
+        external,
       })),
     });
     yield* db.teamMember.createMany({
@@ -163,6 +164,47 @@ describe("[zero.client] circleMembership.pin", () => {
     ),
   );
 
+  it.effect.each([false, true])(
+    "allows seven pins with the opposite group full (external=%s), then refuses an eighth",
+    Effect.fn(
+      function* (external) {
+        const db = yield* PrismaService;
+        const otherGroup = yield* extraCircles(CIRCLE_PIN_LIMIT, !external);
+        const teamIds = yield* extraCircles(CIRCLE_PIN_LIMIT + 1, external);
+
+        yield* db.teamMember.updateMany({
+          where: { teamId: { in: otherGroup }, memberId: BRUNO_MEMBER_ID },
+          data: { pinPosition: "a9" },
+        });
+        yield* Effect.forEach(
+          Array.take(teamIds, CIRCLE_PIN_LIMIT),
+          (teamId, index) =>
+            runMutator(circleMembershipClientMutators.pin, {
+              args: { teamId, position: `a${index}` },
+              ctx: BRUNO,
+            }),
+          { discard: true },
+        );
+
+        const first = yield* membership(Array.unsafeGet(teamIds, 0), BRUNO_MEMBER_ID);
+        const result = yield* runMutator(circleMembershipClientMutators.pin, {
+          args: { teamId: Array.unsafeGet(teamIds, CIRCLE_PIN_LIMIT), position: "b0" },
+          ctx: BRUNO,
+        }).pipe(Effect.exit);
+        const pinned = yield* db.teamMember.count({
+          where: { memberId: BRUNO_MEMBER_ID, pinPosition: { not: null } },
+        });
+
+        expect(first.pinPosition).toBe("a0");
+        expect(pinned).toBe(2 * CIRCLE_PIN_LIMIT);
+        expect(result).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Unpin a circle to pin another." })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
   it.effect(
     "refuses a circle you aren't in",
     Effect.fn(
@@ -182,6 +224,52 @@ describe("[zero.client] circleMembership.pin", () => {
 });
 
 describe("[zero.client] circleMembership.unpin and movePin", () => {
+  it.effect.each([false, true])(
+    "ignores reorder neighbours from the opposite group (external=%s)",
+    Effect.fn(
+      function* (external) {
+        const teamId = Array.unsafeGet(yield* extraCircles(1, external), 0);
+        const otherTeamId = Array.unsafeGet(yield* extraCircles(1, !external), 0);
+
+        yield* runMutator(circleMembershipClientMutators.pin, {
+          args: { teamId, position: "a1" },
+          ctx: BRUNO,
+        });
+        yield* runMutator(circleMembershipClientMutators.pin, {
+          args: { teamId: otherTeamId, position: "a2" },
+          ctx: BRUNO,
+        });
+        yield* runMutator(circleMembershipClientMutators.movePin, {
+          args: {
+            teamId,
+            position: "a0",
+            beforeTeamId: otherTeamId,
+            afterTeamId: null,
+            method: "drag",
+          },
+          ctx: BRUNO,
+        });
+
+        expect((yield* membership(teamId, BRUNO_MEMBER_ID)).pinPosition).toBe("a0");
+
+        yield* runMutator(circleMembershipClientMutators.movePin, {
+          args: {
+            teamId,
+            position: "a3",
+            beforeTeamId: null,
+            afterTeamId: otherTeamId,
+            method: "menu",
+          },
+          ctx: BRUNO,
+        });
+
+        expect((yield* membership(teamId, BRUNO_MEMBER_ID)).pinPosition).toBe("a3");
+        expect((yield* membership(otherTeamId, BRUNO_MEMBER_ID)).pinPosition).toBe("a2");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
   it.effect(
     "moves a pin between its neighbours and clears it on unpin",
     Effect.fn(

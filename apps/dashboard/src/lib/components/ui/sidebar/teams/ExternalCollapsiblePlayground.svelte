@@ -3,6 +3,7 @@
   import type { ConnectPeerStatus } from "@reintersect/effect/schema";
   import { deterministicUlid } from "@reintersect/database/ulid";
   import { Sidebar, setIsPhoneContext } from "@reintersect/ui";
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { Predicate } from "effect";
   import { setContext } from "svelte";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
@@ -29,6 +30,7 @@
       | "error"
       | "empty";
     admin?: boolean;
+    pinned?: ReadonlyArray<string>;
   }
 
   interface StoryPeer {
@@ -51,7 +53,7 @@
     readonly detachedPeer?: StoryPeer & { readonly connection: { peers: StoryPeer[] } };
   }
 
-  const { state = "populated", admin = false }: Props = $props();
+  const { state = "populated", admin = false, pinned = [] }: Props = $props();
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
   const JOINED_AT = Date.UTC(2026, 7, 3);
@@ -257,7 +259,7 @@
       createdAt: JOINED_AT,
       joinedAt: JOINED_AT,
       lastVisitedAt: null,
-      pinPosition: null,
+      pinPosition: pinned.includes(circle.id) ? `a${pinned.indexOf(circle.id)}` : null,
       notificationMode: "all",
       notificationsMutedAt: null,
       notificationsMutedUntil: null,
@@ -287,8 +289,12 @@
       ({ id }) => Predicate.hasProperty(args, "teamId") && args.teamId === id,
     );
 
-    return { current: circle?.detachedPeer, details: COMPLETE };
+    return { current: circle?.connectPeer ?? circle?.detachedPeer, details: COMPLETE };
   };
+
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
 
   setContext(AUTH_CTX_KEY, SESSION);
   setIsPhoneContext();
@@ -310,10 +316,12 @@
   });
 </script>
 
-<div class="w-72 bg-background p-2 text-foreground">
-  <Sidebar.Provider class="min-h-0 max-h-80 flex-col">
-    <ActivityViewport>
-      <ExternalCollapsible />
-    </ActivityViewport>
-  </Sidebar.Provider>
-</div>
+<QueryClientProvider client={queryClient}>
+  <div class="w-72 bg-background p-2 text-foreground">
+    <Sidebar.Provider class="min-h-0 max-h-80 flex-col">
+      <ActivityViewport>
+        <ExternalCollapsible />
+      </ActivityViewport>
+    </Sidebar.Provider>
+  </div>
+</QueryClientProvider>
