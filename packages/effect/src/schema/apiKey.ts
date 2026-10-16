@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect";
-import { Cuid2Schema } from "./validators";
+import { BetterAuthDefaultIdSchema, Cuid2Schema } from "./validators";
 
 const STRICT_PARSE_OPTIONS = { onExcessProperty: "error" } as const;
 
@@ -9,7 +9,7 @@ export type ApiKeyAccess = Schema.Schema.Type<typeof ApiKeyAccessSchema>;
 
 export const ApiKeyMetadataSchema = Schema.Struct({
   access: ApiKeyAccessSchema,
-  memberId: Cuid2Schema,
+  memberId: Schema.Union(Cuid2Schema, BetterAuthDefaultIdSchema),
 });
 
 export type ApiKeyMetadata = Schema.Schema.Type<typeof ApiKeyMetadataSchema>;

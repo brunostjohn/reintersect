@@ -48,6 +48,15 @@ describe("ApiKeyMetadataSchema", () => {
     expectDecodeFailure(decodeApiKeyMetadata({ access: "read" }));
   });
 
+  test("accepts member ids from Better Auth's default generator", () => {
+    const memberId = "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z";
+
+    expect(Effect.runSync(decodeApiKeyMetadata({ access: "read", memberId }))).toEqual({
+      access: "read",
+      memberId,
+    });
+  });
+
   test("rejects invalid memberId", () => {
     expectDecodeFailure(decodeApiKeyMetadata({ access: "read", memberId: "not-a-cuid" }));
   });
