@@ -37,7 +37,8 @@ const SNAPSHOT_SHARDS_SQL = `SELECT n.nspname AS name FROM pg_proc p
   JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE p.proname = 'update_schemas' AND p.pronargs = 0 ORDER BY 1`;
 
-const SLOTS_SQL = "SELECT slot_name::text AS name FROM pg_replication_slots ORDER BY 1";
+const LOGICAL_SLOTS_SQL = `SELECT slot_name::text AS name FROM pg_replication_slots
+  WHERE slot_type = 'logical' ORDER BY 1`;
 
 const prismaClient = Effect.acquireRelease(
   Effect.map(
@@ -103,7 +104,7 @@ const databaseState = Effect.gen(function* () {
   const zero: ZeroDdlState = {
     triggers: yield* select(ZERO_TRIGGERS_SQL, TriggerRows),
     snapshotShards: Array.map(yield* select(SNAPSHOT_SHARDS_SQL, NameRows), ({ name }) => name),
-    slots: Array.map(yield* select(SLOTS_SQL, NameRows), ({ name }) => name),
+    slots: Array.map(yield* select(LOGICAL_SLOTS_SQL, NameRows), ({ name }) => name),
   };
 
   return { applied, zero };
