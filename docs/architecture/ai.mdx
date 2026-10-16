@@ -2945,9 +2945,16 @@ under [Claude Code and Codex in the dashboard](/apps/dashboard#claude-code-and-c
    failure is logged and the turn goes on. A turn that reattaches to a live bridge skips the reaper.
 3. **The prompt is a cursor.** `buildHarnessPrompt` (`harnessPrompt.ts`) renders every user message
    and non-compaction system event after the row's `deliveredThrough` `sortPath`, the same way the
-   Reintersect agent sees them. A context block (`harnessContext.ts`: the prompt suffix without the
-   GitHub access paragraph, plus the memory block) goes first only when its SHA-256 differs from
-   `contextDigest`. A client-tool answer leads the prompt
+   Reintersect agent sees them. Harness user messages always carry sender metadata, including
+   attachment-only messages and mid-turn steers, without depending on the conversation's
+   `hasMultipleParticipants` flag. A teammate joining during a turn therefore remains attributed.
+   A context block (`harnessContext.ts`: the current requester's full name, member ID and workspace,
+   the prompt suffix with the harness GitHub access paragraph, and the memory block) goes first
+   only when its SHA-256 differs from `contextDigest`. Requester details supersede the initial user
+   label in the frozen session instructions. Changing the requester changes the digest even when
+   memory and environment context stay identical; current requester details remain available when
+   memory is absent. Personal memory and environment values still follow the existing privacy
+   gates. A client-tool answer leads the prompt
    ([Questions become the next prompt](#questions-become-the-next-prompt)); a continue with no new
    events sends `Continue from where you stopped.`; with nothing at all to send the turn ends with
    `HarnessNothingToSendError`. The cursor and the digest advance in a finalizer, and only once the

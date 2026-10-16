@@ -251,7 +251,6 @@ export const runTurn = (options: RunTurnOptions) =>
         memberId: BRUNO_MEMBER_ID,
         organizationId: REINTERSECT_ORG_ID,
       },
-      attributeSenders: false,
       cursor: yield* sessions.load(CONVERSATION_ID),
       context: Option.some(TURN_CONTEXT),
       ...options.lead,
@@ -272,7 +271,6 @@ export const runTurn = (options: RunTurnOptions) =>
         reply,
         currentReplyMessageId,
         prompt,
-        attributeSenders: false,
         commitInitiator,
         coding: {
           conversationId: CONVERSATION_ID,

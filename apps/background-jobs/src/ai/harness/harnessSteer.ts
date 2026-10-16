@@ -31,7 +31,6 @@ export const makeHarnessSteerState = Effect.all({
 export interface SteerHarnessTurnOptions {
   readonly conversationId: string;
   readonly streamId: string;
-  readonly attributeSenders: boolean;
   readonly turn: Pick<HarnessTurn, "agent" | "session">;
   readonly boundary: SegmentBoundaryRefs;
   readonly commitInitiator: Ref.Ref<string | undefined>;
@@ -43,10 +42,10 @@ interface DeliverSteerOptions extends SteerHarnessTurnOptions {
   readonly row: ClaimedSteerRow;
 }
 
-const steerText = ({ row, attributeSenders }: DeliverSteerOptions) =>
+const steerText = ({ row }: DeliverSteerOptions) =>
   userMessageToMarkdown({
     row: { ...row, attachments: row.event?.userMessage?.attachments ?? [] },
-    attributeSenders,
+    attributeSenders: true,
     codingEnabled: true,
   });
 

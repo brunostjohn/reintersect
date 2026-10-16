@@ -56,7 +56,6 @@ export interface StreamHarnessTurnOptions
   readonly reasoningEffort?: ReasoningEffort;
   readonly currentReplyMessageId: Ref.Ref<string>;
   readonly prompt: HarnessPrompt;
-  readonly attributeSenders: boolean;
   readonly commitInitiator: Ref.Ref<string | undefined>;
   readonly coding: CodingConversationContextValue;
   readonly nudgeResult: Ref.Ref<Option.Option<DeclarationSegmentResult>>;
@@ -195,7 +194,6 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
         yield* steerHarnessTurn({
           conversationId: chatId,
           streamId,
-          attributeSenders: options.attributeSenders,
           turn,
           boundary,
           commitInitiator: options.commitInitiator,

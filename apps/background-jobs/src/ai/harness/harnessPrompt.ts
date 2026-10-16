@@ -31,18 +31,20 @@ interface PromptEventRow {
 
 interface RenderPromptEventOptions {
   readonly conversation: RenderSystemEventOptions["chat"];
-  readonly attributeSenders: boolean;
   readonly event: PromptEventRow;
 }
 
 const renderPromptEvent = Effect.fn("ai.harness.renderPromptEvent")(function* ({
   conversation,
-  attributeSenders,
   event,
 }: RenderPromptEventOptions) {
   if (event.userMessage !== null) {
     return Option.liftPredicate(
-      userMessageToMarkdown({ row: event.userMessage, attributeSenders, codingEnabled: true }),
+      userMessageToMarkdown({
+        row: event.userMessage,
+        attributeSenders: true,
+        codingEnabled: true,
+      }),
       String.isNonEmpty,
     );
   }
@@ -52,7 +54,7 @@ const renderPromptEvent = Effect.fn("ai.harness.renderPromptEvent")(function* ({
     chat: conversation,
     event: event.systemEvent,
     sortPath: event.sortPath,
-    attributeSenders,
+    attributeSenders: true,
     codingEnabled: true,
   }).pipe(
     Effect.map((rendered) =>
@@ -88,7 +90,6 @@ const PROMPT_EVENT_ORDER = [{ sortPath: "asc" as const }, { id: "asc" as const }
 
 export interface BuildHarnessPromptOptions {
   readonly conversation: RenderSystemEventOptions["chat"];
-  readonly attributeSenders: boolean;
   readonly cursor: Option.Option<HarnessPromptCursor>;
   readonly context: Option.Option<HarnessContextBlock>;
   readonly prefix?: string;
@@ -97,7 +98,6 @@ export interface BuildHarnessPromptOptions {
 
 export const buildHarnessPrompt = Effect.fn("ai.harness.buildPrompt")(function* ({
   conversation,
-  attributeSenders,
   cursor,
   context,
   prefix,
@@ -122,7 +122,7 @@ export const buildHarnessPrompt = Effect.fn("ai.harness.buildPrompt")(function* 
   });
 
   const messages = yield* Effect.forEach(events, (event) =>
-    renderPromptEvent({ conversation, attributeSenders, event }),
+    renderPromptEvent({ conversation, event }),
   ).pipe(Effect.map(Array.getSomes));
   const changedContext = Option.filter(
     context,

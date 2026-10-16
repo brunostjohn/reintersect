@@ -345,6 +345,17 @@ describe("eventsToUiMessages", () => {
         "/mnt/reintersect-attachments/user-01/file-1-first.png",
       );
     });
+
+    it("attributes an attachment-only message to its sender", () => {
+      const [message] = eventsToUiMessages([attachedEvent("01", "", [key("first.png")])], {
+        ...shared,
+        codingEnabled: true,
+      });
+      const text = textOf(message as AgentUIMessage);
+
+      expect(text.startsWith(`${senderBlock("Ada Lovelace")}\n\n`)).toBe(true);
+      expect(text).toContain("/mnt/reintersect-attachments/user-01/file-1-first.png");
+    });
   });
 
   describe("in a shared conversation", () => {

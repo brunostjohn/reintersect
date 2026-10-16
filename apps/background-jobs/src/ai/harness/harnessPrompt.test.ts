@@ -9,6 +9,7 @@ import { SYSTEM_METADATA_CLOSE_TAG, SYSTEM_METADATA_OPEN_TAG } from "@reintersec
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, HashSet, Layer, Option } from "effect";
 import { HarnessSessions } from "#services/harnessSessions";
+import { buildHarnessContextBlock } from "./harnessContext";
 import { buildHarnessPrompt, recordHarnessPromptDelivery } from "./harnessPrompt";
 import {
   appendSystemEvent,
@@ -41,7 +42,7 @@ const cursorOf = (deliveredThrough: string | null, contextDigest: string | null)
   Option.some({ deliveredThrough, contextDigest });
 
 describe("buildHarnessPrompt", () => {
-  it.live("sends every message and system event in order, with senders and changed context", () =>
+  it.live("labels every author before the participants flag changes", () =>
     Effect.gen(function* () {
       yield* seed;
       yield* appendUserMessage({ conversationId: CONVERSATION_ID, text: "Fix the build" });
@@ -63,7 +64,6 @@ describe("buildHarnessPrompt", () => {
 
       const prompt = yield* buildHarnessPrompt({
         conversation: CONVERSATION,
-        attributeSenders: true,
         cursor: Option.none(),
         context: Option.some(CONTEXT),
       });
@@ -94,14 +94,64 @@ describe("buildHarnessPrompt", () => {
 
       const prompt = yield* buildHarnessPrompt({
         conversation: CONVERSATION,
-        attributeSenders: false,
         cursor: cursorOf(first, CONTEXT.digest),
         context: Option.some(CONTEXT),
       });
 
-      expect(prompt.text).toBe("Second");
+      expect(prompt.text).toBe(
+        `${SYSTEM_METADATA_OPEN_TAG}\nsender: Bruno St John\n${SYSTEM_METADATA_CLOSE_TAG}\n\nSecond`,
+      );
       expect(prompt.deliveredThrough).toStrictEqual(Option.some(second));
       expect(prompt.contextDigest).toStrictEqual(Option.none());
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.live("refreshes requester details in a resumed session even without memory", () =>
+    Effect.gen(function* () {
+      yield* seed;
+
+      const previous = yield* appendUserMessage({ conversationId: CONVERSATION_ID, text: "First" });
+      const context = {
+        workspace: { id: REINTERSECT_ORG_ID, name: "Reintersect" },
+        promptSuffix: "",
+        memoryBlock: Option.none<string>(),
+      };
+      const initial = Option.getOrThrow(
+        buildHarnessContextBlock({
+          ...context,
+          memberId: BRUNO_MEMBER_ID,
+          user: {
+            id: "user-1",
+            firstName: "Bruno",
+            lastName: "St John",
+            email: "bruno@example.com",
+          },
+        }),
+      );
+      const next = buildHarnessContextBlock({
+        ...context,
+        memberId: FABIA_MEMBER_ID,
+        user: { id: "user-2", firstName: "Fabia", lastName: "Becaus", email: "fabia@example.com" },
+      });
+
+      yield* appendUserMessage({
+        conversationId: CONVERSATION_ID,
+        text: "My request",
+        authorId: FABIA_MEMBER_ID,
+      });
+
+      const prompt = yield* buildHarnessPrompt({
+        conversation: CONVERSATION,
+        cursor: cursorOf(previous, initial.digest),
+        context: next,
+      });
+
+      expect(prompt.text).toContain("Requesting user: Fabia Becaus");
+      expect(prompt.text).toContain(`Requesting member ID: ${FABIA_MEMBER_ID}`);
+      expect(prompt.text).toContain("sender: Fabia");
+      expect(prompt.text).toContain("My request");
+      expect(prompt.text).not.toContain("Bruno");
+      expect(prompt.contextDigest).toStrictEqual(Option.map(next, ({ digest }) => digest));
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -113,13 +163,11 @@ describe("buildHarnessPrompt", () => {
 
       const empty = yield* buildHarnessPrompt({
         conversation: CONVERSATION,
-        attributeSenders: false,
         cursor: cursorOf(only, null),
         context: Option.none(),
       });
       const prefixed = yield* buildHarnessPrompt({
         conversation: CONVERSATION,
-        attributeSenders: false,
         cursor: cursorOf(only, null),
         context: Option.some(CONTEXT),
         prefix: "You asked the member which file. They answered: notes.md",
@@ -149,7 +197,6 @@ describe("buildHarnessPrompt", () => {
 
       const idle = yield* buildHarnessPrompt({
         conversation: CONVERSATION,
-        attributeSenders: false,
         cursor: cursorOf(first, null),
         context: Option.none(),
         fallback: "Continue from where you stopped.",
@@ -159,7 +206,6 @@ describe("buildHarnessPrompt", () => {
 
       const busy = yield* buildHarnessPrompt({
         conversation: CONVERSATION,
-        attributeSenders: false,
         cursor: cursorOf(first, null),
         context: Option.none(),
         fallback: "Continue from where you stopped.",
@@ -167,7 +213,9 @@ describe("buildHarnessPrompt", () => {
 
       expect(idle.text).toBe("Continue from where you stopped.");
       expect(idle.hasInput).toBe(true);
-      expect(busy.text).toBe("Second");
+      expect(busy.text).toBe(
+        `${SYSTEM_METADATA_OPEN_TAG}\nsender: Bruno St John\n${SYSTEM_METADATA_CLOSE_TAG}\n\nSecond`,
+      );
     }).pipe(Effect.provide(testLayer)),
   );
 });
@@ -221,7 +269,6 @@ describe("recordHarnessPromptDelivery", () => {
       const sent = yield* appendUserMessage({ conversationId: CONVERSATION_ID, text: "Start" });
       const prompt = yield* buildHarnessPrompt({
         conversation: CONVERSATION,
-        attributeSenders: false,
         cursor: Option.none(),
         context: Option.none(),
       });

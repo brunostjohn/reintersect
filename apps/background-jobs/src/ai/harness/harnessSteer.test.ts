@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { FABIA_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
+import { SYSTEM_METADATA_CLOSE_TAG, SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { Array, Clock, Deferred, Duration, Effect, Option } from "effect";
 import { steerContextClaimId, steerInjectClaimId } from "#exports/services/messageQueue";
 import { HarnessSessions } from "#services/harnessSessions";
@@ -80,7 +81,6 @@ const nextPrompt = Effect.gen(function* () {
       memberId: FABIA_MEMBER_ID,
       organizationId: REINTERSECT_ORG_ID,
     },
-    attributeSenders: false,
     cursor: yield* sessions.load(CONVERSATION_ID),
     context: Option.none(),
   });
@@ -136,7 +136,8 @@ describe("harness steer", () => {
 
         expect(texts).toHaveLength(2);
         expect(texts[0]).not.toContain(STEER);
-        expect(texts[1]).toContain(`Got your note: ${STEER}`);
+        expect(texts[1]).toContain(`Got your note: ${SYSTEM_METADATA_OPEN_TAG}\nsender: Fabia`);
+        expect(texts[1]).toContain(`${SYSTEM_METADATA_CLOSE_TAG}\n\n${STEER}`);
         expect(
           columns.every(
             ({ completedAt, persistedSteps }) => completedAt !== null && persistedSteps > 0,
@@ -172,7 +173,8 @@ describe("harness steer", () => {
 
           expect(texts).toHaveLength(2);
           expect(texts[0]).not.toContain(STEER);
-          expect(texts[1]).toContain(`Got your note: ${STEER}`);
+          expect(texts[1]).toContain(`Got your note: ${SYSTEM_METADATA_OPEN_TAG}\nsender: Fabia`);
+          expect(texts[1]).toContain(`${SYSTEM_METADATA_CLOSE_TAG}\n\n${STEER}`);
           expect(columns.map(({ id }) => id)).toStrictEqual(turn.replies.map(({ id }) => id));
           expect(columns[0]?.id).toBe(turn.message.id);
           expect(
@@ -237,7 +239,8 @@ describe("harness steer", () => {
         expect(textOf(turn.message)).not.toContain("Got your note");
         expect(yield* loadSteer(steer.rowId)).toStrictEqual({ status: "Pending", claimId: null });
         expect(turn.session).toMatchObject(Option.some({ deliveredThrough: sent }));
-        expect(next.text).toBe(STEER);
+        expect(next.text).toContain(`${SYSTEM_METADATA_OPEN_TAG}\nsender: Fabia`);
+        expect(next.text).toContain(`${SYSTEM_METADATA_CLOSE_TAG}\n\n${STEER}`);
       }).pipe(Effect.provide(TurnTestLayer)),
     { timeout: 60_000 },
   );

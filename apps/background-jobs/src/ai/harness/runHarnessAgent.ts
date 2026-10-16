@@ -47,7 +47,6 @@ export interface RunHarnessAgentOptions
     | "startedAt"
     | "continuationRepositoryIds"
     | "triggeringUserMessageId"
-    | "attributeSenders"
     | "turnResult"
     | "streamEnd"
     | "nudgeResult"
@@ -173,9 +172,13 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
   );
   const prompt = yield* buildHarnessPrompt({
     conversation: { id: chatId, ...options.owner },
-    attributeSenders: options.attributeSenders,
     cursor: stored,
-    context: buildHarnessContextBlock({ promptSuffix: turnContext.promptSuffix, memoryBlock }),
+    context: buildHarnessContextBlock({
+      ...options.instructionsContext,
+      memberId,
+      promptSuffix: turnContext.promptSuffix,
+      memoryBlock,
+    }),
     ...harnessTurnLead({
       clientToolResult: options.clientToolResult,
       uiMessages,
@@ -197,7 +200,6 @@ export const runHarnessAgent = Effect.fn("ai.harness.runAgent")(function* (
     reply,
     currentReplyMessageId,
     prompt,
-    attributeSenders: options.attributeSenders,
     commitInitiator,
     coding,
     turnResult: options.turnResult,

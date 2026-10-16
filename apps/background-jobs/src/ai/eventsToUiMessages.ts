@@ -98,7 +98,7 @@ export const userMessageToMarkdown = ({
   const body = agentDocToMarkdown(row.content);
   const attachments = codingEnabled ? mountedAttachmentBlock(row) : "";
 
-  if (body.length === 0) return attachments;
+  if (body.length === 0 && attachments.length === 0) return "";
 
   return [...(attributeSenders ? [senderBlock(row)] : []), attachments, body]
     .filter(Boolean)
