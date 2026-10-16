@@ -38,6 +38,27 @@ The mobile DM editor uses a stable 8rem maximum scroll-viewport height before an
 focus. Its toolbar and send controls stay outside that viewport. Avoid a `dvh`-based phone editor
 cap that changes the draft height again while the keyboard is opening.
 
+### Overscroll ownership
+
+Apply overscroll behavior to the element that scrolls, not just its clipped wrapper.
+`ScrollArea.Root` gives its internal viewport `overscroll-contain` by default, so reaching an
+edge does not scroll an ancestor. `Command.List` uses the same policy for picker results.
+Containment preserves native scrolling and local edge feedback.
+
+Dashboard `html` and `body` disable overscroll before hydration. `Sidebar.Content` and composer
+scrollers use `overscroll-none` to suppress both chaining and bounce. For a composer built with
+`ScrollArea.Root`, set `[&_[data-scroll-area-viewport]]:overscroll-none` on the root to override the
+viewport default. Keep native wheel, touch, keyboard scrolling, and pinch zoom enabled; do not
+replace the CSS boundary with blanket gesture cancellation.
+
+Editable rich content also suppresses horizontal overscroll on nested table and code-block
+scrollers. Vertical gestures still chain to the enclosing draft viewport. The dashboard scopes
+that rule to `.tiptapEditor.editable`, leaving read-only content unchanged.
+
+Direct compositions of `ScrollArea.PrimitiveRoot` and `ScrollArea.Viewport` own their viewport
+policy explicitly. Content lists can keep `overscroll-contain`; the no-bounce policy is not a
+global rule for every nested scroller.
+
 ### Exports
 
 - `@reintersect/ui`

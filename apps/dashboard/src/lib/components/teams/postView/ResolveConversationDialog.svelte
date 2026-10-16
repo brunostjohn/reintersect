@@ -83,11 +83,11 @@
       </Button>
     {/if}
     <div class="flex min-h-0 min-w-0 flex-col px-5">
-      <div class="min-h-0 space-y-1.5 overflow-x-hidden overflow-y-auto">
+      <div class="min-h-0 space-y-1.5 overflow-x-hidden overflow-y-auto overscroll-none">
         <Tiptap
           controller={tiptap}
           aria-label={m.circles_update_decision_note_placeholder()}
-          class="max-h-[min(30dvh,16rem)] w-full min-w-0 overflow-y-auto rounded-lg border border-input px-3 py-2"
+          class="max-h-[min(30dvh,16rem)] w-full min-w-0 overflow-y-auto overscroll-none rounded-lg border border-input px-3 py-2"
           fuckYourPadding
         />
         <p class="text-xs text-muted-foreground">

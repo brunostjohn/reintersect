@@ -151,7 +151,7 @@
   <div transition:reveal>
     {#if attachments.items.length > 0 || reviewComments.length > 0}
       <ul
-        class="flex max-h-40 flex-wrap gap-2 overflow-y-auto overscroll-contain px-3 pt-3"
+        class="flex max-h-40 flex-wrap gap-2 overflow-y-auto overscroll-none px-3 pt-3"
         aria-label={m.agents_attachment_rail_label()}
       >
         {#each reviewComments as comment, index (comment.id)}

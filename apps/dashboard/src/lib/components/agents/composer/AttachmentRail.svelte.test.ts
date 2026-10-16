@@ -142,6 +142,7 @@ describe("AttachmentRail", () => {
     const rail = screen.getByLabelText("Attachments");
     expect(rail.className).toContain("max-h-40");
     expect(rail.className).toContain("overflow-y-auto");
+    expect(rail.className).toContain("overscroll-none");
   });
 
   it("removes a file chip straight away", async () => {

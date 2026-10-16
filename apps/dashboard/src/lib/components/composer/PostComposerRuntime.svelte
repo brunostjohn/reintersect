@@ -169,7 +169,7 @@
   {#snippet belowEditors()}
     <div
       {...testIdProps("composerHints")}
-      class="flex max-h-[calc((100dvh-3.5rem)/3)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [&:not(:has(>*))]:hidden"
+      class="flex max-h-[calc((100dvh-3.5rem)/3)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-y-auto overscroll-none [scrollbar-gutter:stable] [&:not(:has(>*))]:hidden"
     >
       <ConnectPostMentionNotice teamId={selectedCircle?.id} mentioned={agentMentioned.current} />
 

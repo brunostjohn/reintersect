@@ -144,7 +144,7 @@
         <Tiptap
           controller={tiptap}
           aria-label={m.circles_execute_note_placeholder()}
-          class="max-h-[40vh] w-full min-w-0 overflow-y-auto rounded-lg border border-input px-3 py-2"
+          class="max-h-[40vh] w-full min-w-0 overflow-y-auto overscroll-none rounded-lg border border-input px-3 py-2"
           fuckYourPadding
         />
         <p class="text-xs text-muted-foreground">

@@ -57,6 +57,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test.each([true, false])(
+  "keeps call drafts scrollable without bounce on phone=%s",
+  async (phone) => {
+    stubPhone(phone);
+    const { container } = render(CallChatComposerHost, { props: { onSend: vi.fn() } });
+    await settle();
+
+    const editable = container.querySelector<HTMLElement>("[contenteditable=true]");
+    const scroller = editable?.closest(".overflow-y-auto");
+
+    expect(scroller).not.toBeNull();
+    expect(scroller?.classList.contains("overscroll-none")).toBe(true);
+  },
+);
+
 test("opens a guest's emoji picker in a drawer on a phone and inserts the pick", async () => {
   const { editor } = await setup(true);
   const picker = within(screen.getByRole("dialog")).getByTestId("plainEmojiPicker");

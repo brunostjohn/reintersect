@@ -114,7 +114,9 @@
     </div>
   </div>
 {:else}
-  <div class="flex max-h-[calc(100dvh-3.5rem)] min-h-0 min-w-0 flex-col gap-2 overflow-y-auto">
+  <div
+    class="flex max-h-[calc(100dvh-3.5rem)] min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-none"
+  >
     <div class="flex min-h-9 w-full items-center gap-2">
       <div class="min-w-0 max-w-full">
         {@render teamSelector(false)}
@@ -188,7 +190,10 @@
       fuckYourPadding
     />
   {:else}
-    <ScrollArea.Root class="max-h-[60vh] w-full" type="always">
+    <ScrollArea.Root
+      class="max-h-[60vh] w-full [&_[data-scroll-area-viewport]]:overscroll-none"
+      type="always"
+    >
       <div class="contents">
         <div>
           <Tiptap

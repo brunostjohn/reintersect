@@ -90,7 +90,7 @@
     bind:ref={scrollArea}
     type="auto"
     class={cn(
-      "composer-scroll-area min-h-0 overflow-visible max-h-[min(var(--composer-mobile-max-height),var(--composer-mobile-available-height))] @md:max-h-[min(312.5px,var(--composer-available-height))] [&_[data-scroll-area-viewport]]:overscroll-contain [&_[data-scroll-area-viewport]]:[touch-action:pan-y_pinch-zoom]",
+      "composer-scroll-area min-h-0 overflow-visible max-h-[min(var(--composer-mobile-max-height),var(--composer-mobile-available-height))] @md:max-h-[min(312.5px,var(--composer-available-height))] [&_[data-scroll-area-viewport]]:overscroll-none [&_[data-scroll-area-viewport]]:[touch-action:pan-y_pinch-zoom]",
       enlarged && "@md:min-h-[var(--composer-enlarged-height)] @md:max-h-[var(--composer-enlarged-height)]",
     )}
     ontransitionend={(event) => {

@@ -56,7 +56,7 @@
     placeholder: m.common_forms_ask_anything_placeholder(),
     extensions: [composerEscape()],
     editorClass:
-      "min-h-[44px] max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-contain px-4 pt-3 pb-2",
+      "min-h-[44px] max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-none px-4 pt-3 pb-2",
     onSend: () => handleSubmit(),
     onModSend: () => {
       if (!core.composerSend.canSteer) return false;

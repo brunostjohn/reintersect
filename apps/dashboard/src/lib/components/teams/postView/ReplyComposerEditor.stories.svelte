@@ -1,11 +1,24 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, waitFor } from "storybook/test";
   import ReplyComposerEditor from "./ReplyComposerEditor.svelte";
 
   const { Story } = defineMeta({
     title: "Dashboard/Post view/Reply composer editor",
     component: ReplyComposerEditor,
   });
+
+  const verifyScrollBoundary = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const viewport = canvasElement.querySelector<HTMLElement>("[data-scroll-area-viewport]");
+    if (!viewport) throw new Error("Reply composer viewport did not render");
+
+    await waitFor(() => {
+      expect(getComputedStyle(viewport).overscrollBehavior).toBe("none");
+      expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
+      viewport.scrollTop = 40;
+      expect(viewport.scrollTop).toBeGreaterThan(0);
+    });
+  };
 </script>
 
 <script lang="ts">
@@ -33,11 +46,11 @@
 
 <Story asChild name="Populated">{@render preview("Here is the context for the next step.")}</Story>
 
-<Story asChild name="Overflowing">
+<Story asChild name="Overflowing" play={verifyScrollBoundary}>
   {@render preview(Array.from({ length: 40 }, (_, index) => `Draft paragraph ${index + 1}`).join("\n"))}
 </Story>
 
-<Story asChild name="Expanded">
+<Story asChild name="Expanded" play={verifyScrollBoundary}>
   {@render preview(Array.from({ length: 40 }, (_, index) => `Draft paragraph ${index + 1}`).join("\n"), true)}
 </Story>
 

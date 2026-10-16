@@ -36,6 +36,11 @@
     await userEvent.click(element(canvasElement, '[contenteditable="true"]'));
   };
 
+  const verifyScrollBoundary = async ({ canvasElement }: PlayContext) => {
+    const viewport = element(canvasElement, "[data-scroll-area-viewport]");
+    await expect(getComputedStyle(viewport).overscrollBehavior).toBe("none");
+  };
+
   const typeMessage = async (context: PlayContext) => {
     await focusEditor(context);
     await userEvent.keyboard(STORY_TYPED_TEXT);
@@ -90,6 +95,7 @@
     await attachManyFiles(context);
 
     const rail = element(context.canvasElement, "ul[data-overflow-end]");
+    await expect(getComputedStyle(rail).overscrollBehavior).toBe("none");
     rail.scrollTo({ left: (rail.scrollWidth - rail.clientWidth) / 2 });
 
     await waitFor(async () => {
@@ -219,9 +225,9 @@
   };
 </script>
 
-<Story name="Empty, dark" args={{ theme: "dark" }} />
+<Story name="Empty, dark" args={{ theme: "dark" }} play={verifyScrollBoundary} />
 <Story name="Empty, light" args={{ theme: "light" }} />
-<Story name="Empty, phone" args={{ theme: "dark" }} globals={PHONE} />
+<Story name="Empty, phone" args={{ theme: "dark" }} globals={PHONE} play={verifyScrollBoundary} />
 
 <Story name="Sends on Enter" args={{ theme: "dark" }} play={sendMessage} />
 <Story name="Send fails, draft comes back" args={{ scenario: "sendFails" }} play={sendAndFail} />

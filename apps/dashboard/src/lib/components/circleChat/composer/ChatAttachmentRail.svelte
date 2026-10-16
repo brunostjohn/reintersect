@@ -67,7 +67,7 @@
   <div in:openThenFade out:openThenFade>
     {#if attachments.items.length > 0}
       <ul
-        class="attachment-rail flex snap-x gap-2 overflow-x-auto overscroll-x-contain rounded-t-[19px] scroll-px-8 pt-2.5 pr-2.5 pb-1.5 pl-2.5 [@media(pointer:coarse)]:snap-mandatory"
+        class="attachment-rail flex snap-x gap-2 overflow-x-auto overscroll-none rounded-t-[19px] scroll-px-8 pt-2.5 pr-2.5 pb-1.5 pl-2.5 [@media(pointer:coarse)]:snap-mandatory"
         aria-label={m.circle_chat_composer_rail_label()}
         data-overflow-start={overflowStart ? "" : undefined}
         data-overflow-end={overflowEnd ? "" : undefined}

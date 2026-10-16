@@ -19,7 +19,9 @@
 </script>
 
 <ScrollAreaPrimitive.Root bind:ref {...restProps} class={cn("relative overflow-hidden", className)}>
-  <ScrollAreaPrimitive.Viewport class="h-full max-h-[inherit] w-full rounded-[inherit]">
+  <ScrollAreaPrimitive.Viewport
+    class="h-full max-h-[inherit] w-full overscroll-contain rounded-[inherit]"
+  >
     {@render children?.()}
   </ScrollAreaPrimitive.Viewport>
   {#if orientation === "vertical" || orientation === "both"}

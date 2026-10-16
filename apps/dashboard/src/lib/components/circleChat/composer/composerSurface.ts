@@ -10,7 +10,7 @@ export const COMPOSER_SHELL_CLASS =
 export const COMPOSER_FOCUSED_CLASS = "sm:border-muted-foreground/30";
 
 export const COMPOSER_SCROLL_CLASS =
-  "max-h-40 sm:max-h-[min(40dvh,20rem)] [&_[data-scroll-area-viewport]]:overscroll-contain";
+  "max-h-40 sm:max-h-[min(40dvh,20rem)] [&_[data-scroll-area-viewport]]:overscroll-none";
 
 export const COMPOSER_EDITOR_CLASS = "px-3 pt-2 pb-1.5";
 

@@ -73,7 +73,7 @@
     <Tiptap
       controller={tiptap}
       aria-label={m.calls_panel_chat_composer_label()}
-      class="max-h-40 overflow-y-auto overscroll-contain text-sm"
+      class="max-h-40 overflow-y-auto overscroll-none text-sm"
       fuckYourPadding
       disableDragHandle
     />

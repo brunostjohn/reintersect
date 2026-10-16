@@ -12,7 +12,7 @@
 
   const FRAME = "mx-auto my-8 w-full max-w-[48rem] rounded-xl border border-border/70 p-3";
   const HINTS_REGION =
-    "flex max-h-[calc((100dvh-3.5rem)/3)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [&:not(:has(>*))]:hidden";
+    "flex max-h-[calc((100dvh-3.5rem)/3)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-y-auto overscroll-none [scrollbar-gutter:stable] [&:not(:has(>*))]:hidden";
   const CIRCLE_ID = "team-story";
   const QUERY = "Where should billing live now that invoicing moved";
 
@@ -339,7 +339,9 @@
     <div
       class="max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-2rem),48rem)] rounded-xl border border-border/70 bg-background p-3"
     >
-      <div class="flex max-h-[calc(100dvh-3.5rem)] min-h-0 min-w-0 flex-col gap-2 overflow-y-auto">
+      <div
+        class="flex max-h-[calc(100dvh-3.5rem)] min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-none"
+      >
         <div class="flex min-h-9 w-full items-center gap-2">
           <span
             class="inline-flex h-8 items-center rounded-full bg-muted/50 px-3 text-[13px] text-foreground"
@@ -352,7 +354,7 @@
           <p class="mb-4 pl-2 text-xl font-semibold text-foreground">
             Where should billing live now that invoicing moved?
           </p>
-          <div class="max-h-[60vh] w-full overflow-y-auto pl-2 pr-5">
+          <div class="max-h-[60vh] w-full overflow-y-auto overscroll-none pl-2 pr-5">
             {#each DRAFT_PARAGRAPHS as paragraph (paragraph)}
               <p class="mb-3 text-sm leading-relaxed text-foreground">{paragraph}</p>
             {/each}
