@@ -121,6 +121,41 @@ describe("replyHintCitations", () => {
 });
 
 describe("groundedReplyMemories", () => {
+  it.each(["How long is it?", "How long?", "What about it?", "How soon?"])(
+    "uses nearby subject words for the follow-up %s",
+    (question) => {
+      const digest = memory("digest", { text: "Digest windows are four hours." });
+
+      expect(
+        groundedReplyMemories({
+          memories: [digest],
+          question,
+          groundingText: "Mira: The digest window settings changed.",
+        }),
+      ).toEqual([digest]);
+    },
+  );
+
+  it("does not borrow context for a stopword-only question without a referent", () => {
+    expect(
+      groundedReplyMemories({
+        memories: [memory("digest", { text: "Digest windows are four hours." })],
+        question: "Anyone know?",
+        groundingText: "Mira: The digest window settings changed.",
+      }),
+    ).toEqual([]);
+  });
+
+  it("does not ground a concrete new question on an unrelated conversation opener", () => {
+    expect(
+      groundedReplyMemories({
+        memories: [memory("digest", { text: "Digest windows are four hours." })],
+        question: "Who owns the pricing rollout?",
+        groundingText: "Digest windows",
+      }),
+    ).toEqual([]);
+  });
+
   it("keeps a memory whose words answer the ask, plural or not", () => {
     const kept = memory("mem_1", {
       text: "The All Hands circle digests new conversations on four hour windows.",

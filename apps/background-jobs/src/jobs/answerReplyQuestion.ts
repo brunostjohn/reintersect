@@ -10,6 +10,7 @@ import { Effect, HashSet, Option, pipe, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
+import { loadReplyHintContext } from "#memory/replyHintContext";
 import { buildReplyHint, REPLY_HINT_MODEL } from "#memory/replyHints";
 import { retrieveCircleFirst } from "#memory/retrieveCircleFirst";
 import { connectedCircleIds } from "#services/connectedCircles";
@@ -39,7 +40,7 @@ export const AnswerReplyQuestion = createJob({
     const analytics = yield* AnalyticsService;
 
     const loaded = yield* db.teamMessageBoardPostComment
-      .findUnique({ where: { id: replyId }, select: HINT_REPLY_SELECT })
+      .findFirst({ where: { id: replyId, internal: false }, select: HINT_REPLY_SELECT })
       .pipe(
         Effect.map((row) =>
           Option.flatMap(Option.fromNullable(row), ({ team, post, ...message }) =>
@@ -74,6 +75,7 @@ export const AnswerReplyQuestion = createJob({
 
     if (Option.isNone(question)) return;
 
+    const context = yield* loadReplyHintContext({ replyId, teamId });
     const connected = HashSet.has(yield* connectedCircleIds([teamId]), teamId);
     const publicScopes = yield* publicCircleMemoryScopes({
       organizationId,
@@ -85,12 +87,14 @@ export const AnswerReplyQuestion = createJob({
       entityIndex: false,
       hops: REPLY_HINT_MEMORY_HOPS,
       limit: REPLY_HINT_MEMORY_LIMIT,
-      query: question.value,
+      query: [context.searchText, question.value].filter(Boolean).join("\n"),
       ownScopes: connected ? [circleScope] : [circleScope, { kind: "workspace", organizationId }],
       publicScopes,
       subject: { memberId: reply.authorId, orgId: organizationId, userId },
     });
     const hint = yield* buildReplyHint({
+      context: context.text,
+      groundingText: context.searchText,
       memories,
       orgId: organizationId,
       question: question.value,

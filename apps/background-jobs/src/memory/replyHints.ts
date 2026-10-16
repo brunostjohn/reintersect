@@ -22,6 +22,7 @@ const REPLY_HINT_REASONING: ReasoningEffort = "low";
 const REPLY_HINT_PROMPT_NAME = "reply-hint";
 
 const MILLIS_PER_SECOND = 1000;
+const FOLLOW_UP_QUESTION_TOKENS = HashSet.make("long", "many", "often", "soon", "else");
 
 export interface ReplyHint {
   readonly answer: string | null;
@@ -116,13 +117,23 @@ const generateReplyHint = Effect.fn("memory.replyHint.generate")((prompt: string
 export interface GroundedReplyMemoriesOptions {
   readonly memories: ReadonlyArray<RetrievedMemory>;
   readonly question: string;
+  readonly groundingText?: string;
 }
 
-export const groundedReplyMemories = ({ memories, question }: GroundedReplyMemoriesOptions) => {
+export const groundedReplyMemories = ({
+  memories,
+  question,
+  groundingText = "",
+}: GroundedReplyMemoriesOptions) => {
   const { body, names } = replyQuestionParts(question);
   const named = HashSet.fromIterable(wordTokens(names.join(" ")));
+  const questionTokens = contentTokens(body);
+  const refersToContext =
+    /\b(?:it|this|that|these|those|they|them|there)\b/iu.test(body) ||
+    (Array.isNonEmptyReadonlyArray(questionTokens) &&
+      Array.every(questionTokens, (token) => HashSet.has(FOLLOW_UP_QUESTION_TOKENS, token)));
   const asked = pipe(
-    contentTokens(body),
+    contentTokens(refersToContext ? `${groundingText} ${body}` : body),
     Array.filter((token) => !HashSet.has(named, token)),
     HashSet.fromIterable,
   );
@@ -135,6 +146,8 @@ export const groundedReplyMemories = ({ memories, question }: GroundedReplyMemor
 };
 
 export interface BuildReplyHintOptions {
+  readonly context?: string;
+  readonly groundingText?: string;
   readonly memories: ReadonlyArray<RetrievedMemory>;
   readonly orgId: string;
   readonly question: string;
@@ -142,12 +155,14 @@ export interface BuildReplyHintOptions {
 }
 
 export const buildReplyHint = Effect.fn("memory.replyHint.build")(function* ({
+  context,
+  groundingText,
   memories,
   orgId,
   question,
   teamId,
 }: BuildReplyHintOptions) {
-  const grounded = groundedReplyMemories({ memories, question });
+  const grounded = groundedReplyMemories({ memories, question, groundingText });
 
   if (Array.isEmptyReadonlyArray(grounded)) {
     return { answer: null, citations: [], latencyMs: 0, status: "none" } satisfies ReplyHint;
@@ -155,9 +170,10 @@ export const buildReplyHint = Effect.fn("memory.replyHint.build")(function* ({
 
   const customEmoji = yield* customEmojiForTexts({
     orgId,
-    texts: [question, ...Array.map(grounded, ({ text }) => text)],
+    texts: [context ?? "", question, ...Array.map(grounded, ({ text }) => text)],
   });
   const prompt = buildReplyHintPrompt({
+    context,
     customEmoji,
     facts: grounded.map(({ createdAt, id, text }) => ({
       date: Math.floor(createdAt.getTime() / MILLIS_PER_SECOND),
@@ -184,10 +200,15 @@ export const buildReplyHint = Effect.fn("memory.replyHint.build")(function* ({
     memoryIds: grounded.map(({ id }) => id),
     teamId,
   });
+  const citations = replyHintCitations({ decisions, keys, memories: grounded });
+
+  if (citations.length === 0 || citations.length !== keys.length) {
+    return { answer: null, citations: [], latencyMs, status: "none" } satisfies ReplyHint;
+  }
 
   return {
     answer,
-    citations: replyHintCitations({ decisions, keys, memories: grounded }),
+    citations,
     latencyMs,
     status: "answered",
   } satisfies ReplyHint;

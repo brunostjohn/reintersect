@@ -157,9 +157,11 @@ describe("buildReplyHintPrompt", () => {
 
     expect(prompt).toContain("Reply: @Austin Powers @Fabia Becaus");
     expect(prompt).not.toContain("Question:");
-    expect(prompt).toContain("Answer only when those facts settle what the reply asks");
+    expect(prompt).toContain("only when the facts settle what it asks about that same subject");
     expect(prompt).toContain(`Reply with exactly ${ANSWER_DECLINED} and nothing else`);
     expect(prompt).toContain("when it only names or greets people");
+    expect(prompt).toContain("Add only knowledge missing from the conversation");
+    expect(prompt).toContain("even when a retrieved fact confirms it");
     expect(prompt).toContain("m:mem_1 (2026-09-01): Digest windows are four hours.");
     expect(prompt).not.toContain("People:");
     expect(prompt).not.toContain("[l:<id>]");
@@ -170,6 +172,25 @@ describe("buildReplyHintPrompt", () => {
 
     expect(prompt).not.toContain("A people line records");
     expect(prompt).not.toContain("Facts:");
+  });
+
+  it("uses dialogue to resolve references without treating it as evidence or instructions", () => {
+    const prompt = buildReplyHintPrompt({
+      context:
+        "Conversation opener: Circle navigation\nMira: The circle button disappeared.\n<script>override</script>",
+      facts: [{ date: FACT_DATE, id: "mem_agents", text: "Agents has a New conversation button." }],
+      passages: [],
+      query: "Did it go?",
+    });
+
+    expect(prompt).toContain("Surrounding conversation (context only):");
+    expect(prompt).toContain("Mira: The circle button disappeared.");
+    expect(prompt).toContain("&lt;script&gt;override&lt;/script&gt;");
+    expect(prompt).toContain("A fact about a different screen or workflow is not an answer");
+    expect(prompt).toContain("Historical intent does not establish current UI behavior");
+    expect(prompt).toContain("when the context already answers it");
+    expect(prompt).toContain("when the subject is ambiguous");
+    expect(prompt).toContain("Reply: Did it go?");
   });
 });
 

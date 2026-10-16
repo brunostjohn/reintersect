@@ -25,7 +25,7 @@ const MEMORY_TEXT = "The All Hands circle digests new conversations on four hour
 const MEMORY_CREATED_AT = Date.UTC(2026, 8, 12, 9);
 const MILLIS_PER_SECOND = 1000;
 
-const model = vi.hoisted(() => ({ calls: 0, text: "" }));
+const model = vi.hoisted(() => ({ calls: 0, text: "", prompt: "" }));
 
 vi.mock("#memory/extrasFlag", async () => {
   const { Effect: EffectRuntime } = await import("effect");
@@ -39,9 +39,10 @@ vi.mock("#ai", async (importOriginal) => {
 
   return {
     ...original,
-    generateText: () =>
+    generateText: ({ prompt }: { readonly prompt: string }) =>
       EffectRuntime.sync(() => {
         model.calls += 1;
+        model.prompt = prompt;
 
         return { text: model.text };
       }),
@@ -340,6 +341,93 @@ const storedHint = Effect.fn("test.storedHint")(function* (replyId: string = REP
 
 describe("AnswerReplyQuestion", () => {
   it.effect(
+    "resolves a short follow-up using chat context in both retrieval and generation",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const meilisearch = yield* MeilisearchTest;
+
+        yield* seedThread(doc("Digest window details"));
+        yield* seedDecisionMemory();
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: REPLY_ID },
+          data: { createdAt: new Date("2026-10-15T09:00:00Z") },
+        });
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: CHAT_MESSAGE_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            replyToMessageId: REPLY_ID,
+            authorId: BRUNO_MEMBER_ID,
+            content: doc("How long is it?"),
+            createdAt: new Date("2026-10-15T09:01:00Z"),
+          },
+        });
+        model.calls = 0;
+        model.text = `Digest windows are four hours [m:${MEMORY_ID}].`;
+        yield* meilisearch.setSearchResponses([[MEMORY_HIT]]);
+
+        yield* AnswerReplyQuestion.run({ replyId: CHAT_MESSAGE_ID }, Option.none());
+
+        expect(model.calls).toBe(1);
+        expect(model.prompt).toContain("Replying to:");
+        expect(model.prompt).toContain("Digest window details");
+        expect(model.prompt).toContain("Reply: How long is it?");
+        expect(
+          (yield* meilisearch.getSearchRequests).some(({ q }) =>
+            q?.includes("Digest window details"),
+          ),
+        ).toBe(true);
+        expect(Option.getOrThrow(yield* storedHint(CHAT_MESSAGE_ID)).status).toBe("answered");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "does not publish an answer without a valid retrieved citation",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        yield* seedThread(doc(QUESTION));
+        yield* seedDecisionMemory();
+        model.text = "Digest windows are four hours [m:invented].";
+        yield* meilisearch.setSearchResponses([[MEMORY_HIT]]);
+
+        yield* AnswerReplyQuestion.run({ replyId: REPLY_ID }, Option.none());
+
+        expect(Option.getOrThrow(yield* storedHint())).toMatchObject({
+          status: "none",
+          answer: null,
+          citations: [],
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "rejects the whole answer when an invented citation accompanies a valid citation",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        yield* seedThread(doc(QUESTION));
+        yield* seedDecisionMemory();
+        model.text = `Digest windows are four hours [m:${MEMORY_ID}] [m:invented].`;
+        yield* meilisearch.setSearchResponses([[MEMORY_HIT]]);
+
+        yield* AnswerReplyQuestion.run({ replyId: REPLY_ID }, Option.none());
+
+        expect(Option.getOrThrow(yield* storedHint())).toMatchObject({
+          status: "none",
+          answer: null,
+          citations: [],
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "writes an answered hint that cites the circle decision the memory came from",
     () =>
       Effect.gen(function* () {
@@ -571,7 +659,7 @@ describe("AnswerReplyQuestion", () => {
         const meilisearch = yield* MeilisearchTest;
 
         model.calls = 0;
-        model.text = `Design digests on six hour windows [m:${DESIGN_MEMORY_ID}] [m:${HIDDEN_MEMORY_ID}].`;
+        model.text = `Design digests on six hour windows [m:${DESIGN_MEMORY_ID}].`;
         yield* seedThread(doc(QUESTION));
         yield* seedOtherCircles();
         yield* meilisearch.setSearchResponses([
@@ -598,6 +686,7 @@ describe("AnswerReplyQuestion", () => {
         expect(filters.some((filter) => filter.includes(HIDDEN_TEAM_ID))).toBe(false);
         expect(filters.some((filter) => filter.includes(ELSEWHERE_TEAM_ID))).toBe(false);
         expect(model.calls).toBe(1);
+        expect(model.prompt).not.toContain(HIDDEN_MEMORY_ID);
         expect(hint.status).toBe("answered");
         expect(hint.citations).toMatchObject([
           { kind: "memory", memoryId: DESIGN_MEMORY_ID, permalink: expect.any(String) },

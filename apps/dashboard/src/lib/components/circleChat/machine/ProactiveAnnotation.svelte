@@ -7,6 +7,7 @@
   import { cn } from "@reintersect/ui";
   import ChatRowFlash from "$lib/components/circleChat/chat/ChatRowFlash.svelte";
   import { useRowInteractive } from "$lib/hooks";
+  import AnnotationHook from "./AnnotationHook.svelte";
   import { blurReveal } from "./agreedMotion.svelte";
   import { annotationCitations, proactiveDisplay } from "./machineRows";
   import ProactiveMessage from "./ProactiveMessage.svelte";
@@ -41,10 +42,7 @@
 
   <div class={cn("relative ml-11 max-w-xl", hooked && "pl-5")}>
     {#if hooked}
-      <span
-        aria-hidden="true"
-        class="absolute -top-1 left-0 h-3.5 w-3.5 rounded-bl-md border-b-[1.5px] border-l-[1.5px] border-muted-foreground/30"
-      ></span>
+      <AnnotationHook />
     {/if}
 
     {#if folded}

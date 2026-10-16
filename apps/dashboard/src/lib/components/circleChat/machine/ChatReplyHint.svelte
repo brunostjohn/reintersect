@@ -1,7 +1,7 @@
 <script module lang="ts">
   const SOURCE_CLASS =
-    "inline-flex min-w-0 max-w-[18rem] items-center gap-1 rounded-sm text-xs leading-5 text-muted-foreground";
-  const SOURCE_LINK_CLASS = `${SOURCE_CLASS} transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`;
+    "-mx-1.5 grid w-full min-w-0 max-w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 rounded-md px-1.5 py-0.5 text-xs leading-5 text-muted-foreground";
+  const SOURCE_LINK_CLASS = `${SOURCE_CLASS} transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`;
   const DECISION_GLYPH_CLASS = "text-emerald-600 dark:text-emerald-400";
   const shownHints = new Set<string>();
 </script>
@@ -22,6 +22,7 @@
   import { useZero } from "$lib/components/zero";
   import { memorySourceIcon } from "$lib/memory/callSource";
   import { useAppStartup } from "$lib/stores/appStartup.svelte";
+  import AnnotationHook from "./AnnotationHook.svelte";
 
   interface Props {
     hint: ChatReplyHint;
@@ -46,6 +47,7 @@
   const toggles = $derived(clamped || expanded);
   const postId = $derived(Option.getOrNull(filedConversationId(filing)));
   const labelId = $derived(`chat-hint-${surface}-${messageId}`);
+  const answerId = $derived(`${labelId}-answer`);
 
   const measureClamp: Attachment<HTMLElement> = (node) => {
     const observer = new ResizeObserver(() => {
@@ -99,18 +101,21 @@
 {#snippet sourceBody(source: HintCitationSource)}
   {@const Glyph = memorySourceIcon(source.kind)}
   <Glyph
-    class={cn("size-3.5 shrink-0", source.kind === "decision" && DECISION_GLYPH_CLASS)}
+    class={cn("mt-0.5 size-3.5 shrink-0", source.kind === "decision" && DECISION_GLYPH_CLASS)}
     aria-hidden="true"
   />
-  <span class="min-w-0 truncate">{source.label}</span>
+  <span class="min-w-0 break-words line-clamp-2">{source.label}</span>
 {/snippet}
 
 {#if visible}
   <section
-    class={cn("min-w-0 max-w-xl text-[13px] leading-5", className)}
+    class={cn("relative flow-root w-full min-w-0 max-w-full pl-5 text-[13px] leading-5", className)}
     aria-labelledby={labelId}
     data-chat-hint={messageId}
   >
+    <AnnotationHook />
+    <span id={labelId} class="sr-only">{m.circle_chat_machine_hint_label()}</span>
+
     <button
       type="button"
       class="relative float-right -mr-1 ml-2 flex size-5 items-center justify-center rounded-full text-muted-foreground/70 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -122,26 +127,23 @@
     </button>
 
     <p
-      class={cn("text-pretty text-muted-foreground", !expanded && "line-clamp-2")}
+      id={answerId}
+      class={cn("break-words text-pretty text-muted-foreground", !expanded && "line-clamp-2")}
       data-chat-hint-answer=""
       {@attach measureClamp}
     >
-      <span id={labelId} class="font-medium text-foreground/70">
-        {m.circle_chat_machine_hint_label()}
-      </span>
-      <span aria-hidden="true">·</span>
       {hint.answer}
     </p>
 
     {#if sources.length > 0 || toggles}
-      <div class="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+      <div class="clear-both mt-1 flex min-w-0 flex-col items-start">
         {#if sources.length > 0}
           <ul
-            class="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-0.5"
+            class="flex w-full min-w-0 max-w-full flex-col"
             aria-label={m.circle_chat_machine_hint_sources()}
           >
             {#each sources as source (source.key)}
-              <li class="flex min-w-0 max-w-full">
+              <li class="flex w-full min-w-0 max-w-full">
                 {#if source.href}
                   <a
                     href={source.href}
@@ -166,6 +168,7 @@
             type="button"
             class="rounded-sm text-xs font-medium leading-5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-expanded={expanded}
+            aria-controls={answerId}
             onclick={() => (expanded = !expanded)}
             data-chat-hint-toggle=""
           >

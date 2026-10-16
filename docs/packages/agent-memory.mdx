@@ -1317,6 +1317,19 @@ whose first message is the written notes and whose later messages are transcript
 `memorySourceLabel` names a Granola source `Meeting on <date>` from a dated meeting reference or
 `Meeting notes` from a bare note pointer.
 
+Reply hints load bounded context before searching: up to twelve earlier circle messages, twelve
+earlier replies in the filed conversation, its title and opener, and the explicit inline or
+thread reply target. Reads stay in the same circle and exclude internal and later messages.
+Each message is capped at 700 characters. Retrieval uses a separate 2,000-character projection
+reserving up to 300 characters for the title and 400 for each explicit reply target, then adding
+the latest four conversation messages newest-first (or nearby chat when unfiled), followed by
+the question. Referential and subjectless follow-ups can ground retrieval in that context;
+concrete new questions cannot borrow unrelated subject words from the opener. The generation
+prompt labels dialogue as context, not knowledge, and declines ambiguous subjects, already answered questions, unrelated
+screens, and historical intent presented as current UI behavior. An answer is stored only when
+every citation resolves to retrieved knowledge and at least one citation exists. The existing
+`post_hint_generated` event remains the authoritative outcome event.
+
 `prompts/callMinute.ts` holds the one live call prompt, the minute pass the worker's listener sends
 once a minute when there is new speech (see [Calls: The minute](/architecture/calls#the-minute)).
 It replaced the separate headline, request and agenda check prompts. `buildCallMinutePrompt({
