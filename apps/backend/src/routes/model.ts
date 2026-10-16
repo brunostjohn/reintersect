@@ -99,10 +99,10 @@ export const ModelRPCLive = ModelRPC.toLayer(
 
         return yield* refreshAccountUsage(user.id);
       }),
-      GetAvailableModels: Effect.fn("model.getAvailableModels")(function* ({ refresh } = {}) {
+      GetAvailableModels: Effect.fn("model.getAvailableModels")(function* (options) {
         const { user } = yield* CurrentPaid;
 
-        const cachedModels = yield* Effect.if(refresh === true, {
+        const cachedModels = yield* Effect.if(options?.refresh === true, {
           onTrue: () => Effect.succeed(Option.none<readonly ModelDetails[]>()),
           onFalse: () =>
             readAvailableModels(user.id).pipe(

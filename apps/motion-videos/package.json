@@ -45,7 +45,6 @@
   },
   "devDependencies": {
     "@babel/parser": "^7.29.0",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/react": "catalog:",

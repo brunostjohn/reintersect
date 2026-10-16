@@ -314,6 +314,8 @@ for comparison bases, full-run fallbacks, and CI behavior. `test --ci --shard <i
 schema lives in `src/checks/types.ts` and the Turbo argument builder in `src/checks/runner.ts`.
 Serial package runs stream Turbo output while cache probes preserve their JSON dry-run output (see
 [unit test sharding](/engineering/workflows#unit-test-sharding)).
+Affected tests and local affected typechecks run one package at a time; CI typecheck scheduling
+remains owned by its workflow. This is per invocation, not a shared queue across worktrees.
 
 Deleted or renamed files inside a known workspace run full checks for that workspace and its
 transitive consumers. Deleted paths remain in the change summary but are excluded from source

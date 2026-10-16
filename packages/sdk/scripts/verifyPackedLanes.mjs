@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const distDirectory = fileURLToPath(new URL("../dist/", import.meta.url));
 const require = createRequire(import.meta.url);
-const tsgoManifestPath = require.resolve("@reintersect/effect-tsgo/package.json");
+const tsgoManifestPath = require.resolve("@reintersect/typescript-config/package.json");
 const tsgoBin = join(dirname(tsgoManifestPath), require(tsgoManifestPath).bin.tsgo);
 
 const asyncTypeScript = `/** @jsxImportSource @reintersect/sdk */

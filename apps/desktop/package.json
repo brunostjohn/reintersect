@@ -61,7 +61,6 @@
     "@infisical/cli": "catalog:",
     "@reintersect/backend": "workspace:*",
     "@reintersect/database": "workspace:*",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",
     "@types/electron-squirrel-startup": "catalog:",

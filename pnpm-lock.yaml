@@ -343,9 +343,6 @@ catalogs:
     '@react-email/ui':
       specifier: 6.1.1
       version: 6.1.1
-    '@reintersect/effect-tsgo':
-      specifier: 0.27.3
-      version: 0.27.3
     '@reintersect/svelte-language-server':
       specifier: ^0.19.2
       version: 0.19.2
@@ -620,8 +617,8 @@ catalogs:
       specifier: 0.2.0
       version: 0.2.0
     '@typescript/native':
-      specifier: npm:typescript@^7.0.2
-      version: 7.0.2
+      specifier: npm:typescript@7.1.0-dev.20261015.1
+      version: 7.1.0-dev.20261015.1
     '@vercel/analytics':
       specifier: 1.6.1
       version: 1.6.1
@@ -1085,6 +1082,9 @@ catalogs:
     '@effect/sql-pg':
       specifier: 0.53.0
       version: 0.53.0
+    '@effect/tsgo':
+      specifier: 0.53.3
+      version: 0.53.3
     '@effect/vitest':
       specifier: 0.30.0
       version: 0.30.0
@@ -1561,7 +1561,8 @@ patchedDependencies:
   '@effect/experimental': 564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c
   '@egoist/tipc': bcd0d85c42de5139a6766921e4070b4325777adfea71489580c20a8826d31352
   '@hexclave/js@1.0.130': fa2fc3e4c59fa839d2ac5a6ea9593cf996027db5aa29aa3ea3f00b953f82eac5
-  '@reintersect/svelte-check@4.8.1': b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4
+  '@reintersect/svelte-check@4.8.1': f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2
+  '@reintersect/svelte-language-server@0.19.2': 3b0c3f5df61acc5a28c2cab816f7bc71c4662ab6b04c3d8c6da644bc2d824750
   '@rivetkit/framework-base': 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
   '@rocicorp/zero@1.10.0': 5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741
   ai@7.0.123: 657434696e8eccba76136678a58cc88dffec4ff558e4fc5b7cfb24cd7ea3fd4b
@@ -1616,12 +1617,12 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.57.0
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/svelte-language-server':
         specifier: 'catalog:'
-        version: 0.19.2(@typescript/typescript6@6.0.2)(picomatch@4.0.5)
+        version: 0.19.2(patch_hash=3b0c3f5df61acc5a28c2cab816f7bc71c4662ab6b04c3d8c6da644bc2d824750)(@typescript/typescript6@6.0.2)(picomatch@4.0.5)
+      '@reintersect/typescript-config':
+        specifier: workspace:*
+        version: link:config/typescript-config
       '@sentry/cli':
         specifier: ^3.6.0
         version: 3.6.0
@@ -1639,7 +1640,7 @@ importers:
         version: 20.19.43
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261015.1
       bun:
         specifier: 1.3.12
         version: 1.3.12
@@ -1938,9 +1939,6 @@ importers:
       '@reintersect/effect':
         specifier: workspace:*
         version: link:../../packages/effect
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/emails':
         specifier: workspace:*
         version: link:../../packages/emails
@@ -2329,9 +2327,6 @@ importers:
       '@reintersect/effect':
         specifier: workspace:*
         version: link:../../packages/effect
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/emails':
         specifier: workspace:*
         version: link:../../packages/emails
@@ -2624,9 +2619,6 @@ importers:
       '@reintersect/effect-atom-svelte':
         specifier: workspace:*
         version: link:../../packages/effect-atom-svelte
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/facehash':
         specifier: workspace:*
         version: link:../../packages/facehash
@@ -2950,7 +2942,7 @@ importers:
         version: 1.0.1(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       svelte-keyboard-shortcuts:
         specifier: ^0.0.2
         version: 0.0.2(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -3138,9 +3130,6 @@ importers:
       '@reintersect/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -3303,7 +3292,7 @@ importers:
         version: 1.0.1(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       svelte-sonner:
         specifier: 'catalog:'
         version: 1.1.1(patch_hash=1bc70c6743d4e439b6444db8106eafcbe0be3f200a6b25a29010319a002445c1)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -3352,7 +3341,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -3519,9 +3508,6 @@ importers:
       '@reintersect/effect':
         specifier: workspace:*
         version: link:../../packages/effect
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/facehash':
         specifier: workspace:*
         version: link:../../packages/facehash
@@ -4033,9 +4019,6 @@ importers:
       '@babel/parser':
         specifier: ^7.29.0
         version: 7.29.7
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/tailwind-config':
         specifier: workspace:*
         version: link:../../config/tailwind-config
@@ -4079,9 +4062,6 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.57.0
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4116,9 +4096,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4269,7 +4246,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -4295,9 +4272,6 @@ importers:
         specifier: 'catalog:'
         version: 1.0.7(tailwindcss@3.4.18(tsx@4.21.0)(yaml@2.9.0))
     devDependencies:
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
@@ -4305,7 +4279,14 @@ importers:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
 
-  config/typescript-config: {}
+  config/typescript-config:
+    dependencies:
+      '@effect/tsgo':
+        specifier: catalog:effect
+        version: 0.53.3
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.1.0-dev.20261015.1
 
   packages/agent-markdown-svelte:
     dependencies:
@@ -4378,7 +4359,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -4404,9 +4385,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4441,9 +4419,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4469,9 +4444,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4512,9 +4484,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4548,9 +4517,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4668,7 +4634,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -4697,9 +4663,6 @@ importers:
       '@effect/platform-node':
         specifier: catalog:effect
         version: 0.108.1(05c2b77db715ebba7a3f52d56ec2e56b)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4831,9 +4794,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4864,9 +4824,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4907,9 +4864,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -4932,9 +4886,6 @@ importers:
       '@arethetypeswrong/cli':
         specifier: ^0.15.3
         version: 0.15.4
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -5173,9 +5124,6 @@ importers:
       '@paralleldrive/cuid2':
         specifier: 'catalog:'
         version: 2.2.2
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -5289,7 +5237,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -5309,9 +5257,6 @@ importers:
       '@react-email/ui':
         specifier: 'catalog:'
         version: 6.1.1(@babel/core@7.29.0(supports-color@10.2.2))(@opentelemetry/api@1.9.1)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -5365,7 +5310,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -5375,9 +5320,6 @@ importers:
 
   packages/frecency:
     devDependencies:
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -5403,9 +5345,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -5481,7 +5420,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -5581,7 +5520,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -5607,9 +5546,6 @@ importers:
         specifier: 'catalog:'
         version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.17(hono@4.13.1))(@hono/node-ws@1.3.0(@hono/node-server@1.19.17(hono@4.13.1))(hono@4.13.1))(@standard-schema/spec@1.0.0)(ws@8.21.1)
     devDependencies:
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -5663,7 +5599,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -5688,9 +5624,6 @@ importers:
       '@reintersect/api':
         specifier: workspace:*
         version: link:../api
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/jsx':
         specifier: workspace:*
         version: link:../jsx
@@ -5738,9 +5671,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -5775,9 +5705,6 @@ importers:
       '@effect/vitest':
         specifier: catalog:effect
         version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -5911,9 +5838,6 @@ importers:
       '@reintersect/database':
         specifier: workspace:*
         version: link:../database
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/jsx':
         specifier: workspace:*
         version: link:../jsx
@@ -6469,7 +6393,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.9.0)
@@ -6752,7 +6676,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       svelte-easy-crop:
         specifier: ^5.0.1
         version: 5.0.1(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -6919,9 +6843,6 @@ importers:
       '@reintersect/database':
         specifier: workspace:*
         version: link:../database
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -7300,7 +7221,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -7347,9 +7268,6 @@ importers:
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.3.14
-      '@reintersect/effect-tsgo':
-        specifier: 'catalog:'
-        version: 0.27.3
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -7419,7 +7337,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -7468,7 +7386,7 @@ importers:
         version: 5.56.8(@typescript-eslint/types@8.64.0)
       svelte-check:
         specifier: 'catalog:'
-        version: '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -10022,6 +9940,45 @@ packages:
       '@effect/experimental': 0.61.1
       '@effect/platform': 0.97.1
       effect: 3.22.1
+
+  '@effect/tsgo-darwin-arm64@0.53.3':
+    resolution: {integrity: sha512-qd34+MHG/AOwm6x/I+ieRVBmrirE7LZ/Jyro+p55PMz/dN4WmgxvJmes+ltYaBUUXP0xtGE5TICufQdZyYjm4Q==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@effect/tsgo-darwin-x64@0.53.3':
+    resolution: {integrity: sha512-DGYiRXx/GVP0rjQMT+yqROLT35nbgu5ImmI+XerlRhoF5Z/7UBHFiIDjD0df4+2WmF2w0D5vE6XPTyQpdw08Kg==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@effect/tsgo-linux-arm64@0.53.3':
+    resolution: {integrity: sha512-qqKa5VYk7N+QnRUaPAkUeKaEOSiWW018ZJN/fGZ9ND9R4llBby6JVtVatUh8MsP+QDr1pavFp0JhOfXjg9S4Ig==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@effect/tsgo-linux-arm@0.53.3':
+    resolution: {integrity: sha512-NkfXu00rSy9rZa3O5YDmI+vZEsFlO42qOY6NBwtKwLpwOcbtY34JTDtPJAsRHN4ARlbh2CerFc46knIatLDWUw==}
+    cpu: [arm]
+    os: [linux]
+
+  '@effect/tsgo-linux-x64@0.53.3':
+    resolution: {integrity: sha512-BPy6BVx/HfyzG6SWWTxIdt6ZynSE6OrRPCna2wYvI5EJELiCoFNbkLhzgLWVFOfy8z01eBwXUF6syPB4Y+c1GQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@effect/tsgo-win32-arm64@0.53.3':
+    resolution: {integrity: sha512-1a/h9nukr/4z9ZjyAe4cCG2XtAH6jqmBmjRTVGpopwqTf3ulyoiXEM7+/eywws+2sgTUl0hcghrvv5ej5E3taA==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@effect/tsgo-win32-x64@0.53.3':
+    resolution: {integrity: sha512-tmfVk95IObJm+D0sK1Z416uspK5focwlacZQDzPJK8mzM/Tboqxr4y0MfRuOIfXigxZo0wdH0noiJ0lmoZJXwg==}
+    cpu: [x64]
+    os: [win32]
+
+  '@effect/tsgo@0.53.3':
+    resolution: {integrity: sha512-YqufYyU8aOEwz6wKjYvr8umfhw1JDLiU49y4s6lvApsXioRMg8y1nPc81+Hm2oMWZ2gbUikZW1w8fTDOadNN9w==}
+    hasBin: true
 
   '@effect/vitest@0.30.0':
     resolution: {integrity: sha512-2qcK7F4XSwOn7Ye9vgEkrndHiiHVf9Nl+U5jvvLBKeYx4+8++O5Y8RFezaQzs/rWx8GkdlStv/s+HYMHZ/2/AQ==}
@@ -16555,45 +16512,6 @@ packages:
       react-native:
         optional: true
 
-  '@reintersect/effect-tsgo-darwin-arm64@0.27.3':
-    resolution: {integrity: sha512-8RYqwXEpfxDqLmqfZY1emmOtBiFWSxaO6ojbLba1rba0YiIOwq7UmifaZBybgfyaQm/URyhrzIgIQSGi9WFUoQ==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@reintersect/effect-tsgo-darwin-x64@0.27.3':
-    resolution: {integrity: sha512-qfHqrh1I9w50Dx5tiBXOuGFUfUmI2vHQ2S5gWddnnLYVNDl8T/7yHtHikwyGV+rWiDoeWZCUKZtL3exJ25kQgg==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@reintersect/effect-tsgo-linux-arm64@0.27.3':
-    resolution: {integrity: sha512-SYfGgt9YiiKAHrotwZLI1C+PnksVha5zfJpP4SnfOfb34vJWpnCobrRqxwZ+OFwTKEXGBBtqYvnYttkWZZtG3g==}
-    cpu: [arm64]
-    os: [linux]
-
-  '@reintersect/effect-tsgo-linux-arm@0.27.3':
-    resolution: {integrity: sha512-qOk4HWf7TQlV/rvOUsWZBkUuuoRhCqTs/R9ePQ9uutxMXbdjKAI0CMCSBCwvBot+K7mJIh+d0mPYbrwhMJ7bcg==}
-    cpu: [arm]
-    os: [linux]
-
-  '@reintersect/effect-tsgo-linux-x64@0.27.3':
-    resolution: {integrity: sha512-31rWP52abyVBekCGSjq+jhIlQFH6jLhFQSWxFFSayREsndCFnDzUx8w9ivYQQjD9ktCo8KTcG1WwrEgYIMDBsg==}
-    cpu: [x64]
-    os: [linux]
-
-  '@reintersect/effect-tsgo-win32-arm64@0.27.3':
-    resolution: {integrity: sha512-imn7SGRXDh1DlnSVqXbU4Rz893qiodGC3mn0AX2COpnt/duY4OmRXJT08qxBzuLQHIlrLV1CpUnq+a7pW5TJjQ==}
-    cpu: [arm64]
-    os: [win32]
-
-  '@reintersect/effect-tsgo-win32-x64@0.27.3':
-    resolution: {integrity: sha512-AYyZUaOUkOnXZOZLftuLukp80rBJ8d7+xuOUySjAU8UmjFBA4+rhHTfqxJbg/hEWAAmwN1I2bvtT9ee9lxP+jw==}
-    cpu: [x64]
-    os: [win32]
-
-  '@reintersect/effect-tsgo@0.27.3':
-    resolution: {integrity: sha512-iv1y+BDT9IELR2qCDxHmIvoznkDR2fDaQEUJ48RSjjbfdz9jDrUsHfTFdOHJAir/RamjPSWhHL12K62tbJfjCQ==}
-    hasBin: true
-
   '@reintersect/svelte-check@4.8.1':
     resolution: {integrity: sha512-uKKj9wNSqme/ANzvwtP9RPoSdAnjum0yFQriSmGiUmVBKpp4xN02CCDaLCcWMyYBWKvAhzYYQIxXLZZJDkCdbQ==}
     engines: {node: '>= 18.0.0'}
@@ -20512,122 +20430,44 @@ packages:
     resolution: {integrity: sha512-FwhlXG/yG0d7b2UmooBYyszLMpICRYdYGE6v65ZlMnH7cWKQyyFpMFgH9suRf3Np4QCbN+7qisj+F23kQOidVw==}
     hasBin: true
 
-  '@typescript/typescript-aix-ppc64@7.0.2':
-    resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [ppc64]
-    os: [aix]
-
-  '@typescript/typescript-darwin-arm64@7.0.2':
-    resolution: {integrity: sha512-gowzar9MwS/aRWp6f3a4KUqzRjAZjOsmGNCM6LcTgXum+dBfgsBVMN+AgvOCCbguXyick6LJhpBszxMebJ8syA==}
+  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261015.1':
+    resolution: {integrity: sha512-cIBrgsPrcPJfnyEP1gnonNoBcV6WZAxpWdrOO6F60eDhwknkHPxcTmdwuFA9ar07fFzyfp7XhKRrqz7OlrSQnA==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@typescript/typescript-darwin-x64@7.0.2':
-    resolution: {integrity: sha512-SZ9xZInqApNlNGc9s0W1VSsktYSOe9cFqNOIqmN1Gs8SmkjKZYFt017G4VwPxASInODuAdbTW7sXiFUf893RgA==}
+  '@typescript/typescript-darwin-x64@7.1.0-dev.20261015.1':
+    resolution: {integrity: sha512-TkxvjvYuMDSzEmeI3g6XzLPKb6FBlonWu9FkmLMeXMNAxWRBjJmXdyKEBhDM3EASDBXAZL68X2sEim1l7e9r4g==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [darwin]
 
-  '@typescript/typescript-freebsd-arm64@7.0.2':
-    resolution: {integrity: sha512-W5NH4y/J0plIIS5b2xvTEkU7JFxyqdMAOgf+Ilhl0vHQXKO5dZoxd+C/jEtq56c4F3wk71RB4BMRQ2XdI+bwYQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [arm64]
-    os: [freebsd]
-
-  '@typescript/typescript-freebsd-x64@7.0.2':
-    resolution: {integrity: sha512-UMGDx5sTpzNw3WiPebH7l90IWfJggEd+egHt/q6p7/Cm3zqoV7VxkGXt+3DxPIw8CcmvAB0j3sVVfbhX+M4Tpw==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [freebsd]
-
-  '@typescript/typescript-linux-arm64@7.0.2':
-    resolution: {integrity: sha512-Qh4eU4/y3yDjnfjjyPYihMj5/ODIlmt+Bzu17OI+fiSRDW57QmU5SiN63exPRNJPKUzcc1INa1NXdrJ+MqHjUQ==}
+  '@typescript/typescript-linux-arm64@7.1.0-dev.20261015.1':
+    resolution: {integrity: sha512-LaWnTy/FahvhOdo8w2ugYkDAmbcBuY6Zm8jNKYtqghx8bGeH0Mj+dX4533++tzPxAZoRnCE0WdGoBfzpDlLS8Q==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [linux]
 
-  '@typescript/typescript-linux-arm@7.0.2':
-    resolution: {integrity: sha512-gffT3xPz9sR7j/YJExkyPntrI0P2EP9XbOyWzth2/Gs0RstK+90RBcO0ncXoXy/beYll1SXw846Nf2zdnEz0QQ==}
+  '@typescript/typescript-linux-arm@7.1.0-dev.20261015.1':
+    resolution: {integrity: sha512-8hnNa5ptGrsXCl5bs7ijxVQsuOcaCGxeDOAWqFdCNIRDQ9Z69NNrmizH650gPnZQCcNyxkFpK7QmoGSv9jsHSg==}
     engines: {node: '>=16.20.0'}
     cpu: [arm]
     os: [linux]
 
-  '@typescript/typescript-linux-loong64@7.0.2':
-    resolution: {integrity: sha512-uEHck9i8hoAzXPiYRib1O7miOnz23SxIeVl6F4LXox+qov1K35jHcEW6VHKvZI+pyvl7fZEP4MCU5LYvIq1GuQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [loong64]
-    os: [linux]
-
-  '@typescript/typescript-linux-mips64el@7.0.2':
-    resolution: {integrity: sha512-R4KvAMnE43W5Qeqb0Ly56O3mWMWIAgsMyz36DCaycd5nbg/9kzm0liw3JocfRqyJY0KPmzFjbswozXyW0DnIYA==}
-    engines: {node: '>=16.20.0'}
-    cpu: [mips64el]
-    os: [linux]
-
-  '@typescript/typescript-linux-ppc64@7.0.2':
-    resolution: {integrity: sha512-DORx5b3sd/4S7eayxm4FQv+A7CrkUIGRaHiwI8oiHTAI1fAPWhF4J0vAlkC8biAlHSVVwxMQ3tjZ2/DVbnQiiA==}
-    engines: {node: '>=16.20.0'}
-    cpu: [ppc64]
-    os: [linux]
-
-  '@typescript/typescript-linux-riscv64@7.0.2':
-    resolution: {integrity: sha512-wf0jqEDOjrPRnKwYRyyJDRo11KMbvMFrU+q4zqKyChODBzvlkbhNQfKvLxQCcwTpdDaXSHZTVuh0JoCrKCUMHQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [riscv64]
-    os: [linux]
-
-  '@typescript/typescript-linux-s390x@7.0.2':
-    resolution: {integrity: sha512-IkwJc3L7yhytWd/ewjyxNDfOmswCm9GWMJT/ue/dU4aZNbwZeYAetq42VyLmsmSjvoX7z74X6ZaYCtzAr0EuGw==}
-    engines: {node: '>=16.20.0'}
-    cpu: [s390x]
-    os: [linux]
-
-  '@typescript/typescript-linux-x64@7.0.2':
-    resolution: {integrity: sha512-EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A==}
+  '@typescript/typescript-linux-x64@7.1.0-dev.20261015.1':
+    resolution: {integrity: sha512-9hRSH3i84yqjpVZtapYH/GAvRxTnh71Bui6EQDWkvrBZ6wvFleEgsyEg9RXxQDedXNMMHwKRGSYT7NvRymuytw==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [linux]
 
-  '@typescript/typescript-netbsd-arm64@7.0.2':
-    resolution: {integrity: sha512-+polYF4MF04aPpO5FTkHran9yUQDSXqy5GiSDKpsll5jy3l3+g9QLhpf39T+ePtefhXLOGrLl0QIjkQP6VnelA==}
-    engines: {node: '>=16.20.0'}
-    cpu: [arm64]
-    os: [netbsd]
-
-  '@typescript/typescript-netbsd-x64@7.0.2':
-    resolution: {integrity: sha512-8YIT0EHM/3dq10ZOVF/A7pc/YSMtbcecct4rWtexrnSCHOPcpC2KTLXfTCR6vDpnSiY12heNb1GiN/wu+T/FyA==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [netbsd]
-
-  '@typescript/typescript-openbsd-arm64@7.0.2':
-    resolution: {integrity: sha512-APT8+ClYnuYm1u9+kgGXoMj2VzWzcymwh2gNSQVySHfkRDGOTVkoWLjCmOQSaO+PoqQ57B0flRp9SA+7GnnkzQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [arm64]
-    os: [openbsd]
-
-  '@typescript/typescript-openbsd-x64@7.0.2':
-    resolution: {integrity: sha512-yX7s+Q0Dln0Dt9tEzZsAjXXR/+ytBM7AlglaqyeMPxQszJ1JhlJdZ6jLA+IzldHtflX81em7lDao1xXu+aRRkg==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [openbsd]
-
-  '@typescript/typescript-sunos-x64@7.0.2':
-    resolution: {integrity: sha512-dLJDGaLZ1D4HPQn62u1n8mBDkJREwMsAkCdkwd4Ieqw+x3TUyTsqY0YiBCtE6H6OzzgGk3iuZ3vFWRS+E8/d1g==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [sunos]
-
-  '@typescript/typescript-win32-arm64@7.0.2':
-    resolution: {integrity: sha512-Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ==}
+  '@typescript/typescript-win32-arm64@7.1.0-dev.20261015.1':
+    resolution: {integrity: sha512-hUdo1fnWfYsC4Az+1uBySKCaLBvrfWEH+jALFFvY5fROBU7cqoobVRQmOweJpiLsUQDqrHXAD3v0rnCEhCKI9w==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [win32]
 
-  '@typescript/typescript-win32-x64@7.0.2':
-    resolution: {integrity: sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g==}
+  '@typescript/typescript-win32-x64@7.1.0-dev.20261015.1':
+    resolution: {integrity: sha512-SQephnLxrS46fwPsM2K1LGbD8jHT4H4KF+bBoGnaSoEMLgLulAdrhY7A7lWUI3OMRuwawjfHxsnSV4TjeKEhcw==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
@@ -32147,8 +31987,8 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
-  typescript@7.0.2:
-    resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
+  typescript@7.1.0-dev.20261015.1:
+    resolution: {integrity: sha512-IonOVC0CPC24brjf3BOPYSrU8CioR/p15jRRUnx6M6zywu4tcDw0vcIKE1dR9XpOEpArd15xZ5rIFj9wjAyOkg==}
     engines: {node: '>=16.20.0'}
     hasBin: true
 
@@ -37616,6 +37456,37 @@ snapshots:
       '@effect/platform': 0.97.1(effect@3.22.1)
       effect: 3.22.1
       uuid: 11.1.1
+
+  '@effect/tsgo-darwin-arm64@0.53.3':
+    optional: true
+
+  '@effect/tsgo-darwin-x64@0.53.3':
+    optional: true
+
+  '@effect/tsgo-linux-arm64@0.53.3':
+    optional: true
+
+  '@effect/tsgo-linux-arm@0.53.3':
+    optional: true
+
+  '@effect/tsgo-linux-x64@0.53.3':
+    optional: true
+
+  '@effect/tsgo-win32-arm64@0.53.3':
+    optional: true
+
+  '@effect/tsgo-win32-x64@0.53.3':
+    optional: true
+
+  '@effect/tsgo@0.53.3':
+    optionalDependencies:
+      '@effect/tsgo-darwin-arm64': 0.53.3
+      '@effect/tsgo-darwin-x64': 0.53.3
+      '@effect/tsgo-linux-arm': 0.53.3
+      '@effect/tsgo-linux-arm64': 0.53.3
+      '@effect/tsgo-linux-x64': 0.53.3
+      '@effect/tsgo-win32-arm64': 0.53.3
+      '@effect/tsgo-win32-x64': 0.53.3
 
   '@effect/vitest@0.30.0(effect@3.22.1)(vitest@5.0.4)':
     dependencies:
@@ -46508,38 +46379,7 @@ snapshots:
       - '@types/react'
       - immer
 
-  '@reintersect/effect-tsgo-darwin-arm64@0.27.3':
-    optional: true
-
-  '@reintersect/effect-tsgo-darwin-x64@0.27.3':
-    optional: true
-
-  '@reintersect/effect-tsgo-linux-arm64@0.27.3':
-    optional: true
-
-  '@reintersect/effect-tsgo-linux-arm@0.27.3':
-    optional: true
-
-  '@reintersect/effect-tsgo-linux-x64@0.27.3':
-    optional: true
-
-  '@reintersect/effect-tsgo-win32-arm64@0.27.3':
-    optional: true
-
-  '@reintersect/effect-tsgo-win32-x64@0.27.3':
-    optional: true
-
-  '@reintersect/effect-tsgo@0.27.3':
-    optionalDependencies:
-      '@reintersect/effect-tsgo-darwin-arm64': 0.27.3
-      '@reintersect/effect-tsgo-darwin-x64': 0.27.3
-      '@reintersect/effect-tsgo-linux-arm': 0.27.3
-      '@reintersect/effect-tsgo-linux-arm64': 0.27.3
-      '@reintersect/effect-tsgo-linux-x64': 0.27.3
-      '@reintersect/effect-tsgo-win32-arm64': 0.27.3
-      '@reintersect/effect-tsgo-win32-x64': 0.27.3
-
-  '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))':
+  '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.5)(svelte@5.56.8(@typescript-eslint/types@8.64.0))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@rsvelte/svelte2tsx': 0.2.7
@@ -46553,7 +46393,7 @@ snapshots:
     transitivePeerDependencies:
       - picomatch
 
-  '@reintersect/svelte-check@4.8.1(patch_hash=b40a4387a332164910b599a32490876cfeb691249d288691ab74f690637aa4f4)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))':
+  '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@rsvelte/svelte2tsx': 0.2.7
@@ -46567,7 +46407,7 @@ snapshots:
     transitivePeerDependencies:
       - picomatch
 
-  '@reintersect/svelte-language-server@0.19.2(@typescript/typescript6@6.0.2)(picomatch@4.0.5)':
+  '@reintersect/svelte-language-server@0.19.2(patch_hash=3b0c3f5df61acc5a28c2cab816f7bc71c4662ab6b04c3d8c6da644bc2d824750)(@typescript/typescript6@6.0.2)(picomatch@4.0.5)':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.5.5
       '@jridgewell/trace-mapping': 0.3.31
@@ -51337,64 +51177,25 @@ snapshots:
       '@typescript/native-preview-win32-x64': 7.0.0-dev.20260312.1
     optional: true
 
-  '@typescript/typescript-aix-ppc64@7.0.2':
+  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261015.1':
     optional: true
 
-  '@typescript/typescript-darwin-arm64@7.0.2':
+  '@typescript/typescript-darwin-x64@7.1.0-dev.20261015.1':
     optional: true
 
-  '@typescript/typescript-darwin-x64@7.0.2':
+  '@typescript/typescript-linux-arm64@7.1.0-dev.20261015.1':
     optional: true
 
-  '@typescript/typescript-freebsd-arm64@7.0.2':
+  '@typescript/typescript-linux-arm@7.1.0-dev.20261015.1':
     optional: true
 
-  '@typescript/typescript-freebsd-x64@7.0.2':
+  '@typescript/typescript-linux-x64@7.1.0-dev.20261015.1':
     optional: true
 
-  '@typescript/typescript-linux-arm64@7.0.2':
+  '@typescript/typescript-win32-arm64@7.1.0-dev.20261015.1':
     optional: true
 
-  '@typescript/typescript-linux-arm@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-loong64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-mips64el@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-ppc64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-riscv64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-s390x@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-x64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-netbsd-arm64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-netbsd-x64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-openbsd-arm64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-openbsd-x64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-sunos-x64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-win32-arm64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-win32-x64@7.0.2':
+  '@typescript/typescript-win32-x64@7.1.0-dev.20261015.1':
     optional: true
 
   '@typescript/typescript6@6.0.2':
@@ -67574,28 +67375,15 @@ snapshots:
 
   typescript@6.0.3: {}
 
-  typescript@7.0.2:
+  typescript@7.1.0-dev.20261015.1:
     optionalDependencies:
-      '@typescript/typescript-aix-ppc64': 7.0.2
-      '@typescript/typescript-darwin-arm64': 7.0.2
-      '@typescript/typescript-darwin-x64': 7.0.2
-      '@typescript/typescript-freebsd-arm64': 7.0.2
-      '@typescript/typescript-freebsd-x64': 7.0.2
-      '@typescript/typescript-linux-arm': 7.0.2
-      '@typescript/typescript-linux-arm64': 7.0.2
-      '@typescript/typescript-linux-loong64': 7.0.2
-      '@typescript/typescript-linux-mips64el': 7.0.2
-      '@typescript/typescript-linux-ppc64': 7.0.2
-      '@typescript/typescript-linux-riscv64': 7.0.2
-      '@typescript/typescript-linux-s390x': 7.0.2
-      '@typescript/typescript-linux-x64': 7.0.2
-      '@typescript/typescript-netbsd-arm64': 7.0.2
-      '@typescript/typescript-netbsd-x64': 7.0.2
-      '@typescript/typescript-openbsd-arm64': 7.0.2
-      '@typescript/typescript-openbsd-x64': 7.0.2
-      '@typescript/typescript-sunos-x64': 7.0.2
-      '@typescript/typescript-win32-arm64': 7.0.2
-      '@typescript/typescript-win32-x64': 7.0.2
+      '@typescript/typescript-darwin-arm64': 7.1.0-dev.20261015.1
+      '@typescript/typescript-darwin-x64': 7.1.0-dev.20261015.1
+      '@typescript/typescript-linux-arm': 7.1.0-dev.20261015.1
+      '@typescript/typescript-linux-arm64': 7.1.0-dev.20261015.1
+      '@typescript/typescript-linux-x64': 7.1.0-dev.20261015.1
+      '@typescript/typescript-win32-arm64': 7.1.0-dev.20261015.1
+      '@typescript/typescript-win32-x64': 7.1.0-dev.20261015.1
 
   typical@7.3.0: {}
 

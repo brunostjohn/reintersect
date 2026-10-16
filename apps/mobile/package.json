@@ -81,7 +81,6 @@
     "@reintersect/database": "workspace:*",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/effect": "workspace:*",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/facehash": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",

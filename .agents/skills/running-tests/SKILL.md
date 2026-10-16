@@ -43,8 +43,21 @@ pnpm --filter @reintersect/sdk build
   switch to the live variant when real elapsed time is a prerequisite, and give it an explicit
   timeout longer than the ladder it exercises.
 
-Expand to root `pnpm test`, `pnpm typecheck`, or `pnpm build` only when the change crosses packages
-or the focused checks pass.
+Before handoff, cover all changes with `pnpm typecheck:changed` and `pnpm test:changed`.
+Use `--list` to inspect affected packages and fallback reasons. These commands include committed,
+staged, unstaged, and untracked changes relative to the merge-base with `origin/dev`, plus affected
+consumers. Run service-backed suites through `pnpm stack exec -- pnpm test:changed`.
+
+Cross-package changes and passing focused checks do not by themselves justify whole-repository
+runs. Use root `pnpm test`, `pnpm typecheck`, or `pnpm build` only when explicitly requested or when
+a concrete coverage gap requires it; state the reason first. Preserve the selector's full fallback
+for shared configuration or unresolved inputs rather than inventing a partial temporary tsconfig.
+
+The pinned `tsgo` launcher defaults to one checker, including Svelte's compiler child. Use the
+package scripts or pinned `pnpm exec tsgo`; do not bypass the launcher with a platform binary or
+increase checker counts for routine validation. Wait for an active check rather than starting a
+duplicate. Affected test suites and local affected typechecks run packages sequentially, but
+independent chats can still overlap.
 
 Tests that open a local application or stateful service must use the worktree stack. Inspect
 `pnpm stack status --json`, reuse matching state, and run service-backed setup or diagnostics

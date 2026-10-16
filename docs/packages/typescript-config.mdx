@@ -1,0 +1,28 @@
+---
+title: "TypeScript Config"
+description: "Shared TypeScript configuration and the pinned native compiler launcher."
+---
+
+`@reintersect/typescript-config` owns the shared tsconfigs and the `tsgo` executable used by
+workspace package checks, Svelte tooling, and native editor language servers.
+
+The launcher uses upstream `@effect/tsgo` 0.53.3 with the exact `@typescript/native` alias
+`typescript@7.1.0-dev.20261015.1`. Upstream's executable resolver matches the installed TypeScript
+commit to its Effect-enabled binary. It resolves from this package so editor processes need not
+start inside the repository, then restores the caller's directory before launching the compiler.
+No postinstall binary replacement or compiler fork patch is required.
+
+CLI checks default to `--checkers 1`; explicit checker counts are reserved for controlled measurements.
+LSP calls omit this CLI-only option and use the upstream language-server checker pool.
+The launcher preserves compiler exit codes and termination signals. This controls checker
+parallelism, not a hard memory ceiling or coordination between independent chats.
+
+The native editor SDK points at `config/typescript-config`. Its executable launcher is verified on
+macOS; Windows direct editor launch remains unverified. The patched Svelte checker and Svelte
+language server resolve this package's bin before stock TypeScript. Keep the Svelte checker patch:
+it also writes overlays atomically and fails when its compiler child fails without diagnostics.
+TypeScript 6 remains available to tools that consume its JavaScript API.
+
+Run `pnpm test:contracts` for launcher and Svelte integration regressions, then use
+`pnpm typecheck:changed` and `pnpm test:changed` for affected workspace coverage. Reload language
+servers after installing a compiler update. This tooling change adds no product analytics event.

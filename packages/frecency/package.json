@@ -18,7 +18,6 @@
     "test:changed:ci": "vitest related --run --retry 2 --config vitest.config.ts --passWithNoTests"
   },
   "devDependencies": {
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "bun-types": "catalog:",
     "tsdown": "catalog:",

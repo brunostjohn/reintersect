@@ -220,6 +220,17 @@ Report stale instructions; update them only when the task scope includes them.
 Start with the narrowest relevant package script, then widen validation in proportion to risk. Do
 not invent tool versions or commands when a workspace script owns the workflow.
 
+- Before handoff, validate all changes with `pnpm typecheck:changed` and `pnpm test:changed`,
+  not just the last edited file. These include affected consumers; use `--list` to inspect scope.
+  Run service-backed tests through `pnpm stack exec -- pnpm test:changed`.
+- Do not run whole-repository tests, typechecks, or builds unless the user requests them or a
+  concrete coverage gap requires them. Explain that reason first. The changed-check selector may
+  legitimately select everything for shared configuration or unresolved inputs; do not bypass it
+  with hand-written temporary tsconfigs that omit consumers.
+- Use the pinned package scripts/compiler. Its single-checker default also covers Svelte checks.
+  Do not launch duplicate checks, increase checker counts, or switch to raw native compiler binaries
+  to bypass memory limits. Wait for an existing check and inspect its result before retrying.
+
 - Direct package tests, typechecks, builds, and service-free codegen do not require a dev stack.
 - Any validation that opens a local application, Postgres, Redis, Meilisearch, Zero, backend, or
   worker must use `pnpm stack`; run service-backed commands through `pnpm stack exec --`.

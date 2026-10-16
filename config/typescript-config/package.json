@@ -2,5 +2,13 @@
   "name": "@reintersect/typescript-config",
   "version": "0.0.0",
   "module": "index.ts",
-  "type": "module"
+  "type": "module",
+  "private": true,
+  "bin": {
+    "tsgo": "./tsgo"
+  },
+  "dependencies": {
+    "@effect/tsgo": "catalog:effect",
+    "@typescript/native": "catalog:"
+  }
 }

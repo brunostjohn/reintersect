@@ -31,7 +31,6 @@
   "devDependencies": {
     "@effect/platform": "catalog:effect",
     "@effect/platform-node": "catalog:effect",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "effect": "catalog:effect",
     "svelte": "catalog:",

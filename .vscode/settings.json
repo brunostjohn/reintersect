@@ -107,6 +107,8 @@
     "**/coverage/**"
   ],
   "js/ts.experimental.useTsgo": true,
+  "js/ts.tsdk.path": "config/typescript-config",
+  "typescript.native-preview.tsdk": "config/typescript-config",
   "typescript.inlayHints.enumMemberValues.enabled": true,
   "typescript.inlayHints.functionLikeReturnTypes.enabled": true,
   "typescript.inlayHints.parameterNames.enabled": "literals",

@@ -9,7 +9,6 @@
     "typescript": "catalog:"
   },
   "devDependencies": {
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "typescript": "catalog:"
   },

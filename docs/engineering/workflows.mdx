@@ -15,6 +15,12 @@ description: "Build, codegen, deploy, package, and Git workflows used across the
 
 ## Affected checks
 
+For agent work, validate all changes with the affected commands below before handoff. Use full
+repository checks only when requested or when a concrete coverage gap requires them. Affected
+typechecks check complete selected packages and their consumers, not isolated edited files.
+Local affected typechecks and affected unit suites run packages sequentially to avoid multiplying
+compiler heaps and test-worker pools. This limits one invocation; separate chats can still overlap.
+
 ```sh
 pnpm test:changed --list
 pnpm typecheck:changed --list
@@ -28,6 +34,16 @@ local checkout. `--list` prints the package selection, runner inputs, and broad-
 running checks; `--paths` prints only selected package directories. Use `--full` to bypass selection.
 The original `pnpm test`, `pnpm test:ci`, `pnpm typecheck`, and `pnpm typecheck:ci` remain full runs.
 Service-backed unit suites still run through `pnpm stack exec -- pnpm test:changed` locally.
+
+The `@reintersect/typescript-config` launcher resolves upstream `@effect/tsgo` 0.53.3 against
+`@typescript/native` pinned to `typescript@7.1.0-dev.20261015.1`. It defaults to `--checkers 1`,
+including `pnpm exec tsgo` and Svelte checks. Editor language servers use the same compiler but
+retain the upstream LSP checker pool because LSP rejects the CLI-only `--checkers` flag. No compiler
+patch step is needed after installation. The Svelte checker and language-server patches select this launcher;
+the checker also preserves atomic overlay writes and rejects failed compiler processes.
+An explicit `--checkers` value is preserved for controlled benchmarking. Do not increase it for
+routine agent validation. This reduces duplicated checker state; it is not a hard memory ceiling.
+Node heap settings do not limit the native compiler, and raw platform binaries bypass the launcher.
 
 The selector uses pnpm's workspace dependent graph, then Vitest's `related --run` import graph.
 Changing source selects tests that import it directly or transitively, including workspace source
@@ -81,20 +97,26 @@ Keep non-imported test setup under a path containing `setup`; when adding comput
 or source-reading test helpers, extend the conservative rules in `packages/dev-stack/src/checks`.
 
 Typechecking selects whole packages and their dependents. It does not suppress diagnostics in
-unchanged files: a changed exported type can break an unchanged caller. PR CI gives each package
-its own named step, sharing dependency installation and code generation. TypeScript steps run in
-pairs at most; backend, background-jobs, and mobile run alone to limit peak compiler memory.
-Svelte steps run individually through Turbo's dependency-aware `typecheck:ci` graph, preserving
-cache invalidation and avoiding concurrent restores of shared generated outputs. Do not use
-Turbo's `--only`: it removes dependency hashes from the check's cache key.
+unchanged files: a changed exported type can break an unchanged caller. PR CI runs two bounded
+Turbo graphs after shared dependency installation and code generation: Svelte packages plus the
+backend, worker, mobile, and Zero use concurrency 4; lighter TypeScript packages use concurrency 8.
+Each graph schedules shared prerequisites once, avoiding concurrent restores from separate Turbo
+processes. All package checks use dependency-aware caching; do not use `--only`, which removes
+dependency hashes from the check's cache key. Each compiler still uses one checker.
+
+Turbo groups logs by package. Its run summary supplies per-package exit status, duration, and cache
+state to the Actions summary and annotation steps. Missing results fail closed. Package-specific
+compiler configurations remain separate; this does not eliminate repeated analysis of shared
+source across compiler programs.
 
 Dashboard and shared E2E have separate `typecheck:e2e` steps after Svelte synchronization.
 The preview URL proxy's package script also checks its nested benchmark project. The workflow
-contract test compares the named steps with the previous project-discovery coverage, so adding
-a package or nested TypeScript project requires updating its explicit check.
+contract test compares the groups and nested steps with the previous project-discovery coverage, so adding
+a package or nested TypeScript project requires updating its explicit group.
 
-Package steps continue after earlier compiler failures but require successful shared setup.
-Every compiler failure fails its own step and the job. TypeScript logs are annotated serially
+Groups continue after earlier compiler failures but require successful shared setup.
+Every compiler failure fails its group and the job. Annotation formats preserve error, warning,
+and suggestion severity; advisory Effect diagnostics do not fail CI. TypeScript logs are annotated serially
 with reviewdog, and only failed Svelte packages are rerun by the annotation action with
 `filterChanges: false`. Annotation reporting cannot turn a compiler failure into a pass.
 PRs to `main` always run all unit tests and typechecks; stacked PRs compare their cumulative change

@@ -35,7 +35,6 @@
   },
   "devDependencies": {
     "@react-email/ui": "catalog:",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@types/node": "^20.19.43",
     "@types/react": "catalog:",

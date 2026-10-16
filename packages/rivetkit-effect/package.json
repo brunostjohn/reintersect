@@ -38,7 +38,6 @@
     "@standard-schema/spec": "catalog:"
   },
   "devDependencies": {
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
     "effect": "catalog:effect",

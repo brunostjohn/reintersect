@@ -6,7 +6,7 @@ task="$2"
 log_dir="$RUNNER_TEMP/typecheck-logs/$package"
 mkdir -p "$log_dir"
 set +e
-if [ "$task" = "typecheck:ci" ] && [ -f "$package/svelte.config.js" ]; then
+if [ "$task" = "typecheck:ci" ]; then
   pnpm exec turbo run "$task" --filter="./$package" --concurrency=1 --output-logs=full --log-prefix=none 2>&1 | tee "$log_dir/${task//:/-}.log"
 else
   pnpm --dir "$package" run "$task" 2>&1 | tee "$log_dir/${task//:/-}.log"

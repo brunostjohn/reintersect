@@ -300,20 +300,26 @@ pnpm --filter @reintersect/ui build
 Svelte packages use `svelte-check` locally and in CI (svelte-fast-check is retired, and
 `svelte-check --incremental` is unusable here: SvelteKit tsconfigs live in `.svelte-kit/`, so
 package sources sit outside the root directory and incremental mode silently loads partial
-programs). Non-Svelte packages use `tsgo --noEmit` locally and in CI: the `tsgo` bin ships
-with the `@reintersect/effect-tsgo` root devDependency and launches the platform package's
-Effect-patched TypeScript 7 native binary directly (Effect language service and macOS realpath
-fix included), so fresh installs need no patch step. The `@effect/language-service` plugin is
-declared once in `@reintersect/typescript-config/base.json`; Effect suggestions and warnings
-are advisory (they never fail the exit code), while error-severity diagnostics fail the check.
-The `typescript` catalog alias (`@typescript/typescript6`) remains only for JS-API consumers,
-meaning `svelte-check`, `svelte2tsx`, the Svelte language server, and the fallback tsserver, and its
-`tsc6` bin is no longer invoked anywhere.
+programs). Non-Svelte packages use `tsgo --noEmit` locally and in CI. The existing
+`@reintersect/typescript-config` package owns the shared `tsgo` launcher, backed by upstream
+`@effect/tsgo` 0.53.3 and the exact `@typescript/native` alias
+`typescript@7.1.0-dev.20261015.1`. The launcher defaults to one checker and uses upstream's
+version-matched executable resolver. This TypeScript build includes the macOS realpath fix, so the
+compiler fork and its patch are no longer needed. Fresh installs need no compiler patch step.
+The `@effect/language-service` plugin remains declared in
+`@reintersect/typescript-config/base.json`; suggestions and warnings are advisory, while
+error-severity diagnostics fail the check. TypeScript 6 remains installed for JavaScript API
+consumers such as Svelte transforms and the fallback tsserver.
 
-In Cursor, `js/ts.experimental.useTsgo` routes `.ts` files to the patched native compiler as
-the sole TypeScript language server; `.svelte` files use the workspace-pinned
-`svelte-language-server` on TypeScript 6. After upgrading `@typescript/native`, re-run
-`pnpm exec effect-tsgo patch`.
+The native editor SDK settings point to `config/typescript-config`; its executable uses the same
+compiler. LSP uses its own upstream checker pool; it does not accept `--checkers`. The
+workspace-pinned Svelte language server and `svelte-check`
+resolve that launcher through their pnpm patches. Keep the Svelte atomic-overlay patch: it solves
+a separate file-write race. The checker also rejects compiler crashes instead of reporting an
+empty successful result. Reload editor language servers after installing compiler updates.
+
+Use `pnpm typecheck:changed` and `pnpm test:changed` before handoff. See
+[affected checks](/engineering/workflows) for selection, shared-input fallbacks, and stack requirements.
 
 Workspace packages export TypeScript source directly (`exports` point at `src/`), so the dev
 loop performs no dist builds: editors and checkers resolve stable source files, `bun --watch`

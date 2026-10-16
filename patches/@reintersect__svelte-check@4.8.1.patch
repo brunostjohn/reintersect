@@ -1,5 +1,5 @@
 diff --git a/dist/src/index.js b/dist/src/index.js
-index 61ba46644a8bc7f020d423fc6bee735f02dd3807..7eb7b643946195aa2615c8b6d7a091c002255136 100644
+index 61ba46644a8bc7f020d423fc6bee735f02dd3807..4148b2b336dfb5fd9e0467cfcf04744add961c88 100644
 --- a/dist/src/index.js
 +++ b/dist/src/index.js
 @@ -121511,6 +121511,19 @@ const LEGACY_OVERLAY_DIR = '.svelte-ls-overlay';
@@ -67,3 +67,38 @@ index 61ba46644a8bc7f020d423fc6bee735f02dd3807..7eb7b643946195aa2615c8b6d7a091c0
                  }
              }
              catch (e) {
+@@ -122256,7 +122269,7 @@ function resolveTsGoPath(fromPath) {
+     const pinned = process.env.SVELTE_LS_TSGO_PACKAGE;
+     const candidates = pinned
+         ? [pinned]
+-        : ['@reintersect/effect-tsgo', '@typescript/native', '@typescript/native-preview'];
++        : ['@reintersect/typescript-config', '@typescript/native', '@typescript/native-preview'];
+     for (const moduleName of candidates) {
+         try {
+             const pkgPath = require.resolve(`${moduleName}/package.json`, {
+@@ -133814,7 +133827,17 @@ async function runTsGo(overlay, opts) {
+         proc.stdout.on('data', (data) => (stdout += data));
+         proc.stderr.on('data', (data) => (stderr += data));
+         proc.on('error', reject);
+-        proc.on('close', () => resolve(`${stdout}\n${stderr}`));
++        proc.on('close', (code, signal) => {
++            const output = `${stdout}\n${stderr}`;
++            const hasErrors = parseDiagnostics(output, cwd).some(
++                (diagnostic) => diagnostic.severity === main$2.DiagnosticSeverity.Error
++            );
++            if (signal || (code !== 0 && !hasErrors)) {
++                reject(new Error(`TypeScript compiler failed (${signal ?? code}): ${output}`));
++            } else {
++                resolve(output);
++            }
++        });
+     });
+     return { diagnostics: parseDiagnostics(output, cwd), files: parseListedFiles(output) };
+ }
+@@ -134374,5 +134397,6 @@ parseOptions(async (opts) => {
+     catch (_err) {
+         console.error(_err);
+         console.error('svelte-check failed');
++        exitAfterFlush(1);
+     }
+ });

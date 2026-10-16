@@ -123,6 +123,7 @@
               "packages/facehash",
               "packages/drizzle-prisma-generator",
               "packages/tailwind-config",
+              "packages/typescript-config",
               "packages/ui-react-native"
             ]
           },

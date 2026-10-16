@@ -279,7 +279,6 @@
     "@opentelemetry/sdk-node": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/node": "catalog:",
     "@sentry/opentelemetry": "catalog:",

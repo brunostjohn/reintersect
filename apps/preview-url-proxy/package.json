@@ -29,7 +29,6 @@
     "@effect/platform-node": "catalog:effect",
     "@effect/vitest": "catalog:effect",
     "@playwright/test": "catalog:",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@types/node": "^20.19.43",
     "typescript": "catalog:",

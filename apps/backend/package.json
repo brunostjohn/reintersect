@@ -134,7 +134,6 @@
     "@reintersect/calls": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/emails": "workspace:*",
     "@reintersect/rivetkit-effect": "workspace:*",
     "@reintersect/tiptap": "workspace:*",

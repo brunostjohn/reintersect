@@ -1,0 +1,13 @@
+diff --git a/dist/src/plugins/typescript-go/lsp/ShadowManager.js b/dist/src/plugins/typescript-go/lsp/ShadowManager.js
+index 655c84f30d35caf0fbf0fa596352890caec17eff..b2b488e76e9dec2054d66b8ca1b3bc2b8f7426cc 100644
+--- a/dist/src/plugins/typescript-go/lsp/ShadowManager.js
++++ b/dist/src/plugins/typescript-go/lsp/ShadowManager.js
+@@ -1212,7 +1212,7 @@ function resolveTsGoPath(fromPath) {
+     const pinned = process.env.SVELTE_LS_TSGO_PACKAGE;
+     const candidates = pinned
+         ? [pinned]
+-        : ['@reintersect/effect-tsgo', '@typescript/native', '@typescript/native-preview'];
++        : ['@reintersect/typescript-config', '@typescript/native', '@typescript/native-preview'];
+     for (const moduleName of candidates) {
+         try {
+             const pkgPath = require.resolve(`${moduleName}/package.json`, {

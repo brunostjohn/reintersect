@@ -140,6 +140,7 @@
       ]
     },
     "typecheck:ci": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.json"],
       "dependsOn": [
         "transit",
         "codegen",

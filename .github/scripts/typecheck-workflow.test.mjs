@@ -4,13 +4,25 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
 const root = new URL("../../", import.meta.url);
 const workflow = await readFile(new URL(".github/workflows/pr.yml", root), "utf8");
 const typechecks = workflow.slice(workflow.indexOf("\n  typechecks:\n"));
+const groups = [
+  ...typechecks.matchAll(
+    /node \.github\/scripts\/typecheck-group\.mjs (\d+)\n((?: {10}(?:apps|packages)\/[^\n]+\n)+)/gu,
+  ),
+];
 const commands = [
+  ...groups.flatMap(([, , paths]) =>
+    paths
+      .trim()
+      .split(/\s+/u)
+      .map((path) => [undefined, path, "typecheck:ci"]),
+  ),
   ...typechecks.matchAll(/run: bash \.github\/scripts\/typecheck-package\.sh (\S+) (\S+)/gu),
 ];
 const scripts = Object.fromEntries(
@@ -52,6 +64,90 @@ const fixture = async (t) => {
   };
 };
 
+const groupFixture = async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "typecheck-group-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, "bin"));
+  await writeFile(
+    join(cwd, "bin/pnpm"),
+    `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.writeFileSync("calls", JSON.stringify(args));
+const tasks = args.filter(arg => arg.startsWith("--filter=./")).map(arg => {
+  const directory = arg.slice("--filter=./".length);
+  fs.mkdirSync(directory, { recursive: true });
+  const logFile = directory + "/compiler.log";
+  fs.writeFileSync(logFile, "src/example.ts(1,1): error TS2322: example");
+  return { task: "typecheck:ci", directory, logFile, cache: {status: "HIT"},
+    execution: {exitCode: Number(process.env.COMPILER_EXIT), startTime: 1000, endTime: 2000}};
+});
+if (process.env.OMIT_TASK) tasks.pop();
+if (!process.env.OMIT_SUMMARY) fs.writeFileSync(".turbo/runs/new.json", JSON.stringify({tasks}));
+process.exit(Number(process.env.COMPILER_EXIT));
+`,
+    { mode: 0o755 },
+  );
+  return {
+    cwd,
+    run: (env = {}) =>
+      execute(
+        process.execPath,
+        [
+          fileURLToPath(new URL(".github/scripts/typecheck-group.mjs", root)),
+          "4",
+          "apps/one",
+          "apps/two",
+        ],
+        {
+          cwd,
+          env: {
+            ...process.env,
+            PATH: `${cwd}/bin:${process.env.PATH}`,
+            PROJECTS: '["apps/one"]',
+            COMPILER_EXIT: "0",
+            RUNNER_TEMP: cwd,
+            GITHUB_STEP_SUMMARY: `${cwd}/summary`,
+            ...env,
+          },
+        },
+      ),
+  };
+};
+
+test("one graph selects affected packages and preserves per-package cached results", async (t) => {
+  const context = await groupFixture(t);
+  await context.run();
+  const args = JSON.parse(await readFile(join(context.cwd, "calls"), "utf8"));
+  assert.ok(args.includes("--filter=./apps/one"));
+  assert.ok(!args.includes("--filter=./apps/two"));
+  assert.ok(args.includes("--concurrency=4"));
+  assert.ok(args.includes("--continue=dependencies-successful"));
+  assert.ok(!args.includes("--only"));
+  assert.equal(
+    await readFile(join(context.cwd, "typecheck-logs/apps/one/typecheck-ci.status"), "utf8"),
+    "0",
+  );
+  assert.match(
+    await readFile(join(context.cwd, "typecheck-logs/apps/one/typecheck-ci.log"), "utf8"),
+    /TS2322/u,
+  );
+  assert.match(await readFile(join(context.cwd, "summary"), "utf8"), /apps\/one \| 0 \| 1 \| HIT/u);
+});
+
+test("empty affected groups do not accidentally run the whole repository", async (t) => {
+  const context = await groupFixture(t);
+  await context.run({ PROJECTS: "[]" });
+  await assert.rejects(readFile(join(context.cwd, "calls")), { code: "ENOENT" });
+});
+
+test("compiler failures and missing results cannot produce a green group", async (t) => {
+  for (const env of [{ COMPILER_EXIT: "2" }, { OMIT_TASK: "1" }, { OMIT_SUMMARY: "1" }]) {
+    const context = await groupFixture(t);
+    await assert.rejects(context.run({ PROJECTS: '["*"]', ...env }), (error) => error.code > 0);
+  }
+});
+
 const assertNestedCoverage = async ({ files, path, manifest, covered }) => {
   for (const nested of files.filter(
     (file) => file.isDirectory() && !["node_modules", ".svelte-kit"].includes(file.name),
@@ -68,7 +164,7 @@ const assertNestedCoverage = async ({ files, path, manifest, covered }) => {
   }
 };
 
-test("named steps cover every previously discovered project and nested tsconfig", async () => {
+test("groups cover every previously discovered project and nested tsconfig", async () => {
   const covered = new Set(commands.map(([, path, task]) => `${path}:${task}`));
   assert.equal(covered.size, commands.length);
   for (const directory of ["apps", "packages"]) {
@@ -81,6 +177,10 @@ test("named steps cover every previously discovered project and nested tsconfig"
       if (!(names.includes("tsconfig.json") || names.includes("svelte.config.js"))) continue;
       const manifest = JSON.parse(await readFile(new URL(`${path}/package.json`, root), "utf8"));
       assert.ok(covered.has(`${path}:typecheck:ci`), path);
+      const heavy =
+        names.includes("svelte.config.js") ||
+        ["apps/backend", "apps/background-jobs", "apps/mobile", "packages/zero"].includes(path);
+      assert.equal(groups[0][2].trim().split(/\s+/u).includes(path), heavy, path);
       assert.ok(manifest.scripts["typecheck:ci"], path);
       await assertNestedCoverage({ files, path, manifest, covered });
     }
@@ -89,21 +189,25 @@ test("named steps cover every previously discovered project and nested tsconfig"
   assert.ok(covered.has("apps/shared:typecheck:e2e"));
 });
 
-test("each package step keeps running after earlier failures but requires successful setup and affected selection", () => {
+test("bounded groups and nested checks retain successful setup and affected selection", () => {
+  assert.deepEqual(
+    groups.map(([, concurrency]) => Number(concurrency)),
+    [4, 8],
+  );
   const checks = typechecks.split(/\n\s+- name: Typecheck /u).slice(1);
-  assert.equal(checks.length, commands.length);
+  assert.equal(checks.length, 4);
   for (const check of checks) {
-    const [, path] = check.match(/typecheck-package.sh (\S+)/u);
     const condition = check.split("\n").find((line) => line.trimStart().startsWith("if:"));
     assert.match(condition, /!cancelled\(\) && steps.typecheck-setup.outcome == 'success'/u);
-    assert.ok(condition.includes("contains(fromJSON(steps.detect.outputs.projects), '*')"));
-    assert.ok(condition.includes(`contains(fromJSON(steps.detect.outputs.projects), '${path}')`));
+    if (check.includes("typecheck-group.mjs")) {
+      assert.match(check, /PROJECTS: \$\{\{ steps.detect.outputs.projects \}\}/u);
+    } else {
+      const [, path] = check.match(/typecheck-package.sh (\S+)/u);
+      assert.ok(condition.includes("contains(fromJSON(steps.detect.outputs.projects), '*')"));
+      assert.ok(condition.includes(`contains(fromJSON(steps.detect.outputs.projects), '${path}')`));
+    }
   }
   assert.doesNotMatch(typechecks.split("- name: Annotate Svelte errors")[0], /continue-on-error/u);
-  for (const group of typechecks.split("      - parallel:\n").slice(1)) {
-    const [body] = group.split(/\n {6}- /u);
-    assert.equal([...body.matchAll(/ {10}- name:/gu)].length, 2);
-  }
   assert.match(typechecks, /if \[ "\$PR_BASE" = "main" \]; then args\+=\(--full\)/u);
   assert.match(typechecks, /pnpm --silent typecheck:changed "\$\{args\[@\]\}"/u);
 });
@@ -119,7 +223,10 @@ test("compiler failures remain visible and fail their package step", async (t) =
     },
   );
   await context.run("annotate-typechecks");
-  assert.match(await readFile(join(context.cwd, "annotations"), "utf8"), /apps\/example -f=tsc/u);
+  assert.match(
+    await readFile(join(context.cwd, "annotations"), "utf8"),
+    /apps\/example -name=TypeScript typechecks/u,
+  );
 });
 
 test("annotation failure is retained without suppressing later reporters", async (t) => {
@@ -151,9 +258,8 @@ test("empty annotation selection succeeds", async (t) => {
   await (await fixture(t)).run("annotate-typechecks");
 });
 
-test("Svelte tasks preserve dependency-aware Turbo caching and compiler exit", async (t) => {
+test("TypeScript tasks preserve dependency-aware Turbo caching and compiler exit", async (t) => {
   const context = await fixture(t);
-  await writeFile(join(context.cwd, "apps/example/svelte.config.js"), "");
   await assert.rejects(
     context.run("typecheck-package", ["apps/example", "typecheck:ci"], { COMPILER_EXIT: "2" }),
     { code: 2 },
@@ -161,6 +267,9 @@ test("Svelte tasks preserve dependency-aware Turbo caching and compiler exit", a
   const calls = await readFile(join(context.cwd, "calls"), "utf8");
   assert.match(calls, /exec turbo run typecheck:ci --filter=\.\/apps\/example --concurrency=1/u);
   assert.doesNotMatch(calls, /--only/u);
+  await writeFile(join(context.cwd, "apps/example/svelte.config.js"), "");
+  await context.run("typecheck-package", ["apps/example", "typecheck:ci"]);
+  assert.equal((await readFile(join(context.cwd, "calls"), "utf8")).trim().split("\n").length, 2);
 });
 
 test("Svelte annotations select failed packages only, including full selection", async (t) => {
@@ -198,4 +307,10 @@ test("Svelte annotations select failed packages only, including full selection",
   assert.match(await select(["*"]), /apps\/example/u);
   assert.match(await select(["apps/example"]), /apps\/example/u);
   assert.doesNotMatch(await select([]), /apps\/example/u);
+});
+
+test("typecheck caches include the root compiler configuration", async () => {
+  const turbo = JSON.parse(await readFile(new URL("turbo.json", root), "utf8"));
+  assert.ok(turbo.tasks["typecheck:ci"].inputs.includes("$TURBO_ROOT$/tsconfig.json"));
+  assert.ok(turbo.tasks["typecheck:ci"].inputs.includes("$TURBO_DEFAULT$"));
 });

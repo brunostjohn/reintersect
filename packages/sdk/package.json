@@ -1,6 +1,6 @@
 {
   "name": "@reintersect/sdk",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "The official Reintersect SDK for TypeScript applications.",
   "license": "ISC",
   "private": false,
@@ -85,7 +85,6 @@
     "@effect/platform": "catalog:effect",
     "@effect/vitest": "catalog:effect",
     "@reintersect/api": "workspace:*",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/jsx": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@vitest/coverage-v8": "catalog:",

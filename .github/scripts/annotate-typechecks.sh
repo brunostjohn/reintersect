@@ -11,7 +11,10 @@ for log in "$RUNNER_TEMP"/typecheck-logs/{apps,packages}/*/*.log; do
   fi
   (
     cd "$package" || exit 1
-    reviewdog -f=tsc -name="TypeScript typechecks ($package)" \
+    reviewdog -name="TypeScript typechecks ($package)" \
+      -efm='%E%f(%l,%c): error TS%n: %m' \
+      -efm='%W%f(%l,%c): warning TS%n: %m' \
+      -efm='%I%f(%l,%c): suggestion TS%n: %m' \
       -reporter=github-pr-review -filter-mode=added -level=error -fail-level=error -tee < "$log"
   ) || failed=1
 done

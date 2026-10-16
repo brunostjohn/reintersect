@@ -22,13 +22,15 @@ export const observeHandshake = Effect.fn("mcp.observeHandshake")(function* (
 
   yield* Effect.forEach(
     Array.filter(messages, (message) => message.method === "initialize"),
-    ({ params: { clientInfo, protocolVersion, ...rest } = {} }) =>
-      posthog.captureInitialize({
+    ({ params }) => {
+      const { clientInfo, protocolVersion, ...rest } = params ?? {};
+      return posthog.captureInitialize({
         ...common,
         clientName: clientInfo?.name ?? principal.clientName ?? undefined,
         clientVersion: clientInfo?.version ?? principal.clientVersion ?? undefined,
         protocolVersion: clientInfo?.protocolVersion ?? protocolVersion ?? common.protocolVersion,
         parameters: { clientInfo, protocolVersion, ...rest },
-      }),
+      });
+    },
   );
 });

@@ -85,7 +85,7 @@ const program = Effect.gen(function* () {
 
   const suffix = values.ci && kind !== "build" ? ":ci" : "";
   const task = `${kind}${suffix}`;
-  const serial = values.ci && kind === "test";
+  const serial = kind === "test" || (kind === "typecheck" && !values.ci);
   const runnerInputs = shardInputs(shard);
   const rootChecks =
     kind === "test" && runsRootChecks(shard)
@@ -129,8 +129,6 @@ const program = Effect.gen(function* () {
     if (values.paths) return yield* Console.log("*");
     if (values.list)
       return yield* Console.log(JSON.stringify({ full: true, reason: String(selection.left) }));
-    if (Option.isNone(shard)) return yield* runCommand({ command: "pnpm", args: [task], cwd });
-
     yield* rootChecks;
     return yield* runCommand({
       command: "pnpm",

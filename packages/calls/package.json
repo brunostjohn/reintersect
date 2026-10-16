@@ -36,7 +36,6 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:effect",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "effect": "catalog:effect",
     "tsdown": "catalog:",

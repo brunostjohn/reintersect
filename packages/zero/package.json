@@ -74,7 +74,6 @@
   "devDependencies": {
     "@effect/vitest": "catalog:effect",
     "@electric-sql/pglite": "catalog:",
-    "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@types/node": "^20.19.43",
     "pglite-prisma-adapter": "^0.6.1",
