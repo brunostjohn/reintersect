@@ -372,16 +372,60 @@ describe("circle chat", () => {
     expect(hardBreakCount(editor)).toBe(0);
   });
 
-  it("adds a soft line on Shift+Enter in a paragraph", () => {
+  it("starts a new paragraph on Shift+Enter without sending and reveals the caret", () => {
     const onSend = vi.fn();
     const editor = circleChat({ onSend });
+    const scrollRequests: boolean[] = [];
+    editor.on("transaction", ({ transaction }) => {
+      scrollRequests.push(transaction.scrolledIntoView);
+    });
 
     pressEnter(editor, "shiftKey");
 
     expect(onSend).not.toHaveBeenCalled();
-    expect(paragraphCount(editor)).toBe(1);
-    expect(hardBreakCount(editor)).toBe(1);
+    expect(paragraphCount(editor)).toBe(2);
+    expect(hardBreakCount(editor)).toBe(0);
+    expect(editor.state.selection.$from.parent.textContent).toBe("");
+    expect(scrollRequests).toEqual([true]);
   });
+
+  it("splits a paragraph at the caret on Shift+Enter", () => {
+    const editor = circleChat({ content: "<p>BeforeAfter</p>" });
+    editor.commands.setTextSelection(7);
+
+    pressEnter(editor, "shiftKey");
+
+    expect(editor.getHTML()).toBe("<p>Before</p><p>After</p>");
+    expect(editor.state.selection.$from.parent.textContent).toBe("After");
+    expect(editor.state.selection.$from.parentOffset).toBe(0);
+    expect(hardBreakCount(editor)).toBe(0);
+  });
+
+  it("replaces selected text with a paragraph boundary on Shift+Enter", () => {
+    const editor = circleChat({ content: "<p>Before selected After</p>" });
+    editor.commands.setTextSelection({ from: 7, to: 17 });
+
+    pressEnter(editor, "shiftKey");
+
+    expect(editor.getHTML()).toBe("<p>Before</p><p>After</p>");
+    expect(hardBreakCount(editor)).toBe(0);
+  });
+
+  it.each([1, 2])(
+    "preserves %i trailing blank paragraphs when splitting the previous paragraph",
+    (count) => {
+      const trailingParagraphs = "<p></p>".repeat(count);
+      const editor = circleChat({ content: `<p>Message</p>${trailingParagraphs}` });
+      editor.commands.setTextSelection(8);
+
+      pressEnter(editor, "shiftKey");
+
+      expect(editor.getHTML()).toBe(`<p>Message</p><p></p>${trailingParagraphs}`);
+      expect(editor.state.selection.$from.parent.textContent).toBe("");
+      expect(editor.state.selection.from).toBe(10);
+      expect(hardBreakCount(editor)).toBe(0);
+    },
+  );
 
   it("sends on Enter from a list and adds an item on Shift+Enter", () => {
     const onSend = vi.fn();
@@ -616,6 +660,31 @@ describe("circle chat composer preset", () => {
   });
 
   const watchPageErrors = () => window.addEventListener("error", recordPageError);
+
+  it.each([
+    ["h2", "heading"],
+    ["ul", "bulletList"],
+    ["ol", "orderedList"],
+    ["quote", "blockquote"],
+  ])("applies slash-menu %s only to the paragraph after Shift+Enter", (alias, nodeType) => {
+    const onSend = vi.fn();
+    const editor = composerEditor(onSend);
+    watchPageErrors();
+
+    type(editor, "Keep this paragraph");
+    pressEnter(editor, "shiftKey");
+    pickBlock(editor, alias);
+    type(editor, "Formatted block");
+
+    expect(pageErrors).toEqual([]);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(topLevel(editor)).toEqual([
+      ["paragraph", "Keep this paragraph"],
+      [nodeType, "Formatted block"],
+      ["paragraph", ""],
+    ]);
+    expect(hardBreakCount(editor)).toBe(0);
+  });
 
   it("leaves a slash-menu heading for one fresh paragraph without page errors", () => {
     const onSend = vi.fn();

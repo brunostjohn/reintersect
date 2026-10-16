@@ -159,6 +159,28 @@
     });
   };
 
+  const shiftEnterBeforeSlashBlock = async (context: PlayContext) => {
+    await focusEditor(context);
+    await userEvent.keyboard("Keep this paragraph");
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    await userEvent.keyboard("/h2");
+    await waitFor(async () => {
+      await expect(
+        within(document.body).getByRole("menuitem", { name: /Heading 2/ }),
+      ).toBeVisible();
+    });
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("Only this is a heading");
+    await waitFor(async () => {
+      await expect(
+        element(context.canvasElement, '[contenteditable="true"] > p'),
+      ).toHaveTextContent("Keep this paragraph");
+      await expect(
+        element(context.canvasElement, '[contenteditable="true"] > h2'),
+      ).toHaveTextContent("Only this is a heading");
+    });
+  };
+
   const pasteLongText = async (context: PlayContext) => {
     await focusEditor(context);
     await userEvent.paste(STORY_LONG_PASTE);
@@ -287,6 +309,12 @@
   name="Shift+Enter leaves a heading"
   args={{ scenario: "slash" }}
   play={shiftEnterOutOfHeading}
+/>
+
+<Story
+  name="Shift+Enter isolates slash-menu formatting"
+  args={{ scenario: "slash" }}
+  play={shiftEnterBeforeSlashBlock}
 />
 
 <Story

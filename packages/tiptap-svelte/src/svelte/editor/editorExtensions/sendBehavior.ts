@@ -24,8 +24,6 @@ interface CircleChatShortcutOptions {
 
 const MULTILINE_CELL_TYPES: ReadonlySet<string> = new Set(["tableCell", "tableHeader"]);
 
-const SOFT_BREAK_CONTAINERS: ReadonlySet<string> = new Set(["doc", ...MULTILINE_CELL_TYPES]);
-
 const trailingParagraphKey = new PluginKey("circleChatTrailingParagraph");
 
 const REUSE_TRAILING_PARAGRAPH = "reuse";
@@ -45,7 +43,7 @@ const insertNewline = (editor: Editor) =>
 const breaksSoftly = ($from: ResolvedPos) =>
   $from.depth > 0 &&
   $from.parent.type.name === "paragraph" &&
-  SOFT_BREAK_CONTAINERS.has($from.node($from.depth - 1).type.name);
+  MULTILINE_CELL_TYPES.has($from.node($from.depth - 1).type.name);
 
 const isEmptyParagraph = (node: ProseMirrorNode | null) =>
   node?.type.name === "paragraph" && node.content.size === 0;
@@ -62,8 +60,11 @@ const dropTrailingParagraphAfterCaret = (state: EditorState) => {
   return state.tr.delete(lastStart, doc.content.size);
 };
 
-const continueBlock: KeyboardShortcutCommand = ({ editor }) =>
-  editor
+const continueBlock: KeyboardShortcutCommand = ({ editor }) => {
+  const { $from } = editor.state.selection;
+  const splitsParagraph = $from.depth === 1 && $from.parent.type.name === "paragraph";
+
+  return editor
     .chain()
     .first(({ commands, state }) => [
       () => commands.newlineInCode(),
@@ -73,9 +74,10 @@ const continueBlock: KeyboardShortcutCommand = ({ editor }) =>
       () => commands.liftEmptyBlock(),
       () => commands.splitBlock(),
     ])
-    .setMeta(trailingParagraphKey, REUSE_TRAILING_PARAGRAPH)
+    .setMeta(trailingParagraphKey, splitsParagraph ? null : REUSE_TRAILING_PARAGRAPH)
     .scrollIntoView()
     .run();
+};
 
 const inMultilineBlock = (editor: Editor) => {
   const { $from } = editor.state.selection;
