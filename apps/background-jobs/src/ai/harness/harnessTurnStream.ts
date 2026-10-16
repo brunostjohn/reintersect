@@ -19,7 +19,8 @@ import { priorReplyFailure } from "#ai/agentError";
 import { runAgentStream } from "#ai/agentStream";
 import { observeExecuteSignals } from "#ai/executeDeclaration";
 import { makeHarnessActivityRecorder, markHarnessTasksLost } from "#ai/harness/activity/index";
-import { segmentRelativeChunk, splitSteerSegments } from "#ai/splitSteerSegments";
+import { segmentRelativeChunk } from "#ai/segmentRelativeChunk";
+import { splitSteerSegments } from "#ai/splitSteerSegments";
 import { makeMessageTiming, recordStreamTiming } from "#ai/streamTiming";
 import { streamErrorMessage } from "#ai/toolErrorText";
 import { claimSteersIncludedInContext } from "#exports/services/messageQueue";
@@ -102,6 +103,8 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
   const meta = yield* makeMessageTiming(options.uiMessages, reply.startedAt);
   const boundary = { boundary: yield* Ref.make(Option.none<SteerBoundarySignal>()) };
   const segmentStepOffset = yield* Ref.make(0);
+  const segmentPartStartedAt = yield* Ref.make<number | undefined>(undefined);
+
   const signals: ExecuteSignals = {
     declared: yield* Ref.make(false),
     awaitingClient: yield* Ref.make(false),
@@ -210,6 +213,7 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
           seedMessage: reply.seedMessage,
           writer: transcript,
           segmentStepOffset,
+          segmentPartStartedAt,
         }).pipe(
           Stream.tap((chunk) =>
             Deferred.succeed(stepStarted, undefined).pipe(
@@ -226,6 +230,7 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
       Effect.gen(function* () {
         const declared = yield* Ref.make(false);
         const stepOffset = yield* Ref.get(segmentStepOffset);
+        const partStartedAt = yield* Ref.get(segmentPartStartedAt);
 
         const result = yield* turn.agent.stream({ session: turn.session, prompt: text });
         const chunks = yield* replyChunks({
@@ -238,7 +243,12 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
 
         yield* Stream.runForEach(
           observeExecuteSignals({ declared, awaitingClient: yield* Ref.make(false) })(chunks),
-          (chunk) => Effect.sync(() => writer.write(segmentRelativeChunk(chunk, stepOffset))),
+          (chunk) =>
+            Effect.sync(() =>
+              writer.write(
+                segmentRelativeChunk(chunk, { offset: stepOffset, startedAt: partStartedAt }),
+              ),
+            ),
         );
 
         return (yield* Ref.get(declared)) ? ("declared" as const) : ("undeclared" as const);

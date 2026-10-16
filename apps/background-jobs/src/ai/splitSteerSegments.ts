@@ -1,13 +1,14 @@
-import type { ModelProvider } from "@reintersect/database";
 import type { ReasoningEffort } from "@reintersect/effect/schema";
 import type { InferUIMessageChunk } from "ai";
 import type { TranscriptWriter } from "#ai/transcript/index";
-import type { AgentMessageTiming, AgentUIMessage, Metadata } from "#exports/ai/index";
+import type { AgentUIMessage } from "#exports/ai/index";
 import { createId } from "@paralleldrive/cuid2";
+import { ModelProvider } from "@reintersect/database";
 import { AiObservability } from "@reintersect/effect/services";
 import { readUIMessageStream } from "ai";
-import { Array, Clock, Effect, HashMap, HashSet, Match, Option, Record, Ref, Stream } from "effect";
+import { Array, Clock, Effect, HashMap, HashSet, Match, Option, Ref, Stream } from "effect";
 import { persistAssistantSegment } from "./persistAssistantResponse";
+import { segmentRelativeChunk } from "./segmentRelativeChunk";
 
 type Chunk = InferUIMessageChunk<AgentUIMessage>;
 
@@ -65,6 +66,7 @@ export interface SplitSteerSegmentsOptions {
   readonly seedMessage?: AgentUIMessage;
   readonly writer: TranscriptWriter;
   readonly segmentStepOffset?: Ref.Ref<number>;
+  readonly segmentPartStartedAt?: Ref.Ref<number | undefined>;
 }
 
 interface OpenParts {
@@ -144,43 +146,13 @@ const nothingOpen = ({ text, reasoning, toolInputs, toolOutputs }: OpenParts) =>
   HashSet.size(text) + HashSet.size(reasoning) + HashSet.size(toolInputs) === 0 &&
   HashMap.isEmpty(toolOutputs);
 
-const segmentTiming = (timing: AgentMessageTiming, offset: number) => {
-  const steps = Array.drop(timing.steps, offset);
-  const startedAt = Option.match(Array.head(steps), {
-    onNone: () => timing.startedAt,
-    onSome: (step) => step.startedAt,
-  });
-
-  return {
-    ...timing,
-    startedAt,
-    steps,
-    ...(timing.tools !== undefined && {
-      tools: Record.filter(timing.tools, (tool) => tool.startedAt >= startedAt),
-    }),
-  };
-};
-
-const segmentMetadata = (metadata: Metadata, offset: number) =>
-  metadata.timing === undefined || offset === 0
-    ? metadata
-    : { ...metadata, timing: segmentTiming(metadata.timing, offset) };
-
-export const segmentRelativeChunk = (chunk: Chunk, offset: number) =>
-  Match.value(chunk).pipe(
-    Match.when({ type: "message-metadata" }, (metadataChunk) => ({
-      ...metadataChunk,
-      messageMetadata: segmentMetadata(metadataChunk.messageMetadata, offset),
-    })),
-    Match.when(
-      { type: Match.is("start", "finish"), messageMetadata: Match.defined },
-      (boundaryChunk) => ({
-        ...boundaryChunk,
-        messageMetadata: segmentMetadata(boundaryChunk.messageMetadata, offset),
-      }),
-    ),
-    Match.orElse(() => chunk),
-  );
+const startsPart = Match.type<Chunk>().pipe(
+  Match.when(
+    { type: Match.is("text-start", "reasoning-start", "tool-input-start", "tool-input-available") },
+    () => true,
+  ),
+  Match.orElse(() => false),
+);
 
 const stepOffsetOf = (chunk: Chunk) =>
   Match.value(chunk).pipe(
@@ -203,6 +175,7 @@ interface SplitterState {
   readonly seed: AgentUIMessage | undefined;
   readonly open: OpenParts;
   readonly stepOffset: Option.Option<number>;
+  readonly partBoundaryStartedAt?: number;
 }
 
 const chunkReadable = (chunks: ReadonlyArray<Chunk>) =>
@@ -263,6 +236,11 @@ const splitAtBoundary = Effect.fn("ai.splitSteerSegments.split")(function* ({
     writer: split.writer,
   });
   yield* Ref.set(split.currentReplyMessageId, signal.nextSegmentId);
+  if (split.segmentPartStartedAt !== undefined)
+    yield* Ref.set(
+      split.segmentPartStartedAt,
+      chunk.type === "start-step" ? undefined : signal.startedAt,
+    );
 
   yield* observability.captureSpan({
     name: SEGMENT_SPAN_NAMES[signal.reason],
@@ -285,18 +263,27 @@ const splitAtBoundary = Effect.fn("ai.splitSteerSegments.split")(function* ({
     type: "start",
     messageId: signal.nextSegmentId,
     messageMetadata: {
-      timing: { startedAt: signal.startedAt, steps: [] },
+      timing: {
+        startedAt: signal.startedAt,
+        steps:
+          chunk.type === "start-step"
+            ? []
+            : [{ startedAt: signal.startedAt, finishedAt: signal.startedAt }],
+      },
     },
   } as Chunk;
+  const nextChunks: ReadonlyArray<Chunk> =
+    chunk.type === "start-step" ? [chunk] : [{ type: "start-step" }, chunk];
 
   const splitOutput: SplitterOutput = [
     {
-      buffer: [startChunk, chunk],
+      buffer: [startChunk, ...nextChunks],
       seed: undefined,
-      open: trackOpenParts(state.open, chunk),
+      open: Array.reduce(nextChunks, state.open, trackOpenParts),
       stepOffset: Option.none(),
+      partBoundaryStartedAt: chunk.type === "start-step" ? undefined : signal.startedAt,
     },
-    [finishChunk, startChunk, chunk],
+    [finishChunk, startChunk, ...nextChunks],
   ];
 
   return splitOutput;
@@ -319,7 +306,8 @@ export const splitSteerSegments = <E, R>(
         const stepOffset = Option.orElse(state.stepOffset, () => stepOffsetOf(incoming));
         const chunk = Option.match(stepOffset, {
           onNone: () => incoming,
-          onSome: (offset) => segmentRelativeChunk(incoming, offset),
+          onSome: (offset) =>
+            segmentRelativeChunk(incoming, { offset, startedAt: state.partBoundaryStartedAt }),
         });
         const armed = yield* Ref.get(options.boundary);
         const passthrough: SplitterOutput = [
@@ -328,6 +316,7 @@ export const splitSteerSegments = <E, R>(
             seed: state.seed,
             open: trackOpenParts(state.open, chunk),
             stepOffset,
+            partBoundaryStartedAt: state.partBoundaryStartedAt,
           },
           [chunk],
         ];
@@ -336,7 +325,12 @@ export const splitSteerSegments = <E, R>(
           Option.isNone(state.stepOffset),
         );
 
-        if (Option.isNone(armed) || chunk.type !== "start-step") return passthrough;
+        if (Option.isNone(armed)) return passthrough;
+        if (
+          chunk.type !== "start-step" &&
+          !(options.modelProvider === ModelProvider.OpenAICodex && startsPart(chunk))
+        )
+          return passthrough;
         if (!nothingOpen(state.open)) return passthrough;
 
         return yield* splitAtBoundary({

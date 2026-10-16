@@ -11,7 +11,7 @@
   "codex": {
     "source": "codex",
     "directory": "/reintersect/.ai-sdk-harness/.harness-bootstrap/codex",
-    "marker": ".bootstrap-d26789319a65c32b.ok",
+    "marker": ".bootstrap-07e6edb7183027a5.ok",
     "commands": [
       "pnpm install --frozen-lockfile --store-dir .pnpm-store"
     ]

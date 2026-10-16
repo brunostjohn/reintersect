@@ -8,7 +8,7 @@ import {
   PosthogTest,
   provideTestAiTrace,
 } from "@reintersect/effect/test";
-import { Array, Chunk, Effect, Layer, Option, Ref, Stream } from "effect";
+import { Array, Chunk, Effect, Layer, Option, Ref, Stream, TestClock } from "effect";
 import { stampStreamCursors, TranscriptSealFailure } from "#ai/transcript/index";
 import {
   armSegmentBoundary,
@@ -273,6 +273,144 @@ const DEFERRED_SPLITS: ReadonlyArray<DeferredSplitCase> = [
 ];
 
 describe("splitSteerSegments", () => {
+  it.effect("places Codex output after a steer without waiting for another model step", () => {
+    const fixture = prismaFixture();
+
+    return Effect.gen(function* () {
+      const { boundary, currentReplyMessageId, options } = yield* makeSplit(fixture);
+      const output = yield* splitSteerSegments(
+        armBetween({
+          boundary,
+          before: segmentA.slice(0, -1),
+          after: [
+            ...textChunks("t2", "answer after the steer"),
+            { type: "finish-step" } as UIChunk,
+            { type: "finish" } as UIChunk,
+          ],
+        }),
+        options,
+      ).pipe(Stream.runCollect);
+      const chunks = Chunk.toReadonlyArray(output);
+      const boundaryIndex = typesOf(chunks).indexOf("finish");
+
+      expect(typesOf(chunks).slice(boundaryIndex, boundaryIndex + 4)).toStrictEqual([
+        "finish",
+        "start",
+        "start-step",
+        "text-start",
+      ]);
+      expect(fixture.seals).toHaveLength(1);
+      expect(JSON.stringify(fixture.seals[0]?.parts)).toContain("first thoughts");
+      expect(JSON.stringify(fixture.seals[0]?.parts)).not.toContain("answer after the steer");
+      expect(yield* Ref.get(currentReplyMessageId)).toBe("assistant-b");
+    }).pipe(provideTestAiTrace(), Effect.provide(fixture.layer));
+  });
+
+  it.effect("keeps an unfinished tool and its output before a same-step Codex split", () => {
+    const fixture = prismaFixture();
+
+    return Effect.gen(function* () {
+      const { boundary, options } = yield* makeSplit(fixture);
+      const toolCall = {
+        type: "tool-input-available",
+        toolCallId: "call-1",
+        toolName: "bash",
+        input: { command: "echo done" },
+      } as UIChunk;
+      const output = yield* splitSteerSegments(
+        armBetween({
+          boundary,
+          before: [...segmentA.slice(0, -1), toolCall],
+          after: [
+            ...textChunks("waiting", "The command is still running."),
+            { type: "tool-output-available", toolCallId: "call-1", output: "done" } as UIChunk,
+            ...textChunks("t2", "answer after the steer"),
+            { type: "finish-step" } as UIChunk,
+            { type: "finish" } as UIChunk,
+          ],
+        }),
+        options,
+      ).pipe(Stream.runCollect);
+      const types = typesOf(Chunk.toReadonlyArray(output));
+
+      expect(types.indexOf("tool-output-available")).toBeLessThan(types.indexOf("finish"));
+      expect(types.slice(types.indexOf("finish"), types.indexOf("finish") + 4)).toStrictEqual([
+        "finish",
+        "start",
+        "start-step",
+        "text-start",
+      ]);
+      expect(JSON.stringify(fixture.seals[0]?.parts)).toContain("The command is still running.");
+      expect(JSON.stringify(fixture.seals[0]?.parts)).not.toContain("answer after the steer");
+    }).pipe(provideTestAiTrace(), Effect.provide(fixture.layer));
+  });
+
+  it.effect("leaves Claude Code on its existing step-boundary contract", () => {
+    const fixture = prismaFixture();
+
+    return Effect.gen(function* () {
+      const { boundary, currentReplyMessageId, options } = yield* makeSplit(fixture);
+
+      yield* splitSteerSegments(
+        armBetween({
+          boundary,
+          before: segmentA.slice(0, -1),
+          after: [...textChunks("t2", "same step"), { type: "finish" } as UIChunk],
+        }),
+        { ...options, modelProvider: ModelProvider.AnthropicClaudeCode },
+      ).pipe(Stream.runDrain);
+
+      expect(fixture.seals).toHaveLength(0);
+      expect(yield* Ref.get(currentReplyMessageId)).toBe("assistant-a");
+    }).pipe(provideTestAiTrace(), Effect.provide(fixture.layer));
+  });
+
+  it.effect("retains timing for two steers within the same upstream Codex step", () => {
+    const fixture = prismaFixture();
+
+    return Effect.gen(function* () {
+      const { boundary, options } = yield* makeSplit(fixture);
+      const second = Stream.fromIterableEffect(
+        Ref.set(
+          boundary,
+          Option.some({
+            nextSegmentId: "assistant-c",
+            startedAt: 2000,
+            triggeredById: "member-3",
+            reason: "steer" as const,
+          }),
+        ).pipe(
+          Effect.zipRight(TestClock.setTime(3000)),
+          Effect.as([
+            ...textChunks("t3", "answer after the second steer"),
+            { type: "finish-step" } as UIChunk,
+            { type: "finish" } as UIChunk,
+          ]),
+        ),
+      );
+
+      yield* splitSteerSegments(
+        armBetween({
+          boundary,
+          before: segmentA.slice(0, -1),
+          after: [
+            { type: "reasoning-start", id: "r2" } as UIChunk,
+            { type: "reasoning-delta", id: "r2", delta: "thinking after the steer" } as UIChunk,
+            { type: "reasoning-end", id: "r2" } as UIChunk,
+          ],
+        }).pipe(Stream.concat(second)),
+        options,
+      ).pipe(Stream.runDrain);
+
+      expect(fixture.seals.map(({ id }) => id)).toStrictEqual(["assistant-a", "assistant-b"]);
+      expect(fixture.seals[1]?.metadata?.timing).toMatchObject({
+        startedAt: 1000,
+        steps: [{ startedAt: 1000, finishedAt: expect.any(Number) }],
+      });
+      expect(fixture.seals[1]?.metadata?.timing?.steps[0]?.finishedAt).toBeGreaterThan(1000);
+    }).pipe(provideTestAiTrace(), Effect.provide(fixture.layer));
+  });
+
   it.effect("seals the segment and opens the next one at the armed step boundary", () => {
     const fixture = prismaFixture();
 
@@ -466,6 +604,44 @@ describe("splitSteerSegments", () => {
 });
 
 describe("splitSteerSegments at a clean boundary", () => {
+  it.effect("starts same-step Codex timing at the steer rather than the original reply", () => {
+    const fixture = prismaFixture();
+
+    return Effect.gen(function* () {
+      const { boundary, options } = yield* makeSplit(fixture);
+      const segmentStepOffset = yield* Ref.make(0);
+      const segmentPartStartedAt = yield* Ref.make<number | undefined>(undefined);
+
+      const output = yield* splitSteerSegments(
+        armBetween({
+          boundary,
+          before: [
+            ...segmentA.slice(0, -1),
+            timingChunk({ startedAt: 100, steps: [step(100, 200)] }),
+          ],
+          after: [
+            ...textChunks("t2", "answer after the steer"),
+            timingChunk({
+              startedAt: 100,
+              steps: [step(100, 1200)],
+              tools: { before: step(150, 180), after: step(1050, 1100) },
+            }),
+            { type: "finish-step" } as UIChunk,
+            { type: "finish" } as UIChunk,
+          ],
+        }),
+        { ...options, segmentStepOffset, segmentPartStartedAt },
+      ).pipe(Stream.runCollect);
+      const chunks = Chunk.toReadonlyArray(output);
+
+      expect(segmentTimingsAfter(chunks, typesOf(chunks).indexOf("finish"))).toStrictEqual([
+        { startedAt: 1000, steps: [step(1000, 1200)], tools: { after: step(1050, 1100) } },
+      ]);
+      expect(yield* Ref.get(segmentStepOffset)).toBe(0);
+      expect(yield* Ref.get(segmentPartStartedAt)).toBe(1000);
+    }).pipe(provideTestAiTrace(), Effect.provide(fixture.layer));
+  });
+
   Array.forEach(DEFERRED_SPLITS, ({ name, reason, opened, closing, closedBy }) =>
     it.effect(
       `holds a ${reason} split while ${name} is open and splits at the next clean step`,

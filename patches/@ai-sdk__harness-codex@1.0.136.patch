@@ -1,8 +1,8 @@
 diff --git a/dist/bridge/index.mjs b/dist/bridge/index.mjs
-index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c411a7b13 100644
+index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..f71758a392d855ae5cd92cfe29b52f0ac6823315 100644
 --- a/dist/bridge/index.mjs
 +++ b/dist/bridge/index.mjs
-@@ -801,19 +801,372 @@ function isJsonRpcError(value) {
+@@ -801,19 +801,376 @@ function isJsonRpcError(value) {
  }
  //#endregion
  //#region src/bridge/create-app-server-event-handler.ts
@@ -90,7 +90,11 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
 +	usageLimitExceeded: "usage_limit",
 +	rateLimitExceeded: "rate_limit"
 +};
-+function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning, emitError, startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("This turn cannot continue.")), readThreadTurns = () => Promise.reject(/* @__PURE__ */ new Error("Codex app-server is not running.")) }) {
++function createAppServerEventHandler({ stepTracker, emitStreamEvent: emitEvent, emitWarning, emitError, startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("This turn cannot continue.")), readThreadTurns = () => Promise.reject(/* @__PURE__ */ new Error("Codex app-server is not running.")) }) {
++	const emitStreamEvent = (event) => {
++		if (event.item != null) flushNativeToolResults(event.item.id);
++		emitEvent(event);
++	};
  	let activeThreadId;
  	let activeTurnId;
  	let settled = false;
@@ -376,7 +380,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  	const announceThread = (threadId) => {
  		if (activeThreadId != null) return;
  		activeThreadId = threadId;
-@@ -823,6 +1176,8 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -823,6 +1180,8 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  		});
  	};
  	const handleItem = ({ eventType, params }) => {
@@ -385,7 +389,80 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  		if (!matchesActiveTurn({
  			params,
  			activeThreadId,
-@@ -911,6 +1266,12 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -830,18 +1189,20 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 		})) return;
+ 		const item = asRecord$2(params.item);
+ 		if (item == null || typeof item.type !== "string") return;
+-		if (eventType === "item.completed" && typeof item.id === "string") {
+-			const call = nativeToolCalls.get(item.id);
+-			if (call?.name === "apply_patch" && item.type === "fileChange") call.successConfirmed = item.status === "completed";
+-			else if (call?.name === "view_image" && item.type === "imageView") call.successConfirmed = true;
++		const call = eventType === "item.completed" && typeof item.id === "string" ? nativeToolCalls.get(item.id) : void 0;
++		const nativeCompletion = call?.name === "apply_patch" && item.type === "fileChange" || call?.name === "view_image" && item.type === "imageView";
++		if (nativeCompletion) {
++			if (call.typedCompleted) return;
++			call.typedCompleted = true;
++			call.successConfirmed = item.status === "completed" || item.type === "imageView" && item.status == null;
+ 		}
+ 		const normalized = normalizeItem({
+ 			item,
+ 			textByItem,
+ 			reasoningByItem
+ 		});
+-		if (normalized == null) return;
+-		if (normalized.type === "dynamic_tool_call") {
++		if (normalized?.type === "dynamic_tool_call") {
++			flushNativeToolResults(normalized.id);
+ 			stepTracker.observeEvent({
+ 				event: {
+ 					type: eventType,
+@@ -851,16 +1212,22 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 			});
+ 			return;
+ 		}
+-		emitStreamEvent({
++		if (normalized != null) emitStreamEvent({
+ 			type: eventType,
+ 			item: normalized
+ 		});
++		if (nativeCompletion && !call.resultEmitted) {
++			const result = nativeToolCompletionResult({ item, success: call.successConfirmed });
++			if (!call.successConfirmed && nativeToolCompletionError(item) == null) call.pendingResult = result;
++			else emitNativeToolResult({ callId: item.id, result });
++		}
+ 	};
+ 	const emitNativeToolResult = ({ callId, result }) => {
+ 		const call = nativeToolCalls.get(callId);
+ 		if (call == null || call.resultEmitted) return;
+ 		call.resultEmitted = true;
+-		emitStreamEvent({
++		call.pendingResult = void 0;
++		emitEvent({
+ 			type: "item.completed",
+ 			item: {
+ 				type: "native_tool",
+@@ -871,6 +1238,12 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 			}
+ 		});
+ 	};
++	const flushNativeToolResults = (exceptCallId) => {
++		for (const [callId, call] of nativeToolCalls) {
++			if (callId === exceptCallId || call.pendingResult == null) continue;
++			emitNativeToolResult({ callId, result: call.pendingResult });
++		}
++	};
+ 	const handleRawItem = (params) => {
+ 		if (!matchesActiveTurn({
+ 			params,
+@@ -885,6 +1258,7 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+ 			nativeToolCalls.set(toolCall.callId, {
+ 				name: toolCall.name,
+ 				resultEmitted: false,
++				typedCompleted: false,
+ 				successConfirmed: false
+ 			});
+ 			emitStreamEvent({
+@@ -911,6 +1285,12 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  		setTurnId(turnId) {
  			activeTurnId = turnId;
  		},
@@ -398,7 +475,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  		handle(notification) {
  			const params = asRecord$2(notification.params);
  			if (notification.method === "thread/started") {
-@@ -918,9 +1279,42 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -918,9 +1298,42 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  				if (typeof thread?.id === "string") announceThread(thread.id);
  				return;
  			}
@@ -442,7 +519,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  				return;
  			}
  			if (notification.method === "item/started" && params != null) {
-@@ -963,7 +1357,11 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -963,7 +1376,11 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  				activeThreadId,
  				activeTurnId
  			}) && typeof params.itemId === "string" && typeof params.delta === "string") {
@@ -455,7 +532,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  				reasoningByItem.set(params.itemId, text);
  				emitStreamEvent({
  					type: "item.updated",
-@@ -975,6 +1373,35 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -975,6 +1392,35 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  				});
  				return;
  			}
@@ -491,7 +568,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  			if (notification.method === "thread/tokenUsage/updated" && params != null && matchesActiveTurn({
  				params,
  				activeThreadId,
-@@ -1003,6 +1430,10 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -1003,6 +1449,10 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  				})) return;
  				const error = asRecord$2(params.error);
  				const message = typeof error?.message === "string" ? error.message : "Codex app-server reported an error.";
@@ -502,12 +579,13 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  				if (params.willRetry === true) emitWarning({ message });
  				else emitError({
  					error: message,
-@@ -1020,10 +1451,14 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -1020,10 +1470,15 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  				activeTurnId
  			})) {
  				if (settled) return;
 -				settled = true;
 +				turnOpen = false;
++				flushNativeToolResults();
  				const turn = asRecord$2(params.turn);
  				const status = typeof turn?.status === "string" ? turn.status : "failed";
  				const turnError = asRecord$2(turn?.error);
@@ -518,7 +596,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  				if (status === "completed") for (const [callId, call] of nativeToolCalls) {
  					if (call.resultEmitted) continue;
  					emitNativeToolResult({
-@@ -1035,10 +1470,18 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
+@@ -1035,15 +1490,43 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
  					type: "turn.completed",
  					usage: toLegacyUsage(accumulatedUsage)
  				});
@@ -539,7 +617,32 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  			}
  		},
  		waitForCompletion: () => completion
-@@ -1058,6 +1501,20 @@ function normalizeNativeToolCall({ item }) {
+ 	};
+ }
++function nativeToolCompletionError(item) {
++	const error = typeof item.error === "string" ? item.error : asRecord$2(item.error)?.message;
++	return typeof error === "string" && error.trim().length > 0 ? error : void 0;
++}
++function nativeToolCompletionResult({ item, success }) {
++	const failure = nativeToolCompletionError(item) ?? `${item.type === "fileChange" ? "Patch" : "Image view"} ${item.status ?? "failed"}.`;
++	if (item.type === "imageView") return success ? "Image viewed." : failure;
++	const changes = Array.isArray(item.changes) ? item.changes.flatMap((change) => {
++		const kind = asRecord$2(change.kind);
++		const operation = { add: "A", update: "M", delete: "D" }[kind?.type];
++		if (operation == null || typeof change.path !== "string") return [];
++		return [`${operation} ${change.path}${typeof kind.move_path === "string" ? ` -> ${kind.move_path}` : ""}`];
++	}) : [];
++	return [
++		`Exit code: ${success ? 0 : 1}`,
++		"Output:",
++		success ? "Success. Updated the following files:" : failure,
++		...changes
++	].join("\n");
++}
+ function normalizeNativeToolCall({ item }) {
+ 	if (item.namespace != null || typeof item.call_id !== "string" || item.call_id.length === 0) return;
+ 	if (item.type === "custom_tool_call" && item.name === "apply_patch" && typeof item.input === "string") return {
+@@ -1058,6 +1541,20 @@ function normalizeNativeToolCall({ item }) {
  	};
  }
  function normalizeItem({ item, textByItem, reasoningByItem }) {
@@ -560,7 +663,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  	const id = typeof item.id === "string" ? item.id : void 0;
  	if (item.type === "agentMessage") {
  		const text = typeof item.text === "string" ? item.text : "";
-@@ -1085,7 +1542,8 @@ function normalizeItem({ item, textByItem, reasoningByItem }) {
+@@ -1085,7 +1582,8 @@ function normalizeItem({ item, textByItem, reasoningByItem }) {
  		command: typeof item.command === "string" ? item.command : "",
  		exit_code: typeof item.exitCode === "number" ? item.exitCode : void 0,
  		aggregated_output: typeof item.aggregatedOutput === "string" ? item.aggregatedOutput : void 0,
@@ -570,7 +673,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  	};
  	if (item.type === "mcpToolCall") {
  		const result = asRecord$2(item.result);
-@@ -1135,6 +1593,183 @@ function normalizeCommandStatus(value) {
+@@ -1135,6 +1633,183 @@ function normalizeCommandStatus(value) {
  	if (value === "inProgress") return "in_progress";
  	return "failed";
  }
@@ -754,7 +857,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  function matchesActiveTurn({ params, activeThreadId, activeTurnId }) {
  	const nestedTurn = asRecord$2(params.turn);
  	const turnId = typeof params.turnId === "string" ? params.turnId : typeof nestedTurn?.id === "string" ? nestedTurn.id : void 0;
-@@ -1303,11 +1938,15 @@ function createCodexAppServerRuntime() {
+@@ -1303,11 +1978,15 @@ function createCodexAppServerRuntime() {
  			cliOverrides: trustedHook?.cliOverrides ?? []
  		};
  		if (client != null && !isDeepStrictEqual(loadedConfig, processConfig)) await close();
@@ -771,7 +874,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  		});
  		const dynamicTools = createDynamicTools(start.tools ?? []);
  		let rejectProtocolFailure = () => {};
-@@ -1333,7 +1972,7 @@ function createCodexAppServerRuntime() {
+@@ -1333,7 +2012,7 @@ function createCodexAppServerRuntime() {
  				onNotification: (notification) => {
  					if (client !== created || activeTurn == null) return;
  					const params = asRecord(notification.params);
@@ -780,7 +883,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  						const turnId = asRecord(params?.turn)?.id;
  						if (typeof turnId === "string") activeTurn.turnId = turnId;
  					}
-@@ -1367,6 +2006,15 @@ function createCodexAppServerRuntime() {
+@@ -1367,6 +2046,15 @@ function createCodexAppServerRuntime() {
  			initialized = true;
  		}
  		const runningClient = client;
@@ -796,7 +899,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  		const clientFailure = runningClient.waitUntilFailure();
  		const exitFailure = runningClient.waitUntilExit().then(({ code, signal }) => {
  			throw new Error(`Codex app-server exited before the turn completed (code ${code ?? "null"}, signal ${signal ?? "null"}).`);
-@@ -1402,6 +2050,11 @@ function createCodexAppServerRuntime() {
+@@ -1402,6 +2090,11 @@ function createCodexAppServerRuntime() {
  		});
  		const userMessageLoop = async () => {
  			for await (const message of turn.experimental_userMessages) try {
@@ -808,7 +911,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  				if (asRecord(await Promise.race([raceWithProcess({ operation: runningClient.request({
  					method: "turn/steer",
  					params: {
-@@ -1493,6 +2146,26 @@ function createCodexAppServerRuntime() {
+@@ -1493,6 +2186,26 @@ function createCodexAppServerRuntime() {
  				method: "turn/start"
  			});
  			handler.setTurnId(currentTurn.turnId);
@@ -835,7 +938,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  			userMessageLoop();
  			const result = await raceWithProcess({ operation: handler.waitForCompletion() });
  			keepClient = true;
-@@ -1697,7 +2370,7 @@ function isModelStepItem(item) {
+@@ -1697,7 +2410,7 @@ function isModelStepItem(item) {
  	return item.type === "reasoning" || item.type === "agent_message";
  }
  function isToolStepItem(item) {
@@ -844,7 +947,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  }
  function defaultUsage() {
  	return {
-@@ -1730,7 +2403,15 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
+@@ -1730,7 +2443,15 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
  	const textByItem = /* @__PURE__ */ new Map();
  	const reasoningByItem = /* @__PURE__ */ new Map();
  	const emittedWebSearchToolCalls = /* @__PURE__ */ new Set();
@@ -860,7 +963,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  		if (event.type === "thread.started" && typeof event.thread_id === "string") {
  			setThreadId(event.thread_id);
  			send({
-@@ -1837,6 +2518,29 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
+@@ -1837,6 +2558,29 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
  			observeStep();
  			return;
  		}
@@ -890,7 +993,7 @@ index 2ba1fd3bfb73abd0e4cd86760417ae9f48fa1a2d..e6b16c0e8bfc2d6d247697656d610b4c
  		if (item.type === "command_execution") {
  			const nativeName = "shell";
  			if (event.type === "item.started") send({
-@@ -1844,7 +2548,10 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
+@@ -1844,7 +2588,10 @@ function createEmitStreamEvent({ send, stepTracker, setTurnUsage, setThreadId, e
  				toolCallId: id,
  				toolName: toCommonName(nativeName),
  				nativeName,

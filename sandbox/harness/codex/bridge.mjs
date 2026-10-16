@@ -884,7 +884,11 @@ const LIMIT_ERROR_KINDS = {
 	usageLimitExceeded: "usage_limit",
 	rateLimitExceeded: "rate_limit"
 };
-function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning, emitError, startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("This turn cannot continue.")), readThreadTurns = () => Promise.reject(/* @__PURE__ */ new Error("Codex app-server is not running.")) }) {
+function createAppServerEventHandler({ stepTracker, emitStreamEvent: emitEvent, emitWarning, emitError, startFollowUp = () => Promise.reject(/* @__PURE__ */ new Error("This turn cannot continue.")), readThreadTurns = () => Promise.reject(/* @__PURE__ */ new Error("Codex app-server is not running.")) }) {
+	const emitStreamEvent = (event) => {
+		if (event.item != null) flushNativeToolResults(event.item.id);
+		emitEvent(event);
+	};
 	let activeThreadId;
 	let activeTurnId;
 	let settled = false;
@@ -1185,18 +1189,20 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 		})) return;
 		const item = asRecord$2(params.item);
 		if (item == null || typeof item.type !== "string") return;
-		if (eventType === "item.completed" && typeof item.id === "string") {
-			const call = nativeToolCalls.get(item.id);
-			if (call?.name === "apply_patch" && item.type === "fileChange") call.successConfirmed = item.status === "completed";
-			else if (call?.name === "view_image" && item.type === "imageView") call.successConfirmed = true;
+		const call = eventType === "item.completed" && typeof item.id === "string" ? nativeToolCalls.get(item.id) : void 0;
+		const nativeCompletion = call?.name === "apply_patch" && item.type === "fileChange" || call?.name === "view_image" && item.type === "imageView";
+		if (nativeCompletion) {
+			if (call.typedCompleted) return;
+			call.typedCompleted = true;
+			call.successConfirmed = item.status === "completed" || item.type === "imageView" && item.status == null;
 		}
 		const normalized = normalizeItem({
 			item,
 			textByItem,
 			reasoningByItem
 		});
-		if (normalized == null) return;
-		if (normalized.type === "dynamic_tool_call") {
+		if (normalized?.type === "dynamic_tool_call") {
+			flushNativeToolResults(normalized.id);
 			stepTracker.observeEvent({
 				event: {
 					type: eventType,
@@ -1206,16 +1212,22 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 			});
 			return;
 		}
-		emitStreamEvent({
+		if (normalized != null) emitStreamEvent({
 			type: eventType,
 			item: normalized
 		});
+		if (nativeCompletion && !call.resultEmitted) {
+			const result = nativeToolCompletionResult({ item, success: call.successConfirmed });
+			if (!call.successConfirmed && nativeToolCompletionError(item) == null) call.pendingResult = result;
+			else emitNativeToolResult({ callId: item.id, result });
+		}
 	};
 	const emitNativeToolResult = ({ callId, result }) => {
 		const call = nativeToolCalls.get(callId);
 		if (call == null || call.resultEmitted) return;
 		call.resultEmitted = true;
-		emitStreamEvent({
+		call.pendingResult = void 0;
+		emitEvent({
 			type: "item.completed",
 			item: {
 				type: "native_tool",
@@ -1225,6 +1237,12 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 				...!call.successConfirmed ? { isError: true } : {}
 			}
 		});
+	};
+	const flushNativeToolResults = (exceptCallId) => {
+		for (const [callId, call] of nativeToolCalls) {
+			if (callId === exceptCallId || call.pendingResult == null) continue;
+			emitNativeToolResult({ callId, result: call.pendingResult });
+		}
 	};
 	const handleRawItem = (params) => {
 		if (!matchesActiveTurn({
@@ -1240,6 +1258,7 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 			nativeToolCalls.set(toolCall.callId, {
 				name: toolCall.name,
 				resultEmitted: false,
+				typedCompleted: false,
 				successConfirmed: false
 			});
 			emitStreamEvent({
@@ -1452,6 +1471,7 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 			})) {
 				if (settled) return;
 				turnOpen = false;
+				flushNativeToolResults();
 				const turn = asRecord$2(params.turn);
 				const status = typeof turn?.status === "string" ? turn.status : "failed";
 				const turnError = asRecord$2(turn?.error);
@@ -1486,6 +1506,26 @@ function createAppServerEventHandler({ stepTracker, emitStreamEvent, emitWarning
 		},
 		waitForCompletion: () => completion
 	};
+}
+function nativeToolCompletionError(item) {
+	const error = typeof item.error === "string" ? item.error : asRecord$2(item.error)?.message;
+	return typeof error === "string" && error.trim().length > 0 ? error : void 0;
+}
+function nativeToolCompletionResult({ item, success }) {
+	const failure = nativeToolCompletionError(item) ?? `${item.type === "fileChange" ? "Patch" : "Image view"} ${item.status ?? "failed"}.`;
+	if (item.type === "imageView") return success ? "Image viewed." : failure;
+	const changes = Array.isArray(item.changes) ? item.changes.flatMap((change) => {
+		const kind = asRecord$2(change.kind);
+		const operation = { add: "A", update: "M", delete: "D" }[kind?.type];
+		if (operation == null || typeof change.path !== "string") return [];
+		return [`${operation} ${change.path}${typeof kind.move_path === "string" ? ` -> ${kind.move_path}` : ""}`];
+	}) : [];
+	return [
+		`Exit code: ${success ? 0 : 1}`,
+		"Output:",
+		success ? "Success. Updated the following files:" : failure,
+		...changes
+	].join("\n");
 }
 function normalizeNativeToolCall({ item }) {
 	if (item.namespace != null || typeof item.call_id !== "string" || item.call_id.length === 0) return;

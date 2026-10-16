@@ -38,6 +38,7 @@ interface BridgeEvent {
   readonly nativeName?: string;
   readonly input?: string;
   readonly result?: unknown;
+  readonly isError?: boolean;
   readonly rawValue?: RawValue;
   readonly at: number;
 }
@@ -133,6 +134,20 @@ const item = (turnId: string, value: Record<string, unknown>, method = "item/com
 
 const agentMessage = (turnId: string, text: string) =>
   item(turnId, { type: "agentMessage", id: `message-${turnId}-${text.length}`, text });
+
+const nativeCall = (tool: "apply_patch" | "view_image", id = "native-1") =>
+  item(
+    "turn-1",
+    {
+      type: tool === "apply_patch" ? "custom_tool_call" : "function_call",
+      call_id: id,
+      name: tool,
+      ...(tool === "apply_patch"
+        ? { input: "*** Begin Patch\n*** Add File: added.ts\n+export {};\n*** End Patch" }
+        : { arguments: JSON.stringify({ path: "/tmp/image.png" }) }),
+    },
+    "rawResponseItem/completed",
+  );
 
 const spawnAgent = (turnId: string, status: "inProgress" | "completed") =>
   item(
@@ -319,6 +334,225 @@ const RATE_LIMITS = {
 };
 
 describe("Codex bridge", () => {
+  it.each([
+    {
+      tool: "apply_patch" as const,
+      completion: {
+        type: "fileChange",
+        id: "native-1",
+        status: "completed",
+        changes: [
+          { path: "added.ts", kind: { type: "add" }, diff: "+export {};" },
+          { path: "old.ts", kind: { type: "update", move_path: "new.ts" }, diff: "" },
+          { path: "deleted.ts", kind: { type: "delete" }, diff: "-export {};" },
+        ],
+      },
+      result:
+        "Exit code: 0\nOutput:\nSuccess. Updated the following files:\nA added.ts\nM old.ts -> new.ts\nD deleted.ts",
+    },
+    {
+      tool: "view_image" as const,
+      completion: { type: "imageView", id: "native-1", path: "/tmp/image.png" },
+      result: "Image viewed.",
+    },
+  ])(
+    "settles $tool from typed completion without raw output",
+    async ({ tool, completion, result }) => {
+      const events = await runTurn([
+        [
+          nativeCall(tool),
+          item("turn-1", completion),
+          item("turn-1", completion),
+          agentMessage("turn-1", "After native completion."),
+          turnCompleted("turn-1"),
+        ],
+      ]);
+      const results = events.filter(
+        (event) => event.type === "tool-result" && event.toolCallId === "native-1",
+      );
+
+      expect(results).toEqual([expect.objectContaining({ toolName: tool, result })]);
+      expect(results[0]?.isError).not.toBe(true);
+      expect(typesOf(events).filter((type) => type === "finish-step")).toHaveLength(2);
+      expect(typesOf(events).indexOf("finish-step")).toBeLessThan(
+        typesOf(events).indexOf("text-start"),
+      );
+    },
+    30_000,
+  );
+
+  it.each([
+    {
+      tool: "apply_patch" as const,
+      completion: { type: "fileChange", id: "native-1", status: "completed", changes: [] },
+      rawType: "custom_tool_call_output",
+    },
+    {
+      tool: "view_image" as const,
+      completion: { type: "imageView", id: "native-1", path: "/tmp/image.png" },
+      rawType: "function_call_output",
+    },
+  ])(
+    "ignores late raw $tool output without reopening a step",
+    async ({ tool, completion, rawType }) => {
+      const events = await runTurn([
+        [
+          nativeCall(tool),
+          item("turn-1", completion),
+          item(
+            "turn-1",
+            { type: rawType, call_id: "native-1", output: "late raw output" },
+            "rawResponseItem/completed",
+          ),
+          agentMessage("turn-1", "Done."),
+          turnCompleted("turn-1"),
+        ],
+      ]);
+
+      expect(
+        events.filter((event) => event.type === "tool-result" && event.toolCallId === "native-1"),
+      ).toHaveLength(1);
+      expect(typesOf(events).filter((type) => type === "finish-step")).toHaveLength(2);
+    },
+    30_000,
+  );
+
+  it.each([
+    { tool: "apply_patch" as const, type: "fileChange", changes: [] },
+    { tool: "view_image" as const, type: "imageView", path: "/tmp/image.png" },
+  ])(
+    "preserves failed typed $tool completion",
+    async ({ tool, ...completion }) => {
+      const events = await runTurn([
+        [
+          nativeCall(tool),
+          item("turn-1", {
+            ...completion,
+            id: "native-1",
+            status: "failed",
+            error: "Permission denied",
+          }),
+          agentMessage("turn-1", "The tool failed."),
+          turnCompleted("turn-1"),
+        ],
+      ]);
+      const results = events.filter(
+        (event) => event.type === "tool-result" && event.toolCallId === "native-1",
+      );
+
+      expect(results).toEqual([
+        expect.objectContaining({
+          isError: true,
+          result:
+            tool === "apply_patch"
+              ? "Exit code: 1\nOutput:\nPermission denied"
+              : "Permission denied",
+        }),
+      ]);
+      expect(typesOf(events).indexOf("finish-step")).toBeLessThan(
+        typesOf(events).indexOf("text-start"),
+      );
+    },
+    30_000,
+  );
+
+  it.each([
+    {
+      tool: "apply_patch" as const,
+      type: "fileChange",
+      rawType: "custom_tool_call_output",
+      changes: [],
+    },
+    {
+      tool: "view_image" as const,
+      type: "imageView",
+      rawType: "function_call_output",
+      path: "/tmp/image.png",
+    },
+  ])(
+    "preserves earlier raw $tool errors when typed success follows",
+    async ({ tool, rawType, ...completion }) => {
+      const events = await runTurn([
+        [
+          nativeCall(tool),
+          item(
+            "turn-1",
+            {
+              type: rawType,
+              call_id: "native-1",
+              output: "Exit code: 1\nOutput:\nOriginal failure details",
+            },
+            "rawResponseItem/completed",
+          ),
+          item("turn-1", { ...completion, id: "native-1", status: "completed" }),
+          turnCompleted("turn-1"),
+        ],
+      ]);
+
+      expect(
+        events.filter((event) => event.type === "tool-result" && event.toolCallId === "native-1"),
+      ).toEqual([
+        expect.objectContaining({
+          isError: true,
+          result: "Exit code: 1\nOutput:\nOriginal failure details",
+        }),
+      ]);
+    },
+    30_000,
+  );
+
+  it("preserves raw diagnostics after a diagnostic-free typed patch failure", async () => {
+    const diagnostic = "Failed to find expected lines in src/example.ts";
+    const events = await runTurn([
+      [
+        nativeCall("apply_patch"),
+        item("turn-1", { type: "fileChange", id: "native-1", status: "failed", changes: [] }),
+        item(
+          "turn-1",
+          { type: "custom_tool_call_output", call_id: "native-1", output: diagnostic },
+          "rawResponseItem/completed",
+        ),
+        agentMessage("turn-1", "The patch failed."),
+        turnCompleted("turn-1"),
+      ],
+    ]);
+
+    expect(
+      events.filter((event) => event.type === "tool-result" && event.toolCallId === "native-1"),
+    ).toEqual([expect.objectContaining({ isError: true, result: diagnostic })]);
+    expect(typesOf(events).filter((type) => type === "finish-step")).toHaveLength(2);
+    expect(typesOf(events).indexOf("finish-step")).toBeLessThan(
+      typesOf(events).indexOf("text-start"),
+    );
+  }, 30_000);
+
+  it.each(["content", "turn"] as const)(
+    "flushes a diagnostic-free typed failure at the next %s boundary",
+    async (boundary) => {
+      const events = await runTurn([
+        [
+          nativeCall("apply_patch"),
+          item("turn-1", { type: "fileChange", id: "native-1", status: "failed", changes: [] }),
+          ...(boundary === "content" ? [agentMessage("turn-1", "The patch failed.")] : []),
+          turnCompleted("turn-1"),
+        ],
+      ]);
+
+      expect(
+        events.filter((event) => event.type === "tool-result" && event.toolCallId === "native-1"),
+      ).toEqual([
+        expect.objectContaining({ isError: true, result: "Exit code: 1\nOutput:\nPatch failed." }),
+      ]);
+      expect(typesOf(events).filter((type) => type === "finish-step")).toHaveLength(
+        boundary === "content" ? 2 : 1,
+      );
+      expect(typesOf(events).indexOf("finish-step")).toBeLessThan(
+        typesOf(events).indexOf(boundary === "content" ? "text-start" : "finish"),
+      );
+    },
+    30_000,
+  );
+
   it("ends with the turn when no background agent is running", async () => {
     const events = await runTurn([[agentMessage("turn-1", "Done."), turnCompleted("turn-1")]]);
 

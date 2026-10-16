@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "89ae24b5f71d",
+  "manifestHash": "71de3b842151",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",
     "bun": "1.4",
-    "uv": "0.12",
+    "uv": "0.13",
     "python": "3.14.x",
     "rg": "15.1",
     "gh": "2.102",

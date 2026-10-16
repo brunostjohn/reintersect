@@ -95,7 +95,60 @@ const refuseSteers: AdaptSession = (session) => ({
     })),
 });
 
+const withoutFirstStepEnd: AdaptSession = (session) => ({
+  ...session,
+  doPromptTurn: (turn) => {
+    const firstStep = { ended: false };
+
+    return session.doPromptTurn({
+      ...turn,
+      emit: (part) => {
+        if (part.type === "finish-step" && !firstStep.ended) {
+          firstStep.ended = true;
+          return;
+        }
+
+        turn.emit(part);
+      },
+    });
+  },
+});
+
 describe("harness steer", () => {
+  it.live(
+    "persists Codex replies around a steer even when output stays in the same model step",
+    () =>
+      Effect.gen(function* () {
+        yield* seedTurnConversation("codex");
+        yield* appendUserMessage({ conversationId: CONVERSATION_ID, text: "Run the long task" });
+
+        const queued = yield* Deferred.make<QueuedSteer>();
+        const turn = yield* runTurn({
+          kind: "codex",
+          openTurn: fixtureTurn({ adapt: withoutFirstStepEnd }),
+          beforeTurn: queueSteer({ text: STEER }).pipe(
+            Effect.flatMap((row) => Deferred.succeed(queued, row)),
+          ),
+        });
+        const steer = yield* Deferred.await(queued);
+        const columns = yield* loadReplyColumns;
+        const texts = turn.replies.map(textOf);
+
+        expect(texts).toHaveLength(2);
+        expect(texts[0]).not.toContain(STEER);
+        expect(texts[1]).toContain(`Got your note: ${STEER}`);
+        expect(
+          columns.every(
+            ({ completedAt, persistedSteps }) => completedAt !== null && persistedSteps > 0,
+          ),
+        ).toBe(true);
+        expect(yield* loadSteer(steer.rowId)).toMatchObject({ status: "Consumed" });
+        expect(turn.session).toMatchObject(Option.some({ deliveredThrough: steer.eventId }));
+        expect(turn.end).toStrictEqual(Option.some({ _tag: "completed" }));
+      }).pipe(Effect.provide(TurnTestLayer)),
+    { timeout: 60_000 },
+  );
+
   Array.forEach(KINDS, (kind) =>
     it.live(
       `${kind}: delivers a steer mid-turn, splits the reply and counts it as delivered`,

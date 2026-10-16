@@ -9,7 +9,7 @@ import { priorReplyFailure } from "#ai/agentError";
 import { openAgentModelStream } from "#ai/agentModelStream";
 import { runAgentStream } from "#ai/agentStream";
 import { declareOutcome } from "#ai/executeDeclaration";
-import { segmentRelativeChunk } from "#ai/splitSteerSegments";
+import { segmentRelativeChunk } from "#ai/segmentRelativeChunk";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingTurnIncompleteError } from "#ai/tools/coding/errors";
 import { CodingWorkspace } from "#services/codingWorkspace";
@@ -58,7 +58,7 @@ export const replyAgentTurn = ({ turn, writer, streamEnd, nudgeResult }: ReplyAg
           declareOutcome({
             writer: {
               ...writer,
-              write: (chunk) => writer.write(segmentRelativeChunk(chunk, stepOffset)),
+              write: (chunk) => writer.write(segmentRelativeChunk(chunk, { offset: stepOffset })),
             },
             purpose: turn.purpose,
             end,

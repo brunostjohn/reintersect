@@ -3408,7 +3408,10 @@ question card gained multi-select for every agent: a `multiSelect` question answ
   claims pending steer rows every second (`claimPendingSteers`) and hands each one to `agent.steer`
   with a 30-second timeout; it ends with the attempt. An accepted steer is consumed and arms the
   segment boundary the Reintersect agent uses, so the reply splits around the steer bubble at the
-  next clean step. A refused steer is released, steering stops for the rest of the
+  next clean step. Codex also splits before a fresh content part once all previous parts and
+  tool calls are closed, so output in the same model step cannot leave the steer at the bottom
+  of the transcript. This adds a transcript step, not a new Codex turn. The new segment's timing
+  starts no earlier than the accepted steer. A refused steer is released, steering stops for the rest of the
   turn, and the row goes out with the next prompt, because the delivery cursor only advances over
   steers that landed in an unbroken run. A steer whose user event landed before the prompt was
   built is already in the prompt: `streamHarnessTurn` claims it with `{streamId}-context` (the

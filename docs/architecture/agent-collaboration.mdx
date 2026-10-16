@@ -265,9 +265,14 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
 - A Claude Code or Codex turn has no `prepareStep`. A fiber forked into the stream attempt's scope
   claims steer rows once a second after the first `start-step` and hands each to the CLI's own
   steer, so the polling ends with the attempt and never outlives the agent's stream. An accepted
-  steer arms the same boundary, which splits at the next clean step: Codex infers a step end when
-  a tool item completes, so reasoning or a parallel tool call can still be open there and the split
-  waits. A refused steer is released and goes out with the next prompt (see
+  steer arms the same boundary. Claude Code splits at the next clean step. Codex can also split
+  before a fresh text, reasoning, or tool-input part when nothing is open, because its output can
+  continue in the same inferred model step after steering. That split opens a transcript step in
+  the new message without restarting the CLI turn; `segmentRelativeChunk` rebases its timing at
+  the steer and excludes earlier tool timings. An open part or unanswered tool call still holds
+  the boundary. Typed native-tool completion settles the Codex bridge's matching call even when
+  no raw output arrives, and a later raw output cannot duplicate it. A refused steer is released
+  and goes out with the next prompt (see
   [Steer, compaction, execute declaration, and continue](/architecture/ai#steer-compaction-execute-declaration-and-continue)).
 - A dead reply stream ends the turn instead of leaving it streaming. When the consumer that folds
   the UI stream fails, the resumable stream is still marked done and its reader fails with that
