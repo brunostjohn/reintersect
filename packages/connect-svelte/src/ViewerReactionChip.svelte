@@ -5,6 +5,7 @@
   import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte/customEmojiAdapter";
   import * as Tooltip from "@reintersect/ui/components/Tooltip";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
+  import { cn } from "@reintersect/ui/utils";
   import { Match } from "effect";
   import ViewerReactionTint from "#ViewerReactionTint.svelte";
   import { reactionRemainder } from "./viewerReactions";
@@ -12,9 +13,10 @@
   interface Props {
     reaction: ViewReaction;
     interactive?: boolean;
+    compact?: boolean;
   }
 
-  const { reaction, interactive = true }: Props = $props();
+  const { reaction, interactive = true, compact = false }: Props = $props();
 
   const customEmoji = useOptionalCustomEmojiAdapter();
 
@@ -45,11 +47,24 @@
     m.connect_viewer_reaction_label({ emoji: label, count: reaction.count }),
   );
   const remainder = $derived(reactionRemainder(reaction));
+  const chipClass = $derived(
+    cn(
+      "viewer-reaction relative m-[3px] flex select-none items-center justify-center rounded-full",
+      compact ? "min-h-6" : "min-h-7",
+      compact && interactive && "viewer-reaction-touch-target",
+    ),
+  );
 </script>
 
 {#snippet face()}
   <ViewerReactionTint {colour} />
-  <span class="relative flex items-center gap-1.5 px-2.5 py-1.5" aria-hidden="true">
+  <span
+    class={cn(
+      "relative flex items-center gap-1.5",
+      compact ? "px-2 py-[3px]" : "px-2.5 py-1.5",
+    )}
+    aria-hidden="true"
+  >
     {#if customRecord}
       <span class="flex size-4 items-center justify-center">
         <CustomEmojiImage
@@ -79,7 +94,7 @@
         <button
           {...props}
           type="button"
-          class="viewer-reaction relative m-[3px] flex min-h-7 cursor-default select-none items-center justify-center rounded-full"
+          class={cn(chipClass, "cursor-default")}
           aria-label={accessibleLabel}
           data-testid="connect-viewer-reaction"
         >
@@ -109,7 +124,7 @@
   </Tooltip.Root>
 {:else}
   <span
-    class="viewer-reaction relative m-[3px] flex min-h-7 select-none items-center justify-center rounded-full"
+    class={chipClass}
     role="img"
     aria-label={accessibleLabel}
     data-testid="connect-viewer-reaction"
@@ -171,5 +186,17 @@
   .viewer-reaction:focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 0;
+  }
+
+  @media (pointer: coarse) {
+    .viewer-reaction-touch-target {
+      min-height: 44px;
+      min-width: 44px;
+      margin-block: 0;
+    }
+
+    .viewer-reaction-touch-target :global(.viewer-reaction-glass) {
+      inset-block: 8px;
+    }
   }
 </style>

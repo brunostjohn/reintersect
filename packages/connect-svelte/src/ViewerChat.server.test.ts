@@ -240,13 +240,25 @@ describe("ViewerChat on the server", () => {
     expect(body).not.toMatch(/(?:src|srcset|href)="\/connect\/asset\//u);
   });
 
-  it("draws Reintersect's own message with the mark and muted text", () => {
+  it("draws Reintersect's own message with the same text styling as the dashboard", () => {
     const body = renderBody({ pages: [chatPage([AGENT_MESSAGE])] });
+    const author = /<p class="[^"]*">\s*Reintersect\s*<\/p>/u.exec(body)?.[0];
+    const content = /<div[^>]*data-testid="connect-viewer-content"[^>]*>/u.exec(body)?.[0];
 
-    expect(body).toMatch(/<p class="[^"]*text-muted-foreground[^"]*">\s*Reintersect\s*<\/p>/u);
-    expect(/<div[^>]*data-testid="connect-viewer-content"[^>]*>/u.exec(body)?.[0]).toContain(
-      "text-muted-foreground",
-    );
+    expect(author).toContain("font-semibold");
+    expect(author).not.toContain("text-muted-foreground");
+    expect(content).toContain("text-base");
+    expect(content).not.toContain("text-muted-foreground");
+  });
+
+  it("uses compact reaction chips in chat messages", () => {
+    const body = renderBody({ pages: [chatPage([REPLY_MESSAGE])] });
+    const chips = [...body.matchAll(/<button[^>]*data-testid="connect-viewer-reaction"[^>]*>/gu)];
+
+    expect(chips.length).toBeGreaterThan(0);
+    for (const [chip] of chips) {
+      expect(chip).toContain("min-h-6");
+    }
   });
 
   it("shows the reply slot under the chat, and none in an archive", () => {

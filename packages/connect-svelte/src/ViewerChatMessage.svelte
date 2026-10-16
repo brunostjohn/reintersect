@@ -26,7 +26,6 @@
 
   const hydration = useConnectHydration();
 
-  const machine = $derived(message.author.kind === "agent");
   const topic = $derived(
     conversation === null
       ? null
@@ -97,7 +96,7 @@
             memoKey={`connect-view:chat:${message.id}:${message.editedAt ?? message.createdAt}`}
             type="comments"
             imageColumn={REPLY_IMAGE_COLUMN}
-            class={cn("text-sm leading-[1.5]", machine && "text-muted-foreground")}
+            class="text-base leading-[1.5]"
           />
         </div>
       {/if}
@@ -110,7 +109,7 @@
         <ViewerChatTray messageId={message.id} fileIds={message.fileIds} class="mt-1.5" />
       {/if}
 
-      <ViewerReactions reactions={message.reactions} class="mt-1" />
+      <ViewerReactions reactions={message.reactions} compact class="mt-1" />
 
       {#if message.editedAt !== null}
         <p class="mt-0.5 text-xs leading-4 text-muted-foreground">{m.connect_viewer_edited()}</p>

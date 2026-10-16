@@ -216,13 +216,19 @@
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await expect(canvas.getByText("Reintersect")).toHaveClass("text-muted-foreground");
-    await expect(canvas.getByTestId("connect-viewer-content")).toHaveClass(
+    await expect(canvas.getByText("Reintersect", { selector: "p" })).not.toHaveClass(
       "text-muted-foreground",
     );
+    await expect(canvas.getByTestId("connect-viewer-content")).toHaveClass("text-base");
+    await expect(canvas.getByTestId("connect-viewer-content")).not.toHaveClass(
+      "text-muted-foreground",
+    );
+    for (const chip of canvas.getAllByTestId("connect-viewer-reaction")) {
+      await expect(chip).toHaveClass("min-h-6");
+    }
   }}
 >
-  {@render rows([AGENT_MESSAGE])}
+  {@render rows([{ ...AGENT_MESSAGE, reactions: REPLY_MESSAGE.reactions }])}
 </Story>
 
 <Story

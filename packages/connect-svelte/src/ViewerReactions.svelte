@@ -7,10 +7,11 @@
   interface Props {
     reactions: ReadonlyArray<ViewReaction>;
     interactive?: boolean;
+    compact?: boolean;
     class?: string;
   }
 
-  const { reactions, interactive = true, class: className }: Props = $props();
+  const { reactions, interactive = true, compact = false, class: className }: Props = $props();
 </script>
 
 {#if reactions.length > 0}
@@ -20,7 +21,7 @@
   >
     {#each reactions as reaction (reaction.emoji)}
       <li class="flex">
-        <ViewerReactionChip {reaction} {interactive} />
+        <ViewerReactionChip {reaction} {interactive} {compact} />
       </li>
     {/each}
   </ul>

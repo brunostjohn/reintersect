@@ -233,7 +233,11 @@ made: the glass chip with the emoji's tint and its coloured outline. Read-only, 
 on a conversation it is a button whose hover and focus tooltip lists `names` (people from another
 workspace read "Name · Workspace"), then "and N more" for the people past the 20 names the API
 sends, or "N people" when it sends none. On an index card (`interactive={false}`) it is a plain
-`role="img"` chip under the card's link, so the title stays the card's one tab stop. The tint comes
+`role="img"` chip under the card's link, so the title stays the card's one tab stop.
+Both components accept `compact` (default `false`); chat messages use the dashboard's compact
+24px chips with 8px horizontal padding. Compact interactive chips retain 44px targets with inset
+glass on coarse pointers; passive chips and the default size stay unchanged.
+The tint comes
 from `ViewerReactionTint`, which the `#ViewerReactionTint.svelte` condition swaps per bundle:
 `ViewerReactionTintStatic` (server) reads the full colour map from
 `@reintersect/effect/emojiColours/emojiMaps.json` (`reactionColourMaps.ts`) and writes `--emoji-edge` and the
@@ -273,7 +277,9 @@ read files, mentions, quotes and reactions from `ViewerContentScope`, so a host 
 no query: it provides `ViewerContentScope` with one resource source holding its
 `ConnectViewResources`, `backendUrl`, `homeHref` and `navigate`. The tray (`ViewerChatTray`) holds
 a message's uploads, photos as an album and files and videos after them; the body never repeats
-them. Messages group for five minutes per author within a day; a reply, a conversation chip or an
+them. Message bodies use the dashboard's 16px text, and agent authors and bodies inherit the
+normal foreground rather than treating every agent message as muted metadata.
+Messages group for five minutes per author within a day; a reply, a conversation chip or an
 unloaded neighbour starts a new group. Days and times print in UTC until hydration, then in the
 reader's zone, with times of day in the dashboard's 12-hour form (`timeOfDay` from
 `@reintersect/ui/timeOfDay`, "6:02 PM"). A reply line (`ViewerChatReplyLine`) quotes the message it

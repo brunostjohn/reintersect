@@ -85,6 +85,33 @@
 
 <Story
   asChild
+  name="Compact chat reactions"
+  play={async ({ canvasElement }) => {
+    const chips = within(canvasElement).getAllByTestId("connect-viewer-reaction");
+
+    await expect(chips).toHaveLength(6);
+    for (const chip of chips) {
+      await expect(chip).toHaveClass("min-h-6");
+      await expect(chip.classList.contains("viewer-reaction-touch-target")).toBe(
+        chip.tagName === "BUTTON",
+      );
+      await expect(chip.querySelector("[aria-hidden='true'].relative")).toHaveClass(
+        "px-2",
+        "py-[3px]",
+      );
+    }
+  }}
+>
+  <ViewerStoryFrame resources={RICH_RESOURCES}>
+    <div class="flex flex-col gap-4">
+      <ViewerReactions reactions={CUSTOM} compact />
+      <ViewerReactions reactions={CUSTOM} compact interactive={false} />
+    </div>
+  </ViewerStoryFrame>
+</Story>
+
+<Story
+  asChild
   name="No reactions"
   play={async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole("list", { name: "Reactions" })).toBeNull();
