@@ -38,7 +38,7 @@ const SNAPSHOT_SHARDS_SQL = `SELECT n.nspname AS name FROM pg_proc p
   WHERE p.proname = 'update_schemas' AND p.pronargs = 0 ORDER BY 1`;
 
 const LOGICAL_SLOTS_SQL = `SELECT slot_name::text AS name FROM pg_replication_slots
-  WHERE slot_type = 'logical' ORDER BY 1`;
+  WHERE slot_type = 'logical' AND database = current_database() ORDER BY 1`;
 
 const prismaClient = Effect.acquireRelease(
   Effect.map(
@@ -69,7 +69,10 @@ const migrationFolders = Effect.gen(function* () {
   const path = yield* Path.Path;
 
   const directory = path.resolve(import.meta.dirname, "..", "prisma", "migrations");
-  const folders = Array.sort(yield* fs.readDirectory(directory), Order.string);
+  const folders = yield* Effect.filter(
+    Array.sort(yield* fs.readDirectory(directory), Order.string),
+    (name) => Effect.map(fs.stat(path.join(directory, name)), ({ type }) => type === "Directory"),
+  );
 
   const migrations = yield* Effect.forEach(folders, (name) => {
     const file = path.join(directory, name, "migration.sql");

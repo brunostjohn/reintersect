@@ -289,7 +289,7 @@ It leaves everything to plain `prisma migrate deploy` in these cases:
 - the database has no migration history;
 - a migration failed earlier;
 - no shard has the snapshot hook;
-- a logical replication slot belongs to no snapshot shard (physical slots, such as PlanetScale's HA replicas, never read trigger messages and are ignored).
+- a logical replication slot on this database belongs to no snapshot shard (physical slots, such as PlanetScale's HA replicas, never read trigger messages and are ignored).
 
 It hands over at the first pending folder that can't run in one transaction (`CONCURRENTLY`, or
 its own `BEGIN`/`COMMIT`). A wrapped migration that fails rolls back entirely. If the apply
