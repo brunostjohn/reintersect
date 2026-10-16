@@ -96,6 +96,46 @@ describe("DiscordConnect webhooks", () => {
     }).pipe(withDiscordConnect(stub));
   });
 
+  it.effect("uploads webhook files as multipart data", () => {
+    const fileData = Uint8Array.of(0, 15, 255);
+    const stub = stubDiscord([json({ id: "M6", channel_id: "C1", webhook_id: "W1" })]);
+
+    return Effect.gen(function* () {
+      const discord = yield* DiscordConnect;
+
+      yield* discord.executeWebhook({
+        webhook: WEBHOOK,
+        content: "See attached",
+        username: "Ada Lovelace",
+        allowedMentions: { users: [] },
+        files: [{ name: "preview.bin", data: fileData, contentType: "application/octet-stream" }],
+      });
+
+      const body = stub.sent[0]?.body;
+
+      expect(body).toBeInstanceOf(FormData);
+      if (!(body instanceof FormData)) throw new Error("Expected a multipart request body");
+
+      const payload = body.get("payload_json");
+
+      expect(typeof payload).toBe("string");
+      if (typeof payload !== "string") throw new Error("Expected a JSON payload part");
+      expect(JSON.parse(payload)).toEqual({
+        content: "See attached",
+        allowed_mentions: NO_MENTIONS,
+        username: "Ada Lovelace",
+        attachments: [{ id: 0, filename: "preview.bin" }],
+      });
+
+      const file = body.get("files[0]");
+
+      expect(file).toBeInstanceOf(Blob);
+      if (!(file instanceof Blob)) throw new Error("Expected an uploaded file part");
+      expect(file.type).toBe("application/octet-stream");
+      expect(new Uint8Array(yield* Effect.promise(() => file.arrayBuffer()))).toEqual(fileData);
+    }).pipe(withDiscordConnect(stub));
+  });
+
   it.effect("opens a forum post with tags and sends components when asked", () => {
     const stub = stubDiscord([json({ id: "T9", channel_id: "T9" })]);
     const components: ReadonlyArray<DiscordMessageComponent> = [
@@ -167,6 +207,54 @@ describe("DiscordConnect webhooks", () => {
       expect(sentJson(stub.sent[0])).toEqual({
         content: "Shipped the fix (edited)",
         allowed_mentions: NO_MENTIONS,
+      });
+    }).pipe(withDiscordConnect(stub));
+  });
+
+  it.effect("replaces or clears webhook attachments on edits", () => {
+    const fileData = Uint8Array.of(3, 1, 4);
+    const stub = stubDiscord([
+      json({ id: "M5", channel_id: "T1" }),
+      json({ id: "M5", channel_id: "T1" }),
+    ]);
+
+    return Effect.gen(function* () {
+      const discord = yield* DiscordConnect;
+
+      yield* discord.editWebhookMessage({
+        webhook: WEBHOOK,
+        messageId: "M5",
+        content: "Updated attachment",
+        allowedMentions: { users: [] },
+        files: [{ name: "updated.bin", data: fileData, contentType: "application/octet-stream" }],
+        attachments: [],
+      });
+      yield* discord.editWebhookMessage({
+        webhook: WEBHOOK,
+        messageId: "M5",
+        allowedMentions: { users: [] },
+        attachments: [],
+      });
+
+      const replacementBody = stub.sent[0]?.body;
+
+      expect(replacementBody).toBeInstanceOf(FormData);
+      if (!(replacementBody instanceof FormData))
+        throw new Error("Expected a multipart request body");
+      expect(JSON.parse(String(replacementBody.get("payload_json")))).toEqual({
+        content: "Updated attachment",
+        allowed_mentions: NO_MENTIONS,
+        attachments: [{ id: 0, filename: "updated.bin" }],
+      });
+
+      const uploaded = replacementBody.get("files[0]");
+
+      expect(uploaded).toBeInstanceOf(Blob);
+      if (!(uploaded instanceof Blob)) throw new Error("Expected an uploaded file part");
+      expect(new Uint8Array(yield* Effect.promise(() => uploaded.arrayBuffer()))).toEqual(fileData);
+      expect(sentJson(stub.sent[1])).toEqual({
+        allowed_mentions: NO_MENTIONS,
+        attachments: [],
       });
     }).pipe(withDiscordConnect(stub));
   });

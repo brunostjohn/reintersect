@@ -409,7 +409,7 @@ describe("ConnectDiscordGatewayRuntime", () => {
             `d:create:${kept.id}`,
             `d:create:${edited.id}`,
             `d:delete:${removed.id}`,
-            expect.stringMatching(new RegExp(`^d:update:${edited.id}:`)),
+            expect.stringMatching(new RegExp(`^d:refresh:${edited.id}:`)),
           ]),
         );
         expect(events).toContainEqual(

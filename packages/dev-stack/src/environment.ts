@@ -1,4 +1,6 @@
 import type { PortSet, StackLease } from "#types";
+import { join } from "node:path";
+import { resolveUserHome } from "portless";
 import { memoPort, previewPort, previewRoot, sharedOrigin, sharedPort } from "#identity";
 
 const PRISMA_DANGEROUS_ACTION_CONSENT =
@@ -62,9 +64,19 @@ export const createStackEnvironment = (
   const zeroUrl = sandboxPreview
     ? `${dashboardUrl}/__zero`
     : `http://127.0.0.1:${lease.ports.dev.zero}`;
+  const portlessCaEnvironment =
+    sandboxPreview || inherited.NODE_EXTRA_CA_CERTS !== undefined
+      ? {}
+      : {
+          NODE_EXTRA_CA_CERTS: join(
+            inherited.PORTLESS_STATE_DIR ?? join(resolveUserHome({ env: inherited }), ".portless"),
+            "ca.pem",
+          ),
+        };
 
   return {
     ...inherited,
+    ...portlessCaEnvironment,
     STACK_ID: lease.slug,
     STACK_SLUG: lease.slug,
     STACK_SLOT: String(lease.slot),

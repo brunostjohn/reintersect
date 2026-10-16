@@ -80,7 +80,9 @@ describe("Replies and edits between the emulator and the host circle", () => {
         });
         expect(replies[1]).toMatchObject({ threadTs: Option.some(anchor), replyBroadcast: false });
         expect(yield* botChannelMessages).toEqual([]);
-        expect(JSON.stringify(replies[0]?.blocks)).toContain(`/c/${postId}`);
+        expect(JSON.stringify(replies[0]?.blocks)).not.toContain(
+          "Some of this only renders in Reintersect",
+        );
         expect(Array.map(yield* deliveryStates, ({ state }) => state)).toEqual([
           "delivered",
           "delivered",

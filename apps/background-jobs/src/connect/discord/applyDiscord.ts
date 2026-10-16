@@ -33,6 +33,7 @@ import { stageDiscordFiles } from "#connect/discord/files";
 import { discordInboundLines } from "#connect/discord/inboundKinds";
 import { advanceDiscordCursor, writeDiscordChatMessage } from "#connect/discord/inboundMessages";
 import { prepareDiscordReaction, writeDiscordReaction } from "#connect/discord/inboundReactions";
+import { refreshDiscordMessage } from "#connect/discord/inboundRefresh";
 import {
   applyThreadDeleted,
   applyThreadRenamed,
@@ -285,6 +286,15 @@ const applyDiscordOrigin = Effect.fn("connect.discord.apply")(function* ({
     Match.tagsExhaustive({
       Posted: ({ message }) => applyPosted(base, message),
       Edited: (edited) => applyEdited(base, edited),
+      EmbedsUpdated: ({ channelId, messageId }) =>
+        refreshDiscordMessage({ base, channelId, messageId }).pipe(
+          Effect.flatMap(
+            Option.match({
+              onNone: () => Effect.succeed(withoutBurst(skipped("not_mirrored"))),
+              onSome: (edited) => applyEdited(base, edited),
+            }),
+          ),
+        ),
       Deleted: ({ messageId }) =>
         inTransaction(base, (context) =>
           Effect.map(

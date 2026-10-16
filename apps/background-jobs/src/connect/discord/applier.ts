@@ -1,13 +1,15 @@
 import type { PrismaService } from "@reintersect/database";
 import type { DiscordError } from "@reintersect/effect/errors";
 import type { ApplyDeliveryError, ConnectApplier } from "#connect/types";
+import { FetchHttpClient, type HttpClient } from "@effect/platform";
 import {
   type AgentEnvironmentEncryption,
   type AnalyticsService,
   classifyDiscordDeliveryFailure,
   DiscordConnect,
+  LinkFetcher,
 } from "@reintersect/effect/services";
-import { Effect, Match } from "effect";
+import { Effect, Layer, Match } from "effect";
 import { prismaApplyFailures } from "#connect/apply";
 import { applyDiscordDelivery } from "#connect/discord/deliverDiscord";
 import { DISCORD_THREAD_LOCKED_CODE } from "#connect/discord/types";
@@ -42,10 +44,18 @@ const settleDiscordFailure = (error: DiscordError) =>
 export class DiscordApplier extends Effect.Service<DiscordApplier>()(
   "@reintersect/background-jobs/connect/DiscordApplier",
   {
-    dependencies: [DiscordConnect.Default],
+    dependencies: [
+      DiscordConnect.Default,
+      LinkFetcher.Default.pipe(Layer.provideMerge(FetchHttpClient.layer)),
+    ],
     effect: Effect.gen(function* () {
       const context = yield* Effect.context<
-        PrismaService | DiscordConnect | AgentEnvironmentEncryption | AnalyticsService
+        | PrismaService
+        | DiscordConnect
+        | AgentEnvironmentEncryption
+        | AnalyticsService
+        | HttpClient.HttpClient
+        | LinkFetcher
       >();
 
       const apply: ConnectApplier["apply"] = (options) =>

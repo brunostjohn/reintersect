@@ -5,6 +5,7 @@ import { HttpClient, HttpClientResponse } from "@effect/platform";
 import { BunFileSystem } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { LinkFetcher } from "@reintersect/effect/services";
 import { ingestChatEvent } from "@reintersect/effect/services/connect";
 import { S3TestLayer } from "@reintersect/effect/test";
 import {
@@ -61,7 +62,7 @@ const MentionsTestLayer = Layer.mergeAll(
       BackgroundJobsTestLayer,
       S3TestLayer,
       BunFileSystem.layer,
-      CdnLayer,
+      LinkFetcher.Default.pipe(Layer.provideMerge(CdnLayer)),
       DiscordEmulatorTestLayer,
       DiscordEncryptionTestLayer,
     ),

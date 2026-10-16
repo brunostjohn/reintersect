@@ -223,9 +223,30 @@ describe("message updates", () => {
     ]);
   });
 
+  it("routes partial embed refreshes without an author or edit time", () => {
+    const d = { id: "400", channel_id: TEXT.id, embeds: [{ type: "gifv" }] };
+
+    expect(route({ t: Events.MessageUpdate, d })).toMatchObject([
+      {
+        eventId: `d:refresh:400:${SEQUENCE}`,
+        route: { op: "update", sourceRowId: "400" },
+      },
+    ]);
+    expect(eventIds({ t: Events.MessageUpdate, d, s: SEQUENCE + 1 })).toEqual([
+      `d:refresh:400:${SEQUENCE + 1}`,
+    ]);
+    expect(route({ t: Events.MessageUpdate, d, in: Option.some(PRIVATE_THREAD) })).toEqual([]);
+    expect(
+      route({ t: Events.MessageUpdate, d: { ...d, author: { id: "600", bot: true } } }),
+    ).toEqual([]);
+    expect(route({ t: Events.MessageUpdate, d: { ...d, webhook_id: "700" } })).toEqual([]);
+    expect(
+      route({ t: Events.MessageUpdate, d: { ...d, application_id: SELF.applicationId } }),
+    ).toEqual([]);
+  });
+
   it.each([
     ["an update that is not an edit", { edited_timestamp: null }],
-    ["an embed refresh without an edit time", { embeds: [{ title: "Preview" }] }],
     ["a partial update without an author", { author: undefined, edited_timestamp: EDITED_AT }],
     ["our own edit", { application_id: SELF.applicationId, edited_timestamp: EDITED_AT }],
     ["another bot's edit", { author: { id: "600", bot: true }, edited_timestamp: EDITED_AT }],

@@ -2,7 +2,6 @@ import type { TeamConnectionPeer } from "@reintersect/database/generatedClient";
 import type { DiscordAttachment, DiscordMessageUrlOptions } from "@reintersect/effect/services";
 import type { ChatStagedAttachment } from "#connect/chat/types";
 import type { DiscordInboundMessage } from "#connect/discord/event";
-import { Readable } from "node:stream";
 import { FileSystem, HttpClient, HttpClientRequest } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
@@ -39,7 +38,14 @@ const SPOILER_FILE_PREFIX = "SPOILER_";
 
 const IMAGE_MIMETYPE_PREFIX = "image/";
 
+const VIDEO_FILE_EXTENSION = /\.(?:3g2|3gp|avi|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm)$/iu;
+
 const { AttachmentFlags } = DiscordApi;
+
+const isVideoAttachment = ({ contentType, filename }: DiscordAttachment) =>
+  Option.exists(contentType, (type) => type.startsWith("video/")) ||
+  (!Option.exists(contentType, (type) => type.startsWith(IMAGE_MIMETYPE_PREFIX)) &&
+    VIDEO_FILE_EXTENSION.test(filename));
 
 type FileGap = "tooLarge" | "unavailable";
 
@@ -216,6 +222,8 @@ const stageAttachment = Effect.fn("connect.discord.stageFile")(function* ({
   const name = attachment.filename || attachment.id;
   const mimetype = Option.getOrElse(attachment.contentType, () => FALLBACK_MIMETYPE);
 
+  if (isVideoAttachment(attachment)) return linkedLine(name, location);
+
   if (attachment.size > DISCORD_CONNECT_FILE_MAX_BYTES)
     return gapLine({ gap: "tooLarge", name, location });
 
@@ -233,7 +241,7 @@ const stageAttachment = Effect.fn("connect.discord.stageFile")(function* ({
       yield* s3.uploadFile({
         bucket: "aphrodite",
         key: objectUrl,
-        file: Readable.from(Stream.toAsyncIterable(fs.stream(path))),
+        file: yield* fs.readFile(path),
         contentLength: Number(size),
         contentType: mimetype,
       });

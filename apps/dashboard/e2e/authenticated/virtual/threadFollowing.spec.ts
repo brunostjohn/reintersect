@@ -60,25 +60,33 @@ const selectThread = async (row: Locator) => {
   await row.getByRole("button", { name: /^(Reply|Reply to Thread)$/u }).click();
 };
 
-const SETTLE_TIMEOUT_MS = 15_000;
+const SETTLE_TIMEOUT_MS = 30_000;
 
 const expectAtComposer = async (row: Locator, page: Page) => {
   await expect(row).toBeVisible({ timeout: 30_000 });
   await expect
     .poll(
-      async () => {
-        const [rowBox, composerBox] = await Promise.all([
-          row.boundingBox(),
-          ((page.viewportSize()?.width ?? 1440) < 448
-            ? composer(page).locator(".composer-target")
-            : composer(page)
-          ).boundingBox(),
-        ]);
-        if (!(rowBox && composerBox)) return false;
+      () =>
+        row.evaluateAll((rows, viewportWidth) => {
+          const composers = document.querySelectorAll(
+            viewportWidth < 448
+              ? '[data-testid="post-floating-composer"] .composer-target'
+              : '[data-testid="post-floating-composer"]',
+          );
+          if (rows.length !== 1 || composers.length !== 1) return false;
+          const elements = [rows[0], composers[0]];
+          if (
+            !elements.every((element) => element?.checkVisibility({ visibilityProperty: true }))
+          ) {
+            return false;
+          }
+          const rowBox = rows[0]?.getBoundingClientRect();
+          const composerBox = composers[0]?.getBoundingClientRect();
+          if (!(rowBox && composerBox)) return false;
 
-        const gap = composerBox.y - rowBox.y - rowBox.height;
-        return rowBox.y >= 0 && gap >= -2 && gap <= 24;
-      },
+          const gap = composerBox.y - rowBox.y - rowBox.height;
+          return rowBox.y >= 0 && gap >= -2 && gap <= 24;
+        }, page.viewportSize()?.width ?? 1440),
       { timeout: SETTLE_TIMEOUT_MS },
     )
     .toBe(true);

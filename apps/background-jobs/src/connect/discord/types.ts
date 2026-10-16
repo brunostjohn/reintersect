@@ -1,12 +1,19 @@
 import type { ActorIdentityRow } from "@reintersect/database";
 import type { ConnectDelivery, TeamConnectionPeer } from "@reintersect/database/generatedClient";
-import type { DiscordChannelPermissionsOptions } from "@reintersect/effect/services";
+import type {
+  DiscordChannelPermissionsOptions,
+  DiscordUploadFile,
+} from "@reintersect/effect/services";
 import type { DiscordReplyTarget } from "@reintersect/tiptap/server";
 import type { ApplyConnection } from "#connect/reintersect/types";
 import type { Outgoing } from "#connect/slack/render";
 import { Duration, type Option, Schema } from "effect";
 
 export const DISCORD_CONNECT_WEBHOOK_NAME = "Reintersect Connect";
+
+export interface DiscordMediaFile extends DiscordUploadFile {
+  readonly id: string;
+}
 
 export const DISCORD_FOLLOW_REACTION = "👀";
 

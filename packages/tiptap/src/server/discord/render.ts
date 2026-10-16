@@ -41,15 +41,12 @@ const noDiscordUser = () => Option.none<string>();
 
 interface TailOptions {
   readonly viewUrl: string;
-  readonly lossy: boolean;
   readonly truncated: boolean;
 }
 
-const tail = ({ viewUrl, lossy, truncated }: TailOptions) => {
+const tail = ({ viewUrl, truncated }: TailOptions) => {
   const url = Option.getOrElse(discordUrl(viewUrl), () => viewUrl);
-  const footer = lossy
-    ? `-# Some of this only renders in Reintersect · [View in full](<${url}>)`
-    : `-# [View in full on Reintersect](<${url}>)`;
+  const footer = `-# Some of this only renders in Reintersect · [View in full](<${url}>)`;
 
   return truncated ? `${ELLIPSIS_LINE}\n${footer}` : footer;
 };
@@ -98,9 +95,7 @@ export const tiptapToDiscord = ({
   const budget =
     Math.min(
       DISCORD_BODY_MAX_CHARS,
-      DISCORD_MAX_CONTENT_CHARS -
-        GAPS.paragraph.length -
-        tail({ viewUrl, lossy: true, truncated: true }).length,
+      DISCORD_MAX_CONTENT_CHARS - GAPS.paragraph.length - tail({ viewUrl, truncated: true }).length,
     ) - lead.length;
   const titled = fitUnits({ units: heading.items, budget });
   const fitted = fitUnits({
@@ -122,9 +117,10 @@ export const tiptapToDiscord = ({
     Array.flatMap([...reply, ...titled.units, ...fitted.units], unitUserIds),
   );
   const shown = String.isNonEmpty(main) ? main : EMPTY_TEXT;
+  const ending = lossy ? `${GAPS.paragraph}${tail({ viewUrl, truncated })}` : "";
 
   return {
-    content: `${lead}${shown}${GAPS.paragraph}${tail({ viewUrl, lossy, truncated })}`,
+    content: `${lead}${shown}${ending}`,
     allowedMentionUserIds: Array.take(userIds, DISCORD_MAX_ALLOWED_MENTIONS),
     lossy,
     truncated,

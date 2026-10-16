@@ -155,7 +155,10 @@ export const placePiece = (plan: SlackPlan, piece: SlackPiece): SlackPlan =>
           ...appendRun(plan, elements),
           unsupported: [...plan.unsupported, ...unsupported],
         }),
-        Card: ({ card }) => placeCard(plan, card),
+        Card: ({ card, unsupported }) => ({
+          ...placeCard(plan, card),
+          unsupported: [...plan.unsupported, ...unsupported],
+        }),
         Table: ({ native, elements, unsupported }) =>
           Option.match(
             Option.filter(native, (table) => !plan.tableUsed && fits(plan, [table])),

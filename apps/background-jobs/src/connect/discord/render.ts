@@ -18,13 +18,18 @@ import { renderWithinBudget } from "#connect/chat/standInClip";
 import { withConversationLinks, withMomentLinks } from "#connect/chat/standInLinks";
 import { repairBeforeSanitize } from "#connect/chat/standInRepair";
 import { hasVisibleContent, messageStandIn, standInDocument } from "#connect/chat/standIns";
+import {
+  loadDiscordMedia,
+  withoutAttachedMedia,
+  withoutRemoteImages,
+} from "#connect/discord/media";
 import { discordReplyTarget, discordThreadName, discordUserIdOf } from "#connect/discord/names";
 import { loadDiscordMessageLinks, withQuoteAuthors } from "#connect/discord/renderQuotes";
 import { outgoingViewUrl } from "#connect/messages/links";
 import { loadQuoteResources } from "#connect/slack/renderQuotes";
 import { contentHash } from "#connect/transform";
 
-const CONTENT_REFUSAL_CODES: ReadonlyArray<number | null> = [50_006, 50_035];
+const CONTENT_REFUSAL_CODES: ReadonlyArray<number | null> = [40_005, 50_006, 50_035];
 
 export const discordCardUrl = (url: string) =>
   withConnectViewOpenedFrom({ url, from: "discord_card" });
@@ -141,19 +146,27 @@ export const renderDiscordOutgoing = Effect.fn("connect.discord.renderOutgoing")
     cardUrl: discordCardUrl,
   });
   const threadName = yield* Effect.transposeMapOption(title, plainThreadName);
+  const files = yield* loadDiscordMedia({ document: shown, files: resources.files });
+  const contentWithoutMedia = withoutAttachedMedia(
+    withoutRemoteImages(
+      shown,
+      Array.map(files, ({ id }) => id),
+    ),
+    Array.map(files, ({ id }) => id),
+  );
   const type = outgoing.kind === "post" ? "posts" : "comments";
   const rendering = renderWithinBudget({
     document: withMomentLinks({
-      document: withQuoteAuthors({ document: shown, quotes }),
+      document: withQuoteAuthors({ document: contentWithoutMedia, quotes }),
       viewUrl,
       files: resources.files,
     }),
     provider: "discord",
     viewUrl: standInUrl,
-    render: (content) =>
+    render: (document) =>
       tiptapToDiscord({
         type,
-        content,
+        content: document,
         title: Option.getOrUndefined(shownTitle),
         viewUrl,
         resources,
@@ -162,13 +175,29 @@ export const renderDiscordOutgoing = Effect.fn("connect.discord.renderOutgoing")
       }),
   });
   const standIn = tiptapToDiscord({ type, content: messageStandIn(standInUrl), viewUrl });
+  const content =
+    Array.isNonEmptyArray(files) &&
+    !hasVisibleContent(contentWithoutMedia) &&
+    !Option.exists(shownTitle, hasVisibleContent) &&
+    Option.isNone(replyingTo)
+      ? ""
+      : rendering.content;
 
   return {
-    content: rendering.content,
+    content,
     allowedMentionUserIds: rendering.allowedMentionUserIds,
     threadName,
-    hash: contentHash({ content: rendering.content, threadName: Option.getOrNull(threadName) }),
-    standIn: { content: standIn.content, allowedMentionUserIds: standIn.allowedMentionUserIds },
+    files,
+    hash: contentHash({
+      content,
+      threadName: Option.getOrNull(threadName),
+      files: Array.map(files, ({ id, name }) => ({ id, name })),
+    }),
+    standIn: {
+      content: standIn.content,
+      allowedMentionUserIds: standIn.allowedMentionUserIds,
+      files: [],
+    },
   };
 });
 
@@ -178,11 +207,12 @@ export type DiscordOutgoingRendering = Effect.Effect.Success<
 
 export type DiscordOutgoingBody = Pick<
   DiscordOutgoingRendering,
-  "content" | "allowedMentionUserIds"
+  "content" | "allowedMentionUserIds" | "files"
 >;
 
 const isContentRefusal = (error: unknown) =>
-  error instanceof DiscordRequestError && Array.contains(CONTENT_REFUSAL_CODES, error.code);
+  error instanceof DiscordRequestError &&
+  (error.status === 413 || Array.contains(CONTENT_REFUSAL_CODES, error.code));
 
 export const sendOrStandIn = <A, E, R>(
   rendering: DiscordOutgoingRendering,

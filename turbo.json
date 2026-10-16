@@ -166,6 +166,7 @@
         "BACKEND_URL",
         "DATABASE_URL",
         "DASHBOARD_URL",
+        "NODE_EXTRA_CA_CERTS",
         "EXPO_APP_STAGE",
         "EXPO_IN_E2E",
         "IN_PLAYWRIGHT",

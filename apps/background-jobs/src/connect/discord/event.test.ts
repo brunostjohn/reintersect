@@ -25,6 +25,15 @@ const wireMessage = {
 };
 
 describe("classifyDiscordEvent", () => {
+  it("refreshes partial embed updates instead of treating missing content as an empty edit", () => {
+    expect(
+      classifyDiscordEvent({
+        t: Events.MessageUpdate,
+        d: { id: MESSAGE_ID, channel_id: CHANNEL_ID, embeds: [] },
+      }),
+    ).toEqual(DiscordInbound.EmbedsUpdated({ messageId: MESSAGE_ID, channelId: CHANNEL_ID }));
+  });
+
   it("reads an edit with its edit time and the author's server profile", () => {
     const inbound = classifyDiscordEvent({ t: Events.MessageUpdate, d: wireMessage });
 

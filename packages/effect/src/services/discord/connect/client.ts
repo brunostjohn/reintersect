@@ -3,10 +3,16 @@ import type {
   DiscordConnectClient,
   DiscordConnectReadCall,
   DiscordConnectSendCall,
+  DiscordUploadFile,
 } from "./types";
+import { Buffer } from "node:buffer";
 import { makeURLSearchParams } from "@discordjs/rest";
 import { Effect } from "effect";
 import { botRequest, execute, read, send } from "#services/discord/request";
+
+interface DiscordConnectTokenSendCall<A, I> extends DiscordConnectSendCall<A, I> {
+  readonly files?: ReadonlyArray<DiscordUploadFile>;
+}
 
 export const botRead = <A, I>(
   { rest, botToken }: DiscordConnectClient,
@@ -56,13 +62,23 @@ export const botExecute = (
 
 export const tokenSend = <A, I>(
   { rest }: DiscordConnectClient,
-  { operation, schema, method, route, query, body }: DiscordConnectSendCall<A, I>,
+  { operation, schema, method, route, query, body, files }: DiscordConnectTokenSendCall<A, I>,
 ) =>
   send({
     operation,
     schema,
     run: (signal) =>
-      rest[method](route, { auth: false, signal, query: makeURLSearchParams(query), body }),
+      rest[method](route, {
+        auth: false,
+        signal,
+        query: makeURLSearchParams(query),
+        body,
+        files: files?.map(({ data, name, contentType }) => ({
+          data: Buffer.from(data),
+          name,
+          contentType,
+        })),
+      }),
   });
 
 export const tokenExecute = (

@@ -9,6 +9,7 @@ import type { ApplyConnection } from "#connect/reintersect/types";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, DiscordApi, DiscordConnect } from "@reintersect/effect/services";
 import { Effect, Either, Option } from "effect";
+import { captureDiscordMedia } from "#connect/discord/mediaAnalytics";
 import { discordAuthor } from "#connect/discord/names";
 import { discordPlacement } from "#connect/discord/placement";
 import { findWebhookEcho } from "#connect/discord/reconcile";
@@ -89,18 +90,22 @@ const executeAsAuthor = Effect.fn("connect.discord.executeAsAuthor")(function* (
   const forumPost = context.forumLike && outgoing.kind === "post";
 
   return yield* withPeerWebhook(context, (webhook) =>
-    sendOrStandIn(rendering, ({ content, allowedMentionUserIds }) =>
-      discord.executeWebhook({
-        webhook,
-        username: author.username,
-        avatarUrl: author.avatarUrl,
-        threadId: Option.getOrUndefined(threadId),
-        threadName: forumPost ? Option.getOrUndefined(rendering.threadName) : undefined,
-        appliedTags: forumPost ? Option.toArray(context.defaultTagId) : undefined,
-        content,
-        allowedMentions: { users: allowedMentionUserIds },
-        flags: DiscordApi.MessageFlags.SuppressEmbeds,
-      }),
+    sendOrStandIn(rendering, ({ content, allowedMentionUserIds, files }) =>
+      discord
+        .executeWebhook({
+          webhook,
+          username: author.username,
+          avatarUrl: author.avatarUrl,
+          threadId: Option.getOrUndefined(threadId),
+          threadName: forumPost ? Option.getOrUndefined(rendering.threadName) : undefined,
+          appliedTags: forumPost ? Option.toArray(context.defaultTagId) : undefined,
+          content,
+          files,
+          embeds: [],
+          allowedMentions: { users: allowedMentionUserIds },
+          flags: DiscordApi.MessageFlags.SuppressEmbeds,
+        })
+        .pipe(Effect.map((posted) => ({ ...posted, imageCount: files.length }))),
     ),
   );
 });
@@ -141,11 +146,16 @@ export const postToDiscord = Effect.fn("connect.discord.post")(function* ({
       threadId,
       attemptStartedAt,
       username: author.username,
-      contents: [rendering.content, rendering.standIn.content],
+      renderings: [rendering, rendering.standIn],
     }),
   ).pipe(Effect.map(Option.flatten));
   const posted = yield* Option.match(echo, {
-    onSome: ({ id, channelId }) => Effect.succeed({ id, channelId }),
+    onSome: ({ id, channelId, attachments }) =>
+      Effect.succeed({
+        id,
+        channelId,
+        imageCount: attachments.length,
+      }),
     onNone: () => executeAsAuthor({ context, outgoing, rendering, author, threadId }),
   });
 
@@ -155,6 +165,7 @@ export const postToDiscord = Effect.fn("connect.discord.post")(function* ({
     threadId: Option.getOrElse(threadId, () => (context.forumLike ? posted.channelId : null)),
     hash: rendering.hash,
   });
+  yield* captureDiscordMedia({ context, imageCount: posted.imageCount });
 
   return yield* mirrored(context, outgoing);
 });

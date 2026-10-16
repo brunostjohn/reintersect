@@ -70,7 +70,7 @@ describe("DiscordApplier posts", () => {
       );
       expect(posted?.content).toContain("**Launch plan**");
       expect(posted?.content).toContain("Shipping on Thursday.");
-      expect(posted?.content).toContain("View in full on Reintersect");
+      expect(posted?.content).not.toContain("Some of this only renders in Reintersect");
       expect(posted?.flags).toBe(DiscordApi.MessageFlags.SuppressEmbeds);
       expect(posted?.allowedMentions).toEqual(NO_MENTIONS);
       expect(replica).toMatchObject({

@@ -13,6 +13,7 @@ import {
   AgentEnvironmentEncryption,
   DiscordApi,
   DiscordConnect,
+  LinkFetcher,
 } from "@reintersect/effect/services";
 import { ingestChatEvent } from "@reintersect/effect/services/connect";
 import { AiObservabilityTestLayer, PosthogTest, S3TestLayer } from "@reintersect/effect/test";
@@ -754,8 +755,8 @@ describe("DiscordOriginApplier", () => {
         uploads: [
           { filename: "plan.png", contentType: Option.some("image/png"), size: 4 },
           {
-            filename: "walkthrough.mov",
-            contentType: Option.some("video/quicktime"),
+            filename: "mockups.pdf",
+            contentType: Option.some("application/pdf"),
             size: LARGE_FILE_BYTES,
           },
         ],
@@ -774,7 +775,7 @@ describe("DiscordOriginApplier", () => {
         { fileName: "plan.png", status: "Uploaded", uploadLocation: "Post", fileSize: 4 },
       ]);
       expect(Array.map(nodes, ({ type }) => type)).toEqual(["paragraph", "image", "paragraph"]);
-      expect(JSON.stringify(nodes[2])).toContain("walkthrough.mov is too large to copy.");
+      expect(JSON.stringify(nodes[2])).toContain("mockups.pdf is too large to copy.");
       expect(JSON.stringify(nodes[2])).toContain(
         `https://discord.com/channels/${channel.guildId}/${channel.id}/${message.id}`,
       );
@@ -964,6 +965,7 @@ describe("connect-discord-title", () => {
 });
 
 const OutboundLayer = DiscordApplier.DefaultWithoutDependencies.pipe(
+  Layer.provideMerge(LinkFetcher.Default.pipe(Layer.provide(CdnLayer))),
   Layer.provideMerge(DiscordEncryptionTestLayer),
   Layer.provideMerge(testLayer),
 );
@@ -1275,6 +1277,108 @@ const forwardedAttachment = (id: string) => ({
 });
 
 describe("DiscordOriginApplier readable messages", () => {
+  it.effect(
+    "refreshes late GIF previews without losing captions or retaining removed previews",
+    () =>
+      Effect.gen(function* () {
+        const emulator = yield* DiscordEmulator;
+        const { dispatches } = yield* Captured;
+
+        const { channel, people } = yield* setup("launch");
+        const content = "Hello from Discord";
+        const message = yield* emulator.post({
+          as: people.grace.id,
+          channelId: channel.id,
+          content,
+        });
+
+        yield* deliverCaptured();
+        const embeds = [
+          { type: "gifv", thumbnail: { url: "https://static.klipy.com/greeting.webp" } },
+        ];
+        yield* emulator.edit({ channelId: channel.id, messageId: message.id, content, embeds });
+        yield* Ref.set(dispatches, [
+          {
+            type: Events.MessageUpdate,
+            data: { id: message.id, channel_id: channel.id, embeds },
+          },
+        ]);
+        const refreshed = yield* deliverCaptured();
+        const conversation = yield* hostConversation(message.id);
+
+        expect(Array.map(refreshed, ({ outcome }) => outcome)).toEqual([ApplyOutcome.delivered()]);
+        expect(conversation.content).toEqual(
+          documentNode([
+            paragraphNode([textNode(content)]),
+            { type: "image", attrs: { src: "https://static.klipy.com/greeting.webp", alt: "" } },
+          ]),
+        );
+
+        yield* emulator.edit({ channelId: channel.id, messageId: message.id, content, embeds: [] });
+        yield* Ref.set(dispatches, [
+          {
+            type: Events.MessageUpdate,
+            data: { id: message.id, channel_id: channel.id, embeds: [] },
+          },
+        ]);
+        yield* deliverCaptured();
+        expect((yield* hostConversation(message.id)).content).toEqual(textDocument(content));
+      }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("ignores an embed refresh for a message that was never mirrored", () =>
+    Effect.gen(function* () {
+      const { channel } = yield* setup("launch");
+
+      yield* enqueue({
+        type: Events.MessageUpdate,
+        data: { id: "1300000000000000999", channel_id: channel.id, embeds: [] },
+      });
+      const delivered = yield* deliverCaptured();
+
+      expect(Array.map(delivered, ({ outcome }) => outcome)).toEqual([
+        ApplyOutcome.skipped({ reason: "not_mirrored" }),
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("persists a GIF embed as an inline image instead of a provider link", () =>
+    Effect.gen(function* () {
+      const emulator = yield* DiscordEmulator;
+      const { channel, people } = yield* setup("launch");
+      const message = yield* emulator.post({
+        as: people.grace.id,
+        channelId: channel.id,
+        content: "https://klipy.com/gifs/greetings-PSr",
+      });
+
+      yield* reshapePosted({
+        embeds: [
+          {
+            type: "gifv",
+            url: "https://klipy.com/gifs/greetings-PSr",
+            title: "Greetings",
+            thumbnail: { url: "https://static.klipy.com/greeting.webp" },
+          },
+        ],
+      });
+      yield* deliverCaptured();
+      const conversation = yield* hostConversation(message.id);
+
+      expect(conversation.content).toEqual(
+        documentNode([
+          {
+            type: "image",
+            attrs: {
+              src: "https://static.klipy.com/greeting.webp",
+              alt: "Greetings",
+            },
+          },
+        ]),
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("stands in for a message that is only an embed, named by its title", () =>
     Effect.gen(function* () {
       const emulator = yield* DiscordEmulator;
@@ -1494,7 +1598,7 @@ describe("DiscordOriginApplier readable messages", () => {
         uploads: [
           { filename: "SPOILER_one.png", contentType: Option.some("image/png"), size: 4 },
           { filename: "plan.png", contentType: Option.some("image/png"), size: 4 },
-          { filename: "SPOILER_two.mov", contentType: Option.some("video/quicktime"), size: 4 },
+          { filename: "SPOILER_two.mov", contentType: Option.some("application/pdf"), size: 4 },
         ],
       });
 

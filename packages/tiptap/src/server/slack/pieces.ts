@@ -36,7 +36,7 @@ export type SlackPiece = Data.TaggedEnum<{
     readonly elements: ReadonlyArray<SlackRichTextElement>;
     readonly unsupported: ReadonlyArray<string>;
   };
-  Card: { readonly card: SlackCard };
+  Card: { readonly card: SlackCard; readonly unsupported: ReadonlyArray<string> };
   Table: {
     readonly native: Option.Option<SlackTableBlock>;
     readonly elements: ReadonlyArray<SlackRichTextElement>;
@@ -54,7 +54,10 @@ const textPiece = ({ items, unsupported }: Rendered<SlackRichTextElement>) =>
   SlackPiece.Text({ elements: items, unsupported });
 
 const cardOr = (card: Option.Option<SlackCard>, otherwise: () => SlackPiece) =>
-  Option.match(card, { onNone: otherwise, onSome: (found) => SlackPiece.Card({ card: found }) });
+  Option.match(card, {
+    onNone: otherwise,
+    onSome: (found) => SlackPiece.Card({ card: found, unsupported: [] }),
+  });
 
 const mediaPiece = (options: MediaNodeOptions) =>
   cardOr(mediaCard(options), () =>
@@ -70,7 +73,8 @@ export const nodePiece = (node: JSONContent, context: SlackRenderContext): Slack
     Match.when("referenceBlock", (type) =>
       Option.match(referenceTargetOf(node), {
         onNone: () => textPiece(collapsedElements(type)),
-        onSome: (target) => SlackPiece.Card({ card: referenceCard(context, target) }),
+        onSome: (target) =>
+          SlackPiece.Card({ card: referenceCard(context, target), unsupported: [] }),
       }),
     ),
     Match.when("quote", () =>
@@ -80,7 +84,10 @@ export const nodePiece = (node: JSONContent, context: SlackRenderContext): Slack
       cardOr(noticeCard(context, node), () => textPiece(textElements(node, context))),
     ),
     Match.when("poll", (type) =>
-      cardOr(pollCard(context, node), () => textPiece(collapsedElements(type))),
+      Option.match(pollCard(context, node), {
+        onNone: () => textPiece(collapsedElements(type)),
+        onSome: (card) => SlackPiece.Card({ card, unsupported: [type] }),
+      }),
     ),
     Match.when(INTEGRATION_BLOCK, (type) =>
       cardOr(integrationBlockCard(context, node), () => textPiece(collapsedElements(type))),

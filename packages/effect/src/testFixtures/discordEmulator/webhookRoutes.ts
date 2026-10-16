@@ -16,11 +16,15 @@ import {
 } from "#testFixtures/discordEmulator/access";
 import {
   decodeBody,
-  MessageEditBody,
   WebhookCreateBody,
+  WebhookMessageEditBody,
 } from "#testFixtures/discordEmulator/bodies";
 import { webhooksEvent } from "#testFixtures/discordEmulator/events";
-import { deleteMessage, reviseMessage } from "#testFixtures/discordEmulator/messages";
+import {
+  deleteMessage,
+  reviseMessage,
+  reviseWebhookAttachments,
+} from "#testFixtures/discordEmulator/messages";
 import {
   DISCORD_EMULATOR_FAILURES,
   ensure,
@@ -145,12 +149,18 @@ const editWebhookMessage: DiscordEmulatorRouteHandler = (context) =>
   Either.gen(function* () {
     const { state, request } = context;
     const { target, message } = yield* webhookMessage(context);
-    const body = yield* decodeBody(MessageEditBody, request.body);
+    const body = yield* decodeBody(WebhookMessageEditBody, request.body);
 
     yield* editable(target);
     yield* validContent(Option.getOrElse(body.content, () => ""));
 
-    const revised = reviseMessage(state, { message, ...body });
+    const { attachments: descriptors, ...patch } = body;
+    const { state: attachmentState, attachments } = reviseWebhookAttachments(state, {
+      message,
+      descriptors,
+      uploads: request.uploads,
+    });
+    const revised = reviseMessage(attachmentState, { message, ...patch, attachments });
 
     return { ...revised, value: ok(wireMessage({ state: revised.state, message: revised.value })) };
   });

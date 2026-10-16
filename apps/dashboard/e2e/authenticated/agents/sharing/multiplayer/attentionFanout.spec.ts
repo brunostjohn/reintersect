@@ -225,7 +225,9 @@ test.describe("attention fan-out", () => {
     await waitForGenerationSettled(conversationId);
     await expect
       .poll(() => getLiveAgentViewingMemberIds(conversationId), { timeout: 15_000 })
-      .toContain(workspaceActors.user.memberId);
+      .toEqual(
+        expect.arrayContaining([workspaceActors.admin.memberId, workspaceActors.user.memberId]),
+      );
 
     await askFixtureQuestion(adminPage, conversationId);
 

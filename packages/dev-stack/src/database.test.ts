@@ -99,6 +99,18 @@ describe("database synchronization", () => {
         { retainLease: true, retainResources: true },
       );
       expect(mocks.compose.mock.calls[0]?.[2]).toStrictEqual(["stop", "zero-cache"]);
+      expect(mocks.compose.mock.calls[1]?.[2]).toStrictEqual([
+        "up",
+        "-d",
+        "redis",
+        "postgres",
+        "meilisearch",
+        "toxiproxy",
+        "toxiproxy-init",
+      ]);
+      expect(mocks.waitFor.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.runCommand.mock.invocationCallOrder[0] ?? 0,
+      );
       expect(mocks.runCommand).toHaveBeenCalledTimes(3);
       expect(mocks.runCommand).toHaveBeenNthCalledWith(2, {
         command: "pnpm",
@@ -125,7 +137,7 @@ describe("database synchronization", () => {
           STACK_DATABASE_URL: expect.stringContaining("postgresql://"),
         }),
       });
-      expect(mocks.compose.mock.calls[1]?.[2]).toStrictEqual([
+      expect(mocks.compose.mock.calls[2]?.[2]).toStrictEqual([
         "up",
         "-d",
         "--no-deps",

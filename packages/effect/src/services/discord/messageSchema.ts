@@ -17,6 +17,8 @@ export const DiscordAttachmentSchema = Schema.Struct({
 });
 
 export const DiscordEmbedSchema = Schema.Struct({
+  image: nullable(Schema.Struct({ url: Schema.String })),
+  thumbnail: nullable(Schema.Struct({ url: Schema.String })),
   title: nullable(Schema.String),
   description: nullable(Schema.String),
   url: nullable(Schema.String),

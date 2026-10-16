@@ -56,6 +56,90 @@ const attachment = (id: string) => ({
 });
 
 describe("convertDiscordWire", () => {
+  it.effect("renders a Discord GIF preview inline without its standalone provider link", () =>
+    Effect.gen(function* () {
+      const converted = yield* convert({
+        content: "https://klipy.com/gifs/greetings-PSr",
+        embeds: [
+          {
+            type: "gifv",
+            url: "https://klipy.com/gifs/greetings-PSr",
+            title: "Greetings",
+            thumbnail: { url: "https://static.klipy.com/greeting.webp" },
+            video: { url: "https://static.klipy.com/greeting.mp4" },
+          },
+        ],
+      });
+
+      expect(converted.body).toEqual([
+        {
+          type: "image",
+          attrs: {
+            src: "https://static.klipy.com/greeting.webp",
+            alt: "Greetings",
+          },
+        },
+      ]);
+      expect(converted.plainText).toBe("");
+    }),
+  );
+
+  it.effect("keeps a caption alongside an embedded image", () =>
+    Effect.gen(function* () {
+      const converted = yield* convert({
+        content: "Hello!",
+        embeds: [{ type: "image", image: { url: "https://example.com/hello.gif" } }],
+      });
+
+      expect(converted.body).toEqual([
+        text("Hello!"),
+        {
+          type: "image",
+          attrs: {
+            src: "https://example.com/hello.gif",
+            alt: "",
+          },
+        },
+      ]);
+      expect(converted.plainText).toBe("Hello!");
+    }),
+  );
+
+  it.effect("does not promote ordinary link thumbnails, unsafe URLs or hidden embeds", () =>
+    Effect.gen(function* () {
+      const cases = [
+        {
+          content: "https://example.com/article",
+          embeds: [
+            {
+              type: "article",
+              url: "https://example.com/article",
+              image: { url: "https://example.com/cover.png" },
+            },
+          ],
+        },
+        { embeds: [{ type: "link", thumbnail: { url: "https://example.com/preview.webp" } }] },
+        { embeds: [{ type: "gifv", thumbnail: { url: "javascript:alert(1)" } }] },
+        {
+          flags: 4,
+          embeds: [{ type: "gifv", thumbnail: { url: "https://example.com/preview.webp" } }],
+        },
+        {
+          content: "||https://example.com/secret||",
+          embeds: [{ type: "gifv", thumbnail: { url: "https://example.com/preview.webp" } }],
+        },
+      ];
+
+      for (const fields of cases) {
+        const converted = yield* convert(fields);
+        expect(converted.body.some(({ type }) => type === "image")).toBe(false);
+        if (fields.content === "https://example.com/article") {
+          expect(converted.plainText).toBe(fields.content);
+        }
+      }
+    }),
+  );
+
   it.effect("leaves an ordinary message exactly as the converter wrote it", () =>
     Effect.gen(function* () {
       const converted = yield* convert({ content: "Shipping on Thursday." });

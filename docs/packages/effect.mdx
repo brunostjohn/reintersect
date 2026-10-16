@@ -3079,17 +3079,24 @@ A missing value fails only the call that needs it, with `DiscordNotConfiguredErr
 `connectPublicKey`. `DISCORD_API_BASE_URL` and `DISCORD_CDN_BASE_URL` apply as for the import.
 `DiscordConnect.Default` includes `DiscordTransport.Default`; tests provide
 `DefaultWithoutDependencies` over a stub transport or the Discord emulator. Nullable wire fields
-decode to `Option` and keys to camelCase.
+decode to `Option` and keys to camelCase. Message embeds preserve optional `image` and `thumbnail`
+URLs so Connect can render image and GIF previews inline.
 
 | Group | Members |
 | --- | --- |
 | Install and identify | `installUrl({ state, redirectUri, permissions, guildId? })` (scope `bot applications.commands identify`, `response_type=code`, `integration_type=0`), `exchangeInstallCode({ code, redirectUri })` (the guild from the token response, the installer from `/users/@me`), `identifyUrl({ state, redirectUri })` (scope `identify`), `exchangeIdentifyCode({ code, redirectUri })` (`DiscordIdentity { id, username, globalName, avatar }`). Both exchanges always revoke the user token |
 | Reads (retried on `unavailable`) | `currentUser` (the bot), `currentMember(guildId)`, `guildMember(guildId, userId)`, `guildMembers(guildId)` (a `Stream`, 1,000 a page by user id; needs the Server Members intent), `guild`, `guildChannels` (with overwrites, forum tags and flags), `guildRoles`, `guildActiveThreads`, `channel(channelId)` (`DiscordConnectChannel`, with the guild, owner, applied tags and thread metadata), `messages({ channelId, limit, after?, before? })` (one page), `message`, `gatewayBot` (the Gateway URL and `sessionStartLimit`) |
-| Webhooks | `createWebhook({ channelId, name })` (`DiscordWebhook { id, token: Redacted }`), `executeWebhook({ webhook, username, avatarUrl?, threadId?, threadName?, appliedTags?, content?, embeds?, components?, allowedMentions, flags? })` (always `wait=true`; returns `{ id, channelId }`), `editWebhookMessage`, `deleteWebhookMessage` (each with an optional `threadId`), `deleteWebhook` |
+| Webhooks | `createWebhook({ channelId, name })` (`DiscordWebhook { id, token: Redacted }`), `executeWebhook({ webhook, username, avatarUrl?, threadId?, threadName?, appliedTags?, content?, embeds?, components?, files?, allowedMentions, flags? })` (always `wait=true`; returns `{ id, channelId }`), `editWebhookMessage`, `deleteWebhookMessage` (each with an optional `threadId`), `deleteWebhook` |
 | Threads and bot messages | `startThreadFromMessage({ channelId, messageId, name, autoArchiveMinutes })` (a thread that already exists, `160004`, answers the message id), `modifyThread({ threadId, archived?, name? })`, `createBotMessage`, `editBotMessage`, `deleteBotMessage`, `createForumPost({ channelId, name, message, appliedTags })` (`{ threadId, messageId }`) |
 | Reactions and pins | `addOwnReaction` and `removeOwnReaction({ channelId, messageId, emoji: { name, id? } })`, `pinMessage`, `unpinMessage` |
 | Interactions and commands | `interactionCallback({ id, token, body })`, `editOriginalInteractionResponse({ token, body })`, `bulkOverwriteGlobalCommands(commands)` |
 | Membership | `leaveGuild(guildId)` |
+
+Webhook execute and edit accept `DiscordUploadFile` entries (`name`, `data: Uint8Array`,
+`contentType`). The transport sends them as multipart files with numbered attachment descriptors.
+Edits may supply `attachments` to retain existing descriptors; `attachments: []` replaces all
+previous attachments with the supplied files, or clears them when no files are supplied.
+Webhook edits also accept `flags` to enable or suppress image embeds as their content changes.
 
 Every webhook and bot message the client builds sets `allowed_mentions` to
 `{ parse: [], users, roles: [] }` with at most 100 user ids, so nothing Connect posts can ping a

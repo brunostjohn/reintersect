@@ -61,11 +61,15 @@ describe("tmux adapter", () => {
   it.effect("creates a retained worktree-owned pane without shell interpolation", () =>
     Effect.gen(function* () {
       processMocks.readCommand.mockReturnValue(Effect.succeed("$7|%9"));
+      const launchRuntime = {
+        ...runtime,
+        environment: { PORTLESS_STATE_DIR: "/tmp/portless-state" },
+      };
 
       const created = yield* createTmuxSession({
         lease,
         ownershipToken: "owner-token",
-        runtime,
+        runtime: launchRuntime,
       });
 
       expect(created.sessionId).toBe("$7");
@@ -73,6 +77,7 @@ describe("tmux adapter", () => {
       const createOptions = processMocks.readCommand.mock.calls[0]?.[0];
       expect(createOptions.args).toContain("REINTERSECT_STACK_OWNERSHIP_TOKEN=owner-token");
       expect(createOptions.args).toContain(`REINTERSECT_STACK_WORKTREE=${runtime.cwd}`);
+      expect(createOptions.args).toContain("NODE_EXTRA_CA_CERTS=/tmp/portless-state/ca.pem");
       expect(createOptions.args.slice(-2)).toStrictEqual(["/bin/sleep", "86400"]);
       expect(processMocks.runCommand.mock.calls[0]?.[0].args).toStrictEqual([
         "set-option",
@@ -111,7 +116,17 @@ describe("tmux adapter", () => {
 
   it.effect("uses exact session and pane targets for lifecycle commands", () =>
     Effect.gen(function* () {
-      yield* startTmuxPane({ lease, lifecycle, profiles: ["landing"], runtime });
+      const paneRuntime = {
+        ...runtime,
+        environment: { PORTLESS_STATE_DIR: "/tmp/portless-state" },
+      };
+
+      yield* startTmuxPane({
+        lease,
+        lifecycle,
+        profiles: ["landing"],
+        runtime: paneRuntime,
+      });
       yield* attachTmuxSession({ lifecycle, runtime });
       yield* switchTmuxClient({ lifecycle, runtime });
       processMocks.readCommand.mockReturnValue(Effect.succeed("recent output"));
@@ -127,6 +142,7 @@ describe("tmux adapter", () => {
         "/usr/bin/env",
         "-C",
         runtime.cwd,
+        "NODE_EXTRA_CA_CERTS=/tmp/portless-state/ca.pem",
         "pnpm",
         "stack",
         "dev",

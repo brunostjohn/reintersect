@@ -46,6 +46,7 @@ export interface DiscordEmulatorMessageTarget {
 
 export interface DiscordEmulatorEditOptions extends DiscordEmulatorMessageTarget {
   readonly content: string;
+  readonly embeds?: ReadonlyArray<unknown>;
 }
 
 export interface DiscordEmulatorBulkRemoveOptions {
@@ -101,13 +102,13 @@ const post =
     });
 
 const edit =
-  ({ channelId, messageId, content }: DiscordEmulatorEditOptions) =>
+  ({ channelId, messageId, content, embeds }: DiscordEmulatorEditOptions) =>
   (state: DiscordEmulatorState) =>
     Either.map(findMessage(state, { channelId, messageId }), (message) =>
       reviseMessage(state, {
         message,
         content: Option.some(content),
-        embeds: Option.none(),
+        embeds: Option.fromNullable(embeds),
         components: Option.none(),
         allowedMentions: Option.none(),
       }),

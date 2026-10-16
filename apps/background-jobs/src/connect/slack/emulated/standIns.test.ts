@@ -152,7 +152,7 @@ describe("Connect 1:1 in a chat circle: what Slack cannot show", () => {
         expect(Option.map(edited, ({ text }) => text)).toEqual(
           Option.some(expect.stringContaining("Final copy")),
         );
-        expect(rendered).toContain(`message=${id}#chat-${id}`);
+        expect(rendered).not.toContain("Some of this only renders in Reintersect");
         expect(rendered).not.toContain(MESSAGE_STAND_IN);
         expect(yield* emulator.message(channelId, ts)).toEqual(Option.none());
       }).pipe(Effect.provide(EmulatedChatConnectLayer)),

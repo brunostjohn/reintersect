@@ -8,6 +8,7 @@ import {
   GatewayChannelSchema,
   GatewayMemberSchema,
   GatewayMessageDeleteSchema,
+  GatewayMessageSchema,
   GatewayRecordSchema,
 } from "#connect/discord/gateway/schema";
 
@@ -81,6 +82,7 @@ export const DiscordReactionChange = Data.taggedEnum<DiscordReactionChange>();
 export type DiscordInbound = Data.TaggedEnum<{
   Posted: { readonly message: DiscordInboundMessage };
   Edited: { readonly message: DiscordInboundMessage; readonly editedAt: Date };
+  EmbedsUpdated: { readonly messageId: string; readonly channelId: string };
   Deleted: { readonly messageId: string };
   Reacted: { readonly change: DiscordReactionChange };
   ThreadStarted: { readonly threadId: string };
@@ -205,7 +207,17 @@ export const classifyDiscordEvent = ({ t, d }: Pick<StoredDiscordDispatch, "t" |
     Match.when(Events.MessageCreate, () =>
       classifyMessage(d, (message) => DiscordInbound.Posted({ message })),
     ),
-    Match.when(Events.MessageUpdate, () => classifyMessage(d, editedEvent)),
+    Match.when(Events.MessageUpdate, () =>
+      Option.match(
+        Option.filter(Schema.decodeUnknownOption(GatewayMessageSchema)(d), ({ embeds }) =>
+          Option.isSome(embeds),
+        ),
+        {
+          onNone: () => classifyMessage(d, editedEvent),
+          onSome: ({ id, channelId }) => DiscordInbound.EmbedsUpdated({ messageId: id, channelId }),
+        },
+      ),
+    ),
     Match.when(Events.MessageDelete, () =>
       Option.match(decodeDeleted(d), {
         onNone: () => ignored("invalid_delete"),

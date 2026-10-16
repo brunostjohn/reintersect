@@ -25,11 +25,6 @@ import { SLACK_TABLE_CELL_MAX_CHARS, SLACK_TABLE_MAX_ROWS } from "./table.ts";
 
 const VIEW_URL = "https://app.reintersect.com/c/design/p/launch";
 
-const FOOTER = {
-  type: "context",
-  elements: [{ type: "mrkdwn", text: `<${VIEW_URL}|View in full on Reintersect>` }],
-};
-
 const LOSSY_FOOTER = {
   type: "context",
   elements: [
@@ -140,7 +135,6 @@ describe("tiptapToSlack", () => {
             },
           ],
         },
-        FOOTER,
       ],
       truncated: false,
       unsupportedNodes: [],
@@ -220,7 +214,6 @@ describe("tiptapToSlack", () => {
           { type: "rich_text_list", style: "bullet", indent: 0, elements: [section("two")] },
         ],
       },
-      FOOTER,
     ]);
     expect(result.text).toBe("• one\n  1. a\n  2. b\n    • deep\n    • deeper\n• two");
   });
@@ -258,7 +251,6 @@ describe("tiptapToSlack", () => {
           },
         ],
       },
-      FOOTER,
     ]);
     expect(result.text).toBe("1. first\n  • aside\n2. second\n3. third");
   });
@@ -286,7 +278,6 @@ describe("tiptapToSlack", () => {
           { type: "rich_text_preformatted", elements: [text("const a = 1;\nconst b = 2;")] },
         ],
       },
-      FOOTER,
     ]);
     expect(result.text).toBe("&gt; quoted\n&gt; more\nconst a = 1;\nconst b = 2;");
   });
@@ -318,7 +309,6 @@ describe("tiptapToSlack", () => {
         ],
       },
       { type: "divider" },
-      FOOTER,
     ]);
     expect(result.text).toBe("Plan now\n\nline one\nline two");
   });
@@ -531,7 +521,6 @@ describe("tiptapToSlack", () => {
           },
         ],
       },
-      FOOTER,
     ]);
     expect(result.unsupportedNodes).toEqual([]);
   });
@@ -635,7 +624,6 @@ describe("tiptapToSlack", () => {
           },
         ],
       },
-      FOOTER,
     ]);
     expect(result.text).toBe("Which day do we launch?\n• Thursday\n• Friday");
     expect(result.unsupportedNodes).toEqual([]);
@@ -677,7 +665,6 @@ describe("tiptapToSlack", () => {
         ],
       },
       preformatted(grid),
-      FOOTER,
     ]);
     expect(result.text).toBe(`${grid}\n${grid}`);
     expect(result.unsupportedNodes).toEqual([]);
@@ -742,7 +729,6 @@ describe("tiptapToSlack", () => {
   it("drops a table with no text", () => {
     expect(render(documentNode([tableNode([tableCell("tableCell", "")])])).blocks).toEqual([
       { type: "rich_text", elements: [section("(empty)")] },
-      FOOTER,
     ]);
   });
 
@@ -786,7 +772,6 @@ describe("tiptapToSlack", () => {
           },
         ],
       },
-      FOOTER,
     ]);
   });
 
@@ -809,7 +794,6 @@ describe("tiptapToSlack", () => {
           alt_text: "Thumbnail for Launch demo",
         },
       },
-      FOOTER,
     ]);
     expect(result.text).toBe("YouTube: Launch demo");
     expect(result.unsupportedNodes).toEqual([]);
@@ -824,14 +808,13 @@ describe("tiptapToSlack", () => {
         ]).flat(),
       ),
     );
-    const last = result.blocks.at(-2);
+    const last = result.blocks.at(-1);
 
     expect(result.truncated).toBe(false);
-    expect(result.blocks).toHaveLength(SLACK_MAX_BLOCKS);
+    expect(result.blocks).toHaveLength(SLACK_MAX_BLOCKS - 1);
     expect(result.blocks.filter(({ type }) => type === "divider").length).toBeGreaterThan(0);
     expect(JSON.stringify(last)).toContain("···");
     expect(result.text).toContain("Paragraph 59");
-    expect(result.blocks.at(-1)).toEqual(FOOTER);
   });
 
   it("clips text past the character limit", () => {
@@ -863,7 +846,7 @@ describe("tiptapToSlack", () => {
   it("renders an empty document as a single placeholder section", () => {
     expect(render(documentNode())).toEqual({
       text: "(empty)",
-      blocks: [{ type: "rich_text", elements: [section("(empty)")] }, FOOTER],
+      blocks: [{ type: "rich_text", elements: [section("(empty)")] }],
       truncated: false,
       unsupportedNodes: [],
     });
@@ -889,27 +872,28 @@ describe("tiptapToSlack", () => {
           },
         ],
       },
-      FOOTER,
     ]);
     expect(result.text).toBe("Launch plan\n\nBody");
   });
 
-  it("escapes mrkdwn control characters in the fallback text and footer only", () => {
+  it("escapes mrkdwn control characters in the fallback text and lossy footer", () => {
     const result = tiptapToSlack({
       type: "comments",
-      content: textDocument("a & b <c> d"),
+      content: documentNode([
+        paragraphNode([textNode("a & b <c> d"), { type: "videoMoment", attrs: { timeMs: 1000 } }]),
+      ]),
       viewUrl: "https://app.test/v?a=1&b=2",
     });
 
-    expect(result.text).toBe("a &amp; b &lt;c&gt; d");
-    expect(result.blocks).toEqual([
-      { type: "rich_text", elements: [section("a & b <c> d")] },
-      {
-        type: "context",
-        elements: [
-          { type: "mrkdwn", text: "<https://app.test/v?a=1&amp;b=2|View in full on Reintersect>" },
-        ],
-      },
-    ]);
+    expect(result.text).toContain("a &amp; b &lt;c&gt; d");
+    expect(result.blocks.at(-1)).toEqual({
+      type: "context",
+      elements: [
+        {
+          type: "mrkdwn",
+          text: "Some of this only renders in Reintersect · <https://app.test/v?a=1&amp;b=2|View in full>",
+        },
+      ],
+    });
   });
 });

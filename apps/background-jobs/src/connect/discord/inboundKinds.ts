@@ -5,7 +5,8 @@ import type { InboundLines } from "#connect/chat/standInInbound";
 import type { ChatConvertedInbound } from "#connect/chat/types";
 import { m } from "@reintersect/copy/messages";
 import { convertDiscordMessage, hasDiscordSpoiler } from "@reintersect/discord-export";
-import { discordMessageUrl } from "@reintersect/effect/services";
+import { parseLinkUrl } from "@reintersect/effect/links";
+import { DiscordApi, discordMessageUrl } from "@reintersect/effect/services";
 import { paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option, String } from "effect";
 import { toDiscordMessage } from "#chatImport/discord/crawl/toDiscordMessage";
@@ -75,6 +76,29 @@ const hidesText = ({ content, messageSnapshots }: DiscordApiMessage) =>
     hasDiscordSpoiler,
   );
 
+const imageEmbeds = (wire: DiscordApiMessage) =>
+  // biome-ignore lint/suspicious/noBitwiseOperators: Discord message flags are a bitfield
+  wire.flags & DiscordApi.MessageFlags.SuppressEmbeds || hasDiscordSpoiler(wire.content)
+    ? []
+    : Array.filterMap(wire.embeds, (embed) => {
+        if (!Option.exists(embed.type, (type) => type === "gifv" || type === "image")) {
+          return Option.none();
+        }
+
+        const media = Option.contains(embed.type, "gifv") ? embed.thumbnail : embed.image;
+
+        return Option.map(
+          Option.filter(media, ({ url }) => Option.isSome(parseLinkUrl(url))),
+          ({ url }) => ({
+            pageUrl: embed.url,
+            node: {
+              type: "image",
+              attrs: { src: url, alt: Option.getOrElse(embed.title, () => "") },
+            },
+          }),
+        );
+      });
+
 export interface ConvertDiscordWireOptions {
   readonly wire: DiscordApiMessage;
   readonly context: DiscordConvertContext;
@@ -91,7 +115,13 @@ export const convertDiscordWire = Effect.fn("connect.discord.convertWire")(funct
   const exported = toDiscordMessage(wire, { cdnBaseUrl });
   const href = originHref(guildId, wire);
   const bare = { ...exported, content: "", forwarded: [], stickers: [], poll: null };
-  const text = yield* convertDiscordMessage({ ...bare, content: exported.content }, context);
+  const images = imageEmbeds(wire);
+  const content = Array.some(images, ({ pageUrl }) =>
+    Option.contains(pageUrl, exported.content.trim()),
+  )
+    ? ""
+    : exported.content;
+  const text = yield* convertDiscordMessage({ ...bare, content }, context);
   const forwards = yield* Effect.forEach(exported.forwarded, (forward) =>
     Effect.map(
       convertDiscordMessage({ ...bare, forwarded: [forward] }, context),
@@ -104,6 +134,7 @@ export const convertDiscordWire = Effect.fn("connect.discord.convertWire")(funct
   const stickers = stickerLines(wire);
   const body = [
     ...bodyOf(text),
+    ...Array.map(images, ({ node }) => node),
     ...Array.flatMap(forwards, (forward) => forwardBlocks(forward, href)),
     ...Array.map(stickers, (line) => paragraphNode([textNode(line)])),
     ...Option.match(poll, {

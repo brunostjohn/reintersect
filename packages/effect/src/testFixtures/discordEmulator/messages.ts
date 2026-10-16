@@ -2,6 +2,8 @@ import type {
   DiscordEmulatorState,
   DiscordEmulatorTransition,
   EmulatedDiscordAllowedMentions,
+  EmulatedDiscordAttachment,
+  EmulatedDiscordAttachmentDescriptor,
   EmulatedDiscordChannel,
   EmulatedDiscordEmoji,
   EmulatedDiscordMessage,
@@ -47,11 +49,19 @@ export interface MessageDraft {
 }
 
 export interface MessageRevision {
+  readonly flags?: Option.Option<number>;
   readonly message: EmulatedDiscordMessage;
   readonly content: Option.Option<string>;
   readonly embeds: Option.Option<ReadonlyArray<unknown>>;
   readonly components: Option.Option<ReadonlyArray<unknown>>;
   readonly allowedMentions: Option.Option<EmulatedDiscordAllowedMentions>;
+  readonly attachments?: ReadonlyArray<EmulatedDiscordAttachment>;
+}
+
+export interface WebhookAttachmentRevision {
+  readonly message: EmulatedDiscordMessage;
+  readonly descriptors: Option.Option<ReadonlyArray<EmulatedDiscordAttachmentDescriptor>>;
+  readonly uploads: ReadonlyArray<EmulatedDiscordUpload>;
 }
 
 export interface ReactionChange {
@@ -129,13 +139,46 @@ export const reviveThread = (
     },
   );
 
+const mintAttachments = (
+  state: DiscordEmulatorState,
+  uploads: ReadonlyArray<EmulatedDiscordUpload>,
+) =>
+  Array.mapAccum(uploads, state, (current, upload) => {
+    const [id, next] = mintId(current);
+
+    return [next, { id, ...upload }] as const;
+  });
+
+export const reviseWebhookAttachments = (
+  state: DiscordEmulatorState,
+  { message, descriptors, uploads }: WebhookAttachmentRevision,
+) => {
+  const [next, minted] = mintAttachments(state, uploads);
+  const indexed = Array.map(minted, (attachment, index) => ({ attachment, index }));
+  const attachments = Option.match(descriptors, {
+    onNone: () => [...message.attachments, ...minted],
+    onSome: (requested) =>
+      Array.filterMap(requested, (descriptor) => {
+        const uploaded = Option.map(
+          Array.findFirst(indexed, ({ index }) => String(index) === String(descriptor.id)),
+          ({ attachment }) =>
+            descriptor.filename === undefined
+              ? attachment
+              : { ...attachment, filename: descriptor.filename },
+        );
+
+        return Option.orElse(uploaded, () =>
+          Array.findFirst(message.attachments, ({ id }) => id === String(descriptor.id)),
+        );
+      }),
+  });
+
+  return { state: next, attachments };
+};
+
 export const draftMessage = (state: DiscordEmulatorState, draft: MessageDraft) => {
   const [id, minted] = givenOrMintedId(state, draft.id);
-  const [stored, attachments] = Array.mapAccum(draft.uploads ?? [], minted, (current, upload) => {
-    const [attachmentId, next] = mintId(current);
-
-    return [next, { id: attachmentId, ...upload }] as const;
-  });
+  const [stored, attachments] = mintAttachments(minted, draft.uploads ?? []);
   const allowedMentions = draft.allowedMentions ?? Option.none();
 
   const message: EmulatedDiscordMessage = {
@@ -210,8 +253,10 @@ export const reviseMessage = (
   return replaceMessage(state, {
     ...message,
     content,
+    flags: Option.getOrElse(patch.flags ?? Option.none(), () => message.flags),
     embeds: Option.getOrElse(patch.embeds, () => message.embeds),
     components: Option.getOrElse(patch.components, () => message.components),
+    attachments: patch.attachments ?? message.attachments,
     allowedMentions,
     mentionIds: mentionedIn(content, allowedMentions),
     editedTimestamp: Option.some(isoNow(state)),

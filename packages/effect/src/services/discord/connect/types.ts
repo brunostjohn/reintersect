@@ -2,6 +2,7 @@ import type { REST, RouteLike } from "@discordjs/rest";
 import type {
   APIEmbed,
   APIMessageTopLevelComponent,
+  RESTAPIAttachment,
   RESTPatchAPIInteractionOriginalResponseJSONBody,
   RESTPostAPIApplicationCommandsJSONBody,
   RESTPostAPIInteractionCallbackJSONBody,
@@ -113,6 +114,12 @@ export interface DiscordAllowedMentions {
   readonly users: ReadonlyArray<string>;
 }
 
+export interface DiscordUploadFile {
+  readonly name: string;
+  readonly data: Uint8Array;
+  readonly contentType: string;
+}
+
 export interface DiscordMessageEdit {
   readonly content?: string;
   readonly embeds?: ReadonlyArray<DiscordEmbedBody>;
@@ -136,12 +143,16 @@ export interface DiscordExecuteWebhookOptions extends DiscordMessageContent {
   readonly threadId?: string;
   readonly threadName?: string;
   readonly appliedTags?: ReadonlyArray<string>;
+  readonly files?: ReadonlyArray<DiscordUploadFile>;
 }
 
 export interface DiscordEditWebhookMessageOptions extends DiscordMessageEdit {
+  readonly flags?: number;
   readonly webhook: DiscordWebhook;
   readonly messageId: string;
   readonly threadId?: string;
+  readonly files?: ReadonlyArray<DiscordUploadFile>;
+  readonly attachments?: ReadonlyArray<RESTAPIAttachment>;
 }
 
 export interface DiscordDeleteWebhookMessageOptions {

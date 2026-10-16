@@ -9,7 +9,7 @@ import type {
 import { Routes } from "discord-api-types/v10";
 import { Effect, Redacted } from "effect";
 import { DiscordCreatedMessageSchema } from "#services/discord/schema";
-import { messageBody, withComponents } from "./body";
+import { messageBody, webhookAttachments, withComponents } from "./body";
 import { botExecute, botSend, tokenExecute, tokenSend } from "./client";
 import { DiscordWebhookSchema } from "./schema";
 
@@ -35,6 +35,7 @@ export const makeWebhooks = (client: DiscordConnectClient) => ({
     threadId,
     threadName,
     appliedTags,
+    files,
     ...message
   }: DiscordExecuteWebhookOptions) {
     yield* Effect.annotateCurrentSpan("discord.webhook_id", webhook.id);
@@ -45,12 +46,14 @@ export const makeWebhooks = (client: DiscordConnectClient) => ({
       method: "post",
       route: Routes.webhook(webhook.id, Redacted.value(webhook.token)),
       query: { wait: true, thread_id: threadId, with_components: withComponents(message) },
+      files,
       body: {
         ...messageBody(message),
         username,
         avatar_url: avatarUrl,
         thread_name: threadName,
         applied_tags: appliedTags,
+        attachments: webhookAttachments(undefined, files),
       },
     });
   }),
@@ -58,6 +61,8 @@ export const makeWebhooks = (client: DiscordConnectClient) => ({
     webhook,
     messageId,
     threadId,
+    files,
+    attachments,
     ...message
   }: DiscordEditWebhookMessageOptions) {
     yield* Effect.annotateCurrentSpan("discord.webhook_id", webhook.id);
@@ -68,7 +73,11 @@ export const makeWebhooks = (client: DiscordConnectClient) => ({
       method: "patch",
       route: Routes.webhookMessage(webhook.id, Redacted.value(webhook.token), messageId),
       query: { thread_id: threadId, with_components: withComponents(message) },
-      body: messageBody(message),
+      files,
+      body: {
+        ...messageBody(message),
+        attachments: webhookAttachments(attachments, files),
+      },
     });
   }),
   deleteWebhookMessage: Effect.fn("discord.connect.deleteWebhookMessage")(function* ({

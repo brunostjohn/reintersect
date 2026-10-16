@@ -110,26 +110,29 @@ export const pollUnits = (node: JSONContent) =>
       Option.map(nonEmpty(question), (asked) => {
         const labels = Array.filterMap(options, ({ label }) => nonEmpty(label));
 
-        return rendered([
-          ...inlineUnits({
-            gap: "paragraph",
-            prefix: SUBTEXT_PREFIX,
-            segments: [
-              textSegment(
-                allowMultiple ? "Poll · Choose one or more answers" : "Poll · Choose one answer",
-              ),
-            ],
-          }),
-          ...inlineUnits({ gap: "line", segments: [textSegment(asked, [BOLD])] }),
-          ...Array.flatMap(labels, (label) =>
-            inlineUnits({ gap: "line", prefix: BULLET_PREFIX, segments: [textSegment(label)] }),
-          ),
-          ...inlineUnits({
-            gap: "paragraph",
-            prefix: SUBTEXT_PREFIX,
-            segments: [textSegment(VOTING_NOTE)],
-          }),
-        ]);
+        return rendered(
+          [
+            ...inlineUnits({
+              gap: "paragraph",
+              prefix: SUBTEXT_PREFIX,
+              segments: [
+                textSegment(
+                  allowMultiple ? "Poll · Choose one or more answers" : "Poll · Choose one answer",
+                ),
+              ],
+            }),
+            ...inlineUnits({ gap: "line", segments: [textSegment(asked, [BOLD])] }),
+            ...Array.flatMap(labels, (label) =>
+              inlineUnits({ gap: "line", prefix: BULLET_PREFIX, segments: [textSegment(label)] }),
+            ),
+            ...inlineUnits({
+              gap: "paragraph",
+              prefix: SUBTEXT_PREFIX,
+              segments: [textSegment(VOTING_NOTE)],
+            }),
+          ],
+          ["poll"],
+        );
       }),
     ),
   );

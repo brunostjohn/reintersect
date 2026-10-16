@@ -71,6 +71,15 @@
     avatarUrl: "https://invalid.example/logo.png",
     class: "size-7",
   }}
+  play={async ({ canvasElement }) => {
+    const image = canvasElement.querySelector("img");
+    if (image) expect(image.classList.contains("invisible")).toBe(true);
+
+    await waitFor(() => {
+      expect(canvasElement.querySelector("img")).toBeNull();
+      expect(canvasElement.querySelector("[data-face]")?.textContent?.trim()).toBe("RO");
+    });
+  }}
 />
 <Story name="Radius follows the size" asChild>
   <div class="flex items-end gap-3 bg-background p-4">

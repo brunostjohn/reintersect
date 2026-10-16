@@ -19,6 +19,7 @@ export const GatewayMessageSchema = Schema.Struct({
   webhookId: nullable(Schema.String).pipe(Schema.fromKey("webhook_id")),
   applicationId: nullable(Schema.String).pipe(Schema.fromKey("application_id")),
   editedTimestamp: nullable(Schema.String).pipe(Schema.fromKey("edited_timestamp")),
+  embeds: nullable(Schema.Array(Schema.Struct({ type: nullable(Schema.String) }))),
 });
 
 export const GatewayMessageDeleteSchema = Schema.Struct({ id: Schema.String, channelId });

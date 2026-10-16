@@ -71,6 +71,13 @@ describe("the two line shapes", () => {
 });
 
 describe("keptOnEdit", () => {
+  it("keeps uploaded images but replaces remote previews with the current conversion", () => {
+    const image = { type: "image", attrs: { id: "upload-2", src: "upload-2" } };
+    const preview = { type: "image", attrs: { src: "https://example.com/old.gif" } };
+
+    expect(keptOnEdit(documentNode([image, preview]), Option.none())).toEqual([image]);
+  });
+
   it("keeps copied files and file lines and drops the old text", () => {
     const current = documentNode([text("Shipping on Thursday."), upload, uncopied]);
 

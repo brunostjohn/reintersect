@@ -427,12 +427,11 @@ describe("SlackApplier", () => {
       });
       expect(posted.options.text).toContain("Shipping on Thursday.");
       expect(posted.options.blocks).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ type: "rich_text" }),
-          expect.objectContaining({ type: "context" }),
-        ]),
+        expect.arrayContaining([expect.objectContaining({ type: "rich_text" })]),
       );
-      expect(JSON.stringify(posted.options.blocks)).toContain(`/c/${source.postId}`);
+      expect(JSON.stringify(posted.options.blocks)).not.toContain(
+        "Some of this only renders in Reintersect",
+      );
       expect(firstBlockId(posted)).toBe(`rei_mirror_${delivery.id}`);
       expect(origin.replica).toMatchObject({ postId: source.postId, state: "live" });
       expect(target.replica).toMatchObject({
@@ -543,8 +542,8 @@ describe("SlackApplier", () => {
 
       expect(outcome).toEqual(ApplyOutcome.delivered());
       expect(posted.options).toMatchObject({ threadTs: anchorTs });
-      expect(JSON.stringify(posted.options.blocks)).toContain(
-        `/c/${copy.postId}|View in full on Reintersect>`,
+      expect(JSON.stringify(posted.options.blocks)).not.toContain(
+        "Some of this only renders in Reintersect",
       );
     }).pipe(Effect.provide(testLayer)),
   );

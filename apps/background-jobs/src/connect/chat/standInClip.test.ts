@@ -91,11 +91,10 @@ describe("renderWithinBudget", () => {
       render: renderDiscord,
     });
     const parts = rendering.content.split("\n\n");
-    const body = Array.dropRight(parts, 2);
+    const body = Array.dropRight(parts, 1);
 
     expect(rendering.truncated).toBe(false);
-    expect(parts.at(-2)).toBe(`[${CONTINUES}](<${LINK}>)`);
-    expect(parts.at(-1)).toContain("View in full on Reintersect");
+    expect(parts.at(-1)).toBe(`[${CONTINUES}](<${LINK}>)`);
     expect(body.length).toBeGreaterThan(10);
     expect(body.length).toBeLessThan(40);
     expect(Array.filter(body, (paragraph) => !WHOLE_SENTENCES.test(paragraph))).toEqual([]);

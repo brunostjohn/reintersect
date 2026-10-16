@@ -65,6 +65,20 @@ export const syncDatabase = Effect.fn("devStack.syncDatabase")(function* (
         const environment = createPrismaEnvironment(currentLease, ownedRuntime.environment);
         yield* stopStack(ownedRuntime, { retainLease: true, retainResources: true });
         yield* compose(ownedRuntime, currentLease, ["stop", "zero-cache"]);
+        yield* compose(ownedRuntime, currentLease, [
+          "up",
+          "-d",
+          "redis",
+          "postgres",
+          "meilisearch",
+          "toxiproxy",
+          "toxiproxy-init",
+        ]);
+        yield* waitFor(ownedRuntime, currentLease, [
+          `tcp:127.0.0.1:${currentLease.ports.dev.postgres}`,
+          `tcp:127.0.0.1:${currentLease.ports.dev.redis}`,
+          `tcp:127.0.0.1:${currentLease.ports.dev.meilisearch}`,
+        ]);
         yield* runCommand({
           command: "pnpm",
           args: ["--filter", "@reintersect/database", "exec", "prisma", "generate"],

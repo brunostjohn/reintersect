@@ -1,4 +1,5 @@
 import type { DiscordDeliveryContext } from "#connect/discord/types";
+import { PrismaService } from "@reintersect/database";
 import { msToSnowflake } from "@reintersect/discord-export";
 import { DiscordConnect } from "@reintersect/effect/services";
 import { Array, Duration, Effect, Option, String } from "effect";
@@ -15,6 +16,8 @@ interface EchoCandidate {
   readonly content: string;
   readonly webhookId: Option.Option<string>;
   readonly author: { readonly username: string };
+  readonly embeds: ReadonlyArray<{ readonly image: Option.Option<{ readonly url: string }> }>;
+  readonly attachments: ReadonlyArray<{ readonly filename: string; readonly size: number }>;
 }
 
 export interface FindWebhookEchoOptions {
@@ -22,7 +25,10 @@ export interface FindWebhookEchoOptions {
   readonly threadId: Option.Option<string>;
   readonly attemptStartedAt: Date;
   readonly username: string;
-  readonly contents: ReadonlyArray<string>;
+  readonly renderings: ReadonlyArray<{
+    readonly content: string;
+    readonly files: ReadonlyArray<{ readonly name: string; readonly data: Uint8Array }>;
+  }>;
 }
 
 const isAfter = (id: string, cursor: string) => BigInt(id) > BigInt(cursor);
@@ -57,8 +63,9 @@ export const findWebhookEcho = Effect.fn("connect.discord.findWebhookEcho")(func
   threadId,
   attemptStartedAt,
   username,
-  contents,
+  renderings,
 }: FindWebhookEchoOptions) {
+  const db = yield* PrismaService;
   const discord = yield* DiscordConnect;
 
   const webhookId = yield* peerWebhookId(context.targetPeer.id);
@@ -78,13 +85,31 @@ export const findWebhookEcho = Effect.fn("connect.discord.findWebhookEcho")(func
     onSome: (thread) =>
       discord.messages({ channelId: thread, after, limit: DISCORD_ECHO_PAGE_SIZE }),
   });
-  const wanted = Array.map(contents, String.trim);
+  const assigned = yield* db.connectReplica.findMany({
+    where: {
+      peerId: context.targetPeer.id,
+      chatMessageId: { in: Array.map(candidates, ({ id }) => id) },
+    },
+    select: { chatMessageId: true },
+  });
   const echo = Array.findFirst(
     candidates,
     (message) =>
       Option.contains(message.webhookId, webhookId.value) &&
       message.author.username === username &&
-      Array.contains(wanted, String.trim(message.content)),
+      !Array.some(assigned, ({ chatMessageId }) => chatMessageId === message.id) &&
+      Array.some(
+        renderings,
+        ({ content, files }) =>
+          String.trim(content) === String.trim(message.content) &&
+          message.embeds.length === 0 &&
+          files.length === message.attachments.length &&
+          Array.every(files, (file, index) => {
+            const attachment = message.attachments[index];
+
+            return attachment?.filename === file.name && attachment.size === file.data.byteLength;
+          }),
+      ),
   );
 
   yield* Effect.annotateCurrentSpan({ "connect.discord.echoFound": Option.isSome(echo) });

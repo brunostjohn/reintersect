@@ -25,11 +25,6 @@ const DECIDED = 1_790_951_400;
 const WHY_LINEAR =
   "Tracks the bug behind Friday's double runs, which the heartbeat change in this thread is meant to close.";
 
-const FOOTER = {
-  type: "context",
-  elements: [{ type: "mrkdwn", text: `<${CONVO}|View in full on Reintersect>` }],
-};
-
 const LOSSY_FOOTER = {
   type: "context",
   elements: [
@@ -193,7 +188,6 @@ describe("tiptapToSlack cards", () => {
       context(glyph("linear", "Linear"), md("Linear issue · PLT-482")),
       section(`*<${LINEAR}|Lease renewal drops under load>*`),
       context(glyph("why", "Why it matters"), md(WHY_LINEAR)),
-      FOOTER,
     ]);
     expect(result.text).toBe("Linear issue PLT-482: Lease renewal drops under load");
   });
@@ -202,7 +196,6 @@ describe("tiptapToSlack cards", () => {
     expect(render([github]).blocks).toEqual([
       context(glyph("github", "GitHub"), md("GitHub pull request · reintersect/app#1874")),
       section(`*<${GITHUB}|Renew job leases from a heartbeat>*`),
-      FOOTER,
     ]);
   });
 
@@ -213,7 +206,6 @@ describe("tiptapToSlack cards", () => {
         `*<${bullAttrs.url}|Stalled jobs>*\nA job is marked stalled when the worker processing it stops renewing its lock before the lock expires.`,
         { type: "image", image_url: OG_IMAGE, alt_text: "Preview image for Stalled jobs" },
       ),
-      FOOTER,
     ]);
   });
 
@@ -248,7 +240,6 @@ describe("tiptapToSlack cards", () => {
         `*<${bullAttrs.url}|Stalled jobs>*\n> Long synchronous work stops the worker from renewing the lock.`,
       ),
       context(glyph("why", "Why it matters"), md("Explains the double runs Maya saw.")),
-      FOOTER,
     ]);
   });
 
@@ -266,7 +257,6 @@ describe("tiptapToSlack cards", () => {
         md(`Conversation · Settled <!date^${DECIDED}^{date_short}|Oct 2>`),
       ),
       section(`*<${SLACK_THREAD}|Retry storms on Friday>*`),
-      FOOTER,
     ]);
   });
 
@@ -284,7 +274,6 @@ describe("tiptapToSlack cards", () => {
       context(md(`Owners: Maya Chen, Tomás Ruiz · <!date^${DECIDED}^{date_short}|Oct 2, 2026>`)),
       context(glyph("decision", "Decision"), md("Decision · Superseded")),
       section(`*<${CONVO}?from=slack_card#decision|Retry stalled jobs after 30 seconds>*`),
-      FOOTER,
     ]);
   });
 
@@ -341,7 +330,6 @@ describe("tiptapToSlack cards", () => {
           },
         ],
       },
-      FOOTER,
     ]);
   });
 
@@ -374,7 +362,6 @@ describe("tiptapToSlack cards", () => {
         ],
       },
       context(glyph("quote", "Quote"), md("A quote from a conversation that is not shared here")),
-      FOOTER,
     ]);
   });
 
@@ -392,12 +379,15 @@ describe("tiptapToSlack cards", () => {
       published: true,
     });
 
-    expect(render([poll]).blocks).toEqual([
+    const result = render([poll]);
+
+    expect(result.blocks).toEqual([
       context(glyph("poll", "Poll"), md("Poll · Choose one answer")),
       section("*Which retry window should we ship first?*\n• 30 seconds\n• 2 minutes\n• 5 minutes"),
       context(md("Voting happens in Reintersect. Reply in this thread to share your pick.")),
-      FOOTER,
+      LOSSY_FOOTER,
     ]);
+    expect(result.unsupportedNodes).toEqual(["poll"]);
   });
 
   it("renders an integration block as its title and summary linking to the conversation", () => {
@@ -463,7 +453,6 @@ describe("tiptapToSlack cards", () => {
         image_url: "https://api.reintersect.com/connect/asset/cn/k/file_9?w=1600&f=jpeg",
         alt_text: "Video poster for Repro of the double run",
       }),
-      FOOTER,
     ]);
   });
 
@@ -475,7 +464,7 @@ describe("tiptapToSlack cards", () => {
 
     expect(SLACK_MAX_CARDS).toBe(4);
     expect(cards).toHaveLength(SLACK_MAX_CARDS + 1);
-    expect(result.blocks.at(-2)).toEqual({
+    expect(result.blocks.at(-1)).toEqual({
       type: "rich_text",
       elements: [
         {
@@ -500,7 +489,6 @@ describe("tiptapToSlack cards", () => {
         },
       ],
     });
-    expect(result.blocks.at(-1)).toEqual(FOOTER);
   });
 
   it("drops images, glyphs and native tables in safe blocks", () => {
@@ -522,7 +510,6 @@ describe("tiptapToSlack cards", () => {
           },
         ],
       },
-      FOOTER,
     ]);
     expect(JSON.stringify(result.blocks)).not.toContain(GLYPHS);
   });

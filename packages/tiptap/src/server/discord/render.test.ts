@@ -21,10 +21,10 @@ const ASSETS = "https://api.reintersect.com/connect/view/cn_1/k3y/assets";
 const ADA = "123456789012345678";
 const BO = "223456789012345678";
 
-const FOOTER = `-# [View in full on Reintersect](<${VIEW_URL}>)`;
 const LOSSY_FOOTER = `-# Some of this only renders in Reintersect · [View in full](<${VIEW_URL}>)`;
 
-const message = (body: string, footer = FOOTER) => `${body}\n\n${footer}`;
+const message = (body: string, footer?: string) =>
+  footer === undefined ? body : `${body}\n\n${footer}`;
 
 const render = (content: JSONContent, title?: JSONContent) =>
   tiptapToDiscord({ type: "posts", content, title, viewUrl: VIEW_URL });
@@ -432,15 +432,19 @@ describe("tiptapToDiscord", () => {
       ].map((cells) => ({ type: "tableRow", content: cells })),
     };
 
-    expect(render(documentNode([poll, table])).content).toBe(
+    const result = render(documentNode([poll, table]));
+
+    expect(result.content).toBe(
       message(
         [
           "-# Poll · Choose one answer\n**Which day do we launch?**\n- Thursday\n- Friday",
           "-# Voting happens in Reintersect. Reply in this thread to share your pick.",
           `\`\`\`\nOwner | Plan\n${"-".repeat(5)}-+-${"-".repeat(13)}\nFabia | Ship Thursday\nBo    |\n\`\`\``,
         ].join("\n\n"),
+        LOSSY_FOOTER,
       ),
     );
+    expect(result.lossy).toBe(true);
   });
 
   it("renders an app block as its linked title over its summary", () => {

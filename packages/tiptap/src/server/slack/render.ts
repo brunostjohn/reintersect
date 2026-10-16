@@ -50,14 +50,12 @@ const titlePiece = (title: JSONContent | undefined, context: SlackRenderContext)
     }),
   );
 
-const footerBlock = (viewUrl: string, lossy: boolean): SlackContextBlock => ({
+const footerBlock = (viewUrl: string): SlackContextBlock => ({
   type: "context",
   elements: [
     {
       type: "mrkdwn",
-      text: lossy
-        ? `Some of this only renders in Reintersect · ${mrkdwnLink(viewUrl, "View in full")}`
-        : mrkdwnLink(viewUrl, "View in full on Reintersect"),
+      text: `Some of this only renders in Reintersect · ${mrkdwnLink(viewUrl, "View in full")}`,
     },
   ],
 });
@@ -92,16 +90,12 @@ export const tiptapToSlack = ({
   const fallback = Array.isNonEmptyReadonlyArray(plan.fallback)
     ? Array.join(plan.fallback, "\n")
     : EMPTY_TEXT;
+  const lossy =
+    plan.truncated || plan.whyDropped || Array.isNonEmptyReadonlyArray(unsupportedNodes);
 
   return {
     text: clipEscapedMrkdwn(fallback, SLACK_FALLBACK_TEXT_CHARS),
-    blocks: [
-      ...blocks,
-      footerBlock(
-        viewUrl,
-        plan.truncated || plan.whyDropped || Array.isNonEmptyReadonlyArray(unsupportedNodes),
-      ),
-    ],
+    blocks: [...blocks, ...(lossy ? [footerBlock(viewUrl)] : [])],
     truncated: plan.truncated,
     unsupportedNodes,
   };

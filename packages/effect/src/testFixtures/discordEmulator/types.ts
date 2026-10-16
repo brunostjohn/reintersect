@@ -102,6 +102,11 @@ export interface EmulatedDiscordAttachment {
   readonly size: number;
 }
 
+export interface EmulatedDiscordAttachmentDescriptor {
+  readonly id: string | number;
+  readonly filename?: string;
+}
+
 export interface EmulatedDiscordAllowedMentions {
   readonly parse: ReadonlyArray<string>;
   readonly users: ReadonlyArray<string>;

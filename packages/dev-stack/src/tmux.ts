@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { createStackEnvironment } from "#environment";
 import { readCommand, runCommand } from "#process";
 import {
   type ActiveStackRuntime,
@@ -24,25 +25,30 @@ const tmuxCommandError = (operation: TmuxOperation, target: string) =>
     tmuxFailure(operation, target, error.message),
   );
 
-const tmuxEnvironment = (runtime: StackRuntime, lease: StackLease, ownershipToken: string) => [
-  `REINTERSECT_STACK_OWNERSHIP_TOKEN=${ownershipToken}`,
-  `REINTERSECT_STACK_STATE_DIRECTORY=${runtime.stateDirectory}`,
-  `REINTERSECT_STACK_WORKTREE=${lease.worktreePath}`,
-  ...(runtime.environment.PWA_DEV ? [`PWA_DEV=${runtime.environment.PWA_DEV}`] : []),
-];
-
 interface CreateTmuxSessionOptions {
   readonly lease: StackLease;
   readonly ownershipToken: string;
   readonly runtime: StackRuntime;
 }
 
+const tmuxEnvironment = ({ runtime, lease, ownershipToken }: CreateTmuxSessionOptions) => {
+  const nodeExtraCaCerts = createStackEnvironment(lease, runtime.environment).NODE_EXTRA_CA_CERTS;
+
+  return [
+    `REINTERSECT_STACK_OWNERSHIP_TOKEN=${ownershipToken}`,
+    `REINTERSECT_STACK_STATE_DIRECTORY=${runtime.stateDirectory}`,
+    `REINTERSECT_STACK_WORKTREE=${lease.worktreePath}`,
+    ...(nodeExtraCaCerts === undefined ? [] : [`NODE_EXTRA_CA_CERTS=${nodeExtraCaCerts}`]),
+    ...(runtime.environment.PWA_DEV ? [`PWA_DEV=${runtime.environment.PWA_DEV}`] : []),
+  ];
+};
+
 export const createTmuxSession = Effect.fn("devStack.createTmuxSession")(function* ({
   lease,
   ownershipToken,
   runtime,
 }: CreateTmuxSessionOptions) {
-  const environmentArgs = tmuxEnvironment(runtime, lease, ownershipToken).flatMap((value) => [
+  const environmentArgs = tmuxEnvironment({ lease, ownershipToken, runtime }).flatMap((value) => [
     "-e",
     value,
   ]);
@@ -114,6 +120,8 @@ export const startTmuxPane = Effect.fn("devStack.startTmuxPane")(function* ({
   profiles,
   runtime,
 }: StartTmuxPaneOptions) {
+  const nodeExtraCaCerts = createStackEnvironment(lease, runtime.environment).NODE_EXTRA_CA_CERTS;
+
   yield* runCommand({
     command: "tmux",
     args: [
@@ -126,6 +134,7 @@ export const startTmuxPane = Effect.fn("devStack.startTmuxPane")(function* ({
       "/usr/bin/env",
       "-C",
       runtime.cwd,
+      ...(nodeExtraCaCerts === undefined ? [] : [`NODE_EXTRA_CA_CERTS=${nodeExtraCaCerts}`]),
       "pnpm",
       "stack",
       "dev",

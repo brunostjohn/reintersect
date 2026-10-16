@@ -122,6 +122,18 @@ describe("portable Connect stories", () => {
     await renderStory(story);
   });
 
+  it("keeps the Connect logo fallback visible while its image loads and after failure", async () => {
+    const { container } = await renderStory(composed.connectPeerLogo.BrokenImageFallsBack);
+    const image = container.querySelector("img");
+
+    expect(image).not.toBeNull();
+    expect(image?.classList.contains("invisible")).toBe(true);
+    image?.dispatchEvent(new Event("error"));
+    await tick();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[data-face]")?.textContent?.trim()).toBe("RO");
+  });
+
   it("renders viewer replies with the external author subtitle and the decision", async () => {
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(800);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);

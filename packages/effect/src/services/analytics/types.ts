@@ -2344,6 +2344,12 @@ export interface BackendAnalyticsEventProperties {
     direction: "inbound" | "outbound";
     peer_kind: ConnectPeerKind;
   };
+  connect_message_media_mirrored: {
+    target_connection_id: string;
+    peer_kind: "discord";
+    operation: "insert" | "update";
+    image_count: number;
+  };
   connect_decision_card_posted: {
     target_connection_id: string;
     peer_kind: ConnectPeerKind;

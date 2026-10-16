@@ -59,7 +59,8 @@ const linkHref = ({ marks }: JSONContent) =>
 export const isFileLine = (node: JSONContent, href: string) =>
   pipe(onlyText(node), Option.flatMap(linkHref), Option.contains(href));
 
-const isUpload = ({ type }: JSONContent) => Array.contains(UPLOAD_NODE_TYPES, type ?? "");
+const isUpload = ({ type, attrs }: JSONContent) =>
+  Array.contains(UPLOAD_NODE_TYPES, type ?? "") && Predicate.isString(attrs?.id);
 
 export interface InboundLines {
   readonly originUrl: Option.Option<string>;

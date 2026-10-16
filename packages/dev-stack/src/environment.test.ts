@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { Effect, Exit, Schema } from "effect";
+import { resolveUserHome } from "portless";
 import { describe, expect, it } from "vitest";
 import {
   createE2eEnvironment,
@@ -61,12 +63,36 @@ describe("stack environment", () => {
     expect(environment.STACK_ZERO_URL).toBe(`${dashboard}/__zero`);
     expect(environment.ZERO_CACHE_URL).toBe("http://127.0.0.1:20213");
     expect(environment.PORTLESS_LAN).toBe("0");
+    expect(environment.NODE_EXTRA_CA_CERTS).toBeUndefined();
     expect(environment.VITE_SANDBOX_PREVIEW).toBe("true");
     expect(environment.VITE_STACK_BACKEND_URL).toBe(`${dashboard}/__api`);
     expect(environment.VITE_STACK_DASHBOARD_URL).toBe(dashboard);
     expect(environment.VITE_STACK_MEILISEARCH_URL).toBe(`${dashboard}/__search`);
     expect(environment.VITE_STACK_ZERO_URL).toBe(`${dashboard}/__zero`);
     expect(environment.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS).toBe(".previews.reintersect.com");
+  });
+
+  it("trusts the Portless CA for local HTTPS while preserving explicit CA configuration", () => {
+    const defaultLocal = createStackEnvironment(lease, {});
+    const local = createStackEnvironment(lease, { PORTLESS_STATE_DIR: "/tmp/portless-state" });
+    const explicit = createStackEnvironment(lease, {
+      PORTLESS_STATE_DIR: "/tmp/portless-state",
+      NODE_EXTRA_CA_CERTS: "/custom/ca.pem",
+    });
+    const sandbox = createStackEnvironment(lease, {
+      NODE_EXTRA_CA_CERTS: "/custom/ca.pem",
+      STACK_PUBLIC_BACKEND_URL: "https://20200-backend-reintersect-abcdef.previews.reintersect.com",
+      STACK_PUBLIC_DASHBOARD_URL:
+        "https://20202-dashboard-reintersect-abcdef.previews.reintersect.com",
+      STACK_PUBLIC_ZERO_URL: "https://20213-zero-reintersect-abcdef.previews.reintersect.com",
+    });
+
+    expect(defaultLocal.NODE_EXTRA_CA_CERTS).toBe(
+      join(resolveUserHome({ env: {} }), ".portless", "ca.pem"),
+    );
+    expect(local.NODE_EXTRA_CA_CERTS).toBe("/tmp/portless-state/ca.pem");
+    expect(explicit.NODE_EXTRA_CA_CERTS).toBe("/custom/ca.pem");
+    expect(sandbox.NODE_EXTRA_CA_CERTS).toBe("/custom/ca.pem");
   });
 
   it.each([

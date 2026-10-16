@@ -283,27 +283,83 @@ describe("Discord emulator webhooks", () => {
     }).pipe(Effect.provide(DiscordEmulatorTestLayer)),
   );
 
-  it.scoped("keeps uploaded files as attachments", () =>
+  it.scoped("retains, replaces, and clears webhook attachments on edit", () =>
     Effect.gen(function* () {
       const emulator = yield* DiscordEmulator;
 
       const { channels } = yield* seedDiscordEmulatorGuild;
 
-      const { rest, route } = yield* webhookIn(channels.launch.id);
+      const { rest, route, messageRoute } = yield* webhookIn(channels.launch.id);
 
-      yield* rest.post({
-        route,
+      const created = yield* Effect.flatMap(
+        rest.post({
+          route,
+          authorization: "",
+          query: { wait: true },
+          body: { username: "Ada Lovelace" },
+          files: [{ name: "plan.txt", data: Buffer.from("ship"), contentType: "text/plain" }],
+        }),
+        Schema.decodeUnknown(DiscordCreatedMessageSchema),
+      );
+
+      const [original] = yield* emulator.webhookMessages(channels.launch.id);
+      const originalAttachment = original?.attachments[0];
+
+      if (originalAttachment === undefined) throw new Error("Expected the initial attachment");
+
+      yield* rest.patch({
+        route: messageRoute(created.id),
         authorization: "",
-        query: { wait: true },
-        body: { username: "Ada Lovelace" },
-        files: [{ name: "plan.txt", data: Buffer.from("ship"), contentType: "text/plain" }],
+        body: { content: "Still attached" },
       });
 
-      const [message] = yield* emulator.webhookMessages(channels.launch.id);
+      const retained = yield* emulator.message(channels.launch.id, created.id);
 
-      expect(message.attachments).toMatchObject([
-        { filename: "plan.txt", size: 4, contentType: Option.some("text/plain") },
+      expect(Option.map(retained, ({ attachments }) => attachments)).toStrictEqual(
+        Option.some([originalAttachment]),
+      );
+
+      yield* rest.patch({
+        route: messageRoute(created.id),
+        authorization: "",
+        body: {
+          content: "Keep both",
+          attachments: [{ id: originalAttachment.id }, { id: 0, filename: "added.txt" }],
+        },
+        files: [{ name: "added.txt", data: Buffer.from("more"), contentType: "text/plain" }],
+      });
+
+      const [withBoth] = yield* emulator.webhookMessages(channels.launch.id);
+
+      expect(withBoth?.attachments).toMatchObject([
+        originalAttachment,
+        { filename: "added.txt", size: 4, contentType: Option.some("text/plain") },
       ]);
+
+      yield* rest.patch({
+        route: messageRoute(created.id),
+        authorization: "",
+        body: { attachments: [{ id: 0, filename: "replacement.txt" }] },
+        files: [{ name: "replacement.txt", data: Buffer.from("new"), contentType: "text/plain" }],
+      });
+
+      const replaced = yield* emulator.message(channels.launch.id, created.id);
+
+      expect(Option.map(replaced, ({ attachments }) => attachments)).toMatchObject(
+        Option.some([
+          { filename: "replacement.txt", size: 3, contentType: Option.some("text/plain") },
+        ]),
+      );
+
+      yield* rest.patch({
+        route: messageRoute(created.id),
+        authorization: "",
+        body: { attachments: [] },
+      });
+
+      const cleared = yield* emulator.message(channels.launch.id, created.id);
+
+      expect(Option.map(cleared, ({ attachments }) => attachments)).toStrictEqual(Option.some([]));
     }).pipe(Effect.provide(DiscordEmulatorTestLayer)),
   );
 });

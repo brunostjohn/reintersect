@@ -1,10 +1,11 @@
 import type { DiscordReplyTarget } from "@reintersect/tiptap/server";
 import type { DiscordDeliveryContext, DiscordOutgoing } from "#connect/discord/types";
 import { PrismaService } from "@reintersect/database";
-import { DiscordConnect } from "@reintersect/effect/services";
+import { DiscordApi, DiscordConnect } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Effect, Option, pipe } from "effect";
 import { isDiscordMessageGone } from "#connect/discord/botMessage";
+import { captureDiscordMedia } from "#connect/discord/mediaAnalytics";
 import { discordReplyingTo, renderDiscordOutgoing, sendOrStandIn } from "#connect/discord/render";
 import { discordMessageThreadId, withUnarchivedThread } from "#connect/discord/threads";
 import { DISCORD_WEBHOOK_REPLACED_CODE } from "#connect/discord/types";
@@ -85,23 +86,27 @@ export const editDiscordMirror = Effect.fn("connect.discord.editMirror")(functio
   const location = { chatMessageId: row.messageId, chatThreadId: row.chatThreadId };
   const threadId = discordMessageThreadId(context, location);
   const edited = yield* withPeerWebhook(context, (webhook) =>
-    sendOrStandIn(rendering, ({ content, allowedMentionUserIds }) =>
+    sendOrStandIn(rendering, ({ content, allowedMentionUserIds, files }) =>
       discord
         .editWebhookMessage({
           webhook,
           messageId: row.messageId,
           threadId: Option.getOrUndefined(threadId),
           content,
+          files,
+          embeds: [],
+          flags: DiscordApi.MessageFlags.SuppressEmbeds,
+          attachments: [],
           allowedMentions: { users: allowedMentionUserIds },
         })
-        .pipe(withUnarchivedThread(threadId)),
+        .pipe(withUnarchivedThread(threadId), Effect.as(files.length)),
     ),
   ).pipe(
-    Effect.as(true),
-    Effect.catchIf(isDiscordMessageGone, () => Effect.succeed(false)),
+    Effect.asSome,
+    Effect.catchIf(isDiscordMessageGone, () => Effect.succeedNone),
   );
 
-  if (!edited) {
+  if (Option.isNone(edited)) {
     const replaced = yield* isFromReplacedWebhook({
       peerId: context.targetPeer.id,
       replicaId: row.id,
@@ -116,6 +121,7 @@ export const editDiscordMirror = Effect.fn("connect.discord.editMirror")(functio
     data: { contentHash: rendering.hash },
     select: { id: true },
   });
+  yield* captureDiscordMedia({ context, imageCount: edited.value });
   yield* Effect.transposeMapOption(
     Option.all({ threadId: Option.fromNullable(row.chatThreadId), name: rendering.threadName }),
     ({ threadId: thread, name }) => renameOwnThread({ context, threadId: thread, name }),

@@ -249,7 +249,6 @@ describe("DiscordApplier stand-ins", () => {
       expect(standIn?.content).toContain(
         `message=${commentId}&from=discord_card#chat-${commentId}>)`,
       );
-      expect(standIn?.content).toContain(`message=${commentId}#chat-${commentId}>)`);
       expect(standIn?.content).not.toContain("(empty)");
       expect(edited).toEqual(ApplyOutcome.delivered());
       expect(message?.id).toBe(standIn?.id);

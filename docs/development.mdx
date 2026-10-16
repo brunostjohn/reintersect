@@ -16,6 +16,14 @@ share app on the host in a detached, worktree-owned tmux session. The command wa
 prints every safe endpoint and log command, then returns to the shell. Watcher exit leaves
 infrastructure and the retained tmux pane available for diagnosis.
 
+`pnpm stack sync` restores missing infrastructure containers from their retained volumes before
+applying database changes. It does not run the seed.
+
+Host stack commands and detached tmux watchers trust Portless's public root certificate through
+`NODE_EXTRA_CA_CERTS`. The path follows `PORTLESS_STATE_DIR`, or Portless's per-user state directory
+when that override is unset. A `NODE_EXTRA_CA_CERTS` value supplied by the shell takes precedence;
+sandbox-preview mode does not synthesize a local Portless CA path.
+
 ```sh
 pnpm stack status --json
 pnpm stack start

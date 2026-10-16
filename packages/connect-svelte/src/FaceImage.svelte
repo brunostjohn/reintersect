@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import { cn } from "@reintersect/ui/utils";
 
   interface Props {
@@ -16,6 +17,13 @@
   let loadedSrc = $state<string | null>(null);
 
   const imageSrc = $derived(src && src !== failedSrc ? src : null);
+
+  const settleCompletedImage: Attachment<HTMLImageElement> = (image) => {
+    if (imageSrc === null || !image.complete) return;
+    if (image.naturalWidth > 0) loadedSrc = imageSrc;
+    else failedSrc = imageSrc;
+  };
+
   const fallbackVisible = $derived(imageSrc === null || loadedSrc !== imageSrc);
   const faceClass = $derived(
     cn(
@@ -37,9 +45,13 @@
       {sizes}
       decoding="async"
       draggable="false"
-      class="relative aspect-square size-full rounded-[inherit] object-cover"
+      class={cn(
+        "relative aspect-square size-full rounded-[inherit] object-cover",
+        loadedSrc !== imageSrc && "invisible",
+      )}
       onload={() => (loadedSrc = imageSrc)}
       onerror={() => (failedSrc = imageSrc)}
+      {@attach settleCompletedImage}
     >
   {/if}
 {/snippet}

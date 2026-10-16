@@ -26,11 +26,24 @@ export const MessageBody = Schema.Struct({
   messageReference: nullable(MessageReferenceBody).pipe(Schema.fromKey("message_reference")),
 });
 
-export const MessageEditBody = Schema.Struct({
+const messageEditFields = {
+  flags: nullable(Schema.Number),
   content: nullable(Schema.String),
   embeds: nullable(Schema.Array(Schema.Unknown)),
   components: nullable(Schema.Array(Schema.Unknown)),
   allowedMentions: nullable(AllowedMentionsBody).pipe(Schema.fromKey("allowed_mentions")),
+};
+
+const AttachmentEditBody = Schema.Struct({
+  id: Schema.Union(Schema.String, Schema.Number),
+  filename: Schema.optional(Schema.String),
+});
+
+export const MessageEditBody = Schema.Struct(messageEditFields);
+
+export const WebhookMessageEditBody = Schema.Struct({
+  ...messageEditFields,
+  attachments: Schema.optionalWith(Schema.Array(AttachmentEditBody), { as: "Option" }),
 });
 
 export const WebhookExecuteBody = Schema.Struct({

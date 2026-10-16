@@ -1854,7 +1854,8 @@ the layer build.
   | Dispatch | Op | Event id |
   | --- | --- | --- |
   | `MESSAGE_CREATE` | `insert` | `d:create:<messageId>` |
-  | `MESSAGE_UPDATE` with `edited_timestamp` | `update` | `d:update:<messageId>:<edited_timestamp>` |
+  | `MESSAGE_UPDATE` with `embeds`, including partial updates | `update` | `d:refresh:<messageId>:<seq>` |
+  | Other `MESSAGE_UPDATE` with `edited_timestamp` | `update` | `d:update:<messageId>:<edited_timestamp>` |
   | `MESSAGE_DELETE`, and each id of `MESSAGE_DELETE_BULK` | `delete` | `d:delete:<messageId>` |
   | `MESSAGE_REACTION_ADD`, `_REMOVE`, `_REMOVE_ALL`, `_REMOVE_EMOJI` | `update` | `d:react:<messageId>:<user or all>:<emoji id, name or all>:<add or remove>:<seq>` |
   | `THREAD_CREATE` | `update` | `d:thread_create:<threadId>` |
@@ -1866,7 +1867,9 @@ the layer build.
   reply messages (types 0 and 19) from people are routed: our bot, our app's messages, webhooks
   (ours included), other bots, system messages, private threads, obfuscated channels, our own
   reactions and threads our bot or app created are dropped. Forum posts our webhook creates are not
-  dropped here; the inbound applier recognises them as echoes.
+  dropped here; the inbound applier recognises them as echoes. Partial embed updates may omit
+  the author and edit time; the worker requires an existing live mirror from that source peer,
+  fetches the complete current message and checks its author and type before applying the update.
 - **Lifecycle and roster events** skip the ingest. `GUILD_DELETE` (not an outage) revokes every
   installation for that server with `revokeChatInstallation("guild_removed")`, and `CHANNEL_DELETE`
   pauses the peer with `pauseChatPeer("channel_deleted")`; both expire the peer cache. Member, role,
@@ -1916,18 +1919,27 @@ thread started, thread renamed, thread deleted, or ignored with a reason) and wr
   (`mentionedChatPeople`, shared with Slack). Someone who left, a bot or an unknown user stays
   `@name` text. Roles become `@role name` (one roles read, only when a role is mentioned), channels
   `#name` (at most ten lookups), and a custom emoji a workspace emoji with the same name, otherwise
-  `:name:`.
+  `:name:`. Discord `image` embeds and the image thumbnail supplied with `gifv` embeds
+  become remote inline images; a standalone provider link is removed only when its media is
+  represented. The Klipy `gifv` thumbnail is animated WebP. Ordinary webpage preview images,
+  suppressed embeds and spoiler content are not promoted. These URLs remain remote references.
+  Late embed updates refresh the existing message without replacing missing payload fields with
+  empty values. Edits regenerate remote previews while retaining copied uploads, so removed or
+  suppressed previews disappear without duplicating images.
 - **Author** (`actors.ts`). The external actor is upserted on `(sourcePeerId, Discord user id)` from
   the message's `author` and `member`: the server nickname, then the global name, then the
   username, and the server avatar, then the user avatar. It is refreshed only when member data is
   present and changed, with no REST call, and the roster row is joined or refreshed and linked to
   it.
-- **Files** (`files.ts`). Discord CDN links expire within a day, so each attachment is copied right
-  away, four at a time, into a `Pending` `FileUpload` owned like Slack's, at most 25 MiB
+- **Files** (`files.ts`). Videos remain filename links to the original Discord message, without
+  downloading, uploading or creating a `FileUpload`. Discord CDN links expire within a day, so
+  other non-spoiler attachments are copied right away, four at a time, into a `Pending` `FileUpload` owned like Slack's, at most 25 MiB
   (`DISCORD_CONNECT_FILE_MAX_BYTES`) and 25 seconds each, from Discord CDN hosts only; an expired
   link is refreshed by reading the message again. A larger file becomes "{name} is too large to
   copy. Open it on Discord." linked to the message, and a failed one "{name} couldn't be copied.
   Open it on Discord." (`connect_discord_file_*`). A storage failure is retryable.
+  Uploads pass the bounded file bytes to storage so the SDK computes the checksum before sending;
+  streamed checksum trailers were rejected by storage with `BadDigest`.
 - **Reactions** (`inboundReactions.ts`). A Unicode reaction becomes a reaction row by the reactor's
   external actor, keyed `discord:<peerId>:<messageId>:<userId>:<emoji>`; a custom emoji maps to the
   workspace emoji with the same name or is skipped (`custom_emoji`). Removing all reactions, or all
@@ -1954,9 +1966,30 @@ which go through the same delivery policy.
 - **Rendering** (`render.ts`). The sanitized document becomes one Discord message with
   `tiptapToDiscord` (`@reintersect/tiptap/server`, see [tiptap: Discord rendering](/packages/tiptap#discord-rendering)):
   Discord markdown cut at a block boundary under about 1,850 characters, every reference or file a
-  one-line link (images, files and videos link to the keyed viewer asset route, which stays a
-  per-file capability URL), and the footer "View in full on Reintersect" to the conversation's viewer
-  URL, with `?from=discord_card` on card links.
+  one-line link unless attached natively. A viewer footer appears only for truncated or unsupported
+  content, including polls; fully represented messages have no footer. Card links carry
+  `?from=discord_card`.
+- **Native media** (`media.ts`). Authorized uploaded images become webhook attachments, up to ten
+  files and 10 MiB of actual bytes per message. URL-based images and GIFs use the same attachment
+  budget: `LinkFetcher` validates the remote destination and redirects before downloading image
+  bytes for the webhook upload. This gives Discord's attachment presentation without a rich card.
+  Nodes carrying a file id must still pass viewer authorization and never fall back to their `src`.
+  Edits replace or clear attachments and clear earlier image embeds. Videos remain viewer links
+  without downloading bytes or waiting for Mux processing.
+  Uploaded image downloads have a 15-second deadline. Every redirect hop is scoped for cleanup,
+  and HTTP URL tracing is disabled because the asset and storage URLs carry access credentials.
+  Timeouts, transport errors and upstream
+  429/5xx failures retry the delivery before any Discord write, preserving existing attachments
+  during edits. Missing, oversized or non-media downloads keep their viewer links. Attachment
+  filenames use ASCII letters, digits and hyphens in their basename so Discord does not rewrite
+  it during upload. They retain their extension and include a 128-bit SHA-256 prefix of the uploaded bytes
+  (and the source URL for remote images),
+  so retry recovery distinguishes same-name, same-size replacement media without internal ids. Only
+  successfully attached nodes are removed from the text; attachment-only messages have no
+  placeholder text. Discord payload refusals fall back to the viewer stand-in. After the replica
+  is recorded, `connect_message_media_mirrored` captures insert/update and image counts
+  without filenames, URLs or content. Subject lookup and analytics capture are best-effort and
+  cannot interrupt delivery or a subsequent thread rename.
 - **Posts.** Every message goes through the peer's webhook (`executeWebhook`, `wait=true`, the
   `SUPPRESS_EMBEDS` flag) as its author: `username` from `discordUsername` (`names.ts`: the name, or
   "Name · Workspace" while two or more Reintersect workspaces share the connection, with `@ # :` and
@@ -1975,8 +2008,8 @@ which go through the same delivery policy.
   Discord actors renders as `<@id>` and pings that person. The first Reintersect reply in a
   Discord-started conversation also pings the anchor's author through its "Replying to" line, unless
   someone from outside the channel already replied there.
-- **Edits and deletes.** An edit compares the hash of the rendered content and thread name
-  (`unchanged`), edits the webhook message (`remote_missing` on 10008) and renames the thread when
+- **Edits and deletes.** An edit compares the hash of the rendered content, attached file ids and names, and thread name
+  (`unchanged`), replaces or clears its attachments and image embeds, edits the webhook message (`remote_missing` on 10008) and renames the thread when
   the bot or the webhook owns it. An archived thread (50083) is unarchived and the edit retried once;
   a locked one is `skipped: thread_locked`. A delete sets `retractedAt` and deletes every mirrored
   message of the object and its descendants, newest first.
@@ -1990,11 +2023,12 @@ which go through the same delivery policy.
 - **Echo adoption** (`reconcile.ts`). A retry whose attempt may already have posted (`mayHavePosted`
   keeps `attemptStartedAt`) reads the thread's or channel's messages since a minute before the
   attempt (for a forum post, the starters of up to ten active threads in the forum) and adopts one
-  from our webhook with the same username and content, else posts. Bot cards match on the bot author
+  from our webhook with the same username, content, attachment filenames/sizes, excluding messages
+  already assigned to a replica, else posts. Bot cards match on the bot author
   and the first embed's title and description. Because that read asks Discord directly, the retry
   runs after the ordinary backoff, a few seconds, and the lane is never held for the lease. The
-  match is by author and content, not by a nonce, so two identical messages from one person inside
-  the window can be told apart only by their order.
+  match has no nonce, so identical unrecorded messages from one person inside the window remain
+  ambiguous. Recorded replicas are never adopted for another object.
 - **Reactions** (`connect/reactions/discord.ts`). The bot holds one reaction per Unicode emoji that a
   member reaction on any Reintersect copy carries, plus 👀 on an acknowledged anchor and ✅ on a
   resolved one; custom emoji never cross. Removing one reads the message and takes back only the

@@ -5,9 +5,14 @@ import type {
   Prisma,
 } from "@reintersect/database/generatedClient";
 import type { JSONContent } from "@tiptap/core";
+import { HttpClient, HttpClientResponse } from "@effect/platform";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { AgentEnvironmentEncryption, DiscordConnect } from "@reintersect/effect/services";
+import {
+  AgentEnvironmentEncryption,
+  DiscordConnect,
+  LinkFetcher,
+} from "@reintersect/effect/services";
 import {
   DiscordEmulatorTestLayer,
   seedDiscordEmulatorGuild,
@@ -45,7 +50,24 @@ export const DiscordEncryptionTestLayer = AgentEnvironmentEncryption.Default.pip
 );
 
 export const DiscordDeliveryTestLayer = DiscordApplier.DefaultWithoutDependencies.pipe(
-  Layer.provideMerge(Layer.mergeAll(DiscordEmulatorTestLayer, DiscordEncryptionTestLayer)),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      DiscordEmulatorTestLayer,
+      DiscordEncryptionTestLayer,
+      LinkFetcher.Default.pipe(
+        Layer.provideMerge(
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) =>
+              Effect.succeed(
+                HttpClientResponse.fromWeb(request, new Response(null, { status: 404 })),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ),
   Layer.provideMerge(CircleTimelineWriter.DefaultWithoutDependencies),
   Layer.provideMerge(createAllDbsLayer({ seed: true })),
 );

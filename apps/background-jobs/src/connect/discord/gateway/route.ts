@@ -112,15 +112,26 @@ const routed = ({ eventId, event, placement, route, data }: RoutedOptions): Disc
 const routeMessage = ({ dispatch, self, channel }: DiscordRouteOptions, op: "insert" | "update") =>
   pipe(
     Option.all({
-      message: Option.filter(decodeMessage(dispatch.d), (message) => isMirrored(message, self)),
+      message: Option.filter(
+        decodeMessage(dispatch.d),
+        (message) =>
+          isMirrored(message, self) ||
+          (op === "update" &&
+            Option.isSome(message.embeds) &&
+            Option.isNone(message.author) &&
+            Option.isNone(message.webhookId) &&
+            Option.isNone(message.applicationId)),
+      ),
       data: decodeRecord(dispatch.d),
       placement: Option.flatMap(channel, placementOf),
     }),
-    Option.bind("eventId", ({ message }) =>
-      op === "insert"
-        ? Option.some(`d:create:${message.id}`)
-        : Option.map(message.editedTimestamp, (edited) => `d:update:${message.id}:${edited}`),
-    ),
+    Option.bind("eventId", ({ message }) => {
+      if (op === "insert") return Option.some(`d:create:${message.id}`);
+      if (Option.isSome(message.embeds))
+        return Option.some(`d:refresh:${message.id}:${dispatch.s}`);
+
+      return Option.map(message.editedTimestamp, (edited) => `d:update:${message.id}:${edited}`);
+    }),
     Option.map(({ message, data, placement, eventId }) =>
       routed({
         eventId,
