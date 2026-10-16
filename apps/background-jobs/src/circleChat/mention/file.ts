@@ -1,7 +1,7 @@
 import type { CircleScope, PlacementFollowUps } from "#circleChat/types";
 import { newConversationRef } from "@reintersect/chat-structuring/contract";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Effect, Option, pipe, Schema } from "effect";
 import { PROVISIONAL_BELOW } from "#circleChat/constants";
 import { captureConversationsStartedBy } from "#circleChat/conversationStarted";
 import { applyPlacements } from "#circleChat/place/apply";
@@ -12,6 +12,11 @@ import { mentionRow } from "#circleChat/place/logRows";
 const MENTION_CONVERSATION = newConversationRef("mention");
 
 const NEW_MENTION_RULE = "mention:new";
+
+export class AgentMentionPlacementChangedError extends Schema.TaggedError<AgentMentionPlacementChangedError>()(
+  "AgentMentionPlacementChangedError",
+  { teamId: Schema.String, messageId: Schema.String },
+) {}
 
 interface MentionCandidate {
   readonly candidate: string;
@@ -135,13 +140,41 @@ export const fileAgentMention = Effect.fn("circleChat.mention.file")(function* (
     }),
   ]);
 
+  yield* db.messagePlacementLog.updateMany({
+    where: {
+      requestKey,
+      messageId,
+      pass: "mention",
+      role: "primary",
+      source: "structurer",
+      outcome: "stale",
+    },
+    data: { outcome: "logged" },
+  });
+
   const applied = yield* applyPlacements({
     teamId: circle.teamId,
     requestKey,
-    moves: [{ messageId, conversation }],
+    moves: [
+      { messageId, conversation, expected: { postId: message.postId, filing: message.filing } },
+    ],
     titleHints: new Map(),
     ctx,
   });
+  const placed = Array.findFirst(applied.messages, (entry) => entry.messageId === messageId);
+
+  if (
+    Option.exists(
+      placed,
+      ({ outcome, toPostId, filing }) =>
+        outcome === "stale" &&
+        toPostId === null &&
+        filing !== message.filing &&
+        (filing === "pending" || filing === "machine"),
+    )
+  ) {
+    return yield* new AgentMentionPlacementChangedError({ teamId: circle.teamId, messageId });
+  }
 
   yield* captureConversationsStartedBy({
     circle,
@@ -152,7 +185,7 @@ export const fileAgentMention = Effect.fn("circleChat.mention.file")(function* (
   });
 
   return pipe(
-    Array.findFirst(applied.messages, (placed) => placed.messageId === messageId),
+    placed,
     Option.flatMap(({ toPostId }) => Option.fromNullable(toPostId)),
     Option.map(
       (postId): FiledMention => ({

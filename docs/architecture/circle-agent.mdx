@@ -73,7 +73,8 @@ edit that keeps or removes a mention starts nothing, and a message never wakes i
 settings described in [Model setting](#model-setting). With no model connected, a direct mention
 gets a fixed reply asking them to connect one, and a follow-up without a mention gets nothing.
 
-**Presence.** While it reads, Reintersect joins the existing typing row for the scope, listed last
+**Presence.** Before resolving its model or loading context, Reintersect joins the existing typing
+row for the scope, listed last
 ("Maya and Reintersect are typing…"), and it leaves the row when the turn ends, including when it
 stays quiet.
 
@@ -195,7 +196,7 @@ commit.
   [Where the answer lands](#where-the-answer-lands)).
 - **An unfiled message that addresses Reintersect** can't start a turn yet, because
   `CircleAgentTurn.postId` is required. When `circle-agent` is on and the message doesn't cross a
-  connection, the send schedules `circle-chat-agent-mention` with its `reason` (2 seconds later,
+  connection, the send schedules `circle-chat-agent-mention` with its `reason` (immediately,
   8 attempts, idempotency key the message id) instead of a turn. A crossing one schedules no
   turn. The worker never re-reads the content for a mention; it records the reason on its span.
 - **Any other member message**, filed or not, gets the quiet `answer-reply-question` hint when it
@@ -209,9 +210,15 @@ commit.
 Reintersect's own replies never wake it: they're written by `circleAgentMutators.postReply`, never
 `circleChat.send`, and `circleAgentTrigger` answers only content a member wrote.
 
-The worker job (`apps/background-jobs/src/circleChat/mention/`) takes the circle's structuring
-lock, so it never races a placement pass; while a pass holds the lock it fails and BullMQ retries
-it. It then files the message, in this order:
+The worker job (`apps/background-jobs/src/circleChat/mention/`) does not take the circle's
+structuring Redis lock. Placement passes hold that lock across model calls, so waiting for it
+would delay an explicit mention and its typing indicator behind background work. Filing writes
+remain serialized by the team and post row locks in `applyStructuring`. Both model-backed
+placement and mention filing carry their input's expected `(filing, postId)` state. The mutation
+rejects changed groups before creating conversations, so an in-flight model cannot move a newly
+filed mention using an older snapshot. If another placement wins first, the mention uses its
+conversation; if it leaves the message unfiled, the mention job retries with the new state. The
+job files the message in this order:
 
 1. If a placement pass already filed it, it keeps that conversation.
 2. An inline reply joins its parent's conversation.

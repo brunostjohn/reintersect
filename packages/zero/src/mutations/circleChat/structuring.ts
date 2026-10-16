@@ -1,8 +1,8 @@
-import type { NewConversation } from "#mutations/circleChat/schemas";
-import type { PlacementLogContext } from "#mutations/circleChat/types";
+import type { NewConversation, StructuringPlacement } from "#mutations/circleChat/schemas";
+import type { CircleMessageRow, PlacementLogContext } from "#mutations/circleChat/types";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
-import { Array, Effect, HashSet, Option, Order } from "effect";
+import { Array, Effect, HashMap, HashSet, Option, Order } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException } from "#effect/errors";
 import { selectPlacementGroups } from "#mutations/circleChat/groups";
@@ -10,6 +10,62 @@ import { placeMessages, placementLogEntries } from "#mutations/circleChat/placem
 import { isSmallTalkTarget, newConversationKey } from "#mutations/circleChat/schemas";
 import { logPlacements } from "#mutations/circleChat/serverHooks";
 import { createChatConversation } from "#mutations/circleChat/surface";
+
+interface SelectCurrentPlacementsOptions {
+  readonly teamId: string;
+  readonly placements: ReadonlyArray<StructuringPlacement>;
+  readonly messages: ReadonlyArray<CircleMessageRow>;
+  readonly log: PlacementLogContext;
+}
+
+export const selectCurrentPlacements = Effect.fn("circleChat.selectCurrentPlacements")(function* ({
+  teamId,
+  placements,
+  messages,
+  log,
+}: SelectCurrentPlacementsOptions) {
+  const byId = HashMap.fromIterable(
+    Array.map(messages, (message) => [message.id, message] as const),
+  );
+  const groupId = (messageId: string) =>
+    HashMap.get(byId, messageId).pipe(
+      Option.flatMap((message) => Option.fromNullable(message.repliesToId)),
+      Option.filter((parentId) => HashMap.has(byId, parentId)),
+      Option.getOrElse(() => messageId),
+    );
+  const staleGroups = HashSet.fromIterable(
+    Array.filterMap(placements, ({ messageId, expected }) =>
+      Option.liftPredicate(
+        groupId(messageId),
+        () =>
+          expected !== undefined &&
+          !Option.exists(
+            HashMap.get(byId, messageId),
+            (message) =>
+              (message.postId ?? null) === expected.postId && message.filing === expected.filing,
+          ),
+      ),
+    ),
+  );
+  const [current, stale] = Array.partition(placements, ({ messageId }) =>
+    HashSet.has(staleGroups, groupId(messageId)),
+  );
+
+  yield* logPlacements(
+    Array.filterMap(stale, ({ messageId, conversation }) =>
+      Option.map(HashMap.get(byId, messageId), () => ({
+        ...log,
+        teamId,
+        messageId,
+        chosen: conversation,
+        filing: "machine" as const,
+        outcome: "stale" as const,
+      })),
+    ),
+  );
+
+  return { placements: current, staleIds: Array.map(stale, ({ messageId }) => messageId) };
+});
 
 interface CreateMachineConversationOptions {
   readonly teamId: string;

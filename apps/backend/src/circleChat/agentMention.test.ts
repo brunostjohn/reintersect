@@ -210,7 +210,7 @@ const withServer = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   );
 
 describe("chat mentions of Reintersect", () => {
-  it.effect("files an unfiled mention through the agent mention job", () =>
+  it.effect("immediately schedules filing an unfiled mention through the agent mention job", () =>
     withServer(
       Effect.gen(function* () {
         const messageId = yield* send({ content: MENTION_CONTENT });
@@ -224,9 +224,10 @@ describe("chat mentions of Reintersect", () => {
               triggeredByMemberId: BRUNO_MEMBER_ID,
               reason: "mention",
             },
-            options: expect.objectContaining({ delay: 2000, attempts: 8 }),
+            options: expect.objectContaining({ attempts: 8 }),
           }),
         ]);
+        expect((yield* jobsNamed("circle-chat-agent-mention"))[0]?.options.delay).toBeUndefined();
         expect(yield* jobsNamed("circle-agent-turn")).toEqual([]);
       }),
     ),

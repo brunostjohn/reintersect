@@ -5,6 +5,7 @@ import {
   ConversationPhaseSchema,
   ConversationStatusCauseSchema,
   Cuid2Schema,
+  MessageFilingSchema,
   ProactiveCaseSchema,
   ProactiveFeedbackSchema,
   StatusCardTaskSchema,
@@ -275,15 +276,25 @@ const definesEveryNewTarget = ({ targets, newConversations }: NewConversationTar
     );
   }) || "every new conversation needs a definition";
 
+const StructuringPlacementSchema = Schema.Struct({
+  messageId: Schema.String,
+  conversation: PlacementTargetSchema,
+  expected: Schema.optional(
+    Schema.Struct({ postId: Schema.NullOr(Schema.String), filing: MessageFilingSchema }),
+  ),
+});
+
+export type StructuringPlacement = typeof StructuringPlacementSchema.Type;
+
 export const ApplyStructuringArgsSchema = Schema.Struct({
   ...TeamScopedSchema,
   requestKey: Schema.String.pipe(Schema.nonEmptyString()),
   newConversations: Schema.Array(NewConversationSchema).pipe(
     Schema.maxItems(CIRCLE_CHAT_PLACEMENT_LIMIT),
   ),
-  placements: Schema.Array(
-    Schema.Struct({ messageId: Schema.String, conversation: PlacementTargetSchema }),
-  ).pipe(Schema.maxItems(CIRCLE_CHAT_PLACEMENT_LIMIT)),
+  placements: Schema.Array(StructuringPlacementSchema).pipe(
+    Schema.maxItems(CIRCLE_CHAT_PLACEMENT_LIMIT),
+  ),
   cardUpdates: Schema.Array(CardUpdateSchema).pipe(Schema.maxItems(CIRCLE_CHAT_PLACEMENT_LIMIT)),
   phaseChanges: Schema.Array(MachinePhaseChangeSchema).pipe(
     Schema.maxItems(CIRCLE_CHAT_PLACEMENT_LIMIT),

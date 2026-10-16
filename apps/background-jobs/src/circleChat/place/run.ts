@@ -137,7 +137,12 @@ const placeTargets = Effect.fn("circleChat.place.targets")(function* ({
     { concurrency: 3, discard: true },
   );
 
-  const moves = movesOf({ run: primary, decisions });
+  const moves = Array.filterMap(movesOf({ run: primary, decisions }), (move) =>
+    Option.map(
+      Array.findFirst(targets, ({ message }) => message.id === move.messageId),
+      ({ postId, filing }) => ({ ...move, expected: { postId, filing } }),
+    ),
+  );
   const followUpsFor = (settled: ReadonlyArray<AppliedMessage>) => ({
     ...placementFollowUps({
       pass,

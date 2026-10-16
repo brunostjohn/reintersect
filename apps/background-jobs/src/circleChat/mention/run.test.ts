@@ -8,10 +8,11 @@ import { PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatClientMutators, circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, createAllDbsLayer, runMutator } from "@reintersect/zero/test";
-import { Effect, Exit, Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
 import { type AgentMentionPayload, runAgentMention } from "#circleChat/mention/run";
+import { applyPlacements, machinePostId } from "#circleChat/place/apply";
 import { structuringLockId } from "#circleChat/place/circle";
 import { CircleChatSchedulingLive } from "#circleChat/schedulingLive";
 import { MemoryFeatureGateOverride } from "#memory/flag";
@@ -124,6 +125,50 @@ const scheduledTurns = Effect.gen(function* () {
 });
 
 describe("runAgentMention", () => {
+  it.effect.each(["new:stale", "smalltalk"])(
+    "rejects an in-flight model's stale %s placement after filing the mention",
+    (conversation) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const messageId = yield* send({ text: "@Reintersect check the deploy" });
+
+        yield* mention(messageId);
+
+        const message = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: messageId },
+          select: { postId: true, filing: true },
+        });
+        const requestKey = createId();
+        const applied = yield* applyPlacements({
+          teamId: ALL_HANDS_TEAM_ID,
+          requestKey,
+          moves: [{ messageId, conversation, expected: { postId: null, filing: "pending" } }],
+          titleHints: new Map(),
+          ctx: BRUNO_CTX,
+        });
+
+        expect(message).toEqual({ postId: expect.any(String), filing: "machine" });
+        expect(
+          yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+            where: { id: messageId },
+            select: { postId: true, filing: true },
+          }),
+        ).toEqual(message);
+        expect(applied.createdPostIds).toEqual([]);
+        expect(applied.messages).toMatchObject([{ messageId, outcome: "stale" }]);
+        expect(
+          yield* db.teamMessageBoardPost.findUnique({
+            where: { id: machinePostId(requestKey, "stale") },
+          }),
+        ).toBeNull();
+        expect(yield* scheduledTurns).toMatchObject([
+          { payload: { postId: message.postId, sourceReplyId: messageId, mode: "explicit" } },
+        ]);
+      }).pipe(withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
   it.effect(
     "files an unfiled mention into a new conversation, then hands the turn to the circle agent",
     () =>
@@ -255,20 +300,48 @@ describe("runAgentMention", () => {
   );
 
   it.effect(
-    "waits while a placement pass holds the circle",
+    "files and schedules an unfiled mention while a placement pass holds the circle",
+    () =>
+      Effect.gen(function* () {
+        const redis = yield* RedisClientService;
+        const db = yield* PrismaService;
+
+        const messageId = yield* send({ text: "@Reintersect anyone?" });
+
+        yield* redis.synchronizedMutex(structuringLockId(ALL_HANDS_TEAM_ID)).lock;
+
+        yield* mention(messageId);
+
+        const message = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: messageId },
+          select: { postId: true },
+        });
+
+        expect(message.postId).not.toBeNull();
+        expect(yield* scheduledTurns).toMatchObject([
+          { payload: { postId: message.postId, sourceReplyId: messageId, mode: "explicit" } },
+        ]);
+      }).pipe(Effect.scoped, withFlagOn, Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "schedules an already filed mention while a placement pass holds the circle",
     () =>
       Effect.gen(function* () {
         const redis = yield* RedisClientService;
 
-        const messageId = yield* send({ text: "@Reintersect anyone?" });
+        const parent = yield* send({ text: "pricing copy" });
+        const postId = yield* fileInto(parent);
+        const messageId = yield* send({ text: "@Reintersect draft it", postId });
 
-        yield* redis.synchronizedMutex(structuringLockId(ALL_HANDS_TEAM_ID)).unsafeLock;
+        yield* redis.synchronizedMutex(structuringLockId(ALL_HANDS_TEAM_ID)).lock;
+        yield* mention(messageId);
 
-        const exit = yield* Effect.exit(mention(messageId));
-
-        expect(Exit.isFailure(exit)).toBe(true);
-        expect(yield* scheduledTurns).toEqual([]);
-      }).pipe(withFlagOn, Effect.provide(testLayer)),
+        expect(yield* scheduledTurns).toMatchObject([
+          { payload: { postId, sourceReplyId: messageId, mode: "explicit" } },
+        ]);
+      }).pipe(Effect.scoped, withFlagOn, Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
 });

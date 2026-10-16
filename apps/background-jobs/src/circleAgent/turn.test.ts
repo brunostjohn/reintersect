@@ -15,9 +15,11 @@ import {
   ModelProvider,
   PrismaService,
   REINTERSECT_ORG_ID,
+  SANDBOX_ORG_ID,
   testPostId,
 } from "@reintersect/database";
 import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
+import { CIRCLE_AGENT_ACTOR_ID, typingRedisKey } from "@reintersect/effect/schema";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import {
@@ -120,6 +122,7 @@ interface HarnessOptions {
   readonly context?: Partial<CircleAgentLoadedContext>;
   readonly paused?: boolean;
   readonly accessLost?: boolean;
+  readonly loadContext?: Effect.Effect<CircleAgentLoadedContext, CircleAgentAccessLostError>;
   readonly resolveModel?: Effect.Effect<CircleAgentModelRoute, CircleAgentModelUnavailableError>;
   readonly runModel?: (
     options: RunCircleAgentModelOptions,
@@ -147,12 +150,14 @@ interface FakeRedisOptions {
   readonly held: Ref.Ref<HashSet.HashSet<string>>;
   readonly contended: Queue.Queue<string>;
   readonly typing: string[];
+  readonly typingKeys: string[];
 }
 
-const fakeRedis = ({ held, contended, typing }: FakeRedisOptions) => {
+const fakeRedis = ({ held, contended, typing, typingKeys }: FakeRedisOptions) => {
   const pipeline = {
-    zadd: () => {
+    zadd: (key: string) => {
       typing.push("show");
+      typingKeys.push(key);
 
       return pipeline;
     },
@@ -202,6 +207,7 @@ const harness = (options: HarnessOptions = {}) =>
     const waits = yield* Ref.make<ReadonlyArray<ScheduledWait>>([]);
 
     const typing: string[] = [];
+    const typingKeys: string[] = [];
     const record = (step: StepName) => Ref.update(steps, Array.append(step));
     const failFirstWrite = (method: WriteCall["method"]) =>
       Effect.when(
@@ -238,7 +244,7 @@ const harness = (options: HarnessOptions = {}) =>
                     reason: "member-inactive",
                   }),
                 )
-              : Effect.succeed({ ...CONTEXT, ...options.context }),
+              : (options.loadContext ?? Effect.succeed({ ...CONTEXT, ...options.context })),
           ),
         ),
       resolveModel: (request) =>
@@ -292,7 +298,7 @@ const harness = (options: HarnessOptions = {}) =>
       writesLayer,
       analyticsLayer,
       schedulingLayer,
-      fakeRedis({ held, contended, typing }),
+      fakeRedis({ held, contended, typing, typingKeys }),
     );
 
     return {
@@ -302,6 +308,7 @@ const harness = (options: HarnessOptions = {}) =>
         runCircleAgentCheckBackTurn({ checkBackId }).pipe(Effect.provide(layer)),
       routeRequests: Ref.get(routeRequests),
       typing: Effect.sync(() => Array.fromIterable(typing)),
+      typingKeys: Effect.sync(() => Array.fromIterable(typingKeys)),
       steps: Ref.get(steps),
       writes: Ref.get(writes),
       captures: Ref.get(captures),
@@ -348,6 +355,175 @@ const methodsOf = (writes: ReadonlyArray<WriteCall>) => Array.map(writes, ({ met
 
 const countOf = (steps: ReadonlyArray<StepName>, step: StepName) =>
   Array.length(Array.filter(steps, (current) => current === step));
+
+describe("runCircleAgentTurn early typing", () => {
+  it.effect.each([
+    { phase: "resolveModel", finish: "success" },
+    { phase: "loadContext", finish: "success" },
+    { phase: "resolveModel", finish: "interruption" },
+    { phase: "loadContext", finish: "interruption" },
+    { phase: "resolveModel", finish: "defect" },
+    { phase: "loadContext", finish: "defect" },
+  ] as const)(
+    "shows typing during $phase and clears after $finish",
+    ({ phase, finish }) =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+
+        const blocked = Deferred.succeed(started, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(
+            finish === "defect" ? Effect.die(new Error("startup failed")) : Effect.void,
+          ),
+        );
+        const agent = yield* harness({
+          resolveModel: phase === "resolveModel" ? blocked.pipe(Effect.as(ROUTE)) : undefined,
+          loadContext: phase === "loadContext" ? blocked.pipe(Effect.as(CONTEXT)) : undefined,
+        });
+        const payload = payloadFor();
+        const fiber = yield* agent.run(payload).pipe(Effect.fork);
+        yield* Deferred.await(started);
+
+        expect(yield* agent.typing).toEqual(["show"]);
+        expect(yield* agent.typingKeys).toEqual([
+          typingRedisKey({ kind: "post", postId: payload.postId }, CIRCLE_AGENT_ACTOR_ID),
+        ]);
+        expect(yield* turnRow(payload)).toMatchObject({ status: "pending" });
+        expect(HashSet.size(yield* agent.held)).toBe(1);
+        expect(countOf(yield* agent.steps, "runModel")).toBe(0);
+
+        if (finish === "interruption") {
+          yield* Fiber.interrupt(fiber);
+        } else {
+          yield* Deferred.succeed(release, undefined);
+          const exit = yield* Fiber.await(fiber);
+          expect(Exit.isSuccess(exit)).toBe(finish === "success");
+        }
+
+        expect(yield* agent.typing).toEqual(["show", "clear"]);
+        expect(HashSet.size(yield* agent.held)).toBe(0);
+        expect(yield* turnRow(payload)).toMatchObject({
+          status: finish === "success" ? "completed" : "pending",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect.each([null, "root-1"])(
+    "shows circle chat and conversation/thread typing before startup with root %s",
+    (threadRootId) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: testPostId(0) },
+          select: { teamId: true },
+        });
+        yield* db.teamMessageBoardPostComment.create({
+          data: { id: "reply-1", postId: testPostId(0), authorId: BRUNO_MEMBER_ID, content: {} },
+        });
+        yield* db.circleStreamEntry.create({
+          data: { id: "chat-entry-1", teamId: post.teamId, messageId: "reply-1", kind: "message" },
+        });
+        const started = yield* Deferred.make<void>();
+        const agent = yield* harness({
+          resolveModel: Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+        });
+        const fiber = yield* agent.run(payloadFor({ repliesToId: threadRootId })).pipe(Effect.fork);
+        yield* Deferred.await(started);
+
+        expect(yield* agent.typingKeys).toEqual([
+          typingRedisKey({ kind: "circle", teamId: post.teamId }, CIRCLE_AGENT_ACTOR_ID),
+          typingRedisKey(
+            threadRootId === null
+              ? { kind: "post", postId: testPostId(0) }
+              : { kind: "reply", postId: testPostId(0), commentId: threadRootId },
+            CIRCLE_AGENT_ACTOR_ID,
+          ),
+        ]);
+
+        yield* Fiber.interrupt(fiber);
+
+        expect(yield* agent.typing).toEqual(["show", "show", "clear", "clear"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect.each([
+    "wrong-post",
+    "wrong-circle",
+    "wrong-organization",
+    "disabled-membership",
+    "deactivated-member",
+  ] as const)(
+    "does not show circle chat typing for %s",
+    (scenario) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
+          where: { id: testPostId(0) },
+          select: { teamId: true },
+        });
+        const streamTeam = yield* Effect.if(
+          scenario === "wrong-circle" || scenario === "wrong-organization",
+          {
+            onTrue: () =>
+              db.team.create({
+                data: {
+                  name: "Other circle",
+                  slug: "other-circle",
+                  emoji: "💬",
+                  orgId: scenario === "wrong-organization" ? SANDBOX_ORG_ID : REINTERSECT_ORG_ID,
+                  teamMembers: { create: { memberId: BRUNO_MEMBER_ID, role: "member" } },
+                },
+                select: { id: true },
+              }),
+            onFalse: () => Effect.succeed({ id: post.teamId }),
+          },
+        );
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: "reply-1",
+            postId: scenario === "wrong-post" ? testPostId(1) : testPostId(0),
+            authorId: BRUNO_MEMBER_ID,
+            content: {},
+          },
+        });
+        yield* db.circleStreamEntry.create({
+          data: {
+            id: "chat-entry-1",
+            teamId: streamTeam.id,
+            messageId: "reply-1",
+            kind: "message",
+          },
+        });
+        yield* Effect.when(
+          db.teamMember.updateMany({
+            where: { teamId: post.teamId, memberId: BRUNO_MEMBER_ID },
+            data: { disabled: true },
+          }),
+          () => scenario === "disabled-membership",
+        );
+        yield* Effect.when(
+          db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: true } }),
+          () => scenario === "deactivated-member",
+        );
+        const agent = yield* harness({
+          accessLost: scenario === "disabled-membership" || scenario === "deactivated-member",
+        });
+
+        yield* agent.run(payloadFor());
+
+        expect(yield* agent.typingKeys).toEqual([
+          typingRedisKey({ kind: "post", postId: testPostId(0) }, CIRCLE_AGENT_ACTOR_ID),
+        ]);
+        expect(yield* agent.typing).toEqual(["show", "clear"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
 
 describe("runCircleAgentTurn endings", () => {
   it.effect(
@@ -498,6 +674,7 @@ describe("runCircleAgentTurn endings", () => {
         expect(yield* turnRow(payload)).toMatchObject({ outcome: "failed" });
         expect(writes[0]?.text).toContain(PAUSED_REPLY);
         expect(countOf(yield* h.steps, "runModel")).toBe(0);
+        expect(yield* h.typing).toEqual([]);
         expect((yield* h.captures)[0]?.properties).toMatchObject({
           failure_reason: "agents_paused",
         });
@@ -521,6 +698,7 @@ describe("runCircleAgentTurn endings", () => {
           outcome: "failed",
           failure_reason: "access_lost",
         });
+        expect(yield* h.typing).toEqual(["show", "clear"]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -573,6 +751,7 @@ describe("runCircleAgentTurn repeat safety", () => {
         expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
         expect(countOf(yield* h.steps, "runModel")).toBe(0);
         expect(countOf(yield* h.steps, "resolveModel")).toBe(0);
+        expect(yield* h.typing).toEqual([]);
         expect(captures.map(({ event }) => event)).toEqual([
           "circle_agent_turn_completed",
           "circle_agent_action_taken",
@@ -596,6 +775,7 @@ describe("runCircleAgentTurn repeat safety", () => {
         expect(yield* h.steps).toEqual(["findWorkspace"]);
         expect(yield* h.writes).toEqual([]);
         expect(yield* h.captures).toEqual([]);
+        expect(yield* h.typing).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -638,6 +818,7 @@ describe("runCircleAgentTurn repeat safety", () => {
         expect(yield* h.writes).toEqual([]);
         expect(countOf(yield* h.steps, "loadContext")).toBe(0);
         expect((yield* h.captures)[0]?.properties).toMatchObject({ outcome: "superseded" });
+        expect(yield* h.typing).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -896,6 +1077,7 @@ describe("runCircleAgentTurn thread lock", () => {
         ]);
         expect((yield* turnRow(second)).status).toBe("pending");
         expect(countOf(yield* h.steps, "runModel")).toBe(1);
+        expect(yield* h.typing).toEqual(["show"]);
 
         yield* Deferred.succeed(blocked.release, undefined);
         yield* Fiber.join(first);
@@ -1261,7 +1443,7 @@ describe("runCircleAgentTurn reactions and chats", () => {
   );
 
   it.effect(
-    "points a mention in a moved thread at the chat without the model or typing",
+    "points a mention in a moved thread at the chat without the model and clears startup typing",
     () =>
       Effect.gen(function* () {
         const h = yield* harness({
@@ -1282,7 +1464,7 @@ describe("runCircleAgentTurn reactions and chats", () => {
         expect(writes[0]?.text).toContain("chat-moved-1");
         expect(countOf(yield* h.steps, "runModel")).toBe(0);
         expect(countOf(yield* h.steps, "loadConnections")).toBe(0);
-        expect(yield* h.typing).toEqual([]);
+        expect(yield* h.typing).toEqual(["show", "clear"]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -1301,7 +1483,7 @@ describe("runCircleAgentTurn reactions and chats", () => {
         expect(yield* turnRow(payload)).toMatchObject({ outcome: "quiet" });
         expect(yield* h.writes).toEqual([]);
         expect(countOf(yield* h.steps, "runModel")).toBe(0);
-        expect(yield* h.typing).toEqual([]);
+        expect(yield* h.typing).toEqual(["show", "clear"]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -1372,6 +1554,7 @@ describe("runCircleAgentCheckBackTurn", () => {
         const whileBusy = yield* h.runCheckBack(checkBack.id);
 
         expect(whileBusy).toBe("waiting");
+        expect(yield* h.typing).toEqual(["show"]);
         expect(yield* h.waits).toEqual([
           {
             job: "checkBack",

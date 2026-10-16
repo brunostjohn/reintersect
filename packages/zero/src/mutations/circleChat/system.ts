@@ -20,6 +20,7 @@ import {
   createMachineConversation,
   liveConversationIds,
   placeTarget,
+  selectCurrentPlacements,
 } from "#mutations/circleChat/structuring";
 import { insertStreamEntry } from "#mutations/circleChat/surface";
 import {
@@ -62,7 +63,10 @@ export const circleChatSystemMutators = {
           Array.map(placements, ({ messageId }) => messageId),
         ),
       );
-      const targets = Array.dedupe(Array.map(placements, ({ conversation }) => conversation));
+      const current = yield* selectCurrentPlacements({ teamId, placements, messages, log });
+      const targets = Array.dedupe(
+        Array.map(current.placements, ({ conversation }) => conversation),
+      );
       const liveTargets = yield* liveConversationIds(teamId, targets);
 
       yield* lockCirclePosts(teamId, [
@@ -75,7 +79,7 @@ export const circleChatSystemMutators = {
           teamId,
           target,
           messageIds: pipe(
-            placements,
+            current.placements,
             Array.filter(({ conversation }) => conversation === target),
             Array.map(({ messageId }) => messageId),
           ),
@@ -146,7 +150,7 @@ export const circleChatSystemMutators = {
       return {
         movedIds: Array.flatMap(placed, ({ movedIds }) => movedIds),
         skipped: Array.flatMap(placed, ({ skipped }) => skipped),
-        staleIds: Array.flatMap(placed, ({ staleIds }) => staleIds),
+        staleIds: [...current.staleIds, ...Array.flatMap(placed, ({ staleIds }) => staleIds)],
         createdPostIds,
         cardsUpdated: Array.filter(cardResults, ({ applied }) => applied).length,
         phasesChanged: Array.filter(phaseOutcomes, ([, { applied }]) => applied).length,

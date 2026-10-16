@@ -5,7 +5,7 @@ import type {
   CircleAgentModelRouteResolution,
   CircleAgentTurnSummary,
 } from "./turnRunTypes";
-import { PrismaService } from "@reintersect/database";
+import { PrismaService, teamAccessibleBy } from "@reintersect/database";
 import { Effect, Either, Option } from "effect";
 import { routeAcceptsImages } from "./model";
 import { carryOutTurn } from "./turnOutcome";
@@ -49,20 +49,25 @@ const settledSummary = (result: CircleAgentTurnResult): CircleAgentTurnSummary =
   connectionsAvailable: false,
 });
 
-interface FindChatTeamIdOptions {
-  readonly sourceReplyId: string | null;
-  readonly circleId: string;
-}
-
-const findChatTeamId = Effect.fn("circleAgent.turn.chatTeamId")(function* ({
-  sourceReplyId,
-  circleId,
-}: FindChatTeamIdOptions) {
+const findChatTeamId = Effect.fn("circleAgent.turn.chatTeamId")(function* (
+  turn: CircleAgentClaimedTurn,
+) {
   const db = yield* PrismaService;
 
-  return yield* Effect.transposeMapOption(Option.fromNullable(sourceReplyId), (messageId) =>
+  return yield* Effect.transposeMapOption(Option.fromNullable(turn.sourceReplyId), (messageId) =>
     db.circleStreamEntry.findFirst({
-      where: { messageId, teamId: circleId },
+      where: {
+        messageId,
+        message: { postId: turn.postId },
+        team: {
+          ...teamAccessibleBy({
+            memberId: turn.triggeredByMemberId,
+            userId: turn.triggeredByMember.userId,
+            orgId: turn.organizationId,
+          }),
+          posts: { some: { id: turn.postId } },
+        },
+      },
       select: { teamId: true },
     }),
   ).pipe(
@@ -81,35 +86,20 @@ interface AnswerWithModelOptions {
   readonly route: CircleAgentModelRouteResolution;
 }
 
-const answerWithModel = Effect.fn("circleAgent.turn.answerWithModel")(
-  function* ({ turn, context, route }: AnswerWithModelOptions) {
-    const modelTurn = yield* runModelTurn({ turn, context, route });
-    const result = yield* carryOut({ turn, context, ending: modelTurn.ending });
+const answerWithModel = Effect.fn("circleAgent.turn.answerWithModel")(function* ({
+  turn,
+  context,
+  route,
+}: AnswerWithModelOptions) {
+  const modelTurn = yield* runModelTurn({ turn, context, route });
+  const result = yield* carryOut({ turn, context, ending: modelTurn.ending });
 
-    return {
-      ...result,
-      model: modelTurn.model,
-      connectionsAvailable: modelTurn.connectionsAvailable,
-    } satisfies CircleAgentTurnSummary;
-  },
-  (effect, { turn, context }) =>
-    findChatTeamId({
-      sourceReplyId: turn.sourceReplyId,
-      circleId: context.conversation.circle.id,
-    }).pipe(
-      Effect.flatMap((chatTeamId) =>
-        withAgentTyping({
-          scopes: agentTypingScopes({
-            postId: turn.postId,
-            threadRootId: turn.threadRootId,
-            chatTeamId,
-          }),
-          orgId: turn.organizationId,
-          turnId: turn.id,
-        })(effect),
-      ),
-    ),
-);
+  return {
+    ...result,
+    model: modelTurn.model,
+    connectionsAvailable: modelTurn.connectionsAvailable,
+  } satisfies CircleAgentTurnSummary;
+});
 
 interface LoadTurnContextOptions {
   readonly turn: CircleAgentClaimedTurn;
@@ -148,36 +138,50 @@ export const answerSettled = Effect.fn("circleAgent.turn.answerSettled")(functio
   });
 });
 
-export const answerFresh = Effect.fn("circleAgent.turn.answerFresh")(function* (
-  turn: CircleAgentClaimedTurn,
-) {
-  const steps = yield* CircleAgentTurnSteps;
+export const answerFresh = Effect.fn("circleAgent.turn.answerFresh")(
+  function* (turn: CircleAgentClaimedTurn) {
+    const steps = yield* CircleAgentTurnSteps;
 
-  const route = yield* steps
-    .resolveModel({
-      userId: turn.triggeredByMember.userId,
-      memberId: turn.triggeredByMemberId,
-      organizationId: turn.organizationId,
-    })
-    .pipe(
-      Effect.map((resolved): CircleAgentModelRouteResolution => Either.right(resolved)),
-      Effect.catchTag("CircleAgentModelUnavailableError", (error) =>
-        Effect.succeed<CircleAgentModelRouteResolution>(Either.left(error)),
+    const route = yield* steps
+      .resolveModel({
+        userId: turn.triggeredByMember.userId,
+        memberId: turn.triggeredByMemberId,
+        organizationId: turn.organizationId,
+      })
+      .pipe(
+        Effect.map((resolved): CircleAgentModelRouteResolution => Either.right(resolved)),
+        Effect.catchTag("CircleAgentModelUnavailableError", (error) =>
+          Effect.succeed<CircleAgentModelRouteResolution>(Either.left(error)),
+        ),
+      );
+
+    const context = yield* loadTurnContext({
+      turn,
+      acceptsImages: Option.exists(Either.getRight(route), routeAcceptsImages),
+    });
+
+    return yield* Option.match(context, {
+      onNone: () => Effect.succeed(ACCESS_LOST),
+      onSome: (loaded) =>
+        Option.match(movedEnding(loaded), {
+          onSome: (ending) =>
+            carryOut({ turn, context: loaded, ending }).pipe(Effect.map(settledSummary)),
+          onNone: () => answerWithModel({ turn, context: loaded, route }),
+        }),
+    });
+  },
+  (effect, turn) =>
+    findChatTeamId(turn).pipe(
+      Effect.flatMap((chatTeamId) =>
+        withAgentTyping({
+          scopes: agentTypingScopes({
+            postId: turn.postId,
+            threadRootId: turn.threadRootId,
+            chatTeamId,
+          }),
+          orgId: turn.organizationId,
+          turnId: turn.id,
+        })(effect),
       ),
-    );
-
-  const context = yield* loadTurnContext({
-    turn,
-    acceptsImages: Option.exists(Either.getRight(route), routeAcceptsImages),
-  });
-
-  return yield* Option.match(context, {
-    onNone: () => Effect.succeed(ACCESS_LOST),
-    onSome: (loaded) =>
-      Option.match(movedEnding(loaded), {
-        onSome: (ending) =>
-          carryOut({ turn, context: loaded, ending }).pipe(Effect.map(settledSummary)),
-        onNone: () => answerWithModel({ turn, context: loaded, route }),
-      }),
-  });
-});
+    ),
+);

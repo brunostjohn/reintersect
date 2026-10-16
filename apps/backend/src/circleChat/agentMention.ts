@@ -11,13 +11,11 @@ import { defer } from "@reintersect/effect/utils";
 import { mentionsReintersect } from "@reintersect/tiptap/isomorphic";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { builder } from "@reintersect/zero";
-import { Duration, Effect, Option, pipe } from "effect";
+import { Effect, Option, pipe } from "effect";
 import { replySharedAcrossConnection } from "#circleAgent/connection";
 import { circleAgentEnabled } from "#circleAgent/flag";
 import { scheduleQuestionHint, scheduleReplyAssistance } from "#circleAgent/schedule";
 import { addsReintersectMention, circleAgentTrigger } from "#circleAgent/trigger";
-
-const AGENT_MENTION_DELAY = Duration.seconds(2);
 
 const AGENT_MENTION_RETRY = {
   attempts: 8,
@@ -92,7 +90,6 @@ const scheduleUnfiledAssistance = Effect.fn("circleChat.agentTurn.unfiled")(func
         schedule("circle-chat-agent-mention", {
           payload: { teamId, messageId, triggeredByMemberId: ctx.memberId, reason: wake },
           idempotencyKey: messageId,
-          delay: Duration.toMillis(AGENT_MENTION_DELAY),
           ...AGENT_MENTION_RETRY,
         }).pipe(
           Effect.catchTags({

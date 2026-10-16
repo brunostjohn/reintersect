@@ -36,6 +36,7 @@ export const machinePostId = (requestKey: string, key: string) =>
 export interface ApplyMove {
   readonly messageId: string;
   readonly conversation: string;
+  readonly expected?: MessageState;
 }
 
 export interface ApplyPlacementsOptions {
@@ -152,9 +153,10 @@ export const applyPlacements = Effect.fn("circleChat.place.apply")(function* ({
       teamId,
       requestKey,
       newConversations,
-      placements: Array.map(moves, ({ messageId, conversation }) => ({
+      placements: Array.map(moves, ({ messageId, conversation, expected }) => ({
         messageId,
         conversation: targetOf(conversation),
+        expected,
       })),
       cardUpdates: [],
       phaseChanges: [],
