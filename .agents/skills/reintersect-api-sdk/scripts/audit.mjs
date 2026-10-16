@@ -180,17 +180,21 @@ const usesPrivateEditorPackage = (path) => {
   );
 };
 
+const isUnpublishedBuildScript = (path) => toRepoPath(path).startsWith("packages/sdk/scripts/");
+
 const auditCustomerTerminology = () =>
-  textFilesAt(CUSTOMER_PACKAGE_ROOTS).flatMap((path) => {
-    const content = usesPrivateEditorPackage(path)
-      ? readText(path).replace(PRIVATE_EDITOR_PACKAGE, "")
-      : readText(path);
-    return FORBIDDEN_CUSTOMER_TERMS.flatMap(({ label, pattern }) =>
-      pattern.test(content)
-        ? [diagnostic("error", path, `contains forbidden customer-facing ${label}`)]
-        : [],
-    );
-  });
+  textFilesAt(CUSTOMER_PACKAGE_ROOTS)
+    .filter((path) => !isUnpublishedBuildScript(path))
+    .flatMap((path) => {
+      const content = usesPrivateEditorPackage(path)
+        ? readText(path).replace(PRIVATE_EDITOR_PACKAGE, "")
+        : readText(path);
+      return FORBIDDEN_CUSTOMER_TERMS.flatMap(({ label, pattern }) =>
+        pattern.test(content)
+          ? [diagnostic("error", path, `contains forbidden customer-facing ${label}`)]
+          : [],
+      );
+    });
 
 const APP_STREAM_SOURCE = /^packages\/(?:api\/src\/(?:schemas|apps)|sdk\/src)\/stream[\w.]*$/u;
 const APP_MANIFEST_HINT_SOURCE =

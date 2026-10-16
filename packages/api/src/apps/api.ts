@@ -12,6 +12,15 @@ import {
   ReintersectAppVersionSchema,
 } from "./deploy";
 import {
+  ReintersectAppDeployTokensExchangeError,
+  ReintersectAppEnvListError,
+  ReintersectAppEnvRemoveError,
+  ReintersectAppEnvSetError,
+  ReintersectAppInstallsCreateAccessTokenError,
+  ReintersectAppOAuthTokenError,
+  ReintersectAppVersionsUploadError,
+} from "./deployErrorUnions";
+import {
   ReintersectAppEnvListUrlParamsSchema,
   ReintersectAppEnvVarListSchema,
   ReintersectAppEnvVarPathSchema,
@@ -27,18 +36,11 @@ import {
   ReintersectAppBlocksRevalidateError,
   ReintersectAppBlocksUpdateError,
   ReintersectAppBlocksUpdateWhereError,
-  ReintersectAppDeployTokensExchangeError,
-  ReintersectAppEnvListError,
-  ReintersectAppEnvRemoveError,
-  ReintersectAppEnvSetError,
-  ReintersectAppInstallsCreateAccessTokenError,
   ReintersectAppNotificationsSendError,
-  ReintersectAppOAuthTokenError,
   ReintersectAppReferencesPushError,
   ReintersectAppReferencesRevalidateError,
   ReintersectAppRepliesCreateError,
-  ReintersectAppVersionsUploadError,
-} from "./errorUnions";
+} from "./installErrorUnions";
 import { ReintersectAppInvocationsApi } from "./invocations";
 import { ReintersectAppMemoriesApi, ReintersectAppSearchObjectsApi } from "./knowledgeApi";
 import { ReintersectAppManifestsApi } from "./manifestsApi";

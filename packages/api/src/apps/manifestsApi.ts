@@ -4,7 +4,7 @@ import {
   ReintersectAppSyncManifestPayloadSchema,
   ReintersectAppVersionSchema,
 } from "./deploy";
-import { ReintersectAppManifestsSyncError } from "./errorUnions";
+import { ReintersectAppManifestsSyncError } from "./deployErrorUnions";
 import {
   ReintersectAppManifestsGetError,
   ReintersectAppManifestUrlParamsSchema,

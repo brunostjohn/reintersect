@@ -172,8 +172,10 @@ Principals (`server.ts`): `ReintersectAppInstallPrincipal` (`installId`, `appId`
 `scopes`), the interaction principal (adds `blockId` and `invocationId`), the developer principal union
 (`member`, `deploy` with `repository`, `ref`, `sha` and `previewOnly`, and `agent` for the agent builder
 with `conversationId`), and the client principal (`appId`, `clientId`). Each middleware's failure union
-lives in `errorUnions.ts`, next to one union per endpoint; leaves are in `errors.ts`, `deployErrors.ts`,
-`knowledgeErrors.ts`, `publishedManifest.ts` and `logs.ts`.
+lives in `errorUnions.ts` with the category unions. Per-endpoint unions live in `installErrorUnions.ts`
+for the install groups and `deployErrorUnions.ts` for `oauth`, `installs`, `deployTokens`, `manifests`,
+`versions` and `env`. Leaves are in `errors.ts`, `deployErrors.ts`, `knowledgeErrors.ts`,
+`publishedManifest.ts` and `logs.ts`.
 
 Other modules:
 

@@ -252,10 +252,9 @@ remain compatible with older SDK clients. Request inputs remain strict.
 
 ### Block components
 
-`@reintersect/sdk/components` follows the Block UI v2 contract (see
-[App blocks](/packages/tiptap#app-blocks)): authors describe structure, numbers, states and
-`destructive`, and Reintersect owns spacing, emphasis, size and colour. The prop types encode the
-contract so most mistakes are type errors:
+`@reintersect/sdk/components` follows the Block UI v2 contract: authors describe structure,
+numbers, states and `destructive`, and Reintersect owns spacing, emphasis, size and colour. The
+prop types encode the contract so most mistakes are type errors:
 
 - `Tone` has five roles (`neutral`, `info`, `success`, `warning`, `danger`). `CalloutProps`,
   `BadgeProps` and `IconProps` are unions: a toned callout or badge takes no `icon`, a badge takes

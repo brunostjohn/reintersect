@@ -4,7 +4,7 @@ import { reintersectApiStrictAnnotations } from "#schemas/strict";
 import {
   ReintersectAppInvocationsRespondError,
   ReintersectAppInvocationsUpdateError,
-} from "./errorUnions";
+} from "./installErrorUnions";
 import { ReintersectAppInvocationAnswerSchema } from "./interactiveResults";
 import { ReintersectAppInstallMiddleware } from "./server";
 
